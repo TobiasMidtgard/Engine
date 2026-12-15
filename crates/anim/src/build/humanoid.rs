@@ -42,6 +42,7 @@ mod market;
 mod merry;
 mod nip;
 mod rites;
+mod shower;
 mod talk;
 mod town;
 mod trades;
@@ -113,6 +114,10 @@ pub use rites::{
     LINKED_LEFT, LINKED_RIGHT, LOWER_CLIP, LOWER_SECS, RAISING_CUP, RING_SECS, RITES,
     SET_DOWN_LEFT_CLIP, SET_DOWN_RIGHT_CLIP, TOAST_ONCE_CLIP, TOAST_SECS, TRESTLE_HIGH,
     coffin_raised,
+};
+pub use shower::{
+    COVER_HEAD, COVERING_HEAD, FEEL_RAIN_CLIP, FEEL_RAIN_SECS, PALM_OUT, SHAKE_OFF_CLIP,
+    SHAKE_OFF_SECS,
 };
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND, WAVE};
 pub use town::{
@@ -4516,6 +4521,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(hound::clips(s))
     .chain(yardwork::clips(s))
     .chain(hawk::clips(s))
+    .chain(shower::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4884,6 +4890,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = nip::layers(leaning);
     // Chores at the door: the besom, a cloth shaken out, the axe at the block, the armful.
     let leaning = yardwork::layers(leaning);
+    // Caught in a shower: a hand over the head while running for cover.
+    let leaning = shower::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

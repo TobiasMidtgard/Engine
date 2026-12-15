@@ -49,6 +49,7 @@ pub mod ragdoll;
 pub mod retarget;
 pub mod rites;
 mod shift;
+pub mod shower;
 pub mod shuttle;
 pub mod skeleton;
 pub mod skin;
@@ -224,6 +225,10 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 // After the game's logic set the merrymaking, before the graph plays it.
                 merry::ease_merry.in_set(AnimSet::Setup),
+                // Caught in a shower: the hand over the head, shaking off, feeling for rain.
+                (shower::play_shower, shower::ease_shower)
+                    .chain()
+                    .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
                 (water::play_water, water::ease_water)

@@ -114,6 +114,11 @@
 //!   poured into the buyer's jug on an upturned crate), the buyers paying. Stills at their own
 //!   moments (`HAWK_ONLY=a,b` for some), or with `HAWK_FILM=1` frames at 30 fps; `HAWK_OFF=1`
 //!   plays only what the game had (the carrying, setting the pails down, paying).
+//! * `shower`: townsfolk caught in the street by a shower run for two doorways with a hand
+//!   over the head, shake the wet off under the lintels and wait with their arms folded; when
+//!   it stops they step out, a hand held out to feel for rain, and go. Stills at their own
+//!   moments (`SHOWER_ONLY=a,b` for some), or with `SHOWER_FILM=1` frames at 30 fps;
+//!   `SHOWER_OFF=1` plays only what the game had (the running and the folded arms).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -523,6 +528,10 @@ fn main() {
     }
     if mode == "hawkers" {
         hawkers(&models, &out, width, height);
+        return;
+    }
+    if mode == "shower" {
+        shower(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -5931,6 +5940,297 @@ fn hawkers(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
                 .powf(0.8);
             let eye = target + (eye - target) * narrow;
             // The first picture taken can miss meshes spawned since the stage was ready.
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn shower(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::COVER_HEAD;
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("SHOWER_OFF").is_ok();
+    let film = std::env::var("SHOWER_FILM").is_ok();
+    let only = std::env::var("SHOWER_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(950 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    // The street, the house fronts, and two doorways with a lintel and a little roof over
+    // each on two posts.
+    let mut parts: Vec<([f32; 3], DVec3, u32)> = Vec::new();
+    parts.extend([
+        ([24.0, 0.01, 18.0], DVec3::new(0.0, 0.005, 0.0), 0x5e5a50),
+        ([24.0, 5.2, 0.6], DVec3::new(0.0, 2.6, -5.3), 0x857560),
+        ([1.0, 1.0, 0.06], DVec3::new(0.2, 1.7, -4.98), 0x2a2826),
+        ([1.0, 1.0, 0.06], DVec3::new(-4.4, 1.7, -4.98), 0x2a2826),
+        ([24.0, 0.03, 0.35], DVec3::new(0.0, 0.015, -3.2), 0x4e4a42),
+    ]);
+    let doors = [DVec3::new(-1.7, 0.0, -5.0), DVec3::new(2.4, 0.0, -5.0)];
+    for d in doors {
+        parts.extend([
+            // The door, the posts, the lintel and the roof over them.
+            ([1.1, 2.2, 0.06], d + DVec3::new(0.0, 1.1, 0.02), 0x3e2c1c),
+            ([0.14, 2.4, 0.14], d + DVec3::new(-0.85, 1.2, 1.1), 0x5a4128),
+            ([0.14, 2.4, 0.14], d + DVec3::new(0.85, 1.2, 1.1), 0x5a4128),
+            ([1.9, 0.18, 0.2], d + DVec3::new(0.0, 2.45, 1.1), 0x5a4128),
+            ([2.2, 0.08, 1.5], d + DVec3::new(0.0, 2.6, 0.62), 0x6a3a2a),
+            ([1.8, 0.12, 1.2], d + DVec3::new(0.0, 0.06, 0.6), 0x8a8274),
+        ]);
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The rain: streaks falling, wrapped round in a box over the street.
+    let streak = || Shape::Cylinder {
+        radius: 0.005,
+        height: 0.42,
+        segments: 4,
+    };
+    let rain: Vec<(Entity, f64, f64, f64)> = (0..320u32)
+        .map(|k| {
+            let h = |n: u32| {
+                let x =
+                    (k.wrapping_mul(2654435761) ^ n.wrapping_mul(40503)).wrapping_mul(2246822519);
+                (x >> 8) as f64 / (1u32 << 24) as f64
+            };
+            let t = Transform::from_translation(hidden);
+            let e = s
+                .app
+                .world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(
+                        streak(),
+                        StandardMaterial::hex(0xc6d2da).with_roughness(0.2),
+                    ),
+                ))
+                .id();
+            (e, -7.0 + 14.0 * h(1), -4.1 + 9.0 * h(2), 4.6 * h(3))
+        })
+        .collect();
+    // Two chatting in the street and one walking by when it comes on.
+    let a_at = DVec3::new(-1.2, 0.0, 0.6);
+    let b_at = DVec3::new(-0.3, 0.0, 1.0);
+    let c_from = DVec3::new(5.5, 0.0, 1.8);
+    let c_at = DVec3::new(2.6, 0.0, 1.6);
+    let a = spawn(&mut s, 0, a_at, facing(a_at, b_at));
+    let b = spawn(&mut s, 1, b_at, facing(b_at, a_at));
+    let c = spawn(&mut s, 5, c_from, facing(c_from, c_at));
+    // Their places under the doorways' roofs, facing out.
+    let a_cover = doors[0] + DVec3::new(-0.4, 0.0, 0.7);
+    let b_cover = doors[0] + DVec3::new(0.38, 0.0, 0.62);
+    let c_cover = doors[1] + DVec3::new(0.0, 0.0, 0.66);
+    let c_out = c_cover + DVec3::new(0.2, 0.0, 1.0);
+
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let rain_on = (2.2, 11.0);
+    let walk_c = (0.0, 2.2);
+    let runs = [(2.6, 4.7), (2.75, 4.8), (2.5, 4.6)];
+    let shakes = [5.1, 5.35, 4.95];
+    let folds = [6.6, 9.9, 6.9];
+    let c_step = (11.4, 12.2);
+    let feel = [12.9, 12.3, 12.4];
+    let leave = (14.2, 17.0);
+    let last = 17.2;
+    let stills: Vec<(&str, f64)> = vec![
+        ("chat", 1.4),
+        ("run", 3.5),
+        ("run_c", 3.7),
+        ("shake", shakes[0] + 0.45),
+        ("shake_c", shakes[2] + 0.5),
+        ("waiting", 9.0),
+        ("feel", feel[2] + 1.2),
+        ("feel_ab", feel[0] + 1.1),
+    ];
+    let whom = [a, b, c];
+    let froms = [a_at, b_at, c_at];
+    let covers = [a_cover, b_cover, c_cover];
+    let aways = [
+        DVec3::new(-6.5, 0.0, 3.5),
+        DVec3::new(-5.5, 0.0, 5.0),
+        DVec3::new(7.0, 0.0, 3.0),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let ease = |u: f64| {
+            let u = u.clamp(0.0, 1.0);
+            u * u * (3.0 - 2.0 * u)
+        };
+        for k in 0..3 {
+            let (p, yaw) = if k == 2 && t < walk_c.1 {
+                let u = (t - walk_c.0) / (walk_c.1 - walk_c.0);
+                (c_from.lerp(c_at, u.clamp(0.0, 1.0)), facing(c_from, c_at))
+            } else if t < runs[k].0 {
+                let yaw = if k == 0 {
+                    facing(a_at, b_at)
+                } else if k == 1 {
+                    facing(b_at, a_at)
+                } else {
+                    facing(c_from, c_at)
+                };
+                (froms[k], yaw)
+            } else if t < runs[k].1 {
+                let u = (t - runs[k].0) / (runs[k].1 - runs[k].0);
+                // Steady through the middle: the run's pace, easing only at its ends.
+                let u = (u * 1.25 - 0.125).clamp(0.0, 1.0);
+                (froms[k].lerp(covers[k], u), facing(froms[k], covers[k]))
+            } else if k == 2 && t >= c_step.0 && t < leave.0 {
+                let u = ease((t - c_step.0) / (c_step.1 - c_step.0));
+                (c_cover.lerp(c_out, u), 0.0)
+            } else if t >= leave.0 {
+                let from = if k == 2 { c_out } else { covers[k] };
+                let u = ease((t - leave.0) / (leave.1 - leave.0));
+                let turn = ((t - leave.0) / 0.5).min(1.0);
+                (
+                    from.lerp(aways[k], u),
+                    lerp_angle(0.0, facing(from, aways[k]), turn),
+                )
+            } else {
+                // Under the roof, turned to face out.
+                let u = ((t - runs[k].1) / 0.6).min(1.0);
+                (covers[k], lerp_angle(facing(froms[k], covers[k]), 0.0, u))
+            };
+            let tf = &mut *s.app.world.get_mut::<Transform>(whom[k]).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        // The rain.
+        let raining = t >= rain_on.0 && t < rain_on.1;
+        for &(e, x, z, y0) in &rain {
+            let y = (y0 - 7.5 * t).rem_euclid(4.6) + 0.2;
+            s.app.world.get_mut::<Transform>(e).unwrap().translation =
+                if raining { DVec3::new(x, y, z) } else { hidden };
+        }
+        // What the game already had: the run and the folded arms; and now the hand over the
+        // head while running, shaking off, feeling for rain.
+        for k in 0..3 {
+            let folded = t >= folds[k] && t < if k == 2 { c_step.0 } else { feel[k] - 0.3 };
+            set(
+                &mut s,
+                whom[k],
+                "arms_folded",
+                if folded { 1.0 } else { 0.0 },
+            );
+            if !off {
+                let running = t >= runs[k].0 - 0.15 && t < runs[k].1 - 0.1;
+                set(&mut s, whom[k], COVER_HEAD, if running { 1.0 } else { 0.0 });
+                if now(shakes[k]) {
+                    trigger(&mut s, whom[k], "shake_off");
+                }
+                if now(feel[k]) {
+                    trigger(&mut s, whom[k], "feel_rain");
+                }
+            }
+        }
+        s.app.update();
+        let side_run = (DVec3::new(-5.0, 1.5, -0.6), DVec3::new(-1.2, 1.2, -1.8));
+        let wide = (DVec3::new(0.6, 2.6, 7.0), DVec3::new(0.3, 1.2, -2.6));
+        let a_door = (
+            doors[0] + DVec3::new(1.0, 1.55, 3.4),
+            doors[0] + DVec3::new(0.0, 1.25, 0.7),
+        );
+        let c_door = (
+            doors[1] + DVec3::new(-0.9, 1.55, 3.0),
+            doors[1] + DVec3::new(0.0, 1.3, 0.7),
+        );
+        let (eye, target) = if film {
+            if t < 2.6 {
+                wide
+            } else if t < 4.8 {
+                side_run
+            } else if t < 6.6 {
+                a_door
+            } else if t < 8.4 {
+                c_door
+            } else if t < 11.2 {
+                wide
+            } else if t < 14.0 {
+                let p = s.at(c);
+                (
+                    p + DVec3::new(-1.2, 1.5, 2.6),
+                    p + DVec3::new(0.0, 1.3, 0.0),
+                )
+            } else {
+                wide
+            }
+        } else {
+            (DVec3::ZERO, DVec3::ZERO)
+        };
+        if film && f % 2 == 0 {
+            s.shoot(&out.join(format!("shower_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "run" => side_run,
+                "run_c" => {
+                    let p = s.at(c);
+                    (
+                        p + DVec3::new(-1.0, 1.5, -2.6),
+                        p + DVec3::new(0.0, 1.35, 0.0),
+                    )
+                }
+                "shake" | "feel_ab" => a_door,
+                "shake_c" => c_door,
+                "feel" => {
+                    let p = s.at(c);
+                    (
+                        p + DVec3::new(-1.2, 1.5, 2.6),
+                        p + DVec3::new(0.0, 1.3, 0.0),
+                    )
+                }
+                _ => wide,
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
                 warmed = true;
