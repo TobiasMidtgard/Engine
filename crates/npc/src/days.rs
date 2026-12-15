@@ -2071,7 +2071,18 @@ pub(crate) struct LawWorld<'w, 's> {
     attacks: MessageReader<'w, 's, engine_world::AttackEvent>,
     barks: ResMut<'w, crate::bark::Barks>,
     noise: MessageWriter<'w, engine_world::NoiseEvent>,
-    focus: Query<'w, 's, Entity, With<engine_world::SimulationFocus>>,
+    /// The players: what the world simulates round that has a body to be seen. A camera
+    /// carrying the focus (the editor's free camera, a tour camera) is nobody, so nobody tells
+    /// it to get out of their house, talks to it or stares at it.
+    focus: Query<
+        'w,
+        's,
+        Entity,
+        (
+            With<engine_world::SimulationFocus>,
+            Without<engine_render::Camera>,
+        ),
+    >,
     deaths: ResMut<'w, crate::dead::Deaths>,
     died: MessageReader<'w, 's, engine_world::Died>,
     vitals: Query<'w, 's, (&'static crate::agent::NpcVitals, Has<crate::dead::Dead>)>,

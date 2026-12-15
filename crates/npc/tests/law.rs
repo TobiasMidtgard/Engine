@@ -79,6 +79,22 @@ fn someone_in_a_house_is_told_to_get_out_and_watched_off_the_doorstep() {
 }
 
 #[test]
+fn a_free_camera_carrying_the_focus_through_a_house_is_nobody() {
+    // The editor's camera in play mode: it streams the world round it but has no body.
+    let (mut app, _, player) = settled_town(0, 12.5, POST);
+    app.world
+        .entity_mut(player)
+        .insert(engine_render::Camera::perspective(60.0));
+    put(&mut app, player, DVec3::new(-20.0, 0.05, 1.5));
+    seconds(&mut app, 8.0);
+    assert!(
+        told(&app, "trespass").is_empty(),
+        "the camera told to get out"
+    );
+    assert!(told(&app, "hue").is_empty());
+}
+
+#[test]
 fn one_who_stays_is_told_twice_then_the_hue_is_raised_and_the_watch_comes() {
     let (mut app, people, player) = settled_town(0, 12.5, POST);
     let watchman = who(&people, "watchman");
