@@ -251,6 +251,10 @@ fn flood_plume(look: WaterLook, rel: vec3<f32>) -> WaterLook {
 // strongest stain (z, `Waste::index`). Each stain is a turbulent wake: it runs out the way
 // the drain pours and bends off downwind, widens a sixth of a meter a meter (and thins as it
 // widens), wanders, and breaks into patches that drift on along it.
+// A drain's plume (`outfalls_at`): how far its strands are bent and curled (m), and how many
+// strands there are across it.
+const PLUME_CURL: f32 = 2.2;
+const PLUME_STRANDS: f32 = 2.6;
 fn outfalls_at(rel: vec3<f32>, wp: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> vec3<f32> {
     var out = vec3<f32>(0.0);
     let n = min(u32(water.g.outfall_n.x), 16u);
@@ -286,7 +290,18 @@ fn outfalls_at(rel: vec3<f32>, wp: vec2<f32>, wind_dir: vec2<f32>, wind: f32) ->
         let q = vec2<f32>(x - t * 0.06, y) * 0.35 + vec2<f32>(seed, seed * 0.7);
         let blot = fbm2(q, 3) / 0.875;
         c *= mix(0.35, 1.35, blot);
-        c = smoothstep(0.04, 0.75, c);
+        // Drawn out by the drift into tendrils along its way, curling at their edges, as a dye
+        // poured into still water: strands a hand to a stride across with clearer water
+        // between, not one soft cloud. (Warped, so the strands wander and curl; the warp and
+        // the strands grow with how far it has run.)
+        let curl = vec2<f32>(value_noise2(vec2<f32>(x * 0.22, y * 0.5) + vec2<f32>(seed, 3.3)),
+                             value_noise2(vec2<f32>(x * 0.22, y * 0.5) + vec2<f32>(7.7, seed))) - 0.5;
+        let wq = vec2<f32>(x - t * 0.04, y) + curl * (1.0 + 0.25 * xa) * PLUME_CURL;
+        let strand = fbm2(vec2<f32>(wq.x * 0.07, wq.y * PLUME_STRANDS / max(sigma, 0.3)) + vec2<f32>(seed * 1.3, 2.1), 3) / 0.875;
+        c *= mix(0.2, 1.45, smoothstep(0.32, 0.68, strand));
+        // (A little sharper at its edges than a haze, no stronger: a dye at full strength
+        // reads as paint.)
+        c = smoothstep(0.1, 0.7, c);
         // Where it pours in, the water boils.
         let r = length(d);
         let flick = value_noise2(wp * 3.0 + vec2<f32>(t * 1.7, seed));
