@@ -5785,3 +5785,68 @@ fn a_cooper_out_of_doors_is_heard_at_its_hoops_not_an_anvil_and_its_take_in_is_i
     listen(&mut app, &mut heard, 3);
     assert_eq!(heard, ["trade.work.cooper", "trade.carry.cooper"]);
 }
+
+#[test]
+fn a_neighbour_limewashing_near_is_heard_at_the_bucket_and_the_wall_and_a_far_one_not() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(2.0, 0.0, -4.0),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -300.0),
+        ))
+        .id();
+    app.update();
+    let mut heard = Vec::new();
+    let listen = |app: &mut App, heard: &mut Vec<String>, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("limewash"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    for who in [near, far] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: "set_down_bucket".into(),
+        });
+    }
+    listen(&mut app, &mut heard, 2);
+    for who in [near, far] {
+        app.world
+            .get_mut::<AnimationParams>(who)
+            .unwrap()
+            .set("limewash", 1.0);
+    }
+    listen(&mut app, &mut heard, 30);
+    for who in [near, far] {
+        app.world
+            .get_mut::<AnimationParams>(who)
+            .unwrap()
+            .set("limewash", 0.0);
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: "dip_brush".into(),
+        });
+    }
+    listen(&mut app, &mut heard, 2);
+    assert_eq!(
+        heard,
+        ["limewash.set_down", "limewash.brush", "limewash.dip"]
+    );
+}

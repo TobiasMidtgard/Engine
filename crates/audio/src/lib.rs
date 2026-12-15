@@ -55,6 +55,7 @@ pub mod interface;
 pub mod lamps;
 pub mod laundry;
 pub mod layers;
+pub mod limewash;
 pub mod market;
 pub mod merry;
 mod mill;
@@ -205,6 +206,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<wild::WildMoments>()
             .init_resource::<shops::ShopFronts>()
             .init_resource::<trades::TradesOut>()
+            .init_resource::<limewash::Limewashers>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -377,6 +379,7 @@ impl Plugin for AudioPlugin {
                         riding::riding_sounds,
                         shops::shop_sounds,
                         trades::trade_sounds,
+                        limewash::limewash_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -701,6 +704,9 @@ pub struct AudioSettings {
     /// Crafts out of doors: the cooper, tanner, net maker, potter, spinner, boatwright, joiner
     /// and ropemaker at work before their doors (`trades.rs`).
     pub trades: bool,
+    /// A household limewashing the wall beside its door: the bucket carried out and set down,
+    /// the brush worked up and down the render and dipped (`limewash.rs`).
+    pub limewash: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -812,6 +818,7 @@ impl Default for AudioSettings {
             wild: true,
             shops: true,
             trades: true,
+            limewash: true,
             pours: true,
             shots: true,
             combat: true,
