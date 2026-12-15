@@ -31,7 +31,7 @@ use engine_ui::kit::meridian::Colors;
 use engine_ui::node::{Node, Screen, Text};
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Corners, Fill, Material, MaterialKind, Pick, Shadow, Val};
-use engine_ui::text::{DISPLAY_FONT, HUMANIST_FONT};
+use engine_ui::text::{BOOK_FONT, TITLE_FONT};
 use engine_ui::toast::{self, ToastKind};
 use engine_ui::widgets;
 use serde_json::{Value, json};
@@ -108,14 +108,6 @@ fn key_len(shear: f32) -> f32 {
     KEYWAY_TOP - SHEAR_Y - shear * TRAVEL
 }
 
-fn brass() -> Fill {
-    Fill::Linear {
-        from: Color::hex(0xd8b062),
-        to: Color::hex(0x7c5a22),
-        angle_deg: 90.0,
-    }
-}
-
 fn steel(lit: bool) -> Fill {
     if lit {
         Fill::Linear {
@@ -147,27 +139,21 @@ fn stage(p: &Picking) -> El {
     let mut stage = El::new()
         .id("lock_stage")
         .with_style(|st| st.size(STAGE[0], STAGE[1]).pick(Pick::Ignore));
-    // The housing: a brass block, the chambers bored down through it.
-    stage = stage.child(
-        block("lock_housing", 120.0, 34.0, 790.0, 370.0).with_style(|st| {
-            st.radius(Corners::all(22.0))
-                .background(brass())
-                .material(Material::new(MaterialKind::Metal).strength(1.1))
-                .border(3.0, Color::hex(0x3e2a0c))
-                .shadow(Shadow::new(Color::hexa(0x000000b0), 34.0, 10.0))
-        }),
-    );
-    // The plug, turned in the housing, a shade darker, its top the shear line.
+    // The housing: a plate of dark old iron in a gold edge (engine_ui's gilt plate), the
+    // chambers bored down through it.
+    stage = stage.child(block("lock_housing", 104.0, 18.0, 822.0, 402.0).paint("gilt_plate"));
+    // The plug, turned in the housing: worn bronze, its top the shear line.
     stage = stage.child(
         block("lock_plug", 138.0, SHEAR_Y, 754.0, 150.0).with_style(|st| {
-            st.radius(Corners::all(10.0))
+            st.radius(Corners::all(8.0))
                 .background(Fill::Linear {
-                    from: Color::hex(0xb48a3e),
-                    to: Color::hex(0x5c4216),
+                    from: Color::hex(0x5e4826),
+                    to: Color::hex(0x1c140a),
                     angle_deg: 90.0,
                 })
-                .material(Material::new(MaterialKind::Metal).strength(0.8))
-                .border(2.0, Color::hex(0x2e1f08))
+                .material(Material::new(MaterialKind::Metal).strength(0.7))
+                .border(1.0, Color::hex(0xc9a86a).with_alpha(0.45))
+                .shadow(Shadow::new(Color::hexa(0x000000a0), 10.0, 2.0))
         }),
     );
     // The keyway, where the pick and the wrench go in.
@@ -311,16 +297,27 @@ fn lock_content(world: &World, p: &Picking) -> El {
     let level = p.session.level;
     let lockcraft = hero_skill(world, "lockcraft");
     let picks = hero_of(world).map_or(0, |h| thievery::picks(world, h));
+    // Gilt: spaced gold capitals, the lock's name in inscriptional capitals, the flourish.
     let header = El::new()
         .class("col")
-        .with_style(|s| s.align_items(Align::Center).gap(4.0))
+        .with_style(|s| s.align_items(Align::Center).gap(2.0))
+        .child(
+            El::text("PICKING THE LOCK")
+                .text_style(|t| t.nowrap().caps(0.3).shadow())
+                .with_style(|s| {
+                    s.font_size(14.0)
+                        .font_family(BOOK_FONT)
+                        .color(engine_ui::gilt::gold_light())
+                })
+                .pick_ignore(),
+        )
         .child(
             El::text(&p.name)
                 .text_style(|t| t.bold().nowrap().shadow())
                 .with_style(|s| {
-                    s.font_size(36.0)
-                        .font_family(DISPLAY_FONT)
-                        .color(Colors::text())
+                    s.font_size(40.0)
+                        .font_family(TITLE_FONT)
+                        .color(Color::hex(0xf2e2b6))
                 })
                 .pick_ignore(),
         )
@@ -330,18 +327,27 @@ fn lock_content(world: &World, p: &Picking) -> El {
                 thievery::lock_word(level),
                 p.session.pins()
             ))
-            .text_style(|t| t.nowrap())
-            .with_style(|s| s.font_size(16.0).color(Colors::text_dim()))
+            .text_style(|t| t.nowrap().shadow())
+            .with_style(|s| {
+                s.font_size(17.0)
+                    .font_family(BOOK_FONT)
+                    .color(engine_ui::gilt::tan())
+            })
             .pick_ignore(),
+        )
+        .child(
+            El::icon("gilt_flourish")
+                .with_style(|s| s.size(360.0, 45.0))
+                .pick_ignore(),
         );
     let note = El::text(&p.said)
         .id("lock_note")
-        .text_style(|t| t.semibold().nowrap().shadow())
+        .text_style(|t| t.italic().nowrap().shadow())
         .with_style(|s| {
-            s.font_size(22.0)
-                .font_family(HUMANIST_FONT)
+            s.font_size(25.0)
+                .font_family(BOOK_FONT)
                 .color(Colors::text())
-                .min_height(30.0)
+                .min_height(32.0)
         })
         .pick_ignore();
     let picks_row = El::new()
@@ -355,8 +361,12 @@ fn lock_content(world: &World, p: &Picking) -> El {
         .child(
             El::text(format!("Lockpicks ×{picks}"))
                 .id("lock_picks")
-                .text_style(|t| t.semibold().nowrap())
-                .with_style(|s| s.font_size(16.0).color(Colors::text()))
+                .text_style(|t| t.bold().nowrap())
+                .with_style(|s| {
+                    s.font_size(17.0)
+                        .font_family(BOOK_FONT)
+                        .color(engine_ui::gilt::ivory())
+                })
                 .pick_ignore(),
         );
     let hints = El::new()
@@ -551,9 +561,9 @@ fn draw(world: &mut World, p: &mut Picking) {
         nd.style.translate = Some([shake, 0.0]);
     });
     let tone = match p.said_tone {
-        1 => Color::hex(0xf2d27a),
-        -1 => Color::hex(0xe8806a),
-        _ => Colors::text(),
+        1 => engine_ui::gilt::gold_light(),
+        -1 => Color::hex(0xe0907a),
+        _ => engine_ui::gilt::ivory(),
     };
     let said = p.said.clone();
     if let Some(&e) = nodes.get("lock_note") {
@@ -1138,15 +1148,12 @@ fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords) -> El
     let dim = p.chance <= 0.0;
     let pct = (p.chance * 100.0).round() as u32;
     let mut row = El::new()
-        .class("row")
+        .class("row m_tile")
         .with_style(move |s| {
             s.width(620.0)
                 .gap(14.0)
                 .padding([10.0, 14.0, 10.0, 14.0])
                 .align_items(Align::Center)
-                .radius(Corners::all(8.0))
-                .background(Color::hexa(if dim { 0x0000002a } else { 0x00000050 }))
-                .border(1.0, Color::hexa(0xc8a46a30))
                 .opacity(if dim { 0.55 } else { 1.0 })
         })
         .child(
@@ -1160,8 +1167,12 @@ fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords) -> El
                 .with_style(|s| s.grow(1.0).gap(2.0))
                 .child(
                     El::text(name)
-                        .text_style(|t| t.semibold().nowrap())
-                        .with_style(|s| s.font_size(18.0).color(Colors::text()))
+                        .text_style(|t| t.bold().nowrap())
+                        .with_style(|s| {
+                            s.font_size(19.0)
+                                .font_family(BOOK_FONT)
+                                .color(engine_ui::gilt::ivory())
+                        })
                         .pick_ignore(),
                 )
                 .child(
@@ -1268,40 +1279,48 @@ fn pockets_content(world: &World, p: &Pocketing) -> El {
         );
     }
     let skill = hero_skill(world, "pickpocket");
-    let pouch = El::new()
+    // A gilt plate: spaced gold capitals, whose pockets in inscriptional capitals, the
+    // moment in the serif, the flourish, then the rows.
+    let pouch = engine_ui::kit::meridian::plate()
         .class("col")
         .with_style(|s| {
-            s.padding([24.0, 28.0, 24.0, 28.0])
-                .gap(16.0)
+            s.padding([26.0, 32.0, 26.0, 32.0])
+                .gap(6.0)
                 .align_items(Align::Center)
-                .radius(Corners::all(14.0))
-                .background(Fill::Linear {
-                    from: Color::hex(0x4a3020),
-                    to: Color::hex(0x21150c),
-                    angle_deg: 90.0,
-                })
-                .material(Material::new(MaterialKind::Leather).strength(1.2))
-                .border(3.0, Color::hex(0x170e07))
-                .shadow(Shadow::new(Color::hexa(0x000000b0), 30.0, 8.0))
         })
+        .child(
+            El::text("PICKING POCKETS")
+                .text_style(|t| t.nowrap().caps(0.3).shadow())
+                .with_style(|s| {
+                    s.font_size(13.0)
+                        .font_family(BOOK_FONT)
+                        .color(engine_ui::gilt::gold_light())
+                })
+                .pick_ignore(),
+        )
         .child(
             El::text(format!("{}'s pockets", p.name))
                 .text_style(|t| t.bold().nowrap().shadow())
                 .with_style(|s| {
-                    s.font_size(32.0)
-                        .font_family(DISPLAY_FONT)
-                        .color(Colors::text())
+                    s.font_size(34.0)
+                        .font_family(TITLE_FONT)
+                        .color(Color::hex(0xf2e2b6))
                 })
                 .pick_ignore(),
         )
         .child(
             El::text(moment_words(&p.moment))
-                .text_style(|t| t.nowrap())
+                .text_style(|t| t.italic().nowrap().shadow())
                 .with_style(|s| {
-                    s.font_size(16.0)
-                        .font_family(HUMANIST_FONT)
-                        .color(Color::hex(0xd8c39a))
+                    s.font_size(17.0)
+                        .font_family(BOOK_FONT)
+                        .color(engine_ui::gilt::tan())
                 })
+                .pick_ignore(),
+        )
+        .child(
+            El::icon("gilt_flourish")
+                .with_style(|s| s.size(320.0, 40.0).margin([0.0, 0.0, 8.0, 0.0]))
                 .pick_ignore(),
         )
         .child(rows);

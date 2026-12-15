@@ -1796,6 +1796,117 @@ fn paint_cast(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     });
 }
 
+// --------------------------------------------------------------------------------- plate
+
+/// A plate of dark old iron in a gold edge (`paint: "gilt_plate"`): the face of a lock, a
+/// strongbox or a mechanism the player works, drawn inside its rect (inset for its shadow).
+/// A double gold rule round it, corner brackets with a diamond, a rivet in each corner, a
+/// faint engraved scroll along the top and the foot.
+fn paint_plate(_world: &mut World, _e: Entity, ctx: &mut DrawCtx) {
+    let px = ctx.px;
+    let o = ctx.rect;
+    let r = Rect::new(
+        o.x + 16.0 * px,
+        o.y + 16.0 * px,
+        o.w - 32.0 * px,
+        o.h - 32.0 * px,
+    );
+    ctx.shadow(r, 10.0 * px, 26.0 * px, Color::BLACK.with_alpha(0.7));
+    // The iron: dark, a little warmer at the top, a sheen off the upper left.
+    ctx.rect_fill(
+        r,
+        crate::style::Fill::Linear {
+            from: Color::hex(0x2c2620),
+            to: Color::hex(0x0d0b09),
+            angle_deg: 90.0,
+        },
+        [10.0 * px; 4],
+        0.0,
+        Color::TRANSPARENT,
+    );
+    ctx.glow(
+        Vec2::new(r.x + r.w * 0.3, r.y + r.h * 0.2),
+        r.w * 0.45,
+        Color::hex(0x8a7556).with_alpha(0.10),
+        1.6,
+    );
+    // The gold edge and a finer rule inside it.
+    ctx.rect(
+        r,
+        Color::TRANSPARENT,
+        10.0 * px,
+        2.0 * px,
+        gold().with_alpha(0.9),
+    );
+    let inner = r.inflate(-9.0 * px);
+    ctx.rect(
+        inner,
+        Color::TRANSPARENT,
+        5.0 * px,
+        1.0 * px,
+        gold().with_alpha(0.38),
+    );
+    // Engraved scrolls along the top and the foot, a dark cut under a lit one.
+    for (y, k) in [
+        (inner.y + 14.0 * px, 1.0_f32),
+        (inner.y + inner.h - 14.0 * px, -1.0),
+    ] {
+        let n = 48;
+        let (x0, x1) = (inner.x + inner.w * 0.18, inner.x + inner.w * 0.82);
+        for i in 0..n {
+            let t0 = i as f32 / n as f32;
+            let t1 = (i + 1) as f32 / n as f32;
+            let wave = |t: f32| (t * std::f32::consts::TAU * 6.0).sin() * 4.0 * px * k;
+            let a = Vec2::new(x0 + (x1 - x0) * t0, y + wave(t0));
+            let b = Vec2::new(x0 + (x1 - x0) * t1, y + wave(t1));
+            let fade = 1.0 - ((t0 - 0.5).abs() * 2.0).powf(2.0);
+            ctx.line(
+                a + Vec2::new(0.0, px),
+                b + Vec2::new(0.0, px),
+                1.4 * px,
+                Color::BLACK.with_alpha(0.5 * fade),
+                0.0,
+            );
+            ctx.line(a, b, 1.0 * px, gold().with_alpha(0.22 * fade), 0.0);
+        }
+        jewel(ctx, Vec2::new(inner.x + inner.w * 0.5, y), 3.2 * px, true);
+    }
+    // Corner brackets with a diamond, and a rivet in each corner.
+    let l = 22.0 * px;
+    let w = 2.4 * px;
+    for (cx, cy, dx, dy) in [
+        (inner.x, inner.y, 1.0_f32, 1.0_f32),
+        (inner.x + inner.w, inner.y, -1.0, 1.0),
+        (inner.x, inner.y + inner.h, 1.0, -1.0),
+        (inner.x + inner.w, inner.y + inner.h, -1.0, -1.0),
+    ] {
+        let c = Vec2::new(cx, cy);
+        ctx.line(c, c + Vec2::new(dx * l, 0.0), w, gold_light(), 0.0);
+        ctx.line(c, c + Vec2::new(0.0, dy * l), w, gold_light(), 0.0);
+        jewel(ctx, c, 4.2 * px, true);
+        let rv = c + Vec2::new(dx * 20.0 * px, dy * 20.0 * px);
+        let rr = 4.6 * px;
+        ctx.rect(
+            Rect::new(rv.x - rr, rv.y - rr + px, rr * 2.0, rr * 2.0),
+            Color::BLACK.with_alpha(0.6),
+            rr,
+            0.0,
+            Color::TRANSPARENT,
+        );
+        ctx.rect_fill(
+            Rect::new(rv.x - rr, rv.y - rr, rr * 2.0, rr * 2.0),
+            crate::style::Fill::Linear {
+                from: Color::hex(0xb89a62),
+                to: Color::hex(0x3e3020),
+                angle_deg: 135.0,
+            },
+            [rr; 4],
+            0.6 * px,
+            Color::hex(0x120d07),
+        );
+    }
+}
+
 /// Registers the gilt painters.
 pub fn add_painters(p: &mut Painters) {
     p.add("gilt_slot", paint_slot);
@@ -1809,6 +1920,7 @@ pub fn add_painters(p: &mut Painters) {
     p.add("gilt_minimap", paint_minimap);
     p.add("gilt_row", paint_row);
     p.add("gilt_smoke", paint_smoke);
+    p.add("gilt_plate", paint_plate);
 }
 
 #[cfg(test)]
