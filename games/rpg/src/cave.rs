@@ -107,6 +107,14 @@ pub struct CaveFoe {
     pub sleeping: bool,
 }
 
+/// Where a cave foe lies up, and where it last stood in the open hollow (kept out of the rock
+/// by [`keep_foes`]).
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Lair {
+    pub at: DVec3,
+    pub last: DVec3,
+}
+
 /// The caves seated on the ground (dungeon id, the knoll's base height).
 #[derive(Resource, Debug, Clone, Default, PartialEq)]
 pub struct CavesSeated(pub BTreeMap<&'static str, f64>);
@@ -319,6 +327,13 @@ impl Carving {
             lo: lo - Vec3::splat(1.2),
             hi: hi + Vec3::splat(1.2),
         }
+    }
+
+    /// How far from the frame's middle (x, z) the hollow reaches, m.
+    pub fn reach(&self) -> f64 {
+        let x = self.lo.x.abs().max(self.hi.x.abs());
+        let z = self.lo.z.abs().max(self.hi.z.abs());
+        f64::from(x.hypot(z))
     }
 
     /// The knoll's top over (x, z): the pieces' humps joined smoothly, lumpy.
@@ -2744,6 +2759,7 @@ pub fn seat(world: &mut World) {
         .get_resource::<CavesSeated>()
         .cloned()
         .unwrap_or_default();
+    let mut floors = Vec::new();
     for s in CAVES {
         if seated.0.contains_key(s.id) {
             continue;
@@ -2849,8 +2865,207 @@ pub fn seat(world: &mut World) {
         mouth_stones(world, &s, &cave, at, rot, &ground);
         knoll_stones(world, &s, &carving, at, rot, &ground);
         seated.0.insert(s.id, base + f64::from(lift));
+        floors.push(Floor::new(s.id, at, rot, carving));
     }
     world.insert_resource(seated);
+    if !floors.is_empty() {
+        let mut all: Vec<Floor> = world
+            .get_resource::<CaveFloors>()
+            .map(|f| f.0.iter().cloned().collect())
+            .unwrap_or_default();
+        all.extend(floors);
+        world.insert_resource(CaveFloors(std::sync::Arc::new(all)));
+    }
+}
+
+// --- The caves' floors to the rest of the world --------------------------------------------
+
+/// A seated cave's hollow: the floor under a body inside it, the rock round it.
+#[derive(Clone)]
+pub struct Floor {
+    pub id: &'static str,
+    /// Its rock's frame: where it sits and how it is turned.
+    pub at: DVec3,
+    pub rot: Quat,
+    pub carving: std::sync::Arc<Carving>,
+    /// How far from `at` (x, z) the hollow reaches, m.
+    reach: f64,
+}
+
+impl Floor {
+    pub fn new(id: &'static str, at: DVec3, rot: Quat, carving: Carving) -> Self {
+        let reach = carving.reach();
+        Self {
+            id,
+            at,
+            rot,
+            carving: std::sync::Arc::new(carving),
+            reach,
+        }
+    }
+
+    /// `p` in the cave's frame, when the hollow could reach it.
+    fn local(&self, p: DVec3) -> Option<Vec3> {
+        let (dx, dz) = (p.x - self.at.x, p.z - self.at.z);
+        (dx * dx + dz * dz <= self.reach * self.reach)
+            .then(|| self.rot.inverse() * (p - self.at).as_vec3())
+    }
+
+    /// The hollow's floor under `p` (world height) when `p` is in the hollow: the first rock
+    /// at or below it, as a [`engine::world::GroundQuery`] answers for a cave.
+    pub fn under(&self, p: DVec3) -> Option<f64> {
+        let l = self.local(p)?;
+        let void = |y: f32| self.carving.void(Vec3::new(l.x, y, l.z));
+        if void(l.y) > 0.0 {
+            return None;
+        }
+        let mut y = l.y;
+        for _ in 0..40 {
+            let below = y - 0.12;
+            if void(below) >= 0.0 {
+                let (mut hi, mut lo) = (y, below);
+                for _ in 0..6 {
+                    let m = 0.5 * (hi + lo);
+                    if void(m) >= 0.0 {
+                        lo = m;
+                    } else {
+                        hi = m;
+                    }
+                }
+                return Some(self.at.y + f64::from(0.5 * (hi + lo)));
+            }
+            y = below;
+        }
+        None
+    }
+
+    /// Whether `p` is in the rock round the hollow (in a wall, under a floor, under the
+    /// knoll), not in its air nor out past it on the land.
+    pub fn in_rock(&self, p: DVec3) -> bool {
+        self.local(p).is_some_and(|l| {
+            let d = self.carving.void(l);
+            d > 0.0 && d < 2.0 && l.y < self.carving.top(l.x, l.z) - 0.1
+        })
+    }
+}
+
+/// The seated caves' hollows (set by [`seat`]).
+#[derive(Resource, Clone, Default)]
+pub struct CaveFloors(pub std::sync::Arc<Vec<Floor>>);
+
+/// The rock in the default surface table (footsteps on stone).
+const ROCK_SURFACE: engine::world::SurfaceId = engine::world::SurfaceId(1);
+
+/// The ground the rest of the world asks about, with the caves' floors in it: a point in a
+/// cave's hollow stands on its rock floor (NPC AI's bodies and footsteps follow
+/// [`engine::world::Ground`], and leave big meshes like the caves' rock to it), anywhere else
+/// on the land as before.
+struct CaveGround {
+    inner: std::sync::Arc<dyn engine::world::GroundQuery>,
+    floors: std::sync::Arc<Vec<Floor>>,
+}
+
+impl engine::world::GroundQuery for CaveGround {
+    fn sample(&self, p: DVec3) -> Option<engine::world::GroundSample> {
+        match self.floors.iter().find_map(|f| f.under(p)) {
+            Some(height) => Some(engine::world::GroundSample {
+                height,
+                normal: Vec3::Y,
+                surface: ROCK_SURFACE,
+            }),
+            None => self.inner.sample(p),
+        }
+    }
+
+    fn height(&self, p: DVec3) -> Option<f64> {
+        self.floors
+            .iter()
+            .find_map(|f| f.under(p))
+            .or_else(|| self.inner.height(p))
+    }
+}
+
+/// The ground this module put in: (the ground it wrapped, the caves it knew).
+#[derive(Resource, Clone)]
+struct CaveGroundOn(std::sync::Arc<dyn engine::world::GroundQuery>, usize);
+
+/// Keeps the caves' floors in the world's ground: wraps whatever ground the terrain put in
+/// once the caves are seated, and again whenever it puts in a new one (`Update`).
+pub fn ground_knows_caves(world: &mut World) {
+    let Some(floors) = world.get_resource::<CaveFloors>().map(|f| f.0.clone()) else {
+        return;
+    };
+    let Some(now) = world
+        .get_resource::<engine::world::Ground>()
+        .map(|g| g.0.clone())
+    else {
+        return;
+    };
+    if world
+        .get_resource::<CaveGroundOn>()
+        .is_some_and(|on| std::sync::Arc::ptr_eq(&on.0, &now) && on.1 == floors.len())
+    {
+        return;
+    }
+    // A new ground from the terrain, or ours with fewer caves in it: wrap the land under it.
+    let inner = match world.remove_resource::<CaveGroundOn>() {
+        Some(on) if std::sync::Arc::ptr_eq(&on.0, &now) => world
+            .get_resource::<CaveLand>()
+            .map_or(now.clone(), |l| l.0.clone()),
+        _ => now.clone(),
+    };
+    world.insert_resource(CaveLand(inner.clone()));
+    let wrapped: std::sync::Arc<dyn engine::world::GroundQuery> = std::sync::Arc::new(CaveGround {
+        inner,
+        floors: floors.clone(),
+    });
+    world.insert_resource(engine::world::Ground(wrapped.clone()));
+    world.insert_resource(CaveGroundOn(wrapped, floors.len()));
+}
+
+/// The land under the caves' ground (what the terrain put in).
+#[derive(Resource, Clone)]
+struct CaveLand(std::sync::Arc<dyn engine::world::GroundQuery>);
+
+/// Keeps the caves' foes in the hollow, where NPC AI cannot see the rock: one that has gone
+/// into a wall or under a floor goes back to where it last stood in the open; one lying up
+/// stays in its lair (`FixedUpdate`, after NPC AI has moved them).
+pub fn keep_foes(world: &mut World) {
+    let Some(floors) = world.get_resource::<CaveFloors>().map(|f| f.0.clone()) else {
+        return;
+    };
+    let mut q = world.query::<(
+        &CaveFoe,
+        &mut Lair,
+        &mut Transform,
+        Option<&mut engine_npc::wildlife::AnimalMind>,
+    )>();
+    for (f, mut lair, mut t, mind) in q.iter_mut(world) {
+        let Some(floor) = floors.iter().find(|fl| fl.id == f.cave) else {
+            continue;
+        };
+        if f.sleeping {
+            // An animal lies down to it (its pose is drawn from its state after this).
+            if let Some(mut m) = mind
+                && m.state != engine_npc::wildlife::AnimalState::Rest
+            {
+                m.state = engine_npc::wildlife::AnimalState::Rest;
+            }
+            // Lying up: in its lair, on the floor there.
+            let y = floor.under(lair.at + DVec3::Y * 0.6).unwrap_or(lair.at.y);
+            let at = DVec3::new(lair.at.x, y, lair.at.z);
+            if t.translation.distance(at) > 0.05 {
+                t.translation = at;
+            }
+            lair.last = at;
+            continue;
+        }
+        if floor.in_rock(t.translation + DVec3::Y * 0.4) {
+            t.translation = lair.last;
+        } else {
+            lair.last = t.translation;
+        }
+    }
 }
 
 // --- What goes on in a cave ----------------------------------------------------------------
@@ -2937,6 +3152,7 @@ fn rouse(world: &mut World, s: &CaveSite, def: &DungeonDef, st: &CaveState) {
                     sleeping: f.sleeping,
                 },
                 CavePart(s.id),
+                Lair { at: p, last: p },
             ));
             if !wolf {
                 world.entity_mut(e).insert(engine_rpg::Opinion {
@@ -3193,7 +3409,8 @@ pub fn register(app: &mut App) {
         "Loose stones walling up a cave's hidden passage: found (a draught felt), shifted.",
     )
     .save_component::<LooseStones>();
-    app.add_systems(Update, (seat, run).chain());
+    app.add_systems(Update, (seat, ground_knows_caves, run).chain());
+    app.add_systems(FixedUpdate, keep_foes.after(engine_npc::NpcSet::Act));
 }
 
 #[cfg(test)]
@@ -3210,6 +3427,54 @@ mod tests {
         let d = r.dungeons.get("hollowfang_den").cloned().unwrap();
         let c = d.cave.clone().unwrap();
         (d, c)
+    }
+
+    /// Land at 0.25 m everywhere.
+    struct Land;
+    impl engine::world::GroundQuery for Land {
+        fn sample(&self, _p: DVec3) -> Option<engine::world::GroundSample> {
+            Some(engine::world::GroundSample {
+                height: 0.25,
+                normal: Vec3::Y,
+                surface: engine::world::SurfaceId::DEFAULT,
+            })
+        }
+    }
+
+    #[test]
+    fn a_body_in_the_hollow_stands_on_the_rock_floor_not_the_land_under_it() {
+        use engine::world::GroundQuery;
+        let (_, cave) = den();
+        let lift = 1.2;
+        let carving = Carving::new(&cave, pieces(&cave, lift, &|_, _| 0.0));
+        let at = DVec3::new(100.0, 0.25, -50.0);
+        let rot = Quat::from_rotation_y(0.6);
+        let floor = Floor::new("hollowfang_den", at, rot, carving);
+        let ground = CaveGround {
+            inner: std::sync::Arc::new(Land),
+            floors: std::sync::Arc::new(vec![floor.clone()]),
+        };
+        for id in ["bonepit", "bed", "throat"] {
+            let c = cave.chamber(id).unwrap();
+            let mid = at + (rot * Vec3::new(c.at[0], c.at[1] + lift, c.at[2])).as_dvec3();
+            // From the air over the floor, as NPC AI asks from a body's knees: the floor.
+            let h = ground.height(mid + DVec3::Y * 0.6).unwrap();
+            assert!(
+                (h - mid.y).abs() < 0.35,
+                "{id}: floor {h:.2}, chamber {:.2}",
+                mid.y
+            );
+            let s = ground.sample(mid + DVec3::Y * 0.6).unwrap();
+            assert_eq!(s.surface, ROCK_SURFACE);
+            // From high above (the knoll's side of things) and far off: the land as before.
+            assert_eq!(ground.height(DVec3::new(mid.x, 1000.0, mid.z)), Some(0.25));
+            assert_eq!(ground.height(mid + DVec3::new(80.0, 0.6, 0.0)), Some(0.25));
+            // Under the floor is rock; the air over it is not.
+            assert!(floor.in_rock(mid - DVec3::Y * 0.5), "{id}");
+            assert!(!floor.in_rock(mid + DVec3::Y * 0.6), "{id}");
+        }
+        // Out on the land past the rock: not rock.
+        assert!(!floor.in_rock(at + DVec3::new(0.0, 0.5, 60.0)));
     }
 
     #[test]

@@ -390,6 +390,19 @@
     {
      "level": 1,
      "list": "builders_yard"
+    },
+    {
+     "level": 1,
+     "item": "fishing_rod",
+     "chance": 0.8
+    },
+    {
+     "level": 1,
+     "item": "worms",
+     "count": [
+      5,
+      12
+     ]
     }
    ]
   },

@@ -745,6 +745,16 @@ pub fn register(app: &mut App) {
         },
     );
     app.register_api(
+        "rpg.fish",
+        "What bites in a water: {water: lake | river | cave, hour?} -> {water, fish: [{id, \
+         name, item, kg, fight, feeding}]}.",
+        r#"{"water": "river", "hour": 6.5}"#,
+        |world, args| {
+            let records = world.get_resource::<RpgRecords>().ok_or("no RPG records")?;
+            Ok(crate::fishing::api_fish(records, &args))
+        },
+    );
+    app.register_api(
         "rpg.clear_dungeon",
         "Clears a dungeon for the player (a quest's own ending): {id, how: killed | talked | \
          asleep} -> {ok, first}. Once only; it stays cleared after it fills again.",

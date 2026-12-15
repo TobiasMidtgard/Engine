@@ -1,0 +1,135 @@
+{
+ "kind": "fish",
+ "records": [
+  {
+   "id": "brown_trout",
+   "name": "Brown trout",
+   "item": "brown_trout",
+   "waters": [
+    "river",
+    "lake"
+   ],
+   "hours": [
+    [
+     4.5,
+     9.0
+    ],
+    [
+     18.0,
+     22.0
+    ]
+   ],
+   "weight_kg": [
+    0.2,
+    2.6
+   ],
+   "fight": 0.55,
+   "common": 1.0
+  },
+  {
+   "id": "perch",
+   "name": "Perch",
+   "item": "perch",
+   "waters": [
+    "lake",
+    "river"
+   ],
+   "hours": [
+    [
+     7.0,
+     11.0
+    ],
+    [
+     15.0,
+     19.0
+    ]
+   ],
+   "weight_kg": [
+    0.1,
+    0.8
+   ],
+   "fight": 0.25,
+   "common": 1.6
+  },
+  {
+   "id": "pike",
+   "name": "Pike",
+   "item": "pike",
+   "waters": [
+    "lake"
+   ],
+   "hours": [
+    [
+     5.0,
+     10.0
+    ],
+    [
+     17.0,
+     21.0
+    ]
+   ],
+   "weight_kg": [
+    1.0,
+    8.0
+   ],
+   "fight": 0.85,
+   "common": 0.35
+  },
+  {
+   "id": "grayling",
+   "name": "Grayling",
+   "item": "grayling",
+   "waters": [
+    "river"
+   ],
+   "hours": [
+    [
+     9.0,
+     16.0
+    ]
+   ],
+   "weight_kg": [
+    0.2,
+    1.2
+   ],
+   "fight": 0.4,
+   "common": 0.8
+  },
+  {
+   "id": "eel",
+   "name": "Eel",
+   "item": "eel",
+   "waters": [
+    "lake",
+    "river"
+   ],
+   "hours": [
+    [
+     21.0,
+     4.0
+    ]
+   ],
+   "weight_kg": [
+    0.3,
+    1.6
+   ],
+   "fight": 0.45,
+   "common": 0.6
+  },
+  {
+   "id": "pale_cavefish",
+   "name": "Pale cavefish",
+   "item": "pale_cavefish",
+   "waters": [
+    "cave"
+   ],
+   "hours": [],
+   "weight_kg": [
+    0.05,
+    0.3
+   ],
+   "fight": 0.15,
+   "common": 1.0
+  }
+ ]
+}

@@ -42,6 +42,7 @@ mod doors;
 mod down;
 mod farmer;
 mod film;
+mod fishing;
 mod flow;
 mod foes;
 mod footing;
@@ -316,6 +317,7 @@ fn main() {
     barrow::register(&mut app);
     cave::register(&mut app);
     veins::register(&mut app);
+    fishing::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);
     notices::register(&mut app);

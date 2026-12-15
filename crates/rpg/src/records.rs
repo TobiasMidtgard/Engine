@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 16] = [
+const BASE_FILES: [(&str, &str); 17] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -91,10 +91,14 @@ const BASE_FILES: [(&str, &str); 16] = [
         "records/rpg/dungeons.json",
         include_str!("../../../assets/records/rpg/dungeons.json"),
     ),
+    (
+        "records/rpg/fish.json",
+        include_str!("../../../assets/records/rpg/fish.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 17] = [
+pub const KINDS: [&str; 18] = [
     "item",
     "skill",
     "recipe",
@@ -112,6 +116,7 @@ pub const KINDS: [&str; 17] = [
     "festival",
     "preserve",
     "dungeon",
+    "fish",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -146,6 +151,8 @@ pub struct RpgRecords {
     pub preserves: BTreeMap<String, crate::hunting::PreserveDef>,
     /// Dungeons: their zone, boss, boss chest and when they fill again.
     pub dungeons: BTreeMap<String, crate::dungeons::DungeonDef>,
+    /// Fish: the waters they live in, when they feed, how they fight.
+    pub fish: BTreeMap<String, crate::fishing::FishDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -188,6 +195,7 @@ impl RpgRecords {
         r.festivals = typed(records, "festival", &mut r.problems);
         r.preserves = typed(records, "preserve", &mut r.problems);
         r.dungeons = typed(records, "dungeon", &mut r.problems);
+        r.fish = typed(records, "fish", &mut r.problems);
         // A dungeon with its own levels and no zone record makes its zone (named by its id).
         for d in r.dungeons.values_mut() {
             if d.zone.is_empty() {
@@ -438,6 +446,7 @@ impl RpgRecords {
             }
             out.extend(Self::check_dungeon_places(self, d));
         }
+        out.extend(crate::fishing::check(self));
         for u in self.home_upgrades.values() {
             if let Some(i) = &u.gives
                 && !self.items.contains_key(i)

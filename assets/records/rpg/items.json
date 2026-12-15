@@ -2383,6 +2383,92 @@
    }
   },
   {
+   "id": "brown_trout",
+   "name": "Brown trout",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 0.6,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 4,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "perch",
+   "name": "Perch",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "pike",
+   "name": "Pike",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 2.5,
+   "value_chits": 9,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "heal": 6,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "grayling",
+   "name": "Grayling",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 4,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "pale_cavefish",
+   "name": "Pale cavefish",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 0.15,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 2,
+    "over_s": 20
+   },
+   "effect": "Blind and white from the dark"
+  },
+  {
    "id": "roast_meat",
    "name": "Roast meat",
    "category": "food",
@@ -5168,6 +5254,31 @@
    "rarity": "Common",
    "stack": 1,
    "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "fishing_rod",
+   "name": "Fishing rod",
+   "category": "tool",
+   "type": "Tool",
+   "weight_kg": 1.0,
+   "value_chits": 12,
+   "rarity": "Common",
+   "stack": 1,
+   "effect": "Casts a line into deep water"
+  },
+  {
+   "id": "worms",
+   "name": "Worms",
+   "category": "misc",
+   "type": "Bait",
+   "tags": [
+    "bait"
+   ],
+   "weight_kg": 0.05,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "effect": "Bait: something bites sooner"
   },
   {
    "id": "folding_glider",

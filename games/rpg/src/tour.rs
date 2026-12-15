@@ -2310,9 +2310,11 @@ fn steps() -> Vec<Step> {
         Step {
             name: "140_den_knoll",
             // Ten in the morning east of the sheepfold: Hollowfang Den, a knoll of rock and turf
-            // with the wolves' mouth under its brow, grown from its record.
+            // with the wolves' mouth under its brow, grown from its record. (A lantern in the
+            // pack: inside, the den is dark but for the bone pit's crack.)
             enter: |w| {
                 begin_as(w, "valley_hand", "nothing");
+                call(w, "rpg.give", json!({"item": "lantern", "count": 1}));
                 to_hour(w, 10.0);
                 barrow_quiet(w);
                 at_cave(w, 0, "", [2.5, 0.0, 9.0], [-0.2, 0.0, -1.0], 7.5, -0.02);
@@ -2605,7 +2607,106 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        Step {
+            name: "156_lake_cast",
+            // Off the end of the lake's jetty at dusk with a rod and a tin of worms from the
+            // farm's stores: the line out, the red float riding the swell, the falls across
+            // the water ("Reel in").
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 19.3);
+                call(w, "rpg.unequip", json!({"slot": "main_hand"}));
+                call(w, "rpg.give", json!({"item": "fishing_rod", "count": 1}));
+                call(w, "rpg.give", json!({"item": "worms", "count": 6}));
+                at_jetty(w, 16.0, 0.0, 3.4, -0.17);
+                do_soon(w, 12, crate::fishing::tour_cast);
+            },
+            frames: 56,
+            check: None,
+        },
+        Step {
+            name: "157_lake_bite",
+            // A bite: the float dragged under, rings on the water ("A bite!", "Strike!").
+            enter: |w| {
+                crate::fishing::tour_bite(w);
+            },
+            frames: 9,
+            check: None,
+        },
+        Step {
+            name: "158_lake_fight",
+            // Struck: a pike on, running, the rod bowed and the line hissing out; the strain
+            // on the line and the line out read under the compass (let it run, or it snaps).
+            enter: |w| {
+                crate::fishing::tour_fight(w, "pike", 4.6, 12.0, 0.7, true);
+                turn_camera(w, 0.95, 2.7, -0.1);
+                do_soon(w, 27, |w| {
+                    crate::fishing::tour_fight(w, "pike", 4.6, 13.5, 0.76, true);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "159_lake_landed",
+            // Played out and brought in to the boards: "Landed: Pike, 4.6 kg", in the pack.
+            enter: |w| {
+                crate::fishing::tour_fight(w, "pike", 4.6, 1.2, 0.1, false);
+                turn_camera(w, 0.0, 3.4, -0.17);
+            },
+            frames: 14,
+            check: None,
+        },
     ]
+}
+
+/// On the lake's jetty (the Valley's lake round world 240, -175, the jetty off its west
+/// shore looking east across the water to the falls; as `engine_water::demo::valley_jetty`
+/// finds it): `along` m out from the bank, facing out along the deck.
+fn at_jetty(w: &mut World, along: f64, side: f64, boom: f32, pitch: f32) {
+    let mid = DVec2::new(240.0, -175.0);
+    let level = 0.0;
+    let bearing = std::f64::consts::PI * 0.9;
+    let out = DVec2::new(bearing.cos(), bearing.sin());
+    let land = w.get_resource::<engine::world::Ground>().cloned();
+    let ground = |p: DVec2| {
+        land.as_ref()
+            .and_then(|g| g.0.height(DVec3::new(p.x, 1000.0, p.y)))
+            .unwrap_or(level)
+    };
+    let mut r = 0.0;
+    while ground(mid + out * r) < level + 0.3 && r < 110.0 {
+        r += 0.5;
+    }
+    let shore = mid + out * r;
+    let deck = (level + 0.65).max(ground(shore) + 0.08);
+    let d = -out;
+    let right = DVec2::new(-d.y, d.x);
+    let p = shore + d * along + right * side;
+    let site = *w.resource::<stage::Site>();
+    let local = site.local(DVec3::new(p.x, deck + 0.15, p.y));
+    at_place_pitched(
+        w,
+        DVec3::ZERO,
+        local.to_array(),
+        [d.x as f32, 0.0, d.y as f32],
+        boom,
+        pitch,
+    );
+}
+
+/// The camera swung `turn` rad off the way the player faces (the player staying put), its
+/// boom `boom` m, pitched `pitch`.
+fn turn_camera(w: &mut World, turn: f32, boom: f32, pitch: f32) {
+    let Some(h) = hero(w) else { return };
+    let ahead = flow::facing(w, h);
+    let yaw = (-ahead.x).atan2(-ahead.z) + turn;
+    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(w) {
+        c.distance = boom;
+        c.yaw = yaw;
+        c.pitch = pitch;
+    }
 }
 
 /// The player in cave `i`'s frame (`crate::cave::CAVES`, seated), at `chamber`'s floor middle

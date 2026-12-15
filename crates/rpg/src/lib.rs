@@ -46,6 +46,7 @@ pub mod craft;
 pub mod defeat;
 pub mod disguise;
 pub mod dungeons;
+pub mod fishing;
 pub mod foes;
 pub mod homes;
 pub mod hooks;

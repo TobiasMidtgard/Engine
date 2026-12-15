@@ -1905,6 +1905,22 @@ fn robbers(world: &mut World, at: DVec3, b: &mut Barrow) {
             ));
         }
     }
+    // Their hedge-witch, a robber who casts (the magic module's hexer), keeps back by the tent
+    // and throws bolts while the two with swords close.
+    let p = point(world, [CAMP[0] + 0.2, 0.95, CAMP[1] + 2.1]);
+    if let Ok(e) =
+        crate::magic::foes::spawn_hexer(world, p, camp, None, "Grave robbers' hexer", None)
+    {
+        world.entity_mut(e).insert((
+            GraveRobber,
+            engine_rpg::Opinion {
+                outlook: "bandits".into(),
+                faction: "bandit".into(),
+                place: ID.into(),
+                ..Default::default()
+            },
+        ));
+    }
     let lamp_at = point(world, [CAMP[0] + 0.9, 0.0, CAMP[1] - 0.2]);
     world.spawn((
         Name::new("barrow robbers' camp lantern"),
