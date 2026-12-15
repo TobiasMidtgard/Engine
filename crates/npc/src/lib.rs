@@ -80,6 +80,7 @@ pub mod sounder;
 pub mod squad;
 pub mod stalk;
 pub mod stocks;
+pub mod street;
 pub mod tactics;
 pub mod tavern;
 pub mod town_dog;
@@ -202,6 +203,8 @@ impl Plugin for NpcPlugin {
             .init_resource::<shops::Shops>()
             .init_resource::<crafts::Crafts>()
             .init_resource::<limewash::Limewash>()
+            .init_resource::<street::Street>()
+            .init_resource::<street::Cookouts>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

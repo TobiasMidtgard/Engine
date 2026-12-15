@@ -6,8 +6,9 @@
 //! * **When.** On [`WASH_DAY`], dry, from [`FROM_H`] (each household a little later, up to
 //!   [`STAGGER_H`]) until [`LAST_START_H`]: a household's homemaker (`trade.homemaker`) who is
 //!   at home and calm starts. Once a household a wash day.
-//! * **Where.** The nearest known water's edge ([`crate::waterside`]) or well within
-//!   [`WATER_M`] of the door, else a tub set down before it. The washer kneels there and scrubs
+//! * **Where.** The household's own tub by its door ([`crate::street`]), else the nearest
+//!   known water's edge ([`crate::waterside`]) or well within [`WATER_M`] of the door, else a
+//!   tub set down before it. The washer kneels there and scrubs
 //!   and beats the linen (param `wash`, trigger `beat`, story word `wash`) for a while
 //!   ([`WASH_S`]).
 //! * **The line.** Two posts and a line beside the house ([`LINE_OUT_M`] out from the wall, on
@@ -104,6 +105,9 @@ pub enum Site {
     Water(DVec3, Vec3),
     /// A well: where it is.
     Well(DVec3),
+    /// The household's own tub (street furniture, drawn by the town): where one kneels at
+    /// it, and the way it faces.
+    Own(DVec3, DVec3),
 }
 
 impl Site {
@@ -116,6 +120,7 @@ impl Site {
                 (at - to * 0.95, to)
             }
             Site::Water(at, out) => (at, out.as_dvec3()),
+            Site::Own(at, face) => (at, face),
             Site::Well(at) => {
                 // Round the well on the side toward home, in one of eight places, so washers
                 // from neighbouring houses stand apart rather than in one another.
@@ -130,7 +135,7 @@ impl Site {
 
     fn word(&self) -> &'static str {
         match self {
-            Site::Tub(_) => "tub",
+            Site::Tub(_) | Site::Own(..) => "tub",
             Site::Water(..) => "water",
             Site::Well(_) => "well",
         }

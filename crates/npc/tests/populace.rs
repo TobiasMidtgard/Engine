@@ -1198,3 +1198,165 @@ fn on_a_fair_morning_the_cooper_works_before_the_door_and_takes_it_in_at_evening
     assert!(c.watchers.is_empty(), "nobody left watching");
     assert!(lowest > -0.5, "nobody in the water: {lowest:.2}");
 }
+
+/// The test town with street furniture by the homes' doors: a bench beside `w2`'s and
+/// `e1`'s, a tub before `w1`'s, a cook stand before `w3`'s, timber on the middle raft.
+fn furnished() -> TownPlan {
+    use engine_npc::populace::{PieceKind, PlanPiece};
+    let mut plan = plan();
+    let wall = |id: &str| {
+        let h = plan.houses.iter().find(|h| h.id == id).unwrap();
+        DVec3::new(h.floor.x, DECK, h.floor.z + h.half.y)
+    };
+    let piece = |kind, at: DVec3, half: DVec2, tall: f64| PlanPiece {
+        kind,
+        at,
+        yaw: 0.0,
+        half,
+        tall,
+    };
+    let bench = |id: &str| {
+        piece(
+            PieceKind::Bench,
+            wall(id) + DVec3::new(1.7, 0.0, 0.24),
+            DVec2::new(0.8, 0.22),
+            0.45,
+        )
+    };
+    plan.pieces = vec![
+        bench("w2"),
+        bench("e1"),
+        piece(
+            PieceKind::WashTub,
+            wall("w1") + DVec3::new(-1.8, 0.0, 1.0),
+            DVec2::new(0.35, 0.35),
+            0.5,
+        ),
+        piece(
+            PieceKind::CookStand,
+            wall("w3") + DVec3::new(1.8, 0.0, 1.0),
+            DVec2::new(0.3, 0.3),
+            0.85,
+        ),
+        piece(
+            PieceKind::TimberStack,
+            DVec3::new(-9.0, DECK, 6.5),
+            DVec2::new(1.5, 0.5),
+            0.8,
+        ),
+    ];
+    plan
+}
+
+/// Whether anyone of `folk` stands inside a piece's solid part (a body's middle within it).
+fn inside_a_piece(app: &App, folk: &[Entity]) -> Option<(Entity, DVec3)> {
+    let street = app.world.resource::<engine_npc::street::Street>();
+    folk.iter().find_map(|&e| {
+        let p = pos(app, e);
+        street
+            .pieces
+            .iter()
+            .any(|piece| {
+                let (mid, half) = piece.solid();
+                let d = p - mid;
+                let x = d.dot(piece.side()).abs();
+                let z = d.dot(piece.front()).abs();
+                x < f64::from(half.x) - 0.05 && z < f64::from(half.z) - 0.05
+            })
+            .then_some((e, p))
+    })
+}
+
+#[test]
+fn at_supper_a_household_cooks_at_its_stand_and_nobody_walks_through_the_furniture() {
+    use engine_npc::street::{Cookouts, Street};
+    let (mut app, folk) = lagoon_of(furnished(), 17.35, 1.0, 8);
+    {
+        let mut c = app.world.resource_mut::<Cookouts>();
+        c.cook_in_100 = Some(100);
+        c.start_h = Some(17.4);
+    }
+    {
+        let street = app.world.resource::<Street>();
+        assert_eq!(street.pieces.len(), 5);
+        let homes: Vec<_> = street
+            .pieces
+            .iter()
+            .filter_map(|p| p.home.clone())
+            .collect();
+        assert_eq!(
+            homes.len(),
+            4,
+            "bench, bench, tub, stand by doors: {homes:?}"
+        );
+    }
+    let (mut cooking, mut through) = (false, None);
+    for _ in 0..(4 * 200) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        let c = app.world.resource::<Cookouts>();
+        for &e in &folk {
+            let at_pot = c.of(e).is_some_and(|j| flat(pos(&app, e), j.at) < 0.3);
+            let ladle = app
+                .world
+                .get::<engine_world::animation::AnimationParams>(e)
+                .is_some_and(|a| a.get("cook") > 0.5);
+            let chore = app
+                .world
+                .get::<ResidentState>(e)
+                .is_some_and(|s| s.activity == Activity::Chore);
+            cooking |= at_pot && ladle && chore;
+        }
+    }
+    assert!(!told(&app, "cook_out").is_empty(), "out to the stand");
+    assert!(cooking, "stirring the pot at the stand");
+    assert_eq!(through, None, "walked through a piece");
+}
+
+#[test]
+fn of_a_fine_evening_a_household_with_a_bench_sits_out_on_it() {
+    use engine_npc::evening::Evenings;
+    let (mut app, folk) = lagoon_of(furnished(), 18.4, 1.0, 0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    {
+        let mut ev = app.world.resource_mut::<Evenings>();
+        ev.in_100 = Some(100);
+        ev.visits_in_100 = Some(0);
+        ev.stay_in_100 = Some(100);
+    }
+    let day = app.world.resource::<GameClock>().day();
+    let out = app
+        .world
+        .resource::<Evenings>()
+        .out_hour("raft.w2.home", day)
+        .expect("w2 sits out");
+    app.insert_resource(GameClock {
+        timescale: 1.0,
+        ..GameClock::at(day, out - 0.01)
+    });
+    let (mut on_bench, mut through) = (0usize, None);
+    for _ in 0..(4 * 200) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        let ev = app.world.resource::<Evenings>();
+        let sat = ev
+            .sitters
+            .iter()
+            .filter(|s| s.bench && s.sat.is_some() && flat(pos(&app, s.who), s.seat) < 0.15)
+            .count();
+        on_bench = on_bench.max(sat);
+    }
+    let homes: Vec<String> = told(&app, "sit_out")
+        .iter()
+        .map(|e| e.item.clone())
+        .collect();
+    assert!(
+        homes.iter().any(|h| h == "raft.w2.home"),
+        "w2 out: {homes:?}"
+    );
+    assert!(on_bench >= 1, "sat on the bench, on its seat");
+    assert_eq!(through, None, "walked through a piece");
+}

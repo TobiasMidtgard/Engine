@@ -17,6 +17,9 @@
 //!   (the square named [`MARKET_ROOM`] is the market); a yard may keep a [`CrowdDistrict`] of
 //!   strollers as well.
 //! * **Stalls.** Each [`PlanStall`] is a stall owned by one stallholder.
+//! * **Street furniture.** Each [`PlanPiece`] (a bench, a wash tub, a cook stand, a net rack,
+//!   timber, eel pots: the town draws them) stands as an obstacle people walk round, and those
+//!   by a house's door are its household's to sit on, wash in and cook at ([`crate::street`]).
 //! * **People.** Every workplace gets its workers from the homes nearest it (two at most from
 //!   a house); a home's household is its worker (a docker at the nearest warehouse if no
 //!   workplace is left), often a spouse keeping the house, and sometimes a child or an elder.
@@ -38,6 +41,7 @@ use crate::crowd::CrowdDistrict;
 use crate::days::Resident;
 use crate::errands::mix;
 use crate::seed::Seed;
+pub use crate::street::{PieceKind, PlanPiece};
 use crate::trades::MARKET_ROOM;
 use crate::visuals::StandIn;
 
@@ -142,6 +146,8 @@ pub struct TownPlan {
     pub houses: Vec<PlanHouse>,
     pub yards: Vec<PlanYard>,
     pub stalls: Vec<PlanStall>,
+    /// The street's furniture ([`crate::street`]).
+    pub pieces: Vec<PlanPiece>,
     /// The most people (0: no limit); workplaces are filled first, nearest the market first.
     pub most: usize,
 }
@@ -1243,6 +1249,33 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             ))
             .id();
         out.folk.push(e);
+    }
+    // The street's furniture: in the way, and the households' by their doors.
+    let doors: Vec<(String, DVec3)> = plan
+        .houses
+        .iter()
+        .filter(|h| h.use_ == Use::Home)
+        .map(|h| (room_of(t, h), door(h)))
+        .collect();
+    for p in &plan.pieces {
+        let piece = crate::street::Piece::new(p, crate::street::home_of(p, &doors));
+        let (mid, half) = piece.solid();
+        world.spawn((
+            Name::new(format!("{t} street piece")),
+            Transform {
+                translation: mid,
+                rotation: Quat::from_rotation_y(p.yaw),
+                ..Default::default()
+            },
+            Collider::cuboid(half),
+        ));
+        if let Some(mut street) = world.get_resource_mut::<crate::street::Street>() {
+            street.add(piece);
+        } else {
+            let mut street = crate::street::Street::default();
+            street.add(piece);
+            world.insert_resource(street);
+        }
     }
     // The town's dog: the inn's (else the first household's), lying beside the door.
     let kennel = plan

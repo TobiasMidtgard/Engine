@@ -6,7 +6,9 @@
 //!   in [`OUT_H`]) send whoever is at home with nothing to do (their day's free hours at
 //!   home: the one who keeps house, the old) out to sit by the door: a stool set down against
 //!   the wall on the side away from the woodpile ([`SEAT_SIDE_M`], action `sit`, the stool
-//!   drawn while they sit). They sit until their free hours end or [`IN_H`], or the rain.
+//!   drawn while they sit). A house with its own bench by the door ([`crate::street`]) sits
+//!   on that instead, side by side (no stool), and brings stools out only for more than it
+//!   seats. They sit until their free hours end or [`IN_H`], or the rain.
 //! * **Over the way.** One sitting out with a neighbour out too within [`VISIT_M`], neither
 //!   visited today, may take its stool over (param `carry_stool`) and sit beside them: they
 //!   talk by turns ([`TURN_S`], param `talk_gesture`; the others look at whoever talks), the
@@ -123,6 +125,8 @@ pub struct Sitter {
     pub visit_until: Option<f64>,
     /// Gone to the door to call the children in.
     pub calling: bool,
+    /// Its seat is on the house's bench (no stool).
+    pub bench: bool,
 }
 
 /// A child out to play before its door.
@@ -193,6 +197,10 @@ pub struct Evenings {
     pub triggers: Vec<(Entity, &'static str)>,
     left: Vec<Entity>,
     stools: Vec<(Entity, Entity)>,
+    /// Each household's bench seats ([`crate::street::Street::bench_seats`]) and the street's
+    /// version they are from.
+    pub benches: std::collections::HashMap<String, Vec<(DVec3, DVec3)>>,
+    pub benches_from: u64,
     /// Where those out are, as of the last step, and its time.
     at: std::collections::HashMap<Entity, DVec3>,
     now: f64,
@@ -272,6 +280,37 @@ impl Evenings {
             yard.door + yard.out * SEAT_OUT_M + right * (side * along),
             face,
         )
+    }
+
+    /// The `k`th place to sit out at `home`: on its bench while there is room on it (then
+    /// `true`), else a stool by the door (on the bench's other side when it has one).
+    pub fn place(
+        benches: &std::collections::HashMap<String, Vec<(DVec3, DVec3)>>,
+        home: &str,
+        yard: &Yard,
+        k: usize,
+    ) -> (DVec3, DVec3, bool) {
+        match benches.get(home) {
+            Some(seats) if k < seats.len() => (seats[k].0, seats[k].1, true),
+            Some(seats) => {
+                let other = Yard {
+                    pile: Some(-yard.pile.unwrap_or(-1.0)),
+                    ..*yard
+                };
+                let (at, face) = Self::seat(&other, k - seats.len());
+                (at, face, false)
+            }
+            None => {
+                let (at, face) = Self::seat(yard, k);
+                (at, face, false)
+            }
+        }
+    }
+
+    /// Held on its seat on a bench once near it (where, facing).
+    pub fn held(&self, who: Entity, pos: DVec3) -> Option<(DVec3, DVec3)> {
+        let s = self.sitter(who)?;
+        (s.bench && !s.calling && flat(pos, s.seat) < 1.5).then_some((s.seat, s.face))
     }
 
     /// One step. `yards` the households' ways out ([`crate::chores::Chores::yards`]).
@@ -388,10 +427,11 @@ impl Evenings {
             }
             if visiting_over && let Some(y) = yard_of(&s.home) {
                 // Home with the stool, and down again at its own door.
-                let (seat, face) = Self::seat(&y, 0);
+                let (seat, face, bench) = Self::place(&self.benches, &s.home, &y, 0);
                 s.at = s.home.clone();
                 s.seat = seat;
                 s.face = face;
+                s.bench = bench;
                 s.sat = None;
                 s.since = now;
                 s.visit_until = None;
@@ -401,8 +441,10 @@ impl Evenings {
             }
             if s.sat.is_none() {
                 if flat(f.pos, s.seat) <= THERE_M {
-                    // Sat where it stopped (it turns there).
-                    s.seat = f.pos;
+                    // Sat where it stopped (it turns there); on a bench, on its seat.
+                    if !s.bench {
+                        s.seat = f.pos;
+                    }
                     s.sat = Some(now);
                 } else if now - s.since > GOING_MOST_S {
                     gone.push(k);
@@ -519,7 +561,7 @@ impl Evenings {
                         continue;
                     }
                     let k = self.sitters.iter().filter(|s| &s.at == home).count();
-                    let (seat, face) = Self::seat(&yard, k);
+                    let (seat, face, bench) = Self::place(&self.benches, home, &yard, k);
                     self.sitters.push(Sitter {
                         who: f.who,
                         home: home.to_string(),
@@ -530,6 +572,7 @@ impl Evenings {
                         since: now,
                         visit_until: None,
                         calling: false,
+                        bench,
                     });
                     self.sat_out.push(f.who);
                     events.push(said("sit_out", f.who, None, home));
@@ -604,11 +647,12 @@ impl Evenings {
                 continue;
             };
             let taken = self.sitters.iter().filter(|s| &s.at == host).count();
-            let (seat, face) = Self::seat(&y, taken);
+            let (seat, face, bench) = Self::place(&self.benches, host, &y, taken);
             let s = &mut self.sitters[*k];
             s.at = host.clone();
             s.seat = seat;
             s.face = face;
+            s.bench = bench;
             s.sat = None;
             s.since = now;
             s.visit_until = Some(now + between(mix((home, host, day)), VISIT_S));
@@ -682,7 +726,7 @@ impl Evenings {
         let want: Vec<(Entity, DVec3, DVec3)> = self
             .sitters
             .iter()
-            .filter(|s| s.sat.is_some() && !s.calling)
+            .filter(|s| s.sat.is_some() && !s.calling && !s.bench)
             .map(|s| (s.who, s.seat, s.face))
             .collect();
         self.stools.retain(|(who, e)| {
@@ -780,7 +824,7 @@ pub(crate) fn evening_want(
     } = e.goal_of(a.me)?;
     let sitter = e.sitter(a.me);
     // The stool under its arm on the way to the seat (out of the house, over the way, home).
-    let carrying = sitter.is_some_and(|s| s.sat.is_none() && !s.calling);
+    let carrying = sitter.is_some_and(|s| s.sat.is_none() && !s.calling && !s.bench);
     // Sat on its stool (no spot: the pose is held here, as at the water's edge), a moment
     // after the stool is down from under its arm (the animation eases the carry out first).
     let sat =
