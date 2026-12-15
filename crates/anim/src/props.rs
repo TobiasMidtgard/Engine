@@ -28,6 +28,7 @@ use crate::grip::{GripPresets, Handle, HeldItems, fist_correction};
 use crate::ik::{Reach, ReachIk};
 use crate::retarget::{Retarget, Retargeter};
 use engine_world::animation::AnimationParams;
+use engine_world::combat::WeaponPiece;
 
 fn steel() -> StandardMaterial {
     StandardMaterial::hex(0xc9cdd3)
@@ -182,7 +183,17 @@ const SHIELD_HANDLE: [f32; 2] = [-0.06, 0.06];
 pub fn spawn_sword(world: &mut World, person: Entity) -> Vec<Entity> {
     let grip = [-0.065, 0.05];
     hold(world, person, 1, "sword", BLADE_AXIS, 0.0);
-    sword_parts(world, person, SWORD_BLADE, 0.045, 0.2, grip)
+    let parts = sword_parts(world, person, SWORD_BLADE, 0.045, 0.2, grip);
+    weapon_pieces(world, person, &parts);
+    parts
+}
+
+/// Mark a held weapon's mesh pieces as its holder's ([`WeaponPiece`]), so readers (magic's
+/// imbued blade, vfx, audio) find them without asking this module.
+fn weapon_pieces(world: &mut World, holder: Entity, parts: &[Entity]) {
+    for &e in parts {
+        world.entity_mut(e).insert(WeaponPiece { holder });
+    }
 }
 
 /// A great sword in `person`'s right hand, the left hand on the grip below it: the clips put
@@ -191,6 +202,7 @@ pub fn spawn_sword(world: &mut World, person: Entity) -> Vec<Entity> {
 pub fn spawn_greatsword(world: &mut World, person: Entity) -> Vec<Entity> {
     let grip = [-GREATSWORD_HANDS - 0.08, 0.055];
     let parts = sword_parts(world, person, GREATSWORD_BLADE, 0.055, 0.32, grip);
+    weapon_pieces(world, person, &parts);
     hold(world, person, 1, "greatsword", BLADE_AXIS, 0.0);
     hold(world, person, 0, "greatsword", BLADE_AXIS, GREATSWORD_HANDS);
     // The left fist on the grip below the right, wrapped round it as the clip wraps it.
@@ -1127,5 +1139,23 @@ mod tests {
         }
         // And it reads back as it was written.
         assert_eq!(GripPresets::parse(&presets.to_json()).unwrap(), presets);
+    }
+
+    #[test]
+    fn a_swords_pieces_say_who_holds_it() {
+        let mut world = World::new();
+        let person = world.spawn_empty().id();
+        for parts in [
+            spawn_sword(&mut world, person),
+            spawn_greatsword(&mut world, person),
+        ] {
+            assert!(!parts.is_empty());
+            for e in parts {
+                assert_eq!(
+                    world.get::<WeaponPiece>(e),
+                    Some(&WeaponPiece { holder: person })
+                );
+            }
+        }
     }
 }
