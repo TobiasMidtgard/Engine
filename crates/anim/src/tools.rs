@@ -25,22 +25,23 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, CARRYING_BASKET, CARRYING_LAUNDRY,
-    CARRYING_LOAF, CARRYING_PARCEL, CARRYING_STOOL, CHOP, COOK, CRAFT_LAYERS, CRANK_ARM,
-    CRANK_HANDLE, CRATE, DRAWING, FISHING_SEATED, FISHING_STANDING, FLESHER_WIDTH, GIVING_WATER,
-    HAMMER, HOE, HOE_HELD, HOLDING_CUP, HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT,
-    HOLDING_POLE, HOLDING_RING, HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE,
-    HOLDING_WARE, JUGGLING, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD,
-    OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH,
-    PLANE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING,
-    RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK, SAW_LENGTH, SCROLL_OPEN, SEED_LIP,
-    SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT, STOOL_SEAT, WASHING, WATCH,
-    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, BRUSH_BUTT, BRUSH_REACH, BRUSH_WIDTH,
+    CARRYING_BASKET, CARRYING_LAUNDRY, CARRYING_LOAF, CARRYING_PARCEL, CARRYING_STOOL, CHOP, COOK,
+    CRAFT_LAYERS, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING, FISHING_SEATED, FISHING_STANDING,
+    FLESHER_WIDTH, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP, HOLDING_LINEN, HOLDING_LOAD,
+    HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING, HOLDING_SCRAP, HOLDING_SCROLL,
+    HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING, LAUNDRY_BASKET, LAUNDRY_ON_HIP,
+    LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS,
+    PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, PLANE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP,
+    PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK,
+    SAW_LENGTH, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT,
+    STOOL_SEAT, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
 use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
+use crate::limewash::{LIME_BRUSH_IN_HAND, LIME_BUCKET_IN_HAND};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::shop::HOLDING_BOARD_WARE;
 use crate::xform::Xf;
@@ -60,6 +61,10 @@ pub enum Tool {
     Plane,
     /// The joiner's handsaw, its blade along the right thumb.
     Saw,
+    /// The long-handled limewash brush in the right fist, the head along the thumb.
+    LimeBrush,
+    /// The limewash bucket hanging from the right fist by its bail, the brush standing in it.
+    LimeBucket,
     Hoe,
     Ladle,
     Knife,
@@ -1012,6 +1017,88 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::LimeBrush => {
+            // The ash handle along the thumb, a little proud of the fist's heel; the head
+            // across its far end, broad side to side (the hand's X), the bristles both ways
+            // off the handle so whichever side meets the wall is white with lime.
+            let a = HANDLE_AXIS.normalize();
+            let length = BRUSH_REACH + BRUSH_BUTT;
+            let head = GRIP + a * BRUSH_REACH;
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.015, length),
+                    wood(),
+                    GRIP + a * (BRUSH_REACH - BRUSH_BUTT) * 0.5,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [BRUSH_WIDTH, 0.04, 0.06],
+                    },
+                    wood(),
+                    head,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [BRUSH_WIDTH - 0.01, 0.12, 0.05],
+                    },
+                    StandardMaterial::hex(0xe8e4d8).with_roughness(0.95),
+                    head + a * 0.01,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
+        Tool::LimeBucket => {
+            // Hung from the fist by the bail like the well's pail (the fingers down), the lime
+            // near the brim and the brush stood in it, its handle up past the fist.
+            let a = HANDLE_AXIS.normalize();
+            let down = Vec3::NEG_Y;
+            let top = GRIP + down * PAIL_BELOW_FIST;
+            let mut parts = vec![
+                (
+                    "hand_r",
+                    cyl(PAIL_RADIUS, PAIL_HEIGHT),
+                    StandardMaterial::hex(0x86663f).with_roughness(0.8),
+                    top + down * (PAIL_HEIGHT * 0.5),
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    cyl(PAIL_RADIUS - 0.012, 0.01),
+                    StandardMaterial::hex(0xeeeae0).with_roughness(0.9),
+                    top + down * 0.04,
+                    Quat::IDENTITY,
+                ),
+                ("hand_r", cyl(0.006, 0.1), iron(), GRIP, along(a)),
+            ];
+            for side in [-1.0f32, 1.0] {
+                let from = GRIP + a * (0.05 * side);
+                let to = top + a * (PAIL_RADIUS * side);
+                parts.push((
+                    "hand_r",
+                    cyl(0.005, from.distance(to)),
+                    iron(),
+                    (from + to) * 0.5,
+                    along(to - from),
+                ));
+            }
+            // The brush stood in the lime, leaned out against the rim beside the bail.
+            let foot = top + down * (PAIL_HEIGHT - 0.06) + Vec3::X * 0.04;
+            let lean = Vec3::new(0.12, 1.0, 0.0).normalize();
+            let length = BRUSH_REACH + BRUSH_BUTT;
+            parts.push((
+                "hand_r",
+                cyl(0.015, length),
+                wood(),
+                foot + lean * (length * 0.5),
+                along(lean),
+            ));
+            parts
+        }
         Tool::Saw => {
             // The blade along the thumb, its teeth toward the fingers; the handle round the fist.
             let a = HANDLE_AXIS;
@@ -1165,6 +1252,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::Pelt)
         } else if let Some(tool) = craft_tool(params) {
             Some(tool)
+        } else if params.get(LIME_BRUSH_IN_HAND) > 0.5 {
+            Some(Tool::LimeBrush)
+        } else if params.get(LIME_BUCKET_IN_HAND) > 0.5 {
+            Some(Tool::LimeBucket)
         } else if params.get(HAMMER) > 0.5 {
             Some(Tool::Hammer)
         } else if params.get(HOE) > 0.5 || params.get(HOE_HELD) > 0.5 {
@@ -1380,7 +1471,9 @@ pub(crate) fn take_up_tools(
                 | Tool::NetNeedle
                 | Tool::Spindle
                 | Tool::Plane
-                | Tool::Saw),
+                | Tool::Saw
+                | Tool::LimeBrush
+                | Tool::LimeBucket),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

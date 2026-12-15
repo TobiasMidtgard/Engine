@@ -36,6 +36,7 @@ pub mod import;
 pub mod inn;
 pub mod knockdown;
 pub mod lamp;
+pub mod limewash;
 pub mod market;
 pub mod merry;
 pub mod mocap;
@@ -246,6 +247,8 @@ impl Plugin for AnimationPlugin {
                     ride::ease_ride,
                     crafts::play_crafts,
                     crafts::ease_crafts,
+                    limewash::play_limewash,
+                    limewash::ease_limewash,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

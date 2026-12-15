@@ -760,6 +760,18 @@ compresses and stretches.
   take it up), `set_aside` / `set_aside_left` (lift a finished piece and set it down by the
   wall behind, event `set_down` at `SET_DOWN_AT`). `generated_shots crafts <rocketbox dir>`
   is a street of seven pitches (`CRAFT_OFF`, `CRAFT_ONLY`, `CRAFT_FILM`).
+- **Limewashing (`limewash.rs`, `build/humanoid/limewash.rs`).** `carry_bucket` (0 or 1)
+  carries the lime pail in the right hand with the brush standing in it; `limewash` brushes
+  the wall `WALL_OUT` ahead with both hands on the long brush, cross strokes over the head,
+  down strokes at the chest and low strokes from a bent back, about 2.3 m to 0.45 m. Triggers:
+  `set_down_bucket` stands the pail at `BUCKET_AT` (event `bucket_down` at `BUCKET_DOWN_AT`)
+  and draws the brush out by `BRUSH_OUT_AT`; `dip_brush` (pail at `DIP_BUCKET_AT`, to the
+  right and back toward the wall, where it sits once the worker has stepped left along the
+  wall) and `dip_brush_left` (mirrored) dip and wipe on the rim (event `brush_dipped` at
+  `DIPPED_AT`); `take_up_bucket` stands the brush in the pail and lifts it (event `bucket_up`
+  at `BUCKET_UP_AT`, when the game hides its ground pail). The brush and the carried pail are
+  drawn in the hands. `generated_shots limewash <rocketbox dir>` whitens a house front with
+  two workers and a passing carrier (`LIME_OFF`, `LIME_ONLY`, `LIME_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

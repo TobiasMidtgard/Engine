@@ -40,6 +40,7 @@ mod hawk;
 mod hound;
 mod inn;
 mod lamp;
+mod limewash;
 mod market;
 mod merry;
 mod nip;
@@ -105,6 +106,12 @@ pub use inn::{
 pub use lamp::{
     CARRYING_POLE, HOLDING_POLE, LAMP_CHANGES, LAMP_POLE, LANTERN, LIGHT_CLIP, LIGHT_LAMP,
     POLE_BUTT, POLE_FLAME, POLE_LIT, POLE_UP, SNUFF_CLIP, TEND_SECS, TENDING_LAMP, pole_grips,
+};
+pub use limewash::{
+    BRUSH_BUTT, BRUSH_IN_AT, BRUSH_OUT_AT, BRUSH_REACH, BRUSH_WIDTH, BUCKET_AT, BUCKET_DOWN_AT,
+    BUCKET_UP_AT, CARRY_BUCKET, CARRY_BUCKET_CLIP, CARRYING_BUCKET, DIP_BUCKET_AT, DIP_CLIPS,
+    DIP_SECS, DIPPED_AT, LIMEWASH, LIMEWASH_CLIP, LIMEWASH_SECS, LIMEWASHING, SET_DOWN_BUCKET_CLIP,
+    SET_DOWN_BUCKET_SECS, TAKE_UP_BUCKET_CLIP, TAKE_UP_BUCKET_SECS, WALL_OUT,
 };
 pub use market::{
     BASKET, CARRYING_BASKET, GIVE_CLIP, GIVE_SECS, GIVING_WATER, HAND_OVER_CLIP, HAND_OVER_SECS,
@@ -4549,6 +4556,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(shop::clips(s))
     .chain(evening::clips(s))
     .chain(crafts::clips(s))
+    .chain(limewash::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -4926,6 +4934,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = evening::layers(leaning);
     // Crafts out of doors: the work in the hands over whatever the legs do.
     let leaning = crafts::layers(leaning);
+    // Limewashing a house front: the long brush, and the bucket carried on the right.
+    let leaning = limewash::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

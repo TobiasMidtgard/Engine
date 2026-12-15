@@ -550,6 +550,10 @@ fn main() {
         crafts(&models, &out, width, height);
         return;
     }
+    if mode == "limewash" {
+        limewash(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -7823,6 +7827,330 @@ fn crafts(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 ("street", _) => wide,
                 ("rope", _) => rope_view,
                 (_, Some(i)) => close(i),
+                _ => wide,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Limewashing a house front: a householder carries the bucket out, sets it down, draws the
+/// brush and works it up and down the wall from the knees to over the head, stepping slowly
+/// along, dips it in the bucket, and takes the bucket in again; a neighbour limewashes on
+/// with the bucket to the left, and someone carries a bucket by. The fresh lime grows behind
+/// the brush as the townsfolk module would draw it.
+/// `LIME_OFF`: the cues off (the same steps and props, as before this round); `LIME_FILM`:
+/// frames at 30 fps; `LIME_ONLY=a,b`: only those stills.
+fn limewash(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BUCKET_AT, BUCKET_DOWN_AT, BUCKET_UP_AT, CARRY_BUCKET, DIP_BUCKET_AT, LIMEWASH,
+        PAIL_HEIGHT, PAIL_RADIUS, WALL_OUT,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("LIME_OFF").is_ok();
+    let film = std::env::var("LIME_FILM").is_ok();
+    let only = std::env::var("LIME_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    // The house fronts along z = -6, facing +z: old dingy limewash over the stone.
+    let wall = -6.0;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([60.0, 0.01, 30.0], DVec3::new(0.0, 0.005, 0.0), 0x6a6250),
+            ([30.0, 3.2, 0.6], DVec3::new(0.0, 1.6, wall - 0.3), 0xa89c86),
+            (
+                [30.0, 0.35, 0.64],
+                DVec3::new(0.0, 0.175, wall - 0.3),
+                0x6e655a,
+            ),
+            (
+                [30.0, 0.3, 1.2],
+                DVec3::new(0.0, 3.35, wall - 0.1),
+                0x5a4030,
+            ),
+        ],
+    );
+    let x_a = -1.0;
+    let x_b = 3.2;
+    let out_z = wall + WALL_OUT as f64;
+    let solid = |s: &mut Stage, shape: Shape, colour: u32, at: DVec3| {
+        let t = Transform::from_translation(at);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.85)),
+            ))
+            .id()
+    };
+    let cyl = |r: f32, h: f32| Shape::Cylinder {
+        radius: r,
+        height: h,
+        segments: 20,
+    };
+    let (oak, lime) = (0x86663f, 0xf2eee4);
+    // A bucket standing on the ground (body and lime), moved into place when it is down.
+    let bucket = |s: &mut Stage, foot: DVec3| -> [Entity; 2] {
+        [
+            solid(
+                s,
+                cyl(PAIL_RADIUS, PAIL_HEIGHT),
+                oak,
+                foot + DVec3::Y * (PAIL_HEIGHT as f64 * 0.5),
+            ),
+            solid(
+                s,
+                cyl(PAIL_RADIUS - 0.012, 0.01),
+                lime,
+                foot + DVec3::Y * (PAIL_HEIGHT as f64 - 0.04),
+            ),
+        ]
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    let bucket_a = bucket(&mut s, hidden);
+    let place = |s: &mut Stage, b: [Entity; 2], foot: DVec3| {
+        s.app.world.get_mut::<Transform>(b[0]).unwrap().translation =
+            foot + DVec3::Y * (PAIL_HEIGHT as f64 * 0.5);
+        s.app.world.get_mut::<Transform>(b[1]).unwrap().translation =
+            foot + DVec3::Y * (PAIL_HEIGHT as f64 - 0.04);
+    };
+    // The neighbour's bucket on its left; its wall already half done.
+    let foot_b = DVec3::new(
+        x_b - DIP_BUCKET_AT.x as f64,
+        0.0,
+        out_z + DIP_BUCKET_AT.z as f64,
+    );
+    bucket(&mut s, foot_b);
+    // The fresh lime: a sheet on the wall from its left edge (moved as the brush goes) to the
+    // right end of the stretch done.
+    let fresh = |s: &mut Stage, colour: u32| {
+        solid(
+            s,
+            Shape::Cuboid {
+                size: [1.0, 1.0, 0.01],
+            },
+            colour,
+            hidden,
+        )
+    };
+    let fresh_a = fresh(&mut s, lime);
+    let fresh_b = fresh(&mut s, lime);
+    let sheet = |s: &mut Stage, e: Entity, left: f64, right: f64| {
+        let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+        tf.translation = DVec3::new((left + right) * 0.5, 1.4, wall + 0.006);
+        tf.scale = Vec3::new((right - left).max(0.01) as f32, 2.0, 1.0);
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(1400 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let to_street = std::f32::consts::PI;
+    let door_a = DVec3::new(x_a, 0.0, out_z + 2.6);
+    let at_wall_a = DVec3::new(x_a, 0.0, out_z);
+    let a = spawn(&mut s, 4, door_a, 0.0);
+    let b = spawn(&mut s, 1, DVec3::new(x_b, 0.0, out_z), 0.0);
+    let carrier_from = DVec3::new(9.0, 0.0, wall + 2.8);
+    let carrier_to = DVec3::new(-9.0, 0.0, wall + 2.8);
+    let c = spawn(&mut s, 6, carrier_from, -std::f32::consts::FRAC_PI_2);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let smooth = |t: f64, a: f64, b: f64| {
+        let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    // A's day: out with the bucket, set down, the strokes stepping left, a dip, more strokes
+    // stepping back, the bucket taken up and in.
+    let set_down_at = 3.0;
+    let wash_from = set_down_at + 2.0;
+    let step_left = (5.6, 10.4);
+    let dip_at = 10.8;
+    let step_back = (16.4, 18.4);
+    let take_up_at = 18.8;
+    let away = (21.0, 24.0);
+    let dip_b_at = 8.0;
+    let last = 24.5;
+    let step = 0.25;
+    let a_at = |t: f64| -> (DVec3, f32) {
+        if t < set_down_at {
+            (
+                door_a.lerp(at_wall_a, smooth(t, 0.2, set_down_at - 0.1)),
+                0.0,
+            )
+        } else if t < away.0 {
+            let left = step * smooth(t, step_left.0, step_left.1)
+                - step * smooth(t, step_back.0, step_back.1);
+            (at_wall_a - DVec3::X * left, 0.0)
+        } else {
+            let u = smooth(t, away.0, away.1);
+            (at_wall_a.lerp(door_a + DVec3::Z * 1.0, u), to_street)
+        }
+    };
+    let bucket_foot = at_wall_a + BUCKET_AT.as_dvec3();
+    let mut edge_a = x_a + 0.9;
+    let edge_b = x_b - 0.2;
+    sheet(&mut s, fresh_b, edge_b, x_b + 2.2);
+    let close_a = |p: DVec3| {
+        (
+            p + DVec3::new(2.3, 1.5, 1.5),
+            p + DVec3::new(0.0, 1.3, -0.4),
+        )
+    };
+    let low_a = |p: DVec3| {
+        (
+            p + DVec3::new(1.6, 1.15, 2.0),
+            p + DVec3::new(0.15, 0.75, -0.2),
+        )
+    };
+    let side_a = |p: DVec3| {
+        (
+            p + DVec3::new(2.6, 1.3, 0.2),
+            p + DVec3::new(0.0, 1.2, -0.3),
+        )
+    };
+    let close_b = (
+        DVec3::new(x_b - 1.7, 1.2, out_z + 2.1),
+        DVec3::new(x_b - 0.2, 0.75, out_z - 0.2),
+    );
+    let wide = (
+        DVec3::new(x_a + 2.0, 2.4, wall + 8.0),
+        DVec3::new(x_a + 2.0, 1.2, wall + 0.6),
+    );
+    // (name, time, view: 0 close, 1 low, 2 side, 3 the neighbour, 4 wide, 5 the carrier)
+    let stills: Vec<(&str, f64, u8)> = vec![
+        ("carry", 1.6, 2),
+        ("set_down", set_down_at + 0.75, 1),
+        ("brush_out", set_down_at + 1.5, 0),
+        ("s1", 5.8, 0),
+        ("s2", 6.6, 0),
+        ("s3", 7.4, 0),
+        ("s4", 8.2, 0),
+        ("s5", 9.0, 0),
+        ("s6", 9.8, 0),
+        ("s7", 10.5, 0),
+        ("s1_side", 5.8, 2),
+        ("s4_side", 8.2, 2),
+        ("s6_side", 9.8, 2),
+        ("dip", dip_at + 0.8, 1),
+        ("wipe", dip_at + 1.25, 1),
+        ("dip_left", dip_b_at + 0.8, 3),
+        ("take_up", take_up_at + 0.5, 1),
+        ("lifted", take_up_at + 1.7, 1),
+        ("walk_in", 22.6, 2),
+        ("street", 14.0, 4),
+        ("carrier", 6.0, 5),
+        ("b1", 3.0, 6),
+        ("b2", 5.0, 6),
+        ("b3", 12.0, 6),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let (pa, yaw_a) = a_at(t);
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(a).unwrap();
+            tf.translation = pa;
+            tf.rotation = Quat::from_rotation_y(yaw_a);
+        }
+        let pc = carrier_from.lerp(carrier_to, (t / 16.0).min(1.0));
+        s.app.world.get_mut::<Transform>(c).unwrap().translation = pc;
+        // The bucket on the ground from the set-down to the take-up (the game's).
+        if now(set_down_at + BUCKET_DOWN_AT as f64) {
+            place(&mut s, bucket_a, bucket_foot);
+        }
+        if now(take_up_at + BUCKET_UP_AT as f64) {
+            place(&mut s, bucket_a, hidden);
+        }
+        // The fresh lime follows the brush leftward.
+        if t >= wash_from && t < take_up_at {
+            edge_a = edge_a.min(pa.x + 0.12);
+        }
+        sheet(&mut s, fresh_a, edge_a, x_a + 2.2);
+        if !off {
+            let carrying = t < set_down_at || t >= take_up_at;
+            set(&mut s, a, CARRY_BUCKET, if carrying { 1.0 } else { 0.0 });
+            let washing = t >= wash_from && t < step_back.1 && !(dip_at..dip_at + 2.2).contains(&t);
+            set(&mut s, a, LIMEWASH, if washing { 1.0 } else { 0.0 });
+            let washing_b = !(dip_b_at..dip_b_at + 2.2).contains(&t);
+            set(&mut s, b, LIMEWASH, if washing_b { 1.0 } else { 0.0 });
+            set(&mut s, c, CARRY_BUCKET, 1.0);
+            if now(set_down_at) {
+                trigger(&mut s, a, "set_down_bucket");
+            }
+            if now(dip_at) {
+                trigger(&mut s, a, "dip_brush");
+            }
+            if now(take_up_at) {
+                trigger(&mut s, a, "take_up_bucket");
+            }
+            if now(dip_b_at) {
+                trigger(&mut s, b, "dip_brush_left");
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                let (eye, target) = (
+                    DVec3::new(pa.x + 1.9, 1.55, out_z + 3.0),
+                    DVec3::new(pa.x + 0.1, 1.15, out_z - 0.3),
+                );
+                s.shoot(&out.join(format!("lime_{:03}.png", f / 2)), eye, target);
+            }
+            continue;
+        }
+        for &(name, at, view) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match view {
+                0 => close_a(pa),
+                1 => low_a(pa),
+                2 => side_a(pa),
+                3 => close_b,
+                6 => (
+                    DVec3::new(x_b - 2.2, 1.5, out_z + 1.6),
+                    DVec3::new(x_b, 1.3, out_z - 0.4),
+                ),
+                5 => (
+                    pc + DVec3::new(-1.0, 1.4, 3.0),
+                    pc + DVec3::new(0.0, 0.9, 0.0),
+                ),
                 _ => wide,
             };
             if !warmed {
