@@ -890,15 +890,16 @@ pub fn register(app: &mut App) {
                 v.mana = (v.mana + u.mana * k).min(v.max_mana);
             }
             let mut stopped = false;
-            if u.stops_bleeding
-                && let Some(mut inj) = world.get_mut::<engine_world::combat::BodyInjuries>(e)
-            {
-                stopped = inj.zones.iter().any(|z| z.bleeding > 0.0);
-                if stopped {
-                    for z in &mut inj.zones {
-                        z.bleeding = 0.0;
-                    }
-                }
+            if u.stops_bleeding {
+                stopped = world
+                    .get::<engine_world::combat::BodyInjuries>(e)
+                    .is_some_and(|inj| inj.zones.iter().any(|z| z.bleeding > 0.0));
+                // A bandage binds every open wound too: they heal now (crate::wounds).
+                crate::wounds::dress(world, e);
+            }
+            // A strong healing potion closes the worst injury to a scratch.
+            if !food && u.heal * k >= crate::wounds::STRONG_POTION {
+                crate::wounds::close_worst(world, e);
             }
             world.resource_mut::<RpgEvents>().push(RpgEvent::Used {
                 who: e,

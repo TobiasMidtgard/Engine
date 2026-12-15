@@ -829,7 +829,7 @@ fn toggle(world: &mut World, key: &str, args: Value) {
 }
 
 /// The keys that open menus (I or Tab the pack, K skills, J the journal, R reputation, Y titles,
-/// U beyond the limit), quicksave and quickload (`Update`).
+/// U beyond the limit, O your body), quicksave and quickload (`Update`).
 pub fn keys(world: &mut World) {
     if *world.resource::<Phase>() != Phase::Play {
         return;
@@ -851,6 +851,7 @@ pub fn keys(world: &mut World) {
     let standing = pressed(KeyCode::R);
     let titles = pressed(KeyCode::Y);
     let beyond = pressed(KeyCode::U);
+    let body = pressed(KeyCode::O);
     if inv {
         toggle(world, "inventory", json!({"owner": play::PILOT_NAME}));
     }
@@ -868,6 +869,9 @@ pub fn keys(world: &mut World) {
     }
     if beyond {
         toggle(world, crate::beyond::SCREEN, json!({}));
+    }
+    if body {
+        toggle(world, crate::body::SCREEN, json!({}));
     }
     if pause && !menu_open(world) {
         let _ = screens::show(world, "pause", &json!({}));

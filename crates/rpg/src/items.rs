@@ -622,13 +622,18 @@ impl Belongings {
             return Err(format!("{} can't be worn or held", def.name));
         }
         let unworn = |s: &Stack| s.item == item && s.worn.is_none();
+        // Broken gear comes off and stays off until it is mended (crate::wounds).
+        let wears = def.armour.is_some() || def.damage > 0.0;
+        let usable = |s: &Stack| unworn(s) && (!wears || s.condition > 0.0);
         let Some(i) = self
             .stacks
             .iter()
-            .position(|s| unworn(s) && s.enchant.is_some())
-            .or_else(|| self.stacks.iter().position(unworn))
+            .position(|s| usable(s) && s.enchant.is_some())
+            .or_else(|| self.stacks.iter().position(usable))
         else {
-            return if self.stacks.iter().any(|s| s.item == item) {
+            return if self.stacks.iter().any(unworn) {
+                Err(format!("{} is broken: have it mended", def.name))
+            } else if self.stacks.iter().any(|s| s.item == item) {
                 Err(format!("{} is already worn", def.name))
             } else {
                 Err(format!("no {} carried", def.name))

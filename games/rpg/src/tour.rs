@@ -3334,6 +3334,150 @@ fn steps() -> Vec<Step> {
             frames: 26,
             check: None,
         },
+        Step {
+            name: "192_bitten",
+            // Mid-afternoon in the yard, in a jerkin and a leather cap with a plain sword, two
+            // wolves at the hero: the left forearm bitten and bleeding, the right knee
+            // crippled and locked, a claw across the brow; the warnings say what each costs.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                for item in ["plain_hood", "longsword", "arming_sword"] {
+                    call(w, "rpg.unequip", json!({"item": item}));
+                }
+                for item in ["jerkin", "leather_cap", "arming_sword"] {
+                    call(w, "rpg.give", json!({"item": item, "count": 1}));
+                    call(w, "rpg.equip", json!({"item": item}));
+                }
+                call(w, "rpg.give", json!({"item": "chit", "count": 300}));
+                to_hour(w, 15.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.4);
+                foe_beside(w, 1.8, -0.9, "wolf");
+                foe_beside(w, 2.3, 1.1, "wolf");
+                do_soon(w, 3, |w| turn_camera(w, 1.1, 3.4, -0.12));
+                do_soon(w, 10, |w| {
+                    for (zone, wound, bleeding, locked, how) in [
+                        ("left forearm", 0.42, 0.7, false, "bite"),
+                        ("right knee", 0.62, 0.2, true, "bite"),
+                        ("head", 0.28, 0.0, false, "claw"),
+                    ] {
+                        call(
+                            w,
+                            "rpg.hurt_zone",
+                            json!({"zone": zone, "wound": wound, "bleeding": bleeding,
+                                   "locked": locked, "by": "a wolf", "how": how}),
+                        );
+                    }
+                    call(w, "rpg.wear", json!({"item": "jerkin", "condition": 0.42}));
+                    call(
+                        w,
+                        "rpg.wear",
+                        json!({"item": "arming_sword", "condition": 0.55}),
+                    );
+                });
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "193_body",
+            // The wolves gone, Your body (O): the figure with the bleeding forearm ringed in
+            // red, the crippled knee, the hurt brow; each wound, what did it and what it
+            // needs; what it costs (spells fizzle, breath comes back slower); the battered
+            // jerkin and sword; no healer here.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                do_soon(w, 4, crate::body::open);
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "194_bound",
+            // A bandage and a splint from the pack: linen on every wound, splints on the
+            // knee, the bleeding stopped; the knee will hold for a day.
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "bandage", "count": 2}));
+                call(w, "rpg.give", json!({"item": "splint", "count": 1}));
+                do_soon(w, 2, |w| {
+                    call(w, "rpg.treat", json!({"how": "bandage"}));
+                    call(w, "rpg.treat", json!({"how": "splint"}));
+                });
+                do_soon(w, 6, crate::body::open);
+            },
+            frames: 22,
+            check: None,
+        },
+        Step {
+            name: "195_healer",
+            // Una Vell the healer come to the farm: she closes every wound for her price and
+            // leaves no scar (the card).
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                facing_you(w, "una", "Una Vell", 1.6);
+                do_soon(w, 3, |w| turn_camera(w, 0.9, 3.2, -0.1));
+                do_soon(w, 12, |w| {
+                    if let Some(u) = named(w, "Una Vell") {
+                        call(
+                            w,
+                            "rpg.treat",
+                            json!({"how": "healer", "healer": u.to_bits()}),
+                        );
+                    }
+                });
+            },
+            frames: 28,
+            check: None,
+        },
+        Step {
+            name: "196_scarred",
+            // A bandit's cut across the chest, bound and slept on without a healer: by
+            // morning it has closed and left its scar (the card), and Your body shows it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(
+                    w,
+                    "rpg.hurt_zone",
+                    json!({"zone": "chest", "wound": 0.34, "by": "a bandit", "how": "cut"}),
+                );
+                call(w, "rpg.treat", json!({"how": "bandage"}));
+                to_hour(w, 9.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.0);
+                do_soon(w, 3, |w| turn_camera(w, 0.6, 3.0, -0.1));
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "197_mended",
+            // Garr Holm the smith at the farm, the sword snapped and the jerkin battered:
+            // Your body lists the wear, the price of each, and who can help; M has Garr mend
+            // the worst to good as new.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(
+                    w,
+                    "rpg.wear",
+                    json!({"item": "arming_sword", "condition": 0.0}),
+                );
+                call(w, "rpg.wear", json!({"item": "jerkin", "condition": 0.31}));
+                facing_you(w, "garr", "Garr Holm", 1.8);
+                do_soon(w, 4, crate::body::open);
+                do_soon(w, 12, |w| {
+                    let r = crate::body::mend_worst(w);
+                    crate::body::said(w, &r, "Garr Holm mends the sword to good as new.");
+                });
+            },
+            frames: 24,
+            check: None,
+        },
     ]
 }
 

@@ -71,6 +71,7 @@ pub mod thievery;
 pub mod titles;
 pub mod travel;
 pub mod world;
+pub mod wounds;
 
 use std::collections::VecDeque;
 
@@ -1148,6 +1149,7 @@ impl Plugin for RpgPlugin {
         ascension::register(app);
         afflictions::register(app);
         enchanting::register(app);
+        wounds::register(app);
         homes::register(app);
         foes::register(app);
         survival::register(app);

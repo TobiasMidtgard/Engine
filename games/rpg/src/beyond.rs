@@ -781,6 +781,7 @@ fn build_card(world: &mut World, _args: &Value) -> Result<Entity, String> {
 
 fn plate(title: &str, width: f32) -> El {
     meridian::plate()
+        .class("col")
         .with_style(move |s| s.width(width).padding([18.0, 22.0]).gap(6.0))
         .child(heading(title))
 }

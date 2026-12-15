@@ -37,6 +37,7 @@ mod arena;
 mod barrow;
 mod beds;
 mod beyond;
+mod body;
 mod builder;
 mod cave;
 mod craft;
@@ -331,6 +332,7 @@ fn main() {
     beyond::register(&mut app);
     ailments::register(&mut app);
     enchanter::register(&mut app);
+    body::register(&mut app);
     view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);

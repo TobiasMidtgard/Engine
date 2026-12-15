@@ -46,6 +46,7 @@ type HitBody = (
     Option<&'static mut crate::ascension::Beyond>,
     Option<&'static crate::afflictions::Afflicted>,
     Option<&'static mut crate::enchanting::Worn>,
+    Option<&'static Transform>,
 );
 
 #[allow(clippy::too_many_arguments)]
@@ -63,11 +64,17 @@ pub fn take_damage(
     records: Res<RpgRecords>,
     mut events: ResMut<RpgEvents>,
     clock: Option<Res<GameClock>>,
-    mut moments: MessageWriter<crate::ascension::BeyondMoment>,
-    mut stories: MessageWriter<engine_world::StoryEvent>,
-    mut enchant_moments: MessageWriter<crate::enchanting::EnchantMoment>,
+    (mut moments, mut stories, mut enchant_moments): (
+        MessageWriter<crate::ascension::BeyondMoment>,
+        MessageWriter<engine_world::StoryEvent>,
+        MessageWriter<crate::enchanting::EnchantMoment>,
+    ),
+    mut body_hits: MessageReader<BodyHit>,
 ) {
     let tier = difficulty.map_or(Default::default(), |d| d.tier);
+    // Blows the combat module judged on its own zones (its armour already counted).
+    let judged: Vec<(Entity, Option<Entity>)> =
+        body_hits.read().map(|b| (b.target, b.attacker)).collect();
     let today = clock.as_ref().map_or(0, |c| c.day());
     for hit in hits.read() {
         if hit.amount <= 0.0 {
@@ -79,7 +86,7 @@ pub fn take_damage(
             .source
             .filter(|s| *s != hit.target && hit.kind != DamageKind::Bleed)
             .and_then(|s| bodies.get(s).ok())
-            .map(|(.., b, af, _)| {
+            .map(|(.., b, af, _, _)| {
                 (
                     crate::afflictions::scale_of(b, af, "hit_scale"),
                     crate::afflictions::bonus_of(b, af, "drain"),
@@ -101,7 +108,7 @@ pub fn take_damage(
         // What the blow could teach: no more than a heavy blow's worth, and no more than the
         // health it took (a story's "killed outright" is a blow past all health).
         let mut teaches = amount.min(MOST_A_BLOW_TEACHES);
-        if let Ok((mut v, stats, goes_down, guard, mut beyond, afflicted, mut worn)) =
+        if let Ok((mut v, stats, goes_down, guard, mut beyond, afflicted, mut worn, tf)) =
             bodies.get_mut(hit.target)
         {
             // Worn wards (Hushlined, Stormward against magic; Featherfall against a fall).
@@ -125,6 +132,28 @@ pub fn take_damage(
                 && physical(hit.kind)
             {
                 amount *= g.taken.clamp(0.0, 1.0);
+            }
+            // Armour over the part that is hit (crate::wounds), on blows nobody judged on its
+            // own zones: bites, arrows, traps. A foe's own hide or plate (the bestiary's
+            // armour) where it wears nothing better.
+            if physical(hit.kind) && !judged.contains(&(hit.target, hit.source)) {
+                let zone = tf.map_or(engine_world::combat::BodyZone::Chest, |t| {
+                    if hit.point == DVec3::ZERO || hit.point == t.translation {
+                        engine_world::combat::BodyZone::Chest
+                    } else {
+                        crate::wounds::zone_at(hit.point.y - t.translation.y)
+                    }
+                });
+                let worn = stats.map_or(0.0, |s| s.armour[crate::wounds::piece_of(zone)]);
+                let hide = foes
+                    .get(hit.target)
+                    .ok()
+                    .and_then(|f| records.foes.get(&f.kind))
+                    .map_or(0.0, |d| crate::wounds::bestiary_armour(&d.armour));
+                let rating = worn.max(hide);
+                if rating > 0.0 {
+                    amount = crate::wounds::armour_cut(amount, rating, hit.kind);
+                }
             }
             if let Some(s) = stats {
                 amount *= match hit.kind {
@@ -520,6 +549,7 @@ pub fn vitals(
         Option<&crate::ascension::Beyond>,
         Option<&crate::afflictions::Afflicted>,
         Option<&crate::enchanting::Worn>,
+        Option<&engine_world::combat::BodyInjuries>,
     )>,
 ) {
     // The maxima follow the level and attributes even while the game is paused (a level
@@ -530,7 +560,10 @@ pub fn vitals(
         Some(c) => c.game_seconds(f64::from(dt)) as f32,
         None => dt * settings.timescale,
     };
-    for (mut v, a, progress, skills, stats, loc, needs, beyond, afflicted, worn) in &mut bodies {
+    for (mut v, a, progress, skills, stats, loc, needs, beyond, afflicted, worn, wounds) in
+        &mut bodies
+    {
+        let hurt = wounds.map(crate::wounds::effects).unwrap_or_default();
         let scale = |k: &str| crate::afflictions::scale_of(beyond, afflicted, k);
         // A fever counts the constitution lower.
         let mut a = *a;
@@ -574,7 +607,8 @@ pub fn vitals(
                 Some(l) => v.stamina = l.stamina.clamp(0.0, 1.0) * v.max_stamina,
                 None => {
                     let k = (1.0 + stats.map_or(0.0, |s| s.costs.stamina_regen))
-                        * needs.map_or(1.0, |n| n.stamina_regen());
+                        * needs.map_or(1.0, |n| n.stamina_regen())
+                        * hurt.stamina_regen;
                     v.stamina = (v.stamina + 0.25 * v.max_stamina * k * dt).min(v.max_stamina);
                 }
             }
@@ -583,8 +617,10 @@ pub fn vitals(
             }
             // Worn work: Clarity quickens mana's return; every worn enchantment draws on it.
             let worn_mana = worn.map_or(1.0, |w| w.scale("mana_regen_scale") * (1.0 - w.draw));
-            let mana_rate =
-                (0.01 + 0.002 * a.attunement as f32) * scale("mana_regen_scale") * worn_mana;
+            let mana_rate = (0.01 + 0.002 * a.attunement as f32)
+                * scale("mana_regen_scale")
+                * worn_mana
+                * hurt.mana_regen;
             v.mana = (v.mana + mana_rate * v.max_mana * dt).min(v.max_mana);
             if !v.down && v.since_hurt_s > 10.0 {
                 let rate = 0.004 * (1.0 + a.endurance as f32 / 10.0) * scale("regen_scale");
@@ -632,6 +668,7 @@ pub fn equipment(
         Option<&crate::horses::CarryExtra>,
         Option<&crate::ascension::Beyond>,
         Option<&mut crate::enchanting::Worn>,
+        Option<&engine_world::combat::BodyInjuries>,
     )>,
     clock: Option<Res<engine_world::GameClock>>,
 ) {
@@ -652,6 +689,7 @@ pub fn equipment(
         extra,
         beyond,
         worn,
+        wounds,
     ) in &mut bodies
     {
         let skills = skills.unwrap_or(&no_skills);
@@ -688,6 +726,10 @@ pub fn equipment(
                 commands.entity(e).insert(new_worn);
             }
             (None, false) => {}
+        }
+        // Wounds: a hurt head fizzles spells, a hurt sword arm hits softer (crate::wounds).
+        if let Some(w) = wounds {
+            crate::wounds::effects(w).apply(&mut new_stats);
         }
         match stats {
             Some(mut s) => {
@@ -866,8 +908,9 @@ pub fn derive_edged(
             }
         }
         let Some(arm) = d.armour else { continue };
-        // Worn and torn takes off up to half; well made adds 15% or 30% (crafting).
-        let condition = (0.5 + 0.5 * stack.condition.clamp(0.0, 1.0)) * stack.quality.gear();
+        // Battered stops a quarter less, broken nothing (crate::wounds); well made adds 15% or
+        // 30% (crafting).
+        let condition = crate::wounds::condition_keeps(stack.condition) * stack.quality.gear();
         if d.slots.contains(&Slot::Clothes) {
             clothes = clothes.max(arm.rating * condition);
             continue;
@@ -925,7 +968,9 @@ pub fn derive_edged(
         .stacks
         .iter()
         .find(|st| st.worn == Some(Slot::MainHand))
-        .map_or(1.0, |st| st.quality.gear());
+        .map_or(1.0, |st| {
+            st.quality.gear() * crate::wounds::condition_keeps(st.condition)
+        });
     let edge = if crate::keepsakes::sharp(records, bag) {
         edge
     } else {

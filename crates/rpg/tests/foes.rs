@@ -155,6 +155,15 @@ fn a_zone_keeps_the_level_of_the_first_visit() {
 fn a_wolf_bites_for_the_wikis_numbers_and_softer_on_easy() {
     let mut app = app();
     let me = hero(&mut app);
+    // Bare, so the wiki's numbers land whole (what clothes and armour take off is
+    // engine_rpg::wounds's, tested there).
+    call_api(
+        &mut app.world,
+        "rpg.unequip",
+        json!({"item": "work_clothes"}),
+    )
+    .unwrap();
+    app.update();
     let wolf = body(&mut app, "Wolf");
     // NPC AI's wolf bites for 20; the wiki's wolf for 8 to 10.
     api(

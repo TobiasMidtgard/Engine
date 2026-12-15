@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
+use engine::world::StoryEvent;
 use engine_audio::{Handled, Rise, Tone, Tumbler, UiSound};
 use engine_rpg::{Belongings, RpgEvent, RpgRecords};
 use engine_ui::input::UiEvent;
@@ -31,7 +32,54 @@ pub struct Heard {
 
 pub fn register(app: &mut App) {
     app.init_resource::<Heard>()
-        .add_systems(Update, (moments, worn, lock, menus).chain());
+        .add_systems(Update, (moments, voiced, worn, lock, menus).chain());
+}
+
+/// Story words the audio module voices with a stinger of its own (`engine_audio::beyond`,
+/// `::blood` and `::enchant`): the toast about one is that stinger's moment, so its chime stays quiet.
+const VOICED_WORDS: [&str; 24] = [
+    "title",
+    "awakened",
+    "ascended",
+    "surge",
+    "cheated_death",
+    "sovereignty",
+    "sovereignty_ended",
+    "technique",
+    "fell_ill",
+    "afflicted",
+    "change",
+    "change_end",
+    "thirst",
+    "fed",
+    "cured",
+    "recovered",
+    "corruption",
+    "enchanted",
+    "unmade",
+    "enchantment_learned",
+    "recharged",
+    "curse_lifted",
+    "scroll_read",
+    "wand_used",
+];
+
+/// A voiced story word of the player's counts as a moment heard (`Update`).
+fn voiced(
+    stories: Option<MessageReader<StoryEvent>>,
+    heroes: Query<Entity, With<Hero>>,
+    time: Res<Time>,
+    mut heard: ResMut<Heard>,
+) {
+    let Some(mut stories) = stories else { return };
+    let h = heroes.single().ok();
+    let words = stories
+        .read()
+        .filter(|s| s.actor.is_some() && s.actor == h && VOICED_WORDS.contains(&s.kind.as_str()))
+        .count();
+    if words > 0 {
+        heard.moment_at = time.real_elapsed_secs_f64();
+    }
 }
 
 /// What a thing in the records is made of, for its sound.
