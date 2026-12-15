@@ -568,7 +568,7 @@ pub(crate) fn aftermath_sounds(
     for m in minds.read() {
         let what = match m.kind {
             MindKind::Fear => Aftermath::Fear,
-            MindKind::Calm => Aftermath::Calm,
+            MindKind::Calm | MindKind::Sleep => Aftermath::Calm,
             MindKind::Command { .. } => Aftermath::Command,
             MindKind::Frenzy => Aftermath::Frenzy,
             // Heard as the body's veil fading (its status).

@@ -172,6 +172,10 @@ pub enum MindKind {
     Command { side: u32 },
     /// Attack whoever is nearest, friend or foe.
     Frenzy,
+    /// Fall asleep where it stands (sleeping smoke, a drugged cup, a spell): drop what it is
+    /// doing and lie down, deaf and blind to anything below a shout, until the time runs out
+    /// or any damage wakes it. NPC AI lies the body down and wakes it with its own animations.
+    Sleep,
 }
 
 /// Act on a mind for `secs`. NPC AI implements it; spells send it.

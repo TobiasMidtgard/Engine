@@ -184,6 +184,13 @@ pub(crate) fn take_minds(
             // A later command takes over from an earlier one.
             MindKind::Command { side } => m.command = Some((side, until)),
             MindKind::Frenzy => m.frenzy_until = m.frenzy_until.max(until),
+            // Until NPC AI lies sleepers down: calmed, and woken by a blow as the calmed are.
+            MindKind::Sleep => {
+                if !m.calm(now) {
+                    m.calm_from = now;
+                }
+                m.calm_until = m.calm_until.max(until);
+            }
         }
     }
     // A blow wakes the calmed (a hit from anyone but itself, swung after the calm fell).
