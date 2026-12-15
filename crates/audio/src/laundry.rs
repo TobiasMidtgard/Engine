@@ -396,6 +396,7 @@ pub(crate) fn laundry_sounds(
     bodies: Query<(&AnimationParams, &GlobalTransform)>,
     places: Query<&GlobalTransform>,
     mut state: ResMut<WashDay>,
+    shops: Option<Res<crate::shops::ShopFronts>>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -450,7 +451,8 @@ pub(crate) fn laundry_sounds(
         let w = match t.name.as_str() {
             "beat" => Wash::Beat,
             "hang" => Wash::Hang,
-            "take_in" => Wash::TakeIn,
+            // With wares out on a shop's board it takes those in instead (`shops.rs`).
+            "take_in" if !shops.as_ref().is_some_and(|s| s.has_wares(t.entity)) => Wash::TakeIn,
             _ => continue,
         };
         let Some(p) = pos(t.entity) else { continue };

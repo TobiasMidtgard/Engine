@@ -1,0 +1,175 @@
+{
+ "_about": "Shop-front takes (engine_audio::shops): shutter_shut, board_down, pots. Cut by hand and scratchpad ride/picks.py, levels by levels/relevel.py. The other kinds (shutter_open, wicker, parcel, loaf) could not be mirrored (the asset mirror was full) and are synthesized.",
+ "files": [
+  {
+   "species": "shutter_shut",
+   "calls": [
+    "shutter_shut"
+   ],
+   "file": "audio/foley/shops/inspectorj_shutter_shut_411791.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.25,
+     "rms": 0.0479
+    }
+   ]
+  },
+  {
+   "species": "board_down",
+   "calls": [
+    "board_down"
+   ],
+   "file": "audio/foley/shops/breviceps_board_down_449955.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.48,
+     "rms": 0.19792
+    }
+   ]
+  },
+  {
+   "species": "pots",
+   "calls": [
+    "pots"
+   ],
+   "file": "audio/foley/shops/davjanus_pots_420440.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.42,
+     "end": 1.02,
+     "rms": 0.01843
+    },
+    {
+     "start": 5.18,
+     "end": 5.78,
+     "rms": 0.02921
+    },
+    {
+     "start": 7.7,
+     "end": 8.3,
+     "rms": 0.01573
+    },
+    {
+     "start": 10.0,
+     "end": 10.6,
+     "rms": 0.02536
+    },
+    {
+     "start": 12.4,
+     "end": 13.0,
+     "rms": 0.03612
+    },
+    {
+     "start": 14.54,
+     "end": 15.14,
+     "rms": 0.01372
+    },
+    {
+     "start": 16.62,
+     "end": 17.22,
+     "rms": 0.02042
+    },
+    {
+     "start": 21.04,
+     "end": 21.64,
+     "rms": 0.01973
+    },
+    {
+     "start": 24.5,
+     "end": 25.1,
+     "rms": 0.02168
+    },
+    {
+     "start": 26.28,
+     "end": 26.88,
+     "rms": 0.01526
+    },
+    {
+     "start": 29.98,
+     "end": 30.58,
+     "rms": 0.01735
+    },
+    {
+     "start": 33.62,
+     "end": 34.22,
+     "rms": 0.02806
+    }
+   ]
+  },
+  {
+   "species": "pots",
+   "calls": [
+    "pots"
+   ],
+   "file": "audio/foley/shops/kessir_pots_264760.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.32,
+     "end": 1.92,
+     "rms": 0.01066
+    },
+    {
+     "start": 2.72,
+     "end": 3.32,
+     "rms": 0.01534
+    },
+    {
+     "start": 3.72,
+     "end": 4.32,
+     "rms": 0.00638
+    },
+    {
+     "start": 5.66,
+     "end": 6.26,
+     "rms": 0.02318
+    },
+    {
+     "start": 12.54,
+     "end": 13.14,
+     "rms": 0.03139
+    },
+    {
+     "start": 13.94,
+     "end": 14.54,
+     "rms": 0.02586
+    },
+    {
+     "start": 15.12,
+     "end": 15.72,
+     "rms": 0.02741
+    },
+    {
+     "start": 19.12,
+     "end": 19.72,
+     "rms": 0.02092
+    },
+    {
+     "start": 20.34,
+     "end": 20.94,
+     "rms": 0.01771
+    },
+    {
+     "start": 22.96,
+     "end": 23.56,
+     "rms": 0.01654
+    },
+    {
+     "start": 27.46,
+     "end": 28.06,
+     "rms": 0.01153
+    },
+    {
+     "start": 38.18,
+     "end": 38.78,
+     "rms": 0.01361
+    }
+   ]
+  }
+ ]
+}

@@ -76,6 +76,7 @@ pub mod roofs;
 mod rooms;
 pub mod rowing;
 pub mod samples;
+pub mod shops;
 pub mod shots;
 mod singing;
 pub mod sleepers;
@@ -201,6 +202,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<wings::Wings>()
             .init_resource::<riding::Riders>()
             .init_resource::<wild::WildMoments>()
+            .init_resource::<shops::ShopFronts>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -371,6 +373,7 @@ impl Plugin for AudioPlugin {
                         pour::pour_sounds,
                         dice::dice_sounds,
                         riding::riding_sounds,
+                        shops::shop_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -689,6 +692,9 @@ pub struct AudioSettings {
     pub riding: bool,
     /// Wild animals' moments: a fox's pounce, a deer rearing, a kill dragged (`wild.rs`).
     pub wild: bool,
+    /// Shop fronts: the shutter let down and put up, wares laid out, served and taken in, the
+    /// takings (`shops.rs`).
+    pub shops: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -798,6 +804,7 @@ impl Default for AudioSettings {
             wings: true,
             riding: true,
             wild: true,
+            shops: true,
             pours: true,
             shots: true,
             combat: true,

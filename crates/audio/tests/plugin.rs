@@ -5637,3 +5637,81 @@ fn a_fox_pouncing_near_and_a_deer_rearing_are_heard_and_far_ones_not() {
     heard.sort();
     assert_eq!(heard, ["wild.pounce", "wild.rear"]);
 }
+
+#[test]
+fn a_shop_opening_near_is_heard_its_take_in_is_the_shops_and_a_far_one_not() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let keeper = app.world.spawn(Transform::from_xyz(-5.0, 0.0, -4.0)).id();
+    let buyer = app.world.spawn(Transform::from_xyz(-4.5, 0.0, -3.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -300.0)).id();
+    app.update();
+    let mut heard = Vec::new();
+    let mut step = |app: &mut App, triggers: &[(Entity, &str)], stories: &[StoryEvent]| {
+        for s in stories {
+            app.world.write_message(s.clone());
+        }
+        for (who, name) in triggers {
+            app.world.write_message(AnimationTrigger {
+                entity: *who,
+                name: (*name).into(),
+            });
+        }
+        for _ in 0..3 {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("shop") || c.name.starts_with("laundry"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    let opened = StoryEvent {
+        kind: "shop_open".into(),
+        actor: Some(keeper),
+        item: "pots".into(),
+        ..Default::default()
+    };
+    step(
+        &mut app,
+        &[(keeper, "open_shutter"), (far, "open_shutter")],
+        &[],
+    );
+    step(&mut app, &[(keeper, "lay_out")], &[opened]);
+    let bought = StoryEvent {
+        kind: "buy".into(),
+        actor: Some(buyer),
+        target: Some(keeper),
+        item: "pots".into(),
+        ..Default::default()
+    };
+    step(&mut app, &[(keeper, "serve_board")], &[bought]);
+    step(&mut app, &[(keeper, "lay_out")], &[]);
+    step(&mut app, &[(keeper, "take_in")], &[]);
+    for _ in 0..40 {
+        app.update();
+    }
+    heard.extend(
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("shop"))
+            .map(|c| c.name.clone()),
+    );
+    assert_eq!(
+        heard,
+        [
+            "shop.open",
+            "shop.lay.pots",
+            "shop.paid",
+            "shop.serve.pots",
+            "shop.lay.pots",
+            "shop.take.pots"
+        ]
+    );
+}

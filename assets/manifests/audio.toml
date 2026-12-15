@@ -6245,3 +6245,40 @@ sha256 = "ead9ce4f30a0d8b188c9170336821d2381e0052655b373a6e79e20a284a1c5a8"
 license = "CC0-1.0"
 source = "https://freesound.org/people/J_Bond/sounds/132294/"
 author = "J_Bond"
+
+# Shops (shutter_shut): A wooden door closed with some force, a solid thump.
+[[file]]
+path = "audio/foley/shops/inspectorj_shutter_shut_411791.ogg"
+url = "https://cdn.freesound.org/previews/411/411791_5121236-hq.ogg"
+sha256 = "868086006af139a95341cfe6f7bb7a8a26ca652bbe5081089656251645d0c416"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/411791/"
+author = "InspectorJ"
+
+# Shops (board_down): A single dry wooden thud.
+[[file]]
+path = "audio/foley/shops/breviceps_board_down_449955.ogg"
+url = "https://cdn.freesound.org/previews/449/449955_9159316-hq.ogg"
+sha256 = "3425507cad6632b557f8f63bc630dbda29b0a6c1933e9da408f875ca9903b76c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Breviceps/sounds/449955/"
+author = "Breviceps"
+
+# Shops (pots): A ceramic bowl, bottle and jug clanking together, handled and set down.
+[[file]]
+path = "audio/foley/shops/kessir_pots_264760.ogg"
+url = "https://cdn.freesound.org/previews/264/264760_4521595-hq.ogg"
+sha256 = "9c0f33e2f1929f8832194cf8ca044b3d413b9df954c941e3401dcd73cc30fcab"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kessir/sounds/264760/"
+author = "kessir"
+
+# Shops (pots): Two ceramic plates set down on a wooden table, several takes.
+[[file]]
+path = "audio/foley/shops/davjanus_pots_420440.ogg"
+url = "https://cdn.freesound.org/previews/420/420440_6893939-hq.ogg"
+sha256 = "9c8b310ef3dab5b64a7e58b44626eaa9cbe7616feaf68830084ae66334213365"
+license = "CC0-1.0"
+source = "https://freesound.org/people/davjanus/sounds/420440/"
+author = "davjanus"
+
