@@ -871,6 +871,60 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would sell a stranger the shirt off their own back",
             ],
         ),
+        // The healer's hands and the beast in the lanes (Round 63): a witness of the beast,
+        // the player named the beast, someone who woke bitten, a cure taken on trust unpaid.
+        "beast_seen" => (
+            0,
+            vec![
+                "saw a beast in the lanes near {where}, on all fours and then up on two, {when}",
+                "saw the beast in the lanes",
+                "{hard}",
+            ],
+            vec![
+                "saw a beast in the lanes, big as a pony",
+                "saw the beast, eyes like coals",
+                "saw the beast tear a door off its pins",
+            ],
+        ),
+        "werebeast" => (
+            -2,
+            vec![
+                "was seen to turn into the beast near {where}, {when}",
+                "is the beast in the lanes",
+                "{hard}",
+            ],
+            vec![
+                "turns into something at the full moon",
+                "is a werebeast, and the reeve knows it",
+                "would eat your children in their beds",
+            ],
+        ),
+        "night_marks" => (
+            0,
+            vec![
+                "woke cold with two marks at the throat and went to {what}, {when}",
+                "woke with two marks at the throat",
+                "{hard}",
+            ],
+            vec![
+                "was bitten in the night by something",
+                "was bitten in their bed, and there was no blood on the pillow",
+                "was drunk half dry by the dead in the night",
+            ],
+        ),
+        "owes_healer" => (
+            -1,
+            vec![
+                "was mended by {what} on trust and never paid the rest, {when}",
+                "won't pay the healer",
+                "{hard}",
+            ],
+            vec![
+                "won't pay the healer",
+                "took the healer's cure and kept the chits",
+                "would leave a healer to starve",
+            ],
+        ),
         "receiving" => (
             -1,
             vec![
@@ -1082,6 +1136,26 @@ pub(crate) fn court_word(
     world_word(
         world, id, kind, about, "", what, place, holders, "", 0.0, "", false,
     );
+}
+
+/// A court word of something done at `when_h` (game hours), not now: the beast seen last night
+/// and told this morning (Round 63, sick.rs).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn court_word_at(
+    world: &mut World,
+    id: String,
+    kind: &str,
+    about: &str,
+    what: &str,
+    place: String,
+    holders: &[String],
+    when_h: f64,
+) {
+    court_word(world, id.clone(), kind, about, what, place, holders);
+    let mut rs = world.resource_mut::<Rumours>();
+    if let Some(r) = rs.rumours.iter_mut().find(|r| r.id == id) {
+        r.when_h = when_h;
+    }
 }
 
 /// A word of the world's: its kind's tellings, started with `holders` (a word of that id

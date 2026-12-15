@@ -180,21 +180,25 @@ title: WhoGoesThere
 ---
 <<if walked_off() > 0>>
     _: You again. Word is you walked off from the watch in {law_region()}. Not tonight. #line:02ddd71a
+<<elseif sick_named()>>
+    _: You. They say it's you in the lanes when the moon's up. Stand where I can see you. #line:b5fa5da2
 <<else>>
     _: Who goes there? Stand still and show your face. #line:b3537da0
 <<endif>>
 <<if in_the_dark()>>
     _: Abroad at this hour, and without a light. Honest folk carry one. #line:08b83b98
 <<endif>>
--> A friend. I lodge at {lodging()}. <<if lodging() != "">> #line:b4ac1f40
+-> A friend. I lodge at {lodging()}. <<if lodging() != "" and not sick_named()>> #line:b4ac1f40
     _: {lodging()}, is it. Then get along there, and keep to the road. #line:bad5d60c
     <<answer_watch>>
--> {stranger_host()} answers for me. <<if stranger_host() != "" and lodging() == "">> #line:21b565e7
+-> {stranger_host()} answers for me. <<if stranger_host() != "" and lodging() == "" and not sick_named()>> #line:21b565e7
     _: {stranger_host()}'s guest, is it. Then you're answered for. Get along there, and keep to the road. #line:de4b5798
     <<answer_watch>>
--> Only me, out late. I mean no harm. <<if not in_the_dark() and walked_off() == 0>> #check:persuade:6 #line:19cb02ac
+-> Only me, out late. I mean no harm. <<if not in_the_dark() and walked_off() == 0 and not sick_named()>> #check:persuade:6 #line:19cb02ac
     <<jump OutLate>>
--> Only me, out late. I mean no harm. <<if in_the_dark() or walked_off() > 0>> #check:persuade:10 #line:f51aa308
+-> Only me, out late. I mean no harm. <<if (in_the_dark() or walked_off() > 0) and not sick_named()>> #check:persuade:10 #line:f51aa308
+    <<jump OutLate>>
+-> I'm no beast. I'm going home. <<if sick_named()>> #check:persuade:12 #line:a3e278ee
     <<jump OutLate>>
 -> I have a pass. <<if ($forged_pass or 0) == 1>> #line:bda4c039
     <<spend_pass>>

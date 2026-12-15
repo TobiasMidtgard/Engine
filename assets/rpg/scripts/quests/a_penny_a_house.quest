@@ -1,0 +1,51 @@
+{
+  "id": "a_penny_a_house",
+  "title": "A Penny a House",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Scotland, March 1457: the sheriff or baillies gather the country folk three times a year to hunt the wolf, and whoever slays one has 'of ilk houshalder of that parochin that the wolf is slaine within, a penny' (research §68). A beast was seen in the Valley's lanes by night; the reeve has cried a chit from every house for its head, and the watch walks three nights (sick.rs, Round 63).",
+  "start_on": { "event": "beast_hue" },
+  "roles": [
+    { "id": "reeve", "event": "actor" },
+    { "id": "witness", "event": "witness", "optional": true }
+  ],
+  "from_game": {
+    "sick_beast_slain": "sick.rs: a werebeast killed while the hunt was up",
+    "sick_hunt_paid": "sick.rs: the reeve paid a chit a house for the beast's head",
+    "sick_hunt_over": "sick.rs: the watch walked its nights and the beast got away",
+    "sick_named": "sick.rs: one who saw the player turn told the reeve"
+  },
+  "start": "the_hue",
+  "stages": [
+    {
+      "id": "the_hue",
+      "log": "STAND-IN. A beast was seen in the lanes last night. {reeve} will pay a chit from every house to whoever brings its head, and the watch walks till first light.",
+      "objectives": [
+        { "text": "Hunt the beast", "done_when": "($sick_beast_slain or \"\") != \"\"" },
+        { "text": "Ask {witness} what they saw", "at": "@witness", "optional": true, "done_when": "($sick_beast_slain or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "named", "when": "($sick_named or \"\") != \"\"" },
+        { "to": "the_head", "when": "($sick_beast_slain or \"\") != \"\"" },
+        { "to": "got_away", "when": "($sick_hunt_over or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "the_head",
+      "log": "STAND-IN. I killed the beast. {reeve} owes me a chit a house.",
+      "objectives": [
+        { "text": "Claim the beast's head from {reeve}", "at": "@reeve", "done_when": "($sick_hunt_paid or 0) > 0" }
+      ],
+      "next": [
+        { "to": "paid", "when": "($sick_hunt_paid or 0) > 0" }
+      ],
+      "position": [420, -90]
+    },
+    { "id": "paid", "complete": true, "log": "STAND-IN. A chit from every house. The Valley sleeps with its doors open again.", "position": [840, -90] },
+    { "id": "got_away", "complete": true, "log": "STAND-IN. The watch walked its nights, and the beast got away.", "position": [420, 30] },
+    { "id": "named", "complete": true, "log": "STAND-IN. They say the beast is me.", "position": [420, 120] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

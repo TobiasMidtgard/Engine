@@ -23478,3 +23478,682 @@ fn a_hired_hand_at_the_bones_by_day_hears_of_it_from_the_master() {
     app.update_n(3);
     assert_eq!(quest(&mut app, "not_on_my_wages")["state"], "failed");
 }
+
+// ------------------------------------------------------- the healer and the beast (sick.rs)
+
+/// The strangers' town with sick.yarn, The Healer's Terms, A Penny a House, The One Who Saw and
+/// Two Marks, the healer's house by Una Vell, and the Valley's `sick` block.
+fn sick_town() -> LawTown {
+    let mut t = stranger_town();
+    t._folder.write(
+        "dialogue/shared/sick.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/sick.yarn"),
+    );
+    for (path, text) in [
+        (
+            "quests/the_healers_terms.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_healers_terms.quest"),
+        ),
+        (
+            "quests/a_penny_a_house.quest",
+            include_str!("../../../assets/rpg/scripts/quests/a_penny_a_house.quest"),
+        ),
+        (
+            "quests/the_one_who_saw.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_one_who_saw.quest"),
+        ),
+        (
+            "quests/two_marks.quest",
+            include_str!("../../../assets/rpg/scripts/quests/two_marks.quest"),
+        ),
+    ] {
+        t._folder.write(path, text);
+    }
+    t._folder.write(
+        "places/sick.places",
+        r#"{
+  "places": [
+    { "id": "westend.vell", "name": "the healer's house", "kind": "house", "region": "Brookfield", "at": [-45, 0, 19], "radius": 3 }
+  ],
+  "sick": {
+    "healers": [
+      { "who": "Una Vell", "place": "westend.vell", "poor_below": 10, "credit_days": 3 }
+    ],
+    "court": "village.cross", "reeve": "Aldous Penn", "crier": "Fenwick Marsh", "watch": ["Edda Brand", "Harl Brand"],
+    "beasts": ["young_werebeast", "clan_hunter", "pack_speakers_champion"],
+    "penny": 1, "silence": 20, "hunt_nights": 3
+  }
+}"#,
+    );
+    t.app.update_n(20);
+    t
+}
+
+/// The RPG's sickness as the story asks it (engine_rpg::afflictions' `rpg.cure` and
+/// `rpg.afflictions`, standing in), with its chits (`rpg.pay`, `rpg.give`): `held` [{id, name,
+/// class, shown, chits, cures}], `hollow` (no clean hands), `forced` (the story's cures).
+fn stand_in_sick(app: &mut App, chits: u64, held: Value) -> Arc<std::sync::Mutex<Value>> {
+    let m = Arc::new(std::sync::Mutex::new(json!({
+        "chits": chits, "held": held, "hollow": false, "forced": [], "paid": [], "given": 0
+    })));
+    {
+        let m = m.clone();
+        app.register_api("rpg.afflictions", "test", "{}", move |_, _| {
+            Ok(json!({"held": m.lock().unwrap()["held"].clone()}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.cure", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            if args["force"] == true {
+                let id = args["id"].as_str().unwrap_or_default().to_string();
+                let kept: Vec<Value> = s["held"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|h| h["id"] != id.as_str())
+                    .cloned()
+                    .collect();
+                s["held"] = json!(kept);
+                s["forced"].as_array_mut().unwrap().push(json!(id));
+                return Ok(json!({"ok": true}));
+            }
+            if s["hollow"] == true {
+                return Ok(json!({"ok": false, "why": "The healer won't lay a hand on you: whatever is in you has gone too deep for clean hands."}));
+            }
+            let only = args["id"].as_str().map(str::to_string);
+            let held = s["held"].as_array().unwrap().clone();
+            let (mut can, mut cannot, mut price) = (Vec::new(), Vec::new(), 0u64);
+            for h in &held {
+                if only.as_deref().is_some_and(|o| h["id"] != o) {
+                    continue;
+                }
+                let chits = h["chits"].as_u64().unwrap_or(0);
+                if chits > 0 && h["class"] != "affliction" {
+                    price += chits;
+                    can.push(json!({"id": h["id"], "name": h["name"], "chits": chits, "shown": h["shown"]}));
+                } else {
+                    cannot.push(json!({"id": h["id"], "name": h["name"], "cures": h["cures"].clone()}));
+                }
+            }
+            let have = s["chits"].as_u64().unwrap();
+            if args["ask"] == true {
+                return Ok(json!({"ok": true, "asked": true, "can": can, "cannot": cannot, "price": price, "have": have}));
+            }
+            if can.is_empty() {
+                return Ok(json!({"ok": false, "why": "Nothing a healer's hands can mend."}));
+            }
+            if have < price {
+                return Ok(json!({"ok": false, "why": format!("{price} chits, and you have {have}")}));
+            }
+            s["chits"] = json!(have - price);
+            let ids: Vec<Value> = can.iter().map(|c| c["id"].clone()).collect();
+            let kept: Vec<Value> = held.into_iter().filter(|h| !ids.contains(&h["id"])).collect();
+            s["held"] = json!(kept);
+            Ok(json!({"ok": true, "cured": ids, "price": price}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.pay", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            let have = s["chits"].as_u64().unwrap();
+            let want = args["amount"].as_u64().unwrap_or(0);
+            if want > have {
+                return Ok(json!({"ok": false, "why": "You haven't the chits."}));
+            }
+            s["chits"] = json!(have - want);
+            s["paid"].as_array_mut().unwrap().push(args.clone());
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.give", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            if args["item"] == "chit" {
+                let n = args["count"].as_u64().unwrap_or(1);
+                let c = s["chits"].as_u64().unwrap() + n;
+                s["chits"] = json!(c);
+                let g = s["given"].as_u64().unwrap() + n;
+                s["given"] = json!(g);
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    m
+}
+
+fn sick(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.sick", args).unwrap()
+}
+
+/// Talks with `owner` from `node` of sick.yarn up to its options or its end: its lines.
+fn sick_talk(app: &mut App, owner: &str, node: &str) -> (Vec<String>, Vec<String>) {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/sick.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..300 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now.is_null() || now["waiting"] == "options" {
+            break;
+        }
+    }
+    app.update_n(2);
+    let options = story_now(app)["options"]
+        .as_array()
+        .map(|o| {
+            o.iter()
+                .map(|x| x.as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    (said(app), options)
+}
+
+fn ail(id: &str, name: &str, class: &str, shown: bool, chits: u64) -> Value {
+    json!({"id": id, "name": name, "class": class, "shown": shown, "chits": chits, "cures": []})
+}
+
+fn has_line(lines: &[String], start: &str) -> bool {
+    lines.iter().any(|l| l.starts_with(start))
+}
+
+/// "Something's wrong with me." The healer names the rot lung that shows and the wolf fever
+/// that hasn't shown yet, and asks 90 chits; with 50 the player can't pay it all, so it is half
+/// now (Bologna, 1326) and the rest in three days. Both are mended at once; the rest paid in
+/// time squares it (The Healer's Terms).
+#[test]
+fn a_healer_names_what_shows_and_what_hasnt_and_mends_it_for_half_now_and_half_when_well() {
+    let LawTown {
+        mut app, _folder, ..
+    } = sick_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_sick(
+        &mut app,
+        50,
+        json!([
+            ail("rot_lung", "Rot lung", "disease", true, 30),
+            ail("wolf_fever", "Wolf fever", "disease", false, 60)
+        ]),
+    );
+    night_at(&mut app, 10.0);
+    let (_, topics) = greeting(&mut app, "Una Vell");
+    assert!(
+        topics.iter().any(|t| t == "Something's wrong with me."),
+        "{topics:?}"
+    );
+    let (lines, options) = sick_talk(&mut app, "Una Vell", "HealerLook");
+    assert!(
+        has_line(&lines, "Rot lung. I can hear it in you"),
+        "{lines:?}"
+    );
+    assert!(
+        has_line(
+            &lines,
+            "And something that hasn't shown yet: Wolf fever. Better I find it now"
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        has_line(&lines, "90 chits, and you'll be right"),
+        "{lines:?}"
+    );
+    assert!(
+        !options.iter().any(|o| o.starts_with("Mend it.")),
+        "50 chits won't pay 90: {options:?}"
+    );
+    assert!(
+        options
+            .iter()
+            .any(|o| o == "Half now, the rest when I'm well. (45 chits)"),
+        "{options:?}"
+    );
+    let lines = word_choose(&mut app, "Half now", None);
+    assert!(
+        has_line(
+            &lines,
+            "Half now, then. The rest when you can climb my stair without blowing: 3 days."
+        ),
+        "{lines:?}"
+    );
+    {
+        let s = m.lock().unwrap();
+        assert_eq!(s["chits"], 5, "{s}");
+        assert_eq!(s["forced"], json!(["rot_lung", "wolf_fever"]), "{s}");
+        assert_eq!(s["paid"][0]["to"], "Una Vell", "{s}");
+    }
+    let st = sick(&mut app, json!({}));
+    assert_eq!(st["owed"], 45, "{st}");
+    assert_eq!(st["cures"][0]["how"], "half", "{st}");
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_healers_terms"), "on_trust");
+    // A day on, the player has the chits and pays the rest.
+    crate::quest_world::wait_hours(&mut app.world, 30.0);
+    app.update_n(3);
+    m.lock().unwrap()["chits"] = json!(60);
+    let (_, topics) = greeting(&mut app, "Una Vell");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "I've come to pay what I owe. (45 chits)"),
+        "{topics:?}"
+    );
+    let (lines, _) = sick_talk(&mut app, "Una Vell", "HealerOwed");
+    assert!(has_line(&lines, "And you can climb the stair"), "{lines:?}");
+    assert_eq!(m.lock().unwrap()["chits"], 15);
+    assert_eq!(sick(&mut app, json!({}))["owed"], 0);
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "the_healers_terms")["state"], "completed");
+}
+
+/// The poor are mended for nothing (Mondeville; Bologna's "for the love of God"), once a
+/// month; a sickness back within the week of a paid cure is mended again for nothing (the
+/// jurists); a cure on trust left unpaid is talked of, and no more trust.
+#[test]
+fn the_poor_are_mended_free_a_relapse_is_mended_again_and_an_unpaid_rest_is_remembered() {
+    let LawTown {
+        mut app, _folder, ..
+    } = sick_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_sick(
+        &mut app,
+        4,
+        json!([ail("venom", "Poisoned", "poison", true, 10)]),
+    );
+    night_at(&mut app, 10.0);
+    let (_, options) = sick_talk(&mut app, "Una Vell", "HealerLook");
+    assert!(
+        options.iter().any(|o| o == "I haven't got it."),
+        "{options:?}"
+    );
+    let lines = word_choose(&mut app, "I haven't got it.", None);
+    assert!(
+        has_line(&lines, "Then you'll have it for nothing."),
+        "{lines:?}"
+    );
+    assert_eq!(m.lock().unwrap()["forced"], json!(["venom"]));
+    assert_eq!(fact(&app, "sick_charity"), json!("Una Vell"));
+    // Paid for rot lung, and it's back in two days: mended again, no charge.
+    m.lock().unwrap()["chits"] = json!(100);
+    m.lock().unwrap()["held"] = json!([ail("rot_lung", "Rot lung", "disease", true, 30)]);
+    let (_, options) = sick_talk(&mut app, "Una Vell", "HealerLook");
+    word_choose(&mut app, "Mend it.", None);
+    assert_eq!(m.lock().unwrap()["chits"], 70);
+    crate::quest_world::wait_hours(&mut app.world, 48.0);
+    app.update_n(3);
+    m.lock().unwrap()["held"] = json!([ail("rot_lung", "Rot lung", "disease", true, 30)]);
+    let (lines, _) = sick_talk(&mut app, "Una Vell", "HealerLook");
+    assert!(
+        has_line(
+            &lines,
+            "Rot lung, again? That's come back on you since I mended it."
+        ),
+        "{lines:?} (first options {options:?})"
+    );
+    assert!(has_line(&lines, "There. Drink it all"), "{lines:?}");
+    assert_eq!(m.lock().unwrap()["chits"], 70, "a relapse is free");
+    // On trust, and left unpaid.
+    m.lock().unwrap()["held"] = json!([ail("quarry_shakes", "Quarry shakes", "disease", true, 40)]);
+    m.lock().unwrap()["chits"] = json!(25);
+    let _ = sick_talk(&mut app, "Una Vell", "HealerLook");
+    word_choose(&mut app, "Half now", None);
+    assert_eq!(m.lock().unwrap()["chits"], 5);
+    crate::quest_world::wait_hours(&mut app.world, 73.0);
+    app.update_n(5);
+    assert_eq!(fact(&app, "sick_defaulted"), json!("Una Vell"));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "the_healers_terms")["state"], "failed");
+    let w = call_api(&mut app.world, "story.rumour", json!({})).unwrap();
+    assert!(
+        w["rumours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "owes_healer"),
+        "{w}"
+    );
+    // Poor again, but they cheated the healer: no charity, no trust.
+    m.lock().unwrap()["held"] = json!([ail("venom", "Poisoned", "poison", true, 10)]);
+    let (_, options) = sick_talk(&mut app, "Una Vell", "HealerLook");
+    assert!(
+        !options.iter().any(|o| o.starts_with("Half now")),
+        "{options:?}"
+    );
+    let lines = word_choose(&mut app, "I haven't got it.", None);
+    assert!(has_line(&lines, "You've had my trust once"), "{lines:?}");
+}
+
+/// The blood is past the healer's jars: lycanthropy named and not mended (an old tale told);
+/// the Hollowed turned away at the door.
+#[test]
+fn the_blood_is_past_the_healers_jars_and_the_hollowed_are_turned_away() {
+    let LawTown {
+        mut app, _folder, ..
+    } = sick_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_sick(
+        &mut app,
+        100,
+        json!([ail("lycanthropy", "Lycanthropy", "affliction", true, 0)]),
+    );
+    night_at(&mut app, 10.0);
+    let (lines, options) = sick_talk(&mut app, "Una Vell", "HealerLook");
+    assert!(
+        has_line(
+            &lines,
+            "And under all that, something I can't touch. Lycanthropy."
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        has_line(&lines, "There's an old tale from over the hills"),
+        "{lines:?}"
+    );
+    assert!(options.is_empty(), "nothing to pay for: {options:?}");
+    assert!(m.lock().unwrap()["forced"].as_array().unwrap().is_empty());
+    m.lock().unwrap()["hollow"] = json!(true);
+    let (lines, _) = sick_talk(&mut app, "Una Vell", "HealerLook");
+    assert!(
+        has_line(&lines, "The healer won't lay a hand on you"),
+        "{lines:?}"
+    );
+    assert!(has_line(&lines, "I'm sorry. Go, please."), "{lines:?}");
+}
+
+/// The beast comes in a far field. The one beside the player saw whose face it had; one ten
+/// metres off saw a beast, and one it passed after. At the next morning bell the two who saw a
+/// beast tell it at the cross, the crier cries a chit from every house for its head and the
+/// reeve puts the watch out. The one who saw the player's face thinks well of them: they keep
+/// it, and come to say so. A werebeast killed while the hunt is up is claimed from the reeve.
+#[test]
+fn a_beast_seen_is_told_at_the_cross_and_the_one_who_saw_who_it_was_keeps_it() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = sick_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_sick(&mut app, 10, json!([]));
+    night_at(&mut app, 22.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(150.0, 0.0, -150.0));
+    put(&mut app, "Gerda Lowe", [151.0, 0.0, -150.0]);
+    put(&mut app, "Hild Saddler", [160.0, 0.0, -150.0]);
+    put(&mut app, "Merrit Penn", [185.0, 0.0, -150.0]);
+    let gerda = crate::story::named(&mut app.world, "Gerda Lowe").unwrap();
+    think(
+        &mut app,
+        gerda,
+        player,
+        engine_world::RegardTier::Respected,
+        false,
+    );
+    write_event(&mut app, "change", player, "lycanthropy", "");
+    app.update_n(2);
+    write_event(&mut app, "beast_seen", player, "lycanthropy", "");
+    app.update_n(3);
+    // The beast goes by Merrit.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(175.0, 0.0, -150.0));
+    app.update_n(40);
+    crate::quest_world::wait_hours(&mut app.world, 1.5);
+    write_event(&mut app, "change_end", player, "lycanthropy", "");
+    app.update_n(3);
+    let st = sick(&mut app, json!({}));
+    let n = &st["nights"][0];
+    assert_eq!(n["knew"], json!(["Gerda Lowe"]), "{st}");
+    assert_eq!(n["saw"], json!(["Hild Saddler", "Merrit Penn"]), "{st}");
+    // The morning bell.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-30.0, 0.0, 18.0));
+    night_at(&mut app, 8.05);
+    let said = said_for(&mut app, 900);
+    let houses = sick(&mut app, json!({}))["hunt"]["houses"]
+        .as_u64()
+        .unwrap();
+    assert!(houses >= 10, "{houses}");
+    assert!(
+        said.iter()
+            .any(|(w, l)| w == "Hild Saddler" || w == "Merrit Penn" && !l.is_empty()),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|(w, l)| w == "Fenwick Marsh"
+            && l == &format!("Hear the reeve! A beast in the lanes by night! A chit from every house to whoever brings its head: {houses} chits!")),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|(w, l)| w == "Aldous Penn"
+            && l.starts_with("Doors barred at dark. The watch walks till first light, 3 nights.")),
+        "{said:?}"
+    );
+    assert!(
+        !said.iter().any(|(w, _)| w == "Gerda Lowe"),
+        "the one who keeps it says nothing at the cross: {said:?}"
+    );
+    let st = sick(&mut app, json!({}));
+    assert_eq!(st["knowers"][0]["choice"], "kept", "{st}");
+    assert_eq!(st["named"], false);
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "a_penny_a_house"), "the_hue");
+    assert_eq!(stage(&mut app, "the_one_who_saw"), "seen");
+    // Others talk of it; the one who keeps it saw nothing.
+    let (lines, _) = sick_talk(&mut app, "Hild Saddler", "BeastTalk");
+    assert!(has_line(&lines, "I saw it with my own eyes"), "{lines:?}");
+    let (lines, _) = sick_talk(&mut app, "Gerda Lowe", "BeastTalk");
+    assert!(has_line(&lines, "A beast? I saw nothing."), "{lines:?}");
+    // They come to say so.
+    let at = crate::fair::where_is(&mut app.world, "Gerda Lowe").unwrap();
+    crate::quest_world::put_feet(&mut app.world, player, at + DVec3::new(2.0, 0.0, 0.0));
+    let said = said_for(&mut app, 200);
+    assert!(
+        said.iter()
+            .any(|(w, l)| w == "Gerda Lowe" && l.starts_with("A word, when you've a moment")),
+        "{said:?}"
+    );
+    let (lines, options) = sick_talk(&mut app, "Gerda Lowe", "KnowerWord");
+    assert!(has_line(&lines, "I've told nobody. I won't."), "{lines:?}");
+    assert!(options.iter().any(|o| o == "Thank you."), "{options:?}");
+    word_choose(&mut app, "Thank you.", None);
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "the_one_who_saw")["state"], "completed");
+    // The watch walks at dusk.
+    night_at(&mut app, 20.2);
+    let said = said_for(&mut app, 200);
+    assert!(
+        said.iter().any(|(w, l)| w == "Edda Brand"
+            && (l.starts_with("Doors barred, lights out") || l.starts_with("Lanterns lit"))),
+        "{said:?}"
+    );
+    // A werebeast killed: the reeve pays a chit a house.
+    write_event(&mut app, "slain", player, "foe.young_werebeast", "");
+    app.update_n(3);
+    assert_eq!(fact(&app, "sick_beast_slain"), json!("young_werebeast"));
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics.iter().any(|t| t == "I killed the beast."),
+        "{topics:?}"
+    );
+    let (lines, _) = sick_talk(&mut app, "Aldous Penn", "BeastClaim");
+    assert!(
+        has_line(&lines, &format!("{houses} chits, from {houses} houses.")),
+        "{lines:?}"
+    );
+    assert_eq!(m.lock().unwrap()["given"], houses);
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "a_penny_a_house")["state"], "completed");
+}
+
+/// One who only knows the player saw their face: twenty chits to have seen nothing. Refused,
+/// they tell the reeve, and the player is named: the word goes round, and the night watch has
+/// them stand where they can be seen.
+#[test]
+fn one_who_only_knows_the_player_asks_for_silence_and_refused_tells_the_reeve() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = sick_town();
+    let _c = stand_in_chase(&mut app);
+    let _m = stand_in_sick(&mut app, 10, json!([]));
+    night_at(&mut app, 22.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(150.0, 0.0, -150.0));
+    put(&mut app, "Gerda Lowe", [152.0, 0.0, -150.0]);
+    let gerda = crate::story::named(&mut app.world, "Gerda Lowe").unwrap();
+    think(
+        &mut app,
+        gerda,
+        player,
+        engine_world::RegardTier::Known,
+        false,
+    );
+    write_event(&mut app, "change", player, "lycanthropy", "");
+    app.update_n(3);
+    crate::quest_world::wait_hours(&mut app.world, 1.0);
+    write_event(&mut app, "change_end", player, "lycanthropy", "");
+    app.update_n(3);
+    night_at(&mut app, 8.05);
+    app.update_n(5);
+    let st = sick(&mut app, json!({}));
+    assert_eq!(st["knowers"][0]["choice"], "asks", "{st}");
+    assert_eq!(st["knowers"][0]["price"], 20, "{st}");
+    assert!(
+        st["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n == "only those who keep it saw the beast: nothing told"),
+        "{st}"
+    );
+    let (lines, options) = sick_talk(&mut app, "Gerda Lowe", "KnowerWord");
+    assert!(
+        has_line(&lines, "20 chits, and I saw nothing at all."),
+        "{lines:?}"
+    );
+    assert!(
+        options.iter().any(|o| o == "Here. (20 chits)"),
+        "{options:?}"
+    );
+    let lines = word_choose(&mut app, "Tell who you like.", None);
+    assert!(
+        has_line(&lines, "I will, then. The reeve first."),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "sick_named"), json!("Gerda Lowe"));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "the_one_who_saw")["state"], "failed");
+    let w = call_api(&mut app.world, "story.rumour", json!({})).unwrap();
+    assert!(
+        w["rumours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "werebeast"),
+        "{w}"
+    );
+    // The night watch.
+    night_at(&mut app, 23.0);
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/law.yarn", "node": "WhoGoesThere", "owner": "Harl Brand"}),
+    )
+    .unwrap();
+    let options = options_shown(&mut app);
+    let lines = said(&mut app);
+    assert!(
+        has_line(
+            &lines,
+            "You. They say it's you in the lanes when the moon's up."
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        options.iter().any(|o| o == "I'm no beast. I'm going home."),
+        "{options:?}"
+    );
+    assert!(
+        !options.iter().any(|o| o.starts_with("Only me, out late")),
+        "{options:?}"
+    );
+}
+
+/// A sleeper fed on wakes cold with two marks at the throat and goes to the healer in the
+/// morning; the word goes round. Two in a week, and the watch walks.
+#[test]
+fn a_sleeper_fed_on_wakes_with_two_marks_and_goes_to_the_healer() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = sick_town();
+    let _c = stand_in_chase(&mut app);
+    let _m = stand_in_sick(&mut app, 10, json!([]));
+    night_at(&mut app, 2.0);
+    let ama = crate::story::named(&mut app.world, "Ama Brisk");
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "fed".into(),
+            actor: Some(player),
+            target: ama,
+            item: "vampirism".into(),
+            amount: 9.0,
+            ..Default::default()
+        });
+    app.update_n(3);
+    night_at(&mut app, 8.0);
+    let said = said_for(&mut app, 600);
+    assert!(
+        said.iter().any(|(w, l)| w == "Ama Brisk"
+            && (l.starts_with("I woke cold") || l.starts_with("Look at my neck"))),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .any(|(w, l)| w == "Una Vell" && l.starts_with("Two marks, close together.")),
+        "{said:?}"
+    );
+    let at = crate::fair::where_is(&mut app.world, "Ama Brisk").unwrap();
+    assert!(
+        crate::case::flat(at, DVec3::new(-45.0, 0.0, 19.0)) < 2.0,
+        "{at}"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "two_marks"), "marks");
+    let (lines, _) = sick_talk(&mut app, "Una Vell", "HealerMarks");
+    assert!(
+        has_line(&lines, "Ama Brisk, this morning. White as whey"),
+        "{lines:?}"
+    );
+    // A second sleeper two nights on.
+    night_at(&mut app, 2.0);
+    night_at(&mut app, 2.0);
+    let rolf = crate::story::named(&mut app.world, "Rolf Brisk");
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "fed".into(),
+            actor: Some(player),
+            target: rolf,
+            item: "vampirism".into(),
+            amount: 9.0,
+            ..Default::default()
+        });
+    app.update_n(3);
+    night_at(&mut app, 8.0);
+    let said = said_for(&mut app, 900);
+    assert!(
+        said.iter()
+            .any(|(w, l)| w == "Fenwick Marsh" && l.starts_with("Hear the reeve! Two bitten")),
+        "{said:?}"
+    );
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "two_marks")["state"], "failed");
+}

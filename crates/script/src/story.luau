@@ -1398,6 +1398,81 @@ local BONES_ASKS: { [string]: { string } } = {
 	bones_cause_me = { "bones_cause_me", "t" },
 }
 
+-- The healer's hands and the beast in the lanes (Round 63, sick.rs). Of the healer's last look
+-- (<<sick_look>>): sick_found(), sick_names() what shows, sick_hidden() what hasn't shown yet,
+-- sick_relapse() what came back since they mended it (mended again for nothing), sick_blood()
+-- what's in the blood (no healer's), sick_beast(), sick_thirst(), sick_other() what wants its
+-- own cure and sick_other_cure() that cure, sick_can_mend(), sick_price(), sick_half(),
+-- sick_have(), sick_refused() and sick_why() (the Hollowed), sick_poor() (mended for nothing),
+-- sick_can_half() (on trust), sick_cheated(), sick_owes(), sick_credit_days(), sick_due();
+-- the last cure: sick_cured_names(), sick_last_paid(), sick_last_owed(), sick_healer().
+-- The beast: sick_beast_fresh() (a night told in the last two days), sick_night_place(),
+-- sick_night_witness(), sick_night_saw(), sick_hunt_up(), sick_hunt_purse(), sick_hunt_houses(),
+-- sick_hunt_nights() left, sick_hunt_all(), sick_beast_slain(), sick_hunt_paid(), sick_named(),
+-- sick_named_by(), sick_silence_price(); the marks: sick_bitten(), sick_bites(); sick_reeve().
+local SICK_GLOBAL: { [string]: { string } } = {
+	sick_found = { "sick_found", "b" },
+	sick_names = { "sick_names", "t" },
+	sick_hidden = { "sick_hidden", "t" },
+	sick_relapse = { "sick_relapse", "t" },
+	sick_blood = { "sick_blood", "t" },
+	sick_beast = { "sick_beast", "b" },
+	sick_thirst = { "sick_thirst", "b" },
+	sick_other = { "sick_other", "t" },
+	sick_other_cure = { "sick_other_cure", "t" },
+	sick_can_mend = { "sick_can_mend", "b" },
+	sick_price = { "sick_price", "n" },
+	sick_half = { "sick_half", "n" },
+	sick_have = { "sick_have", "n" },
+	sick_refused = { "sick_refused", "b" },
+	sick_why = { "sick_why", "t" },
+	sick_poor = { "sick_poor", "b" },
+	sick_can_half = { "sick_can_half", "b" },
+	sick_cheated = { "sick_cheated", "b" },
+	sick_owes = { "sick_owes", "n" },
+	sick_credit_days = { "sick_credit_days", "n" },
+	sick_due = { "sick_due", "t" },
+	sick_cured_names = { "sick_cured_names", "t" },
+	sick_last_paid = { "sick_last_paid", "n" },
+	sick_last_owed = { "sick_last_owed", "n" },
+	sick_healer = { "sick_healer", "t" },
+	sick_beast_fresh = { "sick_beast_fresh", "b" },
+	sick_night_place = { "sick_night_place", "t" },
+	sick_night_witness = { "sick_night_witness", "t" },
+	sick_night_saw = { "sick_night_saw", "n" },
+	sick_hunt_up = { "sick_hunt_up", "b" },
+	sick_hunt_purse = { "sick_hunt_purse", "n" },
+	sick_hunt_houses = { "sick_hunt_houses", "n" },
+	sick_hunt_nights = { "sick_hunt_nights", "n" },
+	sick_hunt_all = { "sick_hunt_all", "n" },
+	sick_beast_slain = { "sick_beast_slain", "b" },
+	sick_hunt_paid = { "sick_hunt_paid", "b" },
+	sick_named = { "sick_named", "b" },
+	sick_named_by = { "sick_named_by", "t" },
+	sick_silence_price = { "sick_silence_price", "n" },
+	sick_bitten = { "sick_bitten", "t" },
+	sick_bites = { "sick_bites", "n" },
+	sick_reeve = { "sick_reeve", "t" },
+}
+
+-- Of the speaker: is_healer(), is_sick_reeve(), is_sick_crier(), is_sick_watch(),
+-- sick_saw_beast_me() (they saw the beast and say so), sick_knew_me() (they saw the player turn),
+-- sick_knower_me() (kept, asks, paid, told, ""), sick_knower_came_me(), sick_silence_me() (their
+-- price), sick_owes_me() (what the player owes this healer), sick_bitten_me().
+local SICK_ASKS: { [string]: { string } } = {
+	is_healer = { "is_healer", "b" },
+	is_sick_reeve = { "is_sick_reeve", "b" },
+	is_sick_crier = { "is_sick_crier", "b" },
+	is_sick_watch = { "is_sick_watch", "b" },
+	sick_saw_beast_me = { "sick_saw_beast_me", "b" },
+	sick_knew_me = { "sick_knew_me", "b" },
+	sick_knower_me = { "sick_knower_me", "t" },
+	sick_knower_came_me = { "sick_knower_came_me", "b" },
+	sick_silence_me = { "sick_silence_me", "n" },
+	sick_owes_me = { "sick_owes_me", "n" },
+	sick_bitten_me = { "sick_bitten_me", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1567,6 +1642,14 @@ function Ops:call(name: string, ...: any): any
 		local row = BONES_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("bones", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif SICK_GLOBAL[name] ~= nil then
+		local row = SICK_GLOBAL[name]
+		return guild_value(story_info("sick", nil, row[1]), row[2])
+	elseif SICK_ASKS[name] ~= nil then
+		local row = SICK_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("sick", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3201,6 +3284,39 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	bones_promise = function(c): any
 		return c:service("story.bones", { act = "promise" }, false)
+	end,
+	-- The healer's hands and the beast (Round 63, sick.rs): `<<sick_look>>` the speaker (a
+	-- healer) looks the player over, `<<sick_cure>>` mends for the price, `<<sick_half>>` half
+	-- now and the rest in the healer's days, `<<sick_charity>>` for nothing (ok() false when
+	-- they won't), `<<sick_settle>>` the rest paid; the one who saw: `<<sick_came>>` they had
+	-- their word, `<<sick_silence>>` their silence bought, `<<sick_refuse>>` refused (they tell
+	-- the reeve); `<<sick_claim>>` the beast's head claimed from the speaker (the reeve).
+	sick_look = function(c): any
+		return c:service("story.sick", { act = "look", healer = c.owner and c.owner.name }, false)
+	end,
+	sick_cure = function(c): any
+		return c:service("story.sick", { act = "cure", healer = c.owner and c.owner.name }, false)
+	end,
+	sick_half = function(c): any
+		return c:service("story.sick", { act = "half", healer = c.owner and c.owner.name }, false)
+	end,
+	sick_charity = function(c): any
+		return c:service("story.sick", { act = "charity", healer = c.owner and c.owner.name }, false)
+	end,
+	sick_settle = function(c): any
+		return c:service("story.sick", { act = "settle", healer = c.owner and c.owner.name }, false)
+	end,
+	sick_came = function(c): any
+		return c:service("story.sick", { act = "came", who = c.owner and c.owner.name }, false)
+	end,
+	sick_silence = function(c): any
+		return c:service("story.sick", { act = "silence", who = c.owner and c.owner.name }, false)
+	end,
+	sick_refuse = function(c): any
+		return c:service("story.sick", { act = "refuse", who = c.owner and c.owner.name }, false)
+	end,
+	sick_claim = function(c): any
+		return c:service("story.sick", { act = "claim" }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

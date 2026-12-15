@@ -387,6 +387,7 @@ pub mod road;
 pub mod rumour;
 mod runtime;
 pub mod scenes;
+pub mod sick;
 pub mod sneak;
 pub mod spots;
 pub mod standing;
@@ -746,6 +747,7 @@ impl Plugin for ScriptPlugin {
         warrant::register(app);
         fish::register(app);
         bones::register(app);
+        sick::register(app);
         standing::register(app);
     }
 }

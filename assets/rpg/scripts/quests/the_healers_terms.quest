@@ -1,0 +1,34 @@
+{
+  "id": "the_healers_terms",
+  "title": "The Healer's Terms",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Bologna's cure contracts tied a healer's fee to the cure: in 1326 Master Giovanni de Anglio was to have 50 gold florins for curing Bertholucio, 25 once he began to mend and 25 when he was well, the money held by a chaplain meanwhile (research §68). The healer mended the player for half now and the rest when well (sick.rs, Round 63).",
+  "start_on": { "event": "sick_half" },
+  "roles": [
+    { "id": "healer", "event": "actor" }
+  ],
+  "from_game": {
+    "sick_settled": "sick.rs: the rest of the cure paid to the healer",
+    "sick_defaulted": "sick.rs: the rest came due unpaid"
+  },
+  "start": "on_trust",
+  "stages": [
+    {
+      "id": "on_trust",
+      "log": "STAND-IN. {healer} mended me for half now. The rest is due when I can climb their stair without blowing, in three days.",
+      "objectives": [
+        { "text": "Pay {healer} the rest within three days", "at": "@healer", "done_when": "($sick_settled or 0) > 0" }
+      ],
+      "next": [
+        { "to": "square", "when": "($sick_settled or 0) > 0" },
+        { "to": "unpaid", "when": "($sick_defaulted or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "square", "complete": true, "log": "STAND-IN. I paid {healer} the rest. We're square.", "position": [420, -60] },
+    { "id": "unpaid", "fail": true, "log": "STAND-IN. The day came and I hadn't paid. {healer} says so to anyone who asks, and won't take my word again.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

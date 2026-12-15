@@ -1,0 +1,37 @@
+{
+  "id": "the_one_who_saw",
+  "title": "The One Who Saw",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. In Marie de France's Bisclavret a baron goes as a wolf three days a week; his wife learns where he hides his clothes and he is trapped a wolf. In Gerald of Wales's tale of Ossory a priest meets a wolf that speaks, and keeps faith with it (research §68). Someone was close enough to see the player's face when the beast came (sick.rs, Round 63).",
+  "start_on": { "event": "beast_knower" },
+  "roles": [
+    { "id": "knower", "event": "knower" }
+  ],
+  "from_game": {
+    "sick_knower_came": "sick.rs: the one who saw had their word with the player",
+    "sick_silence_paid": "sick.rs: the player paid them to have seen nothing",
+    "sick_named": "sick.rs: they (or another) told the reeve"
+  },
+  "start": "seen",
+  "stages": [
+    {
+      "id": "seen",
+      "log": "STAND-IN. {knower} was close enough to see my face when the beast came.",
+      "objectives": [
+        { "text": "Find out what {knower} means to do", "at": "@knower", "done_when": "($sick_knower_came or \"\") != \"\" or ($sick_named or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "told", "when": "($sick_named or \"\") != \"\"" },
+        { "to": "bought", "when": "($sick_silence_paid or 0) > 0" },
+        { "to": "kept", "when": "($sick_knower_came or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "kept", "complete": true, "log": "STAND-IN. {knower} keeps it. I'm to be far from here when the moon is full.", "position": [420, -90] },
+    { "id": "bought", "complete": true, "log": "STAND-IN. {knower} saw nothing, for chits. For now.", "position": [420, 0] },
+    { "id": "told", "fail": true, "log": "STAND-IN. The reeve knows. The Valley says the beast is me.", "position": [420, 90] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}

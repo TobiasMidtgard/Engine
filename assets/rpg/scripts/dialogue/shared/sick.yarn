@@ -1,0 +1,273 @@
+// The healer's hands and the beast in the lanes (sick.rs, Round 63). The RPG's sickness and
+// the blood, and what the Valley makes of it: a healer who looks the player over, names what
+// shows and what hasn't shown yet, can't touch the blood, and asks what the patient can bear
+// (Mondeville: the rich pay, the poor are helped); half now and half when well (Bologna, 1326);
+// a relapse mended again for nothing. The beast seen in the lanes told at the cross the next
+// morning, a chit from every house for its head (Scotland, 1457), the watch out three nights;
+// those who saw the player turn keep it, sell it or tell it (Bisclavret, the wolves of
+// Ossory). Someone who woke bitten goes to the healer (William of Newburgh's Alnwick).
+// sick_found(), sick_names(), sick_hidden(), sick_relapse(), sick_blood(), sick_beast(),
+// sick_thirst(), sick_other(), sick_other_cure(), sick_can_mend(), sick_price(), sick_half(),
+// sick_have(), sick_refused(), sick_why(), sick_poor(), sick_can_half(), sick_cheated(),
+// sick_owes(), sick_credit_days(), sick_due(), sick_cured_names(), sick_last_paid(),
+// sick_last_owed(), sick_healer(), sick_beast_fresh(), sick_night_place() ("in the village",
+// "by the market cross"), sick_night_witness(),
+// sick_night_saw(), sick_hunt_up(), sick_hunt_purse(), sick_hunt_houses(), sick_hunt_nights(),
+// sick_hunt_all(), sick_beast_slain(), sick_hunt_paid(), sick_named(), sick_named_by(),
+// sick_silence_price(), sick_bitten(), sick_bites(), sick_reeve(); of the speaker is_healer(),
+// is_sick_reeve(), is_sick_crier(), is_sick_watch(), sick_saw_beast_me(), sick_knew_me(),
+// sick_knower_me(), sick_knower_came_me(), sick_silence_me(), sick_owes_me(), sick_bitten_me().
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------ the healer
+
+title: HealerLook
+topic: Something's wrong with me.
+when: is_healer()
+---
+_: Sit there, in the light. Tongue out. Now breathe for me. #line:3c481a6a
+<<sick_look>>
+<<if sick_refused()>>
+    _: {sick_why()} #line:29c0adaa
+    _: I'm sorry. Go, please. #line:f734f674
+<<elseif not sick_found()>>
+    _: Your colour's good, your eyes are clear, your chest is quiet. Whatever's wrong with you, it isn't in my line. #line:d83ec10d
+<<else>>
+    <<if sick_names() != "">>
+        _: {sick_names()}. I can hear it in you, and see it. #line:44c65555
+    <<endif>>
+    <<if sick_hidden() != "">>
+        _: And something that hasn't shown yet: {sick_hidden()}. Better I find it now than you find it later. #line:1d5836a1
+    <<endif>>
+    <<if sick_relapse() != "">>
+        _: {sick_relapse()}, again? That's come back on you since I mended it. That one's mine to mend again, and no charge. #line:c84ad04f
+    <<endif>>
+    <<if sick_other() != "">>
+        _: {sick_other()} wants its own cure, {sick_other_cure()}. Nothing in my jars will touch it. #line:4a0615b8
+    <<endif>>
+    <<if sick_blood() != "">>
+        _: And under all that, something I can't touch. {sick_blood()}. That's in the blood now, and the blood's past my jars. #line:9ab2b11b
+        <<if sick_beast()>>
+            _: There's an old tale from over the hills, of two who went as wolves seven years at a time, and a priest who sat with one of them while she died. If there's a way back, it isn't on my shelves. #line:bb7569c8
+        <<elseif sick_thirst()>>
+            _: I'll not ask what you've been at. Come by daylight, if you come at all. #line:81bb1bb3
+        <<endif>>
+    <<endif>>
+    <<if sick_can_mend()>>
+        <<jump HealerPrice>>
+    <<endif>>
+<<endif>>
+===
+
+title: HealerPrice
+---
+<<if sick_price() == 0>>
+    <<sick_cure>>
+    <<if ok()>>
+        _: There. Drink it all, and sleep. #line:fe78aede
+    <<else>>
+        _: {why()} #line:8a77d41b
+    <<endif>>
+<<else>>
+    _: {sick_price()} chits, and you'll be right in a day or two. #line:d2ddc687
+    -> Mend it. ({sick_price()} chits) <<if sick_have() >= sick_price()>> #line:7e4592e1
+        <<sick_cure>>
+        <<if ok()>>
+            _: Drink it all, and sleep. If it comes back inside the week, come to me and I'll mend it again for nothing. #line:1e8733a0
+        <<else>>
+            _: {why()} #line:8a77d268
+        <<endif>>
+    -> Half now, the rest when I'm well. ({sick_half()} chits) <<if sick_can_half()>> #line:ec923669
+        <<sick_half>>
+        <<if ok()>>
+            _: Half now, then. The rest when you can climb my stair without blowing: {sick_credit_days()} days. I'll know if you don't. #line:5f1bae45
+        <<else>>
+            _: {why()} #line:8a77d781
+        <<endif>>
+    -> I haven't got it. <<if sick_have() < sick_price()>> #line:eafc70e1
+        <<if sick_poor()>>
+            _: Then you'll have it for nothing. Remember it, when you've chits and someone else hasn't. #line:fba507f9
+            <<sick_charity>>
+        <<elseif sick_cheated()>>
+            _: You've had my trust once, and I'm still waiting on it. Come back with the chits. #line:f46524e3
+        <<else>>
+            _: Then come back when you have it. Don't leave it long. #line:3041dbd2
+        <<endif>>
+    -> Not now. #line:13c8f13b
+        _: Don't leave it long. #line:fb9b8638
+<<endif>>
+===
+
+title: HealerOwed
+topic: I've come to pay what I owe. ({sick_owes_me()} chits)
+when: is_healer() and sick_owes_me() > 0
+---
+<<sick_settle>>
+<<if ok()>>
+    _: And you can climb the stair, I see. We're square. #line:e051f198
+<<else>>
+    _: {why()} #line:d4062f7b
+<<endif>>
+===
+
+title: HealerMarks
+topic: Has anyone come to you with marks at the throat?
+when: is_healer() and sick_bitten() != ""
+---
+_: {sick_bitten()}, this morning. White as whey and cold to the touch. Two small wounds at the throat, close together, and no blood on the pillow. #line:c934abab
+<<if sick_bites() >= 2>>
+    _: And not the first this week. The reeve's put the watch out, and the old ones are telling stories about the dead who walk. #line:6bc5fe22
+<<else>>
+    _: I told them to bar the shutters and sleep with a light. It's all I know to tell them. #line:28ac3f43
+<<endif>>
+===
+
+title: MarksTold
+---
+=> _: I woke cold, and there's two marks on my neck. Look. #line:e0e7fb20
+=> _: Look at my neck. I didn't do this. I was asleep. #line:4a03f298
+===
+
+title: MarksSeen
+---
+=> _: Two marks, close together. Who was in your house last night? #line:54c6a3e3
+===
+
+title: MarksCry
+---
+=> _: Hear the reeve! Two bitten in their beds this week. Shutters barred at dark, and a light by every bed! #line:59e7a36b
+===
+
+title: MarksWatch
+---
+=> _: Shutters barred. We walk till first light. #line:d0ae6ca7
+===
+
+// ------------------------------------------------------------------------------- the beast
+
+title: BeastTold
+---
+=> _: It was {sick_night_place()}, on all fours, then up on two. I saw it plain. #line:fded0fba
+=> _: Big as a pony, with eyes like coals. I barred the door and didn't sleep. #line:d6a2b22c
+=> _: I heard it before I saw it. Then I saw it. I'll not go out after dark again. #line:7ed12527
+===
+
+title: BeastCry
+---
+=> _: Hear the reeve! A beast in the lanes by night! A chit from every house to whoever brings its head: {sick_hunt_purse()} chits! #line:a3991028
+===
+
+title: BeastHunt
+---
+=> _: Doors barred at dark. The watch walks till first light, {sick_hunt_all()} nights. Nobody out alone. #line:90e3be0d
+===
+
+title: BeastNamed
+---
+=> _: And {sick_named_by()} saw it turn. They say it's the outlander. Keep your doors barred against them too. #line:9172d06a
+===
+
+title: BeastBack
+---
+=> _: The beast we killed wasn't the only one. It's back. #line:a6589d52
+===
+
+title: HuntOut
+---
+=> _: Doors barred, lights out. We walk till first light. #line:dc756677
+=> _: Lanterns lit. Stay inside till we come back. #line:aef22752
+===
+
+title: BeastTalk
+topic: What's this about a beast?
+when: sick_beast_fresh()
+---
+<<if sick_saw_beast_me()>>
+    _: I saw it with my own eyes, {sick_night_place()}. On all fours, then up on two, like it remembered how. #line:7f95d3f1
+    _: I've barred the door. I'll not go out after dark till the watch has it. #line:b9261cba
+<<elseif sick_knew_me()>>
+    _: A beast? I saw nothing. I was asleep. #line:773ebedb
+<<elseif sick_night_witness() != "">>
+    _: {sick_night_witness()} saw it, {sick_night_place()}. {sick_night_saw()} saw it, all told. #line:3f8cc2a2
+    <<if sick_hunt_up()>>
+        _: The reeve's crying a chit a house for its head. {sick_hunt_purse()} chits. Half the West End's sharpening something. #line:7a501793
+    <<endif>>
+<<endif>>
+<<if sick_named() and not is_sick_reeve()>>
+    _: And they say it's you. I don't know what to believe. Keep your distance, all the same. #line:13b04551
+<<endif>>
+===
+
+title: BeastClaim
+topic: I killed the beast.
+when: is_sick_reeve() and sick_beast_slain() and not sick_hunt_paid()
+---
+_: So I heard. A chit a house, as was cried. #line:e9cda076
+<<sick_claim>>
+<<if ok()>>
+    _: {sick_hunt_purse()} chits, from {sick_hunt_houses()} houses. The Valley sleeps tonight. #line:1f8c6926
+<<else>>
+    _: {why()} #line:9c7d28f4
+<<endif>>
+===
+
+title: Greeting
+when: sick_saw_beast_me() and sick_beast_fresh()
+---
+=> _: You heard? I saw it. The beast. Plain as I see you. #line:32d74357
+=> _: Did you hear it last night? I saw it go by. I've not slept. #line:ae34d799
+===
+
+title: Greeting
+when: sick_named() and sick_beast_fresh() and not is_sick_watch()
+---
+=> _: Keep back. I know what they say you are. #line:4dc62799
+=> _: Not so close. Please. #line:56d49292
+===
+
+// -------------------------------------------------------------------------- the one who saw
+
+title: KnowerTells
+---
+=> _: I saw it turn, {sick_night_place()}. I know whose face it had. #line:20455b7c
+===
+
+title: KnowerHail
+---
+=> _: A word, when you've a moment. Somewhere quiet. #line:6b19ba20
+===
+
+title: KnowerAsks
+---
+=> _: I know what I saw last night. We should talk. #line:ddc85373
+===
+
+title: KnowerWord
+topic: You wanted a word?
+when: (sick_knower_me() == "kept" or sick_knower_me() == "asks") and not sick_knower_came_me()
+---
+_: Last night, {sick_night_place()}. You went down on your hands, and what got up wasn't you. #line:64f96f9b
+<<if sick_knower_me() == "kept">>
+    _: I've told nobody. I won't. #line:58845d0d
+    _: But be far from here when the moon's full. I can't keep the whole Valley from seeing, and I won't lie for you twice. #line:96b529d0
+    <<sick_came>>
+    -> Thank you. #line:62af9b4b
+        _: Don't thank me. Just be gone when it's full. #line:f39cc87e
+    -> You saw nothing. #line:817587cb
+        _: That's right. I saw nothing. #line:2707efa0
+<<else>>
+    _: The reeve's crying a chit a house for its head. That's a lot of chits for a body to forget about. #line:9fde02b1
+    _: {sick_silence_me()} chits, and I saw nothing at all. #line:bb95ca7f
+    -> Here. ({sick_silence_me()} chits) #line:590d5012
+        <<sick_silence>>
+        <<if ok()>>
+            _: Then I saw nothing. Nothing at all. #line:c603c2af
+        <<else>>
+            _: {why()} Get it, then. Before the reeve asks me what I saw. #line:e348ca84
+        <<endif>>
+    -> Tell who you like. #line:24098f2b
+        _: I will, then. The reeve first. #line:b17480f6
+        <<sick_refuse>>
+<<endif>>
+===

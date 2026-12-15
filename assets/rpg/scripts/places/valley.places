@@ -220,6 +220,14 @@
     "servants": { "origins": ["valley_hand"], "master": "Ostrow", "from_h": 6, "to_h": 18, "free_days": ["Rest day"] },
     "court": "village.cross", "reeve": "Aldous Penn", "watch": "Corran Pike", "run": 3, "try_n": 30
   },
+  "sick": {
+    "healers": [
+      { "who": "Una Vell", "place": "westend.vell", "poor_below": 10, "credit_days": 3 }
+    ],
+    "court": "village.cross", "reeve": "Aldous Penn", "crier": "Fenwick Marsh", "watch": ["Edda Brand", "Harl Brand"],
+    "beasts": ["young_werebeast", "clan_hunter", "pack_speakers_champion"],
+    "penny": 1, "silence": 20, "hunt_nights": 3
+  },
   "strangers": {
     "locals": ["valley_hand"],
     "court": "village.cross",

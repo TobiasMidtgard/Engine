@@ -1,0 +1,35 @@
+{
+  "id": "two_marks",
+  "title": "Two Marks",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. William of Newburgh (1190s) tells of the dead who walked: at Alnwick a corpse that walked by night was blamed for a pestilence, and the townsmen dug it up, found fresh blood on its lips, and burned it (research §68). Someone the player fed on woke with two marks at the throat and went to the healer (sick.rs, Round 63).",
+  "start_on": { "event": "sick_bite_found" },
+  "roles": [
+    { "id": "bitten", "event": "bitten" },
+    { "id": "healer", "event": "healer", "optional": true }
+  ],
+  "from_game": {
+    "sick_marks_watch": "sick.rs: two bitten in a week, and the night watch walks",
+    "sick_marks_quiet": "sick.rs: a week since the last bite found, and nobody else"
+  },
+  "start": "marks",
+  "stages": [
+    {
+      "id": "marks",
+      "log": "STAND-IN. {bitten} woke cold with two marks at the throat and went to {healer}. The West End is talking.",
+      "objectives": [
+        { "text": "Let it blow over: a week with nobody else bitten", "done_when": "($sick_marks_quiet or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "the_watch", "when": "($sick_marks_watch or false) == true" },
+        { "to": "blew_over", "when": "($sick_marks_quiet or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "blew_over", "complete": true, "log": "STAND-IN. A week, and nobody else bitten. They've stopped talking about it.", "position": [420, -60] },
+    { "id": "the_watch", "fail": true, "log": "STAND-IN. Two bitten in a week. The watch walks at night, and the old ones talk about the dead who walk.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 5 },
+  "track": true
+}
