@@ -104,9 +104,9 @@ fn best(counts: [u8; 7]) -> Option<u32> {
     try_take(&run(1, 5), 500);
     try_take(&run(2, 6), 750);
     // Kinds: three and more of a face, each past three doubling.
-    for face in 1..=6 {
+    for (face, &have) in counts.iter().enumerate().skip(1) {
         let base = if face == 1 { 1000 } else { face as u32 * 100 };
-        for n in 3..=counts[face] {
+        for n in 3..=have {
             try_take(&[(face, n)], base << (n - 3));
         }
     }

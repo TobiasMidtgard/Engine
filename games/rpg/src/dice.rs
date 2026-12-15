@@ -185,6 +185,7 @@ pub fn face_up(face: u8, yaw: f32) -> Quat {
 }
 
 /// The face a die shows up at `rot`.
+#[cfg(test)]
 pub fn face_of(rot: Quat) -> u8 {
     (1..=6u8)
         .max_by(|a, b| (rot * face_dir(*a)).y.total_cmp(&(rot * face_dir(*b)).y))
@@ -254,7 +255,7 @@ pub(crate) fn board(
             radius: 0.004,
             segments: 2,
         },
-        wood.clone(),
+        wood,
     );
     part(
         "dice tray felt",
@@ -283,7 +284,7 @@ pub(crate) fn board(
                 radius: 0.003,
                 segments: 2,
             },
-            wood.clone(),
+            wood,
         );
     }
     // The cup: leather, open (a dark mouth under a rolled rim).
@@ -373,7 +374,7 @@ fn spawn_die(c: &mut Commands, board: Entity, i: usize, at: DVec3, rot: Quat) ->
                     radius: r,
                     segments: 8,
                 },
-                ink.clone(),
+                ink,
             );
             c.entity(e).insert(ChildOf(die));
         }
