@@ -251,6 +251,10 @@ pub struct StoryWorld {
     /// one (the places files' `strangers`, [`crate::stranger`]).
     #[serde(skip)]
     pub strangers: crate::stranger::StrangerDefs,
+    /// The markets' toll books: who keeps them, the fence, the goods they price (the places
+    /// files' `warrant`, [`crate::warrant`]).
+    #[serde(skip)]
+    pub warrant: crate::warrant::WarrantDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -309,6 +313,7 @@ impl StoryWorld {
         self.guild = crate::guild::GuildDefs::default();
         self.chase = crate::chase::ChaseDefs::default();
         self.strangers = crate::stranger::StrangerDefs::default();
+        self.warrant = crate::warrant::WarrantDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -344,6 +349,8 @@ impl StoryWorld {
                     chase: crate::chase::ChaseDefs,
                     #[serde(default)]
                     strangers: crate::stranger::StrangerDefs,
+                    #[serde(default)]
+                    warrant: crate::warrant::WarrantDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -358,6 +365,7 @@ impl StoryWorld {
                             guild,
                             chase,
                             strangers,
+                            warrant,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -365,6 +373,7 @@ impl StoryWorld {
                             self.guild.extend(guild);
                             self.chase.extend(chase);
                             self.strangers.extend(strangers);
+                            self.warrant.extend(warrant);
                             places
                         }
                     };
@@ -849,6 +858,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::guild::after_load(world);
     crate::chase::after_load(world);
     crate::stranger::after_load(world);
+    crate::warrant::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

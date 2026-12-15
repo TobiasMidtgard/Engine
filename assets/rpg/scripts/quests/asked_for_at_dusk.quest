@@ -1,0 +1,94 @@
+{
+  "id": "asked_for_at_dusk",
+  "title": "Asked For at Dusk",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The raft runner's arrival (the RPG's origins, ask A): off the first boat out of Vantress with a parcel's owner a day behind. The next dusk two of the owner's men come asking at the jetty. A house that answers for a stranger lies for them; otherwise someone who doesn't know them tells (stranger.rs, Round 60; research §65). The parcel was Hask Coldwater's, and the Coldwater men keep to the RPG's Smugglers' Cut, which has a second way out by Halfbell.",
+  "start_when": "$origin == \"raft_runner\"",
+  "from_game": {
+    "stranger_host": "stranger.rs: who answers for the stranger (\"\" nobody)",
+    "asked_after": "stranger.rs: told, lied or nobody, when the parcel's owner's men asked after the runner",
+    "cleared_smugglers_cut": "the RPG: the Smugglers' Cut cleared (its boss down)"
+  },
+  "start": "the_jetty",
+  "stages": [
+    {
+      "id": "the_jetty",
+      "log": "STAND-IN. The boatman put me off at the Valley's jetty. The parcel's owner's men were meant to be a day behind me.",
+      "objectives": [
+        { "text": "Find a house to answer for you before they come", "optional": true, "done_when": "($stranger_host or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "asked", "when": "arrived_hours() >= 22 and hour() >= 18.5 and hour() < 23" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "asked",
+      "log": "STAND-IN. Dusk again, and two of them off the evening boat, asking at the jetty after a runner with a rope.",
+      "do": [
+        { "spawn": "Coldwater man", "count": 2, "at": "jetty", "api": "npc.spawn", "args": { "skills": "rookie", "weapon": "sword", "squad": 32 }, "stand_in": "the parcel's owner's men, on no side while they ask" },
+        { "api": "story.stranger", "args": { "act": "ask_after", "askers": ["Coldwater man 1", "Coldwater man 2"], "place": "jetty" }, "after": 2 }
+      ],
+      "objectives": [
+        { "text": "See who tells them what", "done_when": "($asked_after or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "hunted", "when": "$asked_after == \"told\"" },
+        { "to": "lied_for", "when": "$asked_after == \"lied\"" },
+        { "to": "unfound", "when": "$asked_after == \"nobody\"" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "hunted",
+      "log": "STAND-IN. Somebody told them. They're Hask Coldwater's men, and Coldwater wants the parcel or the runner who lost it.",
+      "do": [
+        { "api": "game.side", "args": { "who": "Coldwater man*", "side": "enemy" }, "stand_in": "the Coldwater men set on the runner" }
+      ],
+      "objectives": [
+        { "text": "Deal with Coldwater's men", "done_when": "count_dead(\"Coldwater man*\") >= 2" }
+      ],
+      "next": [
+        { "to": "the_cut", "when": "count_dead(\"Coldwater man*\") >= 2" }
+      ],
+      "position": [840, -160]
+    },
+    {
+      "id": "lied_for",
+      "log": "STAND-IN. The house that answers for me told them I'd gone south down the Bell Road, and they went back toward the lake. The parcel was Hask Coldwater's.",
+      "do": [
+        { "leave": "Coldwater man*", "to": "smugglers_cut", "name": "coldwater.back" }
+      ],
+      "next": [
+        { "to": "the_cut" }
+      ],
+      "position": [840, 0]
+    },
+    {
+      "id": "unfound",
+      "log": "STAND-IN. Nobody told them anything, and they went back toward the lake. The parcel was Hask Coldwater's.",
+      "do": [
+        { "leave": "Coldwater man*", "to": "smugglers_cut", "name": "coldwater.back" }
+      ],
+      "next": [
+        { "to": "the_cut" }
+      ],
+      "position": [840, 160]
+    },
+    {
+      "id": "the_cut",
+      "log": "STAND-IN. Hask Coldwater keeps the Smugglers' Cut by the lake and won't stop sending men. The Cut has a second way in: a chimney that comes out in the hills by Halfbell.",
+      "objectives": [
+        { "text": "Settle it with Hask Coldwater in the Smugglers' Cut", "at": "smugglers_cut.back", "done_when": "($cleared_smugglers_cut or false) == true" }
+      ],
+      "next": [
+        { "to": "settled", "when": "($cleared_smugglers_cut or false) == true" }
+      ],
+      "position": [1260, 0]
+    },
+    { "id": "settled", "complete": true, "log": "STAND-IN. Hask Coldwater is done with. Nobody is a day behind me any more.", "position": [1680, 0] }
+  ],
+  "rewards": { "xp": 40 },
+  "track": true
+}

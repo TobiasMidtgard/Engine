@@ -804,6 +804,61 @@ fn letter(world: &mut World, from: &str) {
     );
 }
 
+// ------------------------------------------------------------------------ asked after
+
+/// How far from where they ask the askers find folk to ask.
+pub const ASKED_M: f64 = 40.0;
+
+/// Strangers come asking after the player (Round 60: the raft runner's pursuers at the jetty,
+/// a day behind them): the house that answers for them lies for them; else the first of the
+/// folk about who doesn't know them (regard below Known) or bears them a grudge tells. Who
+/// told and who lied ("" none), and the lines said over heads.
+pub fn ask_after(world: &mut World, askers: &[String], at: Option<DVec3>) -> (String, String) {
+    let host = world.resource::<Strangers>().host.clone();
+    let asker = askers.first().cloned().unwrap_or_default();
+    let mut says = vec![say(&asker, "AskedAfter")];
+    let (told, lied) = if !host.is_empty() && alive(world, &host) {
+        (String::new(), host.clone())
+    } else {
+        let at = at.or_else(|| player(world).and_then(|e| crate::quest_world::pos_of(world, e)));
+        let mut but: Vec<&str> = askers.iter().map(String::as_str).collect();
+        but.push(PLAYER);
+        let folk = at.map_or_else(Vec::new, |at| crate::fair::near(world, at, ASKED_M, &but));
+        let mut told = String::new();
+        for who in folk {
+            let spite = crate::case::grudges_of(world, &who)
+                .iter()
+                .any(|g| g.against == PLAYER || g.against == "player");
+            if spite || regard(world, &who).unwrap_or_default() < RegardTier::Known {
+                told = who;
+                break;
+            }
+        }
+        (told, String::new())
+    };
+    let how = if !lied.is_empty() {
+        says.push(say(&lied, "HostLies"));
+        "lied"
+    } else if !told.is_empty() {
+        says.push(say(&told, "TellsThem"));
+        "told"
+    } else {
+        says.push(say(&asker, "NobodyTells"));
+        "nobody"
+    };
+    queue(world, says);
+    let by = if lied.is_empty() { &told } else { &lied };
+    world.resource_mut::<Strangers>().note(match how {
+        "lied" => format!("{lied} lied for you to the ones asking after you"),
+        "told" => format!("{told} told the ones asking after you where you were"),
+        _ => "nobody told the ones asking after you anything".into(),
+    });
+    set_fact(world, "asked_after", json!(how));
+    set_fact(world, "asked_after_by", json!(by));
+    quest_event(world, "asked_after", by, json!({"how": how, "by": by}));
+    (told, lied)
+}
+
 // ------------------------------------------------------------------------------- the lines
 
 fn say_step(world: &mut World) {
@@ -997,8 +1052,9 @@ pub fn register(app: &mut App) {
          who?} a night counted under who's roof (none: slept out); {act: \"ask\", who} asks who \
          to answer for the player; {act: \"offer\", who} who offers to (a quest's); {act: \
          \"court\"} the reception is due now; {act: \"fault\", crime?} a crime seen while \
-         answered for; {act: \"letter\", from} the RPG's letter opened; {act: \"at\", court} \
-         the editor's court; {act: \"quiet\", quiet} no nights counted by themselves. Returns \
+         answered for; {act: \"letter\", from} the RPG's letter opened; {act: \"ask_after\", askers, \
+         place | at} strangers ask after the player (the host lies, else one who doesn't know \
+         them tells); {act: \"at\", court} the editor's court; {act: \"quiet\", quiet} no nights counted by themselves. Returns \
          the player's nights, host, reception and notes.",
         r#"{"act": "ask", "who": "Wenna Kell"}"#,
         |world, args| {
@@ -1071,6 +1127,23 @@ pub fn register(app: &mut App) {
                 "letter" => {
                     letter(world, &s("from"));
                     json!({"ok": true})
+                }
+                "ask_after" => {
+                    let askers: Vec<String> = match args.get("askers") {
+                        Some(Json::Array(a)) => a
+                            .iter()
+                            .filter_map(Json::as_str)
+                            .map(str::to_string)
+                            .collect(),
+                        Some(Json::String(one)) => vec![one.clone()],
+                        _ => Vec::new(),
+                    };
+                    let at = args
+                        .get("at")
+                        .and_then(point)
+                        .or_else(|| place_at(world, &s("place")));
+                    let (told, lied) = ask_after(world, &askers, at);
+                    json!({"ok": true, "told": told, "lied": lied})
                 }
                 "bring" => {
                     // A quest's: someone walks to a place (and stays till `dismiss`).

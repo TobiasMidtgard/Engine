@@ -165,3 +165,104 @@ _: {letter_from()}? The caravan goes south to the Chartered Road, and it changes
     <<endif>>
 -> Not yet. #line:ca952cdb
 ===
+
+// ---------------------------------------------------------- the other arrivals (Round 60)
+
+// The raft runner (Asked For at Dusk): the parcel's owner's men ask after them at the jetty
+// the next dusk (story.stranger {act: "ask_after"}). The house that answers for them lies
+// for them; else someone who doesn't know them tells.
+title: AskedAfter
+---
+=> _: We're looking for a runner off the Vantress boat. Quick on their feet, carries a rope. Seen them? #line:4d3d4082
+=> _: A runner came in on last night's boat, owing our master a parcel. Where'd they go? #line:13990464
+===
+
+title: HostLies
+---
+_: Came through two nights back and went on south down the Bell Road. Didn't stop for bread. #line:b03d3242
+===
+
+title: TellsThem
+---
+_: The one off the boat? Aye, they're about. Nobody here owes them anything. #line:192be002
+===
+
+title: NobodyTells
+---
+_: Nobody here's seen anything. Funny, that. #line:f4cc95e9
+===
+
+// The rookery groom (The Missing Mare): Pim Hale, the morning after the wolves.
+title: MareGone
+---
+_: The grey mare's gone. The bar was across the door when I went to my bed, and you're the only one new in this stable. #line:384aa1e0
+-> The wolves were at the doors before light. I'll find her. #line:a4c1abb2
+    _: Find her, then. Before everybody hears what I think. #line:814133ca
+-> I never touched the bar. #line:b15823c3
+    _: Then who did? Find her, and I'll believe you. #line:0ad3d80b
+===
+
+title: MareFound
+topic: Her track went up to the den under the hill. The den mother had her.
+when: speaker_is("Pim Hale") and quest_stage("the_missing_mare") == "found"
+---
+_: In the den? Then it was wolves, and the bar was gnawed through, not drawn. I said what I said too fast. #line:c51aebfc
+<<word_unsaid the_missing_mare mare_cleared>>
+_: I'll say so to everyone I said it to. And you'll bunk in the stable, if you like. I'll answer for you. #line:611a12e0
+<<stranger_offer>>
+===
+
+// The quarry hauler (A Load of Stone): Ewan Dray, Halfbell's carter, takes the load on.
+title: StoneHauled
+topic: I've a cart of stone for the Burnt Mill, out of Veyrhold.
+when: speaker_is("Ewan Dray") and quest_stage("a_load_of_stone") == "the_yard"
+---
+_: Stone for the mill? The mill's the bandits' now. Nobody rebuilds till the Bell Road's cleared. #line:ccd04581
+_: But I'll cart it up when it is, and here's the haulage the reeve left with me for it. #line:e6d53b56
+<<reward chits 8>>
+<<set $stone_delivered to true>>
+_: Anyone who brings a load through the robbers on the river road, I'll answer for. There's a bunk at Halfbell. #line:8e895761
+<<stranger_offer>>
+===
+
+// The hostel child (The Wayfarer's Dole): bread and ale for anyone who asks at the shrine.
+title: WayfarersDole
+topic: Is it true the shrine gives bread to anyone who asks?
+when: roof_kind() == "shrine" and ($dole_asked or false) == false
+---
+_: Bread and a horn of ale, to anyone who asks at the door. It's been given here longer than anyone remembers, and nobody asks where you've been. #line:bed959ce
+<<stranger_feed>>
+<<set $dole_asked to true>>
+<<if stranger()>>
+    _: Sleep here if you've nowhere. Three nights, and the shrine answers for you, like any house. #line:d8f4651a
+<<endif>>
+===
+
+// The lamplighter (Paid Not to See): on the round after dark, Lark Marsh out of the reeve's
+// back door with a bundle.
+title: PaidOffer
+topic: You came out of the reeve's back door last night, with a bundle.
+when: speaker_is("Lark Marsh") and quest_stage("paid_not_to_see") == "seen"
+---
+_: You saw a lamplighter up a ladder, and the dark. Five chits says that's all you saw. #line:c9dfc04d
+-> Take the chits. #line:93f2ba77
+    <<reward chits 5>>
+    <<set $paid_not_to_see_took to true>>
+    _: Good. What a lamplighter sees after dark is their own business. Isn't that what they say of your trade? #line:3342ec85
+-> Keep your chits. #line:023e3b7a
+    <<set $paid_not_to_see_refused to true>>
+    _: Then mind your ladder. Ladders slip. #line:cbbe8e86
+===
+
+title: SeenAtNight
+topic: I saw Lark Marsh come out of your back door last night, with a bundle under their coat.
+when: speaker_is("Aldous Penn") and (quest_stage("paid_not_to_see") == "seen" or quest_stage("paid_not_to_see") == "paid" or quest_stage("paid_not_to_see") == "warned")
+---
+_: My back door? Merrit keeps the cloth in the back room. #line:45d0e73c
+<<set $paid_not_to_see_told to true>>
+<<if ($paid_not_to_see_took or false) == true>>
+    _: And you've been paid to forget it, I'd wager, and thought better of it. Well. You'll say what you saw at the court. #line:e91008dc
+<<else>>
+    _: Lark Marsh goes to the lockup till the court sits, and you'll say what you saw there. #line:0c9126b7
+<<endif>>
+===

@@ -1,0 +1,39 @@
+{
+  "id": "a_load_of_stone",
+  "title": "A Load of Stone",
+  "kind": "side",
+  "region": "the Bell Road",
+  "summary": "STAND-IN. The quarry hauler's arrival (the RPG's origins, ask A): a cart of stone hauled north for the Burnt Mill's rebuilding, and robbers on the river road who want the mule. Get the load to Halfbell's yard and the carter takes it on, pays the haulage the reeve left, and answers for a hauler who came through (stranger.rs, Round 59; research §65).",
+  "start_when": "$origin == \"quarry_hauler\"",
+  "from_game": {
+    "stranger_host": "stranger.rs: who answers for the stranger (\"\" nobody)"
+  },
+  "start": "the_road",
+  "stages": [
+    {
+      "id": "the_road",
+      "log": "STAND-IN. A cart of stone for the Burnt Mill, out of Veyrhold's quarries, and robbers on the river road who'd sooner have my mule.",
+      "objectives": [
+        { "text": "Get the mule and the stone to Halfbell's yard", "at": "halfbell.yard", "done_when": "inside(\"halfbell\")" }
+      ],
+      "next": [
+        { "to": "the_yard", "when": "inside(\"halfbell\")" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "the_yard",
+      "log": "STAND-IN. Halfbell's yard. The mill's beyond it up the Bell Road, and Ewan Dray carts for Halfbell.",
+      "objectives": [
+        { "text": "Hand the load over to Ewan Dray", "at": "Ewan Dray", "done_when": "($stone_delivered or false) == true" }
+      ],
+      "next": [
+        { "to": "delivered", "when": "($stone_delivered or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "delivered", "complete": true, "log": "STAND-IN. The mill's in bandit hands and nobody rebuilds till the Bell Road's cleared, but the stone is delivered and the haulage paid. Ewan Dray answers for me.", "position": [840, 0] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

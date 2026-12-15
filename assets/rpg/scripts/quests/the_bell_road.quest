@@ -70,7 +70,7 @@
         { "spawn": "Bandit", "count": 3, "at": "mill.yard", "api": "npc.spawn", "args": { "skills": "rookie", "weapon": "sword", "faction": "enemy", "squad": 6 } },
         { "spawn": "Bandit archer", "at": "mill.floor", "api": "npc.spawn", "args": { "skills": "soldier", "weapon": "bow", "faction": "enemy", "squad": 6 } },
         { "spawn": "Mill dog", "count": 2, "at": "mill.yard", "api": "npc.spawn_animal", "args": { "species": "wolf", "herd": 66, "range": 8 }, "stand_in": "wolves stand in for the dogs until NPC AI has dogs" },
-        { "spawn": "Old Sorrel", "at": "mill.cellar", "person": "old_sorrel", "tags": ["bandit_chief"], "api": "npc.spawn", "args": { "skills": "veteran", "weapon": "sword", "faction": "enemy", "squad": 6 }, "stand_in": "a sword for her boathook until combat has one" },
+        { "spawn": "Old Sorrel", "at": "mill.cellar", "person": "old_sorrel", "tags": ["bandit_chief"], "api": "npc.spawn", "args": { "skills": "veteran", "weapon": "sword", "faction": "enemy", "squad": 6 }, "stand_in": "a sword for the boathook until combat has one" },
         { "script": "actors/wheel_beam", "on": "Wheel beam" }
       ],
       "next": [

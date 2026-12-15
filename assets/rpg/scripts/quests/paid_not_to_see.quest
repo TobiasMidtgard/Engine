@@ -1,0 +1,84 @@
+{
+  "id": "paid_not_to_see",
+  "title": "Paid Not to See",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The lamplighter's arrival (the RPG's origins, ask A): the West End pays a coin a night to whoever lights its lane, and what a lamplighter sees after dark is their own business. On the second night's round, Lark Marsh comes out of the reeve's back door with a bundle, sees the ladder, and offers five chits to have seen nothing. Take them, or tell the reeve: a witness's word holds the one named for the court (case.rs; warrant.rs, Round 60; research §65).",
+  "start_when": "$origin == \"lamplighter\"",
+  "start": "the_round",
+  "stages": [
+    {
+      "id": "the_round",
+      "log": "STAND-IN. A coin a night to light the West End's lane. You know the work, and what you see after dark is your own business.",
+      "objectives": [
+        { "text": "Light the West End's lane at dusk", "at": "westend", "done_when": "arrived_hours() >= 20 and hour() >= 20.5 and inside(\"westend\")" }
+      ],
+      "next": [
+        { "to": "seen", "when": "arrived_hours() >= 20 and hour() >= 20.5 and inside(\"westend\")" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "seen",
+      "log": "STAND-IN. The second night's round, up the ladder at the reeve's corner: Lark Marsh out of the reeve's back door with a bundle under their coat, looking straight up at me.",
+      "do": [
+        { "api": "story.stranger", "args": { "act": "bring", "who": "Lark Marsh", "place": "westend.penn" } }
+      ],
+      "objectives": [
+        { "text": "Have it out with Lark Marsh", "at": "Lark Marsh", "done_when": "($paid_not_to_see_took or false) == true or ($paid_not_to_see_refused or false) == true or ($paid_not_to_see_told or false) == true" },
+        { "text": "Or tell the reeve what you saw", "at": "Aldous Penn", "optional": true, "done_when": "($paid_not_to_see_told or false) == true" }
+      ],
+      "next": [
+        { "to": "told", "when": "($paid_not_to_see_told or false) == true" },
+        { "to": "paid", "when": "($paid_not_to_see_took or false) == true" },
+        { "to": "warned", "when": "($paid_not_to_see_refused or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "paid",
+      "log": "STAND-IN. Five chits, and I saw a lamplighter up a ladder and the dark. Merrit Penn will miss the cloth in the morning.",
+      "do": [
+        { "api": "story.stranger", "args": { "act": "dismiss", "who": "Lark Marsh" } }
+      ],
+      "objectives": [
+        { "text": "Keep quiet, or tell the reeve after all", "at": "Aldous Penn", "optional": true, "done_when": "($paid_not_to_see_told or false) == true" }
+      ],
+      "next": [
+        { "to": "told", "when": "($paid_not_to_see_told or false) == true" },
+        { "to": "kept", "when": "arrived_hours() >= 34" }
+      ],
+      "position": [840, -120]
+    },
+    {
+      "id": "warned",
+      "log": "STAND-IN. I kept my hands off Lark Marsh's chits. Ladders slip, Lark says.",
+      "do": [
+        { "api": "story.stranger", "args": { "act": "dismiss", "who": "Lark Marsh" } }
+      ],
+      "objectives": [
+        { "text": "Tell the reeve what you saw", "at": "Aldous Penn", "done_when": "($paid_not_to_see_told or false) == true" }
+      ],
+      "next": [
+        { "to": "told", "when": "($paid_not_to_see_told or false) == true" }
+      ],
+      "position": [840, 120]
+    },
+    {
+      "id": "told",
+      "log": "STAND-IN. I told the reeve. Lark Marsh goes to the lockup till the court sits, and I'll say what I saw there.",
+      "do": [
+        { "api": "story.stranger", "args": { "act": "dismiss", "who": "Lark Marsh" } },
+        { "api": "story.warrant", "args": { "act": "lay", "prefix": "seen", "title": "Cloth from the reeve's back room", "crime": "theft", "what": "a bolt of cloth", "victim": "Merrit Penn", "place": "westend.penn", "named": "Lark Marsh", "by": "Aldous Penn", "hours_ago": 12 } }
+      ],
+      "next": [
+        { "to": "held" }
+      ],
+      "position": [1260, 0]
+    },
+    { "id": "held", "complete": true, "log": "STAND-IN. Lark Marsh is held for the reeve's court on my word. Whatever a lamplighter sees after dark is the West End's business now.", "position": [1680, 0] },
+    { "id": "kept", "complete": true, "log": "STAND-IN. I kept quiet. The cloth's gone, Merrit Penn is shouting, and I'm five chits up. Lark Marsh nods to me on the lane now.", "position": [1260, -160] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

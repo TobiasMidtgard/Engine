@@ -1,0 +1,53 @@
+{
+  "id": "the_wayfarers_dole",
+  "title": "The Wayfarer's Dole",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The hostel child's arrival (the RPG's origins, ask A): walked north with a pilgrim band and stayed when it moved on. The Hospital of St Cross has given its Wayfarer's Dole, bread and a horn of ale, to anyone who asks at the door since the twelfth century (research §65). Ask at the shrine on the green, and sleep under its roof: the third night, the shrine answers for you like any house (stranger.rs, Round 59).",
+  "start_when": "$origin == \"hostel_child\"",
+  "from_game": {
+    "stranger_host": "stranger.rs: who answers for the stranger (\"\" nobody)",
+    "stranger_received": "stranger.rs: 1 once the reeve receives them at the noon court"
+  },
+  "start": "the_dole",
+  "stages": [
+    {
+      "id": "the_dole",
+      "log": "STAND-IN. The band from Orath moved on, and I stayed, as I always do. They say the shrine on the green gives bread to anyone who asks.",
+      "objectives": [
+        { "text": "Ask at the shrine for the dole", "at": "Mother Agnet", "done_when": "($dole_asked or false) == true" }
+      ],
+      "next": [
+        { "to": "three_nights", "when": "($dole_asked or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "three_nights",
+      "log": "STAND-IN. Bread and a horn of ale, and nobody asked where I'd been. Mother Agnet says three nights under the shrine's roof and it answers for me, like any house.",
+      "objectives": [
+        { "text": "Sleep three nights at the shrine", "at": "westend.shrine", "done_when": "($stranger_host or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "of_the_shrine", "when": "$stranger_host == \"Mother Agnet\"" },
+        { "to": "elsewhere", "when": "($stranger_host or \"\") != \"\" and $stranger_host != \"Mother Agnet\"" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "of_the_shrine",
+      "log": "STAND-IN. The third night. Mother Agnet answers for me now, and the reeve will hear it at the cross at noon.",
+      "objectives": [
+        { "text": "Be received at the cross at noon", "at": "village.cross", "done_when": "$stranger_received == 1" }
+      ],
+      "next": [
+        { "to": "received", "when": "$stranger_received == 1" }
+      ],
+      "position": [840, -80]
+    },
+    { "id": "received", "complete": true, "log": "STAND-IN. Received at the cross, the shrine standing for me. The kitchens that feed anyone fed me again, and this time I stay.", "position": [1260, -80] },
+    { "id": "elsewhere", "complete": true, "log": "STAND-IN. Another house answered for me before the shrine's third night. Mother Agnet's door is open anyway.", "position": [840, 120] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}

@@ -1,0 +1,64 @@
+{
+  "id": "the_missing_mare",
+  "title": "The Missing Mare",
+  "kind": "side",
+  "region": "the Bell Road",
+  "summary": "STAND-IN. The rookery groom's arrival (the RPG's origins, ask A): Halfbell's stable took them on for a week's mucking out, the wolves came down to the horses before light, and in the morning the grey mare is gone and the new groom is the one Pim Hale looks at. The word goes round as words do (rumour.rs, Round 53). The wolves' track leads up to the RPG's Hollowfang Den, where the den mother had her: show Pim Hale before the word becomes common fame, and the stable answers for you (stranger.rs, Round 59; research §65).",
+  "start_when": "$origin == \"rookery_groom\"",
+  "from_game": {
+    "rumour_the_missing_mare_fame": "rumour.rs: the word about the mare grown to common fame",
+    "mare_cleared": "stranger.rs: Pim Hale unsaid the word (<<word_unsaid the_missing_mare mare_cleared>>)"
+  },
+  "start": "the_wolves",
+  "stages": [
+    {
+      "id": "the_wolves",
+      "log": "STAND-IN. Halfbell's stable took me on for a week's mucking out, and the wolves come down to the horses before light.",
+      "objectives": [
+        { "text": "Keep the wolves off the horses", "at": "halfbell.stable", "done_when": "arrived_hours() > 1" }
+      ],
+      "next": [
+        { "to": "gone", "when": "arrived_hours() > 1" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "gone",
+      "log": "STAND-IN. The grey mare is gone from her stall, and Pim Hale says the bar was across the door at bedtime and I'm the only one new. There's a drag of tracks out of the yard toward the hills.",
+      "do": [
+        { "api": "story.rumour", "args": {
+          "act": "start", "id": "the_missing_mare", "kind": "theft", "crime": "theft", "good": -1,
+          "about": "player", "what": "the grey mare", "victim": "Imke Dunmore", "place": "halfbell.stable", "by": "Pim Hale",
+          "levels": ["left the bar off Halfbell's stable and the grey mare went, {when}", "lost a mare out of Halfbell's stable", "{hard}"],
+          "hard": ["is a horse thief", "is a horse thief, and Halfbell took them in", "would sell you your own mare"],
+          "holders": ["Pim Hale", "Rook Varr"] } },
+        { "api": "story.start", "args": { "path": "dialogue/shared/stranger", "node": "MareGone", "owner": "Pim Hale" } },
+        { "api": "rpg.lay_trail", "args": { "species": "wolf", "from": [43.5, -241.1], "to": [114.5, -244.5], "age_min": 90, "blood": true }, "stand_in": "the wolves' track and the mare's blood, up to the den's mouth" }
+      ],
+      "objectives": [
+        { "text": "Follow the track to where the mare went", "at": "hollowfang_den.mouth", "done_when": "inside(\"hollowfang_den.mouth\") or inside(\"hollowfang_den\")" }
+      ],
+      "next": [
+        { "to": "found", "when": "inside(\"hollowfang_den.mouth\") or inside(\"hollowfang_den\")" },
+        { "to": "fame", "when": "($rumour_the_missing_mare_fame or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "found",
+      "log": "STAND-IN. In the mouth of the den under the hill: what the wolves left of the grey mare, and the den mother's prints over it all.",
+      "objectives": [
+        { "text": "Tell Pim Hale what took her", "at": "Pim Hale", "done_when": "($mare_cleared or false) == true" }
+      ],
+      "next": [
+        { "to": "cleared", "when": "($mare_cleared or false) == true" },
+        { "to": "fame", "when": "($rumour_the_missing_mare_fame or false) == true" }
+      ],
+      "position": [840, -80]
+    },
+    { "id": "cleared", "complete": true, "log": "STAND-IN. Pim Hale unsaid it to everyone who heard it, and offered to answer for me. The den mother is still up there.", "position": [1260, -80] },
+    { "id": "fame", "complete": true, "log": "STAND-IN. Too late: the whole Valley says the new groom at Halfbell let the grey mare go, or sold her. It's common fame now.", "position": [840, 120] }
+  ],
+  "rewards": { "xp": 25 },
+  "track": true
+}

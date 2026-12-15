@@ -828,6 +828,34 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would rob the roof off a shrine",
             ],
         ),
+        // The toll book (Round 60): what the player sold through it turned out stolen, or
+        // what they sold the fence came back to them along the book.
+        "receiving" => (
+            -1,
+            vec![
+                "sold {what} at the market, and it was stolen: the toll book says so, {when}",
+                "sold stolen goods at the market",
+                "{hard}",
+            ],
+            vec![
+                "sells stolen goods",
+                "sells what was stolen, and the book says so",
+                "would sell you back your own cart",
+            ],
+        ),
+        "fenced" => (
+            -1,
+            vec![
+                "sold {what} out the back to the fence, {when}",
+                "sells to the fence",
+                "{hard}",
+            ],
+            vec![
+                "deals with the fence",
+                "sells out the back, where nobody asks",
+                "would fence the shrine's bell",
+            ],
+        ),
         // The reeve's chase (Round 58): amerced at the woodmote, and a township that sent
         // nobody to the inquest.
         "poached" => (

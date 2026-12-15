@@ -778,6 +778,8 @@ pub fn crime_words(crime: &str) -> String {
         "false_wares" => "false sale".into(),
         // Selling a traveller's road to the robbers.
         "abetting_robbery" => "sale".into(),
+        // Selling goods robbed off a road (Round 60).
+        "receiving" => "sale of stolen goods".into(),
         c => c.replace('_', " "),
     }
 }
@@ -794,6 +796,9 @@ pub fn punishment(crime: &str) -> &'static str {
         // Setting robbers on a traveller: the stocks, and the loss made good out of their
         // goods (STAND-IN: an accessory before a felony could hang with the felons).
         "abetting_robbery" => "put in the stocks, the traveller's loss paid out of their goods",
+        // Selling what was robbed (Round 60): the goods back to their owner, and the stocks
+        // (STAND-IN: a receiver was an accessory after the felony).
+        "receiving" => "put in the stocks, the goods given back to their owner",
         _ => "put in the stocks and fined the worth",
     }
 }
@@ -1621,6 +1626,62 @@ pub(crate) fn open_by_approver(world: &mut World, a: ApproverCharge) -> String {
         cs.cases.len() - 1
     };
     hold(world, i, &a.named, &a.approver);
+    id
+}
+
+/// A charge laid before the reeve with someone to hold for it (Round 60): the toll book's
+/// seller of stolen goods ([`crate::warrant`]), or whoever a witness saw at night. The reeve
+/// holds the one named for the court, by the word of `by`.
+pub(crate) struct Charge {
+    /// The case's id prefix ("receiving", "seen"): the id is `<prefix>_<n>`.
+    pub prefix: String,
+    pub title: String,
+    pub crime: String,
+    pub what: String,
+    pub victim: String,
+    pub place: String,
+    pub region: String,
+    pub when_h: f64,
+    /// Who is held, whether they did it (false: held wrongly), and on whose word.
+    pub named: String,
+    pub did_it: bool,
+    pub by: String,
+}
+
+/// Opens a case on `c` and holds the one named: the case's id.
+pub(crate) fn open_by_charge(world: &mut World, c: Charge) -> String {
+    world.get_resource_or_insert_with(Cases::default);
+    let n = world
+        .resource::<Cases>()
+        .cases
+        .iter()
+        .filter(|x| x.id.starts_with(&format!("{}_", c.prefix)))
+        .count();
+    let id = format!("{}_{}", c.prefix, n + 1);
+    let place_name = place_name(world, &c.place);
+    let case = Case {
+        id: id.clone(),
+        title: c.title,
+        crime: c.crime,
+        what: c.what,
+        victim: c.victim,
+        place: c.place,
+        place_name,
+        region: c.region,
+        when_h: c.when_h,
+        culprit: if c.did_it {
+            c.named.clone()
+        } else {
+            String::new()
+        },
+        ..Default::default()
+    };
+    let i = {
+        let mut cs = world.resource_mut::<Cases>();
+        cs.cases.push(case);
+        cs.cases.len() - 1
+    };
+    hold(world, i, &c.named, &c.by);
     id
 }
 

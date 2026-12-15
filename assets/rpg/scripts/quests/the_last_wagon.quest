@@ -1,0 +1,65 @@
+{
+  "id": "the_last_wagon",
+  "title": "The Last Wagon",
+  "kind": "side",
+  "region": "the Bell Road",
+  "summary": "STAND-IN. The lapsed porter's arrival (the RPG's origins, ask A): carrying for a caravan north from the Gilded Ascent, the robbers took the last wagon on the river road. Robbed goods are sold where nobody knows them, but a medieval market wrote every sale in its toll book, and a man found with stolen goods vouched to warranty: named who sold them, who had to come and answer (Edgar's laws; the 1555 toll books, research §65). The caravan's linen turns up at the Valley's market; the steward's book names its seller and who warranted the sale, and the reeve holds the seller for the court (warrant.rs and case.rs, Round 60).",
+  "start_when": "$origin == \"lapsed_porter\"",
+  "from_game": {
+    "warrant_traced_cloth": "warrant.rs: the linen vouched back along the toll book",
+    "warrant_charged_cloth": "warrant.rs: the reeve holds the seller the book names"
+  },
+  "start": "the_ditch",
+  "stages": [
+    {
+      "id": "the_ditch",
+      "log": "STAND-IN. Robbers took the last wagon on the river road, with the linen I was carrying on it. I ran on for Halfbell's walls.",
+      "objectives": [
+        { "text": "Get inside Halfbell's walls", "at": "halfbell", "done_when": "inside(\"halfbell\")" }
+      ],
+      "next": [
+        { "to": "the_cloth", "when": "inside(\"halfbell\")" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "the_cloth",
+      "log": "STAND-IN. Imke Dunmore says robbers sell where nobody knows the goods, and the nearest market is the Valley's. The linen we carried was Ascent weave: anyone would know it.",
+      "do": [
+        { "api": "story.warrant", "args": { "act": "enter", "item": "cloth", "words": "a bolt of linen", "seller": "Cobb Marsh", "buyer": "Merrit Penn", "voucher": "Tobb Lowe", "stolen_from": "Imke Dunmore", "price": 6, "hours_ago": 1 } }
+      ],
+      "objectives": [
+        { "text": "Look for the caravan's linen at the Valley's market", "at": "Merrit Penn", "done_when": "($last_wagon_cloth_seen or false) == true" }
+      ],
+      "next": [
+        { "to": "the_book", "when": "($last_wagon_cloth_seen or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "the_book",
+      "log": "STAND-IN. Merrit Penn bought the bolt of linen fair, through the steward's book. The book says who sold it.",
+      "objectives": [
+        { "text": "Ask the steward whose sale it was", "at": "Aldous Penn", "done_when": "($warrant_traced_cloth or false) == true" }
+      ],
+      "next": [
+        { "to": "the_seller", "when": "($warrant_traced_cloth or false) == true" }
+      ],
+      "position": [840, 0]
+    },
+    {
+      "id": "the_seller",
+      "log": "STAND-IN. The book says Cobb Marsh sold it, and Tobb Lowe warranted the sale. Cobb Marsh, who sells the highwaymen their travellers' roads.",
+      "objectives": [
+        { "text": "Have the reeve hold Cobb Marsh for the court", "at": "Aldous Penn", "done_when": "($warrant_charged_cloth or false) == true" }
+      ],
+      "next": [
+        { "to": "held", "when": "($warrant_charged_cloth or false) == true" }
+      ],
+      "position": [1260, 0]
+    },
+    { "id": "held", "complete": true, "log": "STAND-IN. Cobb Marsh is in the lockup till the court sits, and the linen goes back to Imke Dunmore. The rest of the wagon is somewhere up the Bell Road.", "position": [1680, 0] }
+  ],
+  "rewards": { "xp": 30, "chits": 6 },
+  "track": true
+}

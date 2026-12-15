@@ -1,0 +1,58 @@
+{
+  "id": "the_nest_metal",
+  "title": "The Nest-Metal",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The colony keeper's hand's arrival (the RPG's origins, ask A): come to sell the last of the colony's nest-metal on market day, before anyone asks whose it was. A market wanted a stranger's goods warranted: the 1589 horse fairs made a seller bring a voucher who knew them, unless the toll-gatherer did, and wrote both in the toll book (research §65). The steward won't write a stranger's goods; find someone to warrant them, or sell to Tobb Lowe at a third, and the book will name the fence as its seller, who names you when the Basin comes asking (warrant.rs, Round 60).",
+  "start_when": "$origin == \"colony_keepers_hand\"",
+  "from_game": {
+    "warrant_sold_nest_metal": "warrant.rs: the nest-metal sold through the steward's toll book",
+    "warrant_refused_nest_metal": "warrant.rs: the steward wouldn't write it (nobody warranted it)",
+    "warrant_fenced_nest_metal": "warrant.rs: sold to the fence at a third",
+    "warrant_traced_nest_metal": "warrant.rs: vouched back along the book (the Basin's factor asking)"
+  },
+  "start": "market_day",
+  "stages": [
+    {
+      "id": "market_day",
+      "log": "STAND-IN. Market day in the Valley. Keeper Ralo said sell the nest-metal before they come counting it. The steward writes every sale in a book here.",
+      "objectives": [
+        { "text": "Sell the nest-metal through the steward's book", "at": "Aldous Penn", "done_when": "($warrant_sold_nest_metal or false) == true or ($warrant_fenced_nest_metal or false) == true" }
+      ],
+      "next": [
+        { "to": "warranted", "when": "($warrant_sold_nest_metal or false) == true" },
+        { "to": "fenced", "when": "($warrant_fenced_nest_metal or false) == true" },
+        { "to": "unwarranted", "when": "($warrant_refused_nest_metal or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "unwarranted",
+      "log": "STAND-IN. The steward won't write a stranger's goods: who warrants them? Somebody who knows me, or the house that answers for me. Or Tobb Lowe, who buys anything at a third and asks nothing.",
+      "objectives": [
+        { "text": "Find someone to warrant the nest-metal, then go back to the steward", "at": "Aldous Penn", "done_when": "($warrant_sold_nest_metal or false) == true" },
+        { "text": "Or sell it to Tobb Lowe, no questions", "at": "Tobb Lowe", "optional": true, "done_when": "($warrant_fenced_nest_metal or false) == true" }
+      ],
+      "next": [
+        { "to": "warranted", "when": "($warrant_sold_nest_metal or false) == true" },
+        { "to": "fenced", "when": "($warrant_fenced_nest_metal or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "fenced",
+      "log": "STAND-IN. Tobb Lowe gave me a third of its worth and swore never to have seen me. It goes on the market under the fence's name.",
+      "objectives": [
+        { "text": "Let it lie", "done_when": "($warrant_traced_nest_metal or false) == true" }
+      ],
+      "next": [
+        { "to": "named", "when": "($warrant_traced_nest_metal or false) == true" }
+      ],
+      "position": [840, 120]
+    },
+    { "id": "warranted", "complete": true, "log": "STAND-IN. Sold, and written in the book with a voucher to warrant it. If the Basin comes counting, the book says I sold it fair.", "position": [840, -120] },
+    { "id": "named", "complete": true, "log": "STAND-IN. A factor from the Basin came asking after nest-metal. The book named Tobb Lowe as its seller, and Tobb Lowe named me. The whole market knows I sell to the fence.", "position": [1260, 120] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

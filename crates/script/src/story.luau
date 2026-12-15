@@ -1237,6 +1237,44 @@ local STRANGER_ASKS: { [string]: { string } } = {
 	nights_here = { "nights_here", "n" },
 }
 
+-- The toll book (Round 60, warrant.rs): toll_goods() the first goods the book prices that
+-- the player carries (in words; toll_item() its id), toll_price() what its buyer gives
+-- through the book, toll_buyer(), toll_fence() and toll_fence_price() (a third, no questions),
+-- warrant_how() how the player's goods would be warranted now (known, vouched, "" nobody),
+-- toll_voucher() who'd warrant them, toll_refused() the goods last refused; of the last entry
+-- vouched back along the book: toll_traced() what, toll_seller() its seller, toll_named() who
+-- it names in the end (a fence names who sold to them; "you" for the player),
+-- toll_traced_voucher(), toll_traced_buyer(), toll_charged().
+local WARRANT_GLOBAL: { [string]: { string } } = {
+	toll_goods = { "toll_goods", "t" },
+	toll_item = { "toll_item", "t" },
+	toll_price = { "toll_price", "n" },
+	toll_buyer = { "toll_buyer", "t" },
+	toll_fence = { "toll_fence", "t" },
+	toll_fence_price = { "toll_fence_price", "n" },
+	warrant_how = { "warrant_how", "t" },
+	toll_voucher = { "toll_voucher", "t" },
+	toll_refused = { "toll_refused", "t" },
+	toll_entries = { "toll_entries", "n" },
+	toll_traced = { "toll_traced", "t" },
+	toll_seller = { "toll_seller", "t" },
+	toll_named = { "toll_named", "t" },
+	toll_traced_voucher = { "toll_traced_voucher", "t" },
+	toll_traced_buyer = { "toll_traced_buyer", "t" },
+	toll_charged = { "toll_charged", "b" },
+}
+
+-- Of the speaker: is_toll_keeper() whether they keep a market's toll book, is_toll_fence()
+-- whether they buy what the book won't, warrant_why() why they won't warrant the player's
+-- goods ("" they will; known, keeper, fence, stranger, grudge, vouching), toll_bought() what
+-- the book says they bought last ("" nothing).
+local WARRANT_ASKS: { [string]: { string } } = {
+	is_toll_keeper = { "is_toll_keeper", "b" },
+	is_toll_fence = { "is_toll_fence", "b" },
+	warrant_why = { "warrant_why", "t" },
+	toll_bought = { "toll_bought", "t" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1382,6 +1420,14 @@ function Ops:call(name: string, ...: any): any
 		local row = STRANGER_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("stranger", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif WARRANT_GLOBAL[name] ~= nil then
+		local row = WARRANT_GLOBAL[name]
+		return guild_value(story_info("warrant", nil, row[1]), row[2])
+	elseif WARRANT_ASKS[name] ~= nil then
+		local row = WARRANT_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("warrant", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -2931,6 +2977,39 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	letter_send = function(c): any
 		return c:service("story.stranger", { act = "letter_send" }, false)
+	end,
+	-- `<<word_unsaid the_missing_mare mare_cleared>>`: the speaker unsays the word they started
+	-- about the player (rumour.rs), and the fact named after it is set.
+	word_unsaid = function(c, word: any, fact: any): any
+		return c:service(
+			"story.stranger",
+			{ act = "unsay", word = text_of(word), by = c.owner and c.owner.name, fact = text_of(fact) },
+			false
+		)
+	end,
+	-- The toll book (Round 60, warrant.rs): `<<toll_sell>>` sells the player's goods through
+	-- the book (ok() false and why() "unwarranted" when nobody warrants them), `<<toll_fence>>`
+	-- the speaker (the fence) buys them at a third, `<<toll_vouch>>` the speaker warrants the
+	-- player's goods today, `<<toll_trace cloth>>` vouched back along the book,
+	-- `<<toll_charge cloth>>` the speaker (the reeve) holds the seller it names for the court.
+	toll_sell = function(c, item: any): any
+		return c:service("story.warrant", { act = "sell", item = if item ~= nil then text_of(item) else nil }, false)
+	end,
+	toll_fence = function(c, item: any): any
+		return c:service(
+			"story.warrant",
+			{ act = "fence", who = c.owner and c.owner.name, item = if item ~= nil then text_of(item) else nil },
+			false
+		)
+	end,
+	toll_vouch = function(c): any
+		return c:service("story.warrant", { act = "vouch", who = c.owner and c.owner.name }, false)
+	end,
+	toll_trace = function(c, item: any): any
+		return c:service("story.warrant", { act = "trace", item = text_of(item), by = c.owner and c.owner.name }, false)
+	end,
+	toll_charge = function(c, item: any): any
+		return c:service("story.warrant", { act = "charge", item = text_of(item), by = c.owner and c.owner.name }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

@@ -398,6 +398,7 @@ pub mod translate;
 pub mod tween;
 mod types;
 pub mod walk;
+pub mod warrant;
 
 use std::path::PathBuf;
 
@@ -740,6 +741,7 @@ impl Plugin for ScriptPlugin {
         guild::register(app);
         chase::register(app);
         stranger::register(app);
+        warrant::register(app);
         standing::register(app);
     }
 }

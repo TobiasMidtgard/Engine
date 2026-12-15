@@ -33,6 +33,10 @@
 // and searchers, its hall Garr's smithy, its test a hatchet, its masterpiece an arming sword,
 // searched every seventh day at ten), Edric Holm's dirks of bog iron struck with Garr's mark
 // (kept hidden at the Holm house, carried out by Tobb Lowe), and the contracts at the hall.
+// `warrant` (warrant.rs Round 60, STAND-IN): the market's toll book (the reeve keeps it as
+// steward; Tobb Lowe buys at a third what it won't write), and the goods it prices and who
+// buys them. Hollowfang Den and the Smugglers' Cut stand where the RPG game digs them (its
+// STAND-IN cave sites: their middles, the den's mouth, the Cut's back way out by Halfbell).
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -100,12 +104,16 @@
     { "id": "bell_road_south", "name": "the Bell Road south of the mill", "kind": "road", "region": "the Bell Foothills", "at": [360, 0, -760], "radius": 30 },
     { "id": "reeves_chase", "name": "the Reeve's Chase", "kind": "woods", "keywords": ["deer", "boar", "poaching"], "region": "the Valley", "at": [165, 0, 5], "radius": 40 },
     { "id": "reeves_chase.stand", "name": "the old stand by the brook", "kind": "stand", "region": "the Valley", "at": [182, 0, 22], "radius": 3 },
-    { "id": "reeves_chase.oak", "name": "the woodmote oak", "kind": "court", "region": "the Valley", "at": [132, 0, 12], "radius": 6 }
+    { "id": "reeves_chase.oak", "name": "the woodmote oak", "kind": "court", "region": "the Valley", "at": [132, 0, 12], "radius": 6 },
+    { "id": "hollowfang_den", "name": "Hollowfang Den", "kind": "cave", "keywords": ["wolves"], "region": "the Valley", "at": [114, 0, -262], "radius": 22 },
+    { "id": "hollowfang_den.mouth", "name": "the den's mouth", "kind": "mouth", "region": "the Valley", "at": [114.5, 0, -244.5], "radius": 4 },
+    { "id": "smugglers_cut", "name": "the Smugglers' Cut", "kind": "cave", "keywords": ["smugglers"], "region": "the Valley", "at": [168, 0, -260], "radius": 24 },
+    { "id": "smugglers_cut.back", "name": "the Cut's back way", "kind": "mouth", "region": "the Valley", "at": [149.5, 0, -253.5], "radius": 4 }
   ],
   "grudges": [
     { "who": "Agnes", "against": "Pip", "why": "put a stone through my shutter, and laughed about it" },
     { "who": "Maud", "against": "Edda", "why": "still owes us for the ploughshare, and won't look at me" },
-    { "who": "Ilse", "against": "Pip", "why": "is forever at my stall with her fingers in everything" },
+    { "who": "Ilse", "against": "Pip", "why": "is forever at my stall with sticky fingers in everything" },
     { "who": "Gerda Lowe", "against": "Corwen", "why": "kept the fee for my Bee's naming and never played a note" },
     { "who": "Rolf Brisk", "against": "Corwen", "why": "fiddles under our window till midnight" }
   ],
@@ -160,6 +168,18 @@
     "chases": [
       { "name": "the Reeve's Chase", "id": "reeves_chase", "preserve": "the Reeve's Chase", "place": "reeves_chase", "radius": 40, "lord": "Aldous Penn", "keeper": "Edda Brand", "verderers": ["Ostrow"], "court": "reeves_chase.oak", "poor": "Una Vell", "beasts": [{ "kind": "deer", "words": "a deer", "fine": 12 }, { "kind": "boar", "words": "a boar", "fine": 8 }, { "kind": "rabbit", "words": "a rabbit", "fine": 1 }], "townships": [{ "name": "the farm", "place": "farm", "sends": ["Ostrow", "Joss Arn"] }, { "name": "the tavern", "place": "tavern", "sends": ["Wenna Kell", "Tam Kell"] }, { "name": "the West End", "place": "westend", "sends": ["Fenwick Marsh", "Orm Saddler"] }, { "name": "Halfbell", "place": "halfbell", "sends": ["Bertil Dunmore", "Ewan Dray"] }],
         "inquest_n": 4, "absent_fine": 2, "fence": [[3, 9], [4, 8]], "poachers": [{ "who": "Wat Saddler", "stand": "reeves_chase.stand", "hangs": "westend.saddler", "hour": 19.5, "beast": "deer", "every": 2, "sells": 4 }] }
+    ]
+  },
+  "warrant": {
+    "books": [
+      {
+        "market": "valley", "keeper": "Aldous Penn", "fence": "Tobb Lowe", "fence_cut": 3,
+        "goods": [
+          { "item": "nest_metal", "words": "the nest-metal", "price": 24, "buyer": "Garr Holm", "asked": "a factor from the Basin", "asked_h": 24 },
+          { "item": "cloth", "words": "a bolt of linen", "price": 6, "buyer": "Merrit Penn" },
+          { "item": "hushstone_chip", "words": "a chip of hushstone", "price": 10, "buyer": "Una Vell" }
+        ]
+      }
     ]
   },
   "strangers": {

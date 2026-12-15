@@ -1,0 +1,117 @@
+// The toll book (warrant.rs, Round 60). The steward writes every sale through the market's
+// book: buyer, seller, what, and who warranted it. A stranger nobody knows can't sell through
+// it until someone warrants their goods: the steward who knows them, the house that answers
+// for them, anyone who knows them standing by, or someone who says so today (<<toll_vouch>>).
+// What the book won't write, Tobb Lowe buys at a third and sells on under the fence's own
+// name. Goods found stolen are vouched back along the book (<<toll_trace>>), and the reeve
+// holds the seller it names (<<toll_charge>>).
+// toll_goods() the goods the player carries that the book prices, toll_price(), toll_buyer(),
+// toll_fence_price(), warrant_how() (known, vouched, "" nobody), toll_voucher(),
+// toll_refused(); of the speaker is_toll_keeper(), is_toll_fence(), warrant_why() ("" they
+// will; known, keeper, fence, stranger, grudge, vouching); the last traced: toll_traced(),
+// toll_seller(), toll_named() ("you" for the player), toll_traced_voucher(), toll_charged().
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------ the steward
+
+title: TollSell
+topic: I've {toll_goods()} to sell. Will you write it in your book?
+when: is_toll_keeper() and toll_goods() != ""
+---
+<<if warrant_how() == "known">>
+    _: I know you well enough. {toll_buyer()} gives {toll_price()} chits for it, and I write it down: buyer, seller, what, and the day. #line:4b3e8367
+    <<toll_sell>>
+    _: There. If anyone asks whose it was, the book says you sold it fair. #line:bec1c219
+<<elseif warrant_how() == "vouched">>
+    _: {toll_voucher()} warrants it? Then I'll write it. {toll_buyer()} gives {toll_price()} chits. #line:42951133
+    <<toll_sell>>
+    _: Buyer, seller, what, and who warranted it. If it turns out stolen, {toll_voucher()} answers for it with you. #line:e6fa961b
+<<else>>
+    _: And who warrants it? I don't know you, and nobody here does. #line:2e950c17
+    <<toll_sell>>
+    _: I'll not write a stranger's goods in my book. Bring me someone who knows you, or the house that answers for you. #line:41b18a4b
+<<endif>>
+===
+
+title: TollWhy
+topic: Why must a stranger have someone to warrant their goods?
+when: is_toll_keeper() and stranger()
+---
+_: Because goods walk. When a thing turns up stolen, the owner comes to me, and the book says who sold it and who warranted the sale. #line:376c57b4
+_: Then they answer for it, the both of them. A stranger nobody knows could be over the hills by then. #line:d15b69bc
+===
+
+title: TollTrace
+topic: Merrit Penn bought a bolt of linen this morning. It was robbed off our caravan. Who sold it?
+when: is_toll_keeper() and quest_stage("the_last_wagon") == "the_book"
+---
+<<toll_trace cloth>>
+_: Robbed? Let's see. Here: a bolt of linen to Merrit Penn, this morning. Sold by {toll_named()}, and {toll_traced_voucher()} warranted the sale. #line:51fb010f
+_: Robbed goods sold in my market, and warranted to my face. #line:38b5f3e8
+-> Hold them for the court. #line:17b97e88
+    <<toll_charge cloth>>
+    <<if ok()>>
+        _: {toll_named()} goes to the lockup till the court sits, and the linen goes back to the caravan it came off. #line:c732a8c9
+    <<else>>
+        _: {why()} #line:bdb98ad0
+    <<endif>>
+-> Not yet. #line:1f0c84b5
+    _: It's in the book. It'll keep. #line:3b8b7e29
+===
+
+title: TollCharge
+topic: Hold {toll_named()} for the court. The book says they sold {toll_traced()}.
+when: is_toll_keeper() and toll_traced() != "" and not toll_charged() and toll_named() != "you"
+---
+<<toll_charge>>
+<<if ok()>>
+    _: The book says so, and the book doesn't lie. {toll_named()} goes to the lockup till the court sits. #line:99936a31
+<<else>>
+    _: {why()} #line:985560eb
+<<endif>>
+===
+
+// --------------------------------------------------------------------- someone to warrant
+
+title: WarrantMe
+topic: The steward won't write my goods. Will you warrant them?
+when: toll_refused() != "" and warrant_why() != "keeper" and warrant_why() != "fence" and warrant_why() != "known"
+---
+<<if warrant_why() == "">>
+    _: I know you well enough to say they're yours. Tell the steward I warrant them. #line:417d525b
+    <<toll_vouch>>
+<<elseif warrant_why() == "stranger">>
+    _: I don't know you. How would I know whose goods they are? #line:f9c5b326
+<<elseif warrant_why() == "grudge">>
+    _: Warrant your goods? I'd sooner warrant a fox in a henhouse. #line:1e0f9c82
+<<else>>
+    _: I've said I would. Go on, the steward's waiting. #line:147a212b
+<<endif>>
+===
+
+// ------------------------------------------------------------------------------ the fence
+
+title: FenceBuys
+topic: Would you buy {toll_goods()}? The steward won't write it.
+when: is_toll_fence() and toll_goods() != ""
+---
+_: Would I. {toll_fence_price()} chits, and I never saw you. #line:49cd1a94
+-> Done. #line:9ba5e98c
+    <<toll_fence>>
+    _: It goes on the market under my name. Nobody asks me where my goods come from. #line:bf9fab42
+    _: Unless they ask very nicely. #line:ea5aff62
+-> Not for that. #line:e4bc2894
+    _: Then carry it about till somebody knows you. I'll be here. #line:e8eb5541
+===
+
+// ------------------------------------------------------------------ the last wagon's linen
+
+title: LinenOnTheTable
+topic: That linen on your table is Ascent weave, off our caravan.
+when: speaker_is("Merrit Penn") and quest_stage("the_last_wagon") == "the_cloth"
+---
+_: Ascent weave? I bought it fair this morning, through the steward's book, and paid six chits for it. #line:9db1c6e0
+_: If it's robbed, ask Aldous whose sale it was. It's all written down. #line:feddb6aa
+<<set $last_wagon_cloth_seen to true>>
+===
