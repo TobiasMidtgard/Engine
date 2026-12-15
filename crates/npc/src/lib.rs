@@ -72,6 +72,7 @@ pub mod regard;
 pub mod rest;
 pub mod roads;
 pub mod seed;
+pub mod service;
 pub mod shelter;
 mod shift;
 pub mod shops;
@@ -213,6 +214,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<cold::Cold>()
             .init_resource::<catch::Catch>()
             .init_resource::<snow::Snow>()
+            .init_resource::<service::Service>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

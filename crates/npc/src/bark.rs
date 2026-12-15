@@ -241,6 +241,18 @@ pub enum BarkLine {
     Snowman,
     /// A snowball that hit: "Got you!"
     Snowball,
+    /// The priest at the church door as the bell rings: "Good morning! Come in, come in."
+    ComeIn,
+    /// The priest before a hymn: "Let us sing."
+    LetUsSing,
+    /// The priest before the prayers: "Let us pray."
+    LetUsPray,
+    /// The priest preaching: "Love thy neighbour, even the one with the noisy goat."
+    Sermon,
+    /// The priest's blessing at the end of the service: "Go in peace."
+    GoInPeace,
+    /// Outside the church after the service: "A fine sermon today."
+    AfterChurch,
 }
 
 impl BarkLine {
@@ -275,7 +287,7 @@ impl BarkLine {
             BarkLine::WhoDidThis => "who_did_this",
             BarkLine::SawIt => "saw_it",
             BarkLine::Hail => "hail",
-            BarkLine::Welcome => "welcome",
+            BarkLine::ComeIn => "come_in",
             BarkLine::EyeOnYou => "eye_on_you",
             BarkLine::Huh => "huh",
             BarkLine::Nothing => "nothing",
@@ -354,6 +366,12 @@ impl BarkLine {
             BarkLine::SnowDay => "snow_day",
             BarkLine::Snowman => "snowman",
             BarkLine::Snowball => "snowball",
+            BarkLine::Welcome => "welcome",
+            BarkLine::LetUsSing => "let_us_sing",
+            BarkLine::LetUsPray => "let_us_pray",
+            BarkLine::Sermon => "sermon",
+            BarkLine::GoInPeace => "go_in_peace",
+            BarkLine::AfterChurch => "after_church",
         }
     }
 }
@@ -818,6 +836,31 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "He wants a hat!",
             "Best snowman in the street!",
             "He's taller than you!",
+        ],
+        ComeIn => &[
+            "Good morning! Come in, come in.",
+            "Welcome, welcome. Find a seat.",
+            "Morning to you. The little ones too!",
+            "In you come, out of the wind.",
+        ],
+        LetUsSing => &["Let us sing.", "Please stand, and let us sing together."],
+        LetUsPray => &["Let us pray.", "Let us kneel and pray."],
+        Sermon => &[
+            "Love thy neighbour, even the one with the noisy goat.",
+            "The sea gives, and the sea takes. Be thankful for both.",
+            "A kind word costs nothing and is worth a great deal.",
+            "Pride, my friends, sinks more boats than storms do.",
+            "Mend your nets, and mend your quarrels.",
+            "Share your bread, and you will never lack for friends.",
+        ],
+        GoInPeace => &["Go in peace.", "Go in peace, and keep each other well."],
+        AfterChurch => &[
+            "A fine sermon today.",
+            "Did you hear, the miller's girl is to be wed.",
+            "He went on a bit, didn't he?",
+            "Fine weather for it, at least.",
+            "Will we see you at the market?",
+            "My knees aren't what they were for all that kneeling.",
         ],
         Snowball => &[
             "Got you!",

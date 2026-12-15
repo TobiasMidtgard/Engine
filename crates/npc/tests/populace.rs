@@ -1570,3 +1570,101 @@ fn after_a_snowfall_the_households_sweep_their_fronts_and_the_ways_are_trodden()
     assert!(trodden >= 20, "trodden ways: {trodden}");
     assert_eq!(through, None, "walked through a piece");
 }
+
+#[test]
+fn on_the_day_of_rest_the_bell_rings_the_town_into_its_pews_and_out_to_talk_after() {
+    use engine_npc::days::Activity;
+    use engine_npc::service::{Service, Step};
+    // The store a church; the day of rest, before nine.
+    let mut p = plan();
+    let store = p.houses.iter_mut().find(|h| h.id == "store").unwrap();
+    store.id = "church".into();
+    store.use_ = Use::Temple;
+    let (mut app, folk) = lagoon_of(p, 8.6, 30.0, 0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    let rest = engine_npc::trades::REST_DAY as u64;
+    app.insert_resource(GameClock {
+        timescale: 30.0,
+        ..GameClock::at(rest + 7, 8.6)
+    });
+    let (mut sat, mut knelt, mut preaching, mut talking) = (0usize, 0usize, false, 0usize);
+    let mut through = None;
+    let (mut knots, mut outside) = (0usize, 0usize);
+    for _ in 0..(4 * 320) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        let s = app.world.resource::<Service>();
+        let Some(r) = s.runs.first() else { continue };
+        let param = |e: Entity, p: &str| {
+            app.world
+                .get::<engine_world::animation::AnimationParams>(e)
+                .is_some_and(|a| a.get(p) == 1.0)
+        };
+        let in_it = |e: Entity| {
+            app.world
+                .get::<ResidentState>(e)
+                .is_some_and(|st| st.activity == Activity::Service)
+        };
+        let seated: Vec<Entity> = r.seated.iter().map(|x| x.0).collect();
+        if r.step == Step::Sermon {
+            sat = sat.max(
+                seated
+                    .iter()
+                    .filter(|&&e| in_it(e) && param(e, "sit"))
+                    .count(),
+            );
+            preaching |= r.priest.is_some_and(|p| {
+                app.world
+                    .get::<engine_world::animation::AnimationParams>(p)
+                    .is_some_and(|a| a.get("talk_gesture") > 0.5)
+            });
+        }
+        if r.step == Step::Prayer {
+            knelt = knelt.max(
+                seated
+                    .iter()
+                    .filter(|&&e| in_it(e) && param(e, "pray"))
+                    .count(),
+            );
+        }
+        if r.step == Step::Out {
+            knots = knots.max(r.knots.len());
+            // Out of the door to their knot, not stood about in the pews.
+            outside = outside.max(
+                r.knots
+                    .iter()
+                    .flat_map(|k| k.members.iter().map(move |&e| (e, k.centre)))
+                    .filter(|&(e, c)| {
+                        app.world.get::<Transform>(e).is_some_and(|t| {
+                            let d = t.translation - c;
+                            d.x.hypot(d.z) < 2.5
+                        })
+                    })
+                    .count(),
+            );
+            talking = talking.max(
+                r.knots
+                    .iter()
+                    .flat_map(|k| k.members.iter())
+                    .filter(|&&e| {
+                        app.world
+                            .get::<engine_world::animation::AnimationParams>(e)
+                            .is_some_and(|a| a.get("talk_gesture") > 0.5)
+                    })
+                    .count(),
+            );
+        }
+    }
+    let bells = told(&app, "church_bell").len();
+    eprintln!(
+        "bells {bells}, sat {sat}, knelt {knelt}, preaching {preaching}, knots {knots}, talking {talking}, outside {outside}"
+    );
+    assert!(bells >= 5, "the bell rang");
+    assert!(sat >= 6, "the pews full for the sermon: {sat}");
+    assert!(knelt >= 6, "on their knees to pray: {knelt}");
+    assert!(preaching, "the priest preached with his hands");
+    assert!(!told(&app, "sermon").is_empty());
+    assert!(knots >= 1 && talking >= 1, "talking outside after");
+    assert!(outside >= 3, "out of the door to talk: {outside}");
+    assert_eq!(through, None, "walked through a piece");
+}
