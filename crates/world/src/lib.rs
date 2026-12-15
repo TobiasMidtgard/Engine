@@ -374,6 +374,7 @@ impl Plugin for WorldPlugin {
             .add_message::<SmokeEmission>()
             .add_message::<WaterSplash>()
             .add_message::<WaterDisturbance>()
+            .add_message::<WaterPour>()
             .add_message::<AttackEvent>()
             .add_message::<LightningStrike>()
             .add_message::<FreezeRequest>()

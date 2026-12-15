@@ -305,6 +305,22 @@ pub struct WaterDisturbance {
     pub source: Option<Entity>,
 }
 
+/// Water pouring from a spout, drain, flume or outfall onto water or ground below, while it
+/// pours. The water module writes one every 0.3 to 0.5 s for each pouring outfall near the
+/// camera; audio holds a pour or trickle sound per `source`, scaled by flow and drop. Nothing
+/// draws it (an outfall draws its own stream).
+#[derive(Message, Debug, Clone, Copy)]
+pub struct WaterPour {
+    /// Where the stream lands, world meters.
+    pub position: DVec3,
+    /// Flow, liters per second.
+    pub flow_l_s: f32,
+    /// How far the stream falls, meters.
+    pub drop_m: f32,
+    /// The outfall pouring (one held sound per source).
+    pub source: Option<Entity>,
+}
+
 /// Smoke or gas released into the air (fires, explosions, exhausts, smoke grenades).
 /// The smoke module turns these into volumetric smoke; particles may add soot.
 #[derive(Message, Debug, Clone, Copy)]

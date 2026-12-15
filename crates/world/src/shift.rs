@@ -630,6 +630,12 @@ impl FollowsWorldShift for WaterSplash {
     }
 }
 
+impl FollowsWorldShift for WaterPour {
+    fn follow(&mut self, s: &WorldShift) {
+        self.position = s.point(self.position);
+    }
+}
+
 impl FollowsWorldShift for WaterDisturbance {
     fn follow(&mut self, s: &WorldShift) {
         self.position = s.point(self.position);
@@ -729,6 +735,7 @@ pub(crate) fn register_messages(app: &mut App) {
         .shift_messages::<SmokeEmission>()
         .shift_messages::<WaterSplash>()
         .shift_messages::<WaterDisturbance>()
+        .shift_messages::<WaterPour>()
         .shift_messages::<LightningStrike>()
         .shift_messages::<ApplyImpulse>()
         .shift_messages::<ContactEvent>()
