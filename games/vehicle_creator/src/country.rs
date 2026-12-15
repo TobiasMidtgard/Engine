@@ -197,8 +197,8 @@ impl ForestQuery for CountryWoods {
 }
 
 /// Metres from (x, z) to the nearest paved or built edge on the test field (0 on it): the
-/// apron, the pad and its road, the runway with its shoulders, the circuit with its kerbs and
-/// the harbour basin with its quays. Wild grass leaves them bare and grows a trodden verge.
+/// apron, the pad and its road, the runway with its shoulders, the circuit with its kerbs,
+/// the harbour basin with its quays, and the hangar's and tower's yards. Wild grass leaves them bare and grows a trodden verge.
 pub fn paved_m(x: f32, z: f32) -> f32 {
     use crate::ground::{
         APRON_HALF, BASIN_CENTER, BASIN_HALF, PAD_CENTER, RUNWAY_HALF_WIDTH, RUNWAY_LEN,
@@ -227,7 +227,7 @@ pub fn paved_m(x: f32, z: f32) -> f32 {
     let along = (p.y - c.y).clamp(-TRACK.half_straight, TRACK.half_straight);
     let off = p.distance(Vec2::new(c.x, c.y + along));
     m = m.min(((off - TRACK.radius).abs() - TRACK_HALF_WIDTH - 1.0).max(0.0));
-    m
+    m.min(crate::airfield::paved_m(x, z))
 }
 
 /// The country, for foliage's wild grass and the woods' kinds: short, flowery downland
@@ -293,6 +293,10 @@ pub fn install(app: &mut App, shooting: bool) {
             center: DVec3::ZERO,
             radius: 180.0,
         }])
+        .chain(crate::airfield::clearings().map(|(c, r)| KeepClear {
+            center: DVec3::new(c.x as f64, 0.0, c.y as f64),
+            radius: r,
+        }))
         .collect();
     flora.cells_per_frame = if shooting { 64 } else { 6 };
     flora.background = !shooting;

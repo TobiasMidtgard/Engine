@@ -13,6 +13,7 @@
 //! shoots each design `--fly-s <seconds>` into a test flight (`--air 2` starts aircraft
 //! 600 m up).
 
+mod airfield;
 mod breakup;
 mod comms;
 mod country;
@@ -72,7 +73,15 @@ fn main() {
         .init_resource::<flight::Flight>()
         .init_resource::<vapour::AirNow>()
         .init_resource::<tunnel::TunnelLab>()
-        .add_systems(Startup, (hangar::setup, ground::setup, country::setup))
+        .add_systems(
+            Startup,
+            (
+                hangar::setup,
+                ground::setup,
+                country::setup,
+                airfield::setup,
+            ),
+        )
         .add_systems(
             Update,
             (
