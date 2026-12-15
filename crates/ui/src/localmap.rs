@@ -1632,6 +1632,20 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                     ink::line(),
                 );
             }
+            // A mark with its own gilt picture (your horse) is named under it.
+            if inside && !m.tracked && m.icon.starts_with("gilt_") && !m.title.is_empty() {
+                words(
+                    ctx,
+                    &m.title,
+                    14.0,
+                    700,
+                    Colors::ink(),
+                    Some(DISPLAY_FONT),
+                    true,
+                    Vec2::new(c.x, c.y + size * 0.5 + 2.0 * px),
+                    Vec2::new(0.5, 0.0),
+                );
+            }
             if m.tracked && !m.title.is_empty() {
                 let spec = TextSpec {
                     text: m.title.clone(),

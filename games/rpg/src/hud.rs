@@ -1,6 +1,8 @@
 //! The HUD in play, in gilt (Tobias's picture of 12-07), built from engine_ui's gilt blocks:
 //! the portrait in its gold frame top left with the level and name, health, magic and
-//! stamina as bars that close on the frame's corner and the statuses under them; the heading
+//! stamina as bars that close on the frame's corner and the statuses under them, and while
+//! riding the horse's name, gait and wind under those (your other horses are horseshoes on
+//! the compass, minimap and map); the heading
 //! as a gold line along the top with the followed quest's diamond and distance; the round
 //! map in its ring top right with the clock, the place under it and the quest followed
 //! under that; the prompt for what is in reach, and the grapple's sight in the middle
@@ -16,7 +18,10 @@ pub mod trade;
 pub mod train;
 pub mod wait;
 
+use std::collections::HashMap;
+
 use engine::prelude::*;
+use engine_rpg::horses::Steeds;
 use engine_ui::color::Color;
 use engine_ui::data::UiData;
 use engine_ui::el::El;
@@ -214,6 +219,7 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
         .child(blocks::compass("rpg_compass"))
         .child(who())
         .child(needs_row())
+        .child(blocks::mount("rpg_mount", "mount").with_style(|s| s.opacity(0.0)))
         .child(blocks::map_block(
             "rpg_when",
             "rpg_minimap",
@@ -424,6 +430,7 @@ pub fn update(world: &mut World) {
             world.insert_resource(NeedsShown(needs));
         }
     }
+    riding(world, root);
     // The sun by day, the moon by night, over the clock's shoulder.
     if let Some(h) = hour {
         let sky = if (5..21).contains(&h) {
@@ -438,6 +445,105 @@ pub fn update(world: &mut World) {
             i.icon = sky.into();
         }
     }
+}
+
+/// Your horses' map markers by record id: the marker, and the horse it follows.
+#[derive(Resource, Default)]
+struct HorseMarks(HashMap<String, (Entity, Entity)>);
+
+/// While riding, the riding block under the vitals shows the horse's name, gait and wind;
+/// your other horses about are marked on the compass, minimap and map (`update`).
+fn riding(world: &mut World, root: Entity) {
+    let hero = crate::flow::hero(world);
+    let steeds = hero
+        .and_then(|h| world.get::<Steeds>(h))
+        .cloned()
+        .unwrap_or_default();
+    let ridden = hero
+        .and_then(|h| world.get::<crate::riding::Mounted>(h))
+        .map(|m| m.horse);
+    let shown = ridden
+        .and_then(|e| world.get::<crate::riding::Horse>(e))
+        .map(|h| (h.def.id.clone(), h.def.name.clone(), h.gait));
+    if let Some((id, name, gait)) = &shown {
+        let steed = steeds.get(id);
+        let wind = steed.map_or(1.0, |s| s.wind.clamp(0.0, 1.0));
+        let blown = steed.is_some_and(|s| s.blown);
+        let mut word = gait.word().to_string();
+        if blown {
+            word = format!("blown, {word}");
+        }
+        if let Some(first) = word.get(..1) {
+            word = first.to_uppercase() + &word[1..];
+        }
+        let mut d = world.resource_mut::<UiData>();
+        for (k, v) in [
+            ("mount.name", Value::from(name.clone())),
+            ("mount.gait_word", Value::from(word)),
+            ("mount.gait", Value::from(gait.index() as f64)),
+            ("mount.wind", Value::from((wind * 100.0).round() as f64)),
+            ("mount.wind_max", Value::from(100.0)),
+            ("mount.blown", Value::from(if blown { 1.0 } else { 0.0 })),
+        ] {
+            if d.get(k) != Some(&v) {
+                d.set(k, v);
+            }
+        }
+    }
+    let want = if shown.is_some() { 1.0 } else { 0.0 };
+    if let Some(e) = screens::find_in(world, root, "rpg_mount")
+        && let Some(mut n) = world.get_mut::<Node>(e)
+        && n.style.opacity != Some(want)
+    {
+        n.style.opacity = Some(want);
+        n.style.transition = Some(0.25);
+    }
+    horse_marks(world, ridden, &steeds);
+}
+
+/// Keeps a map marker (a horseshoe) on each of your horses in the world that you are not
+/// riding: the compass, the minimap and the map draw it; nothing shows over the horse.
+fn horse_marks(world: &mut World, ridden: Option<Entity>, steeds: &Steeds) {
+    let mut q = world.query::<(Entity, &crate::riding::Horse)>();
+    let mut want: HashMap<String, (Entity, String, bool)> = HashMap::new();
+    for (e, h) in q.iter(world) {
+        if Some(e) == ridden {
+            continue;
+        }
+        if let Some(s) = steeds.get(&h.def.id) {
+            want.insert(h.def.id.clone(), (e, h.def.name.clone(), s.lent));
+        }
+    }
+    let mut marks = world.remove_resource::<HorseMarks>().unwrap_or_default();
+    marks.0.retain(|id, (marker, horse)| {
+        let keep = want.get(id).is_some_and(|w| w.0 == *horse) && world.get_entity(*marker).is_ok();
+        if !keep && let Ok(m) = world.get_entity_mut(*marker) {
+            m.despawn();
+        }
+        keep
+    });
+    for (id, (horse, name, lent)) in want {
+        if marks.0.contains_key(&id) {
+            continue;
+        }
+        let m = engine_ui::hud::Marker {
+            title: name,
+            subtitle: if lent { "Lent" } else { "Your horse" }.into(),
+            icon: "gilt_status_horse".into(),
+            show_distance: false,
+            style: "map".into(),
+            ..Default::default()
+        };
+        let anchor = engine_ui::node::WorldAnchor {
+            entity: Some(horse),
+            offset: Vec3::Y * 1.6,
+            ..Default::default()
+        };
+        if let Ok(marker) = engine_ui::hud::spawn_marker(world, &m, anchor) {
+            marks.0.insert(id, (marker, horse));
+        }
+    }
+    world.insert_resource(marks);
 }
 
 /// A foe as the HUD shows it.

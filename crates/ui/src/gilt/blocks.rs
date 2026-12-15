@@ -6,8 +6,8 @@
 use serde::Serialize;
 
 use super::{
-    GiltBar, GiltCast, GiltCompass, GiltDiamond, GiltMinimap, GiltPortrait, GiltRow, GiltSlot,
-    GiltSmoke, GiltWide, bright, gold, gold_light, ivory, tan,
+    GiltBar, GiltCast, GiltCompass, GiltDiamond, GiltGait, GiltMinimap, GiltPortrait, GiltRow,
+    GiltSlot, GiltSmoke, GiltWide, bright, gold, gold_light, ivory, tan,
 };
 use crate::color::Color;
 use crate::el::El;
@@ -174,6 +174,84 @@ pub fn vitals(v: &Vitals) -> El {
                 .size(236.0, 236.0)
         }),
     )
+}
+
+/// Under the vitals while riding: the horseshoe, the horse's name and gait in words, its
+/// wind as a pale bar and the gait as four diamonds (`prefix.name`, `prefix.gait_word`,
+/// `prefix.wind` of `prefix.wind_max`, `prefix.gait` 0..4, `prefix.blown` 0/1). A game shows
+/// and hides it by `id`'s opacity.
+pub fn mount(id: &str, prefix: &str) -> El {
+    let name = format!("{{{prefix}.name}}");
+    let gait_word = format!("{{{prefix}.gait_word}}");
+    let bar = GiltBar {
+        numbers: false,
+        ..GiltBar::bound(
+            &format!("{prefix}.wind"),
+            &format!("{prefix}.wind_max"),
+            0x4a4436,
+            0xc9bf9f,
+        )
+        .slant(1.0)
+    };
+    let gait = GiltGait {
+        bind: format!("{prefix}.gait"),
+        blown: format!("{prefix}.blown"),
+    };
+    El::new()
+        .id(id)
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .top(238.0)
+                .size(640.0, 72.0)
+                .pick(Pick::Ignore)
+        })
+        .child(smoke_at([40.0, -44.0, 600.0, 150.0], 1, 0.5, 0))
+        .child(
+            painted(
+                "gilt_diamond",
+                "GiltDiamond",
+                &GiltDiamond {
+                    icon: "gilt_status_mount".into(),
+                    lit: true,
+                    tint: None,
+                },
+            )
+            .id(format!("{id}_shoe"))
+            .with_style(|s| s.size(44.0, 44.0))
+            .with_style(|s| s.position(Position::Absolute).left(214.0).top(12.0)),
+        )
+        .child(
+            El::new()
+                .class("row")
+                .with_style(|s| {
+                    s.position(Position::Absolute)
+                        .left(272.0)
+                        .top(4.0)
+                        .gap(12.0)
+                        .align_items(Align::End)
+                        .pick(Pick::Ignore)
+                })
+                .child(words(&name, 23.0, bright()))
+                .child(
+                    El::text(&gait_word)
+                        .text_style(|t| t.nowrap().italic().shadow())
+                        .with_style(|s| s.font_size(19.0).font_family(BOOK_FONT).color(tan()))
+                        .pick_ignore(),
+                ),
+        )
+        .child(painted("gilt_bar", "GiltBar", &bar).with_style(|s| {
+            s.position(Position::Absolute)
+                .left(266.0)
+                .top(40.0)
+                .size(236.0, 18.0)
+        }))
+        .child(painted("gilt_gait", "GiltGait", &gait).with_style(|s| {
+            s.position(Position::Absolute)
+                .left(514.0)
+                .top(38.0)
+                .size(92.0, 22.0)
+        }))
 }
 
 /// Top middle: the heading as a gold line on smoke (`id` on the painted element).

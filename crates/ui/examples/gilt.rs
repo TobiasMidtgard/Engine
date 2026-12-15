@@ -278,8 +278,30 @@ fn main() {
         d.set("boss.health", 410.0);
         d.set("boss.max", 640.0);
         d.set("spells.count", 8.0);
+        d.set("mount.name", "Hazel");
+        d.set("mount.gait_word", "Cantering");
+        d.set("mount.gait", 3.0);
+        d.set("mount.wind", 64.0);
+        d.set("mount.wind_max", 100.0);
+        d.set("mount.blown", 0.0);
     }
-    app.world.insert_resource(village());
+    let map = village();
+    // Your other horse, ahead and to the left: a horseshoe on the compass and map.
+    let horse_at = map.player.map_or(DVec3::ZERO, |p| p.at) + DVec3::new(40.0, 0.0, 62.0);
+    app.world.insert_resource(map);
+    app.world.spawn((
+        Marker {
+            title: "Bracken".into(),
+            subtitle: "Lent".into(),
+            icon: "gilt_status_horse".into(),
+            style: "map".into(),
+            ..Default::default()
+        },
+        WorldAnchor {
+            position: horse_at,
+            ..Default::default()
+        },
+    ));
     app.world.spawn((
         Marker {
             title: "The old temple".into(),
@@ -328,6 +350,7 @@ fn main() {
                 ("s_level", "gilt_status_level"),
             ],
         }))
+        .child(blocks::mount("gilt_mount", "mount"))
         .child(blocks::map_block(
             "gilt_when",
             "gilt_minimap",

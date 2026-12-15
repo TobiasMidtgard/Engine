@@ -625,6 +625,60 @@ fn paint_diamond(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     }
 }
 
+// ------------------------------------------------------------------------------- gait
+
+/// A ridden horse's gait as four diamonds on a fine line, walk to gallop, lit up to the
+/// gait in hand (`paint: "gilt_gait"`). Blown, the lit ones burn a dull red.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltGait {
+    /// Data path of the gait, 0 standing .. 4 galloping.
+    pub bind: String,
+    /// Data path that is 1 while the horse is blown.
+    pub blown: String,
+}
+
+fn paint_gait(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(g) = world.get::<GiltGait>(e).cloned() else {
+        return;
+    };
+    let gait = crate::data::lookup_f64(world, &g.bind)
+        .unwrap_or(0.0)
+        .round() as i32;
+    let blown = crate::data::lookup_f64(world, &g.blown).unwrap_or(0.0) > 0.5;
+    let r = ctx.rect;
+    let px = ctx.px;
+    let y = r.y + r.h * 0.5;
+    let big = (r.h * 0.5 - 1.5 * px).min(r.w / 10.0);
+    let step = (r.w - 2.0 * big - 2.0 * px) / 3.0;
+    let x0 = r.x + big + px;
+    let (a, b) = (Vec2::new(x0, y), Vec2::new(x0 + 3.0 * step, y));
+    ctx.line(a, b, 3.4 * px, Color::hexa(0x000000a0), 0.0);
+    ctx.line(a, b, 1.0 * px, gold().with_alpha(0.7), 0.0);
+    let ember = Color::hex(0xc0573a);
+    for i in 0..4 {
+        let c = Vec2::new(x0 + i as f32 * step, y);
+        let lit = i < gait;
+        // Each gait's diamond a little larger than the last.
+        let s = big * (0.68 + 0.107 * i as f32);
+        diamond_fill(ctx, c, s + 1.4 * px, Color::hexa(SHADE));
+        diamond_fill(ctx, c, s, umber());
+        if lit {
+            let hot = if blown { ember } else { gold_light() };
+            ctx.glow(c, s * 1.6, hot.with_alpha(0.28), 1.3);
+            diamond_fill(ctx, c, s * 0.82, if blown { ember } else { gold() });
+            diamond_fill(ctx, c, s * 0.34, umber().with_alpha(0.8));
+        }
+        diamond_line(
+            ctx,
+            c,
+            s,
+            1.2 * px,
+            if lit { gold_light() } else { gold_dark() },
+        );
+    }
+}
+
 // ------------------------------------------------------------------------------- compass
 
 /// The heading as a fine gold line (`paint: "gilt_compass"`).
@@ -806,9 +860,14 @@ fn paint_compass(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 );
             }
         } else {
-            ctx.faded(0.85 * fade(x).max(0.3), |ctx| {
-                diamond_fill(ctx, at, 7.0 * px, umber());
-                diamond_line(ctx, at, 7.0 * px, 1.2 * px, m.color);
+            ctx.faded(0.9 * fade(x).max(0.3), |ctx| {
+                if m.icon.starts_with("gilt_") {
+                    // A mark with its own gilt picture (your horse) shows it on the line.
+                    at_icon(ctx, &m.icon, at, 26.0 * px);
+                } else {
+                    diamond_fill(ctx, at, 7.0 * px, umber());
+                    diamond_line(ctx, at, 7.0 * px, 1.2 * px, m.color);
+                }
             });
         }
     }
@@ -1181,7 +1240,14 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     for m in &marks {
         let q = at(m.at.x, m.at.z);
         let d = q - c;
-        let big = if m.tracked { 20.0 } else { 14.0 } * px;
+        let own = !m.tracked && m.icon.starts_with("gilt_");
+        let big = if m.tracked {
+            20.0
+        } else if own {
+            24.0
+        } else {
+            14.0
+        } * px;
         let p = if d.length() < inner - big * 0.5 {
             q
         } else {
@@ -1191,6 +1257,10 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         if m.tracked {
             ctx.glow(p, big, gold().with_alpha(0.35), 1.3);
             ctx.icon("gilt_bullet_diamond", spot, Color::WHITE);
+        } else if own {
+            // A mark with its own gilt picture (your horse).
+            ctx.glow(p, big * 0.7, Color::hexa(0x000000a0), 1.2);
+            ctx.icon(&m.icon, spot, Color::WHITE);
         } else {
             ctx.icon("gilt_bullet_diamond", spot, m.color.lerp(Color::WHITE, 0.4));
         }
@@ -1940,6 +2010,7 @@ pub fn add_painters(p: &mut Painters) {
     p.add("gilt_portrait", paint_portrait);
     p.add("gilt_bar", paint_bar);
     p.add("gilt_diamond", paint_diamond);
+    p.add("gilt_gait", paint_gait);
     p.add("gilt_compass", paint_compass);
     p.add("gilt_minimap", paint_minimap);
     p.add("gilt_row", paint_row);

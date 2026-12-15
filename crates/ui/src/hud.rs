@@ -137,6 +137,8 @@ pub struct Marker {
     pub waypoint: bool,
     /// `"speech"`: drawn as a speech bubble over its anchor (the title as the speaker's name,
     /// the subtitle as the words; [`crate::bubbles`]) instead of an icon and a title.
+    /// `"map"`: nothing over its anchor; only the compass, minimaps and maps show it (a gilt
+    /// picture as its icon is drawn as it is there: your horse).
     pub style: String,
 }
 
@@ -1792,8 +1794,8 @@ pub fn add_painters(p: &mut Painters) {
 /// A marker node: edge arrow, icon disc, title, subtitle and distance. Insert a
 /// [`WorldAnchor`] on the spawned root to place it.
 pub fn marker_el(m: &Marker) -> El {
-    if m.style == "speech" {
-        // Drawn by the bubble layer at this node's spot.
+    if m.style == "speech" || m.style == "map" {
+        // Drawn by the bubble layer at this node's spot, or only on the maps.
         return El::new()
             .attach("Marker", m)
             .with_style(|s| s.size(0.0, 0.0).pick(Pick::Ignore));
@@ -1969,7 +1971,7 @@ pub fn register_api(app: &mut App) {
     );
     app.register_api(
         "hud.marker",
-        "Pin a marker to the world: title, subtitle, icon, color, and position [x, y, z] or entity (a name) with offset [x, y, z]; clamp keeps it on the screen edge; fade [near, far] m; always shows it without the HUD; waypoint shows the distance to the map waypoint; style \"speech\" draws it as a speech bubble (title = who, subtitle = the words).",
+        "Pin a marker to the world: title, subtitle, icon, color, and position [x, y, z] or entity (a name) with offset [x, y, z]; clamp keeps it on the screen edge; fade [near, far] m; always shows it without the HUD; waypoint shows the distance to the map waypoint; style \"speech\" draws it as a speech bubble (title = who, subtitle = the words); style \"map\" shows it only on the compass and maps.",
         r#"{"title": "Relay Tower", "icon": "marker_quest", "position": [120, 30, -800], "clamp": true}"#,
         |world, args| {
             let mut m = Marker {
@@ -1989,8 +1991,8 @@ pub fn register_api(app: &mut App) {
             m.always = args.get("always").and_then(Value::as_bool).unwrap_or(false);
             m.waypoint = args.get("waypoint").and_then(Value::as_bool).unwrap_or(false);
             if let Some(st) = str_arg(&args, "style") {
-                if !matches!(st, "" | "icon" | "speech") {
-                    return Err(format!("There is no marker style \"{st}\". Use icon (the default) or speech."));
+                if !matches!(st, "" | "icon" | "speech" | "map") {
+                    return Err(format!("There is no marker style \"{st}\". Use icon (the default), speech or map."));
                 }
                 m.style = if st == "icon" { String::new() } else { st.into() };
             }

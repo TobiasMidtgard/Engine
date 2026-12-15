@@ -434,6 +434,28 @@ GLYPHS = {
     "moon": '<path d="M40 7 C23.5 9 13 21.5 13 36 C13 50 25.5 58.5 38 58.5 C46.5 58.5 53 54.5 57 48 C40.5 50.5 28 40 28 26 C28 18 32 11.5 40 7 Z" fill="G"/><path d="M46 14 l1.4 3.6 3.6 1.4 -3.6 1.4 -1.4 3.6 -1.4 -3.6 -3.6 -1.4 3.6 -1.4 Z" fill="G"/>',
 }
 
+def horseshoe(cx, cy, k):
+    """A horseshoe opening upward, `k` times its 64-unit size, about (cx, cy): the iron as a
+    thick gold stroke with square heels, six dark nail holes along it."""
+    def p(x, y):
+        return f"{cx + (x - 32) * k:.2f} {cy + (y - 32) * k:.2f}"
+    w = 7.2 * k
+    shoe = (
+        f'<path d="M {p(22.5, 13)} C {p(13.5, 25)} {p(14.5, 43.5)} {p(32, 50)} '
+        f'C {p(49.5, 43.5)} {p(50.5, 25)} {p(41.5, 13)}" fill="none" stroke="E" '
+        f'stroke-width="{w + 3.2 * k:.2f}" stroke-linecap="square"/>'
+        f'<path d="M {p(22.5, 13)} C {p(13.5, 25)} {p(14.5, 43.5)} {p(32, 50)} '
+        f'C {p(49.5, 43.5)} {p(50.5, 25)} {p(41.5, 13)}" fill="none" stroke="G" '
+        f'stroke-width="{w:.2f}" stroke-linecap="square"/>'
+    )
+    holes = "".join(
+        f'<circle cx="{cx + (x - 32) * k * s:.2f}" cy="{cy + (y - 32) * k:.2f}" r="{1.25 * k:.2f}" fill="E"/>'
+        for (x, y) in [(18.6, 24.5), (17.6, 33.5), (21.4, 41.6)]
+        for s in (1, -1)
+    )
+    return shoe + holes
+
+
 # The statuses (64): fine gold line work, a frame and a sign.
 ROUND = '<circle cx="32" cy="32" r="25" fill="D" stroke="E" stroke-width="4.4"/><circle cx="32" cy="32" r="25" fill="none" stroke="G" stroke-width="1.7"/><path d="M32 3 L34.6 7.6 L32 10.4 L29.4 7.6 Z M32 61 L34.6 56.4 L32 53.6 L29.4 56.4 Z M3 32 L7.6 29.4 L10.4 32 L7.6 34.6 Z M61 32 L56.4 29.4 L53.6 32 L56.4 34.6 Z" fill="G"/>'
 STATUS = {
@@ -443,6 +465,10 @@ STATUS = {
     "hurt": ROUND + '<path d="M32 46 C24 40 18.6 35 18.6 28.6 C18.6 24 22 21 25.6 21 C28.2 21 30.6 22.4 32 24.8 C33.4 22.4 35.8 21 38.4 21 C42 21 45.4 24 45.4 28.6 C45.4 35 40 40 32 46 Z" fill="none" stroke="G" stroke-width="2.2" stroke-linejoin="round"/><path d="M33.4 25.6 L29.4 31.6 L34 34 L31 40" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
     # Heavily laden: a weight on its ring.
     "load": ROUND + '<path d="M24 28 H40 L44.4 45 H19.6 Z" fill="none" stroke="G" stroke-width="2.2" stroke-linejoin="round"/><circle cx="32" cy="22.6" r="4.2" fill="none" stroke="G" stroke-width="2"/><path d="M27 36.6 H37" stroke="G" stroke-width="2" stroke-linecap="round"/>',
+    # Riding: a horseshoe, its nail holes dark, in the round frame.
+    "mount": ROUND + horseshoe(32, 32, 0.74),
+    # Your horse on the maps: a horseshoe in the quest's diamond.
+    "horse": '<path d="M32 4 L60 32 L32 60 L4 32 Z" fill="D" stroke="E" stroke-width="4.4"/><path d="M32 4 L60 32 L32 60 L4 32 Z" fill="none" stroke="G" stroke-width="1.8"/>' + horseshoe(32, 33.5, 0.74),
     # Nearly the next level: a rising star between laurels.
     "level": '<path d="' + star4(32, 29, 17, 0.2, 1.25) + '" fill="G" stroke="E" stroke-width="1"/><path d="M12 34 C12 46 20 54 30 56 M52 34 C52 46 44 54 34 56" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round"/><path d="M12.4 40 l-5 -2.6 M14.6 46 l-5.4 -0.6 M18.6 51 l-5 1.6 M51.6 40 l5 -2.6 M49.4 46 l5.4 -0.6 M45.4 51 l5 1.6" stroke="G" stroke-width="1.8" stroke-linecap="round"/>',
 }
