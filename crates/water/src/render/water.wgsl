@@ -3061,6 +3061,10 @@ const CONTACT_M: f32 = 0.12;
 const REFRACT_FAR_M: f32 = 200.0;
 // Each step of that march is this many times the last.
 const REFRACT_STEP: f32 = 1.8;
+// A sump's bed under its ooze (`shade_water`): how much of the dry ground's light it keeps,
+// per channel (soaked silt and rot, about a quarter, browner), and the depth (m) it is full by.
+const OOZE_BED: vec3<f32> = vec3<f32>(0.3, 0.27, 0.18);
+const OOZE_FULL_M: f32 = 0.25;
 // Wet sand against dry, the albedo it keeps (Lagarde: soaked sand about 0.6 of dry).
 const WET_SAND: f32 = 0.58;
 // A bed this far under the still water (m) and deeper is the lake's own, not sand made wet.
@@ -3202,6 +3206,13 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         bottom_rel = rel + bent * path;
     }
     var behind = textureSampleLevel(scene_color, linear_clamp, uv, 0.0).rgb * wet_bed * borrowed;
+    // A sump's bed lies under a skin of ooze, the silt and rotted weed that settle out of it:
+    // dark olive-brown whatever ground is under it. (The scene colour the water refracts is
+    // the ground drawn dry: through the swamp's shallows by the rainworks it showed as a pale
+    // khaki flat with the trees' shadows sharp on it, a mudflat under glass.) A few cm in from
+    // the waterline, where the film shows the ground itself.
+    let ooze = smoothstep(0.05, 0.35, max(sump.x, sump.y)) * smoothstep(0.02, OOZE_FULL_M, depth_below);
+    behind *= mix(vec3<f32>(1.0), OOZE_BED, ooze);
     if (stream_bed > 0.0) {
         // The bed under the stream's own depth along the bent view ray (the scene copy's depth
         // there holds the channel's ground, which a thin sheet hardly differs from).
