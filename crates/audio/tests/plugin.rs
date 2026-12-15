@@ -6588,3 +6588,60 @@ fn a_soaked_walker_squelches_and_drips_and_a_dry_one_does_not() {
         "the dry one is quiet: {heard:?}"
     );
 }
+
+#[test]
+fn a_thrown_brew_smashes_and_its_cloud_hisses_till_it_goes_and_a_drink_is_heard_once() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let hero = app.world.spawn(Transform::from_xyz(0.5, 0.0, -1.0)).id();
+    app.update();
+    let tell = |app: &mut App, kind: &str| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(hero),
+            item: "item.healing_draught".into(),
+            ..Default::default()
+        });
+    };
+    let mut cloud = None;
+    let mut heard: Vec<String> = Vec::new();
+    for frame in 0..400 {
+        match frame {
+            1 => {
+                // The item's own use was heard: its drink isn't heard again.
+                tell(&mut app, "use");
+                tell(&mut app, "drank");
+            }
+            100 => tell(&mut app, "drank"),
+            150 => {
+                cloud = Some(
+                    app.world
+                        .spawn((
+                            Name::new("sleeping draught cloud"),
+                            Transform::from_xyz(0.0, 0.0, -6.0),
+                        ))
+                        .id(),
+                )
+            }
+            300 => {
+                app.world.despawn(cloud.take().unwrap());
+            }
+            _ => {}
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("brews"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let count = |n: &str| heard.iter().filter(|m| *m == n).count();
+    assert_eq!(count("brews.drank"), 1, "{heard:?}");
+    assert_eq!(count("brews.smash"), 1, "{heard:?}");
+    let hiss = count("brews.cloud");
+    assert!((1..=2).contains(&hiss), "five seconds of cloud: {heard:?}");
+}

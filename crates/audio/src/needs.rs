@@ -442,7 +442,10 @@ pub(crate) fn needs_sounds(
                     play(&mut audio, f, who, at, "needs.relief", 0.3);
                 }
             }
+            // The one poisoned: the target when a poisoner is the actor (a slipped drop, a
+            // thrown brew), else the actor.
             "poisoned" => {
+                let who = s.target.unwrap_or(who);
                 if running && let Some(at) = near(who) {
                     let seed = audio.next_seed();
                     let f = retch_sound(fs, seed, &mut recordings, wait, male(who));

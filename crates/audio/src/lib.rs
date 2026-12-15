@@ -15,6 +15,7 @@ pub mod belongings;
 pub mod beyond;
 pub mod blaze;
 pub mod blood;
+pub mod brews;
 pub mod buskers;
 pub mod carried;
 pub mod chores;
@@ -235,6 +236,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<trifles::Trifles>()
             .init_resource::<quay::Quaysides>()
             .init_resource::<soaked::Soakings>()
+            .init_resource::<brews::Brewing>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -428,6 +430,7 @@ impl Plugin for AudioPlugin {
                         wild::wild_sounds,
                         quay::quay_sounds,
                         soaked::soaked_sounds,
+                        brews::brew_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -793,6 +796,9 @@ pub struct AudioSettings {
     /// Soaked bodies (the shared statuses' `wet`): squelching steps and drips off their
     /// clothes (`soaked.rs`).
     pub soaked: bool,
+    /// Potions and poisons: drunk, coated on a blade, slipped into a cup, thrown flasks
+    /// smashing and their clouds hissing, lock acid fizzing, sleep and waking (`brews.rs`).
+    pub brews: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -919,6 +925,7 @@ impl Default for AudioSettings {
             trifles: true,
             quay: true,
             soaked: true,
+            brews: true,
             pours: true,
             shots: true,
             combat: true,
