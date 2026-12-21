@@ -772,6 +772,75 @@ CITIES["oruvai"] = {
 }
 
 
+def _basin_shapes():
+    cx, cy, rim = 450, 452, 345
+
+    def arc(r, a0, a1, step=4):
+        pts, a = [], a0
+        while a <= a1:
+            pts.append(pol(cx, cy, r, a))
+            a += step
+        return pts
+
+    shapes = [
+        ("rock", ("blob", oval(56, 420, 26, 96, 12, 0.1, 4)), "", ""),
+        ("sand", ("sector", cx, cy, 168, rim, 40, 140), "Windward Steps", "Forty dry terraces, sail baffles, colony plots", {"at": pol(cx, cy, 262, 72)}),
+        ("farm", ("blob", oval(492, 520, 100, 70, 16, 0.05, 6)), "", ""),
+        ("green", ("sector", cx, cy, 150, rim, 140, 205), "Cradle Courts", "Shaded nurseries, the Brood Registry", {"at": pol(cx, cy, 262, 180)}),
+        ("craft", ("sector", cx, cy, 172, rim, 205, 250), "Whitekiln", "Glass studios, the Long Furnace, the Glass Walk", {"at": pol(cx, cy, 300, 240)}),
+        ("industry", ("sector", cx, cy, 236, rim, 250, 300), "Assay Yards", "Crushing sheds, Furnace Row, the House of Measures", {"at": pol(cx, cy, 290, 293)}),
+        ("market", ("sector", cx, cy, 186, rim, 300, 345), "Weighmarket", "Caravan courts, the Great Scales, the Exchange Steps", {"at": pol(cx, cy, 235, 332)}),
+        ("rich", ("sector", cx, cy, 236, rim, 345, 400), "High Terraces", "Merchants' houses, guesthouses, walled gardens", {"at": pol(cx, cy, 262, 22)}),
+        ("water", ("blob", oval(418, 372, 128, 104, 18, 0.05, 8)), "Cistern Ward", "Covered reservoirs, the Well Court, the Great Baths", {"at": (372, 414)}),
+        ("ring", cx, cy, 378, "edge"),
+        ("ring", cx, cy, rim - 9, "lane"),
+        # the windcatcher walls, three lines on the eastern rim
+        ("wall", arc(rim + 12, 48, 72, 2)), ("wall", arc(rim + 12, 78, 102, 2)), ("wall", arc(rim + 12, 108, 132, 2)),
+        # the Glass Road, in by the cut in the north-west rim
+        ("road", [(40, 150), (120, 190), pol(cx, cy, rim, 318), pol(cx, cy, 240, 318)], "curve"),
+        ("lane", [pol(cx, cy, 240, 318), pol(cx, cy, 262, 340), pol(cx, cy, 300, 358), pol(cx, cy, 320, 12)], "curve"),
+        ("road", [pol(cx, cy, 240, 318), (350, 330), (418, 352)], "curve"),
+        # the Blue Channel, from the First Well down to the basin floor
+        ("stream", [(418, 352), (450, 420), (476, 478)], "curve"),
+        # the Basket Ramps down the Steps, and the cart line across the floor to the Yards
+        ("rail", [pol(cx, cy, rim - 9, 58), pol(cx, cy, 175, 70)]),
+        ("rail", [pol(cx, cy, rim - 9, 82), pol(cx, cy, 150, 88)]),
+        ("rail", [pol(cx, cy, rim - 9, 104), pol(cx, cy, 150, 104)]),
+        ("rail", [pol(cx, cy, rim - 9, 126), pol(cx, cy, 165, 120)]),
+        ("rail", [(560, 540), (450, 566), (330, 540), pol(cx, cy, 240, 256)], "curve"),
+        ("bridge", [pol(cx, cy, 240, 256), pol(cx, cy, 292, 262)]),
+        ("lane", [pol(cx, cy, 176, 228), pol(cx, cy, rim - 9, 228)]),
+        ("lane", [(430, 470), (445, 600), pol(cx, cy, 250, 172)], "curve"),
+        ("text", 418, 344, "Well Court", 11), ("text", 470, 388, "Great Baths", 11),
+        ("text", 500, 524, "Great Colony Fields", 12),
+        ("text", 300, 300, "Great Scales", 11), ("text", 196, 190, "Glass Gate", 11),
+        ("text", 392, 164, "Exchange Steps", 11), ("text", 480, 132, "Guest Terrace", 11),
+        ("text", 168, 392, "House of Measures", 11), ("text", 190, 470, "Furnace Row", 11),
+        ("text", 214, 522, "Tally Bridge", 10), ("text", 56, 424, "Slag Fans", 10),
+        ("text", 232, 676, "Long Furnace", 11), ("text", 300, 622, "Glass Walk", 10),
+        ("text", 480, 742, "Brood Registry", 11), ("text", 560, 690, "Old Mounds", 11),
+        ("text", 690, 452, "Sailhouse", 11), ("text", 640, 400, "Sifters' Shrine", 10),
+        ("text", 742, 300, "Red Ground", 10), ("text", 690, 340, "Green Ground", 10),
+        ("text", 640, 500, "Pale Ground", 10), ("text", 668, 648, "Salt Ground", 10),
+        ("text", 716, 560, "Bright Ground", 10),
+        ("text", 842, 440, "wind from", 11), ("text", 842, 454, "the Rustfall", 11), ("text", 842, 468, "Range", 11),
+        ("text", 96, 132, "the Glass Road", 12), ("text", 450, 878, "the Catch Ring", 11),
+    ]
+    return shapes
+
+
+CITIES["sifting-basin"] = {
+    "title": "The Sifting Basin",
+    "sub": "District plan of the hollow, north up",
+    "ground": "sand",
+    "scale": (115, "400 m"),
+    "compass": (850, 90),
+    "keys": [("wall", "The windcatcher walls"), ("road", "The Glass Road"), ("lane", "The rim road, stairs and lanes"),
+             ("rail", "The Basket Ramps and the cart line"), ("stream", "The Blue Channel"), ("edge", "The Catch Ring")],
+    "shapes": _basin_shapes(),
+}
+
+
 def main():
     want = sys.argv[1:]
     for key, city in CITIES.items():
