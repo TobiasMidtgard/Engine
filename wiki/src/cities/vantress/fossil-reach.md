@@ -45,7 +45,7 @@ here in a week, and so are widows.
 |---|---|---|
 | **The Fossil Exchange** | Exchange-master Corbin Leck | Raw fossil by the lot; a crafting material for light and Illusion work |
 | **The Glow Workshop** | Refiner Isolde Yarrow | Glow lamps: 3 marks. Refined glow, sold openly, by the thimble. |
-| **Divers' Hall** | Hall-master Bo Sounding | Diving training to Master; a place in a bell crew; diving gear |
+| **Divers' Hall** | Hall-master Bo Sounding | Athletics (Swimmer) training to Master; a place in a bell crew; diving gear |
 | **The Blue Lamp** | Landlady Mags Loach | Divers' tavern. Nobody talks about what they saw down there, until late. |
 | **Bone-carvers' row** | Carver Edda Rill | Fossil ivory, charms, knife handles |
 

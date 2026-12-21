@@ -46,7 +46,7 @@ deep water by the dam, **Channel Divers** learn to clear a submerged intake in t
 | **Fodder barns** | Fodder-wife Agna Reed | Animal feed, bait, mount provisions |
 | **Raft market** | The farm families | Rice, fish, duck eggs, lotus root |
 | **The veterinary boat** | Healer Tove Ashkettle | A sick animal seen where it lies |
-| **Divers' lodge** | Dive-master Eirik Wendry | Swimming and diving training to Expert |
+| **Divers' lodge** | Dive-master Eirik Wendry | Athletics (Swimmer) training to Expert |
 
 ## Housing and residents
 

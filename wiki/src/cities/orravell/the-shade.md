@@ -41,7 +41,7 @@ permit that will not come.
 | **The Unrooted Market** | Whoever has a blanket | Anything, cheaply, including forged permits |
 | **The Halfway Cup** | Landlady Bess Wain | The only inn outside the tree: 5 chits, no register |
 | **The Contract Tree** | A Brass Circuit agent | Mercenary work; a company hired; a contract witnessed |
-| **Drill-sergeants for hire** | Discharged auxiliaries | Polearms and shield training to Adept |
+| **Drill-sergeants for hire** | Discharged auxiliaries | Spears and Shields training to Adept |
 
 ## Housing and residents
 

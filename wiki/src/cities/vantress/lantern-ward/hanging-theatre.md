@@ -8,7 +8,7 @@ City: [Vantress](../index.md)
 District: [Lantern Ward](index.md)
 Run by: Master of the house Florian Quay
 Company: 30 players, 20 riggers and hands
-Services: Plays, Disguise and Performance training, costume hire
+Services: Plays, Disguise and Deception training, costume hire
 ```
 
 **The Hanging Theatre** is the playhouse of [Vantress](../index.md), in the north of
@@ -59,7 +59,7 @@ played. One hook is empty and has a lamp beneath it.
 | A lantern box | 6 marks | A private hung box for four, with a curtain, reached by its own gallery |
 | Costume hire | 2 marks a day | A servant's livery, a clerk's gown, a guard's coat. Returned clean, or bought. |
 | Lessons with Oda Lind | By arrangement | Disguise training to Expert |
-| Lessons with Florian Quay | By arrangement | Performance and Deception training to Adept |
+| Lessons with Florian Quay | By arrangement | Deception and Persuasion training to Adept |
 
 ## The repertoire
 

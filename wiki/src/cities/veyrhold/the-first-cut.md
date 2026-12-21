@@ -44,7 +44,7 @@ year of carrying things.
 | Place | Keeper | What you get |
 |---|---|---|
 | **The Common Hearths** | The Kiln Street Cooperative | A casting room: 1 mark an hour. [Tamsin Reeve](../../people/companions/tamsin-reeve.md) teaches Evocation and Vitalism here for nothing. |
-| **The Wardhouse** | Inspector [Halvard Cray](../../people/halvard-cray.md) | Join the Spillward; spell licences; an enchanting circle; Warding training to Master |
+| **The Wardhouse** | Inspector [Halvard Cray](../../people/halvard-cray.md) | Join the Spillward; spell licences; an enchanting circle; Vitalism (Warding) training to Master |
 | **Mending Row** | Mender Polly Graine and others | Enchanted items recharged and repaired |
 | **Slate and Chalk** | Stationer Wilf Aubrey | Spell notation paper, chalk, ward-string, apprentice primers |
 | **The Carry Inn** | Landlord Hugh Stobbs | Apprentices' tavern: cheap, loud, and nobody may cast indoors |

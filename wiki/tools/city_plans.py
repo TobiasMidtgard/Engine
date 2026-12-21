@@ -667,6 +667,60 @@ CITIES["vantress"] = {
 }
 
 
+def _arena_shapes():
+    c = (450, 450)
+    sh = [
+        ("rock", ("disc", 450, 450, 436), "The High Rim", "Ninth Ring: Rimwalk, Far Seats, Wind Gardens", {"at": pol(450, 450, 414, 322)}),
+        ("port", ("sector", 450, 450, 196, 390, 168, 192), "Southgate", "Great South Gate, Ember Stair, Bell Office", {"at": pol(450, 450, 340, 175)}),
+        ("market", ("sector", 450, 450, 196, 390, 192, 258), "The Merchant Quarter", "Deep Sheds, appraisers, the Night Tables", {"at": pol(450, 450, 300, 225)}),
+        ("night", ("sector", 450, 450, 196, 390, 258, 325), "The Dining Terraces", "Restaurants over the arena", {"at": pol(450, 450, 300, 291)}),
+        ("rich", ("sector", 450, 450, 196, 390, 325, 35), "The Hotel Terraces", "Hotels and bidding balconies", {"at": pol(450, 450, 300, 348)}),
+        ("homes", ("sector", 450, 450, 300, 390, 35, 125), "The Home Tiers", "Balcony houses, schools, the Morning Market", {"at": pol(450, 450, 346, 80)}),
+        ("craft", ("sector", 450, 450, 196, 300, 35, 125), "The Artisan Courts", "Workshop courts in the old tunnels", {"at": pol(450, 450, 250, 80)}),
+        ("military", ("sector", 450, 450, 196, 390, 125, 168), "The Fighters' Quarter", "Nine Yards, Hiring Hall, Weigh House", {"at": pol(450, 450, 300, 146)}),
+        ("water", ("sector", 450, 450, 168, 196, 0, 359.9), "The Canal Quay", "First Ring: the Ring Canal and its quays", {"at": pol(450, 450, 182, 45)}),
+        ("void", ("disc", 450, 450, 160), "The Floor", "Market by day, arena by night", {"at": (402, 328)}),
+        ("water", ("sector", 450, 450, 30, 40, 0, 359.9), "", ""),
+        ("civic", ("disc", 450, 450, 26), "", ""),
+        ("hidden", ("blob", oval(84, 816, 58, 40, 14, 0.05, 5)), "The Underfloor", "Vaults, the Undercroft, cisterns; drawn apart", {"at": (84, 816)}),
+        ("water", ("rect", 404, 852, 92, 40), "", ""),
+    ]
+    for a, nm in ((315, "Relics"), (45, "Alchemy"), (135, "Machinery"), (225, "Creatures")):
+        x, y = pol(450, 450, 96, a)
+        sh.append(("market", ("disc", x, y, 24), "", ""))
+        sh.append(("bridge", [pol(450, 450, 40, a), pol(450, 450, 72, a)]))
+        sh.append(("text", x, y + 4, nm, 10))
+    for a in (0, 90, 180, 270):
+        sh.append(("stream", [pol(450, 450, 196, a), pol(450, 450, 40, a)]))
+        sh.append(("road", [pol(450, 450, 196, a), pol(450, 450, 436, a)]))
+    for a in (45, 135, 225, 315):
+        sh.append(("lane", [pol(450, 450, 196, a), pol(450, 450, 436, a)]))
+    sh += [
+        ("ring", 450, 450, 163, "wall"),
+        ("stream", [(464, 646), (464, 852)]),
+        ("text", 450, 454, "Exchange", 10),
+        ("text", 450, 626, "Ember Gate", 11), ("text", 284, 450, "Salt Gate", 11),
+        ("text", 450, 280, "Verdigris Gate", 11), ("text", 620, 450, "Ink Gate", 11),
+        ("text", 450, 876, "Wet Yard", 11), ("text", 560, 880, "Caravan Fields", 11),
+        ("text", 330, 880, "the Black Track", 11),
+        ("text", 760, 80, "the Black Steppe", 12),
+    ]
+    return sh
+
+
+CITIES["arena-city"] = {
+    "title": "Arena City",
+    "sub": "District plan, north up. Nine rings round the Floor",
+    "ground": "sand",
+    "scale": (116, "150 m"),
+    "keys": [("wall", "The Ward Wall and its four gates"), ("stream", "Channels and the South Lock"),
+             ("road", "The four gate stairs"), ("lane", "The four diagonal stairs"),
+             ("bridge", "Bridges to the Four Platforms")],
+    "scale_at": (40, 56),
+    "shapes": _arena_shapes(),
+}
+
+
 def main():
     want = sys.argv[1:]
     for key, city in CITIES.items():

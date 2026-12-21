@@ -43,7 +43,7 @@ counter-clockwise is how you signal that you wish to be approached about busines
 |---|---|---|
 | **The Assembly Rooms** | Master of Ceremonies Lionel Trask | Entry by a member's card. Cards (the game) from 1 ascent a point. |
 | **Maison Aurelle** | Aurelle Sinclair | Gliding coats, duelling silks, evening dress. Fitted, never sold off the peg. |
-| **Fennimore's** | Cassius Fennimore | Fencing master. Teaches Blades to Expert, and what to wear to a duel. |
+| **Fennimore's** | Cassius Fennimore | Fencing master. Teaches One-handed blades to Expert, and what to wear to a duel. |
 | **The Patent Library** | Librarian Oswin Hale | A reader's ticket costs a sponsor and 20 ascents a year |
 | **Ring physicians** | Dr. Marguerite Sole | Treats the diseases of people who never go outside |
 

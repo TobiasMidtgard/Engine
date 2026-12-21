@@ -48,7 +48,7 @@ ward its name burn late.
 |---|---|---|
 | **[The Seven Lanterns](seven-lanterns.md)** | The house | Dice, cards, the wheel, river-race betting |
 | **[The Drunken Sailor](drunken-sailor.md)** | [Maera "Cask" Orro](../../../people/maera-orro.md) | A bed for 1 mark, food, drink and every rumour in the city |
-| **[The Hanging Theatre](hanging-theatre.md)** | Master of the house Florian Quay | A play each evening, 4 chits on the platforms; Disguise and Performance training |
+| **[The Hanging Theatre](hanging-theatre.md)** | Master of the house Florian Quay | A play each evening, 4 chits on the platforms; Disguise and Deception training |
 | **The Night Market** | Night-reeve Zofia Kask | Street food, charms, masks, second-hand goods, things with no history; fortunes told |
 | **Splicers' Row** | Master splicer Henk Dolman | Rope, rope bridges repaired, grapnels, a tightrope walker's balance pole |
 | **The Mask Stall**, Night Market | Mask-maker Ilka Scarrow | Masks and stage paint. A mask from this stall is admitted at the Knucklebone Exchange. |
