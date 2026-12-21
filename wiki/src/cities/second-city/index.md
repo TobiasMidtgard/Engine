@@ -93,17 +93,44 @@ Five seats rule the Eaves, and none of them trusts the others:
 
 ## Layout and districts
 
+The city is a mile and a half long, from the harbour on the sea to the old wall on the landward
+side, and the Great Boulevard runs the whole way. The Eaves run the same way, five floors up.
+
+```gallery
+wide: yes
+cities/plans/second-city.svg | District plan of the Second City, north up. The plain districts are the Boulevard at street level; the hatched ones are the Eaves, on the roofs directly above them.
+```
+
 | District | Layer | What is there |
 |---|---|---|
-| **The Harbour** | Boulevard | Docks, warehouses and fish markets on the north-west coast; ships that carry passengers who travel only by night |
-| **The Courts** | Boulevard | The Magistracy's courts, prisons and record halls, and the city's proudest boulevard |
-| **The Arcades** | Boulevard | Glass-roofed shopping streets, theatres and cafés that close an hour after dark |
-| **The Dusk Stair** | The boundary | The only Eaves district open by day: mortal go-betweens, lawyers, fixers and buyers for foreign clients |
-| **The Red Exchange** | Eaves | Blood houses, poison merchants, writ brokers and stolen identities, in a hall of oxblood glass |
-| **The Moon Runs** | Eaves | Long open roofs where the werebeast clans run, race and settle disputes |
-| **The Pale Archive** | Eaves | The necromancers' tower, where the dead are questioned and murder victims can testify |
-| **The Hollow Market** | Eaves | Sentient weapons, bottled diseases, stolen faces, captive spirits and counterfeit souls |
-| **The Quiet Bell** | Eaves | A bell tower above the Courts where the Last Writ hangs its verified writs |
+| [The Harbour](the-harbour.md) | Boulevard | Docks, warehouses and fish markets on the north-west coast; ships that carry passengers who travel only by night |
+| [The Courts](the-courts.md) | Boulevard | The Magistracy's courts, prisons and record halls, and the city's proudest boulevard |
+| [The Arcades](the-arcades.md) | Boulevard | Glass-roofed shopping streets, theatres and cafés that close an hour after dark |
+| [Lampward](lampward.md) | Boulevard | The home streets: tall terraces, gas lamps, and attics let to tenants nobody meets |
+| [Wallside](wallside.md) | Boulevard | Tanneries and tenements under the old wall, the Land Gate, and the steeplejacks |
+| [The Dusk Stair](the-dusk-stair.md) | The boundary | The only Eaves district open by day: mortal go-betweens, lawyers, fixers and buyers for foreign clients |
+| [The Red Exchange](the-red-exchange.md) | Eaves | Blood houses, poison merchants, writ brokers and stolen identities, in a hall of oxblood glass |
+| [The High Slates](the-high-slates.md) | Eaves | The vampires' sealed houses, the night gardens and the Night Council's chamber |
+| [The Moon Runs](the-moon-runs.md) | Eaves | Long open roofs where the werebeast clans run, race and settle disputes |
+| [The Pale Archive](the-pale-archive.md) | Eaves | The necromancers' tower, where the dead are questioned and murder victims can testify |
+| [The Hollow Market](the-hollow-market.md) | Eaves | Sentient weapons, bottled diseases, stolen faces, captive spirits and counterfeit souls |
+| [The Quiet Bell](the-quiet-bell.md) | Eaves | A bell tower above the Courts where the Last Writ hangs its verified writs |
+| [The Sail Lofts](the-sail-lofts.md) | Eaves | The riggers who spread the night-sails each dawn |
+
+{{cards}}
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Boulevard mansions | The Courts | Magistrates and advocates, on the lower three of five floors |
+| Arcade flats | The Arcades | Shopkeepers and performers, above the shops |
+| Terrace houses | Lampward | Most of the city: a parlour, two floors of family and a locked attic that pays rent |
+| Net rows | The Harbour | Fishing families and sailors |
+| Wall tenements | Wallside | Tanners, carters and steeplejacks, six families to a stair |
+| Landing flats | The Dusk Stair | Mortals who work for the Eaves, windowed on one side only |
+| Slate houses | The High Slates | The vampire houses, sealed and lightless |
+| Dens | The Moon Runs | The werebeast clans, under the roof-ridges |
 
 ## Getting around
 

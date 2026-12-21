@@ -203,7 +203,7 @@ def render(key, city):
         if "at" in opt:
             lx, ly = opt["at"]
         colour = FILL[fill]
-        o.append('<path d="%s" fill="%s" stroke="%s" stroke-width="2" stroke-linejoin="round"/>' % (d, colour, INK))
+        o.append('<path d="%s" fill="%s" fill-opacity="%s" stroke="%s" stroke-width="2" stroke-linejoin="round"/>' % (d, colour, opt.get("alpha", 1), INK))
         if fill in ("hidden", "night") or opt.get("hatch"):
             o.append('<path d="%s" fill="url(#hatch)" stroke="none"/>' % d)
         if fill not in used:
@@ -473,6 +473,44 @@ CITIES["veyrhold"] = {
         ("text", 474, 520, "Lift Nine only", 12),
         ("text", 300, 464, "the Nine Lifts", 12),
         ("text", 470, 40, "The quarry is four hundred feet deep. Colour in the pit is magic at work.", 14),
+    ],
+}
+
+CITIES["second-city"] = {
+    "title": "The Second City",
+    "sub": "District plan, north up. Hatched districts are the Eaves, on the roofs",
+    "ground": "void",
+    "scale": (110, "400 m"),
+    "keys": [("road", "The Great Boulevard"), ("wall", "The Old Wall"), ("chain", "The rooftop street and its night-sails"),
+             ("bridge", "The Long Mole")],
+    "shapes": [
+        ("water", ("poly", [(0, 0), (250, 0), (190, 120), (150, 250), (140, 380), (120, 520), (150, 720), (210, 900), (0, 900)]), "", ""),
+        ("port", ("poly", [(150, 250), (300, 240), (300, 730), (150, 720), (120, 520), (140, 380)]), "The Harbour", "Quays, the Long Mole, the Night Berth", {"at": (200, 560)}),
+        ("civic", ("poly", [(300, 240), (480, 232), (480, 500), (300, 500)]), "The Courts", "The Magistracy, the Bridewell, the Lintel", {"at": (334, 272)}),
+        ("market", ("poly", [(480, 232), (680, 240), (680, 500), (480, 500)]), "The Arcades", "Seven streets under glass", {"at": (640, 272)}),
+        ("homes", ("poly", [(300, 500), (680, 500), (680, 730), (300, 730)]), "Lampward", "Terraces with locked attics", {"at": (360, 660)}),
+        ("poor", ("poly", [(680, 240), (810, 250), (820, 730), (680, 730)]), "Wallside", "Tanneries, tenements, the Land Gate", {"at": (760, 300)}),
+        ("hidden", ("blob", oval(480, 452, 120, 26, 16, 0.04, 2)), "The Dusk Stair", "The boundary, on the third floor", {"at": (560, 452), "alpha": 0.85}),
+        ("night", ("blob", oval(360, 390, 52, 36, 14, 0.05, 3)), "The High Slates", "Vampire houses; the Sable Table", {"at": (350, 390), "alpha": 0.9}),
+        ("night", ("blob", oval(440, 360, 44, 24, 12, 0.05, 4)), "The Red Exchange", "Blood, poisons, writs, names", {"at": (452, 360), "alpha": 0.9}),
+        ("night", ("disc", 420, 300, 22), "The Pale Archive", "The necromancers' white tower", {"alpha": 0.9}),
+        ("night", ("disc", 416, 418, 13), "The Quiet Bell", "The Last Writ, in the clock tower", {"alpha": 0.9}),
+        ("night", ("blob", oval(580, 350, 84, 40, 16, 0.05, 5)), "The Hollow Market", "Over the Arcades' glass roofs", {"at": (590, 350), "alpha": 0.9}),
+        ("night", ("blob", oval(600, 610, 170, 52, 20, 0.05, 6)), "The Moon Runs", "The werebeast clans' open roofs", {"at": (600, 610), "alpha": 0.9}),
+        ("night", ("blob", oval(250, 330, 34, 20, 10, 0.05, 7)), "The Sail Lofts", "Riggers of the night-sails, all along the ridge", {"at": (250, 330), "alpha": 0.9}),
+        ("road", [(170, 470), (300, 474), (480, 476), (680, 478), (816, 480)]),
+        ("road", [(816, 480), (892, 470)]),
+        ("wall", [(810, 250), (816, 480), (820, 730)]),
+        ("wall", [(150, 250), (300, 240), (480, 232), (680, 240), (810, 250)]),
+        ("wall", [(150, 720), (300, 730), (680, 730), (820, 730)]),
+        ("bridge", [(150, 420), (90, 400), (40, 360), (20, 300)]),
+        ("chain", [(190, 320), (250, 330), (340, 352), (440, 360), (560, 352), (680, 380), (760, 420), (808, 440)]),
+        ("text", 60, 250, "The Night Berth", 13),
+        ("text", 70, 600, "The Grey Coast", 15),
+        ("text", 852, 452, "Land Gate", 13),
+        ("text", 772, 420, "the Last Plank", 12),
+        ("text", 210, 296, "the First Plank", 12),
+        ("text", 450, 60, "Two cities, one above the other. The law of the street stops at the third floor.", 14),
     ],
 }
 
