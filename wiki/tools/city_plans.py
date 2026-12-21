@@ -441,6 +441,41 @@ CITIES["rillvault"] = {
     ],
 }
 
+CITIES["veyrhold"] = {
+    "title": "Veyrhold",
+    "sub": "District plan from above, north up. Each ring inward is a terrace lower",
+    "ground": "void",
+    "scale": (110, "300 m"),
+    "keys": [("rail", "The nine lifts"), ("road", "The Quarry Road and the Sledge Road"), ("lane", "The Great Stair"),
+             ("wall", "The Rimwall")],
+    "shapes": [
+        ("rich", ("blob", oval(170, 170, 86, 62, 14, 0.06, 2)), "The Overlook", "The seven landlords' houses"),
+        ("homes", ("blob", [(120, 330), (200, 215), (330, 150), (480, 120), (640, 150), (760, 230), (800, 330), (760, 380), (640, 300), (470, 262), (310, 290), (210, 370), (160, 420)]), "Sunledge", "The sunny rim: homes, markets, the Last Step", {"at": (470, 190)}),
+        ("poor", ("blob", [(190, 700), (300, 740), (460, 770), (640, 750), (720, 800), (600, 866), (400, 872), (230, 840), (150, 770)]), "The Tailings", "Spoil heaps and the town on them", {"at": (430, 820)}),
+        ("industry", ("blob", [(700, 690), (790, 600), (850, 620), (860, 720), (790, 790), (720, 760)]), "The stone yards", "Sawn, crated and sent west", {"at": (800, 700)}),
+        ("craft", ("blob", oval(470, 480, 300, 226, 26, 0.03, 1)), "The First Cut", "Upper tiers: menders, the Common Hearths, the Wardhouse", {"at": (470, 282)}),
+        ("industry", ("blob", oval(470, 485, 248, 182, 26, 0.03, 2)), "Chainmarket", "Middle tiers: lifts, warehouses, canteens", {"at": (300, 500)}),
+        ("magic", ("blob", oval(472, 490, 194, 138, 26, 0.03, 3)), "The Binding Yards", "Lower tiers: enchanting chambers, the Assay Court", {"at": (470, 590)}),
+        ("military", ("blob", oval(474, 492, 132, 86, 22, 0.04, 4)), "The Deep Court", "The quarry floor: testing grounds", {"at": (474, 492)}),
+        ("green", ("blob", [(600, 300), (670, 318), (712, 366), (690, 392), (630, 360), (590, 330)]), "The Rest Houses", "A sheltered ledge: clinics and baths", {"at": (652, 345)}),
+        ("hidden", ("blob", [(742, 452), (836, 440), (872, 470), (840, 506), (748, 506)]), "The Nine Shut Doors", "A sealed side-cut", {"at": (806, 474)}),
+        ("rock", ("sector", 470, 487, 196, 300, 118, 160), "The Working Face", "Hushstone still cut for export", {"at": (640, 640)}),
+        ("wall", oval(470, 480, 302, 228, 26, 0.03, 1) + ["close"], "curve"),
+        ("rail", [(262, 392), (360, 450)]), ("rail", [(236, 470), (350, 490)]), ("rail", [(250, 560), (360, 530)]),
+        ("rail", [(318, 640), (400, 560)]), ("rail", [(420, 688), (450, 570)]), ("rail", [(700, 560), (590, 520)]),
+        ("lane", [(470, 262), (476, 330), (468, 400)]),
+        ("road", [(8, 250), (90, 262), (150, 300)], "curve"),
+        ("road", [(850, 690), (892, 700)]),
+        ("road", [(620, 620), (700, 680), (760, 700)], "curve"),
+        ("road", [(800, 330), (850, 300), (892, 250)], "curve"),
+        ("text", 78, 236, "Quarry Road, west", 13), ("text", 78, 252, "to the Gilded Ascent", 13),
+        ("text", 838, 232, "to the coast", 13),
+        ("text", 474, 520, "Lift Nine only", 12),
+        ("text", 300, 464, "the Nine Lifts", 12),
+        ("text", 470, 40, "The quarry is four hundred feet deep. Colour in the pit is magic at work.", 14),
+    ],
+}
+
 
 def main():
     want = sys.argv[1:]

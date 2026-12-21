@@ -95,5 +95,5 @@ What is known:
 - The Registry of Seals writes its oldest book, the Sixth Register, in seal-hand over an
   older text in the Builders' glyphs. Somebody, once, could read both.
 
-A reward of one hundred ascents for a translation of any complete row has stood at the Spill
-House in Veyrhold for sixty years. It has been claimed eleven times and paid none.
+A reward of one hundred ascents for a translation of any complete row has stood at the
+Wardhouse in Veyrhold for sixty years. It has been claimed eleven times and paid none.

@@ -13,7 +13,7 @@ Population: About 38,000
 Ruled by: Quarry landlords, chartered trades and residents' representatives
 Known for: Hushstone and dangerous enchantment work
 ## Visiting
-Districts: 7 (see below)
+Districts: 10 (see below)
 Guilds: [The Spillward](../../factions/spillward.md) (mages)
 Inns: The Last Step
 Travel: Cranes, freight lifts and guarded stairways
@@ -59,15 +59,49 @@ fortifications.
 
 ## Layout and districts
 
+The quarry is an oval pit a mile long and four hundred feet deep, cut in six terraces. The sunny
+northern rim is the town. Each terrace down is more dangerous, better paid and more brightly lit.
+
+```gallery
+wide: yes
+cities/plans/veyrhold.svg | District plan of Veyrhold from above, north up. Each ring inward is a terrace lower; the Deep Court is the quarry floor.
+```
+
 | District | Where | What is there |
 |---|---|---|
-| Sunledge | The sunny rim | Homes, bakeries, gardens, markets and merchants' courtyards, and **the Last Step**, an inn overlooking the quarry |
-| The First Cut | The upper tiers | Workshops that repair household enchantments, and **the Common Hearths**, cheap shared casting rooms for apprentices |
-| Chainmarket | Middle tiers | Freight lifts, warehouses, canteens and shift lodgings. Its lift crews can bring the richest industries to a halt. |
-| The Binding Yards | Lower tiers | Enchanting chambers divided by thick rock walls, and **the Assay Court**, where buyers watch independent demonstrations |
-| The Rest Houses | Sheltered ledges | Clinics, bathhouses and recovery gardens for magical exposure and ordinary injuries |
-| The Nine Shut Doors | A sealed side-cut | Abandoned after a devastating accident. Someone is still paying the rent on one workshop. |
-| The Deep Court | The quarry floor | Restricted testing grounds for dangerous commissions and for taking apart unstable artefacts, watched from protected galleries |
+| [Sunledge](sunledge.md) | The sunny rim | Homes, bakeries, gardens, markets and merchants' courtyards, and **the Last Step**, an inn overlooking the quarry |
+| [The Overlook](the-overlook.md) | A hill behind the north-west rim | The seven landlords' houses, the Estate Office and the Stone Exchange |
+| [The First Cut](the-first-cut.md) | The upper tiers | Workshops that repair household enchantments, and **the Common Hearths**, cheap shared casting rooms for apprentices |
+| [Chainmarket](chainmarket.md) | Middle tiers | Freight lifts, warehouses, canteens and shift lodgings. Its lift crews can bring the richest industries to a halt. |
+| [The Binding Yards](the-binding-yards.md) | Lower tiers | Enchanting chambers divided by thick rock walls, and **the Assay Court**, where buyers watch independent demonstrations |
+| [The Rest Houses](the-rest-houses.md) | Sheltered ledges | Clinics, bathhouses and recovery gardens for magical exposure and ordinary injuries |
+| [The Nine Shut Doors](the-nine-shut-doors.md) | A sealed side-cut | Abandoned after a devastating accident. Someone is still paying the rent on one workshop. |
+| [The Deep Court](the-deep-court.md) | The quarry floor | Restricted testing grounds for dangerous commissions and for taking apart unstable artefacts, watched from protected galleries |
+| [The Working Face](the-working-face.md) | The south-east wall | Where hushstone is still cut for export, and the stone yards outside the rim |
+| [The Tailings](the-tailings.md) | South of the rim | The spoil heaps, and the town of the sick, the poor and the unlicensed built on them |
+
+{{cards}}
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Hill houses | The Overlook | The seven landlord families, behind walls of sawn hushstone |
+| Rim houses | Sunledge | Shop owners, foremen, master crafters, retired mages: pale stone, a balcony and a window box |
+| Cut rooms | The First Cut | Apprentices and menders, in one room behind the workshop |
+| Crew rows | Chainmarket | Lift crews and hauliers, on ledges behind the warehouses |
+| Yard houses | The Binding Yards | Spellwrights and journeymen, housed by their firms |
+| Gang rows | The Working Face | Stone cutters, a street to each saw gang |
+| Heap shacks | The Tailings | Whoever the quarry has finished with, in houses of spent stone |
+
+## Law and government
+
+Veyrhold is governed from **the Three Benches** on Sunledge: one bench for the seven quarry
+landlords, one for the chartered trades (lift crews, cutters, binders, smiths) and one for the
+residents. A measure needs two benches. The landlords own the stone and can usually buy a
+second bench; the lift crews can stop the city, and sometimes do. Magic is licensed by
+[the Spillward](../../factions/spillward.md): a workshop that is **posted** is legal, and
+casting anywhere else is a fine.
 
 ## Daily life
 
