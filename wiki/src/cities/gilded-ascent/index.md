@@ -11,7 +11,7 @@ Population: About 210,000, the largest city
 Ruled by: The Court of Seals
 Known for: The five-tier market spire and the Five Seals
 ## Visiting
-Districts: 5 tiers, the Ring and the Lowmarket
+Districts: 13: the five tiers and eight quarters around them (see below)
 Guilds: [The Chartered Road](../../factions/chartered-road.md) (merchants)
 Currency: Chits, marks and ascents, struck here
 Banned here: Anything on the Unsealed List
@@ -82,25 +82,56 @@ floors, and every landing has a **seal gate** where a clerk checks your disc aga
 
 | Tier | What is there |
 |---|---|
-| **The Commons** | A roaring covered market of stalls, food, animals and anything cheap. Caravans unload in its yards, porters wait for work and fortune-tellers read seals for luck. Pickpockets love it. |
-| **The Weighhouse** | The **Great Balance**, a scale big enough to weigh a loaded wagon, and the **Assayers' Hall**, where coins, metals and glass are tested. Every sale here is by registered weight, and false weights cost a hand of fines. |
-| **The Bonded Halls** | Vast, cool warehouses where goods wait tax-free until sold, the trading halls of foreign houses, and the consulates of other cities. The Keth Veyra hall keeps no animals, and the Oruvai hall is a garden. |
-| **The Ledger Floor** | Banks, insurers and notaries, the **Registry of Seals** and the great bank of **the Fifth Reserve**. It is quiet, carpeted and guarded by people who never seem to look at you. |
-| **The Summit** | The **Court of Seals** and the **Lantern Table**, a round table under a lantern of basin glass where prices for the season are set. Its garden looks across the air to Sky City. |
+| **[The Commons](the-commons.md)** | A roaring covered market of stalls, food, animals and anything cheap. Caravans unload in its yards, porters wait for work and fortune-tellers read seals for luck. Pickpockets love it. |
+| **[The Weighhouse](the-weighhouse/index.md)** | The **Great Balance**, a scale big enough to weigh a loaded wagon, and the **Assayers' Hall**, where coins, metals and glass are tested. Every sale here is by registered weight, and false weights cost a hand of fines. |
+| **[The Bonded Halls](the-bonded-halls.md)** | Vast, cool warehouses where goods wait tax-free until sold, the trading halls of foreign houses, and the consulates of other cities. The Keth Veyra hall keeps no animals, and the Oruvai hall is a garden. |
+| **[The Ledger Floor](the-ledger-floor/index.md)** | Banks, insurers and notaries, the **Registry of Seals** and the great bank of **the Fifth Reserve**. It is quiet, carpeted and guarded by people who never seem to look at you. |
+| **[The Summit](the-summit/index.md)** | The **Court of Seals** and the **Lantern Table**, a round table under a lantern of basin glass where prices for the season are set. Its garden looks across the air to Sky City. |
 
 ## Layout and districts
 
-Around the spire the city spreads in rings.
+Around the spire the city spreads in rings: the caravan yards at its foot, then the quarters
+where people live and work, then three walls with a customs yard between the outer two, and
+the Lowmarket against the outside of the last.
 
-| District | Where | What is there |
+```gallery
+wide: yes
+cities/plans/gilded-ascent.svg | District plan of the Gilded Ascent, north up. The five tiers stand one on another at the centre; the five roads leave through the three Toll Rings.
+```
+
+| District | Where | Character | Notable places |
+|---|---|---|---|
+| [The Commons](the-commons.md) | Tier 1 | The covered market, open to a clay seal | The Middle Well, the Five Pillars, the Hiring Stones |
+| [The Weighhouse](the-weighhouse/index.md) | Tier 2 | Trade by registered weight | [The Great Balance](the-weighhouse/the-great-balance.md), the Assayers' Hall |
+| [The Bonded Halls](the-bonded-halls.md) | Tier 3 | Untaxed stores and foreign houses | The twelve city halls, the Factors' Exchange |
+| [The Ledger Floor](the-ledger-floor/index.md) | Tier 4 | Banks, insurers and notaries | [The Registry of Seals](the-ledger-floor/registry-of-seals.md), [the Fifth Reserve](the-ledger-floor/the-fifth-reserve.md), [the Charter House](the-ledger-floor/the-charter-house.md) |
+| [The Summit](the-summit/index.md) | Tier 5 | Government | The Court House, [the Lantern Table](the-summit/the-lantern-table.md) |
+| [The Ring](the-ring/index.md) | Around the base | Five caravan yards, stables and inns | [The Caravanserai of a Thousand Bells](the-ring/caravanserai-of-a-thousand-bells.md), the Beast Market |
+| [The Backs](the-backs.md) | North and west | Tenements of the people who carry the city | Porters' Hall, the Nine Pumps, the Scriveners' Stair |
+| [Sealwrights' Row](sealwrights-row.md) | West | Die cutters, and forgers | The Die Hall, the Blind Window |
+| [Gable Hill](gable-hill.md) | South-east | Town houses of silver and gold families | Founders' Row, the Balance Theatre, the Consuls' Garden |
+| [The Mint of Seals](the-mint-of-seals.md) | South | Coin and seals struck behind triple doors | The Hammer Hall, the Seal Press |
+| [The Toll Rings](the-toll-rings.md) | The three walls | Customs, gates and guards | The five gates, the Hall of Contraband, the Wardens' Barbican |
+| [The Anchorage](the-anchorage.md) | The eastern edge | Where Sky City's Golden chain comes down | The Collar, the chain lifts |
+| [The Lowmarket](the-lowmarket.md) | Outside the walls | The unsealed city | The Pie Run, the Rag Court |
+| [The Counting Deep](../../world/dungeons/the-counting-deep.md) | Beneath the spire | Vaults, the deepest older than the city | See below |
+
+{{cards}}
+
+## Homes
+
+About 210,000 people live here, and fewer than a thousand of them on the spire. The rest climb
+to it each morning.
+
+| Home | Where | Who lives there |
 |---|---|---|
-| **The Ring** | Around the base | Inns, stables and pens, and the **Caravanserai of a Thousand Bells**, where every arriving caravan rings its own bell |
-| **The Toll Rings** | Where the five roads enter | Gatehouses, customs yards and the **Hall of Contraband**, where seized goods are kept and sometimes sold back |
-| **Sealwrights' Row** | West of the spire | Engravers licensed to cut seal dies, and the best forgers on the continent, often the same people |
-| **The Mint of Seals** | South of the spire | Strikes the continent's chits, marks and ascents behind triple doors |
-| **The Anchorage** | The eastern edge | A great iron collar sunk into the bedrock, where Sky City's Golden chain comes down, and the lifts that ride it |
-| **The Lowmarket** | Outside the walls | Traders who can't afford a Clay Seal or have lost theirs. Unlicensed, unlit and very cheap |
-| **The Counting Deep** | Beneath the spire | Vaults cut into the rock, the deepest of them older than the city (see below) |
+| Stair-courts | [The Backs](the-backs.md) | Porters, carters, stallholders: forty families around one pump |
+| Garret rows | The Backs | Scribes, copy clerks and junior weighers |
+| Workshop-houses | [Sealwrights' Row](sealwrights-row.md), Coiners' Lane | Craft families over their own benches |
+| Gable houses | [Gable Hill](gable-hill.md) | Silver and gold seal families |
+| Yard lofts | [The Ring](the-ring/index.md) | Ostlers, farriers, drovers between caravans |
+| Pillar pitches | [The Commons](the-commons.md) | Stall families who have never slept anywhere else |
+| Wall-shade shanties | [The Lowmarket](the-lowmarket.md) | The unsealed, three and four generations deep |
 
 ## Law and government
 
@@ -186,9 +217,9 @@ who lives behind them: [the God of Locked Doors](../../lore/gods.md#the-god-of-l
 
 | Where | What you'll find |
 |---|---|
-| **The Commons** | General traders, food, animals, cheap clothes: the cheapest prices in the city |
-| **The Weighhouse** | Anything by weight, in bulk; ore, grain, cloth |
-| **The Bonded Halls** | Imports: basin glass, stormglass, Patternwork tiles, Brinewing scale (when there is any) |
+| **[The Commons](the-commons.md)** | General traders, food, animals, cheap clothes: the cheapest prices in the city |
+| **[The Weighhouse](the-weighhouse/index.md)** | Anything by weight, in bulk; ore, grain, cloth |
+| **[The Bonded Halls](the-bonded-halls.md)** | Imports: basin glass, stormglass, Patternwork tiles, Brinewing scale (when there is any) |
 | **Sealwrights' Row** | Seal engravers, and forgers: a Copper Seal costs 3 ascents and is a crime |
 | **The Hall of Contraband** | Seized goods, auctioned every Glassday |
 | **Booksellers of the Copper tier** | Books, maps, *How to Read a Seal* |

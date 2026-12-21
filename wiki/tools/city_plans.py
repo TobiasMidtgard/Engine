@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""District plans for the city pages: wiki/src/images/cities/plans/<city>.svg.
+
+    python3 wiki/tools/city_plans.py            # every city
+    python3 wiki/tools/city_plans.py tessara    # one
+
+Each plan is a schematic, north up, drawn from the district pages' "Position" rows: where each
+district lies, how big it is against its neighbours, where the walls, water and main roads run.
+It is the sheet a 3D build of the city follows (as Vantress followed its labelled map), so
+keep it in step with the pages. A city is a list of shapes in CITIES below, on a 900 x 900
+field; the legend is written from the same list.
+
+Shapes (angles in degrees, 0 = north, clockwise):
+    ("disc", cx, cy, r)                    ("sector", cx, cy, r0, r1, a0, a1)
+    ("poly", [(x, y), ...])                ("blob", [(x, y), ...])   smooth closed curve
+    ("rect", x, y, w, h)
+Lines: ("road", pts), ("wall", pts), ("river", pts), ("ring", cx, cy, r), ("chain", pts),
+       ("bridge", pts), ("rail", pts); pts may end with "close".
+"""
+
+import html
+import math
+import os
+import sys
+
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "images", "cities", "plans")
+
+INK = "#3a2f25"
+PAPER = "#efe4c8"
+FILL = {
+    "market": "#dcb765",
+    "civic": "#c99a5b",
+    "rich": "#b7c9a0",
+    "homes": "#dcc7a6",
+    "poor": "#bfa588",
+    "industry": "#a59c8f",
+    "holy": "#ece3c6",
+    "military": "#b98a78",
+    "water": "#9fbccb",
+    "green": "#a9bb86",
+    "farm": "#c8cf96",
+    "hidden": "#8f8aa0",
+    "craft": "#cdae82",
+    "night": "#6f6a86",
+    "rock": "#b3aa9a",
+    "sand": "#e3cf9c",
+    "sky": "#d4e3ea",
+    "magic": "#b9a7c9",
+    "port": "#8fb0b0",
+    "void": "#d9ceb2",
+}
+KIND_NAMES = {
+    "market": "Markets and trade",
+    "civic": "Government and law",
+    "rich": "Wealthy quarters",
+    "homes": "Homes and workshops",
+    "poor": "Poor quarters",
+    "industry": "Industry and yards",
+    "holy": "Sacred ground",
+    "military": "Garrison",
+    "water": "Water",
+    "green": "Gardens and wild ground",
+    "farm": "Farms",
+    "hidden": "Hidden or underground",
+    "craft": "Crafts",
+    "night": "The night city",
+    "rock": "Rock and stone",
+    "sand": "Sand and open ground",
+    "sky": "Open air",
+    "magic": "Magic works",
+    "port": "Docks and harbours",
+    "void": "Open ground",
+}
+
+
+def pol(cx, cy, r, a):
+    t = math.radians(a - 90)
+    return cx + r * math.cos(t), cy + r * math.sin(t)
+
+
+def sector_path(cx, cy, r0, r1, a0, a1):
+    while a1 <= a0:
+        a1 += 360
+    large = 1 if a1 - a0 > 180 else 0
+    x0, y0 = pol(cx, cy, r1, a0)
+    x1, y1 = pol(cx, cy, r1, a1)
+    x2, y2 = pol(cx, cy, r0, a1)
+    x3, y3 = pol(cx, cy, r0, a0)
+    if r0 <= 0:
+        return "M%.1f %.1f L%.1f %.1f A%.1f %.1f 0 %d 1 %.1f %.1f Z" % (cx, cy, x0, y0, r1, r1, large, x1, y1)
+    return "M%.1f %.1f A%.1f %.1f 0 %d 1 %.1f %.1f L%.1f %.1f A%.1f %.1f 0 %d 0 %.1f %.1f Z" % (
+        x0, y0, r1, r1, large, x1, y1, x2, y2, r0, r0, large, x3, y3)
+
+
+def smooth(pts, closed=True):
+    """A Catmull-Rom curve through the points, as cubic Beziers."""
+    n = len(pts)
+    if n < 3:
+        return "M" + " L".join("%.1f %.1f" % p for p in pts)
+    out = ["M%.1f %.1f" % pts[0]]
+    rng = range(n) if closed else range(n - 1)
+    for i in rng:
+        p0 = pts[(i - 1) % n] if closed or i > 0 else pts[i]
+        p1 = pts[i]
+        p2 = pts[(i + 1) % n]
+        p3 = pts[(i + 2) % n] if closed or i + 2 < n else p2
+        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
+        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
+        out.append("C%.1f %.1f %.1f %.1f %.1f %.1f" % (c1[0], c1[1], c2[0], c2[1], p2[0], p2[1]))
+    if closed:
+        out.append("Z")
+    return " ".join(out)
+
+
+def shape_path(s):
+    k = s[0]
+    if k == "disc":
+        _, cx, cy, r = s
+        return "M%.1f %.1f a%.1f %.1f 0 1 0 %.1f 0 a%.1f %.1f 0 1 0 %.1f 0 Z" % (cx - r, cy, r, r, 2 * r, r, r, -2 * r), (cx, cy)
+    if k == "sector":
+        _, cx, cy, r0, r1, a0, a1 = s
+        while a1 <= a0:
+            a1 += 360
+        return sector_path(cx, cy, r0, r1, a0, a1), pol(cx, cy, (r0 + r1) / 2, (a0 + a1) / 2)
+    if k == "rect":
+        _, x, y, w, h = s
+        return "M%.1f %.1f h%.1f v%.1f h%.1f Z" % (x, y, w, h, -w), (x + w / 2, y + h / 2)
+    pts = s[1]
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    if k == "blob":
+        return smooth(pts), (cx, cy)
+    return "M" + " L".join("%.1f %.1f" % p for p in pts) + " Z", (cx, cy)
+
+
+def line_path(pts, curved):
+    closed = pts and pts[-1] == "close"
+    if closed:
+        pts = pts[:-1]
+    if curved:
+        return smooth(pts, closed)
+    return "M" + " L".join("%.1f %.1f" % p for p in pts) + (" Z" if closed else "")
+
+
+LINE_STYLE = {
+    "road": 'stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"',
+    "lane": 'stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"',
+    "wall": 'stroke="%s" stroke-width="5" fill="none" stroke-linejoin="round"' % INK,
+    "river": 'stroke="#7fa3b6" stroke-width="14" stroke-linecap="round" fill="none"',
+    "stream": 'stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"',
+    "chain": 'stroke="%s" stroke-width="4" fill="none" stroke-dasharray="3 7" stroke-linecap="round"' % INK,
+    "bridge": 'stroke="%s" stroke-width="3" fill="none" stroke-dasharray="2 4"' % INK,
+    "rail": 'stroke="%s" stroke-width="2.4" fill="none" stroke-dasharray="12 4 2 4"' % INK,
+    "edge": 'stroke="%s" stroke-width="2" fill="none" stroke-dasharray="1 5" stroke-linecap="round"' % INK,
+}
+
+
+def esc(t):
+    return html.escape(t, quote=True)
+
+
+def render(key, city):
+    W, H = 1400, 900
+    o = []
+    o.append('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" font-family="Georgia, \'Times New Roman\', serif">' % (W, H))
+    o.append('<title>%s: district plan</title>' % esc(city["title"]))
+    o.append('<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+             '<line x1="0" y1="0" x2="0" y2="8" stroke="%s" stroke-width="1.4" opacity="0.45"/></pattern>'
+             '<radialGradient id="vig" cx="50%%" cy="50%%" r="75%%"><stop offset="60%%" stop-color="#000" stop-opacity="0"/>'
+             '<stop offset="100%%" stop-color="#5b4326" stop-opacity="0.28"/></radialGradient></defs>' % INK)
+    o.append('<rect width="%d" height="%d" fill="%s"/>' % (W, H, PAPER))
+    ground = city.get("ground")
+    if ground:
+        o.append('<rect x="0" y="0" width="900" height="900" fill="%s" opacity="0.55"/>' % FILL.get(ground, ground))
+    legend = []
+    used = []
+    marks = []
+    n = 0
+    # districts first, then lines, then numbers and words, so nothing covers a label
+    order = [i for i in city["shapes"] if i[0] in FILL] + [i for i in city["shapes"] if i[0] not in FILL]
+    for item in order:
+        kind = item[0]
+        if kind in LINE_STYLE or kind == "ring":
+            if kind == "ring":
+                _, cx, cy, r = item[:4]
+                style = LINE_STYLE[item[4] if len(item) > 4 else "wall"]
+                o.append('<circle cx="%.1f" cy="%.1f" r="%.1f" %s/>' % (cx, cy, r, style))
+            else:
+                curved = kind in ("river", "stream", "chain") or (len(item) > 2 and item[2] == "curve")
+                if kind in ("river", "stream"):
+                    o.append('<path d="%s" %s/>' % (line_path(list(item[1]), curved), LINE_STYLE[kind].replace("#7fa3b6", "#5f8497").replace('width="14"', 'width="17"').replace('width="6"', 'width="8"')))
+                o.append('<path d="%s" %s/>' % (line_path(list(item[1]), curved), LINE_STYLE[kind]))
+            continue
+        if kind == "text":
+            _, x, y, text = item[:4]
+            size = item[4] if len(item) > 4 else 15
+            marks.append('<text x="%.1f" y="%.1f" font-size="%d" font-style="italic" fill="%s" text-anchor="middle" stroke="%s" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">%s</text>' % (x, y, size, INK, PAPER, esc(text)))
+            continue
+        # a district: (fill kind, shape, name, note[, options])
+        fill, shape, name, note = item[:4]
+        opt = item[4] if len(item) > 4 else {}
+        d, (lx, ly) = shape_path(shape)
+        if "at" in opt:
+            lx, ly = opt["at"]
+        colour = FILL[fill]
+        o.append('<path d="%s" fill="%s" stroke="%s" stroke-width="2" stroke-linejoin="round"/>' % (d, colour, INK))
+        if fill in ("hidden", "night") or opt.get("hatch"):
+            o.append('<path d="%s" fill="url(#hatch)" stroke="none"/>' % d)
+        if fill not in used:
+            used.append(fill)
+        if name:
+            n += 1
+            legend.append((n, name, note, colour))
+            marks.append('<circle cx="%.1f" cy="%.1f" r="13" fill="%s" stroke="%s" stroke-width="1.6"/>' % (lx, ly, PAPER, INK))
+            marks.append('<text x="%.1f" y="%.1f" font-size="14" font-weight="bold" fill="%s" text-anchor="middle">%d</text>' % (lx, ly + 5, INK, n))
+    # frame, compass, scale
+    o.append('<rect x="0" y="0" width="900" height="900" fill="url(#vig)"/>')
+    o.extend(marks)
+    o.append('<rect x="6" y="6" width="888" height="888" fill="none" stroke="%s" stroke-width="2.5"/>' % INK)
+    cx, cy = city.get("compass", (840, 70))
+    o.append('<g transform="translate(%d %d)"><path d="M0 -34 L8 0 L0 34 L-8 0 Z" fill="%s"/><path d="M-22 0 L0 -6 L22 0 L0 6 Z" fill="%s" opacity="0.55"/>'
+             '<text y="-40" font-size="16" font-weight="bold" text-anchor="middle" fill="%s">N</text></g>' % (cx, cy, INK, INK, INK))
+    sx, sy = city.get("scale_at", (40, 862))
+    px, label = city.get("scale", (100, "500 m"))
+    o.append('<g transform="translate(%d %d)"><path d="M0 0 h%d M0 -6 v12 M%d -6 v12 M%.1f -4 v8" stroke="%s" stroke-width="2.4" fill="none"/>'
+             '<text x="%.1f" y="-10" font-size="14" text-anchor="middle" fill="%s">%s</text></g>' % (sx, sy, px, px, px / 2, INK, px / 2, INK, esc(label)))
+    # legend panel
+    x0 = 925
+    o.append('<text x="%d" y="48" font-size="30" font-weight="bold" fill="%s">%s</text>' % (x0, INK, esc(city["title"])))
+    o.append('<text x="%d" y="74" font-size="16" font-style="italic" fill="%s">%s</text>' % (x0, INK, esc(city.get("sub", "District plan, north up"))))
+    o.append('<line x1="%d" y1="86" x2="1375" y2="86" stroke="%s" stroke-width="1.6"/>' % (x0, INK))
+    y = 112
+    step = min(36, max(25, int(650 / max(1, len(legend)))))
+    for num, name, note, colour in legend:
+        o.append('<rect x="%d" y="%d" width="24" height="18" fill="%s" stroke="%s" stroke-width="1.4"/>' % (x0, y - 14, colour, INK))
+        o.append('<text x="%d" y="%d" font-size="13" font-weight="bold" text-anchor="middle" fill="%s">%d</text>' % (x0 + 12, y, INK, num))
+        o.append('<text x="%d" y="%d" font-size="16" font-weight="bold" fill="%s">%s</text>' % (x0 + 34, y, INK, esc(name)))
+        if note and step >= 30:
+            o.append('<text x="%d" y="%d" font-size="12.5" font-style="italic" fill="%s" opacity="0.9">%s</text>' % (x0 + 34, y + 14, INK, esc(note)))
+        y += step
+    # key of line kinds
+    keys = city.get("keys", [])
+    ky = 880 - 20 * len(keys)
+    for kind, text in keys:
+        o.append('<path d="M%d %d h46" %s/>' % (x0, ky - 5, LINE_STYLE[kind]))
+        o.append('<text x="%d" y="%d" font-size="13" fill="%s">%s</text>' % (x0 + 58, ky, INK, esc(text)))
+        ky += 20
+    o.append("</svg>")
+    os.makedirs(OUT, exist_ok=True)
+    path = os.path.join(OUT, key + ".svg")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(o) + "\n")
+    return path
+
+
+C = (450, 450)
+
+
+def spokes(cx, cy, r0, r1, angles, kind="road"):
+    return [(kind, [pol(cx, cy, r0, a), pol(cx, cy, r1, a)]) for a in angles]
+
+
+CITIES = {}
+
+CITIES["gilded-ascent"] = {
+    "title": "The Gilded Ascent",
+    "ground": "farm",
+    "scale": (120, "1 km"),
+    "keys": [("wall", "The three Toll Rings"), ("road", "The five roads"), ("chain", "Sky City's Golden chain")],
+    "shapes": [
+        ("poor", ("sector", 450, 450, 392, 436, 185, 300), "The Lowmarket", "Outside the walls; no seal asked"),
+        ("industry", ("sector", 450, 450, 340, 386, 0, 359.9), "The customs yards", "Between the First and Second Rings", {"at": pol(450, 450, 363, 45)}),
+        ("green", ("sector", 450, 450, 290, 334, 0, 359.9), "The Glacis", "Bare grass; nothing may be built", {"at": pol(450, 450, 312, 225)}),
+        ("farm", ("disc", 450, 450, 284), "", ""),
+        ("poor", ("sector", 450, 450, 176, 284, 275, 40), "The Backs", "Tenements and stair-courts"),
+        ("craft", ("sector", 450, 450, 176, 232, 245, 275), "Sealwrights' Row", "Die cutters, and forgers"),
+        ("rich", ("sector", 450, 450, 176, 284, 100, 160), "Gable Hill", "Town houses of silver and gold"),
+        ("civic", ("sector", 450, 450, 176, 236, 165, 195), "The Mint of Seals", "Coin and seals, behind triple doors", {"at": pol(450, 450, 208, 188)}),
+        ("market", ("sector", 450, 450, 112, 170, 0, 359.9), "The Ring", "Five caravan yards; the Caravanserai", {"at": pol(450, 450, 141, 315)}),
+        ("market", ("disc", 450, 450, 106), "The Commons", "Tier 1: clay seal", {"at": pol(450, 450, 94, 200)}),
+        ("market", ("disc", 450, 450, 82), "The Weighhouse", "Tier 2: copper", {"at": pol(450, 450, 71, 150)}),
+        ("craft", ("disc", 450, 450, 60), "The Bonded Halls", "Tier 3: silver", {"at": pol(450, 450, 50, 100)}),
+        ("civic", ("disc", 450, 450, 40), "The Ledger Floor", "Tier 4: gold", {"at": pol(450, 450, 30, 40)}),
+        ("holy", ("disc", 450, 450, 18), "The Summit", "Tier 5: glass. The Court of Seals", {"at": (450, 450)}),
+        ("industry", ("disc", 745, 450, 30), "The Anchorage", "Where the Golden chain comes down", {"at": (752, 470)}),
+        ("ring", 450, 450, 388), ("ring", 450, 450, 337), ("ring", 450, 450, 287),
+        *spokes(450, 450, 108, 445, [0, 90, 135, 270, 180]),
+        ("chain", [(745, 450), (800, 400), (860, 330), (895, 280)]),
+        ("text", 450, 28, "Bell Gate: north to the Valley and Keth Veyra", 14),
+        ("text", 450, 884, "The Fifth Gate: the Black Track", 14),
+        ("text", 100, 438, "Downs Gate", 14),
+        ("text", 838, 480, "Quarry Gate", 14),
+        ("text", 780, 800, "Glass Gate", 14),
+        ("text", 838, 262, "to Sky City", 14),
+    ],
+}
+
+
+def main():
+    want = sys.argv[1:]
+    for key, city in CITIES.items():
+        if want and key not in want:
+            continue
+        print(render(key, city))
+
+
+if __name__ == "__main__":
+    main()
