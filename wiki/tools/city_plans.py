@@ -589,6 +589,41 @@ CITIES["tessara"] = {
     ],
 }
 
+CITIES["keth-veyra"] = {
+    "title": "Keth Veyra",
+    "sub": "District plan, north up. The dam crosses the river north to south",
+    "ground": "green",
+    "scale": (110, "500 m"),
+    "keys": [("stream", "Spillways (104 in all)"), ("river", "The river"), ("road", "The Great Ramp and the valley roads"),
+             ("wall", "The dam's crest")],
+    "shapes": [
+        ("water", ("poly", [(570, 0), (900, 0), (900, 900), (560, 900), (575, 720), (585, 450), (575, 180)]), "Reservoir Range", "Floating farms, breeding coves, the Work Harbour", {"at": (740, 300)}),
+        ("farm", ("blob", [(20, 240), (160, 200), (330, 260), (372, 440), (340, 640), (180, 700), (20, 660)]), "The Mist Terraces", "Orchards, mills and farms below the dam", {"at": (150, 330)}),
+        ("homes", ("poly", [(400, 140), (530, 150), (540, 450), (530, 750), (400, 760), (385, 450)]), "Wet Face", "Terraced streets between the spillways", {"at": (420, 300)}),
+        ("hidden", ("poly", [(448, 190), (490, 192), (496, 450), (490, 706), (448, 708), (442, 450)]), "Deep Streets", "Galleries inside the dam", {"at": (469, 560), "alpha": 0.9}),
+        ("industry", ("poly", [(496, 170), (532, 172), (540, 450), (532, 728), (496, 730), (500, 450)]), "Gateworks", "Capstans, counterweights, Gate Oxen", {"at": (518, 380), "alpha": 0.95}),
+        ("military", ("poly", [(532, 150), (575, 180), (585, 450), (575, 690), (532, 700), (540, 450)]), "Rookery Crown", "The crest: three Brinewing towers", {"at": (560, 250)}),
+        ("civic", ("blob", oval(552, 770, 52, 44, 12, 0.05, 2)), "Keepers' Rise", "The six halls; the Covenant Hall", {"at": (552, 770)}),
+        ("poor", ("blob", [(320, 120), (400, 110), (402, 230), (350, 250), (310, 200)]), "Lowgate", "Rebuilt over the drowned ward", {"at": (352, 170)}),
+        ("market", ("blob", oval(290, 790, 72, 46, 12, 0.06, 3)), "Dry Foot", "The inspected market for foreigners", {"at": (290, 790)}),
+        ("green", ("blob", oval(700, 520, 34, 20, 8, 0.1, 1)), "", ""), ("green", ("blob", oval(780, 600, 40, 22, 8, 0.1, 2)), "", ""),
+        ("green", ("blob", oval(690, 660, 30, 18, 8, 0.1, 3)), "", ""), ("green", ("blob", oval(800, 440, 30, 18, 8, 0.1, 4)), "", ""),
+        ("stream", [(532, 230), (400, 236), (330, 300)]), ("stream", [(532, 330), (392, 336), (330, 380)]),
+        ("stream", [(536, 560), (392, 556), (330, 520)]), ("stream", [(532, 650), (398, 650), (330, 590)]),
+        ("river", [(538, 450), (390, 450), (300, 450), (160, 470), (8, 450)]),
+        ("wall", [(552, 165), (562, 450), (552, 695)]),
+        ("road", [(400, 700), (470, 600), (410, 500), (480, 400), (420, 300), (500, 220)], "curve"),
+        ("road", [(8, 800), (220, 800), (340, 770), (400, 730)], "curve"),
+        ("road", [(8, 560), (150, 580), (300, 560)], "curve"),
+        ("text", 700, 560, "floating farms", 12), ("text", 740, 800, "the Six Coves", 12),
+        ("text", 480, 124, "north gate", 12),
+        ("text", 370, 728, "Halter Gate", 12),
+        ("text", 190, 430, "the Mill Stairs", 12),
+        ("text", 760, 120, "to the Far Boom", 12),
+        ("text", 100, 760, "to the valley and the Bell Road", 12),
+    ],
+}
+
 
 def main():
     want = sys.argv[1:]

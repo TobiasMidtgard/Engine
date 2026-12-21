@@ -50,12 +50,37 @@ neighbourhood. **The Night of Cut Harnesses** is why the city shuts outsiders ou
 
 | District | Where | What is there |
 |---|---|---|
-| Rookery Crown | The dam's crest | Three broad dragon towers, home to the four adult Brinewings. Heated chimneys make reliable updrafts for take-off, and apprentices watch from the galleries as keepers check wings, prepare food and teach flight. |
-| Wet Face | The outer, downstream face | Terraced homes, harness workshops, fruit stalls and broad animal ramps between the spillways. Talk stops whenever a gate signal sounds. |
-| Deep Streets | Tunnels inside the dam | Cool, dry galleries of homes, granaries and the animal infirmary, and the **Old Harness House**, where retired harnesses keep the stories of generations. |
-| Gateworks | The sluices | Machinery halls of capstans, counterweights and enormous chains, turned by Gate Oxen and held by brakes and ratchets |
-| Reservoir Range | The reservoir above the dam | Floating pastures, fisheries and breeding islands, with Bargebacks towing cargo between them. Vets and fodder stores are as busy as the docks. |
-| Dry Foot | Downstream, outside the walls | The inspected market for foreigners. At the **Broken Halter** tavern, merchants can look up at a city they may never be allowed to enter. |
+| [Rookery Crown](rookery-crown.md) | The dam's crest | Three broad dragon towers, home to the four adult Brinewings. Heated chimneys make reliable updrafts for take-off, and apprentices watch from the galleries as keepers check wings, prepare food and teach flight. |
+| [Keepers' Rise](keepers-rise.md) | The south end of the crest | The six keeper families' halls and the Covenant Hall |
+| [Wet Face](wet-face.md) | The outer, downstream face | Terraced homes, harness workshops, fruit stalls and broad animal ramps between the spillways. Talk stops whenever a gate signal sounds. |
+| [Deep Streets](deep-streets.md) | Tunnels inside the dam | Cool, dry galleries of homes, granaries and the animal infirmary, and [the Old Harness House](the-old-harness-house.md), where retired harnesses keep the stories of generations. |
+| [Gateworks](gateworks.md) | The sluices | Machinery halls of capstans, counterweights and enormous chains, turned by Gate Oxen and held by brakes and ratchets |
+| [Reservoir Range](reservoir-range.md) | The reservoir above the dam | Floating pastures, fisheries and breeding islands, with Bargebacks towing cargo between them. Vets and fodder stores are as busy as the docks. |
+| [Lowgate](lowgate.md) | The foot of the dam, north bank | The poor ward rebuilt over the neighbourhood that drowned; home of the Unbound |
+| [Dry Foot](dry-foot.md) | Downstream, outside the walls | The inspected market for foreigners. At the **Broken Halter** tavern, merchants can look up at a city they may never be allowed to enter. |
+| [The Mist Terraces](the-mist-terraces.md) | The valley below | Orchards, mills and terraced farms watered by the spillways |
+
+```gallery
+wide: yes
+cities/plans/keth-veyra.svg | District plan of Keth Veyra, north up. The dam runs north to south across the river; the reservoir lies to the east and the valley to the west.
+```
+
+{{cards}}
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Hall compounds | Keepers' Rise | The six keeper families |
+| Tower lofts | Rookery Crown | Brinewing keepers and their apprentices |
+| Buttress houses | Wet Face | Old families, in the dry clefts between the dam's buttresses |
+| Terrace houses | Wet Face | Most of the city, between the spillways |
+| Gallery houses | Deep Streets | Bakers, record-keepers and the old, inside the dam |
+| Raft houses | Reservoir Range | Farm families, afloat |
+| Low rows | Lowgate | Labourers and people with no house's name |
+| Terrace farms | The Mist Terraces | The valley's farmers, on stilts or high ground |
+
+About 60,000 people live in and around the dam.
 
 ```gallery
 cities/keth-veyra-dam.jpg | The dam face from below: controlled waterfalls, terraces and the town at its foot
