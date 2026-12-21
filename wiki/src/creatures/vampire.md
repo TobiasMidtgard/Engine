@@ -5,7 +5,7 @@ summary: The old blood of the Second City's rooftops: strong at night, burned by
 status: draft
 tags: Undead, Night, Second City
 Type: Afflicted person
-Habitat: The Eaves of [the Second City](../cities/second-city.md); hiding elsewhere
+Habitat: The Eaves of [the Second City](../cities/second-city/index.md); hiding elsewhere
 Behaviour: Intelligent; social; territorial
 Danger: 4/5
 ## Combat
@@ -21,7 +21,7 @@ Drops: Whatever they carry; their blood, which is someone's property
 
 A **vampire** is a person changed by the affliction of vampirism: stronger, faster and longer-lived
 than any human, able to drain the life of others through a bite, and burned by sunlight. Most of
-the continent's vampires live in the Eaves of [the Second City](../cities/second-city.md), where
+the continent's vampires live in the Eaves of [the Second City](../cities/second-city/index.md), where
 they rule a rooftop city by contract and law.
 
 ## Behaviour
@@ -67,4 +67,4 @@ You can catch vampirism from a bite or choose it by agreement in the Eaves. See
 
 ## Locations
 
-- [The Second City](../cities/second-city.md): the Eaves, the Red Exchange and the Dusk Stair.
+- [The Second City](../cities/second-city/index.md): the Eaves, the Red Exchange and the Dusk Stair.

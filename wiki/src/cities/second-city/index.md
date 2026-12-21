@@ -14,7 +14,7 @@ Ruled by: The Magistracy below, the Night Council above
 Known for: The vampire city on its rooftops
 ## Visiting
 Layers: The Boulevard (street), the Eaves (roofs)
-Guilds: [The Last Writ](../factions/last-writ.md) (assassins)
+Guilds: [The Last Writ](../../factions/last-writ.md) (assassins)
 Danger: 4/5 above the third floor
 Law above: Killing needs a bought Red Writ
 ```
@@ -76,7 +76,7 @@ The Eaves are not lawless. They are a place where the forbidden is licensed, tax
 - **Every corpse is registered.** Bodies, memories and souls have separate owners, and the
   necromancers of the Pale Archive keep the books.
 
-The assassins of [the Last Writ](../factions/last-writ.md) verify and register every Red Writ.
+The assassins of [the Last Writ](../../factions/last-writ.md) verify and register every Red Writ.
 Their name comes from it: the last writ is the one that has been checked and cannot be refused.
 
 ## The Night Council
@@ -89,7 +89,7 @@ Five seats rule the Eaves, and none of them trusts the others:
 | **The Pack-Speaker** | The chief of the werebeast clans | The Moon Runs and every route across the roofs |
 | **The Registrar of the Dead** | A necromancer of the Pale Archive | Corpses, the dead workforce and the testimony of the dead |
 | **The Warden of Wards** | A black mage | The wards that keep sunlight, fire and the Magistracy out |
-| **[The Broker](../people/the-broker.md)** | The only mortal seat | Trade with the Boulevard and the outside world, and blackmail |
+| **[The Broker](../../people/the-broker.md)** | The only mortal seat | Trade with the Boulevard and the outside world, and blackmail |
 
 ## Layout and districts
 
@@ -149,18 +149,18 @@ blood houses pay their donors more than a dockworker earns in a week.
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| One-handed blades, Shields | [Edrin Vasse](../people/edrin-vasse.md), at the Quiet Bell, at night | Master |
-| Daggers, Bows | [Sabeth Rook](../people/sabeth-rook.md) | Master |
+| One-handed blades, Shields | [Edrin Vasse](../../people/edrin-vasse.md), at the Quiet Bell, at night | Master |
+| Daggers, Bows | [Sabeth Rook](../../people/sabeth-rook.md) | Master |
 | Dark magic | Nobody who will admit it in daylight: ask in the Eaves or the Hollow Market | Varies |
 
 ### In the main story
 
-Main quests here: [A Seal for the Eaves](../quests/main/a-seal-for-the-eaves.md).
-[Teodor Voss](../people/companions/teodor-voss.md) can be recruited here.
+Main quests here: [A Seal for the Eaves](../../quests/main/a-seal-for-the-eaves.md).
+[Teodor Voss](../../people/companions/teodor-voss.md) can be recruited here.
 
 ## Quests and rumours
 
-- **[A Writ in Question](../quests/a-writ-in-question.md)**: the Last Writ's first job for you.
+- **[A Writ in Question](../../quests/a-writ-in-question.md)**: the Last Writ's first job for you.
   Escort a witness to a hearing that will decide whether a contract is real.
 - **Blood on the Boulevard**: three drained bodies at street level. Either someone in the Eaves has
   broken the Compact, or someone wants it to look that way.

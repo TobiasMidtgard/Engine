@@ -6,7 +6,7 @@ map: 74.6, 48.4
 status: draft
 tags: Dungeon, Orath, Black stone, Main story
 Type: Ancient archive and channel
-Region: [Orath](../../cities/orath.md), beneath the Underchoir
+Region: [Orath](../../cities/orath/index.md), beneath the Underchoir
 Levels: 10 to 18
 Danger: 3/5
 ## Inside

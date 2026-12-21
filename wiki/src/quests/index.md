@@ -30,12 +30,12 @@ These quests are described on their city pages.
 
 | Quest | Where | What happens |
 |---|---|---|
-| A River Borrowed | [Oruvai](../cities/oruvai.md#quests-and-rumours) | A settlement upstream has diverted the water in a drought. Help both sides survive. |
-| The Unfinished Bridge | [Oruvai](../cities/oruvai.md#quests-and-rumours) | A storm takes a crossing while its living replacement is still growing. |
-| The Stolen Summer | [Oruvai](../cities/oruvai.md#quests-and-rumours) | Merchants have taken marrowfruit cuttings that cannot survive on their own. |
-| The spring that may run dry | [Orath](../cities/orath.md#quests-and-rumours) | The First Spring weakens just before the Unbarred Night. |
-| The animals that refuse to work | [Keth Veyra](../cities/keth-veyra.md#quests-and-rumours) | Bargebacks, oxen and Brinewings sense a failing gate before anyone admits it. |
-| The stolen breeding colony | [Sifting Basin](../cities/sifting-basin.md#quests-and-rumours) | A keeper wants her colony back; a merchant says it was lawfully repossessed. |
+| A River Borrowed | [Oruvai](../cities/oruvai/index.md#quests-and-rumours) | A settlement upstream has diverted the water in a drought. Help both sides survive. |
+| The Unfinished Bridge | [Oruvai](../cities/oruvai/index.md#quests-and-rumours) | A storm takes a crossing while its living replacement is still growing. |
+| The Stolen Summer | [Oruvai](../cities/oruvai/index.md#quests-and-rumours) | Merchants have taken marrowfruit cuttings that cannot survive on their own. |
+| The spring that may run dry | [Orath](../cities/orath/index.md#quests-and-rumours) | The First Spring weakens just before the Unbarred Night. |
+| The animals that refuse to work | [Keth Veyra](../cities/keth-veyra/index.md#quests-and-rumours) | Bargebacks, oxen and Brinewings sense a failing gate before anyone admits it. |
+| The stolen breeding colony | [Sifting Basin](../cities/sifting-basin/index.md#quests-and-rumours) | A keeper wants her colony back; a merchant says it was lawfully repossessed. |
 | The treasury heist | [Vantress](../cities/vantress/index.md#quests-and-rumours) | The guild's greatest job: make the theft of the treasury legal. |
 | Steal the City Before Dawn | [The Tangle](../factions/thieves-guild.md#questline) | The finale every branch of the guild questline ends in. |
 

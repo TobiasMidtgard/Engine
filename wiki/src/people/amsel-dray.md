@@ -5,7 +5,7 @@ summary: Concord keeper and oldest Warden of Orath's Accord of Four Keys, whose 
 status: draft
 tags: Person, Orath, Accord of Four Keys, Main story
 Role: Concord keeper, the Accord's oldest Warden
-Home: [Orath](../cities/orath.md), the Hollow Crown
+Home: [Orath](../cities/orath/index.md), the Hollow Crown
 Faction: [The Accord of Four Keys](../factions/accord-of-four-keys.md)
 Services: Accord quests and ranks; Persuasion and One-handed blades training (Expert)
 ## Where to find him

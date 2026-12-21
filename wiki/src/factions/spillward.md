@@ -5,7 +5,7 @@ summary: The mages who contain magical accidents, repair broken enchantments and
 status: draft
 tags: Mages, Wards, Investigation
 Type: Mages' guild
-Base: [Veyrhold](../cities/veyrhold.md)
+Base: [Veyrhold](../cities/veyrhold/index.md)
 Hall: The Wardhouse, on the First Cut
 Leader: The Spillmaster
 Joinable: Yes
@@ -14,7 +14,7 @@ Work: Containing magical accidents, repairing enchantments, maintaining civic wa
 First job: [The Street That Changed](../quests/the-street-that-changed.md)
 ```
 
-**The Spillward** is the mages' guild, based in [Veyrhold](../cities/veyrhold.md). It is not an
+**The Spillward** is the mages' guild, based in [Veyrhold](../cities/veyrhold/index.md). It is not an
 academy and it hands out no robes. Its members are the people you call when magic goes wrong: they
 contain magical accidents, repair damaged enchantments, keep the wards that protect a city working
 and investigate unstable magic.
@@ -62,7 +62,7 @@ difference between a spell that is a product and a spell that is a crime.
   wards.
 - **A licence**, which makes casting legal in Veyrhold and opens the Binding Yards to you.
 - **Certification**: the guild's stamp on your spells and enchantments, which makes them sellable
-  in [the Gilded Ascent](../cities/gilded-ascent.md).
+  in [the Gilded Ascent](../cities/gilded-ascent/index.md).
 - **The right of entry**: as a Warden you can enter a building where you suspect a spill. Abuse it
   and you lose it.
 - **Spill salvage**: things changed by a spill are strange and valuable, and the guild keeps first

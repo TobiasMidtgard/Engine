@@ -5,7 +5,7 @@ summary: The spiritualists who guard Orath's sacred places, keep the peace betwe
 status: draft
 tags: Faith, Relics, Diplomacy
 Type: Spiritual order
-Base: [Orath](../cities/orath.md), the Hollow Crown and the First Spring
+Base: [Orath](../cities/orath/index.md), the Hollow Crown and the First Spring
 Leader: The four Keybearers, one for each faith
 Joinable: Yes, whatever you believe
 ## Public face
@@ -13,7 +13,7 @@ Work: Pilgrimages, guarding sacred sites, funerals, verifying relics, mediating 
 First job: [A Miracle Shared](../quests/a-miracle-shared.md)
 ```
 
-**The Accord of Four Keys** is the spiritualists' order of [Orath](../cities/orath.md). It guards
+**The Accord of Four Keys** is the spiritualists' order of [Orath](../cities/orath/index.md). It guards
 the Hollow Crown and the First Spring, keeps the peace between the city's four faiths, and carries
 that work out into the world: its members lead pilgrimages, protect sacred sites, hold funerals,
 verify relics and mediate wherever faiths collide.
@@ -81,7 +81,7 @@ shared part of the Hollow Crown. Every faith can explain it convincingly, while
 [the Spillward](spillward.md) suspects it is simply magic.
 
 The order's longer story runs into Orath's own: the First Spring is weakening, and the city's
-council would rather nobody knew (see [Orath](../cities/orath.md#quests-and-rumours)).
+council would rather nobody knew (see [Orath](../cities/orath/index.md#quests-and-rumours)).
 
 > [!WARNING]
 > Spoilers for the order's endings below.

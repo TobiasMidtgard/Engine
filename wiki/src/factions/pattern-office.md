@@ -5,7 +5,7 @@ summary: The engineers of Tessara, who keep its Patternwork carrying water, powe
 status: draft
 tags: Engineering, Technology, Tessara
 Type: Engineers' guild
-Base: [Tessara](../cities/tessara.md)
+Base: [Tessara](../cities/tessara/index.md)
 Hall: The Drafting Halls, beside the Mnemeion
 Leader: The Director of Patterns
 Joinable: Yes
@@ -14,7 +14,7 @@ Work: Maintaining the Patternwork for water, power, heat, information, transport
 First job: [Every Repair Has an Owner](../quests/every-repair-has-an-owner.md)
 ```
 
-**The Pattern Office** is the guild of engineers and technologists of [Tessara](../cities/tessara.md).
+**The Pattern Office** is the guild of engineers and technologists of [Tessara](../cities/tessara/index.md).
 It maintains the Patternwork, the ceramic tiles whose channels carry the city's water, power, heat,
 information and transport, and it keeps the city's buildings safe. In a city run by the machine
 mind Ison, the Pattern Office is the human hand on the machine.
@@ -52,7 +52,7 @@ laid the first cores of the Mnemeion. Every engineer learns the Last Artificer's
   are so simple that children in the poorest district repair their own fountains.
 - **[Doros Menti](../people/doros-menti.md)**, Director of Patterns: one coordinated network that predicts demand and prevents
   failures. He trusts Ison more than he trusts people, and he is usually right.
-- **[Ione Sarakis](../people/ione-sarakis.md)**, patent architect: money from [Sky City](../cities/sky-city.md) can speed up
+- **[Ione Sarakis](../people/ione-sarakis.md)**, patent architect: money from [Sky City](../cities/sky-city/index.md) can speed up
   invention, but investors only fund designs they can own and hide. Her black-glazed work for the
   Closed Kilns is the most advanced in the world, and nobody but her can mend it.
 - **[Corin Ostrander](../people/corin-ostrander.md)**, a quiet draughtsman who spends his nights in Veyrhold: he believes a pattern
@@ -64,7 +64,7 @@ laid the first cores of the Mnemeion. Every engineer learns the Last Artificer's
   Shaping, and firearms and energy weapons.
 - **Access** to every public pattern in Tessara, and the Menders' tunnels beneath it.
 - **Aegis sets**: as a Pattern-reader you may draw an Aegis Sentinel, Iris Strider or Atlas Bastion
-  set for Office work (see [Tessara](../cities/tessara.md#arms-and-armour)).
+  set for Office work (see [Tessara](../cities/tessara/index.md#arms-and-armour)).
 - **Workshops** in the Drafting Halls, with kilns for firing your own tiles.
 - **Certification**: a pattern the Office has signed may be sold and connected anywhere in Tessara.
 

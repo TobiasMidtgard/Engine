@@ -23,7 +23,7 @@ carry weapons and armour made from their pact, and open gates that demons can wa
 
 There are no schools of Pactbinding. Every pactbinder learns from their **patron**, the demon they
 made a pact with, and every patron teaches what suits it. Summoning circles, pact contracts and the
-names of demons are sold in the Hollow Market of [the Second City](../cities/second-city.md), and
+names of demons are sold in the Hollow Market of [the Second City](../cities/second-city/index.md), and
 very few of them are genuine. Pactbinding is illegal everywhere, including the Eaves, where the
 Night Council fears demons more than it fears the Magistracy.
 

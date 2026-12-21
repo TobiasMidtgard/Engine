@@ -5,7 +5,7 @@ summary: A quiet Pattern Office draughtsman who spends his nights in Veyrhold wi
 status: draft
 tags: Person, Tessara, Veyrhold, Pattern Office, Spillward
 Role: Draughtsman, living-pattern researcher
-Home: [Tessara](../cities/tessara.md) by day, [Veyrhold](../cities/veyrhold.md) by night
+Home: [Tessara](../cities/tessara/index.md) by day, [Veyrhold](../cities/veyrhold/index.md) by night
 Faction: [The Pattern Office](../factions/pattern-office.md), and [The Spillward](../factions/spillward.md)
 Services: Living patterns, if he trusts you
 ## Where to find him

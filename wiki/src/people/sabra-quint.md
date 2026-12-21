@@ -5,7 +5,7 @@ summary: An examiner of the Spillward who reads old spill reports for a living, 
 status: draft
 tags: Person, Veyrhold, Spillward, Main story
 Role: Examiner of the Spillward
-Home: [Veyrhold](../cities/veyrhold.md), the Spillward's record hall
+Home: [Veyrhold](../cities/veyrhold/index.md), the Spillward's record hall
 Faction: [The Spillward](../factions/spillward.md)
 Services: Spill records; Attunement-reading lessons
 ## Where to find her

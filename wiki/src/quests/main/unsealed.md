@@ -5,7 +5,7 @@ summary: Get into the Ledger Floor of the Gilded Ascent without a seal, find Ivo
 status: draft
 tags: Infiltration, Act I
 Type: Main story
-Where: [The Gilded Ascent](../../cities/gilded-ascent.md): the Toll Rings, the Commons and the Ledger Floor
+Where: [The Gilded Ascent](../../cities/gilded-ascent/index.md): the Toll Rings, the Commons and the Ledger Floor
 Given by: Kit Fenn
 Part of: [The Unsealed](index.md), Act I: Nobody
 ## The job
@@ -14,7 +14,7 @@ Danger: 2/5
 Leads to: [A Spring Running Dry](a-spring-running-dry.md)
 ```
 
-[The Gilded Ascent](../../cities/gilded-ascent.md) lets anyone into the Commons for one chit, and
+[The Gilded Ascent](../../cities/gilded-ascent/index.md) lets anyone into the Commons for one chit, and
 nobody onto the tiers above without the right seal. Ivo Tarrant's office is in the Charter House
 on the **Ledger Floor**, four tiers up, behind gates that check for a Gold Seal. You have no seal
 at all.

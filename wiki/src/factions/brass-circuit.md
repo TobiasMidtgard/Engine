@@ -5,7 +5,7 @@ summary: Arena fighters and brawlers, who run the tournaments and prize fights o
 status: draft
 tags: Arena, Melee, Fame
 Type: Fighters' guild
-Base: [Arena City](../cities/arena-city.md)
+Base: [Arena City](../cities/arena-city/index.md)
 Hall: The Undercroft, beneath the Grand Exchange
 Leader: The Circuit Board of four
 Joinable: Yes
@@ -15,7 +15,7 @@ First job: [The Bout That Broke Wrong](../quests/the-bout-that-broke-wrong.md)
 ```
 
 **The Brass Circuit** is the guild of arena fighters and brawlers, based in
-[Arena City](../cities/arena-city.md). By day the city is a market for everything the rest of the
+[Arena City](../cities/arena-city/index.md). By day the city is a market for everything the rest of the
 world forbids; by night its trading floor becomes the arena, and the Circuit decides who fights on
 it, by which rules, for how much and in front of whom.
 
@@ -59,7 +59,7 @@ wrist, re-cast at every promotion.
   the guild.
 - **Captain [Brenn Askew](../people/companions/brenn-askew.md)**, the company captain: the arena should find the soldiers, officers and
   mercenaries for the wars to come. She scouts for
-  [Orravell](../cities/orravell.md)'s Crown Companies and for anyone else who pays.
+  [Orravell](../cities/orravell/index.md)'s Crown Companies and for anyone else who pays.
 - **[Mags Rennick](../people/mags-rennick.md)**, the pit organiser: formal rules favour the rich. Real brawling allows improvised
   weapons, the terrain and anyone willing to step in. She runs the open pits under the canals,
   where the Circuit's rules do not reach.

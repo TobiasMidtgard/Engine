@@ -5,7 +5,7 @@ summary: A sealed caravan reaches the Gilded Ascent with part of its cargo missi
 status: draft
 tags: Investigation, Trade, Social
 Type: Guild job
-Where: [The Gilded Ascent](../cities/gilded-ascent.md), the Caravanserai and the Bonded Halls
+Where: [The Gilded Ascent](../cities/gilded-ascent/index.md), the Caravanserai and the Bonded Halls
 Given by: [Ivo Tarrant](../people/ivo-tarrant.md)
 Faction: [The Chartered Road](../factions/chartered-road.md)
 Part of: The Chartered Road's questline (opening)
@@ -52,7 +52,7 @@ that the guild can say what happened.
 
 Everyone is lying a little, and nobody is lying about everything. The caravan master swapped four
 crates for sand at the inn on Lucan Prell's orders, so that Lucan could claim the insurance and
-sell the lamps again in [Arena City](../cities/arena-city.md). But the forger who resealed the
+sell the lamps again in [Arena City](../cities/arena-city/index.md). But the forger who resealed the
 crates was paid by **Captain [Wenna Sallow](../people/wenna-sallow.md)**'s outriders, who stole the real lamps from Lucan's own
 smugglers on the road and gave them to the frozen villages of the northern road, where they now
 heat a school.

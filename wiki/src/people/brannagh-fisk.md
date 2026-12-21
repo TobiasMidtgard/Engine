@@ -5,7 +5,7 @@ summary: Rescue forewoman of Veyrhold's lift workers, who goes down into the qua
 status: draft
 tags: Person, Veyrhold, Main story
 Role: Rescue forewoman of the lift workers
-Home: [Veyrhold](../cities/veyrhold.md), the lift house on the quarry rim
+Home: [Veyrhold](../cities/veyrhold/index.md), the lift house on the quarry rim
 Faction: The lift workers, a lodge of the [Makers' Compact](../factions/makers-compact.md)
 Services: Lift passage into the quarry; Climbing training (Rope-work, Expert)
 ## Where to find her

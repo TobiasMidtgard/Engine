@@ -68,13 +68,13 @@ blade snaps, a strap gives, a plate falls off in the middle of a fight.
 |---|---|---|---|---|
 | **Iron** | Bog iron in [the Tollands](../world/regions/the-tollands.md); the old pits of Greystair in [the Hushlands](../world/regions/the-hushlands.md) | Novice | Cheap weapons, nails, horseshoes, manacles | ×1 |
 | **Steel** | Iron and charcoal at the smelter | Novice | Almost everything | ×1.25 |
-| **Cohort steel** | [Orravell](../cities/orravell.md)'s factories; ingots sold only to allies | Apprentice | Spears, bolts, plate. Takes a better edge than ordinary steel. | ×1.35 |
+| **Cohort steel** | [Orravell](../cities/orravell/index.md)'s factories; ingots sold only to allies | Apprentice | Spears, bolts, plate. Takes a better edge than ordinary steel. | ×1.35 |
 | **Silver** | The Esk mines of the Bell Foothills and [the Whitecrowns](../world/regions/the-whitecrowns.md) | Expert | Silvered edges and inlay: they burn vampires and werebeasts | ×1 on its own; a silvered steel blade loses a tenth of its damage |
 | **Resin plate** | Orravell's resin, over woven bark | Adept | The Bough Cohorts' armour: medium protection at the weight of light | Armour ×1.2 |
-| **Stormglass** | [Sky City](../cities/sky-city.md)'s crown, after a storm | Expert | Guards and pommels; adds Storm to every hit, and conducts it | Adds 4 Storm damage |
-| **Brinewing scale** | [Keth Veyra](../cities/keth-veyra.md)'s rookery, a few a year | Expert | Facing for armour; halves Fire and Frost | Armour ×1.3 |
+| **Stormglass** | [Sky City](../cities/sky-city/index.md)'s crown, after a storm | Expert | Guards and pommels; adds Storm to every hit, and conducts it | Adds 4 Storm damage |
+| **Brinewing scale** | [Keth Veyra](../cities/keth-veyra/index.md)'s rookery, a few a year | Expert | Facing for armour; halves Fire and Frost | Armour ×1.3 |
 | **Echo-crawler shell** | [Echo-crawlers](../creatures/echo-crawler.md) | Adept | Quiet armour plates | Armour ×1, and silent |
-| **Hushstone** | [Veyrhold](../cities/veyrhold.md)'s quarry | Apprentice | Manacles, grips that drink a failed spell's backlash, plates against magic | Drinks enchantments; can't be enchanted |
+| **Hushstone** | [Veyrhold](../cities/veyrhold/index.md)'s quarry | Apprentice | Manacles, grips that drink a failed spell's backlash, plates against magic | Drinks enchantments; can't be enchanted |
 | **Avarren heartwood** | Shed limbs of Orravell's great tree | Expert | Bows and staves; Life enchantments grow in it | Bows ×1.4 |
 | **Esk steel** | Esk engineers' tools, melted down (see [Under the Dam](../world/dungeons/under-the-dam.md)) | Master | The steel of a kingdom that no longer exists: it never rusts | ×1.5 |
 

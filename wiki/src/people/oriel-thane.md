@@ -5,7 +5,7 @@ summary: A wayspeaker of the Accord who travels the pilgrim roads and listens at
 status: draft
 tags: Person, Orath, Accord of Four Keys, Pilgrim roads
 Role: Wayspeaker
-Home: [Orath](../cities/orath.md), and the pilgrim roads
+Home: [Orath](../cities/orath/index.md), and the pilgrim roads
 Faction: [The Accord of Four Keys](../factions/accord-of-four-keys.md)
 Services: Shrines and their blessings; Illusion (Insight) training to Expert
 ## Where to find them

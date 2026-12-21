@@ -22,13 +22,18 @@ every city claims at least one.
 
 | Legend | Claimed | Remembered in |
 |---|---|---|
-| **The Crownless King** | Exchange | [The Gilded Ascent](../cities/gilded-ascent.md) |
+| **The Crownless King** | Exchange | [The Gilded Ascent](../cities/gilded-ascent/index.md) |
 | **The Unseen Hand** | Possession | [Vantress](../cities/vantress/index.md) and every thieves' den |
-| **The Voice Beneath Stone** | Echo | [Rillvault](../cities/rillvault.md) |
-| **The One Who Returned** | Return | [Orath](../cities/orath.md) |
-| **The Last Artificer** | Pattern | [Tessara](../cities/tessara.md) |
-| **The Beast Without Chains** | Partnership | [Keth Veyra](../cities/keth-veyra.md) |
-| **The Empty Blade** | Severance | [The Second City](../cities/second-city.md) |
+| **The Voice Beneath Stone** | Echo | [Rillvault](../cities/rillvault/index.md) |
+| **The One Who Returned** | Return | [Orath](../cities/orath/index.md) |
+| **The Last Artificer** | Pattern | [Tessara](../cities/tessara/index.md) |
+| **The Beast Without Chains** | Partnership | [Keth Veyra](../cities/keth-veyra/index.md) |
+| **The Empty Blade** | Severance | [The Second City](../cities/second-city/index.md) |
+| **The Long Mile** | Distance | The five roads, and every outrider's saddle |
+| **The Ember Saint** | Flame | [Orath](../cities/orath/index.md)'s Covenant of Ash |
+| **The Queen Under Sand** | Endurance | [The Sifting Basin](../cities/sifting-basin/index.md) |
+| **Nobody's Daughter** | Identity | The Hanging Theatre of [Vantress](../cities/vantress/index.md) |
+| **The Stillwright** | Silence | [Veyrhold](../cities/veyrhold/index.md) |
 
 ### The Crownless King
 
@@ -82,6 +87,50 @@ contract, a bond between two people, the line between a vampire and the blood it
 Blade founded the [Last Writ](../factions/last-writ.md) after the war that ended in the Sunset
 Compact, so that killing in the Eaves would always be answerable to someone.
 
+### The Long Mile
+
+A caravan guide of the first century of the roads, who claimed **Distance**. Any road she had
+walked once was shorter the second time, for her and for whoever followed in her tracks. The
+five roads run as straight as they do because she laid them by walking, and the outriders of
+the Chartered Road still ride the first mile out of the Gilded Ascent on foot, leading their
+horses, to "let the road remember". She set out along a sixth road nobody else could see, and
+is the reason there are five.
+
+### The Ember Saint
+
+The woman who walked out of [the Great Burning](wars.md#the-great-burning) of Orath carrying a
+bowl of coals in her bare hands, and lit the first shared fire from it. The Covenant of Ash
+calls her a saint. The Spillward's historians call her an Ascendant of **Flame**, to whom fire
+was a thing that could be asked. The Covenant's wound-houses each keep a hearth lit from a
+hearth lit from hers, and consider the argument beside the point.
+
+### The Queen Under Sand
+
+The last queen of [Saffra](kingdoms.md#saffra), who would not leave. She claimed **Endurance**:
+what she held, she held. For forty years she kept a river city alive under a desert, and when
+her people finally walked out she stayed, on the grounds that a queen who leaves is a refugee.
+A sandstorm has uncovered the top of a tower in
+[the Sand-Drowned City](../world/dungeons/the-sand-drowned-city.md). There is a light in its
+window. The Basin's elders have forbidden anyone to go and knock.
+
+### Nobody's Daughter
+
+An actor of the Hanging Theatre in Vantress, about two hundred years ago, who claimed
+**Identity**. She did not play a part; she was it, down to the fingerprints and the debts, for
+as long as she chose. She is said to have been three councillors, a ward captain and her own
+understudy in one season. The theatre keeps an empty hook in its dressing room for her mask.
+The Tangle's Weight of Names is supposed to hold her last face in trust, and Sella Dask smiles
+when asked.
+
+### The Stillwright
+
+The first quarry master of Veyrhold, who claimed **Silence**. No spell could be completed
+within earshot of her unless she allowed it, which is the only reason the city's first
+generation of mages survived each other. She wrote the first of
+[the Spillward's rules](books/the-spillward-rules.md) and cut the first posted bay with her
+own hands. In her old age she is said to have gone down to the deepest cut and told something
+to be quiet. The Spillward will not say whether it is still obeying.
+
 ## The living
 
 > [!WARNING]
@@ -89,6 +138,7 @@ Compact, so that killing in the Eaves would always be answerable to someone.
 
 Living Ascendants are mostly rumours. A woman in Sky City's Crown is said to have stopped a storm by
 refusing to let it pass. An old tortoise on the Keepers' Road is said to be much older than any
-tortoise should be. Somebody in the Last Writ has not aged in fifty years. When you start to
+tortoise should be. Somebody in the Last Writ has not aged in fifty years. A registrar in the Gilded Ascent has not been wrong about anything in
+thirty years. A light has come on in a tower under the desert. When you start to
 [ascend](../play/ascension.md#ascension), the others will notice, and some of them will come to
 look at you.

@@ -13,11 +13,11 @@ Danger: 1/5
 Levels: 1 to 10
 ## Getting there
 Roads: All Five Roads meet here
-Cities: [The Gilded Ascent](../../cities/gilded-ascent.md), and [Sky City](../../cities/sky-city.md) above it
+Cities: [The Gilded Ascent](../../cities/gilded-ascent/index.md), and [Sky City](../../cities/sky-city/index.md) above it
 Neighbours: [The Bell Foothills](the-bell-foothills.md), [the Pilgrim Hills](the-pilgrim-hills.md), [the Hollow Downs](the-hollow-downs.md), [the Black Steppe](the-black-steppe.md)
 ```
 
-**The Tollands** are the farmland around [the Gilded Ascent](../../cities/gilded-ascent.md): the plain the
+**The Tollands** are the farmland around [the Gilded Ascent](../../cities/gilded-ascent/index.md): the plain the
 spire stands on, and everything within a day's ride of its Toll Rings. Every road on the continent
 runs through them, and so does most of its money. The fields are rich, the villages are prosperous
 and nervous, and every farm has a seal-holder in the family, or wants one.

@@ -23,7 +23,7 @@ city can own it.
 The Compact runs apprenticeships, sets quality standards, shares workshops and negotiates wages
 and contracts. Its **maker's mark**, stamped beside a craftsperson's own mark, says that an item
 was made by someone who passed the lodge's tests, from the materials it claims. In
-[the Gilded Ascent](../cities/gilded-ascent.md) an enchanted item without a registered mark is
+[the Gilded Ascent](../cities/gilded-ascent/index.md) an enchanted item without a registered mark is
 "blank work" and cannot be sold at all.
 
 The Makers decide who owns production; how machines and infrastructure are designed is a question
@@ -37,13 +37,13 @@ swords. Two of those kingdoms are gone now. The Compact signed the peace, and th
 
 | Lodge | Trades | Where it is strongest |
 |---|---|---|
-| **Smiths** | Weapons, armour, tools, locks | [Orravell](../cities/orravell.md)'s factories, [Veyrhold](../cities/veyrhold.md) |
-| **Enchanters** | Enchanting, runes, scrolls, wands | Veyrhold, [Sky City](../cities/sky-city.md) |
-| **Brewers** | Ale, spirits and potions | [Rillvault](../cities/rillvault.md), [Vantress](../cities/vantress/index.md) |
-| **Builders** | Masonry, carpentry, bridges, rafts | Vantress, [Keth Veyra](../cities/keth-veyra.md) |
-| **Cooks** | Kitchens, preserving, provisioning | Rillvault, [Orath](../cities/orath.md) |
-| **Weavers** | Cloth, rope, sails, silk | Vantress, [Oruvai](../cities/oruvai.md)'s trading posts |
-| **Glassmakers** | Glass, lenses, stormglass and basin glass | The [Sifting Basin](../cities/sifting-basin.md), Sky City |
+| **Smiths** | Weapons, armour, tools, locks | [Orravell](../cities/orravell/index.md)'s factories, [Veyrhold](../cities/veyrhold/index.md) |
+| **Enchanters** | Enchanting, runes, scrolls, wands | Veyrhold, [Sky City](../cities/sky-city/index.md) |
+| **Brewers** | Ale, spirits and potions | [Rillvault](../cities/rillvault/index.md), [Vantress](../cities/vantress/index.md) |
+| **Builders** | Masonry, carpentry, bridges, rafts | Vantress, [Keth Veyra](../cities/keth-veyra/index.md) |
+| **Cooks** | Kitchens, preserving, provisioning | Rillvault, [Orath](../cities/orath/index.md) |
+| **Weavers** | Cloth, rope, sails, silk | Vantress, [Oruvai](../cities/oruvai/index.md)'s trading posts |
+| **Glassmakers** | Glass, lenses, stormglass and basin glass | The [Sifting Basin](../cities/sifting-basin/index.md), Sky City |
 
 ## Ranks
 

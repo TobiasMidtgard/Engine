@@ -103,15 +103,15 @@ than choking, and it is murder in every city (see [Crime](crime.md)).
 
 Each city sees in its own way:
 
-- **[Tessara](../cities/tessara.md)**: Ison watches through the Patternwork. Walls notice. Pattern
+- **[Tessara](../cities/tessara/index.md)**: Ison watches through the Patternwork. Walls notice. Pattern
   tilers know where its eyes are blind.
-- **[Oruvai](../cities/oruvai.md)**: nearly every leaf can sense you. Sneaking there is close to
+- **[Oruvai](../cities/oruvai/index.md)**: nearly every leaf can sense you. Sneaking there is close to
   impossible; being welcome is easier.
-- **[The Gilded Ascent](../cities/gilded-ascent.md)**: Seal Wardens check seals at every tier gate,
+- **[The Gilded Ascent](../cities/gilded-ascent/index.md)**: Seal Wardens check seals at every tier gate,
   so you are seen as a number. Without a seal you are a stranger by definition.
 - **[Vantress](../cities/vantress/index.md)**: districts move, routes open and close with the tide,
   and the guards of one raft can't follow you onto the next.
-- **[The Second City](../cities/second-city.md)**: by day the Boulevard watches the street; at night
+- **[The Second City](../cities/second-city/index.md)**: by day the Boulevard watches the street; at night
   the Eaves watch the roofs, and their eyes see in the dark.
 
 ## Animals

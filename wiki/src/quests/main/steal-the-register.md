@@ -5,7 +5,7 @@ summary: The Tangle's greatest job: rob the Counting Deep beneath the Gilded Asc
 status: draft
 tags: Heist, Vantress, Gilded Ascent, Act III
 Type: Main story
-Where: [Vantress](../../cities/vantress/index.md) (the planning), then [the Gilded Ascent](../../cities/gilded-ascent.md): the Fifth Reserve and the Counting Deep
+Where: [Vantress](../../cities/vantress/index.md) (the planning), then [the Gilded Ascent](../../cities/gilded-ascent/index.md): the Fifth Reserve and the Counting Deep
 Given by: [Tal Oran](../../people/tal-oran.md), Weight of Work of the Tangle
 Faction: [The Tangle](../../factions/thieves-guild.md)
 Part of: [The Unsealed](index.md), Act III: Ascendant

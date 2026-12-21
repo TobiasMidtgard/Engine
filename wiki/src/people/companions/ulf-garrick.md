@@ -5,7 +5,7 @@ summary: Warden-Captain of the Seal Wardens, the best fighter in the Gilded Asce
 status: draft
 tags: Companion, Warrior, Gilded Ascent, Awakened, Boss
 Role: Warden-Captain of the Seal Wardens
-Home: [The Gilded Ascent](../../cities/gilded-ascent.md), the Wardens' hall on the Ledger Floor
+Home: [The Gilded Ascent](../../cities/gilded-ascent/index.md), the Wardens' hall on the Ledger Floor
 Faction: The Registry of Seals, for now
 Fights as: Warrior: Awakened strength, a two-handed sword
 Romance: No
@@ -19,7 +19,7 @@ Opens: When he joins
 ```
 
 **Warden-Captain Ulf Garrick** commands the **Seal Wardens**, the grey-coated guards who check
-seals at every gate of [the Gilded Ascent](../../cities/gilded-ascent.md) and carry the Registry's
+seals at every gate of [the Gilded Ascent](../../cities/gilded-ascent/index.md) and carry the Registry's
 warrants across the continent. He is fifty-eight, enormous, courteous, and the best fighter the city
 has. He is also one of the [Awakened](../../play/ascension.md#awakening): eleven years ago, at the
 human limit and dying of a wound, he was offered a road past it by the Registrar of Seals, and took

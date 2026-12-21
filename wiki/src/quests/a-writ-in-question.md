@@ -5,7 +5,7 @@ summary: Escort a witness across the rooftops of the Second City to the hearing 
 status: draft
 tags: Escort, Investigation, Rooftops
 Type: Guild job
-Where: [The Second City](../cities/second-city.md), the Eaves
+Where: [The Second City](../cities/second-city/index.md), the Eaves
 Given by: [Edrin Vasse](../people/edrin-vasse.md)
 Faction: [The Last Writ](../factions/last-writ.md)
 Part of: The Last Writ's questline (opening)

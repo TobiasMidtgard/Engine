@@ -143,11 +143,11 @@ with a traveller who will water it and return it to good soil.
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Animal handling, Vitalism (Wilds) | [Rain-Back](../people/rain-back.md), if you have met it | Master |
+| Animal handling, Vitalism (Wilds) | [Rain-Back](../../people/rain-back.md), if you have met it | Master |
 
 ### In the main story
 
-[Moss-Under-Stone](../people/companions/moss-under-stone.md) finds you on the roads nearby.
+[Moss-Under-Stone](../../people/companions/moss-under-stone.md) finds you on the roads nearby.
 
 ## Quests and rumours
 

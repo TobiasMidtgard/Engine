@@ -13,7 +13,7 @@ Value: Free in Tessara; 3 marks elsewhere
 Teaches: Engineering +2; read a simple Patternwork chain
 ```
 
-***First Tiles*** is the book every child in [Tessara](../../cities/tessara.md) learns to read machines
+***First Tiles*** is the book every child in [Tessara](../../cities/tessara/index.md) learns to read machines
 from. [The Pattern Office](../../factions/pattern-office.md) gives it away, and revises it every year
 after the Open Measure, when the citizens vote on Ison's charter. It explains the seven kinds of tile
 (power, motion, heat, signal, sense, memory and gate), how a chain of them makes a program, and how

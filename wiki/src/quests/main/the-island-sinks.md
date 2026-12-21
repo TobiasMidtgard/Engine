@@ -5,7 +5,7 @@ summary: Sky City's chains have gone slack for the first time in four hundred ye
 status: draft
 tags: Sky City, Politics, Act I
 Type: Main story
-Where: [Sky City](../../cities/sky-city.md): the Hanging Market, the Crown and the Deepworks
+Where: [Sky City](../../cities/sky-city/index.md): the Hanging Market, the Crown and the Deepworks
 Given by: [Ivo Tarrant](../../people/ivo-tarrant.md), then the Council of Three Anchors
 Part of: [The Unsealed](index.md), Act I: Nobody
 ## The job
@@ -14,7 +14,7 @@ Danger: 3/5
 Leads to: [What the Builders Buried](what-the-builders-buried.md)
 ```
 
-[Sky City](../../cities/sky-city.md) has floated above the clouds beside the Gilded Ascent for four
+[Sky City](../../cities/sky-city/index.md) has floated above the clouds beside the Gilded Ascent for four
 centuries, held down by three great chains that have always been taut. This month they are not. The
 island is sinking an inch a day, and the city has noticed: the cloud nets hang lower, the lower
 caverns are damp, and the airships of the Hanging Market dock at a new level every morning.

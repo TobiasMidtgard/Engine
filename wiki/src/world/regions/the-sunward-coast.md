@@ -13,11 +13,11 @@ Danger: 2/5
 Levels: 42 to 58
 ## Getting there
 Roads: [The Glass Road](../../play/travel.md#the-five-roads), and the east sea
-Cities: [Tessara](../../cities/tessara.md)
+Cities: [Tessara](../../cities/tessara/index.md)
 Neighbours: [The Pilgrim Hills](the-pilgrim-hills.md), [the Sifting Desert](the-sifting-desert.md)
 ```
 
-**The Sunward Coast** is the warm, fertile shore around [Tessara](../../cities/tessara.md), the most advanced
+**The Sunward Coast** is the warm, fertile shore around [Tessara](../../cities/tessara/index.md), the most advanced
 city in the world, and Tessara's patterns reach far beyond its walls: tram lines run along the coast,
 terraces plant and harvest themselves, and every village fountain is a public pattern that its
 children can mend. It is the safest country on the continent outside the Tollands, and the strangest

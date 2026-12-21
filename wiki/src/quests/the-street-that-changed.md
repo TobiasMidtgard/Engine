@@ -5,7 +5,7 @@ summary: A magical spill is rewriting a street of homes on Veyrhold's rim. The u
 status: draft
 tags: Magic, Containment, Investigation
 Type: Guild job
-Where: [Veyrhold](../cities/veyrhold.md), Sunledge
+Where: [Veyrhold](../cities/veyrhold/index.md), Sunledge
 Given by: [Halvard Cray](../people/halvard-cray.md)
 Faction: [The Spillward](../factions/spillward.md)
 Part of: The Spillward's questline (opening)

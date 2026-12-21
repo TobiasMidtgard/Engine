@@ -13,14 +13,14 @@ Danger: 2/5
 Levels: 1 to 12
 ## Getting there
 Roads: [The Bell Road](../../play/travel.md#the-five-roads)
-Cities: None; [Keth Veyra](../../cities/keth-veyra.md) lies beyond them, in the mountains
+Cities: None; [Keth Veyra](../../cities/keth-veyra/index.md) lies beyond them, in the mountains
 Neighbours: [The Valley](the-valley.md), [the Tollands](the-tollands.md), [the Whitecrowns](the-whitecrowns.md)
 ```
 
 **The Bell Foothills** rise north of [the Tollands](the-tollands.md) and climb, for four days on the
 Bell Road, towards the snow. They are the first wild country most travellers see: woods that close
 over the road, rivers too fast to wade, villages a day apart, and the old mine towns of the
-**Kingdom of Esk**, whose engineers once built the great dam at [Keth Veyra](../../cities/keth-veyra.md).
+**Kingdom of Esk**, whose engineers once built the great dam at [Keth Veyra](../../cities/keth-veyra/index.md).
 [The Valley](the-valley.md) lies a day's walk west of the road, up its own river. The main story
 begins here (see [The Bell Road](../../quests/main/the-bell-road.md)).
 

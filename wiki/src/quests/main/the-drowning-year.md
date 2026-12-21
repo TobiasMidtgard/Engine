@@ -5,7 +5,7 @@ summary: Keth Veyra's animals have started refusing work, and the keeper familie
 status: draft
 tags: Keth Veyra, Animals, Act III
 Type: Main story
-Where: [Keth Veyra](../../cities/keth-veyra.md): the Gateworks, the Deep Streets and the black stone beneath the dam
+Where: [Keth Veyra](../../cities/keth-veyra/index.md): the Gateworks, the Deep Streets and the black stone beneath the dam
 Given by: Sere, pactkeeper of the Keepers' Road
 Part of: [The Unsealed](index.md), Act III: Ascendant
 ## The job
@@ -14,7 +14,7 @@ Danger: 5/5
 Leads to: [Steal the Register](steal-the-register.md)
 ```
 
-[Keth Veyra](../../cities/keth-veyra.md) does not let outsiders in, and you are about as outside as
+[Keth Veyra](../../cities/keth-veyra/index.md) does not let outsiders in, and you are about as outside as
 a person can be. **[Sere](../../people/sere.md)**, the pactkeeper of the [Keepers' Road](../../factions/keepers-road.md),
 gets you through the gate anyway, because the animals have started refusing work and Sere believes
 they are right.

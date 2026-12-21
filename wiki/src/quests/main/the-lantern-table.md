@@ -5,7 +5,7 @@ summary: Before the Great Restriking, gather the cities. Every choice you made i
 status: draft
 tags: Politics, War, Act III
 Type: Main story
-Where: Every city you helped, then the Summit of [the Gilded Ascent](../../cities/gilded-ascent.md)
+Where: Every city you helped, then the Summit of [the Gilded Ascent](../../cities/gilded-ascent/index.md)
 Given by: Gisela Quell's invitation, and Ivo Tarrant
 Part of: [The Unsealed](index.md), Act III: Ascendant
 ## The job

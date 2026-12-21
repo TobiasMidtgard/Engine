@@ -5,7 +5,7 @@ summary: The Sealkeeper of the Gilded Ascent, who chairs the Court of Seals, kee
 status: draft
 tags: Person, Gilded Ascent, Chartered Road, Main story
 Role: Sealkeeper, chair of the Court of Seals
-Home: [The Gilded Ascent](../cities/gilded-ascent.md), the Summit
+Home: [The Gilded Ascent](../cities/gilded-ascent/index.md), the Summit
 Faction: [The Chartered Road](../factions/chartered-road.md), old seal holders
 Seal: Glass, and the Sixth Seal
 Services: Seal examinations; Advocate training in Persuasion (Master)
@@ -32,7 +32,7 @@ opens.
 
 | Service | What | Price |
 |---|---|---|
-| **Seal examinations** | Sit the exam for a Copper, Silver or Gold Seal (see [The Gilded Ascent](../cities/gilded-ascent.md)) | The seal's fee |
+| **Seal examinations** | Sit the exam for a Copper, Silver or Gold Seal (see [The Gilded Ascent](../cities/gilded-ascent/index.md)) | The seal's fee |
 | **Training** | Persuasion up to Master, Advocate branch only: courts, hearings, the Court of Seals | See [Training](../play/skills.md#training) |
 
 She does not train anyone on the Unsealed List.

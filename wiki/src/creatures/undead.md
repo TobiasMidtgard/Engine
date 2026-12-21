@@ -60,7 +60,7 @@ a door will guard it for a hundred years. They are clumsy with anything their bo
 how to do in life. Kill the necromancer and most undead fall where they stand; a lich's servants
 keep going.
 
-In the Eaves of [the Second City](../cities/second-city.md), the dead workforce is registered by the
+In the Eaves of [the Second City](../cities/second-city/index.md), the dead workforce is registered by the
 Pale Archive, and you will see skeletons carrying coal up the stairs.
 
 ## Strategy
@@ -71,5 +71,5 @@ and break its **phylactery**, the vessel that holds its soul.
 
 ## Locations
 
-- [The Second City](../cities/second-city.md): the Pale Archive and the Eaves.
+- [The Second City](../cities/second-city/index.md): the Pale Archive and the Eaves.
 - Old battlefields and graveyards, wherever a necromancer has been at work.

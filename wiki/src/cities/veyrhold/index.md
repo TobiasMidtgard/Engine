@@ -14,7 +14,7 @@ Ruled by: Quarry landlords, chartered trades and residents' representatives
 Known for: Hushstone and dangerous enchantment work
 ## Visiting
 Districts: 7 (see below)
-Guilds: [The Spillward](../factions/spillward.md) (mages)
+Guilds: [The Spillward](../../factions/spillward.md) (mages)
 Inns: The Last Step
 Travel: Cranes, freight lifts and guarded stairways
 ```
@@ -91,7 +91,7 @@ and a charm that keeps a baby's milk warm can win more hearts than a spectacular
 | **Chainmarket** | Tools, rope, lift passes, hushstone pouches and plates |
 | **The Binding Yards** | Enchanted blades, spell foci, the hushstone-gripped rod |
 | **Sunledge** | Bakeries, orchard cider and shift bread |
-| [Ysolde Marr](../people/ysolde-marr.md) | Buys changed things from spills, and sometimes sells them |
+| [Ysolde Marr](../../people/ysolde-marr.md) | Buys changed things from spills, and sometimes sells them |
 
 **Stations**: Hedda Strom's lodge forge; licensed casting rooms with hushstone walls (1 mark an hour); an enchanting circle at the Spillward's Wardhouse.
 
@@ -99,24 +99,24 @@ and a charm that keeps a baby's milk warm can win more hearts than a spectacular
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Smithing | [Hedda Strom](../people/hedda-strom.md) | Master |
-| Vitalism (Warding) | [Halvard Cray](../people/halvard-cray.md) | Master |
-| Enchanting | [Old Tamm](../people/old-tamm.md) (Wardwright) | Expert |
-| Shaping, Illusion | [Ysolde Marr](../people/ysolde-marr.md) | Expert |
-| Climbing (Rope-work) | [Brannagh Fisk](../people/brannagh-fisk.md) | Expert |
-| Evocation, Vitalism | [Tamsin Reeve](../people/companions/tamsin-reeve.md), at the Common Hearths, for nothing | Adept |
+| Smithing | [Hedda Strom](../../people/hedda-strom.md) | Master |
+| Vitalism (Warding) | [Halvard Cray](../../people/halvard-cray.md) | Master |
+| Enchanting | [Old Tamm](../../people/old-tamm.md) (Wardwright) | Expert |
+| Shaping, Illusion | [Ysolde Marr](../../people/ysolde-marr.md) | Expert |
+| Climbing (Rope-work) | [Brannagh Fisk](../../people/brannagh-fisk.md) | Expert |
+| Evocation, Vitalism | [Tamsin Reeve](../../people/companions/tamsin-reeve.md), at the Common Hearths, for nothing | Adept |
 
 ### In the main story
 
-Main quests here: [Behind the Nine Shut Doors](../quests/main/behind-the-nine-shut-doors.md).
-[Tamsin Reeve](../people/companions/tamsin-reeve.md) can be recruited here.
+Main quests here: [Behind the Nine Shut Doors](../../quests/main/behind-the-nine-shut-doors.md).
+[Tamsin Reeve](../../people/companions/tamsin-reeve.md) can be recruited here.
 
 ## Quests and rumours
 
-- **[The Street That Changed](../quests/the-street-that-changed.md)**: the Spillward's first job for
+- **[The Street That Changed](../../quests/the-street-that-changed.md)**: the Spillward's first job for
   you. A spill is rewriting a street of homes on the rim, and the unlicensed mage who saved its
   people may be the one who caused it.
-- **[What the Crystal Remembers](../quests/what-the-crystal-remembers.md)**: steal a crystal from the
+- **[What the Crystal Remembers](../../quests/what-the-crystal-remembers.md)**: steal a crystal from the
   Sunken Works, a collapsed ruin in the hills east of the city, and survive what it does when it
   breaks.
 

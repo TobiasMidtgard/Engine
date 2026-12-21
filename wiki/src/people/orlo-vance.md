@@ -5,7 +5,7 @@ summary: "The Voice", grand promoter of the Brass Circuit: spectacle pays for th
 status: draft
 tags: Person, Arena City, Brass Circuit, Merchant
 Role: Grand promoter of the Brass Circuit
-Home: [Arena City](../cities/arena-city.md), the central platform
+Home: [Arena City](../cities/arena-city/index.md), the central platform
 Faction: [The Brass Circuit](../factions/brass-circuit.md)
 Services: Fight bookings, betting, fame
 ## Where to find him

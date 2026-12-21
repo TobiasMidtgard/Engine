@@ -5,7 +5,7 @@ summary: A patent architect of Tessara whose black-glazed work for the Closed Ki
 status: draft
 tags: Person, Tessara, Pattern Office, Closed Kilns
 Role: Patent architect
-Home: [Tessara](../cities/tessara.md), the Closed Kilns
+Home: [Tessara](../cities/tessara/index.md), the Closed Kilns
 Faction: [The Pattern Office](../factions/pattern-office.md), and the Closed Kilns
 Services: Black-glazed patternwork for sale; repairs only she can do
 ## Where to find her
@@ -14,7 +14,7 @@ Night: Sky City, more often than she admits
 ```
 
 **Ione Sarakis** is the best pattern architect in the world, and almost nobody is allowed to see her
-work. Investors from [Sky City](../cities/sky-city.md) fund the Closed Kilns' research, and they only
+work. Investors from [Sky City](../cities/sky-city/index.md) fund the Closed Kilns' research, and they only
 fund designs they can own and hide; Ione's black-glazed patterns are hidden so well that nobody but
 her can mend them. She thinks invention needs money, money needs ownership, and the Public Book is a
 lovely idea that would have left Tessara fifty years behind.

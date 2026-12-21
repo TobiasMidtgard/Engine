@@ -5,7 +5,7 @@ summary: Steal a crystal from a collapsed magical facility. When it ruptures and
 status: draft
 tags: Awakening, Main path, Transformation
 Type: Breakthrough quest
-Where: The Sunken Works, a ruin in the hills east of [Veyrhold](../cities/veyrhold.md)
+Where: The Sunken Works, a ruin in the hills east of [Veyrhold](../cities/veyrhold/index.md)
 Given by: A buyer who never gives a name
 Part of: [Awakening](../play/ascension.md#awakening)
 ## The job
@@ -18,7 +18,7 @@ There are many roads to [Awakening](../play/ascension.md#awakening). This is one
 begins as a simple theft.
 
 A buyer, who meets you only in the dark, wants a crystal from **the Sunken Works**: a magical
-research facility east of [Veyrhold](../cities/veyrhold.md) that collapsed into its own foundations
+research facility east of [Veyrhold](../cities/veyrhold/index.md) that collapsed into its own foundations
 forty years ago, and that the [Spillward](../factions/spillward.md) has sealed ever since. The
 crystal was the heart of whatever the Works were building. The buyer will pay enough to retire
 on. You will find out why.

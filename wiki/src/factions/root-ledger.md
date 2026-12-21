@@ -5,8 +5,8 @@ summary: Herbalists and harvesters who map, preserve and regulate everything use
 status: draft
 tags: Herbalism, Alchemy, Healing
 Type: Herbalists' guild
-Base: [Rillvault](../cities/rillvault.md), at the seed archive
-Chapters: Near [Oruvai](../cities/oruvai.md), [Vantress](../cities/vantress/index.md) and the [Sifting Basin](../cities/sifting-basin.md)
+Base: [Rillvault](../cities/rillvault/index.md), at the seed archive
+Chapters: Near [Oruvai](../cities/oruvai/index.md), [Vantress](../cities/vantress/index.md) and the [Sifting Basin](../cities/sifting-basin/index.md)
 Leader: The Elders of the Root
 Joinable: Yes
 ## Public face
@@ -15,8 +15,8 @@ First job: [Not Enough to Go Around](../quests/not-enough-to-go-around.md)
 ```
 
 **The Root Ledger** is the guild of herbalists and harvesters, based in
-[Rillvault](../cities/rillvault.md) with important chapters near [Oruvai](../cities/oruvai.md),
-[Vantress](../cities/vantress/index.md) and the [Sifting Basin](../cities/sifting-basin.md). Its
+[Rillvault](../cities/rillvault/index.md) with important chapters near [Oruvai](../cities/oruvai/index.md),
+[Vantress](../cities/vantress/index.md) and the [Sifting Basin](../cities/sifting-basin/index.md). Its
 ledger is a real book, or rather thousands of them: a record of every harvest ground on the
 continent, what grows there, how much was taken and how fast it came back.
 
@@ -87,7 +87,7 @@ harvesting does and which kinds of alchemy are legal.
 
 ## Rivals and allies
 
-- **[Oruvai](../cities/oruvai.md)** trades medicines with the Ledger and suspects it of treating the
+- **[Oruvai](../cities/oruvai/index.md)** trades medicines with the Ledger and suspects it of treating the
   Chorus as a harvest ground.
 - **[The Makers' Compact](makers-compact.md)**'s brewers' lodge fights the Ledger over who decides
   a recipe.

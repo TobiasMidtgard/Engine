@@ -38,7 +38,7 @@ that soaks everything like water in soil. A caster draws on the Ethereal around 
 it in their own body, and shapes it into a spell. What a body can hold is called **mana**. Most
 people hold barely enough to light a candle; trained mages hold enough to light a street.
 
-The engineers of [Tessara](../cities/tessara.md) send **Ethereal signals** through it, carrying
+The engineers of [Tessara](../cities/tessara/index.md) send **Ethereal signals** through it, carrying
 messages along their Patternwork faster than any rider. Spells that are cast too hard, or that
 fail, leave the Ethereal disturbed, and the disturbance has to go somewhere: that is what the
 [Spillward](../factions/spillward.md) calls a **spill**.
@@ -50,10 +50,10 @@ These are **wells**, or raw Fundaments, and they change everything near them.
 
 | Well | Where | What it does |
 |---|---|---|
-| **The First Spring** | [Orath](../cities/orath.md) | Its water heals, and the Spillward suspects raw Life beneath it. The Accord of Four Keys does not like the suggestion. |
-| **The Deepworks well** | Inside [Sky City](../cities/sky-city.md)'s rock | A well of raw Force, pushing upwards. It is why the island floats, and why its chains are always taut. |
+| **The First Spring** | [Orath](../cities/orath/index.md) | Its water heals, and the Spillward suspects raw Life beneath it. The Accord of Four Keys does not like the suggestion. |
+| **The Deepworks well** | Inside [Sky City](../cities/sky-city/index.md)'s rock | A well of raw Force, pushing upwards. It is why the island floats, and why its chains are always taut. |
 | **The storm crowns** | The air above Sky City | Lightning strikes the island's crown again and again, and the sand of its terraces fuses into stormglass. |
-| **The Sunken Works** | East of [Veyrhold](../cities/veyrhold.md) | Not a natural well: a fragment of raw Mind made by people, and sealed (see [What the Crystal Remembers](../quests/what-the-crystal-remembers.md)). |
+| **The Sunken Works** | East of [Veyrhold](../cities/veyrhold/index.md) | Not a natural well: a fragment of raw Mind made by people, and sealed (see [What the Crystal Remembers](../quests/what-the-crystal-remembers.md)). |
 
 Surviving raw exposure to a well is one of the known roads to
 [Awakening](../play/ascension.md#awakening). Most people who try it do not survive.

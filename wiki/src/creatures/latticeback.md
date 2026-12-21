@@ -6,7 +6,7 @@ image: creatures/latticeback.jpg
 caption: Latticebacks at a sand colony in the Cradle Courts
 status: draft
 Type: Beast
-Habitat: The sifting grounds of the [Sifting Basin](../cities/sifting-basin.md)
+Habitat: The sifting grounds of the [Sifting Basin](../cities/sifting-basin/index.md)
 Behaviour: Social burrower; kept by keepers
 Danger: 1/5
 ## Combat
@@ -19,7 +19,7 @@ Drops: Empty nests, rich in minerals
 ```
 
 The **latticeback** is a small, social, armoured burrower of the desert. The people of the
-[Sifting Basin](../cities/sifting-basin.md) keep whole colonies of them, because their empty nests
+[Sifting Basin](../cities/sifting-basin/index.md) keep whole colonies of them, because their empty nests
 are rich in metal.
 
 ## Behaviour
@@ -41,4 +41,4 @@ grounds build nests of different metals.
 
 ## Locations
 
-- [Sifting Basin](../cities/sifting-basin.md): the Windward Steps and the Cradle Courts.
+- [Sifting Basin](../cities/sifting-basin/index.md): the Windward Steps and the Cradle Courts.

@@ -16,7 +16,7 @@ Loot: Raw Mind, research notes, changed things
 Quests: [What the Crystal Remembers](../../quests/what-the-crystal-remembers.md)
 ```
 
-**The Sunken Works** were a research facility east of [Veyrhold](../../cities/veyrhold.md), built by people trying
+**The Sunken Works** were a research facility east of [Veyrhold](../../cities/veyrhold/index.md), built by people trying
 to make a well: to raise a Fundament on purpose. Forty years ago it collapsed into its own foundations,
 and the Spillward sealed it under hushstone and guard. Inside, a crystal of raw **Mind** has been
 rewriting everything near it ever since (see [What the Crystal Remembers](../../quests/what-the-crystal-remembers.md)).

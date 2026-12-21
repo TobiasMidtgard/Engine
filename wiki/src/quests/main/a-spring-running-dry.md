@@ -5,7 +5,7 @@ summary: The First Spring of Orath is weakening on the eve of the Unbarred Night
 status: draft
 tags: Orath, Investigation, Act I
 Type: Main story
-Where: [Orath](../../cities/orath.md): the Hollow Crown, the Underchoir and the fifth passage
+Where: [Orath](../../cities/orath/index.md): the Hollow Crown, the Underchoir and the fifth passage
 Given by: [Ivo Tarrant](../../people/ivo-tarrant.md), then Ilyan Dareth
 Part of: [The Unsealed](index.md), Act I: Nobody
 ## The job
@@ -14,7 +14,7 @@ Danger: 3/5
 Leads to: [The Island Sinks](the-island-sinks.md)
 ```
 
-You reach [Orath](../../cities/orath.md) three days before **the Unbarred Night**, when every door in
+You reach [Orath](../../cities/orath/index.md) three days before **the Unbarred Night**, when every door in
 the city stands open and a hundred thousand pilgrims come to drink from the First Spring. The
 Spring has started to weaken. The four faiths have not announced it. Somebody is already selling
 "miraculous water" from barrels in the Fifth Quarter.

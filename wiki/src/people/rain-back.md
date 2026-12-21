@@ -5,7 +5,7 @@ summary: An ancient tortoise envoy of Oruvai who walks with the Keepers' Road, v
 status: draft
 tags: Person, Oruvai, Keepers' Road, Main story, Ascendant
 Role: Envoy of Oruvai to the Keepers' Road
-Home: [Oruvai](../cities/oruvai.md), and wherever Holm Agrest's chapter is
+Home: [Oruvai](../cities/oruvai/index.md), and wherever Holm Agrest's chapter is
 Faction: [The Keepers' Road](../factions/keepers-road.md), and the Chorus
 Services: Wilds Vitalism and Animal handling training (Master); the roads to Awakening
 ## Where to find it
@@ -13,7 +13,7 @@ Usually: With Holm Agrest's travelling chapter on the Five Roads
 Main story: The Human Limit, A Door Nobody Locked, Steal the Register, A Law of Your Own
 ```
 
-**Rain-Back** is an old tortoise of [Oruvai](../cities/oruvai.md), much older than any tortoise
+**Rain-Back** is an old tortoise of [Oruvai](../cities/oruvai/index.md), much older than any tortoise
 should be, with a shell as wide as a cart wheel and grown over with moss, lichen and one small,
 persistent fern. It travels with Holm Agrest's chapter of the [Keepers' Road](../factions/keepers-road.md)
 as Oruvai's envoy, and it speaks through a listener bloom in a voice that sounds like a forest

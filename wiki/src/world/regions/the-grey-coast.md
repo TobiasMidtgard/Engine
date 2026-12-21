@@ -13,11 +13,11 @@ Danger: 3/5
 Levels: 32 to 48
 ## Getting there
 Roads: [The Crown Road](../../play/travel.md#the-five-roads), and the west sea
-Cities: [The Second City](../../cities/second-city.md)
+Cities: [The Second City](../../cities/second-city/index.md)
 Neighbours: [The Canopy Marches](the-canopy-marches.md), the west sea
 ```
 
-**The Grey Coast** is the cold, foggy shore around [the Second City](../../cities/second-city.md), where the
+**The Grey Coast** is the cold, foggy shore around [the Second City](../../cities/second-city/index.md), where the
 Crown Road reaches the sea. It is a coast of black cliffs and grey harbours, of fishing towns that
 shutter their windows at sunset and moors where the werebeast clans of the Eaves run on the nights
 the city is too small for them. Under the Sunset Compact, the Eaves don't feed on the Boulevard.

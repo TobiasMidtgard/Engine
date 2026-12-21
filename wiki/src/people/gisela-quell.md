@@ -5,7 +5,7 @@ summary: Registrar of Seals of the Gilded Ascent. Small, neat, kind, and never o
 status: draft
 tags: Person, Gilded Ascent, Main story, Villain, Ascendant
 Role: Registrar of Seals
-Home: [The Gilded Ascent](../cities/gilded-ascent.md), the Registry on the Ledger Floor
+Home: [The Gilded Ascent](../cities/gilded-ascent/index.md), the Registry on the Ledger Floor
 Faction: The Registry of Seals and the Court of Seals
 Seal: Glass
 Services: None. She is not for sale.
@@ -15,7 +15,7 @@ Night: Her rooms above the Registry, or the Counting Deep
 Main story: All three acts
 ```
 
-**Gisela Quell** is the **Registrar of Seals** of [the Gilded Ascent](../cities/gilded-ascent.md):
+**Gisela Quell** is the **Registrar of Seals** of [the Gilded Ascent](../cities/gilded-ascent/index.md):
 the keeper of the ledger that records every seal ever struck, and so every person on the continent
 who matters to a bank, a court or a caravan. She has held the office for nineteen years and has
 never been found to make a single mistake in it.

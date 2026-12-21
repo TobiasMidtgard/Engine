@@ -204,14 +204,14 @@ stronger and steadier (see [Spellcrafting](../magic/spellcrafting.md)).
 
 | Maker | Known for |
 |---|---|
-| **[Orravell](../cities/orravell.md)'s factories** | Mass-produced steel: spears, compact mechanical launchers and the dark resin plate of the Bough Cohorts. Good, cheap and made for war. |
-| **[Tessara](../cities/tessara.md)** | Energy weapons on ceramic power tiles: the Aegis's extending Dory spear, the Xiphos short sword, the Threadbow and the Impulse Maul. Firearms, rare and expensive elsewhere, are made here. |
-| **[Veyrhold](../cities/veyrhold.md)** | Spell foci, and enchanted blades from the Binding Yards |
-| **[Keth Veyra](../cities/keth-veyra.md)** | Gaff spears, harness hooks and bows backed with Brinewing horn |
+| **[Orravell](../cities/orravell/index.md)'s factories** | Mass-produced steel: spears, compact mechanical launchers and the dark resin plate of the Bough Cohorts. Good, cheap and made for war. |
+| **[Tessara](../cities/tessara/index.md)** | Energy weapons on ceramic power tiles: the Aegis's extending Dory spear, the Xiphos short sword, the Threadbow and the Impulse Maul. Firearms, rare and expensive elsewhere, are made here. |
+| **[Veyrhold](../cities/veyrhold/index.md)** | Spell foci, and enchanted blades from the Binding Yards |
+| **[Keth Veyra](../cities/keth-veyra/index.md)** | Gaff spears, harness hooks and bows backed with Brinewing horn |
 | **[Vantress](../cities/vantress/index.md)** | Hook-knives, cutlasses, gaffs and boarding axes for fighting on rafts and decks |
-| **[Arena City](../cities/arena-city.md)** | Show weapons for the Brass Circuit: beautiful, heavy and built to look dangerous from the back row |
-| **[Sky City](../cities/sky-city.md)** | Duelling sabres with stormglass guards, for people who never expect to fight |
-| **[The Second City](../cities/second-city.md)** | Silvered blades from the Boulevard, which hurt vampires and werebeasts and are banned in the Eaves |
+| **[Arena City](../cities/arena-city/index.md)** | Show weapons for the Brass Circuit: beautiful, heavy and built to look dangerous from the back row |
+| **[Sky City](../cities/sky-city/index.md)** | Duelling sabres with stormglass guards, for people who never expect to fight |
+| **[The Second City](../cities/second-city/index.md)** | Silvered blades from the Boulevard, which hurt vampires and werebeasts and are banned in the Eaves |
 
 ## Notable weapons
 

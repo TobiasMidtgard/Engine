@@ -5,7 +5,7 @@ summary: There is a Red Writ on your name in the Second City, verified and hangi
 status: draft
 tags: Second City, Intrigue, Act II
 Type: Main story
-Where: [The Second City](../../cities/second-city.md): the Dusk Stair, the Quiet Bell, the Pale Archive and the Red Exchange
+Where: [The Second City](../../cities/second-city/index.md): the Dusk Stair, the Quiet Bell, the Pale Archive and the Red Exchange
 Given by: The writ itself
 Part of: [The Unsealed](index.md), Act II: The Limit
 ## The job
@@ -14,7 +14,7 @@ Danger: 4/5
 Leads to: [The Price of Kestrel Vale](the-price-of-kestrel-vale.md)
 ```
 
-You come to [the Second City](../../cities/second-city.md) because Hesper Lorn's list says the
+You come to [the Second City](../../cities/second-city/index.md) because Hesper Lorn's list says the
 Registry's envoy is coming here next. You find that the Registry got here first. A **Red Writ** with
 your description on it (no name: the buyer didn't have one) hangs in the bell tower of the
 [Last Writ](../../factions/last-writ.md), verified and paid. In thirty nights, anyone in the Eaves may

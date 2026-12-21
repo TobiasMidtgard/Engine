@@ -5,7 +5,7 @@ summary: A Hand of the Last Writ and the guild's chief bodyguard, who believes a
 status: draft
 tags: Person, Second City, Last Writ, Trainer
 Role: Hand of the Last Writ, chief bodyguard
-Home: [The Second City](../cities/second-city.md), the Quiet Bell
+Home: [The Second City](../cities/second-city/index.md), the Quiet Bell
 Faction: [The Last Writ](../factions/last-writ.md)
 Services: Bodyguard contracts; One-handed blades and Shields training to Master
 ## Where to find him

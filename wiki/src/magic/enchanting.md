@@ -71,7 +71,7 @@ wardwrights and Spillward inspectors can read it, tell whose work an enchantment
 tell where and when it was made. Thieves who enchant their own tools learn to hide their accent, or
 to borrow someone else's.
 
-In [the Gilded Ascent](../cities/gilded-ascent.md), every enchanted item above Fine must carry a
+In [the Gilded Ascent](../cities/gilded-ascent/index.md), every enchanted item above Fine must carry a
 **maker's mark** registered at the Registry of Seals. An unmarked enchantment is **blank work**,
 which is on the Unsealed List.
 

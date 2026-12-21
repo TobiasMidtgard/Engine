@@ -17,19 +17,19 @@ or learn to fly.
 
 ## The Five Roads
 
-Every great road leads to [the Gilded Ascent](../cities/gilded-ascent.md). The
+Every great road leads to [the Gilded Ascent](../cities/gilded-ascent/index.md). The
 [Chartered Road](../factions/chartered-road.md) polices them, tolls them and keeps a waystation a
 day's ride apart along each.
 
 | Road | Runs | Through | Character |
 |---|---|---|---|
-| **The Crown Road** | North-west | [Orravell](../cities/orravell.md), then the coast to [the Second City](../cities/second-city.md) | Paved by Orravell's engineers, patrolled by its Companies. Fast and watched. |
-| **The Bell Road** | North | The foothills to [Keth Veyra](../cities/keth-veyra.md) | Climbs into the snow. Bargeback trains, avalanches, and a gate at the end that rarely opens. |
-| **The Root Road** | West | [Rillvault](../cities/rillvault.md), the edge of [Oruvai](../cities/oruvai.md), and the **Salt Spur** south to [Vantress](../cities/vantress/index.md) | Ivo Tarrant's road: the busiest, carrying food east and lacquer north |
-| **The Glass Road** | South-east | [Orath](../cities/orath.md), then [Tessara](../cities/tessara.md) and the [Sifting Basin](../cities/sifting-basin.md) | Pilgrims, glass carts and sandstorms |
-| **The Quarry Road** | East | Hill country to [Veyrhold](../cities/veyrhold.md) | Heavy carts of hushstone and spellwork, and the Spillward's warning posts |
+| **The Crown Road** | North-west | [Orravell](../cities/orravell/index.md), then the coast to [the Second City](../cities/second-city/index.md) | Paved by Orravell's engineers, patrolled by its Companies. Fast and watched. |
+| **The Bell Road** | North | The foothills to [Keth Veyra](../cities/keth-veyra/index.md) | Climbs into the snow. Bargeback trains, avalanches, and a gate at the end that rarely opens. |
+| **The Root Road** | West | [Rillvault](../cities/rillvault/index.md), the edge of [Oruvai](../cities/oruvai/index.md), and the **Salt Spur** south to [Vantress](../cities/vantress/index.md) | Ivo Tarrant's road: the busiest, carrying food east and lacquer north |
+| **The Glass Road** | South-east | [Orath](../cities/orath/index.md), then [Tessara](../cities/tessara/index.md) and the [Sifting Basin](../cities/sifting-basin/index.md) | Pilgrims, glass carts and sandstorms |
+| **The Quarry Road** | East | Hill country to [Veyrhold](../cities/veyrhold/index.md) | Heavy carts of hushstone and spellwork, and the Spillward's warning posts |
 
-**[Arena City](../cities/arena-city.md)** lies on no road. It is reached by **the Black Track**, a
+**[Arena City](../cities/arena-city/index.md)** lies on no road. It is reached by **the Black Track**, a
 route across the southern steppe that the Chartered Road does not police, insure or admit exists.
 Everything on the Unsealed List travels on it.
 

@@ -5,7 +5,7 @@ summary: People who become great wolves and worse: the clans of the Moon Runs, w
 status: draft
 tags: Afflicted, Night, Second City
 Type: Afflicted person
-Habitat: The Moon Runs of [the Second City](../cities/second-city.md); forests and wild places
+Habitat: The Moon Runs of [the Second City](../cities/second-city/index.md); forests and wild places
 Behaviour: Human by day; a pack hunter when changed
 Danger: 4/5
 ## Combat
@@ -27,7 +27,7 @@ become one of the most dangerous things on the continent.
 ## Behaviour
 
 Werebeasts live in **clans**. The biggest clans run across the rooftops of
-[the Second City](../cities/second-city.md), along the long open roofs called the **Moon Runs**, and
+[the Second City](../cities/second-city/index.md), along the long open roofs called the **Moon Runs**, and
 their Pack-Speaker holds a seat on the Night Council. Clans settle disputes by racing and fighting
 on the Runs, and they control every route across the roofs. Outside the Second City, werebeast
 clans live in remote forests, and villages near them lock their doors at the full moon.
@@ -65,4 +65,4 @@ You can catch lycanthropy from a bite or choose it by ritual with a clan. See
 
 ## Locations
 
-- [The Second City](../cities/second-city.md): the Moon Runs.
+- [The Second City](../cities/second-city/index.md): the Moon Runs.

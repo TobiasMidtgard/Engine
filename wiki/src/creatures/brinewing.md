@@ -6,7 +6,7 @@ image: creatures/brinewing.jpg
 caption: An old Brinewing on its rookery tower, with its keepers
 status: draft
 Type: Beast (dragon-like)
-Habitat: The rookeries of [Keth Veyra](../cities/keth-veyra.md)
+Habitat: The rookeries of [Keth Veyra](../cities/keth-veyra/index.md)
 Behaviour: Trained; each has its own temper
 ## Combat
 Level: 90
@@ -18,7 +18,7 @@ XP: None. Don't.
 ```
 
 The **Brinewing** is a dragon-like creature raised by the keepers of
-[Keth Veyra](../cities/keth-veyra.md). It looks like a broad, heavily insulated wyvern, with black
+[Keth Veyra](../cities/keth-veyra/index.md). It looks like a broad, heavily insulated wyvern, with black
 heat-absorbing scales along its back, pale feather-fur beneath and wings big enough to ride
 violent winds.
 
@@ -48,4 +48,4 @@ formidable scouts and defenders.
 
 ## Locations
 
-- [Keth Veyra](../cities/keth-veyra.md): the towers of the Rookery Crown.
+- [Keth Veyra](../cities/keth-veyra/index.md): the towers of the Rookery Crown.

@@ -10,7 +10,7 @@ Type: Working animal
 Habitat: Keth Veyra's Gateworks
 Behaviour: Docile; panics at wrong vibrations
 Danger: 2/5
-Found in: [Keth Veyra](../cities/keth-veyra.md)
+Found in: [Keth Veyra](../cities/keth-veyra/index.md)
 ## Combat
 Level: 25
 Health: 1,800
@@ -47,4 +47,4 @@ Don't fight them. In The Drowning Year, calm them (Animal handling, Adept) to le
 
 ## Locations
 
-- [Keth Veyra](../cities/keth-veyra.md): the Gateworks
+- [Keth Veyra](../cities/keth-veyra/index.md): the Gateworks

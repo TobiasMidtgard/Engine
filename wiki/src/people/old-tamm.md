@@ -5,7 +5,7 @@ summary: The last survivor of a quarry disaster forty years ago, who has secretl
 status: draft
 tags: Person, Veyrhold, Main story
 Role: Hushstone cutter, retired; keeper of the vessel
-Home: [Veyrhold](../cities/veyrhold.md), a workshop behind the Nine Shut Doors
+Home: [Veyrhold](../cities/veyrhold/index.md), a workshop behind the Nine Shut Doors
 Faction: None
 Services: Hushstone cutting; Enchanting training (Wardwright, Expert)
 ## Where to find him

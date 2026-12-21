@@ -5,7 +5,7 @@ summary: A master enchanter of the Makers' Compact who believes skill needs hier
 status: draft
 tags: Person, Makers' Compact, Enchanting, Trainer
 Role: Master enchanter of the Makers' Compact
-Home: [Tessara](../cities/tessara.md), the Menders' Steps
+Home: [Tessara](../cities/tessara/index.md), the Menders' Steps
 Faction: [The Makers' Compact](../factions/makers-compact.md)
 Services: Enchanting training to Master; commissions; appraisal of enchanted items
 ## Where to find him

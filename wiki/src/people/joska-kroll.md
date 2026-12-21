@@ -5,7 +5,7 @@ summary: Marshal of Sky City's Iron Anchor, who believes the slack chains are sa
 status: draft
 tags: Person, Sky City, Council of Three Anchors, Main story
 Role: Marshal of the Iron Anchor
-Home: [Sky City](../cities/sky-city.md), the Iron chain's winch house
+Home: [Sky City](../cities/sky-city/index.md), the Iron chain's winch house
 Faction: The Iron Anchor, Council of Three Anchors
 Services: Guard work; Heavy armour and Spears training (Expert)
 ## Where to find him
@@ -15,7 +15,7 @@ Main story: The Island Sinks
 ```
 
 **Marshal Joska Kroll** holds the **Iron Anchor**, the chain of soldiers, engineers and
-traditionalists who want [Sky City](../cities/sky-city.md) fixed in place for good. He is sixty,
+traditionalists who want [Sky City](../cities/sky-city/index.md) fixed in place for good. He is sixty,
 grey, rigid and honourable, and he has checked the Iron chain's winches every morning for thirty
 years. When the chains went slack, he assumed sabotage, because in his experience everything that
 goes wrong is somebody's fault.

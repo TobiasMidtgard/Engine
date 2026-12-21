@@ -28,7 +28,7 @@ no seal and no reputation. Everything you become, you earn by doing it.
    wolves near the paddock, a lost goat, a letter to carry.
 5. **Take the case.** When a wounded courier stumbles into the village with a sealed case and a
    name, the story of [The Unsealed](../quests/main/index.md) begins.
-6. **Take the road.** The Valley's road joins the Bell Road to [the Gilded Ascent](../cities/gilded-ascent.md),
+6. **Take the road.** The Valley's road joins the Bell Road to [the Gilded Ascent](../cities/gilded-ascent/index.md),
    where every road on the continent meets (see [Travel](travel.md)).
 
 ## Things worth knowing early

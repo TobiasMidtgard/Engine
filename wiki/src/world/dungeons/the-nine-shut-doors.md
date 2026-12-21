@@ -6,7 +6,7 @@ map: 80.2, 25.8
 status: draft
 tags: Dungeon, Veyrhold, Spill, Main story
 Type: Sealed quarry workings
-Region: [Veyrhold](../../cities/veyrhold.md), the quarry
+Region: [Veyrhold](../../cities/veyrhold/index.md), the quarry
 Levels: 30 to 38
 Danger: 4/5
 ## Inside

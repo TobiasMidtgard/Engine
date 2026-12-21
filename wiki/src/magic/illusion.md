@@ -21,10 +21,10 @@ is [Domination](domination.md).
 
 ## Overview
 
-Illusion is taught in surprising places. The aristocrats of [Sky City](../cities/sky-city.md) keep
+Illusion is taught in surprising places. The aristocrats of [Sky City](../cities/sky-city/index.md) keep
 Glamour salons where their children learn to be charming on purpose. The casino illusionists of
 Vantress's Lantern Ward teach Phantasm, and the Tangle's wardwrights teach the Veil to anyone the
-guild trusts. The Solitary Light's oath courts in [Orath](../cities/orath.md) train their judges in
+guild trusts. The Solitary Light's oath courts in [Orath](../cities/orath/index.md) train their judges in
 **truth sense**, and will tell you so before you testify.
 
 Illusion is not an invisibility button. A veil hides how you look, not the sound of your boots, the

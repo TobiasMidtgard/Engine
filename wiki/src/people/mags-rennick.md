@@ -5,7 +5,7 @@ summary: Organiser of the open pits under Arena City's canals, where the Brass C
 status: draft
 tags: Person, Arena City, Brass Circuit
 Role: Pit organiser
-Home: [Arena City](../cities/arena-city.md), the open pits under the canals
+Home: [Arena City](../cities/arena-city/index.md), the open pits under the canals
 Faction: [The Brass Circuit](../factions/brass-circuit.md), barely
 Services: Pit fights; Unarmed training (Brawler, Expert)
 ## Where to find her

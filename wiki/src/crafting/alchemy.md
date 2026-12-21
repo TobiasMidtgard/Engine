@@ -108,7 +108,7 @@ one piece, sold to an alchemist; buying costs more (see [Trading](../play/tradin
 | **Ghost orchid** | Sea caves of the Grey Coast, reachable only at low tide | Still heart, Visions, Clarity | 2 marks |
 | **Blackroot** | The root-gardens of [the Rootdark](../world/dungeons/the-rootdark.md), under Orravell. On the red pages. | Harm, Still heart, Weaken | 3 marks |
 | **Lamplight moss** | Rillvault's deep springs and [the Echo Galleries](../world/dungeons/the-echo-galleries.md) | Cleanse, Heal, Glow, Clarity | 5 marks a handful |
-| **Marrowfruit** | [Oruvai](../cities/oruvai.md). It is given, never sold, and never picked. | Heal, Stamina, Cleanse | Priceless |
+| **Marrowfruit** | [Oruvai](../cities/oruvai/index.md). It is given, never sold, and never picked. | Heal, Stamina, Cleanse | Priceless |
 
 ### From animals
 

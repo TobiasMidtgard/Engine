@@ -5,7 +5,7 @@ summary: Water has begun to rise upward in a shared chamber of the Hollow Crown.
 status: draft
 tags: Faith, Investigation, Diplomacy
 Type: Guild job
-Where: [Orath](../cities/orath.md), the Hollow Crown
+Where: [Orath](../cities/orath/index.md), the Hollow Crown
 Given by: [Amsel Dray](../people/amsel-dray.md)
 Faction: [The Accord of Four Keys](../factions/accord-of-four-keys.md)
 Part of: The Accord's questline (opening)
@@ -47,7 +47,7 @@ rods do twitch.
 > [!WARNING]
 > Spoilers for the job below.
 
-The spring is weakening (see [Orath](../cities/orath.md#quests-and-rumours)), and as its water level
+The spring is weakening (see [Orath](../cities/orath/index.md#quests-and-rumours)), and as its water level
 falls in the old channels, a thin stream of **raw Life** from deep beneath the city, which the
 spring's weight has always pressed down, has begun to rise with the water. The Spillward is right
 that it is a leak. The Covenant is right that it heals. Whether a rising

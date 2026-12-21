@@ -17,7 +17,7 @@ Teaches: Six Novice spell effects of Evocation and Vitalism, without a trainer
 > Spoilers for Tamsin Reeve's personal quest below.
 
 ***Free Hearths*** is the book [Tamsin Reeve](../../people/companions/tamsin-reeve.md) writes if her
-classes in [Veyrhold](../../cities/veyrhold.md) stay free at the end of her quest. It is every cantrip
+classes in [Veyrhold](../../cities/veyrhold/index.md) stay free at the end of her quest. It is every cantrip
 she knows, written plainly, with the mistakes beginners make and how she cleaned up after hers. Its
 first page says anyone may copy it and nobody may sell it, and within a season it is being copied by
 hand in every city on the continent.

@@ -13,12 +13,12 @@ Danger: 4/5
 Levels: 55 to 80
 ## Getting there
 Roads: The Bell Road's last stretch
-Cities: [Keth Veyra](../../cities/keth-veyra.md)
+Cities: [Keth Veyra](../../cities/keth-veyra/index.md)
 Neighbours: [The Bell Foothills](the-bell-foothills.md); the frozen sea to the north
 ```
 
 **The Whitecrowns** are the snow mountains along the north of the continent. The Bell Road climbs
-into them for its last three days and ends at the gate of [Keth Veyra](../../cities/keth-veyra.md), which
+into them for its last three days and ends at the gate of [Keth Veyra](../../cities/keth-veyra/index.md), which
 rarely opens. Beyond the city, the mountains run down to a coast of ice floes and the
 [Ice Spires](../landmarks/ice-spires.md). This is the hardest country on the continent to cross:
 the passes close in winter, avalanches take whole caravans, and the cold kills anyone who isn't

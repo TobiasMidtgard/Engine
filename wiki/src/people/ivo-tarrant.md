@@ -5,7 +5,7 @@ summary: Charter Captain of the western road, the Chartered Road's open-ledger r
 status: draft
 tags: Person, Gilded Ascent, Chartered Road, Main story
 Role: Charter Captain of the western road
-Home: [The Gilded Ascent](../cities/gilded-ascent.md), the Charter House on the Ledger Floor
+Home: [The Gilded Ascent](../cities/gilded-ascent/index.md), the Charter House on the Ledger Floor
 Faction: [The Chartered Road](../factions/chartered-road.md)
 Seal: Gold
 Services: Caravan contracts, insurance, Trade and Persuasion training (Expert)

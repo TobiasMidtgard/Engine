@@ -13,12 +13,12 @@ Danger: 2/5
 Levels: 15 to 30
 ## Getting there
 Roads: [The Root Road](../../play/travel.md#the-five-roads)
-Cities: [Rillvault](../../cities/rillvault.md), underneath
+Cities: [Rillvault](../../cities/rillvault/index.md), underneath
 Neighbours: [The Tollands](the-tollands.md), [the Mirewood](the-mirewood.md)
 ```
 
 **The Hollow Downs** are rolling chalk hills four days west of the Gilded Ascent, and they are hollow:
-beneath them lies [Rillvault](../../cities/rillvault.md), the underground breadbasket whose glowing tunnel farms
+beneath them lies [Rillvault](../../cities/rillvault/index.md), the underground breadbasket whose glowing tunnel farms
 feed half the world. On the surface the Downs are sheep country, all wind and grass, but every
 sinkhole and cave mouth breathes warm, damp air smelling of mushrooms, and some of them hum.
 

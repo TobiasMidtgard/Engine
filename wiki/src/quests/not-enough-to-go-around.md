@@ -5,7 +5,7 @@ summary: A grey fever spreads through Rillvault's garden warrens. Only one rare 
 status: draft
 tags: Healing, Herbalism, Choices
 Type: Guild job
-Where: [Rillvault](../cities/rillvault.md), the garden warrens and the deep springs
+Where: [Rillvault](../cities/rillvault/index.md), the garden warrens and the deep springs
 Given by: [Ilse Moorcroft](../people/ilse-moorcroft.md)
 Faction: [The Root Ledger](../factions/root-ledger.md)
 Part of: The Root Ledger's questline (opening)
@@ -15,7 +15,7 @@ Danger: 2/5
 Leads to: Rank of Gatherer in the Root Ledger
 ```
 
-A slow **grey fever** has reached the garden warrens of [Rillvault](../cities/rillvault.md). It
+A slow **grey fever** has reached the garden warrens of [Rillvault](../cities/rillvault/index.md). It
 starts as tiredness and a grey tint to the lips, and over weeks it turns lungs to stone. The Root
 Ledger knows the cure: **lamplight moss**, which grows only on the walls of the deepest springs,
 where its glow feeds the blind fish that feed the river that waters the farms. There is enough of

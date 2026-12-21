@@ -5,12 +5,12 @@ summary: Tessara's open machine is almost full, and a private workshop offers a 
 status: draft
 tags: Main quest, City-changing
 Type: City quest
-Where: [Tessara](../cities/tessara.md)
+Where: [Tessara](../cities/tessara/index.md)
 Faction: The Closed Kilns, the Menders, [the Pattern Office](../factions/pattern-office.md)
 Changes: How the whole city looks
 ```
 
-[Tessara](../cities/tessara.md) runs on its open mosaics: patterns anyone can read, copy and
+[Tessara](../cities/tessara/index.md) runs on its open mosaics: patterns anyone can read, copy and
 repair. Its central quest asks whether the most advanced city in the world should stay that way.
 
 ## The problem

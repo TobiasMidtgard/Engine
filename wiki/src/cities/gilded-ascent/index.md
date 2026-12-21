@@ -12,10 +12,10 @@ Ruled by: The Court of Seals
 Known for: The five-tier market spire and the Five Seals
 ## Visiting
 Districts: 5 tiers, the Ring and the Lowmarket
-Guilds: [The Chartered Road](../factions/chartered-road.md) (merchants)
+Guilds: [The Chartered Road](../../factions/chartered-road.md) (merchants)
 Currency: Chits, marks and ascents, struck here
 Banned here: Anything on the Unsealed List
-Neighbours: [Sky City](sky-city.md), chained beside it
+Neighbours: [Sky City](../sky-city/index.md), chained beside it
 ```
 
 **The Gilded Ascent** is the trading heart of the world. It stands at the exact centre of the
@@ -34,13 +34,13 @@ worst crime the city knows.
 The Gilded Ascent is not a capital: no king rules it, and no army has ever needed to take it,
 because every army needs what it sells. It is a merchant republic, governed by the few dozen
 people who hold its highest seal, and it is probably the first great city you will see. Caravans
-from [Rillvault](rillvault.md) bring food, the [Sifting Basin](sifting-basin.md) sends basin
-glass, [Veyrhold](veyrhold.md) sends hushstone, [Tessara](tessara.md) sends Patternwork and
-[Oruvai](oruvai.md) sends medicines, and all of it is weighed, sealed, taxed and sold on again
+from [Rillvault](../rillvault/index.md) bring food, the [Sifting Basin](../sifting-basin/index.md) sends basin
+glass, [Veyrhold](../veyrhold/index.md) sends hushstone, [Tessara](../tessara/index.md) sends Patternwork and
+[Oruvai](../oruvai/index.md) sends medicines, and all of it is weighed, sealed, taxed and sold on again
 here.
 
 What the Gilded Ascent refuses to sell is just as important. Every banned good is written on
-**the Unsealed List**, and most of it ends up in [Arena City](arena-city.md), which was founded
+**the Unsealed List**, and most of it ends up in [Arena City](../arena-city/index.md), which was founded
 to sell exactly that.
 
 ## The Five Seals
@@ -107,7 +107,7 @@ Around the spire the city spreads in rings.
 The **Court of Seals**, the holders of the Glass Seal, governs the city. It meets at the Lantern
 Table, sets the tolls on the five roads and the season's prices on the Summit, and appoints the
 city's officials. Its chair is the **Sealkeeper**, who guards the master dies that strike every
-seal; the present Sealkeeper is [Hesper Lorn](../people/hesper-lorn.md) of the
+seal; the present Sealkeeper is [Hesper Lorn](../../people/hesper-lorn.md) of the
 Chartered Road.
 
 The city's guards are the **Seal Wardens**, in grey coats with a brass disc for each tier they may
@@ -125,7 +125,7 @@ The city began at **the Middle Well**, a deep well at a crossroads where five ca
 and where, about 420 years ago, five rival caravan houses agreed to stop robbing each other. Each
 house kept one die, and each struck one kind of seal; to trade with all five, you needed all
 five to trust you. Legend says a sixth founder stood with them: a king who had sold his own crown
-to buy the well, and who is remembered only as [the Crownless King](../lore/ascendants.md).
+to buy the well, and who is remembered only as [the Crownless King](../../lore/ascendants.md).
 
 Over the centuries the five dies became five tiers, the market became a spire, and the five houses
 became the Chartered Road. The Middle Well still exists, sealed beneath the Commons. Its water is
@@ -155,11 +155,11 @@ only more doors.
 
 Vault-keepers whisper about a **Sixth Seal**, struck by no house, that opens doors no tier shows.
 They also whisper about a temple at the very bottom, every door of which is shut, and about the god
-who lives behind them: [the God of Locked Doors](../lore/gods.md#the-god-of-locked-doors).
+who lives behind them: [the God of Locked Doors](../../lore/gods.md#the-god-of-locked-doors).
 
 ## Factions and guilds
 
-- **[The Chartered Road](../factions/chartered-road.md)**: the merchants' guild that grew from the
+- **[The Chartered Road](../../factions/chartered-road.md)**: the merchants' guild that grew from the
   five founding houses. Most seal holders belong to it, and its four leaders disagree about what
   the seals are for.
 - **The Seal Wardens**: the city guard.
@@ -167,8 +167,8 @@ who lives behind them: [the God of Locked Doors](../lore/gods.md#the-god-of-lock
   word decides whether a fortune is real.
 - **The Sealwrights**: licensed engravers of seal dies, a small, proud and watched guild.
 - **The Fifth Reserve**: the bank of banks, which lends to cities and holds the reserves of the
-  Gilded Ledger in [Vantress](vantress/index.md) and most other banks on the continent.
-- Every great guild keeps a hall in the Bonded Halls, and [the Makers' Compact](../factions/makers-compact.md)
+  Gilded Ledger in [Vantress](../vantress/index.md) and most other banks on the continent.
+- Every great guild keeps a hall in the Bonded Halls, and [the Makers' Compact](../../factions/makers-compact.md)
   holds its council here one year in five.
 
 ## Services
@@ -200,19 +200,19 @@ who lives behind them: [the God of Locked Doors](../lore/gods.md#the-god-of-lock
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Persuasion | [Hesper Lorn](../people/hesper-lorn.md) (Advocate) | Master |
-| Persuasion, Trade | [Ivo Tarrant](../people/ivo-tarrant.md) | Expert |
-| Trade | [Lucan Prell](../people/lucan-prell.md) | Expert |
-| Bows, Riding | [Wenna Sallow](../people/wenna-sallow.md), at the Caravanserai | Expert |
+| Persuasion | [Hesper Lorn](../../people/hesper-lorn.md) (Advocate) | Master |
+| Persuasion, Trade | [Ivo Tarrant](../../people/ivo-tarrant.md) | Expert |
+| Trade | [Lucan Prell](../../people/lucan-prell.md) | Expert |
+| Bows, Riding | [Wenna Sallow](../../people/wenna-sallow.md), at the Caravanserai | Expert |
 
 ### In the main story
 
-Main quests here: [Unsealed](../quests/main/unsealed.md), [The Restriking Is Called](../quests/main/the-restriking-is-called.md), [Steal the Register](../quests/main/steal-the-register.md), [The Lantern Table](../quests/main/the-lantern-table.md), [The Great Restriking](../quests/main/the-great-restriking.md).
-[The Bell Road](../quests/main/the-bell-road.md) ends at the Toll Rings, and [Ulf Garrick](../people/companions/ulf-garrick.md) is the Registry's warden-captain.
+Main quests here: [Unsealed](../../quests/main/unsealed.md), [The Restriking Is Called](../../quests/main/the-restriking-is-called.md), [Steal the Register](../../quests/main/steal-the-register.md), [The Lantern Table](../../quests/main/the-lantern-table.md), [The Great Restriking](../../quests/main/the-great-restriking.md).
+[The Bell Road](../../quests/main/the-bell-road.md) ends at the Toll Rings, and [Ulf Garrick](../../people/companions/ulf-garrick.md) is the Registry's warden-captain.
 
 ## Quests and rumours
 
-- **[Three Accounts of One Caravan](../quests/three-accounts-of-one-caravan.md)**: the Chartered
+- **[Three Accounts of One Caravan](../../quests/three-accounts-of-one-caravan.md)**: the Chartered
   Road's first job for you. A sealed caravan has arrived with cargo missing, and nobody's story
   agrees.
 - **The Restriking**: a forger on Sealwrights' Row offers you a Silver Seal of your own, a month
@@ -221,5 +221,5 @@ Main quests here: [Unsealed](../quests/main/unsealed.md), [The Restriking Is Cal
   after the audit ended, and three people want it.
 - **The Sixth Seal**: an old vault-keeper swears she has seen it, and wants someone to go down
   with her.
-- **[The Temple of Locked Doors](../quests/the-temple-of-locked-doors.md)**: the bottom of the
+- **[The Temple of Locked Doors](../../quests/the-temple-of-locked-doors.md)**: the bottom of the
   Counting Deep, for those who have learned how gods die.

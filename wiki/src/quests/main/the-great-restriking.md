@@ -5,7 +5,7 @@ summary: The finale. On the first of the Five Quiet Days, every seal on the cont
 status: draft
 tags: Finale, Act III
 Type: Main story
-Where: [The Gilded Ascent](../../cities/gilded-ascent.md): the Toll Rings, the Mint of Seals, the Counting Deep and the Register room
+Where: [The Gilded Ascent](../../cities/gilded-ascent/index.md): the Toll Rings, the Mint of Seals, the Counting Deep and the Register room
 Given by: Everything before it
 Part of: [The Unsealed](index.md), the end
 ## The job

@@ -13,12 +13,12 @@ Danger: 3/5
 Levels: 28 to 45
 ## Getting there
 Roads: [The Quarry Road](../../play/travel.md#the-five-roads), and the east sea
-Cities: [Veyrhold](../../cities/veyrhold.md)
+Cities: [Veyrhold](../../cities/veyrhold/index.md)
 Neighbours: [The Tollands](the-tollands.md), [the Sunward Coast](the-sunward-coast.md), the east sea
 ```
 
 **The Hushlands** are the grey hills east of the Gilded Ascent, where the Quarry Road runs five days to
-[Veyrhold](../../cities/veyrhold.md). The stone here has drunk the Ethereal for so long that it drinks
+[Veyrhold](../../cities/veyrhold/index.md). The stone here has drunk the Ethereal for so long that it drinks
 magic: spells cast in the old quarries fade faster, and enchantments carried through them grow
 dimmer. It is the safest place in the world to have a magical accident, which is why the mages came,
 and the most dangerous place in the world when the stone is full, which is why the Spillward exists.

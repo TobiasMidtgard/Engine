@@ -5,7 +5,7 @@ summary: Tessara's law says any machine with power over a person must show its p
 status: draft
 tags: Tessara, Machines, Act II
 Type: Main story
-Where: [Tessara](../../cities/tessara.md): the Measure Forum, the Mnemeion and its deepest gallery
+Where: [Tessara](../../cities/tessara/index.md): the Measure Forum, the Mnemeion and its deepest gallery
 Given by: Ison, through a public terminal
 Part of: [The Unsealed](index.md), Act II: The Limit
 ## The job
@@ -14,7 +14,7 @@ Danger: 4/5
 Leads to: [The Human Limit](the-human-limit.md)
 ```
 
-[Tessara](../../cities/tessara.md)'s defining law is that any machine with power over a person must
+[Tessara](../../cities/tessara/index.md)'s defining law is that any machine with power over a person must
 reveal its pattern. When the Registry's envoy offered Tessara a Well Charter, **[Ison](../../people/ison.md)**, the machine
 mind that governs the city, did what the law requires: it asked to see how the Registry works. The
 Registry declined, politely. Then a Fifth Reserve banker arrived with an offer for one of the Closed

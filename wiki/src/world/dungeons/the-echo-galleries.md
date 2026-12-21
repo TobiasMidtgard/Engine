@@ -6,7 +6,7 @@ map: 21.2, 50.6
 status: draft
 tags: Dungeon, Rillvault, Caves, Puzzles, Main story
 Type: Sung caverns
-Region: [Rillvault](../../cities/rillvault.md), below the spring headworks
+Region: [Rillvault](../../cities/rillvault/index.md), below the spring headworks
 Levels: 20 to 28
 Danger: 3/5
 ## Inside

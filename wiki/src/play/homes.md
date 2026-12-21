@@ -31,19 +31,19 @@ can't carry, holds your crafting stations and shows off what you have taken from
 | [Vantress](../cities/vantress/index.md) | A **Roof Cot** over Knot Square | 3 ascents | A cabin the size of a bed. Its neighbours are couriers and thieves. |
 | Vantress | A **Shopstack** flat | 40 ascents | Shop at bridge level, storage below. Its mooring seal can be changed, by you or by someone else. |
 | Vantress | **Your own raft** | 150 ascents and a crew | It moves. Choose your mooring carefully. |
-| [The Gilded Ascent](../cities/gilded-ascent.md) | A **room in the Commons** | 5 ascents, and a Clay Seal | Loud and safe enough |
+| [The Gilded Ascent](../cities/gilded-ascent/index.md) | A **room in the Commons** | 5 ascents, and a Clay Seal | Loud and safe enough |
 | The Gilded Ascent | A **counting house** in the Bonded Halls | 120 ascents, and a Silver Seal | Comes with a bonded store that pays no tax |
-| [The Second City](../cities/second-city.md) | A **Boulevard apartment**, below the third floor | 30 ascents | Lawful, sunny and close to the Courts |
+| [The Second City](../cities/second-city/index.md) | A **Boulevard apartment**, below the third floor | 30 ascents | Lawful, sunny and close to the Courts |
 | The Second City | A **rooftop room in the Eaves** | 50 ascents, and the Night Council's leave | Under the night-sails. Daylight never reaches it, which matters to some guests. |
-| [Orath](../cities/orath.md) | A **cell in the Returning Yards** | Free to pilgrims, for a week | Longer stays need a faith's sponsorship |
-| [Rillvault](../cities/rillvault.md) | A **warren burrow** | 25 ascents | Warm, glowing, and next to the best food on the continent |
-| [Tessara](../cities/tessara.md) | A **terrace house** | 60 ascents | Patternwork lights and locks; Ison knows when you come and go |
-| [Veyrhold](../cities/veyrhold.md) | A **quarry-edge workshop** | 45 ascents | A licensed casting room with hushstone walls |
-| [Orravell](../cities/orravell.md) | A **branch billet** | Free while you serve the Crown Companies | Comes with a political officer down the corridor |
-| [Keth Veyra](../cities/keth-veyra.md) | A **gate-house room** in the dam | Only for those the keepers accept | The Brinewings below keep it warm |
-| [Sifting Basin](../cities/sifting-basin.md) | A **courtyard house** | 35 ascents | With a household share of water; a pool costs more |
-| [Arena City](../cities/arena-city.md) | A **balcony room** over the floor | 40 ascents, or a champion's prize | The fights every night are the view |
-| [Sky City](../cities/sky-city.md) | An **estate** | 1,000 ascents and an anchor's approval | Gardens, waterfalls, servants and the best view in the world |
+| [Orath](../cities/orath/index.md) | A **cell in the Returning Yards** | Free to pilgrims, for a week | Longer stays need a faith's sponsorship |
+| [Rillvault](../cities/rillvault/index.md) | A **warren burrow** | 25 ascents | Warm, glowing, and next to the best food on the continent |
+| [Tessara](../cities/tessara/index.md) | A **terrace house** | 60 ascents | Patternwork lights and locks; Ison knows when you come and go |
+| [Veyrhold](../cities/veyrhold/index.md) | A **quarry-edge workshop** | 45 ascents | A licensed casting room with hushstone walls |
+| [Orravell](../cities/orravell/index.md) | A **branch billet** | Free while you serve the Crown Companies | Comes with a political officer down the corridor |
+| [Keth Veyra](../cities/keth-veyra/index.md) | A **gate-house room** in the dam | Only for those the keepers accept | The Brinewings below keep it warm |
+| [Sifting Basin](../cities/sifting-basin/index.md) | A **courtyard house** | 35 ascents | With a household share of water; a pool costs more |
+| [Arena City](../cities/arena-city/index.md) | A **balcony room** over the floor | 40 ascents, or a champion's prize | The fights every night are the view |
+| [Sky City](../cities/sky-city/index.md) | An **estate** | 1,000 ascents and an anchor's approval | Gardens, waterfalls, servants and the best view in the world |
 
 Guilds give their members quarters too: the Slipknot's back rooms for the Tangle, the Undercroft
 for the Brass Circuit, the Wardhouse for the Spillward. Guild rooms are free, and the guild knows

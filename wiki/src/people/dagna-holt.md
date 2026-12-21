@@ -5,7 +5,7 @@ summary: "The Anvil", retired champion and arbiter of the Brass Circuit, who wan
 status: draft
 tags: Person, Arena City, Brass Circuit, Trainer
 Role: Arbiter of the Brass Circuit, retired champion
-Home: [Arena City](../cities/arena-city.md), the Undercroft
+Home: [Arena City](../cities/arena-city/index.md), the Undercroft
 Faction: [The Brass Circuit](../factions/brass-circuit.md)
 Services: Circuit ranks and bouts; Unarmed and Maces training to Master
 ## Where to find her

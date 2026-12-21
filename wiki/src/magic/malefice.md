@@ -23,7 +23,7 @@ it costs more than mana: health, blood and [corruption](corruption.md).
 ## Overview
 
 Malefice is taught nowhere openly. Its masters are the black mages of
-[the Second City](../cities/second-city.md)'s Eaves, who keep the wards of the Night Council; its
+[the Second City](../cities/second-city/index.md)'s Eaves, who keep the wards of the Night Council; its
 books, reagents and cursed tools are sold in the Hollow Market; and renegade mages teach it to
 anyone who pays. Witnessed dark casting is a crime in almost every city, and guards in clean cities
 search anyone who carries its marks.

@@ -5,7 +5,7 @@ summary: The governing machine mind of Tessara, which sets the budgets, plans th
 status: draft
 tags: Person, Tessara, Ruler, Machine, Main story
 Role: Chief executive of Tessara, a governing machine mind
-Home: [Tessara](../cities/tessara.md), the Mnemeion in the Measure Forum
+Home: [Tessara](../cities/tessara/index.md), the Mnemeion in the Measure Forum
 Faction: The citizens' charter; [the Pattern Office](../factions/pattern-office.md) maintains it
 Services: Answers to any citizen's question; Patternwork training (Expert) through a terminal
 ## Where to find it
@@ -14,7 +14,7 @@ In person: The Mnemeion's public galleries
 Main story: The Open Measure, The Lantern Table
 ```
 
-**Ison** is the machine mind that governs [Tessara](../cities/tessara.md). It sets the public
+**Ison** is the machine mind that governs [Tessara](../cities/tessara/index.md). It sets the public
 budgets, plans construction, coordinates food production and manages emergencies; the citizens write
 its charter and can challenge any decision it makes through the **Open Measure**. Its data centre,
 the **Mnemeion**, has public galleries that look down on ceramic computing arrays, and its heat warms

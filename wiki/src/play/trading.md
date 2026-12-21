@@ -62,7 +62,7 @@ Being Respected by the Tangle, or the Hollow Market's brokers, raises that share
 ## Banned goods
 
 Goods on the **Unsealed List** can't be sold in the Gilded Ascent or by any Chartered Road trader,
-and carrying them through a Toll Ring is a crime. [Arena City](../cities/arena-city.md) sells and
+and carrying them through a Toll Ring is a crime. [Arena City](../cities/arena-city/index.md) sells and
 buys all of them, at prices that pay for the risk.
 
 ## Trade runs

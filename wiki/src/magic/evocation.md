@@ -21,10 +21,10 @@ aim at and little else, and every spell can be cast to **subdue** instead of kil
 
 ## Overview
 
-Evocation is the most widely taught magic on the continent. [Veyrhold](../cities/veyrhold.md)'s
-workshops sell evoked spells by the dozen, [Orravell](../cities/orravell.md)'s Crown Companies
+Evocation is the most widely taught magic on the continent. [Veyrhold](../cities/veyrhold/index.md)'s
+workshops sell evoked spells by the dozen, [Orravell](../cities/orravell/index.md)'s Crown Companies
 train war mages who drop fire from the canopy, and the flying mages of
-[Arena City](../cities/arena-city.md) fight with it every night in front of thousands. It is legal
+[Arena City](../cities/arena-city/index.md) fight with it every night in front of thousands. It is legal
 almost everywhere, though Veyrhold requires a Spillward licence to cast it within the quarry.
 
 Each element has its own feel. **Fire** burns and spreads. **Frost** slows, and builds up to a

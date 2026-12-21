@@ -5,7 +5,7 @@ summary: Below Rillvault's springs, in galleries shaped by a singer four centuri
 status: draft
 tags: Rillvault, Exploration, Act I
 Type: Main story
-Where: [Rillvault](../../cities/rillvault.md): the spring headworks, the Lantern Gardens and the Echo Galleries
+Where: [Rillvault](../../cities/rillvault/index.md): the spring headworks, the Lantern Gardens and the Echo Galleries
 Given by: [Ilse Moorcroft](../../people/ilse-moorcroft.md) of the Root Ledger
 Part of: [The Unsealed](index.md), Act I: Nobody
 ## The job
@@ -14,7 +14,7 @@ Danger: 3/5
 Leads to: [The Restriking Is Called](the-restriking-is-called.md)
 ```
 
-[Rillvault](../../cities/rillvault.md)'s deepest springs have been running thinner every month, and
+[Rillvault](../../cities/rillvault/index.md)'s deepest springs have been running thinner every month, and
 the Flow Delegates are frightened: less water means slower crops, and slower crops mean less food
 for half the world. **Ilse Moorcroft**, steward of the Root Ledger, has heard from Ivo Tarrant what
 you found in Orath and Sky City, and she has a place to show you that the Confluence Compact keeps

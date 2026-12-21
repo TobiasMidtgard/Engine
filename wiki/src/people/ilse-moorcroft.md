@@ -5,7 +5,7 @@ summary: Elder of the Root Ledger and steward of its harvest grounds, who has wa
 status: draft
 tags: Person, Rillvault, Root Ledger, Main story
 Role: Elder of the Root, steward of the harvest grounds
-Home: [Rillvault](../cities/rillvault.md), the Lantern Gardens
+Home: [Rillvault](../cities/rillvault/index.md), the Lantern Gardens
 Faction: [The Root Ledger](../factions/root-ledger.md)
 Services: Root Ledger ranks; Alchemy and Cooking training (Master); the red pages
 ## Where to find her

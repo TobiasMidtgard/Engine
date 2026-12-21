@@ -5,7 +5,7 @@ summary: The Last Writ's master hunter, for whom killing is the purest test of s
 status: draft
 tags: Person, Second City, Last Writ, Trainer
 Role: Master hunter of the Last Writ
-Home: [The Second City](../cities/second-city.md), the Eaves
+Home: [The Second City](../cities/second-city/index.md), the Eaves
 Faction: [The Last Writ](../factions/last-writ.md)
 Services: Hunts; Bows and Daggers training to Master; tracking
 ## Where to find her

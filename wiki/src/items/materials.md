@@ -19,15 +19,15 @@ on them. For enchanting, a material's **capacity** is how much magic it can hold
 
 | Material | From | Used for | Capacity |
 |---|---|---|---|
-| **Hushstone** | [Veyrhold](../cities/veyrhold.md) | Walls that swallow magic: prisons, vaults, workshops | None: it drinks enchantments |
-| **Stormglass** | [Sky City](../cities/sky-city.md) | Storm enchantments, power cells, instruments | 10, Storm only |
-| **Basin glass** | [Sifting Basin](../cities/sifting-basin.md) | The strongest enchantments, lenses, Glass Seals | 12, anything |
+| **Hushstone** | [Veyrhold](../cities/veyrhold/index.md) | Walls that swallow magic: prisons, vaults, workshops | None: it drinks enchantments |
+| **Stormglass** | [Sky City](../cities/sky-city/index.md) | Storm enchantments, power cells, instruments | 10, Storm only |
+| **Basin glass** | [Sifting Basin](../cities/sifting-basin/index.md) | The strongest enchantments, lenses, Glass Seals | 12, anything |
 | **Glow** | [Vantress](../cities/vantress/fossil-reach.md) | Light that needs no fire; a strong hallucinogen | 2, light and Mind |
-| **Patternwork tiles** | [Tessara](../cities/tessara.md) | Machines, power, signals | 6, but every pattern can be read |
-| **Brinewing scale** | [Keth Veyra](../cities/keth-veyra.md), shed in the rookery | Armour against fire and cold | 6, Fire and Frost |
-| **Avarren heartwood** | [Orravell](../cities/orravell.md)'s great tree | Bows, staves, Life enchantments | 8, Life |
-| **Marrowfruit** | [Oruvai](../cities/oruvai.md) | Food that keeps for a season; medicine | None |
-| **Lamplight moss** | [Rillvault](../cities/rillvault.md)'s deep springs | The cure for grey fever, and Life potions | None |
+| **Patternwork tiles** | [Tessara](../cities/tessara/index.md) | Machines, power, signals | 6, but every pattern can be read |
+| **Brinewing scale** | [Keth Veyra](../cities/keth-veyra/index.md), shed in the rookery | Armour against fire and cold | 6, Fire and Frost |
+| **Avarren heartwood** | [Orravell](../cities/orravell/index.md)'s great tree | Bows, staves, Life enchantments | 8, Life |
+| **Marrowfruit** | [Oruvai](../cities/oruvai/index.md) | Food that keeps for a season; medicine | None |
+| **Lamplight moss** | [Rillvault](../cities/rillvault/index.md)'s deep springs | The cure for grey fever, and Life potions | None |
 | **Cloudwater** | Sky City's nets | The purest water on the continent, for potions | None |
 | **Silver** | Mines everywhere | Coins, and blades that hurt vampires and werebeasts | 4 |
 | **Gold** | Mines everywhere | Coins, and Mind enchantments | 5 |
@@ -51,7 +51,7 @@ and a Storm enchantment set in stormglass hardly fades. It is dangerous to carry
 
 ## Basin glass
 
-Uncut glass from the [Sifting Basin](../cities/sifting-basin.md), where latticebacks concentrate
+Uncut glass from the [Sifting Basin](../cities/sifting-basin/index.md), where latticebacks concentrate
 minerals into their nursery mounds and the city fires them into glass. A flawless piece is the best
 vessel for any enchantment, and the Gilded Ascent cuts its Glass Seals from it. A single uncut
 piece is worth more than a house, and is easy to carry, which makes it every thief's favourite

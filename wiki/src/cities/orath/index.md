@@ -14,7 +14,7 @@ Ruled by: The Fifth Seat, under the Accord of Four Keys
 Known for: The First Spring and the Hollow Crown
 ## Visiting
 Districts: 6 (see below)
-Guilds: [The Accord of Four Keys](../factions/accord-of-four-keys.md) (spiritualists)
+Guilds: [The Accord of Four Keys](../../factions/accord-of-four-keys.md) (spiritualists)
 Travel: Four processional avenues, on foot with the pilgrims
 ```
 
@@ -169,19 +169,19 @@ year to host in style; others offer one bowl of soup and a place by the stove.
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| One-handed blades | [Amsel Dray](../people/amsel-dray.md) | Expert |
-| Persuasion | [Cassian Vey](../people/cassian-vey.md) (Advocate) | Expert |
-| Engineering | [Ilyan Dareth](../people/ilyan-dareth.md) | Expert |
-| Illusion (Insight) | [Oriel Thane](../people/oriel-thane.md), on the pilgrim roads | Expert |
+| One-handed blades | [Amsel Dray](../../people/amsel-dray.md) | Expert |
+| Persuasion | [Cassian Vey](../../people/cassian-vey.md) (Advocate) | Expert |
+| Engineering | [Ilyan Dareth](../../people/ilyan-dareth.md) | Expert |
+| Illusion (Insight) | [Oriel Thane](../../people/oriel-thane.md), on the pilgrim roads | Expert |
 
 ### In the main story
 
-Main quests here: [A Spring Running Dry](../quests/main/a-spring-running-dry.md).
-[Sister Avara](../people/companions/sister-avara.md) can be recruited here.
+Main quests here: [A Spring Running Dry](../../quests/main/a-spring-running-dry.md).
+[Sister Avara](../../people/companions/sister-avara.md) can be recruited here.
 
 ## Quests and rumours
 
-- **[A Miracle Shared](../quests/a-miracle-shared.md)**: the Accord of Four Keys' first job for you.
+- **[A Miracle Shared](../../quests/a-miracle-shared.md)**: the Accord of Four Keys' first job for you.
   Water has begun to rise upward in a shared chamber. Four faiths claim the miracle, and the
   Spillward says it is a spill.
 
@@ -193,8 +193,8 @@ security of the whole city.
 > Spoilers for Orath's main quest below.
 
 You arrive just before the Unbarred Night, as the First Spring begins to weaken. The water
-engineer **[Ilyan Dareth](../people/ilyan-dareth.md)** has found an abandoned channel beneath the Underchoir, but later
-generations built burial galleries inside its old reservoir. **[Sister Avara](../people/companions/sister-avara.md)**, a physician of the
+engineer **[Ilyan Dareth](../../people/ilyan-dareth.md)** has found an abandoned channel beneath the Underchoir, but later
+generations built burial galleries inside its old reservoir. **[Sister Avara](../../people/companions/sister-avara.md)**, a physician of the
 Covenant of Ash, wants to prepare for shortages at once; several officials fear that announcing it
 will start hoarding before the pilgrims arrive. Beyond the blocked channel lies **the fifth
 passage**, an archive older than all four religions, recording how earlier communities kept the

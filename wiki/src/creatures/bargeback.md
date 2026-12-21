@@ -10,7 +10,7 @@ Type: Working animal
 Habitat: Keth Veyra's Reservoir Range and the northern passes
 Behaviour: Docile; immovable when frightened
 Danger: 2/5
-Found in: [Keth Veyra](../cities/keth-veyra.md), [the Whitecrowns](../world/regions/the-whitecrowns.md)
+Found in: [Keth Veyra](../cities/keth-veyra/index.md), [the Whitecrowns](../world/regions/the-whitecrowns.md)
 ## Combat
 Level: 20 to 30
 Health: 1,500 to 2,200
@@ -48,5 +48,5 @@ Don't fight a bargeback. If one panics, get out of its way. To hire one (with it
 
 ## Locations
 
-- [Keth Veyra](../cities/keth-veyra.md): the Reservoir Range and the Wet Face's ramps
+- [Keth Veyra](../cities/keth-veyra/index.md): the Reservoir Range and the Wet Face's ramps
 - [The Whitecrowns](../world/regions/the-whitecrowns.md): bargeback trains on the passes

@@ -5,7 +5,7 @@ summary: A favourite fighter breaks his arm in a bout he should have won. Enter 
 status: draft
 tags: Tournament, Investigation, Arena
 Type: Guild job
-Where: [Arena City](../cities/arena-city.md), the night floor
+Where: [Arena City](../cities/arena-city/index.md), the night floor
 Given by: [Dagna Holt](../people/dagna-holt.md)
 Faction: [The Brass Circuit](../factions/brass-circuit.md)
 Part of: The Brass Circuit's questline (opening)
@@ -49,7 +49,7 @@ Every skill gets you somewhere:
 Joss's bones were weakened by a **slow blight**: a dark Malefice curse, cast on his wrapping cloth
 days before the bout, which rots bone from the inside and leaves no wound. It was paid for by
 [Orlo Vance](../people/orlo-vance.md)'s chief bookmaker, who had taken a fortune in bets
-on the underdog from a buyer in [Orravell](../cities/orravell.md). The buyer was not interested in
+on the underdog from a buyer in [Orravell](../cities/orravell/index.md). The buyer was not interested in
 the money. He was testing whether a curse could pass the Circuit's healers unnoticed, so that his
 army could use it on the battlefield.
 

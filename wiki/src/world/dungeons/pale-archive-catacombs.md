@@ -6,7 +6,7 @@ map: 16.4, 12.0
 status: draft
 tags: Dungeon, Second City, Undead, Companion quest
 Type: Catacombs
-Region: [The Second City](../../cities/second-city.md), under the Pale Archive
+Region: [The Second City](../../cities/second-city/index.md), under the Pale Archive
 Levels: 35 to 45
 Danger: 4/5
 ## Inside

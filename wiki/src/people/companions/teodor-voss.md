@@ -5,7 +5,7 @@ summary: A necromancer clerk of the Pale Archive who keeps the records of the Se
 status: draft
 tags: Companion, Necromancer, Second City, Dark magic
 Role: Companion
-Home: [The Second City](../../cities/second-city.md), the Pale Archive in the Eaves
+Home: [The Second City](../../cities/second-city/index.md), the Pale Archive in the Eaves
 Faction: The Pale Archive, under the Night Council's Registrar of the Dead
 Fights as: Necromancer: the raised dead, drains, curses and wards of bone
 Romance: Yes
@@ -19,7 +19,7 @@ Opens: Friendly
 ```
 
 **Teodor Voss** is a clerk of the **Pale Archive**, the necromancers' tower of the
-[Second City](../../cities/second-city.md)'s Eaves, where every corpse in the city is registered and
+[Second City](../../cities/second-city/index.md)'s Eaves, where every corpse in the city is registered and
 the dead are questioned on behalf of their families, their creditors and the courts. He has spent
 fifteen years writing down who died, how, and what they had to say about it. He likes the dead.
 They are honest, unhurried and grateful to be asked.

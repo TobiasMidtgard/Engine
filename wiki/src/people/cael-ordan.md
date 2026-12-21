@@ -5,7 +5,7 @@ summary: First Gardener and Commander of the Crown of Orravell, who rose out of 
 status: draft
 tags: Person, Orravell, Ruler, Main story
 Role: First Gardener of Orravell, Commander of the Crown
-Home: [Orravell](../cities/orravell.md), the Crown Ascendant's hall
+Home: [Orravell](../cities/orravell/index.md), the Crown Ascendant's hall
 Faction: The Crown Ascendant
 Services: Commissions in the Crown Companies; pardons
 ## Where to find him
@@ -14,7 +14,7 @@ Night: Nobody is allowed to know
 Main story: The Price of Kestrel Vale, The Lantern Table
 ```
 
-**Cael Ordan** rules [Orravell](../cities/orravell.md) as **First Gardener** and **Commander of the
+**Cael Ordan** rules [Orravell](../cities/orravell/index.md) as **First Gardener** and **Commander of the
 Crown**. He rose out of the crisis that followed a long regional peace (unemployment, unpaid
 military debts, collapsing investment) promising national renewal through discipline, permanent
 mobilisation and expansion, and he has delivered all three. Under him Orravell is a one-party state:
@@ -30,7 +30,7 @@ ceremony to cut one green shoot.
 
 | Service | What | Price |
 |---|---|---|
-| **Commission** | An officer's commission in the Crown Companies (see [Orravell](../cities/orravell.md)) | Loyalty, sworn in public |
+| **Commission** | An officer's commission in the Crown Companies (see [Orravell](../cities/orravell/index.md)) | Loyalty, sworn in public |
 | **Pardon** | Any crime in Orravell, forgiven | A service to the Crown |
 
 ## In the main story

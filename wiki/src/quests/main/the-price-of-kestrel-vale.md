@@ -5,7 +5,7 @@ summary: Orravell is about to swallow Kestrel Vale, and the Fifth Reserve is pay
 status: draft
 tags: Orravell, War, Act II
 Type: Main story
-Where: [Orravell](../../cities/orravell.md): the Sunward Canopy, Hushwing Station and the Council of Stewards; Kestrel Vale
+Where: [Orravell](../../cities/orravell/index.md): the Sunward Canopy, Hushwing Station and the Council of Stewards; Kestrel Vale
 Given by: Hesper Lorn's list
 Part of: [The Unsealed](index.md), Act II: The Limit
 ## The job
@@ -14,7 +14,7 @@ Danger: 4/5
 Leads to: [The Open Measure](the-open-measure.md)
 ```
 
-[Orravell](../../cities/orravell.md) has nothing the Registry needs: no well, no door of black stone,
+[Orravell](../../cities/orravell/index.md) has nothing the Registry needs: no well, no door of black stone,
 nothing under its great tree but roots. What it has is an army. And the Registry's list says the
 envoy came here before going to Tessara.
 

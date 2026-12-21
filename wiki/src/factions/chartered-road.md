@@ -5,7 +5,7 @@ summary: The merchants and traders of the Gilded Ascent and its Five Seals, and 
 status: draft
 tags: Trade, Caravans, Smuggling
 Type: Merchants' guild
-Base: [The Gilded Ascent](../cities/gilded-ascent.md)
+Base: [The Gilded Ascent](../cities/gilded-ascent/index.md)
 Hall: The Charter House, on the Ledger Floor
 Leader: The Sealkeeper
 Joinable: Yes
@@ -15,7 +15,7 @@ First job: [Three Accounts of One Caravan](../quests/three-accounts-of-one-carav
 ```
 
 **The Chartered Road** is the guild of merchants and traders, based in
-[the Gilded Ascent](../cities/gilded-ascent.md) and its system of the Five Seals. Its caravans
+[the Gilded Ascent](../cities/gilded-ascent/index.md) and its system of the Five Seals. Its caravans
 travel every road on the continent, its factors sit in every market, and its seal holders govern
 the city at the centre of the world. It is probably the first great faction you meet.
 
@@ -57,7 +57,7 @@ up the spire.
   the safest escort on the roads, and the best smugglers.
 - **[Lucan Prell](../people/lucan-prell.md)**, Gold Seal investor, the black-cargo investor: anything can have a price:
   contraband, creatures, weapons, debt labour and people. He funds half of
-  [Arena City](../cities/arena-city.md), and wants the Unsealed List torn up.
+  [Arena City](../cities/arena-city/index.md), and wants the Unsealed List torn up.
 
 ## What the guild gives you
 
@@ -94,7 +94,7 @@ the Gilded Ascent.
 
 - **[The Makers' Compact](makers-compact.md)** makes what the Road sells, and both think the other
   takes too much.
-- **[Sky City](../cities/sky-city.md)**'s Golden Anchor wants the island lowered closer to the
+- **[Sky City](../cities/sky-city/index.md)**'s Golden Anchor wants the island lowered closer to the
   Road's markets.
 - **[The Tangle](thieves-guild.md)** in Vantress robs the Road's warehouses and insures its own
   thefts with the Road's own forms.

@@ -6,7 +6,7 @@ map: 50.8, 48.6
 status: draft
 tags: Dungeon, Gilded Ascent, Black stone, Heist, Main story, Finale
 Type: Vaults and black stone
-Region: [The Gilded Ascent](../../cities/gilded-ascent.md), beneath the Fifth Reserve
+Region: [The Gilded Ascent](../../cities/gilded-ascent/index.md), beneath the Fifth Reserve
 Levels: 70 to 100
 Danger: 5/5
 ## Inside

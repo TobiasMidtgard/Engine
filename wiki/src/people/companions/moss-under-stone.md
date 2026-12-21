@@ -5,7 +5,7 @@ summary: A red fox of Oruvai who stepped out of the Chorus to see the sea, and h
 status: draft
 tags: Companion, Scout, Oruvai, Animal
 Role: Companion
-Home: [Oruvai](../../cities/oruvai.md), the Quiet Verge
+Home: [Oruvai](../../cities/oruvai/index.md), the Quiet Verge
 Faction: None. The Chorus, once.
 Fights as: Scout: tracking, distraction, a bite that cripples, never kills
 Romance: No
@@ -18,7 +18,7 @@ Quest: Too Far from the Chorus
 Opens: Friendly
 ```
 
-**Moss-Under-Stone** is a red fox of [Oruvai](../../cities/oruvai.md), the city that is one mind. Most
+**Moss-Under-Stone** is a red fox of [Oruvai](../../cities/oruvai/index.md), the city that is one mind. Most
 of Oruvai's animals step out of the Chorus for a while and come back. Moss stepped out to see the
 sea, and kept walking: through the marsh woodlands, over the Five Roads and further than any
 creature in the valley's long memory. Without the chorus-vines under their paws, the voice of the

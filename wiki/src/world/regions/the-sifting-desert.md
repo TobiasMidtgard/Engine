@@ -13,12 +13,12 @@ Danger: 4/5
 Levels: 45 to 70
 ## Getting there
 Roads: [The Glass Road](../../play/travel.md#the-five-roads)
-Cities: [The Sifting Basin](../../cities/sifting-basin.md)
+Cities: [The Sifting Basin](../../cities/sifting-basin/index.md)
 Neighbours: [The Sunward Coast](the-sunward-coast.md), [the Black Steppe](the-black-steppe.md)
 ```
 
 **The Sifting Desert** spreads south-east of the Glass Road's end, a red desert of mesas, salt
-flats and wind-carved stone, and the [Sifting Basin](../../cities/sifting-basin.md) sits in its lowest hollow,
+flats and wind-carved stone, and the [Sifting Basin](../../cities/sifting-basin/index.md) sits in its lowest hollow,
 sifting wealth from the sand. The desert is where basin glass comes from, and so where much of the
 continent's money comes from; it is also where caravans disappear in sandstorms and come back, years
 later, without their drivers.

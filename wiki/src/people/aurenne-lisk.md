@@ -5,7 +5,7 @@ summary: Holder of Sky City's Golden Anchor, the merchants who want the island l
 status: draft
 tags: Person, Sky City, Council of Three Anchors, Main story
 Role: Holder of the Golden Anchor
-Home: [Sky City](../cities/sky-city.md), the Golden chain's trade office by the Hanging Market
+Home: [Sky City](../cities/sky-city/index.md), the Golden chain's trade office by the Hanging Market
 Faction: The Golden Anchor, Council of Three Anchors
 Services: Trade licences in Sky City; a merchant's stock of luxuries and stormglass
 ## Where to find her
@@ -14,7 +14,7 @@ Night: Her estate in the Crown
 Main story: The Island Sinks, The Lantern Table
 ```
 
-**Aurenne Lisk** holds the **Golden Anchor**, the merchants of [Sky City](../cities/sky-city.md) who
+**Aurenne Lisk** holds the **Golden Anchor**, the merchants of [Sky City](../cities/sky-city/index.md) who
 want the island lowered closer to the trade routes, and their chain comes down at the Anchorage
 beside the Gilded Ascent. She is forty-five, elegant, quick and genuinely practical; she thinks the
 other two anchors are sentimental, and that a city should take a good deal when it is offered one.

@@ -5,7 +5,7 @@ summary: Captain of the glider crews at Hushwing Station in Orravell, who insist
 status: draft
 tags: Person, Orravell, Crown Companies, Main story
 Role: Glider captain, Hushwing Station
-Home: [Orravell](../cities/orravell.md), Hushwing Station
+Home: [Orravell](../cities/orravell/index.md), Hushwing Station
 Faction: The Crown Companies
 Services: Glider flights; Piloting training (Flyer, Expert)
 ## Where to find her

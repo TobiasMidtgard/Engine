@@ -5,7 +5,7 @@ summary: A Gold Seal investor of the Chartered Road who believes anything can ha
 status: draft
 tags: Person, Gilded Ascent, Chartered Road, Arena City
 Role: Gold Seal investor, black-cargo investor
-Home: [The Gilded Ascent](../cities/gilded-ascent.md), the Ledger Floor; a box at the arena in [Arena City](../cities/arena-city.md)
+Home: [The Gilded Ascent](../cities/gilded-ascent/index.md), the Ledger Floor; a box at the arena in [Arena City](../cities/arena-city/index.md)
 Faction: [The Chartered Road](../factions/chartered-road.md)
 Seal: Gold
 Services: Loans, fencing at scale, black cargo, Trade training (Fence, Expert)
@@ -16,7 +16,7 @@ Night: His arena box in Arena City, on fight nights
 
 **Lucan Prell** is a Gold Seal investor: he lends, insures and backs ventures, and the ventures he
 backs are the ones nobody else will touch. Contraband, exotic creatures, weapons, debt labour,
-people. Half of [Arena City](../cities/arena-city.md)'s stalls and pits are his money. He thinks the
+people. Half of [Arena City](../cities/arena-city/index.md)'s stalls and pits are his money. He thinks the
 Unsealed List is a tax on honesty: everything is traded somewhere, so why pretend?
 
 He is fifty, handsome, perfectly dressed and pleasant to everyone, including people he is ruining.

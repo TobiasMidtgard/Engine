@@ -10,7 +10,7 @@ Branches: Undeath, Afflictions, Soul, Sacrifice
 Paid with: Mana plus health, corpses, souls and corruption
 Legal: Only in the Eaves of the Second City, with registered corpses
 ## Learning
-Taught by: The Pale Archive of [the Second City](../cities/second-city.md)
+Taught by: The Pale Archive of [the Second City](../cities/second-city/index.md)
 Clean mirror: [Vitalism](vitalism.md)
 ```
 
@@ -21,13 +21,13 @@ gives life, Necromancy takes it and spends it.
 
 ## Overview
 
-The only place where Necromancy is lawful is the Eaves of [the Second City](../cities/second-city.md),
+The only place where Necromancy is lawful is the Eaves of [the Second City](../cities/second-city/index.md),
 where the necromancers of **the Pale Archive** register every corpse, keep the books of who owns
 whose body, memories and soul, and question the dead so that murder victims can testify. Their
 Registrar sits on the Night Council. Everywhere else, raising the dead is a crime, and the families
 of the dead take it very personally.
 
-The Deep Choir of [Orath](../cities/orath.md) teaches that the dead remain part of the community.
+The Deep Choir of [Orath](../cities/orath/index.md) teaches that the dead remain part of the community.
 It does not mean this.
 
 Necromancy is paid for in corpses, souls and blood as well as mana, and every spell builds

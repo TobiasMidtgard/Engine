@@ -5,7 +5,7 @@ summary: A physician of Orath's Covenant of Ash who stitches the wounded, cleans
 status: draft
 tags: Companion, Healer, Orath, Covenant of Ash
 Role: Companion
-Home: [Orath](../../cities/orath.md), the wound-house in the Fifth Quarter
+Home: [Orath](../../cities/orath/index.md), the wound-house in the Fifth Quarter
 Faction: The Covenant of Ash, one of [Orath's four faiths](../../factions/accord-of-four-keys.md)
 Fights as: Healer: surgery, Vitalism, and blows that only stun
 Romance: No
@@ -18,7 +18,7 @@ Quest: The Seventh Bed
 Opens: Friendly
 ```
 
-**Sister Avara** keeps the Covenant of Ash's wound-house in [Orath](../../cities/orath.md)'s Fifth
+**Sister Avara** keeps the Covenant of Ash's wound-house in [Orath](../../cities/orath/index.md)'s Fifth
 Quarter, where the pilgrims who arrive too sick to reach the Spring are brought. The Covenant's
 faith holds that surviving catastrophe creates a duty to others, and Avara has turned that into a
 working day: stitching, setting bones, burning out infections, sitting with the dying and, more

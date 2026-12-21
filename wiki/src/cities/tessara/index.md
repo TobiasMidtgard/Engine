@@ -13,7 +13,7 @@ Ruled by: Ison, a governing machine mind, under a citizens' charter
 Known for: Patternwork, the ceramic tiles that are its machines
 ## Visiting
 Districts: 12 (see below)
-Guilds: [The Pattern Office](../factions/pattern-office.md) (engineers)
+Guilds: [The Pattern Office](../../factions/pattern-office.md) (engineers)
 Travel: Driverless trams, sky skiffs, river barges, terrace lifts
 ```
 
@@ -74,7 +74,7 @@ Security systems, medical devices, public works and the machinery of government 
 to inspection. Tessarans believe that technology nobody can understand is simply another form of
 tyranny.
 
-The city is run by **[Ison](../people/ison.md)**, a governing machine mind that serves as chief executive. It sets the
+The city is run by **[Ison](../../people/ison.md)**, a governing machine mind that serves as chief executive. It sets the
 public budgets, plans construction, coordinates food production and manages emergencies. The
 citizens write its governing charter and can challenge its decisions through the Open Measure.
 Ison's data centre, **the Mnemeion**, stands in the civic complex: public galleries look down on
@@ -120,7 +120,7 @@ cities/tessara-map.jpg | Tessara, the Open Machine: its twelve districts, number
 - **Ferris's Tempered Hand**: priests of the Maker, who teach that building something without
   teaching others to repair it is sacrilege.
 - **The Aegis**: the city guard.
-- **[The Pattern Office](../factions/pattern-office.md)**: the engineers who keep the city's
+- **[The Pattern Office](../../factions/pattern-office.md)**: the engineers who keep the city's
   Patternwork running.
 
 The Closed Kilns innovate faster; the Open Measure protects the city from monopolies, hidden
@@ -169,17 +169,17 @@ the trams redirect the crowds.
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Enchanting | [Aldous Pike](../people/aldous-pike.md) | Master |
-| Engineering (Patternwork) | [Thera Kallis](../people/thera-kallis.md) | Master |
-| Engineering | [Ison](../people/ison.md) | Expert |
+| Enchanting | [Aldous Pike](../../people/aldous-pike.md) | Master |
+| Engineering (Patternwork) | [Thera Kallis](../../people/thera-kallis.md) | Master |
+| Engineering | [Ison](../../people/ison.md) | Expert |
 
 ### In the main story
 
-Main quests here: [The Open Measure](../quests/main/the-open-measure.md).
+Main quests here: [The Open Measure](../../quests/main/the-open-measure.md).
 
 ## Quests and rumours
 
-- **[Every Repair Has an Owner](../quests/every-repair-has-an-owner.md)**: the Pattern Office's first
+- **[Every Repair Has an Owner](../../quests/every-repair-has-an-owner.md)**: the Pattern Office's first
   job for you. Patternwork failures are spreading through the farms and terraces, and each of the
   three repairs on offer ties the city to a different future.
 
@@ -188,5 +188,5 @@ to divert a shipment; an artificer can build new pattern chains; a mage can trac
 signals running through a wall. Cutting one route might open a vault, but it might also shut down
 a clinic nearby or flood a courtyard of homes.
 
-Tessara's central quest is **[The Black Pattern](../quests/the-black-pattern.md)**: the open
+Tessara's central quest is **[The Black Pattern](../../quests/the-black-pattern.md)**: the open
 machine is nearly full, and a private workshop offers a way out that only it can repair.

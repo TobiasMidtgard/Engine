@@ -13,11 +13,11 @@ Danger: 2/5
 Levels: 10 to 30
 ## Getting there
 Roads: [The Root Road](../../play/travel.md#the-five-roads)
-Cities: [Oruvai](../../cities/oruvai.md)
+Cities: [Oruvai](../../cities/oruvai/index.md)
 Neighbours: [The Hollow Downs](the-hollow-downs.md), [the Saltmire](the-saltmire.md)
 ```
 
-**The Mirewood** is the great marsh woodland of the west, and [Oruvai](../../cities/oruvai.md), the city that is
+**The Mirewood** is the great marsh woodland of the west, and [Oruvai](../../cities/oruvai/index.md), the city that is
 one mind, lies at its heart. The Root Road skirts its eastern edge on causeways; everywhere else
 the land is half water, and the water moves. The animals of the Mirewood are not part of the Chorus,
 mostly, but they live alongside it, and visitors who harm them tend to find the paths closing behind

@@ -5,7 +5,7 @@ summary: A chain of Patternwork failures is spreading through Tessara's farms an
 status: draft
 tags: Engineering, Investigation, Tessara
 Type: Guild job
-Where: [Tessara](../cities/tessara.md), the farm terraces and the underground district
+Where: [Tessara](../cities/tessara/index.md), the farm terraces and the underground district
 Given by: [Thera Kallis](../people/thera-kallis.md)
 Faction: [The Pattern Office](../factions/pattern-office.md)
 Part of: The Pattern Office's questline (opening)
@@ -15,7 +15,7 @@ Danger: 2/5
 Leads to: Rank of Tiler in the Pattern Office
 ```
 
-Three days ago, the water patterns of an upper farm terrace in [Tessara](../cities/tessara.md)
+Three days ago, the water patterns of an upper farm terrace in [Tessara](../cities/tessara/index.md)
 started sending water the wrong way. The next day the heat patterns of the terraces below went
 cold. Today the trams to the farm districts stopped, and the farms tended by their own machines
 have begun to harvest crops that aren't ripe. Each failure has caused the next one. If the

@@ -45,7 +45,7 @@ end: Leave the Ghost Seal | Keep a secret way back in.
 > Spoilers for the end of the job below.
 
 For the test, the bank gives you a temporary **White Seal**, its authorisation recorded by the
-bank, [the Gilded Ascent](../cities/gilded-ascent.md) and an outside notary. One plate in the
+bank, [the Gilded Ascent](../cities/gilded-ascent/index.md) and an outside notary. One plate in the
 vault's reconciliation mechanism can be set slightly out of line, so that the cancelled seal still
 has a hidden way through. You can:
 

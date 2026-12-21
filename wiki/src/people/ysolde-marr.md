@@ -5,7 +5,7 @@ summary: A field researcher of the Spillward who has been inside more spills tha
 status: draft
 tags: Person, Veyrhold, Spillward, Trainer
 Role: Field researcher of the Spillward
-Home: [Veyrhold](../cities/veyrhold.md), a warped house on Sunledge
+Home: [Veyrhold](../cities/veyrhold/index.md), a warped house on Sunledge
 Faction: [The Spillward](../factions/spillward.md)
 Services: Buys changed things; Shaping and Illusion training to Expert; anomaly maps
 ## Where to find her

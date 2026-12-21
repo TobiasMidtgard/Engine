@@ -5,7 +5,7 @@ summary: The Spillward's inspector in Veyrhold: magic must be licensed, measured
 status: draft
 tags: Person, Veyrhold, Spillward, Trainer
 Role: Inspector of the Spillward
-Home: [Veyrhold](../cities/veyrhold.md), the Spillward hall on the First Cut
+Home: [Veyrhold](../cities/veyrhold/index.md), the Spillward hall on the First Cut
 Faction: [The Spillward](../factions/spillward.md)
 Services: Licences, inspections, Spillward ranks; Vitalism (Warding) training to Master
 ## Where to find him

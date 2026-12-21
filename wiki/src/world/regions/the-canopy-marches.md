@@ -13,11 +13,11 @@ Danger: 3/5
 Levels: 38 to 55
 ## Getting there
 Roads: [The Crown Road](../../play/travel.md#the-five-roads)
-Cities: [Orravell](../../cities/orravell.md)
+Cities: [Orravell](../../cities/orravell/index.md)
 Neighbours: [The Grey Coast](the-grey-coast.md), [the Tollands](the-tollands.md)
 ```
 
-**The Canopy Marches** are the borderlands around [Orravell](../../cities/orravell.md), the city in a single
+**The Canopy Marches** are the borderlands around [Orravell](../../cities/orravell/index.md), the city in a single
 colossal tree. The court maps draw the great symbolic **canopy** of the Doctrine of the Greater Canopy
 over all of them, and the edge of the canopy moves outward every year. The Crown Road runs through
 them paved and patrolled; off the road are old forest, raiders' memorials, Companies' training

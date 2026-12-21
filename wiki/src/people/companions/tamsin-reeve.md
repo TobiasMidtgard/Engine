@@ -5,7 +5,7 @@ summary: A street mage of Veyrhold who teaches magic for free in the Common Hear
 status: draft
 tags: Companion, Mage, Veyrhold, Spillward
 Role: Companion
-Home: [Veyrhold](../../cities/veyrhold.md), the First Cut
+Home: [Veyrhold](../../cities/veyrhold/index.md), the First Cut
 Faction: [The Spillward](../../factions/spillward.md), unlicensed
 Fights as: Mage: wards, frost and fire, clean magic only
 Romance: Yes
@@ -18,10 +18,10 @@ Quest: Free Hearths
 Opens: Friendly
 ```
 
-**Tamsin Reeve** grew up in the Commons of [the Gilded Ascent](../../cities/gilded-ascent.md) under a
+**Tamsin Reeve** grew up in the Commons of [the Gilded Ascent](../../cities/gilded-ascent/index.md) under a
 Clay Seal, and left at fifteen with three cantrips, a stolen primer and a strong opinion about who
 magic belongs to. Now in her thirties, she teaches anyone who turns up at the Common Hearths on
-[Veyrhold](../../cities/veyrhold.md)'s First Cut: apprentices, porters, children, the occasional
+[Veyrhold](../../cities/veyrhold/index.md)'s First Cut: apprentices, porters, children, the occasional
 quarry landlord's daughter in a borrowed coat. She charges nothing, licenses nothing and cleans up
 after every lesson, because a cantrip taught badly is a spill waiting for a street.
 

@@ -5,7 +5,7 @@ summary: Captain of Sky City's Open Anchor, the pilots and radicals who think th
 status: draft
 tags: Person, Sky City, Council of Three Anchors, Main story
 Role: Captain of the Open Anchor
-Home: [Sky City](../cities/sky-city.md), the glider ledges under the Open chain
+Home: [Sky City](../cities/sky-city/index.md), the glider ledges under the Open chain
 Faction: The Open Anchor, Council of Three Anchors
 Services: Gliders and airship berths; Piloting training (Flyer, Master)
 ## Where to find him
@@ -15,7 +15,7 @@ Main story: The Island Sinks
 ```
 
 **Captain Faro Wynd** leads the **Open Anchor**: pilots, explorers and radicals who believe
-[Sky City](../cities/sky-city.md)'s chains should be cut so the island can roam free. He is thirty,
+[Sky City](../cities/sky-city/index.md)'s chains should be cut so the island can roam free. He is thirty,
 loud, charming and reckless, flies a patched black glider called *Ballast* and has been arrested by
 the Iron Anchor four times for flying under the island without leave.
 

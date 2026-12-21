@@ -18,7 +18,7 @@ Travel: Airships, gliders and walkways
 **Sky City** is a city on a vast floating island, held above a sea of clouds by three colossal
 chains. It is home to the rich and powerful: a garden city of layered estates, promenades, canals,
 pools, glasshouses, waterfalls and lush terraces. It hangs beside
-[the Gilded Ascent](gilded-ascent.md), because the rich want to live close to the trade.
+[the Gilded Ascent](../gilded-ascent/index.md), because the rich want to live close to the trade.
 
 ## Overview
 
@@ -30,7 +30,7 @@ upside-down constellation.
 
 Sky City is where the world's investors live. Its money funds invention across the continent, but
 only designs its investors can own and keep secret (see
-[the Pattern Office](../factions/pattern-office.md)).
+[the Pattern Office](../../factions/pattern-office.md)).
 
 ## Layout and districts
 
@@ -90,10 +90,10 @@ ballast thrown overboard as the island climbs.
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Spears, Heavy armour | [Joska Kroll](../people/joska-kroll.md) | Expert |
-| Piloting (Flyer) | [Faro Wynd](../people/faro-wynd.md) | Master |
+| Spears, Heavy armour | [Joska Kroll](../../people/joska-kroll.md) | Expert |
+| Piloting (Flyer) | [Faro Wynd](../../people/faro-wynd.md) | Master |
 
 ### In the main story
 
-Main quests here: [The Island Sinks](../quests/main/the-island-sinks.md).
+Main quests here: [The Island Sinks](../../quests/main/the-island-sinks.md).
 

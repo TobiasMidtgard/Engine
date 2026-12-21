@@ -13,7 +13,7 @@ Value: 2 marks
 Teaches: Animal handling +2; you know to wear a listener bloom in Oruvai, and what it does
 ```
 
-***Notes on the Chorus*** is the best book written about [Oruvai](../../cities/oruvai.md) by someone
+***Notes on the Chorus*** is the best book written about [Oruvai](../../cities/oruvai/index.md) by someone
 who isn't part of it. **Isel Thorne**, an engineer of the Pattern Office, went to Oruvai to study how
 the chorus-vines carry thought, expecting to find something like Patternwork. She stayed a season,
 wore a listener bloom every day, and came home with a book that the Pattern Office published only

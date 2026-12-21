@@ -5,7 +5,7 @@ summary: The assassins' guild, hidden in the upper criminal society of the Secon
 status: draft
 tags: Assassins, Stealth, Law
 Type: Assassins' guild
-Base: [The Second City](../cities/second-city.md)
+Base: [The Second City](../cities/second-city/index.md)
 Hall: The Quiet Bell, a bell tower on the Eaves
 Leader: The Last Word, whom nobody has seen
 Joinable: Yes
@@ -15,7 +15,7 @@ First job: [A Writ in Question](../quests/a-writ-in-question.md)
 ```
 
 **The Last Writ** is the assassins' guild, hidden throughout the upper criminal society of
-[the Second City](../cities/second-city.md). In the rooftop city of the Eaves, every killing needs
+[the Second City](../cities/second-city/index.md). In the rooftop city of the Eaves, every killing needs
 a bought **Red Writ** naming its victim, and the Last Writ is the institution that checks each
 writ, registers it and, when a client pays for it, carries it out.
 

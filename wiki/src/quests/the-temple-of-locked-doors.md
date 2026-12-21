@@ -5,7 +5,7 @@ summary: Beneath the vaults of the Gilded Ascent stands the temple of a god who 
 status: draft
 tags: Godslayer, Heist, God
 Type: Godslayer quest
-Where: The Counting Deep, beneath [the Gilded Ascent](../cities/gilded-ascent.md)
+Where: The Counting Deep, beneath [the Gilded Ascent](../cities/gilded-ascent/index.md)
 Part of: [Godslayer](../play/progression.md#godslayer)
 ## The job
 Needs: Ascendant, and a weapon that can wound a god

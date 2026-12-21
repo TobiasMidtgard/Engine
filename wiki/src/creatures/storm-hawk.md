@@ -8,7 +8,7 @@ Type: Beast
 Habitat: Cliffs, storm-crowns, Sky City's heights
 Behaviour: Solitary; hunts in storms
 Danger: 3/5
-Found in: [Sky City](../cities/sky-city.md), [the Sunward Coast](../world/regions/the-sunward-coast.md)
+Found in: [Sky City](../cities/sky-city/index.md), [the Sunward Coast](../world/regions/the-sunward-coast.md)
 ## Combat
 Level: 30 to 40
 Health: 220 to 340
@@ -46,5 +46,5 @@ Wear something that isn't metal in a storm (metal armour conducts). Shoot it in 
 
 ## Locations
 
-- [Sky City](../cities/sky-city.md): the storm-crowns
+- [Sky City](../cities/sky-city/index.md): the storm-crowns
 - [The Sunward Coast](../world/regions/the-sunward-coast.md): the cliffs

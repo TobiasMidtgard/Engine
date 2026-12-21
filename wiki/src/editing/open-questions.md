@@ -98,8 +98,8 @@ that uses it.
 | What magic is made of | Seven Fundaments (Energy, Force, Life, Matter, Mind, Space, Time) flowing through the Ethereal; wells where one rises raw | [The Fundaments](../lore/fundaments.md) |
 | Gods | The Maker and the God of Locked Doors (from the chats), plus the Waiting Wound and the Antlered Hunt, each with an immortality condition | [Gods and faiths](../lore/gods.md) |
 | Legends | Seven figures from the levelling chat's Legend list given histories (the Crownless King, the Unseen Hand, the Empty Blade and others) | [Legends and Ascendants](../lore/ascendants.md) |
-| The Gilded Ascent | The whole city: the Five Seals and their tiers, the Court of Seals, the Fifth Reserve, the Counting Deep, the Restriking | [The Gilded Ascent](../cities/gilded-ascent.md) |
-| The Second City | The Boulevard and the Eaves, the Night Council, the Sunset Compact | [The Second City](../cities/second-city.md) |
+| The Gilded Ascent | The whole city: the Five Seals and their tiers, the Court of Seals, the Fifth Reserve, the Counting Deep, the Restriking | [The Gilded Ascent](../cities/gilded-ascent/index.md) |
+| The Second City | The Boulevard and the Eaves, the Night Council, the Sunset Compact | [The Second City](../cities/second-city/index.md) |
 | Guild people | Leaders, members and ranks for the nine guilds the chats left unnamed | [Factions](../factions/index.md) |
 | Guild quests | First jobs and questline endings for every guild; the Tangle's later heists, which came after the three jobs you kept and were never confirmed | [Quests](../quests/index.md) |
 | Spells | Named spells for all 32 branches, Novice to God | [Classes and subclasses](../magic/classes.md) |

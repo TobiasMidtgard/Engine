@@ -5,7 +5,7 @@ summary: Carry Kit's case south down the Bell Road to the Gilded Ascent, with a 
 status: draft
 tags: Travel, Act I
 Type: Main story
-Where: The Bell Road, from the Valley to the Toll Rings of [the Gilded Ascent](../../cities/gilded-ascent.md)
+Where: The Bell Road, from the Valley to the Toll Rings of [the Gilded Ascent](../../cities/gilded-ascent/index.md)
 Given by: Kit Fenn's last words
 Part of: [The Unsealed](index.md), Act I: Nobody
 ## The job

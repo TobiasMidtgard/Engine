@@ -20,18 +20,18 @@ that can.
 
 | Relic | Where it is | Known for |
 |---|---|---|
-| **The Crownless King's Balance** | The Charter House, [the Gilded Ascent](../cities/gilded-ascent.md) | A small brass balance; a deal weighed on it is always fair |
+| **The Crownless King's Balance** | The Charter House, [the Gilded Ascent](../cities/gilded-ascent/index.md) | A small brass balance; a deal weighed on it is always fair |
 | **The Lantern of the Table** | The Summit of the Gilded Ascent | A lantern of flawless basin glass that throws five colours across the Lantern Table |
 | **The master ledger** | With the Mooring, [Vantress](../cities/vantress/index.md) | The Tangle's book of every debt and share; said to have been the Unseen Hand's |
 | **The Gloamglass Collar** | Auld House, Vantress | Nine stones that change colour together (see [The Last Guest Wears It](../quests/the-last-guest-wears-it.md)) |
 | **The Founder's Share** | The Knucklebone Exchange, Vantress | A black coffer of twenty-four named purses (see [The Founder's Share](../quests/the-founders-share.md)) |
 | **The mechanical nightingale** | Under glass, above the Eel in Vantress | A clockwork bird that sings the hour; priceless on paper and impossible to sell |
-| **The four keys** | [Orath](../cities/orath.md), one with each faith | All four are needed to open the Hollow Crown's sanctuary doors |
-| **The Empty Blade's hilt** | The Quiet Bell, [the Second City](../cities/second-city.md) | A sword hilt with no blade, carried by the head of the Last Writ |
+| **The four keys** | [Orath](../cities/orath/index.md), one with each faith | All four are needed to open the Hollow Crown's sanctuary doors |
+| **The Empty Blade's hilt** | The Quiet Bell, [the Second City](../cities/second-city/index.md) | A sword hilt with no blade, carried by the head of the Last Writ |
 | **Patience** | Master Aldous Pike's workshop | His masterpiece: a sword that cannot be dulled, eleven years in the making |
-| **The unbuckled harness** | The Old Harness House, [Keth Veyra](../cities/keth-veyra.md) | The harness of the Beast Without Chains, which no Brinewing would ever let anyone buckle |
-| **The first tile** | The Mnemeion, [Tessara](../cities/tessara.md) | The Last Artificer's first Patternwork tile; its pattern has never been fully read |
-| **The Gardener's shears** | The Crown Ascendant's hall, [Orravell](../cities/orravell.md) | Cael Ordan's ceremonial pruning shears, said to be forged from the first raider's blade |
+| **The unbuckled harness** | The Old Harness House, [Keth Veyra](../cities/keth-veyra/index.md) | The harness of the Beast Without Chains, which no Brinewing would ever let anyone buckle |
+| **The first tile** | The Mnemeion, [Tessara](../cities/tessara/index.md) | The Last Artificer's first Patternwork tile; its pattern has never been fully read |
+| **The Gardener's shears** | The Crown Ascendant's hall, [Orravell](../cities/orravell/index.md) | Cael Ordan's ceremonial pruning shears, said to be forged from the first raider's blade |
 
 ### The Crownless King's Balance
 

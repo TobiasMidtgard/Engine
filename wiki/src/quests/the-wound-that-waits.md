@@ -30,7 +30,7 @@ wounds that never close on your enemies, and the ability to feel every wound you
 everywhere, at once.
 
 Its whisperers are ordinary people: a surgeon in [Vantress](../cities/vantress/index.md) who keeps
-her patients just ill enough, a Pale Archive necromancer in [the Second City](../cities/second-city.md),
+her patients just ill enough, a Pale Archive necromancer in [the Second City](../cities/second-city/index.md),
 a quiet officer of Orravell's Office of Civic Integrity. Each of them carries a wound that has been
 open for years, and is proud of it.
 

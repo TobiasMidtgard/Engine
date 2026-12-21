@@ -77,13 +77,13 @@ rest (see [Illusion](../magic/illusion.md#phantasm)).
 
 | Maker | Known for |
 |---|---|
-| **[Orravell](../cities/orravell.md)** | Dark resin plates over woven bark: light for its strength and silent in the trees |
-| **[Tessara](../cities/tessara.md)** | The Aegis sets: clothing with emitters that raise translucent hoplite armour and shields from one shared energy reserve |
-| **[Keth Veyra](../cities/keth-veyra.md)** | Oiled, insulated keepers' gear that keeps out monsoon rain and Brinewing heat |
+| **[Orravell](../cities/orravell/index.md)** | Dark resin plates over woven bark: light for its strength and silent in the trees |
+| **[Tessara](../cities/tessara/index.md)** | The Aegis sets: clothing with emitters that raise translucent hoplite armour and shields from one shared energy reserve |
+| **[Keth Veyra](../cities/keth-veyra/index.md)** | Oiled, insulated keepers' gear that keeps out monsoon rain and Brinewing heat |
 | **[Vantress](../cities/vantress/index.md)** | Blackwater-lacquered leather that never rots, and cork-lined vests that keep you afloat |
-| **[Sky City](../cities/sky-city.md)** | Fashion: duelling silks with stormglass threads, and gliding coats for criminals |
-| **[Arena City](../cities/arena-city.md)** | Arena armour: made for one night, painted for the crowd |
-| **[Oruvai](../cities/oruvai.md)** | Silk, gathered from cocoons, and living armour that agrees to come with you |
+| **[Sky City](../cities/sky-city/index.md)** | Fashion: duelling silks with stormglass threads, and gliding coats for criminals |
+| **[Arena City](../cities/arena-city/index.md)** | Arena armour: made for one night, painted for the crowd |
+| **[Oruvai](../cities/oruvai/index.md)** | Silk, gathered from cocoons, and living armour that agrees to come with you |
 
 ## Notable armour
 

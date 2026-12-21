@@ -29,7 +29,7 @@ second copy in the Charter House, missing its last chapter, and has never said w
 - The twelfth king sold the crown to buy a well at a crossroads, so that five rival
   caravan houses could meet there with no king over them. He became
   [the Crownless King](../ascendants.md#the-crownless-king), and the crossroads became
-  [the Gilded Ascent](../../cities/gilded-ascent.md).
+  [the Gilded Ascent](../../cities/gilded-ascent/index.md).
 - His father, the eleventh king, was still alive when he did it, and died a year later. They buried
   him in the Long Barrow with a circlet of iron in place of the crown, because there was no crown
   left (see [the Barrows of Ruthven](../../world/dungeons/barrows-of-ruthven.md)).

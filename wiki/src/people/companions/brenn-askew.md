@@ -5,7 +5,7 @@ summary: A company captain of the Brass Circuit who finds soldiers in the arena 
 status: draft
 tags: Companion, Tank, Arena City, Brass Circuit
 Role: Companion
-Home: [Arena City](../../cities/arena-city.md), the Undercroft
+Home: [Arena City](../../cities/arena-city/index.md), the Undercroft
 Faction: [The Brass Circuit](../../factions/brass-circuit.md)
 Fights as: Tank: shield, spear and heavy armour
 Romance: Yes
@@ -23,7 +23,7 @@ thirty, when a Gilt-rank axe took two fingers from her left hand and she found s
 fighters better than being one. Now she is the [Brass Circuit](../../factions/brass-circuit.md)'s
 company captain: she watches the pits and the sand for people who can hold a line, signs them to
 companies, and sells the companies to whoever is paying, mostly
-[Orravell](../../cities/orravell.md)'s Crown Companies.
+[Orravell](../../cities/orravell/index.md)'s Crown Companies.
 
 She is big, plain-spoken and dry, with a voice that carries across a battlefield and a laugh that
 carries further. She keeps a ledger of every fighter she has ever signed, with the date they

@@ -14,7 +14,7 @@ Teaches: Persuasion +2, the first time; swearing "on the Crownless King" means s
 ```
 
 ***The Crownless King and the Well*** is a picture book, and the first story nearly everyone in
-[the Gilded Ascent](../../cities/gilded-ascent.md) ever hears. It is sold for two chits on the Commons
+[the Gilded Ascent](../../cities/gilded-ascent/index.md) ever hears. It is sold for two chits on the Commons
 and given free to every child registered with a Clay Seal, which the Registry thinks is a kindness
 and some parents think is the first lesson in owing.
 

@@ -46,9 +46,9 @@ to and how the item came to you:
   and the more distinctive an item is, the more likely that is. A fence buys them at a discount
   (see [Money and trade](../lore/money-and-trade.md#selling-stolen-goods)).
 - **Contraband** is illegal to carry in some places: dark reagents, glow, blank enchantments and
-  unlicensed firearms in [the Gilded Ascent](../cities/gilded-ascent.md), silvered blades in the
-  Eaves of [the Second City](../cities/second-city.md). It sells best in
-  [Arena City](../cities/arena-city.md).
+  unlicensed firearms in [the Gilded Ascent](../cities/gilded-ascent/index.md), silvered blades in the
+  Eaves of [the Second City](../cities/second-city/index.md). It sells best in
+  [Arena City](../cities/arena-city/index.md).
 - **Information is loot.** Ledgers, letters, keys, floor plans and signet impressions are items
   too, and are often worth more than gold.
 

@@ -6,7 +6,7 @@ map: 61.8, 38.2
 status: draft
 tags: Dungeon, Sky City, Black stone, Main story
 Type: Machinery halls and caverns
-Region: [Sky City](../../cities/sky-city.md), beneath the Sheltered Rings
+Region: [Sky City](../../cities/sky-city/index.md), beneath the Sheltered Rings
 Levels: 15 to 22
 Danger: 3/5
 ## Inside

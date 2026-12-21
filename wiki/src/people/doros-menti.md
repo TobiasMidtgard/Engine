@@ -5,7 +5,7 @@ summary: Director of Patterns of Tessara, who wants one coordinated network that
 status: draft
 tags: Person, Tessara, Pattern Office
 Role: Director of Patterns
-Home: [Tessara](../cities/tessara.md), the Mnemeion
+Home: [Tessara](../cities/tessara/index.md), the Mnemeion
 Faction: [The Pattern Office](../factions/pattern-office.md)
 Services: Pattern Office contracts; access to the Mnemeion's records
 ## Where to find him

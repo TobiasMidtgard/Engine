@@ -5,7 +5,7 @@ summary: A trained bargeback has escaped after wrecking a caravan. Bring it back
 status: draft
 tags: Tracking, Animals, Mystery
 Type: Guild job
-Where: The northern road below [Keth Veyra](../cities/keth-veyra.md)
+Where: The northern road below [Keth Veyra](../cities/keth-veyra/index.md)
 Given by: [Holm Agrest](../people/holm-agrest.md)
 Faction: [The Keepers' Road](../factions/keepers-road.md)
 Part of: The Keepers' Road's questline (opening)

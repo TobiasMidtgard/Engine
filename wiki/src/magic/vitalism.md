@@ -22,10 +22,10 @@ welcome in every temple on the continent.
 ## Overview
 
 The best healers on the continent are the Covenant of Ash's physicians in
-[Orath](../cities/orath.md), who learned their Restoration in hospitals and on battlefields. The
+[Orath](../cities/orath/index.md), who learned their Restoration in hospitals and on battlefields. The
 herbalists of [the Root Ledger](../factions/root-ledger.md) teach Herbalism alongside alchemy, and
 the keepers of [the Keepers' Road](../factions/keepers-road.md) learn the Wilds from the animals
-themselves. In [Oruvai](../cities/oruvai.md) the Chorus teaches beast shapes to the few outsiders
+themselves. In [Oruvai](../cities/oruvai/index.md) the Chorus teaches beast shapes to the few outsiders
 it trusts.
 
 Vitalism also cleanses: its **Purge** washes out [corruption](corruption.md), and its masters can

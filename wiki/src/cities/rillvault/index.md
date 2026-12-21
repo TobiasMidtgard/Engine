@@ -13,7 +13,7 @@ Ruled by: The Confluence Compact
 Known for: Glowing mushroom forests and food that never spoils
 ## Visiting
 Districts: 14 tunnel districts (see below)
-Guilds: [The Root Ledger](../factions/root-ledger.md) (herbalists)
+Guilds: [The Root Ledger](../../factions/root-ledger.md) (herbalists)
 Travel: Tunnels, canals and harvest barges
 ```
 
@@ -121,16 +121,16 @@ parades and night markets where new foods and recipes change hands.
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Alchemy (Healer), Cooking | [Ilse Moorcroft](../people/ilse-moorcroft.md) | Master |
-| Alchemy | [Benedek Strawn](../people/benedek-strawn.md) | Adept |
+| Alchemy (Healer), Cooking | [Ilse Moorcroft](../../people/ilse-moorcroft.md) | Master |
+| Alchemy | [Benedek Strawn](../../people/benedek-strawn.md) | Adept |
 
 ### In the main story
 
-Main quests here: [What the Builders Buried](../quests/main/what-the-builders-buried.md).
+Main quests here: [What the Builders Buried](../../quests/main/what-the-builders-buried.md).
 
 ## Quests and rumours
 
-- **[Not Enough to Go Around](../quests/not-enough-to-go-around.md)**: the Root Ledger's first job for
+- **[Not Enough to Go Around](../../quests/not-enough-to-go-around.md)**: the Root Ledger's first job for
   you. A grey fever spreads through the garden warrens, and there is not enough of the one cave moss
   that cures it.
 

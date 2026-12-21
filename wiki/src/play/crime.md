@@ -50,19 +50,19 @@ in Vantress, unless they have been paid to.
 
 | City | The law that catches visitors | Punishment |
 |---|---|---|
-| [The Gilded Ascent](../cities/gilded-ascent.md) | **Forging a seal** is the worst crime. Trading above your seal's tier, smuggling past the Toll Rings and carrying anything on the **Unsealed List** come next. | Fines, seized goods, and for forgers **unsealing**: your name struck from the Registry, so that no court, bank or guild will deal with you again |
+| [The Gilded Ascent](../cities/gilded-ascent/index.md) | **Forging a seal** is the worst crime. Trading above your seal's tier, smuggling past the Toll Rings and carrying anything on the **Unsealed List** come next. | Fines, seized goods, and for forgers **unsealing**: your name struck from the Registry, so that no court, bank or guild will deal with you again |
 | [Vantress](../cities/vantress/index.md) | Whatever the **mooring seal** of the raft says. Jurisdiction changes from one raft to the next, and with the tide. | Fines, Dockside Prison, or a quiet payment to whoever is captain tonight |
-| [The Second City](../cities/second-city.md) | Below, the Magistracy's law. Above the third floor, the Night Council's: **feeding without blood you own** and **killing without a Red Writ**. | Below: courts and prison. Above: a Red Writ with your name on it. |
-| [Orath](../cities/orath.md) | Bringing a weapon into a sanctuary, **disturbing the First Spring**, and any act one faith calls sacrilege against another | The Wardens of the Threshold expel you from the city; for the worst, all four faiths ban you |
-| [Tessara](../cities/tessara.md) | **Sabotaging Patternwork**, hiding a machine's pattern, and harming the commons | Ison sees most of it. Fines, repair work, and the Open Measure, where citizens judge you in public. |
-| [Veyrhold](../cities/veyrhold.md) | **Casting without a licence** inside the quarry, dumping spellwork, causing a spill | The Spillward fines you, then bans you from the quarry; spills you cause are yours to pay for |
-| [Orravell](../cities/orravell.md) | **Disloyalty**: criticism, an unapproved meeting, a foreign pamphlet. The Office of Civic Integrity decides what counts. | Questioning, prison, labour on the root terraces, or disappearance |
-| [Rillvault](../cities/rillvault.md) | **Owning what can't be owned**: selling spring water, mother-fungi or heritage seed; hoarding food in a shortage | The Confluence Compact fines you and bars you from the markets; seed thieves are exiled |
-| [Keth Veyra](../cities/keth-veyra.md) | **Harming or stealing a Brinewing** or an egg; opening a gate without leave | The keeper families decide. Egg thieves are not seen again. |
-| [Oruvai](../cities/oruvai.md) | **Harming any living thing in the valley** without need | The Chorus doesn't arrest you. Paths close, bridges let go, and the valley stops feeding you. |
-| [Sky City](../cities/sky-city.md) | **Touching a chain**, tampering with the anchors, and trespassing on an estate | The anchor's guards, a fine the size of a house, or a long way down |
-| [Arena City](../cities/arena-city.md) | Almost nothing about **what** you sell; a great deal about **cheating** a bout or a wager | The stallholders' guards, the Brass Circuit's judges, and fights settled on the sand |
-| [Sifting Basin](../cities/sifting-basin.md) | **Stealing water**, jumping a colony claim, harming latticebacks | Fines, debt to the colony, and the loss of your household water share |
+| [The Second City](../cities/second-city/index.md) | Below, the Magistracy's law. Above the third floor, the Night Council's: **feeding without blood you own** and **killing without a Red Writ**. | Below: courts and prison. Above: a Red Writ with your name on it. |
+| [Orath](../cities/orath/index.md) | Bringing a weapon into a sanctuary, **disturbing the First Spring**, and any act one faith calls sacrilege against another | The Wardens of the Threshold expel you from the city; for the worst, all four faiths ban you |
+| [Tessara](../cities/tessara/index.md) | **Sabotaging Patternwork**, hiding a machine's pattern, and harming the commons | Ison sees most of it. Fines, repair work, and the Open Measure, where citizens judge you in public. |
+| [Veyrhold](../cities/veyrhold/index.md) | **Casting without a licence** inside the quarry, dumping spellwork, causing a spill | The Spillward fines you, then bans you from the quarry; spills you cause are yours to pay for |
+| [Orravell](../cities/orravell/index.md) | **Disloyalty**: criticism, an unapproved meeting, a foreign pamphlet. The Office of Civic Integrity decides what counts. | Questioning, prison, labour on the root terraces, or disappearance |
+| [Rillvault](../cities/rillvault/index.md) | **Owning what can't be owned**: selling spring water, mother-fungi or heritage seed; hoarding food in a shortage | The Confluence Compact fines you and bars you from the markets; seed thieves are exiled |
+| [Keth Veyra](../cities/keth-veyra/index.md) | **Harming or stealing a Brinewing** or an egg; opening a gate without leave | The keeper families decide. Egg thieves are not seen again. |
+| [Oruvai](../cities/oruvai/index.md) | **Harming any living thing in the valley** without need | The Chorus doesn't arrest you. Paths close, bridges let go, and the valley stops feeding you. |
+| [Sky City](../cities/sky-city/index.md) | **Touching a chain**, tampering with the anchors, and trespassing on an estate | The anchor's guards, a fine the size of a house, or a long way down |
+| [Arena City](../cities/arena-city/index.md) | Almost nothing about **what** you sell; a great deal about **cheating** a bout or a wager | The stallholders' guards, the Brass Circuit's judges, and fights settled on the sand |
+| [Sifting Basin](../cities/sifting-basin/index.md) | **Stealing water**, jumping a colony claim, harming latticebacks | Fines, debt to the colony, and the loss of your household water share |
 
 ## Getting caught
 

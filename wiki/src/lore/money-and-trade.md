@@ -6,12 +6,12 @@ status: draft
 tags: Economy, Currency
 Type: Lore
 Coins: Chit (copper), mark (silver), ascent (gold)
-Struck at: The Mint of Seals, [the Gilded Ascent](../cities/gilded-ascent.md)
+Struck at: The Mint of Seals, [the Gilded Ascent](../cities/gilded-ascent/index.md)
 Exchange: 10 chits = 1 mark; 10 marks = 1 ascent
 ```
 
 Money on the continent is struck in one place: the **Mint of Seals** in
-[the Gilded Ascent](../cities/gilded-ascent.md). Its three coins are taken in every city, by every
+[the Gilded Ascent](../cities/gilded-ascent/index.md). Its three coins are taken in every city, by every
 guild and on every road, which is one more reason the world's roads all lead to the same spire.
 
 ## Coins
@@ -27,8 +27,8 @@ Every coin carries the mark of the tier that struck it, and the Assayers of the 
 them by weight. Clipped and shaved coins are weighed, not counted.
 
 Other money exists, too. [Vantress](../cities/vantress/index.md) runs on **bearer notes** from
-the Gilded Ledger and **silver trade weights**; [Oruvai](../cities/oruvai.md) does not use money at
-all and trades by meeting visible needs; in [the Second City](../cities/second-city.md)'s Eaves the
+the Gilded Ledger and **silver trade weights**; [Oruvai](../cities/oruvai/index.md) does not use money at
+all and trades by meeting visible needs; in [the Second City](../cities/second-city/index.md)'s Eaves the
 real currency is blood.
 
 ## What things cost
@@ -60,24 +60,24 @@ Each great city lives by what it makes, and the five roads carry it all to the G
 
 | City | Sells | Buys |
 |---|---|---|
-| [Rillvault](../cities/rillvault.md) | Preserved food, fungal flour, seeds, medicine cultures | Metal tools, cloth, glass |
-| [Veyrhold](../cities/veyrhold.md) | Enchantments, spells, hushstone for prisons and vaults | Food, timber, rare materials |
-| [Tessara](../cities/tessara.md) | Patternwork, pattern lamps, energy weapons, precision instruments | Basin glass, clay, metals |
-| [Sifting Basin](../cities/sifting-basin.md) | Basin glass, concentrated minerals, slag glass | Water rights, food, timber |
-| [Oruvai](../cities/oruvai.md) | Medicines, seeds, plant fibre, silk | Nothing for money; services and materials |
+| [Rillvault](../cities/rillvault/index.md) | Preserved food, fungal flour, seeds, medicine cultures | Metal tools, cloth, glass |
+| [Veyrhold](../cities/veyrhold/index.md) | Enchantments, spells, hushstone for prisons and vaults | Food, timber, rare materials |
+| [Tessara](../cities/tessara/index.md) | Patternwork, pattern lamps, energy weapons, precision instruments | Basin glass, clay, metals |
+| [Sifting Basin](../cities/sifting-basin/index.md) | Basin glass, concentrated minerals, slag glass | Water rights, food, timber |
+| [Oruvai](../cities/oruvai/index.md) | Medicines, seeds, plant fibre, silk | Nothing for money; services and materials |
 | [Vantress](../cities/vantress/index.md) | Blackwater lacquer, antivenoms, rope and sailcloth, dyes, glow | Everything, legal or not |
-| [Keth Veyra](../cities/keth-veyra.md) | Trained animals, harnesses, kiln-fire from Brinewings | Medicine, almost nothing else |
-| [Orravell](../cities/orravell.md) | Weapons, armour, mercenaries | Captured land, and the world's attention |
-| [Sky City](../cities/sky-city.md) | Cloudwater, stormglass, instruments, money for inventions | Food, servants, everything fine |
-| [Arena City](../cities/arena-city.md) | Everything on the Unsealed List | Everything on the Unsealed List |
-| [Orath](../cities/orath.md) | Pilgrim goods, relics with the Accord's seal | Food and water for its pilgrims |
+| [Keth Veyra](../cities/keth-veyra/index.md) | Trained animals, harnesses, kiln-fire from Brinewings | Medicine, almost nothing else |
+| [Orravell](../cities/orravell/index.md) | Weapons, armour, mercenaries | Captured land, and the world's attention |
+| [Sky City](../cities/sky-city/index.md) | Cloudwater, stormglass, instruments, money for inventions | Food, servants, everything fine |
+| [Arena City](../cities/arena-city/index.md) | Everything on the Unsealed List | Everything on the Unsealed List |
+| [Orath](../cities/orath/index.md) | Pilgrim goods, relics with the Accord's seal | Food and water for its pilgrims |
 
 ## Banned goods
 
 The Gilded Ascent's **Unsealed List** names the goods that may never carry a seal: dark magic
 reagents and soul gems, glow, unregistered enchantments ("blank work"), unlicensed firearms,
 Brinewing eggs, marrowfruit cuttings, human beings, and debts sold with a person attached. Banned
-in the Gilded Ascent does not mean unavailable: [Arena City](../cities/arena-city.md) was founded
+in the Gilded Ascent does not mean unavailable: [Arena City](../cities/arena-city/index.md) was founded
 to sell exactly these things, and most of them are legal somewhere.
 
 ## Selling stolen goods

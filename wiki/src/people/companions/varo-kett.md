@@ -5,7 +5,7 @@ summary: A binder of the Keepers' Road who believes a dangerous animal is safest
 status: draft
 tags: Companion, Beast handler, Keepers' Road
 Role: Companion
-Home: The roads; his workshop is in [Keth Veyra](../../cities/keth-veyra.md), on the Wet Face
+Home: The roads; his workshop is in [Keth Veyra](../../cities/keth-veyra/index.md), on the Wet Face
 Faction: [The Keepers' Road](../../factions/keepers-road.md)
 Fights as: Beast handler: harness, snares, a hooked staff and Grey, his bound wolf
 Romance: Yes

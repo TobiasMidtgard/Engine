@@ -13,13 +13,13 @@ Danger: 4/5
 Levels: 20 to 60
 ## Getting there
 Roads: [The Black Track](../../play/travel.md#the-five-roads)
-Cities: [Arena City](../../cities/arena-city.md)
+Cities: [Arena City](../../cities/arena-city/index.md)
 Neighbours: [The Tollands](the-tollands.md), [the Saltmire](the-saltmire.md), [the Sifting Desert](the-sifting-desert.md)
 ```
 
 **The Black Steppe** is the great grassland of the south, named for its grass, which grows almost
 black in the summer heat. Nobody governs it. The Chartered Road gave up policing it a century ago,
-and the **Black Track**, the route across it to [Arena City](../../cities/arena-city.md), is the road for
+and the **Black Track**, the route across it to [Arena City](../../cities/arena-city/index.md), is the road for
 everything the Gilded Ascent bans and everyone the Gilded Ascent is looking for. Raiders, herders,
 smugglers and fugitives share it, and the wind.
 

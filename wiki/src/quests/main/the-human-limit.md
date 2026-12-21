@@ -61,7 +61,7 @@ you will, but you will not become more than you are without something rare.
 
 ## The tortoise
 
-On the road afterwards you meet **[Rain-Back](../../people/rain-back.md)**, an old tortoise envoy of [Oruvai](../../cities/oruvai.md)
+On the road afterwards you meet **[Rain-Back](../../people/rain-back.md)**, an old tortoise envoy of [Oruvai](../../cities/oruvai/index.md)
 travelling with the [Keepers' Road](../../factions/keepers-road.md), who has been walking towards
 you, very slowly, for some months. Rain-Back is much older than any tortoise should be. It speaks
 through the Chorus, in a voice that sounds like a forest agreeing with itself.

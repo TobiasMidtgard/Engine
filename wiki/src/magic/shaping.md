@@ -10,7 +10,7 @@ Branches: Kinesis, Passage, Conjuration, Artifice
 Paid with: Mana
 Legal: Everywhere; teleporting into a vault is still burglary
 ## Learning
-Taught by: [Tessara](../cities/tessara.md), [Veyrhold](../cities/veyrhold.md), [Sky City](../cities/sky-city.md), [the Makers' Compact](../factions/makers-compact.md)
+Taught by: [Tessara](../cities/tessara/index.md), [Veyrhold](../cities/veyrhold/index.md), [Sky City](../cities/sky-city/index.md), [the Makers' Compact](../factions/makers-compact.md)
 Dark mirror: [Pactbinding](pactbinding.md)
 ```
 
@@ -20,9 +20,9 @@ into objects. It is the most useful magic there is, and the one thieves love mos
 
 ## Overview
 
-Shaping is taught wherever things are made. The engineers of [Tessara](../cities/tessara.md) learn
-Artifice beside their Patternwork, [Veyrhold](../cities/veyrhold.md)'s workshops sell conjured
-tools and golems, and the pilots and criminals of [Sky City](../cities/sky-city.md) learn Kinesis
+Shaping is taught wherever things are made. The engineers of [Tessara](../cities/tessara/index.md) learn
+Artifice beside their Patternwork, [Veyrhold](../cities/veyrhold/index.md)'s workshops sell conjured
+tools and golems, and the pilots and criminals of [Sky City](../cities/sky-city/index.md) learn Kinesis
 and Passage because falling off an island is a long way down. The Makers' Compact's enchanters'
 lodge teaches Artifice to anyone who will apprentice for it.
 

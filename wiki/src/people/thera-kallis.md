@@ -5,7 +5,7 @@ summary: Chief of Water of Tessara's Pattern Office, whose water patterns are so
 status: draft
 tags: Person, Tessara, Pattern Office, Trainer
 Role: Chief of Water, the common-pattern engineer
-Home: [Tessara](../cities/tessara.md), the Rivergate pump hall
+Home: [Tessara](../cities/tessara/index.md), the Rivergate pump hall
 Faction: [The Pattern Office](../factions/pattern-office.md)
 Services: Pattern Office ranks; Engineering (Patternwork) training to Master; public patterns
 ## Where to find her

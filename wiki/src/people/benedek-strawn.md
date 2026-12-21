@@ -5,7 +5,7 @@ summary: A cultivator of the Root Ledger whose tunnel farms in Rillvault grow he
 status: draft
 tags: Person, Rillvault, Root Ledger, Merchant
 Role: Cultivator of the Root Ledger
-Home: [Rillvault](../cities/rillvault.md), the irrigated crop tunnels
+Home: [Rillvault](../cities/rillvault/index.md), the irrigated crop tunnels
 Faction: [The Root Ledger](../factions/root-ledger.md)
 Services: Cheap herbs and healing moss in bulk; Alchemy training to Adept
 ## Where to find him
@@ -13,7 +13,7 @@ Day: His tunnel farms
 Night: The fermentation halls
 ```
 
-**Benedek Strawn** grows medicine like grain. His tunnel farms in [Rillvault](../cities/rillvault.md)
+**Benedek Strawn** grows medicine like grain. His tunnel farms in [Rillvault](../cities/rillvault/index.md)
 grow healing moss by the tonne, and he argues that farming and breeding at industrial scale is the
 only way to make medicine cheap and leave the wild valleys alone. Ilse Moorcroft thinks his moss is
 weaker than wild moss. He thinks that's what a second dose is for.

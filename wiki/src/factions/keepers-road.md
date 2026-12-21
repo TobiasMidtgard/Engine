@@ -5,7 +5,7 @@ summary: The animal handlers: vets, trainers, breeders and keepers of working cr
 status: draft
 tags: Animals, Companions, Travel
 Type: Animal handlers' guild
-Base: [Keth Veyra](../cities/keth-veyra.md), with travelling chapters
+Base: [Keth Veyra](../cities/keth-veyra/index.md), with travelling chapters
 Hall: The Old Harness House in Keth Veyra
 Leader: The Roadmasters
 Joinable: Yes
@@ -15,9 +15,9 @@ First job: [What the Beast Was Running From](../quests/what-the-beast-was-runnin
 ```
 
 **The Keepers' Road** is the guild of animal handlers, based in
-[Keth Veyra](../cities/keth-veyra.md) with chapters that travel the roads. Its members care for,
+[Keth Veyra](../cities/keth-veyra/index.md) with chapters that travel the roads. Its members care for,
 train and breed animals, supply transport animals, rescue and scout, and hire out working
-creatures. Its relationship with [Oruvai](../cities/oruvai.md), where animals are citizens, is
+creatures. Its relationship with [Oruvai](../cities/oruvai/index.md), where animals are citizens, is
 deeply uncomfortable.
 
 ## Overview
@@ -87,7 +87,7 @@ damage, but the evidence suggests it was running from something.
 
 ## Rivals and allies
 
-- **[Oruvai](../cities/oruvai.md)** buys back animals from the guild and sets them free, which the
+- **[Oruvai](../cities/oruvai/index.md)** buys back animals from the guild and sets them free, which the
   guild calls theft and Oruvai calls rescue.
 - **[The Brass Circuit](brass-circuit.md)** hires the guild's beasts for the arena, and returns them
   hurt.

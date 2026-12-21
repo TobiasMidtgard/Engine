@@ -35,5 +35,5 @@ and everything he can learn about each person: where they lived, what they did, 
 ## Where it goes
 
 Teodor gives the first copy to the Pale Archive, and sends a copy to every temple in
-[Orath](../../cities/orath.md) with a letter asking the priests to read one name a day. Some of them
+[Orath](../../cities/orath/index.md) with a letter asking the priests to read one name a day. Some of them
 do. If you carry a copy into the Pale Archive's catacombs, the dead there let you pass.

@@ -5,12 +5,12 @@ summary: Orravell's mercenaries are about to make peace with Kestrel Vale. The C
 status: draft
 tags: Secret operation, War
 Type: City quest
-Where: [Orravell](../cities/orravell.md) and Kestrel Vale
+Where: [Orravell](../cities/orravell/index.md) and Kestrel Vale
 Faction: The Crown of Orravell, Hushwing Station
 People: Captain Sera Noll
 ```
 
-Kestrel Vale, a farming region near [Orravell](../cities/orravell.md), hired Orravell's companies
+Kestrel Vale, a farming region near [Orravell](../cities/orravell/index.md), hired Orravell's companies
 for a long war and now owes them heavily for troops, equipment and loans. An armistice is close,
 and Orravell offers to stay on for a while as a guarantor of security.
 

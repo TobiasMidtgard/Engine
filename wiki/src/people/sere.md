@@ -5,7 +5,7 @@ summary: Keeper of the Brinewing rookery of Keth Veyra and pactkeeper of the Kee
 status: draft
 tags: Person, Keth Veyra, Keepers' Road, Main story
 Role: Rookery keeper, pactkeeper of the Keepers' Road
-Home: [Keth Veyra](../cities/keth-veyra.md), the Rookery Crown
+Home: [Keth Veyra](../cities/keth-veyra/index.md), the Rookery Crown
 Faction: [The Keepers' Road](../factions/keepers-road.md)
 Services: Entry to Keth Veyra; the Brinewing bond; Animal handling training (Master)
 ## Where to find them
@@ -14,7 +14,7 @@ Night: The Old Harness House in the Deep Streets
 Main story: A Door Nobody Locked, The Drowning Year
 ```
 
-**Sere** keeps the rookery of [Keth Veyra](../cities/keth-veyra.md), home of the four adult
+**Sere** keeps the rookery of [Keth Veyra](../cities/keth-veyra/index.md), home of the four adult
 [Brinewings](../creatures/brinewing.md) in the world, and is the Keepers' Road's **pactkeeper**: the
 voice in the guild for partnership over ownership. A creature must choose to bond, Sere says, and
 must be free to refuse an order. Fewer partnerships, but stronger ones. Sere has never given a

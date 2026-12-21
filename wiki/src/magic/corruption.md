@@ -46,7 +46,7 @@ eyes, the voice. Disguises, glamours and corruption tinctures can hide them for 
 | Where | How | The price |
 |---|---|---|
 | **Vitalism's Purge** | A spell of the Restoration branch, cast by you or a healer | Lowers corruption a stage; very tiring, and a Tainted caster can't cast it on themselves |
-| **The Covenant of Ash's wound-houses** | A week of work tending the sick and the burned in [Orath](../cities/orath.md) or any Covenant hospital | Time, and the work itself |
+| **The Covenant of Ash's wound-houses** | A week of work tending the sick and the burned in [Orath](../cities/orath/index.md) or any Covenant hospital | Time, and the work itself |
 | **Accord shrines** | Penance set by a Verifier of the [Accord of Four Keys](../factions/accord-of-four-keys.md) | Deeds, not coin |
 | **The First Spring** | Bathing in its water, once | All of it, and a vision you won't forget. The Accord rarely allows it |
 
@@ -58,7 +58,7 @@ ritual, and they bring powers and needs together.
 ### Vampirism
 
 Caught from a vampire's bite, or chosen by an **inheritance agreement** in the Eaves of
-[the Second City](../cities/second-city.md).
+[the Second City](../cities/second-city/index.md).
 
 - **Gifts**: stronger at night; drain health through a bite; turn into a swarm of bats or a mist;
   Blood spells cost less.

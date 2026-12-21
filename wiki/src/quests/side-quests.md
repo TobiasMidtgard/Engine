@@ -74,7 +74,7 @@ and checks expect; you can try it sooner.
 
 | Quest | Starts | Level | What happens | Reward |
 |---|---|---|---|---|
-| **Four-Toed Footprints** | The eel-trappers of Reedholm | 14 | The traps are emptied every night. The thieves are otters of [Oruvai](../cities/oruvai.md), stepped out of the Chorus to feed their young in a dry season. Kill them, share the traps, or ask the Chorus. | 20 marks, or the Chorus remembers you |
+| **Four-Toed Footprints** | The eel-trappers of Reedholm | 14 | The traps are emptied every night. The thieves are otters of [Oruvai](../cities/oruvai/index.md), stepped out of the Chorus to feed their young in a dry season. Kill them, share the traps, or ask the Chorus. | 20 marks, or the Chorus remembers you |
 | **The Unpaid Price** | The Chorus, through a listener bloom | 22 | A Keepers' Road handler is taking animals out of the Mirewood without paying Oruvai's price. Find him before the Chorus does. | Oruvai's goodwill; or the handler's purse |
 | **Lights on the Root Road** | Travellers at the Lantern Fen | 18 | [Bog wisps](../creatures/bog-wisp.md) have started following the road at night, and three travellers have followed them off it. The wisps are leading them to a drowned caravan that is still waiting to be found. | The caravan's goods; 15 marks from the Chartered Road |
 
@@ -167,7 +167,7 @@ approves of the second, and Teodor Voss of the third, for different reasons.
 
 ### A Pie Without a Seal
 
-**Annis Crale** has sold pies from a stall in the [Lowmarket](../cities/gilded-ascent.md) for thirty
+**Annis Crale** has sold pies from a stall in the [Lowmarket](../cities/gilded-ascent/index.md) for thirty
 years. The Seal Wardens arrested her this morning for selling food without a seal, which she has
 never had, and which nobody in the Lowmarket has. Her stall goes on sale at noon tomorrow. The
 buyer is a Copper-sealed caterer from the Commons who has wanted her recipe for a decade, and who

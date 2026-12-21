@@ -5,7 +5,7 @@ summary: The Last Writ's contract registrar, who verifies every Red Writ in the 
 status: draft
 tags: Person, Second City, Last Writ
 Role: Contract registrar of the Last Writ
-Home: [The Second City](../cities/second-city.md), the Quiet Bell
+Home: [The Second City](../cities/second-city/index.md), the Quiet Bell
 Faction: [The Last Writ](../factions/last-writ.md)
 Services: Verifies and voids Red Writs; reads contracts
 ## Where to find her

@@ -35,17 +35,17 @@ city that you are one of their own.
 |---|---|---|---|---|
 | **Valley hand** | [The Valley](../world/regions/the-valley.md) | Strength, Endurance | Athletics, Animal handling | Work clothes, a pitchfork, 6 marks |
 | **Raft runner** | [Vantress](../cities/vantress/index.md) | Agility, Perception | Acrobatics, Pickpocket | A coil of rope, a gutting knife, 4 marks |
-| **Lapsed porter** | [The Gilded Ascent](../cities/gilded-ascent.md) | Strength, Presence | Trade, Athletics | A porter's harness, a cracked Clay Seal nobody will honour, 5 marks |
-| **Pit sweeper** | [Arena City](../cities/arena-city.md) | Strength, Agility | Unarmed, Acrobatics | Hand wraps, a broom, 3 marks |
-| **Hostel child** | [Orath](../cities/orath.md) | Presence, Attunement | Persuasion, Vitalism | A pilgrim's staff, festival bread, 4 marks |
-| **Washed-out recruit** | [Orravell](../cities/orravell.md) | Agility, Endurance | Bows, Climbing | A training bow and 10 arrows, discharge papers, 5 marks |
-| **Warren gleaner** | [Rillvault](../cities/rillvault.md) | Endurance, Perception | Alchemy, Cooking | A gleaner's sack, a moss knife, two lamplight caps, 4 marks |
-| **Rookery groom** | [Keth Veyra](../cities/keth-veyra.md) | Endurance, Presence | Animal handling, Riding | A groom's coat, a feed hook, a Brinewing feather, 4 marks |
-| **Quarry hauler** | [Veyrhold](../cities/veyrhold.md) | Strength, Attunement | Climbing, Evocation | A hauler's maul, a hushstone chip, 5 marks |
-| **Pattern tiler** | [Tessara](../cities/tessara.md) | Perception, Attunement | Engineering, Lockcraft | A tiler's kit, a cracked pattern tile, 6 marks |
-| **Colony keeper's hand** | [Sifting Basin](../cities/sifting-basin.md) | Perception, Endurance | Trade, Animal handling | A sand veil, a sieve, a pinch of nest-metal, 5 marks |
-| **Lamplighter** | [The Second City](../cities/second-city.md) | Agility, Perception | Sneak, Climbing | A lamplighter's pole, a dark lantern, 4 marks |
-| **Dismissed servant** | [Sky City](../cities/sky-city.md) | Presence, Agility | Deception, Disguise | One good coat, a servant's livery, 7 marks |
+| **Lapsed porter** | [The Gilded Ascent](../cities/gilded-ascent/index.md) | Strength, Presence | Trade, Athletics | A porter's harness, a cracked Clay Seal nobody will honour, 5 marks |
+| **Pit sweeper** | [Arena City](../cities/arena-city/index.md) | Strength, Agility | Unarmed, Acrobatics | Hand wraps, a broom, 3 marks |
+| **Hostel child** | [Orath](../cities/orath/index.md) | Presence, Attunement | Persuasion, Vitalism | A pilgrim's staff, festival bread, 4 marks |
+| **Washed-out recruit** | [Orravell](../cities/orravell/index.md) | Agility, Endurance | Bows, Climbing | A training bow and 10 arrows, discharge papers, 5 marks |
+| **Warren gleaner** | [Rillvault](../cities/rillvault/index.md) | Endurance, Perception | Alchemy, Cooking | A gleaner's sack, a moss knife, two lamplight caps, 4 marks |
+| **Rookery groom** | [Keth Veyra](../cities/keth-veyra/index.md) | Endurance, Presence | Animal handling, Riding | A groom's coat, a feed hook, a Brinewing feather, 4 marks |
+| **Quarry hauler** | [Veyrhold](../cities/veyrhold/index.md) | Strength, Attunement | Climbing, Evocation | A hauler's maul, a hushstone chip, 5 marks |
+| **Pattern tiler** | [Tessara](../cities/tessara/index.md) | Perception, Attunement | Engineering, Lockcraft | A tiler's kit, a cracked pattern tile, 6 marks |
+| **Colony keeper's hand** | [Sifting Basin](../cities/sifting-basin/index.md) | Perception, Endurance | Trade, Animal handling | A sand veil, a sieve, a pinch of nest-metal, 5 marks |
+| **Lamplighter** | [The Second City](../cities/second-city/index.md) | Agility, Perception | Sneak, Climbing | A lamplighter's pole, a dark lantern, 4 marks |
+| **Dismissed servant** | [Sky City](../cities/sky-city/index.md) | Presence, Agility | Deception, Disguise | One good coat, a servant's livery, 7 marks |
 
 ### What each origin was
 

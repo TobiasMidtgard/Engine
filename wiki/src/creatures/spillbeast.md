@@ -8,7 +8,7 @@ Type: Changed beast
 Habitat: Near spills in the Hushlands and Veyrhold
 Behaviour: Unpredictable
 Danger: 3/5 to 5/5
-Found in: [The Hushlands](../world/regions/the-hushlands.md), [Veyrhold](../cities/veyrhold.md), [the Nine Shut Doors](../world/dungeons/the-nine-shut-doors.md), [the Sunken Works](../world/dungeons/the-sunken-works.md)
+Found in: [The Hushlands](../world/regions/the-hushlands.md), [Veyrhold](../cities/veyrhold/index.md), [the Nine Shut Doors](../world/dungeons/the-nine-shut-doors.md), [the Sunken Works](../world/dungeons/the-sunken-works.md)
 ## Combat
 Level: 25 to 60
 Health: Varies: 300 to 2,000
@@ -50,5 +50,5 @@ Read it before you fight it: Perception and Attunement show what the spill chang
 ## Locations
 
 - [The Hushlands](../world/regions/the-hushlands.md): near the warning posts
-- [Veyrhold](../cities/veyrhold.md): spills on the rim
+- [Veyrhold](../cities/veyrhold/index.md): spills on the rim
 - [The Nine Shut Doors](../world/dungeons/the-nine-shut-doors.md) and [the Sunken Works](../world/dungeons/the-sunken-works.md)

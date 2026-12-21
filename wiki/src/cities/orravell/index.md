@@ -48,7 +48,7 @@ pensions for veterans, commissions for young officers and cheap luxuries from ab
 captured mines and tolls pay out between wars.
 
 Then a long regional peace brought unemployment, unpaid military debts and collapsing investment.
-The present ruler, **[Cael Ordan](../people/cael-ordan.md)**, rose out of that crisis, promising national renewal through
+The present ruler, **[Cael Ordan](../../people/cael-ordan.md)**, rose out of that crisis, promising national renewal through
 discipline, permanent mobilisation and expansion.
 
 ## Law and government
@@ -176,14 +176,14 @@ below and walk home. Its crews say: "The mission ends when the last harness is h
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Piloting (Flyer) | [Sera Noll](../people/sera-noll.md), at Hushwing Station | Expert |
+| Piloting (Flyer) | [Sera Noll](../../people/sera-noll.md), at Hushwing Station | Expert |
 
 ### In the main story
 
-Main quests here: [The Price of Kestrel Vale](../quests/main/the-price-of-kestrel-vale.md).
+Main quests here: [The Price of Kestrel Vale](../../quests/main/the-price-of-kestrel-vale.md).
 
 ## Quests and rumours
 
-**[Operation Second Spring](../quests/operation-second-spring.md)**: Orravell's mercenaries are about
+**[Operation Second Spring](../../quests/operation-second-spring.md)**: Orravell's mercenaries are about
 to make peace with Kestrel Vale, a farming region nearby, but the Crown has already decided to
 keep it.

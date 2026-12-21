@@ -11,7 +11,7 @@ Type: City
 Region: The south, in the middle
 Known for: Its forbidden market and its night fights
 ## Visiting
-Guilds: [The Brass Circuit](../factions/brass-circuit.md) (fighters)
+Guilds: [The Brass Circuit](../../factions/brass-circuit.md) (fighters)
 Travel: Radial bridges, canals and stairs between the tiers
 ```
 
@@ -93,7 +93,7 @@ against each other, and hearings where fake goods are destroyed in public.
 
 Arena City is a crossroads rather than anyone's headquarters. Merchants, thieves and fences,
 fighters, mages who build wards and brokers for assassins all meet in its daytime market. It is
-home to [the Brass Circuit](../factions/brass-circuit.md), the guild of arena fighters.
+home to [the Brass Circuit](../../factions/brass-circuit.md), the guild of arena fighters.
 
 ## Services
 
@@ -117,16 +117,16 @@ home to [the Brass Circuit](../factions/brass-circuit.md), the guild of arena fi
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Maces, Unarmed | [Dagna Holt](../people/dagna-holt.md) | Master |
-| Unarmed (Brawler) | [Mags Rennick](../people/mags-rennick.md) | Expert |
+| Maces, Unarmed | [Dagna Holt](../../people/dagna-holt.md) | Master |
+| Unarmed (Brawler) | [Mags Rennick](../../people/mags-rennick.md) | Expert |
 
 ### In the main story
 
-[Brenn Askew](../people/companions/brenn-askew.md) can be recruited here.
+[Brenn Askew](../../people/companions/brenn-askew.md) can be recruited here.
 
 ## Quests and rumours
 
-- **[The Bout That Broke Wrong](../quests/the-bout-that-broke-wrong.md)**: the Brass Circuit's first
+- **[The Bout That Broke Wrong](../../quests/the-bout-that-broke-wrong.md)**: the Brass Circuit's first
   job for you. A favourite fighter breaks his arm in a bout he should have won. Fight in the
   tournament or work behind it, and find out who broke it.
 

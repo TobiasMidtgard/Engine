@@ -16,7 +16,7 @@ Adept: [Perrin Haske](../people/perrin-haske.md), [Jori Pell](../people/jori-pel
 
 **Tinkering** is what the Engineering skill makes: small machines that do one thing well. A rattle
 that goes off in a minute, somewhere else. A trap that holds a boar. A launcher that sinks a bolt into
-stone and holds your weight. A lock nobody in the city can pick. In [Tessara](../cities/tessara.md) it
+stone and holds your weight. A lock nobody in the city can pick. In [Tessara](../cities/tessara/index.md) it
 means something bigger: laying the ceramic tiles of **Patternwork**, which are the city's machines,
 and reading the ones somebody else laid.
 
@@ -43,7 +43,7 @@ parts; with the **Open pattern** perk anyone can mend what you build.
 | **Lantern silk** | [Lantern spiders](../creatures/lantern-spider.md) | 5 chits; the strongest thread there is |
 | **Patternwork tiles**, blank | Tessara's Pattern Exchange | 2 marks each; registered to the buyer |
 | **Power tiles** | Tessara; charged at any public kiln | 5 marks each |
-| **Stormglass cell** | [Sky City](../cities/sky-city.md) | 1 ascent; holds a charge for a season |
+| **Stormglass cell** | [Sky City](../cities/sky-city/index.md) | 1 ascent; holds a charge for a season |
 | **Floating stones** | [The Deepworks](../world/dungeons/the-deepworks.md) | 2 marks each; they fall upwards |
 
 ## Mechanist

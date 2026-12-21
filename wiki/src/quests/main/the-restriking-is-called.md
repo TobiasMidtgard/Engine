@@ -5,7 +5,7 @@ summary: Gisela Quell announces the Great Restriking: not seven years' seals wei
 status: draft
 tags: Gilded Ascent, Politics, Act I
 Type: Main story
-Where: [The Gilded Ascent](../../cities/gilded-ascent.md): the Ledger Floor, the Lantern Table and the Summit
+Where: [The Gilded Ascent](../../cities/gilded-ascent/index.md): the Ledger Floor, the Lantern Table and the Summit
 Given by: [Ivo Tarrant](../../people/ivo-tarrant.md)
 Part of: [The Unsealed](index.md), the end of Act I
 ## The job

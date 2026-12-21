@@ -13,7 +13,7 @@ Ruled by: The keeper families
 Known for: Its dam, its trained animals and its four Brinewings
 ## Visiting
 Districts: 6 (see below)
-Guilds: [The Keepers' Road](../factions/keepers-road.md) (animal handlers)
+Guilds: [The Keepers' Road](../../factions/keepers-road.md) (animal handlers)
 Inns: The Broken Halter, outside the walls
 Travel: Animal ramps, bridges, galleries and towed barges
 ```
@@ -68,7 +68,7 @@ creatures/bargeback.jpg | Bargebacks in the work harbour on the reservoir
 
 | Creature | Work |
 |---|---|
-| [Brinewing](../creatures/brinewing.md) | Fire ceramic sluice blocks, clear driftwood, sterilise diseased pens, dry grain and patrol the reservoir |
+| [Brinewing](../../creatures/brinewing.md) | Fire ceramic sluice blocks, clear driftwood, sterilise diseased pens, dry grain and patrol the reservoir |
 | Bargeback | Broad amphibious animals that dredge silt, tow floating farms and carry stone across the reservoir |
 | Gate Ox | Moves the enormous counterweights that decide where the water goes |
 | Needleclaw | Small climbers that inspect cracks and carry repair lines over the dam's outer face |
@@ -121,16 +121,16 @@ which makes a siege of Keth Veyra dangerous for everyone.
 
 | Skill | Trainer | Up to |
 |---|---|---|
-| Animal handling | [Sere](../people/sere.md) (Bond) | Master |
+| Animal handling | [Sere](../../people/sere.md) (Bond) | Master |
 
 ### In the main story
 
-Main quests here: [The Drowning Year](../quests/main/the-drowning-year.md).
-[Varo Kett](../people/companions/varo-kett.md) can be recruited here.
+Main quests here: [The Drowning Year](../../quests/main/the-drowning-year.md).
+[Varo Kett](../../people/companions/varo-kett.md) can be recruited here.
 
 ## Quests and rumours
 
-- **[What the Beast Was Running From](../quests/what-the-beast-was-running-from.md)**: the Keepers'
+- **[What the Beast Was Running From](../../quests/what-the-beast-was-running-from.md)**: the Keepers'
   Road's first job for you. A trained bargeback has wrecked a caravan and escaped. Bring it back,
   and find out what it was really running from.
 

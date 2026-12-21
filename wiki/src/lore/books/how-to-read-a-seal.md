@@ -15,7 +15,7 @@ Teaches: Trade +2; spot forged seals in conversation
 
 ***How to Read a Seal*** is the primer the Weighhouse gives every trader who applies for a Copper
 Seal, and sells to everybody else. It is dry, exact and much more interesting than it looks, because
-it is the only book that explains in plain words how the seals of [the Gilded Ascent](../../cities/gilded-ascent.md)
+it is the only book that explains in plain words how the seals of [the Gilded Ascent](../../cities/gilded-ascent/index.md)
 work. A new edition comes out after every Restriking; this year's is overdue.
 
 ## What it teaches

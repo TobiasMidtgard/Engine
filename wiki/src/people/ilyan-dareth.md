@@ -5,7 +5,7 @@ summary: A water engineer of Orath's Fifth Seat who found an abandoned channel u
 status: draft
 tags: Person, Orath, Main story
 Role: Water engineer of the Fifth Seat
-Home: [Orath](../cities/orath.md), the waterworks office in the Hollow Crown
+Home: [Orath](../cities/orath/index.md), the waterworks office in the Hollow Crown
 Faction: The Fifth Seat, Orath's civil government
 Services: Engineering training (Expert); surveys and maps of the Spring's channels
 ## Where to find him
@@ -14,7 +14,7 @@ Night: Asleep at his drawing table
 Main story: A Spring Running Dry
 ```
 
-**Ilyan Dareth** is a water engineer of the **Fifth Seat**, [Orath](../cities/orath.md)'s civil
+**Ilyan Dareth** is a water engineer of the **Fifth Seat**, [Orath](../cities/orath/index.md)'s civil
 government, and the person who understands the First Spring's plumbing better than anyone alive. He
 is thirty-five, earnest and badly organised, with ink on his cuffs and a surveyor's chain in every
 pocket. He is not religious. He is very careful about saying so in Orath.

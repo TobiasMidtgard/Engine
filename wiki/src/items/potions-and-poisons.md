@@ -88,4 +88,4 @@ a poisoner at work.
 Dark alchemy uses blood, bone and soul as ingredients. **Blood draughts** feed vampires and heal
 the drinker from someone else's life; **grave salts** raise a corpse for an hour; **corruption
 tinctures** hide the marks of dark magic for a day. All of them are on the Unsealed List, and most
-are sold in the Hollow Market of [the Second City](../cities/second-city.md).
+are sold in the Hollow Market of [the Second City](../cities/second-city/index.md).

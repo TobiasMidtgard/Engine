@@ -5,7 +5,7 @@ summary: Veyrhold's landlords want to dig beneath the oldest workshops, with the
 status: draft
 tags: Veyrhold, Magic, Act II
 Type: Main story
-Where: [Veyrhold](../../cities/veyrhold.md): the Nine Shut Doors, the Binding Yards and the Deep Court
+Where: [Veyrhold](../../cities/veyrhold/index.md): the Nine Shut Doors, the Binding Yards and the Deep Court
 Given by: Hesper Lorn's list, then a rescue forewoman of the lift workers
 Part of: [The Unsealed](index.md), Act II: The Limit
 ## The job
@@ -14,7 +14,7 @@ Danger: 4/5
 Leads to: [A Seal for the Eaves](a-seal-for-the-eaves.md)
 ```
 
-The **Nine Shut Doors** are a side-cut of the quarry of [Veyrhold](../../cities/veyrhold.md), sealed
+The **Nine Shut Doors** are a side-cut of the quarry of [Veyrhold](../../cities/veyrhold/index.md), sealed
 after a disaster that the city prefers not to discuss. The quarry landlords now want to dig beneath
 the oldest workshops beside it. They promise jobs and cheap protective stone, and they have a
 backer: an envoy of the Registry, with a Well Charter in one hand and a mining loan from the Fifth

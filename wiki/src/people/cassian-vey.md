@@ -5,7 +5,7 @@ summary: A brother of Orath's Solitary Light and the Accord's restorer: one reve
 status: draft
 tags: Person, Orath, Accord of Four Keys
 Role: Brother of the Solitary Light, the restorer
-Home: [Orath](../cities/orath.md), the Dawn Steps
+Home: [Orath](../cities/orath/index.md), the Dawn Steps
 Faction: [The Accord of Four Keys](../factions/accord-of-four-keys.md)
 Services: Sermons; Persuasion training (Advocate, Expert)
 ## Where to find him

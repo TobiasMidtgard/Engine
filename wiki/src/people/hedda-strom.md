@@ -5,7 +5,7 @@ summary: Steward of the Makers' Compact's smiths' lodge, who led the last strike
 status: draft
 tags: Person, Makers' Compact, Smiths, Trainer
 Role: Steward of the smiths' lodge
-Home: Wherever the Compact's council sits; her own forge is in [Veyrhold](../cities/veyrhold.md)
+Home: Wherever the Compact's council sits; her own forge is in [Veyrhold](../cities/veyrhold/index.md)
 Faction: [The Makers' Compact](../factions/makers-compact.md)
 Services: Compact ranks; Smithing training to Master; repairs at cost for members
 ## Where to find her
@@ -16,7 +16,7 @@ Night: A tavern, organising
 **Hedda Strom** is the steward of the [Makers' Compact](../factions/makers-compact.md)'s smiths' lodge,
 and its fiercest voice for the idea that the people who make things should own the places they make
 them in, share what they know and bargain together. She led the last strike in
-[Orravell](../cities/orravell.md)'s factories, and spent a year in its prisons for it. She came out
+[Orravell](../cities/orravell/index.md)'s factories, and spent a year in its prisons for it. She came out
 with a cough, a list of names and no regrets.
 
 She is fifty, broad, burn-scarred and loud, and she is the best smith in the Compact, which is the

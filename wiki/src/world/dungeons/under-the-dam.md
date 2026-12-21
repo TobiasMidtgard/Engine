@@ -6,7 +6,7 @@ map: 54.6, 11.4
 status: draft
 tags: Dungeon, Whitecrowns, Keth Veyra, Black stone, Time, Main story
 Type: Sluices and black stone caverns
-Region: [Keth Veyra](../../cities/keth-veyra.md), beneath the Gateworks
+Region: [Keth Veyra](../../cities/keth-veyra/index.md), beneath the Gateworks
 Levels: 62 to 72
 Danger: 5/5
 ## Inside

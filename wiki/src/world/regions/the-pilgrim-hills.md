@@ -13,11 +13,11 @@ Danger: 2/5
 Levels: 8 to 20
 ## Getting there
 Roads: [The Glass Road](../../play/travel.md#the-five-roads)
-Cities: [Orath](../../cities/orath.md)
+Cities: [Orath](../../cities/orath/index.md)
 Neighbours: [The Tollands](the-tollands.md), [the Sunward Coast](the-sunward-coast.md)
 ```
 
-**The Pilgrim Hills** lie between the Gilded Ascent and [Orath](../../cities/orath.md), three days down the
+**The Pilgrim Hills** lie between the Gilded Ascent and [Orath](../../cities/orath/index.md), three days down the
 Glass Road, and for most of the year they are full of pilgrims: walking, praying, singing, selling
 relics, buying relics and being robbed. Every crossroads has a shrine, every village has a hostel,
 and every hostel has a story about a miracle. The wayspeaker [Oriel Thane](../../people/oriel-thane.md) walks

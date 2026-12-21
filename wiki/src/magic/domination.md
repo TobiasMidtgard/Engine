@@ -20,9 +20,9 @@ it can make people forget, or remember things that never happened. It is the dar
 
 ## Overview
 
-Domination is banned everywhere, and used everywhere. [Orravell](../cities/orravell.md)'s Office
+Domination is banned everywhere, and used everywhere. [Orravell](../cities/orravell/index.md)'s Office
 of Civic Integrity is said to keep dominators for its interrogations. The Broker of the Night
-Council in [the Second City](../cities/second-city.md) is said to be one. Nobody admits to teaching
+Council in [the Second City](../cities/second-city/index.md) is said to be one. Nobody admits to teaching
 it, and its masters tend to have very loyal servants.
 
 Dark social magic is **remembered**. When it wears off, the target knows something was done to
