@@ -241,6 +241,23 @@ who lives behind them: [the God of Locked Doors](../../lore/gods.md#the-god-of-l
 Main quests here: [Unsealed](../../quests/main/unsealed.md), [The Restriking Is Called](../../quests/main/the-restriking-is-called.md), [Steal the Register](../../quests/main/steal-the-register.md), [The Lantern Table](../../quests/main/the-lantern-table.md), [The Great Restriking](../../quests/main/the-great-restriking.md).
 [The Bell Road](../../quests/main/the-bell-road.md) ends at the Toll Rings, and [Ulf Garrick](../../people/companions/ulf-garrick.md) is the Registry's warden-captain.
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Charter House, [the Ledger Floor](the-ledger-floor/index.md) | [Hesper Lorn](../../people/hesper-lorn.md), the Sealkeeper |
+| [The Chartered Road](../../factions/chartered-road.md) | The Factors' Exchange, [the Bonded Halls](the-bonded-halls.md) | The factors, in session |
+| [The Chartered Road](../../factions/chartered-road.md) | The Outriders' Barracks, [the Ring](the-ring/index.md) | Road-warden Anselma Burke |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Lodge Yard, [the Weighhouse](the-weighhouse/index.md) | Yard-warden Clement Draper |
+| [The Spillward](../../factions/spillward.md) | The Grey Bench, [the Weighhouse](the-weighhouse/index.md) | Spillmaster Rolf Entwistle |
+| [The Root Ledger](../../factions/root-ledger.md) | Green Row, [the Commons](the-commons.md) | The chapter's stallholder |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Beast Market, [the Ring](the-ring/index.md) | Inspector Fen Halloway |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Saints' Door hostel, [the Toll Rings](the-toll-rings.md) | Warden Piran Chant |
+| [The Pattern Office](../../factions/pattern-office.md) | The Pattern Counter, [the Bonded Halls](the-bonded-halls.md) | Draughtsman Emil Turnbull |
+| [The Brass Circuit](../../factions/brass-circuit.md) | The Sand Yard, [the Ring](the-ring/index.md) | Matchmaker Otho Cheever |
+| [The Last Writ](../../factions/last-writ.md) | The Inquest Room, [Gable Hill](gable-hill.md) | Inquirer Viola Acheson |
+| [The Tangle](../../factions/thieves-guild.md) | Tally-clerk Mabel Tebbit, the Raft Hall, [the Bonded Halls](the-bonded-halls.md) | A loose end, not a chapter |
+
 ## Quests and rumours
 
 - **[Three Accounts of One Caravan](../../quests/three-accounts-of-one-caravan.md)**: the Chartered

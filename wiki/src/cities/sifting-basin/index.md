@@ -198,11 +198,16 @@ Row in the Assay Yards, 1 mark an hour.
 
 ### Guilds in the city
 
-| Guild | Where to find it |
-|---|---|
-| [The Keepers' Road](../../factions/keepers-road.md) | The Keepers' Hall, Cradle Courts |
-| [The Makers' Compact](../../factions/makers-compact.md) | The glassmakers' lodge, Whitekiln |
-| [The Chartered Road](../../factions/chartered-road.md) | The Glass Seal counter, Weighmarket |
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Glass Seal counter, [the Weighmarket and the High Terraces](weighmarket/index.md) | Factor Rafiq Nettle |
+| [The Makers' Compact](../../factions/makers-compact.md) | The glassmakers' lodge, [Whitekiln](whitekiln/index.md) | Lodge-master Widad Norrin |
+| [The Spillward](../../factions/spillward.md) | The Lens Room, [Whitekiln](whitekiln/index.md) | Warden Karim Goss |
+| [The Root Ledger](../../factions/root-ledger.md) | The Dune-Rose House, outside the Glass Gate | Ledger-keeper Yasmin Corley |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Keepers' Hall, [the Cradle Courts](cradle-courts/index.md) | Hall-mother Zahra Mansur |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Glass Road hostel, [the Weighmarket and the High Terraces](weighmarket/index.md) | Warden Nasrin Bryce |
+| [The Pattern Office](../../factions/pattern-office.md) | A buyer, [the Weighmarket and the High Terraces](weighmarket/index.md) | Envoy Cassia Lasko |
+| [The Tangle](../../factions/thieves-guild.md) | Carter Yusuf Hallet, [the Weighmarket and the High Terraces](weighmarket/index.md) | A loose end, not a chapter |
 
 ## Quests and rumours
 

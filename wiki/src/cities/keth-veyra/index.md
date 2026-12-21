@@ -153,6 +153,17 @@ which makes a siege of Keth Veyra dangerous for everyone.
 Main quests here: [The Drowning Year](../../quests/main/the-drowning-year.md).
 [Varo Kett](../../people/companions/varo-kett.md) can be recruited here.
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Gate Table, [Lowgate](lowgate.md) | Factor Bram Tolley |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Gatewrights' lodge, [Gateworks](gateworks.md) | Gate-Master Halvar Wend |
+| [The Root Ledger](../../factions/root-ledger.md) | The bench, [the Mist Terraces](the-mist-terraces.md) | A lender |
+| [The Keepers' Road](../../factions/keepers-road.md) | [The Old Harness House](the-old-harness-house.md) | Harness-Mother Ilsabet Rein |
+| [The Keepers' Road](../../factions/keepers-road.md) | The chapter house, [Keepers' Rise](keepers-rise.md) | The pactkeeper's deputy |
+| [The Keepers' Road](../../factions/keepers-road.md) | The lodge, [Dry Foot](dry-foot.md) | The lodge steward |
+
 ## Quests and rumours
 
 - **[What the Beast Was Running From](../../quests/what-the-beast-was-running-from.md)**: the Keepers'

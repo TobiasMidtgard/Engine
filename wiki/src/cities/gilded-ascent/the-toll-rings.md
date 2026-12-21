@@ -32,10 +32,10 @@ reason anyone now gives, on which nothing may be built.
 
 | Gate | Road | Leads to | Locals call it |
 |---|---|---|---|
-| **Bell Gate** | North | The Bell Foothills, the Valley, Keth Veyra | The Cold Door |
+| **Bell Gate** | North: the Bell Road, and the Crown Road, which forks north-west at the first milestone | The Bell Foothills, the Valley, Keth Veyra; Orravell and the Second City | The Cold Door |
 | **Quarry Gate** | East | The Hushlands, Veyrhold, the Anchorage | The Grey Door |
 | **Glass Gate** | South-east | The Pilgrim Hills, Orath, Tessara, the Basin | The Saints' Door |
-| **Downs Gate** | West | The Hollow Downs, Rillvault, the coast | The Bread Door |
+| **Downs Gate** | West: the Root Road | The Hollow Downs, Rillvault, the edge of Oruvai, Vantress by the Salt Spur | The Bread Door |
 | **The Fifth Gate** | South | Officially, some farms | The Black Door |
 
 The Fifth Gate has no name on any map, because the road that leaves it becomes the Black

@@ -211,6 +211,16 @@ below and walk home. Its crews say: "The mission ends when the last harness is h
 
 Main quests here: [The Price of Kestrel Vale](../../quests/main/the-price-of-kestrel-vale.md).
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Prize Factor's Bough, [the Prize Exchange](the-prize-exchange.md) | Factor Hugo Rathbone |
+| [The Spillward](../../factions/spillward.md) | The Sealed Bough, [the Shade](the-shade.md) | Warden Nell Hebden |
+| [The Keepers' Road](../../factions/keepers-road.md) | The remount yard, [the Lower Hearth](the-lower-hearth.md) | Keeper Imre Saxon |
+| [The Brass Circuit](../../factions/brass-circuit.md) | The Contract Tree, [the Shade](the-shade.md) | Agent Cato Ironside |
+| [The Tangle](../../factions/thieves-guild.md) | Row-runner Tibby Nott, [the Rootways](the-rootways.md) | A loose end, not a chapter |
+
 ## Quests and rumours
 
 **[Operation Second Spring](../../quests/operation-second-spring.md)**: Orravell's mercenaries are about

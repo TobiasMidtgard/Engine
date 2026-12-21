@@ -23,10 +23,10 @@ with long staves.
 
 | Yard | Road | Feels like |
 |---|---|---|
-| **Bell Yard** | North, the Bell Road | Wool, timber, northerners in sheepskin, pack goats |
+| **Bell Yard** | North, the Bell Road and the Crown Road | Wool, timber, northerners in sheepskin, pack goats |
 | **Quarry Yard** | East, the Quarry Road | Stone sledges, grey dust, Spillward notices on every post |
 | **Glass Yard** | South-east, the Glass Road | Pilgrims, straw-packed glass crates, four small shrines |
-| **Downs Yard** | West, the Downs Road | Grain wagons, mushroom barrels, the smell of bread |
+| **Downs Yard** | West, the Root Road | Grain wagons, mushroom barrels, the smell of bread |
 | **South Yard** | South, the road nobody names | Hard-faced drovers, covered loads, no questions |
 
 ## Landmarks

@@ -151,6 +151,21 @@ parades and night markets where new foods and recipes change hands.
 
 Main quests here: [What the Builders Buried](../../quests/main/what-the-builders-buried.md).
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Gate Counting House, [the Outer Trade Gate](the-outer-trade-gate.md) | Factor Runa Kellow |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Brewers' Table, [the Fermentation Halls](the-fermentation-halls.md) | Lodge-warden Gunnar Bligh |
+| [The Spillward](../../factions/spillward.md) | The Damp Post, [the Headworks](the-headworks.md) | Warden Elke Furze |
+| [The Root Ledger](../../factions/root-ledger.md) | [The Seed Archive](the-seed-archive.md) | Archivist-Elder Thora Kjell |
+| [The Root Ledger](../../factions/root-ledger.md) | The seed counter, [the Crop Tunnels](the-crop-tunnels.md) | A lender |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Draught Stables, [the Export Canal](the-export-canal.md) | Stable-keeper Hanne Slade |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Ash Hospice, [the Water Gardens](the-water-gardens.md) | Sister Brigid Mather |
+| [The Pattern Office](../../factions/pattern-office.md) | The Lamp Works, [the Headworks](the-headworks.md) | Reader Matthias Upton |
+| [The Last Writ](../../factions/last-writ.md) | The witness-house, [the Keeping Galleries](the-keeping-galleries.md) | Keeper Asta Burgess |
+| [The Tangle](../../factions/thieves-guild.md) | Bargeman Pim Kersey, [the Export Canal](the-export-canal.md) | A loose end, not a chapter |
+
 ## Quests and rumours
 
 - **[Not Enough to Go Around](../../quests/not-enough-to-go-around.md)**: the Root Ledger's first job for

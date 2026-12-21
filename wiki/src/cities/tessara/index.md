@@ -199,6 +199,20 @@ the trams redirect the crowds.
 
 Main quests here: [The Open Measure](../../quests/main/the-open-measure.md).
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Chartered Road office, [Rivergate](rivergate.md) | Factor Petra Colfax |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Fitters' Lodge, [Fitting Quarter](fitting-quarter.md) | Lodge-warden Soren Elkin |
+| [The Spillward](../../factions/spillward.md) | The Spill Desk, [Service Vaults](service-vaults.md) | Warden Leander Imrie |
+| [The Root Ledger](../../factions/root-ledger.md) | The bench, [Living Terraces](living-terraces.md) | A lender from Rillvault |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Open Table, [Common Courts](common-courts.md) | Wayspeaker Thea Locke |
+| [The Pattern Office](../../factions/pattern-office.md) | The Civic Tower, [Measure Forum](measure-forum.md) | [Doros Menti](../../people/doros-menti.md) |
+| [The Pattern Office](../../factions/pattern-office.md) | The public workshops, [Menders' Steps](menders-steps.md) | The Menders |
+| [The Brass Circuit](../../factions/brass-circuit.md) | The Measured Ring, [Common Courts](common-courts.md) | Referee Ilias Tate |
+| [The Tangle](../../factions/thieves-guild.md) | Tiler Felix Dancy, [Menders' Steps](menders-steps.md) | A loose end, not a chapter |
+
 ## Quests and rumours
 
 - **[Every Repair Has an Owner](../../quests/every-repair-has-an-owner.md)**: the Pattern Office's first

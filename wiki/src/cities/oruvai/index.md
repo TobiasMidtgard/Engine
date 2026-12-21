@@ -211,6 +211,13 @@ Nothing has a price in coin. Each gift is exchanged for a need of the city's, me
 
 [Moss-Under-Stone](../../people/companions/moss-under-stone.md) finds you on the roads nearby.
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Root Ledger](../../factions/root-ledger.md) | The chapter house, outside [the Bloomward](bloomward.md) | Chapter-keeper Dorothea Flett |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Keepers' camp, outside [the Bloomward](bloomward.md) | Warden Emmet Hark |
+
 ## Quests and rumours
 
 You can borrow the senses of the animals around you through the Chorus, grow living equipment by

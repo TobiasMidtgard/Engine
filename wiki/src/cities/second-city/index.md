@@ -185,6 +185,22 @@ blood houses pay their donors more than a dockworker earns in a week.
 Main quests here: [A Seal for the Eaves](../../quests/main/a-seal-for-the-eaves.md).
 [Teodor Voss](../../people/companions/teodor-voss.md) can be recruited here.
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Day Office, [the Harbour](the-harbour.md) | Factor Lysa Mortlake |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Sailmakers' Hall, [the Sail Lofts](the-sail-lofts.md) | Lodge-warden Hester Tripp |
+| [The Spillward](../../factions/spillward.md) | The Slate Wardhouse, [the High Slates](the-high-slates.md) | Spillmaster Marius Quennell |
+| [The Root Ledger](../../factions/root-ledger.md) | The Apothecaries' office, [the Arcades](the-arcades.md) | Ledger-keeper Florence Lacey |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Mews, [Wallside](wallside.md) | Mews-keeper Tamar Lynch |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Name House, [the Pale Archive](the-pale-archive.md) | Warden Odette Rayne |
+| [The Pattern Office](../../factions/pattern-office.md) | The Gasworks desk, [the Arcades](the-arcades.md) | Reader Benedict Norcross |
+| [The Brass Circuit](../../factions/brass-circuit.md) | The Gaslight Salle, [the Arcades](the-arcades.md) | Fencing-master Lucius Deane |
+| [The Last Writ](../../factions/last-writ.md) | [The Quiet Bell](the-quiet-bell.md) | Registrar [Ophel Strand](../../people/ophel-strand.md) |
+| [The Last Writ](../../factions/last-writ.md) | The Writ Desk, [the Red Exchange](the-red-exchange.md) | Writ-broker Lazar Finn |
+| [The Tangle](../../factions/thieves-guild.md) | Lamp-trimmer Jonas Creed, [Lampward](lampward.md) | A loose end, not a chapter |
+
 ## Quests and rumours
 
 - **[A Writ in Question](../../quests/a-writ-in-question.md)**: the Last Writ's first job for you.

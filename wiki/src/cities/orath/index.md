@@ -207,6 +207,20 @@ year to host in style; others offer one bowl of soup and a place by the stove.
 Main quests here: [A Spring Running Dry](../../quests/main/a-spring-running-dry.md).
 [Sister Avara](../../people/companions/sister-avara.md) can be recruited here.
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Lamp Counter, [the Outer Round](the-outer-round.md) | Factor Tomas Whitby |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Long Kitchen, [the Returning Yards](the-returning-yards.md) | Lodge-warden Marit Seaton |
+| [The Spillward](../../factions/spillward.md) | The Quiet Office, [the Outer Round](the-outer-round.md) | Spillmaster Conrad Udall |
+| [The Root Ledger](../../factions/root-ledger.md) | The Physic Cloister, [the Ash Gardens](the-ash-gardens.md) | Sister Alba Nash |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Pilgrim Lines, [the Returning Yards](the-returning-yards.md) | Keeper Basil Hewitt |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Keyhouse, [the Shared Ring](the-shared-ring.md) | [Amsel Dray](../../people/amsel-dray.md) |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Assay of Relics, [the Shared Ring](the-shared-ring.md) | Verifier Ansel Broome |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The courtyard hostels, [the Returning Yards](the-returning-yards.md) | Hostel keepers of all four faiths |
+| [The Tangle](../../factions/thieves-guild.md) | Dealer Simeon Verity, Relic Lane, [the Fifth Quarter](the-fifth-quarter.md) | A loose end, not a chapter |
+
 ## Quests and rumours
 
 - **[A Miracle Shared](../../quests/a-miracle-shared.md)**: the Accord of Four Keys' first job for you.

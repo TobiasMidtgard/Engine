@@ -145,6 +145,21 @@ and a charm that keeps a baby's milk warm can win more hearts than a spectacular
 Main quests here: [Behind the Nine Shut Doors](../../quests/main/behind-the-nine-shut-doors.md).
 [Tamsin Reeve](../../people/companions/tamsin-reeve.md) can be recruited here.
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Stone Factor's, [Chainmarket](chainmarket.md) | Factor Emeric Gault |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Smiths' Lodge, [Chainmarket](chainmarket.md) | [Hedda Strom](../../people/hedda-strom.md) |
+| [The Spillward](../../factions/spillward.md) | The Wardhouse, [the First Cut](the-first-cut.md) | Spillmaster Edith Varrow |
+| [The Root Ledger](../../factions/root-ledger.md) | The Lung Garden, [the Rest Houses](the-rest-houses.md) | Sower Henrik Milne |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Sledge Stables, [the Working Face](the-working-face.md) | Stable-master Bodil Kirk |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Ash Kitchen, [the Rest Houses](the-rest-houses.md) | Brother Colm Heath |
+| [The Pattern Office](../../factions/pattern-office.md) | The Tile Bench, [the Binding Yards](the-binding-yards.md) | Reader Ottilia Spence |
+| [The Brass Circuit](../../factions/brass-circuit.md) | The Tailings Pit, [the Tailings](the-tailings.md) | Pit-boss Ronja Kemp |
+| [The Last Writ](../../factions/last-writ.md) | The bounty office, [the Deep Court](the-deep-court.md) | Bondsman Kaspar Jarrow |
+| [The Tangle](../../factions/thieves-guild.md) | Hostess Greta Lumley, [the Rest Houses](the-rest-houses.md) | A loose end, not a chapter |
+
 ## Quests and rumours
 
 - **[The Street That Changed](../../quests/the-street-that-changed.md)**: the Spillward's first job for

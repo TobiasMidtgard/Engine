@@ -76,6 +76,6 @@ tile bands run thick here, and are warm to the hand.
 
 ## Rumours and work
 
-- **[The Black Pattern](../../quests/the-black-pattern.md)**: the Pattern Office's first job
+- **[The Black Pattern](../../quests/the-black-pattern.md)**: the city's central quest
   begins with a plate that should not exist.
 - Rhoda Sift wants a black plate tested properly, which means broken.

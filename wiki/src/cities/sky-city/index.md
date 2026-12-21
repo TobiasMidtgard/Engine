@@ -164,6 +164,19 @@ ballast thrown overboard as the island climbs.
 
 Main quests here: [The Island Sinks](../../quests/main/the-island-sinks.md).
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Lift Factor's House, [the Chainheads](the-chainheads.md) | Factor Odile Bascombe |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Cutters' Loft, [the Stormcrown](the-stormcrown.md) | Lodge-Warden Maro Fenwick |
+| [The Spillward](../../factions/spillward.md) | The Storm Wardhouse, [the Stormcrown](the-stormcrown.md) | Spillmaster Isaura Vizard |
+| [The Root Ledger](../../factions/root-ledger.md) | The glasshouse bench, [the Glasshouse Ring](the-glasshouse-ring.md) | Ledger-keeper Octavia Sloan |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Lift Stables, [the Chainheads](the-chainheads.md) | Keeper Ragna Todd |
+| [The Pattern Office](../../factions/pattern-office.md) | The Patrons' Room, [the Crown](the-crown.md) | Agent Cornelia Lisle |
+| [The Brass Circuit](../../factions/brass-circuit.md) | The Cloud Piste, [the Promenade](the-promenade.md) | Maître Florian Lovell |
+| [The Last Writ](../../factions/last-writ.md) | Close Company, [the Promenade](the-promenade.md) | Captain Remy Belding |
+| [The Tangle](../../factions/thieves-guild.md) | Net-mender Agnes Swann, [the Net Ring](the-net-ring.md) | A loose end, not a chapter |
 
 ## Quests and rumours
 

@@ -196,6 +196,21 @@ ropes strung between buildings, or jump across the boats passing in the channels
 Main quests here: [Steal the Register](../../quests/main/steal-the-register.md) (the planning).
 [Yara Coil](../../people/companions/yara-coil.md) can be recruited here.
 
+### Guilds in the city
+
+| Guild | Where | Kept by |
+|---|---|---|
+| [The Chartered Road](../../factions/chartered-road.md) | The Charter Raft, [Knot Square](knot-square/index.md) | Factor Corinne Ansley |
+| [The Makers' Compact](../../factions/makers-compact.md) | The Raftwrights' Hall, [Lowwater Chainyards](lowwater-chainyards.md) | Lodge-warden Brand Camber |
+| [The Spillward](../../factions/spillward.md) | The Float House, [Rainworks](rainworks.md) | Spillmaster Dagny Skelton |
+| [The Root Ledger](../../factions/root-ledger.md) | The Apothecaries' Court, [Rainworks](rainworks.md) | [Ottilie Brand](../../people/ottilie-brand.md) |
+| [The Keepers' Road](../../factions/keepers-road.md) | The Heron Stair, [Reedwalk Yards](reedwalk-yards.md) | Keeper Joss Wyatt |
+| [The Accord of Four Keys](../../factions/accord-of-four-keys.md) | The Lantern Chapel, [Lantern Ward](lantern-ward/index.md) | Warden Tobin Farr |
+| [The Pattern Office](../../factions/pattern-office.md) | The Pump Office, [Rainworks](rainworks.md) | Reader Calla Eastley |
+| [The Brass Circuit](../../factions/brass-circuit.md) | The Barge Ring, [Lowwater Chainyards](lowwater-chainyards.md) | Ringmaster Deb Wragg |
+| [The Last Writ](../../factions/last-writ.md) | The reserved table, [Lantern Ward](lantern-ward/index.md) | Nobody |
+| [The Tangle](../../factions/thieves-guild.md) | The Slipknot, [Knot Square](knot-square/index.md); the stores in [Ward Null](ward-null.md) | [Ressa Vann](../../people/ressa-vann.md) |
+
 ## Quests and rumours
 
 > [!WARNING]
