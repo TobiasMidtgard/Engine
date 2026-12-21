@@ -13,7 +13,7 @@ Population: About 80,000, nearly double at the great pilgrimages
 Ruled by: The Fifth Seat, under the Accord of Four Keys
 Known for: The First Spring and the Hollow Crown
 ## Visiting
-Districts: 6 (see below)
+Districts: 10 (see below)
 Guilds: [The Accord of Four Keys](../../factions/accord-of-four-keys.md) (spiritualists)
 Travel: Four processional avenues, on foot with the pilgrims
 ```
@@ -111,23 +111,51 @@ Orath, and conquering it would make the invader the enemy of several religions a
 
 ## Layout and districts
 
-Seen from above, Orath is a wheel. The Hollow Crown is the hub; four processional avenues run out
-from its gates, each through one religion's main district; a shared inner ring holds archives,
-religious courts, monasteries and embassies; and the outer city is pilgrim hostels, baths, markets,
-animal yards and camps.
+Seen from above, Orath is a wheel. [The Hollow Crown](the-hollow-crown.md) is the hub; four
+processional avenues run out from its gates, each through one religion's main district; a shared
+inner ring holds archives, religious courts, monasteries and embassies; and the outer city is
+pilgrim hostels, baths, markets, animal yards and camps. The four wedges between the avenues
+are the Fifth Quarter, and each has one of the Four Waters running down its middle.
+
+```gallery
+wide: yes
+cities/plans/orath.svg | District plan of Orath, north up. The four avenues run to the four gates of the Crown; the Four Waters run between them.
+```
 
 | District | Where | What is there |
 |---|---|---|
-| The Dawn Steps | East of the Crown | The Solitary Light's teaching courtyards, bronze-screened prayer halls and public courts. Rich families pay for beautiful stairways here, making sure their names are where the pilgrims will see them. |
-| The Underchoir | Along the northern rock | The Deep Choir's quarter, linking homes on the terraces to burial galleries and chambers of remembrance. Professional reciters keep family histories; some spend their evenings collecting the names of people who died with no one to claim them. |
-| The Returning Yards | By the southern gates | Huge courtyard hostels, stables, translators' booths and baggage stores. In festivals their covered galleries become dormitories. |
-| The Ash Gardens | West of the temple | Hospitals, recovery courtyards and communal ovens around the unrepaired gate of the Great Burning. Patients leave small handmade things in its cracks. |
-| The Fifth Quarter | Between the precincts | Mixed-faith families, foreigners, sceptics and tradespeople above shops and shared courtyards. A household may keep several faiths' holy days, and quietly ignore the rules that make them clash. |
-| Old Orath | Beneath everything | Buried streets, forgotten sanctuaries and the machinery that carries the sacred water |
+| [The Hollow Crown](the-hollow-crown.md) | The centre | The ring temple: seven terraces, forty ribs, four bridges and the First Spring |
+| [The Shared Ring](the-shared-ring.md) | Around the foot of the Crown | Archives, religious courts, monasteries, embassies, the Fifth Seat's Plain House and the Wardens' barracks |
+| [The Dawn Steps](the-dawn-steps.md) | East of the Crown | The Solitary Light's teaching courtyards, bronze-screened prayer halls and public courts. Rich families pay for beautiful stairways here, making sure their names are where the pilgrims will see them. |
+| [The Underchoir](the-underchoir.md) | Along the northern rock | The Deep Choir's quarter, linking homes on the terraces to burial galleries and chambers of remembrance. Professional reciters keep family histories; some spend their evenings collecting the names of people who died with no one to claim them. |
+| [The Returning Yards](the-returning-yards.md) | By the southern gates | Huge courtyard hostels, stables, translators' booths and baggage stores. In festivals their covered galleries become dormitories. |
+| [The Ash Gardens](the-ash-gardens.md) | West of the temple | Hospitals, recovery courtyards and communal ovens around the unrepaired gate of the Great Burning. Patients leave small handmade things in its cracks. |
+| [The Fifth Quarter](the-fifth-quarter.md) | Between the precincts | Mixed-faith families, foreigners, sceptics and tradespeople above shops and shared courtyards. A household may keep several faiths' holy days, and quietly ignore the rules that make them clash. |
+| [The Outer Round](the-outer-round.md) | Inside the Pilgrim Wall | Lamp market, bathhouses, animal yards, moneychangers and the Tent Fields |
+| [The Basin Terraces](the-basin-terraces.md) | Outside the wall | Orchard terraces, the seven granaries, the white quarry and the pilgrim roads |
+| [Old Orath](old-orath.md) | Beneath everything | Buried streets, forgotten sanctuaries and the machinery that carries the sacred water |
+
+{{cards}}
 
 The spring lies below the temple terraces but above most of the city, so channels carry its water
 downhill through the foundations to the fountains. Rain cisterns add to the supply. The engineers
-who keep it all running are a powerful community whose work crosses every religious boundary.
+who keep it all running, the **Springwrights**, are a powerful community whose work crosses every
+religious boundary.
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Stair houses | The Dawn Steps | Judges, teachers, scribes and bronze-founders: tall, white, with a roof terrace facing east |
+| Rock houses | The Underchoir | Reciters, custodians and masons: stone fronts, backs cut into the cliff |
+| Gallery rooms | The Returning Yards | Hostel keepers, above their own courtyards |
+| Ward houses | The Ash Gardens | Physicians, cooks, builders and long-stay patients, around a garden court |
+| Court houses | The Fifth Quarter | Most of the city: ochre brick around a shared yard with a fountain and a fig tree |
+| Wall rows | The Outer Round | Stallholders and drovers, against the inside of the Pilgrim Wall |
+| Terrace farms | The Basin Terraces | Orchard families, each with its own cistern |
+
+Of the 80,000 residents, about 30,000 live in the Fifth Quarter and between 11,000 and 14,000
+in each of the four precincts.
 
 ## Economy
 

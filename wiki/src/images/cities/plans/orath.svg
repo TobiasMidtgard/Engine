@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" font-family="Georgia, 'Times New Roman', serif">
+<title>Orath: district plan</title>
+<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#3a2f25" stroke-width="1.4" opacity="0.45"/></pattern><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#5b4326" stop-opacity="0.28"/></radialGradient></defs>
+<rect width="1400" height="900" fill="#efe4c8"/>
+<rect x="0" y="0" width="900" height="900" fill="#e3cf9c" opacity="0.55"/>
+<path d="M872.3 450.0 C874.7 481.2 877.7 514.5 871.5 545.1 C865.3 575.6 849.9 605.4 835.1 633.3 C820.2 661.1 801.2 686.3 782.5 712.1 C763.9 737.9 746.5 766.6 722.9 788.2 C699.3 809.8 670.4 829.1 640.9 841.9 C611.4 854.7 577.7 858.9 545.9 865.1 C514.0 871.3 482.3 877.5 450.0 879.0 C417.7 880.6 383.1 882.1 352.0 874.5 C320.8 866.9 290.8 849.7 263.2 833.4 C235.6 817.0 211.3 796.4 186.4 776.7 C161.6 756.9 134.4 738.7 114.0 714.9 C93.5 691.0 75.8 662.6 63.9 633.8 C52.0 605.0 48.6 572.5 42.6 541.9 C36.5 511.3 30.0 481.2 27.7 450.0 C25.3 418.8 22.3 385.5 28.5 354.9 C34.7 324.4 50.1 294.6 64.9 266.7 C79.8 238.9 98.8 213.7 117.5 187.9 C136.1 162.1 153.5 133.4 177.1 111.8 C200.7 90.2 229.6 70.9 259.1 58.1 C288.6 45.3 322.3 41.1 354.1 34.9 C386.0 28.7 417.7 22.5 450.0 21.0 C482.3 19.4 516.9 17.9 548.0 25.5 C579.2 33.1 609.2 50.3 636.8 66.6 C664.4 83.0 688.7 103.6 713.6 123.3 C738.4 143.1 765.6 161.3 786.0 185.1 C806.5 209.0 824.2 237.4 836.1 266.2 C848.0 295.0 851.4 327.5 857.4 358.1 C863.5 388.7 870.0 418.8 872.3 450.0 Z" fill="#c8cf96" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M450.0 128.0 A322.0 322.0 0 1 1 449.4 128.0 L449.5 188.0 A262.0 262.0 0 1 0 450.0 188.0 Z" fill="#dcb765" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M548.1 207.1 A262.0 262.0 0 0 1 692.9 351.9 L539.0 414.0 A96.0 96.0 0 0 0 486.0 361.0 Z" fill="#dcc7a6" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M692.9 548.1 A262.0 262.0 0 0 1 548.1 692.9 L486.0 539.0 A96.0 96.0 0 0 0 539.0 486.0 Z" fill="#dcc7a6" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M351.9 692.9 A262.0 262.0 0 0 1 207.1 548.1 L361.0 486.0 A96.0 96.0 0 0 0 414.0 539.0 Z" fill="#dcc7a6" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M207.1 351.9 A262.0 262.0 0 0 1 351.9 207.1 L414.0 361.0 A96.0 96.0 0 0 0 361.0 414.0 Z" fill="#dcc7a6" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M692.9 351.9 A262.0 262.0 0 0 1 692.9 548.1 L539.0 486.0 A96.0 96.0 0 0 0 539.0 414.0 Z" fill="#ece3c6" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M351.9 207.1 A262.0 262.0 0 0 1 548.1 207.1 L486.0 361.0 A96.0 96.0 0 0 0 414.0 361.0 Z" fill="#b3aa9a" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M548.1 692.9 A262.0 262.0 0 0 1 351.9 692.9 L414.0 539.0 A96.0 96.0 0 0 0 486.0 539.0 Z" fill="#8fb0b0" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M207.1 548.1 A262.0 262.0 0 0 1 207.1 351.9 L361.0 414.0 A96.0 96.0 0 0 0 361.0 486.0 Z" fill="#b98a78" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M450.0 354.0 A96.0 96.0 0 1 1 449.8 354.0 L449.9 396.0 A54.0 54.0 0 1 0 450.0 396.0 Z" fill="#c99a5b" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M400.0 450.0 a50.0 50.0 0 1 0 100.0 0 a50.0 50.0 0 1 0 -100.0 0 Z" fill="#ece3c6" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M440.0 450.0 a10.0 10.0 0 1 0 20.0 0 a10.0 10.0 0 1 0 -20.0 0 Z" fill="#9fbccb" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M182.4 120.0 C183.0 126.3 180.7 133.6 176.9 139.4 C173.0 145.2 166.3 150.7 159.2 154.9 C152.1 159.0 143.0 163.2 134.3 164.3 C125.5 165.5 115.5 163.2 106.6 161.5 C97.8 159.9 88.0 158.3 81.3 154.4 C74.6 150.6 70.4 144.1 66.4 138.3 C62.5 132.6 58.1 126.3 57.6 120.0 C57.0 113.7 59.3 106.4 63.1 100.6 C67.0 94.8 73.7 89.3 80.8 85.1 C87.9 81.0 97.0 76.8 105.7 75.7 C114.5 74.5 124.5 76.8 133.4 78.5 C142.2 80.1 152.0 81.7 158.7 85.6 C165.4 89.4 169.6 95.9 173.6 101.7 C177.5 107.4 181.9 113.7 182.4 120.0 Z" fill="#8f8aa0" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M182.4 120.0 C183.0 126.3 180.7 133.6 176.9 139.4 C173.0 145.2 166.3 150.7 159.2 154.9 C152.1 159.0 143.0 163.2 134.3 164.3 C125.5 165.5 115.5 163.2 106.6 161.5 C97.8 159.9 88.0 158.3 81.3 154.4 C74.6 150.6 70.4 144.1 66.4 138.3 C62.5 132.6 58.1 126.3 57.6 120.0 C57.0 113.7 59.3 106.4 63.1 100.6 C67.0 94.8 73.7 89.3 80.8 85.1 C87.9 81.0 97.0 76.8 105.7 75.7 C114.5 74.5 124.5 76.8 133.4 78.5 C142.2 80.1 152.0 81.7 158.7 85.6 C165.4 89.4 169.6 95.9 173.6 101.7 C177.5 107.4 181.9 113.7 182.4 120.0 Z" fill="url(#hatch)" stroke="none"/>
+<path d="M221.3 716.0 C221.4 719.1 220.0 722.9 217.2 725.5 C214.4 728.1 209.2 730.7 204.3 731.7 C199.4 732.7 192.7 732.5 187.9 731.4 C183.1 730.3 178.4 727.7 175.5 725.2 C172.7 722.6 170.8 719.1 170.7 716.0 C170.6 712.9 172.0 709.1 174.8 706.5 C177.6 703.9 182.8 701.3 187.7 700.3 C192.6 699.3 199.3 699.5 204.1 700.6 C208.9 701.7 213.6 704.3 216.5 706.8 C219.3 709.4 221.2 712.9 221.3 716.0 Z" fill="#9fbccb" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="450.0" cy="450.0" r="322.0" stroke="#3a2f25" stroke-width="5" fill="none" stroke-linejoin="round"/>
+<path d="M450.0 398.0 L450.0 128.0" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<path d="M502.0 450.0 L772.0 450.0" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<path d="M450.0 502.0 L450.0 772.0" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<path d="M398.0 450.0 L128.0 450.0" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<path d="M450.0 128.0 L450.0 10.0" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M772.0 450.0 L890.0 450.0" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M128.0 450.0 L10.0 450.0" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M450.0 772.0 L450.0 890.0" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M516.9 765.0 L600.5 863.5" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M383.1 765.0 L299.5 863.5" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M486.8 413.2 C496.7 400.2 520.3 358.0 546.4 335.1 C572.5 312.2 615.3 302.4 643.2 276.0 C671.1 249.6 702.2 193.2 714.0 176.7" stroke="#5f8497" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M486.8 413.2 C496.7 400.2 520.3 358.0 546.4 335.1 C572.5 312.2 615.3 302.4 643.2 276.0 C671.1 249.6 702.2 193.2 714.0 176.7" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<path d="M486.8 486.8 C496.7 499.8 520.3 542.0 546.4 564.9 C572.5 587.8 615.3 597.6 643.2 624.0 C671.1 650.4 702.2 706.8 714.0 723.3" stroke="#5f8497" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M486.8 486.8 C496.7 499.8 520.3 542.0 546.4 564.9 C572.5 587.8 615.3 597.6 643.2 624.0 C671.1 650.4 702.2 706.8 714.0 723.3" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<path d="M413.2 486.8 C403.3 499.8 379.7 542.0 353.6 564.9 C327.5 587.8 277.4 603.1 256.8 624.0 C236.2 644.8 239.5 675.3 230.0 690.0 C220.5 704.7 205.0 708.3 200.0 712.0" stroke="#5f8497" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M413.2 486.8 C403.3 499.8 379.7 542.0 353.6 564.9 C327.5 587.8 277.4 603.1 256.8 624.0 C236.2 644.8 239.5 675.3 230.0 690.0 C220.5 704.7 205.0 708.3 200.0 712.0" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<path d="M413.2 413.2 C403.3 400.2 378.4 356.8 353.6 335.1 C328.7 313.3 283.1 283.6 264.2 282.7 C245.3 281.9 259.0 302.1 240.0 330.0 C221.0 357.9 166.7 405.0 150.0 450.0 C133.3 495.0 134.0 557.3 140.0 600.0 C146.0 642.7 178.3 688.3 186.0 706.0" stroke="#5f8497" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M413.2 413.2 C403.3 400.2 378.4 356.8 353.6 335.1 C328.7 313.3 283.1 283.6 264.2 282.7 C245.3 281.9 259.0 302.1 240.0 330.0 C221.0 357.9 166.7 405.0 150.0 450.0 C133.3 495.0 134.0 557.3 140.0 600.0 C146.0 642.7 178.3 688.3 186.0 706.0" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<path d="M600.0 450.0 L596.2 483.4 L585.1 515.1 L567.3 543.5 L543.5 567.3 L515.1 585.1 L483.4 596.2 L450.0 600.0 L416.6 596.2 L384.9 585.1 L356.5 567.3 L332.7 543.5 L314.9 515.1 L303.8 483.4 L300.0 450.0 L303.8 416.6 L314.9 384.9 L332.7 356.5 L356.5 332.7 L384.9 314.9 L416.6 303.8 L450.0 300.0 L483.4 303.8 L515.1 314.9 L543.5 332.7 L567.3 356.5 L585.1 384.9 L596.2 416.6 Z" stroke="#3a2f25" stroke-width="2" fill="none" stroke-dasharray="1 5" stroke-linecap="round"/>
+<rect x="0" y="0" width="900" height="900" fill="url(#vig)"/>
+<circle cx="760.0" cy="745.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="760.0" y="750.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">1</text>
+<circle cx="656.5" cy="656.5" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="656.5" y="661.5" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">2</text>
+<circle cx="573.1" cy="292.4" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="573.1" y="297.4" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">3</text>
+<circle cx="647.0" cy="415.3" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="647.0" y="420.3" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">4</text>
+<circle cx="415.3" cy="253.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="415.3" y="258.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">5</text>
+<circle cx="484.7" cy="647.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="484.7" y="652.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">6</text>
+<circle cx="253.0" cy="484.7" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="253.0" y="489.7" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">7</text>
+<circle cx="397.0" cy="397.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="397.0" y="402.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">8</text>
+<circle cx="450.0" cy="432.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="450.0" y="437.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">9</text>
+<circle cx="120.0" cy="120.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="120.0" y="125.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">10</text>
+<circle cx="196.0" cy="716.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="196.0" y="721.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">11</text>
+<text x="450.0" y="22.0" font-size="14" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">North Gate: to the Valley</text>
+<text x="806.0" y="432.0" font-size="14" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">East Gate:</text>
+<text x="806.0" y="450.0" font-size="14" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">to the Tollands</text>
+<text x="450.0" y="888.0" font-size="14" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">The three southern gates: the caravan roads</text>
+<text x="92.0" y="432.0" font-size="14" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">West Gate:</text>
+<text x="92.0" y="450.0" font-size="14" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">to the marsh</text>
+<text x="700.0" y="196.0" font-size="13" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">First Water</text>
+<text x="716.0" y="716.0" font-size="13" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Second Water</text>
+<text x="300.0" y="640.0" font-size="13" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Third Water</text>
+<text x="196.0" y="300.0" font-size="13" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Fourth Water</text>
+<text x="120.0" y="186.0" font-size="13" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">under the dotted line</text>
+<text x="818.0" y="560.0" font-size="13" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">the Seven Granaries</text>
+<text x="640.0" y="60.0" font-size="13" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Camp of the Unconvinced</text>
+<rect x="6" y="6" width="888" height="888" fill="none" stroke="#3a2f25" stroke-width="2.5"/>
+<g transform="translate(840 70)"><path d="M0 -34 L8 0 L0 34 L-8 0 Z" fill="#3a2f25"/><path d="M-22 0 L0 -6 L22 0 L0 6 Z" fill="#3a2f25" opacity="0.55"/><text y="-40" font-size="16" font-weight="bold" text-anchor="middle" fill="#3a2f25">N</text></g>
+<g transform="translate(40 862)"><path d="M0 0 h100 M0 -6 v12 M100 -6 v12 M50.0 -4 v8" stroke="#3a2f25" stroke-width="2.4" fill="none"/><text x="50.0" y="-10" font-size="14" text-anchor="middle" fill="#3a2f25">500 m</text></g>
+<text x="925" y="48" font-size="30" font-weight="bold" fill="#3a2f25">Orath</text>
+<text x="925" y="74" font-size="16" font-style="italic" fill="#3a2f25">District plan, north up. A wheel around the Hollow Crown</text>
+<line x1="925" y1="86" x2="1375" y2="86" stroke="#3a2f25" stroke-width="1.6"/>
+<rect x="925" y="98" width="24" height="18" fill="#c8cf96" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="112" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">1</text>
+<text x="959" y="112" font-size="16" font-weight="bold" fill="#3a2f25">The Basin Terraces</text>
+<text x="959" y="126" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Orchards, granaries, the White Cut</text>
+<rect x="925" y="134" width="24" height="18" fill="#dcb765" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="148" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">2</text>
+<text x="959" y="148" font-size="16" font-weight="bold" fill="#3a2f25">The Outer Round</text>
+<text x="959" y="162" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Lamp Market, baths, Tent Fields</text>
+<rect x="925" y="170" width="24" height="18" fill="#dcc7a6" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="184" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">3</text>
+<text x="959" y="184" font-size="16" font-weight="bold" fill="#3a2f25">The Fifth Quarter</text>
+<text x="959" y="198" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Four wedges between the precincts</text>
+<rect x="925" y="206" width="24" height="18" fill="#ece3c6" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="220" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">4</text>
+<text x="959" y="220" font-size="16" font-weight="bold" fill="#3a2f25">The Dawn Steps</text>
+<text x="959" y="234" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">The Solitary Light: stairs, schools, oath courts</text>
+<rect x="925" y="242" width="24" height="18" fill="#b3aa9a" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="256" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">5</text>
+<text x="959" y="256" font-size="16" font-weight="bold" fill="#3a2f25">The Underchoir</text>
+<text x="959" y="270" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">The Deep Choir: name halls, burial galleries</text>
+<rect x="925" y="278" width="24" height="18" fill="#8fb0b0" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="292" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">6</text>
+<text x="959" y="292" font-size="16" font-weight="bold" fill="#3a2f25">The Returning Yards</text>
+<text x="959" y="306" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">The Returning Road: courtyard hostels</text>
+<rect x="925" y="314" width="24" height="18" fill="#b98a78" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="328" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">7</text>
+<text x="959" y="328" font-size="16" font-weight="bold" fill="#3a2f25">The Ash Gardens</text>
+<text x="959" y="342" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">The Covenant of Ash: hospitals, ovens</text>
+<rect x="925" y="350" width="24" height="18" fill="#c99a5b" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="364" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">8</text>
+<text x="959" y="364" font-size="16" font-weight="bold" fill="#3a2f25">The Shared Ring</text>
+<text x="959" y="378" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Courts, archives, the Plain House, the Keyhouse</text>
+<rect x="925" y="386" width="24" height="18" fill="#ece3c6" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="400" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">9</text>
+<text x="959" y="400" font-size="16" font-weight="bold" fill="#3a2f25">The Hollow Crown</text>
+<text x="959" y="414" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Seven terraces around the First Spring</text>
+<rect x="925" y="422" width="24" height="18" fill="#8f8aa0" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="436" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">10</text>
+<text x="959" y="436" font-size="16" font-weight="bold" fill="#3a2f25">Old Orath</text>
+<text x="959" y="450" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Beneath everything, drawn apart</text>
+<rect x="925" y="458" width="24" height="18" fill="#9fbccb" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="472" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">11</text>
+<text x="959" y="472" font-size="16" font-weight="bold" fill="#3a2f25">The Last Pool</text>
+<text x="959" y="486" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Where the waters end</text>
+<path d="M925 775 h46" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<text x="983" y="780" font-size="13" fill="#3a2f25">The four processional avenues</text>
+<path d="M925 795 h46" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<text x="983" y="800" font-size="13" fill="#3a2f25">The Four Waters</text>
+<path d="M925 815 h46" stroke="#3a2f25" stroke-width="5" fill="none" stroke-linejoin="round"/>
+<text x="983" y="820" font-size="13" fill="#3a2f25">The Pilgrim Wall and its nine gates</text>
+<path d="M925 835 h46" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<text x="983" y="840" font-size="13" fill="#3a2f25">The pilgrim roads</text>
+<path d="M925 855 h46" stroke="#3a2f25" stroke-width="2" fill="none" stroke-dasharray="1 5" stroke-linecap="round"/>
+<text x="983" y="860" font-size="13" fill="#3a2f25">Old Orath, underneath</text>
+</svg>

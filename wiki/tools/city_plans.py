@@ -343,6 +343,52 @@ CITIES["sky-city"] = {
     ],
 }
 
+CITIES["orath"] = {
+    "title": "Orath",
+    "sub": "District plan, north up. A wheel around the Hollow Crown",
+    "ground": "sand",
+    "scale": (100, "500 m"),
+    "keys": [("road", "The four processional avenues"), ("stream", "The Four Waters"), ("wall", "The Pilgrim Wall and its nine gates"),
+             ("lane", "The pilgrim roads"), ("edge", "Old Orath, underneath")],
+    "shapes": [
+        ("farm", ("blob", oval(450, 450, 430, 425, 28, 0.03, 2)), "The Basin Terraces", "Orchards, granaries, the White Cut", {"at": (760, 745)}),
+        ("market", ("sector", 450, 450, 262, 322, 0, 359.9), "The Outer Round", "Lamp Market, baths, Tent Fields", {"at": pol(450, 450, 292, 135)}),
+        ("homes", ("sector", 450, 450, 96, 262, 22, 68), "The Fifth Quarter", "Four wedges between the precincts", {"at": pol(450, 450, 200, 38)}),
+        ("homes", ("sector", 450, 450, 96, 262, 112, 158), "", ""),
+        ("homes", ("sector", 450, 450, 96, 262, 202, 248), "", ""),
+        ("homes", ("sector", 450, 450, 96, 262, 292, 338), "", ""),
+        ("holy", ("sector", 450, 450, 96, 262, 68, 112), "The Dawn Steps", "The Solitary Light: stairs, schools, oath courts", {"at": pol(450, 450, 200, 80)}),
+        ("rock", ("sector", 450, 450, 96, 262, 338, 22), "The Underchoir", "The Deep Choir: name halls, burial galleries", {"at": pol(450, 450, 200, 350)}),
+        ("port", ("sector", 450, 450, 96, 262, 158, 202), "The Returning Yards", "The Returning Road: courtyard hostels", {"at": pol(450, 450, 200, 170)}),
+        ("military", ("sector", 450, 450, 96, 262, 248, 292), "The Ash Gardens", "The Covenant of Ash: hospitals, ovens", {"at": pol(450, 450, 200, 260)}),
+        ("civic", ("sector", 450, 450, 54, 96, 0, 359.9), "The Shared Ring", "Courts, archives, the Plain House, the Keyhouse", {"at": pol(450, 450, 75, 315)}),
+        ("holy", ("disc", 450, 450, 50), "The Hollow Crown", "Seven terraces around the First Spring", {"at": (450, 432)}),
+        ("water", ("disc", 450, 450, 10), "", ""),
+        ("hidden", ("blob", oval(120, 120, 62, 44, 14, 0.05, 3)), "Old Orath", "Beneath everything, drawn apart", {"at": (120, 120)}),
+        ("water", ("blob", oval(196, 716, 26, 16, 10, 0.08, 1)), "The Last Pool", "Where the waters end", {"at": (196, 716)}),
+        ("ring", 450, 450, 322),
+        *spokes(450, 450, 52, 322, [0, 90, 180, 270]),
+        *spokes(450, 450, 322, 440, [0, 90, 270], "lane"),
+        ("lane", [pol(450, 450, 322, 180), pol(450, 450, 440, 180)]),
+        ("lane", [pol(450, 450, 322, 168), pol(450, 450, 440, 160)]),
+        ("lane", [pol(450, 450, 322, 192), pol(450, 450, 440, 200)]),
+        ("stream", [pol(450, 450, 52, 45), pol(450, 450, 150, 40), pol(450, 450, 260, 48), pol(450, 450, 380, 44)]),
+        ("stream", [pol(450, 450, 52, 135), pol(450, 450, 150, 140), pol(450, 450, 260, 132), pol(450, 450, 380, 136)]),
+        ("stream", [pol(450, 450, 52, 225), pol(450, 450, 150, 220), pol(450, 450, 260, 228), (230, 690), (200, 712)]),
+        ("stream", [pol(450, 450, 52, 315), pol(450, 450, 150, 320), pol(450, 450, 250, 312), (240, 330), (150, 450), (140, 600), (186, 706)]),
+        ("edge", oval(450, 450, 150, 150, 28) + ["close"]),
+        ("text", 450, 22, "North Gate: to the Valley", 14),
+        ("text", 806, 432, "East Gate:", 14), ("text", 806, 450, "to the Tollands", 14),
+        ("text", 450, 888, "The three southern gates: the caravan roads", 14),
+        ("text", 92, 432, "West Gate:", 14), ("text", 92, 450, "to the marsh", 14),
+        ("text", 700, 196, "First Water", 13), ("text", 716, 716, "Second Water", 13),
+        ("text", 300, 640, "Third Water", 13), ("text", 196, 300, "Fourth Water", 13),
+        ("text", 120, 186, "under the dotted line", 13),
+        ("text", 818, 560, "the Seven Granaries", 13),
+        ("text", 640, 60, "Camp of the Unconvinced", 13),
+    ],
+}
+
 
 def main():
     want = sys.argv[1:]
