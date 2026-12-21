@@ -13,7 +13,7 @@ Known for: Moving districts, forged seals and the thieves' guild
 ## Visiting
 Districts: 8 (see below)
 Guilds: [The Tangle](../../factions/thieves-guild.md) (thieves)
-Inns: [The Drunken Sailor](lantern-ward/drunken-sailor.md)
+Inns: [The Drunken Sailor](lantern-ward/drunken-sailor.md), [the Grand Hotel](argent-heights/grand-hotel.md)
 Travel: Rope bridges, boats, rooftops and the water beneath
 ```
 
@@ -87,14 +87,23 @@ where one kind of small raft has clustered together.
 
 | District | Where | Character | Notable places |
 |---|---|---|---|
-| [Argent Heights](argent-heights/index.md) | North | The wealthy upstream quarter | Grand Hotel, The Vale, The Argent Walk, Maison Verrel |
+| [Argent Heights](argent-heights/index.md) | North | The wealthy upstream quarter | [Grand Hotel](argent-heights/grand-hotel.md), [Maison Verrel](argent-heights/maison-verrel.md), [The Vale](argent-heights/the-vale.md), the Argent Walk, the Council House |
 | [Rainworks](rainworks.md) | North-east | Cisterns where the rain is tested and rationed | Rainwater Works |
 | [Fossil Reach](fossil-reach.md) | East | Fossil divers and the glow trade | Glow Workshop, Fossil Exchange, Fossil Divers' Hall |
-| [Knot Square](knot-square/index.md) | Centre | Market, bank and government | The Gilded Ledger, Central Market, Hall of Seals, Concourse of Laurels |
-| [Lantern Ward](lantern-ward/index.md) | West | Homes, workshops and nightlife | Seven Lanterns, Hanging Theatre, The Drunken Sailor |
+| [Knot Square](knot-square/index.md) | Centre | Market, bank and government | [The Gilded Ledger](knot-square/the-gilded-ledger.md), [Hall of Seals](knot-square/hall-of-seals.md), [Central Market](knot-square/central-market.md), Concourse of Laurels, the Ward Captain |
+| [Lantern Ward](lantern-ward/index.md) | West | Homes, workshops and nightlife | [Seven Lanterns](lantern-ward/seven-lanterns.md), [Hanging Theatre](lantern-ward/hanging-theatre.md), [The Drunken Sailor](lantern-ward/drunken-sailor.md), the Night Market |
 | [Lowwater Chainyards](lowwater-chainyards.md) | South-west and south | Docks, chains and heavy industry | Raftworks, Cargo Docks, Great Winch House, Dockside Prison |
 | [Reedwalk Yards](reedwalk-yards.md) | South-east | Eel pens, gardens and tanneries | Reed-Walker Tannery, House of Returned Names |
-| [Ward Null](ward-null.md) | Under the decks | The erased ward of the thieves' guild | The census vessel |
+| [Ward Null](ward-null.md) | Under the decks | The erased ward of the thieves' guild | The census vessel, the Long Under, the Roll of the Returned |
+
+About 40,000 people live on the rafts. Only [Knot Square](knot-square/index.md) is fixed: every
+other ward is pulled to a new mooring twice a day, so the plan below shows the city at slack
+water, in the positions the public schedule calls *the resting order*.
+
+```gallery
+wide: yes
+cities/plans/vantress.svg | Plan of Vantress at slack water. The four bridge routes meet in Knot Square, and Ward Null lies under its southern half and the Chainyards.
+```
 
 {{cards}}
 
@@ -155,7 +164,7 @@ ropes strung between buildings, or jump across the boats passing in the channels
 |---|---|---|---|
 | **The Drunken Sailor** | Lantern Ward | 1 mark | Every rumour in the city passes through (see [The Drunken Sailor](lantern-ward/drunken-sailor.md)) |
 | **The Lowwake Bunks** | Lowwater Chainyards | 2 chits | A bed by the shift; bring your own blanket |
-| **The Grand Hotel** | Argent Heights | 2 ascents | Upstream, dry and very expensive |
+| **[The Grand Hotel](argent-heights/grand-hotel.md)** | Argent Heights | 2 ascents | Upstream, dry and very expensive |
 
 ### Shops and markets
 

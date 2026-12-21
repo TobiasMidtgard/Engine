@@ -625,6 +625,48 @@ CITIES["keth-veyra"] = {
 }
 
 
+CITIES["vantress"] = {
+    "title": "Vantress",
+    "sub": "District plan at slack water, north (upstream) up",
+    "ground": "water",
+    "scale": (120, "250 m"),
+    "keys": [("road", "The four bridge routes"), ("bridge", "Rope bridges between wards"),
+             ("chain", "Winch chains"), ("edge", "Boat channels")],
+    "shapes": [
+        ("rich", ("blob", oval(450, 165, 175, 88, 16, 0.06, 4)), "Argent Heights", "Post houses, Grand Hotel, Maison Verrel", {"at": (450, 150)}),
+        ("craft", ("blob", oval(708, 232, 98, 80, 14, 0.07, 6)), "Rainworks", "Cisterns where rain is tested and rationed", {"at": (708, 232)}),
+        ("magic", ("blob", oval(752, 450, 92, 96, 14, 0.07, 8)), "Fossil Reach", "Divers, the Exchange, the glow tanks", {"at": (752, 450)}),
+        ("market", ("rect", 372, 372, 156, 156), "Knot Square", "Market, bank, Hall of Seals; never moved", {"at": (450, 420)}),
+        ("homes", ("blob", oval(196, 420, 128, 132, 16, 0.06, 10)), "Lantern Ward", "Bridgebacks, casino, theatre, Night Market", {"at": (196, 420)}),
+        ("industry", ("blob", [(120, 640), (250, 596), (400, 606), (530, 640), (566, 730), (500, 812), (330, 842), (170, 812), (104, 730)]), "Lowwater Chainyards", "Raftworks, docks, Great Winch House, prison", {"at": (300, 700)}),
+        ("farm", ("blob", oval(716, 692, 118, 92, 14, 0.07, 12)), "Reedwalk Yards", "Eel pens, gardens, tanneries", {"at": (716, 692)}),
+        ("hidden", ("poly", [(372, 450), (528, 450), (540, 560), (500, 660), (420, 720), (330, 700), (318, 630), (372, 560)]), "Ward Null", "Underdecks: the erased ward", {"at": (440, 640), "alpha": 0.85}),
+        ("night", ("blob", oval(104, 430, 40, 64, 10, 0.08, 3)), "", ""),
+        ("road", [(450, 372), (450, 252)]),
+        ("road", [(372, 450), (322, 440)]),
+        ("road", [(528, 450), (600, 450), (660, 450)]),
+        ("road", [(600, 450), (640, 290)]),
+        ("road", [(600, 450), (646, 628)]),
+        ("road", [(450, 528), (446, 612)]),
+        ("bridge", [(300, 215), (262, 312)]), ("bridge", [(598, 196), (628, 208)]),
+        ("bridge", [(728, 310), (738, 356)]), ("bridge", [(744, 544), (734, 602)]),
+        ("bridge", [(566, 716), (602, 708)]), ("bridge", [(204, 550), (214, 606)]),
+        ("chain", [(300, 760), (150, 520)]), ("chain", [(330, 770), (640, 740)]),
+        ("edge", [(30, 130), (240, 262), (346, 340), (348, 560), (240, 574), (30, 610)], "curve"),
+        ("edge", [(880, 332), (650, 334), (588, 400), (584, 600), (582, 700), (592, 880)], "curve"),
+        ("text", 120, 205, "main channel", 11), ("text", 840, 318, "east channel", 11),
+        ("text", 484, 318, "Brasswalk", 12), ("text", 330, 468, "Lantern Run", 12),
+        ("text", 590, 436, "Greenline", 12), ("text", 492, 578, "Lowchain", 12),
+        ("text", 104, 434, "Night Market", 11), ("text", 170, 318, "Red Pagoda", 11),
+        ("text", 262, 380, "Seven Lanterns", 11), ("text", 450, 500, "Concourse of Laurels", 11),
+        ("text", 450, 222, "Council House", 11), ("text", 310, 800, "Great Winch House", 11),
+        ("text", 190, 690, "Raftworks", 11), ("text", 470, 786, "Dockside Prison", 11),
+        ("text", 800, 400, "Deep Pit", 11), ("text", 450, 40, "upstream: five rivers", 12),
+        ("text", 450, 880, "downstream, to the sea", 12),
+    ],
+}
+
+
 def main():
     want = sys.argv[1:]
     for key, city in CITIES.items():
