@@ -12,7 +12,7 @@ Region: The north-west interior
 Ruled by: Cael Ordan, First Gardener, and the Crown Ascendant
 Known for: Avarren, the great tree, and its mercenary companies
 ## Visiting
-Districts: 6 levels (see below)
+Districts: 6 levels and 3 outlying districts (see below)
 Travel: The spiral street, gliders from Hushwing Station
 ```
 
@@ -96,12 +96,41 @@ cities/orravell-cutaway.jpg | Orravell from root to crown: the six levels of Ava
 
 | Level | In peace | In war |
 |---|---|---|
-| The Rootcourt | The main entrance, guesthouses, the public market and the Prize Exchange | A walled basin ringed by firing positions |
-| The Lower Hearth | Workshops, kitchens and storehouses inside the trunk | Armouries, reserve barracks and sealed gates |
-| The Great Boughs | Crowded homes on the branches, full of furniture and banners from past campaigns | Routes for the infantry and fortified chokepoints |
-| The Garden Crown | Orchards, livestock terraces, hanging farms, officers' clubs and victory banquets | Clear lines of fire disguised as farmland |
-| The Sunward Canopy | Temples, schools and gardens | Elite archers, scouts, command posts, living artillery and Hushwing Station |
-| The Heartwood | The sacred chamber around the tree's living core, with the council and the archives | The final command centre and last line of defence |
+| [The Rootcourt](the-rootcourt.md) | The main entrance, guesthouses, the public market and [the Prize Exchange](the-prize-exchange.md) | A walled basin ringed by firing positions |
+| [The Lower Hearth](the-lower-hearth.md) | Workshops, kitchens and storehouses inside the trunk | Armouries, reserve barracks and sealed gates |
+| [The Great Boughs](the-great-boughs.md) | Crowded homes on the branches, full of furniture and banners from past campaigns | Routes for the infantry and fortified chokepoints |
+| [The Garden Crown](the-garden-crown.md) | Orchards, livestock terraces, hanging farms, officers' clubs and victory banquets | Clear lines of fire disguised as farmland |
+| [The Sunward Canopy](the-sunward-canopy.md) | Temples, schools and gardens | Elite archers, scouts, command posts, living artillery and [Hushwing Station](hushwing-station.md) |
+| [The Heartwood](the-heartwood.md) | The sacred chamber around the tree's living core, with the council and the archives | The final command centre and last line of defence |
+
+Three more parts of the city lie off the spiral street:
+
+| Place | Where | What is there |
+|---|---|---|
+| [The Working Boughs](the-working-boughs.md) | The shaded lower limbs | The Crown Looms, the Resin Houses and the Permit Rows of licensed workers |
+| [The Rootways](the-rootways.md) | Beneath the Rootcourt | Water chambers, the army's concealed roads and the Bound Rows |
+| [The Shade](the-shade.md) | The ground under the canopy | Drill fields, the Tribute Yards and Unrooted Town |
+
+```gallery
+wide: yes
+cities/plans/orravell.svg | Section through Avarren from root to crown, seen from the south. A build of the city follows this sheet level by level.
+```
+
+{{cards}}
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Core apartments | The Heartwood | The First Gardener and the Stewards |
+| Crown villas | The Garden Crown | Senior officers and industrial patrons, among plants from every conquest |
+| Bough houses | The Great Boughs | Boughborn soldier families: a balcony, an awning and a service banner |
+| Hearth cells | The Lower Hearth | Arsenal workers, eight to a room |
+| Permit rooms | The Working Boughs | Licensed residents, whose permit names their employer |
+| Bound rooms | The Rootways | Captives and bound dependants, locked in at night |
+| Tents and huts | The Shade | The unrooted, who may not own the ground they stand on |
+
+About 26,000 people live in the tree, 4,000 beneath it and 5,000 in its shade.
 
 Avarren's roots draw and filter groundwater and pump it through hidden pipes, so ordinary taps
 supply homes, kitchens and workshops throughout the tree.

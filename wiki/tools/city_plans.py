@@ -217,9 +217,10 @@ def render(key, city):
     o.append('<rect x="0" y="0" width="900" height="900" fill="url(#vig)"/>')
     o.extend(marks)
     o.append('<rect x="6" y="6" width="888" height="888" fill="none" stroke="%s" stroke-width="2.5"/>' % INK)
-    cx, cy = city.get("compass", (840, 70))
-    o.append('<g transform="translate(%d %d)"><path d="M0 -34 L8 0 L0 34 L-8 0 Z" fill="%s"/><path d="M-22 0 L0 -6 L22 0 L0 6 Z" fill="%s" opacity="0.55"/>'
-             '<text y="-40" font-size="16" font-weight="bold" text-anchor="middle" fill="%s">N</text></g>' % (cx, cy, INK, INK, INK))
+    cx, cy = city.get("compass") or (840, 70)
+    if city.get("compass", True) is not False:
+        o.append('<g transform="translate(%d %d)"><path d="M0 -34 L8 0 L0 34 L-8 0 Z" fill="%s"/><path d="M-22 0 L0 -6 L22 0 L0 6 Z" fill="%s" opacity="0.55"/>'
+                 '<text y="-40" font-size="16" font-weight="bold" text-anchor="middle" fill="%s">N</text></g>' % (cx, cy, INK, INK, INK))
     sx, sy = city.get("scale_at", (40, 862))
     px, label = city.get("scale", (100, "500 m"))
     o.append('<g transform="translate(%d %d)"><path d="M0 0 h%d M0 -6 v12 M%d -6 v12 M%.1f -4 v8" stroke="%s" stroke-width="2.4" fill="none"/>'
@@ -511,6 +512,40 @@ CITIES["second-city"] = {
         ("text", 772, 420, "the Last Plank", 12),
         ("text", 210, 296, "the First Plank", 12),
         ("text", 450, 60, "Two cities, one above the other. The law of the street stops at the third floor.", 14),
+    ],
+}
+
+CITIES["orravell"] = {
+    "title": "Orravell",
+    "sub": "Section through Avarren, seen from the south. Not a plan: up is up",
+    "ground": "sky",
+    "compass": False,
+    "scale": (90, "300 m"),
+    "keys": [("road", "The spiral street"), ("lane", "Concealed military stairs"), ("rail", "Root lifts"), ("chain", "Glider paths from Hushwing Station")],
+    "shapes": [
+        ("green", ("blob", [(40, 300), (120, 150), (300, 60), (450, 40), (620, 60), (790, 150), (860, 300), (800, 420), (640, 470), (450, 440), (260, 470), (100, 420)]), "The Sunward Canopy", "Temples, schools, command posts", {"at": (450, 100)}),
+        ("farm", ("blob", [(110, 380), (260, 300), (450, 290), (640, 300), (790, 380), (740, 480), (600, 520), (450, 500), (300, 520), (160, 480)]), "The Garden Crown", "Orchards, hanging farms, officers' estates", {"at": (250, 400)}),
+        ("homes", ("blob", [(150, 520), (300, 470), (450, 480), (600, 470), (750, 520), (720, 600), (580, 620), (450, 600), (320, 620), (180, 600)]), "The Great Boughs", "Nine residential limbs", {"at": (650, 545)}),
+        ("industry", ("blob", [(130, 620), (250, 590), (380, 610), (392, 670), (270, 690), (150, 680)]), "The Working Boughs", "Crown Looms, Resin Houses, Permit Rows", {"at": (230, 642)}),
+        ("rock", ("poly", [(392, 470), (508, 470), (520, 700), (560, 790), (340, 790), (380, 700)]), "", ""),
+        ("holy", ("blob", oval(450, 530, 40, 52, 14)), "The Heartwood", "The Living Core, the Council, the last gate", {"at": (450, 530)}),
+        ("craft", ("poly", [(382, 600), (518, 600), (522, 710), (378, 710)]), "The Lower Hearth", "Arsenal, March Stores, kitchens, inside the trunk", {"at": (450, 660)}),
+        ("market", ("poly", [(250, 790), (340, 740), (560, 740), (650, 790)]), "The Rootcourt", "The gate, the market, the Prize Exchange", {"at": (450, 768)}),
+        ("hidden", ("blob", [(200, 800), (340, 792), (560, 792), (700, 800), (640, 860), (450, 880), (260, 860)]), "The Rootways", "Water chambers, army roads, the Bound Rows", {"at": (450, 838)}),
+        ("sand", ("poly", [(8, 790), (250, 790), (200, 800), (8, 812)]), "The Shade", "Muster Field, Tribute Yards, Unrooted Town", {"at": (100, 800)}),
+        ("sand", ("poly", [(650, 790), (892, 790), (892, 812), (700, 800)]), "", ""),
+        ("military", ("blob", oval(700, 300, 40, 18, 10, 0.05, 2)), "Hushwing Station", "The glider hangar, under a high limb", {"at": (700, 300)}),
+        ("road", [(360, 760), (540, 720), (372, 680), (526, 640), (384, 600), (560, 560), (330, 520), (600, 470), (300, 400), (560, 300), (400, 200), (450, 130)], "curve"),
+        ("lane", [(450, 790), (440, 720), (450, 584)]),
+        ("lane", [(450, 478), (460, 380), (450, 290)]),
+        ("rail", [(300, 792), (330, 700), (372, 640)]),
+        ("rail", [(600, 792), (570, 700), (528, 640)]),
+        ("chain", [(720, 312), (790, 420), (850, 560), (892, 700)]),
+        ("edge", [(8, 790), (892, 790)]),
+        ("text", 110, 832, "ground level", 12),
+        ("text", 800, 250, "the closed northern limbs", 12),
+        ("text", 800, 730, "to Kestrel Vale", 13),
+        ("text", 450, 24, "Avarren: one tree, several kilometres across the crown", 14),
     ],
 }
 
