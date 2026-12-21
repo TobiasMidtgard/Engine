@@ -549,6 +549,46 @@ CITIES["orravell"] = {
     ],
 }
 
+CITIES["tessara"] = {
+    "title": "Tessara",
+    "sub": "District plan, north up. Three river terraces and seven cascades",
+    "ground": "green",
+    "scale": (130, "500 m"),
+    "scale_at": (40, 56),
+    "keys": [("river", "The river and its cascades"), ("rail", "Tram routes"), ("bridge", "Bridges"), ("edge", "Service Vaults, underneath")],
+    "shapes": [
+        ("civic", ("blob", oval(490, 440, 44, 60, 14, 0.04, 2)), "Measure Forum", "The civic island; the Mnemeion", {"at": (490, 440)}),
+        ("market", ("blob", [(250, 435), (310, 405), (410, 400), (430, 470), (390, 520), (280, 520)]), "Pattern Exchange", "The market under canopies", {"at": (340, 462)}),
+        ("craft", ("blob", [(90, 300), (200, 285), (210, 365), (250, 430), (160, 470), (80, 420)]), "Menders' Steps", "Repair terraces", {"at": (150, 380)}),
+        ("homes", ("blob", [(200, 280), (320, 250), (400, 200), (430, 300), (400, 390), (300, 400), (210, 360)]), "Common Courts", "Homes, school, baths", {"at": (320, 320)}),
+        ("farm", ("blob", [(40, 150), (140, 80), (260, 90), (330, 160), (300, 250), (180, 270), (70, 240)]), "Living Terraces", "Automated farms", {"at": (180, 170)}),
+        ("green", ("blob", [(560, 320), (650, 310), (780, 320), (800, 420), (720, 480), (600, 470), (550, 400)]), "Fitting Quarter", "Medicine", {"at": (680, 395)}),
+        ("industry", ("blob", [(70, 540), (180, 500), (290, 530), (400, 540), (420, 640), (300, 690), (150, 680), (60, 630)]), "White Kilns", "Public industry", {"at": (230, 600)}),
+        ("magic", ("blob", [(570, 520), (700, 500), (830, 530), (850, 640), (740, 690), (600, 670), (560, 600)]), "Closed Kilns", "The private invention houses", {"at": (710, 595)}),
+        ("rich", ("blob", [(560, 170), (680, 120), (800, 150), (850, 230), (780, 300), (640, 300), (560, 250)]), "Sunward Gardens", "Gardens, villas, skiffs", {"at": (700, 215)}),
+        ("port", ("blob", [(300, 710), (430, 690), (560, 690), (700, 710), (720, 780), (560, 810), (420, 810), (300, 780)]), "Rivergate", "The harbour and tram terminus", {"at": (380, 750)}),
+        ("water", ("blob", oval(490, 110, 60, 34, 12, 0.05, 3)), "Cascade Works", "Intake in the north, recovery in the south", {"at": (490, 110)}),
+        ("hidden", ("blob", oval(120, 790, 74, 46, 14, 0.05, 4)), "Service Vaults", "Underground, drawn apart", {"at": (120, 790)}),
+        ("water", ("blob", [(560, 830), (700, 820), (840, 840), (830, 880), (600, 884)]), "", ""),
+        ("river", [(490, 8), (490, 110), (478, 220), (470, 330)]),
+        ("river", [(470, 330), (440, 400), (444, 480), (480, 540)]),
+        ("river", [(470, 330), (535, 400), (536, 480), (500, 540)]),
+        ("river", [(490, 540), (495, 640), (500, 730), (520, 830), (540, 892)]),
+        ("bridge", [(446, 420), (410, 420)]), ("bridge", [(534, 420), (575, 420)]),
+        ("bridge", [(450, 470), (420, 480)]), ("bridge", [(530, 470), (570, 490)]),
+        ("rail", [(160, 360), (300, 430), (400, 450), (430, 560), (380, 700), (330, 780), (200, 880)], "curve"),
+        ("rail", [(700, 230), (660, 380), (640, 500), (620, 690), (560, 760)], "curve"),
+        ("rail", [(330, 320), (420, 330), (470, 335), (560, 345), (660, 380)], "curve"),
+        ("edge", oval(470, 470, 380, 330, 30) + ["close"]),
+        ("text", 490, 60, "the Northern Intake", 13),
+        ("text", 720, 862, "Southern Recovery: the reed beds", 13),
+        ("text", 500, 600, "the cascades", 13),
+        ("text", 120, 852, "under the dotted line", 12),
+        ("text", 70, 880, "to the western farmlands", 12),
+        ("text", 852, 330, "Eastern", 12), ("text", 852, 346, "Burial Garden", 12),
+    ],
+}
+
 
 def main():
     want = sys.argv[1:]

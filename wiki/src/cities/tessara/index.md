@@ -91,18 +91,40 @@ cities/tessara-map.jpg | Tessara, the Open Machine: its twelve districts, number
 
 | # | District | What is there |
 |---|---|---|
-| 1 | Measure Forum | The civic island and tower: the Mnemeion, public consultation terminals and self-maintaining hardware |
-| 2 | Pattern Exchange | The market under canopies: on-demand fabrication, automatic deliveries and tram stations |
-| 3 | Menders' Steps | Repair terraces: repair machines, fabrication workshops and self-driving terrace lifts |
-| 4 | Common Courts | Ordinary homes, a school and public baths, with trams, deliveries, cleaning machines and responsive lighting |
-| 5 | Living Terraces | Farms that plant, water and harvest themselves, with drones collecting the crops |
-| 6 | Fitting Quarter | Medicine: robotic treatment, adaptive artificial limbs, rehabilitation frames and medical transport |
-| 7 | White Kilns | Public industry: automated manufacturing, inspection, sorting and freight dispatch |
-| 8 | Closed Kilns | Private research workshops, and a demonstration of the Aegis's hidden equipment |
-| 9 | Sunward Gardens | Gardens with flying passenger skiffs, robotic gardening and adaptive shade |
-| 10 | Rivergate | The port: self-steering barges, robotic cargo transfer and coordinated transit |
-| 11 | Cascade Works | The waterworks: automatic water management, inspection drones and maintenance |
-| 12 | Service Vaults | The underground district: freight pods, delivery lifts and the district backup cores |
+| 1 | [Measure Forum](measure-forum.md) | The civic island and tower: the Mnemeion, public consultation terminals and self-maintaining hardware |
+| 2 | [Pattern Exchange](pattern-exchange.md) | The market under canopies: on-demand fabrication, automatic deliveries and tram stations |
+| 3 | [Menders' Steps](menders-steps.md) | Repair terraces: repair machines, fabrication workshops and self-driving terrace lifts |
+| 4 | [Common Courts](common-courts.md) | Ordinary homes, a school and public baths, with trams, deliveries, cleaning machines and responsive lighting |
+| 5 | [Living Terraces](living-terraces.md) | Farms that plant, water and harvest themselves, with drones collecting the crops |
+| 6 | [Fitting Quarter](fitting-quarter.md) | Medicine: robotic treatment, adaptive artificial limbs, rehabilitation frames and medical transport |
+| 7 | [White Kilns](white-kilns.md) | Public industry: automated manufacturing, inspection, sorting and freight dispatch |
+| 8 | [Closed Kilns](closed-kilns.md) | Private research workshops, and a demonstration of the Aegis's hidden equipment |
+| 9 | [Sunward Gardens](sunward-gardens.md) | Gardens with flying passenger skiffs, robotic gardening and adaptive shade |
+| 10 | [Rivergate](rivergate.md) | The port: self-steering barges, robotic cargo transfer and coordinated transit |
+| 11 | [Cascade Works](cascade-works.md) | The waterworks: automatic water management, inspection drones and maintenance |
+| 12 | [Service Vaults](service-vaults.md) | The underground district: freight pods, delivery lifts and the district backup cores |
+
+```gallery
+wide: yes
+cities/plans/tessara.svg | District plan of Tessara, north up, drawn from the map above. The river runs north to south over seven cascades; clean water enters at the top and industry lies downstream.
+```
+
+{{cards}}
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Garden villas | Sunward Gardens | The rich, whose walls run restricted patterns |
+| Canopy houses | Pattern Exchange | Merchants, over the shop, under a roof garden |
+| Court houses | Common Courts | Most of the city, round a shared courtyard with a fountain and a tree |
+| Terrace workshops | Menders' Steps | Menders and their families, above the bench |
+| Kiln rows | White Kilns | Kiln-workers, in plain warm terraces |
+| House compounds | Closed Kilns | The invention houses' own people, inside the walls |
+| Quay houses | Rivergate | Dockers, sailors and foreigners |
+
+About 85,000 people live in Tessara. Even the poorest court has clean water, heating, a clinic
+and basic automation.
 
 ## Factions and guilds
 
