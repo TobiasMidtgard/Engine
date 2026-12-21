@@ -11,8 +11,11 @@ Region: The centre-east, beside the Gilded Ascent
 Ruled by: The Council of Three Anchors
 Known for: Floating gardens, old money and stormglass
 ## Visiting
-Districts: 3 rings around the island
-Travel: Airships, gliders and walkways
+Population: About 45,000, and as many servants who go home by lift
+Districts: 9: the Crown, four rings, the underside and the chainheads
+Guilds: Investors; [the Pattern Office](../../factions/pattern-office.md)'s patrons; the glassmakers' lodge
+Inns: The Mooring Line; the Cloud Rooms
+Travel: Chain lifts, airships, gliders and the ring stairs
 ```
 
 **Sky City** is a city on a vast floating island, held above a sea of clouds by three colossal
@@ -32,14 +35,60 @@ Sky City is where the world's investors live. Its money funds invention across t
 only designs its investors can own and keep secret (see
 [the Pattern Office](../../factions/pattern-office.md)).
 
+## History
+
+About 350 years ago an island of rock came drifting on the high winds east of the Gilded
+Ascent, trailing roots and waterfalls. Three parties reached it in the same week, each threw a
+chain over it, and none would cut theirs (see
+[the Chain Quarrel](../../lore/wars.md#the-chain-quarrel)). The soldiers' chain runs north-east
+to **Ironfoot Tor**. The bankers' chain runs down to **the Anchorage** on the edge of
+[the Gilded Ascent](../gilded-ascent/the-anchorage.md). The sky-sailors' chain runs south-east to
+**the Slipfield**, a mesa with a shackle that can be struck open with one hammer blow, and
+never has been.
+
+The first settlers built forts around the chainheads. Their grandchildren, who had grown rich
+selling stormglass, pulled the forts down for the view. Nothing on the island has been built
+to be defended in two hundred years. It is built to be looked at.
+
 ## Layout and districts
 
-| District | What is there |
-|---|---|
-| The Crown | Towers, government estates, observatories and gardens on the island's upper surface, beautiful and exposed to the storms |
-| The Sheltered Rings | Dense streets of homes on the island's protected sides |
-| The Hanging Market | Shops and walkways hung beneath the island, where the airships dock. Its merchants control foreign trade and are among the richest in the city. |
-| The Deepworks | Machinery, ballast chambers and ancient buoyancy caverns inside the rock |
+The island is a mile and a quarter long and shaped like a spinning top: a flat crown, four
+terraced rings stepping down and out around its flanks, then bare rock narrowing to a point
+hung with lamps. Each ring is a street that goes all the way round and comes back to itself.
+
+```gallery
+wide: yes
+cities/plans/sky-city.svg | District plan of Sky City seen from above, north up. The Crown is the top of the island; each ring lies below and outside the last, and the Hanging Market hangs beneath.
+```
+
+| District | Where | Character | Notable places |
+|---|---|---|---|
+| [The Crown](the-crown.md) | The top | Government, old estates and the best gardens on the continent | Three Anchors House, the Long Water, the Weathercourt |
+| [The Stormcrown](the-stormcrown.md) | The windward tip of the top | Lightning terraces where stormglass is made | The Glassfields, the Rod Forest, the Annealing Hall |
+| [The Promenade](the-promenade.md) | First ring | Old money: villas, pools, canals | The Ringwalk, the Falls, the Assembly Rooms |
+| [The Glasshouse Ring](the-glasshouse-ring.md) | Second ring | Farms under glass, physicians, instrument makers | The Great Conservatory, Lens Row, the Spore House |
+| [The Galleries](the-galleries.md) | Third ring | Dense streets cut into the rock: clerks, artisans, live-in staff | The Back Stair, Tallow Market, the Servants' Hall |
+| [The Net Ring](the-net-ring.md) | Fourth ring | Cloud nets, cisterns and the people who keep the island watered | The Great Nets, the Cistern Vaults, Menders' Row |
+| [The Hanging Market](the-hanging-market.md) | The underside | Docks, foreign trade and the richest merchants on the island | The Long Dock, the Lamp Exchange, the Mooring Line |
+| [The Chainheads](the-chainheads.md) | Where the three chains meet the rock | Three winch halls, three factions | Iron House, the Gilt Capstan, the Aerie |
+| [The Little Sister](the-little-sister.md) | A small islet moored to the south | A duelling lawn above, a gaol below | The Lawn, the Drop |
+| [The Deepworks](../../world/dungeons/the-deepworks.md) | Inside the rock | Machinery, ballast and the buoyancy caverns | See its page |
+
+{{cards}}
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Crown estates | The Crown | The forty founding families and whoever has bought one out |
+| Ring villas | The Promenade | Investors, retired seal holders, heirs |
+| Glass lodges | The Glasshouse Ring | Physicians, gardeners, instrument makers |
+| Cut houses | The Galleries | Clerks, cooks, tutors, footmen: rooms carved three deep into the rock |
+| Net lofts | The Net Ring | Net-menders and cistern keepers, under the dripping eaves |
+| Hull flats | The Hanging Market | Dock merchants, in houses built like ships upside down |
+
+Half the people who work on the island do not live on it. They ride up the Golden chain at
+first bell and down at dusk, and are called **daylings**.
 
 ## Law and government
 
@@ -54,6 +103,22 @@ different faction:
 
 The island cannot move while all three chains are locked, but releasing even one tilts it, and that
 changes its streets, its water and which districts can be reached.
+
+## The tilt
+
+The island cannot move while all three chains are locked. Slacken one and it leans. A lean of
+two degrees is called a **feather**, and is done on purpose once a year, at midsummer, so
+that everyone can enjoy a different view. A lean of five empties the pools on the high side
+and floods the Net Ring on the low. Each Anchor can tilt the city alone, and so none of them
+ever has without the others' leave.
+
+| When the island leans toward | Opens | Shuts |
+|---|---|---|
+| The Iron chain (north-east) | The old sally ports on the third ring; a dry route into the Deepworks | The Long Dock's western berths |
+| The Golden chain (west) | Low berths for heavy freight; the Anchorage lifts run faster | The Falls stop; the Long Water drains east |
+| The Open chain (south-east) | The glider launches; the underside caves | The Cistern Vaults' lower gate, which floods |
+
+This year the island is leaning a little further west every week, and nobody is doing it.
 
 ## Economy
 
@@ -75,7 +140,8 @@ ballast thrown overboard as the island climbs.
 
 | Inn | Where | A night | What it's like |
 |---|---|---|---|
-| **The Mooring Line** | The Hanging Market | 3 marks | A dock inn under the island, where the airship crews sleep |
+| **[The Mooring Line](the-hanging-market.md)** | The Hanging Market | 3 marks | A dock inn under the island, where the airship crews sleep |
+| **The Cloud Rooms** | The Galleries | 1 mark | Clean, small, and the window is a porthole in a cliff |
 | **An estate's guest rooms** | The Sheltered Rings | By invitation | The best view in the world, and a host who wants something |
 
 ### Shops and markets
@@ -95,5 +161,14 @@ ballast thrown overboard as the island climbs.
 
 ### In the main story
 
+
 Main quests here: [The Island Sinks](../../quests/main/the-island-sinks.md).
 
+
+## Quests and rumours
+
+- **[The Island Sinks](../../quests/main/the-island-sinks.md)**: the chains are slackening, and each Anchor blames another.
+- **The woman who stopped a storm**: a recluse on the Crown is said to have refused to let a thunderhead pass. The glassmakers, who needed that storm, would like a word with her.
+- **The feather that did not come back**: after midsummer's tilt, one pool on the Promenade never levelled. Something under it has shifted.
+- **Ballast**: a smuggler's cargo, dropped overboard during an ascent, landed on a farm in the Tollands. The farmer has opened it.
+- **The lamp count**: there are meant to be nine hundred lamps under the island. Someone on the ground has counted nine hundred and one, every night for a month.

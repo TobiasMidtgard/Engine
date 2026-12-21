@@ -260,6 +260,16 @@ def spokes(cx, cy, r0, r1, angles, kind="road"):
     return [(kind, [pol(cx, cy, r0, a), pol(cx, cy, r1, a)]) for a in angles]
 
 
+def oval(cx, cy, rx, ry, n=20, wobble=0.0, seed=0):
+    """Points of an oval for a "blob"; wobble (0..0.2) roughens it the same way every run."""
+    pts = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        k = 1 + wobble * math.sin(3 * a + seed) * math.cos(5 * a + 2 * seed)
+        pts.append((cx + rx * k * math.cos(a), cy + ry * k * math.sin(a)))
+    return pts
+
+
 CITIES = {}
 
 CITIES["gilded-ascent"] = {
@@ -292,6 +302,44 @@ CITIES["gilded-ascent"] = {
         ("text", 838, 480, "Quarry Gate", 14),
         ("text", 780, 800, "Glass Gate", 14),
         ("text", 838, 262, "to Sky City", 14),
+    ],
+}
+
+CITIES["sky-city"] = {
+    "title": "Sky City",
+    "sub": "District plan from above, north up. Lower rings lie outside higher ones",
+    "ground": "sky",
+    "scale": (150, "500 m"),
+    "keys": [("chain", "The three anchor chains"), ("bridge", "Rope bridge to the Little Sister"),
+             ("lane", "The Back Stair and the lifts"), ("edge", "The Hanging Market, underneath")],
+    "shapes": [
+        ("industry", ("blob", oval(450, 400, 300, 205, 24, 0.05, 1)), "The Net Ring", "Fourth ring: cloud nets and cisterns", {"at": (450, 585)}),
+        ("homes", ("blob", oval(450, 400, 248, 164, 24, 0.04, 2)), "The Galleries", "Third ring: streets cut into the rock", {"at": (450, 545)}),
+        ("farm", ("blob", oval(452, 400, 196, 126, 24, 0.03, 3)), "The Glasshouse Ring", "Second ring: farms under glass", {"at": (450, 506)}),
+        ("rich", ("blob", oval(455, 400, 146, 90, 24, 0.02, 4)), "The Promenade", "First ring: villas, pools, canals", {"at": (450, 470)}),
+        ("civic", ("blob", oval(450, 400, 98, 54, 20)), "The Crown", "The top: Three Anchors House, the Long Water", {"at": (425, 400)}),
+        ("magic", ("blob", [(520, 372), (566, 380), (598, 400), (566, 420), (520, 428), (506, 400)]), "The Stormcrown", "Windward tip: lightning terraces", {"at": (552, 400)}),
+        ("military", ("disc", 660, 262, 20), "Iron House", "North-east chainhead: the soldiers' winch", {"at": (660, 262)}),
+        ("market", ("disc", 152, 400, 20), "The Gilt Capstan", "West chainhead: the bankers' winch", {"at": (152, 400)}),
+        ("port", ("disc", 668, 536, 20), "The Aerie", "South-east chainhead: the sky-sailors' winch", {"at": (668, 536)}),
+        ("rich", ("blob", oval(420, 700, 46, 30, 12, 0.06, 5)), "The Little Sister", "Islet: a duelling lawn above, a gaol below", {"at": (420, 700)}),
+        ("hidden", ("blob", oval(150, 730, 96, 62, 20, 0.05, 6)), "The Hanging Market", "The underside, drawn apart: docks and lamps", {"at": (150, 730)}),
+        ("chain", [(660, 262), (740, 190), (820, 120), (890, 50)]),
+        ("chain", [(152, 400), (100, 440), (50, 500), (8, 570)]),
+        ("chain", [(668, 536), (750, 610), (830, 700), (892, 790)]),
+        ("bridge", [(432, 603), (425, 672)]),
+        ("lane", [(450, 452), (462, 520), (455, 600)]),
+        ("lane", [(360, 400), (300, 398), (232, 404), (172, 400)]),
+        ("lane", [(545, 360), (600, 318), (645, 274)]),
+        ("lane", [(560, 450), (615, 495), (655, 525)]),
+        ("edge", oval(450, 400, 200, 120, 28) + ["close"]),
+        ("text", 812, 150, "to Ironfoot Tor", 14),
+        ("text", 96, 560, "down to the Anchorage", 14),
+        ("text", 96, 578, "and the Gilded Ascent", 14),
+        ("text", 800, 800, "to the Slipfield", 14),
+        ("text", 150, 815, "hangs under the dotted line", 13),
+        ("text", 760, 400, "prevailing storms", 14),
+        ("text", 450, 180, "open sky: a mile of air below", 14),
     ],
 }
 
