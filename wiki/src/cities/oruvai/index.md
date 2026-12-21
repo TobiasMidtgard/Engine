@@ -11,6 +11,7 @@ Type: City
 Region: The marsh woodlands of the west
 Ruled by: No one: the Chorus decides together
 Known for: The Chorus, a shared living mind
+Residents: About 60,000 animals larger than a hare, and several million trees and vines
 ## Visiting
 Districts: 8 (see below)
 Travel: Moss avenues, vineways, root tunnels and water channels
@@ -89,14 +90,49 @@ The valley is about three kilometres long. Its districts follow sunlight, water 
 
 | District | Where | What is there |
 |---|---|---|
-| Giving Orchard | South-west entrance | The **Welcome Bower**, where visitors receive listener blooms; branches hung with medicines, fruit, seeds and woven goods. Merchants stay here until invited further in. |
-| Sunmeadow Terraces | North-west slopes | Orchards around grazing meadows and irrigation channels, and the **Winter Hollows**, airy stores inside dry root mounds |
-| Stillwater Memory | The central lake and its three islands | The **Listening Bowers**, the oldest vines in the city: meeting place, gathering ground and archive. Animals drink here and pass their memories into the Chorus. |
-| Weavers' Crown | Tall eastern woods | Workshops spread through linked trees, and the **White Galleries**, where silk is gathered, woven and dried into fabric, rope, gliders and flexible armour |
-| Great Nursery | Raised north-east terraces | Spring-fed pools, dry burrows and hanging nests, where every young creature is raised by all |
-| Quiet Verge | Glades on the western ridge | Deliberately cut off from the vines. Anyone may rest here for a day or a lifetime, and still have food and company. |
-| Returning Gardens | Southern wetlands, downstream | Reed beds, settling pools and decomposition gardens, and **the Last Orchard**, which grows above the resting places of those who died naturally |
-| Bloomward | Every approach, thickest in the south | Defensive beds of ivory blooms and rust-red pods |
+| [Giving Orchard](giving-orchard/index.md) | South-west entrance | The **[Welcome Bower](giving-orchard/welcome-bower.md)**, where visitors receive listener blooms; branches hung with medicines, fruit, seeds and woven goods. Merchants stay here until invited further in. |
+| [Sunmeadow Terraces](sunmeadow-terraces.md) | North-west slopes | Orchards around grazing meadows and irrigation channels, and the **Winter Hollows**, airy stores inside dry root mounds |
+| [Stillwater Memory](stillwater-memory/index.md) | The central lake and its three islands | The **[Listening Bowers](stillwater-memory/listening-bowers.md)**, the oldest vines in the city: meeting place, gathering ground and archive. Animals drink here and pass their memories into the Chorus. |
+| [Weavers' Crown](weavers-crown/index.md) | Tall eastern woods | Workshops spread through linked trees, and the **[White Galleries](weavers-crown/white-galleries.md)**, where silk is gathered, woven and dried into fabric, rope, gliders and flexible armour |
+| [Great Nursery](great-nursery.md) | Raised north-east terraces | Spring-fed pools, dry burrows and hanging nests, where every young creature is raised by all |
+| [Quiet Verge](quiet-verge.md) | Glades on the western ridge | Deliberately cut off from the vines. Anyone may rest here for a day or a lifetime, and still have food and company. |
+| [Returning Gardens](returning-gardens.md) | Southern wetlands, downstream | Reed beds, settling pools and decomposition gardens, and **the Last Orchard**, which grows above the resting places of those who died naturally |
+| [Bloomward](bloomward.md) | Every approach, thickest in the south | Defensive beds of ivory blooms and rust-red pods |
+
+```gallery
+wide: yes
+cities/plans/oruvai.svg | District plan of Oruvai. The spring rises in the Great Nursery, fills the lake and leaves through the Returning Gardens. The Bloomward closes every approach except the Quiet Verge.
+```
+
+{{cards}}
+
+## Grown spaces
+
+Oruvai has no houses. It grows a space for each need, and each kind of body has its own.
+
+| Space | Where | Who uses it |
+|---|---|---|
+| Guest Hollows | The Giving Orchard | Visitors, in rooms grown inside nine great pears |
+| Root mounds | The Sunmeadow Terraces | Squirrels, mice and the winter stores |
+| Reed rafts and bank dens | Stillwater Memory | Otters, voles, water birds |
+| Canopy platforms | The Weavers' Crown | Weaver birds, squirrels, martens, and the workshops |
+| Pools, burrows and cradles | The Great Nursery | The young of every kind, and their carers |
+| Glades | The Quiet Verge | Anyone who has stepped out of the Chorus |
+| Root gardens | The Returning Gardens | The old, and the dead |
+
+## Standing with the city
+
+How far in you may go depends on what the Chorus thinks of you. Everyone starts in the
+Giving Orchard and earns the rest by meeting needs (see
+[the Welcome Bower](giving-orchard/welcome-bower.md)).
+
+| Standing | Where you may go |
+|---|---|
+| Stranger | The Giving Orchard |
+| Guest | The Sunmeadow Terraces and the lake shore |
+| Known | The Weavers' Crown and the Returning Gardens |
+| Trusted | The Great Nursery |
+| [Friend of the Chorus](../../play/titles.md) | Everywhere, including the Listening Bowers |
 
 ## Defence
 
@@ -113,6 +149,14 @@ cocoons or spun willingly. Visitors pay not with coin but by meeting a need the 
 with useful materials or work. Even equipment is a participant: a climbing vine may agree to go
 with a traveller who will water it and return it to good soil.
 
+## Currents of thought
+
+The Chorus has no factions, but it has moods that last. Visitors call them currents: the
+**Open Gate** (more exchange with the world), the **Closed Leaf** (the valley is enough),
+the **Far Root** (send the Chorus outward) and the **Single Note** (understand those who
+step out and stay out). A creature may carry two at once, and the valley's lean between
+them can be watched in the fireflies of [the Listening Bowers](stillwater-memory/listening-bowers.md).
+
 ## People
 
 - **Bent-Antler**: an elderly stag who guides visitors and remembers every route the river has
@@ -121,6 +165,16 @@ with a traveller who will water it and return it to good soil.
   object the jay has never seen.
 - **The Patient Willow**: a nursery tree who answers slowly, but remembers generations of animals
   sleeping among its roots.
+- **Old Grey Sister**: eldest of the herons, who speaks for the lake when one voice is needed.
+- **Holds-the-Sum**: the Counting Tree of the terraces, which knows how many days of food the
+  valley has.
+- **Pulls-It-Tight**: lead weaver bird of the Loom Trees.
+- **Bitter-Root**: an ancient hare who keeps the Physic Banks.
+- **Stayed-Up-Here**: a badger who crossed into the Quiet Verge eleven years ago and has not
+  come down.
+- **[Rain-Back](../../people/rain-back.md)**: the city's envoy on the roads, an ancient tortoise.
+
+Each district page lists more of its voices.
 
 ## Services
 
@@ -128,14 +182,18 @@ with a traveller who will water it and return it to good soil.
 
 | Inn | Where | A night | What it's like |
 |---|---|---|---|
-| **A grown room** | The Returning Gardens | Free | The Chorus grows a space for each guest; it fits |
-| **The Quiet Verge** | The western ridge | Free | Glades apart from the vines, for a day or a lifetime |
+| **A Guest Hollow** | [The Giving Orchard](giving-orchard/index.md) | Free the first night, then a morning's help | The Chorus grows a room for each guest inside a great pear; it fits better the second night |
+| **The Guest Glade** | [The Quiet Verge](quiet-verge.md) | Free | A camp apart from the vines, the one place in the valley you can sleep unobserved |
 
 ### Shops and markets
 
 | Where | What you'll find |
 |---|---|
-| **The trading posts** | Silk from the White Galleries, marrowfruit given (never sold), listener blooms for every visitor |
+| **[The Giving Orchard](giving-orchard/index.md)** | Medicines, silk, seed and pigments hung on the displaying branches; marrowfruit given (never sold); listener blooms for every visitor |
+| **[The Weavers' Crown](weavers-crown/index.md)** | Silk rope, weave armour, gliders and living equipment, for those the city knows |
+| **[The Returning Gardens](returning-gardens.md)** | Medicines and alchemy ingredients from the Physic Banks |
+
+Nothing has a price in coin. Each gift is exchanged for a need of the city's, met.
 
 **Stations**: None that a person would recognise: the Chorus will grow you a bench if you explain what one is.
 
@@ -144,6 +202,10 @@ with a traveller who will water it and return it to good soil.
 | Skill | Trainer | Up to |
 |---|---|---|
 | Animal handling, Vitalism (Wilds) | [Rain-Back](../../people/rain-back.md), if you have met it | Master |
+| Animal handling (Bond) | The elders of [the Great Nursery](great-nursery.md) | Master |
+| Alchemy (Healer) | Bitter-Root, [the Returning Gardens](returning-gardens.md) | Master |
+| Climbing, Acrobatics | The squirrels and martens of [the Weavers' Crown](weavers-crown/index.md) | Expert |
+| Sneak | Passes-Unheard, [the Quiet Verge](quiet-verge.md) | Expert |
 
 ### In the main story
 

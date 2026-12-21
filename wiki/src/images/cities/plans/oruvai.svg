@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" font-family="Georgia, 'Times New Roman', serif">
+<title>Oruvai: district plan</title>
+<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#3a2f25" stroke-width="1.4" opacity="0.45"/></pattern><radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#5b4326" stop-opacity="0.28"/></radialGradient></defs>
+<rect width="1400" height="900" fill="#efe4c8"/>
+<rect x="0" y="0" width="900" height="900" fill="#a9bb86" opacity="0.55"/>
+<path d="M100.8 301.9 L124.2 254.0 L154.0 209.8 L189.6 170.2 L230.5 136.0 L275.7 107.7 L324.3 86.0 L375.6 71.3 L428.4 63.9 L481.6 63.9 L534.4 71.3 L585.7 86.0 L634.3 107.7 L679.5 136.0 L720.4 170.2 L756.0 209.8 L785.8 254.0 L809.2 301.9 L825.7 352.6 L834.9 405.1 L838.6 458.4 L840.1 512.9 L833.6 568.0 L818.8 622.5 L795.8 674.9 L764.7 723.9 L726.1 768.1 L680.8 806.4 L629.7 837.4 L574.1 860.3 L515.3 874.3 L455.0 879.0 L394.7 874.3 L335.9 860.3 L280.3 837.4 L229.2 806.4 L183.9 768.1 L145.3 723.9 L114.2 674.9 L91.2 622.5 L138.6 599.3 L163.2 641.8 L193.4 680.5 L228.7 714.6 L268.5 743.5 L311.8 766.6 L358.0 783.4 L406.0 793.6 L455.0 797.0 L504.0 793.6 L552.0 783.4 L598.2 766.6 L641.5 743.5 L681.3 714.6 L716.6 680.5 L746.8 641.8 L771.4 599.3 L789.8 553.8 L801.7 506.1 L806.8 457.3 L805.1 408.2 L796.5 359.8 L781.4 313.1 L759.8 269.0 L732.4 228.3 L699.5 191.8 L661.9 160.2 L620.3 134.2 L575.4 114.2 L528.2 100.7 L479.6 93.9 L430.4 93.9 L381.8 100.7 L334.6 114.2 L289.7 134.2 L248.1 160.2 L210.5 191.8 L177.6 228.3 L150.2 269.0 L128.6 313.1 Z" fill="#ece3c6" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M392.9 628.0 C394.2 638.2 390.6 650.5 384.3 660.0 C378.1 669.6 367.0 678.4 355.5 685.4 C344.0 692.3 329.4 699.9 315.3 701.5 C301.2 703.1 285.0 697.9 270.7 695.0 C256.5 692.2 240.2 690.6 229.6 684.4 C219.0 678.1 213.5 666.9 207.0 657.5 C200.6 648.1 192.3 638.2 191.1 628.0 C189.8 617.8 193.4 605.5 199.7 596.0 C205.9 586.4 217.0 577.6 228.5 570.6 C240.0 563.7 254.6 556.1 268.7 554.5 C282.8 552.9 299.0 558.1 313.3 561.0 C327.5 563.8 343.8 565.4 354.4 571.6 C365.0 577.9 370.5 589.1 377.0 598.5 C383.4 607.9 391.7 617.8 392.9 628.0 Z" fill="#dcb765" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M432.0 278.0 C431.8 290.1 421.9 302.8 414.8 314.1 C407.7 325.5 401.1 338.2 389.5 346.0 C377.9 353.9 360.2 356.7 345.3 361.1 C330.4 365.4 315.2 371.8 300.0 372.0 C284.8 372.2 269.3 366.4 254.1 362.3 C238.8 358.2 220.5 355.3 208.7 347.4 C197.0 339.4 190.4 326.2 183.6 314.6 C176.8 303.1 167.7 290.1 168.0 278.0 C168.2 265.9 178.1 253.2 185.2 241.9 C192.3 230.5 198.9 217.8 210.5 210.0 C222.1 202.1 239.8 199.3 254.7 194.9 C269.6 190.6 284.8 184.2 300.0 184.0 C315.2 183.8 330.7 189.6 345.9 193.7 C361.2 197.8 379.5 200.7 391.3 208.6 C403.0 216.6 409.6 229.8 416.4 241.4 C423.2 252.9 432.3 265.9 432.0 278.0 Z" fill="#c8cf96" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M577.5 450.0 C577.0 459.6 568.6 469.3 562.5 478.5 C556.5 487.7 551.8 498.3 541.4 505.3 C531.1 512.3 515.0 516.2 500.6 520.4 C486.2 524.7 470.4 530.6 455.0 530.9 C439.6 531.2 423.1 526.3 408.1 522.4 C393.2 518.4 375.9 514.5 365.3 507.3 C354.7 500.2 349.9 488.8 344.5 479.3 C339.0 469.7 332.0 459.6 332.5 450.0 C333.0 440.4 341.4 430.7 347.5 421.5 C353.5 412.3 358.2 401.7 368.6 394.7 C378.9 387.7 395.0 383.8 409.4 379.6 C423.8 375.3 439.6 369.4 455.0 369.1 C470.4 368.8 486.9 373.7 501.9 377.6 C516.8 381.6 534.1 385.5 544.7 392.7 C555.3 399.8 560.1 411.2 565.5 420.7 C571.0 430.3 578.0 440.4 577.5 450.0 Z" fill="#9fbccb" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M786.8 462.0 C787.5 477.2 780.1 493.1 775.9 508.8 C771.7 524.5 769.8 544.7 761.6 556.2 C753.3 567.6 738.3 571.3 726.3 577.4 C714.4 583.5 701.8 593.9 690.0 593.0 C678.2 592.1 666.5 579.3 655.3 572.2 C644.1 565.1 630.6 561.4 622.7 550.5 C614.8 539.6 613.0 521.4 608.0 506.7 C603.1 491.9 593.9 477.2 593.2 462.0 C592.5 446.8 599.9 430.9 604.1 415.2 C608.3 399.5 610.2 379.3 618.4 367.8 C626.7 356.4 641.7 352.7 653.7 346.6 C665.6 340.5 678.2 330.1 690.0 331.0 C701.8 331.9 713.5 344.7 724.7 351.8 C735.9 358.9 749.4 362.6 757.3 373.5 C765.2 384.4 767.0 402.6 772.0 417.3 C776.9 432.1 786.1 446.8 786.8 462.0 Z" fill="#cdae82" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M707.0 256.0 C707.0 267.5 696.5 279.8 689.2 290.4 C681.9 300.9 674.5 312.6 663.2 319.4 C651.9 326.2 635.5 329.0 621.4 331.0 C607.3 332.9 592.7 332.8 578.6 330.9 C564.5 329.0 548.1 326.2 536.7 319.5 C525.4 312.7 518.1 300.9 510.8 290.4 C503.5 279.8 493.0 267.5 493.0 256.0 C493.0 244.5 503.5 232.2 510.8 221.6 C518.1 211.1 525.5 199.4 536.8 192.6 C548.1 185.8 564.5 183.0 578.6 181.0 C592.7 179.1 607.3 179.2 621.4 181.1 C635.5 183.0 651.9 185.8 663.3 192.5 C674.6 199.3 681.9 211.1 689.2 221.6 C696.5 232.2 707.0 244.5 707.0 256.0 Z" fill="#dcc7a6" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M165.0 448.0 C164.5 466.2 159.5 483.6 156.5 500.8 C153.6 518.0 151.9 539.0 147.5 551.3 C143.0 563.5 135.9 569.2 129.6 574.2 C123.3 579.1 116.3 583.8 109.9 580.9 C103.5 578.0 95.9 569.6 91.1 556.9 C86.2 544.1 83.5 522.7 80.8 504.6 C78.2 486.4 74.6 466.2 75.0 448.0 C75.5 429.8 80.5 412.4 83.5 395.2 C86.4 378.0 88.1 357.0 92.5 344.7 C97.0 332.5 104.1 326.8 110.4 321.8 C116.7 316.9 123.7 312.2 130.1 315.1 C136.5 318.0 144.1 326.4 148.9 339.1 C153.8 351.9 156.5 373.3 159.2 391.4 C161.8 409.6 165.4 429.8 165.0 448.0 Z" fill="#d9ceb2" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M631.0 700.0 C631.8 708.3 621.9 716.9 615.8 725.3 C609.8 733.8 606.6 744.5 594.6 750.8 C582.6 757.1 561.3 759.7 543.8 763.1 C526.4 766.6 507.6 772.0 490.0 771.6 C472.4 771.2 454.7 764.7 438.2 760.8 C421.6 756.9 402.2 754.3 390.7 748.2 C379.2 742.2 376.0 732.4 369.0 724.3 C362.1 716.3 349.8 708.3 349.0 700.0 C348.2 691.7 358.1 683.1 364.2 674.7 C370.2 666.2 373.4 655.5 385.4 649.2 C397.4 642.9 418.7 640.3 436.2 636.9 C453.6 633.4 472.4 628.0 490.0 628.4 C507.6 628.8 525.3 635.3 541.8 639.2 C558.4 643.1 577.8 645.7 589.3 651.8 C600.8 657.8 604.0 667.6 611.0 675.7 C617.9 683.7 630.2 691.7 631.0 700.0 Z" fill="#8fb0b0" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M423.2 432.0 C423.0 433.9 420.5 436.1 416.6 437.5 C412.8 438.9 405.7 440.3 400.0 440.4 C394.3 440.4 386.3 439.2 382.5 437.8 C378.6 436.5 376.7 433.9 376.8 432.0 C377.0 430.1 379.5 427.9 383.4 426.5 C387.2 425.1 394.3 423.7 400.0 423.6 C405.7 423.6 413.7 424.8 417.5 426.2 C421.4 427.5 423.3 430.1 423.2 432.0 Z" fill="#a9bb86" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M476.5 446.0 C476.6 447.9 474.6 450.3 470.5 451.7 C466.4 453.1 458.0 454.3 452.0 454.3 C446.0 454.2 438.3 452.8 434.3 451.5 C430.2 450.1 427.7 447.9 427.5 446.0 C427.4 444.1 429.4 441.7 433.5 440.3 C437.6 438.9 446.0 437.7 452.0 437.7 C458.0 437.8 465.7 439.2 469.7 440.5 C473.8 441.9 476.3 444.1 476.5 446.0 Z" fill="#a9bb86" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M530.3 458.0 C530.6 459.9 528.2 462.7 524.2 464.1 C520.1 465.4 511.8 466.3 506.0 466.2 C500.2 466.1 493.6 464.9 489.5 463.5 C485.5 462.1 482.0 459.9 481.7 458.0 C481.4 456.1 483.8 453.3 487.8 451.9 C491.9 450.6 500.2 449.7 506.0 449.8 C511.8 449.9 518.4 451.1 522.5 452.5 C526.5 453.9 530.0 456.1 530.3 458.0 Z" fill="#a9bb86" fill-opacity="1" stroke="#3a2f25" stroke-width="2" stroke-linejoin="round"/>
+<path d="M640.0 200.0 C631.7 216.7 608.3 266.7 590.0 300.0 C571.7 333.3 540.0 383.3 530.0 400.0" stroke="#5f8497" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M640.0 200.0 C631.7 216.7 608.3 266.7 590.0 300.0 C571.7 333.3 540.0 383.3 530.0 400.0" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<path d="M630.0 210.0 C603.3 208.3 520.0 193.3 470.0 200.0 C420.0 206.7 353.3 241.7 330.0 250.0" stroke="#5f8497" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M630.0 210.0 C603.3 208.3 520.0 193.3 470.0 200.0 C420.0 206.7 353.3 241.7 330.0 250.0" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<path d="M470.0 526.0 C473.3 545.0 485.0 601.0 490.0 640.0 C495.0 679.0 497.5 719.2 500.0 760.0 C502.5 800.8 504.2 864.2 505.0 885.0" stroke="#5f8497" stroke-width="8" stroke-linecap="round" fill="none"/>
+<path d="M470.0 526.0 C473.3 545.0 485.0 601.0 490.0 640.0 C495.0 679.0 497.5 719.2 500.0 760.0 C502.5 800.8 504.2 864.2 505.0 885.0" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<path d="M150.0 800.0 C165.0 781.7 216.3 718.7 240.0 690.0 C263.7 661.3 290.3 666.3 292.0 628.0 C293.7 589.7 248.7 514.7 250.0 460.0 C251.3 405.3 270.0 338.3 300.0 300.0 C330.0 261.7 386.7 238.3 430.0 230.0 C473.3 221.7 538.3 246.7 560.0 250.0" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<path d="M292.0 628.0 C301.7 613.3 335.3 561.3 350.0 540.0 C364.7 518.7 375.0 506.7 380.0 500.0" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<path d="M575.0 455.0 L640.0 460.0" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M455.0 530.0 L476.0 650.0" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M165.0 448.0 L250.0 460.0" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<path d="M170.0 320.0 C171.0 341.3 176.0 405.3 176.0 448.0 C176.0 490.7 171.0 554.7 170.0 576.0" stroke="#3a2f25" stroke-width="2" fill="none" stroke-dasharray="1 5" stroke-linecap="round"/>
+<rect x="0" y="0" width="900" height="900" fill="url(#vig)"/>
+<circle cx="455.0" cy="839.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="455.0" y="844.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">1</text>
+<circle cx="292.0" cy="628.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="292.0" y="633.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">2</text>
+<circle cx="300.0" cy="278.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="300.0" y="283.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">3</text>
+<circle cx="455.0" cy="492.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="455.0" y="497.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">4</text>
+<circle cx="690.0" cy="462.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="690.0" y="467.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">5</text>
+<circle cx="600.0" cy="256.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="600.0" y="261.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">6</text>
+<circle cx="120.0" cy="448.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="120.0" y="453.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">7</text>
+<circle cx="490.0" cy="700.0" r="13" fill="#efe4c8" stroke="#3a2f25" stroke-width="1.6"/>
+<text x="490.0" y="705.0" font-size="14" font-weight="bold" fill="#3a2f25" text-anchor="middle">8</text>
+<text x="300.0" y="612.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Welcome Bower</text>
+<text x="452.0" y="424.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Listening Bowers</text>
+<text x="690.0" y="430.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">White Galleries</text>
+<text x="600.0" y="232.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Patient Willow</text>
+<text x="660.0" y="186.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Spring Head</text>
+<text x="490.0" y="676.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Last Orchard</text>
+<text x="300.0" y="250.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">Winter Hollows</text>
+<text x="222.0" y="384.0" font-size="10" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">the Severed Line</text>
+<text x="110.0" y="830.0" font-size="12" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">to the Root Road</text>
+<text x="790.0" y="60.0" font-size="12" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">the Mirewood</text>
+<text x="560.0" y="870.0" font-size="11" font-style="italic" fill="#3a2f25" text-anchor="middle" stroke="#efe4c8" stroke-width="4" stroke-opacity="0.75" paint-order="stroke">to the Lantern Fen</text>
+<rect x="6" y="6" width="888" height="888" fill="none" stroke="#3a2f25" stroke-width="2.5"/>
+<g transform="translate(840 70)"><path d="M0 -34 L8 0 L0 34 L-8 0 Z" fill="#3a2f25"/><path d="M-22 0 L0 -6 L22 0 L0 6 Z" fill="#3a2f25" opacity="0.55"/><text y="-40" font-size="16" font-weight="bold" text-anchor="middle" fill="#3a2f25">N</text></g>
+<g transform="translate(40 862)"><path d="M0 0 h120 M0 -6 v12 M120 -6 v12 M60.0 -4 v8" stroke="#3a2f25" stroke-width="2.4" fill="none"/><text x="60.0" y="-10" font-size="14" text-anchor="middle" fill="#3a2f25">400 m</text></g>
+<text x="925" y="48" font-size="30" font-weight="bold" fill="#3a2f25">Oruvai</text>
+<text x="925" y="74" font-size="16" font-style="italic" fill="#3a2f25">District plan of the valley, north up</text>
+<line x1="925" y1="86" x2="1375" y2="86" stroke="#3a2f25" stroke-width="1.6"/>
+<rect x="925" y="98" width="24" height="18" fill="#ece3c6" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="112" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">1</text>
+<text x="959" y="112" font-size="16" font-weight="bold" fill="#3a2f25">Bloomward</text>
+<text x="959" y="126" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Ivory blooms and rust-red pods on every approach</text>
+<rect x="925" y="134" width="24" height="18" fill="#dcb765" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="148" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">2</text>
+<text x="959" y="148" font-size="16" font-weight="bold" fill="#3a2f25">Giving Orchard</text>
+<text x="959" y="162" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Welcome Bower, displaying branches, Guest Hollows</text>
+<rect x="925" y="170" width="24" height="18" fill="#c8cf96" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="184" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">3</text>
+<text x="959" y="184" font-size="16" font-weight="bold" fill="#3a2f25">Sunmeadow Terraces</text>
+<text x="959" y="198" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Marrowfruit groves, grazing meadows, Winter Hollows</text>
+<rect x="925" y="206" width="24" height="18" fill="#9fbccb" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="220" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">4</text>
+<text x="959" y="220" font-size="16" font-weight="bold" fill="#3a2f25">Stillwater Memory</text>
+<text x="959" y="234" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">The lake, three islands, the Listening Bowers</text>
+<rect x="925" y="242" width="24" height="18" fill="#cdae82" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="256" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">5</text>
+<text x="959" y="256" font-size="16" font-weight="bold" fill="#3a2f25">Weavers&#x27; Crown</text>
+<text x="959" y="270" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Tall woods: White Galleries, Loom Trees</text>
+<rect x="925" y="278" width="24" height="18" fill="#dcc7a6" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="292" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">6</text>
+<text x="959" y="292" font-size="16" font-weight="bold" fill="#3a2f25">Great Nursery</text>
+<text x="959" y="306" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Spring pools, burrows, hanging nests</text>
+<rect x="925" y="314" width="24" height="18" fill="#d9ceb2" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="328" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">7</text>
+<text x="959" y="328" font-size="16" font-weight="bold" fill="#3a2f25">Quiet Verge</text>
+<text x="959" y="342" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">The western ridge, cut off from the vines</text>
+<rect x="925" y="350" width="24" height="18" fill="#8fb0b0" stroke="#3a2f25" stroke-width="1.4"/>
+<text x="937" y="364" font-size="13" font-weight="bold" text-anchor="middle" fill="#3a2f25">8</text>
+<text x="959" y="364" font-size="16" font-weight="bold" fill="#3a2f25">Returning Gardens</text>
+<text x="959" y="378" font-size="12.5" font-style="italic" fill="#3a2f25" opacity="0.9">Reed beds, settling pools, the Last Orchard</text>
+<path d="M925 795 h46" stroke="#7a5d3c" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.85"/>
+<text x="983" y="800" font-size="13" fill="#3a2f25">The Herd Road and the lakeside avenue</text>
+<path d="M925 815 h46" stroke="#7a5d3c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8" stroke-dasharray="7 5"/>
+<text x="983" y="820" font-size="13" fill="#3a2f25">Paths and vineways</text>
+<path d="M925 835 h46" stroke="#7fa3b6" stroke-width="6" stroke-linecap="round" fill="none"/>
+<text x="983" y="840" font-size="13" fill="#3a2f25">The spring, the Braid and the outflow</text>
+<path d="M925 855 h46" stroke="#3a2f25" stroke-width="2" fill="none" stroke-dasharray="1 5" stroke-linecap="round"/>
+<text x="983" y="860" font-size="13" fill="#3a2f25">The Severed Line</text>
+</svg>

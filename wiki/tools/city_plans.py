@@ -721,6 +721,57 @@ CITIES["arena-city"] = {
 }
 
 
+def _oruvai_shapes():
+    cx, cy, ri = 455, 445, 352
+    outer, inner = [], []
+    a = 292
+    while a <= 292 + 316:
+        t = 30 + 52 * max(0.0, math.cos(math.radians(a - 180)))
+        outer.append(pol(cx, cy, ri + t, a))
+        inner.append(pol(cx, cy, ri, a))
+        a += 8
+    band = outer + inner[::-1]
+    return [
+        ("holy", ("poly", band), "Bloomward", "Ivory blooms and rust-red pods on every approach", {"at": pol(cx, cy, ri + 42, 180)}),
+        ("market", ("blob", oval(292, 628, 100, 72, 14, 0.07, 3)), "Giving Orchard", "Welcome Bower, displaying branches, Guest Hollows", {"at": (292, 628)}),
+        ("farm", ("blob", oval(300, 278, 125, 95, 16, 0.07, 5)), "Sunmeadow Terraces", "Marrowfruit groves, grazing meadows, Winter Hollows", {"at": (300, 278)}),
+        ("water", ("blob", oval(455, 450, 122, 78, 16, 0.05, 7)), "Stillwater Memory", "The lake, three islands, the Listening Bowers", {"at": (455, 492)}),
+        ("craft", ("blob", oval(690, 462, 95, 125, 16, 0.07, 9)), "Weavers' Crown", "Tall woods: White Galleries, Loom Trees", {"at": (690, 462)}),
+        ("homes", ("blob", oval(600, 256, 100, 80, 14, 0.07, 11)), "Great Nursery", "Spring pools, burrows, hanging nests", {"at": (600, 256)}),
+        ("void", ("blob", oval(120, 448, 44, 132, 14, 0.08, 13)), "Quiet Verge", "The western ridge, cut off from the vines", {"at": (120, 448)}),
+        ("port", ("blob", oval(490, 700, 140, 68, 16, 0.07, 15)), "Returning Gardens", "Reed beds, settling pools, the Last Orchard", {"at": (490, 700)}),
+        ("green", ("blob", oval(400, 432, 24, 8, 8, 0.1, 1)), "", ""),
+        ("green", ("blob", oval(452, 446, 26, 8, 8, 0.1, 2)), "", ""),
+        ("green", ("blob", oval(506, 458, 24, 8, 8, 0.1, 3)), "", ""),
+        ("stream", [(640, 200), (590, 300), (530, 400)], "curve"),
+        ("stream", [(630, 210), (470, 200), (330, 250)], "curve"),
+        ("stream", [(470, 526), (490, 640), (500, 760), (505, 885)], "curve"),
+        ("road", [(150, 800), (240, 690), (292, 628), (250, 460), (300, 300), (430, 230), (560, 250)], "curve"),
+        ("road", [(292, 628), (350, 540), (380, 500)], "curve"),
+        ("lane", [(575, 455), (640, 460)]),
+        ("lane", [(455, 530), (476, 650)]),
+        ("lane", [(165, 448), (250, 460)]),
+        ("edge", [(170, 320), (176, 448), (170, 576)], "curve"),
+        ("text", 300, 612, "Welcome Bower", 11), ("text", 452, 424, "Listening Bowers", 11),
+        ("text", 690, 430, "White Galleries", 11), ("text", 600, 232, "Patient Willow", 11),
+        ("text", 660, 186, "Spring Head", 11), ("text", 490, 676, "Last Orchard", 11),
+        ("text", 300, 250, "Winter Hollows", 11), ("text", 222, 384, "the Severed Line", 10),
+        ("text", 110, 830, "to the Root Road", 12), ("text", 790, 60, "the Mirewood", 12),
+        ("text", 560, 870, "to the Lantern Fen", 11),
+    ]
+
+
+CITIES["oruvai"] = {
+    "title": "Oruvai",
+    "sub": "District plan of the valley, north up",
+    "ground": "green",
+    "scale": (120, "400 m"),
+    "keys": [("road", "The Herd Road and the lakeside avenue"), ("lane", "Paths and vineways"),
+             ("stream", "The spring, the Braid and the outflow"), ("edge", "The Severed Line")],
+    "shapes": _oruvai_shapes(),
+}
+
+
 def main():
     want = sys.argv[1:]
     for key, city in CITIES.items():
