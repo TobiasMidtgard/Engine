@@ -9,6 +9,7 @@ status: draft
 Also called: The Underground Breadbasket
 Type: City
 Region: The west, toward the centre
+Population: About 75,000
 Ruled by: The Confluence Compact
 Known for: Glowing mushroom forests and food that never spoils
 ## Visiting
@@ -34,22 +35,44 @@ wide: yes
 cities/rillvault-map.jpg | The fourteen tunnel districts of Rillvault, numbered as in the table below
 ```
 
-| # | Tunnel district |
-|---|---|
-| 1 | Outer Trade Gate, where caravans are inspected |
-| 2 | Great Glowgroves, the main mushroom forests |
-| 3 | Spore nurseries and mycelium banks |
-| 4 | The spring and the mineral-water headworks |
-| 5 | Irrigated crop tunnels |
-| 6 | Fish, watercress and water gardens |
-| 7 | Confluence Food Market |
-| 8 | Federation Assembly and Water Court |
-| 9 | Fermentation halls and communal kitchens |
-| 10 | Drying, smoking and cool-storage galleries |
-| 11 | Garden warrens, where people live |
-| 12 | Lantern Gardens, baths and the performance grotto |
-| 13 | Export canal, packing halls and freight depot |
-| 14 | The archive of seeds, fungal strains and farming knowledge |
+| # | Tunnel district | What is there |
+|---|---|---|
+| 1 | [The Outer Trade Gate](the-outer-trade-gate.md) | The one great door to the surface, where caravans are inspected, washed and fed |
+| 2 | [The Great Glowgroves](the-great-glowgroves.md) | The main mushroom forests, growing from three mother-fungi |
+| 3 | [The Spore Nurseries](the-spore-nurseries.md) | Seedling beds and the mycelium banks |
+| 4 | [The Headworks](the-headworks.md) | The spring and the weir that divides its mineral water between the tunnels |
+| 5 | [The Crop Tunnels](the-crop-tunnels.md) | Irrigated galleries of giant roots, beans and cave vines |
+| 6 | [The Water Gardens](the-water-gardens.md) | Fish, eels, shellfish and floating watercress in thirty stepped pools |
+| 7 | [The Confluence Market](the-confluence-market.md) | The food market where every tunnel and stream meets |
+| 8 | [The Assembly and Water Court](the-assembly.md) | The Federation Assembly's two rings of delegates, and the court that rules on water |
+| 9 | [The Fermentation Halls](the-fermentation-halls.md) | Brewing, pickling and the communal kitchens |
+| 10 | [The Keeping Galleries](the-keeping-galleries.md) | Drying, smoking and cool storage, and the ninety-day reserve |
+| 11 | [The Garden Warrens](the-garden-warrens.md) | Where people live, in rounded homes around garden courts |
+| 12 | [The Lantern Gardens](the-lantern-gardens.md) | Mineral baths, water gardens and the performance grotto |
+| 13 | [The Export Canal](the-export-canal.md) | Packing halls, freight depot and the barge harbour |
+| 14 | [The Seed Archive](the-seed-archive.md) | The archive of seeds, fungal strains and farming knowledge; seat of the Root Ledger |
+
+```gallery
+wide: yes
+cities/plans/rillvault.svg | District plan of Rillvault, north up, drawn from the map above: fourteen cavern systems joined by tunnels and channels, all underground.
+```
+
+{{cards}}
+
+## Homes
+
+| Home | Where | Who lives there |
+|---|---|---|
+| Warren houses | The Garden Warrens | Nearly half the city: round doors on a garden court, sleeping rooms deep in the rock |
+| Terrace steadings | The Crop Tunnels | Farming cooperatives, one long house to a gallery |
+| Grove cots | The Great Glowgroves | Harvesters and wardens, in the hollow stumps of giant mushrooms |
+| Hearth rows | The Fermentation Halls | Cooks and brewers, in rooms that need no stove |
+| Stilt houses | The Water Gardens | Pond families, over the pools or aboard their punts |
+| Quay rows | The Export Canal | Dockers and bargemen, facing the water |
+| Stall lofts | The Confluence Market | Traders, up a ladder above their shops |
+
+About 75,000 people live in the fourteen tunnels. Nobody in Rillvault has a kitchen of their
+own: people eat at their court's table or in the common kitchens.
 
 ```gallery
 cities/rillvault-trade-gate.jpg | The Outer Trade Gate, where caravans are inspected before they go below

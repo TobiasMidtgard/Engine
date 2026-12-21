@@ -389,6 +389,58 @@ CITIES["orath"] = {
     ],
 }
 
+_RV = {1: (48, 441), 2: (182, 238), 3: (319, 201), 4: (624, 163), 5: (609, 291), 6: (791, 351), 7: (431, 411),
+       8: (398, 535), 9: (246, 478), 10: (158, 566), 11: (563, 486), 12: (765, 606), 13: (504, 690), 14: (214, 700)}
+
+
+def _rv_tunnel(a, b, bend=0):
+    (x0, y0), (x1, y1) = _RV[a], _RV[b]
+    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+    dx, dy = x1 - x0, y1 - y0
+    n = math.hypot(dx, dy) or 1
+    return ("lane", [(x0, y0), (mx - dy / n * bend, my + dx / n * bend), (x1, y1)], "curve")
+
+
+CITIES["rillvault"] = {
+    "title": "Rillvault",
+    "sub": "District plan, north up. Fourteen cavern systems, all underground",
+    "ground": "rock",
+    "scale": (100, "300 m"),
+    "keys": [("lane", "Tunnels"), ("stream", "Spring channels"), ("river", "The Export Canal")],
+    "shapes": [
+        ("port", ("blob", oval(48, 441, 26, 34, 10, 0.05, 1)), "The Outer Trade Gate", "The door to the surface"),
+        ("magic", ("blob", oval(182, 238, 96, 92, 18, 0.1, 2)), "The Great Glowgroves", "Mushroom forests and the Three Mothers"),
+        ("green", ("blob", oval(319, 181, 58, 44, 14, 0.08, 3)), "The Spore Nurseries", "Seedling beds, mycelium banks"),
+        ("water", ("blob", oval(624, 143, 62, 44, 14, 0.08, 4)), "The Headworks", "The spring and the Dividing Weir"),
+        ("farm", ("blob", oval(609, 281, 120, 56, 18, 0.06, 5)), "The Crop Tunnels", "Giant roots, beans, cave vines"),
+        ("water", ("blob", oval(801, 361, 46, 74, 14, 0.08, 6)), "The Water Gardens", "Fish, eels and watercress in thirty pools"),
+        ("market", ("blob", oval(431, 411, 64, 46, 14, 0.06, 7)), "The Confluence Market", "Where every tunnel and stream meets"),
+        ("civic", ("disc", 398, 535, 42), "The Assembly and Water Court", "Two rings of delegates"),
+        ("craft", ("blob", oval(246, 478, 58, 40, 14, 0.06, 9)), "The Fermentation Halls", "Common kitchens, ale, pickles"),
+        ("industry", ("blob", oval(158, 566, 72, 42, 14, 0.06, 10)), "The Keeping Galleries", "Drying, smoking, the Cold Vaults"),
+        ("homes", ("blob", oval(573, 486, 78, 58, 16, 0.07, 11)), "The Garden Warrens", "A hundred and twelve garden courts"),
+        ("rich", ("blob", oval(765, 606, 76, 64, 16, 0.07, 12)), "The Lantern Gardens", "Baths, gardens, the Singing Grotto"),
+        ("port", ("blob", oval(504, 680, 104, 34, 14, 0.05, 13)), "The Export Canal", "Packing halls and the Long Quay"),
+        ("holy", ("disc", 214, 700, 56), "The Seed Archive", "Forty thousand drawers; the Root Ledger"),
+        ("river", [(250, 760), (360, 728), (520, 730), (680, 770), (790, 830), (892, 880)]),
+        ("stream", [(624, 163), (640, 240), (560, 330), (470, 380), (431, 411)]),
+        ("stream", [(700, 300), (780, 320), (801, 361), (790, 480), (765, 606)]),
+        ("stream", [(431, 411), (410, 470), (398, 535), (420, 620), (470, 712)]),
+        ("stream", [(280, 300), (350, 350), (431, 411)]),
+        ("stream", [(573, 486), (640, 560), (650, 660), (640, 752)]),
+        _rv_tunnel(1, 9, 20), _rv_tunnel(1, 2, -30), _rv_tunnel(2, 3, -10), _rv_tunnel(3, 7, 10), _rv_tunnel(3, 4, -30),
+        _rv_tunnel(9, 7, -10), _rv_tunnel(9, 10, 10), _rv_tunnel(10, 14, 10), _rv_tunnel(10, 13, 40), _rv_tunnel(7, 11, 12),
+        _rv_tunnel(7, 5, -14), _rv_tunnel(8, 11, -10), _rv_tunnel(11, 12, 12), _rv_tunnel(11, 6, -10), _rv_tunnel(8, 13, 10),
+        _rv_tunnel(14, 8, -24), _rv_tunnel(12, 13, 24), _rv_tunnel(2, 9, 16), _rv_tunnel(5, 6, -12),
+        ("text", 86, 392, "to the Hollow Downs", 13),
+        ("text", 812, 862, "to daylight, eleven miles", 13),
+        ("text", 640, 88, "the Fall", 13),
+        ("text", 450, 30, "Everything on this sheet is under the chalk of the Hollow Downs", 14),
+        ("text", 705, 150, "Low Stair", 12), ("text", 800, 700, "Old Stage Door", 12),
+        ("text", 760, 716, "(both to the Echo Galleries)", 12),
+    ],
+}
+
 
 def main():
     want = sys.argv[1:]
