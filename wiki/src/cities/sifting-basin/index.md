@@ -13,7 +13,7 @@ Ruled by: A charter council of wards, colony keepers and trading houses
 Known for: Latticebacks and their mineral nests
 ## Visiting
 Districts: 6 (see below)
-People: About 50,000
+Population: About 50,000
 Size: 2.4 km across the rim
 Travel: Terraces, ramps, basket carts and bridges
 ```

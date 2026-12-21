@@ -44,8 +44,8 @@ swords. Two of those kingdoms are gone now. The Compact signed the peace, and th
 | 35 years ago, and 6 | Orravell's Crown Ascendant bans the smiths' lodge. The second time, Hedda Strom spends a year in prison for it. |
 | Now | Goods carrying the mark are failing, and Perrin Haske has bought three machines that need no apprentices. |
 
-The day the hammers went down is still the Compact's holiday, **Cold Forge Day**. No lodge
-lights a fire, and every member eats at the hall.
+The day the peace was signed is still the Compact's holiday, [Peace Day](../lore/calendar.md#festivals). No lodge
+lights a fire, every member eats at the hall, and *The Long Strike* is read aloud.
 
 ## The lodges
 
@@ -192,7 +192,7 @@ quotas, sabotage or a closely guarded trade secret, and it might be all four.
 | 3 | **Eleven Years** | Aldous Pike's finest apprentice wants to leave with what she has learned. Carry his answer, or hers. |
 | 4 | **Three Looms** | Perrin Haske's machines arrive at a weavers' lodge. Guard them, break them, or teach the weavers to mend them. |
 | 5 | **The Choir** | Hedda Strom asks you to carry the strike fund into Orravell, where the lodge is a crime. |
-| 6 | **Cold Forge Day** | The Council of Lodges votes on what the mark will mean. Every lodge you have worked for sends one voice, and they vote as you left them. |
+| 6 | **Peace Day** | The Council of Lodges votes on what the mark will mean. Every lodge you have worked for sends one voice, and they vote as you left them. |
 
 ## Secrets
 

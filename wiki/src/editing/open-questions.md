@@ -117,6 +117,35 @@ that uses it.
 | Books | Twelve books of the world, with excerpts | [Books](../lore/books/index.md) |
 | Side quests and services | 49 side quests by region; inns, shops and trainers in every city | [Side quests](../quests/side-quests.md) |
 
+### The cities, lore and guilds round, December 2026
+
+Asked for as "make all the cities, make the lore more expansive, build out the guilds". All of
+it is invented on top of the design chats, and every page it touched is still marked as a draft.
+
+| What | The wiki says | Where |
+|---|---|---|
+| Deep history | The First Builders and what they left; the Unnaming of a god; the old kingdoms, six wars, the peoples, languages and myths; a secret order called the Struck Line that keeps the god's name out of the records | [Lore](../lore/index.md), [The Struck Line](../factions/the-struck-line.md) |
+| Districts | Every city is now a folder of district pages, 177 pages in all, each with landmarks, shops with prices, housing, named people, routes, secrets and rumours | [Cities](../cities/index.md) |
+| District plans | A drawn plan for each of the 13 cities, north up, with a scale. The layouts are new: where each district lies, the roads, the walls and the gates. A 3D build would follow them. | The plan on each city page |
+| City populations | A figure for each city, from about 26,000 (Orravell) to about 210,000 (the Gilded Ascent), and how many people live in each district | Each city page and its district pages |
+| Arena City | The bowl of nine rings and eight stairs; four gates named Ember, Salt, Verdigris and Ink, each with a colour and a champion; the Holder, Vesna Karst, who owns the Floor by the Platform Deed; the Bell Office and the Ring Table | [Arena City](../cities/arena-city/index.md) |
+| Oruvai | Eight districts grown, not built; a ladder of standing from Stranger to Friend of the Chorus; four currents of thought in place of factions | [Oruvai](../cities/oruvai/index.md) |
+| The Sifting Basin | Wind from an invented Rustfall Range to the east; five sifting grounds by metal; the Catch Ring, a dry trench that explains the moat on the world map; comb-notes, the paper debt on future harvests; the council of sixteen and five trading houses; Saffran glassmakers as founders | [Sifting Basin](../cities/sifting-basin/index.md) |
+| Vantress | Every ward expanded, with pages for the Grand Hotel, Maison Verrel, the Hall of Seals, the Central Market and the Hanging Theatre; about 40,000 people | [Vantress](../cities/vantress/index.md) |
+| Guild histories | A dated history for each of the ten guilds, tied to the timeline | [Factions](../factions/index.md) |
+| Guild advancement | What each rank takes and what it gives. The Makers' Compact follows the lodge rules the game already runs in the Valley: three questions, a test piece, two vouchers, a fee of 2 marks, a masterpiece, searches for false work. | Each guild page |
+| Guild halls | A named hall, counter, chapter or contact in every city where the guild would be, with its keeper; each city page lists the guilds found there | Each guild page; "Guilds in the city" on each city page |
+| Guild members | About 110 new named members and keepers | Each guild page |
+| Guild work | A board of repeatable work for each guild, with pay | Each guild page |
+| Guild questlines | Six named stages for each guild, and for the Tangle its four branches and a finale; only the first job of each has its own quest page | Each guild page |
+| Guild secrets | Four for each guild | Each guild page |
+| City powers | One table for each city of its councils, guards, parties and offices, with who speaks for each and what it wants | [Powers of the cities](../factions/city-powers.md) |
+| The five roads | The Gilded Ascent's Downs Gate now opens on the Root Road, and the Crown Road forks from the Bell Road at the first milestone, so that the gates match the roads on the travel page | [The Toll Rings](../cities/gilded-ascent/the-toll-rings.md) |
+| The Tangle outside Vantress | No chapters, only "loose ends": one contact in each city | [The Tangle](../factions/thieves-guild.md#loose-ends-in-other-cities) |
+
+Rejected in this round and not to come back: a city laid out as one great pattern that casts
+itself (Tessara's first plan).
+
 ## Still to come
 
 - The lore files the chats produced as downloads (the Keth Veyra guide, Orravell's rewritten lore

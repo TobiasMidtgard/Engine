@@ -53,13 +53,15 @@ difference between a spell that is a product and a spell that is a crime.
 A Wardhouse grades every call by how far the change has gone. The grade decides who is sent
 and what they may do.
 
-| Grade | Called | What it looks like | Who goes | What they may do |
+| Grade | Called | What it looks like | Who goes | What they do |
 |---|---|---|---|---|
-| 1 | **A sour** | Milk turns, doors stick, a candle burns the wrong colour | One Warden | Chalk it, salt it, find the cracked rune |
-| 2 | **A slip** | Things move by themselves. Small objects change. | A Warden and two Runners | Screen the room with hushstone and draw the charge off |
-| 3 | **A turn** | A room is rewritten: stone runs, shadows fall the wrong way | A Containment Lead and a team | Clear the building and seal the room |
-| 4 | **A street** | A street and the people in it are changing | Every hand in the Wardhouse | Close the street. Nobody leaves until they have been read. |
-| 5 | **A works** | The change is feeding itself | The Spillmaster | Brick it shut, and post a guard for as long as it takes |
+| One | **A sour** | Milk sours, doors stick, a candle burns blue | One Warden | Note it, chalk it, find whoever cast nearby and teach them |
+| Two | **A slip** | Furniture moves, rain falls indoors, voices come from the wrong room | A Warden and two Runners | Clear the building, ward the doors and screen the room with hushstone |
+| Three | **A turn** | The street changes: glass flows, stone breathes, people forget their names | A Containment Lead, three Wardens and the Spillmaster | Clear the street and close it. Nobody leaves until they have been read. |
+| Four | **A works** | The district is somewhere else | Nobody goes in | Brick it shut, and post a guard for as long as it takes |
+
+The grades are the ones in [The Spillward Rules](../lore/books/the-spillward-rules.md), which
+every Runner is handed on the first day.
 
 Wardens carry chalk, salt, a tuning fork, a ward lens and a folding screen of hushstone
 slats. The handcart with the big screens has right of way in every street of every city
@@ -80,7 +82,7 @@ that has a Wardhouse.
 |---|---|---|
 | Runner | Sign the book at any Wardhouse | 3 chits a day, the grey apron, and a casting room when nobody senior wants it |
 | Warden | The **three readings**: read a ward aloud, find a leak, and close a sour by yourself | A licence to cast. The right of entry. Your own enchantments carry the guild's stamp and can be sold in the Gilded Ascent. Free use of the enchanting circle. |
-| Containment Lead | Lead three calls of grade 3 or worse and bring everyone out | You may seal a building or a street. First pick of spill salvage. A coat lined with hushstone thread. |
+| Containment Lead | Lead three calls of grade three and bring everyone out | You may seal a building or a street. First pick of spill salvage. A coat lined with hushstone thread. |
 | Spillmaster | The questline decides | |
 
 ## Wardhouses
@@ -172,7 +174,7 @@ there, but may also have caused it.
 | 3 | **The Ward on the Floor** | Arena City wants a cheaper ward. Decide what the new one lets through, and who is standing behind it when it does. |
 | 4 | **The Altered Report** | Find the original of a forty-year-old spill report before Veyrhold votes on the excavation. Three people would rather you found a different one. |
 | 5 | **What the Sump Keeps** | Go down with Ysolde for something a spill changed, and bring back whichever of you comes back. |
-| 6 | **The Bell and the Vote** | A grade 4 call on the night of the vote. Whoever you sent away in the first five stages is not there to help. |
+| 6 | **The Bell and the Vote** | A grade three call on the night of the vote. Whoever you sent away in the first five stages is not there to help. |
 
 ## Secrets
 

@@ -35,10 +35,10 @@ every caravan that pays, and keeps a **factor**, a resident agent, in every grea
 
 | When | What happened |
 |---|---|
-| About 420 years ago | Five rival caravan houses strike the first seals at the Middle Well and swear to stop robbing each other. The oath is the first line of the charter. |
+| About 420 years ago | Five rival caravan houses strike the first seals at the Middle Well and swear to stop robbing each other. The oath becomes [the charter](../lore/books/the-charter-of-the-road.md). |
 | 410 to 395 years ago | [The Toll Wars](../lore/wars.md#the-toll-wars). The kings try to tax the Well, then to take it. The houses answer with the Siege of Empty Scales: nothing is sold to the besiegers, at any price, by anyone. The Road Peace follows. |
-| About 400 years ago | [The Long Mile](../lore/ascendants.md#the-long-mile) lays the five roads. The charter's second article is written: a road belongs to no house, and a toll pays for the road it is taken on. |
-| About 340 years ago | The Winter of Empty Wagons. A third of all cargo is lost to bandits, and the houses pay for one shared escort: the first outriders. Insurance begins the same year, as a wager among captains on whose wagons will arrive. |
+| About 400 years ago | [The Long Mile](../lore/ascendants.md#the-long-mile) lays the five roads. The first article is read as he meant it: no house shall own a road, and a toll pays for the road it is taken on. |
+| About 340 years ago | The Winter of Empty Wagons. A third of all cargo is lost to bandits, and the houses pay for one shared escort: the first outriders. The ninth article is tested for the first time: a caravan robbed on a chartered road is made whole by the Road. Insurance begins as the captains' way of affording it. |
 | About 190 years ago | The Unsealed List is closed to appeal. The traders it ruins leave by the Fifth Gate and found [Arena City](../cities/arena-city/index.md). The Road has said ever since that the gate leads to some farms. |
 | 63 years ago | The forty-ninth Restriking, which an old saying promised would "weigh the weighers", passes without a single seal withdrawn. |
 | Now | Four of the guild's leaders want four different Roads, and the next Restriking will be the first in living memory that anyone means to use. |
@@ -128,7 +128,7 @@ fruit, and goes home.
 |---|---|---|
 | Drover-captain Jory Tindall | Hires at the Hiring Stones | Your first boss on the road. Pays on the day and docks for a galled mule. |
 | Underwriter Cosmo Jessop | Sets every insurance rate, from a desk in the Charter House | Has never left the city, and can tell you what a road smells like from its losses |
-| Charter-reader Philippa Leith | Keeper of the charter's amendments | The only living person who has read all 611 |
+| Charter-reader Philippa Leith | Keeper of the charter's amendments | The only living person who has read all 316 |
 | Auditor Benedikt Gresham | Examines false manifests | Believes every loss is a theft until shown the wreck |
 | Road-warden Anselma Burke | Master of the Outriders' Barracks | Trains the escorts, and decides which caravans get the good ones |
 | Quartermaster Ines Pardoe | Outfits caravans in the Ring | Knows the price of a wheel in every city, and what it ought to be |
