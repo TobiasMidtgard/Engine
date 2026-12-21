@@ -29,6 +29,16 @@ Each guild keeps track of four things separately: your **standing** (rank, facil
 and equipment), each character's **trust** in you (their private quests and loyalty), which
 philosophy is gaining **influence** inside, and the **consequences** in the world.
 
+## What is on a guild page
+
+Every guild page has its history, the way a member rises and what each rank is given, its
+halls in every city, its named members, the work on its board, its questline stage by stage
+and what it would rather you did not know. Each city page has a table of the guilds found
+there.
+
+Powers that belong to a single city, such as its council, its guard and its parties, are
+listed in [Powers of the cities](city-powers.md).
+
 {{cards}}
 
 {{table: Type, Base, Joinable}}
