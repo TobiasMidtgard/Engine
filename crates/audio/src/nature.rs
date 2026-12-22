@@ -6,12 +6,23 @@
 //! now and then as its own positioned voice, so birds pan, fade with distance and go quiet
 //! behind a hill like any other sound. Rain, strong wind, cold and bare ground (concrete,
 //! metal, rock, ice) quiet them; thin air and space silence them like everything else.
+//!
+//! Songs are real recordings once they have loaded (`assets/audio/birds.json`, one phrase per
+//! cut): each bird keeps one recording of its species, so it sings in the same voice from song
+//! to song, and sings that recording's phrases in turn. Until then, or with none, the songs
+//! are modelled ([`BirdSong`]). The insects' chorus plays real crickets and cicadas under its
+//! modelled chirps and buzz.
+
+use std::sync::OnceLock;
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{Env, PrecipitationKind, WorldShift};
 
+use crate::animal_takes::{Cut, TakeFile, TakeSound};
+use crate::belongings::{Bed, Held};
 use crate::dsp::{Biquad, Noise, Resonator};
+use crate::recordings::{Recording, Recordings};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
 /// A kind of bird and how it sings.
@@ -76,6 +87,21 @@ impl Species {
             Species::Woodpecker => (10.0, 40.0),
             Species::Owl => (15.0, 45.0),
             Species::Cuckoo => (6.0, 20.0),
+        }
+    }
+
+    /// Its recordings' species in `birds.json`.
+    pub fn take_species(self) -> &'static str {
+        match self {
+            Species::Warbler => "bird_warbler",
+            Species::Thrush => "bird_thrush",
+            Species::Chickadee => "bird_chickadee",
+            Species::Finch => "bird_finch",
+            Species::Dove => "bird_dove",
+            Species::Crow => "bird_crow",
+            Species::Woodpecker => "bird_woodpecker",
+            Species::Owl => "bird_owl",
+            Species::Cuckoo => "bird_cuckoo",
         }
     }
 
@@ -503,6 +529,7 @@ pub struct InsectChorus {
     swell_phase: f32,
     target: [f32; 3],
     value: [f32; 3],
+    beds: Option<InsectBeds>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -550,7 +577,25 @@ impl InsectChorus {
             swell_phase: 0.0,
             target: [0.0, 0.0, 20.0],
             value: [0.0, 0.0, 20.0],
+            beds: None,
         }
+    }
+
+    /// With real crickets and cicadas under the modelled ones (nothing changes without them).
+    pub fn with_beds(mut self, crickets: Held, cicadas: Held, seed: u64) -> Self {
+        if !(crickets.is_empty() && cicadas.is_empty()) {
+            self.beds = Some(InsectBeds {
+                crickets: Bed::new(self.fs, crickets, 2.0, seed ^ 0x4352),
+                cicadas: Bed::new(self.fs, cicadas, 2.0, seed ^ 0x4349),
+                scratch: Vec::new(),
+            });
+        }
+        self
+    }
+
+    /// Whether real insects play under the modelled ones.
+    pub fn is_recorded(&self) -> bool {
+        self.beds.is_some()
     }
 
     /// Chirps per second for a cricket at `celsius` (Dolbear: about 40 a minute at 10 °C,
@@ -631,8 +676,124 @@ impl Sound for InsectChorus {
             }
             *o = y;
         }
+        if let Some(b) = &mut self.beds {
+            for o in out.iter_mut() {
+                *o *= INSECTS_UNDER_RECORDED;
+            }
+            b.scratch.clear();
+            b.scratch.resize(out.len(), 0.0);
+            // (The chorus's own smoothed levels, as they stand at the end of this block.)
+            b.crickets
+                .fill(&mut b.scratch, self.value[CRICKETS] * CRICKET_BED_GAIN);
+            b.cicadas
+                .fill(&mut b.scratch, self.value[CICADAS] * CICADA_BED_GAIN);
+            for (o, v) in out.iter_mut().zip(&b.scratch) {
+                *o += v;
+            }
+        }
         out.len()
     }
+}
+
+// ---------------------------------------------------------------- recorded songs
+
+/// Recorded songs, calls and insects (`assets/audio/birds.json`): `bird_warbler` ..
+/// `bird_cuckoo`, one phrase per cut (its `rms` is a tenth of its peak, so phrases play at the
+/// peak the modelled song has), and the beds `insect_crickets` and `insect_cicadas`.
+pub fn bird_takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/birds.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/birds.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// One recording of a species and its phrases: a bird's voice.
+#[derive(Clone)]
+pub struct RecordedVoice {
+    rec: Recording,
+    cuts: Vec<Cut>,
+    highpass_hz: f32,
+}
+
+/// The recordings of `species` loaded so far, one voice per recording (`wait`: offline, load
+/// them now).
+pub fn recorded_voices(
+    recordings: &mut Recordings,
+    wait: bool,
+    species: Species,
+) -> Vec<RecordedVoice> {
+    let mut voices = Vec::new();
+    for t in bird_takes()
+        .iter()
+        .filter(|t| t.species == species.take_species() && !t.cuts.is_empty())
+    {
+        let rec = if wait {
+            recordings.wait(&t.path(), 5.0)
+        } else {
+            recordings.loaded(&t.path())
+        };
+        match rec {
+            Some(rec) => voices.push(RecordedVoice {
+                rec,
+                cuts: t.cuts.clone(),
+                highpass_hz: t.highpass_hz,
+            }),
+            None => {
+                recordings.get(&t.path());
+            }
+        }
+    }
+    voices
+}
+
+/// The peak of a recorded phrase against `Species::loudness` (the modelled song's peak at
+/// 1 m): set by ear against the modelled songs, whose long pure notes carry further than a
+/// real phrase's quick ones.
+const RECORDED_PEAK: f32 = 2.8;
+
+/// One recorded song of a bird of `species`: `bird` picks its recording out of `voices` (so it
+/// keeps its voice) and a little pitch of its own; `song` picks the phrase. The sound and how
+/// long it lasts, s.
+pub fn recorded_song(
+    fs: f32,
+    voices: &[RecordedVoice],
+    species: Species,
+    bird: u64,
+    song: u64,
+) -> Option<(TakeSound, f32)> {
+    if voices.is_empty() {
+        return None;
+    }
+    let mut me = Noise::new(bird ^ 0x5049_5243);
+    let voice = &voices[me.next_u32() as usize % voices.len()];
+    let pitch = me.range(0.97, 1.03);
+    let mut rng = Noise::new(song.wrapping_mul(0x9E37_79B9) ^ bird.rotate_left(29));
+    let cut = voice.cuts[rng.next_u32() as usize % voice.cuts.len()];
+    // `rms` is a tenth of the phrase's peak.
+    let gain = (species.loudness() * RECORDED_PEAK * 0.1 / cut.rms.max(1e-5)).min(150.0);
+    let take = TakeSound::filtered(fs, &voice.rec, cut, pitch, gain, voice.highpass_hz)?;
+    Some((take, (cut.end - cut.start) / pitch))
+}
+
+/// The insects' recorded beds at full chorus.
+const CRICKET_BED_GAIN: f32 = 0.07;
+const CICADA_BED_GAIN: f32 = 0.05;
+/// The modelled chirps and buzz under the recorded beds.
+const INSECTS_UNDER_RECORDED: f32 = 0.4;
+
+struct InsectBeds {
+    crickets: Bed,
+    cicadas: Bed,
+    scratch: Vec<f32>,
 }
 
 /// Most birds singing around the listener at once.
@@ -657,6 +818,8 @@ pub(crate) struct NatureState {
     next_scan: f64,
     rng: Option<Noise>,
     insects: [VoiceId; 2],
+    /// Whether each insect chorus plays real insects.
+    insects_recorded: [bool; 2],
 }
 
 /// What the place and the hour make of birds and insects.
@@ -776,6 +939,7 @@ pub(crate) fn nature_ambience(
     time: Res<Time>,
     mut shifts: MessageReader<WorldShift>,
     mut cues: MessageWriter<AudioCue>,
+    mut recordings: ResMut<Recordings>,
     mut state: Local<NatureState>,
 ) {
     let state = &mut *state;
@@ -797,6 +961,7 @@ pub(crate) fn nature_ambience(
             }
         }
         state.insects = [VoiceId::NONE; 2];
+        state.insects_recorded = [false; 2];
         state.perches.clear();
         return;
     }
@@ -909,13 +1074,18 @@ pub(crate) fn nature_ambience(
         if now < p.next_song || audio.is_playing(p.voice) {
             continue;
         }
-        let song = BirdSong::new(fs, p.species, p.bird, p.songs);
-        let len = song.duration();
+        let voices = recorded_voices(&mut recordings, audio.is_offline(), p.species);
+        let options = PlayOptions::at(p.position).range(1.0, 180.0).reverb(0.3);
+        let (voice, len) = match recorded_song(fs, &voices, p.species, p.bird, p.songs) {
+            Some((take, len)) => (audio.play(take, options), len),
+            None => {
+                let song = BirdSong::new(fs, p.species, p.bird, p.songs);
+                let len = song.duration();
+                (audio.play(song, options), len)
+            }
+        };
         p.songs += 1;
-        p.voice = audio.play(
-            song,
-            PlayOptions::at(p.position).range(1.0, 180.0).reverb(0.3),
-        );
+        p.voice = voice;
         let (lo, hi) = p.species.pause();
         let eager = if p.species == Species::Owl {
             1.0
@@ -936,7 +1106,19 @@ pub(crate) fn nature_ambience(
     // Insects: two choruses either side, so the field around you is wide.
     let insects = chorus.crickets.max(chorus.cicadas);
     let sides = [DVec3::new(11.0, 0.0, 6.0), DVec3::new(-9.0, 0.0, -10.0)];
-    for (id, side) in state.insects.iter_mut().zip(sides) {
+    let wait = audio.is_offline();
+    let mut beds = || {
+        (
+            Held::gather(&mut recordings, wait, "insect_crickets"),
+            Held::gather(&mut recordings, wait, "insect_cicadas"),
+        )
+    };
+    for ((id, side), recorded) in state
+        .insects
+        .iter_mut()
+        .zip(sides)
+        .zip(&mut state.insects_recorded)
+    {
         let ground = listener + side;
         let height = env
             .ground(ground)
@@ -950,12 +1132,20 @@ pub(crate) fn nature_ambience(
             *id = VoiceId::NONE;
             continue;
         }
+        // A modelled chorus gives way to a recorded one once its recordings are in.
+        if audio.is_playing(*id) && !*recorded {
+            let (crickets, cicadas) = beds();
+            if !crickets.is_empty() && !cicadas.is_empty() {
+                audio.stop(*id, 3.0);
+                *id = VoiceId::NONE;
+            }
+        }
         if !audio.is_playing(*id) {
             let seed = audio.next_seed();
-            *id = audio.play(
-                InsectChorus::new(fs, seed),
-                PlayOptions::at(at).range(4.0, 60.0).fade_in(3.0),
-            );
+            let (crickets, cicadas) = beds();
+            let chorus = InsectChorus::new(fs, seed).with_beds(crickets, cicadas, seed);
+            *recorded = chorus.is_recorded();
+            *id = audio.play(chorus, PlayOptions::at(at).range(4.0, 60.0).fade_in(3.0));
         } else {
             audio.set_position(*id, at, Vec3::ZERO);
             audio.set_last(*id, at);
@@ -995,6 +1185,49 @@ mod tests {
                 .count();
         }
         crossings as f32 / 2.0 / (samples.max(1) as f32 / FS)
+    }
+
+    #[test]
+    fn every_bird_has_real_songs_and_sings_without_them() {
+        use Species::*;
+        for species in [
+            Warbler, Thrush, Chickadee, Finch, Dove, Crow, Woodpecker, Owl, Cuckoo,
+        ] {
+            let cuts: Vec<_> = bird_takes()
+                .iter()
+                .filter(|t| t.species == species.take_species())
+                .flat_map(|t| t.cuts.iter())
+                .collect();
+            assert!(cuts.len() >= 6, "{species:?}: {} phrases", cuts.len());
+            assert!(cuts.iter().all(|c| c.end - c.start < 15.0), "{species:?}");
+        }
+        for bed in ["insect_crickets", "insect_cicadas"] {
+            let cuts: Vec<_> = bird_takes()
+                .iter()
+                .filter(|t| t.species == bed)
+                .flat_map(|t| t.cuts.iter())
+                .collect();
+            // A bed drops a take not longer than two of its crossfades (4 s here).
+            assert!(
+                cuts.len() >= 6 && cuts.iter().all(|c| c.end - c.start > 5.0),
+                "{bed}"
+            );
+        }
+        assert!(bird_takes().iter().all(|t| t.file.starts_with("audio/")));
+        // With nothing loaded the birds sing their modelled songs and the insects chirp.
+        let mut recordings = Recordings::default();
+        let voices = recorded_voices(&mut recordings, false, Species::Thrush);
+        assert!(recorded_song(FS, &voices, Species::Thrush, 7, 0).is_none());
+        let mut insects = InsectChorus::new(FS, 3).with_beds(
+            Held::gather(&mut recordings, false, "insect_crickets"),
+            Held::gather(&mut recordings, false, "insect_cicadas"),
+            3,
+        );
+        assert!(!insects.is_recorded());
+        insects.set_param("crickets", 1.0);
+        insects.set_param("temperature", 22.0);
+        let x = render(&mut insects, 3.0);
+        assert!(x.iter().any(|v| v.abs() > 1e-3));
     }
 
     #[test]

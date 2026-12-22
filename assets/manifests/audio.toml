@@ -10542,3 +10542,333 @@ sha256 = "728efba1dfba751e05738084596721840df3766099aefe46b7a5fded1ccc5101"
 license = "CC0-1.0"
 source = "https://freesound.org/people/goochiano/sounds/755367/"
 author = "goochiano"
+
+# Nature: songbirds, owls, crickets and cicadas
+# Nature (bird_warbler): Finnish island forest birdsong: willow warbler and chaffinch.
+[[file]]
+path = "audio/nature/birds/ylearkisto_bird_warbler_249702.ogg"
+url = "https://cdn.freesound.org/previews/249/249702_4415905-hq.ogg"
+sha256 = "c2946b11fb1c5954195d5f4ac029210697128670cf5a2d794dd02514b3f81f34"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/249702/"
+author = "YleArkisto"
+# Nature (bird_thrush): A song thrush singing in a spring forest.
+[[file]]
+path = "audio/nature/birds/reinsamba_bird_thrush_151297.ogg"
+url = "https://cdn.freesound.org/previews/151/151297_18799-hq.ogg"
+sha256 = "50a3408713dac9c30f38a3308e6a8541379b502a822856c3ecb54744ff2e3ff0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/reinsamba/sounds/151297/"
+author = "reinsamba"
+# Nature (bird_thrush): A song thrush singing in spring.
+[[file]]
+path = "audio/nature/birds/benboncan_bird_thrush_72696.ogg"
+url = "https://cdn.freesound.org/previews/72/72696_634166-hq.ogg"
+sha256 = "04aee8e90ac76b188da8a84b6125933ebd079bdf678c926e841d0956f699d578"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/72696/"
+author = "Benboncan"
+# Nature (bird_thrush): A song thrush singing early in the morning.
+[[file]]
+path = "audio/nature/birds/ylearkisto_bird_thrush_250863.ogg"
+url = "https://cdn.freesound.org/previews/250/250863_4415905-hq.ogg"
+sha256 = "e484129788271e7acf42125990e3815657568fdf2a62c08b4d2082f2b046c776"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/250863/"
+author = "YleArkisto"
+# Nature (bird_thrush): A very close song thrush on a May evening.
+[[file]]
+path = "audio/nature/birds/reinsamba_bird_thrush_35054.ogg"
+url = "https://cdn.freesound.org/previews/35/35054_18799-hq.ogg"
+sha256 = "981dcf29f33567087d35aba3bf432043edbeaa6015d948550e6f4300432d1432"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/reinsamba/sounds/35054/"
+author = "reinsamba"
+# Nature (bird_thrush): A song thrush before dawn.
+[[file]]
+path = "audio/nature/birds/naturenotesuk_bird_thrush_416607.ogg"
+url = "https://cdn.freesound.org/previews/416/416607_7455632-hq.ogg"
+sha256 = "ebf53a88a863d6907588e6cb4496e0fd5df1554a6753718951805dfe62caef33"
+license = "CC0-1.0"
+source = "https://freesound.org/people/naturenotesuk/sounds/416607/"
+author = "naturenotesuk"
+# Nature (bird_chickadee): Black-capped chickadee calls in woodland.
+[[file]]
+path = "audio/nature/birds/micndom_bird_chickadee_27387.ogg"
+url = "https://cdn.freesound.org/previews/27/27387_168769-hq.ogg"
+sha256 = "ae7ca61af864370c42217e4f93bb5fc5d14e6469a6da3de70375777846b2974c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/micndom/sounds/27387/"
+author = "micndom"
+# Nature (bird_chickadee): A black-capped chickadee.
+[[file]]
+path = "audio/nature/birds/wildear1_bird_chickadee_94848.ogg"
+url = "https://cdn.freesound.org/previews/94/94848_1574595-hq.ogg"
+sha256 = "229e6e811f64afa3e861084477fc24322d7aac13d53bf4a733390f69ca61ec7d"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/wildear1/sounds/94848/"
+author = "wildear1"
+# Nature (bird_chickadee): A great tit's close teacher song in a spring forest.
+[[file]]
+path = "audio/nature/birds/ylearkisto_bird_chickadee_265243.ogg"
+url = "https://cdn.freesound.org/previews/265/265243_4415905-hq.ogg"
+sha256 = "1b4aa9280e755d8d7ced8564ae36601f77b7ba8cd3e2229ae2dc191a42bc8f4d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/265243/"
+author = "YleArkisto"
+# Nature (bird_finch): A chaffinch singing alone, very close, at dawn.
+[[file]]
+path = "audio/nature/birds/sacha_julien_bird_finch_725218.ogg"
+url = "https://cdn.freesound.org/previews/725/725218_14889307-hq.ogg"
+sha256 = "0312e4e1830d3ab2203aa02e1a969a46de3cb4be4236a27214433759ce789d06"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sacha.Julien/sounds/725218/"
+author = "Sacha.Julien"
+# Nature (bird_finch): A chaffinch singing alone in a forest at dawn.
+[[file]]
+path = "audio/nature/birds/sacha_julien_bird_finch_725328.ogg"
+url = "https://cdn.freesound.org/previews/725/725328_14889307-hq.ogg"
+sha256 = "3da8aa898db498b829b71559cbe1f5121f9450ac3b5009b1ffe38ca5393e8a74"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sacha.Julien/sounds/725328/"
+author = "Sacha.Julien"
+# Nature (bird_finch): A chaffinch singing in the foreground of a forest.
+[[file]]
+path = "audio/nature/birds/ylearkisto_bird_finch_250870.ogg"
+url = "https://cdn.freesound.org/previews/250/250870_4415905-hq.ogg"
+sha256 = "f0c9ecf50764ba060d8edce4e0b770b436871ae776fc51fdc984476d81625fa1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/250870/"
+author = "YleArkisto"
+# Nature (bird_finch): A chaffinch very close in a garden.
+[[file]]
+path = "audio/nature/birds/inchadney_bird_finch_44526.ogg"
+url = "https://cdn.freesound.org/previews/44/44526_28867-hq.ogg"
+sha256 = "03f08309de6354fd718d376236b74e7d6a658b61e4feeb84fb727ebe375ddeef"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/inchadney/sounds/44526/"
+author = "inchadney"
+# Nature (bird_dove): A wood pigeon cooing in light rain.
+[[file]]
+path = "audio/nature/birds/naturenotesuk_bird_dove_816580.ogg"
+url = "https://cdn.freesound.org/previews/816/816580_7455632-hq.ogg"
+sha256 = "d58f84b74a659419d6ab4a2ec75b3c08b54a8985c3e4a2b47ed8eb630dcc1664"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/naturenotesuk/sounds/816580/"
+author = "naturenotesuk"
+# Nature (bird_dove): Two wood pigeons cooing.
+[[file]]
+path = "audio/nature/birds/naturenotesuk_bird_dove_819677.ogg"
+url = "https://cdn.freesound.org/previews/819/819677_7455632-hq.ogg"
+sha256 = "31de79e877d93d999138cba979a5405e7f37d2f5d3016f9dbc4bafc23b0eba94"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/naturenotesuk/sounds/819677/"
+author = "naturenotesuk"
+# Nature (bird_dove): A dove cooing in a forest.
+[[file]]
+path = "audio/nature/birds/dobroide_bird_dove_27931.ogg"
+url = "https://cdn.freesound.org/previews/27/27931_8043-hq.ogg"
+sha256 = "4e32be74e2eb32c7580bd75f709a8ca23e697dbcec771ee04032d4a4dd2c773a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/27931/"
+author = "dobroide"
+# Nature (bird_crow): Crows cawing in trees.
+[[file]]
+path = "audio/nature/birds/giddster_bird_crow_437345.ogg"
+url = "https://cdn.freesound.org/previews/437/437345_1738686-hq.ogg"
+sha256 = "4365726bd1e0f1cc579bc702238bbe52df32476c13fce84b639bf0b1be45121b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/giddster/sounds/437345/"
+author = "giddster"
+# Nature (bird_crow): Crows flying and cawing over their nests.
+[[file]]
+path = "audio/nature/birds/etienne_leplumey_bird_crow_534322.ogg"
+url = "https://cdn.freesound.org/previews/534/534322_997174-hq.ogg"
+sha256 = "ed348e3a4e7fb95dbfbb1c3b615f746ce74d9677ea82783e7cce7ecdd624d3c2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/etienne.leplumey/sounds/534322/"
+author = "etienne.leplumey"
+# Nature (bird_crow): A hooded crow cawing loudly.
+[[file]]
+path = "audio/nature/birds/ylearkisto_bird_crow_256440.ogg"
+url = "https://cdn.freesound.org/previews/256/256440_4415905-hq.ogg"
+sha256 = "e6d4d270ee5eb5382ebbda6824e6dfe326b84f07d9ae957b9ef218eb97187c6e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/256440/"
+author = "YleArkisto"
+# Nature (bird_crow): A carrion crow calling of an evening.
+[[file]]
+path = "audio/nature/birds/reinsamba_bird_crow_58838.ogg"
+url = "https://cdn.freesound.org/previews/58/58838_18799-hq.ogg"
+sha256 = "603f23ce1c1fb1a29b23e6ea937f7902e6fd68ee88f2c1363ea0495a010dabb6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/reinsamba/sounds/58838/"
+author = "reinsamba"
+# Nature (bird_crow): A carrion crow calling in a garden.
+[[file]]
+path = "audio/nature/birds/naturenotesuk_bird_crow_816578.ogg"
+url = "https://cdn.freesound.org/previews/816/816578_7455632-hq.ogg"
+sha256 = "b4f56d051a3b530fc8f81239aad7a5538d6ddd3c269dc2bbb4372a4ac900d4c0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/naturenotesuk/sounds/816578/"
+author = "naturenotesuk"
+# Nature (bird_woodpecker): Great spotted woodpeckers drumming on Scots pines.
+[[file]]
+path = "audio/nature/birds/benboncan_bird_woodpecker_65882.ogg"
+url = "https://cdn.freesound.org/previews/65/65882_634166-hq.ogg"
+sha256 = "343fda381f56375f706f4e89ffd94ed967bc9627c6601a39cdf3fefed086624c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/65882/"
+author = "Benboncan"
+# Nature (bird_woodpecker): A great spotted woodpecker drumming.
+[[file]]
+path = "audio/nature/birds/naturenotesuk_bird_woodpecker_428146.ogg"
+url = "https://cdn.freesound.org/previews/428/428146_7455632-hq.ogg"
+sha256 = "b6ff08617b32d7a202b0845f33fba6afc72753b76f24b367740896a8df93cd21"
+license = "CC0-1.0"
+source = "https://freesound.org/people/naturenotesuk/sounds/428146/"
+author = "naturenotesuk"
+# Nature (bird_woodpecker): A great spotted woodpecker drumming and pecking.
+[[file]]
+path = "audio/nature/birds/benboncan_bird_woodpecker_65883.ogg"
+url = "https://cdn.freesound.org/previews/65/65883_634166-hq.ogg"
+sha256 = "ba6755c361139ea53ffadabb158bc92e12bab239a7e0356aedc19446d10a5b4d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/65883/"
+author = "Benboncan"
+# Nature (bird_owl): Two tawny owls hooting, one close.
+[[file]]
+path = "audio/nature/birds/benboncan_bird_owl_72060.ogg"
+url = "https://cdn.freesound.org/previews/72/72060_634166-hq.ogg"
+sha256 = "7f340344688e0f443e46a565ca620b07bf74a9cfedf6851675a502a5d7c8b584"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/72060/"
+author = "Benboncan"
+# Nature (bird_owl): Two tawny owls hooting in the hills.
+[[file]]
+path = "audio/nature/birds/benboncan_bird_owl_63220.ogg"
+url = "https://cdn.freesound.org/previews/63/63220_634166-hq.ogg"
+sha256 = "ae6d581b9b2537e3c7ed1a76721d3ddfc75fa608eec4c310d8883bb7d1bbe971"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/63220/"
+author = "Benboncan"
+# Nature (bird_owl): Tawny owls hooting and screeching.
+[[file]]
+path = "audio/nature/birds/benboncan_bird_owl_63842.ogg"
+url = "https://cdn.freesound.org/previews/63/63842_634166-hq.ogg"
+sha256 = "3a0be082ff91e466bc2f6761e3b199d674c4f292d55352ee8d923f0dfd10122d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/63842/"
+author = "Benboncan"
+# Nature (bird_owl): A tawny owl at night.
+[[file]]
+path = "audio/nature/birds/sean_townsend_bird_owl_202917.ogg"
+url = "https://cdn.freesound.org/previews/202/202917_1635617-hq.ogg"
+sha256 = "76e6cab0910455b4dfd8c0df5032fc2bee1be649ef8d303a7d4a1aea21aa99f1"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/sean.townsend/sounds/202917/"
+author = "sean.townsend"
+# Nature (bird_owl): A tawny owl hooting at night.
+[[file]]
+path = "audio/nature/birds/thegoosington_bird_owl_454842.ogg"
+url = "https://cdn.freesound.org/previews/454/454842_8955874-hq.ogg"
+sha256 = "9fd39fea88a32a46291580305de7766f2f0f2d51ed15937345a8eedf3c907775"
+license = "CC0-1.0"
+source = "https://freesound.org/people/thegoosington/sounds/454842/"
+author = "thegoosington"
+# Nature (bird_cuckoo): A cuckoo calling in a forest.
+[[file]]
+path = "audio/nature/birds/ylearkisto_bird_cuckoo_352125.ogg"
+url = "https://cdn.freesound.org/previews/352/352125_4415905-hq.ogg"
+sha256 = "a6bbd3a1e98ce41895eb1290f63260c490975da0f48baccd55caabf56278ba49"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/352125/"
+author = "YleArkisto"
+# Nature (bird_cuckoo): A cuckoo, by parabolic microphone.
+[[file]]
+path = "audio/nature/birds/plantmonkey_bird_cuckoo_376703.ogg"
+url = "https://cdn.freesound.org/previews/376/376703_182472-hq.ogg"
+sha256 = "247cf9ea83eaaa1016e87e18a4fdd688a24ae6fcaff2537e598c09a1d7a39fe7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/plantmonkey/sounds/376703/"
+author = "plantmonkey"
+# Nature (bird_cuckoo): A distant cuckoo calling in spring.
+[[file]]
+path = "audio/nature/birds/benboncan_bird_cuckoo_72699.ogg"
+url = "https://cdn.freesound.org/previews/72/72699_634166-hq.ogg"
+sha256 = "cb77d3b91418433e64ccb7a908b65836d3d0ae8d13108d29f66d795cf5f879e1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/72699/"
+author = "Benboncan"
+# Nature (insect_crickets): A cricket chorus at night.
+[[file]]
+path = "audio/nature/insects/sean_townsend_insect_crickets_107563.ogg"
+url = "https://cdn.freesound.org/previews/107/107563_1635617-hq.ogg"
+sha256 = "9b5bac656138112f95643bfc3840e672fe5318f5658fe50053413a2d74424c0e"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/sean.townsend/sounds/107563/"
+author = "sean.townsend"
+# Nature (insect_crickets): Crickets chirping at night in a forest.
+[[file]]
+path = "audio/nature/insects/borgory_insect_crickets_751465.ogg"
+url = "https://cdn.freesound.org/previews/751/751465_801011-hq.ogg"
+sha256 = "95982ee2735804673b1fb0e8d30f4a35337ffa2b47a87dd8881cae8c2d6f2f77"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Borgory/sounds/751465/"
+author = "Borgory"
+# Nature (insect_crickets): Crickets at night in the country.
+[[file]]
+path = "audio/nature/insects/owlstorm_insect_crickets_320145.ogg"
+url = "https://cdn.freesound.org/previews/320/320145_140737-hq.ogg"
+sha256 = "67ea232e3648c4414494d2d078b473821feee063d071c9291d703b94fc959823"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OwlStorm/sounds/320145/"
+author = "OwlStorm"
+# Nature (insect_crickets): Crickets at night.
+[[file]]
+path = "audio/nature/insects/sandermotions_insect_crickets_530299.ogg"
+url = "https://cdn.freesound.org/previews/530/530299_1402315-hq.ogg"
+sha256 = "b27cc3614c9537ff3e6b1ee5a62e54cc24ea896a6acab644abc81333c896041a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sandermotions/sounds/530299/"
+author = "Sandermotions"
+# Nature (insect_crickets): Field crickets around midnight.
+[[file]]
+path = "audio/nature/insects/sengjinn_insect_crickets_175020.ogg"
+url = "https://cdn.freesound.org/previews/175/175020_2979997-hq.ogg"
+sha256 = "c5ce8cc71b693f35d03b71d400c856b487ecd60a4ace4d7bdd2f257567d541f5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sengjinn/sounds/175020/"
+author = "sengjinn"
+# Nature (insect_cicadas): Cicadas near Montpellier.
+[[file]]
+path = "audio/nature/insects/l_finck_insect_cicadas_815112.ogg"
+url = "https://cdn.freesound.org/previews/815/815112_14042309-hq.ogg"
+sha256 = "575b367c121142bd8a05930b4e972da1e8fb4489850c4095ce5c047e58cdff73"
+license = "CC0-1.0"
+source = "https://freesound.org/people/L.Finck/sounds/815112/"
+author = "L.Finck"
+# Nature (insect_cicadas): Cicadas in a pine forest in southern Italy.
+[[file]]
+path = "audio/nature/insects/fraska2_insect_cicadas_434675.ogg"
+url = "https://cdn.freesound.org/previews/434/434675_3555174-hq.ogg"
+sha256 = "64b1c8391fc8ecb091f03ad485982c0a051fece12e95534a06ffd85ca309f8e2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/fraska2/sounds/434675/"
+author = "fraska2"
+# Nature (insect_cicadas): Cicadas singing in Spain.
+[[file]]
+path = "audio/nature/insects/dobroide_insect_cicadas_195317.ogg"
+url = "https://cdn.freesound.org/previews/195/195317_8043-hq.ogg"
+sha256 = "e85d5a45d29391e60263a53fe46a72450d717cabe6cd3c04ada16bc375974049"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/195317/"
+author = "dobroide"
+# Nature (insect_cicadas): Cicadas along a swamp road.
+[[file]]
+path = "audio/nature/insects/cognito_perceptu_insect_cicadas_163688.ogg"
+url = "https://cdn.freesound.org/previews/163/163688_57789-hq.ogg"
+sha256 = "268834c54cb79cce76a3ae780a81ddc1d64c2fc23943b9828678911f4f083ea2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cognito%20perceptu/sounds/163688/"
+author = "cognito perceptu"

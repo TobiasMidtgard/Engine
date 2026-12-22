@@ -1,0 +1,2055 @@
+{
+ "_about": "Birdsong and insects (engine_audio::nature): bird_<species> phrases (one per cut, found as sound 14 dB over the file's noise floor, kept 20 dB over it; rms = peak/10) and the beds insect_crickets and insect_cicadas (10 s cuts, steady). Cut by scratchpad r130/cut.py.",
+ "files": [
+  {
+   "species": "bird_cuckoo",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/benboncan_bird_cuckoo_72699.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 0.36,
+     "end": 1.59,
+     "rms": 0.05807
+    },
+    {
+     "start": 5.64,
+     "end": 6.95,
+     "rms": 0.06296
+    },
+    {
+     "start": 7.02,
+     "end": 8.47,
+     "rms": 0.06832
+    },
+    {
+     "start": 8.58,
+     "end": 10.01,
+     "rms": 0.06067
+    },
+    {
+     "start": 10.48,
+     "end": 12.03,
+     "rms": 0.0597
+    },
+    {
+     "start": 14.8,
+     "end": 15.83,
+     "rms": 0.04302
+    },
+    {
+     "start": 20.9,
+     "end": 22.07,
+     "rms": 0.0651
+    },
+    {
+     "start": 22.38,
+     "end": 23.49,
+     "rms": 0.06801
+    },
+    {
+     "start": 25.68,
+     "end": 26.95,
+     "rms": 0.0723
+    }
+   ]
+  },
+  {
+   "species": "bird_owl",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/benboncan_bird_owl_63220.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.37,
+     "rms": 0.09074
+    },
+    {
+     "start": 14.04,
+     "end": 17.19,
+     "rms": 0.07185
+    },
+    {
+     "start": 32.44,
+     "end": 36.45,
+     "rms": 0.07786
+    },
+    {
+     "start": 39.42,
+     "end": 42.33,
+     "rms": 0.07455
+    }
+   ]
+  },
+  {
+   "species": "bird_owl",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/benboncan_bird_owl_63842.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 3.56,
+     "end": 5.07,
+     "rms": 0.02485
+    },
+    {
+     "start": 9.38,
+     "end": 10.11,
+     "rms": 0.00821
+    },
+    {
+     "start": 15.58,
+     "end": 17.11,
+     "rms": 0.01901
+    },
+    {
+     "start": 20.92,
+     "end": 23.15,
+     "rms": 0.02099
+    },
+    {
+     "start": 28.36,
+     "end": 29.81,
+     "rms": 0.01774
+    },
+    {
+     "start": 32.82,
+     "end": 37.01,
+     "rms": 0.01266
+    }
+   ]
+  },
+  {
+   "species": "bird_owl",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/benboncan_bird_owl_72060.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.68,
+     "end": 4.57,
+     "rms": 0.06516
+    },
+    {
+     "start": 6.38,
+     "end": 9.09,
+     "rms": 0.06527
+    },
+    {
+     "start": 16.38,
+     "end": 18.99,
+     "rms": 0.06308
+    },
+    {
+     "start": 53.52,
+     "end": 55.37,
+     "rms": 0.07139
+    },
+    {
+     "start": 81.5,
+     "end": 84.47,
+     "rms": 0.07988
+    },
+    {
+     "start": 99.3,
+     "end": 102.63,
+     "rms": 0.06869
+    },
+    {
+     "start": 104.4,
+     "end": 107.75,
+     "rms": 0.06524
+    },
+    {
+     "start": 115.08,
+     "end": 116.95,
+     "rms": 0.08213
+    },
+    {
+     "start": 127.84,
+     "end": 129.67,
+     "rms": 0.08404
+    },
+    {
+     "start": 152.82,
+     "end": 156.29,
+     "rms": 0.0804
+    },
+    {
+     "start": 216.76,
+     "end": 218.65,
+     "rms": 0.08192
+    },
+    {
+     "start": 245.6,
+     "end": 247.45,
+     "rms": 0.07883
+    }
+   ]
+  },
+  {
+   "species": "bird_thrush",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/benboncan_bird_thrush_72696.ogg",
+   "highpass_hz": 1000.0,
+   "cuts": [
+    {
+     "start": 1.1,
+     "end": 2.87,
+     "rms": 0.109
+    },
+    {
+     "start": 20.98,
+     "end": 23.53,
+     "rms": 0.10522
+    },
+    {
+     "start": 54.72,
+     "end": 57.19,
+     "rms": 0.09265
+    },
+    {
+     "start": 71.32,
+     "end": 74.45,
+     "rms": 0.11435
+    },
+    {
+     "start": 110.02,
+     "end": 111.59,
+     "rms": 0.08206
+    },
+    {
+     "start": 140.14,
+     "end": 141.21,
+     "rms": 0.09598
+    },
+    {
+     "start": 147.54,
+     "end": 149.51,
+     "rms": 0.10101
+    },
+    {
+     "start": 156.28,
+     "end": 157.61,
+     "rms": 0.08342
+    },
+    {
+     "start": 164.28,
+     "end": 166.27,
+     "rms": 0.0852
+    },
+    {
+     "start": 191.86,
+     "end": 193.91,
+     "rms": 0.09556
+    },
+    {
+     "start": 215.42,
+     "end": 219.15,
+     "rms": 0.10785
+    },
+    {
+     "start": 232.98,
+     "end": 234.87,
+     "rms": 0.11195
+    }
+   ]
+  },
+  {
+   "species": "bird_woodpecker",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/benboncan_bird_woodpecker_65882.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 19.2,
+     "end": 20.17,
+     "rms": 0.09606
+    },
+    {
+     "start": 28.56,
+     "end": 29.51,
+     "rms": 0.09898
+    },
+    {
+     "start": 36.06,
+     "end": 36.97,
+     "rms": 0.10133
+    },
+    {
+     "start": 48.8,
+     "end": 49.75,
+     "rms": 0.10761
+    },
+    {
+     "start": 60.3,
+     "end": 61.25,
+     "rms": 0.10393
+    },
+    {
+     "start": 69.72,
+     "end": 70.63,
+     "rms": 0.097
+    },
+    {
+     "start": 78.58,
+     "end": 79.51,
+     "rms": 0.09328
+    },
+    {
+     "start": 87.18,
+     "end": 88.07,
+     "rms": 0.09241
+    },
+    {
+     "start": 96.2,
+     "end": 97.45,
+     "rms": 0.10857
+    },
+    {
+     "start": 100.62,
+     "end": 101.51,
+     "rms": 0.09674
+    },
+    {
+     "start": 109.88,
+     "end": 110.77,
+     "rms": 0.10355
+    },
+    {
+     "start": 120.18,
+     "end": 121.09,
+     "rms": 0.11331
+    }
+   ]
+  },
+  {
+   "species": "bird_woodpecker",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/benboncan_bird_woodpecker_65883.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 8.98,
+     "end": 9.93,
+     "rms": 0.1278
+    },
+    {
+     "start": 16.9,
+     "end": 17.87,
+     "rms": 0.12746
+    },
+    {
+     "start": 22.78,
+     "end": 23.67,
+     "rms": 0.10258
+    },
+    {
+     "start": 34.24,
+     "end": 35.11,
+     "rms": 0.10996
+    },
+    {
+     "start": 39.94,
+     "end": 41.23,
+     "rms": 0.11499
+    },
+    {
+     "start": 51.68,
+     "end": 52.71,
+     "rms": 0.03503
+    },
+    {
+     "start": 53.06,
+     "end": 54.09,
+     "rms": 0.12016
+    },
+    {
+     "start": 61.58,
+     "end": 62.51,
+     "rms": 0.12232
+    },
+    {
+     "start": 64.02,
+     "end": 65.03,
+     "rms": 0.03092
+    },
+    {
+     "start": 75.62,
+     "end": 76.63,
+     "rms": 0.12482
+    },
+    {
+     "start": 83.56,
+     "end": 84.53,
+     "rms": 0.10473
+    },
+    {
+     "start": 89.34,
+     "end": 90.27,
+     "rms": 0.12684
+    }
+   ]
+  },
+  {
+   "species": "bird_dove",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/dobroide_bird_dove_27931.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.86,
+     "end": 13.01,
+     "rms": 0.01332
+    }
+   ]
+  },
+  {
+   "species": "bird_crow",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/etienne_leplumey_bird_crow_534322.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 41.62,
+     "end": 42.69,
+     "rms": 0.00936
+    },
+    {
+     "start": 44.56,
+     "end": 45.69,
+     "rms": 0.01088
+    },
+    {
+     "start": 83.2,
+     "end": 84.79,
+     "rms": 0.00946
+    },
+    {
+     "start": 104.16,
+     "end": 106.27,
+     "rms": 0.01028
+    },
+    {
+     "start": 118.64,
+     "end": 120.83,
+     "rms": 0.00919
+    },
+    {
+     "start": 120.88,
+     "end": 121.81,
+     "rms": 0.01055
+    },
+    {
+     "start": 122.08,
+     "end": 123.29,
+     "rms": 0.01302
+    },
+    {
+     "start": 126.08,
+     "end": 127.17,
+     "rms": 0.00991
+    },
+    {
+     "start": 127.78,
+     "end": 128.73,
+     "rms": 0.00928
+    },
+    {
+     "start": 129.96,
+     "end": 131.03,
+     "rms": 0.00881
+    },
+    {
+     "start": 172.54,
+     "end": 173.49,
+     "rms": 0.01167
+    },
+    {
+     "start": 223.42,
+     "end": 224.23,
+     "rms": 0.0114
+    }
+   ]
+  },
+  {
+   "species": "bird_crow",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/giddster_bird_crow_437345.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.82,
+     "end": 1.97,
+     "rms": 0.00254
+    },
+    {
+     "start": 9.12,
+     "end": 10.33,
+     "rms": 0.0041
+    },
+    {
+     "start": 11.26,
+     "end": 14.53,
+     "rms": 0.00259
+    },
+    {
+     "start": 14.98,
+     "end": 16.99,
+     "rms": 0.00412
+    },
+    {
+     "start": 22.76,
+     "end": 25.95,
+     "rms": 0.00378
+    }
+   ]
+  },
+  {
+   "species": "bird_finch",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/inchadney_bird_finch_44526.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.22,
+     "end": 3.35,
+     "rms": 0.12689
+    },
+    {
+     "start": 4.86,
+     "end": 7.53,
+     "rms": 0.13746
+    }
+   ]
+  },
+  {
+   "species": "bird_chickadee",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/micndom_bird_chickadee_27387.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 6.08,
+     "end": 7.49,
+     "rms": 0.02884
+    },
+    {
+     "start": 11.88,
+     "end": 14.31,
+     "rms": 0.04853
+    },
+    {
+     "start": 15.02,
+     "end": 16.49,
+     "rms": 0.03586
+    },
+    {
+     "start": 17.88,
+     "end": 19.13,
+     "rms": 0.03566
+    },
+    {
+     "start": 21.54,
+     "end": 22.49,
+     "rms": 0.03527
+    },
+    {
+     "start": 26.7,
+     "end": 28.41,
+     "rms": 0.01264
+    }
+   ]
+  },
+  {
+   "species": "bird_crow",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/naturenotesuk_bird_crow_816578.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.12,
+     "end": 0.51,
+     "rms": 0.03957
+    },
+    {
+     "start": 11.7,
+     "end": 12.81,
+     "rms": 0.03689
+    },
+    {
+     "start": 15.02,
+     "end": 15.41,
+     "rms": 0.0361
+    },
+    {
+     "start": 18.02,
+     "end": 18.39,
+     "rms": 0.03297
+    },
+    {
+     "start": 18.56,
+     "end": 18.93,
+     "rms": 0.04181
+    },
+    {
+     "start": 21.56,
+     "end": 21.93,
+     "rms": 0.04365
+    },
+    {
+     "start": 22.68,
+     "end": 23.67,
+     "rms": 0.06175
+    },
+    {
+     "start": 24.52,
+     "end": 24.97,
+     "rms": 0.03959
+    },
+    {
+     "start": 27.6,
+     "end": 27.97,
+     "rms": 0.04247
+    },
+    {
+     "start": 31.52,
+     "end": 32.15,
+     "rms": 0.03816
+    },
+    {
+     "start": 33.0,
+     "end": 35.77,
+     "rms": 0.04343
+    },
+    {
+     "start": 37.68,
+     "end": 38.05,
+     "rms": 0.0377
+    }
+   ]
+  },
+  {
+   "species": "bird_dove",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/naturenotesuk_bird_dove_816580.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.68,
+     "end": 12.55,
+     "rms": 0.0381
+    },
+    {
+     "start": 21.64,
+     "end": 27.87,
+     "rms": 0.03801
+    },
+    {
+     "start": 29.1,
+     "end": 36.29,
+     "rms": 0.02962
+    },
+    {
+     "start": 49.46,
+     "end": 51.41,
+     "rms": 0.03048
+    }
+   ]
+  },
+  {
+   "species": "bird_dove",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/naturenotesuk_bird_dove_819677.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 16.14,
+     "end": 19.65,
+     "rms": 0.04273
+    },
+    {
+     "start": 27.06,
+     "end": 36.99,
+     "rms": 0.05837
+    },
+    {
+     "start": 64.96,
+     "end": 77.95,
+     "rms": 0.05068
+    },
+    {
+     "start": 117.18,
+     "end": 126.59,
+     "rms": 0.05225
+    },
+    {
+     "start": 147.66,
+     "end": 157.03,
+     "rms": 0.0514
+    }
+   ]
+  },
+  {
+   "species": "bird_thrush",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/naturenotesuk_bird_thrush_416607.ogg",
+   "highpass_hz": 1000.0,
+   "cuts": [
+    {
+     "start": 7.1,
+     "end": 8.29,
+     "rms": 0.01223
+    },
+    {
+     "start": 8.26,
+     "end": 8.73,
+     "rms": 0.01071
+    },
+    {
+     "start": 13.54,
+     "end": 15.59,
+     "rms": 0.01769
+    },
+    {
+     "start": 24.1,
+     "end": 26.37,
+     "rms": 0.01895
+    },
+    {
+     "start": 57.52,
+     "end": 59.99,
+     "rms": 0.01757
+    },
+    {
+     "start": 71.56,
+     "end": 73.19,
+     "rms": 0.01627
+    },
+    {
+     "start": 79.5,
+     "end": 80.45,
+     "rms": 0.01866
+    },
+    {
+     "start": 99.68,
+     "end": 101.89,
+     "rms": 0.01828
+    },
+    {
+     "start": 134.58,
+     "end": 135.33,
+     "rms": 0.01658
+    },
+    {
+     "start": 170.18,
+     "end": 170.77,
+     "rms": 0.01535
+    },
+    {
+     "start": 170.74,
+     "end": 172.25,
+     "rms": 0.01737
+    },
+    {
+     "start": 179.9,
+     "end": 183.13,
+     "rms": 0.01612
+    }
+   ]
+  },
+  {
+   "species": "bird_woodpecker",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/naturenotesuk_bird_woodpecker_428146.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 2.42,
+     "end": 3.31,
+     "rms": 0.02931
+    },
+    {
+     "start": 8.56,
+     "end": 9.41,
+     "rms": 0.02607
+    },
+    {
+     "start": 17.44,
+     "end": 18.27,
+     "rms": 0.0266
+    },
+    {
+     "start": 24.36,
+     "end": 25.23,
+     "rms": 0.02136
+    },
+    {
+     "start": 30.62,
+     "end": 31.55,
+     "rms": 0.02335
+    }
+   ]
+  },
+  {
+   "species": "bird_cuckoo",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/plantmonkey_bird_cuckoo_376703.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 10.46,
+     "end": 11.53,
+     "rms": 0.0021
+    },
+    {
+     "start": 16.02,
+     "end": 16.87,
+     "rms": 0.00177
+    },
+    {
+     "start": 17.24,
+     "end": 18.11,
+     "rms": 0.00201
+    },
+    {
+     "start": 18.52,
+     "end": 19.39,
+     "rms": 0.00214
+    },
+    {
+     "start": 19.9,
+     "end": 20.77,
+     "rms": 0.00183
+    },
+    {
+     "start": 21.32,
+     "end": 22.19,
+     "rms": 0.00167
+    },
+    {
+     "start": 22.18,
+     "end": 23.61,
+     "rms": 0.00208
+    },
+    {
+     "start": 23.58,
+     "end": 25.03,
+     "rms": 0.00227
+    },
+    {
+     "start": 25.0,
+     "end": 26.25,
+     "rms": 0.00234
+    },
+    {
+     "start": 26.28,
+     "end": 27.57,
+     "rms": 0.00279
+    },
+    {
+     "start": 27.82,
+     "end": 28.69,
+     "rms": 0.00191
+    },
+    {
+     "start": 29.2,
+     "end": 30.07,
+     "rms": 0.00175
+    }
+   ]
+  },
+  {
+   "species": "bird_crow",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/reinsamba_bird_crow_58838.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 11.98,
+     "end": 12.69,
+     "rms": 0.00228
+    },
+    {
+     "start": 39.82,
+     "end": 40.55,
+     "rms": 0.00247
+    },
+    {
+     "start": 55.14,
+     "end": 55.85,
+     "rms": 0.00253
+    },
+    {
+     "start": 82.16,
+     "end": 82.87,
+     "rms": 0.00308
+    },
+    {
+     "start": 105.62,
+     "end": 106.37,
+     "rms": 0.00256
+    },
+    {
+     "start": 124.12,
+     "end": 124.83,
+     "rms": 0.00325
+    },
+    {
+     "start": 124.92,
+     "end": 125.67,
+     "rms": 0.00293
+    },
+    {
+     "start": 136.82,
+     "end": 137.55,
+     "rms": 0.00252
+    },
+    {
+     "start": 137.66,
+     "end": 138.39,
+     "rms": 0.00252
+    },
+    {
+     "start": 138.58,
+     "end": 139.33,
+     "rms": 0.00318
+    },
+    {
+     "start": 154.3,
+     "end": 155.03,
+     "rms": 0.00275
+    },
+    {
+     "start": 155.22,
+     "end": 155.95,
+     "rms": 0.00323
+    }
+   ]
+  },
+  {
+   "species": "bird_thrush",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/reinsamba_bird_thrush_151297.ogg",
+   "highpass_hz": 1000.0,
+   "cuts": [
+    {
+     "start": 19.0,
+     "end": 19.61,
+     "rms": 0.01627
+    },
+    {
+     "start": 35.2,
+     "end": 35.95,
+     "rms": 0.02175
+    },
+    {
+     "start": 37.1,
+     "end": 38.07,
+     "rms": 0.02959
+    },
+    {
+     "start": 38.44,
+     "end": 40.65,
+     "rms": 0.01752
+    },
+    {
+     "start": 48.08,
+     "end": 48.61,
+     "rms": 0.01739
+    },
+    {
+     "start": 48.54,
+     "end": 49.97,
+     "rms": 0.01676
+    },
+    {
+     "start": 50.76,
+     "end": 52.09,
+     "rms": 0.03167
+    },
+    {
+     "start": 52.58,
+     "end": 53.09,
+     "rms": 0.03238
+    },
+    {
+     "start": 57.96,
+     "end": 59.11,
+     "rms": 0.03637
+    },
+    {
+     "start": 59.62,
+     "end": 61.51,
+     "rms": 0.03298
+    },
+    {
+     "start": 67.9,
+     "end": 69.49,
+     "rms": 0.02919
+    },
+    {
+     "start": 72.7,
+     "end": 73.67,
+     "rms": 0.02933
+    }
+   ]
+  },
+  {
+   "species": "bird_thrush",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/reinsamba_bird_thrush_35054.ogg",
+   "highpass_hz": 1000.0,
+   "cuts": [
+    {
+     "start": 11.84,
+     "end": 13.07,
+     "rms": 0.0647
+    },
+    {
+     "start": 14.5,
+     "end": 15.27,
+     "rms": 0.11042
+    },
+    {
+     "start": 15.82,
+     "end": 17.33,
+     "rms": 0.09737
+    },
+    {
+     "start": 17.26,
+     "end": 18.07,
+     "rms": 0.09117
+    },
+    {
+     "start": 18.54,
+     "end": 19.37,
+     "rms": 0.09166
+    },
+    {
+     "start": 19.66,
+     "end": 20.79,
+     "rms": 0.08305
+    },
+    {
+     "start": 20.8,
+     "end": 21.27,
+     "rms": 0.07167
+    },
+    {
+     "start": 64.34,
+     "end": 66.19,
+     "rms": 0.04201
+    },
+    {
+     "start": 80.86,
+     "end": 82.17,
+     "rms": 0.0669
+    },
+    {
+     "start": 104.66,
+     "end": 105.07,
+     "rms": 0.06827
+    },
+    {
+     "start": 105.14,
+     "end": 107.11,
+     "rms": 0.10988
+    },
+    {
+     "start": 129.46,
+     "end": 130.11,
+     "rms": 0.07015
+    }
+   ]
+  },
+  {
+   "species": "bird_finch",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/sacha_julien_bird_finch_725218.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 2.6,
+     "end": 6.07,
+     "rms": 0.12739
+    },
+    {
+     "start": 16.18,
+     "end": 20.01,
+     "rms": 0.13123
+    },
+    {
+     "start": 45.22,
+     "end": 48.21,
+     "rms": 0.10475
+    },
+    {
+     "start": 60.8,
+     "end": 64.11,
+     "rms": 0.10282
+    }
+   ]
+  },
+  {
+   "species": "bird_finch",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/sacha_julien_bird_finch_725328.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.35,
+     "rms": 0.05542
+    },
+    {
+     "start": 10.0,
+     "end": 13.47,
+     "rms": 0.04937
+    },
+    {
+     "start": 19.46,
+     "end": 22.31,
+     "rms": 0.05416
+    },
+    {
+     "start": 28.16,
+     "end": 30.89,
+     "rms": 0.0582
+    },
+    {
+     "start": 37.38,
+     "end": 40.65,
+     "rms": 0.05143
+    }
+   ]
+  },
+  {
+   "species": "bird_owl",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/sean_townsend_bird_owl_202917.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.86,
+     "end": 2.99,
+     "rms": 0.02468
+    },
+    {
+     "start": 6.66,
+     "end": 8.95,
+     "rms": 0.03291
+    },
+    {
+     "start": 14.66,
+     "end": 15.87,
+     "rms": 0.03098
+    },
+    {
+     "start": 19.36,
+     "end": 21.65,
+     "rms": 0.03324
+    },
+    {
+     "start": 26.6,
+     "end": 27.79,
+     "rms": 0.02733
+    },
+    {
+     "start": 31.38,
+     "end": 33.67,
+     "rms": 0.03306
+    }
+   ]
+  },
+  {
+   "species": "bird_owl",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/thegoosington_bird_owl_454842.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.64,
+     "end": 3.89,
+     "rms": 0.10847
+    }
+   ]
+  },
+  {
+   "species": "bird_chickadee",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/wildear1_bird_chickadee_94848.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 2.9,
+     "end": 4.93,
+     "rms": 0.03309
+    },
+    {
+     "start": 6.6,
+     "end": 7.75,
+     "rms": 0.02933
+    },
+    {
+     "start": 10.5,
+     "end": 11.71,
+     "rms": 0.03201
+    },
+    {
+     "start": 14.58,
+     "end": 15.97,
+     "rms": 0.02968
+    },
+    {
+     "start": 18.62,
+     "end": 19.85,
+     "rms": 0.04535
+    },
+    {
+     "start": 21.42,
+     "end": 23.15,
+     "rms": 0.02772
+    },
+    {
+     "start": 25.48,
+     "end": 26.47,
+     "rms": 0.04686
+    },
+    {
+     "start": 31.64,
+     "end": 32.91,
+     "rms": 0.02017
+    },
+    {
+     "start": 36.68,
+     "end": 37.65,
+     "rms": 0.02519
+    }
+   ]
+  },
+  {
+   "species": "bird_chickadee",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/ylearkisto_bird_chickadee_265243.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.64,
+     "end": 3.55,
+     "rms": 0.06552
+    },
+    {
+     "start": 13.06,
+     "end": 16.63,
+     "rms": 0.04898
+    },
+    {
+     "start": 18.76,
+     "end": 21.63,
+     "rms": 0.06994
+    },
+    {
+     "start": 22.1,
+     "end": 24.31,
+     "rms": 0.06595
+    },
+    {
+     "start": 26.62,
+     "end": 30.17,
+     "rms": 0.06103
+    },
+    {
+     "start": 40.52,
+     "end": 44.09,
+     "rms": 0.04768
+    },
+    {
+     "start": 46.36,
+     "end": 49.87,
+     "rms": 0.04424
+    },
+    {
+     "start": 51.1,
+     "end": 54.41,
+     "rms": 0.05751
+    },
+    {
+     "start": 83.5,
+     "end": 87.35,
+     "rms": 0.07633
+    },
+    {
+     "start": 97.28,
+     "end": 99.07,
+     "rms": 0.09847
+    },
+    {
+     "start": 100.68,
+     "end": 103.33,
+     "rms": 0.0991
+    }
+   ]
+  },
+  {
+   "species": "bird_crow",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/ylearkisto_bird_crow_256440.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.34,
+     "end": 3.79,
+     "rms": 0.10398
+    },
+    {
+     "start": 21.62,
+     "end": 23.87,
+     "rms": 0.08721
+    },
+    {
+     "start": 28.34,
+     "end": 30.59,
+     "rms": 0.06465
+    }
+   ]
+  },
+  {
+   "species": "bird_cuckoo",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/ylearkisto_bird_cuckoo_352125.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 2.04,
+     "end": 2.69,
+     "rms": 0.08483
+    },
+    {
+     "start": 18.6,
+     "end": 19.31,
+     "rms": 0.08629
+    },
+    {
+     "start": 19.98,
+     "end": 20.69,
+     "rms": 0.08839
+    },
+    {
+     "start": 31.24,
+     "end": 31.89,
+     "rms": 0.08531
+    },
+    {
+     "start": 32.64,
+     "end": 33.23,
+     "rms": 0.08603
+    },
+    {
+     "start": 34.0,
+     "end": 34.71,
+     "rms": 0.08959
+    },
+    {
+     "start": 35.4,
+     "end": 36.05,
+     "rms": 0.08838
+    },
+    {
+     "start": 38.26,
+     "end": 38.81,
+     "rms": 0.08425
+    },
+    {
+     "start": 51.78,
+     "end": 52.23,
+     "rms": 0.08669
+    },
+    {
+     "start": 53.6,
+     "end": 54.31,
+     "rms": 0.08645
+    },
+    {
+     "start": 67.46,
+     "end": 68.17,
+     "rms": 0.08693
+    },
+    {
+     "start": 77.96,
+     "end": 78.61,
+     "rms": 0.08527
+    }
+   ]
+  },
+  {
+   "species": "bird_finch",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/ylearkisto_bird_finch_250870.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.34,
+     "end": 3.45,
+     "rms": 0.07373
+    },
+    {
+     "start": 11.98,
+     "end": 15.75,
+     "rms": 0.06536
+    },
+    {
+     "start": 19.4,
+     "end": 22.01,
+     "rms": 0.06365
+    },
+    {
+     "start": 24.86,
+     "end": 27.95,
+     "rms": 0.06919
+    },
+    {
+     "start": 31.74,
+     "end": 34.43,
+     "rms": 0.06792
+    },
+    {
+     "start": 38.44,
+     "end": 40.89,
+     "rms": 0.05803
+    },
+    {
+     "start": 44.38,
+     "end": 46.75,
+     "rms": 0.05757
+    },
+    {
+     "start": 56.86,
+     "end": 59.29,
+     "rms": 0.05451
+    },
+    {
+     "start": 62.22,
+     "end": 65.95,
+     "rms": 0.063
+    },
+    {
+     "start": 69.68,
+     "end": 72.21,
+     "rms": 0.0574
+    },
+    {
+     "start": 76.34,
+     "end": 78.67,
+     "rms": 0.04932
+    },
+    {
+     "start": 85.04,
+     "end": 87.65,
+     "rms": 0.04866
+    }
+   ]
+  },
+  {
+   "species": "bird_thrush",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/ylearkisto_bird_thrush_250863.ogg",
+   "highpass_hz": 1000.0,
+   "cuts": [
+    {
+     "start": 0.46,
+     "end": 1.83,
+     "rms": 0.10435
+    },
+    {
+     "start": 5.04,
+     "end": 6.13,
+     "rms": 0.07387
+    },
+    {
+     "start": 11.16,
+     "end": 12.41,
+     "rms": 0.08448
+    },
+    {
+     "start": 17.54,
+     "end": 18.51,
+     "rms": 0.0866
+    },
+    {
+     "start": 24.14,
+     "end": 25.81,
+     "rms": 0.07848
+    },
+    {
+     "start": 27.64,
+     "end": 28.57,
+     "rms": 0.07799
+    },
+    {
+     "start": 34.34,
+     "end": 35.55,
+     "rms": 0.0733
+    },
+    {
+     "start": 39.82,
+     "end": 40.77,
+     "rms": 0.07781
+    },
+    {
+     "start": 42.3,
+     "end": 43.27,
+     "rms": 0.08638
+    },
+    {
+     "start": 44.62,
+     "end": 45.93,
+     "rms": 0.08279
+    },
+    {
+     "start": 47.84,
+     "end": 49.31,
+     "rms": 0.07436
+    },
+    {
+     "start": 61.8,
+     "end": 62.79,
+     "rms": 0.08385
+    }
+   ]
+  },
+  {
+   "species": "bird_warbler",
+   "calls": [
+    "song"
+   ],
+   "file": "audio/nature/birds/ylearkisto_bird_warbler_249702.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 4.23,
+     "rms": 0.07771
+    },
+    {
+     "start": 7.16,
+     "end": 8.73,
+     "rms": 0.04156
+    },
+    {
+     "start": 10.6,
+     "end": 15.23,
+     "rms": 0.04408
+    },
+    {
+     "start": 20.18,
+     "end": 24.05,
+     "rms": 0.06216
+    },
+    {
+     "start": 29.5,
+     "end": 32.97,
+     "rms": 0.06633
+    },
+    {
+     "start": 44.88,
+     "end": 45.93,
+     "rms": 0.03818
+    },
+    {
+     "start": 86.84,
+     "end": 91.77,
+     "rms": 0.06978
+    },
+    {
+     "start": 96.66,
+     "end": 101.19,
+     "rms": 0.05396
+    },
+    {
+     "start": 163.56,
+     "end": 166.69,
+     "rms": 0.06215
+    },
+    {
+     "start": 172.02,
+     "end": 176.17,
+     "rms": 0.06843
+    },
+    {
+     "start": 178.98,
+     "end": 182.09,
+     "rms": 0.04801
+    },
+    {
+     "start": 187.98,
+     "end": 190.63,
+     "rms": 0.03603
+    }
+   ]
+  },
+  {
+   "species": "insect_crickets",
+   "calls": [
+    "crickets"
+   ],
+   "file": "audio/nature/insects/borgory_insect_crickets_751465.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.03601
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.02592
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.02236
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.0212
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.03742
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.03405
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.02954
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.03584
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.02397
+    },
+    {
+     "start": 90.5,
+     "end": 100.5,
+     "rms": 0.02219
+    }
+   ]
+  },
+  {
+   "species": "insect_cicadas",
+   "calls": [
+    "cicadas"
+   ],
+   "file": "audio/nature/insects/cognito_perceptu_insect_cicadas_163688.ogg",
+   "highpass_hz": 800.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.10164
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.11251
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.07541
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.07299
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.06132
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.06407
+    }
+   ]
+  },
+  {
+   "species": "insect_cicadas",
+   "calls": [
+    "cicadas"
+   ],
+   "file": "audio/nature/insects/dobroide_insect_cicadas_195317.ogg",
+   "highpass_hz": 800.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.01295
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.02068
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.02336
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.01337
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.01776
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.01393
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.01266
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.01349
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.01113
+    },
+    {
+     "start": 90.5,
+     "end": 100.5,
+     "rms": 0.01383
+    }
+   ]
+  },
+  {
+   "species": "insect_cicadas",
+   "calls": [
+    "cicadas"
+   ],
+   "file": "audio/nature/insects/fraska2_insect_cicadas_434675.ogg",
+   "highpass_hz": 800.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.00723
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.00822
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.00765
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.00828
+    }
+   ]
+  },
+  {
+   "species": "insect_cicadas",
+   "calls": [
+    "cicadas"
+   ],
+   "file": "audio/nature/insects/l_finck_insect_cicadas_815112.ogg",
+   "highpass_hz": 800.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.02227
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.0247
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.02258
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.02277
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.02182
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.02078
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.02245
+    }
+   ]
+  },
+  {
+   "species": "insect_crickets",
+   "calls": [
+    "crickets"
+   ],
+   "file": "audio/nature/insects/owlstorm_insect_crickets_320145.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.00795
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.00799
+    }
+   ]
+  },
+  {
+   "species": "insect_crickets",
+   "calls": [
+    "crickets"
+   ],
+   "file": "audio/nature/insects/sandermotions_insect_crickets_530299.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.0746
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.09036
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.12062
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.0934
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.07203
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.11327
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.11304
+    }
+   ]
+  },
+  {
+   "species": "insect_crickets",
+   "calls": [
+    "crickets"
+   ],
+   "file": "audio/nature/insects/sean_townsend_insect_crickets_107563.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.01367
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.01549
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.01574
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.01602
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.016
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.01335
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.01458
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.01585
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.01621
+    },
+    {
+     "start": 90.5,
+     "end": 100.5,
+     "rms": 0.01559
+    }
+   ]
+  },
+  {
+   "species": "insect_crickets",
+   "calls": [
+    "crickets"
+   ],
+   "file": "audio/nature/insects/sengjinn_insect_crickets_175020.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.00665
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.00674
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.00655
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.00671
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.0067
+    },
+    {
+     "start": 50.5,
+     "end": 60.13,
+     "rms": 0.00611
+    }
+   ]
+  }
+ ]
+}
