@@ -157,6 +157,12 @@
 //!   round a wall's end, looking under a cot, prodding the hay, a wary walk, giving up.
 //!   Stills at their own moments (`SEARCH_ONLY=a,b` for some), or with `SEARCH_FILM=1`
 //!   frames at 30 fps; `SEARCH_OFF=1` has them stand and walk as before.
+//! * `alarm`: raising the alarm in a barracks yard by night: a guard spots someone at the
+//!   gate and points and shouts, one blows a horn with a torch in the other hand, one hauls
+//!   on the bell's rope, a sleeper is shaken awake and another jolted awake by the bell and
+//!   both get out of their cots, a watchman walks by with a lantern. Stills at their own
+//!   moments (`ALARM_ONLY=a,b` for some), or with `ALARM_FILM=1` frames at 30 fps;
+//!   `ALARM_OFF=1` plays what there was before (a call out, sleepers rising by `sleep`).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -638,6 +644,10 @@ fn main() {
     }
     if mode == "search" {
         search(&models, &out, width, height);
+        return;
+    }
+    if mode == "alarm" {
+        alarm(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -13432,6 +13442,504 @@ fn search(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 _ => {
                     let p = s.app.world.get::<Transform>(e).unwrap().translation;
                     (p + DVec3::new(0.8, 1.6, 3.0), p + DVec3::new(0.2, 1.2, 0.0))
+                }
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Raising the alarm in a barracks yard by night: a guard spots someone at the gate, points
+/// and shouts; one with a torch blows a horn; one hauls on the alarm bell's rope; inside the
+/// open barracks a guard shakes a sleeper awake and another is jolted awake by the bell, and
+/// both scramble out of their cots; a watchman walks the yard with a lantern. Stills at their
+/// own moments (`ALARM_ONLY=a,b` for some), or with `ALARM_FILM=1` frames at 30 fps;
+/// `ALARM_OFF=1` plays what was there before (a call out, the sleepers getting up by `sleep`).
+fn alarm(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BELL_PULLS, BELL_ROPE_AT, BELL_ROPE_TOP, CARRY_TORCH, HAND_LANTERN, ROUSE_SECS, ROUSED_TO,
+        ROUSED_TURN, SLEEPER_FROM, SLEEPER_TURN, WAKE_SECS,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("ALARM_OFF").is_ok();
+    let film = std::env::var("ALARM_FILM").is_ok();
+    let only = std::env::var("ALARM_ONLY").ok();
+    let mut s = stage(width, height);
+    // Moonlight, cold and dim; lanterns, a torch and a brazier carry the yard.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 450.0;
+            l.color = [0.62, 0.72, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(0.5, -0.6, -0.6), Vec3::Y);
+        }
+    }
+    {
+        let cam = s.camera;
+        s.app.world.get_mut::<Camera>(cam).unwrap().exposure = Exposure::Auto {
+            min_ev100: -3.0,
+            max_ev100: 18.0,
+            speed: 2.0,
+            compensation: -1.0,
+        };
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(3300 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    let glow = |s: &mut Stage, at: DVec3, lm: f32| {
+        solid(
+            s,
+            Shape::Sphere {
+                radius: 0.06,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.55, 0.2], 9.0),
+            Transform::from_translation(at),
+        );
+        let lt = Transform::from_translation(at + DVec3::new(0.0, 0.05, 0.2));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.62, 0.3],
+                intensity_lm: lm,
+                range: 10.0,
+                radius: 0.06,
+            },
+        ));
+    };
+    // The yard: packed earth; the curtain wall behind with its gate on the left.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 30.0], DVec3::new(0.0, 0.02, -3.0), 0x4e4537)],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            // High walls all round, so no sky shows behind the yard.
+            ([8.0, 10.0, 0.6], DVec3::new(-10.2, 5.0, -5.0), 0x6e6658),
+            ([20.0, 10.0, 0.6], DVec3::new(7.4, 5.0, -5.0), 0x6e6658),
+            ([3.6, 6.2, 0.6], DVec3::new(-4.4, 6.9, -5.0), 0x6e6658),
+            ([0.6, 10.0, 16.0], DVec3::new(-9.8, 5.0, 3.0), 0x6a6254),
+            ([0.6, 10.0, 16.0], DVec3::new(8.4, 5.0, 3.0), 0x6a6254),
+            ([18.8, 5.5, 0.6], DVec3::new(-0.7, 2.75, 11.0), 0x6a6254),
+            ([3.6, 3.8, 0.3], DVec3::new(-4.4, 1.9, -5.6), 0x1e1a16),
+            ([1.5, 3.4, 0.1], DVec3::new(-5.15, 1.7, -4.7), 0x3a2a1c),
+            ([1.5, 3.4, 0.1], DVec3::new(-3.65, 1.7, -4.7), 0x3a2a1c),
+            ([3.0, 0.16, 0.14], DVec3::new(-4.4, 2.2, -4.6), 0x2a2018),
+        ],
+    );
+    glow(&mut s, DVec3::new(-6.6, 3.0, -4.6), 1200.0);
+    glow(&mut s, DVec3::new(-2.2, 3.0, -4.6), 1200.0);
+    // The bell's frame: two posts and a beam, the bell hung under it, its clapper's rope
+    // down to the ringer.
+    let ring_at = DVec3::new(-0.6, 0.0, -1.4);
+    let east = -std::f32::consts::FRAC_PI_2;
+    let k_ring = people[8].1 as f64 / 1.8;
+    let rope = ring_at + (Quat::from_rotation_y(east) * BELL_ROPE_AT).as_dvec3() * k_ring;
+    let top = BELL_ROPE_TOP as f64;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            (
+                [0.22, top as f32 + 0.75, 0.22],
+                DVec3::new(rope.x - 1.0, (top + 0.75) * 0.5, rope.z),
+                0x4a3424,
+            ),
+            (
+                [0.22, top as f32 + 0.75, 0.22],
+                DVec3::new(rope.x + 1.0, (top + 0.75) * 0.5, rope.z),
+                0x4a3424,
+            ),
+            (
+                [2.5, 0.26, 0.26],
+                DVec3::new(rope.x, top + 0.75, rope.z),
+                0x3e2c1e,
+            ),
+            (
+                [0.5, 0.06, 0.5],
+                DVec3::new(rope.x - 1.0, 0.06, rope.z),
+                0x5a5248,
+            ),
+            (
+                [0.5, 0.06, 0.5],
+                DVec3::new(rope.x + 1.0, 0.06, rope.z),
+                0x5a5248,
+            ),
+        ],
+    );
+    let bronze = || {
+        StandardMaterial::hex(0x7a5a2e)
+            .with_metallic(1.0)
+            .with_roughness(0.4)
+    };
+    solid(
+        &mut s,
+        Shape::Cone {
+            radius: 0.34,
+            height: 0.5,
+            segments: 24,
+        },
+        bronze(),
+        Transform::from_translation(DVec3::new(rope.x, top + 0.38, rope.z)),
+    );
+    solid(
+        &mut s,
+        Shape::Torus {
+            radius: 0.34,
+            tube: 0.035,
+            segments: 24,
+        },
+        bronze(),
+        Transform::from_translation(DVec3::new(rope.x, top + 0.14, rope.z)),
+    );
+    solid(
+        &mut s,
+        Shape::Sphere {
+            radius: 0.07,
+            segments: 12,
+        },
+        StandardMaterial::hex(0x3c3d40)
+            .with_metallic(1.0)
+            .with_roughness(0.5),
+        Transform::from_translation(DVec3::new(rope.x, top + 0.06, rope.z)),
+    );
+    // A brazier by the bell.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[([0.1, 0.9, 0.1], DVec3::new(-1.9, 0.45, 0.4), 0x2a2622)],
+    );
+    solid(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.28,
+            height: 0.18,
+            segments: 16,
+        },
+        StandardMaterial::hex(0x2a2622)
+            .with_metallic(1.0)
+            .with_roughness(0.6),
+        Transform::from_translation(DVec3::new(-1.9, 0.98, 0.4)),
+    );
+    glow(&mut s, DVec3::new(-1.9, 1.12, 0.4), 1600.0);
+    // The barracks on the right: an open front under a lean-to roof, two cots against its
+    // back wall (heads to the wall), a lamp on a post between them.
+    let bx = 4.4;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([7.0, 0.06, 4.0], DVec3::new(bx, 0.03, -2.6), 0x5a4330),
+            ([7.0, 4.2, 0.3], DVec3::new(bx, 2.1, -4.6), 0x9c9280),
+            ([0.3, 4.2, 4.0], DVec3::new(bx + 3.5, 2.1, -2.6), 0x968c7a),
+            ([7.4, 0.14, 4.6], DVec3::new(bx, 3.5, -2.5), 0x4a3424),
+            ([0.2, 3.4, 0.2], DVec3::new(bx - 3.3, 1.7, -0.7), 0x4a3424),
+            ([0.2, 3.4, 0.2], DVec3::new(bx + 3.3, 1.7, -0.7), 0x4a3424),
+            ([0.12, 2.3, 0.12], DVec3::new(bx, 1.15, -4.3), 0x4a3424),
+        ],
+    );
+    glow(&mut s, DVec3::new(bx, 2.25, -4.2), 900.0);
+    let cots = [
+        DVec3::new(bx - 1.6, 0.0, -3.3),
+        DVec3::new(bx + 1.6, 0.0, -3.3),
+    ];
+    for c in cots {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[
+                ([0.9, 0.08, 2.0], c + DVec3::new(0.0, 0.36, 0.1), 0x5c4128),
+                ([0.84, 0.1, 1.94], c + DVec3::new(0.0, 0.45, 0.1), 0x9c8a5c),
+                ([0.5, 0.08, 0.3], c + DVec3::new(0.0, 0.54, -0.75), 0xd8d0bc),
+                ([0.88, 0.04, 0.8], c + DVec3::new(0.0, 0.52, 0.72), 0x5d4a6a),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(-0.4, 0.18, -0.85),
+                    0x4a3424,
+                ),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(0.4, 0.18, -0.85),
+                    0x4a3424,
+                ),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(-0.4, 0.18, 1.05),
+                    0x4a3424,
+                ),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(0.4, 0.18, 1.05),
+                    0x4a3424,
+                ),
+            ],
+        );
+    }
+    // The guards: the spotter facing the gate, the horn blower with a torch, the ringer.
+    let spot_at = DVec3::new(-3.0, 0.0, 0.9);
+    let horn_at = DVec3::new(-6.6, 0.0, 1.0);
+    let spotter = spawn(&mut s, 6, spot_at, 0.55);
+    let horner = spawn(&mut s, 1, horn_at, std::f32::consts::PI - 0.35);
+    let ringer = spawn(&mut s, 8, ring_at, east);
+    // The sleepers on their cots, the waker beside the first (the sleeper's +Z is -Z here).
+    let sleeper_yaw = std::f32::consts::PI;
+    let r_sleep = Quat::from_rotation_y(sleeper_yaw);
+    let k_waker = people[5].1 as f64 / 1.8;
+    let sleeper_a = spawn(&mut s, 3, cots[0], sleeper_yaw);
+    let waker = spawn(
+        &mut s,
+        5,
+        cots[0] + (r_sleep * SLEEPER_FROM).as_dvec3() * k_waker,
+        sleeper_yaw + SLEEPER_TURN.to_radians(),
+    );
+    let sleeper_b = spawn(&mut s, 2, cots[1], sleeper_yaw);
+    // The watchman walking the front of the yard, right to left.
+    let walk_from = DVec3::new(-7.8, 0.0, 4.6);
+    let watchman = spawn(&mut s, 10, walk_from, east);
+    let k_watch = people[10].1 as f64 / 1.8;
+    let lantern_light = {
+        let lt = Transform::from_translation(walk_from + DVec3::Y * 0.7);
+        s.app
+            .world
+            .spawn((
+                lt,
+                GlobalTransform::from(lt),
+                PointLight {
+                    color: [1.0, 0.66, 0.34],
+                    intensity_lm: 260.0,
+                    range: 7.0,
+                    radius: 0.05,
+                },
+            ))
+            .id()
+    };
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    const SPOT_AT: f64 = 1.0;
+    const HORN_AT: f64 = 2.6;
+    const RING_AT: f64 = 3.4;
+    const WAKE_AT: f64 = 4.6;
+    const ROUSE_AT: f64 = RING_AT + 1.25;
+    const WALK_FROM: f64 = 0.5;
+    const WALK_SPEED: f64 = 0.75;
+    let last = 10.6;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 0.8),
+        ("spot_start", SPOT_AT + 0.16),
+        ("spot_point", SPOT_AT + 1.3),
+        ("horn_lift", HORN_AT + 0.6),
+        ("horn_blow", HORN_AT + 1.7),
+        ("ring_up", RING_AT + 0.55),
+        ("ring_haul", RING_AT + BELL_PULLS[0] as f64),
+        ("ring_haul_front", RING_AT + BELL_PULLS[1] as f64),
+        ("wake_shake", WAKE_AT + 0.6),
+        ("wake_jolt", WAKE_AT + 1.0),
+        ("wake_sit", WAKE_AT + 1.6),
+        ("wake_wave", WAKE_AT + 2.05),
+        ("wake_edge", WAKE_AT + 2.6),
+        ("wake_up", WAKE_AT + 3.3),
+        ("rouse_jolt", ROUSE_AT + 0.3),
+        ("rouse_look", ROUSE_AT + 1.0),
+        ("rouse_edge", ROUSE_AT + 2.5),
+        ("barracks_after", 10.1),
+        ("lantern", 5.0),
+        ("yard_after", 10.4),
+    ];
+    // A point `right` off the right of one standing at `at` turned `yaw`, and `ahead` on.
+    let side_on = |at: DVec3, yaw: f32, right: f64, ahead: f64| {
+        let r = Quat::from_rotation_y(yaw);
+        at + (r * Vec3::X).as_dvec3() * right + (r * Vec3::NEG_Z).as_dvec3() * ahead
+    };
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 0 {
+            set(&mut s, horner, CARRY_TORCH, 1.0);
+            set(&mut s, sleeper_a, "sleep", 1.0);
+            set(&mut s, sleeper_b, "sleep", 1.0);
+            if !off {
+                set(&mut s, watchman, HAND_LANTERN, 1.0);
+            }
+        }
+        if off {
+            if now(SPOT_AT) {
+                trigger(&mut s, spotter, "call_out");
+            }
+            if now(WAKE_AT) {
+                set(&mut s, sleeper_a, "sleep", 0.0);
+            }
+            if now(ROUSE_AT) {
+                set(&mut s, sleeper_b, "sleep", 0.0);
+            }
+        } else {
+            for (who, at, name) in [
+                (spotter, SPOT_AT, "spot"),
+                (horner, HORN_AT, "blow_horn"),
+                (ringer, RING_AT, "ring_alarm"),
+                (waker, WAKE_AT, "wake_sleeper"),
+                (sleeper_a, WAKE_AT, "roused"),
+                (sleeper_b, ROUSE_AT, "rouse"),
+                (horner, 7.4, "blow_horn"),
+                (ringer, 7.2, "ring_alarm"),
+            ] {
+                if now(at) {
+                    trigger(&mut s, who, name);
+                }
+            }
+            if now(WAKE_AT) {
+                set(&mut s, sleeper_a, "sleep", 0.0);
+            }
+            if now(ROUSE_AT) {
+                set(&mut s, sleeper_b, "sleep", 0.0);
+            }
+            // Out of bed: the roots moved to where the clips left them standing.
+            for (e, at, i) in [
+                (sleeper_a, WAKE_AT + WAKE_SECS as f64, 3usize),
+                (sleeper_b, ROUSE_AT + ROUSE_SECS as f64, 2),
+            ] {
+                if now(at) {
+                    let k = people[i].1 as f64 / 1.8;
+                    let mut tr = s.app.world.get_mut::<Transform>(e).unwrap();
+                    let r = tr.rotation;
+                    tr.translation += (r * ROUSED_TO).as_dvec3() * k;
+                    tr.rotation = r * Quat::from_rotation_y(ROUSED_TURN.to_radians());
+                }
+            }
+        }
+        // The watchman along the front of the yard, his lantern's light with him.
+        if t >= WALK_FROM {
+            let x = (walk_from.x + (t - WALK_FROM) * WALK_SPEED).min(7.0);
+            let p = {
+                let mut tr = s.app.world.get_mut::<Transform>(watchman).unwrap();
+                tr.translation.x = x;
+                tr.translation
+            };
+            if !off {
+                let r = Quat::from_rotation_y(east);
+                let at = p + (r * Vec3::new(0.24, 0.68, -0.3)).as_dvec3() * k_watch;
+                s.app
+                    .world
+                    .get_mut::<Transform>(lantern_light)
+                    .unwrap()
+                    .translation = at;
+            }
+        }
+        if off && f == 0 {
+            s.app
+                .world
+                .get_mut::<PointLight>(lantern_light)
+                .unwrap()
+                .intensity_lm = 0.0;
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                let w = |a: f64, b: f64| ((t - a) / (b - a)).clamp(0.0, 1.0);
+                let ease = |u: f64| u * u * (3.0 - 2.0 * u);
+                let x = -3.4 + 2.6 * ease(w(2.0, 3.4)) + 4.6 * ease(w(4.2, 5.2))
+                    - 3.0 * ease(w(8.8, 9.8));
+                s.shoot(
+                    &out.join(format!("alarm_{:03}.png", f / 2)),
+                    DVec3::new(x + 0.4, 2.3, 6.4),
+                    DVec3::new(x + 0.2, 1.0, -1.4),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (DVec3::new(0.6, 2.8, 9.4), DVec3::new(0.6, 1.1, -1.6)),
+                // Off the right shoulder, ahead: the pointing arm side on.
+                n if n.starts_with("spot") => (
+                    side_on(spot_at, 0.55, 2.5, 1.4) + DVec3::Y * 1.6,
+                    spot_at + DVec3::new(0.0, 1.3, 0.0),
+                ),
+                n if n.starts_with("horn") => (
+                    side_on(horn_at, std::f32::consts::PI - 0.35, 1.8, 1.6) + DVec3::Y * 1.6,
+                    horn_at + DVec3::new(0.0, 1.4, 0.0),
+                ),
+                "ring_haul_front" => (
+                    ring_at + DVec3::new(2.0, 1.6, 2.6),
+                    ring_at + DVec3::new(0.2, 1.3, 0.0),
+                ),
+                n if n.starts_with("ring") => (
+                    ring_at + DVec3::new(0.4, 1.8, 3.6),
+                    ring_at + DVec3::new(0.3, 1.5, 0.0),
+                ),
+                n if n.starts_with("wake") => (
+                    cots[0] + DVec3::new(0.3, 1.7, 3.0),
+                    cots[0] + DVec3::new(0.0, 0.8, -0.2),
+                ),
+                n if n.starts_with("rouse") => (
+                    cots[1] + DVec3::new(0.8, 1.6, 2.8),
+                    cots[1] + DVec3::new(0.3, 0.75, -0.2),
+                ),
+                "barracks_after" => (DVec3::new(bx, 2.0, 3.4), DVec3::new(bx, 0.9, -2.6)),
+                _ => {
+                    let p = s.app.world.get::<Transform>(watchman).unwrap().translation;
+                    (p + DVec3::new(1.2, 1.3, 2.4), p + DVec3::new(0.2, 0.9, 0.0))
                 }
             };
             if !warmed {

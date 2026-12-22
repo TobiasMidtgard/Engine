@@ -681,7 +681,7 @@ fn knife_twisted() -> Pair {
 
 /// Asleep on its back in bed (as `asleep` lies), `wake` (0..1) stirring it: the knees
 /// coming up, the back arching, `kick` (−1..1) one leg or the other.
-fn in_bed(at: f32, wake: f32, kick: f32) -> Key {
+pub(super) fn in_bed(at: f32, wake: f32, kick: f32) -> Key {
     Key {
         at,
         hips: Vec3::new(0.0, MATTRESS_HEIGHT + 0.1 + 0.03 * wake, 0.0),

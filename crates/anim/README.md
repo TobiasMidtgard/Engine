@@ -924,6 +924,21 @@ compresses and stretches.
   `dagger_drawn` shows the dagger in the right fist outside a takedown.
   `generated_shots search <rocketbox dir>` is a stable yard by night (`SEARCH_OFF`,
   `SEARCH_ONLY`, `SEARCH_FILM`).
+- **Raising the alarm (`alarm.rs`, `build/humanoid/alarm.rs`).** Triggers on a guard play over
+  the body: `spot` (a start back, `spotted`, then the right arm flung out pointing and the left
+  hand cupped at the mouth, `shout`; a `_torch` version while a torch is carried),
+  `blow_horn` (the horn from the belt to the lips, the head back, `horn` to `horn_end`; the
+  horn drawn in the right fist, a torch kept in the left) and `ring_alarm` (both hands up the
+  bell's rope at `BELL_ROPE_AT`, three hauls from the knees, `bell` at each; the rope drawn
+  from `BELL_ROPE_TOP` through the fists, the game hides its own). Sleepers: `wake_sleeper` on
+  one standing at `SLEEPER_FROM` with `roused` on the sleeper (both hands rocking the near
+  shoulder, `shook`; the sleeper jolts onto its elbows, `woke`, stares round, swings its legs
+  out over its left side and stands; the waker waves it on, shouting), and `rouse` alone (the
+  same jolt, a look round, out of bed). Both end standing `ROUSED_TO` from the bed turned
+  `ROUSED_TURN` (the game moves the root and sets `sleep` 0 with the trigger; the trigger
+  wins over `sleep`'s own get-up). The game's `lantern` eases a right arm carrying a
+  horn-paned lantern by its bail. `generated_shots alarm <rocketbox dir>` is a barracks yard
+  by night (`ALARM_OFF`, `ALARM_ONLY`, `ALARM_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

@@ -95,7 +95,7 @@ const TRUNK_AND_LEGS: [&str; 13] = [
     "toe_l",
     "toe_r",
 ];
-const BUT_LEFT_ARM: [&str; 17] = [
+pub(super) const BUT_LEFT_ARM: [&str; 17] = [
     "hips",
     "spine",
     "chest",
@@ -116,30 +116,30 @@ const BUT_LEFT_ARM: [&str; 17] = [
 ];
 const BUT_ARMS: [&str; 13] = TRUNK_AND_LEGS;
 
-fn stand(at: f32) -> Key {
+pub(super) fn stand(at: f32) -> Key {
     Key { at, ..Key::STAND }
 }
 
 /// Both feet where they stand (planted).
-const FEET: [Option<Vec3>; 4] = [
+pub(super) const FEET: [Option<Vec3>; 4] = [
     None,
     None,
     Some(Vec3::new(-0.1, 0.08, 0.0)),
     Some(Vec3::new(0.1, 0.08, 0.0)),
 ];
 
-fn across(v: Vec3, u: Vec3) -> Vec3 {
+pub(super) fn across(v: Vec3, u: Vec3) -> Vec3 {
     (v - u * v.dot(u)).normalize()
 }
 
 /// An open hand: the wrist at `p`, the fingers toward `fingers`, the palm toward `palm`
 /// (made square to them).
-fn open(t: f32, p: Vec3, fingers: Vec3, palm: Vec3) -> Waypoint {
+pub(super) fn open(t: f32, p: Vec3, fingers: Vec3, palm: Vec3) -> Waypoint {
     let f = fingers.normalize();
     (t, p, f, across(palm, f))
 }
 
-fn mirror(w: Waypoint) -> Waypoint {
+pub(super) fn mirror(w: Waypoint) -> Waypoint {
     let m = |v: Vec3| Vec3::new(-v.x, v.y, v.z);
     (w.0, m(w.1), m(w.2), m(w.3))
 }

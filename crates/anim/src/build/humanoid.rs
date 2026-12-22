@@ -27,6 +27,7 @@ use crate::skin::SkinnedMesh;
 use crate::xform::Xf;
 
 mod acts;
+mod alarm;
 mod busk;
 mod carry;
 mod cast;
@@ -69,6 +70,13 @@ mod yardwork;
 pub use acts::{
     BUCKET_THROW, CARRY, HANDS_UP, SHOUT, SHOUTING, SPRING, SPRINGING, SURRENDER, SURRENDER_DOWN,
     SURRENDER_UP, SURRENDERED, THROW, THROW_RELEASE, WEAPON_DROP,
+};
+pub use alarm::{
+    ALARM_TRIGGERS, BELL_PULLS, BELL_ROPE_AT, BELL_ROPE_TOP, HAND_LANTERN, HORN_BLAST, HORN_CLIP,
+    HORN_DIR, HORN_HELD, HORN_LENGTH, HORN_SECS, HORN_SHOWN, LANTERN_CLIP, LANTERN_FIST,
+    LANTERN_HELD, RING_ALARM_CLIP, RING_ALARM_SECS, ROUSE, ROUSE_SECS, ROUSED, ROUSED_TO,
+    ROUSED_TURN, SHOOK_AT, SPOT_CLIP, SPOT_SECS, SPOT_SHOUT_AT, SPOTTED_AT, WAKE_SECS,
+    WAKE_SLEEPER, WOKE_AT,
 };
 pub use busk::{
     BUSK_TRIGGERS, COIN_LET_GO, GASP_CLIP, HAT_UP, JUGGLE, JUGGLE_BEAT, JUGGLE_HANDS,
@@ -4691,6 +4699,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(carry::clips(s))
     .chain(pike::clips(s))
     .chain(search::clips(s))
+    .chain(alarm::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -5005,6 +5014,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         }),
         weight: Weight::default(),
     };
+    // A lantern carried in the right hand at night, under everything the arms do after it.
+    let leaning = alarm::layers(leaning);
     // Arms folded while standing about or stepping round, by `arms_folded` (0..1; ease it).
     let leaning = NodeDef::Layer {
         base: Box::new(leaning),
@@ -5177,6 +5188,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(parkour::states())
             .chain(takedown::states())
             .chain(missed::states())
+            .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
             .chain(chores::states())
@@ -5324,6 +5336,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(bow_hold())
             .chain(rifle())
             .chain(parkour::transitions())
+            // Before the chores': a sleeper woken by a trigger rises by it, not by `sleep`.
+            .chain(alarm::transitions())
             .chain(chores::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())

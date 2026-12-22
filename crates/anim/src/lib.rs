@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod actions;
+pub mod alarm;
 pub mod animal_model;
 pub mod animator;
 pub mod attach;
@@ -297,7 +298,12 @@ impl Plugin for AnimationPlugin {
                     (search::play_search, search::ease_search).chain(),
                 )
                     .in_set(AnimSet::Setup),
-                (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),
+                (
+                    (inn::ease_inn, inn::play_brawls),
+                    // Raising the alarm: a shout, a horn, the bell, a sleeper woken; the lantern.
+                    (alarm::play_alarm, alarm::show_alarm, alarm::ease_lantern).chain(),
+                )
+                    .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
                 (water::play_water, water::ease_water)
                     .chain()

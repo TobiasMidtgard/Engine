@@ -21,6 +21,7 @@ use engine_core::prelude::*;
 use engine_render::{MeshRenderer, PointLight, Shape, StandardMaterial};
 use engine_world::animation::AnimationParams;
 
+use crate::alarm::{BELL_ROPE_IN_HAND, HORN_IN_HAND};
 use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
@@ -43,6 +44,7 @@ use crate::build::humanoid::{
     PESTLE_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, PIKE_LENGTH, PIKE_RIGHT_AT, ROPE_RADIUS,
     SMITH_HAMMER_REACH, SNOWBALL_RADIUS, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
 };
+use crate::build::humanoid::{BELL_ROPE_TOP, HORN_HELD, HORN_LENGTH, LANTERN_HELD};
 use crate::build::humanoid::{DECOY_KEY, DECOY_MIDDLE, DECOY_RADIUS, TRAP_JAWS};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
@@ -218,6 +220,15 @@ pub enum Tool {
     Trap,
     /// The clockwork decoy, a brass walker, carried between the hands.
     Decoy,
+    /// An ox horn blown in the right fist, its mouthpiece on out of the thumb side (and a
+    /// torch still in the left while `torch`).
+    Horn {
+        torch: bool,
+    },
+    /// The alarm bell's rope, hanging straight down from its wheel through both fists.
+    BellRope,
+    /// A horn-paned lantern hanging from the right fist by its bail.
+    Lantern,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -329,6 +340,16 @@ enum PartKind {
     /// The pike pole's shaft and the spike on its end.
     PikeShaft,
     PikeSpike,
+    /// The bell's rope: from the wheel down to the upper fist (0), between the fists (1),
+    /// and its tail hanging below the lower (2); the woollen sally the hands hold.
+    BellRope(usize),
+    BellSally,
+    /// The lantern: its bail, cap, glowing panes, base, and corner posts (which of four).
+    LanternBail,
+    LanternCap,
+    LanternPanes,
+    LanternBase,
+    LanternPost(usize),
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -1745,6 +1766,76 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::Horn { torch } => {
+            // An ox horn: a brass mouthpiece at the lips past the thumb, the horn widening
+            // away from it (a cone, its point toward the mouth) to a brass-rimmed bell.
+            let a = HANDLE_AXIS.normalize();
+            let brass = || {
+                StandardMaterial::hex(0xb08a3e)
+                    .with_metallic(1.0)
+                    .with_roughness(0.35)
+            };
+            let horn = StandardMaterial::hex(0xd9c7a0).with_roughness(0.45);
+            let mouth = HORN_HELD;
+            let bell = HORN_LENGTH - HORN_HELD;
+            let length = mouth + bell - 0.015;
+            let wide = 0.066;
+            let mut v = vec![
+                (
+                    "hand_r",
+                    cyl(0.009, 0.035),
+                    brass(),
+                    GRIP + a * (mouth - 0.005),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cone {
+                        radius: wide,
+                        height: length,
+                        segments: 16,
+                    },
+                    horn,
+                    GRIP + a * (mouth - 0.015 - length * 0.5),
+                    along(a),
+                ),
+                // A band round it below the fist, the rim, and the dark of its throat.
+                (
+                    "hand_r",
+                    Shape::Torus {
+                        radius: wide * 0.42,
+                        tube: 0.004,
+                        segments: 16,
+                    },
+                    brass(),
+                    GRIP - a * 0.06,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Torus {
+                        radius: wide,
+                        tube: 0.006,
+                        segments: 20,
+                    },
+                    brass(),
+                    GRIP - a * (bell - 0.005),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    cyl(wide - 0.004, 0.004),
+                    StandardMaterial::hex(0x1c1711).with_roughness(0.9),
+                    GRIP - a * (bell - 0.01),
+                    along(a),
+                ),
+            ];
+            if torch {
+                // The torch last, so its light goes on its flame.
+                v.extend(held_parts(Tool::Torch));
+            }
+            v
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -1878,7 +1969,13 @@ pub(crate) fn take_up_tools(
         if body.kind != BodyKind::Human {
             continue;
         }
-        let want = if params.get(TRAP_IN_HAND) > 0.5 {
+        let want = if params.get(BELL_ROPE_IN_HAND) > 0.5 {
+            Some(Tool::BellRope)
+        } else if params.get(HORN_IN_HAND) > 0.5 {
+            Some(Tool::Horn {
+                torch: params.get(TORCH_IN_HAND) > 0.5,
+            })
+        } else if params.get(TRAP_IN_HAND) > 0.5 {
             Some(Tool::Trap)
         } else if params.get(DECOY_IN_HAND) > 0.5 {
             Some(Tool::Decoy)
@@ -2020,6 +2117,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Parcel)
         } else if params.get(CARRYING_LOAF) > 0.5 {
             Some(Tool::Loaf)
+        } else if params.get(LANTERN_HELD) > 0.5 {
+            Some(Tool::Lantern)
         } else {
             None
         };
@@ -2217,7 +2316,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Pestle
                 | Tool::Flask { .. }
                 | Tool::Snowball
-                | Tool::Dagger),
+                | Tool::Dagger
+                | Tool::Horn { .. }),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -2247,7 +2347,7 @@ pub(crate) fn take_up_tools(
                         radius: 0.03,
                     });
                 }
-                if tool == Tool::Torch
+                if matches!(tool, Tool::Torch | Tool::Horn { torch: true })
                     && let Some(&flame) = parts.last()
                 {
                     commands.entity(flame).insert(PointLight {
@@ -2834,6 +2934,109 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
+            Some(Tool::BellRope) => {
+                let hemp = || StandardMaterial::hex(0xa88d5c).with_roughness(0.95);
+                let rope = || Shape::Cylinder {
+                    radius: 0.011,
+                    height: 1.0,
+                    segments: 8,
+                };
+                let set = [
+                    (rope(), hemp(), PartKind::BellRope(0)),
+                    (rope(), hemp(), PartKind::BellRope(1)),
+                    (rope(), hemp(), PartKind::BellRope(2)),
+                    (
+                        Shape::Cylinder {
+                            radius: 0.024,
+                            height: 1.0,
+                            segments: 12,
+                        },
+                        StandardMaterial::hex(0x8e2622).with_roughness(1.0),
+                        PartKind::BellSally,
+                    ),
+                ];
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
+            Some(Tool::Lantern) => {
+                let black = || {
+                    StandardMaterial::hex(0x24221f)
+                        .with_metallic(1.0)
+                        .with_roughness(0.55)
+                };
+                let [radius, high] = LANTERN_BODY;
+                let mut set = vec![
+                    (
+                        Shape::Torus {
+                            radius: 0.045,
+                            tube: 0.0035,
+                            segments: 16,
+                        },
+                        black(),
+                        PartKind::LanternBail,
+                    ),
+                    (
+                        Shape::Cone {
+                            radius: radius + 0.014,
+                            height: 0.075,
+                            segments: 12,
+                        },
+                        black(),
+                        PartKind::LanternCap,
+                    ),
+                    (
+                        Shape::Cylinder {
+                            radius,
+                            height: high,
+                            segments: 12,
+                        },
+                        StandardMaterial::hex(0xffcf7a).with_emissive([1.0, 0.68, 0.3], 12.0),
+                        PartKind::LanternPanes,
+                    ),
+                    (
+                        Shape::Cylinder {
+                            radius: radius + 0.01,
+                            height: 0.022,
+                            segments: 12,
+                        },
+                        black(),
+                        PartKind::LanternBase,
+                    ),
+                ];
+                for k in 0..4 {
+                    set.push((
+                        Shape::Cylinder {
+                            radius: 0.0055,
+                            height: high + 0.02,
+                            segments: 6,
+                        },
+                        black(),
+                        PartKind::LanternPost(k),
+                    ));
+                }
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
             Some(Tool::Pike) => {
                 let set = [
                     (
@@ -3092,6 +3295,15 @@ pub(crate) fn hoe_pose(
         }
         PartKind::BroomShaft | PartKind::BroomTwigs | PartKind::BroomBand => {
             return broom_pose(part.kind, animator, owner);
+        }
+        PartKind::BellRope(_)
+        | PartKind::BellSally
+        | PartKind::LanternBail
+        | PartKind::LanternCap
+        | PartKind::LanternPanes
+        | PartKind::LanternBase
+        | PartKind::LanternPost(_) => {
+            return alarm_pose(part.kind, animator, owner);
         }
         PartKind::CoilLoop(_)
         | PartKind::LineSeg(_)
@@ -3501,6 +3713,86 @@ fn quay_pose(
                         Vec3::ONE,
                     )
                 }
+            }
+        }
+    }
+}
+
+/// A carried lantern's panes: radius and height (m).
+const LANTERN_BODY: [f32; 2] = [0.07, 0.18];
+
+/// Where the alarm's long props are this frame: the bell's rope plumb from its wheel down
+/// through the fists (the right above), its tail hanging below the left and the sally
+/// between them; a lantern hanging plumb under the right fist by its bail, turned with the
+/// hips.
+fn alarm_pose(
+    kind: PartKind,
+    animator: &Animator,
+    owner: &GlobalTransform,
+) -> Option<(DVec3, Quat, Vec3)> {
+    let s = &animator.skeleton;
+    let fist = |bone: &str| -> Option<Vec3> {
+        let hand = *animator.model.get(s.index_of(bone)?)?;
+        Some(hand.t + hand.r * GRIP)
+    };
+    let world = |at: Vec3, rot: Quat, scale: Vec3| {
+        let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+        Some((at, rot, scale))
+    };
+    let span = |a: Vec3, b: Vec3| {
+        let d = b - a;
+        let len = d.length().max(0.001);
+        world(
+            (a + b) * 0.5,
+            Quat::from_rotation_arc(Vec3::Y, d / len),
+            Vec3::new(1.0, len, 1.0),
+        )
+    };
+    match kind {
+        PartKind::BellRope(_) | PartKind::BellSally => {
+            let (r, l) = (fist("hand_r")?, fist("hand_l")?);
+            let (high, low) = if r.y >= l.y { (r, l) } else { (l, r) };
+            let top = Vec3::new(high.x, BELL_ROPE_TOP, high.z);
+            let down = (low - high).normalize_or(Vec3::NEG_Y);
+            match kind {
+                PartKind::BellRope(0) => span(top, high),
+                PartKind::BellRope(1) => span(high, low),
+                PartKind::BellRope(_) => {
+                    // The tail a little on from the line between the fists, then plumb.
+                    let bend = low + down * 0.08;
+                    span(bend, Vec3::new(bend.x, (bend.y - 0.5).max(0.05), bend.z))
+                }
+                _ => span(low - down * 0.06, high + down * 0.08),
+            }
+        }
+        _ => {
+            let r = fist("hand_r")?;
+            let i = s.index_of("hips")?;
+            let turn = animator.model.get(i)?.r * s.rest_model.get(i)?.r.inverse();
+            let ahead = turn * Vec3::NEG_Z;
+            let ahead = Vec3::new(ahead.x, 0.0, ahead.z).normalize_or(Vec3::NEG_Z);
+            let yaw = Quat::from_rotation_arc(Vec3::NEG_Z, ahead);
+            let [radius, high] = LANTERN_BODY;
+            // The bail's top in the fist, its ring hanging square to the way ahead.
+            let ring = r - Vec3::Y * 0.045;
+            let cap = ring - Vec3::Y * 0.05;
+            let panes = cap - Vec3::Y * (0.035 + high * 0.5);
+            let base = panes - Vec3::Y * (high * 0.5 + 0.011);
+            match kind {
+                PartKind::LanternBail => world(
+                    ring,
+                    yaw * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                    Vec3::ONE,
+                ),
+                PartKind::LanternCap => world(cap, yaw, Vec3::ONE),
+                PartKind::LanternPanes => world(panes, yaw, Vec3::ONE),
+                PartKind::LanternBase => world(base, yaw, Vec3::ONE),
+                PartKind::LanternPost(k) => {
+                    let a = std::f32::consts::FRAC_PI_4 + k as f32 * std::f32::consts::FRAC_PI_2;
+                    let off = yaw * Vec3::new(a.cos(), 0.0, a.sin()) * (radius + 0.004);
+                    world(panes + off, yaw, Vec3::ONE)
+                }
+                _ => None,
             }
         }
     }
