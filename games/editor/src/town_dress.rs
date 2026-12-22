@@ -4,15 +4,19 @@
 //! bench under a window, a wash tub, firewood or eel pots along a blank wall, a sign by a
 //! shop's door), kept out of the ways in, off what already stands there and off whatever is
 //! not flat ground. [`dress`] asks the scene for the ground and the eaves, hangs rain chains
-//! and gutters from them, and puts it all under the building in one undo step. Pressed
-//! again, it takes its own things away and lays the house out another way; what somebody
-//! put there by hand stays.
+//! and gutters from them, and puts it all under the house in one undo step. Pressed again,
+//! it takes its own things away and lays the house out another way; what somebody put there
+//! by hand stays.
+//!
+//! A house is a building of the kit, whose walls are pieces ([`sides`]), or a generated
+//! model of one, whose walls are felt for with rays ([`felt`]). [`brush`] is the tool in the
+//! scene view: click a house, or Shift+click for every house about it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use engine::core::math::{DVec3, Quat, Vec3};
+use engine::core::math::{DQuat, DVec3, Quat, Vec3};
 use engine::core::prelude::*;
-use engine::world::BuildingUse;
+use engine::world::{BuildingUse, Room};
 use engine_kit::pieces::{rain, street};
 use engine_kit::{KitPiece, Style};
 
@@ -20,15 +24,21 @@ use crate::editor::{self, Editor};
 use crate::kit::{self, CELL};
 use crate::town::{self, Placed};
 use crate::undo::Command;
+use crate::view::ViewInfo;
 
-/// From the middle of a wall to clear of its footing.
+/// From the middle of a kit wall to clear of its footing, and from a model's felt wall.
 const WALL: f64 = 0.3;
+const FELT: f64 = 0.05;
 /// Half a doorway's width that stays open, and how far out from it.
 const DOORWAY: (f64, f64) = (0.8, 2.2);
 /// The same before a shop front: people stand along its whole counter.
 const COUNTER: (f64, f64) = (1.7, 1.5);
 /// How uneven the ground under a thing may be, meters.
 const FLAT: f64 = 0.14;
+/// The least a model is across and high to be a house, meters.
+const HOUSE: (f64, f64) = (2.6, 2.4);
+/// How far about the house clicked Shift+click dresses the others, meters.
+const STREET: f64 = 30.0;
 
 /// How much a click leaves about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -63,17 +73,22 @@ impl Much {
 /// What "Dress it" put round each building this session, and which arrangement it was.
 #[derive(Debug, Default)]
 pub struct Dressed {
+    /// The tool is on: a click in the scene view dresses the house under the cursor.
+    pub brush: bool,
     pub much: Much,
     by: HashMap<Entity, (Vec<Entity>, u32)>,
 }
 
-/// One side of the ground floor, 4 m of it: the wall piece on it, its middle on the ground
-/// and the turn that faces out, in the building's frame.
+/// A stretch of wall round the ground floor: the wall piece it is, its middle on the ground
+/// and the turn that faces out, in the house's frame; half its length, and how far out from
+/// it things stand clear of its face.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Side {
     pub key: &'static str,
     pub at: DVec3,
     pub yaw: f64,
+    pub half: f64,
+    pub face: f64,
 }
 
 impl Side {
@@ -131,6 +146,8 @@ pub struct Lot {
     pub use_: BuildingUse,
     pub much: Much,
     pub seed: u32,
+    /// Its eaves are straight enough for a gutter.
+    pub gutters: bool,
 }
 
 /// A thing put by a wall: its piece and own size, how it stands (its middle out from the
@@ -267,13 +284,13 @@ pub fn dressing(
                 if trade && !signed {
                     let sign = thing("shop_sign", lot.style, h >> 4);
                     let along = if s.key == "shop" { 1.95 } else { 1.3 };
-                    signed = put(&mut out, s, &sign, side * along, WALL, 0.0)
-                        || put(&mut out, s, &sign, -side * along, WALL, 0.0);
+                    signed = put(&mut out, s, &sign, side * along, s.face, 0.0)
+                        || put(&mut out, s, &sign, -side * along, s.face, 0.0);
                 }
                 if s.key == "door" && h >> 8 & 3 != 0 {
                     let jar = thing("umbrella", lot.style, h >> 10);
-                    let _ = put(&mut out, s, &jar, -side * 1.05, WALL, 0.0)
-                        || put(&mut out, s, &jar, side * 1.05, WALL, 0.0);
+                    let _ = put(&mut out, s, &jar, -side * 1.05, s.face, 0.0)
+                        || put(&mut out, s, &jar, side * 1.05, s.face, 0.0);
                 }
             }
             _ => {}
@@ -311,7 +328,10 @@ pub fn dressing(
             if window && !t.low {
                 continue;
             }
-            let room = (2.0 - t.half.0).max(0.0);
+            let room = s.half - t.half.0;
+            if room < 0.0 {
+                continue;
+            }
             let along = ((h >> 16 & 0xff) as f64 / 127.5 - 1.0) * room;
             // Nothing stands quite straight.
             let askew = match key {
@@ -320,7 +340,7 @@ pub fn dressing(
                 _ => ((h >> 20) % 100) as f64 / 100.0 * 0.16 - 0.08,
             };
             let gap = 0.02 + ((h >> 24) % 10) as f64 * 0.008;
-            if put(&mut out, s, &t, along, WALL + gap, askew) {
+            if put(&mut out, s, &t, along, s.face + gap, askew) {
                 here += 1;
                 last = [last[1], key];
                 // Barrels and crates come in twos.
@@ -331,8 +351,8 @@ pub fn dressing(
                         h >> 11,
                     );
                     let step = t.half.0 + next.half.0 + 0.03;
-                    let _ = put(&mut out, s, &next, along + step, WALL + gap, askew * 0.4)
-                        || put(&mut out, s, &next, along - step, WALL + gap, askew * 0.4);
+                    let _ = put(&mut out, s, &next, along + step, s.face + gap, askew * 0.4)
+                        || put(&mut out, s, &next, along - step, s.face + gap, askew * 0.4);
                 }
             }
         }
@@ -362,6 +382,8 @@ pub fn sides(placed: &[Placed]) -> Vec<Side> {
                 key: wall.piece.key,
                 at,
                 yaw,
+                half: CELL * 0.5,
+                face: WALL,
             })
         })
         .collect()
@@ -395,66 +417,285 @@ fn in_the_way(placed: &[Placed]) -> Vec<Patch> {
     out
 }
 
-/// Dresses building `b`: takes away what it put there before, plans another arrangement and
-/// puts it down, all one undo step. Returns how many things stand there now.
-pub fn dress(world: &mut World, editor: &mut Editor, b: Entity) -> usize {
-    let mut commands = Vec::new();
-    let (before, roll) = editor.build.dressed.by.remove(&b).unwrap_or_default();
-    for e in before {
-        // (Undone since, or taken out by hand: gone.)
-        if world.get::<ChildOf>(e).is_some_and(|c| c.parent() == b) {
-            commands.push(town::despawn_piece(world, e));
+/// The walls of a model felt from outside, in its frame: along each side of its box, what a
+/// hand would meet at knee, waist and head height. Stretches of 1.2 m and more in one plane
+/// are walls; the middle of its front (+z, as the models are made) is where its door is.
+/// `feel` tells how far a ray from a point goes along a direction before it meets the model.
+pub fn felt(
+    low: DVec3,
+    high: DVec3,
+    feel: &mut dyn FnMut(DVec3, DVec3) -> Option<f64>,
+) -> Vec<Side> {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    const STEP: f64 = 0.4;
+    let mid = (low + high) * 0.5;
+    let half = (high - low) * 0.5;
+    let mut out = Vec::new();
+    for (yaw, reach, wide) in [
+        (0.0, half.z, half.x),
+        (FRAC_PI_2, half.x, half.z),
+        (PI, half.z, half.x),
+        (-FRAC_PI_2, half.x, half.z),
+    ] {
+        let side = Side {
+            key: "window",
+            at: mid.with_y(0.0),
+            yaw,
+            half: wide,
+            face: FELT,
+        };
+        let n = (2.0 * wide / STEP).floor().max(1.0) as i32;
+        let mut depth = |along: f64| {
+            [0.35, 0.9, 1.6]
+                .into_iter()
+                .filter_map(|y| {
+                    let from = side.point(along, reach + 0.6).with_y(y);
+                    feel(from, -side.out()).map(|d| reach + 0.6 - d)
+                })
+                // (Through an open door or past a corner: nothing there.)
+                .filter(|d| *d > reach * 0.3)
+                .reduce(f64::max)
+        };
+        let faces: Vec<(f64, Option<f64>)> = (0..=n)
+            .map(|k| {
+                let along = (k as f64 - n as f64 * 0.5) * STEP;
+                (along, depth(along))
+            })
+            .collect();
+        let mut run: Vec<(f64, f64)> = Vec::new();
+        for (along, face) in faces.into_iter().chain([(0.0, None)]) {
+            if let Some(face) = face
+                && run.first().is_none_or(|(_, f)| (f - face).abs() < 0.18)
+            {
+                run.push((along, face));
+                continue;
+            }
+            if let (Some(a), Some(b)) = (run.first(), run.last())
+                && b.0 - a.0 >= 1.2
+            {
+                let face = run.iter().map(|r| r.1).fold(f64::MIN, f64::max);
+                out.push(Side {
+                    at: side.point((a.0 + b.0) * 0.5, face),
+                    half: (b.0 - a.0) * 0.5,
+                    ..side
+                });
+            }
+            run = face.map(|f| (along, f)).into_iter().collect();
+        }
+        if yaw == 0.0
+            && let Some(face) = depth(0.0)
+        {
+            out.push(Side {
+                key: "door",
+                at: side.point(0.0, face),
+                half: wide.min(2.0),
+                ..side
+            });
         }
     }
-    let placed = town::pieces(world, Some(b));
-    let sides = sides(&placed);
-    let t = editor::now(world);
-    let name = crate::scene_ops::label(world, b);
-    if sides.is_empty() {
-        editor.info(
-            t,
-            format!("{name} has no walls on the ground floor to dress yet"),
-        );
-        return 0;
+    out
+}
+
+/// What a model of a house is, by its name.
+fn use_of(name: &str) -> BuildingUse {
+    let name = name.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    if has(&["workshop", "smith", "forge", "mill"]) {
+        BuildingUse::Workshop
+    } else if has(&["shop", "lodging", "store"]) {
+        BuildingUse::Shop
+    } else if has(&["warehouse", "shed", "granary"]) {
+        BuildingUse::Store
+    } else if has(&["inn", "tavern", "alehouse"]) {
+        BuildingUse::Tavern
+    } else if has(&["farm", "barn"]) {
+        BuildingUse::Farm
+    } else if has(&["temple", "shrine", "chapel", "pagoda"]) {
+        BuildingUse::Shrine
+    } else {
+        BuildingUse::Home
     }
-    let base = town::building_seed(world, Some(b));
-    let lot = Lot {
-        style: town::wall_style(world, &placed, 0),
-        use_: world
-            .get::<engine::world::Building>(b)
-            .map_or(BuildingUse::Home, |x| x.use_.clone()),
-        much: editor.build.dressed.much,
-        seed: hash(base, roll, 7),
-        taken: in_the_way(&placed),
-        sides,
-    };
+}
+
+/// `root` and everything under it.
+fn family(world: &World, root: Entity) -> HashSet<Entity> {
+    let mut out = HashSet::new();
+    let mut open = vec![root];
+    while let Some(e) = open.pop() {
+        if out.insert(e) {
+            open.extend(world.get::<Children>(e).into_iter().flat_map(|c| c.iter()));
+        }
+    }
+    out
+}
+
+/// The box round a model's own meshes in its frame (its place and turn, meters), the kit
+/// pieces put under it left out.
+fn model_box(world: &World, root: Entity) -> Option<(DVec3, DVec3)> {
+    let f = town::frame(world, root);
+    let (mut low, mut high) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+    for e in family(world, root) {
+        if world.get::<engine_kit::KitPart>(e).is_some() {
+            continue;
+        }
+        for c in crate::snap::box_corners(world, e) {
+            let c = town::to_local(f, c);
+            low = low.min(c);
+            high = high.max(c);
+        }
+    }
+    (low.x < high.x).then_some((low, high))
+}
+
+/// The house `e` is part of: a building of the kit, or a model as big as a house.
+pub fn house_of(world: &World, e: Entity) -> Option<Entity> {
+    let mut up = Some(e);
+    while let Some(x) = up {
+        if world.get::<Room>(x).is_some() && world.get::<Children>(x).is_some() {
+            return Some(x);
+        }
+        up = world.get::<ChildOf>(x).map(|c| c.parent());
+    }
+    let model = town::model_of(world, e)?;
+    let (low, high) = model_box(world, model)?;
+    let size = high - low;
+    (size.x.min(size.z) >= HOUSE.0 && size.y >= HOUSE.1).then_some(model)
+}
+
+/// What there is to dress about house `b`, with the `seed` of an arrangement: `None` if it
+/// has no walls on the ground.
+fn lot(world: &mut World, b: Entity, much: Much, roll: u32) -> Option<Lot> {
+    if world.get::<Room>(b).is_some() {
+        let placed = town::pieces(world, Some(b));
+        let sides = sides(&placed);
+        return (!sides.is_empty()).then(|| Lot {
+            style: town::wall_style(world, &placed, 0),
+            use_: world
+                .get::<engine::world::Building>(b)
+                .map_or(BuildingUse::Home, |x| x.use_.clone()),
+            much,
+            seed: hash(town::building_seed(world, Some(b)), roll, 7),
+            taken: in_the_way(&placed),
+            sides,
+            gutters: true,
+        });
+    }
+    let (low, high) = model_box(world, b)?;
     let f = town::frame(world, b);
-    let mut wanted = eaves(world, f, &lot, b);
-    let mut full = lot.clone();
-    for (piece, at) in &wanted {
-        if piece.piece == "rain_barrel" || piece.piece == "rain_chain" {
-            full.taken.push(Patch::round(at.translation, 0.42));
-        }
-    }
-    let mut ground = |p: DVec3| {
-        let above = town::to_world(f, Transform::from_translation(p + DVec3::Y * 2.0));
-        let hit =
-            crate::picking::pick_surface(world, above.translation, Vec3::NEG_Y, 4.0, &|_| false)?;
-        Some(town::to_local(f, hit).y)
+    let own = family(world, b);
+    let mut feel = |from: DVec3, dir: DVec3| {
+        let from = town::to_world(f, Transform::from_translation(from)).translation;
+        let dir = (f.1 * dir).as_vec3();
+        crate::picking::pick_mesh_except(world, from, dir, &|e| !own.contains(&e)).map(|(_, d)| d)
     };
-    wanted.extend(dressing(&full, &mut ground));
-    let mut put = Vec::new();
-    for (piece, at) in &wanted {
-        let (e, cmd) = town::spawn_kit(world, piece, *at, Some(b));
-        commands.push(cmd);
-        put.push(e);
+    let sides = felt(low, high, &mut feel);
+    let path = world.get::<crate::models::Model>(b)?.path.clone();
+    let (place, name) = path.rsplit_once('/').unwrap_or(("", &path));
+    let at = f.0;
+    // Its things stand off its walls, where they were felt; its own middle is taken.
+    let core = |s: &Side| s.at - s.out() * 0.3;
+    let inner = sides.iter().map(core).fold(
+        Patch {
+            low: DVec3::INFINITY,
+            high: DVec3::NEG_INFINITY,
+        },
+        |p, c| Patch {
+            low: p.low.min(c),
+            high: p.high.max(c),
+        },
+    );
+    (!sides.is_empty()).then(|| Lot {
+        style: if place.contains("vantress") {
+            Style::Lacquer
+        } else {
+            Style::Timber
+        },
+        use_: use_of(name),
+        much,
+        seed: hash(
+            (at.x * 10.0).round() as i64 as u32,
+            (at.z * 10.0).round() as i64 as u32,
+            roll,
+        ),
+        taken: vec![inner],
+        sides,
+        gutters: false,
+    })
+}
+
+/// Dresses `houses`: takes away what it put about each before, plans another arrangement
+/// and puts it down, all one undo step. Returns how many things stand there now.
+pub fn dress(world: &mut World, editor: &mut Editor, houses: &[Entity]) -> usize {
+    let mut commands = Vec::new();
+    // What has just been put down is not in the scene's meshes yet.
+    let mut stood: Vec<(DVec3, f64)> = Vec::new();
+    let mut bare = 0;
+    for &b in houses {
+        let (before, roll) = editor.build.dressed.by.remove(&b).unwrap_or_default();
+        for e in before {
+            // (Undone since, or taken out by hand: gone.)
+            if world.get::<ChildOf>(e).is_some_and(|c| c.parent() == b) {
+                commands.push(town::despawn_piece(world, e));
+            }
+        }
+        let Some(mut lot) = lot(world, b, editor.build.dressed.much, roll) else {
+            bare += 1;
+            continue;
+        };
+        let f = town::frame(world, b);
+        let mut wanted = eaves(world, f, &lot, b);
+        for (piece, at) in &wanted {
+            if piece.piece == "rain_barrel" {
+                lot.taken.push(Patch::round(at.translation, 0.42));
+            }
+        }
+        let mut ground = |p: DVec3| {
+            let over = town::to_world(f, Transform::from_translation(p + DVec3::Y * 2.0));
+            let over = over.translation;
+            if stood
+                .iter()
+                .any(|(q, r)| q.distance_squared(over.with_y(q.y)) < r * r)
+            {
+                return None;
+            }
+            let hit = crate::picking::pick_surface(world, over, Vec3::NEG_Y, 4.0, &|_| false)?;
+            Some(town::to_local(f, hit).y)
+        };
+        wanted.extend(dressing(&lot, &mut ground));
+        // (Under a model that was made bigger or smaller, its things keep their own size.)
+        let scale = world.get::<Transform>(b).map_or(Vec3::ONE, |t| t.scale);
+        let mut put = Vec::new();
+        for (piece, at) in &wanted {
+            stood.push((town::to_world(f, *at).translation, 0.6));
+            let local = Transform {
+                translation: at.translation / scale.as_dvec3(),
+                rotation: at.rotation,
+                scale: 1.0 / scale,
+            };
+            let (e, cmd) = town::spawn_kit(world, piece, local, Some(b));
+            commands.push(cmd);
+            put.push(e);
+        }
+        editor.build.dressed.by.insert(b, (put, roll + 1));
     }
-    let n = put.len();
-    editor.build.dressed.by.insert(b, (put, roll + 1));
+    let n: usize = houses
+        .iter()
+        .filter_map(|b| editor.build.dressed.by.get(b))
+        .map(|(put, _)| put.len())
+        .sum();
+    let t = editor::now(world);
+    let name = match houses {
+        [b] => crate::scene_ops::label(world, *b),
+        _ => format!("{} houses", houses.len()),
+    };
     if commands.is_empty() {
         editor.info(
             t,
-            format!("No room round {name}: everything about it is taken"),
+            if bare == houses.len() {
+                format!("{name}: no walls on the ground to dress")
+            } else {
+                format!("No room about {name}: everything round it is taken")
+            },
         );
         return 0;
     }
@@ -464,21 +705,112 @@ pub fn dress(world: &mut World, editor: &mut Editor, b: Entity) -> usize {
     editor.info(
         t,
         format!(
-            "Dressed {name}: {n} thing{} round it. Press again for another arrangement",
+            "Dressed {name}: {n} thing{} round it. Again for another arrangement, Ctrl+click \
+             takes one out",
             if n == 1 { "" } else { "s" }
         ),
     );
     n
 }
 
+/// Every house within [`STREET`] of `b`, itself first.
+pub fn street(world: &mut World, b: Entity) -> Vec<Entity> {
+    let mid = town::frame(world, b).0;
+    let near = |world: &World, e: Entity| town::frame(world, e).0.distance(mid) < STREET;
+    let mut out = vec![b];
+    for (e, _) in town::buildings(world) {
+        if e != b && near(world, e) {
+            out.push(e);
+        }
+    }
+    let mut q = world
+        .query_filtered::<Entity, (With<crate::models::Model>, With<crate::scene_ops::InScene>)>();
+    let models: Vec<Entity> = q.iter(world).collect();
+    for e in models {
+        if e != b && near(world, e) && house_of(world, e) == Some(e) {
+            out.push(e);
+        }
+    }
+    out
+}
+
+/// The palette's row: the brush, and how much it leaves about.
+pub fn row(ui: &mut egui::Ui, dressed: &mut Dressed) {
+    ui.horizontal(|ui| {
+        ui.toggle_value(&mut dressed.brush, "🪣 Dress houses")
+            .on_hover_text(
+                "Click a house, built or ready-made: benches, barrels, firewood, a wash tub, \
+                 a shop's sign and rain chains go along its walls, and the ways in stay open. \
+                 Click it again for another arrangement; Shift+click dresses the whole street; \
+                 Ctrl+click takes one thing out. Esc puts the tool away",
+            );
+        for much in Much::ALL {
+            let on = dressed.much == much;
+            if ui
+                .add_enabled(dressed.brush, egui::Button::selectable(on, much.label()))
+                .clicked()
+            {
+                dressed.much = much;
+            }
+        }
+    });
+}
+
+/// The tool in the scene view: the house under the cursor outlined, a click dresses it,
+/// Shift+click every house about it. `true` while it has the clicks.
+pub fn brush(
+    ui: &egui::Ui,
+    world: &mut World,
+    editor: &mut Editor,
+    view: &ViewInfo,
+    response: &egui::Response,
+) -> bool {
+    let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+    // (Ctrl+click takes a thing out, as with every tool.)
+    if !editor.build.dressed.brush || ctrl {
+        return false;
+    }
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        editor.build.dressed.brush = false;
+        return true;
+    }
+    let Some(pos) = response.hover_pos() else {
+        return true;
+    };
+    let (origin, dir) = view.ray(pos);
+    let Some(b) =
+        crate::picking::pick_mesh(world, origin, dir).and_then(|(e, _)| house_of(world, e))
+    else {
+        return true;
+    };
+    let f = town::frame(world, b);
+    let mut corners = Vec::new();
+    for e in family(world, b) {
+        corners.extend(crate::snap::box_corners(world, e));
+    }
+    let (mut low, mut high) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+    for c in &corners {
+        low = low.min(*c);
+        high = high.max(*c);
+    }
+    if low.x < high.x {
+        world
+            .resource_mut::<engine::debug::DebugDraw>()
+            .aabb(low, high, [1.0, 0.72, 0.3, 1.0])
+            .on_top();
+    }
+    if response.clicked() {
+        let houses = if shift { street(world, b) } else { vec![b] };
+        dress(world, editor, &houses);
+        let t = editor::now(world);
+        engine::core::log::debug!("dress: {} houses at {:?}, {t:.1} s", houses.len(), f.0);
+    }
+    true
+}
+
 /// Rain chains from the building's eaves into barrels, with a gutter along a straight one:
 /// found by looking down on the roof along each outside corner.
-fn eaves(
-    world: &mut World,
-    f: (DVec3, engine::core::math::DQuat),
-    lot: &Lot,
-    b: Entity,
-) -> Vec<(KitPiece, Transform)> {
+fn eaves(world: &mut World, f: (DVec3, DQuat), lot: &Lot, b: Entity) -> Vec<(KitPiece, Transform)> {
     let most = match lot.much {
         Much::Little => 1,
         Much::LivedIn => 2,
@@ -489,6 +821,7 @@ fn eaves(
     if lot.style == Style::Castle {
         return out;
     }
+    let own = family(world, b);
     let mut chains = 0;
     let n = lot.sides.len();
     let start = hash(lot.seed, 0, 3) as usize;
@@ -501,19 +834,19 @@ fn eaves(
         let h = hash(lot.seed, k as u32, 4);
         for end in [1.0, -1.0] {
             // The end of its wall, not in the middle of a run or an inside corner.
-            let tip = s.point(end * 2.0, 0.0);
+            let tip = s.point(end * s.half, 0.0);
             let goes_on = lot.sides.iter().any(|o| {
                 o.at.distance(s.at) > 0.1
                     && (o.yaw - s.yaw).abs() < 0.01
                     && [1.0, -1.0]
                         .into_iter()
-                        .any(|e| o.point(e * 2.0, 0.0).distance(tip) < 0.05)
+                        .any(|e| o.point(e * o.half, 0.0).distance(tip) < 0.05)
             });
             if goes_on || chains == most {
                 continue;
             }
-            let along = end * 1.62;
-            let foot = s.point(along, WALL + 0.36);
+            let along = end * (s.half - 0.38);
+            let foot = s.point(along, s.face + 0.36);
             if lot.taken.iter().any(|t| t.meets(&Patch::round(foot, 0.36)))
                 || (s.key == "door" || s.key == "shop") && lot.much != Much::Lot
             {
@@ -524,11 +857,13 @@ fn eaves(
                 Transform::from_translation(s.point(along, 0.1) + DVec3::Y * 40.0),
             )
             .translation;
-            let own = |e: Entity| e == b;
-            let Some(roof) = crate::picking::pick_surface(world, high, Vec3::NEG_Y, 60.0, &own)
+            // (Its own roof, not a mast's rope or a tree over it.)
+            let Some((_, d)) =
+                crate::picking::pick_mesh_except(world, high, Vec3::NEG_Y, &|e| !own.contains(&e))
             else {
                 continue;
             };
+            let roof = high - DVec3::Y * d;
             let eye = roof
                 + town::to_world(f, Transform::from_translation(s.at + s.out() * 30.0)).translation
                 - town::to_world(f, Transform::from_translation(s.at)).translation;
@@ -555,7 +890,7 @@ fn eaves(
                         && (o.at - s.at).dot(s.point(-end, 0.0) - s.at) >= -0.05
                 })
                 .count();
-            let drop = if h >> 12 & 3 != 0 {
+            let drop = if lot.gutters && h >> 12 & 3 != 0 {
                 let len = (run as f64 * CELL - 0.8).min(7.0) as f32;
                 let back = s.point(-end, 0.0) - s.at;
                 let gutter = KitPiece::new("rain_gutter", lot.style)
@@ -614,6 +949,8 @@ mod tests {
                 },
                 at,
                 yaw,
+                half: 2.0,
+                face: WALL,
             })
             .collect();
         Lot {
@@ -626,7 +963,47 @@ mod tests {
             use_,
             much,
             seed,
+            gutters: true,
         }
+    }
+
+    /// The walls of a model are felt where they are: an L of two boxes, an open porch in its
+    /// front, with the door in the middle of the front.
+    #[test]
+    fn a_models_walls_are_found_with_rays() {
+        // The main part, and a wing on the right that stands 1.5 m further forward.
+        let boxes = [
+            (DVec3::new(-4.05, 0.0, -3.0), DVec3::new(4.05, 6.0, 2.0)),
+            (DVec3::new(1.0, 0.0, -3.0), DVec3::new(4.05, 6.0, 3.5)),
+        ];
+        let mut feel = |from: DVec3, dir: DVec3| {
+            boxes
+                .iter()
+                .filter_map(|(low, high)| {
+                    let (a, b) = ((*low - from) / dir, (*high - from) / dir);
+                    let near = a.min(b).max_element();
+                    (near >= 0.0 && near <= a.max(b).min_element()).then_some(near)
+                })
+                .reduce(f64::min)
+        };
+        let sides = felt(
+            DVec3::new(-4.05, 0.0, -3.0),
+            DVec3::new(4.05, 6.0, 3.5),
+            &mut feel,
+        );
+        let front: Vec<&Side> = sides
+            .iter()
+            .filter(|s| s.yaw == 0.0 && s.key == "window")
+            .collect();
+        assert_eq!(front.len(), 2, "{front:#?}");
+        assert!((front[0].at.z - 2.0).abs() < 0.01 && front[0].at.x < 0.0);
+        assert!((front[1].at.z - 3.5).abs() < 0.01 && front[1].at.x > 2.0);
+        let door = sides.iter().find(|s| s.key == "door").unwrap();
+        assert!(door.at.x.abs() < 0.01 && (door.at.z - 2.0).abs() < 0.01);
+        // The three other sides are one wall each.
+        assert_eq!(sides.len(), 6, "{sides:#?}");
+        let back = sides.iter().find(|s| s.yaw > 3.0).unwrap();
+        assert!((back.at.z + 3.0).abs() < 0.01 && back.half > 3.6);
     }
 
     /// Every use, style and amount: nothing before the door, nothing inside the walls,

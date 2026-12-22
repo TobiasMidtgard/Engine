@@ -6,6 +6,8 @@ pub mod basin;
 pub mod castle;
 pub mod crossings;
 pub mod crown;
+pub mod garden;
+pub mod landmarks;
 pub mod layers;
 pub mod props;
 pub mod quarry;
@@ -70,6 +72,12 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "rain_chain" => rain::rain_chain(p, b),
         "rain_barrel" => rain::rain_barrel(p, b),
         "umbrella" => rain::umbrella(p, b),
+        "garden_bed" => garden::garden_bed(p, b),
+        "tree_tub" => garden::tree_tub(p, b),
+        "market_tent" => landmarks::market_tent(p, b),
+        "hide_frame" => landmarks::hide_frame(p, b),
+        "slipway" => landmarks::slipway(p, b),
+        "hall_sign" => landmarks::hall_sign(p, b),
         "catwalk" => layers::catwalk(p, b),
         "gallery" => layers::gallery(p, b),
         "scaffold" => layers::scaffold(p, b),

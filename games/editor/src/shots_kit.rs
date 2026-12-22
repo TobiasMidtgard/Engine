@@ -340,6 +340,124 @@ pub fn kit_rain(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// `--script kit_landmarks`: what a city is known by, close up on rafts of their own (690 to
+/// 698): the market's tents, the great hides, a slipway with its hull, the halls' gold names,
+/// and a garden bed and a tree in a tub with what grows in them. `VANTRESS_WAIT` is the frames
+/// before each.
+pub fn kit_landmarks(dir: impl Into<PathBuf>) -> ShotScript {
+    use engine_kit::pieces::{garden, landmarks};
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let deck = 0.6;
+    let piece = |key: &str, size: [f32; 3], seed: u32, flags: u32| {
+        KitPiece::new(key, Style::Lacquer)
+            .sized(size)
+            .seed(seed)
+            .flags(flags)
+    };
+    let raft = |i: i32| i as f64 * 26.0;
+    let views: [(&'static str, DVec3, DVec3); 9] = [
+        ("tents", v(6.6, 3.4, 9.6), v(0.0, 2.0, 0.0)),
+        ("under_a_tent", v(0.6, 2.3, 5.4), v(-2.4, 1.7, 0.0)),
+        ("hides", v(raft(1) + 7.0, 3.6, 13.5), v(raft(1), 4.6, 0.0)),
+        ("beast", v(raft(1) + 0.5, 4.4, 8.6), v(raft(1), 5.0, 0.0)),
+        (
+            "slipway",
+            v(raft(2) + 11.0, 4.6, 16.0),
+            v(raft(2), 0.8, 8.6),
+        ),
+        ("hull", v(raft(2) - 5.2, 3.0, 13.6), v(raft(2), 0.9, 8.4)),
+        ("names", v(raft(3), 4.4, 11.0), v(raft(3), 4.0, 0.0)),
+        ("garden", v(raft(4) + 6.4, 3.0, 9.6), v(raft(4), 1.8, 0.0)),
+        (
+            "bed",
+            v(raft(4) - 1.0, 2.3, 7.0),
+            v(raft(4) - 2.6, 1.3, 3.2),
+        ),
+    ];
+    let mut steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            crate::scene_ops::clear_scene(world);
+            editor.history.clear();
+            editor.selection.clear();
+            editor.build.town = "vantress".into();
+            editor.grid = false;
+            editor.icons = false;
+            lake(world, v(raft(2), 0.0, 0.0), 0.0);
+            for i in 0..5 {
+                let deck_of = piece("raft", [12.0, deck as f32, 9.6], i * 175 + 25, 1);
+                kit(world, deck_of, v(raft(i as i32), deck, 0.0), 0.0);
+            }
+            for (k, (x, z, yaw)) in [(-3.6, 0.4, 0.2), (0.3, -1.6, -0.1), (3.9, 0.9, -0.3)]
+                .into_iter()
+                .enumerate()
+            {
+                let tent = piece("market_tent", [3.1, 3.2, 2.9], k as u32 * 26, 0);
+                kit(world, tent, v(x, deck, z), yaw);
+            }
+            kit(
+                world,
+                piece("hide_frame", [10.8, 7.8, 0.0], 3, landmarks::HIDE_BEAST),
+                v(raft(1), deck, -0.6),
+                0.0,
+            );
+            kit(
+                world,
+                piece("slipway", [5.0, 1.9, 10.4], 25, landmarks::SLIP_HULL),
+                v(raft(2), deck, 4.8),
+                0.0,
+            );
+            for k in 0..landmarks::NAMES.len() as u32 {
+                let (col, row) = (k % 2, k / 2);
+                let at = v(
+                    raft(3) + col as f64 * 5.8 - 2.9,
+                    deck + 1.2 + row as f64 * 1.5,
+                    0.0,
+                );
+                kit(world, piece("hall_sign", [5.4, 0.8, 0.0], k, 0), at, 0.0);
+            }
+            let bed = piece("garden_bed", [6.0, 0.5, 1.5], 0, garden::BED_SEAT);
+            kit(world, bed, v(raft(4) - 2.4, deck, 3.0), 0.0);
+            let earth = deck + 0.5 - garden::EARTH as f64 + 0.03;
+            for k in 0..3 {
+                let at = v(raft(4) - 4.4 + 2.0 * k as f64, earth, 3.0);
+                let tall = [7.4, 5.8, 8.2][k as usize];
+                crate::shots_vantress_city::grow(world, "italian cypress", at, tall);
+            }
+            for (k, name) in ["wildflowers", "fern", "bluebell", "fern", "wildflowers"]
+                .into_iter()
+                .enumerate()
+            {
+                let at = v(raft(4) - 4.9 + 1.2 * k as f64, earth, 3.35);
+                crate::shots_vantress_city::grow(world, name, at, 0.42);
+            }
+            crate::shots_vantress_city::tub(
+                world,
+                "rowan",
+                v(raft(4) + 1.4, deck, -1.2),
+                2.1,
+                7.6,
+                3,
+            );
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| hold_hour(world, 10.4))),
+    ];
+    for (k, (name, eye, to)) in views.into_iter().enumerate() {
+        steps.push(Step::Camera(eye, to));
+        steps.push(Step::Wait(if k == 0 { wait * 2 } else { wait }));
+        steps.push(Step::Shot(Box::leak(
+            format!("{}_{name}", 690 + k).into_boxed_str(),
+        )));
+    }
+    ShotScript::new(dir, steps)
+}
+
 /// A loose kit piece at the scene root.
 pub fn kit(world: &mut World, piece: KitPiece, at: DVec3, yaw: f64) -> Entity {
     let t = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw as f32));
@@ -951,7 +1069,7 @@ pub fn kit_dress(dir: impl Into<PathBuf>) -> ShotScript {
                 steps.push(Step::Do(Box::new(move |world, editor| {
                     editor.build.dressed.much = much;
                     for (b, name) in crate::town::buildings(world) {
-                        let n = dress(world, editor, b);
+                        let n = dress(world, editor, &[b]);
                         engine::core::log::info!("dress: {name}, {n} things");
                     }
                     editor.selection.clear();

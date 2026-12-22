@@ -2935,6 +2935,15 @@ pub fn brush(
     view: &ViewInfo,
     response: &egui::Response,
 ) {
+    if editor.build.dressed.brush {
+        editor.build.hover = None;
+        editor.build.span_from = None;
+        clear_ghost(world, &mut editor.build);
+        crate::town_lines::clear_ghost(world, &mut editor.build.lines);
+        if crate::town_dress::brush(ui, world, editor, view, response) {
+            return;
+        }
+    }
     if editor.build.lines.kind.is_some() {
         editor.build.hover = None;
         editor.build.span_from = None;

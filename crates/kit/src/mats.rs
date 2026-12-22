@@ -120,6 +120,9 @@ pub enum Mat {
     LineSteel,
     /// Rain water on its way down a chain or into a barrel: drawn only while it rains.
     Runnel,
+    /// Gold leaf on a painted board: letters and mouldings that read from across the water in
+    /// any light, where polished [`Mat::Gold`] only mirrors a dark sky.
+    Gilt,
 }
 
 impl Mat {
@@ -157,7 +160,7 @@ impl Mat {
             | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushPaving
             | HushWet | Seam | Blackstone => "rock",
             Plaster | Adobe => "concrete",
-            Iron | Brass | Copper | ChainRed | Gold | Lead | LineSteel => "metal",
+            Iron | Brass | Copper | ChainRed | Gold | Gilt | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
             Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
             | AwningGreen | Paper | Banner | Rope | LineRope => "fabric",
@@ -393,6 +396,7 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_roughness(0.8)
             .with_emissive([1.0, 0.62, 0.3], 4.0),
         Mat::Gold => hex(0xd4a640).with_metallic(1.0).with_roughness(0.3),
+        Mat::Gilt => hex(0xe0ab3a).with_metallic(0.2).with_roughness(0.5),
         Mat::Banner => hex(0x23407a).with_roughness(0.9).with_subsurface(0.2),
         Mat::Lead => hex(0x3a3d40).with_metallic(0.6).with_roughness(0.5),
         Mat::Hay => hex(0xc8ac62).with_roughness(1.0).with_subsurface(0.3),

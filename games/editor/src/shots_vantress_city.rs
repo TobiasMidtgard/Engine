@@ -15,10 +15,14 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::path::PathBuf;
 
 use engine::prelude::*;
-use engine_kit::pieces::{crossings as spans, layers, rain, street, sump as mats, water as rafts};
+use engine_kit::pieces::{
+    crossings as spans, garden as beds, landmarks, layers, rain, street, sump as mats,
+    water as rafts,
+};
 use engine_kit::{KitPiece, Style};
 use engine_npc::populace::{
-    PlanHouse, PlanStall, PlanYard, TownPlan, Use as Kind, Walk as Floor, door, on_walk,
+    PieceKind, PlanHouse, PlanPiece, PlanStall, PlanYard, TownPlan, Use as Kind, Walk as Floor,
+    door, on_walk,
 };
 use engine_npc::trades::MARKET_ROOM;
 use engine_water::{OutfallMouth, Waste, WaterOutfall};
@@ -122,8 +126,9 @@ const LANDMARKS: &[(&str, Rafts, u8, f32)] = &[
     ("pagoda", (2, 2, 2, 3), 0, 1.0),
     ("theatre_tent", (3, 2, 4, 3), 0, 1.0),
     ("prison", (11, 17, 12, 19), 0, 1.0),
-    ("winch_drum", (3, 18, 3, 18), 0, 1.0),
-    ("bell_crane", (24, 9, 24, 10), 1, 1.0),
+    // (The great winch and the divers' bell are as big as houses there.)
+    ("winch_drum", (3, 18, 3, 18), 0, 1.7),
+    ("bell_crane", (24, 9, 24, 10), 1, 1.5),
     // The Fossil Exchange is the biggest hall of its ward.
     ("warehouse", (21, 9, 22, 10), 0, 1.3),
 ];
@@ -921,13 +926,15 @@ thread_local! {
 fn kit(world: &mut World, piece: KitPiece, at: DVec3, yaw: f64) -> Entity {
     if !matches!(
         piece.piece.as_str(),
-        "raft" | "scum" | "line" | "lantern" | "boat_lamp" | "outfall"
+        "raft" | "scum" | "line" | "lantern" | "boat_lamp" | "outfall" | "slipway" | "hall_sign"
     ) {
         let size = piece.size().as_dvec3();
         // (A plank from roof to roof has its rise where others have their depth.)
         let (deep, tall) = match piece.piece.as_str() {
             "roof_plank" => (size.y, (size.z.abs() * 0.5 + 1.2, size.z.abs() * 0.5 + 0.3)),
             "catwalk" => (size.z, (1.1, 0.4)),
+            // (Its stays stand out fore and aft.)
+            "hide_frame" => (size.y * 0.48, (size.y + 0.9, 0.0)),
             // (Its foot is given at the wall: it stands out from there.)
             "scaffold" => (size.z * 2.0, (size.y, 0.0)),
             _ => (size.z, (size.y, 0.0)),
@@ -1489,6 +1496,115 @@ fn tannery(sizes: &Sizes, i: i32, j: i32) -> Tannery {
     }
 }
 
+/// Sets a living plant down, `tall` meters high: one of the foliage module's, which sways in
+/// the wind and is drawn simpler from afar. Nothing grows where that module is not running.
+pub(crate) fn grow(world: &mut World, species: &str, at: DVec3, tall: f64) {
+    use engine_foliage::PlantLibrary;
+    let Some(most) = world.get_resource::<PlantLibrary>().and_then(|library| {
+        let id = library.id_or_err(species).ok()?;
+        Some(library.get(id).max_height_m as f64)
+    }) else {
+        return;
+    };
+    let size = (tall / most) as f32;
+    if let Ok(e) = engine_foliage::api::spawn_plant(world, species, at, size, None)
+        && let Some(mut t) = world.get_mut::<Transform>(e)
+    {
+        // (On the deck, not on the lake's bed under it.)
+        t.translation.y = at.y;
+    }
+}
+
+/// A tree in a tub, `tall` meters high, a bench round it if the tub is wide enough for one.
+pub(crate) fn tub(world: &mut World, species: &str, at: DVec3, across: f64, tall: f64, seed: u32) {
+    let bench = if across > 1.7 { beds::TUB_BENCH } else { 0 };
+    let high = 0.45 + 0.13 * across;
+    let tub = KitPiece::new("tree_tub", L)
+        .sized([across as f32, high as f32, across as f32])
+        .seed(seed)
+        .flags(bench);
+    kit(world, tub, at, (seed % 8) as f64 * 0.11);
+    let earth = at + DVec3::Y * (high - beds::EARTH as f64 + 0.04);
+    grow(world, species, earth, tall);
+}
+
+/// A garden raft of Argent Heights: a stretch of the avenue between two rows of mansions.
+/// Dark cypresses stand in long beds down both sides, no two of a height and one missing
+/// here and there, ferns and flowers at their feet, a gap in each bed to walk through; and
+/// down the middle, on every other raft or so, an old tree with a bench round it.
+fn avenue(world: &mut World, i: i32, j: i32) {
+    let v = DVec3::new;
+    let c = centre(i, j);
+    let u = |s: u32| unit(i, j, 200 + s);
+    for (side, z) in [(0u32, -2.95), (1, 2.95)] {
+        // Two beds with the way through between them, not in the same place each time.
+        let gap = -1.6 + 3.2 * u(side);
+        let ends = [(-5.55, gap - 0.75), (gap + 0.75, 5.55)];
+        for (n, (a, b)) in ends.into_iter().enumerate() {
+            let n = side * 2 + n as u32;
+            let (long, deep) = (b - a, 1.35 + 0.25 * u(4 + n));
+            let high = 0.42 + 0.12 * u(8 + n);
+            let mid = c + v((a + b) * 0.5, 0.0, z);
+            let seat = hash(i, j, 212 + n).is_multiple_of(3);
+            let bed = KitPiece::new("garden_bed", L)
+                .sized([long as f32, high as f32, deep as f32])
+                .seed(hash(i, j, 216 + n) % 25)
+                .flags(if seat { beds::BED_SEAT } else { 0 });
+            // Its front to the middle of the avenue.
+            kit(world, bed, mid, side as f64 * std::f64::consts::PI);
+            let earth = mid + v(0.0, high - beds::EARTH as f64 + 0.03, 0.0);
+            // A cypress every two meters or so.
+            let trees = (long / 2.05).floor().max(1.0) as u32;
+            for k in 0..trees {
+                let s = 20 + n * 16 + k * 3;
+                let x = ((k as f64 + 0.5) / trees as f64 - 0.5) * long + (u(s) - 0.5) * 0.4;
+                let at = earth + v(x, 0.0, (u(s + 1) - 0.5) * 0.3);
+                let tall = 5.4 + 3.2 * u(s + 2);
+                match hash(i, j, 300 + s) % 100 {
+                    0..14 => grow(world, "fern", at, 0.85),
+                    14..24 => grow(world, "olive", at, tall * 0.5),
+                    _ => grow(world, "italian cypress", at, tall),
+                }
+            }
+            for k in 0..(long * 1.7) as u32 {
+                let s = 400 + n * 40 + k * 4;
+                let at = earth
+                    + v(
+                        (u(s) - 0.5) * (long - 0.5),
+                        0.0,
+                        (u(s + 1) - 0.5) * (deep - 0.5),
+                    );
+                let (what, tall) = match hash(i, j, 600 + s) % 10 {
+                    0..4 => ("wildflowers", 0.36 + 0.14 * u(s + 2)),
+                    4..6 => ("bluebell", 0.3),
+                    _ => ("fern", 0.35 + 0.35 * u(s + 2)),
+                };
+                grow(world, what, at, tall);
+            }
+        }
+    }
+    // Down the middle.
+    let middle = c + v((u(12) - 0.5) * 3.0, 0.0, (u(13) - 0.5) * 0.4);
+    let seed = hash(i, j, 214) % 25;
+    match hash(i, j, 215) % 5 {
+        0 | 1 => tub(world, "rowan", middle, 2.1, 6.2 + 1.6 * u(14), seed),
+        2 => tub(world, "olive", middle, 1.9, 4.8 + 1.2 * u(14), seed),
+        3 => part(world, "rain_jar", middle, u(58) * TAU, 1.2),
+        _ => {}
+    }
+}
+
+/// Whether an old tree in a tub shades the market yard (`i`, `j`).
+fn shaded(i: i32, j: i32) -> bool {
+    marks() && !stamping() && hash(i, j, 73) % 5 < 2
+}
+
+/// Whether the great hides hang over Reedwalk's yard (`i`, `j`): on every other yard of
+/// hides, so that the frames stand clear of one another.
+fn great_hides(sizes: &Sizes, i: i32, j: i32) -> bool {
+    marks() && tannery(sizes, i, j) == Tannery::Hides && (i + j) % 2 == 0
+}
+
 /// Whether Fossil Reach's yard (`i`, `j`) has a glass shed: the two by the bell crane, as the
 /// city's picture has them (a stamped ward: one yard in two), while there is a model of one.
 fn glass(sizes: &Sizes, i: i32, j: i32) -> bool {
@@ -1505,6 +1621,13 @@ fn glass(sizes: &Sizes, i: i32, j: i32) -> bool {
 /// city as it was before, for a picture).
 fn works() -> bool {
     std::env::var("VANTRESS_WORKS").as_deref() != Ok("off")
+}
+
+/// Whether the city has what its picture knows it by: the market's tents, the great hides,
+/// the slipways, the halls' names and the avenue of Argent Heights (`VANTRESS_MARKS=off`:
+/// none of them, the city as it was before, for a picture).
+fn marks() -> bool {
+    works() && std::env::var("VANTRESS_MARKS").as_deref() != Ok("off")
 }
 
 /// Whether the city shows its years: old decks (stained, patched, mossy, with puddles and
@@ -1618,8 +1741,27 @@ fn yard(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, cranes:
             post(world, sizes, local(c, turns, v(5.2, 0.0, 3.9)), u(63) * TAU);
         }
         b'Y' => {
+            // The great hides, as big as sails, on every other yard: a frame of them along
+            // the deck's middle, the yard's beast painted on some.
+            let great = great_hides(sizes, i, j);
+            if great {
+                let hides = KitPiece::new("hide_frame", L)
+                    .sized([10.8, 6.8 + 1.8 * u(48) as f32, 0.0])
+                    .seed(hash(i, j, 45) % 5 + 25 * (hash(i, j, 46) % 3))
+                    .flags(if hash(i, j, 44).is_multiple_of(3) {
+                        landmarks::HIDE_BEAST
+                    } else {
+                        0
+                    });
+                kit(
+                    world,
+                    hides,
+                    local(c, turns, v(0.0, 0.0, -1.0)),
+                    quarter + (u(43) - 0.5) * 0.06,
+                );
+            }
             // Hides drying on frames in rows, baskets beside them and a vat on one in three.
-            for k in 0..2 {
+            for k in 0..if great { 0 } else { 2 } {
                 for m in 0..2 {
                     if k == 1 && m == 1 && u(50) < 0.34 {
                         let (vat, s) = match sizes.get("tan_vat") {
@@ -1649,12 +1791,8 @@ fn yard(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, cranes:
                 let at = v(-5.0 + 10.0 * u(65 + g), 0.0, 3.6 + (u(70 + g) - 0.5) * 0.9);
                 good(world, letter, local(c, turns, at), hash(i, j, 75 + g));
             }
-            post(
-                world,
-                sizes,
-                local(c, turns, v(0.0, 0.0, -0.4)),
-                u(63) * TAU,
-            );
+            let lamp = v(0.0, 0.0, if great { 2.4 } else { -0.4 });
+            post(world, sizes, local(c, turns, lamp), u(63) * TAU);
         }
         b'W' | b'P' => {
             let edge = [(0, 1, 0u8), (1, 0, 1), (0, -1, 2), (-1, 0, 3)]
@@ -1676,8 +1814,20 @@ fn yard(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, cranes:
                     );
                 }
                 _ => {
-                    // A boat hauled out on the deck, and the winch that hauled it.
-                    if sizes.get("skiff").is_some() {
+                    // A boat hauled out on the deck, and the winch that hauled it: at the
+                    // head of the ways, where the yard has a slipway (`stand` lays it).
+                    let ways = [(0, 1, 0u8), (1, 0, 1), (0, -1, 2), (-1, 0, 3)]
+                        .into_iter()
+                        .find(|&(di, dj, _)| quays.slips.contains(&((i, j), (di, dj))));
+                    let (winch, yaw) = match ways {
+                        Some((_, _, side)) => {
+                            let half = if side % 2 == 0 { RAFT.1 } else { RAFT.0 } * 0.5;
+                            let at = local(c, side, v(0.3, 0.0, half - 2.7));
+                            (at, side as f64 * FRAC_PI_2 + (u(51) - 0.5) * 0.2)
+                        }
+                        None => (local(c, turns, v(3.8, 0.0, -2.4)), u(51) * TAU),
+                    };
+                    if ways.is_none() && sizes.get("skiff").is_some() {
                         part(
                             world,
                             "skiff",
@@ -1686,13 +1836,7 @@ fn yard(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, cranes:
                             1.0,
                         );
                     }
-                    part(
-                        world,
-                        "chain_winch",
-                        local(c, turns, v(3.8, 0.0, -2.4)),
-                        u(51) * TAU,
-                        1.0,
-                    );
+                    part(world, "chain_winch", winch, yaw, 1.0);
                     // The planking for her, stacked to season, and a plank on the
                     // sawhorse half cut.
                     if worn() {
@@ -1714,6 +1858,10 @@ fn yard(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, cranes:
                 good(world, letter, local(c, turns, at), hash(i, j, 75 + g));
             }
             post(world, sizes, local(c, turns, v(4.9, 0.0, 3.4)), u(63) * TAU);
+        }
+        b'A' if marks() && !stamping() => {
+            avenue(world, i, j);
+            post(world, sizes, local(c, turns, v(0.0, 0.0, 4.2)), u(63) * TAU);
         }
         b'A' => {
             // A garden: planter boxes in rows, a rain jar, a young cypress or two, a lamp.
@@ -1748,8 +1896,23 @@ fn yard(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, cranes:
             post(world, sizes, local(c, turns, v(0.0, 0.0, 4.0)), u(63) * TAU);
         }
         _ => {
-            // A few stalls with their goods, and a lamp.
-            for k in 0..3 {
+            // A few stalls with their goods, and a lamp. On two yards in five an old tree in
+            // a tub stands where the third stall would, with a bench round it.
+            let shade = shaded(i, j);
+            if shade {
+                let (kind, tall) =
+                    [("rowan", 6.4), ("olive", 5.6), ("rowan", 5.4)][hash(i, j, 74) as usize % 3];
+                let at = local(c, turns, v(-3.6, 0.0, 0.4 + (u(77) - 0.5) * 0.8));
+                tub(
+                    world,
+                    kind,
+                    at,
+                    2.0,
+                    tall + 1.6 * u(78),
+                    hash(i, j, 79) % 25,
+                );
+            }
+            for k in if shade { 1 } else { 0 }..3 {
                 let at = v(-3.8 + 3.8 * k as f64 + (u(52 + k) - 0.5) * 0.5, 0.0, -2.0);
                 let yaw = quarter + (u(55 + k) - 0.5) * 0.24;
                 part(
@@ -1818,16 +1981,32 @@ fn plaza() -> (DVec3, DVec3) {
 /// ring, its ring, and their roll).
 fn stalls() -> Vec<(DVec3, f64, (i32, i32, u32))> {
     let (mid, reach) = plaza();
-    // Half the plaza, less the room the stalls need at its edge.
-    let rings = [
-        (reach.x - 4.4, reach.z - 4.0, 18),
-        ((reach.x - 4.4) * 0.73, (reach.z - 4.0) * 0.7, 13),
-        ((reach.x - 4.4) * 0.45, (reach.z - 4.0) * 0.4, 8),
-    ];
+    // Half the plaza, less the room the stalls need at its edge: they stand as close as
+    // their cloths allow, with a walk between one ring and the next.
+    let (x, z) = (reach.x - 2.2, reach.z - 2.1);
+    let rings = if marks() {
+        [
+            (x, z, 21),
+            (x * 0.735, z * 0.69, 14),
+            (x * 0.465, z * 0.385, 8),
+        ]
+    } else {
+        let (x, z) = (reach.x - 4.4, reach.z - 4.0);
+        [(x, z, 18), (x * 0.73, z * 0.7, 13), (x * 0.45, z * 0.4, 8)]
+    };
     let mut out = Vec::new();
     for (ring, (rx, rz, n)) in rings.into_iter().enumerate() {
+        // As far from one stall to the next all the way round (even steps of the angle
+        // crowd them at the two narrow ends).
+        let fine = 720;
+        let mut way = vec![0.0];
+        for q in 0..fine {
+            let t = (q as f64 + 0.5) / fine as f64 * TAU;
+            way.push(way[q] + (t.cos() * rx).hypot(t.sin() * rz));
+        }
         for k in 0..n {
-            let t = (k as f64 + 0.5) / n as f64 * TAU;
+            let share = (k as f64 + 0.5) / n as f64 * way[fine];
+            let t = way.partition_point(|&w| w < share) as f64 / fine as f64 * TAU;
             // The ways in from the four sides stay open.
             let off = (t / FRAC_PI_2).round() * FRAC_PI_2 - t;
             if ring == 0 && off.abs() < 0.2 {
@@ -1836,14 +2015,17 @@ fn stalls() -> Vec<(DVec3, f64, (i32, i32, u32))> {
             let h = hash(k, ring as i32, 80);
             let jitter = |s: u32| ((h >> s) % 100) as f64 / 100.0 - 0.5;
             let p = DVec3::new(
-                t.sin() * rx + jitter(0) * 0.7,
+                t.sin() * rx + jitter(0) * 0.4,
                 0.0,
-                t.cos() * rz + jitter(7) * 0.7,
+                t.cos() * rz + jitter(7) * 0.3,
             );
             // The outer ring looks in, the middle ring out at it across the walk between,
             // and the inner ring in at the statue.
             let toward = if ring == 1 { p } else { -p };
-            let yaw = toward.x.atan2(toward.z) + jitter(14) * 0.3;
+            // (Square to the plaza more than to the middle, as tents pitched in rows are.)
+            let round = toward.x.atan2(toward.z);
+            let square = (round / FRAC_PI_2).round() * FRAC_PI_2;
+            let yaw = square + (round - square) * 0.75 + jitter(14) * 0.14;
             out.push((mid + p, yaw, (k, ring as i32, h)));
         }
     }
@@ -1860,6 +2042,17 @@ fn square(world: &mut World, sizes: &Sizes) {
     part(world, "statue", mid + v(0.0, top, 0.0), 0.0, 2.0);
     for (at, yaw, (k, ring, h)) in stalls() {
         let jitter = |s: u32| ((h >> s) % 100) as f64 / 100.0 - 0.5;
+        // Three in four trade under a tent, blue, red or unbleached: the picture's sea of
+        // peaked cloths. The rest have a counter with an awning.
+        let roll = hash(k, ring, 82);
+        if marks() && roll % 100 < 76 {
+            let size = |s: u32| ((roll >> s) % 10) as f32 * 0.045;
+            let tent = KitPiece::new("market_tent", L)
+                .sized([2.9 + size(8), 3.0 + size(12) * 1.7, 2.65 + size(16)])
+                .seed((roll >> 20) % 6 + 25 * ((roll >> 24) % 3));
+            kit(world, tent, at, yaw);
+            continue;
+        }
         let s = 0.95 + 0.12 * (jitter(21) + 0.5);
         let cloth = stall(sizes, hash(k, ring, 81));
         part(world, cloth, at, yaw, s as f32);
@@ -1876,7 +2069,7 @@ fn square(world: &mut World, sizes: &Sizes) {
     {
         let corner = v(x * (reach.x - 1.4), 0.0, z * (reach.z - 1.4));
         post(world, sizes, mid + corner, k as f64 * 1.7);
-        let walk = v(x * reach.x * 0.5, 0.0, z * reach.z * 0.47);
+        let walk = v(x * reach.x * 0.53, 0.0, z * reach.z * 0.54);
         post(world, sizes, mid + walk, k as f64 * 2.3 + 0.8);
     }
 }
@@ -2617,6 +2810,8 @@ struct Quays {
     ashore: Vec<(DVec3, DVec3, f64)>,
     spanned: HashSet<(i32, i32)>,
     twins: Vec<Twin>,
+    /// The boat yards' sides with a slipway down into the water.
+    slips: HashSet<Side>,
 }
 
 impl Quays {
@@ -2648,6 +2843,10 @@ impl Quays {
                 }
             }
         }
+        q.slips = slipways(sizes, &q);
+        for ((i, j), (di, dj)) in q.slips.clone() {
+            q.spanned.insert((i + di, j + dj));
+        }
         q
     }
 
@@ -2667,6 +2866,39 @@ impl Quays {
             .find(|t| t.from == side || t.to == side)
             .map(|t| (t.slide, t.tall))
     }
+}
+
+/// The Raftworks' slipways: on the yards with no crane that lie on two rafts' width of open
+/// water where nothing lands, one to a yard, its south side before the others.
+fn slipways(sizes: &Sizes, quays: &Quays) -> HashSet<Side> {
+    let mut out = HashSet::new();
+    if !marks() {
+        return out;
+    }
+    for j in 0..MAP.len() as i32 {
+        for i in 0..MAP[0].len() as i32 {
+            if !present(i, j)
+                || cell(i, j) != b'W'
+                || use_of(sizes, i, j) != Use::Yard
+                || crane_yard(sizes, i, j)
+            {
+                continue;
+            }
+            let free = [(0, 1), (-1, 0), (1, 0), (0, -1)]
+                .into_iter()
+                .find(|&step| {
+                    let (di, dj) = step;
+                    (1..=2).all(|n| !present(i + di * n, j + dj * n))
+                        && !quays.landed.contains(&((i, j), step))
+                        && quays.twin(((i, j), step)).is_none()
+                        && !quays.spanned.contains(&(i + di, j + dj))
+                });
+            if let Some(step) = free {
+                out.insert(((i, j), step));
+            }
+        }
+    }
+    out
 }
 
 /// The channels' rope walks: between each two islands a crossing joins, twin masts where
@@ -2836,6 +3068,21 @@ fn stand(
                 continue;
             }
             if quays.landed.contains(&here) {
+                continue;
+            }
+            if quays.slips.contains(&here) {
+                // The yard's ways run down into the water here, a hull on most of them.
+                let edge = if di != 0 { RAFT.0 } else { RAFT.1 } * 0.5;
+                let ways = KitPiece::new("slipway", L)
+                    .sized([4.6 + (h % 8) as f32 * 0.1, 1.9, 10.4])
+                    .seed((h >> 4) % 3 * 25)
+                    .flags(if (h >> 8).is_multiple_of(4) {
+                        0
+                    } else {
+                        landmarks::SLIP_HULL
+                    });
+                let at = c + v(di as f64, 0.0, dj as f64) * edge;
+                kit(world, ways, at, (di as f64).atan2(dj as f64));
                 continue;
             }
             let roll = h % 100;
@@ -3708,10 +3955,12 @@ fn yard_top(sizes: &Sizes, i: i32, j: i32) -> Option<f64> {
         Use::Row => Some(0.0),
         Use::Landmark => Some(4.1),
         Use::Yard => Some(match cell(i, j) {
-            b'A' => 7.6,
+            b'A' => 9.4,
             b'F' if glass(sizes, i, j) => 5.6,
             b'W' | b'P' if crane_yard(sizes, i, j) => 12.5,
             b'Y' if tannery(sizes, i, j) == Tannery::Vats => 4.6,
+            b'Y' if great_hides(sizes, i, j) => 9.7,
+            b'T' | b'K' | b'L' | b'R' if shaded(i, j) => 9.4,
             _ => 4.1,
         }),
         _ => None,
@@ -5188,7 +5437,37 @@ fn town_plan(sizes: &Sizes, houses: &[House], ways: &[Crossing], share: u32) -> 
             facing: facing.as_vec3(),
         });
     }
+    plan.pieces = SET.with(|s| s.borrow().iter().filter_map(furniture).collect());
     plan
+}
+
+/// A thing in the street as the townsfolk need it told: the benches, tubs, stoves, nets,
+/// timber and eel pots they use, and what else stands in their way at the height of a knee.
+/// (The kit's pieces and the townsfolk's have the same front, +z.)
+fn furniture(s: &Set) -> Option<PlanPiece> {
+    let kind = match s.what.as_str() {
+        "stoop" => PieceKind::Bench,
+        "wash_tub" => PieceKind::WashTub,
+        "cook_stand" => PieceKind::CookStand,
+        "net_rack" => PieceKind::NetRack,
+        "timber_stack" => PieceKind::TimberStack,
+        "eel_pots" => PieceKind::EelPots,
+        "rain_barrel" | "shop_sign" | "barrel" | "crate" | "cart" => PieceKind::Other,
+        _ => return None,
+    };
+    // (Of a shop's sign only the post stands in the lane: its arm is over their heads.)
+    let half = if s.what == "shop_sign" {
+        DVec2::splat(0.1)
+    } else {
+        DVec2::new(s.half.0, s.half.1)
+    };
+    Some(PlanPiece {
+        kind,
+        at: s.at,
+        yaw: s.yaw as f32,
+        half,
+        tall: s.tall.0,
+    })
 }
 
 /// People the city: households in a share of its homes, shopkeepers, stallholders, craftsmen
@@ -5244,6 +5523,69 @@ fn people(world: &mut World, sizes: &Sizes, houses: &[House], ways: &[Crossing],
     );
 }
 
+/// The halls' names in gold over their doors, as the city's picture has them: the landmark
+/// (or the ward and the kind of house, for the ones that are a house of their ward: the one
+/// nearest a spot), the name's number, and the middle of the board and its size on the
+/// front of the model, in the model's own meters.
+type Named = (&'static str, u32, [f64; 3], [f32; 2]);
+const NAMED: &[Named] = &[
+    ("gilded_ledger", 0, [0.0, 9.0, 6.2], [8.6, 0.85]),
+    ("hall_of_seals", 1, [0.0, 7.35, 4.2], [3.9, 0.7]),
+    ("prison", 5, [0.0, 9.95, 10.65], [8.4, 1.0]),
+    ("theatre_tent", 6, [0.0, 5.05, 5.62], [5.0, 0.62]),
+    ("warehouse", 2, [0.0, 3.65, 4.2], [4.6, 0.6]),
+];
+
+/// Hangs the halls' names. Returns how many there are.
+fn names(world: &mut World, sizes: &Sizes, houses: &[House]) -> usize {
+    if !marks() {
+        return 0;
+    }
+    let mut n = 0;
+    let mut hang = |world: &mut World, at: DVec3, yaw: f64, s: f64, named: &Named| {
+        let &(_, name, on, [w, h]) = named;
+        let sign = KitPiece::new("hall_sign", L)
+            .sized([w * s as f32, h * s as f32, 0.0])
+            .seed(name);
+        let on = DQuat::from_rotation_y(yaw) * (DVec3::from_array(on) * s);
+        kit(world, sign, at + on, yaw);
+        n += 1;
+    };
+    for &(name, r, turns, scale) in LANDMARKS {
+        let Some(named) = NAMED.iter().find(|n| n.0 == name) else {
+            continue;
+        };
+        if sizes.get(name).is_none() {
+            continue;
+        }
+        let mid = (centre(r.0, r.1) + centre(r.2, r.3)) * 0.5;
+        hang(world, mid, turns as f64 * FRAC_PI_2, scale as f64, named);
+    }
+    // The Raftworks' and the Rainworks' own houses: the warehouse of the ward nearest its
+    // winch, and nearest its tanks.
+    let store = NAMED[NAMED.len() - 1];
+    for (letter, near, name) in [(b'W', (3, 18), 3), (b'R', (21, 3), 4)] {
+        let to = centre(near.0, near.1);
+        let house = houses
+            .iter()
+            .filter(|h| {
+                let (i, j) = raft_at(h.at);
+                h.name == "warehouse" && cell(i, j) == letter
+            })
+            .min_by(|a, b| a.at.distance(to).total_cmp(&b.at.distance(to)));
+        if let Some(h) = house {
+            hang(
+                world,
+                h.at,
+                h.yaw,
+                h.scale,
+                &(store.0, name, store.2, store.3),
+            );
+        }
+    }
+    n
+}
+
 /// The boats under way: one on a stretch of open channel in seven, near the decks and clear
 /// of the crossings. Nearly all carry a lantern for the evening.
 fn under_way(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)], quays: &Quays) {
@@ -5292,6 +5634,120 @@ fn under_way(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)], quays: &Qua
         }
     }
 }
+
+/// The middle of the map, and half its extent.
+fn map_box() -> (DVec3, DVec3) {
+    let (wide, deep) = (MAP[0].len() as i32, MAP.len() as i32);
+    (
+        (centre(0, 0) + centre(wide - 1, deep - 1)) * 0.5,
+        DVec3::new(
+            wide as f64 * PITCH.0 * 0.5,
+            0.0,
+            deep as f64 * PITCH.1 * 0.5,
+        ),
+    )
+}
+
+/// The great swamp that closes in round the city: where each of its trees stands and how
+/// tall it is. They stand crown to crown in long ragged banks with open leads of water
+/// between them, tallest in the middle of a bank; the nearest are three rafts from any deck,
+/// clear of the boats, and past [`SWAMP_ENDS`] of the map's reach there are none.
+fn swamp_banks() -> Vec<(DVec3, f64)> {
+    const STEP: f64 = 8.6;
+    let (middle, half) = map_box();
+    // Smooth noise from 0 to 1: a value on every corner of a square grid, eased in between.
+    let noise = |x: f64, z: f64, wide: f64, salt: u32| {
+        let (x, z) = (x / wide, z / wide);
+        let ease = |t: f64| t * t * (3.0 - 2.0 * t);
+        let (i, j) = (x.floor() as i32, z.floor() as i32);
+        let (a, b) = (ease(x - x.floor()), ease(z - z.floor()));
+        let row = |j: i32| {
+            let (l, r) = (unit(i, j, salt), unit(i + 1, j, salt));
+            l + (r - l) * a
+        };
+        row(j) + (row(j + 1) - row(j)) * b
+    };
+    let across = (half.x * SWAMP_ENDS / STEP) as i32;
+    let deep = (half.z * SWAMP_ENDS / STEP) as i32;
+    let mut trees = Vec::new();
+    for n in -deep..=deep {
+        for m in -across..=across {
+            let x = (m as f64 + 0.8 * (unit(m, n, 110) - 0.5)) * STEP;
+            let z = (n as f64 + 0.8 * (unit(m, n, 111) - 0.5)) * STEP;
+            // How far out of the middle, 1 at the map's edge, the corners a little rounded.
+            let out = ((x / half.x).abs().powi(4) + (z / half.z).abs().powi(4)).powf(0.25);
+            if out > SWAMP_ENDS {
+                continue;
+            }
+            let at = middle + DVec3::new(x, 0.0, z);
+            let i = (at.x / PITCH.0).round() as i32 + MID.0;
+            let j = (at.z / PITCH.1).round() as i32 + MID.1;
+            if (-3..=3).any(|a| (-3..=3).any(|b| present(i + a, j + b))) {
+                continue;
+            }
+            // Thicker the further out.
+            let bank = 0.68 * noise(x, z, 46.0, 112) + 0.32 * noise(x, z, 17.0, 113);
+            let thick = bank - 0.575 + 0.16 * ((out - 1.0) / (SWAMP_ENDS - 1.0)).clamp(0.0, 1.0);
+            if thick < 0.0 {
+                continue;
+            }
+            let tall = 7.5 + 34.0 * thick.min(0.2) + 4.0 * unit(m, n, 114);
+            trees.push((DVec3::new(at.x, 0.0, at.z), tall));
+        }
+    }
+    trees
+}
+
+/// The two kinds of tree the swamp's banks grow, made known to the foliage module. A swamp
+/// cypress is a larch's cousin in habit, a soft cone of level boughs with hanging twigs:
+/// heavier, bare to a third of its height, never quite straight and flat at the top with age.
+/// The water tupelo between them is an alder's: round-headed on a swollen foot. Their leaves
+/// stay on here whatever the season: a drowned city wants its swamp.
+fn swamp_kinds(world: &mut World) -> [&'static str; 2] {
+    const KINDS: [&str; 2] = ["vantress cypress", "vantress tupelo"];
+    let Some(mut library) = world.get_resource_mut::<engine_foliage::PlantLibrary>() else {
+        return KINDS;
+    };
+    if let Some(larch) = library.id("larch") {
+        let mut kind = library.get(larch).clone();
+        kind.name = KINDS[0].into();
+        kind.max_height_m = 20.0;
+        kind.crown_radius_m = 4.5;
+        kind.trunk_radius_m = 0.62;
+        kind.bark_color = [0.12, 0.1, 0.082];
+        kind.leaf_color = [0.068, 0.1, 0.044];
+        kind.accent_color = [0.1, 0.115, 0.066];
+        kind.seasons = None;
+        kind.canopy_density = 1.0;
+        kind.shape.crown_base = 0.38;
+        kind.shape.branches = 5;
+        kind.shape.angle_low_deg = 102.0;
+        kind.shape.angle_high_deg = 78.0;
+        kind.shape.gnarl = 0.6;
+        kind.shape.tip_bend = -0.5;
+        kind.shape.leaf_density = 1.05;
+        library.add(kind);
+    }
+    if let Some(alder) = library.id("alder") {
+        let mut kind = library.get(alder).clone();
+        kind.name = KINDS[1].into();
+        kind.max_height_m = 18.0;
+        kind.crown_radius_m = 4.6;
+        kind.trunk_radius_m = 0.55;
+        kind.bark_color = [0.13, 0.115, 0.095];
+        kind.leaf_color = [0.056, 0.088, 0.036];
+        kind.accent_color = [0.09, 0.1, 0.05];
+        kind.seasons = None;
+        kind.shape.crown_base = 0.4;
+        kind.shape.gnarl = 0.7;
+        kind.shape.tip_bend = -0.35;
+        library.add(kind);
+    }
+    KINDS
+}
+
+/// How far out the swamp's banks reach, as a share of the map's own half extent.
+const SWAMP_ENDS: f64 = 1.9;
 
 fn build(world: &mut World) {
     let v = DVec3::new;
@@ -5351,6 +5807,11 @@ fn build(world: &mut World) {
         count
     });
     engine::core::log::info!("vantress: left at doors and on quays: {left:?}");
+    let named = names(world, &sizes, &houses);
+    engine::core::log::info!(
+        "vantress: {named} halls carry their names, {} slipways",
+        quays.slips.len()
+    );
     under_way(world, &sizes, &cells, &quays);
     sump(world, &sizes, &cells);
     strings(world, &houses);
@@ -5365,12 +5826,7 @@ fn build(world: &mut World) {
         people(world, &sizes, &houses, &ways, share);
     }
     // Swamp cypresses in clumps on the shallows round the city, clear of every deck.
-    let half = v(
-        MAP[0].len() as f64 * PITCH.0 * 0.5,
-        0.0,
-        MAP.len() as f64 * PITCH.1 * 0.5,
-    );
-    let middle = (centre(0, 0) + centre(MAP[0].len() as i32 - 1, MAP.len() as i32 - 1)) * 0.5;
+    let (middle, half) = map_box();
     for k in 0..150 {
         let t = unit(k, 0, 96) * TAU;
         let reach = 0.96 + 0.6 * unit(k, 1, 96);
@@ -5408,6 +5864,20 @@ fn build(world: &mut World) {
                 // Some darker, some greener, some greyer.
                 tint(world, e, 7 + (hash(k, m, 101) >> 4) as usize % 4);
             }
+        }
+    }
+    // Beyond them the swamp itself: living trees, which stand their knees in the water.
+    if std::env::var("VANTRESS_SWAMP").as_deref() != Ok("off") {
+        let banks = swamp_banks();
+        engine::core::log::info!("vantress: {} trees in the swamp's banks", banks.len());
+        let [cypress, tupelo] = swamp_kinds(world);
+        for (k, (at, tall)) in banks.into_iter().enumerate() {
+            let (kind, tall) = if hash(k as i32, 1, 115) % 100 < 62 {
+                (cypress, tall)
+            } else {
+                (tupelo, tall * 0.82)
+            };
+            grow(world, kind, at - DVec3::Y * 0.35, tall);
         }
     }
     // Hearths: smoke from the chimney of about two houses in five. The renderer draws the
@@ -5668,6 +6138,8 @@ fn far_view(world: &mut World, reach: Option<f32>) {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Take {
     hour: f32,
+    /// Twice the sky and more is a closed, grey one ([`Take::OVERCAST`]): the weather's own
+    /// overcast, whose light has no side, and not only this much cloud under an open sky.
     clouds: f32,
     lamps: f32,
     /// Stops from the meter, where the take sets its own.
@@ -5681,9 +6153,16 @@ struct Take {
     /// How much of their colour dim things lose where the take sets it (the renderer's own
     /// is what the eye loses at night; a photograph, 0, keeps it all).
     rods: Option<f32>,
+    /// The picture's contrast where the take sets it (the renderer's own is 1): from high in
+    /// the air the light in between lies over the city as a thin veil, and a photographer
+    /// takes it off again.
+    contrast: Option<f32>,
 }
 
 impl Take {
+    /// The clouds of a take under a closed sky.
+    const OVERCAST: f32 = 2.0;
+
     /// The streets' light at `hour`: the weather's own sky, the lanterns as they are.
     fn at(hour: f32) -> Self {
         Self {
@@ -5694,14 +6173,15 @@ impl Take {
             reach: None,
             tint: None,
             rods: None,
+            contrast: None,
         }
     }
 
     /// The takes an environment variable asks for, else `usual`: "1660" or "1852:90:300" or
-    /// "1500:::-150" or "1848:100:600::60" or "1838:35:800:-60:35:-150:0", the hour, then
+    /// "1500:::-150" or "1848:100:600::60" or "1838:35:800:-60:35:-150:0:130", the hour, then
     /// the cloud cover, the lanterns' strength, the stops from the meter, the lanterns' reach,
-    /// the white balance and the colour dim things lose, all in hundredths; several with
-    /// commas between.
+    /// the white balance, the colour dim things lose and the contrast, all in hundredths;
+    /// several with commas between.
     fn list(name: &str, usual: Take) -> Vec<Take> {
         let list: Vec<Take> = std::env::var(name)
             .unwrap_or_default()
@@ -5718,6 +6198,7 @@ impl Take {
                     reach: parts.next().flatten().or(usual.reach),
                     tint: parts.next().flatten().or(usual.tint),
                     rods: parts.next().flatten().or(usual.rods),
+                    contrast: parts.next().flatten().or(usual.contrast),
                 })
             })
             .collect();
@@ -5738,8 +6219,11 @@ impl Take {
         let rods = self
             .rods
             .map_or(String::new(), |r| format!("_rods{:.0}", r * 100.0));
+        let contrast = self
+            .contrast
+            .map_or(String::new(), |c| format!("_c{:.0}", c * 100.0));
         format!(
-            "_at_{:.0}_{:.0}_{:.0}{stops}{reach}{tint}{rods}",
+            "_at_{:.0}_{:.0}_{:.0}{stops}{reach}{tint}{rods}{contrast}",
             self.hour * 100.0,
             self.clouds * 100.0,
             self.lamps * 100.0
@@ -5752,10 +6236,10 @@ impl Take {
 #[derive(Resource)]
 struct LampGain(f32, f32);
 
-/// The picture's white balance and the colour dim things lose, as the scene had them before
-/// any take set its own.
-#[derive(Resource)]
-struct Grade(f32, f32);
+/// The picture's white balance, the colour dim things lose and the contrast, as the scene had
+/// them before any take set its own.
+#[derive(Resource, Clone, Copy)]
+struct Grade(f32, f32, f32);
 
 /// The weather the pictures are taken in (`VANTRESS_WEATHER`: "rain", "storm", "fog",
 /// "clouds"); unset, the dry evening air the views were found in.
@@ -5763,11 +6247,25 @@ fn asked_air() -> Option<crate::town_mood::Air> {
     crate::town_mood::Air::named(&std::env::var("VANTRESS_WEATHER").ok()?)
 }
 
+/// How much cooler a take under a closed sky is balanced.
+const GREY_COOLER: f32 = 0.45;
+
 /// Lights the scene for a take.
-fn light(world: &mut World, take: Take) {
-    let air = asked_air();
+fn light(world: &mut World, take: Take, far: bool) {
+    use crate::town_mood::Air;
+    // Damp air lays a mist on open water, and across the whole city that mist is a grey
+    // sheet: the far views are taken in dry air.
+    if let Some(mut weather) = world.get_resource_mut::<engine_weather::Weather>() {
+        weather.tweaks.humidity = far.then_some(0.4);
+        weather.tweaks.fog = far.then_some(0.0);
+    }
+    let grey = take.clouds >= Take::OVERCAST;
+    let air = asked_air().or(grey.then_some(Air::Clouds));
     if let Some(air) = air {
         air.set(world);
+    } else if Air::of(world) == Some(Air::Clouds) {
+        // (After a take under a closed sky the next one opens it again.)
+        Air::Clear.set(world);
     }
     hold_hour(world, take.hour);
     // Where the sun stands tells a take before sunset (its last light is on every wall that
@@ -5781,6 +6279,14 @@ fn light(world: &mut World, take: Take) {
         engine::core::log::info!(
             "vantress: a take at {:.2} h, the sun {sun:.1} degrees up",
             take.hour
+        );
+    }
+    if let Some(state) = world.get_resource::<engine::world::WeatherState>() {
+        engine::core::log::info!(
+            "vantress: {:.0} % cloud, {:.0} % humid, fog {:.3}",
+            state.cloud_cover * 100.0,
+            state.humidity * 100.0,
+            state.fog
         );
     }
     if air.is_none()
@@ -5799,14 +6305,25 @@ fn light(world: &mut World, take: Take) {
         bank.density = mist.0 * share;
     }
     // A take that grades the picture its own way leaves the next one what the scene had.
-    let found = world.get_resource::<Grade>().map(|g| (g.0, g.1));
+    let found = world.get_resource::<Grade>().copied();
     let mut grade = None;
     if let Some(mut settings) = world.get_resource_mut::<RenderSettings>() {
-        let (balance, rods) =
-            found.unwrap_or((settings.white_balance, settings.night_desaturation));
-        settings.white_balance = take.tint.unwrap_or(balance);
-        settings.night_desaturation = take.rods.unwrap_or(rods);
-        grade = Some(Grade(balance, rods));
+        let own = found.unwrap_or(Grade(
+            settings.white_balance,
+            settings.night_desaturation,
+            settings.contrast,
+        ));
+        // (Under a closed sky everything is lit by grey cloud, which the renderer's own
+        // balance, set for sunlight, shows as yellow: a photographer cools it.)
+        let usual = if air == Some(Air::Clouds) {
+            own.0 - GREY_COOLER
+        } else {
+            own.0
+        };
+        settings.white_balance = take.tint.unwrap_or(usual);
+        settings.night_desaturation = take.rods.unwrap_or(own.1);
+        settings.contrast = take.contrast.unwrap_or(own.2);
+        grade = Some(own);
     }
     if let (None, Some(grade)) = (found, grade) {
         world.insert_resource(grade);
@@ -5986,7 +6503,8 @@ impl Run {
 /// `VANTRESS_STREET_EV`, 0; `VANTRESS_AIR_EV`,
 /// 14, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
 /// `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the channels' twin masts
-/// out; `VANTRESS_TRY` takes trial views (520 on, 570 on).
+/// out, `VANTRESS_SWAMP=off` the swamp's banks; `VANTRESS_TRY` takes trial views (520 on,
+/// 570 on).
 /// `VANTRESS_WEAR=off` builds it with new decks and bare doorsteps (no stains, repairs,
 /// moss, sedge or puddles; no benches, tubs, eel pots, nets, timber, cooks or shop signs);
 /// views 506 to 509 (556 to 559 at dusk) are of those. `VANTRESS_BOATS=dark` leaves the
@@ -5995,6 +6513,8 @@ impl Run {
 /// the roofs out (its planks, ladders, ropes and roofers' ladders, and the ladders up to it
 /// from the catwalks; `VANTRESS_HIGH=tell` logs where its ways lie); views 513 to 518 (563
 /// to 568 at dusk) are of it.
+/// `VANTRESS_MARKS=off` builds it without the market's tents, the great hides, the slipways,
+/// the halls' names and the avenue of Argent Heights.
 /// `VANTRESS_WORKS=off` builds the city without Reedwalk's pits, flumes and vats, Fossil
 /// Reach's glass sheds and the drains' pouring streams. `VANTRESS_PEOPLE` (homes in a hundred
 /// that are lived in; unset: none) gives the city its townsfolk, and the script then plays
@@ -6054,6 +6574,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             reach: Some(1.0),
             tint: Some(-0.5),
             rods: Some(0.0),
+            contrast: None,
         },
     );
     let haze = env("VANTRESS_HAZE", 40) as f32 * 1e-6;
@@ -6087,6 +6608,11 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             world.resource_mut::<FogSettings>().density = haze;
             if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
                 weather.fog = 0.0;
+            }
+            // The plants grow in the frame that sets them, not over the next hundred: a
+            // picture is not taken of half a swamp.
+            if let Some(mut loading) = world.get_resource_mut::<engine_foliage::FoliageLoading>() {
+                loading.background = false;
             }
             build(world);
         })),
@@ -6458,6 +6984,15 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             wait,
             "a_ladder_up_to_a_higher_roof_in_reedwalk",
         ),
+        // The frame of the city's own picture: the wards from shore to shore, the swamp
+        // round the edges.
+        (
+            41.0,
+            v(-14.0, 150.0, 226.0),
+            v(-8.0, 0.0, 14.0),
+            wait * 3,
+            "vantress_as_its_picture_has_it",
+        ),
     ];
     // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees, and
     // if need be the frames to settle) takes trial views, numbered from 520 by day and from
@@ -6518,7 +7053,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                 let reach = from.distance(to) as f32;
                 let compensation = take.stops.unwrap_or(compensation);
                 steps.push(Step::Do(Box::new(move |world, editor| {
-                    light(world, take);
+                    light(world, take, far);
                     far_view(world, far.then_some(reach));
                     world.resource_mut::<FogSettings>().density = if far { air_haze } else { haze };
                     if let Some(mut c) = world.get_mut::<Camera>(editor.camera) {
@@ -6737,6 +7272,27 @@ mod tests {
             }
         }
         Sizes(map)
+    }
+
+    /// The swamp closes in on every side of the city and keeps off its decks and boats.
+    #[test]
+    fn the_swamp_closes_in_all_round_and_keeps_off_the_decks() {
+        let trees = swamp_banks();
+        assert!((700..1200).contains(&trees.len()), "{} trees", trees.len());
+        let (middle, half) = map_box();
+        let mut sides = [0; 8];
+        for (at, tall) in &trees {
+            assert!((7.0..19.0).contains(tall), "{tall} m tall");
+            let d = *at - middle;
+            sides[((d.z / half.z).atan2(d.x / half.x) / TAU * 8.0).rem_euclid(8.0) as usize] += 1;
+            for (i, j) in (0..MAP.len() as i32)
+                .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
+                .filter(|&(i, j)| present(i, j))
+            {
+                assert!(centre(i, j).distance(*at) > 25.0, "a tree by raft {i} {j}");
+            }
+        }
+        assert!(sides.iter().all(|&n| n > 25), "{sides:?}");
     }
 
     /// The rafts reached from the statue's deck to deck and over `ways`.
@@ -7010,6 +7566,18 @@ mod tests {
             let (a, b) = c.ends();
             assert!(on_walk(&plan, (a + b) * 0.5), "no floor under {c:?}");
         }
+        // They are told of the benches, tubs and stoves at the doors, each where it stands.
+        let told = |k: PieceKind| plan.pieces.iter().filter(|p| p.kind == k).count();
+        assert!(told(PieceKind::Bench) > 60 && told(PieceKind::WashTub) > 15);
+        assert!(told(PieceKind::CookStand) > 5 && told(PieceKind::NetRack) > 5);
+        for p in &plan.pieces {
+            assert!(
+                on_walk(&plan, p.at),
+                "a {:?} off the decks at {}",
+                p.kind,
+                p.at
+            );
+        }
         // With nobody at home the places of work are still there.
         let empty = town_plan(&sizes, &houses, &ways, 0);
         assert!(!empty.houses.is_empty());
@@ -7152,6 +7720,49 @@ mod tests {
     /// Evening on the water: nearly every boat under way and some of the moored ones carry
     /// a lantern, only as many of those have a light as the renderer's lamp tiles leave room
     /// for, and no boat lies on a deck.
+    /// The market's tents stand close, but none in another: their cloths may lap a hand's
+    /// width, and the four ways in stay open.
+    #[test]
+    fn the_market_tents_stand_clear_of_one_another() {
+        let (mid, reach) = plaza();
+        let all = stalls();
+        assert!(all.len() > 34, "only {} stalls", all.len());
+        let corners = |&(at, yaw, _): &(DVec3, f64, (i32, i32, u32))| {
+            [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, z)| {
+                at + DQuat::from_rotation_y(yaw) * DVec3::new(x * 1.65, 0.0, z * 1.52)
+            })
+        };
+        let lap = |a: &[DVec3; 4], b: &[DVec3; 4]| {
+            let mut least = f64::MAX;
+            for poly in [a, b] {
+                for i in 0..2 {
+                    let n = (poly[i + 1] - poly[i]).normalize();
+                    let span = |p: &[DVec3; 4]| {
+                        p.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| {
+                            (lo.min(c.dot(n)), hi.max(c.dot(n)))
+                        })
+                    };
+                    let (a, b) = (span(a), span(b));
+                    least = least.min(a.1.min(b.1) - a.0.max(b.0));
+                }
+            }
+            least
+        };
+        for (i, a) in all.iter().enumerate() {
+            let p = a.0 - mid;
+            assert!(
+                p.x.abs() < reach.x - 1.4 && p.z.abs() < reach.z - 1.4,
+                "{p}"
+            );
+            let way_in = p.x.abs().min(p.z.abs());
+            assert!(a.2.1 != 0 || way_in > 1.7, "a tent in a way in: {p}");
+            for b in &all[..i] {
+                let lap = lap(&corners(a), &corners(b));
+                assert!(lap < 0.25, "{} and {} lap {lap:.2} m", a.0, b.0);
+            }
+        }
+    }
+
     #[test]
     fn the_boats_carry_lanterns_and_only_a_few_of_them_lights() {
         AFLOAT.with(|a| a.borrow_mut().clear());

@@ -123,6 +123,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         }
     });
     crate::town_mood::rows(ui, world);
+    crate::town_dress::row(ui, &mut editor.build.dressed);
     let tool = &mut editor.build;
     // What is picked now. When that changed since the last frame, by a click here or from
     // elsewhere, its tab comes to the front.
@@ -145,6 +146,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             tool.tab = pick.0;
         }
         tool.tab_pick = pick.1;
+        tool.dressed.brush = false;
     }
     let root = world
         .get_resource::<engine::assets::AssetServer>()
@@ -320,6 +322,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     && tool.model.is_none()
                     && tool.ward.is_none()
                     && !tool.drawing_wall
+                    && !tool.dressed.brush
                     && tool.piece == p.key;
                 if ui
                     .selectable_label(on, format!("{} {}", p.icon, p.label))
@@ -330,6 +333,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                         tool.kind = 0;
                     }
                     tool.piece = p.key;
+                    tool.dressed.brush = false;
                     tool.span_from = None;
                     tool.blueprint = None;
                     tool.model = None;
@@ -614,29 +618,16 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         {
             town::roof_building(world, editor, b);
         }
-    });
-    // One click for all that people leave about a house.
-    ui.horizontal(|ui| {
         if ui
             .button("🪣 Dress it")
             .on_hover_text(
                 "Put what people leave about a house along its walls: benches, barrels, \
                  firewood, a wash tub, a shop's sign, rain chains from the eaves. The ways in \
-                 stay open. Press again for another arrangement; what you put there yourself \
-                 stays. Shift+click dresses every building.",
+                 stay open. Again for another arrangement; what you put there yourself stays.",
             )
             .clicked()
         {
-            if ui.input(|i| i.modifiers.shift) {
-                for (e, _) in &list {
-                    crate::town_dress::dress(world, editor, *e);
-                }
-            } else {
-                crate::town_dress::dress(world, editor, b);
-            }
-        }
-        for much in crate::town_dress::Much::ALL {
-            ui.selectable_value(&mut editor.build.dressed.much, much, much.label());
+            crate::town_dress::dress(world, editor, &[b]);
         }
     });
     let Some(room) = world.get::<Room>(b).cloned() else {
