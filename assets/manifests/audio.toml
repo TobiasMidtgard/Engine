@@ -10274,3 +10274,157 @@ sha256 = "6acff9bb1f5d1c2bb4786cb23388eb407cfadeeb746b5fe3597b0a1e3ec6580a"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/KandiKlover/sounds/641146/"
 author = "KandiKlover"
+
+# Wind: a breeze, a strong wind, a gale
+# Wind (wind_breeze): A light breeze at night in the dunes of west Denmark.
+[[file]]
+path = "audio/weather/wind/kinoton_wind_breeze_393567.ogg"
+url = "https://cdn.freesound.org/previews/393/393567_2247456-hq.ogg"
+sha256 = "c3eaf2ef4f4fee1153249b48e74892c4425052517cf4bed03c988736cfba23dd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/393567/"
+author = "Kinoton"
+# Wind (wind_breeze): Wind over a spring prairie field.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_breeze_215414.ogg"
+url = "https://cdn.freesound.org/previews/215/215414_1661766-hq.ogg"
+sha256 = "b00bac9828f0dff6e7417264203442ea560ce9450f55aa97f1adc7f0bee127c9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/215414/"
+author = "felix.blume"
+# Wind (wind_breeze): Wind through grass in the bush.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_breeze_171445.ogg"
+url = "https://cdn.freesound.org/previews/171/171445_1661766-hq.ogg"
+sha256 = "8232b0a3e05caa0e08da51cc91a859b70b45c87d786c96468ad9efd44ab6b725"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/171445/"
+author = "felix.blume"
+# Wind (wind_breeze): A windy evening in the Scottish Highlands.
+[[file]]
+path = "audio/weather/wind/inchadney_wind_breeze_103959.ogg"
+url = "https://cdn.freesound.org/previews/103/103959_28867-hq.ogg"
+sha256 = "e51f8495b145d8f1bb566129ee2784266145c49a61f5e4aa79838e48e3733188"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/inchadney/sounds/103959/"
+author = "inchadney"
+# Wind (wind_breeze): Light wind through a lone tree in the desert.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_breeze_187756.ogg"
+url = "https://cdn.freesound.org/previews/187/187756_1661766-hq.ogg"
+sha256 = "309f00b8c17c593d332d41e32977756801980e36e656e957b7930db4f77eae42"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/187756/"
+author = "felix.blume"
+# Wind (wind_strong): Strong wind over a plain through bushes and grass.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_strong_167684.ogg"
+url = "https://cdn.freesound.org/previews/167/167684_1661766-hq.ogg"
+sha256 = "f24dd5b24696d334387b4bf89f3dcc1facae87f8ec750446334973d4aa2d99f3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/167684/"
+author = "felix.blume"
+# Wind (wind_strong): Strong wind blowing and howling in the desert.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_strong_146914.ogg"
+url = "https://cdn.freesound.org/previews/146/146914_1661766-hq.ogg"
+sha256 = "1542d49090f33c11358a802b3d6bf1240f864e7d802141d304a82ba61f253ae9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/146914/"
+author = "felix.blume"
+# Wind (wind_strong): Strong wind through rocks on a mountain.
+[[file]]
+path = "audio/weather/wind/leandros_ntounis_wind_strong_163608.ogg"
+url = "https://cdn.freesound.org/previews/163/163608_59982-hq.ogg"
+sha256 = "c83e73f2d28556339853bdb53fb7fa4a8d91d4e853751356abe63a457cf28e58"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Leandros.Ntounis/sounds/163608/"
+author = "Leandros.Ntounis"
+# Wind (wind_strong): Strong gusts on vegetation at night by a beach.
+[[file]]
+path = "audio/weather/wind/dobroide_wind_strong_77647.ogg"
+url = "https://cdn.freesound.org/previews/77/77647_8043-hq.ogg"
+sha256 = "e814683c22e39344b54c80af3d3cc797b8cd79c7941d4f7de1f680f161a57e79"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/77647/"
+author = "dobroide"
+# Wind (wind_strong): Wind over cactus spines on a mountaintop.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_strong_156414.ogg"
+url = "https://cdn.freesound.org/previews/156/156414_1661766-hq.ogg"
+sha256 = "f5db7caad9b7963dfb1526d5dae56d7523dfe008a77f6ce550d17a66caeecc34"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/156414/"
+author = "felix.blume"
+# Wind (wind_strong): Wind howling in a barbed fence on a hilltop.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_strong_147777.ogg"
+url = "https://cdn.freesound.org/previews/147/147777_1661766-hq.ogg"
+sha256 = "25bd14c5ff855007544b46ae08952cb2854ea3b1f007a8158f883b8c9cc318d9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/147777/"
+author = "felix.blume"
+# Wind (wind_gale): A major wind storm in a backyard.
+[[file]]
+path = "audio/weather/wind/coneybeare_wind_gale_127563.ogg"
+url = "https://cdn.freesound.org/previews/127/127563_681316-hq.ogg"
+sha256 = "110b76d568501600bc54d25c935ab07069c8e34b91d5bd3731576abed99220b2"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/coneybeare/sounds/127563/"
+author = "coneybeare"
+# Wind (wind_gale): Storm wind off the sea onto a hillside, sheltered behind a tree.
+[[file]]
+path = "audio/weather/wind/juskiddink_wind_gale_136287.ogg"
+url = "https://cdn.freesound.org/previews/136/136287_649468-hq.ogg"
+sha256 = "c134d19d94f3a4541b2a4d6456eef1d5d4faff393a9808d81407e88012d11f43"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/136287/"
+author = "juskiddink"
+# Wind (wind_gale): Storm wind gusting over a gorge.
+[[file]]
+path = "audio/weather/wind/juskiddink_wind_gale_81187.ogg"
+url = "https://cdn.freesound.org/previews/81/81187_649468-hq.ogg"
+sha256 = "ff63a9275c883b093e7f9dba0d9b962b247205744a94ee395cf932913f21ef83"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/81187/"
+author = "juskiddink"
+# Wind (wind_gale): Storm wind in a backyard, sheltered by a garage wall.
+[[file]]
+path = "audio/weather/wind/juskiddink_wind_gale_59818.ogg"
+url = "https://cdn.freesound.org/previews/59/59818_649468-hq.ogg"
+sha256 = "9c9094578a763f0b5f7a8826091b463da1bbddcd3edc87f6c425ba7d32d99fc9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/59818/"
+author = "juskiddink"
+# Wind (wind_gale): Wind howling and singing in a road sign on a mountain pass.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_gale_349186.ogg"
+url = "https://cdn.freesound.org/previews/349/349186_1661766-hq.ogg"
+sha256 = "1800692d249c29aa195b90b402c30e7934840b79da9a255407338c9ffceb78f1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/349186/"
+author = "felix.blume"
+# Wind (wind_gale): Wind howling in an antenna and its wire on a clifftop.
+[[file]]
+path = "audio/weather/wind/felix_blume_wind_gale_147599.ogg"
+url = "https://cdn.freesound.org/previews/147/147599_1661766-hq.ogg"
+sha256 = "02c8f9a555771ee13e4019cb71c388be5bdb6bd28e19e7cf9e55b621ff95e2b7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/147599/"
+author = "felix.blume"
+# Wind (wind_gale): Gale gusts howling through stones and fences on a headland.
+[[file]]
+path = "audio/weather/wind/kevp888_wind_gale_573289.ogg"
+url = "https://cdn.freesound.org/previews/573/573289_9034501-hq.ogg"
+sha256 = "74ba408461d8ea4821b799b4e3def66fcd79c0c86eb1871ee592efbf1cf9b2bc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kevp888/sounds/573289/"
+author = "kevp888"
+# Wind (wind_gale): Typhoon wind from a house terrace.
+[[file]]
+path = "audio/weather/wind/kevp888_wind_gale_464043.ogg"
+url = "https://cdn.freesound.org/previews/464/464043_9034501-hq.ogg"
+sha256 = "3356e4d45178db59902d2e221cfc264caddf6d9245f69f8d2dc0a5cf9515f635"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kevp888/sounds/464043/"
+author = "kevp888"

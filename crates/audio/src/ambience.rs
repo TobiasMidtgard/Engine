@@ -331,12 +331,87 @@ impl Sound for RainSound {
     }
 }
 
-/// Wind past the listener. Parameters: `speed` (m/s of air past the ears).
+/// Recorded takes (`assets/audio/wind.json`): `wind_breeze`, `wind_strong`, `wind_gale`.
+pub fn wind_takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/wind.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/wind.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// Recorded wind: a breeze, a strong wind, a gale (a storm heard from indoors is the gale's,
+/// `gale.rs`).
+#[derive(Clone, Default)]
+pub struct WindTakes {
+    pub breeze: Held,
+    pub strong: Held,
+    pub gale: Held,
+}
+
+impl WindTakes {
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool) -> Self {
+        Self {
+            breeze: Held::gather(recordings, wait, "wind_breeze"),
+            strong: Held::gather(recordings, wait, "wind_strong"),
+            gale: Held::gather(recordings, wait, "wind_gale"),
+        }
+    }
+
+    /// Whether every strength of wind has its takes.
+    pub fn is_complete(&self) -> bool {
+        !(self.breeze.is_empty() || self.strong.is_empty() || self.gale.is_empty())
+    }
+}
+
+struct WindBeds {
+    /// breeze, strong, gale.
+    beds: [crate::roof::StereoBed; 3],
+    /// The world's wind at the listener (not their own motion), m/s, and its target.
+    wind: f32,
+    target: f32,
+}
+
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The recorded wind's level at RMS 1 for a wind of `speed` m/s.
+pub fn recorded_wind_level(speed: f32) -> f32 {
+    WIND_GAIN * smoothstep(0.8, 3.0, speed) * (speed.max(0.0) / 10.0).powf(1.6).min(3.0)
+}
+
+/// How much of each recorded wind plays at `speed` m/s (breeze, strong, gale; their squares
+/// sum to 1).
+pub fn wind_shares(speed: f32) -> [f32; 3] {
+    let breeze = 1.0 - smoothstep(6.0, 10.0, speed);
+    let gale = smoothstep(12.0, 18.0, speed);
+    let strong = (1.0 - breeze - gale).max(0.0);
+    [breeze.sqrt(), strong.sqrt(), gale.sqrt()]
+}
+
+/// The recorded wind at 10 m/s, RMS.
+const WIND_GAIN: f32 = 0.03;
+/// The modelled wind under the recorded wind.
+const WIND_UNDER_RECORDED: f32 = 0.5;
+
+/// Wind past the listener. Parameters: `speed` (m/s of air past the ears), and `wind` (the
+/// world's wind there, m/s, for the recorded wind: running doesn't raise a gale).
 pub struct WindSound {
     fs: f32,
     rng: Noise,
     speed: f32,
     target: f32,
+    beds: Option<Box<WindBeds>>,
     bands: [Biquad; 2],
     hiss: [Biquad; 2],
     rumble: [Biquad; 2],
@@ -360,7 +435,40 @@ impl WindSound {
             gust: Biquad::lowpass(fs, 0.6, 0.7),
             wander: Biquad::lowpass(fs, 0.3, 0.7),
             t: 0,
+            beds: None,
         }
+    }
+
+    /// Recorded wind under the modelled wind, where there are takes (a strength with none of
+    /// its own borrows the nearest's).
+    pub fn with_takes(mut self, takes: WindTakes, seed: u64) -> Self {
+        let WindTakes {
+            breeze,
+            strong,
+            gale,
+        } = takes;
+        let or =
+            |h: &Held, a: &Held, b: &Held| [h, a, b].into_iter().find(|x| !x.is_empty()).cloned();
+        let (Some(b), Some(s), Some(g)) = (
+            or(&breeze, &strong, &gale),
+            or(&strong, &breeze, &gale),
+            or(&gale, &strong, &breeze),
+        ) else {
+            return self;
+        };
+        let fs = self.fs;
+        let bed = |h: Held, k: u64| crate::roof::StereoBed::new(fs, h, 2.5, seed ^ k);
+        self.beds = Some(Box::new(WindBeds {
+            beds: [bed(b, 0x4252), bed(s, 0x5354), bed(g, 0x4741)],
+            wind: 0.0,
+            target: 0.0,
+        }));
+        self
+    }
+
+    /// Whether recorded wind plays under the modelled wind.
+    pub fn is_recorded(&self) -> bool {
+        self.beds.is_some()
     }
 
     /// Level of the main band at `speed` m/s (linear amplitude).
@@ -375,18 +483,33 @@ impl Sound for WindSound {
     }
 
     fn set_param(&mut self, name: &str, value: f32) {
-        if name == "speed" {
-            self.target = value.max(0.0);
+        match name {
+            "speed" => self.target = value.max(0.0),
+            "wind" => {
+                if let Some(b) = &mut self.beds {
+                    b.target = value.max(0.0);
+                }
+            }
+            _ => {}
         }
     }
 
     fn fill(&mut self, out: &mut [f32]) -> usize {
         let frames = out.len() / 2;
         let fs = self.fs;
+        let under = if self.beds.is_some() {
+            WIND_UNDER_RECORDED
+        } else {
+            1.0
+        };
         for f in 0..frames {
             if self.t.is_multiple_of(64) {
                 let k = 1.0 - (-64.0 / (0.4 * fs)).exp();
                 self.speed += (self.target - self.speed) * k;
+                if let Some(b) = &mut self.beds {
+                    let k = 1.0 - (-64.0 / (1.5 * fs)).exp();
+                    b.wind += (b.target - b.wind) * k;
+                }
                 let v = self.speed;
                 for (c, b) in self.bands.iter_mut().enumerate() {
                     b.retune(Biquad::bandpass(
@@ -429,8 +552,14 @@ impl Sound for WindSound {
                     + self.rumble[c].process(n) * buffet * g
                     + w;
             }
-            out[f * 2] = ch[0] * pl * std::f32::consts::SQRT_2;
-            out[f * 2 + 1] = ch[1] * pr * std::f32::consts::SQRT_2;
+            out[f * 2] = ch[0] * pl * std::f32::consts::SQRT_2 * under;
+            out[f * 2 + 1] = ch[1] * pr * std::f32::consts::SQRT_2 * under;
+        }
+        if let Some(b) = &mut self.beds {
+            let level = recorded_wind_level(b.wind);
+            for (bed, share) in b.beds.iter_mut().zip(wind_shares(b.wind)) {
+                bed.fill(&mut out[..frames * 2], level * share);
+            }
         }
         frames
     }
@@ -1248,6 +1377,36 @@ mod tests {
         let n = sound.fill(&mut buf);
         let x = &buf[..n * 2];
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    #[test]
+    fn wind_has_recordings_for_every_strength_and_blows_without_them() {
+        for species in ["wind_breeze", "wind_strong", "wind_gale"] {
+            let cuts: Vec<_> = wind_takes()
+                .iter()
+                .filter(|t| t.species == species)
+                .flat_map(|t| t.cuts.iter())
+                .collect();
+            assert!(cuts.len() >= 20, "{species}: {} cuts", cuts.len());
+            // A bed drops a take not longer than two of its crossfades (5 s here).
+            assert!(cuts.iter().all(|c| c.end - c.start > 9.0), "{species}");
+        }
+        // The shares hand over from breeze to gale with equal power.
+        for v in [0.0, 5.0, 8.0, 11.0, 15.0, 25.0] {
+            let p: f32 = wind_shares(v).iter().map(|s| s * s).sum();
+            assert!((p - 1.0).abs() < 1e-4, "{v}: {p}");
+        }
+        assert_eq!(wind_shares(2.0)[0], 1.0);
+        assert_eq!(wind_shares(25.0)[2], 1.0);
+        assert!(recorded_wind_level(15.0) > recorded_wind_level(5.0));
+        assert_eq!(recorded_wind_level(0.0), 0.0);
+        // With nothing loaded the wind is its modelled self.
+        let mut recordings = Recordings::default();
+        let mut w = WindSound::new(FS, 3).with_takes(WindTakes::gather(&mut recordings, false), 3);
+        assert!(!w.is_recorded());
+        w.set_param("speed", 12.0);
+        w.set_param("wind", 12.0);
+        assert!(rms_of(&mut w, 2.0) > 1e-3);
     }
 
     fn render(sound: &mut dyn Sound, secs: f32) -> Vec<f32> {

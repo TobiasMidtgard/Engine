@@ -1,0 +1,963 @@
+{
+ "_about": "Wind beds (engine_audio::ambience::WindSound): wind_breeze, wind_strong, wind_gale. 15 s cuts at the file's steady level, without bangs or buffeting (99.9th percentile under 8x RMS, peak under 14x, at most 3 hits over 15x RMS a cut). Cut by scratchpad r128/cut.py.",
+ "files": [
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/coneybeare_wind_gale_127563.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.07568,
+     "crest": 5.2
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.09058,
+     "crest": 7.4
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.13958,
+     "crest": 5.1
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.11259,
+     "crest": 4.3
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.10168,
+     "crest": 5.2
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.10323,
+     "crest": 5.3
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.08499,
+     "crest": 5.2
+    },
+    {
+     "start": 105.5,
+     "end": 120.5,
+     "rms": 0.06894,
+     "crest": 4.8
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.06321,
+     "crest": 4.8
+    },
+    {
+     "start": 135.5,
+     "end": 150.5,
+     "rms": 0.06667,
+     "crest": 4.4
+    }
+   ]
+  },
+  {
+   "species": "wind_strong",
+   "calls": [
+    "wind_strong"
+   ],
+   "file": "audio/weather/wind/dobroide_wind_strong_77647.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.0304,
+     "crest": 8.4
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.01279,
+     "crest": 9.7
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.01571,
+     "crest": 13.5
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.01199,
+     "crest": 10.2
+    },
+    {
+     "start": 105.5,
+     "end": 120.5,
+     "rms": 0.01475,
+     "crest": 8.6
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.01587,
+     "crest": 8.7
+    },
+    {
+     "start": 135.5,
+     "end": 150.5,
+     "rms": 0.00818,
+     "crest": 6.1
+    }
+   ]
+  },
+  {
+   "species": "wind_breeze",
+   "calls": [
+    "wind_breeze"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_breeze_171445.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.0425,
+     "crest": 13.9
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.07172,
+     "crest": 11.1
+    },
+    {
+     "start": 90.5,
+     "end": 107.68,
+     "rms": 0.08373,
+     "crest": 11.7
+    }
+   ]
+  },
+  {
+   "species": "wind_breeze",
+   "calls": [
+    "wind_breeze"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_breeze_187756.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.06905,
+     "crest": 6.2
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.10637,
+     "crest": 6.9
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.11337,
+     "crest": 5.9
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.10808,
+     "crest": 6.7
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.10516,
+     "crest": 8.3
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.06262,
+     "crest": 5.3
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.05789,
+     "crest": 5.4
+    },
+    {
+     "start": 135.5,
+     "end": 150.5,
+     "rms": 0.09031,
+     "crest": 7.4
+    },
+    {
+     "start": 150.5,
+     "end": 165.5,
+     "rms": 0.10082,
+     "crest": 5.2
+    },
+    {
+     "start": 165.5,
+     "end": 180.5,
+     "rms": 0.09605,
+     "crest": 5.2
+    }
+   ]
+  },
+  {
+   "species": "wind_breeze",
+   "calls": [
+    "wind_breeze"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_breeze_215414.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.14445,
+     "crest": 7.2
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.07418,
+     "crest": 7.4
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.06759,
+     "crest": 7.7
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.10248,
+     "crest": 7.5
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.07518,
+     "crest": 6.0
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.09423,
+     "crest": 5.9
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.11245,
+     "crest": 7.1
+    },
+    {
+     "start": 105.5,
+     "end": 120.5,
+     "rms": 0.06354,
+     "crest": 8.2
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.08801,
+     "crest": 8.3
+    },
+    {
+     "start": 150.5,
+     "end": 165.5,
+     "rms": 0.09029,
+     "crest": 8.6
+    }
+   ]
+  },
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_gale_147599.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.0723,
+     "crest": 7.6
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.0906,
+     "crest": 6.9
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.09585,
+     "crest": 6.5
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.0753,
+     "crest": 6.3
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.08249,
+     "crest": 5.8
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.08503,
+     "crest": 5.3
+    },
+    {
+     "start": 105.5,
+     "end": 120.15,
+     "rms": 0.0871,
+     "crest": 5.3
+    }
+   ]
+  },
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_gale_349186.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.21605,
+     "crest": 4.2
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.17557,
+     "crest": 6.4
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.18597,
+     "crest": 6.9
+    }
+   ]
+  },
+  {
+   "species": "wind_strong",
+   "calls": [
+    "wind_strong"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_strong_146914.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.20454,
+     "crest": 5.8
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.20125,
+     "crest": 5.2
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.18917,
+     "crest": 5.9
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.13926,
+     "crest": 7.3
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.10883,
+     "crest": 6.5
+    },
+    {
+     "start": 135.5,
+     "end": 150.27,
+     "rms": 0.11539,
+     "crest": 6.1
+    }
+   ]
+  },
+  {
+   "species": "wind_strong",
+   "calls": [
+    "wind_strong"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_strong_147777.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.16416,
+     "crest": 5.5
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.1616,
+     "crest": 5.5
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.18801,
+     "crest": 5.6
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.1318,
+     "crest": 5.6
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.13932,
+     "crest": 5.3
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.12839,
+     "crest": 5.9
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.11293,
+     "crest": 6.4
+    },
+    {
+     "start": 105.5,
+     "end": 119.96,
+     "rms": 0.09906,
+     "crest": 5.7
+    }
+   ]
+  },
+  {
+   "species": "wind_strong",
+   "calls": [
+    "wind_strong"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_strong_156414.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.02496,
+     "crest": 9.0
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.02514,
+     "crest": 7.1
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.02347,
+     "crest": 5.8
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.012,
+     "crest": 8.7
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.01297,
+     "crest": 8.4
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.0131,
+     "crest": 7.3
+    }
+   ]
+  },
+  {
+   "species": "wind_strong",
+   "calls": [
+    "wind_strong"
+   ],
+   "file": "audio/weather/wind/felix_blume_wind_strong_167684.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.08884,
+     "crest": 7.5
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.1445,
+     "crest": 8.4
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.13845,
+     "crest": 8.9
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.14517,
+     "crest": 6.4
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.10611,
+     "crest": 6.6
+    },
+    {
+     "start": 105.5,
+     "end": 120.5,
+     "rms": 0.09875,
+     "crest": 7.0
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.12713,
+     "crest": 6.8
+    },
+    {
+     "start": 135.5,
+     "end": 150.5,
+     "rms": 0.10487,
+     "crest": 11.5
+    },
+    {
+     "start": 150.5,
+     "end": 165.5,
+     "rms": 0.12607,
+     "crest": 10.0
+    },
+    {
+     "start": 165.5,
+     "end": 180.7,
+     "rms": 0.11635,
+     "crest": 5.4
+    }
+   ]
+  },
+  {
+   "species": "wind_breeze",
+   "calls": [
+    "wind_breeze"
+   ],
+   "file": "audio/weather/wind/inchadney_wind_breeze_103959.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.0336,
+     "crest": 5.3
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.01739,
+     "crest": 5.2
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.01443,
+     "crest": 5.8
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.02479,
+     "crest": 7.3
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.01156,
+     "crest": 6.4
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.00997,
+     "crest": 6.2
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.01371,
+     "crest": 5.6
+    },
+    {
+     "start": 105.5,
+     "end": 120.5,
+     "rms": 0.01667,
+     "crest": 6.8
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.01058,
+     "crest": 6.9
+    },
+    {
+     "start": 135.5,
+     "end": 150.5,
+     "rms": 0.0112,
+     "crest": 5.9
+    }
+   ]
+  },
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/juskiddink_wind_gale_136287.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.19172,
+     "crest": 5.6
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.19399,
+     "crest": 4.8
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.21739,
+     "crest": 4.8
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.20701,
+     "crest": 4.7
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.21075,
+     "crest": 4.4
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.20232,
+     "crest": 5.2
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.2134,
+     "crest": 5.1
+    },
+    {
+     "start": 105.5,
+     "end": 128.94,
+     "rms": 0.18546,
+     "crest": 5.6
+    }
+   ]
+  },
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/juskiddink_wind_gale_59818.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.03546,
+     "crest": 5.8
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.03308,
+     "crest": 5.0
+    },
+    {
+     "start": 30.5,
+     "end": 41.65,
+     "rms": 0.03289,
+     "crest": 4.9
+    }
+   ]
+  },
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/juskiddink_wind_gale_81187.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.10297,
+     "crest": 7.0
+    },
+    {
+     "start": 15.5,
+     "end": 40.49,
+     "rms": 0.12185,
+     "crest": 6.5
+    }
+   ]
+  },
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/kevp888_wind_gale_464043.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.03965,
+     "crest": 6.1
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.03655,
+     "crest": 4.2
+    },
+    {
+     "start": 30.5,
+     "end": 52.14,
+     "rms": 0.03656,
+     "crest": 5.2
+    }
+   ]
+  },
+  {
+   "species": "wind_gale",
+   "calls": [
+    "wind_gale"
+   ],
+   "file": "audio/weather/wind/kevp888_wind_gale_573289.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.04668,
+     "crest": 12.1
+    },
+    {
+     "start": 15.5,
+     "end": 33.65,
+     "rms": 0.06421,
+     "crest": 7.4
+    }
+   ]
+  },
+  {
+   "species": "wind_breeze",
+   "calls": [
+    "wind_breeze"
+   ],
+   "file": "audio/weather/wind/kinoton_wind_breeze_393567.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.01042,
+     "crest": 4.7
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.01035,
+     "crest": 4.7
+    },
+    {
+     "start": 30.5,
+     "end": 45.5,
+     "rms": 0.01,
+     "crest": 5.3
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.01056,
+     "crest": 4.8
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.01091,
+     "crest": 4.9
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.01161,
+     "crest": 4.9
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.01149,
+     "crest": 4.5
+    },
+    {
+     "start": 105.5,
+     "end": 120.5,
+     "rms": 0.01152,
+     "crest": 4.5
+    },
+    {
+     "start": 120.5,
+     "end": 135.5,
+     "rms": 0.0129,
+     "crest": 4.7
+    },
+    {
+     "start": 135.5,
+     "end": 150.5,
+     "rms": 0.01163,
+     "crest": 5.0
+    }
+   ]
+  },
+  {
+   "species": "wind_strong",
+   "calls": [
+    "wind_strong"
+   ],
+   "file": "audio/weather/wind/leandros_ntounis_wind_strong_163608.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 15.5,
+     "rms": 0.01406,
+     "crest": 7.4
+    },
+    {
+     "start": 15.5,
+     "end": 30.5,
+     "rms": 0.01204,
+     "crest": 9.6
+    },
+    {
+     "start": 45.5,
+     "end": 60.5,
+     "rms": 0.02184,
+     "crest": 10.2
+    },
+    {
+     "start": 60.5,
+     "end": 75.5,
+     "rms": 0.01278,
+     "crest": 7.2
+    },
+    {
+     "start": 75.5,
+     "end": 90.5,
+     "rms": 0.0127,
+     "crest": 8.1
+    },
+    {
+     "start": 90.5,
+     "end": 105.5,
+     "rms": 0.02894,
+     "crest": 8.4
+    },
+    {
+     "start": 165.5,
+     "end": 180.5,
+     "rms": 0.02918,
+     "crest": 9.7
+    },
+    {
+     "start": 180.5,
+     "end": 195.5,
+     "rms": 0.012,
+     "crest": 8.3
+    },
+    {
+     "start": 195.5,
+     "end": 210.5,
+     "rms": 0.01585,
+     "crest": 7.2
+    },
+    {
+     "start": 210.5,
+     "end": 225.5,
+     "rms": 0.02938,
+     "crest": 8.5
+    }
+   ]
+  }
+ ]
+}

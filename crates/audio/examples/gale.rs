@@ -2,7 +2,8 @@
 //! windows, a pair of open shutters, shut shutters and their doors. The wind rises from a
 //! breeze to a full gale over the first 16 s and blows on into their fronts; at 32 s you step
 //! in through the middle door and hear it from inside. `--before`: without the gale's
-//! rattles and moans (the wind as it was).
+//! rattles and moans (the wind as it was). `--no-recordings`: no recorded wind (or anything
+//! else recorded), the wind modelled alone.
 //!
 //! ```text
 //! cargo run -p engine_audio --release --example gale -- [out.wav] [--before]
@@ -44,6 +45,12 @@ fn main() {
         ..Default::default()
     });
     app.add_plugins((WorldPlugin, AudioPlugin));
+    let root = if args.iter().any(|a| a == "--no-recordings") {
+        std::env::temp_dir().join("gale_no_recordings")
+    } else {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets")
+    };
+    app.insert_resource(engine_audio::recordings::Recordings::with_root(root));
     if let Some(mut c) = app.world.get_resource_mut::<GameClock>() {
         c.set_hour(15.0);
     }

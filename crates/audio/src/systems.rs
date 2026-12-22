@@ -13,7 +13,7 @@ use engine_world::{
     ProjectileTrace, SurfaceCell, SurfaceId, WorldImpulse,
 };
 
-use crate::ambience::{RainSound, RainTakes, WindSound};
+use crate::ambience::{RainSound, RainTakes, WindSound, WindTakes};
 use crate::dsp::{Noise, to_db};
 use crate::effects::{ExplosionSound, WhizSound, WhooshSound};
 use crate::footstep::{FootstepSound, Step, SurfaceSound};
@@ -679,6 +679,8 @@ pub(crate) struct AmbienceState {
     roof_recorded: bool,
     next_takes_check: f64,
     next_roof_check: f64,
+    wind_recorded: bool,
+    next_wind_check: f64,
 }
 
 /// A recorded bed kept playing at `level` (started once its recording has loaded, stopped at
@@ -1109,15 +1111,36 @@ pub(crate) fn weather_ambience(
     // Wind: the air moving past the ears (wind minus your own motion).
     let air = env.wind(p) - audio.listener_velocity;
     let speed = air.length() * if roof.is_some() { 0.5 } else { 1.0 };
-    if speed > 0.3 {
-        if !audio.is_playing(state.wind) {
+    // The world's wind, for the recorded wind (your own running raises no gale).
+    let blowing = env.wind(p).length() * if roof.is_some() { 0.7 } else { 1.0 };
+    let now = time.real_elapsed_secs_f64();
+    if speed > 0.3 || blowing > 0.8 {
+        let check = !state.wind_recorded && now >= state.next_wind_check;
+        let takes = if !audio.is_playing(state.wind) || check {
+            state.next_wind_check = now + 1.0;
+            Some(WindTakes::gather(&mut recordings, audio.is_offline()))
+        } else {
+            None
+        };
+        // The recordings have loaded since the wind got up: cross-fade to them.
+        if let Some(t) = &takes
+            && check
+            && t.is_complete()
+            && audio.is_playing(state.wind)
+        {
+            audio.stop(state.wind, 2.0);
+            state.wind = VoiceId::NONE;
+        }
+        if !audio.is_playing(state.wind)
+            && let Some(t) = takes
+        {
             let seed = audio.next_seed();
-            state.wind = audio.play(
-                WindSound::new(fs, seed),
-                PlayOptions::ambience().outdoors().fade_in(1.5),
-            );
+            let sound = WindSound::new(fs, seed).with_takes(t, seed);
+            state.wind_recorded = sound.is_recorded();
+            state.wind = audio.play(sound, PlayOptions::ambience().outdoors().fade_in(1.5));
         }
         audio.set_param(state.wind, "speed", speed);
+        audio.set_param(state.wind, "wind", blowing);
     } else if !state.wind.is_none() {
         audio.stop(state.wind, 2.0);
         state.wind = VoiceId::NONE;
