@@ -88,6 +88,42 @@ pub const HEAR_M: f64 = 30.0;
 pub const FAINT_M: f32 = 1.5;
 pub const LOUD_M: f32 = 6.0;
 
+/// Unwary, a villager doesn't make out one more than this far above its eye (meters) and
+/// steeper than [`ABOVE_SIN`] above level (about 35 degrees): on a roof, a balcony, a wall
+/// top. Nobody looks up who isn't looking for someone ([`Wary::look_up`]).
+pub const ABOVE_M: f64 = 3.0;
+pub const ABOVE_SIN: f64 = 0.57;
+
+/// A villager on its guard: the game marks one that found a body, gave up a search or rang
+/// the alarm, till its watch ends. It makes people out `sight_mul` times as far, its eye
+/// `cone_add_deg` wider either side (the front and the edge of it), and with `look_up` it
+/// sees those above it too.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Wary {
+    pub sight_mul: f32,
+    pub cone_add_deg: f32,
+    pub look_up: bool,
+}
+
+impl Default for Wary {
+    fn default() -> Self {
+        Self {
+            sight_mul: 1.0,
+            cone_add_deg: 0.0,
+            look_up: false,
+        }
+    }
+}
+
+impl Wary {
+    /// A cosine of the eye's edge widened by [`Self::cone_add_deg`].
+    fn widen(&self, cos: f32) -> f32 {
+        (cos.clamp(-1.0, 1.0).acos() + self.cone_add_deg.max(0.0).to_radians())
+            .min(std::f32::consts::PI)
+            .cos()
+    }
+}
+
 /// How far along it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Stage {
@@ -235,6 +271,7 @@ pub(crate) fn tend_notice(
     focus: &[Entity],
     seen_far: &dyn Fn(Entity, f64) -> f64,
     busy: &dyn Fn(Entity) -> bool,
+    wary: &dyn Fn(Entity) -> Option<Wary>,
     indoors: Option<&Indoors>,
     sight: &Sight,
     now: f64,
@@ -302,6 +339,9 @@ pub(crate) fn tend_notice(
             }
         };
         let s = &mut n.of[k].1;
+        let guard = wary(me).unwrap_or_default();
+        let (front_cos, edge_cos) = (guard.widen(FRONT_COS), guard.widen(EDGE_COS));
+        let see_m = SEE_M * guard.sight_mul.max(0.0) as f64;
         // What it makes out.
         let mut best: Option<(Entity, DVec3, f32)> = None;
         for &(f, at, speed, low) in &how {
@@ -310,15 +350,19 @@ pub(crate) fn tend_notice(
             }
             let chest = at + DVec3::Y * if low { 0.7 } else { 1.2 };
             let d = flat(pos, at);
-            let far = seen_far(f, SEE_M);
+            let far = seen_far(f, see_m);
             if d > far.max(NEAR_M).max(steps_m(speed)) {
+                continue;
+            }
+            let up = chest.y - eye.y;
+            if !guard.look_up && up > ABOVE_M && up > ABOVE_SIN * chest.distance(eye) {
                 continue;
             }
             let to = (at - pos).as_vec3().with_y(0.0).normalize_or_zero();
             let cos = to.dot(facing);
-            let mut rate = if cos >= FRONT_COS {
+            let mut rate = if cos >= front_cos {
                 fill_rate(d, far)
-            } else if cos >= EDGE_COS {
+            } else if cos >= edge_cos {
                 fill_rate(d, far) * EDGE
             } else if d <= NEAR_M {
                 fill_rate(d, far.max(NEAR_M)) * BEHIND

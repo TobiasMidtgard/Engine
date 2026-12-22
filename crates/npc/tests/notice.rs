@@ -1,14 +1,15 @@
 //! Noticing takes a moment (`notice.rs`): seen close and in good light is quick, far off is
 //! slow; crouched in the dark one is only half made out ("Hm?") and forgotten once gone;
 //! footsteps behind a villager turn it, crouched steps don't; a noise it can't place sends it
-//! to look, and when nothing is there it gives up.
+//! to look, and when nothing is there it gives up; nobody looks up at a balcony but one on
+//! its guard (`Wary`), who also makes people out further off.
 
 mod town;
 
 use engine_core::prelude::*;
 use engine_npc::bark::{BarkLine, Barks};
 use engine_npc::days::Activity;
-use engine_npc::notice::{Notices, Stage};
+use engine_npc::notice::{Notices, Stage, Wary};
 use engine_npc::trades::MARKET_DAY;
 use engine_world::locomotion::{LocomotionMode, LocomotionState};
 use engine_world::{LightOnBody, NoiseEvent, StoryEvent};
@@ -74,6 +75,47 @@ fn close_by_one_is_known_at_once_far_off_it_takes_a_while() {
     eprintln!("made out at 2 m in {near:.2} s, at 14 m in {far:.2} s");
     assert!(near < 1.2, "{near}");
     assert!((2.5..6.0).contains(&far), "{far}");
+}
+
+/// Seconds until the merchant makes out the player held at `off` from her (in front of her,
+/// maybe up in the air), with `wary` on her if given; never in ten seconds: infinity.
+fn time_held(off: DVec3, wary: Option<Wary>) -> f64 {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let merchant = who(&people, "merchant");
+    if let Some(w) = wary {
+        app.world.entity_mut(merchant).insert(w);
+    }
+    let at = pos(&app, merchant);
+    assert!(facing(&app, merchant).dot(off.with_y(0.0).normalize()) > 0.5);
+    for k in 1..=600 {
+        put(&mut app, player, at + off + DVec3::Y * 0.05);
+        app.update();
+        if !of(&app, "noticed", merchant).is_empty() {
+            return k as f64 / 60.0;
+        }
+    }
+    f64::INFINITY
+}
+
+#[test]
+fn nobody_looks_up_at_a_balcony_but_one_on_guard_who_sees_further_too() {
+    let guard = Wary {
+        sight_mul: 1.6,
+        cone_add_deg: 15.0,
+        look_up: true,
+    };
+    // Six metres up, four out in front of her stall.
+    let above = DVec3::new(0.0, 6.0, -4.0);
+    let unwary = time_held(above, None);
+    let wary = time_held(above, Some(guard));
+    eprintln!("over her head: unwary {unwary:.2} s, on her guard {wary:.2} s");
+    assert!(unwary.is_infinite(), "looked up: {unwary}");
+    assert!(wary < 2.5, "{wary}");
+    // 14 m off in the open: on her guard she makes them out sooner.
+    let far = DVec3::new(11.0, 0.0, -8.8);
+    let (unwary, wary) = (time_held(far, None), time_held(far, Some(guard)));
+    eprintln!("at 14 m: unwary {unwary:.2} s, on her guard {wary:.2} s");
+    assert!(wary < unwary * 0.75, "{wary} vs {unwary}");
 }
 
 #[test]

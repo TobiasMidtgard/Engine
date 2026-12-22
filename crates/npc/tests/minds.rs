@@ -500,6 +500,56 @@ fn a_blow_or_a_shout_wakes_a_sleeper_but_a_body_the_game_holds_is_not_laid_down(
 }
 
 #[test]
+fn one_the_game_keeps_senseless_sleeps_through_shouts_and_shots_but_not_a_blow() {
+    let mut app = app();
+    let npc = fighter(
+        &mut app,
+        DVec3::ZERO,
+        Vec3::NEG_Z,
+        Faction::ENEMY,
+        NpcWeapon::sword(),
+    );
+    run(&mut app, 0.5);
+    app.world
+        .entity_mut(npc)
+        .insert(engine_npc::minds::Senseless);
+    cast(&mut app, npc, MindKind::Sleep, 60.0, None);
+    run(&mut app, 2.0);
+    let asleep = |app: &App| {
+        let now = app.world.resource::<Time>().elapsed_secs_f64();
+        app.world
+            .get::<engine_npc::Spellbound>(npc)
+            .unwrap()
+            .asleep(now)
+    };
+    assert!(asleep(&app));
+    // Someone calls its name right beside it, then a shot goes off close by: it sleeps on.
+    noise(
+        &mut app,
+        DVec3::new(1.0, 0.0, 0.0),
+        engine_npc::bark::BARK_RADIUS,
+    );
+    run(&mut app, 0.5);
+    noise(&mut app, DVec3::new(6.0, 0.0, 0.0), 60.0);
+    run(&mut app, 0.5);
+    assert!(asleep(&app), "roused by a noise while senseless");
+    // A blow still wakes it.
+    let point = pos(&app, npc) + DVec3::Y;
+    app.world
+        .resource_mut::<Messages<DamageEvent>>()
+        .write(DamageEvent {
+            target: npc,
+            amount: 2.0,
+            kind: DamageKind::Blunt,
+            point,
+            impulse: Vec3::ZERO,
+            source: None,
+        });
+    run(&mut app, 0.5);
+    assert!(!asleep(&app), "slept through a blow");
+}
+
+#[test]
 fn sleepers_side_by_side_do_not_wake_each_other_but_a_shout_from_the_waking_does() {
     let mut app = app();
     let at = [

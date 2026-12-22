@@ -625,6 +625,8 @@ pub enum Hand {
     Full,
     /// Handing it on to the next.
     Giving,
+    /// Taking it from the one before, still turned to them till the pass is over.
+    Taking,
     /// Throwing it on the fire.
     Throwing,
     /// A stack of empties (a carrier).

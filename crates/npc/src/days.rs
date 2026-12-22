@@ -1542,7 +1542,7 @@ fn fire_want(
         want.look = Some(a.pos + l.face.as_dvec3() * 3.0);
         want.run = DVec2::new(l.at.x - a.pos.x, l.at.z - a.pos.z).length() > 4.0;
         carry = match l.hand {
-            Hand::Full | Hand::Giving | Hand::Throwing | Hand::Empties => 1.0,
+            Hand::Full | Hand::Giving | Hand::Taking | Hand::Throwing | Hand::Empties => 1.0,
             Hand::Empty | Hand::Drawing => 0.0,
         };
         draw = if l.hand == Hand::Drawing { 1.0 } else { 0.0 };
@@ -1933,7 +1933,7 @@ fn work_chain(
             continue;
         }
         match c.hands[i] {
-            Hand::Drawing => c.hands[i] = Hand::Full,
+            Hand::Drawing | Hand::Taking => c.hands[i] = Hand::Full,
             Hand::Giving => c.hands[i] = Hand::Empty,
             Hand::Throwing => {
                 c.hands[i] = Hand::Empty;
@@ -1958,7 +1958,9 @@ fn work_chain(
             name: "throw".into(),
         });
     }
-    // Hands on, from the fire's end down (a bucket moves one place a pass).
+    // Hands on, from the fire's end down (a bucket moves one place a pass): both step in,
+    // their fists meet on the bail, and the one taking it stays turned to the giver till the
+    // pass is over (the clips draw the bucket in the right hand either side of the handing).
     for i in (0..last).rev() {
         if c.hands[i] == Hand::Full
             && c.busy[i] <= now
@@ -1969,8 +1971,17 @@ fn work_chain(
         {
             c.hands[i] = Hand::Giving;
             c.busy[i] = now + errands::PASS_S;
-            c.hands[i + 1] = Hand::Full;
-            c.busy[i + 1] = now + errands::PASS_S * 0.5;
+            c.hands[i + 1] = Hand::Taking;
+            c.busy[i + 1] = now + errands::PASS_S;
+            for (who, name) in [
+                (c.line[i], "hand_on_bucket"),
+                (c.line[i + 1], "take_bucket"),
+            ] {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
         }
     }
     // The first draws at the well (from where it stands, or at the well itself when the line
@@ -2160,6 +2171,7 @@ pub(crate) struct LawWorld<'w, 's> {
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
+    wary: Query<'w, 's, &'static crate::notice::Wary>,
 }
 
 /// World resources the planner reads.
@@ -2427,6 +2439,7 @@ pub(crate) fn live_days(
         {
             let (crimes, night, regards, word) = (&law.crimes, &law.night, &law.regards, &law.word);
             let moves = &law.focus_moves;
+            let wary = &law.wary;
             crate::notice::tend_notice(
                 &mut law.notices,
                 &mut residents,
@@ -2435,6 +2448,7 @@ pub(crate) fn live_days(
                 &focus,
                 &|f, far| crimes.seen_far(f, far),
                 &|e| night.busy(e) || regards.busy(e) || word.wary_of(e).is_some(),
+                &|e| wary.get(e).ok().copied(),
                 indoors,
                 &sight,
                 now,

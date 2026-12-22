@@ -152,6 +152,12 @@ pub struct Beaten {
 /// calling out within [`ROUSE_NEAR_M`] (m) does too.
 pub const ROUSE_LOUD: f32 = 40.0;
 pub const ROUSE_NEAR_M: f64 = 2.2;
+/// Out cold by the game's rules (knocked out, hidden in a chest): the game puts this on while
+/// it lasts and takes it off when they come round. No shout or loud noise rouses one; a blow
+/// still does.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Senseless;
+
 /// Getting up off its back and standing dazed after waking (s).
 pub const WAKE_S: f64 = 3.4;
 
@@ -197,6 +203,7 @@ pub(crate) fn take_minds(
     mut sleepers: ResMut<Sleepers>,
     mut q: Query<MindItem>,
     positions: Query<&GlobalTransform>,
+    senseless: Query<(), With<Senseless>>,
     mut frenzies: Local<u32>,
     time: Res<Time>,
 ) {
@@ -286,7 +293,7 @@ pub(crate) fn take_minds(
     let heard: Vec<engine_world::NoiseEvent> = noises.read().copied().collect();
     if !heard.is_empty() && !sleepers.out.is_empty() {
         for &(e, asleep) in &sleepers.out {
-            if !asleep {
+            if !asleep || senseless.contains(e) {
                 continue;
             }
             let Some(p) = at(e) else { continue };
