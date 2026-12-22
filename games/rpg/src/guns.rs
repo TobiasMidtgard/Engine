@@ -208,6 +208,11 @@ fn part(
         .id()
 }
 
+/// Whether the gun `h` wears is a long gun (else a pistol).
+pub(crate) fn long_gun(world: &World, h: Entity) -> bool {
+    worn_gun(world, h).is_none_or(|(_, long)| long)
+}
+
 /// The gun the hero wears: its record's id and whether it is a long gun.
 fn worn_gun(world: &World, h: Entity) -> Option<(String, bool)> {
     let records = world.get_resource::<RpgRecords>()?;

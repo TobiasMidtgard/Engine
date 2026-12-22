@@ -123,6 +123,13 @@ pub struct Arms {
     quiet_s: f32,
 }
 
+impl Arms {
+    /// What the hero holds out in hand, if anything (the props are made for it).
+    pub(crate) fn held(&self) -> Option<Loadout> {
+        self.made_for.filter(|_| self.out)
+    }
+}
+
 /// The bowstring: drawing, held, the arrow on it, the aim.
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct Draw {
@@ -296,15 +303,15 @@ fn show_arms(world: &mut World) {
     let mut carry: Option<&str> = None;
     if let Some(l) = want {
         let a = engine_anim::fighter::Arms::of(&l);
+        // A blade is the movement module's own sword in the rig's right hand
+        // (`mirror::weapon_look` shows it), so none is made here.
         if a.sword {
-            props.extend(engine_anim::props::spawn_sword(world, h));
             carry = Some("sword_carry");
         }
         if a.shield {
             props.extend(engine_anim::props::spawn_shield(world, h));
         }
         if a.greatsword {
-            props.extend(engine_anim::props::spawn_greatsword(world, h));
             carry = Some("greatsword_carry");
         }
         if a.bow {
@@ -362,6 +369,10 @@ pub(crate) fn camera(world: &mut World) -> Option<(DVec3, Vec3)> {
 pub(crate) fn bow_hand(world: &World, h: Entity) -> Option<(DVec3, Vec3)> {
     let mid = world.get::<Transform>(h)?.translation;
     let fwd = crate::flow::facing(world, h);
+    // The nock, while the bow is raised in the hands (`hands`).
+    if let Some(nock) = crate::hands::nock(world) {
+        return Some((nock, fwd));
+    }
     let right = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
     Some((
         mid + DVec3::Y * 0.5 + (fwd * 0.45 - right * 0.05).as_dvec3(),

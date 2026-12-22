@@ -58,6 +58,7 @@ mod footing;
 mod guns;
 mod haggle;
 mod halfbell;
+mod hands;
 mod hearing;
 mod homes;
 mod hud;
@@ -364,6 +365,7 @@ fn main() {
     archery::register(&mut app);
     guns::register(&mut app);
     torch::register(&mut app);
+    hands::register(&mut app);
     body::register(&mut app);
     brews::register(&mut app);
     view::register(&mut app);
