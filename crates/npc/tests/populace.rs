@@ -1688,6 +1688,7 @@ fn on_a_fair_working_morning_the_neighbours_raise_a_house_frame_on_the_plot() {
     });
     let (mut shouldered, mut under, mut heaving, mut hewing) = (0usize, 0usize, 0usize, 0usize);
     let mut through = None;
+    let (mut piking, mut slopes) = (0usize, Vec::<f32>::new());
     for _ in 0..(4 * 600) {
         seconds(&mut app, 0.25);
         through = through.or(inside_a_piece(&app, &folk));
@@ -1720,6 +1721,15 @@ fn on_a_fair_working_morning_the_neighbours_raise_a_house_frame_on_the_plot() {
         }
         heaving = heaving.max(run.ropes.iter().filter(|&&e| param(e, "haul")).count());
         hewing = hewing.max(run.crew.iter().filter(|&&e| param(e, "axe")).count());
+        // Under a rising bent with a pike pole, sloped up to meet it.
+        for &e in &run.pushers {
+            if let Some(a) = app.world.get::<engine_world::animation::AnimationParams>(e)
+                && a.get("pike_push") == 1.0
+            {
+                piking = piking.max(run.pushers.len());
+                slopes.push(a.get("pike_angle"));
+            }
+        }
     }
     let r = app.world.resource::<Raising>();
     let f = &r.frames[0];
@@ -1741,6 +1751,14 @@ fn on_a_fair_working_morning_the_neighbours_raise_a_house_frame_on_the_plot() {
     );
     assert!(heaving >= 1, "on the ropes");
     assert!(hewing >= 1, "hewing the log");
+    assert!(piking >= 2, "pike poles under the bent");
+    let (lo, hi) = slopes
+        .iter()
+        .fold((f32::MAX, 0.0f32), |(l, h), &a| (l.min(a), h.max(a)));
+    assert!(
+        lo < 25.0 && hi > 40.0,
+        "the poles steepen as it rises: {lo}..{hi}"
+    );
     assert!(heaves >= 27);
     assert_eq!(told(&app, "topping_out").len(), 1);
     assert!(r.runs.is_empty());

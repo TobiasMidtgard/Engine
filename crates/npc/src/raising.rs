@@ -23,7 +23,9 @@
 //! * **Hewing.** Up to two of those not carrying hew the log on the trestles (param `axe`,
 //!   trigger `chop` every [`CHOP_S`]).
 //! * **Heaving up.** The bent laid, the master calls [`BarkLine::Heave`] every [`HEAVE_S`]:
-//!   those under it thrust with their pikes (trigger `fend_off`) and walk in as it rises, two on
+//!   those under it hold pike poles to its tie beam (param `pike_push`, the pole's slope
+//!   `pike_angle` set so its spike meets the beam: [`pike_tip`]) and shove on each call (trigger
+//!   `heave`), walking in once it has risen, two on
 //!   ropes from the far side haul (param `haul`), and it comes up [`HEAVES`] heaves to
 //!   upright. Two peg its feet and braces (param `hammer`, [`PEG_S`]). Story words `heave`
 //!   (amount = the bent) and `raised`.
@@ -87,6 +89,10 @@ pub const CHOP_S: f64 = 1.9;
 /// this fast (degrees a second), the most it waits for its crew to be in place (s).
 pub const HEAVE_S: f64 = 2.4;
 pub const HEAVES: u32 = 9;
+/// Into a heave: the bent rises from (the spikes driving home), and the pushers keep their
+/// feet till (then walk in under it), s.
+pub const LIFT_FROM_S: f64 = 0.3;
+pub const FEET_TILL_S: f64 = 1.1;
 pub const TURN_DEG_S: f64 = 16.0;
 pub const READY_MOST_S: f64 = 30.0;
 /// Pegging a raised bent (seconds).
@@ -210,6 +216,57 @@ fn rafter() -> (f64, f64, f64) {
 /// A bent's line along the frame.
 fn bent_z(k: usize) -> f64 {
     (k as f64 - (BENTS - 1) as f64 * 0.5) * BAY_M
+}
+
+/// The pike pole (Animation's `pike_push`, a 1.8 m body): its slope's range (degrees), its
+/// length and where the left hand holds it from the butt (m).
+pub const PIKE_ANGLES: [f64; 2] = [10.0, 70.0];
+const PIKE_LONG_M: f64 = 3.4;
+const PIKE_LEFT_AT_M: f64 = 1.1;
+
+/// Where a pike pole's spike is at rest at `angle` degrees above level: (up, ahead) of the
+/// feet (m), as the anim crate holds it (the left hand higher as it steepens).
+pub fn pike_tip(angle: f64) -> (f64, f64) {
+    let a = angle.clamp(PIKE_ANGLES[0], PIKE_ANGLES[1]);
+    let steep = (a - 25.0) / 40.0;
+    let on = PIKE_LONG_M - PIKE_LEFT_AT_M;
+    let r = a.to_radians();
+    (
+        1.15 + 0.35 * steep + on * r.sin(),
+        0.36 + 0.06 * steep + on * r.cos(),
+    )
+}
+
+/// The slope that puts the spike `up` m high (clamped to the range).
+pub fn pike_angle_to(up: f64) -> f64 {
+    let (mut lo, mut hi) = (PIKE_ANGLES[0], PIKE_ANGLES[1]);
+    for _ in 0..30 {
+        let mid = (lo + hi) * 0.5;
+        if pike_tip(mid).0 < up {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo + hi) * 0.5
+}
+
+/// A pusher's pike to a bent leaning `lean` degrees (90 flat): the slope (degrees) and how far
+/// from the bent's foot it stands (m) for the spike to meet the tie beam (or, while it lies
+/// too flat for that, the rafters as high as the pole reaches). `back` takes it further up
+/// the bent (a second rank).
+fn pike_to_bent(lean: f64, back: f64) -> (f32, f64) {
+    let l = lean.to_radians();
+    let lowest = pike_tip(PIKE_ANGLES[0]).0;
+    let tie = POST_H_M + 0.12 - back;
+    let s = if SILL_Y_M + tie * l.cos() >= lowest {
+        tie
+    } else {
+        ((lowest - SILL_Y_M) / l.cos().max(1e-3)).min(POST_H_M + RISE_M * 0.85)
+    };
+    let angle = pike_angle_to(SILL_Y_M + s * l.cos());
+    let d = s * l.sin() + pike_tip(angle).1;
+    (angle as f32, d.max(0.9))
 }
 
 /// A frame's state, kept from day to day.
@@ -439,6 +496,8 @@ pub struct Run {
     pub carries: Vec<Carry>,
     pub heaves: u32,
     next_heave: f64,
+    /// The bent's lean at the last heave (the pushers keep their feet till it is over).
+    lean_at_heave: f64,
     /// On the ropes and pushing for the bent being raised.
     pub ropes: Vec<Entity>,
     pub pushers: Vec<Entity>,
@@ -715,6 +774,7 @@ impl Raising {
             carries: Vec::new(),
             heaves: 0,
             next_heave: now,
+            lean_at_heave: 90.0,
             ropes: Vec::new(),
             pushers: Vec::new(),
             knots: Vec::new(),
@@ -897,12 +957,13 @@ impl Raising {
                 if now >= r.next_heave && r.heaves < HEAVES {
                     r.heaves += 1;
                     r.next_heave = now + HEAVE_S;
+                    r.lean_at_heave = self.frames[r.frame].lean[k];
                     if r.heaves % 2 == 1 {
                         self.said
                             .push((r.master, self.at[&r.master], BarkLine::Heave));
                     }
                     for p in r.pushers.clone() {
-                        self.triggers.push((p, "fend_off"));
+                        self.triggers.push((p, "heave"));
                     }
                     events.push(StoryEvent {
                         kind: "heave".into(),
@@ -912,8 +973,15 @@ impl Raising {
                         ..Default::default()
                     });
                 }
-                // Up a little after each heave, at most so fast.
-                let goal = 90.0 * (1.0 - r.heaves as f64 / HEAVES as f64);
+                // Up a little with each heave, as the spikes are driven home (from
+                // [`LIFT_FROM_S`] into it), at most so fast.
+                let into = now - (r.next_heave - HEAVE_S);
+                let heaves = if into >= LIFT_FROM_S {
+                    r.heaves
+                } else {
+                    r.heaves.saturating_sub(1)
+                };
+                let goal = 90.0 * (1.0 - heaves as f64 / HEAVES as f64);
                 let f = &mut self.frames[r.frame];
                 f.lean[k] = (f.lean[k] - TURN_DEG_S * dt).max(goal).min(f.lean[k]);
                 if r.heaves >= HEAVES && f.lean[k] <= 0.01 {
@@ -1171,6 +1239,7 @@ impl Raising {
             look: None,
             follow: false,
             walk: false,
+            pike: 0.0,
         };
         // The bent at work now, and the middle of the frame's work.
         let work_k = match r.phase {
@@ -1213,6 +1282,7 @@ impl Raising {
                 look: Some(if speaking { k.centre } else { speaker } + DVec3::Y * 1.5),
                 follow: false,
                 walk: false,
+                pike: 0.0,
             });
         }
         // Topping out: before the front gable, the master nearest.
@@ -1261,6 +1331,7 @@ impl Raising {
                 look: Some(look),
                 follow: false,
                 walk: false,
+                pike: 0.0,
             });
         }
         // Under a timber.
@@ -1276,6 +1347,7 @@ impl Raising {
                 look: None,
                 follow: c.step != CarryStep::Fetch,
                 walk: c.step == CarryStep::Walk,
+                pike: 0.0,
             });
         }
         // Raising a bent: on a rope, or under it with a pike.
@@ -1294,6 +1366,7 @@ impl Raising {
                     look: Some(w(DVec3::new(0.0, top * 0.6, z))),
                     follow: false,
                     walk: false,
+                    pike: 0.0,
                 });
             }
             if let Some(i) = r.pushers.iter().position(|e| *e == who) {
@@ -1311,15 +1384,23 @@ impl Raising {
                         look: None,
                         follow: false,
                         walk: false,
+                        pike: 0.0,
                     });
                 }
-                let lean = f.lean[k].to_radians();
-                // Under the bent where it is at pike's reach, walking in as it rises.
-                let d = (1.8 * lean.tan()).clamp(1.1, 4.2);
-                let x = (i as f64 - (n - 1) as f64 * 0.5) * (WIDTH_M * 0.85 / n.max(2) as f64);
-                let stagger = if i % 2 == 0 { 0.0 } else { 0.35 };
-                let at = w(DVec3::new(x, 0.0, z + d + stagger));
+                // Under the bent with a pike pole to its tie beam, the pole sloped so its spike
+                // meets the beam; feet kept through a shove, then in under it as it rises.
                 let up = matches!(r.phase, Phase::Heave(_));
+                let into = now - (r.next_heave - HEAVE_S);
+                let feet_lean = if up && r.heaves > 0 && into < FEET_TILL_S {
+                    r.lean_at_heave
+                } else {
+                    f.lean[k]
+                };
+                let stagger = if i % 2 == 0 { 0.0 } else { 0.3 };
+                let (angle, _) = pike_to_bent(f.lean[k], stagger);
+                let (_, d) = pike_to_bent(feet_lean, stagger);
+                let x = (i as f64 - (n - 1) as f64 * 0.5) * (WIDTH_M * 0.85 / n.max(2) as f64);
+                let at = w(DVec3::new(x, 0.0, z + d));
                 return Some(RaiseGoal {
                     at,
                     face: -plot.fwd,
@@ -1328,6 +1409,7 @@ impl Raising {
                     look: None,
                     follow: up,
                     walk: up,
+                    pike: angle,
                 });
             }
             // Spare: stood by the stack watching.
@@ -1351,6 +1433,7 @@ impl Raising {
                 look: None,
                 follow: false,
                 walk: false,
+                pike: 0.0,
             });
         }
         // Waiting a turn by the stack (or gathered there at first).
@@ -1516,6 +1599,8 @@ pub struct RaiseGoal {
     pub follow: bool,
     /// Walking while held.
     pub walk: bool,
+    /// A pike pole held at this slope (degrees above level; 0 none).
+    pub pike: f32,
 }
 
 /// A timber's section (width, height).
@@ -1879,7 +1964,10 @@ fn draw_top(commands: &mut Commands, plot: &Plot, (up, bough): (u8, bool)) -> En
 /// The anim parameters back to none.
 pub(crate) fn calm(anim: Option<&mut AnimationParams>) {
     if let Some(an) = anim {
-        for p in PARAMS.into_iter().chain(["talk_gesture"]) {
+        for p in PARAMS
+            .into_iter()
+            .chain(["talk_gesture", "pike_push", "pike_angle"])
+        {
             if an.values.get(p).copied().unwrap_or(0.0) != 0.0 {
                 an.set(p, 0.0);
             }
@@ -1898,6 +1986,16 @@ pub(crate) fn raising_want(
         for (p, on) in PARAMS.into_iter().zip(g.params) {
             let v = if on { 1.0 } else { 0.0 };
             if an.values.get(p).copied().unwrap_or(0.0) != v {
+                an.set(p, v);
+            }
+        }
+        let (push, angle) = if g.pike > 0.0 {
+            (1.0, g.pike)
+        } else {
+            (0.0, 0.0)
+        };
+        for (p, v) in [("pike_push", push), ("pike_angle", angle)] {
+            if (an.values.get(p).copied().unwrap_or(0.0) - v).abs() > 0.05 {
                 an.set(p, v);
             }
         }
@@ -1970,6 +2068,31 @@ mod tests {
             t += 0.25;
         }
         events
+    }
+
+    #[test]
+    fn the_pike_poles_spike_meets_the_tie_beam_as_the_bent_rises() {
+        // Animation's figures: 2.9 up and 2.0 ahead at 45 degrees, 1.42 / 2.61 at 10.
+        let (u, a) = pike_tip(45.0);
+        assert!((u - 2.95).abs() < 0.1 && (a - 2.0).abs() < 0.1, "{u} {a}");
+        let (u, a) = pike_tip(10.0);
+        assert!((u - 1.42).abs() < 0.1 && (a - 2.61).abs() < 0.1, "{u} {a}");
+        for lean in [50.0, 35.0, 20.0, 5.0] {
+            let (angle, d) = pike_to_bent(lean, 0.0);
+            let (up, ahead) = pike_tip(angle as f64);
+            // The spike is on the bent's line at the tie beam.
+            let l = lean.to_radians();
+            let s = POST_H_M + 0.12;
+            let beam = (SILL_Y_M + s * l.cos(), s * l.sin());
+            assert!((up - beam.0).abs() < 0.05, "{lean}: up {up} beam {beam:?}");
+            assert!(
+                (d - ahead - beam.1).abs() < 0.05,
+                "{lean}: {d} {ahead} {beam:?}"
+            );
+        }
+        // Steeper and nearer as it comes up.
+        assert!(pike_to_bent(10.0, 0.0).0 > pike_to_bent(45.0, 0.0).0);
+        assert!(pike_to_bent(10.0, 0.0).1 < pike_to_bent(45.0, 0.0).1);
     }
 
     #[test]
