@@ -87,9 +87,10 @@ const BEELINE_M: f64 = 6.0;
 /// quickly, that keep to the curve.
 const ARC_STROLL_M: f64 = 45.0;
 
-/// How far ahead a stroller looks for an edge it would walk off (m), and the most it steps
-/// up or down there (stairs are less).
-const EDGE_LOOK_M: f32 = 0.6;
+/// How far ahead a stroller looks for an edge it would walk off (m: there and a little
+/// further, so the grid's half-metre cells never let it right up to the lip), and the most
+/// it steps up or down there (stairs are less).
+const EDGE_LOOK_M: [f32; 2] = [0.6, 1.1];
 const EDGE_STEP_M: f64 = 0.75;
 
 /// Grid chunks the edge check may work out a step (the rest wait: nobody steps where the
@@ -1239,12 +1240,17 @@ pub(crate) fn move_crowds(
         let top = speed.max(0.6) * 1.15;
         v = v.clamp_length_max(top);
         // Never off an edge (a terrace's lip, a quay): turn along it, else stop.
-        let ahead = |u: Vec3| pos + (u.normalize() * EDGE_LOOK_M).as_dvec3();
-        if v.length() > 0.1 && !footing(&mut w, &mut builds, pos, ahead(v)) {
+        let mut safe = |w: &mut CrowdWorld, u: Vec3| {
+            EDGE_LOOK_M.iter().all(|&d| {
+                let to = pos + (u.normalize() * d).as_dvec3();
+                footing(w, &mut builds, pos, to)
+            })
+        };
+        if v.length() > 0.1 && !safe(&mut w, v) {
             v = [0.6f32, -0.6, 1.3, -1.3]
                 .into_iter()
                 .map(|t| Quat::from_rotation_y(t) * v * t.cos().max(0.3))
-                .find(|&u| footing(&mut w, &mut builds, pos, ahead(u)))
+                .find(|&u| safe(&mut w, u))
                 .unwrap_or(Vec3::ZERO);
         }
         if speed == 0.0 && push.length() < 0.25 {

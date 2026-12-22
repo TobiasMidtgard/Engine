@@ -79,6 +79,21 @@ pub(crate) fn ring_floors(
     to: f64,
     piece: f64,
 ) {
+    ring_floors_about(plan, DVec3::ZERO, inner, outer, y, from, to, piece);
+}
+
+/// [`ring_floors`] about `centre` instead of the city's middle.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn ring_floors_about(
+    plan: &mut TownPlan,
+    centre: DVec3,
+    inner: f64,
+    outer: f64,
+    y: f64,
+    from: f64,
+    to: f64,
+    piece: f64,
+) {
     let mid = (inner + outer) * 0.5;
     let span = (to - from).to_radians() * mid;
     let n = (span / piece).ceil().max(1.0) as i32;
@@ -90,7 +105,7 @@ pub(crate) fn ring_floors(
         // Wide enough at the outer edge to meet the next piece.
         let half_along = outer * (step.to_radians() * 0.5).tan() + 0.05;
         plan.walks.push(Walk::new(
-            dir * mid + DVec3::Y * (y - 0.04),
+            centre + dir * mid + DVec3::Y * (y - 0.04),
             DVec2::new(half_along, (outer - inner) * 0.5),
             (PI - r) as f32,
         ));
@@ -267,7 +282,7 @@ pub(crate) fn settle(
 }
 
 /// How far from the city's middle everyone lives while it settles (m).
-const SETTLE_REACH_M: f64 = 320.0;
+const SETTLE_REACH_M: f64 = 340.0;
 
 /// The simulation's range before the city settled, and the focus it settles about.
 #[derive(Resource)]
@@ -332,6 +347,29 @@ pub(crate) fn tell(world: &mut World, town: &str) {
             })
         })
         .collect();
+    // Each strip's strollers (grouped by the name before its last part): how many, how many
+    // on it.
+    let mut strips: Vec<(String, u32, u32)> = Vec::new();
+    for (t, a) in q.iter(world) {
+        let Some((_, c, d)) = districts.iter().find(|x| x.0 == a.district) else {
+            continue;
+        };
+        let key = d
+            .name
+            .rsplit_once('.')
+            .map_or(d.name.as_str(), |x| x.0)
+            .to_string();
+        let on = d.outside(*c, t.translation) <= 2.0 && (t.translation.y - c.y).abs() <= 2.0;
+        match strips.iter_mut().find(|x| x.0 == key) {
+            Some(x) => {
+                x.1 += 1;
+                x.2 += u32::from(on);
+            }
+            None => strips.push((key, 1, u32::from(on))),
+        }
+    }
+    strips.sort();
+    engine::core::log::info!("{town}: strollers on each strip (all, on it): {strips:?}");
     strayed.sort_by(|a, b| b.1.total_cmp(&a.1));
     if !strayed.is_empty() {
         engine::core::log::info!(
@@ -366,18 +404,38 @@ pub(crate) fn strollers(
     (from, to): (f64, f64),
     count: u32,
 ) {
+    strollers_in(
+        world,
+        name,
+        DVec3::Y * y,
+        DVec2::splat(outer),
+        Some((inner, outer, from, to)),
+        count,
+    );
+}
+
+/// Strollers about `centre` (its height their floor's): over a box of `half` along x and z,
+/// or with `ring` (inner, outer, from, to) along a curved strip as [`strollers`] has it.
+pub(crate) fn strollers_in(
+    world: &mut World,
+    name: &str,
+    centre: DVec3,
+    half: DVec2,
+    ring: Option<(f64, f64, f64, f64)>,
+    count: u32,
+) {
     use engine_npc::crowd::{CrowdArc, CrowdDistrict};
     let seed = name.bytes().fold(0x5eed_u64, |h, b| mix(h, b as u64));
     world.spawn((
         Name::new(format!("{name} crowd")),
-        Transform::from_translation(DVec3::Y * y),
+        Transform::from_translation(centre),
         CrowdDistrict {
             name: name.into(),
             seed,
-            half: DVec2::splat(outer),
+            half,
             count,
             // North is +Z and east -X: a bearing is 90 degrees on from the arc's angle.
-            arc: Some(CrowdArc {
+            arc: ring.map(|(inner, outer, from, to)| CrowdArc {
                 inner,
                 outer,
                 from: (from + 90.0).to_radians(),
@@ -389,6 +447,19 @@ pub(crate) fn strollers(
             ..Default::default()
         },
     ));
+}
+
+/// The stall with the most others within 25 m on its own terrace.
+pub(crate) fn busiest(stalls: &[PlanStall]) -> Option<DVec3> {
+    stalls
+        .iter()
+        .max_by_key(|s| {
+            stalls
+                .iter()
+                .filter(|o| o.at.distance(s.at) < 25.0 && (o.at.y - s.at.y).abs() < 2.0)
+                .count()
+        })
+        .map(|s| s.at)
 }
 
 /// How many homes in a hundred are lived in, from `var` (unset or 0: no people).
@@ -644,7 +715,7 @@ pub(crate) mod basin {
         super::houses(&mut plan, &buildings, use_of, share);
         // The market: about the Weighmarket's stalls, where they stand thickest.
         plan.stalls = stalls_in_world(world, DVec3::ZERO, ring_r(RINGS));
-        if let Some(middle) = busiest(&plan.stalls) {
+        if let Some(middle) = super::busiest(&plan.stalls) {
             plan.yards.push(PlanYard {
                 name: MARKET_ROOM.into(),
                 centre: middle,
@@ -654,19 +725,6 @@ pub(crate) mod basin {
             });
         }
         plan
-    }
-
-    /// The stall with the most others within 25 m on its own terrace.
-    fn busiest(stalls: &[PlanStall]) -> Option<DVec3> {
-        stalls
-            .iter()
-            .max_by_key(|s| {
-                stalls
-                    .iter()
-                    .filter(|o| o.at.distance(s.at) < 25.0 && (o.at.y - s.at.y).abs() < 2.0)
-                    .count()
-            })
-            .map(|s| s.at)
     }
 
     /// People the Sifting Basin (`BASIN_PEOPLE` homes in a hundred; at most `BASIN_MOST`,
@@ -737,5 +795,258 @@ pub(crate) mod basin {
             }
         }
         engine::core::log::info!("basin: {total} strollers in the lanes");
+    }
+}
+
+/// Veyrhold's people: the floor of the pit, every ledge and Sunledge on the rim as floors,
+/// the Rim Market's stalls, and a lane of strollers along the front of every ledge. The pit
+/// is a stadium: straight sides along x and round ends about (±`HALF`, 0).
+pub(crate) mod veyrhold {
+    use super::*;
+    use crate::shots_arena_city::inward;
+    use crate::shots_veyrhold::{
+        District, FACES, FLIGHT, FLOOR_LIFT, FLOOR_R, HALF, House, RIM_BAND, WORKING, district,
+        face_r, ledge_y, rim_r, rim_y,
+    };
+
+    /// What a kind of Veyrhold's building is for, and a workshop's trade.
+    fn use_of(kind: &str) -> Option<(Use, &'static str)> {
+        Some(match kind {
+            "rim_shop" | "mending_shop" => (Use::Shop, ""),
+            "cut_workshop" => (Use::Workshop, "mason"),
+            "smiths_lodge" => (Use::Workshop, "smith"),
+            "binding_chamber" => (Use::Workshop, ""),
+            "canteen" | "last_step_inn" | "common_hearths" | "three_benches" => (Use::Tavern, ""),
+            "warehouse_q" => (Use::Warehouse, ""),
+            "wardhouse" | "firm_house" | "assay_court" | "grey_baths" => (Use::Hall, ""),
+            _ => (Use::Home, ""),
+        })
+    }
+
+    /// The round ends: the east one about (−`HALF`, 0) through the bearings 0 to 180, the
+    /// west one about (`HALF`, 0) from 180 to 360.
+    fn ends() -> [(DVec3, f64, f64); 2] {
+        [
+            (DVec3::new(-HALF, 0.0, 0.0), 0.0, 180.0),
+            (DVec3::new(HALF, 0.0, 0.0), 180.0, 360.0),
+        ]
+    }
+
+    /// The stretches of a band from `inner` to `outer` that people use: the straight sides
+    /// (north, south) and stretches of the round ends by bearing.
+    struct Band {
+        north: bool,
+        south: bool,
+        east: Vec<(f64, f64)>,
+        west: Vec<(f64, f64)>,
+    }
+
+    /// A ledge's band: all of it but the working face, which is still being cut.
+    fn ledge_band() -> Band {
+        Band {
+            north: true,
+            south: true,
+            east: vec![(0.0, WORKING.0 - 3.0), (WORKING.1 + 3.0, 180.0)],
+            west: vec![(180.0, 360.0)],
+        }
+    }
+
+    /// Sunledge, the town on the rim: the north side and the ends' northern quarters.
+    fn sunledge() -> Band {
+        Band {
+            north: true,
+            south: false,
+            east: vec![(0.0, 70.0)],
+            west: vec![(236.0, 360.0)],
+        }
+    }
+
+    fn floors(plan: &mut TownPlan, band: &Band, inner: f64, outer: f64, y: f64) {
+        let n = 8;
+        let each = 2.0 * HALF / n as f64;
+        let mid = (inner + outer) * 0.5;
+        for (keep, z) in [(band.north, mid), (band.south, -mid)] {
+            if !keep {
+                continue;
+            }
+            for i in 0..n {
+                plan.walks.push(Walk::new(
+                    DVec3::new(HALF - each * (i as f64 + 0.5), y - 0.04, z),
+                    DVec2::new(each * 0.5 + 0.05, (outer - inner) * 0.5),
+                    0.0,
+                ));
+            }
+        }
+        let [(east, ..), (west, ..)] = ends();
+        for (centre, spans) in [(east, &band.east), (west, &band.west)] {
+            for &(from, to) in spans {
+                ring_floors_about(plan, centre, inner, outer, y, from, to, 4.0);
+            }
+        }
+    }
+
+    /// The plan: `share` homes in a hundred lived in, at most `most` people.
+    pub(crate) fn plan(world: &mut World, houses: &[House], share: u64, most: usize) -> TownPlan {
+        let mut plan = TownPlan {
+            town: "veyrhold".into(),
+            seed: 0x7e11,
+            most,
+            ..Default::default()
+        };
+        // The floor in tiles, inside the lowest face.
+        let tile = 4.0;
+        let nx = ((HALF + FLOOR_R) / tile).ceil() as i32;
+        let nz = (FLOOR_R / tile).ceil() as i32;
+        for i in -nx..nx {
+            for j in -nz..nz {
+                let c = DVec3::new((i as f64 + 0.5) * tile, 0.0, (j as f64 + 0.5) * tile);
+                let off = DVec2::new((c.x.abs() - HALF).max(0.0), c.z).length();
+                if off + tile * 0.7 < FLOOR_R - 0.6 {
+                    plan.walks.push(Walk::new(
+                        c + DVec3::Y * (FLOOR_LIFT - 0.04),
+                        DVec2::splat(tile * 0.5),
+                        0.0,
+                    ));
+                }
+            }
+        }
+        // Every ledge, from its edge to the wall behind it, and Sunledge on the rim.
+        for l in 0..FACES - 1 {
+            floors(
+                &mut plan,
+                &ledge_band(),
+                face_r(l),
+                face_r(l + 1),
+                ledge_y(l),
+            );
+        }
+        floors(&mut plan, &sunledge(), rim_r(), rim_r() + RIM_BAND, rim_y());
+        let buildings: Vec<Building> = houses
+            .iter()
+            .map(|h| Building {
+                kind: h.name,
+                at: h.at,
+                yaw: inward(h.normal),
+                size: h.size,
+            })
+            .collect();
+        super::houses(&mut plan, &buildings, use_of, share);
+        // The Rim Market: its stalls along the promenade over the north side.
+        plan.stalls = stalls_in_world(world, DVec3::ZERO, rim_r() + HALF + RIM_BAND);
+        if let Some(middle) = super::busiest(&plan.stalls) {
+            plan.yards.push(PlanYard {
+                name: MARKET_ROOM.into(),
+                centre: middle,
+                half: DVec2::splat(14.0),
+                yaw: 0.0,
+                crowd: 48,
+            });
+        }
+        plan
+    }
+
+    /// People Veyrhold (`VEYRHOLD_PEOPLE` homes in a hundred; at most `VEYRHOLD_MOST`, 400),
+    /// and the lanes along its ledges (`VEYRHOLD_STROLL` strollers to 100 m, 26).
+    pub(crate) fn people(world: &mut World, houses: &[House]) {
+        let share = super::share("VEYRHOLD_PEOPLE");
+        if share == 0 {
+            return;
+        }
+        let most = std::env::var("VEYRHOLD_MOST")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(400);
+        let plan = plan(world, houses, share, most);
+        engine::core::log::info!(
+            "veyrhold: plan of {} houses, {} stalls, {} floors",
+            plan.houses.len(),
+            plan.stalls.len(),
+            plan.walks.len()
+        );
+        super::people(world, &plan);
+        let per_100 = std::env::var("VEYRHOLD_STROLL")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(26.0);
+        lanes(world, per_100);
+    }
+
+    /// How busy the lane on ledge `l` is at bearing `b` from the middle of the pit.
+    fn busy(l: i32, b: f64) -> f64 {
+        if l == FACES - 1 {
+            return 2.4;
+        }
+        match district(l, b) {
+            District::Chainmarket => 1.35,
+            District::FirstCut => 1.0,
+            District::RestHouses => 0.85,
+            District::BindingYards => 0.85,
+            District::LongWall => 0.75,
+        }
+    }
+
+    /// Strollers along the front of every ledge and the Rimwall promenade, about `per_100`
+    /// to a hundred metres (most in the Chainmarket and by the Rim Market).
+    pub(crate) fn lanes(world: &mut World, per_100: f64) {
+        if per_100 <= 0.0 {
+            return;
+        }
+        let mut total = 0;
+        for l in 0..FACES {
+            let (band, wide) = if l == FACES - 1 {
+                (sunledge(), 9.0)
+            } else {
+                (ledge_band(), 5.4)
+            };
+            let (inner, outer) = (face_r(l) + 1.8, face_r(l) + 1.8 + wide);
+            let y = ledge_y(l);
+            let mid = (inner + outer) * 0.5;
+            // Either side of the Great Stair's head, where the parapet stands open.
+            let (from, to) = (FLIGHT + 2.0, HALF + 1.0);
+            for (keep, z, side) in [(band.north, mid, "n"), (band.south, -mid, "s")] {
+                if !keep {
+                    continue;
+                }
+                let b = if z > 0.0 { 0.0 } else { 180.0 };
+                // The promenade past the Rim Market is the town's busiest walk.
+                let market = if l == FACES - 1 { 2.0 } else { 1.0 };
+                let count = ((to - from) * per_100 * busy(l, b) * market / 100.0).round() as u32;
+                for (k, x) in [(0, (from + to) * 0.5), (1, -(from + to) * 0.5)] {
+                    total += count;
+                    strollers_in(
+                        world,
+                        &format!("veyrhold.lane.{l}.{side}{k}"),
+                        DVec3::new(x, y, z),
+                        DVec2::new((to - from) * 0.5, (outer - inner) * 0.5),
+                        None,
+                        count,
+                    );
+                }
+            }
+            let [(east, ..), (west, ..)] = ends();
+            for (centre, spans, side) in [(east, &band.east, "e"), (west, &band.west, "w")] {
+                for (k, &(from, to)) in spans.iter().enumerate() {
+                    let long = (to - from).to_radians() * mid;
+                    let at = centre + dir((from + to) * 0.5) * mid;
+                    let b = (-at.x).atan2(at.z).to_degrees().rem_euclid(360.0);
+                    let count = (long * per_100 * busy(l, b) / 100.0).round() as u32;
+                    total += count;
+                    strollers_in(
+                        world,
+                        &format!("veyrhold.lane.{l}.{side}{k}"),
+                        centre + DVec3::Y * y,
+                        DVec2::splat(outer),
+                        Some((inner, outer, from, to)),
+                        count,
+                    );
+                }
+            }
+        }
+        engine::core::log::info!("veyrhold: {total} strollers in the lanes");
+    }
+
+    fn dir(b: f64) -> DVec3 {
+        let r = b.to_radians();
+        DVec3::new(-r.sin(), 0.0, r.cos())
     }
 }

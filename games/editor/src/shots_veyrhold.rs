@@ -32,20 +32,20 @@ const SETS: &[&str] = &[
     "fetched/city/basin",
 ];
 /// Half the length of the pit's straight sides: the round ends turn about (±HALF, 0).
-const HALF: f64 = 52.0;
+pub(crate) const HALF: f64 = 52.0;
 /// The lowest face's distance from the pit's axis.
-const FLOOR_R: f64 = 52.0;
+pub(crate) const FLOOR_R: f64 = 52.0;
 /// A ledge's depth and a face's height.
 const DEPTH: f64 = 20.0;
 const STEP: f64 = 15.0;
 /// The faces between the floor and the rim. The top of the last one is the rim.
-const FACES: i32 = 7;
+pub(crate) const FACES: i32 = 7;
 /// The trodden ground round the rim, before the heath begins.
-const RIM_BAND: f64 = 64.0;
+pub(crate) const RIM_BAND: f64 = 64.0;
 /// Half the length of a stair flight along its face, and the flight's width.
-const FLIGHT: f64 = 13.0;
+pub(crate) const FLIGHT: f64 = 13.0;
 /// The floor's paving lies this far above the world's zero, clear of the editor's own ground.
-const FLOOR_LIFT: f64 = 0.06;
+pub(crate) const FLOOR_LIFT: f64 = 0.06;
 const FLIGHT_WIDE: f64 = 3.2;
 
 /// A place on the pit's outline: on a straight side by its distance west of the middle, or
@@ -59,20 +59,20 @@ enum Where {
 }
 
 /// Face `b`'s distance from the pit's axis.
-fn face_r(b: i32) -> f64 {
+pub(crate) fn face_r(b: i32) -> f64 {
     FLOOR_R + DEPTH * b as f64
 }
 
 /// The height of ledge `l`, the top of face `l`. Ledge −1 is the floor.
-fn ledge_y(l: i32) -> f64 {
+pub(crate) fn ledge_y(l: i32) -> f64 {
     STEP * (l + 1) as f64
 }
 
-fn rim_r() -> f64 {
+pub(crate) fn rim_r() -> f64 {
     face_r(FACES - 1)
 }
 
-fn rim_y() -> f64 {
+pub(crate) fn rim_y() -> f64 {
     ledge_y(FACES - 1)
 }
 
@@ -117,7 +117,7 @@ fn bearing(p: DVec3) -> f64 {
 
 /// The city's districts inside the pit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum District {
+pub(crate) enum District {
     FirstCut,
     Chainmarket,
     BindingYards,
@@ -126,7 +126,7 @@ enum District {
 }
 
 /// The district of ledge `l` at the bearing `b` from the middle of the pit.
-fn district(l: i32, b: f64) -> District {
+pub(crate) fn district(l: i32, b: f64) -> District {
     match l {
         5 if (24.0..64.0).contains(&b) => District::RestHouses,
         4 | 5 => District::FirstCut,
@@ -183,7 +183,7 @@ const LIFTS: [Where; 9] = [
 ];
 
 /// The working face: this stretch of the eastern end is still being cut.
-const WORKING: (f64, f64) = (105.0, 150.0);
+pub(crate) const WORKING: (f64, f64) = (105.0, 150.0);
 /// The Nine Shut Doors: this stretch of the eastern end, on ledge 1.
 const SHUT: (f64, f64) = (66.0, 96.0);
 
@@ -437,12 +437,12 @@ fn pit(world: &mut World) {
 /// it, the ledge it stands on (the rim is ledge `FACES − 1`), and its width, height and depth
 /// as it stands.
 #[derive(Debug, Clone)]
-struct House {
-    name: &'static str,
-    at: DVec3,
-    normal: f64,
-    ledge: i32,
-    size: [f64; 3],
+pub(crate) struct House {
+    pub name: &'static str,
+    pub at: DVec3,
+    pub normal: f64,
+    pub ledge: i32,
+    pub size: [f64; 3],
 }
 
 /// A stretch of an outline that a row of buildings leaves free.
@@ -1099,6 +1099,7 @@ fn build(world: &mut World) {
     floor_yard(world, &sizes);
     houses.extend(rim(world, &sizes));
     dress(world, &sizes, &houses);
+    crate::city_people::veyrhold::people(world, &houses);
     let town = houses.iter().filter(|h| h.ledge == FACES - 1).count();
     engine::core::log::info!(
         "veyrhold: {} buildings in the pit, {} on the rim",
@@ -1148,6 +1149,13 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
         })),
         Step::Wait(3),
     ];
+    // With people, the world plays for `VEYRHOLD_SETTLE` seconds (240) before the pictures,
+    // so they are about their day.
+    if crate::city_people::share("VEYRHOLD_PEOPLE") > 0 {
+        let away = v(0.0, rim_y() + 3.0, 900.0);
+        let settle_s = env("VEYRHOLD_SETTLE", 240) as u32;
+        crate::city_people::settle(&mut steps, "veyrhold", day, settle_s, away);
+    }
     // On ledge `l` at a place on its edge: `back` metres from the edge, `up` above the ledge.
     let on = |l: i32, w: Where, back: f64, up: f64| {
         let line = face_r(l) + back;
