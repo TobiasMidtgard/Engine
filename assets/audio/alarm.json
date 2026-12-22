@@ -1,0 +1,509 @@
+{
+ "files": [
+  {
+   "species": "war_cry",
+   "calls": [
+    "war_cry"
+   ],
+   "file": "audio/voices/alarm/welvynzportersamples_war_cry_621343.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.9,
+     "end": 2.7,
+     "rms": 0.02994
+    }
+   ]
+  },
+  {
+   "species": "war_cry",
+   "calls": [
+    "war_cry"
+   ],
+   "file": "audio/voices/alarm/welvynzportersamples_war_cry_621338.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 2.2,
+     "rms": 0.055
+    }
+   ]
+  },
+  {
+   "species": "war_cry",
+   "calls": [
+    "war_cry"
+   ],
+   "file": "audio/voices/alarm/spookymodem_war_cry_249807.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.43,
+     "end": 1.8,
+     "rms": 0.05044
+    }
+   ]
+  },
+  {
+   "species": "war_cry",
+   "calls": [
+    "war_cry"
+   ],
+   "file": "audio/voices/alarm/theuncertainman_war_cry_402645.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.13,
+     "end": 2.6,
+     "rms": 0.1463
+    }
+   ]
+  },
+  {
+   "species": "war_cry",
+   "calls": [
+    "war_cry"
+   ],
+   "file": "audio/voices/alarm/liamg_sfx_war_cry_323080.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.5,
+     "rms": 0.03882
+    }
+   ]
+  },
+  {
+   "species": "war_cry_f",
+   "calls": [
+    "war_cry_f"
+   ],
+   "file": "audio/voices/alarm/volonda_war_cry_f_439515.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.45,
+     "end": 4.2,
+     "rms": 0.2603
+    },
+    {
+     "start": 9.95,
+     "end": 11.8,
+     "rms": 0.19305
+    },
+    {
+     "start": 15.65,
+     "end": 17.5,
+     "rms": 0.10426
+    },
+    {
+     "start": 19.75,
+     "end": 21.6,
+     "rms": 0.11561
+    },
+    {
+     "start": 32.65,
+     "end": 34.6,
+     "rms": 0.18427
+    },
+    {
+     "start": 54.3,
+     "end": 55.4,
+     "rms": 0.19345
+    },
+    {
+     "start": 58.8,
+     "end": 60.7,
+     "rms": 0.12473
+    }
+   ]
+  },
+  {
+   "species": "war_cry_f",
+   "calls": [
+    "war_cry_f"
+   ],
+   "file": "audio/voices/alarm/ameangelofsin_war_cry_f_264982.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 9.45,
+     "end": 10.4,
+     "rms": 0.09403
+    },
+    {
+     "start": 12.2,
+     "end": 13.4,
+     "rms": 0.10727
+    },
+    {
+     "start": 19.25,
+     "end": 20.3,
+     "rms": 0.09995
+    },
+    {
+     "start": 22.05,
+     "end": 23.4,
+     "rms": 0.08342
+    }
+   ]
+  },
+  {
+   "species": "war_cry_f",
+   "calls": [
+    "war_cry_f"
+   ],
+   "file": "audio/voices/alarm/mvvoiceacting_war_cry_f_347342.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.8,
+     "end": 2.4,
+     "rms": 0.17975
+    },
+    {
+     "start": 10.58,
+     "end": 11.2,
+     "rms": 0.10412
+    }
+   ]
+  },
+  {
+   "species": "alarm_shout",
+   "calls": [
+    "alarm_shout"
+   ],
+   "file": "audio/voices/alarm/theuncertainman_alarm_shout_419320.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.5,
+     "rms": 0.21958
+    }
+   ]
+  },
+  {
+   "species": "alarm_shout",
+   "calls": [
+    "alarm_shout"
+   ],
+   "file": "audio/voices/alarm/theuncertainman_alarm_shout_458073.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.27,
+     "end": 1.1,
+     "rms": 0.2141
+    }
+   ]
+  },
+  {
+   "species": "alarm_shout",
+   "calls": [
+    "alarm_shout"
+   ],
+   "file": "audio/voices/alarm/bolkmar_alarm_shout_469306.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.8,
+     "rms": 0.07823
+    }
+   ]
+  },
+  {
+   "species": "alarm_shout",
+   "calls": [
+    "alarm_shout"
+   ],
+   "file": "audio/voices/alarm/bolkmar_alarm_shout_469309.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.5,
+     "rms": 0.08652
+    }
+   ]
+  },
+  {
+   "species": "gang_shout",
+   "calls": [
+    "gang_shout"
+   ],
+   "file": "audio/voices/alarm/welvynzportersamples_gang_shout_621371.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 4.2,
+     "rms": 0.03642
+    },
+    {
+     "start": 4.5,
+     "end": 7.0,
+     "rms": 0.04884
+    }
+   ]
+  },
+  {
+   "species": "gang_shout",
+   "calls": [
+    "gang_shout"
+   ],
+   "file": "audio/voices/alarm/shangusburger_gang_shout_764049.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.0,
+     "rms": 0.06525
+    },
+    {
+     "start": 4.0,
+     "end": 6.5,
+     "rms": 0.04897
+    },
+    {
+     "start": 7.5,
+     "end": 10.0,
+     "rms": 0.04301
+    }
+   ]
+  },
+  {
+   "species": "gang_shout",
+   "calls": [
+    "gang_shout"
+   ],
+   "file": "audio/voices/alarm/jorickhoofd_gang_shout_178014.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.5,
+     "end": 5.0,
+     "rms": 0.11687
+    }
+   ]
+  },
+  {
+   "species": "angry_crowd",
+   "calls": [
+    "angry_crowd"
+   ],
+   "file": "audio/voices/alarm/bevibeldesign_angry_crowd_316640.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.2,
+     "rms": 0.16888
+    },
+    {
+     "start": 4.0,
+     "end": 7.2,
+     "rms": 0.17832
+    },
+    {
+     "start": 8.0,
+     "end": 11.2,
+     "rms": 0.15836
+    }
+   ]
+  },
+  {
+   "species": "angry_crowd",
+   "calls": [
+    "angry_crowd"
+   ],
+   "file": "audio/voices/alarm/shangusburger_angry_crowd_763821.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.2,
+     "end": 4.4,
+     "rms": 0.17102
+    },
+    {
+     "start": 5.0,
+     "end": 8.2,
+     "rms": 0.16267
+    },
+    {
+     "start": 9.0,
+     "end": 12.2,
+     "rms": 0.16643
+    }
+   ]
+  },
+  {
+   "species": "angry_crowd",
+   "calls": [
+    "angry_crowd"
+   ],
+   "file": "audio/voices/alarm/fillmat_angry_crowd_384401.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 53.3,
+     "end": 56.5,
+     "rms": 0.02829
+    },
+    {
+     "start": 60.0,
+     "end": 63.2,
+     "rms": 0.02899
+    },
+    {
+     "start": 70.0,
+     "end": 73.2,
+     "rms": 0.01789
+    }
+   ]
+  },
+  {
+   "species": "war_horn",
+   "calls": [
+    "war_horn"
+   ],
+   "file": "audio/voices/alarm/roemergruft_war_horn_704440.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.55,
+     "end": 4.05,
+     "rms": 0.43201
+    }
+   ]
+  },
+  {
+   "species": "war_horn",
+   "calls": [
+    "war_horn"
+   ],
+   "file": "audio/voices/alarm/sauron974_war_horn_223368.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 3.6,
+     "rms": 0.07203
+    },
+    {
+     "start": 13.4,
+     "end": 15.5,
+     "rms": 0.07326
+    },
+    {
+     "start": 21.35,
+     "end": 23.6,
+     "rms": 0.07378
+    }
+   ]
+  },
+  {
+   "species": "war_horn",
+   "calls": [
+    "war_horn"
+   ],
+   "file": "audio/voices/alarm/sonicsheep_war_horn_479310.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 4.0,
+     "rms": 0.20307
+    }
+   ]
+  },
+  {
+   "species": "war_horn",
+   "calls": [
+    "war_horn"
+   ],
+   "file": "audio/voices/alarm/kirmm_war_horn_392180.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.5,
+     "rms": 0.0421
+    }
+   ]
+  },
+  {
+   "species": "weapon_drop",
+   "calls": [
+    "weapon_drop"
+   ],
+   "file": "audio/voices/alarm/draftcraft_weapon_drop_434332.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 1.4,
+     "rms": 0.04147
+    },
+    {
+     "start": 2.75,
+     "end": 3.7,
+     "rms": 0.03299
+    },
+    {
+     "start": 7.55,
+     "end": 8.6,
+     "rms": 0.07017
+    }
+   ]
+  },
+  {
+   "species": "weapon_drop",
+   "calls": [
+    "weapon_drop"
+   ],
+   "file": "audio/voices/alarm/eminyildirim_weapon_drop_536100.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.28,
+     "end": 1.2,
+     "rms": 0.02571
+    }
+   ]
+  },
+  {
+   "species": "weapon_drop",
+   "calls": [
+    "weapon_drop"
+   ],
+   "file": "audio/voices/alarm/christopherderp_weapon_drop_342452.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.55,
+     "rms": 0.02579
+    }
+   ]
+  },
+  {
+   "species": "weapon_drop",
+   "calls": [
+    "weapon_drop"
+   ],
+   "file": "audio/voices/alarm/christopherderp_weapon_drop_342453.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.56,
+     "rms": 0.02349
+    }
+   ]
+  }
+ ]
+}

@@ -11,17 +11,52 @@
 //! * `fight_on` (the leader): the weapon snatched up again with a roar.
 //! * `hue` (the witness the target): the hue and cry taken up, shouts from the folk about.
 //!
-//! The voices are the sung and shouted voice of `singing.rs`, the horn a horn's harmonics
-//! brightening as it is blown harder.
+//! Where there are recordings (`assets/audio/alarm.json`) the cries, the horn, the gang's
+//! answer, the thrown-down weapon and the hue are real; otherwise the voices are the sung and
+//! shouted voice of `singing.rs`, the horn a horn's harmonics brightening as it is blown
+//! harder.
+
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::StoryEvent;
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::singing::{Onset, Singer, Syllable, Throat, Vowel};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound};
+
+/// Recorded takes (`assets/audio/alarm.json`): `war_cry` / `war_cry_f` (a man's or a
+/// woman's battle cry), `alarm_shout` (a man bellowing to rouse the others), `gang_shout`
+/// (men roaring back), `war_horn` (a natural horn blown), `weapon_drop` (a blade thrown
+/// down) and `angry_crowd` (townsfolk taking up the hue).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/alarm.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/alarm.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// How loud the recorded takes play (RMS over the cut).
+const CRY_RMS: f32 = 0.14;
+const SHOUT_RMS: f32 = 0.15;
+const HORN_RMS: f32 = 0.22;
+const GANG_RMS: f32 = 0.06;
+const DROP_RMS: f32 = 0.08;
+const CROWD_RMS: f32 = 0.07;
 
 /// What an alarm event is heard as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,29 +285,59 @@ fn clatter(f: &mut Foley, at: f32, rng: &mut Noise) {
     }
 }
 
-/// One alarm's sound, `seed` choosing the voices.
+/// One alarm's sound, `seed` choosing the voices (synthesised: no recordings).
 pub fn sound(a: Alarm, fs: f32, seed: u64) -> AlarmSound {
-    sound_from(a, fs, seed, None)
+    let mut recordings = Recordings::default();
+    let mut rec = Rec {
+        recordings: &mut recordings,
+        wait: false,
+        rng: Noise::new(seed),
+    };
+    sound_from(a, fs, seed, None, &mut rec)
 }
 
 /// One alarm's sound with the one raising it (the lookout, the ambusher, the leader, the
 /// witness) in the voice `look` (sex, age) calls for; the others' voices from `seed`.
-pub fn sound_from(a: Alarm, fs: f32, seed: u64, look: Option<(f32, f32)>) -> AlarmSound {
+/// Recorded cries, horn and clatter from `rec` where there are takes.
+pub(crate) fn sound_from(
+    a: Alarm,
+    fs: f32,
+    seed: u64,
+    look: Option<(f32, f32)>,
+    rec: &mut Rec,
+) -> AlarmSound {
+    let woman = Throat::of_look(seed, look).1;
+    let cry = if woman { "war_cry_f" } else { "war_cry" };
     let mut rng = Noise::new(seed | 1);
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x414C_524D));
     let mut horn = None;
     let mut shouts = Vec::new();
     match a {
         Alarm::Raised => {
-            let mut v = Shout::new(fs, seed, 0.3, look);
-            let hz = shout_hz(seed, &mut rng, look);
-            v.call(0.0, hz, HO, 0.7, 0.85);
-            v.call(0.85, hz * 1.05, HEY, 0.6, 0.8);
-            shouts.push((v, 0.6));
-            let h = Horn::new(fs, seed, 1.7);
-            let answer = h.end();
-            horn = Some(h);
+            if woman || !rec.take(&mut f, "alarm_shout", 0.0, SHOUT_RMS, 1.6) {
+                let mut v = Shout::new(fs, seed, 0.3, look);
+                let hz = shout_hz(seed, &mut rng, look);
+                v.call(0.0, hz, HO, 0.7, 0.85);
+                v.call(0.85, hz * 1.05, HEY, 0.6, 0.8);
+                shouts.push((v, 0.6));
+            }
+            let answer = if rec.take(&mut f, "war_horn", 1.7, HORN_RMS, 3.5) {
+                1.7 + 3.0
+            } else {
+                let h = Horn::new(fs, seed, 1.7);
+                let answer = h.end();
+                horn = Some(h);
+                answer
+            };
             // The gang answers.
+            if rec.take(&mut f, "gang_shout", answer, GANG_RMS, 2.5) {
+                f.last(answer + 3.0);
+                return AlarmSound {
+                    foley: f,
+                    horn,
+                    shouts,
+                };
+            }
             for k in 0..3 {
                 let s = seed.wrapping_add(31 * (k + 1));
                 let mut v = Shout::new(fs, s, 0.4, None);
@@ -302,17 +367,23 @@ pub fn sound_from(a: Alarm, fs: f32, seed: u64, look: Option<(f32, f32)>) -> Ala
                 0.6,
                 modes(fs, 80.0, &[(1.0, 0.08, 1.0), (2.3, 0.05, 0.4)]),
             );
-            let mut v = Shout::new(fs, seed, 0.5, look);
-            let hz = shout_hz(seed, &mut rng, look) * 0.9;
-            v.steps.push((0.3, Some((hz * 0.8, AH, 1.0)), None));
-            v.steps.push((0.4, None, Some(hz * 1.15)));
-            v.steps.push((1.1, None, Some(hz * 0.9)));
-            v.steps.push((1.4, None, None));
-            shouts.push((v, 0.6));
-            f.last(1.8);
+            if rec.take(&mut f, cry, 0.3, CRY_RMS, 1.8) {
+                f.last(2.2);
+            } else {
+                let mut v = Shout::new(fs, seed, 0.5, look);
+                let hz = shout_hz(seed, &mut rng, look) * 0.9;
+                v.steps.push((0.3, Some((hz * 0.8, AH, 1.0)), None));
+                v.steps.push((0.4, None, Some(hz * 1.15)));
+                v.steps.push((1.1, None, Some(hz * 0.9)));
+                v.steps.push((1.4, None, None));
+                shouts.push((v, 0.6));
+                f.last(1.8);
+            }
         }
         Alarm::Surrender => {
-            clatter(&mut f, 0.0, &mut rng);
+            if !rec.take(&mut f, "weapon_drop", 0.0, DROP_RMS, 1.2) {
+                clatter(&mut f, 0.0, &mut rng);
+            }
             // A knee, then the other, on the ground.
             for at in [0.7, 1.0] {
                 f.strike(
@@ -336,16 +407,28 @@ pub fn sound_from(a: Alarm, fs: f32, seed: u64, look: Option<(f32, f32)>) -> Ala
                 0.4,
                 modes(fs, 2_300.0, &[(1.0, 0.6, 1.0), (2.7, 0.4, 0.5)]),
             );
-            let mut v = Shout::new(fs, seed, 0.6, look);
-            let hz = shout_hz(seed, &mut rng, look) * 0.85;
-            v.steps.push((0.25, Some((hz, AH, 1.0)), None));
-            v.steps.push((0.5, None, Some(hz * 1.1)));
-            v.steps.push((1.1, None, None));
-            shouts.push((v, 0.6));
-            f.last(1.6);
+            if rec.take(&mut f, cry, 0.25, CRY_RMS, 1.4) {
+                f.last(1.8);
+            } else {
+                let mut v = Shout::new(fs, seed, 0.6, look);
+                let hz = shout_hz(seed, &mut rng, look) * 0.85;
+                v.steps.push((0.25, Some((hz, AH, 1.0)), None));
+                v.steps.push((0.5, None, Some(hz * 1.1)));
+                v.steps.push((1.1, None, None));
+                shouts.push((v, 0.6));
+                f.last(1.6);
+            }
         }
         Alarm::Hue => {
             // The hue taken up: folk about shout and call it on.
+            if rec.take(&mut f, "angry_crowd", 0.3, CROWD_RMS, 3.2) {
+                f.last(3.6);
+                return AlarmSound {
+                    foley: f,
+                    horn,
+                    shouts,
+                };
+            }
             for k in 0..4 {
                 let s = seed.wrapping_add(17 * (k + 1));
                 let mut v = Shout::new(fs, s, 0.3, None);
@@ -370,6 +453,7 @@ pub(crate) fn alarm_sounds(
     mut stories: MessageReader<StoryEvent>,
     places: Query<&GlobalTransform>,
     looks: crate::speech::Looks,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     if !audio.is_running() || !settings.alarms {
@@ -405,7 +489,12 @@ pub(crate) fn alarm_sounds(
             opts = opts.follow(e);
         }
         let look = who.and_then(|e| crate::speech::look_of(&looks, e));
-        let id = audio.play_boxed(Box::new(sound_from(a, fs, seed, look)), opts);
+        let mut rec = Rec {
+            recordings: &mut recordings,
+            wait: audio.is_offline(),
+            rng: Noise::new(seed ^ 0x4352_5945),
+        };
+        let id = audio.play_boxed(Box::new(sound_from(a, fs, seed, look, &mut rec)), opts);
         if !id.is_none() {
             cues.write(AudioCue {
                 voice: id,

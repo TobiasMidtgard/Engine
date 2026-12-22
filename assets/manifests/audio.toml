@@ -8200,3 +8200,213 @@ sha256 = "432ca3e8a0b1c45247c1e7da1b19883e157ae5f5c0393030ef020f267e3ed474"
 license = "CC0-1.0"
 source = "https://freesound.org/people/cribbler/sounds/511456/"
 author = "cribbler"
+
+# Alarms: war cries, shouts, horns, thrown-down blades and angry crowds
+# Alarms (war_cry): A man's gruff, hoarse battle roar, dry.
+[[file]]
+path = "audio/voices/alarm/welvynzportersamples_war_cry_621343.ogg"
+url = "https://cdn.freesound.org/previews/621/621343_13749321-hq.ogg"
+sha256 = "c9ad138adc94f6726248376ecf2d1eb310d25c28dd1ae6242394ef7b002e4586"
+license = "CC0-1.0"
+source = "https://freesound.org/people/WelvynZPorterSamples/sounds/621343/"
+author = "WelvynZPorterSamples"
+# Alarms (war_cry): A man's battle cry, another dry take.
+[[file]]
+path = "audio/voices/alarm/welvynzportersamples_war_cry_621338.ogg"
+url = "https://cdn.freesound.org/previews/621/621338_13749321-hq.ogg"
+sha256 = "23cfaaaa5cee9501b934ca2c713794cbf2ca21c4eac2b4ed1ef2f172fcb92e76"
+license = "CC0-1.0"
+source = "https://freesound.org/people/WelvynZPorterSamples/sounds/621338/"
+author = "WelvynZPorterSamples"
+# Alarms (war_cry): One deep yell before charging into battle.
+[[file]]
+path = "audio/voices/alarm/spookymodem_war_cry_249807.ogg"
+url = "https://cdn.freesound.org/previews/249/249807_3756348-hq.ogg"
+sha256 = "c1622d044b17d621d8c86329e53479244d75bc22d5034b6d4e1d43ee4b031efd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/spookymodem/sounds/249807/"
+author = "spookymodem"
+# Alarms (war_cry): A man's 'Yarghh!' war cry.
+[[file]]
+path = "audio/voices/alarm/theuncertainman_war_cry_402645.ogg"
+url = "https://cdn.freesound.org/previews/402/402645_6492957-hq.ogg"
+sha256 = "3a243e89e4d5891198d381a184a61807f886ba47111dfb91e78bd644cb9cc437"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/theuncertainman/sounds/402645/"
+author = "theuncertainman"
+# Alarms (war_cry): A short male battle-cry shout.
+[[file]]
+path = "audio/voices/alarm/liamg_sfx_war_cry_323080.ogg"
+url = "https://cdn.freesound.org/previews/323/323080_5514134-hq.ogg"
+sha256 = "2e35623a07742d0c3991f81e79f6200761362842347f4469f3f05f702e467b50"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LiamG_SFX/sounds/323080/"
+author = "LiamG_SFX"
+# Alarms (war_cry_f): A woman warrior's battle screams, rallying shouts and exertion yells.
+[[file]]
+path = "audio/voices/alarm/volonda_war_cry_f_439515.ogg"
+url = "https://cdn.freesound.org/previews/439/439515_8053402-hq.ogg"
+sha256 = "96e6e9b3126eb388482884e3e8bf3d9152a4215323d260a3343860bfb3abe093"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Volonda/sounds/439515/"
+author = "Volonda"
+# Alarms (war_cry_f): A woman's battle cries and grunts, many takes.
+[[file]]
+path = "audio/voices/alarm/ameangelofsin_war_cry_f_264982.ogg"
+url = "https://cdn.freesound.org/previews/264/264982_2631614-hq.ogg"
+sha256 = "b03a371cc186d961d7a6b65f4af39b5e1fcc24e0c7525b8f1a62bc2ea742f666"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AmeAngelofSin/sounds/264982/"
+author = "AmeAngelofSin"
+# Alarms (war_cry_f): A tough heroine's battle yells.
+[[file]]
+path = "audio/voices/alarm/mvvoiceacting_war_cry_f_347342.ogg"
+url = "https://cdn.freesound.org/previews/347/347342_3298571-hq.ogg"
+sha256 = "bb44d2eda84e15242840903f41542b29bafcfa346b96dfd726b34400e21b5ce3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mvVoiceActing/sounds/347342/"
+author = "mvVoiceActing"
+# Alarms (alarm_shout): A man bellowing 'To arms!'.
+[[file]]
+path = "audio/voices/alarm/theuncertainman_alarm_shout_419320.ogg"
+url = "https://cdn.freesound.org/previews/419/419320_6492957-hq.ogg"
+sha256 = "cd9e6ec10904ea791f561ebec830fe465dacca334b47f7d2b4bbd51072834a74"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/theuncertainman/sounds/419320/"
+author = "theuncertainman"
+# Alarms (alarm_shout): A man barking 'Move!'.
+[[file]]
+path = "audio/voices/alarm/theuncertainman_alarm_shout_458073.ogg"
+url = "https://cdn.freesound.org/previews/458/458073_6492957-hq.ogg"
+sha256 = "822a9cba6e4034dd727d4aedb6612b0513f3d90aaad43003c0cf6390ae9f70dc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/theuncertainman/sounds/458073/"
+author = "theuncertainman"
+# Alarms (alarm_shout): One short raw male shout.
+[[file]]
+path = "audio/voices/alarm/bolkmar_alarm_shout_469306.ogg"
+url = "https://cdn.freesound.org/previews/469/469306_2927958-hq.ogg"
+sha256 = "4489bb297681a5e227c2de67ca2382d39b15f45a8772a2f904fd4b5a11b182f3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bolkmar/sounds/469306/"
+author = "bolkmar"
+# Alarms (alarm_shout): Another short raw male shout.
+[[file]]
+path = "audio/voices/alarm/bolkmar_alarm_shout_469309.ogg"
+url = "https://cdn.freesound.org/previews/469/469309_2927958-hq.ogg"
+sha256 = "5a6933b7bac9abc2ce8d2ec03c89f43cc44becf1f29fed6f3ebde15431397c46"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bolkmar/sounds/469309/"
+author = "bolkmar"
+# Alarms (gang_shout): A group of warriors roaring and yelling before battle.
+[[file]]
+path = "audio/voices/alarm/welvynzportersamples_gang_shout_621371.ogg"
+url = "https://cdn.freesound.org/previews/621/621371_13749321-hq.ogg"
+sha256 = "921b1cd3851279de2151375667baf2b231e3b2ef118f040113306bb7d27908ec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/WelvynZPorterSamples/sounds/621371/"
+author = "WelvynZPorterSamples"
+# Alarms (gang_shout): A crowd yelling 'Charge!' and yelling on.
+[[file]]
+path = "audio/voices/alarm/shangusburger_gang_shout_764049.ogg"
+url = "https://cdn.freesound.org/previews/764/764049_11744683-hq.ogg"
+sha256 = "1ea53fce44df2eefc62e4ad52880b9965284f8d9bfdb6807e8eb3f2f50e33f19"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ShangusBurger/sounds/764049/"
+author = "ShangusBurger"
+# Alarms (gang_shout): Thirty or forty young men screaming together.
+[[file]]
+path = "audio/voices/alarm/jorickhoofd_gang_shout_178014.ogg"
+url = "https://cdn.freesound.org/previews/178/178014_2888453-hq.ogg"
+sha256 = "2a96732fe7c0c06fce4c8a6fb3e92919827fa42bd02e598a245f1913033e0874"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jorickhoofd/sounds/178014/"
+author = "jorickhoofd"
+# Alarms (angry_crowd): An angry mob screaming and shouting.
+[[file]]
+path = "audio/voices/alarm/bevibeldesign_angry_crowd_316640.ogg"
+url = "https://cdn.freesound.org/previews/316/316640_4557960-hq.ogg"
+sha256 = "89ed308decaa8162785b0dfe9e7fc39daf22d95ef30728585bfc7f54b15a883f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bevibeldesign/sounds/316640/"
+author = "bevibeldesign"
+# Alarms (angry_crowd): Men and women shouting and grumbling like an angry mob.
+[[file]]
+path = "audio/voices/alarm/fillmat_angry_crowd_384401.ogg"
+url = "https://cdn.freesound.org/previews/384/384401_3252134-hq.ogg"
+sha256 = "4f0367154f1f942c6be2646bd96586c61257ac382be477870bd5ea4cd39ed006"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FillMat/sounds/384401/"
+author = "FillMat"
+# Alarms (angry_crowd): A crowd yelling in angry, confused commotion.
+[[file]]
+path = "audio/voices/alarm/shangusburger_angry_crowd_763821.ogg"
+url = "https://cdn.freesound.org/previews/763/763821_11744683-hq.ogg"
+sha256 = "c49a5efa6256123db5e46180d85957bd423216eb96a49676d0ae22d706a13f25"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ShangusBurger/sounds/763821/"
+author = "ShangusBurger"
+# Alarms (war_horn): A Viking-style horn sounding a long note.
+[[file]]
+path = "audio/voices/alarm/roemergruft_war_horn_704440.ogg"
+url = "https://cdn.freesound.org/previews/704/704440_3121495-hq.ogg"
+sha256 = "f5aa0f26d300d324626ed916b465d2ac281da6b087a5b642d238ceb2270b3c42"
+license = "CC0-1.0"
+source = "https://freesound.org/people/roemergruft/sounds/704440/"
+author = "roemergruft"
+# Alarms (war_horn): A ram's-horn shofar, three long blasts.
+[[file]]
+path = "audio/voices/alarm/sauron974_war_horn_223368.ogg"
+url = "https://cdn.freesound.org/previews/223/223368_152878-hq.ogg"
+sha256 = "15a7e4a32a415e7b89c18401adcbd53d6d47dc621759d86b9208a1cbeae37746"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sauron974/sounds/223368/"
+author = "Sauron974"
+# Alarms (war_horn): A ram's-horn shofar, one two-tone blast.
+[[file]]
+path = "audio/voices/alarm/sonicsheep_war_horn_479310.ogg"
+url = "https://cdn.freesound.org/previews/479/479310_9802687-hq.ogg"
+sha256 = "cc4415e5c2e981b93f093a5a69eb1f66e4913260ce3f4b45f6fcb8899ba9e6b9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sonicsheep/sounds/479310/"
+author = "Sonicsheep"
+# Alarms (war_horn): A horn blown as a battle call.
+[[file]]
+path = "audio/voices/alarm/kirmm_war_horn_392180.ogg"
+url = "https://cdn.freesound.org/previews/392/392180_4478330-hq.ogg"
+sha256 = "5bfd694d3b3b5230e2a906854f16b1ed68f88fbb03a253839f1d95b22815f67c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kirmm/sounds/392180/"
+author = "kirmm"
+# Alarms (weapon_drop): A thick steel blade dropped on concrete, clanging, several times.
+[[file]]
+path = "audio/voices/alarm/draftcraft_weapon_drop_434332.ogg"
+url = "https://cdn.freesound.org/previews/434/434332_6599148-hq.ogg"
+sha256 = "fc4ca84546c99d6ae5712f8c101fc0a81117f14449eb4a5d6caf1bafab77aba6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/draftcraft/sounds/434332/"
+author = "draftcraft"
+# Alarms (weapon_drop): A heavy sword dropped.
+[[file]]
+path = "audio/voices/alarm/eminyildirim_weapon_drop_536100.ogg"
+url = "https://cdn.freesound.org/previews/536/536100_10912485-hq.ogg"
+sha256 = "0dd1e048583ad3cc170e52817cb3b700b2944ae0ba3bd4a00428a8f979b7f3e6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/536100/"
+author = "EminYILDIRIM"
+# Alarms (weapon_drop): A sword dropped, a short clatter.
+[[file]]
+path = "audio/voices/alarm/christopherderp_weapon_drop_342452.ogg"
+url = "https://cdn.freesound.org/previews/342/342452_3908740-hq.ogg"
+sha256 = "4946b296b8a592d4f1fb45e739b521b544881a5c28f4b6fe99dd1d7ee85ca812"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Christopherderp/sounds/342452/"
+author = "Christopherderp"
+# Alarms (weapon_drop): A sword dropped, a second short clatter.
+[[file]]
+path = "audio/voices/alarm/christopherderp_weapon_drop_342453.ogg"
+url = "https://cdn.freesound.org/previews/342/342453_3908740-hq.ogg"
+sha256 = "c97558cac6bf7bc18401864592938b0fdb71bc085907774e16aec1f0e9324178"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Christopherderp/sounds/342453/"
+author = "Christopherderp"
