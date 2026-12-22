@@ -274,3 +274,99 @@ fn four_hundred_cost_little_a_step() {
     eprintln!("400 in the crowd: {ms:.2} ms a step (everything, this build)");
     assert_eq!(people(&mut app).len(), 400);
 }
+
+#[test]
+fn a_promenade_on_a_ring_keeps_its_strollers_along_the_curve_and_at_its_own_stalls() {
+    use engine_npc::crowd::CrowdArc;
+    let mut app = app();
+    // Stalls on the promenade, and one far off in the middle of the ring that is not theirs.
+    let mut stall = |at: DVec3| {
+        let face = (-at).normalize_or(DVec3::Z).as_vec3();
+        app.world.spawn((
+            Transform::from_translation(at)
+                .with_rotation(Quat::from_rotation_y((-face.x).atan2(-face.z))),
+            UseSpot {
+                kind: SpotKind::Stall,
+                action: "sell".into(),
+                ..Default::default()
+            },
+        ));
+    };
+    for a in [0.35f64, 0.8, 1.25] {
+        stall(DVec3::new(a.cos() * 43.5, 3.0, a.sin() * 43.5));
+    }
+    stall(DVec3::new(0.0, 0.0, 0.0));
+    let arc = CrowdArc {
+        inner: 40.0,
+        outer: 44.0,
+        from: 0.2,
+        to: 1.4,
+    };
+    // The terrace, 3 m up: its floor in pieces round the ring, a drop on either side.
+    for k in 0..32 {
+        let a = -0.1 + 1.8 * (k as f64 + 0.5) / 32.0;
+        let mid = (arc.inner + arc.outer) * 0.5;
+        app.world.spawn((
+            Transform {
+                translation: DVec3::new(a.cos() * mid, 2.75, a.sin() * mid),
+                rotation: Quat::from_rotation_y(-a as f32),
+                ..Default::default()
+            },
+            engine_world::physics::Collider::cuboid(Vec3::new(2.0, 0.25, 1.5)),
+        ));
+    }
+    app.world.spawn((
+        Transform::from_xyz(0.0, 3.0, 0.0),
+        CrowdDistrict {
+            name: "promenade".into(),
+            count: 24,
+            seed: 3,
+            arc: Some(arc),
+            ..Default::default()
+        },
+    ));
+    player(
+        &mut app,
+        DVec3::new(0.8f64.cos() * 42.0, 4.7, 0.8f64.sin() * 42.0),
+    );
+    app.update_n(2);
+    let start = people(&mut app);
+    assert_eq!(start.len(), 24);
+    let mut worst = 0.0f64;
+    let mut angles = Vec::new();
+    let mut far_stall = 0;
+    for k in 0..(60 * 90) {
+        app.update();
+        if k % 60 == 0 {
+            for (_, p, a) in people(&mut app) {
+                let r = p.with_y(0.0).length();
+                worst = worst.max((arc.inner - r).max(r - arc.outer));
+                angles.push(p.z.atan2(p.x));
+                if let Errand::Browse { at, .. } = a.errand {
+                    far_stall += usize::from(at.with_y(0.0).length() < 10.0);
+                }
+            }
+        }
+    }
+    assert!(worst < 1.0, "strayed {worst:.2} m off the promenade");
+    assert_eq!(
+        far_stall, 0,
+        "went to a stall that is not on their promenade"
+    );
+    angles.sort_by(f64::total_cmp);
+    let (lo, hi) = (angles[angles.len() / 20], angles[angles.len() * 19 / 20]);
+    assert!(
+        lo < 0.45 && hi > 1.15,
+        "keep to one part: {lo:.2}..{hi:.2} rad"
+    );
+    let end = people(&mut app);
+    let walked = start
+        .iter()
+        .filter(|s| {
+            end.iter()
+                .find(|e| e.0 == s.0)
+                .is_some_and(|e| e.1.distance(s.1) > 8.0)
+        })
+        .count();
+    assert!(walked >= 12, "{walked} of 24 strolled along");
+}

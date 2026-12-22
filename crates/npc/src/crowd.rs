@@ -80,10 +80,26 @@ const CHAT_CHANCE: f64 = 0.1;
 const CHAT_M: f64 = 2.5;
 /// The run speed `MoveIntent::direction` is a share of (the crowd's motors keep the default).
 const RUN: f32 = 4.5;
+/// How far ahead a stroller looks for an edge it would walk off (m), and the most it steps
+/// up or down there (stairs are less).
+const EDGE_LOOK_M: f32 = 0.6;
+const EDGE_STEP_M: f64 = 0.75;
+
+/// Is there somewhere to stand at `to` (X/Z) from `from`: a surface within a step of its
+/// height (not a drop). True where the grid isn't built there (nothing known against it).
+fn footing(nav: &NavGrid, from: DVec3, to: DVec3) -> bool {
+    let probe = DVec3::new(to.x, from.y + EDGE_STEP_M, to.z);
+    nav.peek(probe)
+        .is_none_or(|(h, _)| (h - from.y).abs() <= EDGE_STEP_M)
+}
+
+/// The stalls a district's strollers go to: those in it or this near it (m).
+const STALL_OUT_M: f64 = 10.0;
 /// Path plans a step at most (the rest wait their turn).
 const PLANS_PER_STEP: usize = 6;
 
-/// A district that keeps a crowd: a box `half` (X/Z, m) about its transform.
+/// A district that keeps a crowd: a box `half` (X/Z, m) about its transform, or a piece of a
+/// ring about it ([`CrowdArc`]: a terrace's promenade, a curved quay).
 #[derive(Component, Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CrowdDistrict {
@@ -98,6 +114,12 @@ pub struct CrowdDistrict {
     pub calm_after_s: Option<f32>,
     /// Keeps out in any weather (a covered market, a scene).
     pub weatherproof: bool,
+    /// A piece of a ring about the transform instead of the box.
+    pub arc: Option<CrowdArc>,
+    /// The colours their stand-ins wear, one picked for each (empty: the stand-in's own);
+    /// and with no alert orb or skill band over them.
+    pub cloth: Vec<u32>,
+    pub plain: bool,
     /// Filled already.
     #[serde(skip)]
     pub filled: bool,
@@ -126,6 +148,9 @@ impl Default for CrowdDistrict {
             exits: Vec::new(),
             calm_after_s: None,
             weatherproof: false,
+            arc: None,
+            cloth: Vec::new(),
+            plain: false,
             filled: false,
             next_group: 0,
             last_left: 0.0,
@@ -136,9 +161,68 @@ impl Default for CrowdDistrict {
     }
 }
 
+/// A piece of a ring (X/Z, about the district's transform): between `inner` and `outer` m
+/// from it, from angle `from` to `to` (radians from +X toward +Z, `to` above `from`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CrowdArc {
+    pub inner: f64,
+    pub outer: f64,
+    pub from: f64,
+    pub to: f64,
+}
+
 impl CrowdDistrict {
     fn contains(&self, center: DVec3, p: DVec3) -> bool {
-        (p.x - center.x).abs() <= self.half.x && (p.z - center.z).abs() <= self.half.y
+        self.outside(center, p) <= 0.0
+    }
+
+    /// How far `p` is outside the district (m, X/Z), 0 inside.
+    pub fn outside(&self, center: DVec3, p: DVec3) -> f64 {
+        let d = DVec2::new(p.x - center.x, p.z - center.z);
+        match self.arc {
+            Some(a) => {
+                let r = d.length();
+                let dr = (a.inner - r).max(r - a.outer).max(0.0);
+                // How far round past either end, as a length along the ring.
+                let span = a.to - a.from;
+                let past = (d.y.atan2(d.x) - a.from).rem_euclid(std::f64::consts::TAU);
+                let da = if past <= span {
+                    0.0
+                } else {
+                    (past - span).min(std::f64::consts::TAU - past) * r
+                };
+                dr.hypot(da)
+            }
+            None => {
+                let dx = (d.x.abs() - self.half.x).max(0.0);
+                let dz = (d.y.abs() - self.half.y).max(0.0);
+                dx.hypot(dz)
+            }
+        }
+    }
+
+    /// A point in the district from two numbers in 0..1 (evenly over its area; a margin of a
+    /// tenth kept clear of its edges).
+    pub fn point(&self, center: DVec3, u: f64, v: f64) -> DVec3 {
+        match self.arc {
+            Some(a) => {
+                let (i, o) = (a.inner, a.outer);
+                let m = (o - i) * 0.05;
+                let (i, o) = (i + m, o - m);
+                let r = (i * i + u * (o * o - i * i)).sqrt();
+                let span = a.to - a.from;
+                let t = a.from + span * (0.05 + 0.9 * v);
+                center + DVec3::new(t.cos() * r, 0.0, t.sin() * r)
+            }
+            None => {
+                center
+                    + DVec3::new(
+                        (u * 2.0 - 1.0) * self.half.x * 0.9,
+                        0.0,
+                        (v * 2.0 - 1.0) * self.half.y * 0.9,
+                    )
+            }
+        }
     }
 }
 
@@ -352,11 +436,12 @@ pub(crate) fn fill_districts(
                 .exits
                 .iter()
                 .copied()
-                .chain(doorways.iter().copied().filter(|p| {
-                    let dx = ((p.x - c.x).abs() - d.half.x).max(0.0);
-                    let dz = ((p.z - c.z).abs() - d.half.y).max(0.0);
-                    dx.hypot(dz) <= OUT_FROM_M
-                }))
+                .chain(
+                    doorways
+                        .iter()
+                        .copied()
+                        .filter(|p| d.outside(c, *p) <= OUT_FROM_M),
+                )
                 .collect();
             let g = d.next_group;
             let way = (!near.is_empty())
@@ -420,18 +505,20 @@ fn spawn_group(
         1
     }
     .min(max);
-    let at = at.unwrap_or_else(|| {
-        c + DVec3::new(
-            (r(3) * 2.0 - 1.0) * d.half.x * 0.9,
-            0.0,
-            (r(4) * 2.0 - 1.0) * d.half.y * 0.9,
-        )
-    });
+    let at = at.unwrap_or_else(|| d.point(c, r(3), r(4)));
     // Pace N(1.3, 0.2) m/s (Box-Muller), 0.05 m/s slower for each in the group.
     let n = (-2.0 * r(5).max(1e-9).ln()).sqrt() * (std::f64::consts::TAU * r(6)).cos();
     let pace = (1.3 + 0.2 * n - 0.05 * (size as f64 - 1.0)).clamp(0.8, 1.9) as f32;
     for s in 0..size {
-        let off = DVec3::new(s as f64 * 0.8, 0.0, 0.0);
+        // Side by side: along X, or along the ring on a piece of one.
+        let along = match d.arc {
+            Some(_) => {
+                let r = DVec3::new(at.x - c.x, 0.0, at.z - c.z).normalize_or(DVec3::X);
+                DVec3::new(-r.z, 0.0, r.x)
+            }
+            None => DVec3::X,
+        };
+        let off = along * (s as f64 * 0.8);
         let mut e = commands.spawn((
             Transform::from_translation(at + off),
             Npc {
@@ -446,7 +533,11 @@ fn spawn_group(
             LocomotionState::default(),
             // Empty-handed, in townsfolk's clothes (no side: see `visuals::character`).
             NpcWeapon::fists(),
-            crate::visuals::StandIn::default(),
+            crate::visuals::StandIn {
+                color: (!d.cloth.is_empty())
+                    .then(|| d.cloth[(mix((h, s, "cloth")) % d.cloth.len() as u64) as usize]),
+                plain: d.plain,
+            },
             CrowdAgent {
                 district: de,
                 // Told apart from other districts' groups by its district's name.
@@ -843,6 +934,12 @@ pub(crate) fn move_crowds(
                         -(a.slot as f64 / 2.0)
                     };
                     let spot = lp + right * side * 0.8 - lh.as_dvec3() * 0.2;
+                    // No room abreast (a narrow terrace, the edge of a quay): behind instead.
+                    let spot = if footing(&w.nav, pos, spot) {
+                        spot
+                    } else {
+                        lp - lh.as_dvec3() * (0.9 * side.abs())
+                    };
                     let gap = DVec2::new(spot.x - pos.x, spot.z - pos.z).length();
                     let sp = if gap < 0.4 {
                         0.0
@@ -917,9 +1014,17 @@ pub(crate) fn move_crowds(
                                     face: face.as_vec3(),
                                     until: now + 1e9,
                                 }
-                            } else if !stalls.is_empty() && a.roll() < 0.67 {
-                                let k = (a.roll() * stalls.len() as f64) as usize;
-                                let (sp, sf) = stalls[k.min(stalls.len() - 1)];
+                            } else if let Some(near) = (!stalls.is_empty() && a.roll() < 0.67)
+                                .then(|| {
+                                    stalls
+                                        .iter()
+                                        .filter(|(p, _)| district.outside(center, *p) < STALL_OUT_M)
+                                        .collect::<Vec<_>>()
+                                })
+                                .filter(|n| !n.is_empty())
+                            {
+                                let k = (a.roll() * near.len() as f64) as usize;
+                                let (sp, sf) = *near[k.min(near.len() - 1)];
                                 let lateral =
                                     Vec3::new(-sf.z, 0.0, sf.x).as_dvec3() * (a.roll() * 2.4 - 1.2);
                                 let at = sp + sf.as_dvec3() * 1.3 + lateral;
@@ -930,12 +1035,7 @@ pub(crate) fn move_crowds(
                                     until,
                                 }
                             } else {
-                                let to = center
-                                    + DVec3::new(
-                                        (a.roll() * 2.0 - 1.0) * district.half.x * 0.9,
-                                        0.0,
-                                        (a.roll() * 2.0 - 1.0) * district.half.y * 0.9,
-                                    );
+                                let to = district.point(center, a.roll(), a.roll());
                                 Errand::Stroll {
                                     to: DVec3::new(to.x, pos.y, to.z),
                                 }
@@ -1086,6 +1186,15 @@ pub(crate) fn move_crowds(
         let mut v = want_v + push.clamp_length_max(speed.max(0.6) * 1.2);
         let top = speed.max(0.6) * 1.15;
         v = v.clamp_length_max(top);
+        // Never off an edge (a terrace's lip, a quay): turn along it, else stop.
+        if v.length() > 0.1 && !footing(&w.nav, pos, pos + (v.normalize() * EDGE_LOOK_M).as_dvec3())
+        {
+            v = [0.6f32, -0.6, 1.3, -1.3]
+                .into_iter()
+                .map(|t| Quat::from_rotation_y(t) * v * t.cos().max(0.3))
+                .find(|u| footing(&w.nav, pos, pos + (u.normalize() * EDGE_LOOK_M).as_dvec3()))
+                .unwrap_or(Vec3::ZERO);
+        }
         if speed == 0.0 && push.length() < 0.25 {
             v = Vec3::ZERO;
         }

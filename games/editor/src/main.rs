@@ -21,6 +21,7 @@ mod browser;
 mod build_ui;
 mod camera;
 mod camera_preview;
+mod city_people;
 mod collision;
 mod content;
 mod continent;

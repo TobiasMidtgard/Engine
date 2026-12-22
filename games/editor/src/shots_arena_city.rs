@@ -28,23 +28,23 @@ const PARTS: &str = "fetched/city/arena";
 /// The water's surface.
 const WATER: f64 = 0.5;
 /// The floor's paving and the canal's quay.
-const FLOOR: f64 = 1.5;
+pub(crate) const FLOOR: f64 = 1.5;
 /// The floor's edge, where the Ward Wall stands.
-const FLOOR_R: f64 = 62.0;
+pub(crate) const FLOOR_R: f64 = 62.0;
 /// The moat round the Grand Exchange: its outer bank.
-const MOAT_R: f64 = 13.5;
+pub(crate) const MOAT_R: f64 = 13.5;
 /// The Grand Exchange, across.
-const EXCHANGE: f64 = 19.0;
+pub(crate) const EXCHANGE: f64 = 19.0;
 /// Half the width of the four channels that cross the floor.
-const CHANNEL: f64 = 3.0;
+pub(crate) const CHANNEL: f64 = 3.0;
 /// The first ring's inner edge from the centre: the Ring Canal's outer bank.
 const RING_0: f64 = 70.0;
 /// A ring's depth and how much higher each stands than the one below.
-const DEPTH: f64 = 13.0;
+pub(crate) const DEPTH: f64 = 13.0;
 const STEP: f64 = 9.0;
-const RINGS: i32 = 9;
+pub(crate) const RINGS: i32 = 9;
 /// A great stair's share of the bowl, degrees; there are eight.
-const STAIR: f64 = 5.0;
+pub(crate) const STAIR: f64 = 5.0;
 /// The bowl's outer wall: its thickness.
 const WALL: f64 = 1.6;
 /// How wide the Great South Gate stands.
@@ -68,11 +68,11 @@ pub(crate) fn outward(degrees: f64) -> f64 {
 }
 
 /// Ring `k`'s inner edge from the centre, and the height of its terrace.
-fn ring_r(k: i32) -> f64 {
+pub(crate) fn ring_r(k: i32) -> f64 {
     RING_0 + DEPTH * k as f64
 }
 
-fn ring_y(k: i32) -> f64 {
+pub(crate) fn ring_y(k: i32) -> f64 {
     FLOOR + STEP * k as f64
 }
 
@@ -588,12 +588,12 @@ fn bowl(world: &mut World) {
 /// A building of the city: its kind, the bearing and ring it stands on, the middle of its
 /// foot and its width, height and depth as it stands.
 #[derive(Debug, Clone)]
-struct House {
-    name: &'static str,
-    at: DVec3,
-    bearing: f64,
-    ring: i32,
-    size: [f64; 3],
+pub(crate) struct House {
+    pub(crate) name: &'static str,
+    pub(crate) at: DVec3,
+    pub(crate) bearing: f64,
+    pub(crate) ring: i32,
+    pub(crate) size: [f64; 3],
 }
 
 /// How tall a kind of building may stand: most no higher than lets the promenade of the ring
@@ -1201,10 +1201,19 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
             if let Some(mut settings) = world.get_resource_mut::<RenderSettings>() {
                 settings.ground_from_view = true;
             }
-            build(world);
+            let houses = build(world);
+            // `ARENA_PEOPLE` (homes in a hundred lived in): its townsfolk.
+            crate::city_people::arena::people(world, &houses);
         })),
         Step::Wait(3),
     ];
+    // With people, the world plays for `ARENA_SETTLE` seconds (240) before the pictures, so
+    // they are about their day.
+    if crate::city_people::share("ARENA_PEOPLE") > 0 {
+        let away = dir(0.0) * 900.0 + v(0.0, 3.0, 0.0);
+        let settle_s = env("ARENA_SETTLE", 240) as u32;
+        crate::city_people::settle(&mut steps, "arena", day, settle_s, away);
+    }
     let rim_y = ring_y(RINGS - 1);
     // The views: lens, eye, where it looks, frames to settle, and the name.
     let views: Vec<(f32, DVec3, DVec3, u32, &str)> = vec![

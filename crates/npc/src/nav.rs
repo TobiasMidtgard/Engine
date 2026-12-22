@@ -408,6 +408,18 @@ pub struct NavCtx<'a> {
 }
 
 impl NavGrid {
+    /// The surface at `p` and whether it is walkable, only from what is already built (as
+    /// [`NavCtx::peek`]): `None` where the grid hasn't been worked out yet.
+    pub fn peek(&self, p: DVec3) -> Option<(f64, bool)> {
+        let c = self.settings.cell as f64;
+        let (x, z) = ((p.x / c).floor() as i32, (p.z / c).floor() as i32);
+        let key = (x.div_euclid(CHUNK), z.div_euclid(CHUNK));
+        let i = (z.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize;
+        let col = self.chunks.get(&key)?.column(i);
+        let l = col.level(p.y)?;
+        Some((col.h[l], col.walk[l]))
+    }
+
     /// Bind the grid to the world for queries (drops stale chunks if the world changed).
     pub fn ctx<'a>(
         &'a mut self,
@@ -986,12 +998,7 @@ impl<'a> NavCtx<'a> {
     /// Like `sample`, but only from what is already built: `None` where the grid hasn't been
     /// worked out yet (so a wide scan doesn't stall a step building it all at once).
     pub fn peek(&self, p: DVec3) -> Option<(f64, bool)> {
-        let (x, z) = self.cell_of(p);
-        let key = (x.div_euclid(CHUNK), z.div_euclid(CHUNK));
-        let i = (z.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize;
-        let c = self.grid.chunks.get(&key)?.column(i);
-        let l = c.level(p.y)?;
-        Some((c.h[l], c.walk[l]))
+        self.grid.peek(p)
     }
 
     /// Height of the surface at `p` and whether it is walkable: the surface someone at `p` is
