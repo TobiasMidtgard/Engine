@@ -53,11 +53,7 @@ fn ground_at(lat: f64, lon: f64) -> f64 {
 
 /// Latitude, longitude and the game's ground under a world point.
 fn under(space: &engine_space::SpaceState, p: DVec3) -> (f64, f64, f64) {
-    let Some(e) = space.body("Earth") else {
-        return (0.0, 0.0, 0.0);
-    };
-    let inertial = space.world_from_inertial.0.inverse() * (p - e.world_position);
-    let (lat, lon) = engine_terrain::lat_lon_from_dir(e.orientation.inverse() * inertial);
+    let (lat, lon, _) = space.lat_lon_height("Earth", p).unwrap_or_default();
     (lat, lon, ground_at(lat, lon))
 }
 

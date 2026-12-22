@@ -19,10 +19,9 @@
 //! `--film-starship <dir>`: Starship's Flight 5. Super Heavy on its mount beside the tower,
 //! the climb on 33 engines, hot staging, the booster's boostback and its landing burn into
 //! the tower's arms, then the ship's coast, its belly-first entry, the belly flop, the flip
-//! and the landing burn onto the sea, in two flights: `--film-starship <dir>` launches in
-//! the morning and films up to the coast (the pad, the climb and the catch in daylight);
-//! `--film-starship-return <dir>` launches at midnight and films the coast and the ship's
-//! return (Flight 5 came down in the dark, so this flight puts its return in daylight).
+//! and the landing burn onto the sea. It launches at eight in the morning, the Sun 12° up
+//! over the pad, so the ship's return, three quarters of the way round the world, is in the
+//! morning sun there too (Flight 5 launched at 7:25 and came down in the dark).
 
 use engine::core::time::TimeSource;
 use engine::prelude::*;
@@ -72,8 +71,6 @@ pub struct Film {
     trip: bool,
     /// Filming Starship's Flight 5.
     starship: bool,
-    /// Filming Flight 5's second, midnight flight for the ship's return.
-    starship_return: bool,
     /// Frames since the Atlas was set on the pad.
     on_pad: u64,
     /// Filming Juno's trip, the Cape to Jupiter orbit.
@@ -195,8 +192,7 @@ impl Film {
         let mars = args.iter().any(|a| a == "--film-mars");
         let trip = args.iter().any(|a| a == "--film-trip");
         let juno = args.iter().any(|a| a == "--film-juno");
-        let starship_return = args.iter().any(|a| a == "--film-starship-return");
-        let starship = starship_return || args.iter().any(|a| a == "--film-starship");
+        let starship = args.iter().any(|a| a == "--film-starship");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -207,7 +203,6 @@ impl Film {
                 || a == "--film-trip"
                 || a == "--film-juno"
                 || a == "--film-starship"
-                || a == "--film-starship-return"
         })?;
         Some(Film {
             home,
@@ -215,7 +210,6 @@ impl Film {
             trip,
             juno,
             starship,
-            starship_return,
             on_pad: 0,
             moon,
             landing,
@@ -2449,13 +2443,9 @@ fn starship_shots() -> Vec<StarshipShot> {
     ]
 }
 
-/// The morning flight films Starship's shots before this one, the midnight flight this one on.
-const STARSHIP_RETURN_SHOT: usize = 13;
-
-/// The midnight flight's launch: the pad's hour angle from noon, degrees (1:20 in the
-/// morning: the ship's track from the entry to the splashdown is then in sunlight, the Sun
-/// 45-75° up there).
-const STARSHIP_RETURN_HOUR_DEG: f64 = -160.0;
+/// Starship's launch: the pad's hour angle from noon, degrees (eight in the morning: the
+/// Sun 12° up over the pad and 12-50° up along the ship's way down to its splashdown).
+const STARSHIP_LAUNCH_HOUR_DEG: f64 = -60.0;
 
 /// The pad's hour angle from noon, degrees (-180..180, rising through the day), with the world
 /// at home and the pad at its origin.
@@ -2492,18 +2482,11 @@ fn run_starship(
 ) {
     film.frames += 1;
     if !film.windowed {
-        let sun_up = space
+        // Wait for the launch hour (300 s of clock turn the Earth 1.25°).
+        let wait = space
             .as_deref()
-            .and_then(|s| s.body("Sun"))
-            .map(|b| b.world_position.normalize_or(DVec3::NEG_Y).y);
-        // The midnight flight waits for its hour (300 s of clock turn the Earth 1.25°).
-        let wait = if film.starship_return {
-            space.as_deref().and_then(pad_hour_deg).map(|h| {
-                (h - STARSHIP_RETURN_HOUR_DEG).rem_euclid(360.0) >= 1.3 && film.frames < 400
-            })
-        } else {
-            sun_up.map(|up| up < FILM_SUN_SIN && film.frames < 400)
-        };
+            .and_then(pad_hour_deg)
+            .map(|h| (h - STARSHIP_LAUNCH_HOUR_DEG).rem_euclid(360.0) >= 1.3 && film.frames < 400);
         match wait {
             Some(true) => {
                 clock.seconds += 300.0;
@@ -2549,15 +2532,7 @@ fn run_starship(
         || back
             .as_ref()
             .is_some_and(|b| b.phase == BellyflopPhase::Failed);
-    let last = if film.starship_return {
-        list.len()
-    } else {
-        STARSHIP_RETURN_SHOT + 1
-    };
-    let Some(shot) = list
-        .get(film.shot)
-        .filter(|_| film.frames < 600_000 && film.shot < last)
-    else {
+    let Some(shot) = list.get(film.shot).filter(|_| film.frames < 600_000) else {
         exit.write(AppExit::Success);
         return;
     };
@@ -2598,14 +2573,6 @@ fn run_starship(
     }
     if !due && film.launched {
         commands.insert_resource(RenderPaused);
-        return;
-    }
-    // The midnight flight flies through the morning flight's shots without drawing them.
-    if due && film.starship_return && film.shot < STARSHIP_RETURN_SHOT {
-        film.shot += 1;
-        if failed {
-            film.shot = list.len();
-        }
         return;
     }
     commands.remove_resource::<RenderPaused>();

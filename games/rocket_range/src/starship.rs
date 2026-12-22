@@ -110,8 +110,8 @@ pub mod site {
     /// Where the ship comes down: open sea on the game's Earth (its own lands and seas, not
     /// ours), where Flight 5 came down in the Indian Ocean. The cut-off's perigee puts the end
     /// of its path near here and the entry banks to come down on it.
-    pub const SPLASH_LAT_DEG: f64 = -28.3;
-    pub const SPLASH_LON_DEG: f64 = 84.0;
+    pub const SPLASH_LAT_DEG: f64 = -28.0;
+    pub const SPLASH_LON_DEG: f64 = 56.0;
     /// The tower: 146 m tall, its middle this far north of the rocket's axis, 12 m square.
     pub const TOWER_HEIGHT_M: f64 = 146.0;
     pub const TOWER_AT: DVec3 = DVec3::new(0.0, 0.0, -24.0);
@@ -479,9 +479,11 @@ pub fn starship_ascent() -> AscentGuidance {
     }
 }
 
-/// The suborbital path's perigee, m over sea level: at the sea, so the ship comes down
-/// on its first pass, about forty minutes after the cut-off as Flight 5 did.
-pub const PERIGEE_M: f64 = 0.0;
+/// The suborbital path's perigee, m over sea level: well under it, so the ship comes down
+/// on its first pass and meets the air steeply enough that where it does barely moves with
+/// the cut-off (a path grazing the air at sea level swung the entry by 1,800 km on a few
+/// metres a second).
+pub const PERIGEE_M: f64 = -55_000.0;
 /// Propellant Super Heavy keeps for the boostback and the landing burn, kg.
 pub const BOOSTER_RESERVE_KG: f32 = 430_000.0;
 
@@ -522,9 +524,7 @@ pub fn ship_return(target: DVec3) -> BellyflopGuidance {
 
 /// The world point at sea level under a latitude and longitude on Earth.
 pub fn splash_point(space: &engine_space::SpaceState, lat_deg: f64, lon_deg: f64) -> Option<DVec3> {
-    let e = space.body("Earth")?;
-    let local = engine_space::dir_from_lat_lon(lat_deg, lon_deg) * e.radius_m;
-    Some(space.world_from_inertial.0 * (e.orientation * local) + e.world_position)
+    space.surface_point("Earth", lat_deg, lon_deg, 0.0)
 }
 
 /// A Starship flight on the range: which body is which, and the catch.
@@ -543,6 +543,8 @@ pub struct StarshipFlight {
     pub liftoff_s: Option<f64>,
     /// Seconds after liftoff the booster dropped (its own guidance clock starts there).
     pub booster_from_s: Option<f64>,
+    /// Where the ship came down: latitude and longitude, degrees.
+    pub splash_at: Option<(f64, f64)>,
 }
 
 /// The launch mount and tower, bodies and looks: there while Starship is on the range.
@@ -589,12 +591,12 @@ pub fn fly_starship(
     mut flights: Query<(Entity, &mut StarshipFlight, &AscentGuidance, &Transform)>,
     mut rockets: Query<(Entity, &mut Rocket), Without<StarshipFlight>>,
     landings: Query<&LandingGuidance>,
-    has_return: Query<(), With<BellyflopGuidance>>,
+    has_return: Query<&BellyflopGuidance>,
     mut bodies: Query<(&mut RigidBody, &mut Velocity)>,
     clock: Res<engine_space::SpaceClock>,
     space: Option<Res<engine_space::SpaceState>>,
 ) {
-    for (ship, mut m, ascent, _tf) in &mut flights {
+    for (ship, mut m, ascent, tf) in &mut flights {
         if m.liftoff_s.is_none() && ascent.event("liftoff").is_some() {
             m.liftoff_s = Some(clock.seconds - ascent.elapsed_s);
         }
@@ -652,6 +654,17 @@ pub fn fly_starship(
                 .and_then(|s| splash_point(s, site::SPLASH_LAT_DEG, site::SPLASH_LON_DEG))
                 .unwrap_or(DVec3::ZERO);
             commands.entity(ship).insert(ship_return(target));
+        }
+        // Where on Earth the ship came down.
+        if m.splash_at.is_none()
+            && let Ok(b) = has_return.get(ship)
+            && b.splash.is_some()
+            && let Some((lat, lon, _)) = space
+                .as_deref()
+                .and_then(|s| s.lat_lon_height("Earth", tf.translation))
+        {
+            engine::core::log::info!("Starship's ship down at {lat:.2}, {lon:.2}");
+            m.splash_at = Some((lat, lon));
         }
     }
 }

@@ -273,24 +273,32 @@ const PREDICT_SCALE_M: f64 = 7_200.0;
 /// Range flown over the ground from `e` to a hundred metres a second or the surface, m, with
 /// the lift's vertical share `bank_cos` held.
 fn entry_range(e: &EntryState, bank_cos: f64) -> f64 {
-    let (mut h, mut v, mut gamma, mut s) = (e.altitude_m, e.speed, e.gamma, 0.0);
-    let dt = 2.0;
-    for _ in 0..3_000 {
-        if v < 300.0 || h < 0.0 {
-            break;
-        }
+    // (height, speed, flight path angle) → their rates and the ground covered (midpoint
+    // steps of a second: the thick air near the end is stiff for anything coarser).
+    let rates = |h: f64, v: f64, gamma: f64| {
         let r = e.radius + h;
         let g = e.mu / (r * r);
         let rho = e.rho_here * (-(h - e.altitude_m) / PREDICT_SCALE_M).exp();
         let q = rho * v * v;
-        let dv = -e.k_drag * q - g * gamma.sin();
-        let dgamma =
-            (e.k_lift * q * bank_cos) / v + e.coriolis_up / e.speed - (g / v - v / r) * gamma.cos();
-        let dh = v * gamma.sin();
-        let ds = v * gamma.cos() * e.radius / r;
-        v += dv * dt;
-        gamma += dgamma * dt;
+        (
+            v * gamma.sin(),
+            -e.k_drag * q - g * gamma.sin(),
+            (e.k_lift * q * bank_cos) / v + e.coriolis_up / e.speed - (g / v - v / r) * gamma.cos(),
+            v * gamma.cos() * e.radius / r,
+        )
+    };
+    let (mut h, mut v, mut gamma, mut s) = (e.altitude_m, e.speed, e.gamma, 0.0);
+    let dt = 1.0;
+    for _ in 0..6_000 {
+        if v < 300.0 || h < 0.0 {
+            break;
+        }
+        let (dh, dv, dg, _) = rates(h, v, gamma);
+        let (hm, vm, gm) = (h + dh * dt * 0.5, v + dv * dt * 0.5, gamma + dg * dt * 0.5);
+        let (dh, dv, dg, ds) = rates(hm, vm.max(1.0), gm);
         h += dh * dt;
+        v += dv * dt;
+        gamma += dg * dt;
         s += ds * dt;
     }
     s
