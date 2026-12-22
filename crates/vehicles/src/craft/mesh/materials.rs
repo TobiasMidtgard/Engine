@@ -353,6 +353,20 @@ impl Mat {
                     s.emissive = [c.x, c.y, c.z];
                     s.emissive_strength = look.glow * 6.0;
                 }
+                if m.traits.antigravity > 0.0 {
+                    // A gravity-repelling crystal: tilted facets that each catch the light
+                    // their own way, a tint and gloss per facet, and the glow only along the
+                    // veins between them.
+                    s.normal_texture = tex("crystal_n", crystal_normal);
+                    s.base_color_texture = tex("crystal_c", crystal_color);
+                    s.metallic_roughness_texture = tex("crystal_orm", crystal_orm);
+                    s.emissive_texture = tex("crystal_e", crystal_glow);
+                    s.texture_scale = CRYSTAL_TILE;
+                    s.normal_scale = 1.0;
+                    s.detail = 0.0;
+                    s.reflectance = 0.7;
+                    s.emissive_strength = look.glow * 40.0;
+                }
                 s
             }
             Mat::Blur => StandardMaterial {
@@ -391,6 +405,7 @@ pub const TUBE_TILE: f32 = 0.12;
 pub const ABLATOR_TILE: f32 = 0.6;
 pub const GOLD_TILE: f32 = 0.7;
 pub const SOLAR_TILE: f32 = 0.32;
+pub const CRYSTAL_TILE: f32 = 1.8;
 
 const N: usize = 512;
 
@@ -482,6 +497,86 @@ fn panels_orm() -> Image {
         let streak = pfbm(u * 0.25, v, 32, 17, 3);
         let ao = 1.0 - (h.min(0.0) / -0.0009).clamp(0.0, 1.0) * 0.55;
         orm(ao, 0.82 + 0.22 * grime + 0.12 * streak, 1.0)
+    })
+}
+
+// ------------------------------------------------------------------ crystal
+
+/// Facets per tile side.
+const FACETS: i32 = 4;
+
+/// The facet under (u, v): its cell, the distance to its seed and the gap to the next
+/// nearest seed (0 on a vein), all in tile units.
+fn facet(u: f32, v: f32) -> ((i32, i32), f32, f32) {
+    let (x, y) = (u * FACETS as f32, v * FACETS as f32);
+    let (cx, cy) = (x.floor() as i32, y.floor() as i32);
+    let (mut best, mut second, mut cell) = (f32::MAX, f32::MAX, (0, 0));
+    for j in -1..=1 {
+        for i in -1..=1 {
+            let (gx, gy) = (cx + i, cy + j);
+            let (wx, wy) = (gx.rem_euclid(FACETS), gy.rem_euclid(FACETS));
+            let sx = gx as f32 + 0.15 + 0.7 * rand(wx, wy, 0, 71);
+            let sy = gy as f32 + 0.15 + 0.7 * rand(wx, wy, 1, 71);
+            let d = Vec2::new(x - sx, y - sy).length();
+            if d < best {
+                second = best;
+                best = d;
+                cell = (wx, wy);
+            } else if d < second {
+                second = d;
+            }
+        }
+    }
+    let k = 1.0 / FACETS as f32;
+    (cell, best * k, (second - best) * k)
+}
+
+fn crystal_normal() -> Image {
+    // Each facet a plane tilted its own way, up to about 10 degrees, written straight from
+    // its slope so the planes' offsets don't make cliffs at the edges.
+    image_fn(N, N, false, |u, v| {
+        let ((i, j), _, gap) = facet(u, v);
+        let a = rand(i, j, 2, 71) * TAU;
+        let t = 0.05 + 0.12 * rand(i, j, 3, 71);
+        let mut n = Vec3::new(-t * a.cos(), t * a.sin(), 1.0);
+        // A narrow bevel along each vein.
+        let bevel = 1.0 - smoothstep(0.0, 0.01, gap);
+        n.z -= 0.6 * bevel;
+        let n = n.normalize();
+        let b = |x: f32| ((x * 0.5 + 0.5).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        [b(n.x), b(n.y), b(n.z), 255]
+    })
+}
+
+fn crystal_color() -> Image {
+    image_fn(N, N, true, |u, v| {
+        let ((i, j), d, gap) = facet(u, v);
+        // Facets deeper toward their middles, some paler, the veins pale.
+        let shade = 0.82 + 0.18 * rand(i, j, 4, 71);
+        let depth = 1.0 - 0.3 * (1.0 - (d * FACETS as f32 * 1.4).min(1.0));
+        let vein = 1.0 - smoothstep(0.004, 0.014, gap);
+        let c = Vec3::splat(shade * depth).lerp(Vec3::new(0.85, 1.0, 0.95), vein * 0.85);
+        rgba(c, 1.0)
+    })
+}
+
+fn crystal_orm() -> Image {
+    image_fn(N, N, false, |u, v| {
+        let ((i, j), _, gap) = facet(u, v);
+        let rough = 0.08 + 0.3 * rand(i, j, 5, 71) + 0.25 * (1.0 - smoothstep(0.0, 0.008, gap));
+        orm(1.0, rough, 1.0)
+    })
+}
+
+fn crystal_glow() -> Image {
+    image_fn(N, N, true, |u, v| {
+        let ((i, j), _, gap) = facet(u, v);
+        let vein = 1.0 - smoothstep(0.003, 0.012, gap);
+        // Veins pulse brighter in places; facets keep a faint inner light.
+        let pulse = 0.45 + 0.55 * pfbm(u, v, 4, 73, 3);
+        let inner = 0.04 + 0.05 * rand(i, j, 6, 71);
+        let g = (vein * pulse + inner).min(1.0);
+        rgba(Vec3::splat(g), 1.0)
     })
 }
 

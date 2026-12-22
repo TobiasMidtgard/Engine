@@ -1029,6 +1029,22 @@ pub fn custom(d: &mut Drawn, p: &Params, paint: Paint) {
             let seg = seg_for(r);
             add(d, mat, revolve(&stations, seg, 0.0, 30.0));
             let shape = p.choice("shape");
+            if shape == 3 && r > 0.4 {
+                // A capsule held in hoops: one at each end of the straight barrel and
+                // more between, about every two diameters.
+                let straight: Vec<f32> = stations
+                    .iter()
+                    .filter(|s| s.1 >= r * 0.995)
+                    .map(|s| s.0)
+                    .collect();
+                if let (Some(&a), Some(&b)) = (straight.first(), straight.last()) {
+                    let n = ((b - a) / (r * 2.0)).round().max(1.0) as usize;
+                    for k in 0..=n {
+                        let y = a + (b - a) * k as f32 / n as f32;
+                        add(d, Mat::Gunmetal, ring(y, r, r * 0.05, r * 0.02, seg));
+                    }
+                }
+            }
             if matches!(shape, 0 | 1 | 6) {
                 let (y0, r0) = stations[0];
                 let (y1, r1) = stations[stations.len() - 1];
