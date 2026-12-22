@@ -137,10 +137,61 @@ impl ActiveBolts {
     }
 }
 
-/// Requests from the API: strikes to the ground at a point (`.0`) and flashes inside the
-/// cloud over a point (`.1`).
+/// Requests from the API: strikes to the ground at a point (`.0`), flashes inside the
+/// cloud over a point (`.1`), and gentle strikes to the ground at a point (`.2`): the bolt,
+/// its light, its thunder and its scorch mark, but nothing thrown and nothing set alight
+/// (an aimed spell's bolt, where the caster decides the harm).
 #[derive(Resource, Debug, Clone, Default)]
-pub struct StrikeRequests(pub Vec<DVec3>, pub Vec<DVec3>);
+pub struct StrikeRequests(pub Vec<DVec3>, pub Vec<DVec3>, pub Vec<DVec3>);
+
+/// Where a strike aimed at `at` comes down: the tallest thing under the cloud there (`base_m`
+/// over the ground), or the ground itself.
+pub(crate) fn landing(
+    at: DVec3,
+    base_m: f64,
+    ground: &Ground,
+    physics: Option<&PhysicsQueries>,
+) -> DVec3 {
+    let ground_y = ground.height(at).unwrap_or(0.0);
+    let top = DVec3::new(at.x, ground_y + base_m, at.z);
+    // Lightning finds the tallest thing under it.
+    physics
+        .and_then(|q| {
+            q.raycast(
+                top - DVec3::Y * 1.0,
+                Vec3::NEG_Y,
+                base_m as f32 + 50.0,
+                &QueryFilter::default(),
+            )
+        })
+        .map(|h| h.point)
+        .unwrap_or(DVec3::new(at.x, ground_y, at.z))
+}
+
+/// The cloud base a strike leaves from, meters over the ground.
+pub(crate) fn strike_base_m(state: &WeatherState) -> f64 {
+    state.cloud_base_m.max(300.0) as f64
+}
+
+/// How far round a ground strike the ground is charred, meters.
+const SCORCH_RADIUS_M: f64 = 1.6;
+
+/// Chars the ground where a bolt came down on it (not where it hit a roof or a tree top).
+fn scorch_ground(surface: &mut SurfaceLayers, ground: &Ground, hit: DVec3) {
+    let on_ground = ground.height(hit).is_some_and(|y| (hit.y - y).abs() < 0.75);
+    if !on_ground {
+        return;
+    }
+    for dz in -2..=2 {
+        for dx in -2..=2 {
+            let off = DVec3::new(dx as f64, 0.0, dz as f64);
+            let share = (1.0 - off.length() / SCORCH_RADIUS_M).clamp(0.0, 1.0) as f32;
+            if share > 0.0 {
+                surface.modify(hit + off, |c| c.scorch = c.scorch.max(0.9 * share.sqrt()));
+            }
+        }
+    }
+}
 
 /// Share of the far flashes that reach the ground against the near ones': from afar most of
 /// what shows is the cells lighting up from inside.
@@ -281,7 +332,7 @@ pub(crate) fn lightning_system(
     focus: Res<FocusPoints>,
     ground: Res<Ground>,
     physics: Option<Res<PhysicsQueries>>,
-    surface: Res<SurfaceLayers>,
+    mut surface: ResMut<SurfaceLayers>,
     mut requests: ResMut<StrikeRequests>,
     mut bolts: ResMut<ActiveBolts>,
     mut lights: Query<&mut PointLight>,
@@ -310,8 +361,11 @@ pub(crate) fn lightning_system(
     });
 
     // New flashes: Poisson process scaled by storm activity near the player.
-    let mut targets: Vec<(DVec3, bool)> = requests.0.drain(..).map(|p| (p, true)).collect();
-    targets.extend(requests.1.drain(..).map(|p| (p, false)));
+    // (where, to the ground, with its force: throws things and may start a fire)
+    let mut targets: Vec<(DVec3, bool, bool)> =
+        requests.0.drain(..).map(|p| (p, true, true)).collect();
+    targets.extend(requests.1.drain(..).map(|p| (p, false, true)));
+    targets.extend(requests.2.drain(..).map(|p| (p, true, false)));
     let activity = state.storm.max(sim.local_regime.storm * 0.5);
     if activity > 0.01 && dt > 0.0 {
         let rate = params.flashes_per_min / 60.0 * activity;
@@ -325,7 +379,7 @@ pub(crate) fn lightning_system(
                     + DVec2::new(a.cos() as f64, a.sin() as f64) * r as f64;
                 if sim.rng.f32() < sim.cell_at(p).storm.max(0.05) {
                     let to_ground = sim.rng.f32() < params.ground_share;
-                    targets.push((DVec3::new(p.x, 0.0, p.y), to_ground));
+                    targets.push((DVec3::new(p.x, 0.0, p.y), to_ground, true));
                     break;
                 }
             }
@@ -345,31 +399,19 @@ pub(crate) fn lightning_system(
         let rate = params.far_flashes_per_min / 60.0 * sim.cell_at(p).storm;
         if rng.f32() < 1.0 - (-rate * dt).exp() {
             let to_ground = rng.f32() < params.ground_share * FAR_GROUND_SHARE;
-            targets.push((DVec3::new(p.x, 0.0, p.y), to_ground));
+            targets.push((DVec3::new(p.x, 0.0, p.y), to_ground, true));
         }
     }
 
-    for (at, to_ground) in targets {
-        let base = state.cloud_base_m.max(300.0) as f64;
+    for (at, to_ground, force) in targets {
+        let base = strike_base_m(&state);
         // A flash too far to light anything here: no lamp for it, and its channel inside
         // the cloud runs higher up the tower, where it shows from the side.
         let away = DVec2::new(at.x - focus.x, at.z - focus.z).length();
         let far = away > params.radius_m as f64 * 1.5;
         let ground_y = ground.height(at).unwrap_or(0.0);
         let top = DVec3::new(at.x, ground_y + base, at.z);
-        // Lightning finds the tallest thing under it.
-        let hit = physics
-            .as_deref()
-            .and_then(|q| {
-                q.raycast(
-                    top - DVec3::Y * 1.0,
-                    Vec3::NEG_Y,
-                    base as f32 + 50.0,
-                    &QueryFilter::default(),
-                )
-            })
-            .map(|h| h.point)
-            .unwrap_or(DVec3::new(at.x, ground_y, at.z));
+        let hit = landing(at, base, &ground, physics.as_deref());
         let fork_seed = sim.time_s.to_bits();
         let mut rng = match (far, bolts.far_rng.as_mut()) {
             (true, Some(far_rng)) => far_rng.fork(fork_seed),
@@ -444,7 +486,9 @@ pub(crate) fn lightning_system(
             radius: 9000.0,
             source: None,
         });
-        if let Some(h) = ground_hit {
+        let Some(h) = ground_hit else { continue };
+        scorch_ground(&mut surface, &ground, h);
+        if force {
             impulses.write(WorldImpulse {
                 center: h,
                 radius: 14.0,

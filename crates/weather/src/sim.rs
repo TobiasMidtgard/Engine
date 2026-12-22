@@ -24,6 +24,12 @@ pub struct Weather {
     pub preset: WeatherPreset,
     /// Game seconds until a new preset has fully arrived at the player (0 = instantly).
     pub transition_s: f32,
+    /// Game seconds the change itself takes where the player stands, once the front is
+    /// there: the last part of `transition_s`. `None` = a third of it (a front whose two
+    /// kinds of weather mix over 12 km). All of `transition_s` (the most): the new weather
+    /// eases in from the first moment, with no edge crossing the sky. A storm's squall line
+    /// keeps its own size and passes at the front's speed whatever this is.
+    pub change_s: Option<f32>,
     /// Pick new weather on its own when the current weather has run its course (and the
     /// forecast queue is empty).
     pub auto: bool,
@@ -100,6 +106,7 @@ impl Default for Weather {
         Self {
             preset: WeatherPreset::PartlyCloudy,
             transition_s: 600.0,
+            change_s: None,
             auto: false,
             mean_duration_min: 40.0,
             forecast: Vec::new(),
@@ -241,6 +248,8 @@ pub struct SquallLine {
 
 /// How far upwind a new front forms, meters (far enough to see it coming).
 pub const FRONT_DISTANCE_M: f32 = 30_000.0;
+/// The narrowest mix zone a front can be asked to have (half of it), meters.
+const FRONT_MIN_HALF_WIDTH_M: f32 = 250.0;
 /// A front travels with the wind there is while that blows within about 40 degrees of the
 /// direction asked for (the cosine); past that the wind is still turning to a direction just
 /// asked for, and the front comes from there.
@@ -556,6 +565,19 @@ impl WeatherSim {
         focus: DVec2,
         toward: Vec2,
     ) {
+        self.start_front_over(preset, transition_s, None, focus, toward);
+    }
+
+    /// [`WeatherSim::start_front`] with the time the change takes at `focus` once the front
+    /// is there (`change_s`, see [`Weather::change_s`]).
+    pub fn start_front_over(
+        &mut self,
+        preset: WeatherPreset,
+        transition_s: f32,
+        change_s: Option<f32>,
+        focus: DVec2,
+        toward: Vec2,
+    ) {
         self.target = preset;
         if transition_s <= 0.0 {
             self.base = preset.regime();
@@ -568,9 +590,17 @@ impl WeatherSim {
         let blowing = self.air.wind_dir.normalize_or(toward);
         let turning = blowing.dot(toward) < FRONT_FOLLOWS_WIND;
         let dir = if turning { toward } else { blowing }.normalize_or(Vec2::X);
-        let half_width = FRONT_DISTANCE_M * 0.2;
+        let transition_s = transition_s.max(1.0);
+        // The mix zone passes a point in `2 * half_width / speed` seconds.
+        let half_width = match change_s {
+            Some(c) => {
+                let c = c.clamp(0.0, transition_s);
+                (FRONT_DISTANCE_M * c / (2.0 * transition_s - c)).max(FRONT_MIN_HALF_WIDTH_M)
+            }
+            None => FRONT_DISTANCE_M * 0.2,
+        };
         // Arrive fully (weight ≈ 1) at the focus after `transition_s`.
-        let speed = (FRONT_DISTANCE_M + half_width) / transition_s.max(1.0);
+        let speed = (FRONT_DISTANCE_M + half_width) / transition_s;
         let origin = self.frame.to_pattern(focus) - dir.as_dvec2() * FRONT_DISTANCE_M as f64;
         if self.fronts.len() >= MAX_FRONTS {
             let oldest = self.fronts.remove(0);
@@ -709,7 +739,13 @@ pub fn step(
 
     // Requested changes: the preset field, then the forecast queue, then auto mode.
     if weather.preset != sim.target {
-        sim.start_front(weather.preset, weather.transition_s, focus_xz, toward);
+        sim.start_front_over(
+            weather.preset,
+            weather.transition_s,
+            weather.change_s,
+            focus_xz,
+            toward,
+        );
         sim.next_change_s = schedule_next(sim, weather);
     } else if sim.time_s >= sim.next_change_s {
         if !weather.forecast.is_empty() {

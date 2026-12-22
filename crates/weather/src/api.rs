@@ -6,7 +6,7 @@ use engine_world::{FocusPoints, HeatField, SurfaceLayers, WeatherState, WindFiel
 use serde_json::{Value, json};
 
 use crate::climate::Climate;
-use crate::lightning::StrikeRequests;
+use crate::lightning::{ActiveBolts, StrikeRequests};
 use crate::presets::WeatherPreset;
 use crate::sim::{self, ForecastStep, Weather, WeatherSim, WeatherTweaks};
 use crate::sky::{Sky, SkyLights};
@@ -93,6 +93,7 @@ pub fn panel(world: &World) -> Value {
         "preset": weather.preset.name(),
         "here": sim.preset_at(sim.focus).name(),
         "transition_s": weather.transition_s,
+        "change_s": weather.change_s,
         "auto": weather.auto,
         "tweaks": [
             slider("cloud_cover", "Cloud cover", "", [0.0, 1.0, 0.05], t.cloud_cover, state.cloud_cover),
@@ -222,8 +223,12 @@ pub(crate) fn register(app: &mut App) {
     app.register_api(
         "weather.set",
         "Change the weather. A front carries it in from upwind over transition_s game seconds \
-         (0 = at once). Presets: clear, partly_cloudy, overcast, showers, rain, storm, snow, blizzard, fog.",
-        r#"{"preset": "storm", "transition_s": 300, "auto": false, "wind_from_deg": 250}"#,
+         (0 = at once). change_s: how many of those seconds the change itself takes where the \
+         player stands once the front is there (null = a third of transition_s; equal to \
+         transition_s = it eases in from the first moment); it stays set for later changes. \
+         Presets: clear, partly_cloudy, overcast, showers, rain, storm, snow, blizzard, fog. \
+         Answers with arrives_in_s (fully here) and changes_from_s (when it starts to show here).",
+        r#"{"preset": "storm", "transition_s": 300, "change_s": null, "auto": false, "wind_from_deg": 250}"#,
         |world, args| {
             let preset = preset_arg(args.get("preset").unwrap_or(&Value::Null))?;
             // Before the first weather step (an editor's still, a script at load) the sim
@@ -235,6 +240,16 @@ pub(crate) fn register(app: &mut App) {
             if let Some(t) = f32_arg(&args, "transition_s") {
                 weather.transition_s = t.max(0.0);
             }
+            match args.get("change_s") {
+                None => {}
+                Some(Value::Null) => weather.change_s = None,
+                Some(v) => {
+                    let v = v.as_f64().filter(|v| v.is_finite() && *v >= 0.0).ok_or(
+                        "\"change_s\" must be a number of seconds, or null for a third of transition_s.",
+                    )?;
+                    weather.change_s = Some(v as f32);
+                }
+            }
             if let Some(a) = args.get("auto").and_then(Value::as_bool) {
                 weather.auto = a;
             }
@@ -243,7 +258,16 @@ pub(crate) fn register(app: &mut App) {
             }
             weather.preset = preset;
             weather.forecast.clear();
-            Ok(json!({ "target": preset.name(), "arrives_in_s": weather.transition_s }))
+            let arrives = weather.transition_s;
+            let change = weather
+                .change_s
+                .map_or(arrives / 3.0, |c| c.clamp(0.0, arrives));
+            Ok(json!({
+                "target": preset.name(),
+                "arrives_in_s": arrives,
+                "changes_from_s": arrives - change,
+                "change_s": change,
+            }))
         },
     )
     .register_api(
@@ -534,10 +558,14 @@ pub(crate) fn register(app: &mut App) {
         "weather.lightning",
         "Strike lightning at a world position (x, y, z); y is ignored, it hits the ground or \
          the tallest thing there. in_cloud: a flash inside the cloud over that point instead \
-         (no bolt to the ground; the cell lights up from within). now: strike at once, also \
-         while the world's time stands still (the flash then stays at its brightest: a still \
-         picture of it).",
-        r#"{"at": [120, 0, 140], "in_cloud": false, "now": false}"#,
+         (no bolt to the ground; the cell lights up from within). force: false keeps the bolt, \
+         its light, thunder and scorch mark but throws nothing and starts no fire (an aimed \
+         spell's bolt). now: strike at once, also while the world's time stands still (the \
+         flash then stays at its brightest: a still picture of it). Answers with where the \
+         bolt ends (at: the point it comes down on, or the point inside the cloud), to_ground, \
+         and struck (true once made, false while queued for the next weather step, which \
+         strikes that same point unless something taller has moved under it).",
+        r#"{"at": [120, 0, 140], "in_cloud": false, "force": true, "now": false}"#,
         |world, args| {
             let at = args
                 .get("at")
@@ -545,21 +573,57 @@ pub(crate) fn register(app: &mut App) {
                 .filter(|a| a.len() == 3)
                 .ok_or("Pass \"at\": [x, y, z] in world meters.")?;
             let v: Vec<f64> = at.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
-            let at = DVec3::new(v[0], v[1], v[2]);
-            let mut requests = world.resource_mut::<StrikeRequests>();
-            if args.get("in_cloud").and_then(Value::as_bool).unwrap_or(false) {
-                requests.1.push(at);
-            } else {
-                requests.0.push(at);
+            if v.iter().any(|x| !x.is_finite()) {
+                return Err("\"at\" must be three finite numbers.".into());
             }
-            if args.get("now").and_then(Value::as_bool).unwrap_or(false) {
+            let at = DVec3::new(v[0], v[1], v[2]);
+            let flag = |key: &str, default: bool| {
+                args.get(key).and_then(Value::as_bool).unwrap_or(default)
+            };
+            let in_cloud = flag("in_cloud", false);
+            let mut requests = world.resource_mut::<StrikeRequests>();
+            if in_cloud {
+                requests.1.push(at);
+            } else if flag("force", true) {
+                requests.0.push(at);
+            } else {
+                requests.2.push(at);
+            }
+            let ends = |p: DVec3| json!([p.x, p.y, p.z]);
+            if flag("now", false) {
                 world
                     .run_system_cached(crate::lightning::lightning_system)
                     .map_err(|e| format!("The strike could not be made: {e}"))?;
                 world.flush();
-                return Ok(json!({ "struck": true }));
+                // The strike asked for: the new bolt whose channel leaves the cloud over `at`.
+                let bolts = &world.resource::<ActiveBolts>().bolts;
+                let bolt = bolts
+                    .iter()
+                    .rev()
+                    .find(|b| {
+                        b.age_s == 0.0
+                            && b.ground != in_cloud
+                            && b.channel[0].x == at.x
+                            && b.channel[0].z == at.z
+                    })
+                    .ok_or("The strike could not be made.")?;
+                return Ok(json!({
+                    "struck": true, "to_ground": bolt.ground, "at": ends(bolt.channel[1]),
+                }));
             }
-            Ok(json!({ "queued": true }))
+            // Not made yet: where the next weather step will bring it down.
+            let base = crate::lightning::strike_base_m(world.resource::<WeatherState>());
+            let ground = world.resource::<engine_world::Ground>();
+            let end = if in_cloud {
+                let ground_y = ground.height(at).unwrap_or(0.0);
+                DVec3::new(at.x, ground_y + base, at.z)
+            } else {
+                let physics = world.get_resource::<engine_world::physics::PhysicsQueries>();
+                crate::lightning::landing(at, base, ground, physics)
+            };
+            Ok(json!({
+                "queued": true, "struck": false, "to_ground": !in_cloud, "at": ends(end),
+            }))
         },
     );
 }

@@ -153,7 +153,7 @@ mod tests {
     use super::*;
     use engine_core::registry::call_api;
     use engine_render::DirectionalLight;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     fn app() -> App {
         let mut app = App::new();
@@ -371,6 +371,123 @@ mod tests {
                 .len()
                 == 9
         );
+    }
+
+    #[test]
+    fn a_gentle_strike_keeps_the_bolt_and_its_mark_but_throws_and_burns_nothing() {
+        use engine_core::math::DVec3;
+        use engine_world::{IgniteRequest, WorldImpulse};
+        fn count<M: Message>(w: &World) -> usize {
+            let m = w.resource::<Messages<M>>();
+            m.get_cursor().read(m).count()
+        }
+        let mut app = app();
+        app.update_n(2);
+        let w = &mut app.world;
+        let out = call_api(
+            w,
+            "weather.lightning",
+            json!({"at": [40, 7, -60], "force": false, "now": true}),
+        )
+        .unwrap();
+        assert_eq!(out["struck"], true, "{out}");
+        assert_eq!(out["to_ground"], true, "{out}");
+        // It answers with where the bolt came down: on the ground under the point asked for.
+        let at = out["at"].as_array().expect("where it struck");
+        let at = DVec3::new(
+            at[0].as_f64().unwrap(),
+            at[1].as_f64().unwrap(),
+            at[2].as_f64().unwrap(),
+        );
+        assert!((at - DVec3::new(40.0, 0.0, -60.0)).length() < 1e-6, "{at}");
+        let bolt = &w.resource::<crate::lightning::ActiveBolts>().bolts[0];
+        assert!(bolt.ground && !bolt.segments.is_empty() && bolt.light.is_some());
+        assert_eq!(bolt.channel[1], at);
+        assert_eq!(count::<engine_world::LightningStrike>(w), 1, "thunder");
+        assert_eq!(count::<WorldImpulse>(w), 0, "nothing thrown");
+        assert_eq!(count::<IgniteRequest>(w), 0, "nothing set alight");
+        let mark = w.resource::<SurfaceLayers>().sample(at).scorch;
+        assert!(mark > 0.5, "a scorch mark where it struck: {mark}");
+        // The same strike with its force throws what stands round it and lights dry ground.
+        let out = call_api(
+            w,
+            "weather.lightning",
+            json!({"at": [-80, 0, 30], "now": true}),
+        )
+        .unwrap();
+        assert_eq!(out["at"], json!([-80.0, 0.0, 30.0]), "{out}");
+        assert_eq!(count::<WorldImpulse>(w), 1);
+        assert_eq!(count::<IgniteRequest>(w), 1);
+    }
+
+    #[test]
+    fn a_queued_strike_says_where_it_will_land() {
+        let mut app = app();
+        app.update_n(2);
+        let w = &mut app.world;
+        let out = call_api(w, "weather.lightning", json!({"at": [12, 90, 5]})).unwrap();
+        assert_eq!(out["queued"], true, "{out}");
+        assert_eq!(out["struck"], false, "{out}");
+        assert_eq!(out["at"], json!([12.0, 0.0, 5.0]), "{out}");
+        let out = call_api(
+            w,
+            "weather.lightning",
+            json!({"at": [12, 90, 5], "in_cloud": true}),
+        )
+        .unwrap();
+        assert_eq!(out["to_ground"], false, "{out}");
+        assert!(out["at"][1].as_f64().unwrap() >= 300.0, "{out}");
+        let err = call_api(w, "weather.lightning", json!({"at": [1, 2]})).unwrap_err();
+        assert!(err.contains("[x, y, z]"), "{err}");
+    }
+
+    #[test]
+    fn a_change_can_be_given_its_own_time_at_the_player() {
+        use engine_core::math::DVec2;
+        // How much of the fog front is here `after` seconds into a 60 s change.
+        fn here(change_s: Value, after: f64) -> (f32, Value) {
+            let mut app = app();
+            app.update_n(2);
+            let w = &mut app.world;
+            let out = call_api(
+                w,
+                "weather.set",
+                json!({"preset": "fog", "transition_s": 60, "change_s": change_s}),
+            )
+            .unwrap();
+            call_api(w, "weather.advance", json!({"seconds": after})).unwrap();
+            let sim = w.resource::<WeatherSim>();
+            let front = sim.fronts.last().expect("a front on its way");
+            (sim.front_weight(front, DVec2::ZERO), out)
+        }
+        // As it was: the change takes the last third of the minute.
+        let (at_35, out) = here(Value::Null, 35.0);
+        assert_eq!(out["changes_from_s"], 40.0, "{out}");
+        assert_eq!(at_35, 0.0);
+        assert!(here(Value::Null, 50.0).0 > 0.3);
+        assert!(here(Value::Null, 60.0).0 > 0.99);
+        // Asked to take 10 s: nothing here at 45 s, all of it at 60 s.
+        let (at_45, out) = here(json!(10), 45.0);
+        assert_eq!(out["changes_from_s"], 50.0, "{out}");
+        assert_eq!(at_45, 0.0);
+        let mid = here(json!(10), 55.0).0;
+        assert!((0.3..0.7).contains(&mid), "{mid}");
+        assert!(here(json!(10), 60.0).0 > 0.99);
+        // Asked to take the whole minute: it eases in from the start.
+        let early = here(json!(60), 15.0).0;
+        assert!((0.05..0.3).contains(&early), "{early}");
+        let half = here(json!(60), 30.0).0;
+        assert!((0.4..0.6).contains(&half), "{half}");
+        assert!(here(json!(600), 60.0).0 > 0.99, "no longer than the change");
+        let mut app = app();
+        app.update_n(2);
+        let err = call_api(
+            &mut app.world,
+            "weather.set",
+            json!({"preset": "fog", "change_s": -3}),
+        )
+        .unwrap_err();
+        assert!(err.contains("change_s"), "{err}");
     }
 
     #[test]

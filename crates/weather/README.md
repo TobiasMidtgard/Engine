@@ -81,7 +81,11 @@ foot of a post) while taller blades poke out. Footsteps, fire and vehicle grip c
 flash lights the clouds from inside and the ground. Strikes hit the tallest thing near the
 spot, send `NoiseEvent` (thunder for AI), `WorldImpulse` and, where the ground is dry,
 `IgniteRequest`, and emit the world's `LightningStrike` message for sound and gameplay. The
-drawn main channel is `LightningStrike::path`, so thunder rolls along the bolt you see.
+drawn main channel is `LightningStrike::path`, so thunder rolls along the bolt you see. A bolt
+chars the ground it comes down on (`SurfaceLayers` scorch). A strike asked for with
+`force: false` keeps the bolt, its light, thunder and mark but sends no `WorldImpulse` and no
+`IgniteRequest`: an aimed spell's bolt, where the caster decides the harm. `weather.lightning`
+answers with where the bolt ends.
 
 **Day and night.** A clock and calendar (`Sky`) for a place on a planet (`Climate`: latitude,
 axial tilt, year length) drive the sun and moon `DirectionalLight`s: real sun paths through the
@@ -141,12 +145,12 @@ Components: `SunLight`, `MoonLight`, `WeatherShelter` (cover without a collider)
 | Function | |
 |---|---|
 | `weather.get` | Weather at the player: preset, temperature, humidity, wind, rain, cover, fog, ground |
-| `weather.set` | Change the weather: preset, transition time, auto, prevailing wind |
+| `weather.set` | Change the weather: preset, transition time, how long the change takes where the player stands (`change_s`), auto, prevailing wind; answers with when it starts to show and when it has arrived |
 | `weather.forecast` | Queue weather changes |
 | `weather.time` | Set the clock: hour, day of year, clock speed, moon phase |
 | `weather.advance` | Run the weather forward (rain falls, ground soaks, snow piles up) |
 | `weather.ground` | Set the ground directly: dry, wetness, puddle depth, snow depth (covered ground stays as it is) |
-| `weather.lightning` | Strike at a position |
+| `weather.lightning` | Strike at a position, to the ground or inside the cloud; `force: false` throws nothing and starts no fire; answers with where the bolt ends |
 | `weather.presets` | List presets and what they mean |
 
 ## Contracts
