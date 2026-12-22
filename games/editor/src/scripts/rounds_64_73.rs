@@ -6573,3 +6573,1160 @@ fn necro_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------------------- round 69: the dead walk
+
+const REV_YARN: &str = "dialogue/shared/revenant.yarn";
+/// Hob Brisk's grave, new-dug east of Simkin's by the shrine (SHOT-ONLY); the keeper and the
+/// player by it by day, and the player watching it by night.
+const REV_GRAVE: DVec3 = DVec3::new(-0.3, 0.0, 12.9);
+const REV_AGNET: DVec3 = DVec3::new(0.85, 0.0, 12.3);
+const REV_AT_GRAVE: DVec3 = DVec3::new(2.0, 0.6, 10.9);
+const REV_WATCH_AGNET: DVec3 = DVec3::new(-1.45, 0.0, 12.2);
+/// The player down the yard before coming to the watch, beyond the meeting reach.
+const REV_WATCH_BACK: DVec3 = DVec3::new(7.6, 0.6, 8.0);
+const REV_WATCH_ME: DVec3 = DVec3::new(2.55, 0.6, 12.5);
+/// The keeper's lantern set down at the grave's head, lighting the dead from the front.
+const REV_WATCH_LAMP: DVec3 = DVec3::new(0.45, 0.0, 12.0);
+/// The bakery (the yard's limewashed cottage, its door on the east face): Hob at the door by
+/// night, Ama Brisk before it by day, the player coming up the lane.
+const REV_DOOR: DVec3 = DVec3::new(2.6, 0.0, 5.55);
+const REV_AMA: DVec3 = DVec3::new(2.85, 0.0, 5.05);
+const REV_LANE_ME: DVec3 = DVec3::new(7.2, 0.6, 8.6);
+const REV_AT_DOOR: DVec3 = DVec3::new(4.4, 0.6, 4.5);
+/// Noon at the opened grave: the keeper across it (between it and Simkin's), Ama at its foot,
+/// the player on the east side.
+const REV_NOON_AGNET: DVec3 = DVec3::new(-1.0, 0.0, 13.3);
+const REV_NOON_AMA: DVec3 = DVec3::new(-0.2, 0.0, 14.7);
+const REV_NOON_ME: DVec3 = DVec3::new(2.7, 0.6, 13.6);
+/// The folk the yard lacks (talkers with stand-in bodies), parked off-shot; Hob Brisk walks.
+const REV_FOLK: [(&str, &str, u32); 2] = [
+    ("Mother Agnet", "keeper", 0x5a4a6a),
+    ("Ama Brisk", "baker", 0x8a6a4a),
+];
+/// The shots' day: the morning after the first night walked (the shots begin the night
+/// before, the day of the burial).
+const REV_DAY: u64 = 40;
+const REV_SHROUD: u32 = 0xc9c3b0;
+
+fn rev_folk(world: &mut World, editor: &mut Editor, before: bool) {
+    for (i, (name, tag, hex)) in REV_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(136.0 + 2.0 * i as f64, 0.0, 70.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+    if before || named_entity(world, "Hob Brisk").is_some() {
+        return;
+    }
+    // The dead in grave-clothes (the game's walker is NPC AI's fighter, lame and slumped, in
+    // its shroud): pale, the arms out before it, the head wrapped.
+    let e = editor::spawn_with(
+        world,
+        editor,
+        "Hob Brisk".into(),
+        vec![("Talk", json!({"tags": ["dead"]}))],
+        Transform::from_translation(DVec3::new(140.0, 0.0, 70.0)),
+    );
+    let shroud = StandardMaterial::hex(REV_SHROUD).with_emissive([0.55, 0.66, 0.8], 9.0);
+    world.spawn((
+        Name::new("Hob Brisk (grave-clothes)"),
+        Transform::from_xyz(0.0, 0.74, 0.0).with_rotation(Quat::from_rotation_x(0.1)),
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.23,
+                height: 1.22,
+                segments: 0,
+            },
+            shroud,
+        ),
+        ChildOf(e),
+    ));
+    world.spawn((
+        Name::new("Hob Brisk (head wrapped)"),
+        Transform::from_xyz(0.0, 1.5, -0.08),
+        MeshRenderer::new(
+            Shape::Sphere {
+                radius: 0.14,
+                segments: 16,
+            },
+            shroud,
+        ),
+        ChildOf(e),
+    ));
+    for side in [-1.0f64, 1.0] {
+        world.spawn((
+            Name::new("Hob Brisk (arm)"),
+            Transform::from_xyz(side * 0.24, 1.08, -0.2).with_rotation(
+                Quat::from_rotation_x(1.25) * Quat::from_rotation_z(side as f32 * 0.1),
+            ),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.055,
+                    height: 0.55,
+                    segments: 0,
+                },
+                shroud,
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// The bakery's sign of life (SHOT-ONLY): loaves on a bench by the door, and the ladder still
+/// against the wall Hob fell from.
+fn rev_bakery_props(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The bakery bench").is_some() {
+        return;
+    }
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let one = Vec3::ONE;
+    let [hx, _, hz] = CURFEW_HOUSE_HALF;
+    let c = CURFEW_HOUSE;
+    necro_part(
+        world,
+        "The bakery bench",
+        c + DVec3::new(hx + 0.35, 0.21, -1.0),
+        Quat::IDENTITY,
+        one,
+        Shape::Cuboid {
+            size: [0.42, 0.42, 0.9],
+        },
+        wood,
+    );
+    let crust = StandardMaterial::hex(0x9a6a34).with_roughness(0.8);
+    for (i, dz) in [-1.28f64, -1.0, -0.72].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("A loaf {}", i + 1),
+            c + DVec3::new(hx + 0.35, 0.48, dz),
+            Quat::from_rotation_y(i as f32 * 0.5),
+            Vec3::new(0.12, 0.07, 0.1),
+            Shape::Sphere {
+                radius: 1.0,
+                segments: 16,
+            },
+            crust,
+        );
+    }
+    // The ladder leaning on the south gable.
+    let foot = c + DVec3::new(0.35, 0.0, hz + 0.75);
+    let lean = Quat::from_rotation_x(-0.3);
+    for side in [-0.22f64, 0.22] {
+        necro_part(
+            world,
+            "The bakery ladder rail",
+            foot + DVec3::new(side, 1.25, -0.37),
+            lean,
+            one,
+            Shape::Cuboid {
+                size: [0.06, 2.6, 0.06],
+            },
+            wood,
+        );
+    }
+    for k in 0..7 {
+        let y = 0.25 + k as f64 * 0.34;
+        necro_part(
+            world,
+            "The bakery ladder rung",
+            foot + DVec3::new(0.0, y, -y * 0.3),
+            lean,
+            one,
+            Shape::Cuboid {
+                size: [0.46, 0.04, 0.04],
+            },
+            wood,
+        );
+    }
+}
+
+/// Hob Brisk's grave, new-dug: turned earth heaped, a fresh-cut cross (SHOT-ONLY; before this
+/// round, nobody new lies there).
+fn rev_grave_props(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Hob Brisk's grave").is_some() {
+        return;
+    }
+    let soil = StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world();
+    let new_wood = StandardMaterial::hex(0xb89a6a).with_roughness(0.85);
+    let g = REV_GRAVE;
+    necro_part(
+        world,
+        "Hob Brisk's grave",
+        g + DVec3::Y * 0.05,
+        Quat::IDENTITY,
+        Vec3::new(0.52, 0.2, 1.05),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 24,
+        },
+        soil,
+    );
+    necro_part(
+        world,
+        "Hob Brisk's cross",
+        g + DVec3::new(0.0, 0.45, -1.1),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [0.08, 0.9, 0.08],
+        },
+        new_wood,
+    );
+    necro_part(
+        world,
+        "Hob Brisk's cross arm",
+        g + DVec3::new(0.0, 0.68, -1.09),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [0.38, 0.07, 0.07],
+        },
+        new_wood,
+    );
+}
+
+/// Noon: the grave opened, the earth banked round it and heaped beside, the corpse in its
+/// shroud at the bottom (SHOT-ONLY).
+fn rev_open_grave(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Hob Brisk's grave, opened").is_some() {
+        return;
+    }
+    if let Some(e) = named_entity(world, "Hob Brisk's grave") {
+        world.entity_mut(e).despawn();
+    }
+    let soil = StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world();
+    let g = REV_GRAVE;
+    let one = Vec3::ONE;
+    let cube = |x: f64, y: f64, z: f64| Shape::Cuboid {
+        size: [x as f32, y as f32, z as f32],
+    };
+    necro_part(
+        world,
+        "Hob Brisk's grave, opened",
+        g + DVec3::Y * 0.006,
+        Quat::IDENTITY,
+        one,
+        cube(0.66, 0.012, 1.85),
+        StandardMaterial::hex(0x070504).with_roughness(1.0),
+    );
+    for (name, at, size) in [
+        ("west bank", DVec3::new(-0.46, 0.15, 0.0), (0.26, 0.3, 2.2)),
+        ("east bank", DVec3::new(0.46, 0.15, 0.0), (0.26, 0.3, 2.2)),
+        ("head bank", DVec3::new(0.0, 0.15, -1.05), (0.66, 0.3, 0.26)),
+        ("foot bank", DVec3::new(0.0, 0.15, 1.05), (0.66, 0.3, 0.26)),
+    ] {
+        necro_part(
+            world,
+            &format!("Hob Brisk's grave, {name}"),
+            g + at,
+            Quat::IDENTITY,
+            one,
+            cube(size.0, size.1, size.2),
+            soil,
+        );
+    }
+    necro_part(
+        world,
+        "Hob Brisk's grave, the heap",
+        g + DVec3::new(1.05, 0.2, 0.15),
+        Quat::from_rotation_y(0.2),
+        Vec3::new(0.42, 0.34, 0.85),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 16,
+        },
+        soil,
+    );
+    // The spade stuck in the heap.
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    necro_part(
+        world,
+        "The keeper's spade",
+        g + DVec3::new(1.2, 0.85, 0.55),
+        Quat::from_rotation_z(0.18),
+        one,
+        Shape::Capsule {
+            radius: 0.025,
+            height: 0.95,
+            segments: 0,
+        },
+        wood,
+    );
+    necro_part(
+        world,
+        "The keeper's spade blade",
+        g + DVec3::new(1.12, 0.36, 0.55),
+        Quat::from_rotation_z(0.18),
+        one,
+        cube(0.02, 0.26, 0.19),
+        StandardMaterial::hex(0x4a4640).with_metallic(0.8),
+    );
+    // The corpse in its shroud, head to the cross.
+    let shroud = StandardMaterial::hex(REV_SHROUD).with_roughness(0.9);
+    necro_part(
+        world,
+        "Hob Brisk's corpse",
+        g + DVec3::new(0.0, 0.17, 0.1),
+        Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+        one,
+        Shape::Capsule {
+            radius: 0.17,
+            height: 1.25,
+            segments: 0,
+        },
+        shroud,
+    );
+    necro_part(
+        world,
+        "Hob Brisk's corpse, the head",
+        g + DVec3::new(0.0, 0.17, -0.66),
+        Quat::IDENTITY,
+        one,
+        Shape::Sphere {
+            radius: 0.13,
+            segments: 16,
+        },
+        shroud,
+    );
+}
+
+/// "Here is your absolution, on your breast": the keeper's charter on the shroud, sealed.
+fn rev_absolution(world: &mut World) -> bool {
+    if named_entity(world, "The absolution").is_none() {
+        let g = REV_GRAVE;
+        necro_part(
+            world,
+            "The absolution",
+            g + DVec3::new(0.0, 0.35, -0.22),
+            Quat::from_rotation_y(0.08),
+            Vec3::ONE,
+            Shape::Cuboid {
+                size: [0.24, 0.01, 0.3],
+            },
+            StandardMaterial::hex(0xeadfb8).with_roughness(0.7),
+        );
+        necro_part(
+            world,
+            "The absolution's seal",
+            g + DVec3::new(0.02, 0.36, -0.05),
+            Quat::IDENTITY,
+            Vec3::new(1.0, 0.35, 1.0),
+            Shape::Sphere {
+                radius: 0.035,
+                segments: 12,
+            },
+            StandardMaterial::hex(0x8a1a16).with_roughness(0.4),
+        );
+    }
+    case_mark(world)
+}
+
+fn rev_state(world: &mut World) -> Value {
+    call_api(world, "story.revenant", json!({})).unwrap_or_default()
+}
+
+/// The story's dead going (or not, by itself), its places the yard's (SHOT-ONLY).
+fn rev_places(world: &mut World, quiet: bool) {
+    let at = |v: DVec3| json!([v.x, v.y, v.z]);
+    let _ = call_api(
+        world,
+        "story.revenant",
+        json!({"act": "at", "grave": at(REV_GRAVE), "home": at(REV_DOOR),
+               "pyre": at(NECRO_PYRE)}),
+    );
+    let _ = call_api(
+        world,
+        "story.revenant",
+        json!({"act": "quiet", "quiet": quiet}),
+    );
+}
+
+fn rev_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        REV_YARN
+    }
+}
+
+/// The shots' talk with `who`, the player put at `me` before them.
+fn rev_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(world, me, at);
+    let file = rev_file(world);
+    fence_talk(world, who, file);
+    world.resource_mut::<OfficesShot>().with = who.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Hob Brisk's stand-in, risen at `at` (sunk `sink` m into the earth), facing `toward`.
+fn rev_dead_at(world: &mut World, at: DVec3, toward: DVec3, sink: f64) {
+    stranger_put(world, "Hob Brisk", at, toward);
+    if let Some(e) = named_entity(world, "Hob Brisk")
+        && let Some(mut tf) = world.get_mut::<Transform>(e)
+    {
+        tf.translation.y = -sink;
+    }
+}
+
+/// The first night (once): twenty past eleven, the lane dark, the bakery's shutter lit; the
+/// dead come up the lane to the door, the player down the lane. The story's dead walk from
+/// now (SHOT-ONLY: the walk forced before its hour, half past midnight, whose sky the editor
+/// renders all but black). Before this round, the same lane and hour with nobody in it.
+fn rev_first_night(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let keep = ["Mother Agnet", "Ama Brisk", "Aldous Penn", "Hob Brisk"];
+        necro_park(world, &keep);
+        // Ama abed inside; the keeper home; the reeve at the trestle.
+        stranger_put(world, "Ama Brisk", CURFEW_HOUSE, REV_DOOR);
+        stranger_put(
+            world,
+            "Mother Agnet",
+            DVec3::new(150.0, 0.0, 80.0),
+            DVec3::ZERO,
+        );
+        stranger_put(world, "Aldous Penn", ARMS_REEVE, ARMS_TRESTLE);
+        offices_keep(world, &keep);
+        rev_dead_at(world, REV_DOOR, CURFEW_HOUSE, 0.0);
+        fence_put_player(world, REV_LANE_ME, REV_DOOR + DVec3::Y * 0.6);
+        world.resource_mut::<OfficesShot>().with = "Hob Brisk".into();
+        rev_places(world, false);
+        rev_walking(world, Some(true));
+        let file = rev_file(world);
+        crate::story::open(world, file);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+/// The shots' night: the dead walking whatever the hour (`None`: by the hour again).
+fn rev_walking(world: &mut World, on: Option<bool>) {
+    let _ = call_api(
+        world,
+        "story.revenant",
+        json!({"act": "walking", "walking": on}),
+    );
+}
+
+/// Down the lane at the bakery door, the dead at it, the shutter's light on them.
+fn rev_door_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(7.9, 1.75, 9.4), DVec3::new(2.5, 0.95, 5.45))
+}
+
+/// Twenty past nine (once): the dead gone; Ama Brisk out before the door, the player coming
+/// up the lane (the morning's cry is the story's).
+fn rev_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        rev_dead_at(world, DVec3::new(142.0, 0.0, 70.0), DVec3::ZERO, 300.0);
+        rev_walking(world, None);
+        purge_pass_until(world, REV_DAY as f64 * 24.0 + 9.33);
+        word_sky(world, 9.33);
+        stranger_put(world, "Ama Brisk", REV_AMA, REV_AT_DOOR);
+        stranger_put(world, "Mother Agnet", REV_AGNET, REV_GRAVE);
+        fence_put_player(world, REV_AT_DOOR, REV_AMA + DVec3::Y * 0.6);
+        world.resource_mut::<OfficesShot>().with = "Ama Brisk".into();
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+/// Up the lane at the bakery front: Ama before the door, the loaves on the bench, the ladder
+/// at the gable, the player before Ama.
+fn rev_bakery_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(7.3, 1.95, 8.6), DVec3::new(2.9, 0.95, 4.9))
+}
+
+/// The keeper at the new grave, the player by them.
+fn rev_to_agnet(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    rev_talk(world, "Mother Agnet", REV_AT_GRAVE)
+}
+
+/// Over the player's shoulder to the keeper by the new grave, the shrine behind.
+fn rev_grave_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let g = DVec3::new(0.3, 0.0, 12.6);
+    let dir = DVec3::new(g.x - p.x, 0.0, g.z - p.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let side = DVec3::new(-dir.z, 0.0, dir.x);
+    (
+        DVec3::new(p.x, 0.0, p.z) - dir * 2.5 + side * 1.5 + DVec3::Y * 2.0,
+        g + DVec3::Y * 0.65,
+    )
+}
+
+/// The watch (once): the next night at twenty past eleven (the walk forced, as the first
+/// night's), the keeper by the grave with a lantern, the player across it; the dead coming up
+/// out of the turned earth (the story conjures it from here). Before this round: the graves
+/// quiet.
+fn rev_watch_night(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        stranger_put(world, "Mother Agnet", REV_WATCH_AGNET, REV_GRAVE);
+        stranger_put(world, "Ama Brisk", CURFEW_HOUSE, REV_DOOR);
+        curfew_hand_lantern(world, "Mother Agnet");
+        rev_watch_lamp(world);
+        // Kept back from the grave while the eye takes to the dark (the dead are met only
+        // with the player at the grave).
+        fence_put_player(world, REV_WATCH_BACK, REV_GRAVE + DVec3::Y * 0.6);
+        if !case_before(world) {
+            rev_dead_at(
+                world,
+                REV_GRAVE + DVec3::new(0.0, 0.0, 0.15),
+                DVec3::new(2.3, 0.0, 10.6),
+                0.5,
+            );
+        }
+        world.resource_mut::<OfficesShot>().with = "Hob Brisk".into();
+        rev_walking(world, Some(true));
+        purge_pass_until(world, REV_DAY as f64 * 24.0 + 23.33);
+        word_sky(world, 20.9);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    // The view's exposure settles to the night first (some 40 frames after the bright
+    // morning).
+    static DARK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(40);
+    let left = DARK.load(std::sync::atomic::Ordering::SeqCst);
+    if left > 0 {
+        DARK.store(left - 1, std::sync::atomic::Ordering::SeqCst);
+        return false;
+    }
+    // The story sends the keeper to the grave as the dead rise (the errand the game walks);
+    // kept where the shot put them. Then the player comes to the grave.
+    static KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !KEPT.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_keep(world, &["Mother Agnet"]);
+        stranger_put(world, "Mother Agnet", REV_WATCH_AGNET, REV_GRAVE);
+        fence_put_player(world, REV_WATCH_ME, REV_GRAVE + DVec3::Y * 0.6);
+    }
+    let file = rev_file(world);
+    crate::story::open(world, file);
+    case_show(world, None)
+}
+
+/// Low across the grave: the dead half out of the earth and reaching, the lantern at its head,
+/// the keeper beside it with another, the player at the left.
+fn rev_watch_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(2.4, 1.6, 9.2), DVec3::new(-0.2, 0.75, 13.0))
+}
+
+/// The keeper's lantern set down at the grave's head for the watch (SHOT-ONLY).
+fn rev_watch_lamp(world: &mut World) {
+    if named_entity(world, "The watch lantern").is_some() {
+        return;
+    }
+    let at = REV_WATCH_LAMP + DVec3::Y * 0.12;
+    world.spawn((
+        Name::new("The watch lantern"),
+        Transform::from_translation(at),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [0.16, 0.24, 0.16],
+            },
+            StandardMaterial::hex(CURFEW_LAMP).with_emissive([1.0, 0.66, 0.3], 50.0),
+        ),
+    ));
+    world.spawn((
+        Name::new("The watch lantern light"),
+        Transform::from_translation(at + DVec3::new(0.0, 0.1, 0.0)),
+        engine::render::PointLight {
+            color: [1.0, 0.66, 0.34],
+            intensity_lm: 900.0,
+            range: 10.0,
+            radius: 0.05,
+        },
+    ));
+}
+
+/// The morning after (once): nine o'clock, the dead down again; the reeve behind the trestle.
+fn rev_after_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        rev_dead_at(world, DVec3::new(142.0, 0.0, 70.0), DVec3::ZERO, 300.0);
+        for name in [
+            "Mother Agnet's hand lantern",
+            "Mother Agnet's hand lantern light",
+            "The watch lantern",
+            "The watch lantern light",
+        ] {
+            if let Some(e) = named_entity(world, name) {
+                world.entity_mut(e).despawn();
+            }
+        }
+        rev_walking(world, None);
+        let day = REV_DAY as f64 + 1.0;
+        purge_pass_until(world, day * 24.0 + 9.0);
+        word_sky(world, 9.0);
+        stranger_put(world, "Mother Agnet", REV_AGNET, REV_GRAVE);
+        stranger_put(world, "Aldous Penn", ARMS_REEVE, ARMS_TRESTLE);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    rev_talk(world, "Aldous Penn", DVec3::new(6.5, 0.6, 0.35))
+}
+
+/// Noon (once): the grave opened, the keeper beside it and Ama at its foot, the player by.
+/// The story opens it (the barks are its). Before this round: noon at the graves, nobody.
+fn rev_noon(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        if !case_before(world) {
+            rev_open_grave(world);
+        }
+        stranger_put(world, "Mother Agnet", REV_NOON_AGNET, REV_GRAVE);
+        stranger_put(world, "Ama Brisk", REV_NOON_AMA, REV_GRAVE);
+        fence_put_player(world, REV_NOON_ME, REV_GRAVE + DVec3::Y * 0.4);
+        let day = rev_state(world)["opening"]["day"]
+            .as_f64()
+            .unwrap_or(REV_DAY as f64 + 1.0);
+        purge_pass_until(world, day * 24.0 + 12.02);
+        word_sky(world, 12.0);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+/// From above the grave's north-east corner: into the opened grave, the keeper across it, Ama
+/// at its foot.
+fn rev_noon_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(2.3, 2.6, 10.3), DVec3::new(-0.35, 0.35, 13.2))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script revenant` (`revenant_before`):
+/// round 69, the dead who walk, in the law market's yard with the shrine and its graves (R68's,
+/// SHOT-ONLY) and Hob Brisk's new grave by them; the yard's limewashed cottage stands for the
+/// bakery. The first night the dead come to the bakery door and call Ama by name; in the
+/// morning Ama cries out and tells of the weight on the bed, and the keeper of the dead dying
+/// unshriven and the old way to lay them. The next night the keeper watches the grave with the
+/// player; the dead rise, the keeper conjures them in God's name, and they confess the
+/// merestone moved into Ostrow's barley. The reeve sets it back; at noon the keeper opens the
+/// grave and lays an absolution on the corpse's breast. Before this round the same places and
+/// hours have none of it.
+pub fn rev_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            rev_folk(world, editor, before);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            necro_props(world, true);
+            if !before {
+                rev_grave_props(world);
+            }
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 23.33;
+        let day = REV_DAY - 1;
+        word_sky(world, 20.9);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 84.0 - day as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        // Received at an earlier court, Imke Dunmore answering for them, and sworn into her
+        // tithing (SHOT-ONLY: R59's reception and R66's oath as done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 30.0 * 24.0 + 16.0,
+                host_h: 32.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 33.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "square": at(FAIR_CROSS), "court": at(WOUNDS_COURT),
+                   "hold": at(WOUNDS_HELD)}),
+        ] {
+            let _ = call_api(world, "story.arms", args);
+        }
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "swear", "pledge": "Imke Dunmore"}),
+        ] {
+            let _ = call_api(world, "story.offices", args);
+        }
+        curfew_places(world, true);
+        // Buried today: the first night walked is this one; the story kept still till the
+        // first look.
+        let _ = call_api(
+            world,
+            "story.revenant",
+            json!({"act": "begin", "day": day as i64}),
+        );
+        rev_places(world, true);
+        // The barrow's digger keeps to round 68's shots: no nights dug, no signs to tell.
+        let _ = call_api(
+            world,
+            "story.necromancer",
+            json!({"act": "begin", "day": day as i64 + 30}),
+        );
+        fence_put_player(world, REV_LANE_ME, REV_DOOR + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        rev_before_moments()
+    } else {
+        rev_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(7.9, 1.75, 9.4), DVec3::new(2.5, 0.95, 5.45)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..6400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The dead who walk shots' moments (round 69).
+fn rev_moments() -> Vec<LiveMoment> {
+    vec![
+        // The first night: at the bakery door.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && rev_first_night(w),
+            camera: rev_door_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Ama Brisk. It's cold down there"]) && case_mark(w))
+                    || case_since(w) > 30.0
+            },
+            camera: rev_door_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_00_its_cold_down_there",
+            when: |w| case_since(w) > 0.8,
+            camera: rev_door_view,
+            layout: story_layout,
+        },
+        // The morning: Ama's cry.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.5 && rev_morning(w),
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["It was Hob Brisk! On the bed"]) && case_mark(w))
+                    || case_since(w) > 25.0
+            },
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_01_on_the_bed_on_top_of_me",
+            when: |w| case_since(w) > 0.8,
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        // Ama's tale.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && rev_talk(w, "Ama Brisk", REV_AT_DOOR),
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "You look like you haven't slept.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_02_it_had_hobs_hands",
+            when: |w| stranger_said(w, "It smelled of the grave", 16.0) && case_since(w) > 1.0,
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        // The keeper at the new grave.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && rev_to_agnet(w),
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Do the dead walk, Mother?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_03_no_shrift_no_last_word",
+            when: |w| stranger_said(w, "Hob Brisk fell off", 16.0) && case_since(w) > 1.0,
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && rev_to_agnet(w),
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "How do we lay them, then?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_04_watch_the_grave_with_me",
+            when: |w| stranger_said(w, "Come to the graves", 16.0) && case_since(w) > 1.0,
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        // The watch: the dead rise and are conjured.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && rev_watch_night(w),
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Hob Brisk! Stand, in the name of God"]) && case_mark(w))
+                    || case_since(w) > 25.0
+            },
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_05_stand_in_the_name_of_god",
+            when: |w| case_since(w) > 0.6,
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_06_nobody_comes",
+            when: |w| {
+                offices_hush(w);
+                case_options(w)
+            },
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_choose(w, "What holds you out of the grave?", None) || case_since(w) > 25.0
+            },
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_07_i_moved_the_merestone",
+            when: |w| stranger_said(w, "I moved the merestone", 16.0) && case_since(w) > 1.2,
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        // The reeve sets the stone back.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                stranger_said(w, "Tell Aldous Penn.", 20.0)
+                    && case_since(w) > 2.0
+                    && rev_after_morning(w)
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "The dead confessed to a wrong.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_08_nine_years_of_barley",
+            when: |w| stranger_said(w, "A merestone moved", 16.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // The keeper: noon today.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && rev_to_agnet(w),
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "The stone is back where it stood.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_09_we_open_the_grave_at_noon",
+            when: |w| stranger_said(w, "We open the grave", 16.0) && case_since(w) > 1.0,
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        // Noon: laid.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && rev_noon(w),
+            camera: rev_noon_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Hob Brisk, the stone is back"]) && rev_absolution(w))
+                    || case_since(w) > 40.0
+            },
+            camera: rev_noon_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_10_here_is_your_absolution",
+            when: |w| case_since(w) > 0.8,
+            camera: rev_noon_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                ((arms_barked(w, &["Sleep now. Sleep."]) && case_mark(w)) || case_since(w) > 25.0)
+                    && case_show(w, Some("revenant"))
+            },
+            camera: rev_noon_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69_11_sleep_now",
+            when: |w| case_since(w) > 1.0,
+            camera: rev_noon_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// The same places and hours before this round: the lane empty at night, Ama with nothing to
+/// cry, the keeper with nothing to tell, the graves quiet by night and at noon.
+fn rev_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && rev_first_night(w),
+            camera: rev_door_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69b_00_the_lane_empty",
+            when: |w| case_since(w) > 12.0,
+            camera: rev_door_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && rev_morning(w),
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69b_01_a_quiet_morning",
+            when: |w| case_since(w) > 12.0,
+            camera: rev_bakery_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && rev_to_agnet(w),
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69b_02_nothing_to_tell",
+            when: |w| standing_greeted(w) && case_since(w) > 3.0,
+            camera: rev_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && rev_watch_night(w),
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69b_03_the_graves_quiet",
+            when: |w| case_since(w) > 10.0,
+            camera: rev_watch_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && rev_noon(w),
+            camera: rev_noon_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r69b_04_noon_nobody",
+            when: |w| case_since(w) > 12.0,
+            camera: rev_noon_view,
+            layout: story_layout,
+        },
+    ]
+}

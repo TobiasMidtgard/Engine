@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 22] = [
+    let sections: [Section; 23] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2820,6 +2820,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         offices_panel,
         curfew_panel,
         necro_panel,
+        rev_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -12435,6 +12436,289 @@ fn necro_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             "John Crok, 1371: taken with a Saracen's head in a bag and a book, to shut a spirit \
              in it and dig for treasure; no harm done, so Crok swore and went free, and the head \
              and the book were burned (King's Bench).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// The dead who walk (Round 69, revenant.rs): the dead and where they lie, the nights walked
+/// and the doors called at, what the West End told, the keeper's way (the watch, the
+/// confession, the wrong set right) and the bold's (the reeve's leave, the wound), and how it
+/// ended.
+fn rev_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::revenant::{Revenant, SIGNS, defs, nights_walked, walking};
+    let Some(s) = world.get_resource::<Revenant>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (s.told.is_empty() && s.walks.is_empty() && !walking(world)) {
+        return;
+    }
+    let walked = nights_walked(world);
+    let now_walking = walking(world);
+    let outcome = engine_script::revenant::outcome_words(world);
+    let grave_words = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .and_then(|w| w.place(&d.grave).map(|p| p.title()))
+        .unwrap_or_else(|| "the graves".into());
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The dead who walk")).response;
+    if tab.scroll_to.as_deref() == Some("revenant") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let blood = Color32::from_rgb(0xd8, 0x4a, 0x4a);
+    let lamp = Color32::from_rgb(0xe8, 0xb0, 0x5a);
+    let grave = Color32::from_rgb(0x9a, 0xb8, 0xa0);
+    let pale = Color32::from_rgb(0xb8, 0xc4, 0xd8);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let check = |ui: &mut egui::Ui, done: bool, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(if done { "✔" } else { "·" })
+                    .size(12.0)
+                    .color(if done { ODDS_GOOD } else { theme::TEXT_DIM }),
+            );
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(if done {
+                    SPEAKER
+                } else {
+                    theme::TEXT_DIM
+                }));
+            }
+            ui.label(RichText::new(words).size(12.0).color(if done {
+                ink
+            } else {
+                theme::TEXT_DIM
+            }));
+        });
+    };
+    // The dead.
+    frame(
+        Color32::from_rgb(0x0e, 0x11, 0x16),
+        Color32::from_rgb(0x5a, 0x66, 0x80),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(&d.who).strong().size(14.0).color(SPEAKER));
+            ui.label(RichText::new(&d.words).size(12.5).color(ink));
+        });
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            let (t, c) = if s.ended() {
+                (
+                    outcome.clone(),
+                    if s.outcome == "laid" { grave } else { blood },
+                )
+            } else if now_walking {
+                (format!("up out of {grave_words}, walking now"), pale)
+            } else if s.opening.is_some() {
+                (outcome.clone(), WHEN)
+            } else if s.confessed() {
+                (
+                    format!("quiet in {grave_words}; it has said its wrong"),
+                    grave,
+                )
+            } else {
+                (
+                    format!("in {grave_words} by day; walks after midnight"),
+                    theme::TEXT_DIM,
+                )
+            };
+            pill(ui, &t, c);
+            let called: Vec<&str> = s
+                .walks
+                .iter()
+                .filter(|w| w.called)
+                .map(|w| w.to.as_str())
+                .collect();
+            pill(
+                ui,
+                &format!(
+                    "{walked} night{} walked{}",
+                    if walked == 1 { "" } else { "s" },
+                    if called.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; called at {}", called.join(", "))
+                    }
+                ),
+                theme::TEXT_DIM,
+            );
+            if !s.sick.is_empty() {
+                pill(
+                    ui,
+                    &format!(
+                        "{} {}",
+                        s.sick.join(", "),
+                        if s.ended() {
+                            "mending"
+                        } else {
+                            "abed, cold and sickening"
+                        }
+                    ),
+                    if s.ended() { grave } else { blood },
+                );
+            } else if !s.ended() && !s.confessed() {
+                pill(
+                    ui,
+                    &format!("the bold won't wait past {} nights", d.burn_nights()),
+                    theme::TEXT_DIM,
+                );
+            }
+        });
+    });
+    // What the West End told.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x14, 0x12, 0x0e),
+        Color32::from_rgb(0x7a, 0x6a, 0x4a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("What the West End told")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for key in SIGNS {
+            let (who, words) = match key {
+                "bed" => (
+                    d.kin.clone(),
+                    "a weight on the bed in the night, cold hands",
+                ),
+                "dogs" => (d.watch.clone(), "the dogs mad at midnight, a limping shape"),
+                "called" => (
+                    s.told
+                        .iter()
+                        .find(|t| t.key == "called")
+                        .map(|t| t.who.clone())
+                        .unwrap_or_else(|| "the called".into()),
+                    "a name called at the door",
+                ),
+                _ => (d.keeper.clone(), "died unshriven: something holds the dead"),
+            };
+            check(ui, s.heard(key), &who, words);
+        }
+    });
+    // The keeper's way and the bold's.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x10, 0x14, 0x12),
+        Color32::from_rgb(0x4a, 0x6a, 0x5a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("The keeper's way")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        check(
+            ui,
+            s.watch_night.is_some(),
+            &d.keeper,
+            "watches the grave with you after midnight",
+        );
+        check(ui, s.conjured, "", "the dead conjured in God's name");
+        check(
+            ui,
+            s.confessed(),
+            "",
+            &format!("confessed: a merestone moved into {}'s field", d.wronged),
+        );
+        check(
+            ui,
+            s.righted(),
+            &d.reeve,
+            "sets the stone back where it stood",
+        );
+        check(
+            ui,
+            s.outcome == "laid",
+            &d.keeper,
+            "lays an absolution on the corpse's breast",
+        );
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new("The bold's way")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        check(
+            ui,
+            s.leave(),
+            &d.reeve,
+            &format!("gives {} leave to dig it up", d.bold.join(", ")),
+        );
+        if s.wound {
+            pill(
+                ui,
+                "struck by night: the wound will show on the corpse",
+                blood,
+            );
+        }
+        check(
+            ui,
+            s.outcome == "burned",
+            "",
+            "the heart cut out and burned",
+        );
+        if let Some(o) = &s.opening
+            && !o.done
+        {
+            pill(
+                ui,
+                &format!(
+                    "the grave opened {} to {}",
+                    engine_script::revenant::open_words(world),
+                    if o.how == "lay" {
+                        "lay the dead"
+                    } else {
+                        "burn the heart"
+                    }
+                ),
+                lamp,
+            );
+        }
+    });
+    ui.label(
+        RichText::new(
+            "William of Newburgh, Historia V.22: the Buckingham dead came by night to the bed and \
+             lay on the sleeper; Bishop Hugh had a charter of absolution laid on the corpse's \
+             breast, and it walked no more.",
         )
         .italics()
         .size(11.5)
