@@ -97,6 +97,7 @@ pub mod roof;
 pub mod roofs;
 mod rooms;
 pub mod rowing;
+pub mod rushing;
 pub mod samples;
 pub mod service;
 pub mod shops;
@@ -269,6 +270,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<raising::Raisings>()
             .init_resource::<snared::Snaring>()
             .init_resource::<booms::Booms>()
+            .init_resource::<rushing::Rushes>()
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<pour::Pours>()
@@ -377,6 +379,7 @@ impl Plugin for AudioPlugin {
                         traffic::traffic_sounds,
                         battening::batten_sounds,
                         shouldered::shouldered_sounds,
+                        rushing::rushing_sounds,
                         (
                             happenings::happening_sounds,
                             interface::interface_sounds,
@@ -886,6 +889,9 @@ pub struct AudioSettings {
     /// Sonic booms: the double crack and rumble of a supersonic body's Mach cone sweeping
     /// over the listener (a returning booster, a jet; `booms.rs`).
     pub sonic_booms: bool,
+    /// Air rushing past fast bodies: a ship belly-flopping down, a glider or a falling stage
+    /// going over, the wind round a fast car (`rushing.rs`).
+    pub rushing_air: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1041,6 +1047,7 @@ impl Default for AudioSettings {
             tinkering: true,
             trapping: true,
             sonic_booms: true,
+            rushing_air: true,
             battening: true,
             shouldered: true,
             smithy: true,

@@ -7689,3 +7689,57 @@ fn sheets_go_on_only_while_a_storm_brews_and_a_body_dumped_in_a_chest_lands_once
     });
     assert!(heard(&mut app, 2).is_empty());
 }
+
+#[test]
+fn a_fast_body_is_heard_rushing_once_and_slow_small_or_ridden_ones_are_not() {
+    use engine_world::physics::{Collider, ColliderShape, Velocity};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = |app: &mut App, at: DVec3, speed: f32, shape: ColliderShape| {
+        app.world
+            .spawn((
+                Transform::from_translation(at),
+                Velocity {
+                    linear: Vec3::new(0.0, -speed, 0.0),
+                    angular: Vec3::ZERO,
+                },
+                Collider {
+                    shape,
+                    ..Default::default()
+                },
+            ))
+            .id()
+    };
+    let ship = ColliderShape::Cylinder {
+        radius: 4.5,
+        half_height: 25.0,
+    };
+    let falling = body(&mut app, DVec3::new(300.0, 900.0, 0.0), 80.0, ship.clone());
+    let slow = body(&mut app, DVec3::new(-300.0, 900.0, 0.0), 20.0, ship.clone());
+    let arrow = ColliderShape::Capsule {
+        radius: 0.01,
+        half_height: 0.35,
+    };
+    let small = body(&mut app, DVec3::new(0.0, 20.0, 10.0), 60.0, arrow);
+    // The listener's own ship: riding it, its rush is its cabin's business.
+    body(&mut app, DVec3::new(0.0, 1.7, 0.0), 80.0, ship);
+    let mut cues = 0;
+    for _ in 0..60 {
+        for (e, v) in [(falling, 80.0), (slow, 20.0), (small, 60.0)] {
+            app.world
+                .get_mut::<Transform>(e)
+                .expect("body")
+                .translation
+                .y -= v / 30.0;
+        }
+        app.update();
+        cues += app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name == "rushing_air")
+            .count();
+    }
+    assert_eq!(cues, 1);
+}
