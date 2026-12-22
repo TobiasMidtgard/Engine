@@ -38,6 +38,7 @@ pub mod dice;
 pub mod disguise;
 pub mod doings;
 pub mod doors;
+pub mod drenched;
 pub mod dsp;
 pub mod effects;
 pub mod enchant;
@@ -271,6 +272,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<snared::Snaring>()
             .init_resource::<booms::Booms>()
             .init_resource::<rushing::Rushes>()
+            .init_resource::<drenched::Drenched>()
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<pour::Pours>()
@@ -380,6 +382,7 @@ impl Plugin for AudioPlugin {
                         battening::batten_sounds,
                         shouldered::shouldered_sounds,
                         rushing::rushing_sounds,
+                        drenched::drenched_sounds,
                         (
                             happenings::happening_sounds,
                             interface::interface_sounds,
@@ -892,6 +895,9 @@ pub struct AudioSettings {
     /// Air rushing past fast bodies: a ship belly-flopping down, a glider or a falling stage
     /// going over, the wind round a fast car (`rushing.rs`).
     pub rushing_air: bool,
+    /// Caught in the rain: the crowd running for the doorways with a hand over the head, some
+    /// gasping, groaning, laughing or calling to each other (`drenched.rs`).
+    pub caught_in_rain: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1048,6 +1054,7 @@ impl Default for AudioSettings {
             trapping: true,
             sonic_booms: true,
             rushing_air: true,
+            caught_in_rain: true,
             battening: true,
             shouldered: true,
             smithy: true,

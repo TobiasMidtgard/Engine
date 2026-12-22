@@ -7743,3 +7743,50 @@ fn a_fast_body_is_heard_rushing_once_and_slow_small_or_ridden_ones_are_not() {
     }
     assert_eq!(cues, 1);
 }
+
+#[test]
+fn covering_heads_in_the_rain_cries_out_a_few_times_but_not_for_those_already_covered() {
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut covered = AnimationParams::default();
+    covered.set("cover_head", 1.0);
+    // Already covering when first seen: never cries out.
+    for k in 0..10 {
+        app.world.spawn((
+            covered.clone(),
+            Transform::from_xyz(3.0 + k as f64, 0.0, -2.0),
+        ));
+    }
+    let people: Vec<Entity> = (0..20)
+        .map(|k| {
+            app.world
+                .spawn((
+                    AnimationParams::default(),
+                    Transform::from_xyz(-3.0 - k as f64, 0.0, 2.0),
+                ))
+                .id()
+        })
+        .collect();
+    let mut cries = 0;
+    for frame in 0..240 {
+        if frame == 10 {
+            for &e in &people {
+                app.world
+                    .get_mut::<AnimationParams>(e)
+                    .expect("params")
+                    .set("cover_head", 1.0);
+            }
+        }
+        app.update();
+        cries += app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("rain."))
+            .count();
+    }
+    // Twenty caught at once: some cry out, at most a handful in a few seconds.
+    assert!((1..=5).contains(&cries), "{cries}");
+}
