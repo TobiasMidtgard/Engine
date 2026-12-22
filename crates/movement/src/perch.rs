@@ -29,6 +29,8 @@ pub const PERFECT_SECS: f32 = 0.12;
 pub const PERFECT_BONUS: f32 = 0.15;
 /// Holding the stick this long steps off, s.
 const STEP_OFF_SECS: f32 = 0.3;
+/// The furthest drop the stick held walks off a perch into, m.
+const STEP_OFF_DROP: f32 = 3.5;
 /// Along a ridge the climber goes at this speed, m/s; the ridge goes on where it is within
 /// [`RIDGE_STEP`] of level a step ahead.
 pub const RIDGE_SPEED: f32 = 2.4;
@@ -278,9 +280,22 @@ pub(crate) fn step(
         }
     }
     // The stick held a moment walks off the edge.
+    // (Not into a fall the legs do not take: off a high post it is a jump that is pressed,
+    // or crouch.)
+    let way = flat(input.wish, up).normalize_or_zero();
+    let deep = input.wish.length() > 0.6
+        && !crate::freerun::meets(
+            p,
+            b,
+            probe,
+            h.top + (way * 0.3 + up * 0.15).as_dvec3(),
+            way * 2.5,
+            1.8,
+            STEP_OFF_DROP,
+        );
     if input.wish.length() > 0.6 {
         h.held += dt;
-        if h.held > STEP_OFF_SECS {
+        if h.held > STEP_OFF_SECS && !deep {
             crate::traverse::let_go(m, Some(h.element), 0.5);
             return input.wish.normalize() * 2.5 + up * 1.8;
         }

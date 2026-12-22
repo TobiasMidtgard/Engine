@@ -348,7 +348,7 @@ impl Probe<'_> {
     }
 
     /// A runnable wall along `dir` within `max` meters.
-    fn wall(&self, origin: DVec3, dir: Vec3, max: f32, up: Vec3) -> Option<WallContact> {
+    pub(crate) fn wall(&self, origin: DVec3, dir: Vec3, max: f32, up: Vec3) -> Option<WallContact> {
         let hit = self.ray(origin, dir, max)?;
         (hit.normal.dot(up).abs() < WALL_MAX_UP && hit.normal.dot(dir) < -0.2).then(|| {
             WallContact {
@@ -458,7 +458,7 @@ impl Probe<'_> {
 
 /// Where a traversal element's entity is: its own `Transform` without a parent (up to date
 /// within the fixed steps of a frame), else its `GlobalTransform`.
-fn element_pose(t: &Transform, g: &GlobalTransform, parented: bool) -> Transform {
+pub(crate) fn element_pose(t: &Transform, g: &GlobalTransform, parented: bool) -> Transform {
     if parented { g.to_transform() } else { *t }
 }
 
@@ -1554,7 +1554,9 @@ fn step_one(
                 m.roll = Some(r);
                 m.set_mode(LocomotionMode::Crouch);
                 let speed = r.speed * (1.0 - 0.3 * r.t());
-                return on_ground(r.dir * speed, up, ground_normal);
+                // (A free run's roll stops short of an edge, as its feet do.)
+                let (v, _) = run.hold(p, r.dir * speed, wish);
+                return on_ground(v, up, ground_normal);
             }
         }
         // ---- crawling through a gap too low to crouch in (a culvert, under a cart)
@@ -1582,6 +1584,8 @@ fn step_one(
         }
         // ---- a free run's leap to the floor past a gap
         if let Some(l) = run.leap.filter(|_| m.jump_buffer > 0.0) {
+            // (A landing harder than the legs take is rolled out of.)
+            m.crouch_buffer = l.total + 0.5;
             return target::launch(m, b, l, out);
         }
         // ---- a jump meant for a zip line in a hop's reach: up into it
@@ -2194,6 +2198,24 @@ fn slide(
     on_ground(vh, up, n)
 }
 
+/// A wall run's pace along the wall a step on.
+pub(crate) fn wallrun_pace(p: &MovementProfile, along: f32, dt: f32) -> f32 {
+    if along < p.wallrun_speed {
+        (along + p.wallrun_accel * dt).min(p.wallrun_speed)
+    } else {
+        (along - p.overspeed_brake * dt).max(p.wallrun_speed)
+    }
+}
+
+/// A wall run's speed upward a step on, `secs` into it: Titanfall's curve, the wall holds
+/// the runner up at first, then gravity comes back as a gradual pull (Haggerty, Respawn),
+/// to 0.6 g by the end of the run.
+pub(crate) fn wallrun_fall(p: &MovementProfile, g: f32, secs: f32, vv: f32, dt: f32) -> f32 {
+    let k = smooth01((secs - WALLRUN_GRIP) / (p.wallrun_max_secs - WALLRUN_GRIP).max(1e-3));
+    let gscale = p.wallrun_gravity + (WALLRUN_END_GRAVITY - p.wallrun_gravity) * k;
+    (vv - g * gscale * dt).max(-6.0)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn wall_run(
     m: &mut Mover,
@@ -2269,17 +2291,22 @@ fn wall_run(
         out.trigger(b.entity, "mantle");
         return up * p.mantle_speed;
     }
-    let along = tangent.length();
-    let along = if along < p.wallrun_speed {
-        (along + p.wallrun_accel * dt).min(p.wallrun_speed)
-    } else {
-        (along - p.overspeed_brake * dt).max(p.wallrun_speed)
-    };
-    // Titanfall's curve: the wall holds the runner up at first, then gravity comes back as a
-    // gradual pull (Haggerty, Respawn), to 0.6 g by the end of the run.
-    let k = smooth01((m.mode_secs - WALLRUN_GRIP) / (p.wallrun_max_secs - WALLRUN_GRIP).max(1e-3));
-    let gscale = p.wallrun_gravity + (WALLRUN_END_GRAVITY - p.wallrun_gravity) * k;
-    let vv = (v.dot(up) - b.g * gscale * dt).max(-6.0);
+    // A free run's own wall run: off it where there is a floor to leap to.
+    if m.free_wall
+        && m.mode_secs >= crate::freerun::WALL_STRIDE
+        && let Some(l) =
+            crate::freerun::off_wall(p, b, probe, b.pos, tdir, wall.normal, tangent.length())
+    {
+        m.last_wall = m.wall.take();
+        m.free_wall = false;
+        m.free_fly = true;
+        m.crouch_buffer = l.total + 0.5;
+        out.trigger(b.entity, "wall_jump");
+        out.noise(b.entity, b.pos, 6.0);
+        return crate::target::launch(m, b, l, out);
+    }
+    let along = wallrun_pace(p, tangent.length(), dt);
+    let vv = wallrun_fall(p, b.g, m.mode_secs, v.dot(up), dt);
     m.set_mode(LocomotionMode::WallRun);
     tdir * along + up * vv - wall.normal * WALL_STICK
 }
@@ -2294,7 +2321,7 @@ fn find_wall_to_run(
     wish: Vec3,
 ) -> Option<WallContact> {
     let up = b.up;
-    if v.dot(up) < -10.0 || m.free_fly {
+    if v.dot(up) < -10.0 || (m.free_fly && !m.free_wall) {
         return None;
     }
     // High enough above the ground?
@@ -3125,7 +3152,9 @@ fn hang(
             return v;
         }
     }
-    if jump_pressed && toward < -0.3 && -toward >= side.abs() {
+    // (A free run's own jump is no kick off into the air: only a leap on to the next ledge.)
+    let free = m.free_press;
+    if jump_pressed && !free && toward < -0.3 && -toward >= side.abs() {
         // Kick off the wall, steered by the stick.
         let_go(m, 0.4);
         m.jump_buffer = 0.0;
@@ -3134,10 +3163,14 @@ fn hang(
         let away = normal * p.wall_jump_push + right * (side * p.run_speed * 0.6);
         return away + up * p.jump_speed(p.wall_jump_height, b.g);
     }
-    if jump_pressed && side.abs() > 0.5 && side.abs() > toward {
-        if let Some(next) = find_hop(b, probe, top, normal, Hop::Across(side.signum() as i8)) {
-            return hop_to(m, next, out, "ledge_leap");
-        }
+    if jump_pressed
+        && side.abs() > 0.5
+        && side.abs() > toward
+        && let Some(next) = find_hop(b, probe, top, normal, Hop::Across(side.signum() as i8))
+    {
+        return hop_to(m, next, out, "ledge_leap");
+    }
+    if jump_pressed && !free && side.abs() > 0.5 && side.abs() > toward {
         // No ledge to leap to that way: off the wall and along it (Assassin's Creed's side
         // eject), on to whatever is next.
         let_go(m, 0.4);
@@ -3149,8 +3182,8 @@ fn hang(
         return away + up * p.jump_speed(p.wall_jump_height, b.g);
     }
     let ledge = (top - feet).dot(up.as_dvec3()) as f32;
-    let going_up =
-        (jump_pressed && side.abs() <= 0.5) || (toward > 0.5 && m.mode_secs >= HANG_CLIMB_HOLD);
+    let going_up = (jump_pressed && side.abs() <= 0.5 && (!free || toward > 0.0))
+        || (toward > 0.5 && m.mode_secs >= HANG_CLIMB_HOLD);
     if going_up {
         let edge = (top - feet).as_vec3().dot(-normal);
         if room_to_climb(b, probe, ledge, -normal, edge) {

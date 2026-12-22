@@ -237,6 +237,18 @@ impl Want {
             cone: GROUND_CONE,
         }
     }
+
+    /// A jump off what is stood on or hung from.
+    pub(crate) fn off(input: &crate::traverse::Input, from: Option<Entity>) -> Self {
+        Self {
+            wish: input.wish,
+            look: input.look,
+            down: input.crouch,
+            from,
+            sprung: true,
+            cone: CONE,
+        }
+    }
 }
 
 /// A candidate's catch point (body center) for element `e`, for a jumper at `pos` wanting
@@ -475,15 +487,9 @@ pub(crate) fn jump_off(
     fallback: Vec3,
     out: &mut Outputs,
 ) -> Vec3 {
-    let want = Want {
-        wish: input.wish,
-        look: input.look,
-        down: input.crouch,
-        from,
-        sprung: true,
-        cone: CONE,
-    };
-    let leap = pick(m, p, b, probe, base, want);
+    // (A free run's own jump: only at what the legs take the drop to.)
+    let leap = pick(m, p, b, probe, base, Want::off(input, from))
+        .filter(|l| !m.free_press || crate::freerun::takes(b, l));
     crate::traverse::let_go(m, from, 0.35);
     m.jump_buffer = 0.0;
     if let Some(l) = leap {

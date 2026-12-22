@@ -47,6 +47,14 @@ const LAND_SECS: f32 = 0.12;
 /// A floor to leap to goes on this far past where the feet come down, m (what it takes to
 /// stop again from a sprint).
 const ROOM: f32 = 2.1;
+/// A landing that comes down faster than this is rolled out of, m/s (a margin under
+/// [`HARD_LAND`](crate::locomotion::HARD_LAND): the flight is not the arc to the last).
+const ROLL_FROM: f32 = crate::locomotion::HARD_LAND - 1.0;
+/// The fastest landing a leap is flown to, m/s (a fall of 6.5 m from the leap's top).
+const ROLL_TO: f32 = 16.0;
+/// What a landing that is rolled out of counts as against one that is not, m/s off the
+/// run's pace.
+const ROLLED: f32 = 2.0;
 /// The furthest floor leapt to, from the edge, m.
 const REACH: f32 = 8.0;
 /// The highest floor leapt up to, over the edge, m.
@@ -106,7 +114,6 @@ pub(crate) fn step(
     let busy = m.mantle.is_some()
         || m.vault.is_some()
         || m.dash.is_some()
-        || m.roll.is_some()
         || m.leap.is_some()
         || m.runup.is_some()
         || m.zip.is_some()
@@ -116,10 +123,17 @@ pub(crate) fn step(
         || m.pole.is_some()
         || m.bar.is_some()
         || m.line.is_some()
-        || m.recover.0 > 0.0
         || m.hang.is_some_and(|h| h.transit);
-    if grounded || holding {
+    // (Reeling from a hard landing, or rolling out of one: no leap, but not off an edge
+    // either.)
+    let reeling = m.recover.0 > 0.0 || m.roll.is_some();
+    // (A foot that only touches a lip on the way down has not landed.)
+    if holding || (grounded && m.free_wait <= 0.0) {
         m.free_fly = false;
+        m.free_wall = false;
+    }
+    if !held {
+        m.free_wall = false;
     }
     if !held || busy || !(grounded || holding) {
         m.free_from = b.pos;
@@ -133,11 +147,12 @@ pub(crate) fn step(
     let mut free = Free::default();
     if grounded && !holding {
         match edge(m, p, b, probe, intent, v, wish) {
-            Some(Edge::Leap(_, o, d)) if m.free_wait > 0.0 => {
+            Some(Edge::Leap(_, o, d, _)) if m.free_wait > 0.0 || reeling => {
                 free.stop = Some((o, d));
                 return free;
             }
-            Some(Edge::Leap(leap, ..)) => {
+            Some(Edge::Leap(leap, _, _, wall)) => {
+                m.free_wall = wall;
                 free.press = true;
                 free.leap = leap;
                 m.free_press = true;
@@ -154,6 +169,9 @@ pub(crate) fn step(
             }
             None => {}
         }
+    }
+    if reeling {
+        return free;
     }
     // Stopped by something: a jump again (on a post only at something to leap to).
     if b.pos.distance(m.free_from) > STALL_M {
@@ -248,7 +266,8 @@ pub(crate) fn takes(b: &Body, l: &Leap) -> bool {
 enum Edge {
     /// Something to land on: jump (a leap flown to a floor or a wall's face, else a jump as
     /// pressed: at an element), and the way out over the edge and how far off it is.
-    Leap(Option<Leap>, Vec3, f32),
+    /// Whether the leap is at a wall to run along.
+    Leap(Option<Leap>, Vec3, f32, bool),
     /// Nothing: stop short (the way out over the edge, how far off it is).
     Stop(Vec3, f32),
 }
@@ -319,9 +338,22 @@ fn edge(
     let d = gone?;
     let lip = last + (dir * 0.15).as_dvec3() + upd * 0.05;
     // A little way down that the run off the edge lands on: on with no jump.
+    // (One that goes on as far as the fastest run off the edge flies and stops again: a
+    // run down a roof gathers pace, and over a narrow one it would fly.)
+    let far = speed.max(p.sprint_speed) * 0.45 + ROOM;
     let low = probe
         .ray(lip + upd * 0.2, -up, 0.2 + RUN_OFF)
-        .is_some_and(|h| h.normal.dot(up) >= b.stands());
+        .filter(|h| h.normal.dot(up) >= b.stands())
+        .is_some_and(|h| {
+            let mut on = h.point;
+            (0..(far / 0.3).ceil() as usize).all(|_| {
+                probe
+                    .ray(on + (dir * 0.3 + up * 0.9).as_dvec3(), -up, 0.9 + 0.8)
+                    .filter(|f| f.distance > 0.0 && f.normal.dot(up) >= b.stands())
+                    .map(|f| on = f.point)
+                    .is_some()
+            })
+        });
     let pace = dir * speed.max(0.1);
     if low && falls(p, b, probe, lip, pace, v.dot(up).min(0.0), false).is_some() {
         return None;
@@ -334,7 +366,7 @@ fn edge(
     if target::pick(m, p, b, probe, v, target::Want::ground(wish, intent))
         .is_some_and(|l| takes(b, &l))
     {
-        return near.then_some(Edge::Leap(None, dir, d));
+        return near.then_some(Edge::Leap(None, dir, d, false));
     }
     let half = upd * (b.height as f64 * 0.5);
     let from = if near {
@@ -345,6 +377,7 @@ fn edge(
     // A wall met head on in a jump's flight: a leap at it (the hands catch it); one a
     // stride off, a jump as pressed.
     let full = p.held_jump_speed(p.jump_height, b.g);
+    let past = flat((lip - from).as_vec3(), up).length() + 0.35;
     // (A floor a little to the side of the way will do: the nearer the way the better.)
     let floor = FAN
         .into_iter()
@@ -358,7 +391,7 @@ fn edge(
         None => falls(p, b, probe, from - half, pace, full, true).map(|(at, wall)| {
             let (_, extra, arc) = Some(at)
                 .filter(|at| flat((*at - from).as_vec3(), up).length() >= WALL_LEAP)
-                .and_then(|at| arc_to(p, b, probe, from, at, speed))?;
+                .and_then(|at| arc_to(p, b, probe, from, at, speed, past))?;
             Some(Leap {
                 element: wall,
                 aim: Aim::Floor,
@@ -372,7 +405,12 @@ fn edge(
         }),
     };
     if let Some(leap) = leap {
-        return near.then_some(Edge::Leap(leap, dir, d));
+        return near.then_some(Edge::Leap(leap, dir, d, false));
+    }
+    // A wall beside the way that goes on over the gap to a floor: a leap at it, and along
+    // it (Titanfall's way over a street).
+    if let Some(leap) = wall_way(p, b, probe, from, lip, dir, speed) {
+        return near.then_some(Edge::Leap(Some(leap), dir, d, true));
     }
     Some(Edge::Stop(dir, d))
 }
@@ -408,15 +446,26 @@ fn landing(
         else {
             continue;
         };
-        let room = room(b, probe, h.point, dir);
-        if !room {
+        if !room(b, probe, h.point, dir, ROOM) {
             continue;
         }
         let to = h.point + half;
-        let Some((need, extra, arc)) = arc_to(p, b, probe, from, to, speed) else {
+        let past = flat((lip - from).as_vec3(), up).length() + 0.35;
+        let Some((need, extra, arc)) = arc_to(p, b, probe, from, to, speed, past) else {
             continue;
         };
-        let off = (need - speed).abs();
+        // (Not one the fall from its top ends in a stagger: that has no feet to stop at
+        // the next edge with.)
+        // (A fall from its top that the legs do not take is rolled out of, and the roll
+        // stops short of the next edge as the feet do. One the legs take is the better.)
+        let rise = arc.v0.dot(up).max(0.0).powi(2) / (2.0 * g_up);
+        let fall = rise + (from - to).dot(upd) as f32;
+        let hits = (2.0 * g_down * fall.max(0.0)).sqrt();
+        let hard = hits > ROLL_FROM;
+        if hits > ROLL_TO {
+            continue;
+        }
+        let off = (need - speed).abs() + if hard { ROLLED } else { 0.0 };
         if best.is_none_or(|(o, _)| off < o) {
             best = Some((
                 off,
@@ -436,6 +485,147 @@ fn landing(
     best
 }
 
+/// A fall this close over a roof is down the roof, m.
+const SLOPE_UNDER: f32 = 2.5;
+/// How long a free run's own wall run goes before it looks for a floor to leap off to, s.
+pub(crate) const WALL_STRIDE: f32 = 0.25;
+/// The furthest to the side a wall to run along is leapt at, m.
+const WALL_SIDE: f32 = 2.4;
+/// The furthest ahead of the edge a wall to run along is met, m.
+const WALL_AHEAD: f32 = 5.0;
+/// The ways a leap off a wall run is looked for, degrees out from the wall.
+const WALL_FAN: [f32; 4] = [0.0, 15.0, 30.0, 45.0];
+
+/// A wall beside the way past the edge at `lip` (going `dir` from `from`, the body's
+/// center at the takeoff) that a wall run along goes over the gap on, to where a leap off
+/// it comes down on a floor: the leap to it.
+fn wall_way(
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    from: DVec3,
+    lip: DVec3,
+    dir: Vec3,
+    speed: f32,
+) -> Option<Leap> {
+    if !p.wallrun || speed < p.wallrun_min_speed {
+        return None;
+    }
+    let up = b.up;
+    let upd = up.as_dvec3();
+    let half = upd * (b.height as f64 * 0.5);
+    // (The hands and feet meet it a little above the takeoff.)
+    let high = ((from - half - lip).dot(upd) as f32).max(0.0) + 0.4;
+    for k in 0..=((WALL_AHEAD - 1.0) / 0.4) as usize {
+        let ahead = 1.0 + 0.4 * k as f32;
+        let at = lip + half + (dir * ahead + up * high).as_dvec3();
+        for side in [dir.cross(up), -dir.cross(up)] {
+            let Some(w) = probe.wall(at, side, WALL_SIDE, up) else {
+                continue;
+            };
+            let n = w.normal;
+            let off = (w.point - at).as_vec3().length();
+            // (Met at a slant: one met square on is caught with the hands.)
+            if n.dot(dir).abs() > 0.5 || ahead < 1.2 * off {
+                continue;
+            }
+            let to = w.point + (n * (b.radius + 0.15)).as_dvec3();
+            let along = (dir - n * dir.dot(n)).normalize_or_zero();
+            // (The same wall for the last of the way to it: the run along it begins where
+            // the leap comes within reach of it.)
+            let reach = b.radius + p.wall_reach + 0.25;
+            if ![0.3, 0.6, 0.9, 1.2].into_iter().all(|back| {
+                probe
+                    .wall(to - (along * back).as_dvec3(), -n, reach, up)
+                    .is_some_and(|w| w.normal.dot(n) > 0.95)
+            }) {
+                continue;
+            }
+            // (Over a drop: a wall run is not begun a step above a floor.)
+            if probe
+                .ray(to - half, -up, p.wallrun_min_height + 0.6)
+                .is_some()
+            {
+                continue;
+            }
+            let past = flat((lip - from).as_vec3(), up).length() + 0.35;
+            let Some((_, extra, arc)) = arc_to(p, b, probe, from, to, speed, past) else {
+                continue;
+            };
+            if !runs_to_a_floor(p, b, probe, to, along, n, speed) {
+                continue;
+            }
+            return Some(Leap {
+                element: w.entity.unwrap_or(b.entity),
+                aim: Aim::Floor,
+                to,
+                secs: 0.0,
+                total: arc.total,
+                g_up: b.g * p.rise_gravity,
+                g_down: b.g * p.fall_gravity,
+                extra,
+            });
+        }
+    }
+    None
+}
+
+/// Whether a wall run begun at `at` (the body's center) going `along` the wall of normal
+/// `n` comes to where a leap off it lands on a floor, the wall going on till then.
+fn runs_to_a_floor(
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    at: DVec3,
+    along: Vec3,
+    n: Vec3,
+    speed: f32,
+) -> bool {
+    const DT: f32 = 1.0 / 30.0;
+    let up = b.up;
+    let reach = b.radius + p.wall_reach + 0.25;
+    let (mut at, mut pace, mut vv) = (at, speed, p.wallrun_lift);
+    // (Not to the last of the run: the leap off it is found a moment late.)
+    for k in 0..((p.wallrun_max_secs - 0.3) / DT) as usize {
+        let secs = k as f32 * DT;
+        if probe.wall(at, -n, reach, up).is_none() || probe.ray(at, along, b.radius + 0.3).is_some()
+        {
+            return false;
+        }
+        if secs >= WALL_STRIDE && k % 3 == 0 && off_wall(p, b, probe, at, along, n, pace).is_some()
+        {
+            return true;
+        }
+        pace = crate::locomotion::wallrun_pace(p, pace, DT);
+        vv = crate::locomotion::wallrun_fall(p, b.g, secs, vv, DT);
+        at += ((along * pace + up * vv) * DT).as_dvec3();
+    }
+    false
+}
+
+/// The leap off a wall run at `at` (the body's center) going `along` the wall of normal
+/// `n` at `pace`, to a floor it lands on.
+pub(crate) fn off_wall(
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    at: DVec3,
+    along: Vec3,
+    n: Vec3,
+    pace: f32,
+) -> Option<Leap> {
+    let feet = at - b.up.as_dvec3() * (b.height as f64 * 0.5);
+    WALL_FAN
+        .into_iter()
+        .filter_map(|deg| {
+            let (sin, cos) = deg.to_radians().sin_cos();
+            let to = (along * cos + n * sin).normalize_or_zero();
+            landing(p, b, probe, at, feet, to, pace).map(|(off, l)| (off + deg * SIDE, l))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, l)| l)
+}
+
 /// The arc of a leap from `from` to `to` (body centers) that the feet and the body pass
 /// along clear of everything (raised over what stands at the far side's edge), at a pace
 /// a run at `speed` has: the pace it takes, its peak, the arc.
@@ -446,6 +636,7 @@ fn arc_to(
     from: DVec3,
     to: DVec3,
     speed: f32,
+    past: f32,
 ) -> Option<(f32, f32, target::Arc)> {
     let up = b.up;
     let (g_up, g_down) = (b.g * p.rise_gravity, b.g * p.fall_gravity);
@@ -459,15 +650,52 @@ fn arc_to(
         (need <= vmax
             && arc.v0.dot(up) <= vy_max
             && target::clears(probe, from, arc, up, g_up, g_down)
+            && sides_clear(probe, from, arc, up, g_up, g_down, past)
             && target::open(probe, from, arc, up, g_up, g_down))
         .then_some((need, base + raise, arc))
+    })
+}
+
+/// Whether the body's sides pass clear of what is under an arc from `past` m out on (short
+/// of that the floor of the takeoff is under them, which may rise to one side: a pitched
+/// roof run along), up to the last stretch where it meets its target: a roof that rises
+/// to one side of the way catches the feet.
+fn sides_clear(
+    probe: &Probe,
+    from: DVec3,
+    arc: target::Arc,
+    up: Vec3,
+    g_up: f32,
+    g_down: f32,
+    past: f32,
+) -> bool {
+    const STEPS: usize = 12;
+    let along = flat(arc.v0, up).normalize_or_zero();
+    // (Where the round foot of the body is a quarter of a meter out to the side.)
+    let side = along.cross(up) * 0.25;
+    [side, -side].into_iter().all(|side| {
+        let mut last: Option<DVec3> = None;
+        (1..=STEPS * 4 / 5).all(|i| {
+            let t = arc.total * i as f32 / STEPS as f32;
+            let at =
+                target::arc_at(from, arc.v0, up, g_up, g_down, t) + (side - up * 0.85).as_dvec3();
+            if flat((at - from).as_vec3(), up).length() < past {
+                return true;
+            }
+            let clear = last.is_none_or(|l| {
+                let d = (at - l).as_vec3();
+                probe.ray(l, d.normalize_or_zero(), d.length()).is_none()
+            });
+            last = Some(at);
+            clear
+        })
     })
 }
 
 /// Whether a floor has room to land on at `at` going `dir`: it goes on past where the feet
 /// come down (followed down a roof that slopes), came before it, and is there to both
 /// sides.
-fn room(b: &Body, probe: &Probe, at: DVec3, dir: Vec3) -> bool {
+fn room(b: &Body, probe: &Probe, at: DVec3, dir: Vec3, far: f32) -> bool {
     const STEP: f32 = 0.3;
     let (up, upd) = (b.up, b.up.as_dvec3());
     // (A ray begun inside a house, where the floor rises faster than a roof does, is of
@@ -483,11 +711,51 @@ fn room(b: &Body, probe: &Probe, at: DVec3, dir: Vec3) -> bool {
     floor_at(at - (dir * STEP).as_dvec3()).is_some()
         && floor_at(at + side.as_dvec3()).is_some()
         && floor_at(at - side.as_dvec3()).is_some()
-        && (0..(ROOM / STEP).ceil() as usize).all(|_| {
+        && (0..(far / STEP).ceil() as usize).all(|_| {
             floor_at(on + (dir * STEP).as_dvec3())
                 .map(|f| on = f.point)
                 .is_some()
         })
+}
+
+/// Whether a fall of the feet from `from` (going `vh` level and `vv` up, the stick held)
+/// meets anything within `most` m below where it began, or goes down close over
+/// something (a roof too steep to stand on, slid down).
+pub(crate) fn meets(
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    from: DVec3,
+    vh: Vec3,
+    vv: f32,
+    most: f32,
+) -> bool {
+    const DT: f32 = 1.0 / 20.0;
+    let (up, upd) = (b.up, b.up.as_dvec3());
+    let along = vh.normalize_or_zero();
+    let (mut pace, cap) = (vh.length(), vh.length().max(p.air_speed));
+    let (mut at, mut vv) = (from, vv);
+    for _ in 0..80 {
+        let scale = if vv > 0.0 {
+            p.rise_gravity
+        } else {
+            p.fall_gravity
+        };
+        vv = (vv - b.g * scale * DT).max(-p.max_fall_speed);
+        pace = (pace + p.air_accel * DT).min(cap);
+        let step = (along * pace + up * vv) * DT;
+        if probe
+            .ray(at, step.normalize_or_zero(), step.length())
+            .is_some()
+        {
+            return true;
+        }
+        at += step.as_dvec3();
+        if (from - at).dot(upd) as f32 > most {
+            return probe.ray(at, -up, SLOPE_UNDER).is_some();
+        }
+    }
+    false
 }
 
 /// Where a fall of the feet from `from` (going `vh` level and `vv` up) brings the body's
@@ -545,7 +813,7 @@ fn falls(
                 && if jump {
                     wall(&h)
                 } else {
-                    h.normal.dot(up) >= b.stands() && room(b, probe, h.point, along)
+                    h.normal.dot(up) >= b.stands() && room(b, probe, h.point, along, ROOM)
                 };
             return good.then(|| (if jump { short(&h) } else { h.point + chest }, h.entity));
         }

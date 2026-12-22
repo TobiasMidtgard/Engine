@@ -435,6 +435,10 @@ pub struct Mover {
     /// that is for a jump that is pressed).
     #[serde(skip)]
     pub(crate) free_fly: bool,
+    /// That jump is at a wall to run along over a gap: the wall run is its own, and a leap
+    /// off the wall where there is a floor to land on.
+    #[serde(skip)]
+    pub(crate) free_wall: bool,
     /// No grapple shots until this runs out, s.
     pub(crate) grapple_cooldown: f32,
     /// No catching a zip line until this runs out, s.
@@ -594,6 +598,7 @@ impl Default for Mover {
             free_wait: 0.0,
             free_press: false,
             free_fly: false,
+            free_wall: false,
             grapple_cooldown: 0.0,
             zip_cooldown: 0.0,
             zip_last: None,

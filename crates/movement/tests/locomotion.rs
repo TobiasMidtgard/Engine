@@ -3120,3 +3120,114 @@ fn sprint_and_jump_held_goes_up_a_house_in_the_way_and_on_over_it() {
     let p = pos(&app, c);
     assert!(p.y > 6.5 && p.x > 9.0, "up on the house: {p:.2?}");
 }
+
+#[test]
+fn the_stick_held_on_a_high_post_does_not_walk_off_it() {
+    for (high, stays) in [(6.0, true), (2.0, false)] {
+        let mut app = app();
+        block(
+            &mut app,
+            DVec3::new(0.0, -0.5, 0.0),
+            Vec3::new(30.0, 1.0, 30.0),
+        );
+        block(
+            &mut app,
+            DVec3::new(0.0, high * 0.5, 0.0),
+            Vec3::new(0.3, high as f32, 0.3),
+        );
+        app.world.spawn((
+            Transform::default(),
+            TraversalElement::perch(Vec3::new(0.0, high as f32, 0.0), 0.3),
+        ));
+        let c = character(
+            &mut app,
+            DVec3::new(0.0, high + 1.1, 0.0),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.6);
+        assert!(mover(&app, c).perch.is_some(), "on the post of {high} m");
+        intent(&mut app, c, |i| i.direction = Vec3::X);
+        run(&mut app, 2.0);
+        let (p, m) = (pos(&app, c), mover(&app, c));
+        assert_eq!(m.perch.is_some(), stays, "post of {high} m: at {p:.2?}");
+        // A jump that is pressed is off it all the same.
+        tap_jump(&mut app, c);
+        run(&mut app, 0.3);
+        assert!(mover(&app, c).perch.is_none());
+    }
+}
+
+#[test]
+fn sprint_and_jump_held_in_a_hang_over_a_deep_drop_does_not_kick_off() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(60.0, 1.0, 60.0),
+    );
+    // A deck 9 m up on a mast.
+    block(
+        &mut app,
+        DVec3::new(0.0, 4.4, 0.0),
+        Vec3::new(0.5, 8.8, 0.5),
+    );
+    block(
+        &mut app,
+        DVec3::new(0.0, 8.9, 0.0),
+        Vec3::new(6.0, 0.2, 6.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 9.91, 1.5),
+        MovementProfile::pilot(),
+    );
+    // (Jump held from a jump on the spot on: no press after it.)
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 1.3);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::NEG_X;
+        i.crouch = true;
+    });
+    for _ in 0..240 {
+        run(&mut app, 1.0 / 60.0);
+        if mover(&app, c).hang.is_some_and(|h| !h.transit) {
+            break;
+        }
+    }
+    assert!(mover(&app, c).hang.is_some(), "{:.2?}", pos(&app, c));
+    // Sprint and jump held with the stick away from the wall: no kick off into the air.
+    intent(&mut app, c, |i| {
+        i.crouch = false;
+        i.sprint = true;
+    });
+    let kicks = triggered(&app, c, "wall_jump");
+    run(&mut app, 2.0);
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(m.hang.is_some() && p.y > 7.0, "still hanging: {p:.2?}");
+    assert_eq!(triggered(&app, c, "wall_jump"), kicks);
+}
+
+#[test]
+fn sprint_and_jump_held_runs_a_wall_beside_a_street_too_wide_to_leap() {
+    // (14 m: with no wall beside it the run stops at the edge.)
+    let (mut app, c) = roofs_over_a_street(14.0, 12.0);
+    // A wall that goes on over the street, 1.5 m to the side of the way.
+    block(
+        &mut app,
+        DVec3::new(13.0, 6.5, 2.0),
+        Vec3::new(22.0, 13.0, 1.0),
+    );
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    let (fall, held) = fastest_fall(&mut app, c, 4.0);
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(
+        p.x > 20.0 && p.y > 8.5 && m.grounded,
+        "on the far roof: {p:.2?} ({held})"
+    );
+    assert!(fall < 11.0, "{fall:.1} ({held})");
+    assert_eq!(triggered(&app, c, "wallrun"), 1);
+    assert_eq!(triggered(&app, c, "wall_jump"), 1);
+}

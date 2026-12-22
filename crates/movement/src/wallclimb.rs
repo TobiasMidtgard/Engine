@@ -694,7 +694,13 @@ pub(crate) fn step(
             // (No wall up there: the reach below finds its top or what stands out. Where it
             // finds none, a dead end, the jump is a kick off the wall after all.)
             dead_end = true;
-        } else {
+        } else if !m.free_press || {
+            // (A free run's own jump is no kick off into the air: only a leap at something.)
+            let push = level * 4.5 + up * p.jump_speed(0.9, b.g) + dir * 1.5;
+            let want = crate::target::Want::off(input, Some(f.element));
+            crate::target::pick(m, p, b, probe, push, want)
+                .is_some_and(|l| crate::freerun::takes(b, &l))
+        } {
             // Kick off the wall (or leap to something in reach).
             let push = level * 4.5 + up * p.jump_speed(0.9, b.g) + dir * 1.5;
             out.impact(b.entity, ImpactKind::Kick, f.feet[0], n, 4.0);

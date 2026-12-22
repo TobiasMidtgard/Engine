@@ -840,6 +840,7 @@ fn free_run(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, how: &str, ever
     let (mut off, mut fell_off) = (("ground", 0.0), ("ground", 0.0));
     let mut trail: Vec<DVec3> = Vec::new();
     let mut log = String::new();
+    let mut walls = false;
     for (k, l) in all.lines().filter(|l| !l.is_empty()).enumerate() {
         if k % every == 0 {
             log.push_str(l);
@@ -865,7 +866,10 @@ fn free_run(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, how: &str, ever
             (high, fell_at, held_at) = (now.y, now, now);
         }
         made = made.max((now - from).dot(way.as_dvec3()));
-        if matches!(f.get(4), Some(&"air") | Some(&"leap")) {
+        // (A run along a wall is a hold of its own.)
+        let on_wall = f.get(5) == Some(&"WallRun");
+        walls |= on_wall;
+        if matches!(f.get(4), Some(&"air") | Some(&"leap")) && !on_wall {
             if high - now.y > fall {
                 fall = high - now.y;
                 fell_at = held_at;
@@ -876,6 +880,7 @@ fn free_run(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, how: &str, ever
             held_at = now;
             off = (
                 match f.get(4).copied().unwrap_or("") {
+                    _ if on_wall => "wallrun",
                     "wall" => "wall",
                     "round" => "round",
                     "hang" => "hang",
@@ -898,7 +903,7 @@ fn free_run(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, how: &str, ever
         trail.push(now);
     }
     let line = format!(
-        "made {made:5.1} m, stood {still:4.1} s, furthest fall {fall:4.1} m (off {} at {:.2} s, {:.1} {:.1} {:.1}), ends {} at {:.1} {:.1} {:.1} over {ahead:.1}",
+        "made {made:5.1} m, stood {still:4.1} s, furthest fall {fall:4.1} m (off {} at {:.2} s, {:.1} {:.1} {:.1}), ends {} at {:.1} {:.1} {:.1} over {ahead:.1}{}",
         fell_off.0,
         fell_off.1,
         fell_at.x,
@@ -908,6 +913,7 @@ fn free_run(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, how: &str, ever
         end.x,
         end.y - 0.95,
         end.z,
+        if walls { ", ran a wall" } else { "" },
     );
     Free {
         made,
@@ -1703,7 +1709,9 @@ fn out_of_an_alley_under_eaves_up_the_house_and_on() {
     // Off a roof into a meter between a market stall and a house whose eaves hang over
     // it: up past the eaves from as far out as the stall lets the body go, over the roof,
     // off it and onto the next house's wall.
-    let (end, highest, stops, log) = sprint(&mut app, -100.0, -3.0, Vec3::NEG_Z, 6.0);
+    // (The way up round the eaves is held up by the stall where the body is a hand's width
+    // off the line: it lets go and takes hold again, which the time allows for twice.)
+    let (end, highest, stops, log) = sprint(&mut app, -100.0, -3.0, Vec3::NEG_Z, 8.5);
     assert!(
         end.z < -15.0 && highest > 5.0 && stops <= 3,
         "to {end:.1?}, stopped {stops}:{log}"

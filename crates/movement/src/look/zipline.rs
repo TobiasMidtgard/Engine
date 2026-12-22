@@ -121,7 +121,14 @@ pub(crate) fn draw_ziplines(
     gravity: Res<Gravity>,
     settings: Option<Res<EffectSettings>>,
     mut fx: Option<ResMut<Effects>>,
-    lines: Query<(Entity, &Transform, &Zipline, Option<&ZipCable>)>,
+    lines: Query<(
+        Entity,
+        &Transform,
+        &GlobalTransform,
+        Has<ChildOf>,
+        &Zipline,
+        Option<&ZipCable>,
+    )>,
     riders: Query<(
         &Mover,
         &Transform,
@@ -154,7 +161,9 @@ pub(crate) fn draw_ziplines(
         loads.push((line, z.s, hand, z.heading, z.speed));
     }
 
-    for (line, t, z, cable_parts) in &lines {
+    for (line, t, g, parented, z, cable_parts) in &lines {
+        // (A line that is a child, of a kit's piece, is where its parent puts it.)
+        let t = &crate::locomotion::element_pose(t, g, parented);
         let Some(cable_parts) = cable_parts else {
             let segments = (0..SEGMENTS)
                 .map(|_| {
@@ -223,6 +232,49 @@ pub(crate) fn drop_orphan_cables(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cable_of_a_line_that_is_a_child_hangs_where_the_line_is_in_the_world() {
+        use bevy_ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        world.insert_resource(Time::default());
+        world.insert_resource(FixedTime::default());
+        world.insert_resource(Gravity::default());
+        // A kit's piece far from the origin, turned a quarter, and a line marked on it.
+        let at = Transform {
+            translation: DVec3::new(100.0, 12.0, -40.0),
+            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            ..Default::default()
+        };
+        let piece = world.spawn((at, GlobalTransform::from(at))).id();
+        let z = Zipline::default();
+        world.spawn((
+            Transform::default(),
+            GlobalTransform::from(at),
+            ChildOf(piece),
+            z,
+        ));
+        // (Once for the pieces, once to lay them.)
+        world.run_system_once(draw_ziplines).unwrap();
+        world.run_system_once(draw_ziplines).unwrap();
+        let cable = Cable::new(&at, &z, Vec3::Y);
+        let mut parts = world.query_filtered::<&Transform, With<ZipPart>>();
+        let ends: Vec<DVec3> = parts.iter(&world).map(|t| t.translation).collect();
+        assert_eq!(ends.len(), SEGMENTS);
+        let near = |p: DVec3| ends.iter().any(|e| e.distance(p) < 0.01);
+        assert!(near(cable.a), "{ends:.1?}");
+        assert!(
+            ends.iter()
+                .all(|e| e.distance(cable.a) < 21.5 && e.y < 12.1),
+            "along the line: {ends:.1?}"
+        );
+        // The last piece ends at the far anchor.
+        let far = ends
+            .iter()
+            .map(|e| e.distance(cable.b))
+            .fold(f64::MAX, f64::min);
+        assert!(far < 20.7 / SEGMENTS as f64 * 1.5, "{far:.2}");
+    }
 
     #[test]
     fn the_cable_runs_through_a_riders_hand() {
