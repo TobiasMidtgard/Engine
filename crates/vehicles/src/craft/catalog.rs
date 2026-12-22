@@ -680,7 +680,8 @@ pub static CATALOG: &[PartDef] = &[
             num("camber", "Camber", 0.0, 0.06, 0.02, 0.005, "of chord"),
             num("flap", "Control surface", 0.0, 0.45, 0.25, 0.01, "of chord"),
             pick("control", "Moves with", CONTROLS, 1.0),
-            num("winglet", "Winglet", 0.0, 0.3, 0.0, 0.01, "of span")
+            num("winglet", "Winglet", 0.0, 0.3, 0.0, 0.01, "of span"),
+            num("fairing", "Root fairing", 0.0, 1.0, 0.0, 0.05, "")
         ]
     ),
     def!(
@@ -776,7 +777,8 @@ pub static CATALOG: &[PartDef] = &[
         [
             num("height", "Strut length", 0.3, 5.0, 1.2, 0.05, "m"),
             num("wheel_radius", "Wheel radius", 0.12, 1.0, 0.3, 0.01, "m"),
-            pick("steer", "Steers", ON_OFF, 0.0)
+            pick("steer", "Steers", ON_OFF, 0.0),
+            pick("wheels", "Wheels", &["single", "twin"], 0.0)
         ]
     ),
     def!(

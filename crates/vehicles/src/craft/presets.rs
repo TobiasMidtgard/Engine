@@ -1413,6 +1413,7 @@ pub fn twin_jet() -> CraftDesign {
                         ("flap", 0.24),
                         ("control", 1.0),
                         ("winglet", 0.16),
+                        ("fairing", 1.0),
                     ],
                 ),
                 Attach::surface(0.54, 0.0)
@@ -1484,7 +1485,10 @@ pub fn twin_jet() -> CraftDesign {
     );
     d.add(
         on(
-            part(PartKind::Gear, &[("height", 2.0), ("wheel_radius", 0.5)]),
+            part(
+                PartKind::Gear,
+                &[("height", 2.0), ("wheel_radius", 0.5), ("wheels", 1.0)],
+            ),
             Attach::surface(0.16, 270.0).with_offset(Vec3::new(0.0, 0.0, 2.6)),
         ),
         Some(wing),
@@ -1493,7 +1497,12 @@ pub fn twin_jet() -> CraftDesign {
         on(
             part(
                 PartKind::Gear,
-                &[("height", 2.0), ("wheel_radius", 0.38), ("steer", 1.0)],
+                &[
+                    ("height", 2.0),
+                    ("wheel_radius", 0.38),
+                    ("steer", 1.0),
+                    ("wheels", 1.0),
+                ],
             ),
             Attach::surface(0.9, 90.0),
         ),

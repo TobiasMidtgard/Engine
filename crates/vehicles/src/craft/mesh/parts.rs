@@ -1911,6 +1911,51 @@ fn panel(d: &mut Drawn, kind: PartKind, p: &Params, paint: Paint) {
             ),
         );
     }
+    let fairing = if kind == PartKind::Wing {
+        p.get("fairing")
+    } else {
+        0.0
+    };
+    if fairing > 0.01 {
+        // A wing-to-body fairing: a long, low blister round the root, mostly below the
+        // wing, its inner half buried in the fuselage.
+        let (root_le, root_te) = (le(0.0), te(0.0));
+        let cv = root_te - root_le;
+        let c = cv.length();
+        let along = cv / c.max(1e-4);
+        let side = up.cross(along).normalize_or(span);
+        let side = if side.dot(span) < 0.0 { -side } else { side };
+        let height = c * (thick * 0.55 + 0.07 * fairing);
+        let center = root_le + cv * 0.48 - up * height * 0.45;
+        let m = Mat4::from_cols(
+            (side * (c * 0.12 * fairing)).extend(0.0),
+            (along * (c * (0.62 + 0.1 * fairing))).extend(0.0),
+            (up * height).extend(0.0),
+            center.extend(1.0),
+        );
+        d.add(
+            mat,
+            toolkit::transformed(engine_render::mesh::uv_sphere(1.0, 48), m),
+        );
+        // Flap-track fairings: slim canoes under the trailing edge, poking out behind it.
+        for t in [0.2f32, 0.4, 0.6] {
+            let (a, b) = (le(t), te(t));
+            let cl = (b - a).length();
+            let dir = (b - a) / cl.max(1e-4);
+            let across = up.cross(dir).normalize_or(span);
+            let center = a + (b - a) * 0.9 - up * (cl * (thick * 0.5 + 0.035));
+            let m = Mat4::from_cols(
+                (across * (cl * 0.04)).extend(0.0),
+                (dir * (cl * 0.36)).extend(0.0),
+                (up * (cl * 0.055)).extend(0.0),
+                center.extend(1.0),
+            );
+            d.add(
+                mat,
+                toolkit::transformed(engine_render::mesh::uv_sphere(1.0, 24), m),
+            );
+        }
+    }
 }
 
 // ------------------------------------------------------------------------ ground
@@ -1983,18 +2028,22 @@ fn wheel(d: &mut Drawn, p: &Params) {
 
 fn gear(d: &mut Drawn, p: &Params, paint: Paint) {
     let (h, wr) = (p.get("height"), p.get("wheel_radius"));
-    let sr = 0.03 + wr * 0.12;
+    let twin = p.choice("wheels") == 1;
+    // Heavy gear (an airliner's) gets a stouter strut and a brace.
+    let heavy = h > 1.0 && wr > 0.3;
+    let sr = (0.03 + wr * 0.12) * if heavy { 1.35 } else { 1.0 };
     let w = wr * 0.55;
-    // Oleo strut: outer cylinder, chrome piston, torque links, fork.
+    // Oleo strut: outer cylinder, chrome piston, torque links.
     d.add(
         Mat::Satin(paint.trim),
         rod(Vec3::ZERO, Vec3::new(0.0, -h * 0.62, 0.0), sr, 16),
     );
+    let foot = if twin { -h } else { -h + wr * 0.6 };
     d.add(
         Mat::Chrome,
         rod(
             Vec3::new(0.0, -h * 0.6, 0.0),
-            Vec3::new(0.0, -h + wr * 0.6, 0.0),
+            Vec3::new(0.0, foot, 0.0),
             sr * 0.72,
             16,
         ),
@@ -2014,29 +2063,80 @@ fn gear(d: &mut Drawn, p: &Params, paint: Paint) {
             Vec3::new(0.0, -h + wr * 0.7, -sr * 1.6),
         ),
     );
-    for s in [-1.0f32, 1.0] {
+    if heavy {
+        // A drag brace from high on the strut up to the structure, with its lock link.
+        let knee = Vec3::new(0.0, -h * 0.26, h * 0.2);
+        d.add(
+            Mat::Satin(paint.trim),
+            rod(Vec3::new(0.0, -h * 0.46, sr * 0.6), knee, sr * 0.42, 12),
+        );
+        d.add(
+            Mat::Satin(paint.trim),
+            rod(knee, Vec3::new(0.0, -0.02, h * 0.42), sr * 0.42, 12),
+        );
+        d.add(
+            Mat::Gunmetal,
+            rod(knee, Vec3::new(0.0, -h * 0.08, sr * 0.8), sr * 0.22, 8),
+        );
+        d.add(Mat::Gunmetal, uv_sphere_at(knee, sr * 0.55));
+    }
+    let pieces = if twin {
+        // Two wheels side by side on one axle, the inner one turned to face in.
+        let ox = w * 0.5 + sr * 1.3;
+        d.add(
+            Mat::Gunmetal,
+            rod(
+                Vec3::new(-ox + w * 0.3, -h, 0.0),
+                Vec3::new(ox - w * 0.3, -h, 0.0),
+                sr * 0.5,
+                12,
+            ),
+        );
+        let mut out = Vec::new();
+        for (k, mut pc) in wheel_pieces(wr, w, 2, false)
+            .into_iter()
+            .map(|pc| (0, pc))
+            .chain(wheel_pieces(wr, w, 2, false).into_iter().map(|pc| (1, pc)))
+        {
+            pc.mesh = if k == 0 {
+                moved(pc.mesh, Vec3::X * ox)
+            } else {
+                placed(pc.mesh, Quat::from_rotation_y(PI), Vec3::NEG_X * ox)
+            };
+            out.push(pc);
+        }
+        out
+    } else {
+        for s in [-1.0f32, 1.0] {
+            d.add(
+                Mat::Satin(paint.trim),
+                rbox(
+                    Vec3::new(s * (w * 0.5 + sr * 0.5), -h + wr * 0.35, 0.0),
+                    Vec3::new(sr * 0.3, wr * 0.55, sr * 0.9),
+                    sr * 0.2,
+                ),
+            );
+        }
         d.add(
             Mat::Satin(paint.trim),
             rbox(
-                Vec3::new(s * (w * 0.5 + sr * 0.5), -h + wr * 0.35, 0.0),
-                Vec3::new(sr * 0.3, wr * 0.55, sr * 0.9),
+                Vec3::new(0.0, -h + wr * 0.85, 0.0),
+                Vec3::new(w * 0.5 + sr, sr * 0.5, sr),
                 sr * 0.2,
             ),
         );
-    }
-    d.add(
-        Mat::Satin(paint.trim),
-        rbox(
-            Vec3::new(0.0, -h + wr * 0.85, 0.0),
-            Vec3::new(w * 0.5 + sr, sr * 0.5, sr),
-            sr * 0.2,
-        ),
-    );
+        wheel_pieces(wr, w, 2, false)
+    };
     d.movers.push(Mover::Wheel {
         center: Vec3::new(0.0, -h, 0.0),
-        pieces: wheel_pieces(wr, w, 2, false),
+        pieces,
         max_travel: (h * 0.2).clamp(0.08, 0.5),
     });
+}
+
+/// A small sphere at `at` (pin heads and joints).
+fn uv_sphere_at(at: Vec3, r: f32) -> Mesh {
+    moved(engine_render::mesh::uv_sphere(r, 12), at)
 }
 
 fn leg(d: &mut Drawn, p: &Params, paint: Paint) {
