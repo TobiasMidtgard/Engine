@@ -887,7 +887,7 @@ fn my_name(world: &mut World) -> String {
 }
 
 /// How the court speaks of the player: "the stranger" while they are one, else their name.
-fn you_words(world: &mut World) -> String {
+pub(crate) fn you_words(world: &mut World) -> String {
     let stranger = world
         .get_resource::<crate::story::StoryFacts>()
         .and_then(|f| f.values.get("stranger").cloned())
@@ -917,7 +917,7 @@ fn square_at(world: &mut World) -> Option<DVec3> {
     place_at(world, &d.square).or_else(|| court_at(world))
 }
 
-fn court_at(world: &mut World) -> Option<DVec3> {
+pub(crate) fn court_at(world: &mut World) -> Option<DVec3> {
     if let Some(p) = world.get_resource::<ArmsPlaces>().and_then(|p| p.court) {
         return Some(p);
     }
@@ -1042,7 +1042,7 @@ fn hand_back(world: &mut World, from: &str, ps: &[Piece]) {
     }
 }
 
-fn have(world: &mut World) -> u64 {
+pub(crate) fn have(world: &mut World) -> u64 {
     pieces(world).0
 }
 
@@ -1678,6 +1678,11 @@ pub fn notable(world: &mut World, speaker: &str) -> Vec<(String, String)> {
             out.push(("Title".into(), name.to_string()));
         }
     }
+    // The office the Valley gave them (offices.rs): "Good day to you, ale-taster."
+    let office = crate::offices::office_words(world);
+    if !office.is_empty() {
+        out.push(("Office".into(), office));
+    }
     if let Some(p) = ps
         .iter()
         .find(|p| p.worn() && p.kind == "armour" && p.heavy && p.sort == "body")
@@ -1804,6 +1809,13 @@ fn mine(world: &mut World, owner: &str, what: &str) {
     );
 }
 
+/// Whether the player is in a conversation now.
+pub(crate) fn talking(world: &mut World) -> bool {
+    has_api(world, "story.state")
+        && call_api(world, "story.state", json!({}))
+            .is_ok_and(|s| s["current"].is_object() && s["current"]["ended"] != true)
+}
+
 fn notice_step(world: &mut World) {
     let real = real_now(world);
     {
@@ -1819,9 +1831,7 @@ fn notice_step(world: &mut World) {
     // Nobody passes remarks at the view (nor as it breaks up: they have all just seen the arms),
     // while the court sits on the player's arms, or while the player is talking to someone.
     let now = game_hours(world);
-    let talking = call_api(world, "story.state", json!({}))
-        .is_ok_and(|s| s["current"].is_object() && s["current"]["ended"] != true);
-    let busy = talking || {
+    let busy = talking(world) || {
         let s = world.resource::<Arms>();
         s.view()
             .is_some_and(|v| v.called && (!v.done || now - v.h < VIEW_QUIET_H))
@@ -2404,8 +2414,8 @@ pub fn register(app: &mut App) {
          today; {act: \"lodge\", host} the player slept under the host's roof last night; \
          {act: \"host_warn\"} the host warns them; {act: \"leave_with\", host} arms left with \
          the host; {act: \"take_back\", host}; {act: \"notice\", who, kind?} someone remarks \
-         on the player now (kind: Mine, Bleeding, Blade, Broken, Battered, Title, Armour, \
-         Bound, Scar, Fine); {act: \"view\"} the view of arms called now; {act: \
+         on the player now (kind: Mine, Bleeding, Blade, Broken, Battered, Title, Office, \
+         Armour, Bound, Scar, Fine); {act: \"view\"} the view of arms called now; {act: \
          \"view_households\"}; {act: \"view_me\", absent?}; {act: \"view_end\"}; {act: \
          \"pay_owed\"}; {act: \"market\", open: true|false|null} the market open whatever the \
          clock says; {act: \"cry\"} a hue raised now; {act: \"at\", square?, court?, hold?: \

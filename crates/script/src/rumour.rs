@@ -979,6 +979,60 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would steal the shirt off your back and wear it to church",
             ],
         ),
+        // Titles the Valley gives (Round 66, offices.rs): the ale-taster honest at the view,
+        // found out for a gallon taken, discharged, or who refused the office.
+        "taster_honest" => (
+            1,
+            vec![
+                "kept {what} honest, and the view said so, {when}",
+                "is an honest ale-taster",
+                "{hard}",
+            ],
+            vec![
+                "tastes fair and says what they find",
+                "can't be bought with a gallon",
+                "is the honestest taster the Valley's had",
+            ],
+        ),
+        "taster_bribed" => (
+            -2,
+            vec![
+                "took a gallon to pass thin ale and lost {what} for it at the view, {when}",
+                "takes ale to pass thin ale",
+                "{hard}",
+            ],
+            vec![
+                "can be bought for a gallon",
+                "passed ditchwater for a free jug",
+                "would sell the whole Valley for a gallon of thin ale",
+            ],
+        ),
+        "office_discharged" => (
+            -1,
+            vec![
+                "was put out of {what} at the view, {when}",
+                "was put out of office at the view",
+                "{hard}",
+            ],
+            vec![
+                "couldn't keep the taster's office",
+                "was put out of the taster's office for idling",
+                "is no use for any office",
+            ],
+        ),
+        "office_refused" => (
+            -1,
+            vec![
+                "refused {what} at the view and was in mercy for it, {when}",
+                "refused an office the homage gave them",
+                "{hard}",
+            ],
+            vec![
+                "won't do their turn",
+                "thinks they're too good for an office",
+                "would let the rest of us carry them",
+            ],
+        ),
         "owes_bot" => (
             -1,
             vec![

@@ -1,0 +1,359 @@
+// Titles the Valley gives: the tithing and the ale-taster (offices.rs, Round 66). Every man of
+// twelve and over was in a tithing, ten households under a chief pledge who answered for them,
+// and the view of frankpledge asked twice a year that all were (the Laws of Henry I; the 1217
+// charter). The ale conners, chosen at the leet, tasted each brew before it was sold and
+// presented the brewers who sold first, sold short or sold by quarts not sealed (Earls Colne,
+// 1406); nobody wanted an office, so men paid to be excused and were amerced for refusing
+// (Horstead). A brewster's ale-stake told the street her ale was up (Methley, 1465), and some
+// brewed as they liked, tasters or no (Gillian Pykard, Wakefield, 1275).
+// leet_who(), leet_of(), leet_you(), leet_you_cap(), leet_with(), leet_instead(), leet_brewer(), leet_fault(),
+// leet_fault_kind() ("early", "measure", "thin", "sour"),
+// leet_fine(), leet_fee(), leet_still(), leet_n(), leet_penny(), leet_next_day(); the tasting:
+// ale_brewer(), ale_quality() ("good", "thin", "sour"), ale_sealed(), ale_early(), ale_bribe(),
+// ale_price(); offices_style(), offices_office(), offices_you(), offices_reeve(),
+// tithing_sworn(), tithing_pledge(), tithing_of(), tithing_due(), office_held(),
+// office_pending(), office_again(), office_terms(), office_excuse(), office_refuse(),
+// office_with(), office_have(), offices_owed(); of the speaker is_offices_reeve(),
+// is_chief_pledge(), is_my_pledge(), is_brewer(), is_defiant_brewer(), is_bribing_brewer(),
+// is_other_taster(), is_due_pledge(), ale_up_me(), ale_tasted_me().
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------- the view of frankpledge
+
+title: LeetCalls
+---
+_: The view of frankpledge! Every man and woman of twelve years and over, to the cross with your tithings. Chief pledges, bring your tens! #line:8e0f1efa
+===
+
+title: LeetCallTithing
+---
+=> _: {leet_who()}, for {leet_of()}. Are your ten here, and all in the peace? #line:93856541
+=> _: {leet_who()}! Answer for {leet_of()}. #line:48f0d6f4
+===
+
+title: LeetTithingAnswers
+---
+=> _: All here, reeve, and all in the peace. Here's the tithing penny. #line:59d54f42
+=> _: Every one of them, and nobody's run off with anything. Our penny. #line:52f57440
+===
+
+title: LeetTithingFault
+---
+_: All here but one, reeve: {leet_fault()}. #line:282e66f1
+===
+
+title: LeetTithingAmerced
+---
+_: Then the tithing's in mercy, {leet_fine()} chit, and you'll bring them to me by Sunday. #line:38fdeb25
+===
+
+title: LeetNotBrought
+---
+_: And {leet_you()}, received at this court and in no tithing yet? {leet_who()}, you were to bring them. Not here. Your tithing's in mercy, and they'll be sworn at the next view. #line:2791a80d
+===
+
+title: LeetBrings
+---
+=> _: Here's one in no tithing yet, reeve: {leet_you()}. Received at this cross, and I'll have them in mine. #line:ce0db646
+=> _: I bring {leet_you()}, reeve. Came from away and stayed. My tithing will answer for them. #line:ba7ab17b
+===
+
+title: LeetOath
+---
+_: Raise your hand. You'll be true to the king and keep his peace, come to this court when you're called, and answer with {leet_who()}'s tithing for what any of you does. Say it. #line:e5a3c5a0
+===
+
+title: LeetSworn
+---
+_: Sworn. A penny to the tithing... There. You're in {leet_who()}'s ten, and of the Valley. #line:903f98e8
+===
+
+title: LeetSwornOwes
+---
+_: Sworn. The penny you'll owe the court; don't make me ask twice. You're in {leet_who()}'s ten, and of the Valley. #line:79951c24
+===
+
+// ------------------------------------------------------------------- the taster's account
+
+title: LeetAskTaster
+---
+_: Ale-taster. {leet_you_cap()}, what do you present? #line:8b231dd1
+===
+
+title: LeetNothingPresented
+---
+=> _: Nothing presented. Every brewer kept the assize, it seems. #line:d38b524a
+===
+
+title: LeetPresent
+---
+_: The ale-taster presents {leet_brewer()}: {leet_fault()}. #line:1b88b3a2
+===
+
+title: LeetPleads
+---
+<<if leet_fault_kind() == "early">>
+    _: It was the once, reeve, and I'd have waited if I'd known they were coming. #line:88da3e89
+<<elseif leet_fault_kind() == "measure">>
+    _: The seal's worn off, that's all. It holds a full quart, reeve, I swear it. #line:b8447589
+<<else>>
+    _: I'll not deny it. It won't happen again. #line:96561c7d
+<<endif>>
+===
+
+title: LeetDefies
+---
+<<if leet_still()>>
+    _: And I'll do it again. I brew as I like, taster or no taster, and I've told them so. #line:1ccf1016
+<<else>>
+    _: I brew as I like, taster or no taster. My ale's been good since before they could walk. #line:cc074185
+<<endif>>
+===
+
+title: LeetBrewerAmerced
+---
+<<if leet_still()>>
+    _: {leet_brewer()}, in mercy again, and twice over: {leet_fine()} chits. Brew as you like, and pay as I like. #line:9e17f1e8
+<<elseif leet_fine() == 1>>
+    _: {leet_brewer()} in mercy, 1 chit. #line:e190e53a
+<<else>>
+    _: {leet_brewer()} in mercy, {leet_fine()} chits. #line:0e54d1d6
+<<endif>>
+===
+
+title: LeetTellsConcealed
+---
+=> _: And there's what the taster didn't say: {leet_brewer()} {leet_fault()}, and it was let pass. Half the tavern knows it. #line:8f87678c
+=> _: I'll say it, if nobody else will. {leet_brewer()} {leet_fault()}. The taster tasted it and said nothing. #line:2c24be23
+===
+
+title: LeetConcealed
+---
+_: Then the taster concealed it. {leet_you_cap()}, in mercy for that, {leet_fine()} chits. #line:f5230868
+===
+
+title: LeetTellsGallon
+---
+_: And {leet_brewer()}'s thin ale went for the full price, and the taster walked off with a gallon of it. I saw the jugs. #line:606b8802
+===
+
+title: LeetGallon
+---
+_: A gallon for a false word. {leet_you_cap()}, in mercy, {leet_fine()} chits, and that's not the end of it. #line:478f7f3b
+===
+
+title: LeetNeglect
+---
+<<if leet_n() == 1>>
+    _: And one brew sold that the taster never came to taste. Neglect of the office: {leet_fine()} chit. #line:11e1e6a8
+<<else>>
+    _: And {leet_n()} brews sold that the taster never came to taste. Neglect of the office: {leet_fine()} chits. #line:aa2e5fa2
+<<endif>>
+===
+
+title: LeetTasterWell
+---
+=> _: The ale-taster has done the office well. The court thanks them. #line:851bf56a
+===
+
+title: LeetTasterPays
+---
+_: {leet_fine()} chits, paid. #line:36134e3d
+===
+
+title: LeetTasterOwes
+---
+_: {leet_fine()} chits, and you'll owe them to the court till you pay. #line:233c857a
+===
+
+title: LeetDischarged
+---
+_: The court discharges {leet_you()} of the ale-taster's office. The homage will choose better. #line:baa06c2c
+===
+
+// ------------------------------------------------------------------------- the choosing
+
+title: LeetChooses
+---
+_: The homage names the ale-tasters for the year: {leet_with()}, and {leet_you()}. New folk get the jobs nobody wants. Will you serve? Or it's {leet_fee()} chits to be excused. #line:401dd84d
+===
+
+title: LeetChosenAgain
+---
+_: The homage names {leet_you()} ale-taster again, with {leet_with()}. You've served your year; serve another, or stand down. #line:7764fd17
+===
+
+title: LeetChosenAbsent
+---
+_: The homage names {leet_you()} ale-taster, with {leet_with()}, though they're not here to hear it. They'll serve, or come to me by tomorrow to be excused. #line:bad9320a
+===
+
+title: LeetServes
+---
+=> _: Then you're sworn ale-taster. Taste every brew before it's sold, and present what you find at the next view. #line:af61f9bc
+===
+
+title: LeetExcused
+---
+_: {leet_fee()} chits, and you're excused for the year. {leet_instead()} serves in your place. #line:37dc5766
+===
+
+title: LeetRefused
+---
+_: Refused? Then you're in mercy, {leet_fine()} chits, and {leet_instead()} serves after all. The homage won't forget it. #line:4e514e52
+===
+
+title: LeetStandsDown
+---
+_: You've done your turn. Stand down, with the court's thanks. #line:c4041a2f
+===
+
+title: LeetDone
+---
+_: That's the view. Go home, all of you, and keep the peace. #line:4b81f4ad
+===
+
+// ---------------------------------------------------------------------- the reeve's topics
+
+title: OfficeAnswer
+topic: About the ale-taster's office...
+when: is_offices_reeve() and office_pending() and not office_again()
+---
+_: The homage named you. Serve, pay {office_excuse()} chits to be excused, or refuse it, and be in mercy {office_refuse()}. #line:9ce069a2
+-> I'll serve. #line:c4fe3469
+    <<office_answer serve>>
+    _: Good. Every brew tasted before it's sold. Sealed quarts, and the price the assize allows. #line:2a976f48
+-> Here's {office_excuse()} chits. Excuse me. <<if office_have() >= office_excuse()>> #line:a1279c62
+    <<office_answer excuse>>
+    <<if ok()>>
+        _: Excused for the year, then. Someone else can spit in the jugs. #line:9cd4c3d1
+    <<else>>
+        _: {why()} #line:c52e4dab
+    <<endif>>
+-> I won't do it. #line:5c81654a
+    <<office_answer refuse>>
+    _: Then you're in mercy, and the homage will remember it. #line:3f4e30c2
+-> Let me think on it. #line:baf58614
+    _: Till tomorrow. Say nothing, and you serve. #line:d46dc6d6
+===
+
+title: OfficeAnswerAgain
+topic: About the ale-taster's office...
+when: is_offices_reeve() and office_pending() and office_again()
+---
+_: Another year, then? The homage would have you. #line:992e58dc
+-> Another year. #line:18893eec
+    <<office_answer serve>>
+    _: Good. Same as before, then. #line:557a3ec0
+-> I've done my turn. I'll stand down. #line:7255ea7e
+    <<office_answer stand_down>>
+    _: Fair. The court thanks you. #line:479bdc61
+===
+
+title: OfficesOwed
+topic: I've come to pay what the view laid on me. ({offices_owed()} chits)
+when: is_offices_reeve() and offices_owed() > 0
+---
+<<offices_pay_owed>>
+<<if ok()>>
+    _: Paid, and struck off the view's roll. #line:75d25194
+<<else>>
+    _: {why()} #line:f1656366
+<<endif>>
+===
+
+title: TithingMine
+topic: Will you have me in your tithing?
+when: is_due_pledge()
+---
+_: You're to be sworn at the view, {leet_next_day()}. Be at the cross after the noon court, and I'll bring you. Don't make a liar of me. #line:80e74d66
+===
+
+title: TithingAbout
+topic: What's a tithing?
+when: is_chief_pledge() and not tithing_due()
+---
+_: Ten households, and I'm their pledge. If one of us does wrong, the rest of us bring them to the court or pay for it. So we keep an eye on each other. #line:9a040841
+<<if is_my_pledge()>>
+    _: And you're one of my ten, so I'll be keeping an eye on you too. #line:28e14c97
+<<endif>>
+===
+
+// ------------------------------------------------------------------------- the ale-stake
+
+title: AleUp
+---
+=> _: Ale's up! Taster! Come and try it before I sell a drop! #line:3e6c97b7
+=> _: The ale-stake's out! Taster, you'll want to taste this before the thirsty lot come! #line:7825767b
+===
+
+title: AleUpEarly
+---
+_: Ale's up, taster! Half of it's gone already, mind. Come and taste what's left if you must. #line:b4b2a956
+===
+
+title: AleUpAgain
+---
+=> _: Taster! My ale's been standing since the morning. Are you tasting it or not? #line:966a248d
+=> _: I can't wait all day for you, taster. Folk want their ale. #line:acdd05f9
+===
+
+title: AleTaste
+topic: I'm the ale-taster. Let's have a taste.
+when: ale_up_me()
+---
+<<ale_taste>>
+<<if not ok()>>
+    _: {why()} #line:9a8d2dea
+    <<stop>>
+<<endif>>
+<<if ale_early()>>
+    _: Sold half of it already. You were slow, and folk were thirsty. #line:10d2505b
+<<endif>>
+<<if ale_quality() == "good">>
+    _: There. Clear as a stream, and the malt in it. Tell me that's not good ale. #line:3920c7c7
+<<elseif ale_quality() == "thin">>
+    <<if ale_bribe()>>
+        _: It's a touch thin, I'll grant you. The malt ran short. Call it good, and there's a gallon in it for you. Nobody need know. #line:70cc9821
+    <<else>>
+        _: It's thin this time. The malt ran short, I'll not pretend it didn't. #line:ff7e96f2
+    <<endif>>
+<<else>>
+    _: It's... turned a little. The heat got into the cellar. #line:9c173ee4
+<<endif>>
+-> Good ale. Sell it at the full price. #line:6c03463b
+    <<ale_verdict full>>
+-> Thin. Half the price, no more. <<if ale_quality() != "good">> #line:f74a544c
+    <<ale_verdict half>>
+-> Sour. Not a drop of it sold. <<if ale_quality() == "sour">> #line:85fa174d
+    <<ale_verdict none>>
+-> Call it good. I'll take that gallon. <<if ale_bribe()>> #line:be77e530
+    <<ale_verdict full bribe>>
+    _: Good. Two jugs, and they never came from me. #line:e5c4bf6a
+<<if not ale_sealed()>>
+    _: What are you looking at my quart for? #line:2b806c4b
+    -> Your quart's not sealed. That's for the court. #line:e367c4ac
+        <<ale_note measure>>
+        _: Sealed or not, it holds a quart! #line:0065a652
+    -> Have it sealed before you sell, and I'll say no more. #line:3715ece1
+        <<ale_let measure>>
+        _: I will. Thank you. #line:f617fcc6
+<<endif>>
+<<if ale_early()>>
+    -> You sold before I tasted it. That's for the court. #line:5080cefa
+        <<ale_note early>>
+        <<if is_defiant_brewer()>>
+            _: Present what you like. I brew as I like, taster or no taster. #line:84274628
+        <<else>>
+            _: Fair enough. I'll not do it again. #line:d847c181
+        <<endif>>
+    -> I'll let it go, this once. #line:5c2e57ab
+        <<ale_let early>>
+<<endif>>
+<<if ale_price() == "half">>
+    _: Half price! I'll be ruined. #line:a330cd82
+<<elseif ale_price() == "none">>
+    _: Then it's for the pigs. Gods. #line:6b1c0804
+<<endif>>
+===

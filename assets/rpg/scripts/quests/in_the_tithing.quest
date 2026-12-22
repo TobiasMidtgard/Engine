@@ -1,0 +1,46 @@
+{
+  "id": "in_the_tithing",
+  "title": "In the Tithing",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. From the Laws of Henry I every man of twelve and over was in a tithing, ten households under a chief pledge who answered for each other, and the view of frankpledge asked twice a year that all were (research §72). Received into the Valley, the player is to be sworn into their host's tithing at the next view (offices.rs, Round 66).",
+  "start_on": { "event": "tithing_due" },
+  "roles": [
+    { "id": "pledge", "event": "actor" },
+    { "id": "of", "event": "of" },
+    { "id": "when", "event": "when" }
+  ],
+  "from_game": {
+    "tithing": "offices.rs: the chief pledge of the player's tithing, once sworn",
+    "tithing_absent": "offices.rs: the player missed the view they were to be sworn at (the day after)"
+  },
+  "start": "due",
+  "stages": [
+    {
+      "id": "due",
+      "log": "STAND-IN. I'm one of the Valley's now, but in no tithing. {pledge} will bring me to the view of frankpledge, {when}, to be sworn into their ten: {of}.",
+      "objectives": [
+        { "text": "Be at the cross for the view of frankpledge, after the noon court", "at": "village.cross", "done_when": "($tithing or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "sworn", "when": "($tithing or \"\") != \"\"" },
+        { "to": "missed", "when": "($tithing_absent or 0) > 0" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "missed",
+      "log": "STAND-IN. I wasn't at the view, and {pledge}'s tithing was amerced for it. The next view, then.",
+      "objectives": [
+        { "text": "Be at the cross at the next view of frankpledge", "at": "village.cross", "done_when": "($tithing or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "sworn", "when": "($tithing or \"\") != \"\"" }
+      ],
+      "position": [420, 90]
+    },
+    { "id": "sworn", "complete": true, "log": "STAND-IN. Sworn, the penny paid. I'm in {pledge}'s ten, and of the Valley.", "position": [840, 0] }
+  ],
+  "rewards": { "xp": 10, "standing": { "the Valley": 3 } },
+  "track": true
+}

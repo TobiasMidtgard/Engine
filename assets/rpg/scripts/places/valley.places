@@ -47,6 +47,12 @@
 // cross before Aldous Penn; a striker the court holds waits at Halfbell's lockup with Corran
 // Pike; the healer's binding, a day's wage, the bloodwite, a blow without blood and the
 // pledge, in chits; Garr Holm mends gear at the smithy.
+// `offices` (offices.rs Round 66, STAND-IN): the view of frankpledge sits after the noon
+// court on the view of arms' days; three tithings (Ostrow's at the farm, Garr Holm's in the
+// West End, Imke Dunmore's for Halfbell and the tavern) and whose guests join which; the
+// homage names the player ale-taster with Orm Saddler (Cobb Marsh serves if they won't); Wenna
+// Kell brews every third day, Maddy Croft every fourth (and would pass thin ale for a gallon),
+// Gerda Lowe weekly (and sells before the taster comes); the fees and fines in chits.
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -255,6 +261,22 @@
         { "who": "Perrin Dace", "of": "the lake", "arms": "a bow", "default": "a bow with no string, and no arrows" }
       ]
     }
+  },
+  "offices": {
+    "reeve": "Aldous Penn", "with": "Orm Saddler", "instead": "Cobb Marsh",
+    "penny": 1, "excuse": 6, "refuse": 12, "conceal": 2, "neglect": 1, "early": 2, "measure": 1,
+    "out_after": 2, "wait_h": 6,
+    "view": { "hour": 13 },
+    "tithings": [
+      { "pledge": "Ostrow", "of": "the farm and the fold", "hosts": ["Ostrow"] },
+      { "pledge": "Garr Holm", "of": "the West End", "hosts": ["Edda Brand", "Mother Agnet"], "fault": "Tobb Lowe not come; at the woods, they say" },
+      { "pledge": "Imke Dunmore", "of": "Halfbell and the tavern", "hosts": ["Imke Dunmore", "Pim Hale", "Corran Pike", "Wenna Kell"] }
+    ],
+    "brewers": [
+      { "who": "Wenna Kell", "at": "tavern", "every_days": 3, "offset": 0, "hour": 9, "good": 0.65, "thin": 0.25, "sealed": 0.9 },
+      { "who": "Maddy Croft", "at": "halfbell", "every_days": 4, "offset": 1, "hour": 8, "good": 0.45, "thin": 0.45, "sealed": 0.7, "bribes": true },
+      { "who": "Gerda Lowe", "at": "westend.lowe", "every_days": 7, "offset": 2, "hour": 10, "good": 0.4, "thin": 0.4, "sealed": 0.4, "defiant": true }
+    ]
   },
   "strangers": {
     "locals": ["valley_hand"],

@@ -4,9 +4,10 @@
 // worth (kept unless bought back at full worth the second time in a week). A host must warn
 // their guest to leave their arms at the inn (London, 1353), and is amerced when they didn't.
 // Passers-by remark on what stands out about the player (their own stolen goods, blood, a
-// blade in hand, broken or battered gear, a title, mail, a bandage, a scar, fine work), warmer
-// or colder by regard(). The view of arms (the Assize of Arms, 1181; Winchester, 1285): the
-// constable views each household's arms at the cross, and the player's by their worth.
+// blade in hand, broken or battered gear, a title, an office the Valley gave them, mail, a
+// bandage, a scar, fine work), warmer or colder by regard(). The view of arms (the Assize of
+// Arms, 1181; Winchester, 1285): the constable views each household's arms at the cross, and
+// the player's by their worth.
 // arms_what(), arms_ctx_host(), arms_you(), arms_reeve(), arms_watch(), arms_host(),
 // arms_armed(), arms_carried(), arms_in_market(), arms_market_open(), arms_excused(),
 // arms_fine(), arms_worth(), arms_second(), arms_absent(), arms_held(), arms_held_heard(),
@@ -223,6 +224,19 @@ title: NoticeTitle
     => _: {notice_what()}. Is that what they call you? I've other names. #line:3c2ac7d5
 <<else>>
     => _: {notice_what()}, is it? I've heard that said. #line:c36bdf1a
+<<endif>>
+===
+
+title: NoticeOffice
+---
+<<if regard() >= 2>>
+    => _: Go easy on my sister's brew this week, {notice_what()}! #line:89672d65
+    => _: There's the {notice_what()}. Honest tongue, honest ale, that's what I say. #line:8f9924a2
+<<elseif regard() < 0>>
+    => _: The {notice_what()}. Spits in every jug in the Valley and calls it work. #line:98895dd7
+<<else>>
+    => _: Good day to you, {notice_what()}. #line:3591a31d
+    => _: The {notice_what()}, is it? Tasted anything good lately? #line:4838228a
 <<endif>>
 ===
 

@@ -14,6 +14,7 @@ use crate::{Script, ScriptActor, ScriptPlugin, ScriptRuntime, ScriptSettings};
 // Round 65 and on: tests.rs is near the 1 MiB file limit, so new rounds keep their tests in
 // tests/ (child modules see this file's helpers).
 mod arms;
+mod offices;
 
 /// A scripts folder of its own for one test, removed when the test ends.
 struct Folder(PathBuf);

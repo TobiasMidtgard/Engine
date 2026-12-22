@@ -3856,6 +3856,10 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     }
                     // Armed in the market, notices, the view of arms (arms.rs).
                     "arms" => crate::arms::info(w, b.as_deref().unwrap_or_default(), ent, &text),
+                    // Titles the Valley gives: the tithing, the ale-taster (offices.rs).
+                    "offices" => {
+                        crate::offices::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3922,6 +3926,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::sick::step(world);
     crate::wounds::step(world);
     crate::arms::step(world);
+    crate::offices::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

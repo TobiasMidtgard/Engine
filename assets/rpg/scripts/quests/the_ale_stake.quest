@@ -1,0 +1,35 @@
+{
+  "id": "the_ale_stake",
+  "title": "The Ale-Stake",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. A brewster put an ale-stake out before her door when she had ale to sell (Methley, 1465: two women indicted for not putting out 'Ale-stakes'), and sent for the tasters before she sold a drop (research §72). A brewer's ale is up and the player is ale-taster (offices.rs, Round 66).",
+  "start_on": { "event": "ale_up" },
+  "repeat": { "after_hours": 1 },
+  "roles": [
+    { "id": "brewer", "event": "actor" }
+  ],
+  "from_game": {
+    "ale_tasted": "offices.rs: the brewer whose ale the taster tasted last",
+    "ale_untasted": "offices.rs: the brewer who sold their ale untasted last (the taster never came)"
+  },
+  "start": "up",
+  "stages": [
+    {
+      "id": "up",
+      "log": "STAND-IN. {brewer}'s ale-stake is out: a new brew, and it's not to be sold till I've tasted it.",
+      "objectives": [
+        { "text": "Taste {brewer}'s ale before it's sold", "at": "@brewer", "done_when": "($ale_tasted or \"\") == role(\"brewer\")" }
+      ],
+      "next": [
+        { "to": "tasted", "when": "($ale_tasted or \"\") == role(\"brewer\")" },
+        { "to": "sold", "when": "($ale_untasted or \"\") == role(\"brewer\")" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "tasted", "complete": true, "log": "STAND-IN. Tasted, and the price set.", "position": [420, 0] },
+    { "id": "sold", "fail": true, "log": "STAND-IN. I never came, and {brewer} sold it anyway. The view will hear of it.", "position": [420, 90] }
+  ],
+  "rewards": { "xp": 3 },
+  "track": true
+}

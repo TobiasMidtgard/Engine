@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn arms_town() -> LawTown {
+pub(super) fn arms_town() -> LawTown {
     let mut t = wounds_town();
     t._folder.write(
         "dialogue/shared/arms.yarn",
@@ -76,7 +76,11 @@ fn mail(condition: f64) -> Value {
 /// The RPG as the arms ask it: rpg.describe's belongings, rpg.unequip, rpg.give_to (into
 /// `with[who]`), rpg.hand_back, rpg.pay, rpg.give, rpg.wounds, rpg.titles, rpg.confiscate,
 /// rpg.jail. The player's stacks are `stacks`.
-fn stand_in_arms(app: &mut App, chits: u64, stacks: Value) -> Arc<std::sync::Mutex<Value>> {
+pub(super) fn stand_in_arms(
+    app: &mut App,
+    chits: u64,
+    stacks: Value,
+) -> Arc<std::sync::Mutex<Value>> {
     let m = Arc::new(std::sync::Mutex::new(json!({
         "chits": chits, "stacks": stacks, "with": {}, "zones": [], "scars": [], "titles": [],
         "paid": [], "jailed": 0, "confiscated": [], "handed_back": 0

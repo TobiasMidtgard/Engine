@@ -1646,6 +1646,75 @@ local ARMS_ASKS: { [string]: { string } } = {
 	arms_left_words = { "arms_left_words", "t" },
 }
 
+-- Titles the Valley gives (Round 66, offices.rs): offices_style() what the Valley calls the
+-- player ("ale-taster of the Valley", "of the Valley"), offices_office(), offices_you(),
+-- offices_reeve(); the tithing: tithing_sworn(), tithing_pledge(), tithing_of(), tithing_due()
+-- (received, to be sworn at the next view); the office: office_held(), office_pending() (chosen,
+-- not answered), office_again(), office_terms(), office_excuse(), office_refuse(), office_with(),
+-- office_have(), offices_owed(); leet_next_day(), leet_penny(). The tasting in hand:
+-- ale_brewer(), ale_quality() ("good", "thin", "sour"), ale_sealed(), ale_early(), ale_bribe(),
+-- ale_price() (the price set: "full", "half", "none"). A line of the view: leet_who(),
+-- leet_of(), leet_you() (leet_you_cap() to begin a sentence), leet_with(), leet_instead(),
+-- leet_brewer(), leet_fault(), leet_fault_kind() ("early", "measure", "thin", "sour"),
+-- leet_fine(), leet_fee(), leet_still(), leet_n().
+local OFFICES_GLOBAL: { [string]: { string } } = {
+	offices_style = { "offices_style", "t" },
+	offices_office = { "offices_office", "t" },
+	offices_you = { "offices_you", "t" },
+	offices_reeve = { "offices_reeve", "t" },
+	tithing_sworn = { "tithing_sworn", "b" },
+	tithing_pledge = { "tithing_pledge", "t" },
+	tithing_of = { "tithing_of", "t" },
+	tithing_due = { "tithing_due", "b" },
+	office_held = { "office_held", "b" },
+	office_pending = { "office_pending", "b" },
+	office_again = { "office_again", "b" },
+	office_terms = { "office_terms", "n" },
+	office_excuse = { "office_excuse", "n" },
+	office_refuse = { "office_refuse", "n" },
+	office_with = { "office_with", "t" },
+	office_have = { "office_have", "n" },
+	offices_owed = { "offices_owed", "n" },
+	leet_next_day = { "leet_next_day", "t" },
+	leet_penny = { "leet_penny", "n" },
+	ale_brewer = { "ale_brewer", "t" },
+	ale_quality = { "ale_quality", "t" },
+	ale_sealed = { "ale_sealed", "b" },
+	ale_early = { "ale_early", "b" },
+	ale_bribe = { "ale_bribe", "b" },
+	ale_price = { "ale_price", "t" },
+	leet_who = { "leet_who", "t" },
+	leet_of = { "leet_of", "t" },
+	leet_you = { "leet_you", "t" },
+	leet_you_cap = { "leet_you_cap", "t" },
+	leet_with = { "leet_with", "t" },
+	leet_instead = { "leet_instead", "t" },
+	leet_brewer = { "leet_brewer", "t" },
+	leet_fault = { "leet_fault", "t" },
+	leet_fault_kind = { "leet_fault_kind", "t" },
+	leet_fine = { "leet_fine", "n" },
+	leet_fee = { "leet_fee", "n" },
+	leet_still = { "leet_still", "b" },
+	leet_n = { "leet_n", "n" },
+}
+
+-- Of the speaker: is_offices_reeve(), is_chief_pledge(), is_my_pledge() (the player's chief
+-- pledge), is_due_pledge() (the one who'll bring them to be sworn), is_brewer(),
+-- is_defiant_brewer(), is_bribing_brewer(), is_other_taster(), ale_up_me() (their ale is up and
+-- untasted), ale_tasted_me().
+local OFFICES_ASKS: { [string]: { string } } = {
+	is_offices_reeve = { "is_offices_reeve", "b" },
+	is_chief_pledge = { "is_chief_pledge", "b" },
+	is_my_pledge = { "is_my_pledge", "b" },
+	is_due_pledge = { "is_due_pledge", "b" },
+	is_brewer = { "is_brewer", "b" },
+	is_defiant_brewer = { "is_defiant_brewer", "b" },
+	is_bribing_brewer = { "is_bribing_brewer", "b" },
+	is_other_taster = { "is_other_taster", "b" },
+	ale_up_me = { "ale_up_me", "b" },
+	ale_tasted_me = { "ale_tasted_me", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1839,6 +1908,14 @@ function Ops:call(name: string, ...: any): any
 		local row = ARMS_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("arms", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif OFFICES_GLOBAL[name] ~= nil then
+		local row = OFFICES_GLOBAL[name]
+		return guild_value(story_info("offices", nil, row[1]), row[2])
+	elseif OFFICES_ASKS[name] ~= nil then
+		local row = OFFICES_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("offices", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3555,6 +3632,34 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	arms_pay_owed = function(c): any
 		return c:service("story.arms", { act = "pay_owed" }, false)
+	end,
+	-- Titles the Valley gives (Round 66, offices.rs): `<<office_answer serve>>` the player answers
+	-- the homage (serve, excuse, refuse, stand_down), `<<offices_pay_owed>>` what the view laid on
+	-- them paid; at a brewer, `<<ale_taste>>` the taster tastes their ale, `<<ale_verdict full>>`
+	-- sets the price (full, half, none; `<<ale_verdict full bribe>>` for the gallon offered),
+	-- `<<ale_note measure>>` a fault noted for the court (early, measure), `<<ale_let early>>` let go.
+	office_answer = function(c, how: any): any
+		return c:service("story.offices", { act = "answer", how = text_of(how), talk = true }, false)
+	end,
+	offices_pay_owed = function(c): any
+		return c:service("story.offices", { act = "pay_owed" }, false)
+	end,
+	ale_taste = function(c): any
+		return c:service("story.offices", { act = "taste", who = c.owner and c.owner.name }, false)
+	end,
+	ale_verdict = function(c, price: any, bribe: any): any
+		local b = bribe ~= nil and text_of(bribe) == "bribe"
+		return c:service(
+			"story.offices",
+			{ act = "verdict", who = c.owner and c.owner.name, price = text_of(price), bribe = b },
+			false
+		)
+	end,
+	ale_note = function(c, fault: any): any
+		return c:service("story.offices", { act = "note", who = c.owner and c.owner.name, fault = text_of(fault) }, false)
+	end,
+	ale_let = function(c, fault: any): any
+		return c:service("story.offices", { act = "let", who = c.owner and c.owner.name, fault = text_of(fault) }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

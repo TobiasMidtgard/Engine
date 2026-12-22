@@ -112,6 +112,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::arms::Arms>()
         .cloned()
         .unwrap_or_default();
+    let offices = world
+        .get_resource::<crate::offices::Offices>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -133,6 +137,7 @@ pub fn save_state(world: &World) -> Json {
         "sick": sick,
         "wounds": wounds,
         "arms": arms,
+        "offices": offices,
     })
 }
 
@@ -264,6 +269,9 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     crate::wounds::restore(world, wounds);
     let arms: crate::arms::Arms = serde_json::from_value(state["arms"].clone()).unwrap_or_default();
     crate::arms::restore(world, arms);
+    let offices: crate::offices::Offices =
+        serde_json::from_value(state["offices"].clone()).unwrap_or_default();
+    crate::offices::restore(world, offices);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

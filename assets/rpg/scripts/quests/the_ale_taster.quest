@@ -1,0 +1,54 @@
+{
+  "id": "the_ale_taster",
+  "title": "The Ale-Taster",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Ale conners were chosen at the leet for the year and sworn to taste each brew before it was sold, presenting the brewers who sold first or by quarts not sealed; nobody wanted an office, so men paid to be excused and were amerced for refusing (research §72). The homage named the player ale-taster at the view of frankpledge (offices.rs, Round 66).",
+  "start_on": { "event": "office_chosen" },
+  "repeat": { "after_hours": 24 },
+  "roles": [
+    { "id": "reeve", "event": "actor" },
+    { "id": "with", "event": "with", "optional": true }
+  ],
+  "from_game": {
+    "office_answer": "offices.rs: the player's answer to the homage (serve, excuse, refuse, stand_down)",
+    "ale_taster": "offices.rs: 1 while the player holds the office",
+    "office_discharged": "offices.rs: the court discharged the player of the office (the day after)",
+    "leet_done": "offices.rs: the view of frankpledge is over (the day after)"
+  },
+  "start": "chosen",
+  "stages": [
+    {
+      "id": "chosen",
+      "log": "STAND-IN. The homage named me ale-taster for the year, with {with}. I can serve, pay to be excused, or refuse and be in mercy. Saying nothing is serving.",
+      "objectives": [
+        { "text": "Answer {reeve}: serve, be excused or refuse", "at": "@reeve", "done_when": "($office_answer or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "serving", "when": "($office_answer or \"\") == \"serve\"" },
+        { "to": "excused", "when": "($office_answer or \"\") == \"excuse\" or ($office_answer or \"\") == \"stand_down\"" },
+        { "to": "refused", "when": "($office_answer or \"\") == \"refuse\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "serving",
+      "log": "STAND-IN. I'm ale-taster till the next view. When a brewer's ale-stake goes out I'm to taste the brew before it's sold, set the price, and present what I find at the next view.",
+      "objectives": [
+        { "text": "Taste every brew before it's sold", "done_when": "($ale_taster or 0) == 0" },
+        { "text": "Present the faults at the next view of frankpledge", "at": "village.cross", "done_when": "($ale_taster or 0) == 0" }
+      ],
+      "next": [
+        { "to": "discharged", "when": "($office_discharged or 0) > 0" },
+        { "to": "served", "when": "($ale_taster or 0) == 0" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "excused", "complete": true, "log": "STAND-IN. Excused, or stood down. Someone else tastes the Valley's ale this year.", "position": [420, -90] },
+    { "id": "refused", "fail": true, "log": "STAND-IN. I refused the office, and the court put me in mercy for it. The homage won't forget.", "position": [420, 90] },
+    { "id": "served", "complete": true, "log": "STAND-IN. My year as ale-taster is done.", "position": [840, 0] },
+    { "id": "discharged", "fail": true, "log": "STAND-IN. The court discharged me of the office. The homage will choose better, the reeve said.", "position": [840, 90] }
+  ],
+  "rewards": { "xp": 15, "standing": { "the Valley": 3 } },
+  "track": true
+}

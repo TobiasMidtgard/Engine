@@ -275,6 +275,10 @@ pub struct StoryWorld {
     /// view's households (the places files' `arms`, [`crate::arms`]).
     #[serde(skip)]
     pub arms: crate::arms::ArmsDefs,
+    /// Titles the Valley gives: the tithings, the brewers, the fees and fines of office (the
+    /// places files' `offices`, [`crate::offices`]).
+    #[serde(skip)]
+    pub offices: crate::offices::OfficesDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -339,6 +343,7 @@ impl StoryWorld {
         self.sick = crate::sick::SickDefs::default();
         self.wounds = crate::wounds::WoundsDefs::default();
         self.arms = crate::arms::ArmsDefs::default();
+        self.offices = crate::offices::OfficesDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -386,6 +391,8 @@ impl StoryWorld {
                     wounds: crate::wounds::WoundsDefs,
                     #[serde(default)]
                     arms: crate::arms::ArmsDefs,
+                    #[serde(default)]
+                    offices: crate::offices::OfficesDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -406,6 +413,7 @@ impl StoryWorld {
                             sick,
                             wounds,
                             arms,
+                            offices,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -419,6 +427,7 @@ impl StoryWorld {
                             self.sick.extend(sick);
                             self.wounds.extend(wounds);
                             self.arms.extend(arms);
+                            self.offices.extend(offices);
                             places
                         }
                     };

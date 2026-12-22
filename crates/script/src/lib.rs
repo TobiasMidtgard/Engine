@@ -374,6 +374,7 @@ pub mod live;
 pub mod loose_ends;
 mod math;
 pub mod mods;
+pub mod offices;
 mod profiler;
 pub mod props;
 pub mod purge;
@@ -752,6 +753,7 @@ impl Plugin for ScriptPlugin {
         sick::register(app);
         wounds::register(app);
         arms::register(app);
+        offices::register(app);
         standing::register(app);
     }
 }
