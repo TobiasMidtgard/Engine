@@ -298,6 +298,14 @@ fn heard(world: &mut World, who: Entity, what: &'static str) {
             format!("{name} heard the boards creak"),
             "They come to look.",
         ),
+        "arrow" => (
+            format!("{name} heard something strike"),
+            "They go to look where it struck.",
+        ),
+        "whistle" => (
+            format!("{name} heard the arrow shriek"),
+            "They go to look where it came down.",
+        ),
         _ => (
             format!("{name} heard footsteps"),
             "They come to look where they heard them.",
@@ -628,6 +636,15 @@ fn landed(world: &mut World, at: DVec3) {
         amount: f64::from(heard_m),
         ..Default::default()
     });
+    send_to_look(world, at, heard_m, "stone");
+}
+
+/// Something landed at `at`, heard `heard_m` away: the nearest two villagers who hear it go
+/// to look where it fell (a stone, an arrow striking home).
+pub fn send_to_look(world: &mut World, at: DVec3, heard_m: f32, what: &'static str) {
+    if !world.contains_resource::<Ears>() {
+        return;
+    }
     let mut near: Vec<(Entity, f64)> = listeners(world)
         .into_iter()
         .map(|(e, p)| (e, p.distance(at)))
@@ -636,8 +653,8 @@ fn landed(world: &mut World, at: DVec3) {
     near.sort_by(|a, b| a.1.total_cmp(&b.1));
     for (e, _) in near.into_iter().take(2) {
         world.resource_mut::<Ears>().sure.retain(|s| s.0 != e);
-        go_look(world, e, at, "stone", Then::Nothing);
-        heard(world, e, "stone");
+        go_look(world, e, at, what, Then::Nothing);
+        heard(world, e, what);
     }
 }
 

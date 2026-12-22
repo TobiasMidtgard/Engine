@@ -70,7 +70,8 @@ pub fn controls(world: &mut World) {
         set_first(world, !view.first);
         return;
     }
-    if wheel.abs() < 0.01 {
+    // Aiming a bow, the wheel picks the arrow instead (`archery`).
+    if wheel.abs() < 0.01 || crate::archery::takes_wheel(world) {
         return;
     }
     // Wheel up (positive) draws in.

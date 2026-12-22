@@ -33,6 +33,7 @@
 //!   `--origin` says otherwise.
 
 mod ailments;
+mod archery;
 mod arena;
 mod barrow;
 mod beds;
@@ -358,6 +359,7 @@ fn main() {
     traces::register(&mut app);
     strikes::register(&mut app);
     power::register(&mut app);
+    archery::register(&mut app);
     body::register(&mut app);
     brews::register(&mut app);
     view::register(&mut app);

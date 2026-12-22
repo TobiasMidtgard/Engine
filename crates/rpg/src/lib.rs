@@ -42,6 +42,7 @@
 
 pub mod afflictions;
 pub mod api;
+pub mod archery;
 pub mod ascension;
 pub mod calendar;
 pub mod craft;
@@ -1159,6 +1160,7 @@ impl Plugin for RpgPlugin {
         takedowns::register(app);
         stealth::register(app);
         power::register(app);
+        archery::register(app);
         tinkering::register(app);
         homes::register(app);
         foes::register(app);

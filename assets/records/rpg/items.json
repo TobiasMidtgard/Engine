@@ -34,6 +34,39 @@
    "rarity": "Common"
   },
   {
+   "id": "water_arrow",
+   "name": "Water arrow",
+   "category": "ammo",
+   "type": "Arrows",
+   "weight_kg": 0.08,
+   "value_chits": 8,
+   "stack": 999,
+   "effect": "A bulb of water for a head: puts out the flame it strikes, a candle, a lantern or a torch",
+   "rarity": "Common"
+  },
+  {
+   "id": "fire_arrow",
+   "name": "Fire arrow",
+   "category": "ammo",
+   "type": "Arrows",
+   "weight_kg": 0.07,
+   "value_chits": 10,
+   "stack": 999,
+   "effect": "Pitch-soaked tow behind the head, lit as it is loosed: lights what it strikes",
+   "rarity": "Common"
+  },
+  {
+   "id": "whistling_arrow",
+   "name": "Whistling arrow",
+   "category": "ammo",
+   "type": "Arrows",
+   "weight_kg": 0.06,
+   "value_chits": 6,
+   "stack": 999,
+   "effect": "A bored bone head that shrieks in flight: whoever hears it land goes to look",
+   "rarity": "Common"
+  },
+  {
    "id": "ash_coat",
    "name": "Ash coat",
    "category": "armour",

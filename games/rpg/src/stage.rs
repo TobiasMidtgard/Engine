@@ -1213,6 +1213,7 @@ pub fn build(world: &mut World) {
     crate::mill::build(world);
     crate::barrow::build(world);
     crate::cave::build(world);
+    crate::archery::build(world);
     crate::village::build(world);
 }
 

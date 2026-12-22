@@ -4455,7 +4455,224 @@ fn steps() -> Vec<Step> {
             frames: 40,
             check: None,
         },
+        Step {
+            name: "241_blade_in_hand",
+            // Round 18, weapons in hand and the bow. A sword and a round shield taken out:
+            // held in the hands now, where before the hero swung with nothing to show.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                go(w, false, false);
+                crouch(w, false);
+                to_hour(w, 15.0);
+                set_might(w, 12, engine_rpg::stats::Being::Human);
+                arm(w, "arming_sword");
+                arm(w, "round_shield");
+                call(w, "rpg.arms", json!({"out": true}));
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 2.6);
+                do_soon(w, 2, |w| turn_camera(w, 2.3, 2.6, -0.1));
+            },
+            frames: 14,
+            check: None,
+        },
+        Step {
+            name: "242_bow_drawn",
+            // A hunting bow, thirteen paces from the straw butt in the yard: the attack held
+            // draws it, the string back to the cheek and the arrow on it.
+            enter: |w| {
+                close_menus(w);
+                bow_ready(w);
+                let (_, feet, dir) = butt_spot(w, 13.0);
+                at_place(w, DVec3::ZERO, feet, dir, 2.8);
+                aim_at_butt(w);
+                nock(w, engine_rpg::archery::ArrowKind::Plain);
+                do_soon(w, 3, |w| press(w, "attack", true));
+                do_soon(w, 2, |w| turn_camera(w, 1.9, 2.8, -0.08));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "243_aimed",
+            // The guard held to aim: the view drawn in over the shoulder, the ring closed on
+            // the butt, the arrow named under it.
+            enter: |w| {
+                close_menus(w);
+                press(w, "block", true);
+                do_soon(w, 1, |w| turn_camera(w, 0.0, 2.6, -0.04));
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "244_loosed",
+            // Let go: the arrow away toward the butt, a faint streak behind it.
+            enter: |w| {
+                close_menus(w);
+                press(w, "attack", false);
+                press(w, "block", false);
+                crate::archery::reset_view(w);
+                do_soon(w, 1, |w| turn_camera(w, 1.45, 4.4, -0.06));
+            },
+            frames: 3,
+            check: None,
+        },
+        Step {
+            name: "245_stuck",
+            // Three more after it, and the hero gone up to the butt: the arrows standing in the
+            // straw, to be taken back.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| shoot_butt(w, 0.0, 0.0));
+                do_soon(w, 5, |w| shoot_butt(w, 0.16, 0.05));
+                do_soon(w, 8, |w| shoot_butt(w, -0.1, -0.14));
+                do_soon(w, 20, |w| {
+                    let f = crate::archery::BUTT_FACING.as_dvec3();
+                    let side = DVec3::new(-f.z, 0.0, f.x);
+                    let feet = crate::archery::BUTT_AT + f * 2.0 + side * 0.9;
+                    let dir = (crate::archery::BUTT_AT - feet)
+                        .with_y(0.0)
+                        .normalize_or(DVec3::X)
+                        .as_vec3();
+                    at_place(w, DVec3::ZERO, feet.to_array(), dir.to_array(), 2.2);
+                });
+                do_soon(w, 21, |w| turn_camera(w, -0.9, 2.2, -0.12));
+            },
+            frames: 28,
+            check: None,
+        },
+        Step {
+            name: "246_water_arrow",
+            // Night in the farmhouse, the lantern over the table burning; from the far corner a
+            // water arrow bursts on it and puts it out, the splash still falling.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 21.0);
+                if let Some(l) = farm_lantern(w) {
+                    crate::lamps::relight(w, l, None);
+                    let flame = crate::lamps::flame_at(w, l);
+                    w.resource_mut::<crate::archery::AimAt>().0 = flame;
+                }
+                at_place(
+                    w,
+                    DVec3::ZERO,
+                    [-10.8, 0.21, -7.2],
+                    [0.857, 0.0, -0.514],
+                    2.2,
+                );
+                nock(w, engine_rpg::archery::ArrowKind::Water);
+                do_soon(w, 2, |w| press(w, "attack", true));
+                do_soon(w, 20, |w| press(w, "attack", false));
+                do_soon(w, 3, |w| turn_camera(w, 0.35, 2.2, 0.06));
+            },
+            frames: 27,
+            check: None,
+        },
+        Step {
+            name: "247_fire_arrow",
+            // At dusk a fire arrow into the butt: it burns where it struck, and the straw
+            // catches.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 19.6);
+                let (_, feet, dir) = butt_spot(w, 8.0);
+                at_place(w, DVec3::ZERO, feet, dir, 3.0);
+                aim_at_butt(w);
+                nock(w, engine_rpg::archery::ArrowKind::Fire);
+                do_soon(w, 2, |w| press(w, "attack", true));
+                do_soon(w, 19, |w| press(w, "attack", false));
+                do_soon(w, 3, |w| turn_camera(w, 0.55, 3.2, -0.06));
+            },
+            frames: 75,
+            check: None,
+        },
+        Step {
+            name: "248_whistle",
+            // By day a whistling arrow into the grass past Ostrow: it shrieks where it lands,
+            // and he leaves his work to go and see.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 15.0);
+                let (_, feet, dir) = butt_spot(w, 13.0);
+                at_place(w, DVec3::ZERO, feet, dir, 4.0);
+                beside_you(w, "ostrow", "Ostrow", 6.0, 3.0);
+                nock(w, engine_rpg::archery::ArrowKind::Whistling);
+                do_soon(w, 3, |w| {
+                    let (Some(o), Some(h)) = (named(w, "Ostrow"), hero(w)) else {
+                        return;
+                    };
+                    let (Some(op), Some(hp)) = (
+                        w.get::<Transform>(o).map(|t| t.translation),
+                        w.get::<Transform>(h).map(|t| t.translation),
+                    ) else {
+                        return;
+                    };
+                    let away = (op - hp).with_y(0.0).normalize_or(DVec3::X);
+                    let at = op + away * 5.0;
+                    let y = w
+                        .get_resource::<engine::world::Ground>()
+                        .and_then(|g| g.0.height(at + DVec3::Y * 2.0))
+                        .unwrap_or(op.y);
+                    call(
+                        w,
+                        "rpg.shoot",
+                        json!({"kind": "whistling_arrow", "at": [at.x, y, at.z]}),
+                    );
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.8, 5.0, -0.22));
+            },
+            frames: 80,
+            check: None,
+        },
     ]
+}
+
+/// The butt in the yard: its face's middle (world), and a spot `d` m in front of it facing
+/// it (farm frame).
+fn butt_spot(w: &World, d: f64) -> (DVec3, [f64; 3], [f32; 3]) {
+    let site = *w.resource::<stage::Site>();
+    let mid = site.at(crate::archery::BUTT_AT) + DVec3::Y * crate::archery::BUTT_MID_Y;
+    let f = crate::archery::BUTT_FACING;
+    let feet = crate::archery::BUTT_AT + f.as_dvec3() * d;
+    (mid, feet.to_array(), (-f).to_array())
+}
+
+/// A hunting bow in the hero's hands, a quiver of each kind of arrow, the bow out.
+fn bow_ready(w: &mut World) {
+    arm(w, "hunting_bow");
+    for (item, n) in [
+        ("arrow", 30),
+        ("water_arrow", 6),
+        ("fire_arrow", 6),
+        ("whistling_arrow", 6),
+    ] {
+        call(w, "rpg.give", json!({"item": item, "count": n}));
+    }
+    call(w, "rpg.arms", json!({"out": true}));
+}
+
+/// The arrow on the string.
+fn nock(w: &mut World, kind: engine_rpg::archery::ArrowKind) {
+    w.resource_mut::<crate::archery::Draw>().kind = kind;
+}
+
+/// The bow's aim held on the butt's middle.
+fn aim_at_butt(w: &mut World) {
+    let (mid, ..) = butt_spot(w, 0.0);
+    w.resource_mut::<crate::archery::AimAt>().0 = Some(mid);
+}
+
+/// An arrow loosed at the butt, `side` m right and `up` m up of its middle.
+fn shoot_butt(w: &mut World, side: f64, up: f64) {
+    let (mid, ..) = butt_spot(w, 0.0);
+    let f = crate::archery::BUTT_FACING.as_dvec3();
+    let right = DVec3::new(-f.z, 0.0, f.x);
+    let at = mid + right * side + DVec3::Y * up;
+    call(
+        w,
+        "rpg.shoot",
+        json!({"kind": "arrow", "at": [at.x, at.y, at.z]}),
+    );
 }
 
 /// The hero's level and what they have become, for the power shots.
