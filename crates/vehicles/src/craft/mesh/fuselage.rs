@@ -10,6 +10,7 @@ use super::parts::{Drawn, Paint, add};
 use super::shapes::{orient, pipe, rbox, rbox_rot};
 use crate::craft::Params;
 use crate::craft::loft::{Loft, POINTS, Sampled, Skin};
+use crate::models::aircraft::toolkit;
 
 /// Rows per station gap and samples per point gap of the drawn skin.
 const PER_LEN: usize = 10;
@@ -254,6 +255,11 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
             }
         }
     }
+    // Cheek air intakes: a duct along each side ahead of the wing, its square lip open on a
+    // dark throat, fading into the body behind.
+    if p.choice("intakes") == 1 {
+        intakes(d, &loft, skin);
+    }
     // A crew under the glass: seats facing the nose (+Y) and an instrument panel.
     if p.choice("cabin") == 1
         && let Some(seat_y) = crew_station(&loft)
@@ -308,6 +314,109 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
             ),
         );
     }
+}
+
+/// Cheek intakes on `loft`: from a lip 56 % of the way from tail to nose back to 27 %.
+fn intakes(d: &mut Drawn, loft: &Loft, skin: Mat) {
+    let (y_tail, y_nose) = (
+        loft.stations.first().map_or(0.0, |s| s.y),
+        loft.stations.last().map_or(0.0, |s| s.y),
+    );
+    let len = y_nose - y_tail;
+    let (y_lip, y_end) = (y_tail + len * 0.565, y_tail + len * 0.27);
+    // The widest point of the section at `y` (half width, height).
+    let side = |y: f32| {
+        let (s, t) = loft.locate(y);
+        let (_, half) = loft.section_at(s, t);
+        half.iter()
+            .copied()
+            .fold(Vec2::ZERO, |a, q| if q.x > a.x { q } else { a })
+    };
+    let lip_side = side(y_lip);
+    let (hw0, hh) = (lip_side.x * 0.36, lip_side.x * 0.5);
+    let ring_n = 20;
+    let ring = |c: Vec3, hw: f32, hh: f32, k: f32| -> Vec<Vec3> {
+        // A rounded rectangle in the X-Z plane, `k` scaling it in.
+        (0..ring_n)
+            .map(|i| {
+                let a = i as f32 / ring_n as f32 * std::f32::consts::TAU;
+                let (s, co) = a.sin_cos();
+                // Superellipse: squarish with round corners.
+                let e = 0.35;
+                let x = co.signum() * co.abs().powf(e) * hw * k;
+                let z = s.signum() * s.abs().powf(e) * hh * k;
+                c + Vec3::new(x, 0.0, z)
+            })
+            .collect()
+    };
+    for sx in [-1.0f32, 1.0] {
+        let steps = 10;
+        let rows: Vec<Vec<Vec3>> = (0..=steps)
+            .map(|i| {
+                let t = i as f32 / steps as f32;
+                let y = y_lip + (y_end - y_lip) * t;
+                let sd = side(y);
+                let fade = 1.0 - (t * t * (3.0 - 2.0 * t)).powf(2.0);
+                let hw = hw0 * (0.15 + 0.85 * fade);
+                let c = Vec3::new(sx * (sd.x + hw * 0.2), y, sd.y - hh * 0.25);
+                ring(c, hw, hh * (0.4 + 0.6 * fade), 1.0)
+            })
+            .collect();
+        let mut duct = toolkit::grid(&rows, true, false, |i, j| {
+            Vec2::new(j as f32 / ring_n as f32, i as f32 / steps as f32)
+        });
+        let axis_c = rows[steps / 2][0] * 0.5 + rows[steps / 2][ring_n / 2] * 0.5;
+        orient(&mut duct, |q| {
+            Vec3::new(q.x - axis_c.x, 0.0, q.z - axis_c.z)
+        });
+        add(d, skin, duct);
+        // The lip: a band from the outer ring in to the throat, then the dark throat.
+        let c0 = Vec3::new(sx * (lip_side.x + hw0 * 0.2), y_lip, lip_side.y - hh * 0.25);
+        let outer = ring(c0, hw0, hh, 1.0);
+        let inner = ring(c0 - Vec3::Y * 0.04, hw0, hh, 0.84);
+        let mut v = Vec::new();
+        let mut idx = Vec::new();
+        for i in 0..ring_n {
+            let j = (i + 1) % ring_n;
+            let base = v.len() as u32;
+            for q in [outer[i], outer[j], inner[j], inner[i]] {
+                v.push(Vertex::new(q, Vec3::Y, Vec2::ZERO));
+            }
+            idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+        add(d, Mat::Satin(0x9aa0a6), facing_forward(v, idx));
+        let throat: Vec<Vec3> = ring(c0 - Vec3::Y * 0.3, hw0, hh, 0.84);
+        let mut v = Vec::new();
+        let mut idx = Vec::new();
+        let base_c = c0 - Vec3::Y * 0.3;
+        v.push(Vertex::new(base_c, Vec3::Y, Vec2::ZERO));
+        for q in &throat {
+            v.push(Vertex::new(*q, Vec3::Y, Vec2::ZERO));
+        }
+        for i in 0..ring_n as u32 {
+            idx.extend([0, 1 + i, 1 + (i + 1) % ring_n as u32]);
+        }
+        add(d, Mat::Soot, facing_forward(v, idx));
+        // The duct's inner walls from the lip back to the throat.
+        let walls = toolkit::grid(&[inner.clone(), throat.clone()], true, false, |i, j| {
+            Vec2::new(j as f32, i as f32)
+        });
+        let mut walls = walls;
+        orient(&mut walls, |q| c0 - q);
+        add(d, Mat::Satin(0x4a4f55), walls);
+    }
+}
+
+/// A flat-ish mesh wound to face +Y (forward), whichever way its triangles came.
+fn facing_forward(v: Vec<Vertex>, mut idx: Vec<u32>) -> Mesh {
+    for t in idx.chunks_mut(3) {
+        let p = |k: u32| Vec3::from(v[k as usize].position);
+        let n = (p(t[1]) - p(t[0])).cross(p(t[2]) - p(t[0]));
+        if n.y < 0.0 {
+            t.swap(1, 2);
+        }
+    }
+    Mesh::new(v, idx)
 }
 
 /// Where a crew sits: under the rear half of the glazing or opening (the most rearward

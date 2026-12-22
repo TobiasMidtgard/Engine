@@ -404,7 +404,8 @@ pub static CATALOG: &[PartDef] = &[
                 "Inside",
                 &["empty", "crew seats", "passenger cabin"],
                 1.0
-            )
+            ),
+            pick("intakes", "Air intakes", &["none", "cheek"], 0.0)
         ]
     ),
     def!(
@@ -681,7 +682,13 @@ pub static CATALOG: &[PartDef] = &[
             num("flap", "Control surface", 0.0, 0.45, 0.25, 0.01, "of chord"),
             pick("control", "Moves with", CONTROLS, 1.0),
             num("winglet", "Winglet", 0.0, 0.3, 0.0, 0.01, "of span"),
-            num("fairing", "Root fairing", 0.0, 1.0, 0.0, 0.05, "")
+            num("fairing", "Root fairing", 0.0, 1.0, 0.0, 0.05, ""),
+            pick(
+                "stores",
+                "Stores (drawn only)",
+                &["none", "wingtip missiles", "tips and pylons"],
+                0.0
+            )
         ]
     ),
     def!(

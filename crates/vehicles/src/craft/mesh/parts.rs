@@ -1956,6 +1956,122 @@ fn panel(d: &mut Drawn, kind: PartKind, p: &Params, paint: Paint) {
             );
         }
     }
+    let stores = if kind == PartKind::Wing {
+        p.choice("stores")
+    } else {
+        0
+    };
+    if stores > 0 {
+        // Drawn only (no mass or drag): a launch rail and a missile on each tip, and with
+        // pylons a bigger missile under the outer wing and a drop tank inboard.
+        let fwd = (le(0.5) - te(0.5)).normalize_or(Vec3::NEG_Z);
+        let (tl, tt) = (le(1.0), te(1.0));
+        let tc = (tt - tl).length();
+        let rail_mid = tl.lerp(tt, 0.5) + span * 0.05;
+        d.add(
+            Mat::Gunmetal,
+            rod(
+                rail_mid + fwd * tc * 0.42,
+                rail_mid - fwd * tc * 0.42,
+                0.035,
+                8,
+            ),
+        );
+        let tip_c = rail_mid + span * 0.09 - up * 0.02 + fwd * 0.25;
+        for pc in missile(tip_c, fwd, up, 2.9, 0.065) {
+            d.add(pc.mat, pc.mesh);
+        }
+        if stores == 2 {
+            for (t, tank) in [(0.62f32, false), (0.3, true)] {
+                let (a, b) = (le(t), te(t));
+                let c = (b - a).length();
+                let under = a.lerp(b, 0.45) - up * (c * thick * 0.5);
+                let drop = if tank { 0.55 } else { 0.34 };
+                d.add(
+                    Mat::Satin(paint.own),
+                    rbox(
+                        under - up * drop * 0.5,
+                        Vec3::new(0.035, 0.0, 0.0)
+                            + Vec3::splat(0.0)
+                            + (fwd.abs() * c * 0.28)
+                            + up.abs() * (drop * 0.5)
+                            + span.abs() * 0.035,
+                        0.02,
+                    ),
+                );
+                let hang = under - up * (drop + if tank { 0.38 } else { 0.1 });
+                if tank {
+                    let m = Mat4::from_cols(
+                        (span * 0.36).extend(0.0),
+                        (fwd * 2.3).extend(0.0),
+                        (up * 0.36).extend(0.0),
+                        hang.extend(1.0),
+                    );
+                    d.add(
+                        Mat::Satin(paint.own),
+                        toolkit::transformed(engine_render::mesh::uv_sphere(1.0, 32), m),
+                    );
+                } else {
+                    for pc in missile(hang, fwd, up, 3.7, 0.09) {
+                        d.add(pc.mat, pc.mesh);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A missile centred at `c`, nose along `fwd`, fins square to `up`: a white body, a dark
+/// seeker nose, canards behind it and tail fins.
+fn missile(c: Vec3, fwd: Vec3, up: Vec3, len: f32, r: f32) -> Vec<Piece> {
+    let q = Quat::from_rotation_arc(Vec3::Y, fwd.normalize_or(Vec3::Y));
+    // Roll it so its fins sit square to `up`.
+    let local_up = q * Vec3::Z;
+    let want = (up - fwd * up.dot(fwd)).normalize_or(local_up);
+    let roll = Quat::from_rotation_arc(local_up, want);
+    let q = roll * q;
+    let body = revolve(
+        &[
+            (-len * 0.5, 0.0),
+            (-len * 0.5, r * 0.8),
+            (-len * 0.48, r),
+            (len * 0.36, r),
+            (len * 0.44, r * 0.75),
+            (len * 0.5, 0.0),
+        ],
+        16,
+        0.0,
+        40.0,
+    );
+    let nose = revolve(
+        &[
+            (len * 0.43, r * 0.82),
+            (len * 0.47, r * 0.55),
+            (len * 0.505, 0.0),
+        ],
+        16,
+        0.0,
+        60.0,
+    );
+    let mut out = vec![
+        piece(Mat::Satin(0xe9e8e2), placed(body, q, c)),
+        piece(Mat::Satin(0x3c4147), placed(nose, q, c)),
+    ];
+    for (y, span_f, chord_f) in [(-len * 0.44, 2.6f32, 0.09f32), (len * 0.3, 1.6, 0.05)] {
+        for (hx, hz) in [(1.0f32, 0.0f32), (0.0, 1.0)] {
+            let fin = rbox(
+                Vec3::new(0.0, y, 0.0),
+                Vec3::new(
+                    hx * r * span_f + 0.006,
+                    len * chord_f,
+                    hz * r * span_f + 0.006,
+                ),
+                0.004,
+            );
+            out.push(piece(Mat::Satin(0xe9e8e2), placed(fin, q, c)));
+        }
+    }
+    out
 }
 
 // ------------------------------------------------------------------------ ground

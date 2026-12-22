@@ -1191,7 +1191,12 @@ pub fn jet_fighter() -> CraftDesign {
             ..on(
                 part(
                     PartKind::Fuselage,
-                    &[("cabin", 1.0), ("skin_mm", 2.2), ("material", 0.0)],
+                    &[
+                        ("cabin", 1.0),
+                        ("skin_mm", 2.2),
+                        ("material", 0.0),
+                        ("intakes", 1.0),
+                    ],
                 ),
                 Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
             )
@@ -1225,6 +1230,7 @@ pub fn jet_fighter() -> CraftDesign {
                         ("camber", 0.01),
                         ("flap", 0.22),
                         ("control", 1.0),
+                        ("stores", 2.0),
                     ],
                 ),
                 // Mid wing, blended into the body's flank.
