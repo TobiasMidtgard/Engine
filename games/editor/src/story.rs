@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 21] = [
+    let sections: [Section; 22] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2819,6 +2819,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         arms_panel,
         offices_panel,
         curfew_panel,
+        necro_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -12192,6 +12193,253 @@ fn curfew_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             }
         });
     }
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// The lights on the barrow (Round 68, necromancer.rs): the hill-digger, what the Valley saw,
+/// the reeve's warrant, and what came of it (taken and the court, slain, or a share for
+/// silence), and where the head is.
+fn necro_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::necromancer::{Necromancer, SIGNS, defs, digging, nights_dug};
+    let Some(s) = world.get_resource::<Necromancer>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (s.told.is_empty() && s.meetings == 0 && !digging(world)) {
+        return;
+    }
+    let dug = nights_dug(world);
+    let now_digging = digging(world);
+    let outcome = engine_script::necromancer::outcome_words(world);
+    let place = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .and_then(|w| w.place(&d.at).map(|p| p.title()))
+        .unwrap_or_else(|| "the barrows".into());
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "The lights on the barrow"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("necromancer") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let blood = Color32::from_rgb(0xd8, 0x4a, 0x4a);
+    let lamp = Color32::from_rgb(0xe8, 0xb0, 0x5a);
+    let grave = Color32::from_rgb(0x9a, 0xb8, 0xa0);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    // The digger.
+    frame(
+        Color32::from_rgb(0x0e, 0x14, 0x12),
+        Color32::from_rgb(0x4a, 0x6a, 0x5a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(&d.who).strong().size(14.0).color(SPEAKER));
+            ui.label(RichText::new(&d.words).size(12.5).color(ink));
+        });
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            let (t, c) = match s.outcome.as_str() {
+                "" | "fight" if now_digging => (format!("digging on {place} now"), lamp),
+                "" => (format!("abed by day; at {place} by night"), theme::TEXT_DIM),
+                _ => (outcome.clone(), WHEN),
+            };
+            pill(ui, &t, c);
+            pill(
+                ui,
+                &format!(
+                    "{dug} night{} dug{}",
+                    if dug == 1 { "" } else { "s" },
+                    if s.meetings > 0 {
+                        format!(
+                            "; met {} time{}",
+                            s.meetings,
+                            if s.meetings == 1 { "" } else { "s" }
+                        )
+                    } else {
+                        String::new()
+                    }
+                ),
+                theme::TEXT_DIM,
+            );
+            if s.harm {
+                pill(ui, "the dead killed a ewe on the flats: harm done", blood);
+            } else if s.ended() {
+                pill(ui, "no harm done to any living thing", ODDS_GOOD);
+            } else {
+                pill(
+                    ui,
+                    &format!("harm comes after {} nights", d.harm_days()),
+                    theme::TEXT_DIM,
+                );
+            }
+        });
+    });
+    // What the Valley saw.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x14, 0x12, 0x0e),
+        Color32::from_rgb(0x7a, 0x6a, 0x4a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("What the Valley saw")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for key in SIGNS {
+            let who = d.teller(key).unwrap_or("someone");
+            let words = match key {
+                "lights" => "a lantern on the barrow by night",
+                "lodger" => "a lodger out every night, paying in old silver",
+                "grave" => "a grave by the shrine opened, the skull gone",
+                "cockerel" => "a stranger who asked to christen a cockerel",
+                "dead" => "the dead standing in the reeds at dusk",
+                "ewe" => "a ewe torn open by bony hands",
+                _ => key,
+            };
+            let told = s.told.iter().any(|t| t.key == key);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(if told { "✔" } else { "·" })
+                        .size(12.0)
+                        .color(if told { ODDS_GOOD } else { theme::TEXT_DIM }),
+                );
+                ui.label(RichText::new(who).size(12.0).strong().color(if told {
+                    SPEAKER
+                } else {
+                    theme::TEXT_DIM
+                }));
+                ui.label(RichText::new(words).size(12.0).color(if told {
+                    ink
+                } else {
+                    theme::TEXT_DIM
+                }));
+            });
+        }
+        ui.add_space(2.0);
+        if s.warrant() {
+            pill(
+                ui,
+                &format!(
+                    "{}'s warrant: {} chits on the digger{}",
+                    d.reeve,
+                    d.bounty(),
+                    if s.bounty_paid > 0 { ", paid" } else { "" }
+                ),
+                lamp,
+            );
+        } else {
+            pill(
+                ui,
+                &format!(
+                    "{} of {} signs for the reeve's warrant",
+                    s.told.len().min(engine_script::necromancer::WARRANT_SIGNS),
+                    engine_script::necromancer::WARRANT_SIGNS
+                ),
+                theme::TEXT_DIM,
+            );
+        }
+    });
+    // The court, and the head.
+    if s.court.is_some() || !s.bag.is_empty() || s.share_paid > 0 {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x12, 0x10, 0x16),
+            Color32::from_rgb(0x6a, 0x5a, 0x8a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if let Some(c) = &s.court {
+                ui.label(
+                    RichText::new("The court at the cross")
+                        .strong()
+                        .size(14.0)
+                        .color(SPEAKER),
+                );
+                let t = match c.verdict.as_str() {
+                    "released" => {
+                        "no harm done: sworn on the book never to do the like, and let go"
+                    }
+                    "held" => "harm done: held for the king's justices",
+                    _ => "sits at noon",
+                };
+                ui.label(RichText::new(t).size(12.0).color(ink));
+                if c.sat {
+                    pill(ui, "the book and the bag burned at the cross", lamp);
+                }
+            }
+            let (t, c) = match s.bag.as_str() {
+                "carried" => (
+                    "you carry the bag: a head in it, and a book".to_string(),
+                    WHEN,
+                ),
+                "keeper" => (format!("{} has the head to lay", d.keeper), WHEN),
+                "laid" => (
+                    "the head laid in its grave again, an absolution on its breast".into(),
+                    grave,
+                ),
+                "gone" => ("gone from the Valley with the digger".into(), blood),
+                _ => (String::new(), ink),
+            };
+            if !t.is_empty() {
+                pill(ui, &t, c);
+            }
+            if s.share_paid > 0 {
+                pill(
+                    ui,
+                    &format!(
+                        "your share: {} chits of old silver{}",
+                        s.share_paid,
+                        match s.trove.as_str() {
+                            "presented" => ", and word got round",
+                            "quiet" => ", and nobody the wiser",
+                            _ => "",
+                        }
+                    ),
+                    if s.trove == "presented" { blood } else { WHEN },
+                );
+            }
+        });
+    }
+    ui.label(
+        RichText::new(
+            "John Crok, 1371: taken with a Saracen's head in a bag and a book, to shut a spirit \
+             in it and dig for treasure; no harm done, so Crok swore and went free, and the head \
+             and the book were burned (King's Bench).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
     if !s.notes.is_empty() {
         ui.add_space(4.0);
         for n in s.notes.iter().rev().take(4) {

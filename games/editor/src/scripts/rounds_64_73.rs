@@ -5251,3 +5251,1325 @@ fn curfew_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------- Round 68: the lights on the barrow
+
+const NECRO_YARN: &str = "dialogue/shared/necromancer.yarn";
+/// The Barrows of Ruthven moved into the yard's open south-east corner (SHOT-ONLY): a grassed
+/// mound, its stones, the dig at its west foot (the digger's lantern sits by it, the story's).
+const NECRO_MOUND: DVec3 = DVec3::new(16.4, -0.15, 16.0);
+const NECRO_MOUND_R: [f64; 3] = [3.0, 1.35, 3.6];
+const NECRO_DIG: DVec3 = DVec3::new(12.6, 0.0, 15.8);
+const NECRO_DIGGER: DVec3 = DVec3::new(11.8, 0.0, 14.9);
+/// The player on the way out to the barrow (too far for the digger to speak), and near.
+const NECRO_FAR: DVec3 = DVec3::new(4.4, 0.6, 8.6);
+const NECRO_NEAR: DVec3 = DVec3::new(8.7, 0.6, 12.3);
+/// The shrine and the grave the head came out of (SHOT-ONLY), on the yard's south side.
+const NECRO_SHRINE: DVec3 = DVec3::new(-3.2, 0.0, 12.8);
+const NECRO_GRAVE: DVec3 = DVec3::new(-1.6, 0.0, 12.9);
+const NECRO_AGNET: DVec3 = DVec3::new(-0.4, 0.0, 12.0);
+const NECRO_AT_GRAVE: DVec3 = DVec3::new(1.2, 0.6, 10.9);
+/// The court before the reeve's trestle: the story brings the digger to its point plus
+/// (1.6, 0, 0.8), before the trestle; the fire that takes the book and the bag.
+const NECRO_COURT: DVec3 = DVec3::new(4.8, 0.0, -0.2);
+const NECRO_BEFORE_REEVE: DVec3 = DVec3::new(6.4, 0.0, 0.6);
+const NECRO_PYRE: DVec3 = DVec3::new(8.7, 0.0, -2.1);
+const NECRO_COURT_AGNET: DVec3 = DVec3::new(7.95, 0.0, 0.1);
+const NECRO_COURT_ME: DVec3 = DVec3::new(10.6, 0.6, 3.9);
+/// The dead standing about in the grass west of the barrow (SHOT-ONLY).
+const NECRO_DEAD: [DVec3; 3] = [
+    DVec3::new(9.4, 0.0, 16.4),
+    DVec3::new(10.6, 0.0, 18.9),
+    DVec3::new(13.4, 0.0, 19.6),
+];
+/// The folk the yard lacks (talkers with stand-in bodies), parked off-shot.
+const NECRO_FOLK: [(&str, &str, u32); 3] = [
+    ("Mother Agnet", "keeper", 0x5a4a6a),
+    ("Joss Arn", "shepherd", 0x6a7a4a),
+    ("Bennet Crane", "digger", 0x3a3428),
+];
+/// The shots' day (no view, no market's court) and the night the digging began.
+const NECRO_DAY: u64 = 40;
+
+fn necro_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in NECRO_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(130.0 + 2.0 * i as f64, 0.0, 70.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// Everyone with a talk but `keep` parked far below the yard (out of every camera, their
+/// markers too: the barrow's cameras look out over where `wounds_clear` parks them).
+fn necro_park(world: &mut World, keep: &[&str]) {
+    let names: Vec<String> = world
+        .query::<(&Name, &engine_script::quest_world::Talk)>()
+        .iter(world)
+        .map(|(n, _)| n.as_str().to_string())
+        .filter(|n| !keep.contains(&n.as_str()))
+        .collect();
+    for (i, n) in names.iter().enumerate() {
+        if let Some(e) = named_entity(world, n)
+            && let Some(mut tf) = world.get_mut::<Transform>(e)
+        {
+            tf.translation = DVec3::new(2.0 * i as f64, -300.0, 0.0);
+        }
+    }
+}
+
+/// A loose prop piece (SHOT-ONLY).
+fn necro_part(
+    world: &mut World,
+    name: &str,
+    at: DVec3,
+    rot: Quat,
+    scale: Vec3,
+    shape: Shape,
+    material: StandardMaterial,
+) -> Entity {
+    world
+        .spawn((
+            Name::new(name.to_string()),
+            Transform::from_translation(at)
+                .with_rotation(rot)
+                .with_scale(scale),
+            MeshRenderer::new(shape, material),
+        ))
+        .id()
+}
+
+/// The barrow (SHOT-ONLY): grass laid over the yard's corner, a long grassed mound, five
+/// standing stones about it; the shrine and its graves on the yard's south side, the newest
+/// one opened (before this round, closed).
+fn necro_props(world: &mut World, before: bool) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The Barrows of Ruthven").is_some() {
+        return;
+    }
+    let grass = StandardMaterial::preset(MaterialPreset::Grass).with_triplanar_world();
+    let soil = StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world();
+    let rock = StandardMaterial::preset(MaterialPreset::Rock).with_triplanar_world();
+    let one = Vec3::ONE;
+    let cube = |x: f64, y: f64, z: f64| Shape::Cuboid {
+        size: [x as f32, y as f32, z as f32],
+    };
+    necro_part(
+        world,
+        "The barrow's grass",
+        DVec3::new(14.6, 0.012, 14.6),
+        Quat::IDENTITY,
+        one,
+        cube(10.6, 0.02, 10.6),
+        grass,
+    );
+    let [rx, ry, rz] = NECRO_MOUND_R;
+    necro_part(
+        world,
+        "The Barrows of Ruthven",
+        NECRO_MOUND,
+        Quat::from_rotation_y(0.12),
+        Vec3::new(rx as f32, ry as f32, rz as f32),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 48,
+        },
+        grass,
+    );
+    for (i, (dx, dz, h, yaw, tilt)) in [
+        (-4.6, -4.2, 1.7, 0.3, 0.05),
+        (3.6, -4.8, 1.3, 1.1, -0.08),
+        (4.2, 2.9, 1.9, 0.7, 0.04),
+        (-2.6, 4.6, 1.2, 2.0, 0.12),
+        (0.6, -5.6, 1.5, 0.2, -0.03),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("Barrow stone {}", i + 1),
+            NECRO_MOUND + DVec3::new(dx, 0.15 + h * 0.5 - 0.1, dz),
+            Quat::from_rotation_y(yaw) * Quat::from_rotation_z(tilt),
+            one,
+            cube(0.55, h, 0.36),
+            rock,
+        );
+    }
+    // The shrine: a stone with a cross on it, on its green; the graves before it.
+    let s = NECRO_SHRINE;
+    necro_part(
+        world,
+        "The shrine's green",
+        DVec3::new(-1.9, 0.012, 12.6),
+        Quat::IDENTITY,
+        one,
+        cube(5.4, 0.02, 4.2),
+        grass,
+    );
+    necro_part(
+        world,
+        "The shrine on the green",
+        s + DVec3::Y * 0.6,
+        Quat::from_rotation_y(0.2),
+        one,
+        cube(0.7, 1.2, 0.45),
+        rock,
+    );
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    necro_part(
+        world,
+        "The shrine's cross",
+        s + DVec3::Y * 1.55,
+        Quat::from_rotation_y(0.2),
+        one,
+        cube(0.09, 0.7, 0.09),
+        wood,
+    );
+    necro_part(
+        world,
+        "The shrine's cross arm",
+        s + DVec3::Y * 1.66,
+        Quat::from_rotation_y(0.2),
+        one,
+        cube(0.42, 0.08, 0.09),
+        wood,
+    );
+    for (i, dx) in [-1.3f64, 0.0].into_iter().enumerate() {
+        let g = NECRO_GRAVE + DVec3::new(dx, 0.0, 0.0);
+        let opened = i == 1 && !before;
+        if !opened {
+            necro_part(
+                world,
+                &format!("Grave {}", i + 1),
+                g + DVec3::Y * 0.06,
+                Quat::IDENTITY,
+                Vec3::new(0.45, 0.14, 1.0),
+                Shape::Sphere {
+                    radius: 1.0,
+                    segments: 24,
+                },
+                grass,
+            );
+        }
+        necro_part(
+            world,
+            &format!("Grave marker {}", i + 1),
+            g + DVec3::new(0.0, 0.42, -1.05),
+            Quat::from_rotation_x(0.06),
+            one,
+            cube(0.08, 0.84, 0.08),
+            wood,
+        );
+        necro_part(
+            world,
+            &format!("Grave marker {} arm", i + 1),
+            g + DVec3::new(0.0, 0.64, -1.04),
+            Quat::from_rotation_x(0.06),
+            one,
+            cube(0.36, 0.07, 0.07),
+            wood,
+        );
+    }
+    if !before {
+        // Simkin's grave, opened and filled again in haste: turned earth heaped, a hole dark in
+        // it (laid again, it is a neat mound).
+        let g = NECRO_GRAVE;
+        necro_part(
+            world,
+            "Simkin's grave, opened",
+            g + DVec3::Y * 0.05,
+            Quat::IDENTITY,
+            one,
+            cube(0.95, 0.1, 1.9),
+            soil,
+        );
+        necro_part(
+            world,
+            "Simkin's grave, the hole",
+            g + DVec3::new(0.0, 0.102, -0.25),
+            Quat::IDENTITY,
+            one,
+            cube(0.5, 0.01, 0.75),
+            StandardMaterial::hex(0x050302).with_roughness(1.0),
+        );
+        necro_part(
+            world,
+            "Simkin's grave, the heap",
+            g + DVec3::new(0.78, 0.12, 0.1),
+            Quat::IDENTITY,
+            Vec3::new(0.32, 0.22, 0.55),
+            Shape::Sphere {
+                radius: 1.0,
+                segments: 16,
+            },
+            soil,
+        );
+    }
+}
+
+/// The dig at the barrow's foot, the digger's spade and bag, the dead standing about in the
+/// grass (SHOT-ONLY: Magic's raised dead are the game's; here pale stand-ins).
+fn necro_dig_props(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The barrow dig").is_some() {
+        return;
+    }
+    let soil = StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world();
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let one = Vec3::ONE;
+    necro_part(
+        world,
+        "The barrow dig",
+        NECRO_DIG + DVec3::new(0.5, 0.06, 0.5),
+        Quat::from_rotation_y(0.4),
+        Vec3::new(0.8, 0.28, 0.55),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 24,
+        },
+        soil,
+    );
+    necro_part(
+        world,
+        "The barrow dig's hole",
+        NECRO_DIG + DVec3::new(1.05, 0.2, 0.75),
+        Quat::from_rotation_y(0.4),
+        Vec3::new(0.42, 0.24, 0.36),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 16,
+        },
+        StandardMaterial::hex(0x070403).with_roughness(1.0),
+    );
+    // The spade stuck in the heap, the bag by it.
+    necro_part(
+        world,
+        "The digger's spade",
+        NECRO_DIG + DVec3::new(0.15, 0.62, 0.25),
+        Quat::from_rotation_z(0.25) * Quat::from_rotation_x(-0.1),
+        one,
+        Shape::Cylinder {
+            radius: 0.022,
+            height: 1.15,
+            segments: 0,
+        },
+        wood,
+    );
+    necro_part(
+        world,
+        "The digger's spade blade",
+        NECRO_DIG + DVec3::new(0.27, 0.08, 0.26),
+        Quat::from_rotation_z(0.25),
+        one,
+        Shape::Cuboid {
+            size: [0.04, 0.26, 0.2],
+        },
+        StandardMaterial::hex(0x4a4640),
+    );
+    necro_part(
+        world,
+        "The digger's bag",
+        NECRO_DIGGER + DVec3::new(0.55, 0.17, 0.5),
+        Quat::IDENTITY,
+        Vec3::new(0.2, 0.2, 0.17),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 16,
+        },
+        StandardMaterial::hex(0x5a4a32),
+    );
+    let bone = StandardMaterial::hex(0xcfc8b4).with_emissive([0.55, 0.66, 0.78], 0.6);
+    for (i, at) in NECRO_DEAD.iter().enumerate() {
+        let lean = Quat::from_rotation_y(i as f32 * 1.7 + 0.4) * Quat::from_rotation_x(0.12);
+        let body = necro_part(
+            world,
+            &format!("Risen dead {}", i + 1),
+            *at + DVec3::Y * 0.68,
+            lean,
+            one,
+            Shape::Capsule {
+                radius: 0.15,
+                height: 1.05,
+                segments: 0,
+            },
+            bone,
+        );
+        // Arms half raised, reaching.
+        for side in [-1.0f64, 1.0] {
+            world.spawn((
+                Name::new(format!("Risen dead {} arm", i + 1)),
+                Transform::from_xyz(side * 0.21, 0.32, -0.16).with_rotation(
+                    Quat::from_rotation_x(1.0) * Quat::from_rotation_z(side as f32 * 0.12),
+                ),
+                MeshRenderer::new(
+                    Shape::Capsule {
+                        radius: 0.045,
+                        height: 0.5,
+                        segments: 0,
+                    },
+                    bone,
+                ),
+                ChildOf(body),
+            ));
+        }
+        necro_part(
+            world,
+            &format!("Risen dead {} skull", i + 1),
+            *at + DVec3::Y * 1.47,
+            lean,
+            one,
+            Shape::Sphere {
+                radius: 0.13,
+                segments: 16,
+            },
+            bone,
+        );
+    }
+}
+
+/// Taken, the digger's dead lie down (SHOT-ONLY, as Magic's bones scattered in the game): each
+/// risen one fallen in the grass, its skull rolled by, the glow gone out of them.
+fn necro_dead_fall(world: &mut World) -> bool {
+    if named_entity(world, "Fallen dead 1").is_none() {
+        let bone = StandardMaterial::hex(0xbdb5a0);
+        for (i, at) in NECRO_DEAD.iter().enumerate() {
+            for part in ["", " skull"] {
+                if let Some(e) = named_entity(world, &format!("Risen dead {}{part}", i + 1)) {
+                    world.entity_mut(e).despawn();
+                }
+            }
+            let turn = i as f32 * 2.1 + 0.3;
+            necro_part(
+                world,
+                &format!("Fallen dead {}", i + 1),
+                *at + DVec3::Y * 0.15,
+                Quat::from_rotation_y(turn) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                Vec3::ONE,
+                Shape::Capsule {
+                    radius: 0.14,
+                    height: 1.0,
+                    segments: 0,
+                },
+                bone,
+            );
+            let (s, c) = (turn as f64).sin_cos();
+            necro_part(
+                world,
+                &format!("Fallen dead {} skull", i + 1),
+                *at + DVec3::new(c * 0.85, 0.12, -s * 0.85),
+                Quat::from_rotation_x(0.6),
+                Vec3::ONE,
+                Shape::Sphere {
+                    radius: 0.12,
+                    segments: 16,
+                },
+                bone,
+            );
+        }
+    }
+    case_mark(world)
+}
+
+/// The book and the bag on the reeve's trestle, and the fire laid by it (SHOT-ONLY: the story
+/// lights whatever burns there through the fire module's `fire.ignite`).
+fn necro_court_props(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The digger's book").is_some() {
+        return;
+    }
+    let top = ARMS_TRESTLE + DVec3::Y * ARMS_TRESTLE_TOP;
+    necro_part(
+        world,
+        "The digger's book",
+        top + DVec3::new(-0.3, 0.035, 0.1),
+        Quat::from_rotation_y(0.3),
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [0.24, 0.07, 0.32],
+        },
+        StandardMaterial::hex(0x3a1e14),
+    );
+    necro_part(
+        world,
+        "The digger's bag on the trestle",
+        top + DVec3::new(0.3, 0.15, 0.05),
+        Quat::IDENTITY,
+        Vec3::new(0.2, 0.17, 0.17),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 16,
+        },
+        StandardMaterial::hex(0x5a4a32),
+    );
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    for i in 0..9 {
+        let yaw = i as f32 * std::f32::consts::TAU / 9.0;
+        let out = DVec3::new(yaw.sin() as f64, 0.0, yaw.cos() as f64) * 0.24;
+        necro_part(
+            world,
+            &format!("The court's faggot {}", i + 1),
+            NECRO_PYRE + out + DVec3::Y * 0.44,
+            Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-0.5),
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: 0.035,
+                height: 1.0,
+                segments: 0,
+            },
+            bark,
+        );
+    }
+    world.spawn((
+        Name::new("The court's fire"),
+        Transform::from_translation(NECRO_PYRE + DVec3::Y * 0.05),
+        engine::world::Combustible {
+            fuel_kg: 6.0,
+            moisture: 0.05,
+            ignition_c: 250.0,
+            ..Default::default()
+        },
+        engine_fire::FlameShape {
+            radius: 0.38,
+            height: 1.3,
+            offset: [0.0; 3],
+        },
+        engine_fire::FlameLines(engine_fire::props::campfire_flame_lines(0x10D68)),
+        // Laid, not lit: the court lights it for the burning (fire.ignite).
+        engine_fire::ContainedFire { perpetual: false },
+    ));
+}
+
+/// The digger's hand lantern held out on the left, toward the yard (SHOT-ONLY).
+fn necro_hand_lantern(world: &mut World) {
+    let name = "Bennet Crane's hand lantern";
+    if named_entity(world, name).is_some() {
+        return;
+    }
+    let Some(h) = named_entity(world, "Bennet Crane") else {
+        return;
+    };
+    let hand = DVec3::new(-0.42, 0.8, -0.12);
+    world.spawn((
+        Name::new(name),
+        Transform::from_translation(hand),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [0.13, 0.19, 0.13],
+            },
+            StandardMaterial::hex(CURFEW_LAMP).with_emissive([1.0, 0.66, 0.3], 50.0),
+        ),
+        ChildOf(h),
+    ));
+    world.spawn((
+        Name::new(format!("{name} light")),
+        Transform::from_translation(hand + DVec3::new(-0.1, 0.0, 0.0)),
+        engine::render::PointLight {
+            color: [1.0, 0.64, 0.32],
+            intensity_lm: 220.0,
+            range: 8.0,
+            radius: 0.05,
+        },
+        ChildOf(h),
+    ));
+}
+
+fn necro_state(world: &mut World) -> Value {
+    call_api(world, "story.necromancer", json!({})).unwrap_or_default()
+}
+
+/// The story's barrow going (or not, by itself), its places the yard's (SHOT-ONLY).
+fn necro_places(world: &mut World, quiet: bool) {
+    let at = |v: DVec3| json!([v.x, v.y, v.z]);
+    let _ = call_api(
+        world,
+        "story.necromancer",
+        json!({"act": "at", "at": at(NECRO_DIG), "court": at(NECRO_COURT),
+               "hold": at(WOUNDS_HELD), "shrine": at(NECRO_SHRINE), "fire": at(NECRO_PYRE)}),
+    );
+    let _ = call_api(
+        world,
+        "story.necromancer",
+        json!({"act": "quiet", "quiet": quiet}),
+    );
+}
+
+/// The shots' talk with `who`, the player put at `me` before them; the Story tab on
+/// necromancer.yarn (before this round, the shared talk).
+fn necro_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(world, me, at);
+    let file = if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        NECRO_YARN
+    };
+    fence_talk(world, who, file);
+    world.resource_mut::<OfficesShot>().with = who.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Half past nine in the morning (once): Mother Agnet at the graves by the shrine, the player
+/// coming over; the barrow's story going from now (two nights dug).
+fn necro_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let keep = [
+            "Mother Agnet",
+            "Corran Pike",
+            "Aldous Penn",
+            "Bennet Crane",
+            "Joss Arn",
+        ];
+        necro_park(world, &keep);
+        stranger_put(world, "Mother Agnet", NECRO_AGNET, NECRO_GRAVE);
+        stranger_put(world, "Corran Pike", CURFEW_CORRAN_CROSS, FAIR_CROSS);
+        stranger_put(world, "Aldous Penn", ARMS_REEVE, ARMS_TRESTLE);
+        offices_keep(world, &keep);
+        fence_put_player(world, NECRO_AT_GRAVE, NECRO_AGNET + DVec3::Y * 0.6);
+        let before = case_before(world);
+        necro_props(world, before);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    static GO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !GO.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        necro_places(world, false);
+        let file = if case_before(world) {
+            "dialogue/shared/talk.yarn"
+        } else {
+            NECRO_YARN
+        };
+        crate::story::open(world, file);
+    }
+    case_show(world, None)
+}
+
+/// The graves, the keeper by the opened one, over the player's shoulder.
+fn necro_grave_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let g = NECRO_GRAVE + DVec3::new(0.3, 0.0, 0.0);
+    let dir = DVec3::new(g.x - p.x, 0.0, g.z - p.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let side = DVec3::new(-dir.z, 0.0, dir.x);
+    (
+        DVec3::new(p.x, 0.0, p.z) - dir * 2.6 + side * 1.6 + DVec3::Y * 2.0,
+        g + DVec3::Y * 0.55,
+    )
+}
+
+/// Corran Pike by the cross.
+fn necro_to_corran(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    necro_talk(
+        world,
+        "Corran Pike",
+        CURFEW_CORRAN_CROSS + DVec3::new(1.5, 0.6, 1.0),
+    )
+}
+
+/// The reeve behind his trestle.
+fn necro_to_reeve(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    necro_talk(world, "Aldous Penn", DVec3::new(6.5, 0.6, 0.35))
+}
+
+/// The night out to the barrow (once each): twenty past eleven, the yard dark; the digger at
+/// the barrow's foot with a lantern, the dead standing about in the grass (before this round:
+/// nobody, nothing). The first night the player is on the way out (too far to be spoken to)
+/// and the barrow's panel shows; the second they are near at once.
+fn necro_night(world: &mut World, n: u8) -> bool {
+    static ONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static TWO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let once = if n == 1 { &ONE } else { &TWO };
+    if !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        if n == 1 {
+            purge_pass_to(world, 23.33);
+        } else {
+            // The shots' clock stands still: on to the next night outright (from the night of
+            // the clock's hour, before noon counting as the night before).
+            let night = ((purge_clock(world) - 12.0) / 24.0).floor();
+            purge_pass_until(world, (night + 1.0) * 24.0 + 23.33);
+        }
+        word_sky(world, 20.9);
+        let before = case_before(world);
+        if !before {
+            stranger_put(world, "Bennet Crane", NECRO_DIGGER, NECRO_DIG + DVec3::X);
+            necro_hand_lantern(world);
+            necro_dig_props(world);
+        }
+        let (me, toward) = if n == 1 {
+            (NECRO_FAR, NECRO_DIG + DVec3::Y * 0.6)
+        } else {
+            (NECRO_NEAR, NECRO_DIGGER + DVec3::Y * 0.6)
+        };
+        fence_put_player(world, me, toward);
+        world.resource_mut::<OfficesShot>().with = "Bennet Crane".into();
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    crate::story::open(
+        world,
+        if case_before(world) {
+            "dialogue/shared/talk.yarn"
+        } else {
+            NECRO_YARN
+        },
+    );
+    case_show(world, if n == 1 { Some("necromancer") } else { None })
+}
+
+/// Over the player's shoulder out to the barrow: the lantern on the grass, the stones.
+fn necro_barrow_wide(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let to = DVec3::new(13.6, 0.7, 16.0);
+    let dir = DVec3::new(to.x - p.x, 0.0, to.z - p.z).normalize();
+    let side = DVec3::new(-dir.z, 0.0, dir.x);
+    (p - dir * 4.6 - side * 2.0 + DVec3::Y * 2.3, to)
+}
+
+/// Closer (once): the player walks up within the digger's speaking (the story starts the
+/// talk itself).
+fn necro_closer(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fence_put_player(world, NECRO_NEAR, NECRO_DIGGER + DVec3::Y * 0.6);
+        world.resource_mut::<CaseShot>().panel = None;
+    }
+    case_mark(world)
+}
+
+/// The player and the digger, the barrow behind.
+fn necro_meet_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Bennet Crane").unwrap_or(NECRO_DIGGER);
+    let dir = DVec3::new(q.x - p.x, 0.0, q.z - p.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let side = DVec3::new(-dir.z, 0.0, dir.x);
+    (
+        DVec3::new(p.x, 0.0, p.z) - dir * 3.3 - side * 2.1 + DVec3::Y * 2.2,
+        DVec3::new(q.x, 0.0, q.z) + dir * 1.4 + DVec3::Y * 0.75,
+    )
+}
+
+/// Noon the next day (once): the court before the reeve's trestle; the digger stood before
+/// it, the marshal by, the keeper and the player watching, the book and the bag on the trestle
+/// and the fire laid. Before this round, the same noon with nobody to try.
+fn necro_court_day(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        let before = case_before(world);
+        if !before {
+            stranger_put(world, "Bennet Crane", NECRO_BEFORE_REEVE, ARMS_REEVE);
+            necro_court_props(world);
+        }
+        stranger_put(world, "Aldous Penn", ARMS_REEVE, NECRO_BEFORE_REEVE);
+        stranger_put(world, "Corran Pike", ARMS_COURT_WATCH, NECRO_BEFORE_REEVE);
+        stranger_put(world, "Mother Agnet", NECRO_COURT_AGNET, ARMS_TRESTLE);
+        fence_put_player(world, NECRO_COURT_ME, ARMS_TRESTLE + DVec3::Y * 0.6);
+        let day = necro_state(world)["court"]["day"].as_f64();
+        match day {
+            Some(d) => purge_pass_until(world, d * 24.0 + 12.02),
+            None => purge_pass_to(world, 12.02),
+        }
+        word_sky(world, 12.0);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+fn necro_court_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(11.0, 2.5, 3.6), DVec3::new(6.6, 0.9, -0.5))
+}
+
+fn necro_fire_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(11.2, 1.9, 1.2), DVec3::new(7.9, 0.8, -1.3))
+}
+
+/// "Into the fire with it": the book and the bag gone from the trestle into the flames.
+fn necro_burn(world: &mut World) -> bool {
+    for name in ["The digger's book", "The digger's bag on the trestle"] {
+        if let Some(e) = named_entity(world, name) {
+            world.entity_mut(e).despawn();
+        }
+    }
+    case_mark(world)
+}
+
+/// The afternoon (once): the keeper at Simkin's grave with the head, the player with her.
+fn necro_lay_day(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        purge_pass_to(world, 14.5);
+        word_sky(world, 14.5);
+        stranger_put(world, "Mother Agnet", NECRO_AGNET, NECRO_GRAVE);
+        stranger_put(
+            world,
+            "Bennet Crane",
+            DVec3::new(140.0, 0.0, 70.0),
+            DVec3::ZERO,
+        );
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    necro_talk(world, "Mother Agnet", NECRO_AT_GRAVE)
+}
+
+/// Laid again: the hole filled, the grave a neat mound.
+fn necro_fill(world: &mut World) -> bool {
+    use engine::render::MaterialPreset;
+    for name in [
+        "Simkin's grave, the hole",
+        "Simkin's grave, the heap",
+        "Simkin's grave, opened",
+    ] {
+        if let Some(e) = named_entity(world, name) {
+            world.entity_mut(e).despawn();
+        }
+    }
+    if named_entity(world, "Simkin's grave, laid").is_none() {
+        necro_part(
+            world,
+            "Simkin's grave, laid",
+            NECRO_GRAVE + DVec3::Y * 0.07,
+            Quat::IDENTITY,
+            Vec3::new(0.47, 0.16, 1.0),
+            Shape::Sphere {
+                radius: 1.0,
+                segments: 24,
+            },
+            StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world(),
+        );
+    }
+    true
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script necromancer`
+/// (`necromancer_before`): round 68, the lights on the barrow, in the law market's yard with
+/// the Barrows of Ruthven, a shrine and its graves set up in it (SHOT-ONLY). Mother Agnet cries
+/// out at Simkin's opened grave and tells of the skull gone; Corran Pike saw a lantern on the
+/// barrow; with two signs the reeve gives a warrant and a bounty. By night the digger (Bennet
+/// Crane, a stand-in for Magic's necromancer) is at the barrow's foot with a lantern, the dead
+/// standing about in the grass (SHOT-ONLY), and speaks first: half the hoard for silence. The
+/// next night, in the reeve's name: taken. At noon the court before the reeve's trestle: no
+/// harm done, so the digger swears and goes free, the book and the bag burn in the fire the
+/// story lights, and the keeper lays the head in its grave again. Before this round the same
+/// places and hours have none of it.
+pub fn necro_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            necro_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.3;
+        let day = NECRO_DAY;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 84.0 - day as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        // Received at an earlier court, Imke Dunmore answering for them, and sworn into her
+        // tithing (SHOT-ONLY: R59's reception and R66's oath as done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 30.0 * 24.0 + 16.0,
+                host_h: 32.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 33.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "square": at(FAIR_CROSS), "court": at(WOUNDS_COURT),
+                   "hold": at(WOUNDS_HELD)}),
+        ] {
+            let _ = call_api(world, "story.arms", args);
+        }
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "swear", "pledge": "Imke Dunmore"}),
+        ] {
+            let _ = call_api(world, "story.offices", args);
+        }
+        curfew_places(world, true);
+        // Digging since two nights ago; the story kept still till the morning's first look.
+        let _ = call_api(
+            world,
+            "story.necromancer",
+            json!({"act": "begin", "day": day as i64 - 2}),
+        );
+        necro_places(world, true);
+        fence_put_player(world, NECRO_AT_GRAVE, NECRO_AGNET + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        necro_before_moments()
+    } else {
+        necro_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(4.6, 2.6, 15.4), DVec3::new(-1.6, 0.6, 12.6)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..6400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The barrow shots' moments (round 68).
+fn necro_moments() -> Vec<LiveMoment> {
+    vec![
+        // Morning at the graves: the keeper's cry.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && necro_morning(w),
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Who's been at Simkin's grave?"]) && case_mark(w))
+                    || case_since(w) > 25.0
+            },
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_00_who_opened_it",
+            when: |w| case_since(w) > 0.8,
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        // Her tale.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && necro_talk(w, "Mother Agnet", NECRO_AT_GRAVE),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "You look troubled, Mother.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_01_the_skull_is_gone",
+            when: |w| stranger_said(w, "But I know my graves", 16.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // The watch saw the lights.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && necro_to_corran(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Seen anything odd of a night?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_02_a_lantern_on_the_mound",
+            when: |w| stranger_said(w, "Grave robbers, I thought", 16.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // The reeve's warrant.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && necro_to_reeve(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w)
+                    && case_choose(w, "Something is wrong out on the barrows.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_03_the_reeves_warrant",
+            when: |w| stranger_said(w, "Here's my warrant", 18.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // Night: the lights on the barrow.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && necro_night(w, 1),
+            camera: necro_barrow_wide,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_04_the_lights_on_the_barrow",
+            when: |w| case_since(w) > 3.0,
+            camera: necro_barrow_wide,
+            layout: story_layout,
+        },
+        // Nearer: the digger speaks first.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 0.5 && necro_closer(w),
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_05_stand_where_the_lights_on_you",
+            when: |w| case_options(w),
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "What are you digging for?", None) || case_since(w) > 25.0,
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_06_half_of_it_for_silence",
+            when: |w| case_heard(w, "Half of it's yours"),
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'll think on it.", None) || case_since(w) > 25.0,
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        // The next night, in the reeve's name.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && necro_night(w, 2),
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_options(w),
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "In the reeve's name", Some(true)) || case_since(w) > 25.0,
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| stranger_said(w, "The reeve's name. Hm.", 16.0) && necro_dead_fall(w),
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_07_in_the_reeves_name",
+            when: |w| case_since(w) > 1.2,
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        // Noon: the court before the reeve's trestle.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && necro_court_day(w),
+            camera: necro_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Bring the digger forward."]) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            camera: necro_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_08_bring_the_digger_forward",
+            when: |w| case_since(w) > 0.8,
+            camera: necro_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["I meant to find gold"]) && case_mark(w)) || case_since(w) > 25.0
+            },
+            camera: necro_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_09_i_swear_on_the_book",
+            when: |w| case_since(w) > 0.6,
+            camera: necro_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Into the fire with it"]) && necro_burn(w))
+                    || case_since(w) > 30.0
+            },
+            camera: necro_fire_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_10_into_the_fire",
+            when: |w| case_since(w) > 1.2,
+            camera: necro_fire_view,
+            layout: story_layout,
+        },
+        // The afternoon: the head laid again.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 4.0 && necro_lay_day(w),
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "About the head from the bag.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_11_back_it_goes",
+            when: |w| {
+                stranger_said(w, "Back it goes", 16.0) && case_since(w) > 1.0 && necro_fill(w)
+            },
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (stranger_said(w, "There. The flats", 16.0) && case_since(w) > 1.5)
+                    && case_show(w, Some("necromancer"))
+            },
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68_12_the_barrow_quiet",
+            when: |w| case_since(w) > 1.5,
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// The same places and hours before this round: the graves untouched and nobody crying out,
+/// the watch with nothing to tell, the barrow dark at night, and nobody at the cross at noon.
+fn necro_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && necro_morning(w),
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68b_00_the_graves_untouched",
+            when: |w| case_since(w) > 12.0,
+            camera: necro_grave_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && necro_to_corran(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68b_01_the_watch_saw_nothing",
+            when: |w| standing_greeted(w) && case_since(w) > 3.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && necro_night(w, 1),
+            camera: necro_barrow_wide,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68b_02_the_barrow_dark",
+            when: |w| case_since(w) > 8.0,
+            camera: necro_barrow_wide,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 0.5 && necro_closer(w),
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68b_03_nobody_digging",
+            when: |w| case_since(w) > 10.0,
+            camera: necro_meet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && necro_court_day(w),
+            camera: necro_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r68b_04_no_court",
+            when: |w| case_since(w) > 20.0,
+            camera: necro_court_view,
+            layout: story_layout,
+        },
+    ]
+}
