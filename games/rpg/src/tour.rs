@@ -4848,7 +4848,330 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        Step {
+            name: "260_choke_broken",
+            // Night in the Smugglers' Cut's store: a choke from behind that fails. The
+            // smuggler tucks his chin, hauls the arm down and drives an elbow back into the
+            // hero's belly (1.15 s in), the hero doubled over it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                w.insert_resource(crate::killcam::KillCam::off());
+                to_hour(w, 22.0);
+                at_cave(
+                    w,
+                    1,
+                    "store",
+                    [0.6, 0.0, 0.4],
+                    [-0.6, 0.0, -0.8],
+                    2.4,
+                    -0.15,
+                );
+                do_soon(w, 10, |w| {
+                    if let Some(foe) = behind_foe(w, "smugglers_cut", "Smuggler 1", 0.85) {
+                        crate::takedown::tour_miss(w, foe, engine_rpg::takedowns::How::Choke);
+                    }
+                });
+                do_soon(w, 12, |w| turn_camera(w, 1.4, 2.4, -0.18));
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "261_knife_twisted",
+            // The other smuggler, a dirk drawn: the hand over his mouth and the blade coming
+            // round, but he catches the wrist in both hands and twists until the dirk drops to
+            // the floor (1.05 s in).
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "dirk"}));
+                call(w, "rpg.equip", json!({"item": "dirk"}));
+                do_soon(w, 50, |w| {
+                    if let Some(foe) = behind_foe(w, "smugglers_cut", "Smuggler 2", 0.85) {
+                        crate::takedown::tour_miss(w, foe, engine_rpg::takedowns::How::Lethal);
+                    }
+                });
+                do_soon(w, 52, |w| turn_camera(w, -1.25, 2.4, -0.18));
+            },
+            frames: 75,
+            check: None,
+        },
+        Step {
+            name: "262_smothered",
+            // Eleven at night in the farmhouse, Ostrow asleep in his bed: at the bedside, a
+            // hand clamped over his mouth and the other on his chest; he wakes and claws at
+            // the arm (2 s in), and goes limp at 2.9 s, out cold in his bed.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                to_hour(w, 23.0);
+                at_place(w, DVec3::ZERO, [-9.3, 0.0, -9.6], [-1.0, 0.0, -0.4], 2.0);
+                do_soon(w, 60, |w| {
+                    if let Some(o) = named(w, "Ostrow") {
+                        if !crate::takedown::asleep_in_bed(w, o) {
+                            tracing::warn!("tour: Ostrow is not in his bed");
+                        }
+                        crate::takedown::tour(w, o, engine_rpg::takedowns::How::Choke);
+                    }
+                });
+                do_soon(w, 62, |w| turn_camera(w, 0.9, 2.3, -0.4));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "263_stabbed_asleep",
+            // Out cold in his bed, then a dirk: the hand over his mouth and the blade driven
+            // down into his chest (0.75 s in).
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "dirk"}));
+                call(w, "rpg.equip", json!({"item": "dirk"}));
+                do_soon(w, 50, |w| {
+                    if let Some(o) = named(w, "Ostrow") {
+                        crate::takedown::tour(w, o, engine_rpg::takedowns::How::Lethal);
+                    }
+                });
+                do_soon(w, 52, |w| turn_camera(w, 0.9, 2.3, -0.4));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "264_drop_from_above",
+            // A takedown from above: a highwayman with his back turned by the farm by day, the
+            // hero three and a half metres over him and leaping, a dirk in hand, the arc taking
+            // it down to his back (here halfway).
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                w.insert_resource(crate::killcam::KillCam::off());
+                to_hour(w, 16.0);
+                call(w, "rpg.give", json!({"item": "dirk"}));
+                call(w, "rpg.equip", json!({"item": "dirk"}));
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.2);
+                do_soon(w, 2, |w| {
+                    back_turned(w, 2.4);
+                });
+                do_soon(w, 4, |w| {
+                    let Some(h) = hero(w) else { return };
+                    if let Some(mut t) = w.get_mut::<Transform>(h) {
+                        t.translation.y += 3.5;
+                    }
+                    match highwaymen(w).first().copied() {
+                        Some(v) => crate::above::tour(w, v, engine_rpg::takedowns::How::Lethal),
+                        None => tracing::warn!("tour: nobody to drop on"),
+                    }
+                });
+                do_soon(w, 5, |w| turn_camera(w, 1.35, 5.2, -0.02));
+            },
+            frames: 10,
+            check: None,
+        },
+        Step {
+            name: "265_dropped_on",
+            // Onto his back as the leap lands, the dirk driven down into his shoulder by the
+            // neck, and he buckles under the weight.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| turn_camera(w, 1.1, 3.6, -0.12));
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "266_spotted",
+            // Raising the alarm: his mate comes round the corner and finds him dead; he starts
+            // back, flings his arm out at the body and shouts.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 30, |w| {
+                    mate_finds(w, 7.0);
+                });
+                do_soon(w, 31, |w| turn_camera(w, 2.3, 6.0, -0.08));
+            },
+            frames: 54,
+            check: None,
+        },
+        Step {
+            name: "267_horn",
+            // Then the horn off his belt and a long blast, heard all down the valley.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| turn_camera(w, 2.3, 6.0, -0.08));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "268_bell_rung",
+            // The farm's alarm bell: one of the valley's watch at the bell frame in the yard,
+            // hauling on the rope, the bell swinging out and ringing (the first of three
+            // strokes, heard all down the valley; the hero by the well).
+            enter: |w| {
+                close_menus(w);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [2.4, 0.0, -1.2],
+                    [-0.42, 0.0, -0.9],
+                    3.4,
+                    0.06,
+                );
+                do_soon(w, 2, |w| {
+                    watchman_rings(w);
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.22, 3.6, 0.08));
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "269_wake",
+            // Waking a sleeper: eleven at night in the farmhouse, standing at Ostrow's bedside,
+            // E ("Wake Ostrow"): bent over him, shaking his shoulder, and he starts awake (1.1 s
+            // in). Rendered from here on its own (Ostrow dies at 263).
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                to_hour(w, 23.0);
+                at_place(w, DVec3::ZERO, [-9.3, 0.0, -9.6], [-1.0, 0.0, -0.4], 2.0);
+                do_soon(w, 60, |w| {
+                    if let Some(o) = named(w, "Ostrow") {
+                        if !crate::takedown::asleep_in_bed(w, o) {
+                            tracing::warn!("tour: Ostrow is not in his bed");
+                        }
+                        if let Some(h) = hero(w) {
+                            crate::bell::wake(w, h, o);
+                        }
+                    }
+                });
+                do_soon(w, 62, |w| turn_camera(w, 0.9, 2.3, -0.4));
+            },
+            frames: 82,
+            check: None,
+        },
+        Step {
+            name: "270_woken",
+            // Out of his bed and standing by it in his nightshirt, staring at whoever woke him:
+            // "Who's there?"
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| turn_camera(w, 0.5, 3.0, -0.2));
+            },
+            frames: 70,
+            check: None,
+        },
     ]
+}
+
+/// One of the valley's watch at the farm's bell rope (not an outlaw: the bell is his to ring),
+/// calmed, ringing it.
+fn watchman_rings(w: &mut World) -> Option<Entity> {
+    let (spot, rope) = {
+        let mut q = w.query::<&crate::bell::AlarmBell>();
+        q.iter(w).next().map(|b| (b.spot(), b.rope_at))?
+    };
+    let v = engine::core::registry::call_api(
+        w,
+        "npc.spawn",
+        json!({"position": [spot.x, spot.y, spot.z], "skills": "rookie", "weapon": "sword",
+               "faction": 40, "squad": 75, "name": "Valley watchman",
+               "face": [rope.x, rope.y, rope.z]}),
+    )
+    .ok()?;
+    let e = engine::core::registry::resolve_entity(w, &v["id"]).ok()?;
+    w.write_message(engine::world::MindEffect {
+        target: e,
+        kind: engine::world::MindKind::Calm,
+        secs: 60.0,
+        source: None,
+    });
+    crate::bell::tour_ring(w, e);
+    Some(e)
+}
+
+/// A highwayman's mate `away` m off to the hero's right of the dead one, facing him, held
+/// where he stands (he finds the body, and raises the alarm).
+fn mate_finds(w: &mut World, away: f64) -> Option<Entity> {
+    let h = hero(w)?;
+    let dead = highwaymen(w)
+        .into_iter()
+        .find(|&e| crate::bodies::body(w, e) == Some("dead"))?;
+    let bp = w.get::<Transform>(dead)?.translation;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero().as_dvec3();
+    let right = DVec3::new(-fwd.z, 0.0, fwd.x);
+    let at = bp + right * away + fwd * 1.5;
+    let v = engine::core::registry::call_api(
+        w,
+        "npc.spawn",
+        json!({"position": [at.x, at.y, at.z], "skills": "rookie", "weapon": "carbine",
+               "faction": "enemy", "squad": 74, "name": "Highwayman with a carbine",
+               "face": [bp.x, bp.y, bp.z]}),
+    )
+    .ok()?;
+    let e = engine::core::registry::resolve_entity(w, &v["id"]).ok()?;
+    w.entity_mut(e).insert(engine_rpg::Opinion {
+        outlook: "bandits".into(),
+        faction: "bandit".into(),
+        ..Default::default()
+    });
+    crate::gunners::arm_with_powder(w, e);
+    let at = w.get::<Transform>(e).map(|t| t.translation)?;
+    if let Some(mut b) = w.get_mut::<engine_npc::NpcBrain>(e) {
+        b.order = Some(engine_npc::NpcOrder::Hold { at });
+    }
+    Some(e)
+}
+
+/// A highwayman `ahead` m before the hero with his back to it, held where he stands and calm,
+/// the hero veiled (the tour's drop from above).
+fn back_turned(w: &mut World, ahead: f64) -> Option<Entity> {
+    let h = hero(w)?;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero().as_dvec3();
+    let at = t.translation - DVec3::Y * 0.95 + fwd * ahead;
+    let away = at + fwd * 10.0;
+    let v = engine::core::registry::call_api(
+        w,
+        "npc.spawn",
+        json!({"position": [at.x, at.y, at.z], "skills": "rookie", "weapon": "carbine",
+               "faction": "enemy", "squad": 73, "name": "Highwayman with a carbine",
+               "face": [away.x, away.y, away.z]}),
+    )
+    .ok()?;
+    let e = engine::core::registry::resolve_entity(w, &v["id"]).ok()?;
+    w.entity_mut(e).insert(engine_rpg::Opinion {
+        outlook: "bandits".into(),
+        faction: "bandit".into(),
+        ..Default::default()
+    });
+    crate::gunners::arm_with_powder(w, e);
+    for (target, kind, secs) in [
+        (h, engine::world::MindKind::Veil, 600.0),
+        (e, engine::world::MindKind::Calm, 60.0),
+    ] {
+        w.write_message(engine::world::MindEffect {
+            target,
+            kind,
+            secs,
+            source: None,
+        });
+    }
+    let at = w.get::<Transform>(e).map(|t| t.translation)?;
+    if let Some(mut b) = w.get_mut::<engine_npc::NpcBrain>(e) {
+        b.order = Some(engine_npc::NpcOrder::Hold { at });
+    }
+    Some(e)
 }
 
 /// The butt in the yard: its face's middle (world), and a spot `d` m in front of it facing

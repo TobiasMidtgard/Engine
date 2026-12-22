@@ -1,0 +1,328 @@
+//! The tools in the hero's hands while it acts ([`crate::acts`]).
+//!
+//! The animation module draws a worker's tools only on the bodies it animates. The hero is the
+//! movement module's rig, so even with its acts played, the pick swung at a seam, the picks in
+//! a lock and the hammer on the anvil were air. Here the game makes them: the same tools in the
+//! same grips as the animation module's villagers hold (its `tools::held_parts`),
+//! each made to follow one of the hero's hands, which [`crate::hands`] places every frame after
+//! the act's pose is laid over the rig.
+//!
+//! * The miner's pick while mining; the hooked pick and the wrench at a lock.
+//! * The smith's hammer and the tongs with the bar, glowing (and lighting the hands) until the
+//!   quench puts it out.
+//! * The skinning knife over a kill; the purse out of a chest, from taking it to stowing it.
+//! * The blade and the whetstone, honing.
+//! * The dagger through a killing takedown until it is sheathed, or twisted out of the hand.
+//!
+//! The tools come once the act is a third of the way over the rig, and go with it.
+
+use engine::prelude::*;
+use engine::render::{MeshRenderer, PointLight, Shape, StandardMaterial};
+use engine_anim::BoneAttachment;
+use engine_anim::build::humanoid as clips;
+use engine_anim::tools::{Tool, held_parts};
+
+use crate::acts::Acts;
+use crate::flow::hero;
+
+/// How far an act is over the rig before its tools are in the hands.
+const SHOWN_FROM: f32 = 0.3;
+/// The layers' weights over which their tools are held (the animation module's).
+const TOOL_LAYER: f32 = 0.3;
+const KNIFE_LAYER: f32 = 0.5;
+
+/// A tool the hero holds for an act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kit {
+    MinePick,
+    Lockpicks,
+    /// The hammer, and the tongs with the bar (`hot` until quenched).
+    Smithing {
+        hot: bool,
+    },
+    SkinKnife,
+    /// The purse out of a chest.
+    Loot,
+    /// The blade and the whetstone.
+    Whet,
+    Dagger,
+}
+
+/// A part of a tool in the hero's hand.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct HeldKit;
+
+/// What the hero holds now and its parts.
+#[derive(Resource, Default)]
+pub struct Held {
+    pub kit: Option<Kit>,
+    by: Option<Entity>,
+    parts: Vec<Entity>,
+}
+
+/// The tool for the act playing: by the clip played over the body and how far it has run
+/// (s), else by the acts' layers (their eased weights).
+pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Option<Kit> {
+    if let Some((clip, t)) = overlay {
+        let kit = match clip {
+            clips::QUENCH_CLIP => Some(Kit::Smithing {
+                hot: t < clips::QUENCHED_AT,
+            }),
+            clips::WHETSTONE_CLIP => Some(Kit::Whet),
+            clips::OPEN_CHEST_CLIP => (clips::LOOT_TAKEN_AT..clips::LOOT_STOWED_AT)
+                .contains(&t)
+                .then_some(Kit::Loot),
+            clips::TAKEDOWN_LETHAL => (t < clips::DAGGER_SHEATHED_AT).then_some(Kit::Dagger),
+            clips::TAKEDOWN_KNIFE_TWISTED => (t < clips::DAGGER_DROPPED_AT).then_some(Kit::Dagger),
+            clips::TAKEDOWN_SLEEPER_LETHAL => {
+                (t < clips::SLEEPER_SHEATHED_AT).then_some(Kit::Dagger)
+            }
+            clips::TAKEDOWN_DROP_LETHAL => (t < clips::DROP_SHEATHED_AT).then_some(Kit::Dagger),
+            _ => None,
+        };
+        if kit.is_some() {
+            return kit;
+        }
+    }
+    if layer(clips::FORGING) > TOOL_LAYER {
+        Some(Kit::Smithing { hot: true })
+    } else if layer(clips::MINING) > TOOL_LAYER {
+        Some(Kit::MinePick)
+    } else if layer(clips::PICKING_LOCK) > TOOL_LAYER {
+        Some(Kit::Lockpicks)
+    } else if layer(clips::SKINNING) > KNIFE_LAYER {
+        Some(Kit::SkinKnife)
+    } else {
+        None
+    }
+}
+
+/// The animation module's tool for a kit.
+pub fn tool(kit: Kit) -> Tool {
+    match kit {
+        Kit::MinePick => Tool::MinePick,
+        Kit::Lockpicks => Tool::Lockpicks,
+        Kit::Smithing { hot } => Tool::Smithing { hot },
+        Kit::SkinKnife => Tool::SkinKnife,
+        Kit::Loot => Tool::Loot,
+        Kit::Whet => Tool::Whet,
+        Kit::Dagger => Tool::Dagger,
+    }
+}
+
+/// A tool's parts: (bone, shape, material, offset and turn in the fist). The animation
+/// module's own, so the hero's tools are its villagers'.
+pub fn parts(kit: Kit) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Quat)> {
+    held_parts(tool(kit))
+}
+
+/// Put the act's tool in the hero's hands, or take it away (`PostUpdate`, after the act is
+/// laid over the rig and before the hands place what they hold).
+pub fn hold_kit(world: &mut World) {
+    let h = hero(world);
+    let want = match (h, world.get_resource::<Acts>()) {
+        (Some(_), Some(acts)) if acts.weight >= SHOWN_FROM => kit_for(
+            |n| acts.layer(n),
+            acts.overlay.as_ref().map(|(c, t)| (c.as_str(), *t)),
+        ),
+        _ => None,
+    };
+    let mut held = world.remove_resource::<Held>().unwrap_or_default();
+    let whole = held.parts.iter().all(|p| world.get_entity(*p).is_ok());
+    if held.kit == want && held.by == h && whole {
+        world.insert_resource(held);
+        return;
+    }
+    for p in held.parts.drain(..) {
+        if let Ok(e) = world.get_entity_mut(p) {
+            e.despawn();
+        }
+    }
+    held.kit = want;
+    held.by = h;
+    if let (Some(kit), Some(h)) = (want, h) {
+        let at = world
+            .get::<GlobalTransform>(h)
+            .map_or(DVec3::ZERO, |g| g.translation());
+        let t = Transform::from_translation(at);
+        let list = parts(kit);
+        let last = list.len().saturating_sub(1);
+        for (i, (bone, shape, material, offset, rotation)) in list.into_iter().enumerate() {
+            let attach = BoneAttachment::new(h, bone).with_offset(offset, rotation);
+            let attach = if bone.starts_with("hand") {
+                attach.in_fist()
+            } else {
+                attach
+            };
+            let mut e = world.spawn((
+                Name::new("Tool in hand"),
+                HeldKit,
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+                attach,
+            ));
+            if kit == (Kit::Smithing { hot: true }) && i == last {
+                // The bar's glow on the hands and the anvil.
+                e.insert(PointLight {
+                    color: [1.0, 0.4, 0.1],
+                    intensity_lm: 90.0,
+                    range: 3.0,
+                    radius: 0.03,
+                });
+            }
+            held.parts.push(e.id());
+        }
+    }
+    world.insert_resource(held);
+}
+
+pub fn register(app: &mut App) {
+    app.init_resource::<Held>().add_systems(
+        PostUpdate,
+        hold_kit.after(crate::acts::play).before(crate::hands::hold),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::world::animation::AnimationParams;
+
+    #[test]
+    fn each_act_puts_its_own_tool_in_hand() {
+        let mut p = AnimationParams::default();
+        let none = kit_for(|n| p.get(n), None);
+        assert_eq!(none, None);
+        p.set(clips::MINING, 0.6);
+        assert_eq!(kit_for(|n| p.get(n), None), Some(Kit::MinePick));
+        p.set(clips::FORGING, 0.4);
+        assert_eq!(
+            kit_for(|n| p.get(n), None),
+            Some(Kit::Smithing { hot: true }),
+            "the anvil before the seam"
+        );
+        let mut q = AnimationParams::default();
+        q.set(clips::PICKING_LOCK, 0.31);
+        assert_eq!(kit_for(|n| q.get(n), None), Some(Kit::Lockpicks));
+        let mut s = AnimationParams::default();
+        s.set(clips::SKINNING, 0.4);
+        assert_eq!(kit_for(|n| s.get(n), None), None, "the knife comes later");
+        s.set(clips::SKINNING, 0.6);
+        assert_eq!(kit_for(|n| s.get(n), None), Some(Kit::SkinKnife));
+    }
+
+    #[test]
+    fn the_clips_over_the_body_hold_their_tools_for_their_moments() {
+        let z = AnimationParams::default();
+        let at = |clip: &str, t: f32| kit_for(|n| z.get(n), Some((clip, t)));
+        assert_eq!(
+            at(clips::QUENCH_CLIP, 0.2),
+            Some(Kit::Smithing { hot: true })
+        );
+        assert_eq!(
+            at(clips::QUENCH_CLIP, clips::QUENCHED_AT + 0.1),
+            Some(Kit::Smithing { hot: false })
+        );
+        assert_eq!(at(clips::OPEN_CHEST_CLIP, 0.5), None, "the lid first");
+        assert_eq!(
+            at(clips::OPEN_CHEST_CLIP, clips::LOOT_TAKEN_AT + 0.1),
+            Some(Kit::Loot)
+        );
+        assert_eq!(
+            at(clips::OPEN_CHEST_CLIP, clips::LOOT_STOWED_AT + 0.1),
+            None
+        );
+        assert_eq!(at(clips::TAKEDOWN_LETHAL, 1.0), Some(Kit::Dagger));
+        assert_eq!(
+            at(clips::TAKEDOWN_LETHAL, clips::DAGGER_SHEATHED_AT + 0.05),
+            None,
+            "sheathed"
+        );
+        assert_eq!(
+            at(
+                clips::TAKEDOWN_KNIFE_TWISTED,
+                clips::DAGGER_DROPPED_AT + 0.05
+            ),
+            None,
+            "twisted out of the hand"
+        );
+        assert_eq!(at(clips::TAKEDOWN_SLEEPER_LETHAL, 1.0), Some(Kit::Dagger));
+        assert_eq!(at(clips::TAKEDOWN_DROP_LETHAL, 1.0), Some(Kit::Dagger));
+        assert_eq!(
+            at(clips::TAKEDOWN_DROP_LETHAL, clips::DROP_SHEATHED_AT + 0.1),
+            None,
+            "back at the belt"
+        );
+        assert_eq!(at(clips::TAKEDOWN_DROP, 1.0), None, "bare hands");
+        assert_eq!(at(clips::WHETSTONE_CLIP, 1.0), Some(Kit::Whet));
+        assert_eq!(at(clips::TAKEDOWN_CHOKE, 1.0), None, "bare hands");
+    }
+
+    #[test]
+    fn every_tool_is_held_in_the_hands_and_the_hot_bar_is_last() {
+        for kit in [
+            Kit::MinePick,
+            Kit::Lockpicks,
+            Kit::Smithing { hot: true },
+            Kit::Smithing { hot: false },
+            Kit::SkinKnife,
+            Kit::Loot,
+            Kit::Whet,
+            Kit::Dagger,
+        ] {
+            let list = parts(kit);
+            assert!(!list.is_empty(), "{kit:?}");
+            assert!(list.iter().any(|p| p.0.starts_with("hand")), "{kit:?}");
+            for (bone, _, _, offset, _) in &list {
+                assert!(offset.length() < 1.0, "{kit:?} {bone}: {offset}");
+            }
+        }
+        // Two-handed tools use both hands.
+        for kit in [Kit::Lockpicks, Kit::Smithing { hot: true }, Kit::Whet] {
+            let list = parts(kit);
+            assert!(list.iter().any(|p| p.0 == "hand_l") && list.iter().any(|p| p.0 == "hand_r"));
+        }
+        let smith = parts(Kit::Smithing { hot: true });
+        assert_eq!(
+            smith.last().unwrap().0,
+            "hand_l",
+            "the bar in the tongs, last"
+        );
+    }
+
+    #[test]
+    fn the_tool_comes_and_goes_with_the_act() {
+        let mut w = World::new();
+        let h = w
+            .spawn((
+                crate::Hero,
+                Transform::default(),
+                GlobalTransform::default(),
+            ))
+            .id();
+        let mut acts = Acts::default();
+        acts.weight = 1.0;
+        acts.set_layer(clips::MINING, 0.8);
+        w.insert_resource(acts);
+        w.init_resource::<Held>();
+        hold_kit(&mut w);
+        let count = |w: &mut World| {
+            w.query::<(&HeldKit, &BoneAttachment)>()
+                .iter(w)
+                .filter(|(_, b)| b.target == Some(h))
+                .count()
+        };
+        let pick = parts(Kit::MinePick).len();
+        assert_eq!(count(&mut w), pick);
+        assert_eq!(w.resource::<Held>().kit, Some(Kit::MinePick));
+        // Still mining: the same parts.
+        hold_kit(&mut w);
+        assert_eq!(count(&mut w), pick);
+        // The act goes off the rig: the pick goes.
+        w.resource_mut::<Acts>().weight = 0.1;
+        hold_kit(&mut w);
+        assert_eq!(count(&mut w), 0);
+        assert_eq!(w.resource::<Held>().kit, None);
+    }
+}

@@ -1,18 +1,16 @@
 //! Enchanting in the game (`engine_rpg::enchanting`): the enchanter's bench at the farmhouse's
 //! east gable, its screen (what you carry, the vessel's room as gems filled by what you choose,
-//! what you know), the glow and light of an enchanted blade in the hand, what each enchantment
-//! does on a blow (flames, frost, a storm's arc, a thrown glint), burning and frozen bodies, a
+//! what you know), what each enchantment does on a blow (flames, frost, a storm's arc, a thrown glint), burning and frozen bodies, a
 //! worn Glow's light, and cards for binding, unmaking and a hungry blade.
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
 use engine::render::PointLight;
-use engine::world::animation::SkeletonPose;
 use engine::world::magic::{SpellCue, SpellLook, SpellRole};
 use engine::world::{Interact, Interactable};
 use engine_rpg::craft::Tier;
 use engine_rpg::enchanting::{self, EnchantMoment, Struck, Worn};
-use engine_rpg::{Belongings, RpgRecords, Skills, Slot, Station};
+use engine_rpg::{RpgRecords, Skills, Station};
 use engine_ui::color::Color;
 use engine_ui::el::El;
 use engine_ui::kit::meridian::{self, Colors};
@@ -40,10 +38,6 @@ pub const WORK_AT: [f64; 3] = [-2.2, 0.0, -9.0];
 /// The bench.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct EnchantBench;
-
-/// The light on an enchanted blade in the hand.
-#[derive(Component, Debug, Clone, Copy)]
-struct BladeGlow;
 
 /// A worn Glow's light, over the wearer's head.
 #[derive(Component, Debug, Clone, Copy)]
@@ -840,83 +834,11 @@ fn moments(world: &mut World, mut seen: Local<MessageCursor<EnchantMoment>>) {
     }
 }
 
-/// The blade's glow and light in the hand, a worn Glow over the head, flames and frost on
-/// struck bodies (`Update`).
+/// A worn Glow over the head, flames and frost on struck bodies (`Update`).
 fn lights(world: &mut World) {
     let Some(h) = hero(world) else { return };
-    let records = records(world).clone();
-    // The enchanted blade in the hand, while it holds charge.
-    let blade = world.get::<Belongings>(h).and_then(|b| {
-        let (_, s) = b.worn_in(&records, Slot::MainHand)?;
-        let e = s.enchant.as_ref()?;
-        if e.max_charge > 0.0 && e.charge <= 0.0 {
-            return None;
-        }
-        let d = e.ids.first().and_then(|i| records.enchantments.get(i))?;
-        Some((look_of(&d.element), d.colour))
-    });
-    let grip = {
-        let t = world.get::<Transform>(h).copied().unwrap_or_default();
-        let g = GlobalTransform::from(t);
-        let pose = world.get::<SkeletonPose>(h);
-        let hand = pose.and_then(|p| p.index_of("hand_r").and_then(|i| p.bone_world(&g, i)));
-        match hand {
-            Some((at, rot)) => at + (rot * Vec3::new(0.0, -0.35, 0.0)).as_dvec3(),
-            None => t.translation + (t.rotation * Vec3::new(0.3, 0.1, -0.35)).as_dvec3(),
-        }
-    };
-    let have: Option<Entity> = {
-        let mut q = world.query_filtered::<Entity, With<BladeGlow>>();
-        q.iter(world).next()
-    };
-    match (blade, have) {
-        (Some((look, c)), None) => {
-            world.spawn((
-                Name::new("Light: an enchanted blade"),
-                Transform::from_translation(grip),
-                SpellLook {
-                    look: look.into(),
-                    role: SpellRole::Aura,
-                    scale: 0.28,
-                    color: c,
-                    power_j: 1200.0,
-                },
-                PointLight {
-                    color: c,
-                    intensity_lm: 420.0,
-                    range: 3.2,
-                    radius: 0.05,
-                },
-                BladeGlow,
-            ));
-        }
-        (Some((look, c)), Some(e)) => {
-            if let Some(mut t) = world.get_mut::<Transform>(e) {
-                t.translation = grip;
-            }
-            if world.get::<SpellLook>(e).is_some_and(|l| l.look != look) {
-                world.entity_mut(e).insert((
-                    SpellLook {
-                        look: look.into(),
-                        role: SpellRole::Aura,
-                        scale: 0.28,
-                        color: c,
-                        power_j: 1200.0,
-                    },
-                    PointLight {
-                        color: c,
-                        intensity_lm: 420.0,
-                        range: 3.2,
-                        radius: 0.05,
-                    },
-                ));
-            }
-        }
-        (None, Some(e)) => {
-            world.despawn(e);
-        }
-        (None, None) => {}
-    }
+    // The enchanted blade in the hand is drawn along its steel by the magic module's edge
+    // (magic/blades.rs), its light riding the blade.
     // A worn Glow: a soft light over the head.
     let worn = world.get::<Worn>(h).and_then(|w| w.light);
     let over = at_of(world, h) + DVec3::Y * 1.3;
@@ -1064,10 +986,10 @@ mod tests {
         (app, h)
     }
 
-    /// An enchanted sword in the hand glows and lights, a blow shows its fire and leaves the
-    /// body burning; binding brings its card.
+    /// Binding brings its card; a blow of an enchanted sword in the hand shows its fire and
+    /// leaves the body burning (its glow along the steel is the magic module's edge).
     #[test]
-    fn a_bound_blade_glows_in_the_hand_and_its_blows_burn() {
+    fn a_bound_blade_brings_its_card_and_its_blows_burn() {
         let (mut app, h) = app();
         app.world.spawn((
             Station::new("The enchanter's bench", Tier::Public, &["enchanting"]),
@@ -1081,7 +1003,7 @@ mod tests {
         .unwrap();
         let records = app.world.resource::<RpgRecords>().clone();
         app.world
-            .get_mut::<Belongings>(h)
+            .get_mut::<engine_rpg::Belongings>(h)
             .unwrap()
             .add(&records, "arming_sword", 1, None)
             .unwrap();
@@ -1103,12 +1025,6 @@ mod tests {
             .map(|c| c.kicker.as_str())
             .collect();
         assert_eq!(kickers, ["Learned", "Bound"]);
-        let glows = app
-            .world
-            .query_filtered::<Entity, (With<BladeGlow>, With<PointLight>)>()
-            .iter(&app.world)
-            .count();
-        assert_eq!(glows, 1);
         let foe = app
             .world
             .spawn((

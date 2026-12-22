@@ -281,6 +281,7 @@ struct Inputs {
 
 fn inputs(world: &mut World, h: Entity, hold: &Holding) -> Inputs {
     let loco = world.get::<LocomotionState>(h).copied().unwrap_or_default();
+    // The animation module's clip for an act (acts.rs) has the arms while it plays.
     let free = loco.grounded
         && matches!(
             loco.mode,
@@ -289,7 +290,8 @@ fn inputs(world: &mut World, h: Entity, hold: &Holding) -> Inputs {
                 | LocomotionMode::Run
                 | LocomotionMode::Sprint
                 | LocomotionMode::Crouch
-        );
+        )
+        && crate::acts::weight(world) < 0.5;
     let steady = matches!(
         loco.mode,
         LocomotionMode::Idle | LocomotionMode::Walk | LocomotionMode::Crouch

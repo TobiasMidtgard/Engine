@@ -9,7 +9,8 @@
 //!   fighters near go to look (`npc.alert`), and the place is roused ([`Roused`]): for
 //!   [`ROUSED_HOURS`] everyone within [`ROUSED_M`] of it is watchful, harder to come up behind
 //!   (thief.rs adds [`ROUSED_AWARE`] to their alertness). Story event `found_body` (actor the
-//!   body, target the finder, item `dead` or `out_cold`).
+//!   body, target the finder, item `dead` or `out_cold`). Over the dead or blood the finder
+//!   turns, points and shouts, and one armed blows a horn ([`crate::alarm`]).
 //! * **Shaken awake.** A finder who finds someone out cold runs to them (`npc.errand`), kneels
 //!   with a hand on them (the animation's `mourn`), and after [`WAKE_S`] beside them they come
 //!   to (`potions::rouse`; takedown.rs gets them up).
@@ -438,6 +439,10 @@ pub fn found(world: &mut World, finder: Entity, body: Entity, kind: &'static str
     }
     if kind == "out_cold" {
         go_to(world, finder, body, fp, bp);
+    } else if world.get::<NpcBrain>(finder).is_some() {
+        // The dead (or blood): pointed at and shouted over, and a horn blown if they carry
+        // arms (alarm.rs).
+        crate::alarm::raise(world, finder, body, bp, kind == "dead");
     }
 }
 

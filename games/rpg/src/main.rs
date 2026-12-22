@@ -32,11 +32,15 @@
 //!   `--fps`, `--every`, `--speed`, `--max-mins`, `--film-from` (a part). A new game as the Valley hand unless
 //!   `--origin` says otherwise.
 
+mod above;
+mod acts;
 mod ailments;
+mod alarm;
 mod archery;
 mod arena;
 mod barrow;
 mod beds;
+mod bell;
 mod beyond;
 mod bodies;
 mod body;
@@ -61,10 +65,12 @@ mod haggle;
 mod halfbell;
 mod hands;
 mod hearing;
+mod held;
 mod homes;
 mod hud;
 mod hunt;
 mod killcam;
+mod lake;
 mod lamps;
 mod lids;
 mod magic;
@@ -359,6 +365,9 @@ fn main() {
     lids::register(&mut app);
     smithy::register(&mut app);
     takedown::register(&mut app);
+    above::register(&mut app);
+    alarm::register(&mut app);
+    bell::register(&mut app);
     bodies::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
@@ -369,6 +378,9 @@ fn main() {
     gunners::register(&mut app);
     killcam::register(&mut app);
     torch::register(&mut app);
+    acts::register(&mut app);
+    lake::register(&mut app);
+    held::register(&mut app);
     hands::register(&mut app);
     body::register(&mut app);
     brews::register(&mut app);
