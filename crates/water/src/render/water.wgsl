@@ -953,11 +953,12 @@ fn gusts(p: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> f32 {
     return 0.35 + 1.3 * smoothstep(0.3, 0.75, gust);
 }
 
-// A swamp's patches of breeze (`fs_body`): how finely (1/m), and how rough the water is in
-// the calm between them and in them, against the gusts' own.
+// A swamp's patches of breeze (`fs_body`): how finely (1/m), and the water's mean square
+// slope in the calm between them and in them, against an even breeze's. (Roughness goes as
+// its fourth root: a calm patch needs a twentieth of the slope to read as a mirror.)
 const PAW_SCALE: f32 = 0.022;
-const PAW_CALM: f32 = 0.3;
-const PAW_GUST: f32 = 1.5;
+const PAW_CALM: f32 = 0.05;
+const PAW_GUST: f32 = 1.6;
 
 // How much of the wind reaches body `bi`'s water at camera-relative `rel` (crate::shelter):
 // 0 in the lee of its banks and crags .. 1 in the open.
@@ -4148,19 +4149,23 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let gat = gather_at(bi, in.rel);
     let pent = smoothstep(0.28, 0.58, gat.y) * gat.w;
     let exposure = shelter_at(bi, in.rel) * (1.0 - CANAL_LEE * pent);
-    var g0 = gusts(wp, wind_dir, wind);
+    let g0 = gusts(wp, wind_dir, wind);
     // Over a swamp's open water among the trees the breeze comes down in patches tens of
     // meters across, drifting with it, and between them the water lies near glassy: the sun's
     // glitter breaks up into bright drifting fields with dark mirror between, the trees
     // mirrored in it. (One even roughness, it was a pale sheet of glitter woven like a
     // corrugated roof from the rainworks.)
+    // (Over all of the water's slopes, the long waves' too: on the gusts alone it changed
+    // nothing, as a sump's films already hold the fine waves down and the glitter there
+    // comes from the waves too short to draw.)
     let sk = water.bodies[bi].scum;
     let swampy = smoothstep(0.05, 0.3, max(sk.x, sk.y));
+    var paw = 1.0;
     if (swampy > 0.0) {
         let drift = wind_dir * time_s() * (0.4 + 0.1 * wind);
         let pn = value_noise2(TURN_A * (wp - drift) * PAW_SCALE + vec2<f32>(6.3, 2.8)) * 0.7
             + value_noise2(TURN_C * (wp - drift) * PAW_SCALE * 2.7 + vec2<f32>(1.9, 7.4)) * 0.3;
-        g0 *= mix(1.0, PAW_CALM + (PAW_GUST - PAW_CALM) * smoothstep(0.4, 0.68, pn), swampy);
+        paw = mix(1.0, PAW_CALM + (PAW_GUST - PAW_CALM) * smoothstep(0.4, 0.68, pn), swampy);
     }
     let touch = smoothstep(1.15, 1.6, g0);
     let reach = max(exposure, touch * 0.7);
@@ -4239,6 +4244,8 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // What the pixel can't resolve roughens it: waves faded for being too short to draw, fine
     // waves averaged away by the mips, and ripples under 2 cm.
     var slope_var = w.slope_var * tilt * tilt + (fine.variance * gust * gust + bd.w * calm * calm) * slick * slick * skin * skin;
+    slope_var *= paw;
+    g *= sqrt(paw);
     let rain_mm = rain_at(in.rest);
     g += rain_gradient(wp, rain_mm, saturate(1.0 - pixel / 0.02), vec2<f32>(0.0));
     // Rain pocks even a sump's filmed, sheltered water (the drops punch through the film): its
