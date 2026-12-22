@@ -934,7 +934,9 @@ fn alert(world: &World, victim: Entity) -> f32 {
     let roused = world
         .get::<Transform>(victim)
         .map_or(0.0, |t| crate::bodies::roused_at(world, t.translation));
-    (mind.max(by_day(world, victim)) + roused).min(1.0)
+    // One who doesn't forget (watch.rs): watchful, and more so while looking round.
+    let wary = crate::watch::aware(world, victim);
+    (mind.max(by_day(world, victim)) + roused + wary).min(1.0)
 }
 
 /// How alert someone is by what they are doing in their day, 0..1.

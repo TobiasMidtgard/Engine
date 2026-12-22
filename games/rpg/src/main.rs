@@ -86,6 +86,7 @@ mod riding;
 mod roads;
 mod saves;
 mod screens;
+mod searches;
 mod sheepfold;
 mod smithy;
 mod sneak;
@@ -106,6 +107,7 @@ mod travel;
 mod veins;
 mod view;
 mod village;
+mod watch;
 mod wounds;
 
 use std::path::PathBuf;
@@ -368,6 +370,8 @@ fn main() {
     above::register(&mut app);
     alarm::register(&mut app);
     bell::register(&mut app);
+    searches::register(&mut app);
+    watch::register(&mut app);
     bodies::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);

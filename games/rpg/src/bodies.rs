@@ -10,7 +10,9 @@
 //!   [`ROUSED_HOURS`] everyone within [`ROUSED_M`] of it is watchful, harder to come up behind
 //!   (thief.rs adds [`ROUSED_AWARE`] to their alertness). Story event `found_body` (actor the
 //!   body, target the finder, item `dead` or `out_cold`). Over the dead or blood the finder
-//!   turns, points and shouts, and one armed blows a horn ([`crate::alarm`]).
+//!   turns, points and shouts, and one armed blows a horn ([`crate::alarm`]); a villager at
+//!   night wakes their household first ([`crate::searches::rouse_house`]). The watchful
+//!   ([`crate::watch`]) see a body further and further round.
 //! * **Shaken awake.** A finder who finds someone out cold runs to them (`npc.errand`), kneels
 //!   with a hand on them (the animation's `mourn`), and after [`WAKE_S`] beside them they come
 //!   to (`potions::rouse`; takedown.rs gets them up).
@@ -19,8 +21,9 @@
 //!   when the body is hidden.
 //! * **Hidden.** A body by a chest or a crate big enough to hold one ([`fits`]) can be hidden
 //!   in it: E on the body ("Hide Hob in the chest"), the hero opens it and the body is gone inside
-//!   ([`HiddenIn`]): drawn nowhere, held there, found by nobody. Someone out cold who comes to
-//!   in a chest climbs out, and goes looking for whoever put them there. Story event
+//!   ([`HiddenIn`]): drawn nowhere, held there, found by nobody who doesn't look in the box (a
+//!   searcher does, [`crate::searches`]: hauled out, [`haul_out`]). Someone out cold who comes
+//!   to in a chest climbs out, and goes looking for whoever put them there. Story event
 //!   `hid_body` (actor the hero, target the body, item `dead` or `out_cold`).
 
 use bevy_ecs::message::{MessageCursor, Messages};
@@ -298,14 +301,17 @@ pub(crate) fn sees(
     let eye = t.translation + DVec3::Y * 1.6;
     let to = p - eye;
     let flat = to.with_y(0.0);
-    let reach = scale * FIND_M * (FIND_DARK + (1.0 - FIND_DARK) * f64::from(vis.clamp(0.0, 1.0)));
+    // The watchful (watch.rs) see further and further round.
+    let (keen, cone) = crate::watch::find_reach(world, finder).unwrap_or((1.0, FIND_CONE));
+    let reach =
+        keen * scale * FIND_M * (FIND_DARK + (1.0 - FIND_DARK) * f64::from(vis.clamp(0.0, 1.0)));
     if flat.length() > reach {
         return false;
     }
     let facing = (t.rotation * Vec3::NEG_Z)
         .with_y(0.0)
         .normalize_or(Vec3::NEG_Z);
-    if flat.length() > 0.8 && facing.dot(flat.as_vec3().normalize_or_zero()) < FIND_CONE {
+    if flat.length() > 0.8 && facing.dot(flat.as_vec3().normalize_or_zero()) < cone {
         return false;
     }
     let d = to.length() as f32;
@@ -371,7 +377,9 @@ fn look_round(world: &mut World, mut next: Local<f32>) {
             .iter()
             // A villager leaves the village's dead to the village (npc::dead).
             .filter(|(f, fp, fighter)| {
-                *f != b && (*fighter || kind != "dead") && fp.distance(bp) <= FIND_M + 1.0
+                *f != b
+                    && (*fighter || kind != "dead")
+                    && fp.distance(bp) <= FIND_M * crate::watch::FIND_SCALE + 1.0
             })
             .map(|(f, _, fighter)| (*f, *fighter))
             .collect();
@@ -439,6 +447,9 @@ pub fn found(world: &mut World, finder: Entity, body: Entity, kind: &'static str
     }
     if kind == "out_cold" {
         go_to(world, finder, body, fp, bp);
+    } else if crate::searches::rouse_house(world, finder, body, bp, kind == "dead") {
+        // At night their own household first, woken in their beds; the alarm after
+        // (searches.rs).
     } else if world.get::<NpcBrain>(finder).is_some() {
         // The dead (or blood): pointed at and shouted over, and a horn blown if they carry
         // arms (alarm.rs).
@@ -715,6 +726,49 @@ fn keep_hidden(world: &mut World) {
     for p in parts {
         show(world, p, false);
     }
+}
+
+/// A body hidden in a chest found by a searcher (`by`, kneeling at its rim): hauled out and
+/// laid on the floor beside the box, drawn again. Where it lies, if it was hidden.
+pub fn haul_out(world: &mut World, body: Entity, by: Entity) -> Option<DVec3> {
+    let h = world.get::<HiddenIn>(body)?.clone();
+    let ct = *world.get::<Transform>(h.chest)?;
+    let size = box_size(world, h.chest).unwrap_or(Vec3::splat(0.6));
+    let floor = ct.translation.y - f64::from(size.y * 0.5);
+    // Beside the box on the side away from the searcher's right hand, lying along its front.
+    let me = at(world, by).unwrap_or(ct.translation);
+    let to_me = (me - ct.translation)
+        .as_vec3()
+        .with_y(0.0)
+        .normalize_or(Vec3::Z);
+    let along = (ct.rotation * Vec3::X).with_y(0.0).normalize_or(Vec3::X);
+    let side = if along.dot(to_me.cross(Vec3::Y)) >= 0.0 {
+        along
+    } else {
+        -along
+    };
+    let reach = size.x.max(size.z) * 0.5 + 0.55;
+    let p = ct.translation + (side * reach + to_me * 0.35).as_dvec3();
+    let p = DVec3::new(p.x, floor, p.z);
+    let mut ent = world.entity_mut(body);
+    ent.remove::<HiddenIn>();
+    if let Some(c) = h.controller {
+        ent.insert(c);
+    }
+    if let (Some(a), Some(mut n)) = (h.active, ent.get_mut::<engine_npc::Npc>()) {
+        n.active = a;
+    }
+    if let Some(mut b) = ent.get_mut::<NpcBrain>() {
+        b.order = Some(NpcOrder::Hold { at: p });
+    }
+    if let Some(mut t) = ent.get_mut::<Transform>() {
+        t.translation = p;
+        t.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, side);
+    }
+    for part in &h.drawn {
+        show(world, *part, true);
+    }
+    Some(p)
 }
 
 /// Someone out cold who comes to in a chest climbs out, and goes looking (`Update`).

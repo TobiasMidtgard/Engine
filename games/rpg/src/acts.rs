@@ -174,6 +174,16 @@ impl Acts {
     }
 }
 
+/// Drops whatever act plays, at once (the tour's cut to later): the hero's own pose back.
+pub fn cut(world: &mut World) {
+    if let Some(mut a) = world.get_resource_mut::<Acts>() {
+        a.shadow = None;
+        a.weight = 0.0;
+        a.overlay = None;
+        a.states.clear();
+    }
+}
+
 /// How far an act is laid over the rig's pose now (0: the rig's own; `hands.rs` lets go of
 /// what it bends while one plays).
 pub fn weight(world: &World) -> f32 {

@@ -5068,7 +5068,330 @@ fn steps() -> Vec<Step> {
             frames: 70,
             check: None,
         },
+        Step {
+            name: "271_house_woken",
+            // A villager waking the house: twenty to midnight, Ostrow asleep again, and the
+            // valley's day watchman at his bedside shaking him awake ("Up! Get up!"), the pair
+            // of clips the house is woken with before the alarm.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 23.7);
+                at_place(w, DVec3::ZERO, [-8.1, 0.0, -9.2], [-1.0, 0.0, -0.4], 2.4);
+                do_soon(w, 50, |w| {
+                    let (Some(o), Some(h)) = (named(w, "Ostrow"), hero(w)) else {
+                        return;
+                    };
+                    if !crate::takedown::asleep_in_bed(w, o) {
+                        tracing::warn!("tour: Ostrow is not asleep in his bed");
+                    }
+                    let Some(ot) = w.get::<Transform>(o).copied() else {
+                        return;
+                    };
+                    let (spot, face) = crate::takedown::bedside(w, h, &ot);
+                    let look = spot + face.as_dvec3();
+                    if let Some(b) = watchman(w, "Brannoc Hale", spot, look) {
+                        w.insert_resource(TourWatch {
+                            brannoc: Some(b),
+                            ..tour_watch(w)
+                        });
+                        crate::searches::rouse(w, b, vec![o], None);
+                    }
+                });
+                do_soon(w, 52, |w| turn_camera(w, 0.9, 2.7, -0.35));
+            },
+            frames: 76,
+            check: None,
+        },
+        Step {
+            name: "272_choked",
+            // One in the night, the farm's bell frame: the night watchman at his post looking
+            // out over the yard, and the hero up behind him, choking him out.
+            enter: |w| {
+                close_menus(w);
+                if let Some(b) = tour_watch(w).brannoc {
+                    w.despawn(b);
+                }
+                w.insert_resource(TourWatch::default());
+                to_hour(w, 1.0);
+                do_soon(w, 3, |w| {
+                    let Some((post, face, _)) = bell_post(w) else {
+                        return;
+                    };
+                    let look = post + face.as_dvec3() * 10.0 + DVec3::Y * 1.5;
+                    let a = watchman(w, "Aldo Wren", post, look);
+                    w.insert_resource(TourWatch {
+                        aldo: a,
+                        ..tour_watch(w)
+                    });
+                    hero_at(w, post - face.as_dvec3() * 2.2, face, 3.0, -0.1);
+                    crouch_soon(w);
+                });
+                do_soon(w, 40, |w| {
+                    if let Some(a) = tour_watch(w).aldo {
+                        crate::takedown::tour(w, a, engine_rpg::takedowns::How::Choke);
+                    }
+                });
+                do_soon(w, 42, |w| turn_camera(w, 2.1, 3.0, -0.1));
+            },
+            frames: 84,
+            check: None,
+        },
+        Step {
+            name: "273_where",
+            // Dawn: the night watchman hidden in the watch's chest by the bell frame, and the
+            // day watch come to take over at the post. Nobody there: "Aldo? Where's Aldo?
+            // Never late, that one." He goes looking.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| {
+                    // Cut to later: the choke over and done.
+                    crate::takedown::finish_now(w);
+                    let (Some(a), Some((_, _, chest))) = (tour_watch(w).aldo, bell_post(w)) else {
+                        return;
+                    };
+                    // Out cold the night through (a choke's hours are rolled).
+                    let spec = engine_rpg::potions::EffectSpec {
+                        effect: "out_cold".into(),
+                        hours: 10.0,
+                        ..Default::default()
+                    };
+                    engine_rpg::potions::affect(w, a, spec, None, 0.0);
+                    if !crate::bodies::hidden(w, a) {
+                        crate::bodies::hide(w, a, chest);
+                    }
+                });
+                do_soon(w, 3, |w| to_hour(w, 5.96));
+                do_soon(w, 8, |w| {
+                    let (Some(a), Some((post, face, _))) = (tour_watch(w).aldo, bell_post(w))
+                    else {
+                        return;
+                    };
+                    let mut shift = crate::watch::Shift::new(a, a, post, face, 0.0);
+                    let (_, in_at) = shift.spots();
+                    let b = watchman(w, "Brannoc Hale", in_at, post + DVec3::Y * 1.5);
+                    let Some(b) = b else { return };
+                    w.insert_resource(TourWatch {
+                        brannoc: Some(b),
+                        ..tour_watch(w)
+                    });
+                    let hour = w
+                        .get_resource::<engine::world::GameClock>()
+                        .map_or(6.0, |c| c.hour());
+                    shift.incoming = b;
+                    shift.hour = hour - 0.02;
+                    shift.wait_s = 1.5;
+                    crate::watch::add_shift(w, shift);
+                    hero_at(w, post + face.as_dvec3() * 6.0, -face, 3.2, 0.02);
+                });
+                do_soon(w, 9, |w| turn_camera(w, 0.25, 3.2, 0.02));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "274_opened",
+            // He looks where a body could be: at the watch's chest, knelt at its rim, the lid
+            // heaved up with both hands.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| {
+                    let Some(b) = tour_watch(w).brannoc else {
+                        return;
+                    };
+                    let stand = w
+                        .get::<crate::searches::Searching>(b)
+                        .and_then(|s| s.places.get(s.at).map(|p| p.stand));
+                    match stand {
+                        Some(p) => {
+                            if let Some(mut t) = w.get_mut::<Transform>(b) {
+                                t.translation = DVec3::new(p.x, t.translation.y, p.z);
+                            }
+                        }
+                        None => tracing::warn!("tour: the day watch is not searching"),
+                    }
+                    if let Some((_, face, chest)) = bell_post(w)
+                        && let Some(c) = w.get::<Transform>(chest).map(|t| t.translation)
+                    {
+                        let east = -face.cross(Vec3::Y).normalize_or(Vec3::X);
+                        let at = c + (face * 2.6 + east * 1.4).as_dvec3();
+                        let dir = (c - at).as_vec3().with_y(0.0).normalize_or(-face);
+                        hero_at(w, DVec3::new(at.x, c.y - 0.275, at.z), dir, 2.6, -0.15);
+                    }
+                });
+                do_soon(w, 2, |w| turn_camera(w, 0.35, 2.6, -0.15));
+            },
+            frames: 62,
+            check: None,
+        },
+        Step {
+            name: "275_hauled_out",
+            // There he is: hauled out onto the ground beside the chest, out cold, and the day
+            // watch crying out and going down on his knees by him to shake him awake.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| turn_camera(w, 0.5, 3.0, -0.18));
+            },
+            frames: 64,
+            check: None,
+        },
+        Step {
+            name: "276_told",
+            // Brought round, back at the post with the day watch, he tells him: "Someone took
+            // me from behind in the night. Keep your eyes open." The day watch is watchful all
+            // his watch.
+            enter: |w| {
+                close_menus(w);
+                let tw = tour_watch(w);
+                for e in [tw.aldo, tw.brannoc].into_iter().flatten() {
+                    w.despawn(e);
+                }
+                w.insert_resource(TourWatch::default());
+                do_soon(w, 2, |w| {
+                    let Some((post, face, _)) = bell_post(w) else {
+                        return;
+                    };
+                    let probe = crate::watch::Shift::new(
+                        Entity::PLACEHOLDER,
+                        Entity::PLACEHOLDER,
+                        post,
+                        face,
+                        0.0,
+                    );
+                    let (out_at, in_at) = probe.spots();
+                    let a = watchman(w, "Aldo Wren", out_at, in_at + DVec3::Y * 1.5);
+                    let b = watchman(w, "Brannoc Hale", in_at, out_at + DVec3::Y * 1.5);
+                    let (Some(a), Some(b)) = (a, b) else { return };
+                    w.insert_resource(TourWatch {
+                        aldo: Some(a),
+                        brannoc: Some(b),
+                    });
+                    crate::watch::watchful(w, a, "taken");
+                    let hour = w
+                        .get_resource::<engine::world::GameClock>()
+                        .map_or(6.5, |c| c.hour());
+                    let mut shift = crate::watch::Shift::new(a, b, post, face, hour - 0.02);
+                    shift.wait_s = 1.5;
+                    crate::watch::add_shift(w, shift);
+                    let mid = (out_at + in_at) * 0.5;
+                    hero_at(w, mid + face.as_dvec3() * 4.2, -face, 2.8, 0.0);
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.15, 2.8, 0.0));
+            },
+            frames: 48,
+            check: None,
+        },
+        Step {
+            name: "277_between_looks",
+            // Half seven, the day watch alone at the post and watchful: every so often he turns
+            // right round to look, and the hero crouched behind him has to take him between
+            // looks.
+            enter: |w| {
+                close_menus(w);
+                if let Some(a) = tour_watch(w).aldo {
+                    w.despawn(a);
+                }
+                to_hour(w, 7.5);
+                do_soon(w, 4, |w| {
+                    let (Some(b), Some((post, face, _))) = (tour_watch(w).brannoc, bell_post(w))
+                    else {
+                        return;
+                    };
+                    if let Some(mut t) = w.get_mut::<Transform>(b) {
+                        t.translation = DVec3::new(post.x, t.translation.y, post.z);
+                        if let Some(q) = crate::alarm::facing_turn(face) {
+                            t.rotation = q;
+                        }
+                    }
+                    if let Some(mut br) = w.get_mut::<engine_npc::NpcBrain>(b) {
+                        br.order = Some(engine_npc::NpcOrder::Hold { at: post });
+                    }
+                    if !crate::watch::is_watchful(w, b) {
+                        tracing::warn!("tour: the day watch is not watchful");
+                        crate::watch::watchful(w, b, "told");
+                    }
+                    hero_at(w, post - face.as_dvec3() * 2.6, face, 3.0, -0.08);
+                    crouch_soon(w);
+                });
+                do_soon(w, 10, |w| {
+                    if let Some(b) = tour_watch(w).brannoc {
+                        crate::watch::look_now(w, b);
+                    }
+                });
+                do_soon(w, 11, |w| turn_camera(w, 2.3, 3.2, -0.08));
+            },
+            frames: 56,
+            check: None,
+        },
     ]
+}
+
+/// The tour's two watchmen at the farm's bell (round 25): the night watch and the day watch.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct TourWatch {
+    aldo: Option<Entity>,
+    brannoc: Option<Entity>,
+}
+
+fn tour_watch(w: &World) -> TourWatch {
+    w.get_resource::<TourWatch>().copied().unwrap_or_default()
+}
+
+/// The watch's post at the farm's bell frame (feet, world: a step out from the rope over the
+/// yard), the way it looks out, and the watch's chest at its foot.
+fn bell_post(w: &mut World) -> Option<(DVec3, Vec3, Entity)> {
+    let (spot, face) = {
+        let mut q = w.query::<&crate::bell::AlarmBell>();
+        q.iter(w).next().map(|b| (b.spot(), b.face))?
+    };
+    let chest = named(w, "watch chest")?;
+    Some((spot + face.as_dvec3() * 0.7, face, chest))
+}
+
+/// One of the valley's watch (a stand-in) at `at`, looking at `look`, calmed for the tour.
+fn watchman(w: &mut World, name: &str, at: DVec3, look: DVec3) -> Option<Entity> {
+    let v = engine::core::registry::call_api(
+        w,
+        "npc.spawn",
+        json!({"position": [at.x, at.y, at.z], "skills": "rookie", "weapon": "sword",
+               "faction": 40, "squad": 76, "name": name,
+               "face": [look.x, look.y, look.z]}),
+    )
+    .ok()?;
+    let e = engine::core::registry::resolve_entity(w, &v["id"]).ok()?;
+    w.write_message(engine::world::MindEffect {
+        target: e,
+        kind: engine::world::MindKind::Calm,
+        secs: 900.0,
+        source: None,
+    });
+    if let Some(mut b) = w.get_mut::<engine_npc::NpcBrain>(e) {
+        b.order = Some(engine_npc::NpcOrder::Hold { at });
+    }
+    Some(e)
+}
+
+/// The hero at `feet` (world) facing `dir`, the camera `boom` behind and pitched `pitch`.
+fn hero_at(w: &mut World, feet: DVec3, dir: Vec3, boom: f32, pitch: f32) {
+    crate::view::third_person(w);
+    let dir = dir.with_y(0.0).normalize_or(Vec3::NEG_Z);
+    let h = match hero(w) {
+        Some(h) => {
+            flow::place_hero(w, h, feet, dir);
+            Some(h)
+        }
+        None => flow::spawn_hero(w, feet).ok(),
+    };
+    if let Some(h) = h {
+        flow::face(w, h, dir);
+    }
+    let yaw = (-dir.x).atan2(-dir.z);
+    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(w) {
+        c.distance = boom;
+        c.yaw = yaw;
+        c.pitch = pitch;
+        c.shoulder = SHOULDER;
+    }
 }
 
 /// One of the valley's watch at the farm's bell rope (not an outlaw: the bell is his to ring),
@@ -7223,6 +7546,44 @@ pub(crate) fn hero_built(world: &mut World) -> bool {
     hero_done && people.iter(world).all(|built| built) && crate::people::details_settled(world)
 }
 
+/// A shot's last frames are drawn at full resolution (the temporal anti-aliasing's history
+/// filled by then); every frame before, at [`DRAFT_SCALE`] a side. On the VM's software GPU a
+/// 2560 x 1440 frame takes some 14 s, most of it per pixel, and a tour spends most of its
+/// frames getting to the shot. `RPG_TOUR_FULL=1` draws every frame in full.
+const FULL_FRAMES: u32 = 20;
+const DRAFT_SCALE: f32 = 0.25;
+
+/// The render scale the tour found (put back for the shots).
+#[derive(Resource, Debug, Clone, Copy)]
+struct FullScale(f32);
+
+/// Draws small (`on`) or at the game's own render scale.
+fn draft(world: &mut World, on: bool) {
+    static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *FULL.get_or_init(|| std::env::var_os("RPG_TOUR_FULL").is_some()) {
+        return;
+    }
+    let Some(now) = world
+        .get_resource::<engine::render::RenderSettings>()
+        .map(|s| s.render_scale)
+    else {
+        return;
+    };
+    let full = match world.get_resource::<FullScale>() {
+        Some(f) => f.0,
+        None => {
+            world.insert_resource(FullScale(now));
+            now
+        }
+    };
+    let want = if on { DRAFT_SCALE.min(full) } else { full };
+    if (now - want).abs() > 1e-4 {
+        world
+            .resource_mut::<engine::render::RenderSettings>()
+            .render_scale = want;
+    }
+}
+
 fn run(world: &mut World) {
     // The Valley builds a step a frame after startup: the tour starts once it stands.
     if showcase::building(world) {
@@ -7328,6 +7689,9 @@ fn run(world: &mut World) {
         }
     }
     let shoot = tour.only.is_empty() || tour.only.iter().any(|p| step.name.starts_with(p));
+    // Drawn small until a shot's last frames: setting up, steps passed through and waiting
+    // for bodies don't need the full picture.
+    draft(world, !(shoot && tour.waited + FULL_FRAMES >= step.frames));
     if !shoot {
         // Passed through: a few frames for what it started (a save written, a load).
         if tour.waited >= 3 {

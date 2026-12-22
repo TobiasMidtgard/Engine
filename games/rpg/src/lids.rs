@@ -35,8 +35,10 @@ pub struct Lid {
     pub angle: f32,
     /// Seconds into being heaved up by the hands.
     pub opening: Option<f32>,
-    /// Open, waiting for the hero to walk away.
+    /// Open, waiting for whoever opened it to walk away.
     pub open: bool,
+    /// Who opened it (the hero when none is named).
+    pub by: Option<Entity>,
 }
 
 fn iron() -> StandardMaterial {
@@ -177,8 +179,9 @@ fn give_lids(world: &mut World) {
     }
 }
 
-/// The hero opens `chest`: turned so its front (hasp) faces them, and its lid starts up with
-/// their hands. Where they kneel (feet) and the way they face, if it has a lid.
+/// `h` (the hero, or a searcher) opens `chest`: turned so its front (hasp) faces them, and its
+/// lid starts up with their hands. Where they kneel (feet) and the way they face, if it has a
+/// lid.
 pub fn open(world: &mut World, chest: Entity, h: Entity) -> Option<(DVec3, Vec3)> {
     let l = *world.get::<Lidded>(chest)?;
     let me = world.get::<Transform>(h)?.translation;
@@ -194,6 +197,7 @@ pub fn open(world: &mut World, chest: Entity, h: Entity) -> Option<(DVec3, Vec3)
     if let Some(mut lid) = world.get_mut::<Lid>(l.hinge) {
         lid.opening = Some(0.0);
         lid.open = false;
+        lid.by = Some(h);
     }
     // The lid's front edge where the clip's is: `CHEST_AHEAD - CHEST_DEPTH / 2` ahead.
     let ahead = l.size.z * 0.5 + CHEST_AHEAD - CHEST_DEPTH * 0.5;
@@ -224,8 +228,11 @@ fn swing_lids(world: &mut World) {
                 l.opening = Some(t);
             }
         } else if l.open {
-            let away = match (me, chest.and_then(|c| world.get::<Transform>(c))) {
-                (Some(me), Some(ct)) => me.distance(ct.translation) > SHUT_AWAY_M,
+            let by =
+                l.by.and_then(|b| world.get::<Transform>(b).map(|t| t.translation))
+                    .or(me);
+            let away = match (by, chest.and_then(|c| world.get::<Transform>(c))) {
+                (Some(by), Some(ct)) => by.distance(ct.translation) > SHUT_AWAY_M,
                 _ => true,
             };
             if away {
@@ -243,7 +250,7 @@ fn swing_lids(world: &mut World) {
             None
         };
         if let Some(kind) = said {
-            let actor = hero(world);
+            let actor = l.by.or_else(|| hero(world));
             world.write_message(StoryEvent {
                 kind: kind.into(),
                 actor,

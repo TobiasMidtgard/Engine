@@ -26,7 +26,7 @@ use engine::render::{MeshRenderer, Shape, StandardMaterial};
 use engine::world::animation::{AnimationParams, AnimationTrigger};
 use engine::world::interact::{Interact, Interactable};
 use engine::world::physics::{Collider, RigidBody};
-use engine::world::{MoveIntent, NoiseEvent, StoryEvent};
+use engine::world::{MoveIntent, NoiseEvent, Saved, StoryEvent};
 use engine_anim::build::humanoid::{
     BELL_PULLS, BELL_ROPE_AT, BELL_ROPE_TOP, RING_ALARM_CLIP, RING_ALARM_SECS, SLEEP, WAKE_SLEEPER,
     WOKE_IN_BED,
@@ -39,7 +39,7 @@ use engine_ui::toast::{self, ToastKind};
 use serde_json::json;
 
 use crate::flow::hero;
-use crate::stage::Site;
+use crate::stage::{Site, stage_id};
 
 /// The farm's bell frame, in the farm's frame (the ground under the middle of its beam): in
 /// the yard between the house and the shed, behind the well.
@@ -350,6 +350,37 @@ fn farm_bell(world: &mut World) {
         site.at(FARM_BELL),
         std::f32::consts::PI,
     );
+    watch_chest(world, site.at(FARM_BELL), std::f32::consts::PI);
+}
+
+/// The watch's chest at the foot of a bell frame (`at`, `yaw` as the frame's): a lantern, a
+/// horn and the like, and big enough to hide a body in (bodies.rs), so the watch looks in it
+/// when one of theirs goes missing (watch.rs).
+pub fn watch_chest(world: &mut World, at: DVec3, yaw: f32) -> Entity {
+    let turn = Quat::from_rotation_y(yaw);
+    let size = Vec3::new(1.0, 0.55, 0.55);
+    let p = at + (turn * Vec3::new(-1.6, size.y * 0.5, 0.35)).as_dvec3();
+    world
+        .spawn((
+            Name::new("watch chest"),
+            Transform::from_translation(p).with_rotation(turn),
+            GlobalTransform::default(),
+            MeshRenderer::new(cuboid(size.to_array()), timber()),
+            crate::builder::FurnitureLook {
+                kind: showcase::furniture::Kind::Chest,
+                size,
+                seed: 7,
+            },
+            engine_rpg::ItemContainer {
+                owner: Some(crate::village::WATCH.into()),
+                ..engine_rpg::ItemContainer::with_loot("Watch chest", "watch_box")
+            },
+            RigidBody::fixed(),
+            Collider::cuboid(size * 0.5),
+            stage_id("watch chest"),
+            Saved,
+        ))
+        .id()
 }
 
 /// The nearest bell within `within` m of `p` that nobody rings.
@@ -695,17 +726,29 @@ pub fn sleeper_near(world: &mut World, h: Entity) -> Option<Entity> {
         .map(|(e, _)| e)
 }
 
-/// The hero wakes `sleeper`: at the bedside (if there is room), the shake, and they get up.
+/// `h` (the hero, or a villager waking their house, searches.rs) wakes `sleeper`: at the
+/// bedside (if there is room), the shake, and they get up.
 pub fn wake(world: &mut World, h: Entity, sleeper: Entity) {
     let Some(vt) = world.get::<Transform>(sleeper).copied() else {
         return;
     };
     let (spot, face) = crate::takedown::bedside(world, h, &vt);
-    if crate::takedown::room_at(world, spot, [h, sleeper]) {
-        crate::flow::place_hero(world, h, spot, face);
-    } else if let Some(me) = feet_of(world, h) {
-        let to = (vt.translation - me).as_vec3().with_y(0.0);
-        crate::flow::face(world, h, to.normalize_or(face));
+    let room = crate::takedown::room_at(world, spot, [h, sleeper]);
+    if world.get::<crate::Hero>(h).is_some() {
+        if room {
+            crate::flow::place_hero(world, h, spot, face);
+        } else if let Some(me) = feet_of(world, h) {
+            let to = (vt.translation - me).as_vec3().with_y(0.0);
+            crate::flow::face(world, h, to.normalize_or(face));
+        }
+    } else if let Some(mut t) = world.get_mut::<Transform>(h) {
+        if room {
+            t.translation = DVec3::new(spot.x, t.translation.y, spot.z);
+        }
+        let to = (vt.translation - t.translation).as_vec3().with_y(0.0);
+        if let Some(q) = crate::alarm::facing_turn(if room { face } else { to }) {
+            t.rotation = q;
+        }
     }
     trigger(world, h, WAKE_SLEEPER);
     trigger(world, sleeper, WOKE_IN_BED);

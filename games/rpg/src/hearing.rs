@@ -9,7 +9,7 @@
 //!   and fighters hear with their own minds: the reach is handed to the engine as the hero's
 //!   [`StepNoise`], which the footstep writers put on the noise they hear.
 //!   They get up for it only at night or indoors in a room that isn't public ([`quiet_time`]),
-//!   and not for steps from someone they can see.
+//!   unless they are watchful ([`crate::watch`]), and not for steps from someone they can see.
 //! * **Boards** creak the moment a walk stops on them.
 //! * **Stones** (N, or `rpg.throw_stone {at?}`): a stone lobbed where the camera looks, up to
 //!   [`STONE_MAX_M`]; where it lands is a noise ([`engine_rpg::stealth::stone_m`]: loud on
@@ -352,12 +352,17 @@ fn listen(world: &mut World, mut seen: Local<MessageCursor<GroundContact>>) {
         noises.push((feet, loud.creak_m, "creak"));
     }
     noises.retain(|n| n.1 > 0.05);
-    if noises.is_empty() || !quiet_time(world) {
+    if noises.is_empty() {
         return;
     }
+    // Out of the quiet hours only the watchful (watch.rs) get up for a step.
+    let quiet = quiet_time(world);
     let me = pos(world, h).unwrap_or_default();
     let lit = crate::sneak::light_on(world, h);
     for (e, ep) in listeners(world) {
+        if !quiet && !crate::watch::is_watchful(world, e) {
+            continue;
+        }
         // Steps from someone they can see tell them nothing: it's only you.
         if ep.distance(me) <= crate::bodies::FIND_M + 1.0
             && crate::bodies::sees(world, e, h, me + DVec3::Y * 0.3, lit, 1.0)

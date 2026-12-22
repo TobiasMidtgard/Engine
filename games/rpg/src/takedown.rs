@@ -544,6 +544,38 @@ fn land(world: &mut World, h: Entity, td: &TakingDown) {
     }
 }
 
+/// Lands the move, and lays a body it left out cold where it lies.
+fn land_and_lay(world: &mut World, h: Entity, td: &TakingDown) {
+    land(world, h, td);
+    if td.out.worked
+        && td.out.how != How::Lethal
+        && let Ok(mut v) = world.get_entity_mut(td.victim)
+    {
+        v.insert(TakenDown {
+            how: td.out.how,
+            lying: td.pair != Pair::Still,
+            in_bed: td.pair == Pair::InBed,
+            order: td.order,
+            cold: false,
+        });
+    }
+}
+
+/// Ends a takedown at once (the tour's cut to later): landed if it hadn't yet, the body left
+/// out cold where it lies.
+pub fn finish_now(world: &mut World) {
+    let Some(td) = world.get_resource::<TakingDown>().cloned() else {
+        return;
+    };
+    if let Some(h) = hero(world)
+        && !td.landed
+    {
+        land_and_lay(world, h, &td);
+    }
+    world.remove_resource::<TakingDown>();
+    crate::acts::cut(world);
+}
+
 /// The move playing: lands at the clip's moment or its time, then lets go; a body left out
 /// cold stays held where it lies (`Update`).
 pub(crate) fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationEvent>>) {
@@ -566,19 +598,7 @@ pub(crate) fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationEve
     });
     if !td.landed && (cued || td.t >= at) {
         td.landed = true;
-        land(world, h, &td);
-        if td.out.worked
-            && td.out.how != How::Lethal
-            && let Ok(mut v) = world.get_entity_mut(td.victim)
-        {
-            v.insert(TakenDown {
-                how: td.out.how,
-                lying: td.pair != Pair::Still,
-                in_bed: td.pair == Pair::InBed,
-                order: td.order,
-                cold: false,
-            });
-        }
+        land_and_lay(world, h, &td);
     }
     // A knife twisted away: out of the fist at the clip's moment.
     if td.pair == Pair::BrokeFree && td.out.how == How::Lethal && !td.dropped {

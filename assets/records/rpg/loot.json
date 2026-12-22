@@ -1376,6 +1376,48 @@
      "chance": 0.5
     }
    ]
+  },
+  {
+   "id": "watch_box",
+   "from_all_levels": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "lantern"
+    },
+    {
+     "level": 1,
+     "item": "candle",
+     "count": [
+      2,
+      4
+     ]
+    },
+    {
+     "level": 1,
+     "item": "bandage",
+     "count": [
+      1,
+      2
+     ]
+    },
+    {
+     "level": 1,
+     "item": "coil_of_rope"
+    },
+    {
+     "level": 1,
+     "item": "bread"
+    },
+    {
+     "level": 3,
+     "item": "chit",
+     "count": [
+      2,
+      8
+     ]
+    }
+   ]
   }
  ]
 }
