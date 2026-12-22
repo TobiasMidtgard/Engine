@@ -1,0 +1,419 @@
+{
+ "files": [
+  {
+   "species": "musket_shot",
+   "calls": [
+    "musket_shot"
+   ],
+   "file": "audio/foley/powder/aaronsiler_musket_shot_128977.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.5,
+     "rms": 0.12013
+    }
+   ]
+  },
+  {
+   "species": "musket_shot",
+   "calls": [
+    "musket_shot"
+   ],
+   "file": "audio/foley/powder/aaronsiler_musket_shot_128978.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.78,
+     "rms": 0.27199
+    }
+   ]
+  },
+  {
+   "species": "musket_shot",
+   "calls": [
+    "musket_shot"
+   ],
+   "file": "audio/foley/powder/aaronsiler_musket_shot_128979.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.3,
+     "rms": 0.16694
+    }
+   ]
+  },
+  {
+   "species": "musket_shot",
+   "calls": [
+    "musket_shot"
+   ],
+   "file": "audio/foley/powder/aaronsiler_musket_shot_128980.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.04,
+     "end": 2.37,
+     "rms": 0.37048
+    }
+   ]
+  },
+  {
+   "species": "musket_shot",
+   "calls": [
+    "musket_shot"
+   ],
+   "file": "audio/foley/powder/fennelliott_musket_shot_347647.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.04,
+     "rms": 0.16461
+    }
+   ]
+  },
+  {
+   "species": "musket_shot",
+   "calls": [
+    "musket_shot"
+   ],
+   "file": "audio/foley/powder/mlsulli_musket_shot_234869.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.66,
+     "end": 2.4,
+     "rms": 0.06911
+    }
+   ]
+  },
+  {
+   "species": "musket_far",
+   "calls": [
+    "musket_far"
+   ],
+   "file": "audio/foley/powder/electra_musket_far_442293.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.07,
+     "end": 3.12,
+     "rms": 0.03531
+    },
+    {
+     "start": 3.12,
+     "end": 4.19,
+     "rms": 0.04067
+    },
+    {
+     "start": 4.19,
+     "end": 5.19,
+     "rms": 0.02875
+    },
+    {
+     "start": 5.19,
+     "end": 7.74,
+     "rms": 0.01413
+    },
+    {
+     "start": 8.44,
+     "end": 10.4,
+     "rms": 0.01208
+    },
+    {
+     "start": 12.24,
+     "end": 13.96,
+     "rms": 0.01531
+    },
+    {
+     "start": 13.96,
+     "end": 15.23,
+     "rms": 0.02004
+    },
+    {
+     "start": 17.43,
+     "end": 18.44,
+     "rms": 0.0197
+    },
+    {
+     "start": 41.69,
+     "end": 44.24,
+     "rms": 0.01726
+    },
+    {
+     "start": 53.67,
+     "end": 54.8,
+     "rms": 0.01292
+    },
+    {
+     "start": 55.96,
+     "end": 57.0,
+     "rms": 0.02064
+    },
+    {
+     "start": 59.35,
+     "end": 60.64,
+     "rms": 0.01642
+    },
+    {
+     "start": 78.99,
+     "end": 81.54,
+     "rms": 0.02032
+    },
+    {
+     "start": 85.5,
+     "end": 88.05,
+     "rms": 0.02983
+    }
+   ]
+  },
+  {
+   "species": "powder_lock",
+   "calls": [
+    "powder_lock"
+   ],
+   "file": "audio/foley/powder/dredile_powder_lock_111676.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.45,
+     "rms": 0.10994
+    }
+   ]
+  },
+  {
+   "species": "powder_lock",
+   "calls": [
+    "powder_lock"
+   ],
+   "file": "audio/foley/powder/acidsnowflake_powder_lock_402790.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.58,
+     "end": 1.14,
+     "rms": 0.02483
+    }
+   ]
+  },
+  {
+   "species": "powder_lock",
+   "calls": [
+    "powder_lock"
+   ],
+   "file": "audio/foley/powder/nox_sound_powder_lock_540065.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.09,
+     "end": 0.5,
+     "rms": 0.02724
+    },
+    {
+     "start": 1.11,
+     "end": 1.5,
+     "rms": 0.02431
+    },
+    {
+     "start": 2.21,
+     "end": 2.6,
+     "rms": 0.01643
+    }
+   ]
+  },
+  {
+   "species": "powder_lock",
+   "calls": [
+    "powder_lock"
+   ],
+   "file": "audio/foley/powder/jaklocke_powder_lock_412282.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.29,
+     "end": 0.66,
+     "rms": 0.01135
+    }
+   ]
+  },
+  {
+   "species": "powder_lock",
+   "calls": [
+    "powder_lock"
+   ],
+   "file": "audio/foley/powder/sentryx86_breech_load_52202.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 5.34,
+     "end": 5.62,
+     "rms": 0.09294
+    }
+   ]
+  },
+  {
+   "species": "breech_load",
+   "calls": [
+    "breech_load"
+   ],
+   "file": "audio/foley/powder/c_v_breech_load_523401.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.07,
+     "end": 0.33,
+     "rms": 0.04458
+    },
+    {
+     "start": 0.45,
+     "end": 0.8,
+     "rms": 0.03439
+    }
+   ]
+  },
+  {
+   "species": "breech_load",
+   "calls": [
+    "breech_load"
+   ],
+   "file": "audio/foley/powder/c_v_breech_load_523402.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.29,
+     "end": 0.52,
+     "rms": 0.05838
+    },
+    {
+     "start": 0.69,
+     "end": 0.94,
+     "rms": 0.06043
+    }
+   ]
+  },
+  {
+   "species": "breech_load",
+   "calls": [
+    "breech_load"
+   ],
+   "file": "audio/foley/powder/guntherdorksen_breech_load_328073.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.13,
+     "end": 0.95,
+     "rms": 0.0168
+    },
+    {
+     "start": 1.91,
+     "end": 2.26,
+     "rms": 0.02318
+    },
+    {
+     "start": 3.89,
+     "end": 4.16,
+     "rms": 0.02674
+    }
+   ]
+  },
+  {
+   "species": "breech_load",
+   "calls": [
+    "breech_load"
+   ],
+   "file": "audio/foley/powder/sentryx86_breech_load_52202.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.32,
+     "end": 0.62,
+     "rms": 0.06411
+    },
+    {
+     "start": 2.62,
+     "end": 2.9,
+     "rms": 0.02977
+    },
+    {
+     "start": 8.22,
+     "end": 8.52,
+     "rms": 0.06308
+    },
+    {
+     "start": 11.7,
+     "end": 12.02,
+     "rms": 0.02237
+    }
+   ]
+  },
+  {
+   "species": "paper_tear",
+   "calls": [
+    "paper_tear"
+   ],
+   "file": "audio/foley/powder/sagosen_paper_tear_21104.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.56,
+     "rms": 0.02876
+    }
+   ]
+  },
+  {
+   "species": "paper_tear",
+   "calls": [
+    "paper_tear"
+   ],
+   "file": "audio/foley/powder/royaltyfreesounds_paper_tear_324599.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.04247
+    },
+    {
+     "start": 0.6,
+     "end": 1.2,
+     "rms": 0.04925
+    }
+   ]
+  },
+  {
+   "species": "paper_tear",
+   "calls": [
+    "paper_tear"
+   ],
+   "file": "audio/foley/powder/inspectorj_paper_tear_415765.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.41,
+     "end": 0.8,
+     "rms": 0.05747
+    }
+   ]
+  },
+  {
+   "species": "paper_tear",
+   "calls": [
+    "paper_tear"
+   ],
+   "file": "audio/foley/powder/vsokorelos_paper_tear_346176.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.66,
+     "end": 0.95,
+     "rms": 0.05401
+    }
+   ]
+  }
+ ]
+}

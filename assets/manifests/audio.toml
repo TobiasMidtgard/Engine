@@ -8742,3 +8742,157 @@ sha256 = "7a49a9d9829f4c637c729ac0e2e1c35f971f55d383275d51b44ed26f99923538"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Elanor1995/sounds/688841/"
 author = "Elanor1995"
+
+# Black powder: musket shots near and far, gun locks, breeches opened and shut, paper torn
+# Powder (musket_shot): A single musket shot.
+[[file]]
+path = "audio/foley/powder/mlsulli_musket_shot_234869.ogg"
+url = "https://cdn.freesound.org/previews/234/234869_3883507-hq.ogg"
+sha256 = "3e4acdf7f36f948a4e37f7f69d8a33c6cafe9758b88ec1bf2d80ca84031ae89d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mlsulli/sounds/234869/"
+author = "mlsulli"
+# Powder (musket_shot): A single musket, the ignition then the shot.
+[[file]]
+path = "audio/foley/powder/fennelliott_musket_shot_347647.ogg"
+url = "https://cdn.freesound.org/previews/347/347647_6207707-hq.ogg"
+sha256 = "ba9e6dcb77fd22fc3faf4e609907c54ad0a8a3a539145af735e46fdc0ddf603f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/fennelliott/sounds/347647/"
+author = "fennelliott"
+# Powder (musket_shot): A replica 1770s flintlock musket fired close.
+[[file]]
+path = "audio/foley/powder/aaronsiler_musket_shot_128977.ogg"
+url = "https://cdn.freesound.org/previews/128/128977_160141-hq.ogg"
+sha256 = "be148daf2f1e5a6db59f589b31d391c12db57d57e9383b9adb4eafa6fed1eee8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/aaronsiler/sounds/128977/"
+author = "aaronsiler"
+# Powder (musket_shot): A 1770s flintlock musket fired close, a second take.
+[[file]]
+path = "audio/foley/powder/aaronsiler_musket_shot_128978.ogg"
+url = "https://cdn.freesound.org/previews/128/128978_160141-hq.ogg"
+sha256 = "22867cd1308258d8aa13fd9b19df52e80dbf7737f7f887c88b8c2ec5cb32a175"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/aaronsiler/sounds/128978/"
+author = "aaronsiler"
+# Powder (musket_shot): A flintlock musket fired close, the lock clicking just before.
+[[file]]
+path = "audio/foley/powder/aaronsiler_musket_shot_128979.ogg"
+url = "https://cdn.freesound.org/previews/128/128979_160141-hq.ogg"
+sha256 = "ff3c85701a059124f63bb851f234b9fb5e4a55ccc32561dd97a04a7b5a35b6b2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/aaronsiler/sounds/128979/"
+author = "aaronsiler"
+# Powder (musket_shot): A 1710 matchlock musket fired close.
+[[file]]
+path = "audio/foley/powder/aaronsiler_musket_shot_128980.ogg"
+url = "https://cdn.freesound.org/previews/128/128980_160141-hq.ogg"
+sha256 = "baf6511136f0bbf27f2f002e8e6527e4711badd79244859061b7923e42cd558c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/aaronsiler/sounds/128980/"
+author = "aaronsiler"
+# Powder (musket_far): A distant Civil War reenactment, rifles, cannons and single shots echoing.
+[[file]]
+path = "audio/foley/powder/electra_musket_far_442293.ogg"
+url = "https://cdn.freesound.org/previews/442/442293_26563-hq.ogg"
+sha256 = "6efef4ac43bc9c64b2ca5af79c26550ca3efbe326fb3e6094c33f9629d3ea2f0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/electra/sounds/442293/"
+author = "electra"
+# Powder (powder_lock): Cocking the hammer of an old revolver.
+[[file]]
+path = "audio/foley/powder/dredile_powder_lock_111676.ogg"
+url = "https://cdn.freesound.org/previews/111/111676_1046667-hq.ogg"
+sha256 = "45a8e0112cd8ca7b5d1efe29ba292f5e213b1946baa0bed948790a86b0bf7c9b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Dredile/sounds/111676/"
+author = "Dredile"
+# Powder (powder_lock): Cocking the hammer of a small revolver.
+[[file]]
+path = "audio/foley/powder/acidsnowflake_powder_lock_402790.ogg"
+url = "https://cdn.freesound.org/previews/402/402790_7111288-hq.ogg"
+sha256 = "a4e63aca7e29749d2f8b01c5b6335b84e8fb4b3c86451cee13455f6c34246c90"
+license = "CC0-1.0"
+source = "https://freesound.org/people/acidsnowflake/sounds/402790/"
+author = "acidsnowflake"
+# Powder (powder_lock): Revolver hammer sounds, three takes.
+[[file]]
+path = "audio/foley/powder/nox_sound_powder_lock_540065.ogg"
+url = "https://cdn.freesound.org/previews/540/540065_9250976-hq.ogg"
+sha256 = "3646ec403bcd183465a2fa67e41a19f7396001ffdbca31f3172c6de9b85347ff"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nox_Sound/sounds/540065/"
+author = "Nox_Sound"
+# Powder (powder_lock): Cocking a revolver.
+[[file]]
+path = "audio/foley/powder/jaklocke_powder_lock_412282.ogg"
+url = "https://cdn.freesound.org/previews/412/412282_4877546-hq.ogg"
+sha256 = "6aa7ba74b89d6093251ec832fd64631978f313d64954695aff72fe62b19b7fd0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/412282/"
+author = "JakLocke"
+# Powder (breech_load): A single-barrel break-action shotgun opened, cocked, loaded and closed.
+[[file]]
+path = "audio/foley/powder/sentryx86_breech_load_52202.ogg"
+url = "https://cdn.freesound.org/previews/52/52202_626508-hq.ogg"
+sha256 = "7be0e0fd0633948c3be85d79fd325863ed6c79d458118ee1fb9b79d57ac50beb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sentryx86/sounds/52202/"
+author = "sentryx86"
+# Powder (breech_load): A single-barrel shotgun opened.
+[[file]]
+path = "audio/foley/powder/guntherdorksen_breech_load_328073.ogg"
+url = "https://cdn.freesound.org/previews/328/328073_5665489-hq.ogg"
+sha256 = "d13cb5a7f5fbe77c4fd736b711c61aed16a6d4d876af271989b09e1bb655080f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/GuntherDorksen/sounds/328073/"
+author = "GuntherDorksen"
+# Powder (breech_load): A lever-action rifle cocked outdoors.
+[[file]]
+path = "audio/foley/powder/c_v_breech_load_523401.ogg"
+url = "https://cdn.freesound.org/previews/523/523401_8956746-hq.ogg"
+sha256 = "5321b1924c0b45171979f0f521ebb3daafb895c472475c1bdb4dd0c5534ce48c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/C-V/sounds/523401/"
+author = "C-V"
+# Powder (breech_load): A lever-action rifle cocked, a second take.
+[[file]]
+path = "audio/foley/powder/c_v_breech_load_523402.ogg"
+url = "https://cdn.freesound.org/previews/523/523402_8956746-hq.ogg"
+sha256 = "839e8f2f02b2bde06cbf0f101c9c97295ea79a7e70c953b5f1f1a7d7b1963f4a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/C-V/sounds/523402/"
+author = "C-V"
+# Powder (paper_tear): Newspaper ripped in two, a single short rip.
+[[file]]
+path = "audio/foley/powder/sagosen_paper_tear_21104.ogg"
+url = "https://cdn.freesound.org/previews/21/21104_103862-hq.ogg"
+sha256 = "df4490322d6d609b038970ecdf0b8e4ab3848f073649cb7852d6e5375c3ba042"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/sagosen/sounds/21104/"
+author = "sagosen"
+# Powder (paper_tear): A single paper rip.
+[[file]]
+path = "audio/foley/powder/royaltyfreesounds_paper_tear_324599.ogg"
+url = "https://cdn.freesound.org/previews/324/324599_5533194-hq.ogg"
+sha256 = "5636ac6bae884780a4a7c82dfb5c691be4e460396efce88f0c41e54ccd5e9189"
+license = "CC0-1.0"
+source = "https://freesound.org/people/royaltyfreesounds/sounds/324599/"
+author = "royaltyfreesounds"
+# Powder (paper_tear): A sheet of newspaper torn rapidly.
+[[file]]
+path = "audio/foley/powder/inspectorj_paper_tear_415765.ogg"
+url = "https://cdn.freesound.org/previews/415/415765_5121236-hq.ogg"
+sha256 = "83e9e2d17bdfc9e4c3705e7a1640bc3495f7708da501a186195fa2d8624d60a2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/415765/"
+author = "InspectorJ"
+# Powder (paper_tear): Paper ripped.
+[[file]]
+path = "audio/foley/powder/vsokorelos_paper_tear_346176.ogg"
+url = "https://cdn.freesound.org/previews/346/346176_6146418-hq.ogg"
+sha256 = "c422bfa26553b7ccc23d985d7c41d14fc10842871e4eb8773f89ddcf041a6084"
+license = "CC0-1.0"
+source = "https://freesound.org/people/VSokorelos/sounds/346176/"
+author = "VSokorelos"

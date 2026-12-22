@@ -13,9 +13,16 @@
 //!   softer creak (`lower`), and a rifleman changing magazines clicks one out and clacks the
 //!   next home and racks the bolt (`reload`).
 //!
+//! * **Black powder**: a gun whose ball is slower than [`POWDER_MPS`] (the RPG's walnut
+//!   carbines) is a powder gun: the hammer snaps, the charge goes off in a deep boom with no
+//!   brass to fall, its ball hums past more than it cracks, and loading it is the breech
+//!   thrown open, a paper cartridge torn and pushed home, the breech shut and the hammer
+//!   cocked.
+//!
 //! Recorded takes (`gun_shot`, `gun_far`, `bullet_by`, `ricochet`, `bullet_hit`, `reload`,
-//! `bow_draw`, `bow_release`, `arrow_by`, `arrow_hit`) play where they are loaded, with the
-//! synthesis as the fallback.
+//! `bow_draw`, `bow_release`, `arrow_by`, `arrow_hit`; for powder guns `musket_shot`,
+//! `musket_far`, `powder_lock`, `breech_load`, `paper_tear`) play where they are loaded, with
+//! the synthesis as the fallback.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -54,8 +61,12 @@ const BODY_M: f64 = 1.2;
 const BULLET_MPS: f32 = 200.0;
 /// Speed of sound, m/s.
 const SOUND_MPS: f32 = 343.0;
+/// A gun whose ball flies slower than this is a black-powder gun (the RPG's carbines, 352 m/s;
+/// a modern rifle's bullet goes 600 and more), m/s.
+pub const POWDER_MPS: f32 = 450.0;
 
-/// Recorded takes: see the module doc.
+/// Recorded takes (`assets/audio/shots.json`, and `assets/audio/powder.json` for the
+/// black-powder guns): see the module doc.
 pub fn takes() -> &'static [TakeFile] {
     static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
     ALL.get_or_init(|| {
@@ -63,12 +74,20 @@ pub fn takes() -> &'static [TakeFile] {
         struct Json {
             files: Vec<TakeFile>,
         }
-        serde_json::from_str::<Json>(include_str!("../../../assets/audio/shots.json"))
-            .map(|t| t.files)
-            .unwrap_or_else(|e| {
-                engine_core::log::error!("audio: assets/audio/shots.json: {e}");
-                Vec::new()
-            })
+        [
+            ("shots", include_str!("../../../assets/audio/shots.json")),
+            ("powder", include_str!("../../../assets/audio/powder.json")),
+        ]
+        .into_iter()
+        .flat_map(|(name, text)| {
+            serde_json::from_str::<Json>(text)
+                .map(|t| t.files)
+                .unwrap_or_else(|e| {
+                    engine_core::log::error!("audio: assets/audio/{name}.json: {e}");
+                    Vec::new()
+                })
+        })
+        .collect()
     })
 }
 
@@ -160,6 +179,81 @@ pub(crate) fn report_sound(
     }
     f.last(1.6);
     f
+}
+
+/// A black-powder gun fired close to: the hammer's snap on the lock a moment before, then the
+/// charge going off in a deep, rolling boom (slower and rounder than a rifle's crack, with the
+/// whoomp of the smoke thrown out) and no case to fall.
+pub(crate) fn powder_report_sound(
+    fs: f32,
+    seed: u64,
+    close: bool,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let (mut f, mut rec, mut rng) = foley(fs, seed, recordings, wait);
+    // The lock: heard only near.
+    let lock = if close { 0.04 } else { 0.0 };
+    if close && !rec.take(&mut f, "powder_lock", 0.0, 0.03, 0.12) {
+        f.strike(
+            0.0,
+            0.0003,
+            0.35,
+            modes(
+                fs,
+                rng.range(2_000.0, 2_600.0),
+                &[(1.0, 0.02, 1.0), (2.4, 0.015, 0.4)],
+            ),
+        );
+    }
+    if !rec.take(&mut f, "musket_shot", lock, 0.17, 2.5) {
+        f.burst(lock, 0.01, Biquad::highpass(fs, 1_000.0, 0.7), 1.6, 0.05);
+        f.strike(
+            lock,
+            0.003,
+            6.0,
+            modes(
+                fs,
+                rng.range(55.0, 70.0),
+                &[(1.0, 0.3, 1.0), (1.6, 0.2, 0.6), (2.7, 0.12, 0.3)],
+            ),
+        );
+        // The smoke thrown out of the barrel.
+        f.whoosh(lock + 0.005, 0.35, 380.0, 160.0, 0.5);
+        f.burst(
+            lock + 0.01,
+            1.8,
+            Biquad::bandpass(fs, 320.0, 0.6),
+            0.16,
+            0.02,
+        );
+        let echo = rng.range(0.3, 0.5);
+        f.burst(
+            lock + echo,
+            1.3,
+            Biquad::lowpass(fs, 600.0, 0.7),
+            0.07,
+            0.04,
+        );
+    }
+    f.last(lock + 2.2);
+    f
+}
+
+/// A black-powder gun from far off: a soft deep thud and its long roll back off the land.
+pub(crate) fn powder_far_sound(
+    fs: f32,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let (mut f, mut rec, _) = foley(fs, seed, recordings, wait);
+    if rec.take(&mut f, "musket_far", 0.0, 0.2, 3.5) {
+        f.last(3.5);
+        return f;
+    }
+    // No far powder takes yet: a far rifle's, which is near enough.
+    far_report_sound(fs, seed, recordings, wait)
 }
 
 /// A rifle's report from far off: a dull thump and the echoes rolling back off the land.
@@ -289,6 +383,57 @@ pub(crate) fn reload_sound(fs: f32, seed: u64, recordings: &mut Recordings, wait
     f
 }
 
+/// A breech-loading powder carbine loaded: the breech thrown open, a paper cartridge torn open
+/// with the teeth and pushed in, the breech shut on it and the hammer cocked.
+pub(crate) fn powder_reload_sound(
+    fs: f32,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let (mut f, mut rec, mut rng) = foley(fs, seed, recordings, wait);
+    let clack = |f: &mut Foley, rng: &mut Noise, at: f32, force: f32| {
+        let fs = f.fs;
+        f.strike(
+            at,
+            0.0004,
+            force,
+            modes(
+                fs,
+                rng.range(1_300.0, 1_700.0),
+                &[(1.0, 0.03, 1.0), (2.2, 0.02, 0.5), (0.35, 0.04, 0.6)],
+            ),
+        );
+    };
+    // The breech thrown open.
+    if !rec.take(&mut f, "breech_load", 0.0, 0.03, 0.5) {
+        clack(&mut f, &mut rng, 0.0, 0.5);
+        clack(&mut f, &mut rng, 0.06, 0.3);
+    }
+    // The cartridge torn.
+    let tear = rng.range(0.6, 0.8);
+    if !rec.take(&mut f, "paper_tear", tear, 0.02, 0.4) {
+        let b = f.burst(tear, 0.18, Biquad::bandpass(fs, 3_200.0, 0.7), 0.05, 0.3);
+        b.grains = 0.9;
+    }
+    // Pushed home with the thumb.
+    let push = tear + rng.range(0.55, 0.7);
+    f.burst(push, 0.12, Biquad::bandpass(fs, 1_400.0, 0.9), 0.015, 0.4);
+    // The breech shut.
+    let shut = push + rng.range(0.4, 0.5);
+    if !rec.take(&mut f, "breech_load", shut, 0.035, 0.5) {
+        clack(&mut f, &mut rng, shut, 0.7);
+    }
+    // The hammer cocked.
+    let cock = shut + rng.range(0.45, 0.55);
+    if !rec.take(&mut f, "powder_lock", cock, 0.02, 0.4) {
+        clack(&mut f, &mut rng, cock, 0.25);
+        clack(&mut f, &mut rng, cock + 0.03, 0.2);
+    }
+    f.last(cock + 0.4);
+    f
+}
+
 /// A shot going by `miss` m off at `speed` m/s: an arrow's flutter, a bullet's whiz and snap.
 pub(crate) fn by_sound(
     fs: f32,
@@ -302,6 +447,29 @@ pub(crate) fn by_sound(
     let (mut f, mut rec, mut rng) = foley(fs, seed, recordings, wait);
     let near = 1.0 / (1.0 + miss.max(0.0) * 0.5);
     match arm {
+        Arm::Gun if speed < POWDER_MPS => {
+            // A round lead ball, barely faster than sound: a faint snap and a hum that drops
+            // as it goes.
+            if speed > SOUND_MPS {
+                f.burst(
+                    0.0,
+                    0.004,
+                    Biquad::highpass(fs, 900.0, 0.7),
+                    0.6 * near,
+                    0.1,
+                );
+            }
+            let b = f.burst(
+                0.0,
+                0.35,
+                Biquad::bandpass(fs, 1_800.0, 2.5),
+                0.3 * near,
+                0.4,
+            );
+            b.glide = Some((rng.range(1_900.0, 2_300.0), 700.0, 2.5));
+            b.wobble = rng.range(55.0, 80.0);
+            f.last(0.5);
+        }
         Arm::Gun => {
             if !rec.take(&mut f, "bullet_by", 0.0, 0.12 * near, 0.7) {
                 if speed > SOUND_MPS {
@@ -457,6 +625,8 @@ pub(crate) struct Shots {
     by: HashMap<Entity, f64>,
     /// Blows that struck bodies lately: where, when.
     bodies: Vec<(DVec3, f64)>,
+    /// Whether each gunner's last shot was black powder (their reload goes by it).
+    powder: HashMap<Entity, bool>,
 }
 
 /// How close the segment `a`..`b` passes `p`: the distance and the point.
@@ -531,6 +701,10 @@ pub(crate) fn shot_sounds(
                 draw_sound(fs, seed, false, &mut recordings, wait),
                 "shot.lower",
             ),
+            ("reload", ItemClass::Firearm) if state.powder.get(&t.entity) == Some(&true) => (
+                powder_reload_sound(fs, seed, &mut recordings, wait),
+                "shot.reload",
+            ),
             ("reload", ItemClass::Firearm) => {
                 (reload_sound(fs, seed, &mut recordings, wait), "shot.reload")
             }
@@ -566,10 +740,29 @@ pub(crate) fn shot_sounds(
                 landed.push(f);
             }
             state.by.remove(&shooter);
+            if arm == Arm::Gun {
+                if state.powder.len() > 512 {
+                    state.powder.clear();
+                }
+                state.powder.insert(shooter, tr.speed < POWDER_MPS);
+            }
             let d = tr.from.distance(ears);
             if running {
                 let seed = audio.next_seed();
+                let powder = arm == Arm::Gun && tr.speed < POWDER_MPS;
                 let (f, name, far, loud): (Foley, &str, f64, f32) = match arm {
+                    Arm::Gun if powder && d > FAR_M => (
+                        powder_far_sound(fs, seed, &mut recordings, wait),
+                        "shot.report_far",
+                        REPORT_M,
+                        0.8,
+                    ),
+                    Arm::Gun if powder => (
+                        powder_report_sound(fs, seed, d < 12.0, &mut recordings, wait),
+                        "shot.report",
+                        REPORT_M,
+                        1.0,
+                    ),
                     Arm::Gun if d > FAR_M => (
                         far_report_sound(fs, seed, &mut recordings, wait),
                         "shot.report_far",
