@@ -52,6 +52,7 @@ pub mod felled;
 pub mod ferry;
 pub mod fight_voices;
 mod fires;
+pub mod floes;
 pub mod floored;
 pub mod fog;
 pub(crate) mod foley;
@@ -459,7 +460,7 @@ impl Plugin for AudioPlugin {
                                     raising::raising_sounds,
                                     snared::snared_sounds,
                                     knitting::knitting_sounds,
-                                    (torches::torch_sounds, punts::punt_sounds),
+                                    (torches::torch_sounds, punts::punt_sounds, floes::floe_sounds),
                                 ),
                             ),
                         ),
@@ -940,6 +941,9 @@ pub struct AudioSettings {
     /// Burning torches near the ears: the flame's roar and crackle, roaring up when carried
     /// and swung, a whoomp as one catches (`torches.rs`).
     pub torches: bool,
+    /// Magic's ice floes on the water: freezing over, singing, cracking and breaking up
+    /// (`floes.rs`).
+    pub ice: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1104,6 +1108,7 @@ impl Default for AudioSettings {
             special_arrows: true,
             bones_knit: true,
             torches: true,
+            ice: true,
             battening: true,
             shouldered: true,
             smithy: true,

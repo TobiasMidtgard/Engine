@@ -9172,3 +9172,109 @@ sha256 = "d425dffb4507ca1e68c33e40367e010344e949839060f88cb79cad8179d3993f"
 license = "CC-BY-3.0"
 source = "https://freesound.org/people/CastleofSamples/sounds/145394/"
 author = "CastleofSamples"
+
+# Ice floes: cracking, singing lake ice, breaking up, crackling
+# Ice (ice_crack): Natural ice breaking and cracking, close.
+[[file]]
+path = "audio/foley/ice/nox_sound_ice_crack_625740.ogg"
+url = "https://cdn.freesound.org/previews/625/625740_9250976-hq.ogg"
+sha256 = "e92cdeacbbf127516ae9bdf66d38583662dbe446e073959d95ad1e5173843928"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nox_Sound/sounds/625740/"
+author = "Nox_Sound"
+# Ice (ice_crack): A single crack of an ice layer.
+[[file]]
+path = "audio/foley/ice/bram_ice_crack_18175.ogg"
+url = "https://cdn.freesound.org/previews/18/18175_2-hq.ogg"
+sha256 = "ef2f27f786cac3bac3c9f588d0e93f9bd5f98c745c7c2a8f2f946a053117488e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Bram/sounds/18175/"
+author = "Bram"
+# Ice (ice_crack): A short ice crack.
+[[file]]
+path = "audio/foley/ice/ecfike_ice_crack_177217.ogg"
+url = "https://cdn.freesound.org/previews/177/177217_2337290-hq.ogg"
+sha256 = "e80c18f1eeeb12a91e1b85edfd37880a6bd1027916c41ec76ac87b985b6ad903"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ecfike/sounds/177217/"
+author = "ecfike"
+# Ice (ice_crack): A short ice crack.
+[[file]]
+path = "audio/foley/ice/ecfike_ice_crack_177216.ogg"
+url = "https://cdn.freesound.org/previews/177/177216_2337290-hq.ogg"
+sha256 = "a4d7d9adcdca55c24dada8ae7a6dafecc69ef87433ab7cf428e390688d0c8f44"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ecfike/sounds/177216/"
+author = "ecfike"
+# Ice (ice_crack): An ice crack.
+[[file]]
+path = "audio/foley/ice/aurelon_ice_crack_422621.ogg"
+url = "https://cdn.freesound.org/previews/422/422621_8455865-hq.ogg"
+sha256 = "bb52d6ca9d84c637a58b8dbc9d91e44c5976af46cdaffa6328df755c349ab33a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Aurelon/sounds/422621/"
+author = "Aurelon"
+# Ice (ice_sing): New pond ice expanding in the sun: cracks and pops.
+[[file]]
+path = "audio/foley/ice/pressurechief_ice_sing_379737.ogg"
+url = "https://cdn.freesound.org/previews/379/379737_7036695-hq.ogg"
+sha256 = "34dff09e9c93b057fef25ec0f4060d5be5b835fa63e590bdd5e28d9656a5e40c"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/PressureChief/sounds/379737/"
+author = "PressureChief"
+# Ice (ice_sing): Glacier ice cracking, contact microphone.
+[[file]]
+path = "audio/foley/ice/drelliott0net_ice_sing_376184.ogg"
+url = "https://cdn.freesound.org/previews/376/376184_2776171-hq.ogg"
+sha256 = "74ce6486f3a61697878a57cdf554358b27b7e7920dc22efba8aa6c91960ed2bb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/drelliott0net/sounds/376184/"
+author = "drelliott0net"
+# Ice (ice_break): Ice splashing and sloshing in water.
+[[file]]
+path = "audio/foley/ice/al_barbosa_ice_break_150874.ogg"
+url = "https://cdn.freesound.org/previews/150/150874_1257975-hq.ogg"
+sha256 = "de761fb9167849e7b8aea11d3ca40ed6f6d36ab5132cb9aa2088d95c9165ba00"
+license = "CC0-1.0"
+source = "https://freesound.org/people/al.barbosa/sounds/150874/"
+author = "al.barbosa"
+# Ice (ice_break): Pond ice levered against the sheet: cracks, groans and thumps, hydrophones.
+[[file]]
+path = "audio/foley/ice/benboncan_ice_break_112589.ogg"
+url = "https://cdn.freesound.org/previews/112/112589_634166-hq.ogg"
+sha256 = "cc9d0887deb73ae0c7b4279b3707b562d362f7679eb8c9714a4d9a9629aa1d6e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/112589/"
+author = "Benboncan"
+# Ice (ice_break): Pond ice levered against the sheet, hydrophones.
+[[file]]
+path = "audio/foley/ice/benboncan_ice_break_112628.ogg"
+url = "https://cdn.freesound.org/previews/112/112628_634166-hq.ogg"
+sha256 = "5448db471732a2912bad2d83a81588c579aeb6773657e9b6cebe1dd20bfec9c5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/112628/"
+author = "Benboncan"
+# Ice (ice_form): Ice crystals tinkling on a frozen layer.
+[[file]]
+path = "audio/foley/ice/kariohlsen_ice_form_546424.ogg"
+url = "https://cdn.freesound.org/previews/546/546424_1866801-hq.ogg"
+sha256 = "10e0e0c3cebc6385e9bd010280cc2eb5f15ca5a9a74ec772fcd43187302b5666"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kariohlsen/sounds/546424/"
+author = "kariohlsen"
+# Ice (ice_form): Crushing ice, crunchy.
+[[file]]
+path = "audio/foley/ice/bcginn_ice_form_185716.ogg"
+url = "https://cdn.freesound.org/previews/185/185716_2793459-hq.ogg"
+sha256 = "1728039e3e8164a91a34e2af565f63fb6c87dbc6365d2e5c8141365d7079b303"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bcginn/sounds/185716/"
+author = "bcginn"
+# Ice (ice_form): Melting glacier ice: fine crackle and fizz.
+[[file]]
+path = "audio/foley/ice/georgehopkins_ice_form_537250.ogg"
+url = "https://cdn.freesound.org/previews/537/537250_1920058-hq.ogg"
+sha256 = "77059f2620a85111bd035ec84f5041a469be531a3e2ce3f6c65ddb55a83f7d66"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/GeorgeHopkins/sounds/537250/"
+author = "GeorgeHopkins"
