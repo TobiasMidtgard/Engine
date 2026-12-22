@@ -676,8 +676,15 @@ impl Landscape {
                 let blend = smooth(1.0, 1.25, t);
                 h = bed * (1.0 - blend) + h.max(shore) * blend;
             } else {
-                // Keep the land around the lake above the water so it can't spill.
-                h = h.max(shore * (1.0 - smooth(1.8, 2.1, t)));
+                // Keep the land around the lake above the water so it can't spill, but not on
+                // a zone's pad: the pad stays level for what is built on it (the yard by the
+                // shore, where the RPG's farm stands, rose 45 cm through its floor).
+                let pad = self
+                    .pads
+                    .iter()
+                    .map(|pad| pad.weight(p))
+                    .fold(0.0, f64::max);
+                h = h.max(shore * (1.0 - smooth(1.8, 2.1, t)) * (1.0 - pad));
             }
         }
         h

@@ -10,6 +10,7 @@
 //! Everything the player can change here has a [`PersistentId`] from its name, the same on
 //! every run, so a save finds it again (`saves`).
 
+use crate::builder::FurnitureLook;
 use engine::prelude::*;
 use engine::render::MaterialPreset;
 use engine::world::interior::{Portal, PortalKind, Room, RoomBox};
@@ -17,6 +18,7 @@ use engine::world::physics::{Collider, RigidBody};
 use engine::world::{PersistentId, Saved};
 use engine_rpg::{ItemContainer, WorldItem};
 use showcase::cottage::{self, Cottage, CottageLook, Face, FixedOpening, HouseSpec};
+use showcase::furniture::Kind;
 
 /// Where the farm stands.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -582,8 +584,9 @@ fn farmhouse(commands: &mut Commands) {
         Shape::Cuboid { size: [w, 0.04, d] },
         wood(),
     );
-    // Inside: table and benches, a bed, a hearth stone, a lamp.
-    block(
+    // Inside: table and benches, a bed, a hearth stone, a lamp. Drawn as joined timber in
+    // their boxes (the boxes stay their colliders).
+    let table = block(
         commands,
         "farmhouse table",
         at(1.2, 0.2 + 0.38, -0.6),
@@ -591,8 +594,9 @@ fn farmhouse(commands: &mut Commands) {
         0.0,
         wood(),
     );
-    for z in [-1.35, 0.15] {
-        block(
+    joined(commands, table, Kind::Table, [1.6, 0.76, 0.9], 1);
+    for (i, z) in [-1.35, 0.15].into_iter().enumerate() {
+        let bench = block(
             commands,
             "farmhouse bench",
             at(1.2, 0.2 + 0.22, z),
@@ -600,38 +604,36 @@ fn farmhouse(commands: &mut Commands) {
             0.0,
             dark_wood(),
         );
+        joined(
+            commands,
+            bench,
+            Kind::Bench,
+            [1.5, 0.44, 0.32],
+            i as u64 + 2,
+        );
     }
     // The bed is drawn to the mattress's height but solid only to 0.3 m, a step: the farmer walks
     // onto it to lie down (the NPC module's paths step up at most 0.4 m).
-    prop(
+    // A joined bed frame, its head board to the back wall; the straw tick, bolster and
+    // blanket on it are drawn by `farmhouse_dressing`.
+    let bed = prop(
         commands,
         "farmhouse bed",
-        Transform::from_translation(at(-2.7, 0.2 + 0.21, -1.6)),
+        Transform::from_translation(at(-2.7, 0.2 + 0.15, -1.6)),
         Shape::RoundedCuboid {
-            size: [1.0, 0.42, 2.0],
+            size: [1.0, 0.3, 2.0],
             radius: 0.03,
             segments: 0,
         },
         dark_wood(),
     );
+    joined(commands, bed, Kind::Bed, [1.0, 0.3, 2.0], 0);
     commands.spawn((
         Name::new("farmhouse bed frame"),
         Transform::from_translation(at(-2.7, 0.2 + 0.15, -1.6)),
         RigidBody::fixed(),
         Collider::cuboid(Vec3::new(0.5, 0.15, 1.0)),
     ));
-    prop(
-        commands,
-        "farmhouse bed blanket",
-        // Its top at the mattress height sleepers lie at.
-        Transform::from_translation(at(-2.7, 0.2 + crate::builder::MATTRESS - 0.04, -1.35)),
-        Shape::RoundedCuboid {
-            size: [0.96, 0.08, 1.45],
-            radius: 0.03,
-            segments: 0,
-        },
-        StandardMaterial::hex(0x7a3b2e).with_roughness(0.95),
-    );
     // The hearth in the back corner: an open fireplace with a kept fire, its smoke up a
     // chimney through the roof.
     let mut b = crate::builder::Builder::at(commands, at(0.0, 0.2, 0.0));
@@ -738,6 +740,200 @@ fn farmhouse(commands: &mut Commands) {
         at(3.3, 0.2 + 1.24, -2.35),
         90.0,
     );
+    farmhouse_dressing(commands, at(0.0, 0.2, 0.0));
+}
+
+/// Draw a box-centered piece as joined timber filling its box ([`FurnitureLook`]).
+fn joined(commands: &mut Commands, e: Entity, kind: Kind, size: [f32; 3], seed: u64) {
+    commands.entity(e).insert(FurnitureLook {
+        kind,
+        size: Vec3::from(size),
+        seed,
+    });
+}
+
+/// The farmhouse lived in, in the village's materials, in a frame on its floor's middle:
+/// limewash over the plaster, hewn joists, the bed made up, Ostrow's cloak and hat on pegs, a
+/// shelf of crocks and bowls, a pot crane and cauldron in the fireplace, logs and a bucket by
+/// it, herbs drying, the table laid and a rag rug under it.
+fn farmhouse_dressing(commands: &mut Commands, floor: DVec3) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (w, d, h, t) = FARM_SIZE;
+    // The walls' inner faces and the ceiling's underside, from the floor's middle.
+    let (ix, iz) = (w * 0.5 - t * 0.5, d * 0.5 - t * 0.5);
+    let ceiling = h - 0.04;
+    let (ww, wh, sill) = WINDOW;
+    let (ww, wh, sill) = (ww as f32, wh as f32, sill as f32);
+    let seed = 0xfa2e_0d00u64;
+    let mut k = Kit::new();
+    // Limewash on the four walls, the windows, the door and the fireplace left open.
+    let fire = [3.3 - 0.72, 3.3 + 0.72];
+    let walls: [(Vec3, f32, f32, Vec<[f32; 4]>); 4] = [
+        // Back, from the west corner.
+        (
+            Vec3::new(-ix, 0.0, -iz + 0.003),
+            0.0,
+            2.0 * ix,
+            vec![
+                [ix + 1.2 - ww * 0.5, ix + 1.2 + ww * 0.5, sill, sill + wh],
+                [ix + fire[0], 2.0 * ix + 0.01, -0.01, h],
+            ],
+        ),
+        // East, from the back corner: the window in its middle, the fireplace's cheek.
+        (
+            Vec3::new(ix - 0.003, 0.0, -iz),
+            -FRAC_PI_2,
+            2.0 * iz,
+            vec![
+                [iz - ww * 0.5, iz + ww * 0.5, sill, sill + wh],
+                [-0.01, 0.7, -0.01, h],
+            ],
+        ),
+        // Front, from the east corner: the doorway.
+        (
+            Vec3::new(ix, 0.0, iz - 0.003),
+            PI,
+            2.0 * ix,
+            vec![[
+                ix - FARM_DOOR_X as f32 - 0.6,
+                ix - FARM_DOOR_X as f32 + 0.6,
+                -0.01,
+                2.1,
+            ]],
+        ),
+        // West, from the front corner.
+        (Vec3::new(-ix + 0.003, 0.0, iz), FRAC_PI_2, 2.0 * iz, vec![]),
+    ];
+    for (i, (at, yaw, len, holes)) in walls.iter().enumerate() {
+        k.place(ob::at(*at, *yaw), |k| {
+            rk::limewash(k, *len, ceiling, holes, seed ^ i as u64);
+        });
+    }
+    // Joists front to back, clear of the chimney breast in the back east corner.
+    k.place(ob::at(Vec3::new(-ix, ceiling, -iz), 0.0), |k| {
+        rk::joists(k, 2.0 * ix - 1.4, 2.0 * iz, 0.6, 0.13, seed ^ 8);
+    });
+    // The bed made up, its head to the back wall.
+    let top = crate::builder::MATTRESS as f32;
+    let head = -2.6f32;
+    k.place(ob::at(Vec3::new(-2.7, 0.3, head), 0.0), |k| {
+        rk::straw_tick(k, 0.86, 1.94, top - 0.3, seed ^ 9);
+    });
+    k.place(ob::at(Vec3::new(-2.7, top - 0.03, head + 0.2), 0.0), |k| {
+        rk::bolster(k, 0.78, 0.075);
+    });
+    k.place(ob::at(Vec3::new(-2.7, top + 0.03, head + 0.4), 0.0), |k| {
+        rk::blanket(k, 0.9, 1.5, 0.24, WOOLS[0], seed ^ 10);
+    });
+    k.place(ob::at(Vec3::new(-2.05, 0.0, -0.35), 0.4), |k| {
+        rk::boots(k, true, seed ^ 11);
+    });
+    // Pegs on the west wall toward the door: his cloak, his hat, a second cloak.
+    let (rail0, rail1) = (2.45f32, 0.75f32);
+    k.place(ob::at(Vec3::new(-ix + 0.003, 0.0, rail0), FRAC_PI_2), |k| {
+        let pegs = rk::peg_rail(k, rail0 - rail1, 1.66, 0.42);
+        for (i, &px) in pegs.iter().enumerate() {
+            let at = Vec3::new(px, 1.66, 0.12);
+            match i % 3 {
+                0 => k.place(ob::at(at, 0.0), |k| {
+                    rk::cloak(k, 1.0, 0.46, WOOLS[2] * 0.8, seed ^ (20 + i as u64));
+                }),
+                1 => k.place(ob::at(at + Vec3::Z * -0.02, 0.0), |k| {
+                    rk::hat(k, 0.19, WOOLS[1] * 0.6);
+                }),
+                _ => k.place(ob::at(at, 0.0), |k| {
+                    rk::cloak(k, 0.9, 0.42, WOOLS[4] * 0.85, seed ^ (20 + i as u64));
+                }),
+            }
+        }
+    });
+    // A shelf on the back wall between the bed and the window: crocks, bowls, a plate.
+    let shelf_y = 1.62;
+    k.place(ob::at(Vec3::new(-1.85, 0.0, -iz), 0.0), |k| {
+        rk::shelf(k, 1.4, 0.28, shelf_y);
+        let glazes = [
+            Vec3::new(0.48, 0.24, 0.13),
+            Vec3::new(0.3, 0.36, 0.26),
+            Vec3::new(0.56, 0.45, 0.28),
+            Vec3::new(0.42, 0.3, 0.2),
+        ];
+        for (i, (x, r, hgt)) in [
+            (0.16, 0.08, 0.26),
+            (0.4, 0.07, 0.32),
+            (0.64, 0.09, 0.2),
+            (0.86, 0.06, 0.18),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            k.place(ob::at(Vec3::new(x, shelf_y, 0.14), 0.0), |k| {
+                rk::crock(k, r, hgt, glazes[i])
+            });
+        }
+        for j in 0..3 {
+            k.place(
+                ob::at(Vec3::new(1.08, shelf_y + j as f32 * 0.045, 0.15), j as f32),
+                |k| rk::bowl(k, 0.08 - j as f32 * 0.006),
+            );
+        }
+        k.place(ob::at(Vec3::new(1.3, shelf_y, 0.03), 0.0), |k| {
+            rk::plate(k, 0.12)
+        });
+    });
+    // In the fireplace: a pot crane on its west cheek, the cauldron over the fire.
+    let hearth = 0.175f32;
+    k.place(
+        ob::at(Vec3::new(3.3 - 0.36, hearth, -iz + 0.32), 0.0),
+        |k| {
+            let hook = rk::crane(k, 0.66, 0.34);
+            k.place(ob::at(hook, 0.0), |k| rk::cauldron(k, 0.14, 0.3));
+        },
+    );
+    // Split logs against the back wall beside the fireplace, a bucket by the east wall.
+    k.place(ob::at(Vec3::new(1.9, 0.0, -iz + 0.002), 0.0), |k| {
+        rk::log_pile(k, 0.62, 0.55, 0.38, seed ^ 12)
+    });
+    k.place(ob::at(Vec3::new(3.45, 0.0, -1.7), 0.5), |k| {
+        rk::bucket(k, 0.15, 0.3, seed ^ 13)
+    });
+    // Herbs drying from a joist toward the hearth.
+    for (i, (x, z)) in [(2.05f32, -1.9f32), (2.35, -1.75), (2.6, -1.95)]
+        .into_iter()
+        .enumerate()
+    {
+        k.place(ob::at(Vec3::new(x, ceiling - 0.14, z), i as f32), |k| {
+            rk::herbs(k, seed ^ (30 + i as u64))
+        });
+    }
+    // The table laid at the back side (the bread, knife and apples are things to take).
+    let (tx, tz, ty) = (1.2f32, -0.6f32, 0.76f32);
+    for (i, along) in [-0.5f32, 0.05].into_iter().enumerate() {
+        k.place(ob::at(Vec3::new(tx + along, ty, tz - 0.26), 0.0), |k| {
+            rk::bowl(k, 0.075)
+        });
+        k.place(
+            ob::at(Vec3::new(tx + along + 0.18, ty, tz - 0.3), i as f32 + 0.6),
+            rk::tankard,
+        );
+    }
+    k.place(ob::at(Vec3::new(tx, 0.0, tz), FRAC_PI_2), |k| {
+        rk::rug(k, 1.9, 2.7, seed ^ 14)
+    });
+    commands.spawn((
+        Name::new("farmhouse dressing"),
+        Transform::from_translation(floor),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// An open shed with hay, a crate of tools and a rope.
@@ -1177,6 +1373,9 @@ fn container(
     commands
         .entity(e)
         .insert((ItemContainer::with_loot(label, list), stage_id(name), Saved));
+    if let Some(kind) = Kind::from_name(name) {
+        joined(commands, e, kind, size, 1);
+    }
 }
 
 /// Builds the farm at the [`Site`] (`Startup`).
