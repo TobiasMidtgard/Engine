@@ -860,6 +860,21 @@ compresses and stretches.
   stays down until `get_up_back` or `get_up_front`.
   `generated_shots takedowns <rocketbox dir>` is a castle yard at sundown (`TAKEDOWNS_OFF`,
   `TAKEDOWNS_ONLY`, `TAKEDOWNS_FILM`).
+- **Takedowns that go wrong, and on sleepers (`build/humanoid/missed.rs`).** The same paired
+  solver. `takedown_choke_broken` + `broke_choke` (`CHOKE_BROKEN_SECS`): the victim tucks its
+  chin, hauls on the forearm and drives its right elbow back (`elbowed`), ducks out
+  (`broke_free`) and turns with its hands up while the attacker doubles over.
+  `takedown_knife_twisted` + `twisted_knife_away` (`KNIFE_TWISTED_SECS`): both hands catch the
+  knife wrist short of the ribs and twist it out until the dagger drops (`dagger_dropped`, the
+  game drops one), then a shove free (`broke_free`). Both victims end `ESCAPED_TO` from where
+  they stood, turned `ESCAPED_TURN` (the game moves the root there), back in the graph's `move`.
+  On a body `asleep` in bed the attacker stands at `SLEEPER_FROM` (in the sleeper's frame)
+  turned `SLEEPER_TURN`: `takedown_smother` + `smothered` (`SMOTHER_SECS`; a hand over the
+  mouth, a hand on the chest, the sleeper waking, kicking and clawing at the arm until it goes
+  limp, `smother_limp`, then `out_cold_in_bed`) and `takedown_sleeper_lethal` +
+  `stabbed_asleep` (`SLEEPER_LETHAL_SECS`; the mouth covered, the dagger down into the chest,
+  `stab`, a jerk, then `dead_in_bed`). `generated_shots missed <rocketbox dir>` is a barracks
+  by lamplight (`MISSED_OFF`, `MISSED_ONLY`, `MISSED_FILM`).
 - **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
   (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
   `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back

@@ -149,6 +149,10 @@
 //! * `pikes`: a house raising: three neighbours heave a timber bent upright with pike poles,
 //!   walking in under it as it rises. Stills at their own moments (`PIKES_ONLY=a,b` for some),
 //!   or with `PIKES_FILM=1` frames at 30 fps; `PIKES_OFF=1` heaves with the boat-hook push.
+//! * `missed`: takedowns gone wrong and on sleepers in a barracks by lamplight: a choke
+//!   broken with an elbow, a knife twisted out of the hand, two sleepers smothered and
+//!   stabbed. Stills at their own moments (`MISSED_ONLY=a,b` for some), or with
+//!   `MISSED_FILM=1` frames at 30 fps; `MISSED_OFF=1` plays the takedowns that always work.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -622,6 +626,10 @@ fn main() {
     }
     if mode == "pikes" {
         pikes(&models, &out, width, height);
+        return;
+    }
+    if mode == "missed" {
+        missed(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -12715,6 +12723,377 @@ fn pikes(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 _ => (
                     DVec3::new(6.0, 1.9, p.z - 0.6),
                     DVec3::new(0.0, 1.5, p.z - 1.6),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Takedowns gone wrong and on sleepers, in a barracks by lamplight: a guard breaks a choke
+/// with an elbow and turns on his attacker, another twists the knife out of the hand at his
+/// mouth, and two asleep on their cots are smothered and stabbed. Stills at their own moments
+/// (`MISSED_ONLY=a,b` for some), or with `MISSED_FILM=1` frames at 30 fps; `MISSED_OFF=1`
+/// plays the old takedowns that always work (the sleepers taken as if standing).
+fn missed(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CHOKE_BROKEN_SECS, DAGGER_DROPPED_AT, ESCAPED_TO, ESCAPED_TURN, KNIFE_TWISTED_SECS,
+        SLEEPER_FROM, SLEEPER_TURN, TAKEDOWN_BEHIND,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("MISSED_OFF").is_ok();
+    let film = std::env::var("MISSED_FILM").is_ok();
+    let only = std::env::var("MISSED_ONLY").ok();
+    let mut s = stage(width, height);
+    // Night: the sun all but out; lamps carry the room.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 600.0;
+            l.color = [0.6, 0.7, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(0.4, -0.7, -0.5), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(2900 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    // The barracks: plank floor, plastered walls on timber, a low ceiling beam, two cots
+    // against the back wall, a rack of spears, a table with a lamp.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([14.0, 0.04, 10.0], DVec3::new(0.0, 0.02, -1.0), 0x5a4330),
+            ([14.0, 6.0, 0.3], DVec3::new(0.0, 3.0, -4.0), 0x9c9280),
+            ([0.3, 6.0, 10.0], DVec3::new(-6.5, 3.0, -1.0), 0x968c7a),
+            ([14.0, 0.25, 0.3], DVec3::new(0.0, 4.6, -3.8), 0x4a3424),
+            ([14.0, 0.25, 0.3], DVec3::new(0.0, 2.9, -3.8), 0x4a3424),
+        ],
+    );
+    for j in 0..20 {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[(
+                [14.0, 0.006, 0.02],
+                DVec3::new(0.0, 0.043, -4.0 + j as f64 * 0.42),
+                0x3e2e21,
+            )],
+        );
+    }
+    for x in [-5.0f64, -2.0, 1.0, 4.0] {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[([0.22, 6.0, 0.12], DVec3::new(x, 3.0, -3.82), 0x4a3424)],
+        );
+    }
+    // Cots: a frame, a straw mattress whose top is at 0.5, a pillow at the wall end, a
+    // blanket over the foot.
+    let cots = [DVec3::new(1.6, 0.0, -2.75), DVec3::new(4.3, 0.0, -2.75)];
+    for c in cots {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[
+                ([0.9, 0.08, 2.0], c + DVec3::new(0.0, 0.36, 0.1), 0x5c4128),
+                ([0.84, 0.1, 1.94], c + DVec3::new(0.0, 0.45, 0.1), 0x9c8a5c),
+                ([0.5, 0.08, 0.3], c + DVec3::new(0.0, 0.54, -0.75), 0xd8d0bc),
+                ([0.88, 0.04, 0.8], c + DVec3::new(0.0, 0.52, 0.72), 0x5d4a6a),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(-0.4, 0.18, -0.85),
+                    0x4a3424,
+                ),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(0.4, 0.18, -0.85),
+                    0x4a3424,
+                ),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(-0.4, 0.18, 1.05),
+                    0x4a3424,
+                ),
+                (
+                    [0.08, 0.36, 0.08],
+                    c + DVec3::new(0.4, 0.18, 1.05),
+                    0x4a3424,
+                ),
+            ],
+        );
+    }
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([1.4, 0.06, 0.7], DVec3::new(-4.6, 0.76, -3.2), 0x6a4c30),
+            ([0.06, 0.74, 0.6], DVec3::new(-5.2, 0.37, -3.2), 0x5c4128),
+            ([0.06, 0.74, 0.6], DVec3::new(-4.0, 0.37, -3.2), 0x5c4128),
+            ([2.0, 0.08, 0.1], DVec3::new(-1.6, 1.5, -3.78), 0x4a3424),
+        ],
+    );
+    for j in 0..4 {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[(
+                [0.03, 2.2, 0.03],
+                DVec3::new(-2.3 + j as f64 * 0.45, 1.1, -3.7),
+                0x6b5034,
+            )],
+        );
+    }
+    let glow = |s: &mut Stage, at: DVec3, lm: f32| {
+        solid(
+            s,
+            Shape::Sphere {
+                radius: 0.05,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.55, 0.2], 9.0),
+            Transform::from_translation(at),
+        );
+        let lt = Transform::from_translation(at + DVec3::new(0.0, 0.05, 0.2));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.62, 0.3],
+                intensity_lm: lm,
+                range: 9.0,
+                radius: 0.05,
+            },
+        ));
+    };
+    glow(&mut s, DVec3::new(-4.5, 0.95, -3.1), 700.0);
+    for x in [-3.4f64, 0.0, 3.0] {
+        glow(&mut s, DVec3::new(x, 2.2, -3.7), 1100.0);
+    }
+    // The pairs taken from behind, facing +X (the victim TAKEDOWN_BEHIND ahead).
+    let yaw_x = -std::f32::consts::FRAC_PI_2;
+    let behind = |x: f64, z: f64, k: f64| {
+        (
+            DVec3::new(x, 0.0, z),
+            DVec3::new(x - TAKEDOWN_BEHIND as f64 * k, 0.0, z),
+        )
+    };
+    let k6 = people[6].1 as f64 / 1.8;
+    let k8 = people[8].1 as f64 / 1.8;
+    let (v0, a0) = behind(-3.6, 0.2, k6);
+    let (v1, a1) = behind(-0.6, 0.6, k8);
+    let choke_v = spawn(&mut s, 1, v0, yaw_x);
+    let choke_a = spawn(&mut s, 6, a0, yaw_x);
+    let knife_v = spawn(&mut s, 10, v1, yaw_x);
+    let knife_a = spawn(&mut s, 8, a1, yaw_x);
+    // The sleepers on their cots (heads to the wall: the sleeper's +Z is -Z here), each
+    // attacker beside its cot.
+    let sleeper_yaw = std::f32::consts::PI;
+    let sleepers: Vec<(Entity, Entity, f64)> = [(3usize, 5usize), (2, 6)]
+        .into_iter()
+        .zip(cots)
+        .map(|((v, a), c)| {
+            let k = people[a].1 as f64 / 1.8;
+            let r = Quat::from_rotation_y(sleeper_yaw);
+            let from = c + (r * SLEEPER_FROM).as_dvec3() * k;
+            let victim = spawn(&mut s, v, c, sleeper_yaw);
+            let attacker = spawn(&mut s, a, from, sleeper_yaw + SLEEPER_TURN.to_radians());
+            (victim, attacker, k)
+        })
+        .collect();
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    const CHOKE_AT: f64 = 3.0;
+    const KNIFE_AT: f64 = 6.5;
+    const SMOTHER_AT: f64 = 10.0;
+    const STAB_AT: f64 = 14.3;
+    let last = 17.9;
+    let stills: Vec<(&str, f64)> = vec![
+        ("room", 2.8),
+        ("choke_hold", CHOKE_AT + 0.75),
+        ("choke_elbow", CHOKE_AT + 1.2),
+        ("choke_duck", CHOKE_AT + 1.55),
+        ("choke_faced", CHOKE_AT + 2.45),
+        ("knife_caught", KNIFE_AT + 0.65),
+        ("knife_twist", KNIFE_AT + 1.0),
+        ("knife_free", KNIFE_AT + 1.45),
+        ("knife_faced", KNIFE_AT + 2.42),
+        ("smother_wake", SMOTHER_AT + 0.8),
+        ("smother_struggle", SMOTHER_AT + 1.6),
+        ("smother_limp", SMOTHER_AT + 3.0),
+        ("smother_after", SMOTHER_AT + 3.95),
+        ("stab_down", STAB_AT + 0.8),
+        ("stab_jerk", STAB_AT + 1.0),
+        ("stab_after", STAB_AT + 3.2),
+        ("room_after", 17.8),
+        ("choke_front", CHOKE_AT + 0.76),
+        ("knife_front", KNIFE_AT + 0.66),
+    ];
+    let snap = |s: &mut Stage, e: Entity, k: f64| {
+        let mut tr = s.app.world.get_mut::<Transform>(e).unwrap();
+        let r = tr.rotation;
+        tr.translation += (r * ESCAPED_TO).as_dvec3() * k;
+        tr.rotation = r * Quat::from_rotation_y(ESCAPED_TURN.to_radians());
+    };
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 0 {
+            for &(v, _, _) in &sleepers {
+                set(&mut s, v, "sleep", 1.0);
+            }
+        }
+        if now(CHOKE_AT) {
+            let (a, v) = if off {
+                ("takedown_choke", "choked")
+            } else {
+                ("takedown_choke_broken", "broke_choke")
+            };
+            trigger(&mut s, choke_a, a);
+            trigger(&mut s, choke_v, v);
+        }
+        if now(KNIFE_AT) {
+            let (a, v) = if off {
+                ("takedown_lethal", "stabbed_from_behind")
+            } else {
+                ("takedown_knife_twisted", "twisted_knife_away")
+            };
+            trigger(&mut s, knife_a, a);
+            trigger(&mut s, knife_v, v);
+        }
+        for (g, at) in [(0usize, SMOTHER_AT), (1, STAB_AT)] {
+            if now(at) {
+                let (v, a, _) = sleepers[g];
+                let names = match (off, g) {
+                    (true, 0) => ("takedown_choke", "choked"),
+                    (true, _) => ("takedown_lethal", "stabbed_from_behind"),
+                    (false, 0) => ("takedown_smother", "smothered"),
+                    (false, _) => ("takedown_sleeper_lethal", "stabbed_asleep"),
+                };
+                trigger(&mut s, a, names.0);
+                trigger(&mut s, v, names.1);
+            }
+        }
+        if !off {
+            if now(CHOKE_AT + CHOKE_BROKEN_SECS as f64) {
+                snap(&mut s, choke_v, people[1].1 as f64 / 1.8);
+            }
+            if now(KNIFE_AT + KNIFE_TWISTED_SECS as f64) {
+                snap(&mut s, knife_v, people[10].1 as f64 / 1.8);
+            }
+            // The dropped dagger on the boards at the knife attacker's feet.
+            if now(KNIFE_AT + DAGGER_DROPPED_AT as f64 + 0.35) {
+                let t = Transform::from_translation(a1 + DVec3::new(0.5, 0.025, -0.25))
+                    .with_rotation(Quat::from_rotation_y(0.7));
+                solid(
+                    &mut s,
+                    Shape::Cuboid {
+                        size: [0.03, 0.02, 0.3],
+                    },
+                    StandardMaterial::hex(0xb8bcc4)
+                        .with_metallic(0.9)
+                        .with_roughness(0.3),
+                    t,
+                );
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                // Along the room from pair to pair to the cots.
+                let w = |a: f64, b: f64| ((t - a) / (b - a)).clamp(0.0, 1.0);
+                let ease = |u: f64| u * u * (3.0 - 2.0 * u);
+                let x = -3.3
+                    + 3.0 * ease(w(5.8, 6.6))
+                    + 3.6 * ease(w(9.4, 10.2))
+                    + 2.6 * ease(w(13.6, 14.4));
+                s.shoot(
+                    &out.join(format!("missed_{:03}.png", f / 2)),
+                    DVec3::new(x + 0.4, 1.9, 3.4),
+                    DVec3::new(x + 0.2, 0.85, -1.4),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let c = if name.starts_with("choke") {
+                (v0 + a0) * 0.5
+            } else if name.starts_with("knife") {
+                (v1 + a1) * 0.5
+            } else if name.starts_with("smother") {
+                cots[0] + DVec3::new(0.4, 0.0, 0.0)
+            } else {
+                cots[1] + DVec3::new(0.4, 0.0, 0.0)
+            };
+            let (eye, target) = match name {
+                "room" | "room_after" => (DVec3::new(0.4, 2.1, 7.2), DVec3::new(0.3, 1.1, -1.6)),
+                n if n.ends_with("front") => {
+                    (c + DVec3::new(2.4, 1.5, 0.6), c + DVec3::new(0.0, 1.3, 0.0))
+                }
+                n if n.starts_with("choke") || n.starts_with("knife") => {
+                    (c + DVec3::new(0.5, 1.5, 2.6), c + DVec3::new(0.3, 1.1, 0.0))
+                }
+                _ => (
+                    c + DVec3::new(1.5, 1.6, 0.55),
+                    c + DVec3::new(-0.3, 0.78, -0.6),
                 ),
             };
             if !warmed {

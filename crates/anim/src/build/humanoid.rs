@@ -46,6 +46,7 @@ mod lamp;
 mod limewash;
 mod market;
 mod merry;
+mod missed;
 mod nip;
 mod pike;
 mod quay;
@@ -155,6 +156,13 @@ pub use market::{
 pub use merry::{
     CLAP, CLAPPING, COUNT, COUNTING, DANCE, DANCING, EYES, MERRY, MOUTH, PIPE, PIPE_DIR,
     PIPE_LENGTH, PIPING,
+};
+pub use missed::{
+    BROKE_CHOKE, CHOKE_BROKE_FREE_AT, CHOKE_BROKEN_SECS, DAGGER_DROPPED_AT, DEAD_IN_BED,
+    ELBOWED_AT, ESCAPED_TO, ESCAPED_TURN, KNIFE_BROKE_FREE_AT, KNIFE_TWISTED_SECS, OUT_COLD_IN_BED,
+    PAIRS as MISSED_PAIRS, SLEEPER_FROM, SLEEPER_LETHAL_SECS, SLEEPER_SHEATHED_AT, SLEEPER_STAB_AT,
+    SLEEPER_TURN, SMOTHER_LIMP_AT, SMOTHER_SECS, SMOTHERED, STABBED_ASLEEP, TAKEDOWN_CHOKE_BROKEN,
+    TAKEDOWN_KNIFE_TWISTED, TAKEDOWN_SLEEPER_LETHAL, TAKEDOWN_SMOTHER, TWISTED_KNIFE_AWAY,
 };
 pub use nip::{
     BELT_PURSE, CAUGHT_HANDS_UP, CUT_CLIPS, CUT_SECS, HANDS_RAISED, KNIFE_OUT, PAT_PURSE_CLIP,
@@ -4644,6 +4652,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(smithy::clips(s))
     .chain(snow::clips(s))
     .chain(takedown::clips(s))
+    .chain(missed::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5130,6 +5139,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .into_iter()
             .chain(parkour::states())
             .chain(takedown::states())
+            .chain(missed::states())
             .chain(carry::states())
             .chain(prone::states())
             .chain(chores::states())
@@ -5285,6 +5295,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(fright::transitions())
             .chain(wounded::transitions())
             .chain(takedown::transitions())
+            .chain(missed::transitions())
             .chain(carry::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())

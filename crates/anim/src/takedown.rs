@@ -12,8 +12,12 @@ use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
 use crate::animator::{AnimationLibrary, Animator};
+use crate::build::humanoid::MISSED_PAIRS;
 pub use crate::build::humanoid::TAKEDOWN_BEHIND;
-use crate::build::humanoid::{DAGGER_SHEATHED_AT, TAKEDOWN_LETHAL, Takedown};
+use crate::build::humanoid::{
+    DAGGER_DROPPED_AT, DAGGER_SHEATHED_AT, SLEEPER_SHEATHED_AT, TAKEDOWN_KNIFE_TWISTED,
+    TAKEDOWN_LETHAL, TAKEDOWN_SLEEPER_LETHAL, Takedown,
+};
 
 /// This module's: the dagger in the right fist (0 or 1).
 pub const DAGGER_IN_HAND: &str = "dagger_in_hand";
@@ -31,11 +35,21 @@ pub(crate) fn play_takedown(
         if animator.skeleton.index_of("upper_arm_r").is_none() {
             continue;
         }
-        if let Some(kind) = Takedown::ALL.iter().find(|k| k.attacker_clip() == t.name) {
-            if let Some(clip) = library.clip(kind.attacker_clip()) {
+        let attacker = Takedown::ALL
+            .iter()
+            .map(|k| k.attacker_clip())
+            .chain(MISSED_PAIRS.iter().map(|p| p.0))
+            .find(|&a| a == t.name);
+        if let Some(name) = attacker {
+            if let Some(clip) = library.clip(name) {
                 animator.play_over(clip, 0.15, 0.3);
             }
-        } else if Takedown::ALL.iter().any(|k| k.victim_clip() == t.name) {
+        } else if Takedown::ALL
+            .iter()
+            .map(|k| k.victim_clip())
+            .chain(MISSED_PAIRS.iter().map(|p| p.1))
+            .any(|v| v == t.name)
+        {
             animator.stop_overlay(0.1);
         }
     }
@@ -44,9 +58,15 @@ pub(crate) fn play_takedown(
 /// Say whether the dagger is out.
 pub(crate) fn show_dagger(mut q: Query<(&Animator, &mut AnimationParams)>) {
     for (animator, mut params) in &mut q {
-        let out = animator
-            .overlay()
-            .is_some_and(|o| o.clip.name == TAKEDOWN_LETHAL && o.time < DAGGER_SHEATHED_AT);
+        let out = animator.overlay().is_some_and(|o| {
+            let until = match o.clip.name.as_str() {
+                TAKEDOWN_LETHAL => DAGGER_SHEATHED_AT,
+                TAKEDOWN_KNIFE_TWISTED => DAGGER_DROPPED_AT,
+                TAKEDOWN_SLEEPER_LETHAL => SLEEPER_SHEATHED_AT,
+                _ => return false,
+            };
+            o.time < until
+        });
         let v = if out { 1.0 } else { 0.0 };
         if params.get(DAGGER_IN_HAND) != v {
             params.set(DAGGER_IN_HAND, v);

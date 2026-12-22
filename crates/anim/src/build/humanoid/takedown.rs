@@ -161,16 +161,22 @@ impl Hand {
 
 /// Both bodies of a takedown: keys by phase, each one's hands, their floor curves
 /// ((s, 0..1)).
-struct Pair {
-    secs: f32,
-    attacker: Vec<Key>,
-    victim: Vec<Key>,
-    attacker_hands: [Hand; 2],
-    victim_hands: [Hand; 2],
-    attacker_floor: Vec<(f32, f32)>,
-    victim_floor: Vec<(f32, f32)>,
-    events: Vec<(f32, &'static str)>,
+pub(super) struct Pair {
+    pub(super) secs: f32,
+    pub(super) attacker: Vec<Key>,
+    pub(super) victim: Vec<Key>,
+    pub(super) attacker_hands: [Hand; 2],
+    pub(super) victim_hands: [Hand; 2],
+    pub(super) attacker_floor: Vec<(f32, f32)>,
+    pub(super) victim_floor: Vec<(f32, f32)>,
+    pub(super) events: Vec<(f32, &'static str)>,
+    /// The victim's root in the attacker's frame: turned this many degrees about up, this far
+    /// (m, × height / 1.8).
+    pub(super) victim_at: (f32, Vec3),
 }
+
+/// Behind the victim, both facing the same way.
+pub(super) const BEHIND: (f32, Vec3) = (0.0, Vec3::new(0.0, 0.0, -TAKEDOWN_BEHIND));
 
 /// `keys` (s, value) at `t`, eased between.
 pub(super) fn eased_at(t: f32, keys: &[(f32, f32)]) -> f32 {
@@ -205,9 +211,27 @@ pub(super) fn model_of(s: &Skeleton, posed: &[(&'static str, Xf)]) -> Vec<Xf> {
 }
 
 /// `m` moved `dz` along Z (into the other body's frame).
+#[cfg(test)]
 fn moved(mut m: Vec<Xf>, dz: f32) -> Vec<Xf> {
     for x in &mut m {
         x.t.z += dz;
+    }
+    m
+}
+
+/// The victim's model frames `m` in the attacker's frame (`back`: the attacker's in the
+/// victim's).
+fn placed(s: &Skeleton, mut m: Vec<Xf>, at: (f32, Vec3), back: bool) -> Vec<Xf> {
+    let r = Quat::from_rotation_y(at.0.to_radians());
+    let d = at.1 * body_scale(s);
+    for x in &mut m {
+        if back {
+            x.t = r.inverse() * (x.t - d);
+            x.r = r.inverse() * x.r;
+        } else {
+            x.t = r * x.t + d;
+            x.r = r * x.r;
+        }
     }
     m
 }
@@ -281,8 +305,7 @@ fn victim_body(s: &Skeleton, p: &Pair, t: f32) -> Vec<(&'static str, Xf)> {
 
 /// The attacker's pose at `t`, its hands on the victim.
 fn attacker_pose(s: &Skeleton, p: &Pair, t: f32) -> Vec<(&'static str, Xf)> {
-    let k = body_scale(s);
-    let victim = moved(model_of(s, &victim_body(s, p, t)), -TAKEDOWN_BEHIND * k);
+    let victim = placed(s, model_of(s, &victim_body(s, p, t)), p.victim_at, false);
     let body = Key::sample(s, &p.attacker, t / p.secs).1;
     with_hands(s, body, |own| {
         [0, 1].map(|side| goal(s, side, &p.attacker_hands[side], own, &victim, t))
@@ -291,8 +314,7 @@ fn attacker_pose(s: &Skeleton, p: &Pair, t: f32) -> Vec<(&'static str, Xf)> {
 
 /// The victim's pose at `t`, its hands on the attacker.
 fn victim_pose(s: &Skeleton, p: &Pair, t: f32) -> Vec<(&'static str, Xf)> {
-    let k = body_scale(s);
-    let attacker = moved(model_of(s, &attacker_pose(s, p, t)), TAKEDOWN_BEHIND * k);
+    let attacker = placed(s, model_of(s, &attacker_pose(s, p, t)), p.victim_at, true);
     with_hands(s, victim_body(s, p, t), |own| {
         [0, 1].map(|side| goal(s, side, &p.victim_hands[side], own, &attacker, t))
     })
@@ -301,10 +323,28 @@ fn victim_pose(s: &Skeleton, p: &Pair, t: f32) -> Vec<(&'static str, Xf)> {
 pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     let mut out = Vec::new();
     for kind in Takedown::ALL {
-        let p = kind.pair();
+        out.extend(pair_clips(
+            s,
+            &kind.pair(),
+            kind.attacker_clip(),
+            kind.victim_clip(),
+        ));
+    }
+    out.extend(lying_clips(s));
+    out
+}
+
+/// A pair's two clips, the attacker's and the victim's, made on one clock.
+pub(super) fn pair_clips(
+    s: &Skeleton,
+    p: &Pair,
+    attacker_name: &str,
+    victim_name: &str,
+) -> [AnimationClip; 2] {
+    {
         let samples = (p.secs * 30.0) as usize + 1;
-        let attacker = AnimationClip::from_fn(kind.attacker_clip(), p.secs, samples, false, |ph| {
-            attacker_pose(s, &p, ph * p.secs)
+        let attacker = AnimationClip::from_fn(attacker_name, p.secs, samples, false, |ph| {
+            attacker_pose(s, p, ph * p.secs)
         })
         .with_curve("effort", samples, |ph| {
             Key::sample(s, &p.attacker, ph).0.effort
@@ -312,8 +352,8 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         .with_curve("floor", samples, |ph| {
             eased_at(ph * p.secs, &p.attacker_floor)
         });
-        let victim = AnimationClip::from_fn(kind.victim_clip(), p.secs, samples, false, |ph| {
-            victim_pose(s, &p, ph * p.secs)
+        let victim = AnimationClip::from_fn(victim_name, p.secs, samples, false, |ph| {
+            victim_pose(s, p, ph * p.secs)
         })
         .with_curve("effort", samples, |ph| {
             Key::sample(s, &p.victim, ph).0.effort
@@ -326,11 +366,8 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
             attacker = attacker.with_event(t / p.secs, name, Some("hand_r"));
             victim = victim.with_event(t / p.secs, name, Some("head"));
         }
-        out.push(attacker);
-        out.push(victim);
+        [attacker, victim]
     }
-    out.extend(lying_clips(s));
-    out
 }
 
 /// The three lying loops, in [`super::carry::LIES`] order.
@@ -513,7 +550,14 @@ fn kneeling(at: f32, effort: f32) -> Key {
 
 /// Standing braced with the feet at `l` and `r` (attacker's frame), the trunk leant `roll`
 /// (negative: the head to the right, beside the victim's).
-fn braced(at: f32, hips: Vec3, pitch: f32, roll: f32, [l, r]: [Vec3; 2], effort: f32) -> Key {
+pub(super) fn braced(
+    at: f32,
+    hips: Vec3,
+    pitch: f32,
+    roll: f32,
+    [l, r]: [Vec3; 2],
+    effort: f32,
+) -> Key {
     Key {
         at,
         hips,
@@ -529,7 +573,7 @@ fn braced(at: f32, hips: Vec3, pitch: f32, roll: f32, [l, r]: [Vec3; 2], effort:
 }
 
 /// An open hand's goal, its fingers and palm along the given directions.
-fn hand(t: f32, p: Vec3, fingers: Vec3, palm: Vec3) -> Waypoint {
+pub(super) fn hand(t: f32, p: Vec3, fingers: Vec3, palm: Vec3) -> Waypoint {
     (t, p, fingers.normalize(), palm.normalize())
 }
 
@@ -726,6 +770,7 @@ fn choke() -> Pair {
         attacker_floor: vec![(3.0, 0.0), (3.15, 1.0), (3.7, 1.0), (3.85, 0.0)],
         victim_floor: vec![(3.05, 0.0), (3.2, 1.0)],
         events: vec![(CHOKE_LIMP_AT, "choke_limp"), (CHOKE_DOWN_AT, "choke_down")],
+        victim_at: BEHIND,
     }
 }
 
@@ -894,6 +939,7 @@ fn knockout() -> Pair {
         attacker_floor: vec![],
         victim_floor: vec![(0.66, 0.0), (0.78, 1.0)],
         events: vec![(KO_HIT_AT, "ko_hit"), (KO_DOWN_AT, "ko_down")],
+        victim_at: BEHIND,
     }
 }
 
@@ -901,7 +947,7 @@ fn knockout() -> Pair {
 
 /// The blade's line as it goes in (victim's chest frame, as at rest): forward, in and a
 /// little up under the ribs.
-const STAB_LINE: Vec3 = Vec3::new(-0.45, 0.12, -0.88);
+pub(super) const STAB_LINE: Vec3 = Vec3::new(-0.45, 0.12, -0.88);
 
 /// A hand over the mouth and a dagger under the right ribs from behind: held while it arches
 /// and struggles, then sagging; let down to sit and laid on its right side.
@@ -1132,6 +1178,7 @@ fn lethal() -> Pair {
         attacker_floor: vec![(1.45, 0.0), (1.6, 1.0), (2.1, 1.0), (2.25, 0.0)],
         victim_floor: vec![(1.5, 0.0), (1.65, 1.0)],
         events: vec![(STAB_AT, "stab"), (LETHAL_DOWN_AT, "lethal_down")],
+        victim_at: BEHIND,
     }
 }
 
