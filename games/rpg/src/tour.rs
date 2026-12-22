@@ -4237,7 +4237,170 @@ fn steps() -> Vec<Step> {
             frames: 124,
             check: None,
         },
+        Step {
+            name: "229_creeping",
+            // Round 16, being heard. Crouched in plain clothes, creeping over the grass: the
+            // sneak eye's new sound bar under the light bar, short and blue, and the floor and
+            // how far a step carries under it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.free", json!({"release": true}));
+                clear_devices(w);
+                to_hour(w, 15.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 2.6);
+                crouch_soon(w);
+                do_soon(w, 6, |w| go(w, true, false));
+                do_soon(w, 3, |w| turn_camera(w, 0.0, 2.6, -0.18));
+            },
+            frames: 34,
+            check: None,
+        },
+        Step {
+            name: "230_clanking",
+            // The same creep in plate on the farmhouse's boards: the bar long and amber.
+            enter: |w| {
+                close_menus(w);
+                go(w, false, false);
+                for item in ["cuirass", "sabatons", "plate_legs"] {
+                    call(w, "rpg.give", json!({"item": item, "count": 1}));
+                    call(w, "rpg.equip", json!({"item": item}));
+                }
+                at_place(w, DVec3::ZERO, [-9.2, 0.21, -7.3], [0.3, 0.0, -0.95], 2.2);
+                crouch_soon(w);
+                do_soon(w, 6, |w| go(w, true, false));
+                do_soon(w, 3, |w| turn_camera(w, 0.0, 2.2, -0.2));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "231_stone",
+            // Out in the yard, a stone lobbed past Ostrow: where it lands is heard, and he
+            // turns from his work and walks over to look.
+            enter: |w| {
+                close_menus(w);
+                go(w, false, false);
+                crouch(w, false);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.2);
+                beside_you(w, "ostrow", "Ostrow", 5.0, 1.2);
+                do_soon(w, 3, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let Some(p) = w.get::<Transform>(h).map(|t| t.translation) else {
+                        return;
+                    };
+                    let f = crate::flow::facing(w, h).as_dvec3();
+                    let at = p - DVec3::Y * 0.95 + f * 11.0;
+                    if let Err(e) = crate::hearing::throw_stone(w, Some(at)) {
+                        tracing::warn!("tour: stone: {e}");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.7, 4.2, -0.22));
+            },
+            frames: 95,
+            check: None,
+        },
+        Step {
+            name: "232_lamplit",
+            // Night in the farmhouse: the lantern over the table burning.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 21.0);
+                at_place(w, DVec3::ZERO, [-6.8, 0.21, -8.7], [0.0, 0.0, -1.0], 2.0);
+                do_soon(w, 3, |w| turn_camera(w, 0.5, 2.0, -0.1));
+            },
+            frames: 16,
+            check: None,
+        },
+        Step {
+            name: "233_pinched_out",
+            // Put out: the room dark but for the hearth and the window.
+            enter: |w| {
+                close_menus(w);
+                let (Some(h), Some(l)) = (hero(w), farm_lantern(w)) else {
+                    return;
+                };
+                crate::lamps::douse(w, l, Some(h));
+                do_soon(w, 1, |w| turn_camera(w, 0.5, 2.0, -0.1));
+            },
+            frames: 6,
+            check: None,
+        },
+        Step {
+            name: "234_relit",
+            // Ostrow comes in, sees the lantern dark when it should burn, goes over and lights
+            // it again: someone has been here, and he knows it.
+            enter: |w| {
+                close_menus(w);
+                beside_you(w, "ostrow", "Ostrow", 2.2, 1.6);
+                do_soon(w, 2, |w| turn_camera(w, 0.9, 2.6, -0.12));
+            },
+            frames: 125,
+            check: None,
+        },
+        Step {
+            name: "235_floury",
+            // By day: through the flour spilt from a split sack by the wall and on toward the
+            // door, white prints left on the boards behind, fainter step by step.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 15.0);
+                if let Some(o) = named(w, "Ostrow") {
+                    call(w, "npc.errand", json!({"who": o.to_bits(), "off": true}));
+                    let away = stage::FARM_FLOUR + DVec3::new(30.0, 0.0, 10.0);
+                    let site = *w.resource::<stage::Site>();
+                    let tr = Transform::from_translation(site.at(away));
+                    w.entity_mut(o).insert((tr, GlobalTransform::from(tr)));
+                }
+                let f = stage::FARM_FLOUR;
+                at_place(
+                    w,
+                    DVec3::ZERO,
+                    [f.x - 0.3, 0.21, f.z - 0.2],
+                    [0.55, 0.0, 0.83],
+                    2.4,
+                );
+                do_soon(w, 4, |w| go(w, true, false));
+                do_soon(w, 40, |w| go(w, false, false));
+                do_soon(w, 44, |w| turn_camera(w, 2.9, 2.6, -0.62));
+            },
+            frames: 58,
+            check: None,
+        },
+        Step {
+            name: "236_followed",
+            // Ostrow, home again, finds the prints and follows them, a few at a time.
+            enter: |w| {
+                close_menus(w);
+                let f = stage::FARM_FLOUR;
+                let site = *w.resource::<stage::Site>();
+                if named(w, "Ostrow").is_none() {
+                    call(w, "game.people", json!({"spawn": "ostrow"}));
+                }
+                if let Some(o) = named(w, "Ostrow") {
+                    let at = site.at(DVec3::new(f.x + 0.3, 0.21, f.z - 1.6));
+                    let tr = Transform::from_translation(at)
+                        .with_rotation(Quat::from_rotation_y(std::f32::consts::PI));
+                    w.entity_mut(o).insert((tr, GlobalTransform::from(tr)));
+                }
+                do_soon(w, 2, |w| turn_camera(w, 2.6, 3.2, -0.4));
+            },
+            frames: 100,
+            check: None,
+        },
     ]
+}
+
+/// The farmhouse's lantern over the table.
+fn farm_lantern(w: &mut World) -> Option<Entity> {
+    let site = *w.resource::<stage::Site>();
+    let table = site.at(DVec3::new(-8.0 + 1.2, 2.0, -9.0 - 0.6));
+    let mut q = w.query::<(Entity, &engine_fire::lamps::Lamp, &GlobalTransform)>();
+    q.iter(w)
+        .map(|(e, _, g)| (e, g.translation().distance(table)))
+        .filter(|(_, d)| *d < 2.0)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(e, _)| e)
 }
 
 /// The hero lays `item` by hand (the kneel, or the winding of a decoy).

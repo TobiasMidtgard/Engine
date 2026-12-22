@@ -250,6 +250,59 @@ pub(crate) fn block(
         .id()
 }
 
+/// Where the farmhouse's flour lies spilt (the middle of the spill), on its floor.
+pub const FARM_FLOUR: DVec3 = DVec3::new(-8.0 - 2.7, 0.2, -9.0 + 1.05);
+
+/// A split sack slumped at `sack` (on the floor) and its flour spilt round `spill`: a few
+/// soft white drifts, the middle one a [`crate::traces::FlourSpill`].
+pub(crate) fn flour_spill(commands: &mut Commands, sack: DVec3, spill: DVec3) {
+    let cloth = mat(MaterialPreset::Plaster, [0.74, 0.66, 0.52]);
+    prop(
+        commands,
+        "split flour sack",
+        Transform::from_translation(sack + DVec3::Y * 0.22)
+            .with_rotation(Quat::from_rotation_z(0.25) * Quat::from_rotation_y(0.4)),
+        Shape::RoundedCuboid {
+            size: [0.42, 0.44, 0.62],
+            radius: 0.16,
+            segments: 0,
+        },
+        cloth,
+    );
+    let flour = StandardMaterial::hex(0xeeeae0).with_roughness(1.0);
+    for (i, (dx, dz, r, s)) in [
+        (0.0, 0.0, 0.55, 1.0),
+        (-0.35, 0.18, 0.32, 0.8),
+        (0.3, -0.28, 0.26, 0.7),
+        (0.42, 0.25, 0.18, 0.6),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let p = spill + DVec3::new(dx, 0.008 + 0.002 * i as f64, dz);
+        let mut e = commands.spawn((
+            Name::new("spilt flour"),
+            Transform::from_translation(p)
+                .with_rotation(Quat::from_rotation_y(i as f32 * 1.1))
+                .with_scale(Vec3::new(r, 1.0, r * (0.7 + 0.1 * i as f32))),
+            MeshRenderer {
+                cast_shadows: false,
+                ..MeshRenderer::new(
+                    Shape::Cylinder {
+                        radius: 1.0,
+                        height: 0.012 * s,
+                        segments: 24,
+                    },
+                    flour,
+                )
+            },
+        ));
+        if i == 0 {
+            e.insert(crate::traces::FlourSpill { radius: 0.7 });
+        }
+    }
+}
+
 /// A drawn shape that nothing collides with (roofs, rails up high, small props).
 pub(crate) fn prop(
     commands: &mut Commands,
@@ -600,6 +653,9 @@ fn farmhouse(commands: &mut Commands) {
         stone(),
     );
     b.c.entity(stack).remove::<MeshRenderer>();
+    // A sack of flour by the west wall, split at the seam: flour spilt over the boards in
+    // front of it, which walks on into white prints (crate::traces).
+    flour_spill(commands, at(-3.3, 0.2, 1.25), at(-2.7, 0.2, 1.05));
     // A lantern on a chain from the ceiling over the table, lit at dusk and before light.
     let mut b = crate::builder::Builder::at(commands, at(0.0, 0.2, 0.0));
     b.hung_lantern(

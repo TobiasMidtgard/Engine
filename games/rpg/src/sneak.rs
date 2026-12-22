@@ -10,18 +10,24 @@
 //!
 //! The measure is written on the player's body as [`LightOnBody`], the engine's contract that
 //! the guards' eyes read: seen sooner in the light, later in the dark.
+//!
+//! Under the light bar the eye has a sound bar: how far your footsteps carry now (the rules'
+//! [`Loudness`]), bright for what is heard and faint for what the rain, a crowd or a mill wheel
+//! covers, with the floor and the metres under it ("BOARDS · 6 M").
 
 use engine::prelude::*;
 use engine::render::{DirectionalLight, PointLight};
 use engine::world::interior::Indoors;
 use engine::world::physics::{PhysicsQueries, QueryFilter};
 use engine::world::{LightOnBody, MoveIntent};
+use engine_rpg::stealth::{Gait, Loudness};
 use engine_ui::color::Color;
 use engine_ui::el::El;
 use engine_ui::icons::IconLibrary;
 use engine_ui::node::{Icon, Node, Screen};
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Corners, Fill, Pick, Val};
+use engine_ui::text::BOOK_FONT;
 use engine_weather::{MoonLight, SunLight};
 use serde_json::{Value, json};
 
@@ -232,6 +238,38 @@ fn eye_color(v: f32) -> Color {
     Color::hex(0x575c69).lerp(Color::hex(0xf2d27a), v.clamp(0.0, 1.0))
 }
 
+/// How far the sound bar fills for a step heard `m` metres off: a square root, so the quiet end
+/// (a creep at 1 m against a walk at 5) reads, full at [`SOUND_FULL_M`].
+pub fn sound_fill(m: f32) -> f32 {
+    (m.max(0.0) / SOUND_FULL_M).sqrt().min(1.0)
+}
+
+/// Footsteps heard this far fill the sound bar, m.
+pub const SOUND_FULL_M: f32 = 24.0;
+
+fn sound_color(f: f32) -> Color {
+    Color::hex(0x8fb4d9).lerp(Color::hex(0xe0744a), f.clamp(0.0, 1.0))
+}
+
+/// What the sound bar's line says: the floor and how far a step is heard.
+pub fn sound_words(l: &Loudness) -> String {
+    if l.gait == Gait::Still {
+        return format!("{}  \u{b7}  still", l.floor.label()).to_uppercase();
+    }
+    let m = l.reach_m;
+    let heard = if m < 1.0 {
+        "unheard".to_string()
+    } else {
+        format!("{:.0} m", m)
+    };
+    let covered = if l.cover >= 0.15 {
+        "  \u{b7}  covered"
+    } else {
+        ""
+    };
+    format!("{}  \u{b7}  {heard}{covered}", l.floor.label()).to_uppercase()
+}
+
 /// `rpg_eye {}`: the sneak eye over play.
 pub fn build_eye(world: &mut World, _args: &Value) -> Result<Entity, String> {
     let v = world
@@ -280,6 +318,52 @@ pub fn build_eye(world: &mut World, _args: &Value) -> Result<Entity, String> {
                         })
                         .pick_ignore(),
                 )
+                .pick_ignore(),
+        )
+        .child(
+            El::new()
+                .with_style(|s| {
+                    s.size(70.0, 3.0)
+                        .radius(Corners::all(1.5))
+                        .background(Color::hexa(0xffffff14))
+                })
+                .child(
+                    El::new()
+                        .id("rpg_eye_covered")
+                        .with_style(|s| {
+                            s.position(engine_ui::style::Position::Absolute)
+                                .left(0.0)
+                                .top(0.0)
+                                .size(0.0, 3.0)
+                                .radius(Corners::all(1.5))
+                                .background(Color::hexa(0x8fb4d940))
+                        })
+                        .pick_ignore(),
+                )
+                .child(
+                    El::new()
+                        .id("rpg_eye_sound")
+                        .with_style(|s| {
+                            s.position(engine_ui::style::Position::Absolute)
+                                .left(0.0)
+                                .top(0.0)
+                                .size(0.0, 3.0)
+                                .radius(Corners::all(1.5))
+                                .background(sound_color(0.0))
+                        })
+                        .pick_ignore(),
+                )
+                .pick_ignore(),
+        )
+        .child(
+            El::text("")
+                .id("rpg_eye_words")
+                .text_style(|t| t.nowrap().caps(0.18).shadow())
+                .with_style(|s| {
+                    s.font_size(11.0)
+                        .font_family(BOOK_FONT)
+                        .color(Color::hexa(0xd9ccaacc))
+                })
                 .pick_ignore(),
         )
         .pick_ignore();
@@ -366,6 +450,36 @@ pub fn eye(world: &mut World) {
             n.style.width = w;
         }
     }
+    let loud = world.get::<Loudness>(h).copied().unwrap_or_default();
+    let heard = sound_fill(loud.reach_m);
+    let raw = sound_fill(loud.raw_m);
+    for (id, f, colour) in [
+        ("rpg_eye_covered", raw, None),
+        ("rpg_eye_sound", heard, Some(sound_color(heard))),
+    ] {
+        if let Some(e) = find(world, id)
+            && let Some(mut n) = world.get_mut::<Node>(e)
+        {
+            let w = Some(Val::Px(70.0 * f));
+            if n.style.width != w {
+                n.style.width = w;
+            }
+            if let Some(c) = colour {
+                let fill = Some(Fill::Solid(c));
+                if n.style.background != fill {
+                    n.style.background = fill;
+                }
+            }
+        }
+    }
+    if let Some(e) = find(world, "rpg_eye_words")
+        && let Some(mut t) = world.get_mut::<engine_ui::node::Text>(e)
+    {
+        let words = sound_words(&loud);
+        if t.text != words {
+            t.text = words;
+        }
+    }
 }
 
 /// The measure, the eye and its glyphs.
@@ -410,5 +524,29 @@ mod tests {
         assert_eq!(eye_icon(visibility(2.0)), "ui_rpg_eye_half");
         assert_eq!(eye_icon(visibility(8.0)), "ui_rpg_eye_open");
         assert!(falloff(0.0, 10.0) == 1.0 && falloff(10.0, 10.0) == 0.0);
+    }
+
+    #[test]
+    fn the_sound_bar_reads_the_quiet_end_and_names_the_floor() {
+        use engine_rpg::stealth::Floor;
+        assert_eq!(sound_fill(0.0), 0.0);
+        assert_eq!(sound_fill(SOUND_FULL_M * 2.0), 1.0);
+        // A creep at 1 m shows; a walk at 5 m is under half.
+        assert!(sound_fill(1.0) > 0.15 && sound_fill(5.0) < 0.5);
+        let l = Loudness {
+            reach_m: 6.2,
+            raw_m: 6.2,
+            gait: Gait::Walking,
+            floor: Floor::Boards,
+            ..Default::default()
+        };
+        assert_eq!(sound_words(&l), "BOARDS  \u{b7}  6 M");
+        let rain = Loudness { cover: 0.3, ..l };
+        assert!(sound_words(&rain).ends_with("COVERED"));
+        let still = Loudness {
+            gait: Gait::Still,
+            ..l
+        };
+        assert_eq!(sound_words(&still), "BOARDS  \u{b7}  STILL");
     }
 }

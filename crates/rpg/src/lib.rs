@@ -67,6 +67,7 @@ pub mod records;
 pub mod reputation;
 pub mod skills;
 pub mod stats;
+pub mod stealth;
 pub mod survival;
 pub mod takedowns;
 pub mod thievery;
@@ -1155,6 +1156,7 @@ impl Plugin for RpgPlugin {
         wounds::register(app);
         potions::register(app);
         takedowns::register(app);
+        stealth::register(app);
         tinkering::register(app);
         homes::register(app);
         foes::register(app);

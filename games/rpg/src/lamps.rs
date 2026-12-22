@@ -10,11 +10,20 @@
 //!
 //! The player carries a lantern they have in hand, lit, by night and down in a cellar
 //! ([`carry_lantern`]): take the cellar's lantern off its hook and its light goes with you.
+//!
+//! A lit lamp in reach can be put out (E: "Pinch out the candle", "Put out the lantern",
+//! "Douse the torch"; [`douse`]): its light goes, and it stays out ([`Doused`]) until someone
+//! who passes and sees it dark when it should burn goes over and lights it again (the traces'
+//! finders, [`crate::traces`]), or until its hours come round again. The player can light it
+//! again too. Story event `lamp_doused` (actor who, target the lamp, item lantern / candle /
+//! torch); `lamp_lit` when it is lit again.
 
+use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
 use engine::world::animation::SkeletonPose;
+use engine::world::interact::{Interact, Interactable};
 use engine::world::interior::Indoors;
-use engine::world::{GameClock, hour_in};
+use engine::world::{GameClock, NoiseEvent, StoryEvent, hour_in};
 use engine_fire::lamps::{Lamp, LampKind, LampState, lamp_meshes};
 use engine_rpg::Belongings;
 
@@ -35,6 +44,22 @@ pub const CELLAR_LANTERN_LM: f32 = 200.0;
 
 /// A hook's drop below its arm or chain, m.
 const HOOK_M: f64 = 0.04;
+
+/// Put out by someone, though its hours say it should burn: it stays out until someone lights
+/// it again or its hours come round anew.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Doused {
+    /// Game hours (the clock's running hours) when it was put out.
+    pub at_h: f64,
+    pub by: Option<Entity>,
+}
+
+/// How close the hands must be to a lamp's flame to put it out, m (across; and from the
+/// ground up to [`REACH_UP_M`]).
+pub const REACH_M: f64 = 1.3;
+pub const REACH_UP_M: f64 = 2.35;
+/// How far a pinched-out candle is heard, and a lantern's shutter, m.
+pub const DOUSE_HEARD_M: f32 = 1.5;
 
 /// A lamp the game dresses in the fire module's case, candle or torch.
 #[derive(Component, Debug, Clone, Copy, Default)]
@@ -168,6 +193,15 @@ const CUP_HEIGHT: f32 = 0.21;
 /// Lamps not yet given their bodies.
 type Undressed = (With<LampBody>, Without<MeshRenderer>);
 
+/// A kept lamp as [`light_by_hour`] reads it.
+type KeptLamp<'a> = (
+    Entity,
+    &'a mut Lamp,
+    Option<&'a LitHours>,
+    Option<&'a mut LanternGlass>,
+    Has<Doused>,
+);
+
 /// Give lamps their bodies: a lantern's iron case and glass, a candle's wax, a torch's handle
 /// and pitch head (`Update`).
 pub fn dress_lamps(mut commands: Commands, q: Query<(Entity, &Lamp, Has<InGlass>), Undressed>) {
@@ -230,16 +264,28 @@ pub fn dress_lamps(mut commands: Commands, q: Query<(Entity, &Lamp, Has<InGlass>
 /// Light and put out kept lamps by the clock, keep the lit ones filled, and glow a lantern's
 /// glass while it burns (`Update`).
 pub fn light_by_hour(
+    mut commands: Commands,
     clock: Option<Res<GameClock>>,
-    mut lamps: Query<(&mut Lamp, Option<&LitHours>, Option<&mut LanternGlass>)>,
+    mut lamps: Query<KeptLamp>,
     mut panes: Query<&mut MeshRenderer>,
 ) {
     let hour = clock.map(|c| c.hour());
-    for (mut lamp, hours, glass_of) in &mut lamps {
+    for (e, mut lamp, hours, glass_of, doused) in &mut lamps {
         if let (Some(hours), Some(hour)) = (hours, hour)
             && !lamp.broken
         {
             let on = hours.lit_at(hour);
+            // Put out: it stays out while its hours last, and is lit as usual next time.
+            if doused {
+                if on {
+                    if lamp.lit {
+                        lamp.lit = false;
+                    }
+                } else {
+                    commands.entity(e).remove::<Doused>();
+                }
+            }
+            let on = on && !doused;
             if lamp.lit != on {
                 lamp.lit = on;
             }
@@ -359,12 +405,230 @@ pub fn hang_carried(
     }
 }
 
+/// What putting out (or lighting) a lamp of `kind` is called.
+pub fn douse_verb(kind: LampKind, lit: bool) -> &'static str {
+    match (kind, lit) {
+        (LampKind::Candle, true) => "Pinch out the candle",
+        (LampKind::Lantern, true) => "Put out the lantern",
+        (LampKind::Torch, true) => "Douse the torch",
+        (LampKind::Candle, false) => "Light the candle",
+        (LampKind::Lantern, false) => "Light the lantern",
+        (LampKind::Torch, false) => "Light the torch",
+    }
+}
+
+fn kind_word(kind: LampKind) -> &'static str {
+    match kind {
+        LampKind::Candle => "candle",
+        LampKind::Lantern => "lantern",
+        LampKind::Torch => "torch",
+    }
+}
+
+/// Where a lamp's flame is.
+pub fn flame_at(world: &World, lamp: Entity) -> Option<DVec3> {
+    let l = world.get::<Lamp>(lamp)?;
+    let g = world.get::<GlobalTransform>(lamp)?;
+    Some(g.0.transform_point3(l.flame.as_dvec3()))
+}
+
+/// Puts out `lamp` (by `who`): dark until someone lights it again.
+pub fn douse(world: &mut World, lamp: Entity, who: Option<Entity>) {
+    let Some(mut l) = world.get_mut::<Lamp>(lamp) else {
+        return;
+    };
+    if !l.lit {
+        return;
+    }
+    l.lit = false;
+    let kind = l.kind;
+    let at_h = world
+        .get_resource::<GameClock>()
+        .map_or(0.0, |c| c.total_hours());
+    world.entity_mut(lamp).insert(Doused { at_h, by: who });
+    if let Some(p) = flame_at(world, lamp) {
+        world.write_message(NoiseEvent {
+            position: p,
+            radius: DOUSE_HEARD_M,
+            source: who,
+        });
+    }
+    world.write_message(StoryEvent {
+        kind: "lamp_doused".into(),
+        actor: who,
+        target: Some(lamp),
+        item: kind_word(kind).into(),
+        ..Default::default()
+    });
+}
+
+/// Lights `lamp` again (by `who`), filled if it ran low.
+pub fn relight(world: &mut World, lamp: Entity, who: Option<Entity>) {
+    let Some(mut l) = world.get_mut::<Lamp>(lamp) else {
+        return;
+    };
+    if l.broken || l.lit {
+        world.entity_mut(lamp).remove::<Doused>();
+        return;
+    }
+    l.lit = true;
+    let full = match l.kind {
+        LampKind::Torch => Lamp::torch(),
+        LampKind::Lantern => Lamp::lantern(),
+        LampKind::Candle => Lamp::candle(),
+    }
+    .fuel_secs;
+    l.fuel_secs = l.fuel_secs.max(full * 0.5);
+    let kind = l.kind;
+    world.entity_mut(lamp).remove::<Doused>();
+    world.write_message(StoryEvent {
+        kind: "lamp_lit".into(),
+        actor: who,
+        target: Some(lamp),
+        item: kind_word(kind).into(),
+        ..Default::default()
+    });
+}
+
+/// Whether `lamp` should be burning now and isn't, because someone put it out.
+pub fn out_when_it_should_burn(world: &World, lamp: Entity) -> bool {
+    let hour = world.get_resource::<GameClock>().map(|c| c.hour());
+    world.get::<Doused>(lamp).is_some()
+        && world
+            .get::<LitHours>(lamp)
+            .zip(hour)
+            .is_some_and(|(h, hour)| h.lit_at(hour))
+        && world.get::<Lamp>(lamp).is_some_and(|l| !l.lit && !l.broken)
+}
+
+/// The one prompt for the lamp in reach.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
+struct LampReach {
+    lamp: Option<Entity>,
+}
+
+/// The lamp the hero could put out or light again now: a lit one, or one put out, not carried,
+/// its flame within reach of the hands.
+fn lamp_in_reach(world: &mut World, h: Entity) -> Option<Entity> {
+    let t = world.get::<Transform>(h)?;
+    let feet = t.translation - DVec3::Y * 0.95;
+    let mut q = world.query::<(Entity, &Lamp, &GlobalTransform, Has<Doused>, Has<Carried>)>();
+    q.iter(world)
+        .filter(|(_, l, _, doused, carried)| !carried && !l.broken && (l.lit || *doused))
+        .filter_map(|(e, l, g, _, _)| {
+            let p = g.0.transform_point3(l.flame.as_dvec3());
+            let up = p.y - feet.y;
+            let across = (p - feet).with_y(0.0).length();
+            (across <= REACH_M && (0.2..=REACH_UP_M).contains(&up)).then_some((e, across))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(e, _)| e)
+}
+
+/// Offers to put out (or light) the lamp in reach (`Update`).
+fn offer_douse(world: &mut World, mut next: Local<f32>) {
+    *next -= world.resource::<Time>().delta_secs();
+    if *next > 0.0 {
+        return;
+    }
+    *next = 0.15;
+    let Some(h) = crate::flow::hero(world) else {
+        return;
+    };
+    let lamp = lamp_in_reach(world, h);
+    let reach = {
+        let mut q = world.query::<(Entity, &LampReach)>();
+        q.iter(world).next().map(|(e, r)| (e, *r))
+    };
+    let (re, was) = match reach {
+        Some(r) => r,
+        None => {
+            let e = world
+                .spawn((
+                    Name::new("lamp reach"),
+                    LampReach::default(),
+                    Transform::default(),
+                    GlobalTransform::default(),
+                    Interactable {
+                        verb: "Put out the lantern".into(),
+                        reach_m: 2.0,
+                        enabled: false,
+                        ..Default::default()
+                    },
+                ))
+                .id();
+            (e, LampReach::default())
+        }
+    };
+    let verb = lamp.and_then(|l| world.get::<Lamp>(l).map(|x| douse_verb(x.kind, x.lit)));
+    if let Some(mut i) = world.get_mut::<Interactable>(re) {
+        let on = verb.is_some();
+        if i.enabled != on {
+            i.enabled = on;
+        }
+        if let Some(v) = verb
+            && i.verb != v
+        {
+            i.verb = v.into();
+        }
+    }
+    if was.lamp != lamp {
+        world.entity_mut(re).insert(LampReach { lamp });
+    }
+    if let Some(p) = lamp.and_then(|l| flame_at(world, l)) {
+        let tr = Transform::from_translation(p);
+        world.entity_mut(re).insert((tr, GlobalTransform::from(tr)));
+    }
+}
+
+/// E at a lamp puts it out or lights it (`Update`).
+fn use_douse(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
+    let uses: Vec<Interact> = match world.get_resource::<Messages<Interact>>() {
+        Some(m) => seen.read(m).copied().collect(),
+        None => return,
+    };
+    for u in uses {
+        let Some(lamp) = world.get::<LampReach>(u.target).and_then(|r| r.lamp) else {
+            continue;
+        };
+        let lit = world.get::<Lamp>(lamp).is_some_and(|l| l.lit);
+        if lit {
+            douse(world, lamp, Some(u.actor));
+        } else {
+            relight(world, lamp, Some(u.actor));
+        }
+    }
+}
+
+/// Someone sent to a lamp put out lights it again (`Update`).
+fn relit_by_keepers(world: &mut World, mut seen: Local<MessageCursor<crate::hearing::Looked>>) {
+    let looked: Vec<crate::hearing::Looked> =
+        match world.get_resource::<Messages<crate::hearing::Looked>>() {
+            Some(m) => seen.read(m).copied().collect(),
+            None => return,
+        };
+    for l in looked {
+        if let crate::hearing::Then::Relight(lamp) = l.then
+            && world.get::<Lamp>(lamp).is_some_and(|x| !x.lit)
+        {
+            relight(world, lamp, Some(l.who));
+            crate::traces::said_relit(world, l.who, lamp);
+        }
+    }
+}
+
 pub fn register(app: &mut App) {
     app.add_systems(
         Update,
         (carry_lantern, hang_carried, dress_lamps, light_by_hour)
             .chain()
             .before(engine_fire::lamps::step_lamps),
+    )
+    .add_systems(
+        Update,
+        (offer_douse, use_douse, relit_by_keepers)
+            .chain()
+            .before(light_by_hour),
     );
 }
 
@@ -480,6 +744,53 @@ mod tests {
         assert!(at.distance(want) < 1e-4, "{at} vs {want}");
         let hip = hung_from_hand(&body, None);
         assert!(hip.x < 10.0 && hip.y < 0.0, "{hip}");
+    }
+
+    /// A lamp put out stays dark through its hours, is lit again when someone lights it, and
+    /// burns as usual the next time its hours come round.
+    #[test]
+    fn a_lamp_put_out_stays_dark_until_it_is_lit_again() {
+        let mut app = App::new();
+        app.init_resource::<engine::assets::Assets<engine::render::Mesh>>()
+            .add_message::<NoiseEvent>()
+            .add_message::<StoryEvent>()
+            .insert_resource(GameClock::at(0, 21.0))
+            .add_systems(Update, (dress_lamps, light_by_hour).chain());
+        let lamp = app
+            .world
+            .spawn((
+                Transform::default(),
+                GlobalTransform::default(),
+                lantern(300.0),
+                LampBody,
+                LitHours::between(17.0, 7.0),
+            ))
+            .id();
+        app.update();
+        assert!(app.world.get::<Lamp>(lamp).unwrap().lit);
+        douse(&mut app.world, lamp, None);
+        app.update();
+        app.update();
+        assert!(!app.world.get::<Lamp>(lamp).unwrap().lit, "it stays out");
+        assert!(out_when_it_should_burn(&app.world, lamp));
+        assert!(!app.world.get::<LanternGlass>(lamp).unwrap().lit);
+        relight(&mut app.world, lamp, None);
+        app.update();
+        assert!(app.world.get::<Lamp>(lamp).unwrap().lit);
+        assert!(app.world.get::<Doused>(lamp).is_none());
+        // Out again, then morning: its hours are over and it forgets it was put out.
+        douse(&mut app.world, lamp, None);
+        app.world.resource_mut::<GameClock>().set_hour(12.0);
+        app.update();
+        app.update();
+        assert!(app.world.get::<Doused>(lamp).is_none());
+        app.world.resource_mut::<GameClock>().set_hour(20.0);
+        app.update();
+        assert!(
+            app.world.get::<Lamp>(lamp).unwrap().lit,
+            "lit at dusk as usual"
+        );
+        assert_eq!(douse_verb(LampKind::Candle, true), "Pinch out the candle");
     }
 
     #[test]

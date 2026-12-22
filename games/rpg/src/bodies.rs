@@ -283,7 +283,14 @@ pub fn fits(world: &World, chest: Entity) -> bool {
 // ---------------------------------------------------------------- found
 
 /// Whether `finder` sees the body at `p` (lying; its light `vis` 0..1).
-fn sees(world: &World, finder: Entity, body: Entity, p: DVec3, vis: f32, scale: f64) -> bool {
+pub(crate) fn sees(
+    world: &World,
+    finder: Entity,
+    body: Entity,
+    p: DVec3,
+    vis: f32,
+    scale: f64,
+) -> bool {
     let Some(t) = world.get::<Transform>(finder) else {
         return false;
     };

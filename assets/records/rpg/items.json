@@ -4241,6 +4241,17 @@
    "effect": "Stops a wound bleeding"
   },
   {
+   "id": "pebble",
+   "name": "Pebble",
+   "category": "misc",
+   "type": "Misc",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "stack": 30,
+   "effect": "Thrown (N), it lands with a click where you aim, and whoever hears it goes to look"
+  },
+  {
    "id": "splint",
    "name": "Splint",
    "category": "misc",
