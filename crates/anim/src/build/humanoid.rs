@@ -52,6 +52,7 @@ mod pike;
 mod quay;
 mod ride;
 mod rites;
+mod search;
 mod shop;
 mod shower;
 mod smithy;
@@ -191,6 +192,13 @@ pub use rites::{
     LINKED_LEFT, LINKED_RIGHT, LOWER_CLIP, LOWER_SECS, RAISING_CUP, RING_SECS, RITES,
     SET_DOWN_LEFT_CLIP, SET_DOWN_RIGHT_CLIP, TOAST_ONCE_CLIP, TOAST_SECS, TRESTLE_HIGH,
     coffin_raised,
+};
+pub use search::{
+    CHECK_UNDER_CLIP, CHECK_UNDER_SECS, GIVE_UP_CLIP, GIVE_UP_SECS, LISTEN_CLIP, LISTEN_SECS,
+    LISTENED_AT, LOOK_ROUND_CLIP, LOOK_ROUND_SECS, LOOKED_LEFT_AT, LOOKED_RIGHT_AT,
+    LOOKED_UNDER_AT, PEEK_CORNER, PEEK_LEFT_CLIP, PEEK_RIGHT_CLIP, PEEK_SECS, PEEKED_AT, PROD_AT,
+    PROD_CLIP, PROD_SECS, PRODS, SEARCH, SEARCH_CLIP, SEARCH_SECS, SEARCH_TRIGGERS, SEARCHING,
+    TORCH_SUFFIX, UNDER_AHEAD,
 };
 pub use shop::{
     BOARD_DEPTH, BOARD_FROM, BOARD_HANDED, BOARD_LENGTH, BOARD_PIECE_HELD, BOARD_SPOTS, BOARD_TOP,
@@ -3351,6 +3359,10 @@ struct Key {
     roll: f32,
     /// Bend of spine, chest, neck and head (degrees, negative forward).
     spine: [f32; 4],
+    /// Their turn about up (degrees, positive to the left) and their sideways bend (degrees,
+    /// positive tipping the top to the left).
+    turn: [f32; 4],
+    tilt: [f32; 4],
     arm: [Arm; 2],
     /// Hip flexion, abduction, knee bend and ankle (degrees) per leg.
     leg: [[f32; 4]; 2],
@@ -3407,6 +3419,8 @@ impl Key {
         yaw: 0.0,
         roll: 0.0,
         spine: [-1.0, 0.0, 1.0, -1.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [RELAXED, RELAXED],
         leg: [[4.0, 1.5, 4.0, 0.0], [4.0, 1.5, 4.0, 0.0]],
         plant: [None; 4],
@@ -3428,6 +3442,8 @@ impl Key {
         k.roll = l(self.roll, o.roll);
         for i in 0..4 {
             k.spine[i] = l(self.spine[i], o.spine[i]);
+            k.turn[i] = l(self.turn[i], o.turn[i]);
+            k.tilt[i] = l(self.tilt[i], o.tilt[i]);
         }
         for side in 0..2 {
             k.arm[side] = self.arm[side].lerp(&o.arm[side], w);
@@ -3447,7 +3463,7 @@ impl Key {
         let rest = s.rest[s.bone("hips")].t;
         let hips = self.hips * body_scale(s);
         p.rot_move("hips", hips - rest, self.pitch, self.yaw, self.roll);
-        spine(&mut p, self.spine, [0.0; 4], [0.0; 4]);
+        spine(&mut p, self.spine, self.turn, self.tilt);
         for side in 0..2 {
             arm(&mut p, side, self.arm[side]);
             let [hip, abduct, knee, ankle] = self.leg[side];
@@ -3573,6 +3589,8 @@ fn get_up_back_keys() -> [Key; 8] {
         yaw: 0.0,
         roll: 0.0,
         spine: [0.0, 0.0, -4.0, -6.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [Arm {
             flex: 6.0,
             abduct: 0.0,
@@ -3764,6 +3782,8 @@ fn riposted(s: &Skeleton) -> AnimationClip {
         yaw: 0.0,
         roll: 0.0,
         spine: [6.0, 4.0, -4.0, -4.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [
             Arm {
                 flex: 40.0,
@@ -3933,6 +3953,8 @@ fn leg_out(s: &Skeleton, side: usize) -> AnimationClip {
         yaw: 0.0,
         roll: [3.0, -3.0][side],
         spine: [-4.0 - 2.0 * breath / 0.01, -2.0, 2.0, -2.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [Arm::HANG; 2],
         leg,
         plant,
@@ -3975,6 +3997,8 @@ fn leg_drag(s: &Skeleton, side: usize) -> AnimationClip {
             yaw: 0.0,
             roll: [3.0, -3.0][side],
             spine: [-6.0, -3.0, 2.0, -2.0],
+            turn: [0.0; 4],
+            tilt: [0.0; 4],
             arm: [Arm::HANG; 2],
             leg,
             plant,
@@ -4075,6 +4099,8 @@ fn knees_down(s: &Skeleton, walk: bool) -> AnimationClip {
             yaw: 0.0,
             roll: -4.0 * sway,
             spine: [-4.0, -2.0, 2.0, -2.0],
+            turn: [0.0; 4],
+            tilt: [0.0; 4],
             arm: [Arm::HANG; 2],
             leg,
             plant,
@@ -4139,6 +4165,8 @@ fn collapse_back(s: &Skeleton) -> AnimationClip {
         yaw: 0.0,
         roll: 0.0,
         spine: [-14.0, -10.0, -4.0, -12.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [limp; 2],
         leg: [[34.0, 4.0, 56.0, 12.0], [30.0, 6.0, 58.0, 12.0]],
         plant: [None, None, feet[0], feet[1]],
@@ -4206,6 +4234,8 @@ fn kneel_tend(s: &Skeleton) -> AnimationClip {
         yaw: 0.0,
         roll: 0.0,
         spine: [-10.0, -8.0, 4.0, -14.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [Arm {
             flex: 60.0,
             abduct: -6.0,
@@ -4274,6 +4304,8 @@ fn kneel_hurt(s: &Skeleton) -> AnimationClip {
         yaw: 0.0,
         roll: 0.0,
         spine: [-16.0, -14.0, -4.0, -10.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [
             Arm {
                 flex: 30.0,
@@ -4380,6 +4412,8 @@ fn get_up_front(s: &Skeleton) -> AnimationClip {
         roll: 0.0,
         // Chin up, the face clear of the floor.
         spine: [2.0, 2.0, 22.0, 18.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         // Hands on the floor beside the chest.
         arm: [Arm {
             flex: 20.0,
@@ -4656,6 +4690,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
+    .chain(search::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -5049,6 +5084,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = carry::layers(leaning);
     // A pike pole held up ahead in both hands, braced when standing still.
     let leaning = pike::layers(leaning);
+    // Searching after a noise: the trunk wary, the head sweeping.
+    let leaning = search::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

@@ -237,6 +237,8 @@ fn sit_edge(s: &Skeleton) -> AnimationClip {
         yaw: 0.0,
         roll: 0.0,
         spine: [-6.0, -4.0, -2.0, -14.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [Arm::HANG; 2],
         leg: [[82.0, 8.0, 80.0, 10.0], [82.0, 8.0, 80.0, 10.0]],
         plant: [
@@ -508,6 +510,8 @@ fn skip_throw(s: &Skeleton) -> AnimationClip {
         yaw: -30.0,
         roll: 4.0,
         spine: [-6.0, -4.0, 2.0, -2.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [
             Arm {
                 flex: 45.0,

@@ -67,6 +67,8 @@ fn lying(lift: f32, arms: [Arm; 2], legs: [[f32; 4]; 2]) -> Key {
         yaw: 5.0 * lift,
         roll: -7.0 * lift,
         spine: [8.0, 14.0, 18.0, 14.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: arms,
         leg: legs,
         plant: [None; 4],
@@ -238,6 +240,8 @@ fn kneel_key() -> Key {
         yaw: 0.0,
         roll: 0.0,
         spine: [-6.0, -4.0, 16.0, 10.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [Arm {
             flex: 80.0,
             twist: 8.0,

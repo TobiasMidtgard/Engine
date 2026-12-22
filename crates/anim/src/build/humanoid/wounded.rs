@@ -269,6 +269,8 @@ fn slumped_key(at: f32, breath: f32) -> Key {
         yaw: 6.0,
         roll: -4.0,
         spine: [-14.0 + 3.0 * b, -12.0 + 4.0 * b, -16.0, -24.0 - b],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [
             Arm {
                 flex: 12.0,
@@ -311,6 +313,8 @@ fn crouch_key(at: f32) -> Key {
         yaw: 4.0,
         roll: -3.0,
         spine: [-10.0, -6.0, 0.0, -6.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [
             Arm {
                 flex: -30.0,

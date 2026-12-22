@@ -57,6 +57,7 @@ pub mod ragdoll;
 pub mod retarget;
 pub mod ride;
 pub mod rites;
+pub mod search;
 mod shift;
 pub mod shop;
 pub mod shower;
@@ -292,6 +293,8 @@ impl Plugin for AnimationPlugin {
                     (carry::play_carry, carry::ease_carry).chain(),
                     // A pike pole held and heaved (a house raising's bents).
                     (pike::play_pike, pike::ease_pike).chain(),
+                    // Searching after a noise: wary, listening, looking round, under, in.
+                    (search::play_search, search::ease_search).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),

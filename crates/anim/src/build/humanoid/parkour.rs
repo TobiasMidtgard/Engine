@@ -98,6 +98,8 @@ fn pose(
         yaw: 0.0,
         roll,
         spine,
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm,
         leg,
         plant: [None; 4],
@@ -569,6 +571,8 @@ fn wall_run_pose(s: &Skeleton, w: f32, phase: f32) -> (Vec<(&'static str, Xf)>, 
         // The trunk leans a little further off the wall; the neck and head come back toward
         // upright so the eyes stay level, looking ahead along the wall.
         spine: [-6.0, -5.0, 4.0, 4.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: arms,
         leg: [[30.0, 0.0, 40.0, 0.0]; 2],
         plant: [None; 4],

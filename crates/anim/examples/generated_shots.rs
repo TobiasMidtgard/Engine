@@ -153,6 +153,10 @@
 //!   broken with an elbow, a knife twisted out of the hand, two sleepers smothered and
 //!   stabbed. Stills at their own moments (`MISSED_ONLY=a,b` for some), or with
 //!   `MISSED_FILM=1` frames at 30 fps; `MISSED_OFF=1` plays the takedowns that always work.
+//! * `search`: guards searching a stable yard by night: listening, looking round, peeking
+//!   round a wall's end, looking under a cot, prodding the hay, a wary walk, giving up.
+//!   Stills at their own moments (`SEARCH_ONLY=a,b` for some), or with `SEARCH_FILM=1`
+//!   frames at 30 fps; `SEARCH_OFF=1` has them stand and walk as before.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -630,6 +634,10 @@ fn main() {
     }
     if mode == "missed" {
         missed(&models, &out, width, height);
+        return;
+    }
+    if mode == "search" {
+        search(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -13095,6 +13103,336 @@ fn missed(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                     c + DVec3::new(1.5, 1.6, 0.55),
                     c + DVec3::new(-0.3, 0.78, -0.6),
                 ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Guards searching a stable yard by night after a noise: one with a torch stops to listen,
+/// looks all round and gives it up, one peeks round a wall's end, one gets down to look under
+/// a cot, one prods the hay, and one walks the back of the yard wary, the head sweeping.
+/// Stills at their own moments (`SEARCH_ONLY=a,b` for some), or with `SEARCH_FILM=1` frames
+/// at 30 fps; `SEARCH_OFF=1` has them stand and walk as before (no search clips).
+fn search(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CARRY_TORCH, CHECK_UNDER_SECS, LOOKED_LEFT_AT, LOOKED_RIGHT_AT, LOOKED_UNDER_AT,
+        PEEK_CORNER, PEEKED_AT, PROD_AT, PRODS, SEARCH, UNDER_AHEAD,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("SEARCH_OFF").is_ok();
+    let film = std::env::var("SEARCH_FILM").is_ok();
+    let only = std::env::var("SEARCH_ONLY").ok();
+    let mut s = stage(width, height);
+    // Moonlight, cold and dim; the torches and a lantern carry the yard.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 800.0;
+            l.color = [0.62, 0.72, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(0.5, -0.6, -0.6), Vec3::Y);
+        }
+    }
+    // Night: the eye's exposure held down so the torches read.
+    {
+        let cam = s.camera;
+        s.app.world.get_mut::<Camera>(cam).unwrap().exposure = Exposure::Auto {
+            min_ev100: -3.0,
+            max_ev100: 18.0,
+            speed: 2.0,
+            compensation: -1.0,
+        };
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(3100 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    // The yard: packed earth, the stable's back wall with its doors, straw about.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 30.0], DVec3::new(0.0, 0.02, -3.0), 0x4e4537)],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([20.0, 4.8, 0.4], DVec3::new(1.0, 2.4, -4.6), 0x6a5a48),
+            ([20.2, 0.3, 1.0], DVec3::new(1.0, 4.9, -4.4), 0x3e3024),
+            ([20.0, 0.25, 0.3], DVec3::new(1.0, 2.6, -4.36), 0x3e3024),
+            ([1.6, 2.2, 0.06], DVec3::new(-1.2, 1.1, -4.38), 0x3a2a1c),
+            ([1.6, 2.2, 0.06], DVec3::new(2.4, 1.1, -4.38), 0x3a2a1c),
+        ],
+    );
+    let guard_yaw = std::f32::consts::PI;
+    let east = -std::f32::consts::FRAC_PI_2;
+    // The listener with a torch, in the middle.
+    let a_at = DVec3::new(0.0, 0.0, 0.0);
+    // The peeker at a wall's end: the wall runs back from the corner along its right.
+    let b_at = DVec3::new(-3.4, 0.0, 0.2);
+    let rb = Quat::from_rotation_y(guard_yaw);
+    let corner = b_at + (rb * PEEK_CORNER).as_dvec3();
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            (
+                [0.4, 2.6, 3.2],
+                corner + DVec3::new(-0.2, 1.3, -1.6),
+                0x8a7c66,
+            ),
+            (
+                [0.46, 0.14, 3.26],
+                corner + DVec3::new(-0.2, 2.65, -1.6),
+                0x4a3a2c,
+            ),
+        ],
+    );
+    // The one at the cot, side on to the camera: the cot's near edge UNDER_AHEAD on.
+    let c_at = DVec3::new(2.6, 0.0, 0.4);
+    let cot = c_at + DVec3::new(UNDER_AHEAD as f64 + 0.45, 0.0, 0.0);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([0.9, 0.08, 2.0], cot + DVec3::new(0.0, 0.36, 0.0), 0x5c4128),
+            (
+                [0.84, 0.1, 1.94],
+                cot + DVec3::new(0.0, 0.45, 0.0),
+                0x9c8a5c,
+            ),
+            (
+                [0.08, 0.36, 0.08],
+                cot + DVec3::new(-0.4, 0.18, -0.95),
+                0x4a3424,
+            ),
+            (
+                [0.08, 0.36, 0.08],
+                cot + DVec3::new(0.4, 0.18, -0.95),
+                0x4a3424,
+            ),
+            (
+                [0.08, 0.36, 0.08],
+                cot + DVec3::new(-0.4, 0.18, 0.95),
+                0x4a3424,
+            ),
+            (
+                [0.08, 0.36, 0.08],
+                cot + DVec3::new(0.4, 0.18, 0.95),
+                0x4a3424,
+            ),
+            (
+                [0.88, 0.04, 0.8],
+                cot + DVec3::new(0.0, 0.52, 0.55),
+                0x5d4a6a,
+            ),
+        ],
+    );
+    // The prodder at a haystack.
+    let d_at = DVec3::new(5.4, 0.0, 0.6);
+    let hay = d_at + DVec3::new(-PROD_AT.z as f64 + 0.72, 0.0, PROD_AT.x as f64);
+    for (r, y, dx) in [(0.75f32, 0.45, 0.0), (0.6, 0.95, 0.1), (0.4, 1.35, 0.05)] {
+        solid(
+            &mut s,
+            Shape::Sphere {
+                radius: r,
+                segments: 18,
+            },
+            StandardMaterial::hex(0xb59a52).with_roughness(0.95),
+            Transform::from_translation(hay + DVec3::new(dx, y, 0.0))
+                .with_scale(Vec3::new(1.0, 0.8, 1.2)),
+        );
+    }
+    let glow = |s: &mut Stage, at: DVec3, lm: f32| {
+        solid(
+            s,
+            Shape::Sphere {
+                radius: 0.06,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.55, 0.2], 9.0),
+            Transform::from_translation(at),
+        );
+        let lt = Transform::from_translation(at + DVec3::new(0.0, 0.05, 0.2));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.62, 0.3],
+                intensity_lm: lm,
+                range: 10.0,
+                radius: 0.06,
+            },
+        ));
+    };
+    // A lantern on the stable wall and one on a post by the hay.
+    glow(&mut s, DVec3::new(0.6, 2.4, -4.3), 1400.0);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[([0.12, 2.3, 0.12], DVec3::new(4.2, 1.15, 1.9), 0x4a3424)],
+    );
+    glow(&mut s, DVec3::new(4.2, 2.35, 1.95), 1200.0);
+    let a = spawn(&mut s, 6, a_at, guard_yaw);
+    let b = spawn(&mut s, 1, b_at, guard_yaw);
+    let c = spawn(&mut s, 8, c_at, east);
+    let d = spawn(&mut s, 10, d_at, east);
+    let e_from = DVec3::new(-2.6, 0.0, -2.4);
+    let e = spawn(&mut s, 5, e_from, east);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    const LISTEN_AT: f64 = 1.0;
+    const LOOK_AT: f64 = 4.0;
+    const GIVE_UP_AT: f64 = 8.8;
+    const PEEK_AT: f64 = 2.0;
+    const UNDER_AT: f64 = 3.0;
+    const PROD_FROM: f64 = 5.4;
+    const WALK_FROM: f64 = 1.0;
+    const WALK_SPEED: f64 = 0.8;
+    let last = 12.2;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 0.8),
+        ("listen", LISTEN_AT + 1.3),
+        ("peek", PEEK_AT + PEEKED_AT as f64),
+        ("peek_front", PEEK_AT + PEEKED_AT as f64 + 0.3),
+        ("under_down", UNDER_AT + 1.4),
+        ("under", UNDER_AT + LOOKED_UNDER_AT as f64),
+        ("look_left", LOOK_AT + LOOKED_LEFT_AT as f64),
+        ("look_right", LOOK_AT + LOOKED_RIGHT_AT as f64),
+        ("prod", PROD_FROM + PRODS[0] as f64),
+        ("prod_again", PROD_FROM + PRODS[1] as f64),
+        ("wary", 7.0),
+        ("give_up", GIVE_UP_AT + 0.75),
+        ("yard_after", 12.0),
+    ];
+    let _ = CHECK_UNDER_SECS;
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 0 {
+            set(&mut s, e, CARRY_TORCH, 1.0);
+            set(&mut s, d, engine_anim::takedown::DAGGER_DRAWN, 1.0);
+            if !off {
+                set(&mut s, e, SEARCH, 1.0);
+            }
+        }
+        if !off {
+            for (who, at, name) in [
+                (a, LISTEN_AT, "listen"),
+                (a, LOOK_AT, "look_round"),
+                (a, GIVE_UP_AT, "give_up_search"),
+                (b, PEEK_AT, "peek_right"),
+                (b, 8.0, "peek_right"),
+                (c, UNDER_AT, "check_under"),
+                (d, PROD_FROM, "prod"),
+                (d, 9.4, "prod"),
+            ] {
+                if now(at) {
+                    trigger(&mut s, who, name);
+                }
+            }
+        }
+        // The wary walker along the back of the yard.
+        if t >= WALK_FROM {
+            let x = e_from.x + (t - WALK_FROM) * WALK_SPEED;
+            s.app.world.get_mut::<Transform>(e).unwrap().translation.x = x.min(7.5);
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                let w = |a: f64, b: f64| ((t - a) / (b - a)).clamp(0.0, 1.0);
+                let ease = |u: f64| u * u * (3.0 - 2.0 * u);
+                let x = -1.6 + 3.2 * ease(w(4.8, 5.6)) - 1.2 * ease(w(9.4, 10.2));
+                s.shoot(
+                    &out.join(format!("search_{:03}.png", f / 2)),
+                    DVec3::new(x + 0.4, 2.2, 6.4),
+                    DVec3::new(x + 0.2, 0.9, -0.6),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (DVec3::new(1.2, 2.4, 8.4), DVec3::new(1.2, 0.9, -1.0)),
+                "listen" | "look_left" | "look_right" | "give_up" => (
+                    a_at + DVec3::new(0.4, 1.6, 2.8),
+                    a_at + DVec3::new(0.0, 1.15, 0.0),
+                ),
+                "peek" => (
+                    b_at + DVec3::new(0.6, 1.6, 3.0),
+                    b_at + DVec3::new(-0.3, 1.2, 0.0),
+                ),
+                "peek_front" => (
+                    corner + DVec3::new(-2.0, 1.25, 2.4),
+                    corner + DVec3::new(0.1, 1.3, 0.0),
+                ),
+                "under_down" | "under" => (
+                    c_at + DVec3::new(0.6, 1.0, 2.6),
+                    c_at + DVec3::new(0.6, 0.5, 0.0),
+                ),
+                "prod" | "prod_again" => (
+                    d_at + DVec3::new(0.5, 1.4, 3.0),
+                    d_at + DVec3::new(0.5, 0.8, 0.0),
+                ),
+                _ => {
+                    let p = s.app.world.get::<Transform>(e).unwrap().translation;
+                    (p + DVec3::new(0.8, 1.6, 3.0), p + DVec3::new(0.2, 1.2, 0.0))
+                }
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);

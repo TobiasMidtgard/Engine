@@ -910,6 +910,20 @@ compresses and stretches.
   timber. `heave` is one shove (`HEAVE_SECS`): a gather, then the hands drive up the pole's
   own line, the spike `HEAVE_REACH` on at `HEAVE_AT`. `generated_shots pikes <rocketbox
   dir>` is a house raising (`PIKES_OFF`, `PIKES_ONLY`, `PIKES_FILM`).
+- **Searching after a noise (`search.rs`, `build/humanoid/search.rs`).** The game's `search`
+  param eases a wary layer on the trunk's and head's own bones (hunched a little, the head
+  low and sweeping), so the arms keep a torch or a weapon. Triggers play over the body:
+  `listen` (stock still, the head cocked, the left hand cupped behind the ear, `listened`),
+  `look_round` (the feet planted, the trunk wound far left and far right, `looked_left`,
+  `looked_right`; the arms stay the graph's), `peek_left` / `peek_right` (a wall's end at the
+  shoulder, `PEEK_CORNER`: the near hand on the wall, a step and a lean round it, `peeked`),
+  `check_under` (down on the knees before a cot `UNDER_AHEAD` ahead, the head low to the
+  floor, `looked_under`), `prod` (a step in and two thrusts of the right fist at `PROD_AT`,
+  `prod`) and `give_up_search` (a shrug, palms up, a shake of the head). With a torch carried
+  the clips that use the left hand play `_torch` versions that leave it alone. The game's
+  `dagger_drawn` shows the dagger in the right fist outside a takedown.
+  `generated_shots search <rocketbox dir>` is a stable yard by night (`SEARCH_OFF`,
+  `SEARCH_ONLY`, `SEARCH_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

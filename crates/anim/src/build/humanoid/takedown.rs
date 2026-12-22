@@ -468,6 +468,8 @@ pub(super) fn side_lying(side: usize, at: f32, z: f32) -> Key {
         yaw: 0.0,
         roll: 92.0 * m,
         spine: [-6.0, -6.0, -8.0, -6.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm,
         leg,
         plant,
@@ -486,6 +488,8 @@ pub(super) fn face_down(at: f32) -> Key {
         yaw: 0.0,
         roll: 0.0,
         spine: [2.0, 2.0, 12.0, 8.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [Arm {
             flex: 6.0,
             abduct: -6.0,

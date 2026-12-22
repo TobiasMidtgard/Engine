@@ -354,6 +354,8 @@ fn knockout(s: &Skeleton) -> AnimationClip {
         yaw: 14.0,
         roll: -4.0,
         spine: [4.0, 7.0, 16.0, 24.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [open; 2],
         leg: [[6.0, 2.0, 10.0, 2.0], [-4.0, 2.0, 8.0, 0.0]],
         plant: [None; 4],

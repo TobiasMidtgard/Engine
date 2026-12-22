@@ -21,6 +21,9 @@ use crate::build::humanoid::{
 
 /// This module's: the dagger in the right fist (0 or 1).
 pub const DAGGER_IN_HAND: &str = "dagger_in_hand";
+/// The game's: a dagger drawn and held in the right fist outside a takedown (0 or 1; a
+/// searching guard's, say).
+pub const DAGGER_DRAWN: &str = "dagger_drawn";
 
 /// Play the attacker's side over its body; clear the victim's for its graph state.
 pub(crate) fn play_takedown(
@@ -58,15 +61,17 @@ pub(crate) fn play_takedown(
 /// Say whether the dagger is out.
 pub(crate) fn show_dagger(mut q: Query<(&Animator, &mut AnimationParams)>) {
     for (animator, mut params) in &mut q {
-        let out = animator.overlay().is_some_and(|o| {
-            let until = match o.clip.name.as_str() {
-                TAKEDOWN_LETHAL => DAGGER_SHEATHED_AT,
-                TAKEDOWN_KNIFE_TWISTED => DAGGER_DROPPED_AT,
-                TAKEDOWN_SLEEPER_LETHAL => SLEEPER_SHEATHED_AT,
-                _ => return false,
-            };
-            o.time < until
-        });
+        let drawn = params.get(DAGGER_DRAWN) > 0.5;
+        let out = drawn
+            || animator.overlay().is_some_and(|o| {
+                let until = match o.clip.name.as_str() {
+                    TAKEDOWN_LETHAL => DAGGER_SHEATHED_AT,
+                    TAKEDOWN_KNIFE_TWISTED => DAGGER_DROPPED_AT,
+                    TAKEDOWN_SLEEPER_LETHAL => SLEEPER_SHEATHED_AT,
+                    _ => return false,
+                };
+                o.time < until
+            });
         let v = if out { 1.0 } else { 0.0 };
         if params.get(DAGGER_IN_HAND) != v {
             params.set(DAGGER_IN_HAND, v);

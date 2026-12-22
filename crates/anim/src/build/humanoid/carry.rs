@@ -230,6 +230,8 @@ fn draped(at: f32, sway: f32) -> Key {
         yaw: 0.0,
         roll: 180.0,
         spine: [-10.0, -10.0, -14.0 + 3.0 * sway, -18.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [Arm::HANG; 2],
         // Folded over the shoulder: the thighs down the carrier's chest, the shins hanging.
         leg: [
@@ -267,6 +269,8 @@ fn in_heap(at: f32) -> Key {
         yaw: 180.0,
         roll: 8.0,
         spine: [4.0, 4.0, 6.0, 10.0],
+        turn: [0.0; 4],
+        tilt: [0.0; 4],
         arm: [
             Arm {
                 abduct: 70.0,
