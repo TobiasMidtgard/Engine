@@ -4284,6 +4284,7 @@ fn steps() -> Vec<Step> {
                 crouch(w, false);
                 at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.2);
                 beside_you(w, "ostrow", "Ostrow", 5.0, 1.2);
+                call(w, "rpg.give", json!({"item": "pebble", "count": 3}));
                 do_soon(w, 3, |w| {
                     let Some(h) = hero(w) else { return };
                     let Some(p) = w.get::<Transform>(h).map(|t| t.translation) else {

@@ -469,9 +469,10 @@ pub fn throw_stone(world: &mut World, at: Option<DVec3>) -> Result<Value, String
         let outdoors = world
             .get_resource::<Indoors>()
             .is_none_or(|i| i.focus_room.is_empty());
-        let ground = matches!(
+        // A stone is found underfoot anywhere out of doors but on water, snow or boards.
+        let ground = !matches!(
             stealth::floor_under(world, h),
-            Floor::Earth | Floor::Loose | Floor::Mud
+            Floor::Water | Floor::Snow | Floor::Boards
         );
         if !(outdoors && ground) {
             return Ok(json!({"ok": false, "why": "No stones to throw."}));
