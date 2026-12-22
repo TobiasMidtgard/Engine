@@ -1,0 +1,783 @@
+{
+ "_about": "Traffic beds (engine_audio::traffic): horse_cart, ship_creak, bow_wave, 10 s cuts at the file's steady level. Cut by scratchpad r125/cut.py.",
+ "files": [
+  {
+   "species": "ship_creak",
+   "calls": [
+    "ship_creak"
+   ],
+   "file": "audio/ambience/traffic/augustsandberg_ship_creak_265553.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.0255,
+     "crest": 15.9
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.03029,
+     "crest": 25.4
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.01733,
+     "crest": 16.0
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.03261,
+     "crest": 21.5
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.03218,
+     "crest": 24.4
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.03571,
+     "crest": 20.7
+    },
+    {
+     "start": 90.5,
+     "end": 100.5,
+     "rms": 0.01935,
+     "crest": 16.6
+    },
+    {
+     "start": 100.5,
+     "end": 110.5,
+     "rms": 0.02258,
+     "crest": 14.1
+    },
+    {
+     "start": 120.5,
+     "end": 130.5,
+     "rms": 0.0344,
+     "crest": 18.2
+    },
+    {
+     "start": 130.5,
+     "end": 140.5,
+     "rms": 0.02936,
+     "crest": 16.6
+    },
+    {
+     "start": 140.5,
+     "end": 150.5,
+     "rms": 0.02692,
+     "crest": 22.2
+    },
+    {
+     "start": 150.5,
+     "end": 160.5,
+     "rms": 0.0178,
+     "crest": 18.5
+    }
+   ]
+  },
+  {
+   "species": "bow_wave",
+   "calls": [
+    "bow_wave"
+   ],
+   "file": "audio/ambience/traffic/borralbi_bow_wave_371169.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.01343,
+     "crest": 11.1
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.01276,
+     "crest": 11.9
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.016,
+     "crest": 9.9
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.01603,
+     "crest": 7.4
+    }
+   ]
+  },
+  {
+   "species": "ship_creak",
+   "calls": [
+    "ship_creak"
+   ],
+   "file": "audio/ambience/traffic/borralbi_ship_creak_371170.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.01999,
+     "crest": 8.7
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.02101,
+     "crest": 11.1
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.01839,
+     "crest": 18.6
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.01754,
+     "crest": 7.7
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.01632,
+     "crest": 9.9
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.01415,
+     "crest": 21.1
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.01552,
+     "crest": 12.6
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.01496,
+     "crest": 14.5
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.01469,
+     "crest": 8.7
+    },
+    {
+     "start": 90.5,
+     "end": 100.5,
+     "rms": 0.01453,
+     "crest": 22.5
+    },
+    {
+     "start": 100.5,
+     "end": 110.5,
+     "rms": 0.01573,
+     "crest": 9.7
+    },
+    {
+     "start": 110.5,
+     "end": 120.5,
+     "rms": 0.01516,
+     "crest": 10.3
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/bruno_auzet_horse_cart_538438.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.02491,
+     "crest": 19.2
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.0417,
+     "crest": 14.5
+    }
+   ]
+  },
+  {
+   "species": "bow_wave",
+   "calls": [
+    "bow_wave"
+   ],
+   "file": "audio/ambience/traffic/cabro_bow_wave_265622.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.01193,
+     "crest": 6.1
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.01737,
+     "crest": 9.4
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.01956,
+     "crest": 8.6
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.01552,
+     "crest": 7.2
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.0202,
+     "crest": 9.7
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.01698,
+     "crest": 9.7
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.02199,
+     "crest": 8.0
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.01462,
+     "crest": 13.0
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.0142,
+     "crest": 7.4
+    },
+    {
+     "start": 90.5,
+     "end": 100.5,
+     "rms": 0.01409,
+     "crest": 9.0
+    },
+    {
+     "start": 100.5,
+     "end": 110.5,
+     "rms": 0.01711,
+     "crest": 10.9
+    },
+    {
+     "start": 110.5,
+     "end": 120.5,
+     "rms": 0.02599,
+     "crest": 12.4
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/craigsmith_horse_cart_437084.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.06395,
+     "crest": 14.9
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.04724,
+     "crest": 11.5
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.03243,
+     "crest": 12.8
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.03728,
+     "crest": 12.5
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.04869,
+     "crest": 14.5
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.0406,
+     "crest": 12.0
+    }
+   ]
+  },
+  {
+   "species": "ship_creak",
+   "calls": [
+    "ship_creak"
+   ],
+   "file": "audio/ambience/traffic/falcet_ship_creak_439367.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.00243,
+     "crest": 16.2
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.00261,
+     "crest": 17.2
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.00286,
+     "crest": 17.4
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.00263,
+     "crest": 23.7
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.00269,
+     "crest": 18.7
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.00259,
+     "crest": 22.8
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.00469,
+     "crest": 14.8
+    },
+    {
+     "start": 70.5,
+     "end": 82.38,
+     "rms": 0.00467,
+     "crest": 28.3
+    }
+   ]
+  },
+  {
+   "species": "ship_creak",
+   "calls": [
+    "ship_creak"
+   ],
+   "file": "audio/ambience/traffic/falcet_ship_creak_439368.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.00592,
+     "crest": 23.5
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.00474,
+     "crest": 18.2
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.00395,
+     "crest": 24.4
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.00406,
+     "crest": 18.9
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.00426,
+     "crest": 20.7
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.00422,
+     "crest": 19.6
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.00334,
+     "crest": 19.7
+    },
+    {
+     "start": 70.5,
+     "end": 80.5,
+     "rms": 0.00431,
+     "crest": 19.4
+    },
+    {
+     "start": 80.5,
+     "end": 90.5,
+     "rms": 0.00391,
+     "crest": 20.9
+    },
+    {
+     "start": 90.5,
+     "end": 100.5,
+     "rms": 0.00421,
+     "crest": 21.6
+    },
+    {
+     "start": 100.5,
+     "end": 110.5,
+     "rms": 0.00394,
+     "crest": 24.0
+    },
+    {
+     "start": 110.5,
+     "end": 120.02,
+     "rms": 0.00408,
+     "crest": 20.0
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/j_o_j_horse_cart_363018.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.03319,
+     "crest": 19.5
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.02944,
+     "crest": 16.8
+    },
+    {
+     "start": 20.5,
+     "end": 33.23,
+     "rms": 0.03345,
+     "crest": 17.6
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/lefthandwinnie_horse_cart_403150.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.0396,
+     "crest": 23.2
+    },
+    {
+     "start": 30.5,
+     "end": 40.95,
+     "rms": 0.02685,
+     "crest": 24.1
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/lefthandwinnie_horse_cart_403151.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.05255,
+     "crest": 17.0
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.05313,
+     "crest": 16.2
+    },
+    {
+     "start": 20.5,
+     "end": 32.7,
+     "rms": 0.05451,
+     "crest": 22.1
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/lefthandwinnie_horse_cart_403157.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.04077,
+     "crest": 20.5
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.04472,
+     "crest": 17.3
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.05048,
+     "crest": 17.9
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.04999,
+     "crest": 16.3
+    },
+    {
+     "start": 40.5,
+     "end": 49.7,
+     "rms": 0.0488,
+     "crest": 25.6
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/lefthandwinnie_horse_cart_403159.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.04022,
+     "crest": 17.1
+    },
+    {
+     "start": 10.5,
+     "end": 16.55,
+     "rms": 0.03613,
+     "crest": 14.8
+    }
+   ]
+  },
+  {
+   "species": "bow_wave",
+   "calls": [
+    "bow_wave"
+   ],
+   "file": "audio/ambience/traffic/pfannkuchn_bow_wave_360630.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.00872,
+     "crest": 5.6
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.00688,
+     "crest": 5.5
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.00738,
+     "crest": 5.5
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.00717,
+     "crest": 5.1
+    },
+    {
+     "start": 40.5,
+     "end": 47.18,
+     "rms": 0.00627,
+     "crest": 6.6
+    }
+   ]
+  },
+  {
+   "species": "bow_wave",
+   "calls": [
+    "bow_wave"
+   ],
+   "file": "audio/ambience/traffic/pfannkuchn_bow_wave_360631.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.03132,
+     "crest": 8.5
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.03239,
+     "crest": 6.6
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.02759,
+     "crest": 7.6
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.02784,
+     "crest": 6.8
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.03079,
+     "crest": 6.8
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.0352,
+     "crest": 6.1
+    },
+    {
+     "start": 60.5,
+     "end": 70.5,
+     "rms": 0.03226,
+     "crest": 7.2
+    },
+    {
+     "start": 70.5,
+     "end": 78.41,
+     "rms": 0.02389,
+     "crest": 9.1
+    }
+   ]
+  },
+  {
+   "species": "horse_cart",
+   "calls": [
+    "horse_cart"
+   ],
+   "file": "audio/ambience/traffic/soundensemble_horse_cart_250286.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 10.5,
+     "rms": 0.06112,
+     "crest": 13.1
+    },
+    {
+     "start": 10.5,
+     "end": 20.5,
+     "rms": 0.07727,
+     "crest": 14.0
+    },
+    {
+     "start": 20.5,
+     "end": 30.5,
+     "rms": 0.08856,
+     "crest": 12.2
+    },
+    {
+     "start": 30.5,
+     "end": 40.5,
+     "rms": 0.07358,
+     "crest": 15.0
+    },
+    {
+     "start": 40.5,
+     "end": 50.5,
+     "rms": 0.0818,
+     "crest": 13.8
+    },
+    {
+     "start": 50.5,
+     "end": 60.5,
+     "rms": 0.07536,
+     "crest": 14.6
+    },
+    {
+     "start": 60.5,
+     "end": 68.45,
+     "rms": 0.06754,
+     "crest": 16.2
+    }
+   ]
+  }
+ ]
+}

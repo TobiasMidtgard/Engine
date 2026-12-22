@@ -12,6 +12,11 @@
 //! * **Aircraft**: radial engines (the piston engine synthesis) and the propellers' blade buzz;
 //!   several engines beat against each other. **Airships** drone slow and low.
 //!
+//! Where the recordings have loaded (`traffic.json`), a cart rolls with a real horse and cart
+//! under its modelled hooves and wheels (`horse_cart`, by its speed), and a wooden ship under
+//! sail creaks with real timbers and rigging (`ship_creak`) and hisses with a real bow wave
+//! (`bow_wave`, by her way); a steamer gets the bow wave alone.
+//!
 //! After: trot stride rates of 1.3 to 1.6 a second (Heglund and Taylor, 1988); a paddle wheel's
 //! 20 to 35 turns a minute with eight to twelve floats; radial engines of the 1930s cruising
 //! near 1,800 rpm with two- or three-bladed propellers.
@@ -22,7 +27,10 @@ use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::{Bed, Held};
 use crate::dsp::{Biquad, Noise, Resonator};
+use crate::recordings::Recordings;
 use crate::vehicle::{EngineSound, EngineVoice};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
@@ -96,6 +104,133 @@ impl Traffic {
                 seed,
             )),
         }
+    }
+}
+
+/// Recorded takes (`assets/audio/traffic.json`): `horse_cart`, `ship_creak`, `bow_wave`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: std::sync::OnceLock<Vec<TakeFile>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/traffic.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/traffic.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// A recorded horse and cart's level at a trot (by speed below one).
+const CART_GAIN: f32 = 0.08;
+/// A sailing ship's recorded timbers and rigging (by her size).
+const CREAK_GAIN: f32 = 0.02;
+/// A recorded bow wave at full way (by her speed and size).
+const BOW_GAIN: f32 = 0.05;
+/// How loud the modelled sound stays under recordings.
+const UNDER_RECORDED: f32 = 0.5;
+
+/// How a recorded bed follows its mover.
+#[derive(Debug, Clone, Copy)]
+enum Follows {
+    /// Full from this speed, m/s, silent at rest.
+    Speed(f32),
+    /// The same whatever her speed.
+    Steady,
+}
+
+/// A modelled mover with recorded beds under it. Param `speed` (m/s) goes to both.
+struct WithBeds {
+    inner: Box<dyn Sound>,
+    beds: Vec<(Bed, f32, Follows)>,
+    fs: f32,
+    speed: f32,
+    target: f32,
+    scratch: Vec<f32>,
+}
+
+impl Sound for WithBeds {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let n = self.inner.fill(out);
+        for o in out.iter_mut().take(n) {
+            *o *= UNDER_RECORDED;
+        }
+        // Speed eases as the modelled sound's does, a block at a time.
+        let secs = out.len() as f32 / self.fs;
+        self.speed += (self.target - self.speed) * (secs / 0.8).min(1.0);
+        let mut bed = std::mem::take(&mut self.scratch);
+        for (b, gain, follows) in &mut self.beds {
+            let g = match *follows {
+                Follows::Speed(full) => *gain * (self.speed / full).clamp(0.0, 1.0).sqrt(),
+                Follows::Steady => *gain,
+            };
+            bed.clear();
+            bed.resize(n, 0.0);
+            b.fill(&mut bed, g);
+            for (o, v) in out.iter_mut().zip(&bed) {
+                *o += v;
+            }
+        }
+        self.scratch = bed;
+        n
+    }
+
+    fn set_param(&mut self, name: &str, value: f32) {
+        if name == "speed" {
+            self.target = value.abs();
+        }
+        self.inner.set_param(name, value);
+    }
+}
+
+impl Traffic {
+    /// Its sound with whatever recorded beds have loaded (`wait`: offline, load them now).
+    fn recorded_sound(
+        self,
+        fs: f32,
+        seed: u64,
+        recordings: &mut Recordings,
+        wait: bool,
+    ) -> Box<dyn Sound> {
+        let inner = self.sound(fs, seed);
+        let mut beds = Vec::new();
+        let mut bed = |species: &str, fade: f32, gain: f32, follows: Follows| {
+            let held = Held::gather(recordings, wait, species);
+            if !held.is_empty() {
+                beds.push((
+                    Bed::new(fs, held, fade, seed ^ beds.len() as u64),
+                    gain,
+                    follows,
+                ));
+            }
+        };
+        match self {
+            Traffic::Cart => bed("horse_cart", 1.5, CART_GAIN, Follows::Speed(3.0)),
+            Traffic::Sail { length_m } => {
+                let big = (length_m / 30.0).clamp(0.3, 3.0).sqrt();
+                bed("ship_creak", 2.0, CREAK_GAIN * big, Follows::Steady);
+                bed("bow_wave", 1.5, BOW_GAIN * big, Follows::Speed(6.0));
+            }
+            Traffic::Steam { length_m, .. } => {
+                let big = (length_m / 30.0).clamp(0.3, 3.0).sqrt();
+                bed("bow_wave", 1.5, BOW_GAIN * big, Follows::Speed(6.0));
+            }
+            Traffic::Prop { .. } | Traffic::Airship { .. } => {}
+        }
+        if beds.is_empty() {
+            return inner;
+        }
+        Box::new(WithBeds {
+            inner,
+            beds,
+            fs,
+            speed: 0.0,
+            target: 0.0,
+            scratch: Vec::new(),
+        })
     }
 }
 
@@ -651,6 +786,7 @@ pub(crate) fn traffic_sounds(
     settings: Res<AudioSettings>,
     time: Res<Time>,
     movers: Query<(Entity, &Traffic, &GlobalTransform)>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<TrafficState>,
 ) {
@@ -727,7 +863,9 @@ pub(crate) fn traffic_sounds(
                 audio.set_param(id, "speed", speed);
             }
             None => {
-                let mut sound = kind.sound(fs, audio.next_seed() ^ e.to_bits());
+                let seed = audio.next_seed() ^ e.to_bits();
+                let wait = audio.is_offline();
+                let mut sound = kind.recorded_sound(fs, seed, &mut recordings, wait);
                 sound.set_param("speed", speed);
                 let mut opts = PlayOptions::at(t.at)
                     .range(kind.near_m(), kind.reach_m())
@@ -769,6 +907,25 @@ mod tests {
 
     fn rms(x: &[f32]) -> f32 {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    #[test]
+    fn carts_and_ships_have_recorded_beds_long_enough_to_cross_fade() {
+        for species in ["horse_cart", "ship_creak", "bow_wave"] {
+            let cuts: Vec<_> = takes()
+                .iter()
+                .filter(|t| t.species == species)
+                .flat_map(|t| t.cuts.iter())
+                .collect();
+            assert!(cuts.len() >= 8, "{species}: {} cuts", cuts.len());
+            // A bed drops a take not longer than two of its crossfades (2 s at most here).
+            assert!(cuts.iter().all(|c| c.end - c.start > 4.5), "{species}");
+        }
+        // With nothing loaded a cart is its modelled self, and still sounds.
+        let mut recordings = Recordings::default();
+        let mut s = Traffic::Cart.recorded_sound(FS, 3, &mut recordings, false);
+        s.set_param("speed", 5.0);
+        assert!(rms(&render(s.as_mut(), 2.0)) > 1e-3);
     }
 
     #[test]

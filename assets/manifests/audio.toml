@@ -9700,3 +9700,133 @@ sha256 = "da7651039cb373f48b662352ce775d7fc0a0e0da436d394facb524df421d11f8"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/InspectorJ/sounds/484268/"
 author = "InspectorJ"
+
+# Traffic: horse carts, a sailing ship's timbers, bow waves
+# Traffic (horse_cart): An 18th-century horse wagon driving steadily: hooves and wheels.
+[[file]]
+path = "audio/ambience/traffic/lefthandwinnie_horse_cart_403151.ogg"
+url = "https://cdn.freesound.org/previews/403/403151_764268-hq.ogg"
+sha256 = "760ff3eca20f9c4cbfb3a9f6181a1c20c65ce0daec82196eb091a244e3675027"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/lefthandwinnie/sounds/403151/"
+author = "lefthandwinnie"
+# Traffic (horse_cart): The same wagon, the horse walking slowly.
+[[file]]
+path = "audio/ambience/traffic/lefthandwinnie_horse_cart_403150.ogg"
+url = "https://cdn.freesound.org/previews/403/403150_764268-hq.ogg"
+sha256 = "ba4d9c74e131354bdde5f472d910765aabbde15c1e5412623b70f66ac3f846af"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/lefthandwinnie/sounds/403150/"
+author = "lefthandwinnie"
+# Traffic (horse_cart): The same wagon's wheels rumbling close up.
+[[file]]
+path = "audio/ambience/traffic/lefthandwinnie_horse_cart_403159.ogg"
+url = "https://cdn.freesound.org/previews/403/403159_764268-hq.ogg"
+sha256 = "bc8a3d84c0fa35808564435eca9063a0a4b11169e94d3f1020766278fc55b92f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/lefthandwinnie/sounds/403159/"
+author = "lefthandwinnie"
+# Traffic (horse_cart): The same wagon from the driver's seat, rolling steadily.
+[[file]]
+path = "audio/ambience/traffic/lefthandwinnie_horse_cart_403157.ogg"
+url = "https://cdn.freesound.org/previews/403/403157_764268-hq.ogg"
+sha256 = "d1d39fa9bf43b20da1cdf6263d0850a09deab44c677f1665eef8d3959ee893c0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/lefthandwinnie/sounds/403157/"
+author = "lefthandwinnie"
+# Traffic (horse_cart): An old horse carriage in rural Poland: wooden and metal rattle.
+[[file]]
+path = "audio/ambience/traffic/soundensemble_horse_cart_250286.ogg"
+url = "https://cdn.freesound.org/previews/250/250286_3662372-hq.ogg"
+sha256 = "37d590150e6c69cdc92db25067df53a4bf7e98132b90d456db10c6a95d41edaf"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/SoundEnsemble/sounds/250286/"
+author = "SoundEnsemble"
+# Traffic (horse_cart): A horse and old cart crossing a bumpy path: hooves, wheels, creaks.
+[[file]]
+path = "audio/ambience/traffic/bruno_auzet_horse_cart_538438.ogg"
+url = "https://cdn.freesound.org/previews/538/538438_11519060-hq.ogg"
+sha256 = "f2f71b2e0c01212113fe1b96297b3fb1b5fb1cab369525971ec88dec2578b335"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bruno.auzet/sounds/538438/"
+author = "bruno.auzet"
+# Traffic (horse_cart): A one-horse carriage rolling along a grass and gravel path.
+[[file]]
+path = "audio/ambience/traffic/j_o_j_horse_cart_363018.ogg"
+url = "https://cdn.freesound.org/previews/363/363018_4054056-hq.ogg"
+sha256 = "716ba584fcf8ae61119d4ae3afcd39e07b603a6855b11cbfbfe3b424393c022c"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/j_o_j/sounds/363018/"
+author = "j_o_j"
+# Traffic (horse_cart): A light wagon moving on hard ground, wooden wheels squeaking.
+[[file]]
+path = "audio/ambience/traffic/craigsmith_horse_cart_437084.ogg"
+url = "https://cdn.freesound.org/previews/437/437084_2524442-hq.ogg"
+sha256 = "e6d76119bf4b1eb66d9076c24a9b41234e59b4c1e297ddbb03d823e45446ee0c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/437084/"
+author = "craigsmith"
+# Traffic (ship_creak): Inside a moored sailboat in a strong breeze: ropes straining, hull creaking.
+[[file]]
+path = "audio/ambience/traffic/augustsandberg_ship_creak_265553.ogg"
+url = "https://cdn.freesound.org/previews/265/265553_1934171-hq.ogg"
+sha256 = "af33b0653184d79dce1c60deaa8d73e47d8c9c37d60f91f4c2be68492a8bd4ea"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AugustSandberg/sounds/265553/"
+author = "AugustSandberg"
+# Traffic (ship_creak): Ropes squeaking on a boat at sea at night.
+[[file]]
+path = "audio/ambience/traffic/falcet_ship_creak_439368.ogg"
+url = "https://cdn.freesound.org/previews/439/439368_3583724-hq.ogg"
+sha256 = "dd0104d1b356b61da20d923112c5a7249d86b03cd7539d4403606b4ef4918aa8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Falcet/sounds/439368/"
+author = "Falcet"
+# Traffic (ship_creak): Ropes squeaking on a boat at sea at night, another take.
+[[file]]
+path = "audio/ambience/traffic/falcet_ship_creak_439367.ogg"
+url = "https://cdn.freesound.org/previews/439/439367_3583724-hq.ogg"
+sha256 = "b004db37add022c315033edaf821fabc68ffffa938e995c5d615abfc28b1403b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Falcet/sounds/439367/"
+author = "Falcet"
+# Traffic (ship_creak): Below deck on a yacht under sail: the boat creaking and water.
+[[file]]
+path = "audio/ambience/traffic/borralbi_ship_creak_371170.ogg"
+url = "https://cdn.freesound.org/previews/371/371170_2774517-hq.ogg"
+sha256 = "8a2a605200de2bb3dd9029507a125f973b17dfbfb2a3d38e7c38efa0c8bedc3d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/borralbi/sounds/371170/"
+author = "borralbi"
+# Traffic (bow_wave): The bow wave of a sailing boat in calm water, close.
+[[file]]
+path = "audio/ambience/traffic/pfannkuchn_bow_wave_360631.ogg"
+url = "https://cdn.freesound.org/previews/360/360631_627541-hq.ogg"
+sha256 = "e485ba383d5592660aaa871585416763e4ce20544d8f594b5b5ab0dfba9480c4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Pfannkuchn/sounds/360631/"
+author = "Pfannkuchn"
+# Traffic (bow_wave): The same bow wave from farther off.
+[[file]]
+path = "audio/ambience/traffic/pfannkuchn_bow_wave_360630.ogg"
+url = "https://cdn.freesound.org/previews/360/360630_627541-hq.ogg"
+sha256 = "d1328bc8f7d4ceaea9bf81a5244b33cf94fcd73d3e59b8d7124a2b13208b53d3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Pfannkuchn/sounds/360630/"
+author = "Pfannkuchn"
+# Traffic (bow_wave): A yacht under sail: water rushing and splashing along the hull.
+[[file]]
+path = "audio/ambience/traffic/borralbi_bow_wave_371169.ogg"
+url = "https://cdn.freesound.org/previews/371/371169_2774517-hq.ogg"
+sha256 = "395084ab43f3e42213c4828d8fc2ad859a8b3fdbd010416c837a7b3c6eb4a381"
+license = "CC0-1.0"
+source = "https://freesound.org/people/borralbi/sounds/371169/"
+author = "borralbi"
+# Traffic (bow_wave): Water on board a sailing boat.
+[[file]]
+path = "audio/ambience/traffic/cabro_bow_wave_265622.ogg"
+url = "https://cdn.freesound.org/previews/265/265622_826105-hq.ogg"
+sha256 = "760c6db2102b1b8f148c009e51dc3f49eecc3e7d24a68a698701f27de4ae26a2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cabro/sounds/265622/"
+author = "cabro"
