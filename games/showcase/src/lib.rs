@@ -70,6 +70,7 @@ mod spawn_costs;
 mod texgen;
 mod tour;
 mod tower;
+pub mod tradekit;
 mod village;
 mod walk;
 mod walls;

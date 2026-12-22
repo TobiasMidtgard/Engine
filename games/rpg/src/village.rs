@@ -974,13 +974,14 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
     b.c.entity(stack).remove::<MeshRenderer>();
     // The hearth (or the bakery's oven) in the back right corner, its chimney.
     if h.trade == Trade::Oven {
-        b.bx(
+        // The oven's base, dome, loaves: drawn by `trade_dressing`.
+        let oven_base = b.bx(
             &name("oven base"),
             [hx - 1.9, 0.0, -hz],
             [hx - 0.1, 0.75, -hz + 1.5],
             stone(),
         );
-        prop(
+        let oven = prop(
             b.c,
             &name("oven"),
             Transform::from_translation(b.p(hx - 1.0, 0.75, -hz + 0.75))
@@ -992,6 +993,9 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
             },
             mat(MaterialPreset::Plaster, [0.78, 0.6, 0.48]),
         );
+        for e in [oven_base, oven] {
+            b.c.entity(e).remove::<MeshRenderer>();
+        }
         b.deco(
             &name("oven mouth"),
             [hx - 1.3, 0.78, -hz + 1.38],
@@ -1036,7 +1040,7 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
             [0.0, 0.0],
         );
         for (k, z) in [0.35, 0.75, 1.15, 1.5].into_iter().enumerate() {
-            prop(
+            let loaf = prop(
                 b.c,
                 &name("loaf"),
                 Transform::from_translation(b.p(hx - 0.42, 0.92, z)).with_scale(Vec3::new(
@@ -1050,6 +1054,7 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
                 },
                 StandardMaterial::hex(0xa8642c).with_roughness(0.8),
             );
+            b.c.entity(loaf).remove::<MeshRenderer>();
         }
     } else {
         // An open fireplace in the back wall, a kept fire in it, its smoke up the chimney.
@@ -1393,26 +1398,31 @@ fn trade(b: &mut Builder, h: &House) {
         Trade::Home | Trade::Oven => {}
         Trade::Joinery(owner) => {
             // A loom by the right wall in front of the side window, a cloth on it.
+            // All drawn by `trade_dressing` as a warp-weighted loom.
             for (z0, z1) in [(0.9, 1.0), (1.9, 2.0)] {
-                b.deco(
+                let post = b.deco(
                     &name("loom post"),
                     [hx - 0.75, 0.0, z0],
                     [hx - 0.65, 1.7, z1],
                     timber(),
                 );
+                b.c.entity(post).remove::<MeshRenderer>();
             }
-            b.deco(
+            let cloth = b.deco(
                 &name("loom cloth"),
                 [hx - 0.72, 0.7, 1.0],
                 [hx - 0.68, 1.5, 1.9],
                 StandardMaterial::hex(0x5a3a6a).with_roughness(0.95),
             );
-            b.deco(
+            let beam = b.deco(
                 &name("loom beam"),
                 [hx - 0.75, 0.75, 0.95],
                 [hx - 0.35, 0.82, 1.95],
                 timber(),
             );
+            for e in [cloth, beam] {
+                b.c.entity(e).remove::<MeshRenderer>();
+            }
             spot(
                 b,
                 &name("loom seat"),
@@ -1426,18 +1436,21 @@ fn trade(b: &mut Builder, h: &House) {
             );
             // A sawhorse and planks in the front yard.
             let (x, z) = (h.door_x() + 1.1, yard + 2.0);
-            b.bx(
+            let horse = b.bx(
                 &name("sawhorse"),
                 [x - 0.6, 0.0, z - 0.2],
                 [x + 0.6, 0.7, z + 0.2],
                 boards(),
             );
-            b.deco(
+            let planks = b.deco(
                 &name("planks"),
                 [x - 1.0, 0.7, z - 0.12],
                 [x + 1.0, 0.76, z + 0.12],
                 boards(),
             );
+            for e in [horse, planks] {
+                b.c.entity(e).remove::<MeshRenderer>();
+            }
             spot(
                 b,
                 &name("sawhorse spot"),
@@ -1458,12 +1471,13 @@ fn trade(b: &mut Builder, h: &House) {
                 15.0,
                 true,
             );
-            b.deco(
+            let ledger = b.deco(
                 &name("ledger"),
                 [hx - 0.5, 0.78, 0.2],
                 [hx - 0.2, 0.83, 0.6],
                 StandardMaterial::hex(0x5a2a1a).with_roughness(0.7),
             );
+            b.c.entity(ledger).remove::<MeshRenderer>();
             // The reeve keeps the Road's charter to hand.
             b.item(
                 &name("charter"),
@@ -1494,13 +1508,14 @@ fn trade(b: &mut Builder, h: &House) {
             );
             for k in 0..5 {
                 let x = -1.4 + 0.55 * k as f64;
-                b.deco(
+                let bunch = b.deco(
                     &name("drying herbs"),
                     [x - 0.08, EAVES - 0.75, -hz * 0.4 - 0.08],
                     [x + 0.08, EAVES - 0.22, -hz * 0.4 + 0.08],
                     StandardMaterial::hex([0x5a6a3a, 0x7a6a3a, 0x4a5a2a][k % 3])
                         .with_roughness(1.0),
                 );
+                b.c.entity(bunch).remove::<MeshRenderer>();
             }
             // The plant book every healer keeps.
             b.item(
@@ -1525,13 +1540,14 @@ fn trade(b: &mut Builder, h: &House) {
         Trade::Wheel(owner) => {
             // The potter's wheel in the front yard, pots drying on a plank.
             let (x, z) = (-hx + 0.4, yard + 2.0);
-            b.bx(
+            // Stand, wheel, clay, plank and pots drawn by `trade_dressing`.
+            let stand = b.bx(
                 &name("wheel stand"),
                 [x - 0.3, 0.0, z - 0.3],
                 [x + 0.3, 0.55, z + 0.3],
                 boards(),
             );
-            prop(
+            let wheel = prop(
                 b.c,
                 &name("wheel"),
                 Transform::from_translation(b.p(x, 0.6, z)),
@@ -1542,7 +1558,7 @@ fn trade(b: &mut Builder, h: &House) {
                 },
                 timber(),
             );
-            prop(
+            let clay = prop(
                 b.c,
                 &name("clay"),
                 Transform::from_translation(b.p(x, 0.72, z)),
@@ -1553,6 +1569,9 @@ fn trade(b: &mut Builder, h: &House) {
                 },
                 StandardMaterial::hex(0x9a5a3a).with_roughness(0.7),
             );
+            for e in [stand, wheel, clay] {
+                b.c.entity(e).remove::<MeshRenderer>();
+            }
             spot(
                 b,
                 &name("wheel seat"),
@@ -1564,14 +1583,15 @@ fn trade(b: &mut Builder, h: &House) {
                 LANE,
                 [0.0, 0.0],
             );
-            b.deco(
+            let plank = b.deco(
                 &name("drying plank"),
                 [x + 1.0, 0.5, z - 0.2],
                 [x + 2.4, 0.55, z + 0.2],
                 boards(),
             );
+            b.c.entity(plank).remove::<MeshRenderer>();
             for k in 0..4 {
-                prop(
+                let pot = prop(
                     b.c,
                     &name("drying pot"),
                     Transform::from_translation(b.p(x + 1.15 + 0.35 * k as f64, 0.67, z)),
@@ -1582,18 +1602,20 @@ fn trade(b: &mut Builder, h: &House) {
                     },
                     StandardMaterial::hex(0xa8704a).with_roughness(0.8),
                 );
+                b.c.entity(pot).remove::<MeshRenderer>();
             }
         }
         Trade::Wash => {
             // The wash copper on its fire in the front yard.
             let (x, z) = (-hx + 1.0, yard + 1.9);
-            b.bx(
+            // The fire-house, copper, woodpile and block drawn by `trade_dressing`.
+            let hearth = b.bx(
                 &name("copper hearth"),
                 [x - 0.55, 0.0, z - 0.55],
                 [x + 0.55, 0.45, z + 0.55],
                 stone(),
             );
-            prop(
+            let copper_pan = prop(
                 b.c,
                 &name("wash copper"),
                 Transform::from_translation(b.p(x, 0.72, z)),
@@ -1604,6 +1626,9 @@ fn trade(b: &mut Builder, h: &House) {
                 },
                 copper(),
             );
+            for e in [hearth, copper_pan] {
+                b.c.entity(e).remove::<MeshRenderer>();
+            }
             b.deco(
                 &name("copper fire"),
                 [x - 0.3, 0.2, z + 0.5],
@@ -1622,14 +1647,15 @@ fn trade(b: &mut Builder, h: &House) {
                 [0.0, 0.0],
             );
             // The woodpile against the right wall outside, the chopping block in front of it.
-            b.bx(
+            let pile = b.bx(
                 &name("woodpile"),
                 [hx + t + 0.05, 0.0, -hz],
                 [hx + t + 0.95, 1.1, hz * 0.4],
                 mat(MaterialPreset::Bark, [0.62, 0.5, 0.38]),
             );
+            b.c.entity(pile).remove::<MeshRenderer>();
             let (cx, cz) = (hx + t + 0.55, hz * 0.4 + 1.0);
-            prop(
+            let block = prop(
                 b.c,
                 &name("chopping block"),
                 Transform::from_translation(b.p(cx, 0.28, cz)),
@@ -1640,6 +1666,7 @@ fn trade(b: &mut Builder, h: &House) {
                 },
                 mat(MaterialPreset::Bark, [0.8, 0.7, 0.6]),
             );
+            b.c.entity(block).remove::<MeshRenderer>();
             spot(
                 b,
                 &name("chopping spot"),
@@ -1653,6 +1680,127 @@ fn trade(b: &mut Builder, h: &House) {
             );
         }
     }
+    trade_dressing(b, h);
+}
+
+/// A trade's tools drawn properly over the game's stand-in boxes (which stay as solids): the
+/// Lowes' wash copper on its stone fire-house with a washing line, their woodpile stacked and
+/// the axe in the chopping block; the potter's kick wheel and pots drying on a plank; the
+/// weaver's warp-weighted loom and the sawhorse under planks; the reeve's ledger open by a
+/// candle; the healer's herbs drying from the beam and a mortar on the table; the baker's
+/// domed oven, loaves, peel and flour.
+fn trade_dressing(b: &mut Builder, h: &House) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit as rk;
+    use showcase::tradekit as tk;
+    use std::f32::consts::FRAC_PI_2;
+    let (hx, hz) = h.half();
+    let (hx, hz) = (hx as f32, hz as f32);
+    let yard = hz + WALL_T as f32;
+    let seed = h.id.bytes().fold(0x7ade_0000u64, |a, c| {
+        a.wrapping_mul(131).wrapping_add(u64::from(c))
+    });
+    let mut k = Kit::new();
+    match h.trade {
+        Trade::Home => return,
+        Trade::Wash => {
+            let (x, z) = (-hx + 1.0, yard + 1.9);
+            k.place(ob::at(Vec3::new(x, 0.0, z), 0.0), |k| {
+                tk::wash_copper(k, 0.55, 0.62, 0.42, seed ^ 1)
+            });
+            k.place(ob::at(Vec3::new(-hx + 1.9, 0.0, yard + 2.75), 0.0), |k| {
+                tk::washing_line(k, 2.6, 1.75, seed ^ 2)
+            });
+            let wt = WALL_T as f32;
+            k.place(
+                ob::at(Vec3::new(hx + wt + 0.1, 0.0, hz * 0.4), FRAC_PI_2),
+                |k| rk::log_pile(k, hz * 1.4, 1.1, 0.8, seed ^ 3),
+            );
+            k.place(
+                ob::at(Vec3::new(hx + wt + 0.55, 0.0, hz * 0.4 + 1.0), 0.4),
+                |k| tk::chopping_block(k, seed ^ 4),
+            );
+        }
+        Trade::Wheel(_) => {
+            let (x, z) = (-hx + 0.4, yard + 2.0);
+            k.place(ob::at(Vec3::new(x, 0.0, z + 0.1), 0.0), |k| {
+                tk::potters_wheel(k, seed ^ 1)
+            });
+            k.place(ob::at(Vec3::new(x + 1.7, 0.0, z), 0.0), |k| {
+                tk::drying_plank(k, 1.4, 0.55, 5, seed ^ 2)
+            });
+        }
+        Trade::Joinery(_) => {
+            k.place(ob::at(Vec3::new(hx - 0.6, 0.0, 0.9), -FRAC_PI_2), |k| {
+                tk::loom(k, 1.1, 1.9, Vec3::new(0.35, 0.23, 0.42), seed ^ 1)
+            });
+            let (x, z) = (h.door_x() as f32 + 1.1, yard + 2.0);
+            k.place(ob::at(Vec3::new(x, 0.0, z), 0.0), |k| {
+                tk::sawhorse(k, 1.2, 0.7, seed ^ 2)
+            });
+        }
+        Trade::Desk(_) => {
+            k.place(ob::at(Vec3::new(hx - 0.36, 0.78, 0.4), 0.1), |k| {
+                rk::ledger(k, seed ^ 1)
+            });
+            k.place(ob::at(Vec3::new(hx - 0.2, 0.78, -0.05), 0.0), |k| {
+                rk::candlestick(k, seed ^ 2)
+            });
+        }
+        Trade::Herbs => {
+            for i in 0..5 {
+                let x = -1.4 + 0.55 * i as f32;
+                for (j, dz) in [-0.06f32, 0.0, 0.06].into_iter().enumerate() {
+                    k.place(
+                        ob::at(
+                            Vec3::new(x + dz, EAVES as f32 - 0.22, -hz * 0.4 + dz),
+                            i as f32 + j as f32,
+                        ),
+                        |k| rk::herbs(k, seed ^ (16 + (i * 3 + j) as u64)),
+                    );
+                }
+            }
+            k.place(ob::at(Vec3::new(hx - 0.35, 0.85, 0.05), 0.0), |k| {
+                tk::mortar(k, seed ^ 1)
+            });
+            for (i, z) in [0.35f32, 0.6].into_iter().enumerate() {
+                k.place(ob::at(Vec3::new(hx - 0.3, 0.85, z), 0.0), |k| {
+                    rk::crock(k, 0.06, 0.14 + 0.04 * i as f32, Vec3::new(0.4, 0.42, 0.3))
+                });
+            }
+        }
+        Trade::Oven => {
+            k.place(ob::at(Vec3::new(hx - 1.0, 0.0, -hz + 0.75), 0.0), |k| {
+                tk::bread_oven(k, Vec2::new(0.9, 0.75), 0.75, 0.7, seed ^ 1)
+            });
+            for (i, z) in [0.35f32, 0.75, 1.15, 1.5].into_iter().enumerate() {
+                k.place(
+                    ob::at(Vec3::new(hx - 0.42, 0.85, z), FRAC_PI_2 + 0.1 * i as f32),
+                    |k| tk::loaf(k, 0.26 + 0.02 * i as f32, seed ^ (8 + i as u64)),
+                );
+            }
+            k.place(
+                ob::at(Vec3::new(hx, 0.0, (1.7 + hz) * 0.5), -FRAC_PI_2),
+                |k| tk::peel(k, 1.8, seed ^ 2),
+            );
+            k.place(ob::at(Vec3::new(hx - 2.3, 0.0, -hz + 0.45), 0.3), |k| {
+                rk::sack(k, 0.45, 0.7, seed ^ 3)
+            });
+        }
+    }
+    b.c.spawn((
+        Name::new(format!("westend {} trade dressing", h.id)),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// The smithy at the lane's mouth (its own frame, open front toward +Z): stone back wall,
