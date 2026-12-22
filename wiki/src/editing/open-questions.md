@@ -142,6 +142,7 @@ it is invented on top of the design chats, and every page it touched is still ma
 | City powers | One table for each city of its councils, guards, parties and offices, with who speaks for each and what it wants | [Powers of the cities](../factions/city-powers.md) |
 | The five roads | The Gilded Ascent's Downs Gate now opens on the Root Road, and the Crown Road forks from the Bell Road at the first milestone, so that the gates match the roads on the travel page | [The Toll Rings](../cities/gilded-ascent/the-toll-rings.md) |
 | The Tangle outside Vantress | No chapters, only "loose ends": one contact in each city | [The Tangle](../factions/thieves-guild.md#loose-ends-in-other-cities) |
+| Arena City in 3D | The city built in the engine has the Great South Gate at the foot of the outer wall, level with the steppe, and a cut through the tiers to the Floor. The Southgate page has the gate as a cleft at the top of the Ember Stair, nine landings above the Floor. One should follow the other. | [Southgate](../cities/arena-city/southgate.md) |
 
 Rejected in this round and not to come back: a city laid out as one great pattern that casts
 itself (Tessara's first plan).
