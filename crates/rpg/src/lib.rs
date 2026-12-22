@@ -63,6 +63,7 @@ pub mod market;
 pub mod origins;
 pub mod party;
 pub mod potions;
+pub mod power;
 pub mod records;
 pub mod reputation;
 pub mod skills;
@@ -1157,6 +1158,7 @@ impl Plugin for RpgPlugin {
         potions::register(app);
         takedowns::register(app);
         stealth::register(app);
+        power::register(app);
         tinkering::register(app);
         homes::register(app);
         foes::register(app);

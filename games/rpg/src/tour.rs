@@ -4389,7 +4389,149 @@ fn steps() -> Vec<Step> {
             frames: 100,
             check: None,
         },
+        Step {
+            name: "237_felt",
+            // Round 17, power you can see. At level 45 a swing at nothing in the yard pushes
+            // the grass flat round where the blade falls and lifts a little dust; an ordinary
+            // swing would touch nothing.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                go(w, false, false);
+                crouch(w, false);
+                to_hour(w, 15.0);
+                set_might(w, 45, engine_rpg::stats::Being::Human);
+                arm(w, "longsword");
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.8);
+                swing_soon(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.1, 3.8, -0.34));
+            },
+            frames: 15,
+            check: None,
+        },
+        Step {
+            name: "238_awakened",
+            // Awakened, level 72, the same swing by a young tree: the ground cracks, chips and
+            // clods fly, a ring of air runs out, the grass stays down, the sapling is struck.
+            enter: |w| {
+                close_menus(w);
+                set_might(w, 72, engine_rpg::stats::Being::Awakened);
+                match tree_near(w, 0.15, 0.55) {
+                    Some(t) => stand_by(w, t, 1.6, 4.6),
+                    None => at_place(w, DVec3::ZERO, [-1.0, 0.0, 4.0], [-0.95, 0.0, 0.3], 4.6),
+                }
+                swing_soon(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.3, 4.6, -0.3));
+            },
+            frames: 15,
+            check: None,
+        },
+        Step {
+            name: "239_ascendant",
+            // An Ascendant, level 94, beside a grown tree: the blow craters the ground, cracks
+            // run out past the rim, stones fly and the air throws everything back. The grass
+            // parts round them where they stand.
+            enter: |w| {
+                close_menus(w);
+                set_might(w, 94, engine_rpg::stats::Being::Ascendant);
+                match tree_near(w, 0.6, 2.0) {
+                    Some(t) => stand_by(w, t, 2.0, 6.0),
+                    None => at_place(w, DVec3::ZERO, [2.0, 0.0, 6.0], [-0.95, 0.0, 0.3], 6.0),
+                }
+                swing_soon(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.4, 6.0, -0.3));
+            },
+            frames: 15,
+            check: None,
+        },
+        Step {
+            name: "240_aftermath",
+            // Two seconds on, the camera drawn back: the tree down, dust hanging, the crater
+            // and its cracks, chips lying round it.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.9, 8.5, -0.5));
+            },
+            frames: 40,
+            check: None,
+        },
     ]
+}
+
+/// The hero's level and what they have become, for the power shots.
+fn set_might(w: &mut World, level: u32, being: engine_rpg::stats::Being) {
+    let Some(h) = hero(w) else { return };
+    if let Some(mut p) = w.get_mut::<engine_rpg::stats::Progress>(h) {
+        p.level = level;
+        p.being = being;
+    }
+}
+
+/// Gives the hero `item` and puts it in their hand.
+fn arm(w: &mut World, item: &str) {
+    call(w, "rpg.give", json!({"item": item, "count": 1}));
+    call(w, "rpg.equip", json!({"item": item}));
+}
+
+/// Presses or lets go of an input action.
+fn press(w: &mut World, action: &str, on: bool) {
+    if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
+        if on {
+            a.press(action);
+        } else {
+            a.release(action);
+        }
+    }
+}
+
+/// A swing a few frames on (the attack pressed and let go); if no blow has fallen by frame
+/// 12 (the swing didn't start), the blow comes without it, so the shot always has one.
+fn swing_soon(w: &mut World) {
+    w.insert_resource(crate::power::LastBlow::default());
+    do_soon(w, 3, |w| press(w, "attack", true));
+    do_soon(w, 5, |w| press(w, "attack", false));
+    do_soon(w, 12, |w| {
+        if w.resource::<crate::power::LastBlow>().who.is_none() {
+            call(w, "rpg.unleash", json!({}));
+        }
+    });
+}
+
+/// The nearest living tree to the yard whose size is between `min` and `max` (of grown), within
+/// 90 m: where it stands.
+fn tree_near(w: &mut World, min: f32, max: f32) -> Option<DVec3> {
+    let yard = w.resource::<stage::Site>().at(DVec3::new(-3.0, 0.0, 1.0));
+    let mut q = w.query::<(&engine_foliage::Plant, &GlobalTransform)>();
+    let near: Vec<(engine_foliage::SpeciesId, DVec3)> = q
+        .iter(w)
+        .filter(|(p, g)| {
+            matches!(p.stage, engine_foliage::plant::PlantStage::Alive)
+                && p.size >= min
+                && p.size <= max
+                && g.translation().with_y(0.0).distance(yard.with_y(0.0)) < 90.0
+        })
+        .map(|(p, g)| (p.species, g.translation()))
+        .collect();
+    let lib = w.get_resource::<engine_foliage::PlantLibrary>()?;
+    near.into_iter()
+        .filter(|(sp, _)| lib.get(*sp).is_tree())
+        .map(|(_, t)| t)
+        .min_by(|a, b| a.distance(yard).total_cmp(&b.distance(yard)))
+}
+
+/// The hero `d` m from the tree at `tree`, on its side toward the yard, facing it.
+fn stand_by(w: &mut World, tree: DVec3, d: f64, boom: f32) {
+    let site = *w.resource::<stage::Site>();
+    let yard = site.at(DVec3::new(-3.0, 0.0, 1.0));
+    let away = (yard - tree).with_y(0.0).normalize_or(DVec3::X);
+    let feet = tree + away * d;
+    let y = w
+        .get_resource::<engine::world::Ground>()
+        .and_then(|g| g.0.height(feet + DVec3::Y * 2.0))
+        .unwrap_or(tree.y);
+    let local = site.local(DVec3::new(feet.x, y, feet.z));
+    let dir = (-away).as_vec3();
+    at_place(w, DVec3::ZERO, local.to_array(), dir.to_array(), boom);
 }
 
 /// The farmhouse's lantern over the table.

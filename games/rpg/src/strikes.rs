@@ -48,6 +48,15 @@ pub fn main_hand(world: &World, h: Entity) -> (ItemClass, DamageKind) {
         })
 }
 
+/// What the weapon in the hero's main hand weighs, kg (none: a bare fist).
+fn main_hand_kg(world: &World, h: Entity) -> Option<f32> {
+    let records = world.get_resource::<RpgRecords>()?;
+    let bag = world.get::<Belongings>(h)?;
+    bag.worn(records)
+        .find(|(_, d)| d.slots.contains(&Slot::MainHand))
+        .map(|(_, d)| d.weight_kg)
+}
+
 /// Whether the hero's swing may strike `e`: a person or a beast the NPC module moves (not a
 /// movement `Fighter`, which that module strikes), awake or not, not a companion, not hidden,
 /// not dead.
@@ -138,6 +147,34 @@ fn hero_strikes(world: &mut World, mut was: Local<Option<AttackPhase>>) {
             .filter(|(_, p, _)| p.distance(feet) < 6.0)
             .collect()
     };
+    // Anyone in the swing at all (a movement fighter too): the blow lands, and spends itself
+    // on them rather than on the world around (`power`).
+    let landed = {
+        let all: Vec<(Entity, DVec3, f32)> = bodies
+            .iter()
+            .copied()
+            .filter(|(e, _, _)| *e != h && world.get::<Companion>(*e).is_none())
+            .filter(|(e, _, _)| {
+                world.get::<Person>(*e).is_some()
+                    || world.get::<NpcBrain>(*e).is_some()
+                    || world.get::<Animal>(*e).is_some()
+                    || world.get::<Fighter>(*e).is_some()
+            })
+            .collect();
+        !in_swing(&all, feet, dir, f.reach, f.arc_deg).is_empty()
+    };
+    let weight = engine_rpg::power::swing_weight(
+        main_hand_kg(world, h),
+        attack.kind == engine::world::AttackKind::Dash,
+    );
+    world.write_message(crate::power::Swung {
+        who: h,
+        at: feet + dir.as_dvec3() * f64::from(f.reach * 0.85),
+        dir,
+        weight,
+        landed,
+        fall_mps: 0.0,
+    });
     let bodies: Vec<(Entity, DVec3, f32)> = bodies
         .into_iter()
         .filter(|(e, _, _)| strikeable(world, *e, h))

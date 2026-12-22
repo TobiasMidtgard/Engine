@@ -69,6 +69,7 @@ mod mirror;
 mod notices;
 mod party;
 mod people;
+mod power;
 mod rest;
 mod riding;
 mod roads;
@@ -356,6 +357,7 @@ fn main() {
     hearing::register(&mut app);
     traces::register(&mut app);
     strikes::register(&mut app);
+    power::register(&mut app);
     body::register(&mut app);
     brews::register(&mut app);
     view::register(&mut app);
