@@ -59,6 +59,8 @@ const LINE_IN: f32 = 0.3;
 const LINE_END: f32 = 1.5;
 const LINE_BACK: f32 = -0.3;
 const LINE_IN_STEPS: usize = 6;
+/// A leap at a ladder stopped by its wall this near its catch has it, m.
+const LADDER_ARM: f32 = 0.8;
 /// A leap at a spot ([`Aim::Spot`]) holds its landing for this long after it ends, s.
 const SPOT_SECS: f32 = 0.4;
 /// The last part of the flight warped onto the catch point, s.
@@ -90,6 +92,9 @@ pub enum Aim {
     /// Land on a floor too small to run on (a crow's nest, a chimney's top, a pile's
     /// head): as [`Aim::Floor`], and the feet stay where they come down.
     Spot,
+    /// Catch a ladder's rungs across a gap (a free run's leap): no element, the ladder
+    /// (the leap's `element`) takes the body where it meets it.
+    Ladder,
 }
 
 /// A leap in flight to an element.
@@ -597,7 +602,8 @@ pub(crate) fn fly(
     let up = b.up;
     let e = probe.element(l.element);
     let floor = matches!(l.aim, Aim::Floor | Aim::Spot);
-    if e.is_none() && !floor {
+    let rungs = l.aim == Aim::Ladder;
+    if e.is_none() && !floor && !rungs {
         m.leap = None;
         return None;
     }
@@ -613,6 +619,12 @@ pub(crate) fn fly(
         return None;
     }
     // Arrived (or overdue and close): hand over to the element.
+    // (A ladder: at it, or stopped by its wall within an arm of it.)
+    if rungs && (left <= dt * 0.5 || gap.length() < 0.12 || (blocked && gap.length() < LADDER_ARM))
+    {
+        m.leap = None;
+        return crate::ladder::catch(m, p, b, probe, l.element, v, out).then_some(Vec3::ZERO);
+    }
     if left <= dt * 0.5 || gap.length() < 0.12 {
         m.leap = None;
         return Some(arrive(m, p, b, probe, &e?, l.aim, v, out));
@@ -651,7 +663,6 @@ pub(crate) fn fly(
     let end = predict_drop(vy, left, l.g_up, l.g_down);
     let err = gap.dot(up) - end;
     vy += (err / left).clamp(-CORRECT * 0.5 * dt, CORRECT * 0.5 * dt);
-    let _ = p;
     Some(vh + up * vy)
 }
 
@@ -698,7 +709,7 @@ pub(crate) fn arrive(
             m.set_mode(LocomotionMode::Air);
             v
         }
-        Aim::Floor | Aim::Spot => v,
+        Aim::Floor | Aim::Spot | Aim::Ladder => v,
     }
 }
 

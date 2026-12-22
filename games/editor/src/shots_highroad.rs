@@ -323,6 +323,8 @@ struct Progress {
     hold: f32,
     /// What is under the feet ends over a drop a step ahead.
     edge: bool,
+    /// The line a tour is on, whose end it runs to.
+    rope: Option<Entity>,
 }
 
 impl Progress {
@@ -970,11 +972,23 @@ fn tour_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
     let past = (feet - to).as_vec3().dot(way) > 0.0 && level(feet, to) < 2.5;
     let near = (level(feet, to) < 1.5 || past) && (feet.y - to.y).abs() < 3.0;
     // (The points after the first: a line's end, the next one's start, in turn.)
+    // (A line's end is got to once the line is left: on the feet, in the hop from it over
+    // its mast, or on the next line already. A hop never touches a floor.)
     let end = p.stage % 2 == 1;
-    let on = m.zip.is_none() && (m.grounded || (m.line.is_some() && !end));
-    if near && on && !(end && m.line.is_some()) {
+    let line = m.line.as_ref().map(|l| l.element);
+    if end && p.rope.is_none() {
+        p.rope = line;
+    }
+    let on = if end {
+        (m.grounded && line.is_none()) || m.leap.is_some() || (line.is_some() && line != p.rope)
+    } else {
+        m.grounded || line.is_some()
+    };
+    let near = near || (!end && line.is_some() && level(feet, to) < 4.0);
+    if near && on && m.zip.is_none() {
         p.next();
         p.mark = feet;
+        p.rope = None;
     }
     Pad {
         stick: toward(feet, to),
@@ -1140,7 +1154,7 @@ const CLIPS: &[Clip] = &[
         secs: 30.0,
         route: tour_route,
         script: tour_run,
-        camera: |_, _| cam(5.4, 1.9, 2.0, 0.5),
+        camera: |_, _| cam(4.4, 1.6, 1.8, 0.5),
     },
     // A rope over the head: from the roof or the nest under its end (the place and way of
     // `HIGHROAD_ROOF`), a jump held along it, and the walk over.

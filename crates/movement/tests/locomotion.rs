@@ -3567,3 +3567,269 @@ fn sprint_and_jump_held_runs_a_wall_beside_a_street_too_wide_to_leap() {
     assert_eq!(triggered(&app, c, "wallrun"), 1);
     assert_eq!(triggered(&app, c, "wall_jump"), 1);
 }
+
+// ------------------------------------------------------------ a free run and ladders
+
+/// A pilot on the ground by [`ladder_wall`] at `at`, the jump held or not (a free run that
+/// came here held, or a plain sprint), then the stick held `way` at a sprint.
+fn at_the_ladder_wall(at: DVec3, way: Vec3, free: bool) -> (App, Entity) {
+    let mut app = app();
+    ladder_wall(&mut app);
+    let c = character(&mut app, at, MovementProfile::pilot());
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.jump = free);
+    run(&mut app, 0.9);
+    intent(&mut app, c, |i| {
+        i.direction = way;
+        i.sprint = true;
+    });
+    (app, c)
+}
+
+#[test]
+fn sprint_and_jump_held_strides_onto_a_ladder_a_step_to_its_side_and_climbs_it() {
+    // Run square at the wall 0.8 m to either side of the ladder's line: out of a plain
+    // run's reach of it (its rails are 0.25 m from its middle).
+    for side in [0.8, -0.8] {
+        let (mut app, c) = at_the_ladder_wall(DVec3::new(side, 0.9, 5.0), Vec3::NEG_Z, true);
+        run_until(&mut app, 3.0, |w| {
+            w.get::<Mover>(c).unwrap().ladder.is_some()
+        });
+        assert!(mover(&app, c).ladder.is_some(), "on the ladder ({side})");
+        run(&mut app, 4.0);
+        let p = pos(&app, c);
+        assert!(p.y > 6.5 && p.z < -0.5, "up on the roof ({side}): {p:.2?}");
+        assert_eq!(triggered(&app, c, "ladder_grab"), 1);
+    }
+    // A plain sprint there runs up the wall, not onto the ladder.
+    let (mut app, c) = at_the_ladder_wall(DVec3::new(0.8, 0.9, 5.0), Vec3::NEG_Z, false);
+    run(&mut app, 3.0);
+    assert_eq!(triggered(&app, c, "ladder_grab"), 0);
+}
+
+#[test]
+fn sprint_and_jump_held_along_a_wall_takes_the_ladder_on_it_and_climbs_it() {
+    // Along the wall half a meter out from it, the stick along it all the way: the ladder
+    // is come to from its side.
+    let (mut app, c) = at_the_ladder_wall(DVec3::new(-2.8, 0.9, 0.55), Vec3::X, true);
+    run(&mut app, 5.0);
+    let p = pos(&app, c);
+    assert!(p.y > 6.5 && p.z < -0.5, "up on the roof: {p:.2?}");
+    assert_eq!(triggered(&app, c, "ladder_grab"), 1);
+    // A plain sprint goes by it.
+    let (mut app, c) = at_the_ladder_wall(DVec3::new(-2.8, 0.9, 0.55), Vec3::X, false);
+    run(&mut app, 2.0);
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(
+        m.ladder.is_none() && p.x > 2.0 && p.y < 1.5,
+        "past it: {p:.2?}"
+    );
+}
+
+#[test]
+fn sprint_and_jump_held_leaps_from_a_roof_to_a_ladder_across_the_street_and_climbs_it() {
+    // Past a street of 4 m a wall 6 m higher than the roof, a ladder up it: no floor in a
+    // leap's reach, the rungs are.
+    let (mut app, c) = roofs_over_a_street(4.0, 4.0);
+    block(
+        &mut app,
+        DVec3::new(12.0, 11.0, 0.0),
+        Vec3::new(4.0, 6.0, 8.0),
+    );
+    let ladder = app
+        .world
+        .spawn((
+            Transform::from_translation(DVec3::new(9.55, 0.0, 0.0)),
+            Climbable::ladder(Vec3::Y * 0.3, Vec3::Y * 14.0, Vec3::X)
+                .with_exit(Vec3::new(1.5, 14.0, 0.0)),
+        ))
+        .id();
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run_until(&mut app, 3.0, |w| {
+        w.get::<Mover>(c).unwrap().ladder.is_some()
+    });
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert_eq!(
+        m.ladder.and_then(|l| l.entity),
+        Some(ladder),
+        "on its rungs: {p:.2?} {:?}",
+        m.mode
+    );
+    assert!(p.y > 7.0, "caught near the roof's height: {p:.2?}");
+    assert_eq!(triggered(&app, c, "leap"), 1);
+    run(&mut app, 4.0);
+    let p = pos(&app, c);
+    assert!(p.y > 14.5 && p.x > 10.0, "up on the wall's top: {p:.2?}");
+}
+
+/// [`ladder_wall`] with a net 3 m wide in place of its ladder.
+fn net_wall(app: &mut App) -> Entity {
+    block(app, DVec3::new(0.0, 3.0, -2.0), Vec3::new(6.0, 6.0, 4.0));
+    app.world
+        .spawn((
+            Transform::from_translation(DVec3::new(0.0, 0.0, 0.45)),
+            Climbable::ladder(Vec3::Y * 0.3, Vec3::Y * 6.0, Vec3::NEG_Z)
+                .with_half_width(1.5)
+                .with_exit(Vec3::new(0.0, 6.0, -1.5)),
+        ))
+        .id()
+}
+
+#[test]
+fn a_net_is_climbed_where_it_is_grabbed_and_along_it_with_the_stick() {
+    let mut app = app();
+    net_wall(&mut app);
+    let c = character(
+        &mut app,
+        DVec3::new(1.0, 0.9, 4.0),
+        MovementProfile::pilot(),
+    );
+    intent(&mut app, c, |i| i.direction = Vec3::NEG_Z);
+    run_until(&mut app, 3.0, |w| {
+        w.get::<Mover>(c).unwrap().ladder.is_some()
+    });
+    run(&mut app, 1.0);
+    let p = pos(&app, c);
+    assert!(
+        p.y > 2.0 && (p.x - 1.0).abs() < 0.15,
+        "up it where it was come at: {p:.2?}"
+    );
+    // The stick up and to the left: up and along it.
+    intent(&mut app, c, |i| i.direction = Vec3::new(-0.8, 0.0, -0.6));
+    run(&mut app, 0.8);
+    let q = pos(&app, c);
+    assert!(q.x < 0.4 && q.y > p.y + 0.5, "along it: {q:.2?}");
+    assert!(mover(&app, c).ladder.is_some());
+    // No further than its edge.
+    intent(&mut app, c, |i| i.direction = Vec3::NEG_X);
+    run(&mut app, 3.0);
+    let q = pos(&app, c);
+    assert!((q.x + 1.2).abs() < 0.1, "at its edge: {q:.2?}");
+}
+
+#[test]
+fn a_climber_under_a_deck_over_a_net_goes_up_beside_it() {
+    let mut app = app();
+    net_wall(&mut app);
+    // A deck 3 m out from the wall 4 m up, over the net's middle and right: its outer
+    // edge is too far behind a climber to reach back for.
+    block(
+        &mut app,
+        DVec3::new(0.9, 4.1, 1.5),
+        Vec3::new(2.2, 0.2, 3.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 0.9, 4.0),
+        MovementProfile::pilot(),
+    );
+    intent(&mut app, c, |i| i.direction = Vec3::NEG_Z);
+    run_until(&mut app, 8.0, |w| {
+        let p = w.get::<Transform>(c).unwrap().translation;
+        p.y > 6.5 && p.z < -0.5
+    });
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(
+        p.y > 6.5 && p.z < -0.5,
+        "up on the roof: {p:.2?} {:?} ladder {:?} hang {:?}",
+        m.mode,
+        m.ladder,
+        m.hang
+    );
+    assert!(p.x < -0.3, "beside the deck: {p:.2?}");
+}
+
+#[test]
+fn a_climber_hangs_off_a_ladder_s_side_round_a_deck_s_edge_over_half_its_rungs() {
+    let mut app = app();
+    ladder_wall(&mut app);
+    // A deck 4 m up whose edge is a hand to the right of the ladder's middle: over the
+    // climber's right shoulder, not over the head.
+    block(
+        &mut app,
+        DVec3::new(1.16, 4.1, 1.5),
+        Vec3::new(2.0, 0.2, 3.0),
+    );
+    let c = walk_onto_the_ladder(&mut app);
+    let mut left = 0.0f64;
+    for _ in 0..80 {
+        run(&mut app, 0.1);
+        let p = pos(&app, c);
+        left = left.min(p.x);
+        if p.y > 6.5 && p.z < -0.5 {
+            break;
+        }
+    }
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(
+        p.y > 6.5 && p.z < -0.5,
+        "up on the roof: {p:.2?} {:?} ladder {:?}",
+        m.mode,
+        m.ladder
+    );
+    assert!(
+        left < -0.1,
+        "off to the ladder's left by the deck: {left:.2}"
+    );
+    assert_eq!(triggered(&app, c, "ladder_grab"), 1);
+}
+
+#[test]
+fn a_ladder_caught_at_its_lowest_rungs_out_of_a_fall_is_held() {
+    // Rungs that begin 2 m over the ground (a mast's over the water), a pilot falling
+    // past them in reach, the stick let be until the feet are by the lowest of them.
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, 3.0, -2.0),
+        Vec3::new(6.0, 6.0, 4.0),
+    );
+    app.world.spawn((
+        Transform::from_translation(DVec3::new(0.0, 0.0, 0.45)),
+        Climbable::ladder(Vec3::Y * 2.0, Vec3::Y * 6.0, Vec3::NEG_Z)
+            .with_exit(Vec3::new(0.0, 6.0, -1.5)),
+    ));
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 4.4, 0.9),
+        MovementProfile::pilot(),
+    );
+    run_until(&mut app, 2.0, |w| {
+        w.get::<Transform>(c).unwrap().translation.y < 3.2
+    });
+    assert!(mover(&app, c).ladder.is_none(), "not held with no stick");
+    intent(&mut app, c, |i| i.direction = Vec3::NEG_Z);
+    run(&mut app, 0.6);
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(m.ladder.is_some(), "holding on: {p:.2?} {:?}", m.mode);
+    run_until(&mut app, 5.0, |w| {
+        let p = w.get::<Transform>(c).unwrap().translation;
+        p.y > 6.5 && p.z < -0.5
+    });
+    let p = pos(&app, c);
+    assert!(p.y > 6.5 && p.z < -0.5, "up on the roof: {p:.2?}");
+    assert_eq!(triggered(&app, c, "ladder_grab"), 1);
+}
+
+#[test]
+fn a_climber_under_an_eave_over_a_ladder_leans_out_round_it() {
+    let mut app = app();
+    ladder_wall(&mut app);
+    // An eave 0.6 m out from the wall at its top, over the rungs.
+    block(
+        &mut app,
+        DVec3::new(0.0, 5.85, 0.3),
+        Vec3::new(6.0, 0.3, 0.6),
+    );
+    let c = walk_onto_the_ladder(&mut app);
+    run_until(&mut app, 8.0, |w| {
+        let p = w.get::<Transform>(c).unwrap().translation;
+        p.y > 6.5 && p.z < -0.5
+    });
+    let p = pos(&app, c);
+    assert!(p.y > 6.5 && p.z < -0.5, "up on the roof: {p:.2?}");
+    assert_eq!(triggered(&app, c, "ladder_grab"), 1);
+}

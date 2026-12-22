@@ -1403,6 +1403,7 @@ fn step_one(
                 crouch: intent.crouch,
                 sprint: intent.sprint,
                 knocked,
+                free: crate::freerun::wanted(p, intent),
             },
             grounded,
             dt,

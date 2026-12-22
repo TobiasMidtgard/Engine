@@ -245,6 +245,17 @@ pub struct Ladder {
     /// contact went out for.
     #[serde(default)]
     pub(crate) rung: i32,
+    /// How far to the right of the climb's middle the climber is, m: a net is climbed where
+    /// it is grabbed, and along it with the stick.
+    #[serde(default)]
+    pub side: f32,
+    /// How far out from the rungs the climber leans, m: round an eave or a deck's edge
+    /// over the ladder.
+    #[serde(default)]
+    pub lean: f32,
+    /// Seconds held back on the way up by something over the head or the shoulders.
+    #[serde(skip)]
+    pub(crate) stuck: f32,
 }
 
 /// Vaulting over a low obstacle (see [`crate::vault`]).

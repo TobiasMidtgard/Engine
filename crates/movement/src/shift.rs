@@ -273,6 +273,9 @@ mod tests {
                         sliding: false,
                         secs: 1.0,
                         rung: 6,
+                        side: 0.0,
+                        lean: 0.0,
+                        stuck: 0.0,
                     }),
                     ..Default::default()
                 },

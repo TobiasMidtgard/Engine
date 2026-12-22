@@ -285,7 +285,12 @@ fn play(app: &mut App, e: Entity, legs: &[Leg], every: usize) -> String {
         while into < leg.secs {
             intent(app, e, |i| {
                 i.direction = leg.stick;
-                if let Some(l) = leg.stick.try_normalize() {
+                // (`ROOF_TOUR_FILM`: as a film of a run is played, which looks nowhere.)
+                if let Some(l) = leg
+                    .stick
+                    .try_normalize()
+                    .filter(|_| std::env::var_os("ROOF_TOUR_FILM").is_none())
+                {
                     i.look = Some(l);
                 }
                 i.sprint = leg.sprint;
@@ -471,6 +476,42 @@ fn a_look_round_the_town() {
             }
             let t = tour(&points(l), 0);
             println!("tour {k:4}: {}", t.line);
+        }
+        return;
+    }
+    // `ROOF_LADDERS` "m": every upright ladder of the town at least that long, run at with
+    // sprint and jump held from the five sides a player comes at one (see [`ladder`]), a
+    // line each (`ROOF_LADDER` "k": that one alone, with what happened; `ROOF_RUN_PART`
+    // "k n": the kth of n shares of them).
+    if let Ok(least) = std::env::var("ROOF_LADDERS") {
+        let least: f64 = least.parse().unwrap_or(2.0);
+        let only: Option<usize> = std::env::var("ROOF_LADDER")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        let part: Vec<usize> = std::env::var("ROOF_RUN_PART")
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        for (k, l) in slice.ladders.iter().enumerate() {
+            let t = l.frame.transform();
+            let (low, high) = (
+                t.transform_point(l.mark.bottom.as_dvec3()),
+                t.transform_point(l.mark.top.as_dvec3()),
+            );
+            let upright = (high.y - low.y) > 0.95 * high.distance(low);
+            if !upright
+                || high.y - low.y < least
+                || only.is_some_and(|o| o != k)
+                || (part.len() == 2 && k % part[1] != part[0])
+            {
+                continue;
+            }
+            let (line, log) = ladder(k, only.is_some());
+            println!("ladder {k:4}: {line}");
+            if only.is_some() {
+                println!("{log}");
+            }
         }
         return;
     }
@@ -1538,8 +1579,14 @@ fn tour(points: &[DVec3], every: usize) -> Tour {
     // (The jump is held already as the run begins: the player came here with it held. A
     // jump on the spot at a rope's end comes down on the rope.)
     // (`ROOF_TOUR_PRESS`: begun with a press instead, as a film of it is.)
+    // (`ROOF_TOUR_FILM`: as the editor's film of it is played: begun with a press after
+    // a breath of 0.6 s, the stick with no look.)
+    let film = std::env::var_os("ROOF_TOUR_FILM").is_some();
     app.world.get_mut::<Mover>(e).unwrap().prev_jump =
-        std::env::var_os("ROOF_TOUR_PRESS").is_none();
+        std::env::var_os("ROOF_TOUR_PRESS").is_none() && !film;
+    if film {
+        run(&mut app, 0.6);
+    }
     let (mut t, mut got, mut fall, mut step) = (0.0, 0, 0.0f64, 0usize);
     let mut high = pos(&app, e).y;
     let mut log = String::new();
@@ -1629,6 +1676,133 @@ fn tour(points: &[DVec3], every: usize) -> Tour {
         ),
         log,
     }
+}
+
+/// The sides a ladder is come at from: a name, how far out from its foot and to its right
+/// the run begins, m, and whether the stick is held at the ladder (else square at its wall,
+/// as a player holds it who is a step off its line). The last two are runs along its wall.
+const LADDER_SIDES: [(&str, f64, f64, bool); 7] = [
+    ("front", 4.0, 0.0, false),
+    ("left", 4.0, -0.8, false),
+    ("right", 4.0, 0.8, false),
+    ("slant left", 2.8, -2.8, true),
+    ("slant right", 2.8, 2.8, true),
+    ("along left", 0.6, -3.0, true),
+    ("along right", 0.6, 3.0, true),
+];
+
+/// Ladder `k` of the town run at with sprint and jump held from each of [`LADDER_SIDES`]
+/// that has a floor to begin on at its foot's height: whether the pilot is at its top
+/// within the time a climb of it takes and a few seconds, and what it held on the way.
+fn ladder(k: usize, logged: bool) -> (String, String) {
+    let l = &slice().unwrap().ladders[k];
+    let t = l.frame.transform();
+    let (low, high) = (
+        t.transform_point(l.mark.bottom.as_dvec3()),
+        t.transform_point(l.mark.top.as_dvec3()),
+    );
+    let facing = (t.rotation * l.mark.facing).normalize_or_zero();
+    let right = Vec3::Y.cross(facing).normalize_or_zero();
+    let len = high.y - low.y;
+    let Some(mut app) = town(low, 30.0) else {
+        return Default::default();
+    };
+    let mut line = format!("{len:4.1} m at {:.1} {:.1} {:.1}:", low.x, low.y, low.z);
+    let mut log = String::new();
+    let (mut up, mut tried) = (0, 0);
+    let every: usize = std::env::var("ROOF_LOG")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6);
+    for (name, out, side, at_it) in LADDER_SIDES {
+        // (As far out as there is room in front of it: an alley is narrower.)
+        let foot = low - facing.as_dvec3() * 0.45 + DVec3::Y;
+        let to = low - facing.as_dvec3() * out + right.as_dvec3() * side + DVec3::Y;
+        let (way, far) = ((to - foot).normalize().as_vec3(), to.distance(foot) as f32);
+        let q = app
+            .world
+            .resource::<engine_world::physics::PhysicsQueries>()
+            .0
+            .clone();
+        let room = q
+            .raycast(
+                foot,
+                way,
+                far + 0.5,
+                &engine_world::physics::QueryFilter::default(),
+            )
+            .map_or(far, |h| h.distance - 0.5);
+        let from = foot + (way * room).as_dvec3();
+        let stand = (room > 1.0)
+            .then(|| under(&app, from + DVec3::Y * 0.2, 2.4).filter(|h| h.normal.y > 0.7))
+            .flatten();
+        let Some(stand) = stand else {
+            line.push_str(&format!(" [{name}: no floor]"));
+            continue;
+        };
+        tried += 1;
+        let e = pilot(&mut app, stand.point + DVec3::Y * 0.905);
+        app.world.get_mut::<Mover>(e).unwrap().prev_jump = true;
+        let (mut secs, mut how) = (0.0, std::collections::BTreeSet::new());
+        let mut climbed = false;
+        let there = loop {
+            let now = pos(&app, e) - DVec3::Y * 0.95;
+            // (At it: at where its rungs meet the wall, half a meter behind them, so that
+            // the stick does not swing about once the pilot is on them.)
+            let aim = low + facing.as_dvec3() * 0.5;
+            let stick = if at_it {
+                Vec3::new((aim.x - now.x) as f32, 0.0, (aim.z - now.z) as f32)
+                    .try_normalize()
+                    .unwrap_or(facing)
+            } else {
+                facing
+            };
+            let leg = Leg {
+                stick,
+                secs: DT,
+                sprint: true,
+                held: true,
+                ..Leg::default()
+            };
+            let l = play(&mut app, e, &[leg], 1);
+            if logged && ((secs / DT).round() as usize).is_multiple_of(every) {
+                log.push_str(&format!(
+                    "\n{name} {secs:5.2}+{}",
+                    l.trim_start_matches('\n').trim_start()
+                ));
+            }
+            secs += DT;
+            let (now, m) = (pos(&app, e) - DVec3::Y * 0.95, mover(&app, e));
+            climbed |= m.ladder.is_some();
+            how.insert(held(&m));
+            if now.y > high.y - 0.4 && m.ladder.is_none() && held(&m) != "air" {
+                break true;
+            }
+            if secs > len / 1.2 + 5.0 {
+                break false;
+            }
+        };
+        let now = pos(&app, e) - DVec3::Y * 0.95;
+        if there {
+            up += 1;
+            line.push_str(&format!(
+                " [{name}: up in {secs:.1} s{}]",
+                if climbed { "" } else { ", not by it" }
+            ));
+        } else {
+            line.push_str(&format!(
+                " [{name}: NOT UP, {} at {:.1} {:.1} {:.1} by {}]",
+                held(&mover(&app, e)),
+                now.x,
+                now.y,
+                now.z,
+                how.into_iter().collect::<Vec<_>>().join(" ")
+            ));
+        }
+        app.world.despawn(e);
+        app.update();
+    }
+    (format!("up {up} of {tried}; {line}"), log)
 }
 
 /// A pilot on whatever is highest at a place, sprinting one way for `secs`, jumping at
@@ -1756,6 +1930,62 @@ fn four_ropes_and_a_zip_line_are_run_from_mast_to_mast_in_one_hold() {
     let points: Vec<DVec3> = HIGH_ROPES.iter().map(|p| DVec3::from_array(*p)).collect();
     let t = tour(&points, 0);
     assert!(t.got == points.len() - 1 && t.fall < FALL_OK, "{}", t.line);
+}
+
+/// From the quay under a mast up its rungs into its nest, and on over three ropes and a
+/// zip line: the high road got onto and run in one hold.
+const QUAY_TO_ROPES: [[f64; 3]; 10] = [
+    [55.5, 0.61, -73.3],
+    [63.50, 12.10, -71.81],
+    [63.50, 12.10, -71.81],
+    [87.59, 12.10, -52.37],
+    [87.59, 12.10, -52.37],
+    [87.59, 12.10, -44.83],
+    [87.59, 12.10, -44.83],
+    [70.21, 11.92, -62.09],
+    [70.21, 11.92, -62.09],
+    [84.09, 7.48, -60.65],
+];
+
+#[test]
+fn a_mast_is_climbed_from_the_quay_and_its_ropes_run_in_one_hold() {
+    if slice().is_none() {
+        return;
+    }
+    let points: Vec<DVec3> = QUAY_TO_ROPES
+        .iter()
+        .map(|p| DVec3::from_array(*p))
+        .collect();
+    let t = tour(&points, 0);
+    assert!(t.got == points.len() - 1 && t.fall < FALL_OK, "{}", t.line);
+}
+
+/// Ladders of the town a held run did not get up (x and z of their feet): a mast's rungs
+/// that begin over the quay, leapt at from the pile walk and caught low out of the fall;
+/// a ladder with a catwalk's edge over half its rungs; a net with a roof plank over its
+/// middle.
+const HARD_LADDERS: [[f64; 2]; 3] = [[128.05, 85.81], [-115.14, 21.32], [-149.77, -14.43]];
+
+#[test]
+fn a_mast_s_rungs_and_ladders_under_decks_are_climbed_from_a_held_run() {
+    let Some(s) = slice() else {
+        return;
+    };
+    for [x, z] in HARD_LADDERS {
+        let far = |l: &Mark<Climbable>| {
+            let low = l
+                .frame
+                .transform()
+                .transform_point(l.mark.bottom.as_dvec3());
+            (low.x - x).hypot(low.z - z)
+        };
+        let k = (0..s.ladders.len())
+            .min_by(|a, b| far(&s.ladders[*a]).total_cmp(&far(&s.ladders[*b])))
+            .unwrap();
+        assert!(far(&s.ladders[k]) < 0.5, "the ladder at {x} {z}");
+        let (line, _) = ladder(k, false);
+        assert!(line.contains("[front: up"), "{line}");
+    }
 }
 
 const ROW: DVec3 = DVec3::new(-92.0, 0.0, -11.0);

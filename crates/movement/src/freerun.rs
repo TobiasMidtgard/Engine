@@ -394,10 +394,23 @@ fn edge(
     let full = p.held_jump_speed(p.jump_height, b.g);
     let past = flat((lip - from).as_vec3(), up).length() + 0.35;
     // (A floor a little to the side of the way will do: the nearer the way the better.)
-    let floor = fan(p, b, probe, from, lip, dir, speed);
+    // (No floor: a ladder across the gap, caught by its rungs.)
+    // (Or a ladder in the way, nearer than the floor past it: the stick is held at it.)
+    let rungs = rungs(p, b, probe, from, lip, dir, speed);
+    let floor = match (fan(p, b, probe, from, lip, dir, speed), rungs) {
+        (Some((_, f)), Some(r)) => {
+            let far = |l: &Leap| flat((l.to - from).as_vec3(), up).length();
+            Some(if far(&r) + RUNGS_NEARER < far(&f) {
+                r
+            } else {
+                f
+            })
+        }
+        (f, r) => f.map(|(_, l)| l).or(r),
+    };
     let at_wall = floor.is_none();
     let leap = match floor {
-        Some((_, l)) => Some(Some(l)),
+        Some(l) => Some(Some(l)),
         None => falls(p, b, probe, from - half, pace, full, true).map(|(at, wall)| {
             let (_, extra, arc) = Some(at)
                 .filter(|at| flat((*at - from).as_vec3(), up).length() >= WALL_LEAP)
@@ -518,6 +531,88 @@ fn fan(
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
     })
+}
+
+/// A ladder is leapt at across a gap that is upright, faces the leap this much (the
+/// cosine) and is no further to a side of the way than this much of how far ahead it is.
+const RUNGS_FACE: f32 = 0.5;
+const RUNGS_SIDE: f32 = 0.45;
+/// Its rungs are caught with the feet this far under the takeoff's, m (the first of these
+/// an arc reaches), no nearer its top than [`RUNGS_HEAD`] m, the body's middle
+/// [`RUNGS_OFF`] m out from them.
+const RUNGS_DOWN: [f32; 4] = [0.4, 1.0, 1.8, 2.6];
+const RUNGS_HEAD: f32 = 0.5;
+const RUNGS_OFF: f32 = 0.4;
+/// A ladder in the way is leapt to before a floor this much further off than it, m.
+const RUNGS_NEARER: f32 = 1.0;
+
+/// The ladder past the edge at `lip` to leap at going `dir` from `from` (the body's center
+/// at the takeoff): an upright one that faces the leap, its rungs caught a little under the
+/// takeoff by an arc nothing stands in. Of all such the one nearest the way and the run's
+/// own pace.
+fn rungs(
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    from: DVec3,
+    lip: DVec3,
+    dir: Vec3,
+    speed: f32,
+) -> Option<Leap> {
+    let (up, upd) = (b.up, b.up.as_dvec3());
+    let half = upd * (b.height as f64 * 0.5);
+    let feet = (from - half).dot(upd);
+    let past = flat((lip - from).as_vec3(), up).length() + 0.35;
+    let (g_up, g_down) = (b.g * p.rise_gravity, b.g * p.fall_gravity);
+    let mut best: Option<(f32, Leap)> = None;
+    for (e, line) in probe.climb_lines() {
+        let Some(facing) = flat(line.facing, up).try_normalize() else {
+            continue;
+        };
+        let rise = (line.top - line.bottom).as_vec3();
+        let len = rise.length();
+        if rise.dot(up) < crate::ladder::UPRIGHT * len || facing.dot(dir) < RUNGS_FACE {
+            continue;
+        }
+        let gap = flat((line.bottom - lip).as_vec3(), up);
+        let ahead = gap.dot(dir);
+        let aside = (gap - dir * ahead).length();
+        if !(0.8..=REACH).contains(&ahead) || aside > ahead * RUNGS_SIDE {
+            continue;
+        }
+        let (low, high) = (line.bottom.dot(upd), line.top.dot(upd) - RUNGS_HEAD as f64);
+        for down in RUNGS_DOWN {
+            let y = (feet - down as f64).clamp(low, high.max(low));
+            // (Not one whose foot is over the leap, nor a catch lower than the legs
+            // would take the drop to.)
+            if y > feet + 0.5 || feet - y > FREE_DROP as f64 {
+                continue;
+            }
+            let t = ((y - low) / (len as f64).max(1e-6)).clamp(0.0, 1.0);
+            let to = line.at(t) - (facing * RUNGS_OFF).as_dvec3() + half;
+            let Some((need, extra, arc)) = arc_to(p, b, probe, from, to, speed, past) else {
+                continue;
+            };
+            let off = (need - speed).abs() + 2.0 * aside / ahead;
+            if best.is_none_or(|(o, _)| off < o) {
+                best = Some((
+                    off,
+                    Leap {
+                        element: e,
+                        aim: Aim::Ladder,
+                        to,
+                        secs: 0.0,
+                        total: arc.total,
+                        g_up,
+                        g_down,
+                        extra,
+                    },
+                ));
+            }
+            break;
+        }
+    }
+    best.map(|(_, l)| l)
 }
 
 /// A fall this close over a roof is down the roof, m.
