@@ -543,6 +543,8 @@ pub struct SpellSound {
     speed: f32,
     rush: Biquad,
     age: f32,
+    /// How hard an aura is being swung (an enchanted blade's edge), 0 to 1, eased.
+    swing: f32,
 }
 
 impl SpellSound {
@@ -570,6 +572,7 @@ impl SpellSound {
             speed: 0.0,
             rush: Biquad::bandpass(fs, 700.0, 0.7),
             age: 0.0,
+            swing: 0.0,
         }
     }
 }
@@ -586,6 +589,17 @@ impl Sound for SpellSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
         let fs = self.fs;
         let k = 1.0 - (-1.0 / (0.08 * fs)).exp();
+        // An aura swung through the air (the element riding a blade): it flares with the
+        // swing, quick to come and slower to settle, and the air tears round it.
+        let swung = if self.role == SpellRole::Aura {
+            ((self.speed - SWING_FROM_MPS) / SWING_FULL_MPS).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (rise, fall) = (
+            1.0 - (-1.0 / (0.03 * fs)).exp(),
+            1.0 - (-1.0 / (0.25 * fs)).exp(),
+        );
         let mut s = [0.0f32; 1];
         for o in out.iter_mut() {
             self.age += 1.0 / fs;
@@ -595,12 +609,16 @@ impl Sound for SpellSound {
                 _ => self.level,
             };
             self.gain += (want - self.gain) * k;
+            self.swing += (swung - self.swing) * if swung > self.swing { rise } else { fall };
             let mut y = 0.0;
             for (bed, w) in &mut self.beds {
                 y += bed.next(fs, &mut self.rng, &mut s) * *w;
             }
-            // Air torn by a bolt in flight.
-            if self.speed > 3.0 {
+            y *= 1.0 + SWING_FLARE * self.swing;
+            // Air torn by a bolt in flight, or by a swung blade's edge.
+            if self.role == SpellRole::Aura {
+                y += self.rush.process(self.rng.white()) * 0.25 * self.swing;
+            } else if self.speed > 3.0 {
                 let r = ((self.speed - 3.0) / 30.0).min(1.0);
                 y += self.rush.process(self.rng.white()) * 0.08 * r;
             }
@@ -989,6 +1007,14 @@ struct Stream {
 
 /// A repeated beam or cone cue within this far of a stream's start is the same stream, m.
 const STREAM_JOIN_M: f64 = 2.0;
+/// Carriers of one look and role this close together are heard as one voice (the motes
+/// riding an enchanted blade, a ring of aura pieces), m.
+const CARRIER_JOIN_M: f64 = 1.2;
+/// An aura swung faster than this flares (a blade's swing), m/s; fully at this much more.
+const SWING_FROM_MPS: f32 = 1.5;
+const SWING_FULL_MPS: f32 = 5.0;
+/// How much louder an aura's own sound comes at a full swing (x(1 + this)).
+const SWING_FLARE: f32 = 1.6;
 
 #[derive(Default)]
 pub(crate) struct SpellState {
@@ -1019,6 +1045,19 @@ pub(crate) fn spell_sounds(
         .map(|(e, l, t)| (e, l, t.translation(), t.translation().distance(listener)))
         .filter(|(_, l, _, d)| *d < loudness(l.role, l.scale, l.power_j).1 as f64)
         .collect();
+    near.sort_by(|a, b| a.3.total_cmp(&b.3));
+    // Close carriers of one look are one voice: the one already heard keeps it.
+    near.sort_by_key(|n| !state.playing.contains_key(&n.0));
+    let mut joined: Vec<(Entity, &SpellLook, DVec3, f64)> = Vec::with_capacity(near.len());
+    for n in near {
+        let same = |k: &(Entity, &SpellLook, DVec3, f64)| {
+            k.1.look == n.1.look && k.1.role == n.1.role && k.2.distance(n.2) < CARRIER_JOIN_M
+        };
+        if !joined.iter().any(same) {
+            joined.push(n);
+        }
+    }
+    let mut near = joined;
     near.sort_by(|a, b| a.3.total_cmp(&b.3));
     near.truncate(MAX_LOOPS);
     state.playing.retain(|e, p| {

@@ -25,7 +25,7 @@ use std::sync::OnceLock;
 use crate::animal_takes::{Cut, TakeFile, TakeSound};
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
-use crate::recordings::Recordings;
+use crate::recordings::{Recording, Recordings};
 
 /// What a thing in the pack is made of, as far as its sound goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -355,6 +355,60 @@ pub(crate) fn all_files() -> impl Iterator<Item = &'static TakeFile> {
 pub(crate) fn preload(recordings: &mut Recordings) {
     for t in all_files() {
         recordings.get(&t.path());
+    }
+}
+
+/// Recorded takes of one species, held by a long-running sound (a rowed boat, a knitting
+/// pile of bones): picked up as it starts, since its moments are made later, away from the
+/// recordings.
+#[derive(Clone, Default)]
+pub struct Held {
+    takes: Vec<(Recording, Cut, f32)>,
+}
+
+impl Held {
+    /// The `species` takes loaded so far (`wait`: offline, load them now).
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool, species: &str) -> Self {
+        let mut takes = Vec::new();
+        for t in all_files().filter(|t| t.species == species) {
+            let rec = if wait {
+                recordings.wait(&t.path(), 5.0)
+            } else {
+                recordings.loaded(&t.path())
+            };
+            match rec {
+                Some(r) => takes.extend(t.cuts.iter().map(|c| (r.clone(), *c, t.highpass_hz))),
+                None => {
+                    recordings.get(&t.path());
+                }
+            }
+        }
+        Self { takes }
+    }
+
+    /// One take at `at` s, `rms` loud, at most `max_s` long. Whether one played.
+    pub(crate) fn play(
+        &self,
+        f: &mut Foley,
+        rng: &mut Noise,
+        at: f32,
+        rms: f32,
+        max_s: f32,
+    ) -> bool {
+        if self.takes.is_empty() {
+            return false;
+        }
+        let (rec, cut, hp) = &self.takes[rng.next_u32() as usize % self.takes.len()];
+        let mut cut = *cut;
+        cut.end = cut.end.min(cut.start + max_s);
+        let gain = (rms / cut.rms.max(1e-5)).min(10.0);
+        match TakeSound::filtered(f.fs, rec, cut, rng.range(0.96, 1.04), gain, *hp) {
+            Some(t) => {
+                f.take(at, t);
+                true
+            }
+            None => false,
+        }
     }
 }
 

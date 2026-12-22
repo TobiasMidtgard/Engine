@@ -72,6 +72,7 @@ pub mod homes;
 pub mod hunt;
 pub mod interface;
 pub mod justice;
+pub mod knitting;
 pub mod lamps;
 pub mod landing;
 pub mod laundry;
@@ -455,6 +456,7 @@ impl Plugin for AudioPlugin {
                                     service::service_sounds,
                                     raising::raising_sounds,
                                     snared::snared_sounds,
+                                    knitting::knitting_sounds,
                                 ),
                             ),
                         ),
@@ -928,6 +930,9 @@ pub struct AudioSettings {
     /// roaring in flight and crackling where it sticks, a water arrow's bulb bursting
     /// (`arrows.rs`).
     pub special_arrows: bool,
+    /// A necromancer's fallen skeleton lying as a pile of bones, knitting back together and
+    /// standing again (`knitting.rs`).
+    pub bones_knit: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1090,6 +1095,7 @@ impl Default for AudioSettings {
             felled_trees: true,
             blasts_by_kind: true,
             special_arrows: true,
+            bones_knit: true,
             battening: true,
             shouldered: true,
             smithy: true,
