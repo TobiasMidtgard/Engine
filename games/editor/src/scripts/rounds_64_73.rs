@@ -3007,3 +3007,1306 @@ fn arms_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ---------------------------------------------------------------------------------- round 66
+
+const OFFICES_YARN: &str = "dialogue/shared/offices.yarn";
+/// The view of frankpledge before the reeve's trestle: the chief pledges in a front row facing
+/// him, their households behind them, the player at the front row's east end.
+const OFFICES_FRONT_Z: f64 = 1.05;
+const OFFICES_BACK_Z: f64 = 2.2;
+const OFFICES_FRONT: [(&str, f64); 3] =
+    [("Ostrow", 4.5), ("Garr Holm", 5.7), ("Imke Dunmore", 6.9)];
+const OFFICES_BACK: [(&str, f64); 4] = [
+    ("Perrin Dace", 4.1),
+    ("Edda Brand", 5.2),
+    ("Orm Saddler", 6.3),
+    ("Wenna Kell", 7.4),
+];
+const OFFICES_ME_X: f64 = 8.1;
+/// Wenna Kell before her door with her ale-stake out (SHOT-ONLY: the yard has no tavern), her
+/// barrel and quart beside her.
+const OFFICES_WENNA: DVec3 = DVec3::new(2.75, 0.0, 3.45);
+const OFFICES_WENNA_BARREL: DVec3 = DVec3::new(2.1, 0.0, 3.0);
+const OFFICES_WENNA_STAKE: DVec3 = DVec3::new(1.55, 0.0, 2.5);
+const OFFICES_BY_WENNA: DVec3 = DVec3::new(3.85, 0.6, 4.2);
+/// Gerda Lowe at her own door across the yard, her ale-wisp out.
+const OFFICES_GERDA: DVec3 = DVec3::new(7.7, 0.0, 4.55);
+const OFFICES_GERDA_BARREL: DVec3 = DVec3::new(8.35, 0.0, 4.2);
+const OFFICES_GERDA_STAKE: DVec3 = DVec3::new(8.85, 0.0, 3.7);
+const OFFICES_BY_GERDA: DVec3 = DVec3::new(6.65, 0.6, 5.3);
+/// Ostrow passing the player in the yard.
+const OFFICES_OSTROW_PASS: DVec3 = DVec3::new(5.0, 0.0, 3.4);
+const OFFICES_ME_PASS: DVec3 = DVec3::new(4.0, 0.6, 4.0);
+const OFFICES_GREEN: u32 = 0x4f6b2e;
+const OFFICES_STRAW: u32 = 0xc8a85a;
+/// Stand-ins for the brewers the yard has no one for (Gerda Lowe is the word shots'): name,
+/// talk tag, colour.
+const OFFICES_FOLK: [(&str, &str, u32); 1] = [("Maddy Croft", "cook", 0xb07a4a)];
+
+/// Who the player is talking with in the offices shots (for the camera).
+#[derive(Resource, Default)]
+struct OfficesShot {
+    with: String,
+}
+
+/// The brewers the yard lacks (talkers with stand-in bodies), parked off-shot.
+fn offices_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in OFFICES_FOLK.iter().enumerate() {
+        let feet = DVec3::new(110.0 + 2.0 * i as f64, 0.0, 70.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// An ale-stake (SHOT-ONLY): a post with a pole leaning out over the street from it and a bush
+/// of green (Methley, 1465) or a wisp of straw at its end; a barrel by it with the brewer's
+/// quart on it, a dab of pitch on its side if sealed.
+fn offices_stake(
+    world: &mut World,
+    tag: &str,
+    stake: DVec3,
+    barrel: DVec3,
+    wisp: bool,
+    sealed: bool,
+) {
+    let lean = Quat::from_rotation_z(-0.62) * Quat::from_rotation_x(0.35);
+    let tip = stake + DVec3::new(0.0, 2.05, 0.0) + (lean * Vec3::Y).as_dvec3() * 1.1;
+    let mut parts: Vec<(String, Shape, u32, DVec3, Quat, Vec3)> = vec![
+        (
+            "post".into(),
+            Shape::Cylinder {
+                radius: 0.055,
+                height: 2.1,
+                segments: 0,
+            },
+            ARMS_WOOD,
+            stake + DVec3::Y * 1.05,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        ),
+        (
+            "pole".into(),
+            Shape::Cylinder {
+                radius: 0.032,
+                height: 2.2,
+                segments: 0,
+            },
+            ARMS_WOOD,
+            stake + DVec3::new(0.0, 2.05, 0.0) + (lean * Vec3::Y).as_dvec3() * 0.55,
+            lean,
+            Vec3::ONE,
+        ),
+        (
+            "barrel".into(),
+            Shape::Cylinder {
+                radius: 0.27,
+                height: 0.72,
+                segments: 0,
+            },
+            0x7a5634,
+            barrel + DVec3::Y * 0.36,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        ),
+        (
+            "quart".into(),
+            Shape::Cylinder {
+                radius: 0.062,
+                height: 0.17,
+                segments: 0,
+            },
+            0x9a7a52,
+            barrel + DVec3::new(0.05, 0.72 + 0.085, 0.08),
+            Quat::IDENTITY,
+            Vec3::ONE,
+        ),
+    ];
+    for (i, y) in [0.14, 0.58].iter().enumerate() {
+        parts.push((
+            format!("hoop {i}"),
+            Shape::Cylinder {
+                radius: 0.278,
+                height: 0.035,
+                segments: 0,
+            },
+            0x3a3632,
+            barrel + DVec3::Y * *y,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        ));
+    }
+    if wisp {
+        parts.push((
+            "wisp".into(),
+            Shape::Cylinder {
+                radius: 0.13,
+                height: 0.42,
+                segments: 0,
+            },
+            OFFICES_STRAW,
+            tip - DVec3::Y * 0.18,
+            Quat::IDENTITY,
+            Vec3::new(1.0, 1.0, 0.8),
+        ));
+    } else {
+        for (i, d) in [
+            DVec3::new(0.0, -0.1, 0.0),
+            DVec3::new(0.16, -0.22, 0.05),
+            DVec3::new(-0.12, -0.24, -0.08),
+            DVec3::new(0.03, -0.36, 0.1),
+        ]
+        .iter()
+        .enumerate()
+        {
+            parts.push((
+                format!("bush {i}"),
+                Shape::Sphere {
+                    radius: 0.2 - 0.02 * i as f32,
+                    segments: 0,
+                },
+                if i % 2 == 0 { OFFICES_GREEN } else { 0x5d7a34 },
+                tip + *d,
+                Quat::IDENTITY,
+                Vec3::ONE,
+            ));
+        }
+    }
+    if sealed {
+        parts.push((
+            "seal".into(),
+            Shape::Sphere {
+                radius: 0.028,
+                segments: 0,
+            },
+            0x6a1a14,
+            barrel + DVec3::new(0.05, 0.72 + 0.1, 0.08 + 0.06),
+            Quat::IDENTITY,
+            Vec3::new(1.0, 1.0, 0.4),
+        ));
+    }
+    for (what, shape, hex, at, rot, scale) in parts {
+        arms_part(
+            world,
+            None,
+            format!("{tag} {what}"),
+            shape,
+            hex,
+            at,
+            rot,
+            scale,
+        );
+    }
+}
+
+/// The player's right hand raised for the oath (SHOT-ONLY), or put down.
+fn offices_hand(world: &mut World, up: bool) -> bool {
+    arms_despawn(world, "Oath hand");
+    if !up {
+        return true;
+    }
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return true;
+    };
+    let tilt = Quat::from_rotation_z(-0.16);
+    for (what, shape, at, rot, hex) in [
+        (
+            "arm",
+            Shape::Cylinder {
+                radius: 0.06,
+                height: 0.62,
+                segments: 0,
+            },
+            DVec3::new(0.36, 0.62, -0.02),
+            tilt,
+            0x46607e,
+        ),
+        (
+            "hand",
+            Shape::Sphere {
+                radius: 0.075,
+                segments: 0,
+            },
+            DVec3::new(0.41, 0.97, -0.03),
+            Quat::IDENTITY,
+            0xd8a47c,
+        ),
+    ] {
+        arms_part(
+            world,
+            Some(me),
+            format!("Oath hand {what}"),
+            shape,
+            hex,
+            at,
+            rot,
+            Vec3::ONE,
+        );
+    }
+    true
+}
+
+fn offices_state(world: &mut World) -> Value {
+    call_api(world, "story.offices", json!({})).unwrap_or_default()
+}
+
+/// The offices shots' talk with `who`, the player put at `me` before them; the Story tab on
+/// offices.yarn (before this round, the shared talk).
+fn offices_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(world, me, at);
+    let file = if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        OFFICES_YARN
+    };
+    fence_talk(world, who, file);
+    world.resource_mut::<OfficesShot>().with = who.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Barks said over heads gone (a jump's old lines).
+fn offices_hush(world: &mut World) {
+    if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+        for l in &mut barks.lines {
+            l.age = l.secs;
+        }
+    }
+}
+
+/// Everyone in their places for the view of frankpledge (SHOT-ONLY: their walks to the cross
+/// skipped), their errands off.
+fn offices_row(world: &mut World) {
+    let mut keep: Vec<&str> = vec!["Aldous Penn"];
+    keep.extend(OFFICES_FRONT.iter().map(|x| x.0));
+    keep.extend(OFFICES_BACK.iter().map(|x| x.0));
+    wounds_clear(world, &keep);
+    let mid = DVec3::new(6.3, 0.0, OFFICES_FRONT_Z);
+    stranger_put(world, "Aldous Penn", ARMS_REEVE, mid);
+    for (who, x) in OFFICES_FRONT {
+        let at = DVec3::new(x, 0.0, OFFICES_FRONT_Z);
+        stranger_put(world, who, at, ARMS_REEVE);
+    }
+    for (who, x) in OFFICES_BACK {
+        let at = DVec3::new(x, 0.0, OFFICES_BACK_Z);
+        stranger_put(world, who, at, ARMS_REEVE);
+    }
+    offices_keep(world, &keep);
+    let me = DVec3::new(OFFICES_ME_X, 0.6, OFFICES_FRONT_Z);
+    fence_put_player(world, me, ARMS_REEVE + DVec3::Y * 0.6);
+}
+
+/// The view day (once): a little before one, the noon court done; the tithings before the
+/// trestle, the player at the end of the row. The story's offices go from now; the clock on
+/// to five past one, when the view of frankpledge sits.
+fn offices_view_day(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_row(world);
+        let file = if case_before(world) {
+            "dialogue/shared/talk.yarn"
+        } else {
+            OFFICES_YARN
+        };
+        crate::story::open(world, file);
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "quiet", "quiet": false}),
+        );
+        purge_pass_to(world, 13.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    offices_row(world);
+    case_show(world, None)
+}
+
+/// The reeve has the tithings answer (the story's step does it in a little while anyway).
+fn offices_tithings(world: &mut World) -> bool {
+    let gathered = offices_state(world)["leets"]
+        .as_array()
+        .and_then(|l| l.last().cloned())
+        .is_some_and(|l| l["gathered"] == true);
+    if !gathered {
+        let _ = call_api(world, "story.offices", json!({"act": "tithings"}));
+    }
+    case_mark(world)
+}
+
+/// The view from the yard's south-east: the reeve behind his trestle, the chief pledges in a
+/// row before him and their households behind, the player at the end.
+fn offices_view_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(10.6, 3.0, 6.6), DVec3::new(6.2, 0.75, 0.8))
+}
+
+/// Closer: `who` in the row and the reeve, from high enough to see over the households'
+/// heads behind.
+fn offices_speaker_view(world: &mut World, who: &str) -> (DVec3, DVec3) {
+    let p = bones_at(world, who).unwrap_or(DVec3::new(5.7, 0.0, OFFICES_FRONT_Z));
+    let q = bones_at(world, "Aldous Penn").unwrap_or(ARMS_REEVE);
+    let mid = DVec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
+    (
+        mid + DVec3::new(3.4, 3.0, 3.6),
+        mid + DVec3::new(-0.2, 0.6, 0.0),
+    )
+}
+
+fn offices_garr_view(world: &mut World) -> (DVec3, DVec3) {
+    offices_speaker_view(world, "Garr Holm")
+}
+
+/// The player, Imke beside them, and the reeve.
+fn offices_oath_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Aldous Penn").unwrap_or(ARMS_REEVE);
+    let mid = DVec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
+    (
+        mid + DVec3::new(2.7, 2.7, 3.5),
+        mid + DVec3::new(-0.5, 0.65, 0.2),
+    )
+}
+
+/// The reeve's talk at the trestle: the player before him.
+fn offices_to_reeve(world: &mut World) -> bool {
+    let me = DVec3::new(6.5, 0.6, 0.35);
+    offices_talk(world, "Aldous Penn", me)
+}
+
+fn offices_talk_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let who = world
+        .get_resource::<OfficesShot>()
+        .map(|s| s.with.clone())
+        .filter(|w| !w.is_empty())
+        .unwrap_or_else(|| "Aldous Penn".into());
+    let q = bones_at(world, &who).unwrap_or(ARMS_REEVE);
+    if who == "Aldous Penn" {
+        // At the trestle with the row behind: from the east, along the gap between them.
+        let mid = DVec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
+        return (
+            mid + DVec3::new(3.2, 2.3, 1.7),
+            mid + DVec3::new(-0.3, 0.75, 0.0),
+        );
+    }
+    bones_pair(p, q)
+}
+
+/// `who` kept where put (their errands off).
+fn offices_keep(world: &mut World, who: &[&str]) {
+    for w in who {
+        if let Some(e) = named_entity(world, w) {
+            let _ = call_api(
+                world,
+                "npc.errand",
+                json!({"who": e.to_bits(), "off": true}),
+            );
+        }
+    }
+}
+
+/// The talk at the trestle over: the reeve closes the view (the story would once the talk
+/// ended; asked now).
+fn offices_close_view(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let _ = call_api(world, "story.offices", json!({"act": "end"}));
+    case_mark(world)
+}
+
+/// The view over, the folk home (SHOT-ONLY: the walks skipped).
+fn offices_view_over(world: &mut World) {
+    offices_hush(world);
+    let _ = call_api(world, "story.stop", json!({}));
+    let _ = call_api(
+        world,
+        "story.offices",
+        json!({"act": "quiet", "quiet": true}),
+    );
+    offices_hand(world, false);
+}
+
+/// Wenna's brew day (once): the view over, three days on at a quarter past nine; Wenna before
+/// her door with the ale-stake out, the player coming across the yard. Her ale is up (SHOT-ONLY:
+/// thin, the quart not sealed, as the story's roll could have it).
+fn offices_wenna_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_view_over(world);
+        let day = (purge_clock(world) / 24.0).floor();
+        purge_pass_until(world, (day + 3.0) * 24.0 + 9.25);
+        wounds_clear(world, &["Wenna Kell", "Aldous Penn"]);
+        stranger_put(
+            world,
+            "Aldous Penn",
+            ARMS_REEVE,
+            ARMS_TRESTLE + DVec3::Z * 2.0,
+        );
+        stranger_put(world, "Wenna Kell", OFFICES_WENNA, OFFICES_BY_WENNA);
+        offices_keep(world, &["Wenna Kell", "Aldous Penn"]);
+        offices_stake(
+            world,
+            "Wenna's ale-stake",
+            OFFICES_WENNA_STAKE,
+            OFFICES_WENNA_BARREL,
+            false,
+            false,
+        );
+        fence_put_player(
+            world,
+            OFFICES_BY_WENNA + DVec3::new(1.4, 0.0, 1.0),
+            OFFICES_WENNA,
+        );
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    // The clock landed: her ale goes up now.
+    static UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !UP.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "brew", "who": "Wenna Kell", "quality": "thin", "sealed": false}),
+        );
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "cry", "who": "Wenna Kell"}),
+        );
+    }
+    case_show(world, None)
+}
+
+/// Wenna, her stake and barrel, and the player coming, from the yard's south.
+fn offices_wenna_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Wenna Kell").unwrap_or(OFFICES_WENNA);
+    let mid = DVec3::new((p.x + q.x) * 0.5 - 0.5, 0.0, (p.z + q.z) * 0.5);
+    (
+        mid + DVec3::new(0.9, 1.7, 3.7),
+        mid + DVec3::new(-0.5, 0.95, -0.6),
+    )
+}
+
+/// Maddy Croft's (once): the next day at nine, behind Halfbell's bar with a thin brew and a
+/// gallon to offer; the player before her.
+fn offices_maddy_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        let day = (purge_clock(world) / 24.0).floor();
+        purge_pass_until(world, (day + 1.0) * 24.0 + 9.0);
+        wounds_clear(world, &["Maddy Croft", "Aldous Penn", "Wenna Kell"]);
+        stranger_put(world, "Maddy Croft", ARMS_IMKE, ARMS_BY_IMKE);
+        offices_keep(world, &["Maddy Croft"]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    static UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !UP.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "brew", "who": "Maddy Croft", "quality": "thin", "sealed": true}),
+        );
+        stranger_settle(world);
+        return false;
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    offices_talk(world, "Maddy Croft", ARMS_BY_IMKE)
+}
+
+/// Gerda Lowe's (once): three days on at eleven, her ale-wisp out and half her brew sold
+/// already; she cries for the taster as they come.
+fn offices_gerda_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        let day = (purge_clock(world) / 24.0).floor();
+        purge_pass_until(world, (day + 3.0) * 24.0 + 11.0);
+        wounds_clear(world, &["Gerda Lowe", "Aldous Penn", "Wenna Kell"]);
+        stranger_put(world, "Gerda Lowe", OFFICES_GERDA, OFFICES_BY_GERDA);
+        offices_keep(world, &["Gerda Lowe"]);
+        offices_stake(
+            world,
+            "Gerda's ale-wisp",
+            OFFICES_GERDA_STAKE,
+            OFFICES_GERDA_BARREL,
+            true,
+            true,
+        );
+        fence_put_player(
+            world,
+            OFFICES_BY_GERDA + DVec3::new(-1.2, 0.0, 0.9),
+            OFFICES_GERDA,
+        );
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    static UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !UP.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "brew", "who": "Gerda Lowe", "quality": "good", "sealed": true,
+                   "early": true}),
+        );
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "cry", "who": "Gerda Lowe"}),
+        );
+    }
+    case_show(world, None)
+}
+
+fn offices_gerda_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Gerda Lowe").unwrap_or(OFFICES_GERDA);
+    let mid = DVec3::new((p.x + q.x) * 0.5 + 0.4, 0.0, (p.z + q.z) * 0.5);
+    (
+        mid + DVec3::new(-0.5, 1.75, 3.7),
+        mid + DVec3::new(0.4, 1.0, -0.6),
+    )
+}
+
+/// Ostrow passing in the yard greets the taster by the office (the notice the story would
+/// give a few minutes on; asked now).
+fn offices_greeted(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 15.5);
+        wounds_clear(world, &["Ostrow", "Aldous Penn", "Gerda Lowe"]);
+        stranger_put(world, "Ostrow", OFFICES_OSTROW_PASS, OFFICES_ME_PASS);
+        offices_keep(world, &["Ostrow"]);
+        fence_put_player(world, OFFICES_ME_PASS, OFFICES_OSTROW_PASS + DVec3::Y * 0.6);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !SAID.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(
+            world,
+            "story.arms",
+            json!({"act": "notice", "who": "Ostrow", "kind": "Office"}),
+        );
+    }
+    case_show(world, None)
+}
+
+fn offices_greet_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Ostrow").unwrap_or(OFFICES_OSTROW_PASS);
+    bones_pair(p, q)
+}
+
+/// The next view (once): four weeks on from the first, five past one; the tithings in their
+/// row again, Gerda and Wenna come to answer, the story's offices going.
+fn offices_next_view(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        arms_despawn(world, "Wenna's ale-stake");
+        arms_despawn(world, "Gerda's ale-wisp");
+        let first = offices_state(world)["leets"]
+            .as_array()
+            .and_then(|l| l.first().cloned())
+            .and_then(|l| l["day"].as_f64())
+            .unwrap_or(33.0);
+        offices_row(world);
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "quiet", "quiet": false}),
+        );
+        purge_pass_until(world, (first + 28.0) * 24.0 + 13.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    offices_row(world);
+    stranger_put(world, "Gerda Lowe", DVec3::new(8.6, 0.0, 2.3), ARMS_REEVE);
+    offices_keep(world, &["Gerda Lowe"]);
+    case_show(world, None)
+}
+
+/// Gerda answering before the reeve, the player by her.
+fn offices_gerda_answers_view(world: &mut World) -> (DVec3, DVec3) {
+    offices_speaker_view(world, "Gerda Lowe")
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script offices`: round 66, titles the
+/// Valley gives, in the law shots' market yard (SHOT-ONLY: the reeve's trestle by the cross,
+/// Halfbell's bar, stand-ins for the folk and brewers the yard has no one for, ale-stakes and
+/// a raised hand as props). On the view day, after the noon court, the reeve holds the view of
+/// frankpledge: each chief pledge answers for their tithing (Garr Holm's is a man short), and
+/// Imke Dunmore brings the player, received at an earlier court and in no tithing (SHOT-ONLY:
+/// the reception as done); they swear with a hand raised and pay the penny, and are of the
+/// Valley (the Laws of Henry I). The homage names them ale-taster with Orm Saddler; at the
+/// reeve's trestle they say they'll serve (Horstead: pay to be excused, or be amerced).
+/// Three days on Wenna Kell's ale-stake is out and she cries for the taster: thin, and her
+/// quart not sealed; half the price, and the quart for the court. Maddy Croft offers a gallon
+/// to call her thin ale good; the player won't. Gerda Lowe has sold half her brew before the
+/// taster came, and says she brews as she likes (Wakefield, 1275). Ostrow greets the player
+/// as ale-taster. At the next view the player's presentments are read and the brewers amerced
+/// (Earls Colne, 1406), Gerda defiant; the office done well. `offices_before`: the same yard
+/// and steps, the story as it was.
+pub fn offices_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 12.75;
+        // Day 33: the view of arms' day (every fourth week, its fifth day), and the view of
+        // frankpledge after the noon court.
+        let day = 33u64;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 84.0 - day as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        // Nothing they'd call arms: a newcomer in their working clothes, thirty chits.
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        // Received at an earlier court, Imke Dunmore answering for them (SHOT-ONLY: R59's
+        // reception as done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 25.0 * 24.0 + 16.0,
+                host_h: 27.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 28.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.bones", json!({"act": "quiet", "quiet": true}));
+        let _ = call_api(world, "story.sick", json!({"act": "quiet", "quiet": true}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        let _ = call_api(
+            world,
+            "story.wounds",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "square": at(FAIR_CROSS), "court": at(WOUNDS_COURT),
+                   "hold": at(WOUNDS_HELD)}),
+        ] {
+            let _ = call_api(world, "story.arms", args);
+        }
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        fence_put_player(world, DVec3::new(OFFICES_ME_X, 0.6, 3.0), ARMS_REEVE);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        offices_before_moments()
+    } else {
+        offices_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(10.6, 3.0, 6.6), DVec3::new(6.2, 0.75, 0.8)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..6400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The offices shots' moments (round 66).
+fn offices_moments() -> Vec<LiveMoment> {
+    vec![
+        // The view day: the tithings before the trestle; the view of frankpledge called.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && offices_view_day(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The view of frankpledge!"]) && case_mark(w))
+                    || case_since(w) > 30.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_00_the_view_of_frankpledge",
+            when: |w| case_since(w) > 1.2,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_tithings(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["All here but one, reeve"]) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            camera: offices_garr_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_01_all_here_but_one",
+            when: |w| case_since(w) > 0.8,
+            camera: offices_garr_view,
+            layout: story_layout,
+        },
+        // Imke brings the player; the oath.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Here's one in no tithing yet", "I bring "]) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            camera: offices_oath_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_02_ill_have_them_in_mine",
+            when: |w| case_since(w) > 0.8,
+            camera: offices_oath_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Raise your hand."]) && offices_hand(w, true) && case_mark(w))
+                    || case_since(w) > 30.0
+            },
+            camera: offices_oath_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_03_raise_your_hand",
+            when: |w| case_since(w) > 0.8,
+            camera: offices_oath_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Sworn."])
+                    && offices_hand(w, false)
+                    && case_show(w, Some("offices")))
+                    || case_since(w) > 30.0
+            },
+            camera: offices_oath_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_04_of_the_valley",
+            when: |w| case_since(w) > 0.8,
+            camera: offices_oath_view,
+            layout: story_layout,
+        },
+        // The homage chooses.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The homage names the ale-tasters"]) && case_show(w, None))
+                    || case_since(w) > 30.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_05_new_folk_get_the_jobs_nobody_wants",
+            when: |w| case_since(w) > 1.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && offices_to_reeve(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "About the ale-taster's office", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_06_serve_or_be_excused",
+            when: |w| case_options(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'll serve.", None) || case_since(w) > 25.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_07_every_brew_tasted",
+            when: |w| stranger_said(w, "Good. Every brew tasted", 14.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && offices_close_view(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["That's the view."]) && case_mark(w)) || case_since(w) > 12.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        // Wenna's ale is up.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_wenna_morning(w),
+            camera: offices_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_08_ales_up_taster",
+            when: |w| {
+                (arms_barked(w, &["Ale's up! Taster!", "The ale-stake's out!"])
+                    && case_since(w) > 1.0)
+                    || case_since(w) > 30.0
+            },
+            camera: offices_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && offices_talk(w, "Wenna Kell", OFFICES_BY_WENNA),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I'm the ale-taster.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_09_thin_this_time",
+            when: |w| case_options(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Thin. Half the price", None) || case_since(w) > 25.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_10_your_quart_not_sealed",
+            when: |w| case_options(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_choose(w, "Your quart's not sealed.", None) && case_show(w, Some("offices")))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_11_for_the_court",
+            when: |w| stranger_said(w, "Half price!", 14.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // Maddy's gallon.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_maddy_morning(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I'm the ale-taster.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_12_a_gallon_in_it_for_you",
+            when: |w| case_options(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Thin. Half the price", None) || case_since(w) > 25.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // Gerda sold before the taster came.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 4.0 && offices_gerda_morning(w),
+            camera: offices_gerda_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_13_half_of_its_gone_already",
+            when: |w| {
+                (arms_barked(w, &["Ale's up, taster! Half of it's gone"]) && case_since(w) > 1.0)
+                    || case_since(w) > 30.0
+            },
+            camera: offices_gerda_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && offices_talk(w, "Gerda Lowe", OFFICES_BY_GERDA),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I'm the ale-taster.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_options(w) && case_choose(w, "Good ale.", None)) || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_options(w) && case_choose(w, "You sold before I tasted it.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_14_i_brew_as_i_like",
+            when: |w| stranger_said(w, "Present what you like.", 14.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // Ostrow greets the taster.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_greeted(w),
+            camera: offices_greet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_15_morning_ale_taster",
+            when: |w| {
+                (arms_barked(
+                    w,
+                    &[
+                        "Good day to you, ale",
+                        "The ale-taster",
+                        "There's the ale",
+                        "Go easy",
+                    ],
+                ) && case_since(w) > 0.8)
+                    || case_since(w) > 25.0
+            },
+            camera: offices_greet_view,
+            layout: story_layout,
+        },
+        // The next view: the taster's presentments.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_next_view(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let called = offices_state(w)["leets"]
+                    .as_array()
+                    .is_some_and(|l| l.len() >= 2);
+                (called && case_since(w) > 2.0 && offices_tithings(w)) || case_since(w) > 40.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The ale-taster presents Gerda Lowe"]) && case_mark(w))
+                    || case_since(w) > 90.0
+            },
+            camera: offices_gerda_answers_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_16_sold_before_the_tasters_came",
+            when: |w| case_since(w) > 0.8,
+            camera: offices_gerda_answers_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(
+                    w,
+                    &["And I'll do it again.", "I brew as I like, taster or no"],
+                ) && case_mark(w))
+                    || case_since(w) > 20.0
+            },
+            camera: offices_gerda_answers_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_17_taster_or_no_taster",
+            when: |w| case_since(w) > 0.8,
+            camera: offices_gerda_answers_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(
+                    w,
+                    &[
+                        "The ale-taster has done the office well",
+                        "The homage names",
+                    ],
+                ) && case_show(w, Some("offices")))
+                    || case_since(w) > 40.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66_18_the_office_done_well",
+            when: |w| case_since(w) > 1.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// The same days before this round: nobody calls a view of frankpledge, no ale-stake goes out,
+/// and nobody greets the player as anything.
+fn offices_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && offices_view_day(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66b_00_after_the_noon_court_nothing",
+            when: |w| case_since(w) > 14.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && offices_to_reeve(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66b_01_the_reeve_has_no_office_to_give",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && offices_wenna_morning(w),
+            camera: offices_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66b_02_no_ale_up_no_taster",
+            when: |w| case_since(w) > 10.0,
+            camera: offices_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && offices_maddy_morning(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66b_03_nothing_to_taste",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && offices_greeted(w),
+            camera: offices_greet_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r66b_04_nobody_knows_them",
+            when: |w| case_since(w) > 10.0,
+            camera: offices_greet_view,
+            layout: story_layout,
+        },
+    ]
+}

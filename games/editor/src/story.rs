@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 19] = [
+    let sections: [Section; 20] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2817,6 +2817,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         sick_panel,
         wounds_panel,
         arms_panel,
+        offices_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -11530,6 +11531,7 @@ fn arms_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                         "Armour" => "your armour:",
                         "Bound" => "a binding on your",
                         "Scar" => "a scar on your",
+                        "Office" => "greeted you as",
                         _ => "fine work:",
                     };
                     ui.label(RichText::new(format!("{kind} {}", n.what)).color(col));
@@ -11629,6 +11631,300 @@ fn arms_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                 ui.label(RichText::new(format!("You owe the court {}", s.owed)).color(blood));
             }
         });
+    }
+}
+
+/// Titles the Valley gives (offices.rs, Round 66): what the Valley calls the player, their
+/// tithing, the ale-taster's office, each brew tasted and the last view's account.
+fn offices_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::offices::{Offices, fault_words, style};
+    let Some(s) = world.get_resource::<Offices>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.offices.clone())
+        .unwrap_or_default();
+    let due = world
+        .get_resource::<engine_script::stranger::Strangers>()
+        .is_some_and(|x| x.stranger && x.received);
+    if defs.is_empty() || (!s.sworn && !due && s.leets.is_empty() && s.brews.is_empty()) {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    let today = (now / 24.0).floor() as i64;
+    let styled = style(world);
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "Titles the Valley gives"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("offices") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let blood = Color32::from_rgb(0xd8, 0x4a, 0x4a);
+    let ale = Color32::from_rgb(0xd8, 0xa8, 0x48);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let day_words = |day: i64| match today - day {
+        i64::MIN..=-2 => format!("in {} days", day - today),
+        -1 => "tomorrow".to_string(),
+        0 => "today".to_string(),
+        1 => "yesterday".to_string(),
+        n => format!("{n} days ago"),
+    };
+    // What the Valley calls the player.
+    frame(
+        Color32::from_rgb(0x18, 0x15, 0x10),
+        Color32::from_rgb(0x8a, 0x74, 0x4a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("What the Valley calls you")
+                .size(11.5)
+                .color(theme::TEXT_DIM),
+        );
+        let (words, col) = if styled.is_empty() && due {
+            ("a newcomer, in no tithing yet".to_string(), theme::TEXT_DIM)
+        } else if styled.is_empty() {
+            ("a stranger, in no tithing".to_string(), theme::TEXT_DIM)
+        } else {
+            (styled.clone(), SPEAKER)
+        };
+        ui.label(RichText::new(words).strong().size(17.0).color(col));
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            if s.sworn {
+                let how = if s.how == "born" {
+                    "since you were twelve".to_string()
+                } else {
+                    format!("sworn at the view {}", day_words(s.sworn_day))
+                };
+                pill(ui, &format!("in {}'s tithing, {how}", s.pledge), ODDS_GOOD);
+                if !s.tithing_of.is_empty() {
+                    ui.label(
+                        RichText::new(format!("Ten households: {}", s.tithing_of))
+                            .size(11.5)
+                            .color(ink),
+                    );
+                }
+            } else if due {
+                pill(ui, "received; to be sworn at the next view", WHEN);
+            }
+            if s.taster() {
+                let with = if defs.with.is_empty() {
+                    String::new()
+                } else {
+                    format!(", with {}", defs.with)
+                };
+                pill(ui, &format!("ale-taster{with}"), ale);
+                let answer = match s.answer.as_str() {
+                    "" => ("chosen: not answered (silence is serving)", WHEN),
+                    _ if s.again => ("serving another year", ODDS_GOOD),
+                    _ => ("sworn to the office", ODDS_GOOD),
+                };
+                pill(ui, answer.0, answer.1);
+            } else if s.discharged > 0 {
+                pill(ui, "discharged of the office", blood);
+            }
+            if s.terms > 0 {
+                pill(
+                    ui,
+                    &format!(
+                        "{} term{} served",
+                        s.terms,
+                        if s.terms == 1 { "" } else { "s" }
+                    ),
+                    ODDS_GOOD,
+                );
+            }
+            if s.owed > 0 {
+                pill(ui, &format!("owes the court {} chits", s.owed), blood);
+            }
+        });
+        ui.label(
+            RichText::new(
+                "Every one of twelve and over in a tithing (the Laws of Henry I); ale-tasters \
+                 chosen at the view, sworn to taste each brew before it's sold.",
+            )
+            .italics()
+            .size(11.5)
+            .color(theme::TEXT_DIM),
+        );
+    });
+    // The brews tasted, newest first.
+    let brews: Vec<_> = s.brews.iter().rev().take(5).cloned().collect();
+    if !brews.is_empty() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x16, 0x14, 0x10),
+            Color32::from_rgb(0x6a, 0x58, 0x38),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("The ale-stake: brews put up")
+                    .strong()
+                    .size(14.0)
+                    .color(ale),
+            );
+            for b in &brews {
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new(&b.who).strong().color(ink));
+                    ui.label(
+                        RichText::new(day_words(b.day))
+                            .size(11.5)
+                            .color(theme::TEXT_DIM),
+                    );
+                });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    if b.untasted {
+                        pill(ui, "sold untasted: the taster never came", blood);
+                        return;
+                    }
+                    if !b.tasted {
+                        pill(ui, "up, waiting for the taster", WHEN);
+                        return;
+                    }
+                    let q = match b.quality.as_str() {
+                        "good" => ("good ale", ODDS_GOOD),
+                        "thin" => ("thin", WHEN),
+                        _ => ("sour", blood),
+                    };
+                    let price = match b.verdict.as_str() {
+                        "full" => "the full price",
+                        "half" => "half the price",
+                        "none" => "not to be sold",
+                        _ => "price not set",
+                    };
+                    pill(ui, &format!("{}: {price}", q.0), q.1);
+                    if b.bribed {
+                        pill(ui, "a gallon taken to pass it", blood);
+                    } else if b.passed() {
+                        pill(ui, "let go at the full price", WHEN);
+                    }
+                    for f in &b.noted {
+                        pill(ui, &format!("for the court: {}", fault_words(f)), ale);
+                    }
+                    for f in &b.let_go {
+                        pill(ui, &format!("let go: {}", fault_words(f)), theme::TEXT_DIM);
+                    }
+                    if b.sealed {
+                        ui.label(RichText::new("quart sealed").size(11.5).color(ODDS_GOOD));
+                    }
+                });
+            }
+        });
+    }
+    // The last view of frankpledge.
+    if let Some(l) = s.leets.last() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x14, 0x14, 0x18),
+            Color32::from_rgb(0x6a, 0x6a, 0x88),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(format!("The view of frankpledge, {}", day_words(l.day)))
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            let oath = match l.oath.as_str() {
+                "sworn" if !s.sworn => Some(("taking the oath", WHEN)),
+                "sworn" => Some(("you swore, the penny paid", ODDS_GOOD)),
+                "absent" => Some(("you weren't there to swear", blood)),
+                _ => None,
+            };
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 3.0;
+                if let Some((t, c)) = oath {
+                    pill(ui, t, c);
+                }
+                if l.chose == "you" {
+                    pill(ui, "the homage named you ale-taster", ale);
+                }
+                if l.discharged {
+                    pill(ui, "discharged of the office", blood);
+                }
+                if l.done {
+                    pill(ui, "over", theme::TEXT_DIM);
+                }
+            });
+            for p in &l.presented {
+                ui.label(
+                    RichText::new(format!(
+                        "Presented: {} {}{}, {} chit{}",
+                        p.who,
+                        fault_words(&p.fault),
+                        if p.still { " (again)" } else { "" },
+                        p.fine,
+                        if p.fine == 1 { "" } else { "s" }
+                    ))
+                    .size(12.0)
+                    .color(ink),
+                );
+            }
+            for c in &l.concealed {
+                ui.label(
+                    RichText::new(format!(
+                        "Told on you: {} {}, concealed; {} chits",
+                        c.who,
+                        fault_words(&c.fault),
+                        c.fine
+                    ))
+                    .size(12.0)
+                    .color(blood),
+                );
+            }
+            for b in &l.bribes {
+                ui.label(
+                    RichText::new(format!("Told on you: a gallon from {b}"))
+                        .size(12.0)
+                        .color(blood),
+                );
+            }
+            if l.neglect > 0 {
+                ui.label(
+                    RichText::new(format!("Brews left untasted: {}", l.neglect))
+                        .size(12.0)
+                        .color(WHEN),
+                );
+            }
+            if l.accounted && l.presented.is_empty() && l.taster_fine == 0 && s.terms > 0 {
+                ui.label(RichText::new("The office done well.").color(ODDS_GOOD));
+            }
+        });
+    }
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
     }
 }
 
