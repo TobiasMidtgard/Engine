@@ -5322,7 +5322,247 @@ fn steps() -> Vec<Step> {
             frames: 56,
             check: None,
         },
+        Step {
+            name: "278_doubled",
+            // Round 26, guards remember. Three nights' work in the West End inside a fortnight
+            // (the smith's, the potter's and the carpenter's houses): the district is hot, and
+            // at ten at night a second watchman hired for the nights walks the lane with a
+            // lantern, past the post at its mouth to every door something was done behind.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 21.9);
+                do_soon(w, 3, |w| {
+                    let site = *w.resource::<stage::Site>();
+                    let t = engine_rpg::reputation::game_hours(w);
+                    for (i, id) in ["holm", "tull", "wainer"].into_iter().enumerate() {
+                        let Some(h) = crate::village::HOUSES.iter().find(|h| h.id == id) else {
+                            continue;
+                        };
+                        let inside = site.at(h.point(0.0, 0.3, 0.0));
+                        crate::patrols::note_in(
+                            w,
+                            "westend",
+                            "stole",
+                            inside,
+                            t - 30.0 * (i as f64 + 1.0),
+                        );
+                    }
+                });
+                // The hero in the lane's shadow by the potter's, looking east down it.
+                let site = *w.resource::<stage::Site>();
+                let feet = crate::village::lane(-2.0, -4.6);
+                let ahead = (site.at(crate::village::lane(12.0, -2.0)) - site.at(feet))
+                    .as_vec3()
+                    .with_y(0.0)
+                    .normalize_or(Vec3::X);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    feet.to_array(),
+                    ahead.to_array(),
+                    3.0,
+                    -0.08,
+                );
+                crouch_soon(w);
+                do_soon(w, 12, |w| {
+                    // He comes up the lane toward the hero: put on his way, eight metres off.
+                    let Some(b) = beat(w) else {
+                        tracing::warn!("tour: no night beat in the West End");
+                        return;
+                    };
+                    let site = *w.resource::<stage::Site>();
+                    let at = site.at(crate::village::lane(6.5, -1.2));
+                    if let Some(mut t) = w.get_mut::<Transform>(b) {
+                        t.translation = DVec3::new(at.x, t.translation.y.max(at.y), at.z);
+                    }
+                });
+                do_soon(w, 13, |w| turn_camera(w, 0.35, 3.0, -0.08));
+            },
+            frames: 64,
+            check: None,
+        },
+        Step {
+            name: "279_stop",
+            // At the smith's door he stops for a quarter hour and looks all round (Koper's
+            // ten to fifteen minutes a stop), the lantern held up.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| {
+                    let Some(b) = beat(w) else { return };
+                    let stop = w.get_resource::<crate::patrols::Patrols>().and_then(|p| {
+                        p.beats
+                            .iter()
+                            .find(|x| x.man == b)
+                            .and_then(|x| x.stops.get(x.at).map(|s| s.0))
+                    });
+                    if let (Some(stop), Some(mut t)) = (stop, w.get_mut::<Transform>(b)) {
+                        t.translation = DVec3::new(stop.x, t.translation.y.max(stop.y), stop.z);
+                    }
+                    // The hero crouched across the lane from him.
+                    if let Some(p) = w.get::<Transform>(b).map(|t| t.translation) {
+                        let site = *w.resource::<stage::Site>();
+                        let across = site.at(crate::village::lane(0.0, 0.0))
+                            - site.at(crate::village::lane(0.0, -1.0));
+                        let across = across.with_y(0.0).normalize_or(DVec3::Z);
+                        let feet = p + across * 6.5;
+                        hero_at(w, feet, (p - feet).as_vec3(), 3.0, -0.1);
+                    }
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.4, 3.0, -0.1));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "280_roof_watch",
+            // Three nights the hero was seen up on the Saddlers' roof: now a roof watch stands
+            // back from it with his lantern at eleven, looking up at the ridge.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 22.9);
+                do_soon(w, 3, |w| {
+                    let site = *w.resource::<stage::Site>();
+                    let Some(h) = crate::village::HOUSES.iter().find(|h| h.id == "saddler") else {
+                        return;
+                    };
+                    let t = engine_rpg::reputation::game_hours(w);
+                    let mut heat = w.get_resource_or_insert_with(crate::patrols::Heat::default);
+                    for (i, x) in [-2.0, 0.0, 2.0].into_iter().enumerate() {
+                        let p = site.at(h.point(x, 4.2, 0.0));
+                        heat.add_roof("westend", p, t - 24.0 * (i as f64 + 1.0));
+                    }
+                });
+                do_soon(w, 12, |w| {
+                    let Some(r) = roof_man(w) else {
+                        tracing::warn!("tour: no roof watch in the West End");
+                        return;
+                    };
+                    let Some((p, f)) = w
+                        .get::<Transform>(r)
+                        .map(|t| (t.translation, t.rotation * Vec3::NEG_Z))
+                    else {
+                        return;
+                    };
+                    // Behind him and to one side, the roof he watches beyond.
+                    let side = f.cross(Vec3::Y).normalize_or(Vec3::X);
+                    let feet = p - (f * 4.5 + side * 1.6).as_dvec3();
+                    hero_at(w, feet, f, 2.6, 0.12);
+                });
+                do_soon(w, 14, |w| turn_camera(w, 0.25, 2.6, 0.12));
+            },
+            frames: 56,
+            check: None,
+        },
+        Step {
+            name: "281_looked_twice",
+            // The night watch at her post knows the hero's face: she stops, turns to look and
+            // says so ("I know that face."), and is watchful all night.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let site = *w.resource::<stage::Site>();
+                    let post = site.at(crate::village::lane(28.5, -3.0));
+                    let edda = crate::people::body(w, "edda").or_else(|| {
+                        let def = w
+                            .get_resource::<crate::people::People>()?
+                            .0
+                            .get("edda")?
+                            .clone();
+                        crate::people::spawn(w, &def, Some(post)).ok()
+                    });
+                    let Some(e) = edda else {
+                        tracing::warn!("tour: no Edda");
+                        return;
+                    };
+                    if let Some(mut t) = w.get_mut::<Transform>(e) {
+                        t.translation = post;
+                    }
+                    let road = (site.at(crate::village::lane(31.0, -3.0)) - post)
+                        .with_y(0.0)
+                        .normalize_or(DVec3::X);
+                    // The hero passing her on the road side, five metres off.
+                    let side = road.cross(DVec3::Y).normalize_or(DVec3::Z);
+                    let feet = post + road * 3.0 - side * 4.0;
+                    hero_at(w, feet, (post - feet).as_vec3(), 2.8, -0.05);
+                    w.insert_resource(TourEdda(Some(e)));
+                });
+                do_soon(w, 8, |w| {
+                    let (Some(e), Some(h)) =
+                        (w.get_resource::<TourEdda>().and_then(|t| t.0), hero(w))
+                    else {
+                        return;
+                    };
+                    crate::patrols::look_twice(w, e, h, true);
+                });
+                do_soon(w, 9, |w| turn_camera(w, 0.5, 2.8, -0.05));
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "282_not_paid",
+            // A blade out and a name for killing: the hired man looks at the hero, and
+            // backs off up the lane ("Not for what they pay me.").
+            enter: |w| {
+                close_menus(w);
+                arm(w, "arming_sword");
+                call(w, "rpg.arms", json!({"out": true}));
+                do_soon(w, 2, |w| {
+                    let (Some(b), Some(h)) = (beat(w), hero(w)) else {
+                        return;
+                    };
+                    let Some(hp) = w
+                        .get::<Transform>(h)
+                        .map(|t| t.translation - DVec3::Y * 0.95)
+                    else {
+                        return;
+                    };
+                    let f = w
+                        .get::<Transform>(h)
+                        .map_or(Vec3::NEG_Z, |t| (t.rotation * Vec3::NEG_Z).with_y(0.0));
+                    let at = hp + (f.normalize_or(Vec3::NEG_Z) * 4.0).as_dvec3();
+                    if let Some(mut t) = w.get_mut::<Transform>(b) {
+                        t.translation = DVec3::new(at.x, t.translation.y.max(at.y), at.z);
+                        if let Some(q) = crate::alarm::facing_turn(-f) {
+                            t.rotation = q;
+                        }
+                    }
+                });
+                do_soon(w, 10, |w| {
+                    if let (Some(b), Some(h)) = (beat(w), hero(w)) {
+                        crate::patrols::back_off(w, b, h);
+                    }
+                });
+                do_soon(w, 11, |w| turn_camera(w, 0.3, 2.8, -0.06));
+            },
+            frames: 64,
+            check: None,
+        },
     ]
+}
+
+/// The tour's night watch at her post (round 26).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct TourEdda(Option<Entity>);
+
+/// The hired night beat walking the West End (round 26), if he is out.
+fn beat(w: &World) -> Option<Entity> {
+    w.get_resource::<crate::patrols::Patrols>()?
+        .beats
+        .iter()
+        .find(|b| !b.roofs)
+        .map(|b| b.man)
+}
+
+/// The roof watch posted in the West End (round 26), if he is out.
+fn roof_man(w: &World) -> Option<Entity> {
+    w.get_resource::<crate::patrols::Patrols>()?
+        .beats
+        .iter()
+        .find(|b| b.roofs)
+        .map(|b| b.man)
 }
 
 /// The tour's two watchmen at the farm's bell (round 25): the night watch and the day watch.

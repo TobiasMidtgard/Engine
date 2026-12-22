@@ -5162,6 +5162,114 @@
     ]
    },
    "stand_in": true
+  },
+  {
+   "id": "night_beat",
+   "name": "Wat Sallow",
+   "role": "Village watch, hired for the nights",
+   "talk": "night_watch",
+   "at": "westend",
+   "groups": [
+    "faction.village_watch"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "short_spear",
+     "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 6
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     44,
+     52
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.27,
+      0.24,
+      0.17
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.09,
+      0.08
+     ],
+     "accent": [
+      0.2,
+      0.36,
+      0.2
+     ],
+     "accent_on": "tabard"
+    },
+    "headgear": "hood"
+   },
+   "spawn": "hired",
+   "stand_in": true,
+   "params": {
+    "lantern": 1.0
+   }
+  },
+  {
+   "id": "roof_watch",
+   "name": "Tam Rook",
+   "role": "Village watch, posted on the roofs",
+   "talk": "night_watch",
+   "at": "westend",
+   "groups": [
+    "faction.village_watch"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "short_spear",
+     "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 4
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     22,
+     27
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.27,
+      0.24,
+      0.17
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.09,
+      0.08
+     ],
+     "accent": [
+      0.2,
+      0.36,
+      0.2
+     ],
+     "accent_on": "tabard"
+    },
+    "headgear": "none"
+   },
+   "spawn": "hired",
+   "stand_in": true,
+   "params": {
+    "lantern": 1.0
+   }
   }
  ]
 }

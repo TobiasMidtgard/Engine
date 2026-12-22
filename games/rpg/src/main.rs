@@ -79,6 +79,7 @@ mod mill;
 mod mirror;
 mod notices;
 mod party;
+mod patrols;
 mod people;
 mod power;
 mod rest;
@@ -372,6 +373,7 @@ fn main() {
     bell::register(&mut app);
     searches::register(&mut app);
     watch::register(&mut app);
+    patrols::register(&mut app);
     bodies::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
