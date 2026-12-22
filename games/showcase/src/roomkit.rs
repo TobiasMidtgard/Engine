@@ -1444,6 +1444,325 @@ pub fn bucket(k: &mut Kit, r: f32, h: f32, seed: u64) {
     }
 }
 
+/// A ring of `segs` short straight bars round `c` in the plane of `u` and `v` (unit and
+/// square to each other), `r` to the wire's middle, `wire` thick across the ring and `band`
+/// along its axis: a forged hoop, solid from any side.
+#[allow(clippy::too_many_arguments)]
+fn hoop(m: &mut Mb, c: Vec3, u: Vec3, v: Vec3, r: f32, wire: f32, band: f32, segs: u32, col: Vec3) {
+    let at = |i: u32| {
+        let a = i as f32 / segs as f32 * 2.0 * PI;
+        c + (u * a.cos() + v * a.sin()) * r
+    };
+    for i in 0..segs {
+        let (p0, p1) = (at(i), at(i + 1));
+        let mid = (p0 + p1) * 0.5;
+        let t = (p1 - p0).normalize_or(u);
+        let n = (mid - c).normalize_or(v);
+        let b = t.cross(n);
+        m.cbox(
+            mid,
+            [t, n, b],
+            Vec3::new(p0.distance(p1) * 0.5 + wire * 0.35, wire * 0.5, band * 0.5),
+            0.0,
+            col,
+            0,
+        );
+    }
+}
+
+/// One oval chain link round `c`, its long axis along `t` and its loop in the plane of `t` and
+/// `n` (unit and square to each other), `len` long outside and `w` wide, of `wire` round iron.
+#[allow(clippy::too_many_arguments)]
+fn link(m: &mut Mb, c: Vec3, t: Vec3, n: Vec3, len: f32, w: f32, wire: f32, col: Vec3) {
+    let b = t.cross(n);
+    let h = wire * 0.5;
+    for s in [-1.0f32, 1.0] {
+        m.cbox(
+            c + n * s * (w * 0.5 - h),
+            [t, n, b],
+            Vec3::new(len * 0.5 - wire, h, h),
+            h * 0.6,
+            col,
+            0,
+        );
+        m.cbox(
+            c + t * s * (len * 0.5 - h),
+            [n, t, b],
+            Vec3::new(w * 0.5, h, h),
+            h * 0.6,
+            col,
+            0,
+        );
+    }
+}
+
+/// Shackles on a wall (its face the plane z = 0, seen from +Z): an iron plate and eye at x = 0,
+/// `ring_h` up, a ring hanging from the eye, and a chain from the ring down to the floor
+/// (y = 0) and out across it to a pair of open cuffs about `reach` from the wall.
+pub fn shackles(k: &mut Kit, ring_h: f32, reach: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x5ac1_0000);
+    let iron = IRON * 0.55;
+    let m = k.get(Part::Iron);
+    // The plate leaded into the stone and its eye.
+    m.cbox_rough(
+        Vec3::new(0.0, ring_h + 0.05, 0.005),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(0.04, 0.06, 0.005),
+        0.004,
+        iron * 0.8,
+        0,
+        0.002,
+        seed,
+    );
+    m.cbox(
+        Vec3::new(0.0, ring_h + 0.05, 0.02),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(0.007, 0.012, 0.012),
+        0.003,
+        iron,
+        0,
+    );
+    // The ring through the eye, hanging square to the wall.
+    let rr = 0.045;
+    let ring_c = Vec3::new(0.0, ring_h + 0.05 - rr + 0.006, 0.03);
+    hoop(m, ring_c, Vec3::Y, Vec3::Z, rr, 0.01, 0.01, 14, iron);
+    // The chain: a curve from the ring's foot down the wall to the floor and out to the cuffs.
+    let start = ring_c - Vec3::Y * (rr + 0.012);
+    let end = Vec3::new(rng.range(-0.18, 0.18), 0.008, reach);
+    let bend = Vec3::new(end.x * 0.2, 0.008, 0.06);
+    let curve = |s: f32| {
+        let a = start.lerp(bend, s);
+        let b = bend.lerp(end, s);
+        a.lerp(b, s)
+    };
+    let (len, w, wire) = (0.055, 0.034, 0.008);
+    let pitch = len - 2.0 * wire;
+    let mut pts = vec![start];
+    let mut walked = 0.0;
+    let mut prev = start;
+    for i in 1..=400 {
+        let p = curve(i as f32 / 400.0);
+        walked += p.distance(prev);
+        prev = p;
+        if walked >= pitch {
+            pts.push(p);
+            walked = 0.0;
+        }
+    }
+    for (i, pair) in pts.windows(2).enumerate() {
+        let t = (pair[1] - pair[0]).normalize_or(Vec3::Z);
+        let side = t.cross(Vec3::X).normalize_or(Vec3::Y);
+        let twist = rng.range(-0.25, 0.25) + if i % 2 == 0 { 0.0 } else { FRAC_PI_2 };
+        let n = side * twist.cos() + t.cross(side) * twist.sin();
+        let mut c = (pair[0] + pair[1]) * 0.5;
+        // Links lying on the floor rest on it.
+        c.y = c.y.max(w * 0.5 * n.y.abs() + wire * 0.5);
+        link(m, c, t, n, len, w, wire, iron * rng.range(0.85, 1.15));
+    }
+    // The cuffs: two hinged bands, one flat on the floor, one fallen half across it.
+    let last = *pts.last().unwrap_or(&end);
+    let dir = (end - bend).normalize_or(Vec3::Z);
+    let across = Vec3::Y.cross(dir).normalize_or(Vec3::X);
+    let (cr, band) = (0.048, 0.03);
+    let c0 = last + dir * (cr + 0.01) + Vec3::Y * (band * 0.5 - 0.008);
+    hoop(m, c0, dir, across, cr, 0.009, band, 16, iron * 0.9);
+    let tilt = rng.range(0.35, 0.6);
+    let up = Vec3::Y * tilt.cos() + across * tilt.sin();
+    let c1 = c0 + dir * (cr * 1.4) + across * (cr * 0.8) + Vec3::Y * 0.022;
+    hoop(
+        m,
+        c1,
+        dir,
+        up.cross(dir).normalize_or(across),
+        cr,
+        0.009,
+        band,
+        16,
+        iron * 0.95,
+    );
+    // The short chain between them and their hinge knuckles.
+    link(
+        m,
+        (c0 + c1) * 0.5,
+        (c1 - c0).normalize_or(dir),
+        Vec3::Y,
+        0.06,
+        0.03,
+        wire,
+        iron,
+    );
+    for c in [c0, c1] {
+        m.cbox(
+            c - dir * cr,
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::splat(0.012),
+            0.004,
+            iron * 0.8,
+            0,
+        );
+    }
+}
+
+/// Loose straw strewn over a floor (y = 0) across x in ±`w`/2 and z in ±`d`/2: `n` stalks,
+/// most in a few trodden heaps, the rest scattered and thinning toward the edges. Fresh
+/// gold mixed with old grey-brown straw.
+pub fn straw_litter(k: &mut Kit, w: f32, d: f32, n: usize, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x57a3_0000);
+    let fresh = Vec3::new(0.76, 0.63, 0.36);
+    let old = Vec3::new(0.44, 0.38, 0.27);
+    let m = k.get(Part::Plaster);
+    let heaps: Vec<(Vec2, Vec2)> = (0..((w * d * 1.2) as usize).clamp(2, 6))
+        .map(|_| {
+            (
+                Vec2::new(rng.range(-0.3, 0.3) * w, rng.range(-0.3, 0.3) * d),
+                Vec2::new(rng.range(0.18, 0.35), rng.range(0.15, 0.3)),
+            )
+        })
+        .collect();
+    for i in 0..n {
+        // Two in three in a heap, piled toward its middle; the rest anywhere, fewer at the edges.
+        let (x, z, y) = if i % 3 != 0 {
+            let (c, r) = heaps[i % heaps.len()];
+            let a = rng.range(0.0, 2.0 * PI);
+            let u = rng.range(0.0, 1.0f32).powf(0.7);
+            let p = c + Vec2::new(a.cos() * r.x, a.sin() * r.y) * u;
+            (p.x, p.y, (1.0 - u * u) * rng.range(0.005, 0.045))
+        } else {
+            let a = rng.range(0.0, 2.0 * PI);
+            let u = rng.range(0.0, 1.0f32).sqrt();
+            (a.cos() * u * w * 0.5, a.sin() * u * d * 0.5, 0.0)
+        };
+        let (x, z) = (x.clamp(-w * 0.5, w * 0.5), z.clamp(-d * 0.5, d * 0.5));
+        let yaw = rng.range(0.0, PI);
+        let pitch = rng.range(-0.18, 0.18) * if y > 0.0 { 1.6 } else { 0.4 };
+        let t = Vec3::new(
+            yaw.cos() * pitch.cos(),
+            pitch.sin(),
+            -yaw.sin() * pitch.cos(),
+        );
+        let side = Vec3::Y.cross(t).normalize_or(Vec3::X);
+        let up = t.cross(side);
+        let l = rng.range(0.08, 0.26);
+        let col = fresh.lerp(old, rng.range(0.0, 1.0f32).powi(2)) * rng.range(0.8, 1.1);
+        m.cbox(
+            Vec3::new(x, y + 0.002 + (l * 0.5 * pitch.sin()).abs(), z),
+            [t, side, up],
+            Vec3::new(l * 0.5, 0.0024, 0.0013),
+            0.0,
+            col,
+            0,
+        );
+    }
+}
+
+/// Tally marks scratched into a wall (its face the plane z = 0, seen from +Z) by someone
+/// counting days: `n` strokes in fives (four down and one struck across), six fives to a row,
+/// the rows going down from y = 0, starting at x = 0, `col` the scratched face (pale on stone,
+/// grey through limewash).
+pub fn tally(k: &mut Kit, n: usize, col: Vec3, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x7a11_0000);
+    let m = k.get(Part::Plaster);
+    let (sh, gap, group_w, row_h) = (0.075f32, 0.016f32, 0.1f32, 0.11f32);
+    let stroke = |m: &mut Mb, a: Vec3, b: Vec3, col: Vec3| {
+        let t = (b - a).normalize_or(Vec3::Y);
+        let side = Vec3::Z.cross(t);
+        m.cbox(
+            (a + b) * 0.5 + Vec3::Z * 0.0015,
+            [t, side, Vec3::Z],
+            Vec3::new(a.distance(b) * 0.5, 0.0022, 0.0015),
+            0.0,
+            col,
+            0,
+        );
+    };
+    for i in 0..n {
+        let (g, j) = (i / 5, i % 5);
+        let ox = (g % 6) as f32 * group_w;
+        let oy = -((g / 6) as f32) * row_h;
+        let col = col * rng.range(0.8, 1.2);
+        if j < 4 {
+            let x = ox + j as f32 * gap + rng.range(-0.003, 0.003);
+            let lean = rng.range(-0.008, 0.008);
+            let a = Vec3::new(x + lean, oy - sh * rng.range(0.9, 1.05), 0.0);
+            let b = Vec3::new(x - lean, oy - rng.range(-0.004, 0.006), 0.0);
+            stroke(m, a, b, col);
+        } else {
+            let a = Vec3::new(ox - 0.01, oy - sh * rng.range(0.7, 0.85), 0.0);
+            let b = Vec3::new(ox + 3.0 * gap + 0.01, oy - sh * rng.range(0.15, 0.3), 0.0);
+            stroke(m, a, b, col);
+        }
+    }
+}
+
+/// A ledger lying open on y = 0, its spine along Z through the origin: leather boards, a
+/// thick block of pages each side bowing up to the spine, a few lines of ink on them and a
+/// quill across the right-hand page.
+pub fn ledger(k: &mut Kit, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x1ed6_0000);
+    let (w, d) = (0.15f32, 0.22f32);
+    let leather = Vec3::new(0.3, 0.16, 0.09) * rng.range(0.85, 1.1);
+    let paper = Vec3::new(0.84, 0.79, 0.66);
+    let ink = Vec3::new(0.12, 0.1, 0.09);
+    let a = 0.06f32;
+    let lift = Vec3::Y * (w * a.sin());
+    for s in [-1.0f32, 1.0] {
+        // Outward from the spine, falling a little to the page's outer edge.
+        let t = Vec3::new(s * a.cos(), -a.sin(), 0.0);
+        let up = Vec3::new(s * a.sin(), a.cos(), 0.0);
+        k.get(Part::Timber).cbox(
+            lift + t * (w * 0.5 + 0.004) + up * 0.003,
+            [t, up, Vec3::Z],
+            Vec3::new(w * 0.5 + 0.006, 0.003, d * 0.5 + 0.006),
+            0.002,
+            leather,
+            0,
+        );
+        let pages = lift + t * (w * 0.5) + up * 0.016;
+        k.get(Part::Plaster).cbox(
+            pages,
+            [t, up, Vec3::Z],
+            Vec3::new(w * 0.5 - 0.004, 0.011, d * 0.5 - 0.004),
+            0.006,
+            paper * rng.range(0.92, 1.0),
+            0,
+        );
+        // Lines of entries: thin dark strokes on the page.
+        let top = pages + up * 0.0115;
+        for row in 0..9 {
+            let z = -d * 0.5 + 0.03 + row as f32 * 0.018;
+            let l = rng.range(0.05, w - 0.04);
+            let x0 = 0.015 + rng.range(0.0, 0.01);
+            k.get(Part::Plaster).cbox(
+                top + t * (x0 + l * 0.5) + Vec3::Z * z,
+                [t, up, Vec3::Z],
+                Vec3::new(l * 0.5, 0.0004, 0.0012),
+                0.0,
+                ink,
+                0,
+            );
+        }
+    }
+    // The quill.
+    let a = rng.range(-0.5, -0.2);
+    let q = Vec3::new(a.sin(), 0.0, a.cos());
+    k.get(Part::Plaster).cbox(
+        Vec3::new(w * 0.6, 0.036, 0.0),
+        [q, Vec3::Y, Vec3::Y.cross(q)],
+        Vec3::new(0.1, 0.0015, 0.0025),
+        0.0,
+        Vec3::new(0.82, 0.8, 0.76),
+        0,
+    );
+    k.get(Part::Plaster).cbox(
+        Vec3::new(w * 0.6, 0.037, 0.0) + q * 0.03,
+        [q, Vec3::Y, Vec3::Y.cross(q)],
+        Vec3::new(0.065, 0.001, 0.012),
+        0.0,
+        Vec3::new(0.78, 0.76, 0.72),
+        0,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1502,6 +1821,16 @@ mod tests {
         stair_rail(&mut k, 3, 0.27, 0.2, 0.9, 19);
         k.place(Mat4::from_translation(Vec3::Z), |k| rug(k, 0.8, 1.4, 11));
         joists(&mut k, 4.0, 3.0, 0.6, 0.16, 9);
+        k.place(Mat4::from_translation(Vec3::new(-1.0, 0.0, 0.3)), |k| {
+            shackles(k, 1.2, 0.8, 21)
+        });
+        k.place(Mat4::from_translation(Vec3::new(0.0, 0.0, 1.5)), |k| {
+            straw_litter(k, 2.0, 2.4, 600, 22)
+        });
+        k.place(Mat4::from_translation(Vec3::Y * 1.5), |k| {
+            tally(k, 47, Vec3::splat(0.6), 23)
+        });
+        ledger(&mut k, 24);
         for (_, mesh) in k.finish() {
             for v in &mesh.vertices {
                 let p = Vec3::from(v.position);

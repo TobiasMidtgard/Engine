@@ -1424,12 +1424,14 @@ fn lockup(b: &mut Builder) {
         12.0,
         true,
     );
-    b.deco(
+    // Drawn as a straw tick and a rucked blanket (`lockup_dressing`).
+    let blanket = b.deco(
         "halfbell cell blanket",
         [x1 - 0.72, 0.4, z0 + 0.6],
         [x1 - 0.05, 0.45, z0 + 1.9],
         StandardMaterial::hex(0x4a4234).with_roughness(0.97),
     );
+    b.c.entity(blanket).remove::<MeshRenderer>();
     b.spot(
         "halfbell cell cot",
         [x1 - 0.4, 0.0, z0 + 1.0],
@@ -1443,7 +1445,8 @@ fn lockup(b: &mut Builder) {
             hours: [0.0, 0.0],
         },
     );
-    prop(
+    // Drawn as a staved bucket (`lockup_dressing`).
+    let bucket = prop(
         b.c,
         "halfbell cell bucket",
         Transform::from_translation(b.p(BARS_X + 0.35, 0.17, z0 + 0.35)),
@@ -1454,6 +1457,7 @@ fn lockup(b: &mut Builder) {
         },
         timber(),
     );
+    b.c.entity(bucket).remove::<MeshRenderer>();
     // The guard's room: his stool by the cell door, the keys on a peg, a lantern.
     let (sx, sz) = (BARS_X - 0.55, dz0 - 0.45);
     b.furniture(
@@ -1484,18 +1488,22 @@ fn lockup(b: &mut Builder) {
         14.0,
         true,
     );
-    b.deco(
+    // Both drawn soft (`lockup_dressing`).
+    let blanket = b.deco(
         "halfbell keeper's blanket",
         [cx - 0.34, 0.3, cz - 0.6],
         [cx + 0.34, MATTRESS, cz + 0.93],
         StandardMaterial::hex(0x4a5a4a).with_roughness(0.95),
     );
-    b.deco(
+    let bolster = b.deco(
         "halfbell keeper's bolster",
         [cx - 0.3, 0.3, cz - 0.92],
         [cx + 0.3, MATTRESS + 0.08, cz - 0.62],
         StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
     );
+    for e in [blanket, bolster] {
+        b.c.entity(e).remove::<MeshRenderer>();
+    }
     // On the cot, head to the south wall, as the bunks (low enough to step onto).
     b.spot(
         "halfbell keeper's cot",
@@ -1540,6 +1548,137 @@ fn lockup(b: &mut Builder) {
         1.0,
         LitHours::household(),
     );
+    lockup_dressing(b);
+}
+
+/// The lockup's lining and things: limewash over the guard's room's stone and joists under
+/// the boards; in the cell straw trodden over the flags, a flattened tick and a grey blanket on the
+/// plank cot, shackles chained to the walls, a slop bucket, a bowl and a jug pushed in by the
+/// bars and someone's tally of days scratched over the cot; in the guard's room the keeper's
+/// tick, bolster and blanket, a cloak and hat on pegs by the door, and over his stool a shelf
+/// with the watch's ledger open, a candle, bread and a tankard.
+fn lockup_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (x0, x1) = (LOCKUP_X.0 as f32, LOCKUP_X.1 as f32);
+    let (z0, z1) = (-YZ as f32, LOCKUP_FRONT as f32);
+    let bars = BARS_X as f32;
+    // Under the ceiling boards; the yard wall's stones stand proud of its face.
+    let (h, inset, proud) = (2.36f32, 0.015f32, 0.06f32);
+    let door_x = (x0 + bars) * 0.5;
+    let mut k = Kit::new();
+    // The guard's room limewashed; the cell left in bare stone.
+    k.place(ob::at(Vec3::new(x0 + inset, 0.0, z1), FRAC_PI_2), |k| {
+        rk::limewash(k, z1 - z0, h, &[], 0x10c4_0001);
+    });
+    k.place(ob::at(Vec3::new(bars, 0.0, z1 - inset), PI), |k| {
+        let door = [bars - door_x - 0.5, bars - door_x + 0.5, 0.0, 2.0];
+        rk::limewash(k, bars - x0, h, &[door], 0x10c4_0002);
+    });
+    k.place(ob::at(Vec3::new(x0, 0.0, z0 + proud), 0.0), |k| {
+        rk::limewash(k, bars - x0, h, &[], 0x10c4_0004);
+    });
+    // Joists across the short way, each side of the bars.
+    for (a, c, seed) in [(x0, bars, 0x10c4_0005u64), (bars, x1, 0x10c4_0006)] {
+        k.place(ob::at(Vec3::new(a, h, z0), 0.0), |k| {
+            rk::joists(k, c - a, z1 - z0, 0.75, 0.14, seed);
+        });
+    }
+
+    // The cell.
+    let cot = (x1 - 0.39, z0 + 0.08);
+    k.place(ob::at(Vec3::new(cot.0, 0.4, cot.1), 0.0), |k| {
+        rk::straw_tick(k, 0.62, 1.82, 0.06, 0x10c4_0010);
+    });
+    k.place(ob::at(Vec3::new(cot.0, 0.47, cot.1 + 0.75), 0.06), |k| {
+        rk::blanket(k, 0.62, 1.05, 0.26, WOOLS[5] * 0.78, 0x10c4_0011);
+    });
+    let mid = Vec3::new((bars + x1) * 0.5, 0.0, (z0 + z1) * 0.5);
+    k.place(ob::at(mid, 0.0), |k| {
+        rk::straw_litter(k, x1 - bars - 0.1, z1 - z0 - 0.1, 3200, 0x10c4_0012);
+    });
+    k.place(ob::at(Vec3::new(bars + 0.35, 0.0, z0 + 0.35), 0.4), |k| {
+        rk::bucket(k, 0.15, 0.34, 0x10c4_0013)
+    });
+    k.place(
+        ob::at(Vec3::new(x1 - 0.003, 0.0, z1 - 0.38), -FRAC_PI_2),
+        |k| rk::shackles(k, 1.25, 0.6, 0x10c4_0014),
+    );
+    k.place(
+        ob::at(Vec3::new(bars + 0.85, 0.0, z0 + proud * 0.5), 0.0),
+        |k| rk::shackles(k, 1.3, 0.45, 0x10c4_0015),
+    );
+    k.place(
+        ob::at(Vec3::new(x1 - 0.001, 1.6, z0 + 0.45), -FRAC_PI_2),
+        |k| rk::tally(k, 53, Vec3::new(0.66, 0.62, 0.54), 0x10c4_0016),
+    );
+    // Supper pushed in by the bars at the front.
+    k.place(ob::at(Vec3::new(bars + 0.2, 0.0, z1 - 0.3), 0.0), |k| {
+        rk::bowl(k, 0.08)
+    });
+    k.place(ob::at(Vec3::new(bars + 0.22, 0.0, z1 - 0.55), 0.0), |k| {
+        rk::crock(k, 0.065, 0.2, Vec3::new(0.55, 0.42, 0.3))
+    });
+
+    // The guard's room: the keeper's bed, head to the yard wall.
+    let (cx, top) = (x0 + 0.42, MATTRESS as f32);
+    k.place(ob::at(Vec3::new(cx, 0.3, z0 + 0.12), 0.0), |k| {
+        rk::straw_tick(k, 0.66, 1.84, top - 0.3, 0x10c4_0020);
+    });
+    k.place(ob::at(Vec3::new(cx, top - 0.03, z0 + 0.32), 0.0), |k| {
+        rk::bolster(k, 0.6, 0.07);
+    });
+    k.place(ob::at(Vec3::new(cx, top + 0.03, z0 + 0.52), 0.0), |k| {
+        rk::blanket(k, 0.68, 1.42, 0.2, WOOLS[4], 0x10c4_0021);
+    });
+    // Pegs on the west wall by the door, his cloak and hat on them.
+    k.place(
+        ob::at(Vec3::new(x0 + inset + 0.002, 0.0, z1 - 0.1), FRAC_PI_2),
+        |k| {
+            let pegs = rk::peg_rail(k, 0.6, 1.62, 0.28);
+            for (i, &px) in pegs.iter().enumerate() {
+                let at = Vec3::new(px, 1.62, 0.12);
+                match i {
+                    0 => k.place(ob::at(at, 0.0), |k| {
+                        rk::cloak(k, 0.95, 0.45, WOOLS[2] * 0.8, 0x10c4_0022);
+                    }),
+                    1 => k.place(ob::at(at + Vec3::Z * -0.02, 0.0), |k| {
+                        rk::hat(k, 0.18, WOOLS[1] * 0.6);
+                    }),
+                    _ => {}
+                }
+            }
+        },
+    );
+    // The shelf over the stool: the ledger open, a candle, his bread and ale.
+    let shelf_y = 1.22;
+    k.place(ob::at(Vec3::new(x0 + 0.85, 0.0, z0 + proud), 0.0), |k| {
+        rk::shelf(k, bars - x0 - 0.9, 0.26, shelf_y);
+        k.place(ob::at(Vec3::new(0.08, shelf_y, 0.12), 0.0), |k| {
+            rk::candlestick(k, 0x10c4_0023)
+        });
+        k.place(ob::at(Vec3::new(0.38, shelf_y, 0.13), 0.12), |k| {
+            rk::ledger(k, 0x10c4_0024)
+        });
+        k.place(ob::at(Vec3::new(0.66, shelf_y, 0.1), 0.0), |k| {
+            rk::bread_board(k, 0x10c4_0025)
+        });
+        k.place(ob::at(Vec3::new(0.76, shelf_y, 0.18), 0.9), rk::tankard);
+    });
+    b.c.spawn((
+        Name::new("halfbell lockup dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// The hands' places: a second place to serve in the common room, the farrier's anvil in the
