@@ -1,9 +1,13 @@
-//! How well a body can be seen: the light falling on it.
+//! How well a body can be seen and heard: the light falling on it, how far its steps carry.
 //!
 //! Whoever can measure light (the game, which sees the sun, the sky through a room's openings
 //! and every lamp) writes [`LightOnBody`] on the bodies it cares about; perceivers (NPC AI)
 //! scale how fast they make a body out by it. A body without it is lit as the perceiver's own
 //! daylight guess says.
+//!
+//! Whoever knows a body's gait, the floor under it, its gear and its skill (the game) writes
+//! [`StepNoise`]; footstep writers (animation, movement) put that radius on the step's
+//! `NoiseEvent` in place of their own guess. A body without it steps as loud as they guess.
 
 use engine_core::prelude::*;
 
@@ -24,6 +28,18 @@ impl LightOnBody {
     pub fn visibility(&self) -> f32 {
         ((self.lux.max(1e-4).log10() + 1.0) / 3.0).clamp(0.0, 1.0)
     }
+}
+
+/// How far a body's footsteps carry now, m.
+///
+/// Written by the game that knows its gait, floor, armour, boots and sneaking skill (and what
+/// covers the sound: rain, a crowd). Footstep writers put this radius on their step's
+/// `NoiseEvent` in place of their own guess; 0 writes none. Landings, scrapes and impacts keep
+/// their own radius.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StepNoise {
+    pub radius_m: f32,
 }
 
 #[cfg(test)]
