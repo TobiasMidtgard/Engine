@@ -4907,8 +4907,18 @@ fn steps() -> Vec<Step> {
                 clear_wolves(w);
                 clear_highwaymen(w);
                 to_hour(w, 23.0);
-                at_place(w, DVec3::ZERO, [-9.3, 0.0, -9.6], [-1.0, 0.0, -0.4], 2.0);
-                do_soon(w, 60, |w| {
+                // Out in the yard while he goes to bed, then in at his bedside.
+                at_place(
+                    w,
+                    crate::farmer::WALL_SPOT,
+                    [0.0, 0.0, 3.0],
+                    [-1.0, 0.0, -0.4],
+                    2.0,
+                );
+                do_soon(w, 240, |w| {
+                    at_place(w, DVec3::ZERO, [-9.3, 0.0, -9.6], [-1.0, 0.0, -0.4], 2.0);
+                });
+                do_soon(w, 260, |w| {
                     if let Some(o) = named(w, "Ostrow") {
                         if !crate::takedown::asleep_in_bed(w, o) {
                             tracing::warn!("tour: Ostrow is not in his bed");
@@ -4916,9 +4926,9 @@ fn steps() -> Vec<Step> {
                         crate::takedown::tour(w, o, engine_rpg::takedowns::How::Choke);
                     }
                 });
-                do_soon(w, 62, |w| turn_camera(w, 0.9, 2.3, -0.4));
+                do_soon(w, 262, |w| turn_camera(w, 0.9, 2.3, -0.4));
             },
-            frames: 100,
+            frames: 300,
             check: None,
         },
         Step {
@@ -5041,8 +5051,19 @@ fn steps() -> Vec<Step> {
                 clear_wolves(w);
                 clear_highwaymen(w);
                 to_hour(w, 23.0);
-                at_place(w, DVec3::ZERO, [-9.3, 0.0, -9.6], [-1.0, 0.0, -0.4], 2.0);
-                do_soon(w, 60, |w| {
+                // Out in the yard while he goes to bed (one standing at his bedside keeps him
+                // from it), then in at his bedside.
+                at_place(
+                    w,
+                    crate::farmer::WALL_SPOT,
+                    [0.0, 0.0, 3.0],
+                    [-1.0, 0.0, -0.4],
+                    2.0,
+                );
+                do_soon(w, 240, |w| {
+                    at_place(w, DVec3::ZERO, [-9.3, 0.0, -9.6], [-1.0, 0.0, -0.4], 2.0);
+                });
+                do_soon(w, 260, |w| {
                     if let Some(o) = named(w, "Ostrow") {
                         if !crate::takedown::asleep_in_bed(w, o) {
                             tracing::warn!("tour: Ostrow is not in his bed");
@@ -5052,9 +5073,9 @@ fn steps() -> Vec<Step> {
                         }
                     }
                 });
-                do_soon(w, 62, |w| turn_camera(w, 0.9, 2.3, -0.4));
+                do_soon(w, 262, |w| turn_camera(w, 0.9, 2.3, -0.4));
             },
-            frames: 82,
+            frames: 282,
             check: None,
         },
         Step {
@@ -5076,8 +5097,18 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 close_menus(w);
                 to_hour(w, 23.7);
-                at_place(w, DVec3::ZERO, [-8.1, 0.0, -9.2], [-1.0, 0.0, -0.4], 2.4);
-                do_soon(w, 50, |w| {
+                // Out of the house again while he goes back to bed.
+                at_place(
+                    w,
+                    crate::farmer::WALL_SPOT,
+                    [0.0, 0.0, 3.0],
+                    [-1.0, 0.0, -0.4],
+                    2.4,
+                );
+                do_soon(w, 240, |w| {
+                    at_place(w, DVec3::ZERO, [-8.1, 0.0, -9.2], [-1.0, 0.0, -0.4], 2.4);
+                });
+                do_soon(w, 250, |w| {
                     let (Some(o), Some(h)) = (named(w, "Ostrow"), hero(w)) else {
                         return;
                     };
@@ -5097,9 +5128,9 @@ fn steps() -> Vec<Step> {
                         crate::searches::rouse(w, b, vec![o], None);
                     }
                 });
-                do_soon(w, 52, |w| turn_camera(w, 0.9, 2.7, -0.35));
+                do_soon(w, 252, |w| turn_camera(w, 0.9, 2.7, -0.35));
             },
-            frames: 76,
+            frames: 276,
             check: None,
         },
         Step {
