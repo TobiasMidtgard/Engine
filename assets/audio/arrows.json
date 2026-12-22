@@ -1,0 +1,117 @@
+{
+ "_about": "Special arrow takes (engine_audio::arrows): water_pop (a balloon's pop), water_splat (water splattering); rms = peak/10 for both. Cut by hand, round 124.",
+ "files": [
+  {
+   "species": "water_pop",
+   "calls": [
+    "water_pop"
+   ],
+   "file": "audio/foley/arrows/gniffelbaf_water_pop_82119.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.5,
+     "rms": 0.14314,
+     "crest": 4.6
+    }
+   ]
+  },
+  {
+   "species": "water_pop",
+   "calls": [
+    "water_pop"
+   ],
+   "file": "audio/foley/arrows/inspectorj_water_pop_484268.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.3,
+     "rms": 0.1043,
+     "crest": 18.3
+    }
+   ]
+  },
+  {
+   "species": "water_splat",
+   "calls": [
+    "water_splat"
+   ],
+   "file": "audio/foley/arrows/jaklocke_water_splat_261299.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.22,
+     "end": 1.6,
+     "rms": 0.0131,
+     "crest": 29.5
+    }
+   ]
+  },
+  {
+   "species": "water_splat",
+   "calls": [
+    "water_splat"
+   ],
+   "file": "audio/foley/arrows/jaklocke_water_splat_261300.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 0.9,
+     "rms": 0.0197,
+     "crest": 25.1
+    }
+   ]
+  },
+  {
+   "species": "water_splat",
+   "calls": [
+    "water_splat"
+   ],
+   "file": "audio/foley/arrows/jaklocke_water_splat_261301.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.24,
+     "end": 1.6,
+     "rms": 0.00954,
+     "crest": 27.5
+    }
+   ]
+  },
+  {
+   "species": "water_splat",
+   "calls": [
+    "water_splat"
+   ],
+   "file": "audio/foley/arrows/kastenfrosch_water_splat_521957.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.02,
+     "end": 0.6,
+     "rms": 0.06691,
+     "crest": 10.3
+    }
+   ]
+  },
+  {
+   "species": "water_splat",
+   "calls": [
+    "water_splat"
+   ],
+   "file": "audio/foley/arrows/motion_s_water_splat_188008.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.02,
+     "end": 1.6,
+     "rms": 0.1363,
+     "crest": 34.1
+    }
+   ]
+  }
+ ]
+}

@@ -9642,3 +9642,61 @@ sha256 = "c7d67a835eee0c1a193b92f4b478589e39dadd007b4ccbf322c161b61f2bfcac"
 license = "CC0-1.0"
 source = "https://freesound.org/people/loganzsound/sounds/805347/"
 author = "loganzsound"
+
+# Water arrows: a bulb popping and its water splattering
+# Arrows (water_splat): A water balloon popped, the water falling into a bowl.
+[[file]]
+path = "audio/foley/arrows/motion_s_water_splat_188008.ogg"
+url = "https://cdn.freesound.org/previews/188/188008_3299593-hq.ogg"
+sha256 = "41c5f94f2ffe0779a34123cef7aa5f8783b7eee398e5d66aee0ed11f55c8922f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Motion_S/sounds/188008/"
+author = "Motion_S"
+# Arrows (water_splat): Liquid splattering on the floor.
+[[file]]
+path = "audio/foley/arrows/jaklocke_water_splat_261299.ogg"
+url = "https://cdn.freesound.org/previews/261/261299_4877546-hq.ogg"
+sha256 = "cc22598253f10af6e256183a8641218bf36469e68104c5d6ad7cb0f5640f7350"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/261299/"
+author = "JakLocke"
+# Arrows (water_splat): Liquid splattering on the floor.
+[[file]]
+path = "audio/foley/arrows/jaklocke_water_splat_261300.ogg"
+url = "https://cdn.freesound.org/previews/261/261300_4877546-hq.ogg"
+sha256 = "ece5278e9f4643c19daa22502bfacb50cd1ab48b196c8f3b32e8f21b0d2557c2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/261300/"
+author = "JakLocke"
+# Arrows (water_splat): Liquid splattering on the floor.
+[[file]]
+path = "audio/foley/arrows/jaklocke_water_splat_261301.ogg"
+url = "https://cdn.freesound.org/previews/261/261301_4877546-hq.ogg"
+sha256 = "cac94aa1b6450927609291086cd3b950bc9b40c78f53a13c41139d1fffa81fdb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/261301/"
+author = "JakLocke"
+# Arrows (water_splat): A short wet impact splat.
+[[file]]
+path = "audio/foley/arrows/kastenfrosch_water_splat_521957.ogg"
+url = "https://cdn.freesound.org/previews/521/521957_311243-hq.ogg"
+sha256 = "8f0739dfa27491d0de7cdb972bb58824b87eafd148f2f18936d236c837d84a88"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kastenfrosch/sounds/521957/"
+author = "Kastenfrosch"
+# Arrows (water_pop): A rubber balloon popping.
+[[file]]
+path = "audio/foley/arrows/gniffelbaf_water_pop_82119.ogg"
+url = "https://cdn.freesound.org/previews/82/82119_303507-hq.ogg"
+sha256 = "e8511ecba839f3795f7829fc83a3a9f00bc68482641a63109b49ef4d42d25904"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Gniffelbaf/sounds/82119/"
+author = "Gniffelbaf"
+# Arrows (water_pop): An inflated rubber balloon popping.
+[[file]]
+path = "audio/foley/arrows/inspectorj_water_pop_484268.ogg"
+url = "https://cdn.freesound.org/previews/484/484268_5121236-hq.ogg"
+sha256 = "da7651039cb373f48b662352ce775d7fc0a0e0da436d394facb524df421d11f8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/484268/"
+author = "InspectorJ"

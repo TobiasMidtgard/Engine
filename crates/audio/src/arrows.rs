@@ -8,6 +8,11 @@
 //!   crackles softly where it sticks until it burns out.
 //! * **Water**: its bulb bursts where it hits with a pop, a splash and drops pattering down.
 //!
+//! Where the torch recordings have loaded (`torches.json`) a fire arrow leaves the bow with a
+//! real torch's whoosh and burns where it sticks with a real flame (`torch_burn`), the
+//! modelled flame quieter under it. A water arrow's bulb bursts with a real balloon's pop and
+//! real water splattering (`arrows.json`), the modelled drops pattering after.
+//!
 //! The game tells them apart only by name (its arrows are `"<kind> arrows arrow"`, a fire
 //! arrow's flame a child with a `PointLight`), so they are followed by their transforms: a
 //! whistling arrow howls while it moves, a fire arrow burns while its light lasts, and a water
@@ -19,8 +24,11 @@ use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_render::PointLight;
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::{Bed, Held, Rec};
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
 /// Faster than this an arrow is flying, m/s.
@@ -33,6 +41,30 @@ pub const WHISTLE_M: f32 = 220.0;
 pub const FLAME_M: f32 = 35.0;
 /// A water arrow's burst heard within this, m.
 pub const BURST_M: f32 = 40.0;
+/// A recorded flame's level where a fire arrow sticks (it gives way to the wind in flight).
+const BURN_GAIN: f32 = 0.03;
+/// A fire arrow leaving the bow: a recorded torch whoosh, RMS.
+const LOOSE_RMS: f32 = 0.035;
+/// A water arrow's recorded burst: the pop's and the splatter's peaks / 10.
+const POP_RMS: f32 = 0.07;
+const SPLAT_RMS: f32 = 0.08;
+
+/// Recorded takes (`assets/audio/arrows.json`): `water_pop`, `water_splat`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: std::sync::OnceLock<Vec<TakeFile>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/arrows.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/arrows.json: {e}");
+                Vec::new()
+            })
+    })
+}
 
 /// Which special arrow, by the game's name for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,9 +175,20 @@ pub struct FlameSound {
     flutter: f32,
     pop_env: f32,
     pop_band: Biquad,
+    /// A recorded flame (`torch_burn`) under the modelled one.
+    burn: Option<Bed>,
+    scratch: Vec<f32>,
 }
 
 impl FlameSound {
+    /// With a recorded flame where it burns, the modelled one then quieter.
+    pub(crate) fn with_burn(mut self, takes: Held, seed: u64) -> Self {
+        if !takes.is_empty() {
+            self.burn = Some(Bed::new(self.fs, takes, 1.0, seed ^ 0x4255_524e));
+        }
+        self
+    }
+
     pub fn new(fs: f32, seed: u64) -> Self {
         Self {
             fs,
@@ -158,6 +201,8 @@ impl FlameSound {
             flutter: 0.0,
             pop_env: 0.0,
             pop_band: Biquad::bandpass(fs, 3_000.0, 1.2),
+            burn: None,
+            scratch: Vec::new(),
         }
     }
 }
@@ -172,11 +217,22 @@ impl Sound for FlameSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
         let fs = self.fs;
         let k = 1.0 - (-1.0 / (0.05 * fs)).exp();
-        for o in out.iter_mut() {
+        let mut bed = std::mem::take(&mut self.scratch);
+        bed.clear();
+        bed.resize(out.len(), 0.0);
+        let still = (1.0 - self.s_speed / 20.0).clamp(0.0, 1.0);
+        let modelled = match &mut self.burn {
+            Some(b) => {
+                b.fill(&mut bed, BURN_GAIN * still);
+                0.45
+            }
+            None => 1.0,
+        };
+        for (o, b) in out.iter_mut().zip(&bed) {
             self.s_speed += k * (self.speed - self.s_speed);
             let v = self.s_speed;
             let swell = 0.7 + self.swell.process(self.rng.white() * 3.0).abs();
-            let mut y = self.breath.process(self.rng.white()) * 0.5 * swell;
+            let mut y = self.breath.process(self.rng.white()) * 0.5 * swell * modelled;
             // Crackling.
             if self.rng.chance(7.0 / fs) {
                 self.pop_env = self.rng.range(0.06, 0.24);
@@ -197,16 +253,42 @@ impl Sound for FlameSound {
                 let am = 0.55 + 0.45 * (self.flutter * std::f32::consts::TAU).sin();
                 y += self.tear.process(self.rng.white()) * rush * 0.9 * am;
             }
-            *o = y;
+            *o = y + b;
         }
+        self.scratch = bed;
         out.len()
     }
 }
 
 /// A water arrow's bulb bursting: a pop, a splash and drops pattering down.
+#[cfg(test)]
 pub(crate) fn burst_sound(fs: f32, seed: u64) -> Foley {
+    burst_in(fs, seed, None)
+}
+
+/// As [`burst_sound`], the pop and the splash recorded where they have loaded.
+pub(crate) fn burst_recorded(fs: f32, seed: u64, rec: &mut Rec) -> Foley {
+    burst_in(fs, seed, Some(rec))
+}
+
+fn burst_in(fs: f32, seed: u64, rec: Option<&mut Rec>) -> Foley {
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x4255_5253));
     let mut rng = Noise::new(seed | 1);
+    let recorded = rec.is_some_and(|rec| {
+        let splat = rec.take(&mut f, "water_splat", 0.004, SPLAT_RMS, 1.6);
+        rec.take(&mut f, "water_pop", 0.0, POP_RMS, 0.4) && splat
+    });
+    if recorded {
+        // The last drops find their way down.
+        for _ in 0..6 {
+            let at = rng.range(0.3, 0.8);
+            let a = rng.range(0.015, 0.04);
+            let hz = rng.range(2_500.0, 5_500.0);
+            f.burst(at, 0.006, Biquad::bandpass(fs, hz, 1.5), a, 0.1);
+        }
+        f.last(0.9);
+        return f;
+    }
     f.burst(0.0, 0.008, Biquad::highpass(fs, 2_200.0, 0.7), 0.35, 0.05);
     f.strike(
         0.0,
@@ -261,6 +343,7 @@ pub(crate) fn arrow_sounds(
     named: Query<(Entity, &Name), Added<Name>>,
     bodies: Query<&Transform>,
     flames: Query<&ChildOf, With<PointLight>>,
+    mut recordings: ResMut<Recordings>,
     mut state: ResMut<Arrows>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -295,6 +378,7 @@ pub(crate) fn arrow_sounds(
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
     let burning: Vec<Entity> = flames.iter().map(|c| c.parent()).collect();
+    let wait = audio.is_offline();
     let mut bursts: Vec<DVec3> = Vec::new();
     let mut started: Vec<(VoiceId, DVec3, &'static str, f32)> = Vec::new();
     st.followed.retain(|e, f| {
@@ -315,6 +399,7 @@ pub(crate) fn arrow_sounds(
         f.at = t.translation;
         let speed = f.vel.length();
         let flying = speed > FLYING_MPS;
+        let was_flying = f.flew;
         f.flew |= flying;
         let near = f.at.distance(ears);
         match f.kind {
@@ -344,10 +429,24 @@ pub(crate) fn arrow_sounds(
             }
             Special::Fire => {
                 let lit = burning.contains(e);
+                if lit && flying && !was_flying && near < f64::from(FLAME_M) {
+                    // Loosed: the flame whooshes off the bow.
+                    st.played += 1;
+                    let mut rec = Rec {
+                        recordings: &mut recordings,
+                        wait,
+                        rng: Noise::new(st.played ^ 0x4c4f_4f53),
+                    };
+                    let mut w = Foley::new(fs, Noise::new(st.played));
+                    if rec.take(&mut w, "torch_swing", 0.0, LOOSE_RMS, 1.2) {
+                        audio.play(w, PlayOptions::at(f.at).range(2.0, FLAME_M).outdoors());
+                    }
+                }
                 if lit && f.voice.is_none() && near < f64::from(FLAME_M) {
                     st.played += 1;
+                    let burn = Held::gather(&mut recordings, wait, "torch_burn");
                     let v = audio.play(
-                        FlameSound::new(fs, st.played),
+                        FlameSound::new(fs, st.played).with_burn(burn, st.played),
                         PlayOptions::at(f.at).range(2.0, FLAME_M).outdoors(),
                     );
                     if !v.is_none() {
@@ -373,8 +472,13 @@ pub(crate) fn arrow_sounds(
             continue;
         }
         st.played += 1;
+        let mut rec = Rec {
+            recordings: &mut recordings,
+            wait,
+            rng: Noise::new(st.played ^ 0x5741_5452),
+        };
         let v = audio.play(
-            burst_sound(fs, st.played),
+            burst_recorded(fs, st.played, &mut rec),
             PlayOptions::at(at).range(1.5, BURST_M).reverb(0.25),
         );
         if !v.is_none() {
@@ -397,6 +501,24 @@ mod tests {
 
     fn rms(s: &[f32]) -> f32 {
         (s.iter().map(|v| v * v).sum::<f32>() / s.len().max(1) as f32).sqrt()
+    }
+
+    #[test]
+    fn a_burst_has_its_recordings_and_bursts_without_them() {
+        for species in ["water_pop", "water_splat"] {
+            assert!(takes().iter().any(|t| t.species == species), "{species}");
+        }
+        let mut recordings = Recordings::default();
+        let mut rec = Rec {
+            recordings: &mut recordings,
+            wait: false,
+            rng: Noise::new(5),
+        };
+        // Nothing loaded yet: the modelled burst.
+        let mut f = burst_recorded(48_000.0, 3, &mut rec);
+        let mut out = vec![0.0; 48_000];
+        let n = f.fill(&mut out);
+        assert!(rms(&out[..n]) > 1e-3);
     }
 
     #[test]
