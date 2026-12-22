@@ -128,6 +128,7 @@ pub mod talk;
 pub mod tending;
 pub mod thunder;
 pub mod tinker;
+pub mod torches;
 pub mod town;
 pub mod town_dog;
 pub mod trades;
@@ -457,6 +458,7 @@ impl Plugin for AudioPlugin {
                                     raising::raising_sounds,
                                     snared::snared_sounds,
                                     knitting::knitting_sounds,
+                                    torches::torch_sounds,
                                 ),
                             ),
                         ),
@@ -933,6 +935,9 @@ pub struct AudioSettings {
     /// A necromancer's fallen skeleton lying as a pile of bones, knitting back together and
     /// standing again (`knitting.rs`).
     pub bones_knit: bool,
+    /// Burning torches near the ears: the flame's roar and crackle, roaring up when carried
+    /// and swung, a whoomp as one catches (`torches.rs`).
+    pub torches: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1096,6 +1101,7 @@ impl Default for AudioSettings {
             blasts_by_kind: true,
             special_arrows: true,
             bones_knit: true,
+            torches: true,
             battening: true,
             shouldered: true,
             smithy: true,

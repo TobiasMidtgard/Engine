@@ -1,0 +1,299 @@
+{
+ "files": [
+  {
+   "species": "torch_burn",
+   "calls": [
+    "torch_burn"
+   ],
+   "file": "audio/foley/torch/juskiddink_torch_burn_66346.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 48.5,
+     "end": 54.5,
+     "rms": 0.01196
+    },
+    {
+     "start": 54.5,
+     "end": 60.5,
+     "rms": 0.01454
+    },
+    {
+     "start": 80.5,
+     "end": 86.5,
+     "rms": 0.02213
+    },
+    {
+     "start": 90.5,
+     "end": 96.5,
+     "rms": 0.02766
+    },
+    {
+     "start": 104.5,
+     "end": 110.5,
+     "rms": 0.0277
+    }
+   ]
+  },
+  {
+   "species": "torch_burn",
+   "calls": [
+    "torch_burn"
+   ],
+   "file": "audio/foley/torch/kentnelson64_torch_burn_647221.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 44.5,
+     "end": 50.5,
+     "rms": 0.00572
+    },
+    {
+     "start": 74.5,
+     "end": 80.5,
+     "rms": 0.00513
+    },
+    {
+     "start": 106.5,
+     "end": 112.5,
+     "rms": 0.00761
+    },
+    {
+     "start": 116.5,
+     "end": 122.5,
+     "rms": 0.00723
+    },
+    {
+     "start": 124.5,
+     "end": 130.5,
+     "rms": 0.00768
+    }
+   ]
+  },
+  {
+   "species": "torch_burn",
+   "calls": [
+    "torch_burn"
+   ],
+   "file": "audio/foley/torch/sgak_torch_burn_87564.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.5,
+     "end": 8.5,
+     "rms": 0.01401
+    },
+    {
+     "start": 8.5,
+     "end": 14.5,
+     "rms": 0.02054
+    },
+    {
+     "start": 14.5,
+     "end": 20.5,
+     "rms": 0.02346
+    },
+    {
+     "start": 24.5,
+     "end": 30.5,
+     "rms": 0.02767
+    },
+    {
+     "start": 32.5,
+     "end": 38.5,
+     "rms": 0.04083
+    }
+   ]
+  },
+  {
+   "species": "torch_swing",
+   "calls": [
+    "torch_swing"
+   ],
+   "file": "audio/foley/torch/kev_durr_torch_swing_426207.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.11,
+     "end": 0.86,
+     "rms": 0.07473
+    },
+    {
+     "start": 1.07,
+     "end": 1.82,
+     "rms": 0.09145
+    },
+    {
+     "start": 2.27,
+     "end": 3.02,
+     "rms": 0.07275
+    },
+    {
+     "start": 3.45,
+     "end": 4.2,
+     "rms": 0.07903
+    },
+    {
+     "start": 4.67,
+     "end": 5.42,
+     "rms": 0.08109
+    },
+    {
+     "start": 6.05,
+     "end": 6.8,
+     "rms": 0.0534
+    }
+   ]
+  },
+  {
+   "species": "torch_swing",
+   "calls": [
+    "torch_swing"
+   ],
+   "file": "audio/foley/torch/kev_durr_torch_swing_426206.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.75,
+     "rms": 0.10668
+    },
+    {
+     "start": 3.1,
+     "end": 3.9,
+     "rms": 0.08049
+    }
+   ]
+  },
+  {
+   "species": "torch_swing",
+   "calls": [
+    "torch_swing"
+   ],
+   "file": "audio/foley/spells/kev_durr_fire_torch_whoosh_426208.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.3,
+     "rms": 0.11595
+    }
+   ]
+  },
+  {
+   "species": "torch_swing",
+   "calls": [
+    "torch_swing"
+   ],
+   "file": "audio/foley/torch/kentnelson64_torch_swing_647220.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 16.56,
+     "end": 17.66,
+     "rms": 0.12811
+    },
+    {
+     "start": 29.1,
+     "end": 30.2,
+     "rms": 0.05734
+    },
+    {
+     "start": 54.98,
+     "end": 55.98,
+     "rms": 0.04864
+    },
+    {
+     "start": 62.2,
+     "end": 63.08,
+     "rms": 0.06684
+    },
+    {
+     "start": 63.16,
+     "end": 64.26,
+     "rms": 0.06935
+    },
+    {
+     "start": 87.48,
+     "end": 88.54,
+     "rms": 0.04703
+    },
+    {
+     "start": 105.22,
+     "end": 106.32,
+     "rms": 0.07093
+    },
+    {
+     "start": 111.9,
+     "end": 112.84,
+     "rms": 0.10799
+    },
+    {
+     "start": 128.26,
+     "end": 129.12,
+     "rms": 0.04206
+    },
+    {
+     "start": 129.32,
+     "end": 130.42,
+     "rms": 0.09598
+    },
+    {
+     "start": 133.04,
+     "end": 134.14,
+     "rms": 0.09067
+    },
+    {
+     "start": 147.34,
+     "end": 148.44,
+     "rms": 0.0562
+    }
+   ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torch/kingsrow_torch_light_181578.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.6,
+     "end": 3.4,
+     "rms": 0.0617
+    }
+   ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torch/samararaine_torch_light_186374.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.2,
+     "end": 4.5,
+     "rms": 0.06281
+    }
+   ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/spells/hnhnh_fire_whoosh_244926.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.0,
+     "rms": 0.09969
+    }
+   ]
+  }
+ ]
+}

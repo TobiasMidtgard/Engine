@@ -8896,3 +8896,69 @@ sha256 = "c422bfa26553b7ccc23d985d7c41d14fc10842871e4eb8773f89ddcf041a6084"
 license = "CC0-1.0"
 source = "https://freesound.org/people/VSokorelos/sounds/346176/"
 author = "VSokorelos"
+
+# Torches: burning, swung through the air, catching flame
+# Torch (torch_burn): A real torch crackling, recorded for a fantasy film.
+[[file]]
+path = "audio/foley/torch/kentnelson64_torch_burn_647221.ogg"
+url = "https://cdn.freesound.org/previews/647/647221_2612143-hq.ogg"
+sha256 = "ed73d3af130500c3fd9e89095fd260fbcdb777472ae65d1ad76345b88df7e931"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kentnelson64/sounds/647221/"
+author = "kentnelson64"
+# Torch (torch_burn): Close-up flames building to a steady roar.
+[[file]]
+path = "audio/foley/torch/juskiddink_torch_burn_66346.ogg"
+url = "https://cdn.freesound.org/previews/66/66346_649468-hq.ogg"
+sha256 = "fa4b8fc7fc85893d2cfa266b97a745aa892365babeb13318c85c544ad8b300e2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/66346/"
+author = "juskiddink"
+# Torch (torch_burn): A small fire burning steadily.
+[[file]]
+path = "audio/foley/torch/sgak_torch_burn_87564.ogg"
+url = "https://cdn.freesound.org/previews/87/87564_371166-hq.ogg"
+sha256 = "617afcbdd7228b905b4667532dffea287478e6e1e8f874dc81c2fc2eab88758b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SGAK/sounds/87564/"
+author = "SGAK"
+# Torch (torch_swing): A fire torch swung very close to the microphone.
+[[file]]
+path = "audio/foley/torch/kev_durr_torch_swing_426206.ogg"
+url = "https://cdn.freesound.org/previews/426/426206_5415774-hq.ogg"
+sha256 = "a23a49ef6431a65ce7199990e77225dbfe58948e6370841607f4c0e0aaf5c4fb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kev_durr/sounds/426206/"
+author = "kev_durr"
+# Torch (torch_swing): A fire torch swung once at medium speed.
+[[file]]
+path = "audio/foley/torch/kev_durr_torch_swing_426207.ogg"
+url = "https://cdn.freesound.org/previews/426/426207_5415774-hq.ogg"
+sha256 = "419355c91ab51882fe764c73872ec668a4b51bec9b907ffa229c6483dd3bbc37"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kev_durr/sounds/426207/"
+author = "kev_durr"
+# Torch (torch_swing): Real torch swooshes, recorded for a fantasy film.
+[[file]]
+path = "audio/foley/torch/kentnelson64_torch_swing_647220.ogg"
+url = "https://cdn.freesound.org/previews/647/647220_2612143-hq.ogg"
+sha256 = "24786f4e61c13cabd84c0c0f5a7d77ff704a876236aef0cac06ec0f5d25ffa4c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kentnelson64/sounds/647220/"
+author = "kentnelson64"
+# Torch (torch_light): A pine bonfire catching with a whooshing roar.
+[[file]]
+path = "audio/foley/torch/samararaine_torch_light_186374.ogg"
+url = "https://cdn.freesound.org/previews/186/186374_2421128-hq.ogg"
+sha256 = "8c9d27d3cc0727beb900f7998dab2d672554ffeeb883be74b6c5f4928e4bc1bf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/samararaine/sounds/186374/"
+author = "samararaine"
+# Torch (torch_light): The whoosh of a fire being lit.
+[[file]]
+path = "audio/foley/torch/kingsrow_torch_light_181578.ogg"
+url = "https://cdn.freesound.org/previews/181/181578_1857065-hq.ogg"
+sha256 = "22e4d007fd2c358c1ed6467358326ccb79fd920de10f9ead68a0f8d6eebec478"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kingsrow/sounds/181578/"
+author = "kingsrow"
