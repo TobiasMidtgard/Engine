@@ -2408,6 +2408,21 @@ fn hull(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
     d.add(Mat::Antifoul, both(side_low));
     d.add(Mat::Satin(paint.accent), both(side_stripe));
     d.add(Mat::Gloss(paint.own), both(side_top));
+    // Spray rails: two strakes down each side of the bottom, fading out aft.
+    let rr = (h.beam * 0.012).clamp(0.015, 0.12);
+    for f in [0.38f32, 0.7] {
+        let pts: Vec<Vec3> = ss
+            .iter()
+            .filter(|&&s| (0.07..=0.78).contains(&s))
+            .map(|&s| {
+                let q = pt(s, 0).lerp(pt(s, 1), f);
+                Vec3::new(q.x + rr * 0.3, q.y - rr * 0.3, h.z(s))
+            })
+            .collect();
+        if pts.len() > 2 {
+            d.add(Mat::Antifoul, both(pipe(&pts, rr * 0.7, 6)));
+        }
+    }
     // Transom: the stern section filled.
     let o = h.outline(1.0);
     let mut ring: Vec<Vec3> = o
@@ -2425,6 +2440,10 @@ fn hull(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
         Mat::Gloss(paint.own),
         toolkit::fan(&ring, Vec3::Z, |p| Vec2::new(p.x, p.y)),
     );
+    if p.choice("layout") == 1 {
+        runabout(d, &h, &ss, yw, paint, &strip);
+        return;
+    }
     // Deck: teak inside a covering-board margin.
     let deck_rows: Vec<Vec<Vec3>> = ss
         .iter()
@@ -2461,7 +2480,6 @@ fn hull(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
     orient(&mut margin, |_| Vec3::Y);
     d.add(Mat::Gloss(paint.own), both(margin));
     // Rubbing strake along the sheer line and a stainless bow rail.
-    let rr = (h.beam * 0.012).clamp(0.015, 0.12);
     let sheer: Vec<Vec3> = ss
         .iter()
         .map(|&s| {
@@ -2488,6 +2506,262 @@ fn hull(d: &mut Drawn, p: &Params, paint: Paint, ctx: Context) {
             d.add(
                 Mat::Chrome,
                 both(rod(base, base + Vec3::Y * rail_h, tube_r, 8)),
+            );
+        }
+    }
+}
+
+/// Builds a hull-length strip between two section points given per station.
+type Strip<'a> = dyn Fn(&dyn Fn(f32) -> (Vec2, Vec2)) -> Mesh + 'a;
+
+/// A runabout's topsides and decks over a hull: the sides carried up into a sheer that
+/// rises toward the bow, a crowned foredeck and aft deck, a cockpit well between them
+/// (teak sole, white liner, gunwale caps), sun pads, a swim platform with a ladder, nav
+/// lights and a low bow rail.
+fn runabout(d: &mut Drawn, h: &HullShape, ss: &[f32], yw: f32, paint: Paint, strip: &Strip) {
+    let both = |m: Mesh| merged([toolkit::mirrored_x(&m), m]);
+    let half = |s: f32| hull_section(h, s).3;
+    let coam = move |s: f32| h.depth * (0.27 + 0.2 * (1.0 - s / 0.5).max(0.0).powi(2));
+    let ytop = move |s: f32| h.depth + coam(s);
+    let xtop = move |s: f32| half(s) * 1.015;
+    let crown = h.beam * 0.03;
+    let (s0, s1) = (0.29f32, 0.71f32);
+    let cw = (h.beam * 0.055).clamp(0.06, 0.4);
+    let white = Mat::Gloss(paint.primary);
+    // Topsides up to the sheer, a cove stripe just under it.
+    let at = move |s: f32, f: f32| Vec2::new(half(s), h.depth).lerp(Vec2::new(xtop(s), ytop(s)), f);
+    d.add(
+        Mat::Gloss(paint.own),
+        both(strip(&|s| (at(s, 0.0), at(s, 0.7)))),
+    );
+    d.add(
+        Mat::Satin(paint.accent),
+        both(strip(&|s| (at(s, 0.7), at(s, 0.8)))),
+    );
+    d.add(
+        Mat::Gloss(paint.own),
+        both(strip(&|s| (at(s, 0.8), at(s, 1.0)))),
+    );
+    let span = |a: f32, b: f32| -> Vec<f32> {
+        let mut v: Vec<f32> = ss.iter().copied().filter(|&s| s > a && s < b).collect();
+        v.insert(0, a);
+        v.push(b);
+        v
+    };
+    let grid_up = |rows: Vec<Vec<Vec3>>, up: Vec3| {
+        let mut m = toolkit::grid(&rows, false, false, |i, j| {
+            let q = rows[i][j];
+            Vec2::new(q.x, q.z)
+        });
+        orient(&mut m, |_| up);
+        m
+    };
+    // Crowned decks forward and aft of the well.
+    let deck = |a: f32, b: f32| {
+        let rows: Vec<Vec<Vec3>> = span(a, b)
+            .into_iter()
+            .map(|s| {
+                (0..=12)
+                    .map(|j| {
+                        let u = j as f32 / 12.0 * 2.0 - 1.0;
+                        let k = (1.0 - u * u) * (half(s) / (h.beam * 0.5)).min(1.0);
+                        Vec3::new(u * xtop(s), ytop(s) + crown * k, h.z(s))
+                    })
+                    .collect()
+            })
+            .collect();
+        grid_up(rows, Vec3::Y)
+    };
+    d.add(white, deck(0.0, s0));
+    d.add(white, deck(s1, 1.0));
+    // Gunwale caps beside the well, and the white liner down to the sole.
+    let caps: Vec<Vec<Vec3>> = span(s0, s1)
+        .into_iter()
+        .map(|s| {
+            vec![
+                Vec3::new(xtop(s) - cw, ytop(s), h.z(s)),
+                Vec3::new(xtop(s), ytop(s), h.z(s)),
+            ]
+        })
+        .collect();
+    d.add(white, both(grid_up(caps, Vec3::Y)));
+    let liner: Vec<Vec<Vec3>> = span(s0, s1)
+        .into_iter()
+        .map(|s| {
+            vec![
+                Vec3::new(xtop(s) - cw, h.depth, h.z(s)),
+                Vec3::new(xtop(s) - cw, ytop(s), h.z(s)),
+            ]
+        })
+        .collect();
+    let mut m = toolkit::grid(&liner, false, false, |i, j| {
+        Vec2::new(liner[i][j].z, liner[i][j].y)
+    });
+    orient(&mut m, |_| Vec3::NEG_X);
+    d.add(white, both(m));
+    // The well's fore and aft walls, their tops following the deck's crown.
+    for (s, face) in [(s0, Vec3::Z), (s1, Vec3::NEG_Z)] {
+        let w = xtop(s) - cw;
+        let k0 = (half(s) / (h.beam * 0.5)).min(1.0);
+        let rows: Vec<Vec<Vec3>> = [0.0f32, 1.0]
+            .iter()
+            .map(|&f| {
+                (0..=12)
+                    .map(|j| {
+                        let u = j as f32 / 12.0 * 2.0 - 1.0;
+                        let x = u * w;
+                        let uu = x / xtop(s);
+                        let top = ytop(s) + crown * (1.0 - uu * uu) * k0;
+                        Vec3::new(x, h.depth + (top - h.depth) * f, h.z(s))
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut m = toolkit::grid(&rows, false, false, |i, j| {
+            Vec2::new(rows[i][j].x, rows[i][j].y)
+        });
+        orient(&mut m, |_| face);
+        d.add(white, m);
+    }
+    // Teak sole in the well.
+    let sole: Vec<Vec<Vec3>> = span(s0, s1)
+        .into_iter()
+        .map(|s| {
+            (0..=8)
+                .map(|j| {
+                    let x = (j as f32 / 8.0 * 2.0 - 1.0) * (xtop(s) - cw);
+                    Vec3::new(x, h.depth + 0.004, h.z(s))
+                })
+                .collect()
+        })
+        .collect();
+    d.add(Mat::Deck, grid_up(sole, Vec3::Y));
+    // Rubbing strake along the sheer.
+    let rr = (h.beam * 0.012).clamp(0.015, 0.12);
+    let sheer: Vec<Vec3> = ss
+        .iter()
+        .map(|&s| Vec3::new(xtop(s) + rr * 0.3, ytop(s) - rr * 0.9, h.z(s)))
+        .collect();
+    d.add(Mat::Trim, both(pipe(&sheer, rr, 10)));
+    // Sun pads on the aft deck, with a chrome grab handle between them.
+    let vinyl = Mat::Satin(0xece6d6);
+    let sp = 0.865;
+    let pad_len = h.length * 0.095;
+    for x in [-1.0f32, 1.0] {
+        d.add(
+            vinyl,
+            rbox(
+                Vec3::new(x * half(sp) * 0.42, ytop(sp) + crown * 0.75 + 0.06, h.z(sp)),
+                Vec3::new(half(sp) * 0.38, 0.07, pad_len),
+                0.06,
+            ),
+        );
+    }
+    let gy = ytop(sp) + crown + 0.02;
+    let gz = h.z(sp) - pad_len * 0.6;
+    d.add(
+        Mat::Chrome,
+        pipe(
+            &[
+                Vec3::new(0.0, gy - 0.02, gz - 0.12),
+                Vec3::new(0.0, gy + 0.08, gz - 0.08),
+                Vec3::new(0.0, gy + 0.08, gz + 0.08),
+                Vec3::new(0.0, gy - 0.02, gz + 0.12),
+            ],
+            0.014,
+            8,
+        ),
+    );
+    // Transom carried up to the aft deck, then a teak swim platform and a ladder.
+    let zt = h.length * 0.5;
+    let xt = xtop(1.0);
+    let rows = vec![
+        vec![
+            Vec3::new(-half(1.0), h.depth, zt),
+            Vec3::new(half(1.0), h.depth, zt),
+        ],
+        vec![Vec3::new(-xt, ytop(1.0), zt), Vec3::new(xt, ytop(1.0), zt)],
+    ];
+    let mut m = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(rows[i][j].x, rows[i][j].y)
+    });
+    orient(&mut m, |_| Vec3::Z);
+    d.add(Mat::Gloss(paint.own), m);
+    let pl = (h.length * 0.06).clamp(0.3, 1.2);
+    let py = (yw + 0.16).min(h.depth * 0.8);
+    let pw = half(1.0) * 0.96;
+    d.add(
+        white,
+        rbox(
+            Vec3::new(0.0, py, zt + pl * 0.5 - 0.02),
+            Vec3::new(pw, 0.06, pl * 0.5),
+            0.03,
+        ),
+    );
+    d.add(
+        Mat::Deck,
+        rbox(
+            Vec3::new(0.0, py + 0.062, zt + pl * 0.5 - 0.02),
+            Vec3::new(pw - 0.04, 0.008, pl * 0.5 - 0.04),
+            0.005,
+        ),
+    );
+    let lx = pw * 0.55;
+    for x in [lx - 0.17, lx + 0.17] {
+        d.add(
+            Mat::Chrome,
+            pipe(
+                &[
+                    Vec3::new(x, py - 0.6, zt + pl - 0.05),
+                    Vec3::new(x, py + 0.05, zt + pl - 0.05),
+                    Vec3::new(x, py + 0.32, zt + pl - 0.2),
+                    Vec3::new(x, py + 0.06, zt + pl - 0.32),
+                ],
+                0.014,
+                8,
+            ),
+        );
+    }
+    for k in 1..4 {
+        let y = py - 0.15 * k as f32;
+        d.add(
+            Mat::Chrome,
+            rod(
+                Vec3::new(lx - 0.17, y, zt + pl - 0.05),
+                Vec3::new(lx + 0.17, y, zt + pl - 0.05),
+                0.013,
+                8,
+            ),
+        );
+    }
+    // Nav lights on the bow topsides (red to port, green to starboard), a bow cleat and a
+    // low bow rail.
+    let sn = 0.1;
+    for (x, c) in [(-1.0f32, 0xff2a1a), (1.0, 0x22ff66)] {
+        let q = Vec3::new(x * (xtop(sn) + 0.004), ytop(sn) - 0.07, h.z(sn));
+        d.add(Mat::Glow(c), rbox(q, Vec3::new(0.012, 0.025, 0.07), 0.01));
+    }
+    let cl = Vec3::new(0.0, ytop(0.05) + crown * 0.2, h.z(0.05));
+    d.add(Mat::Chrome, rbox(cl, Vec3::new(0.025, 0.03, 0.1), 0.02));
+    let rail_h = (h.depth * 0.26).clamp(0.2, 0.8);
+    let tube_r = (rr * 0.45).max(0.012);
+    let rail_pts: Vec<Vec3> = ss
+        .iter()
+        .filter(|&&s| (0.03..0.27).contains(&s))
+        .map(|&s| Vec3::new(xtop(s) * 0.88, ytop(s) + rail_h, h.z(s)))
+        .collect();
+    if rail_pts.len() > 2 {
+        d.add(Mat::Chrome, both(pipe(&rail_pts, tube_r, 10)));
+        for k in [0.06f32, 0.15, 0.25] {
+            let base = Vec3::new(xtop(k) * 0.88, ytop(k) + crown * 0.3, h.z(k));
+            d.add(
+                Mat::Chrome,
+                both(rod(
+                    base,
+                    base + Vec3::Y * (rail_h - crown * 0.3),
+                    tube_r,
+                    8,
+                )),
             );
         }
     }

@@ -885,7 +885,8 @@ pub static CATALOG: &[PartDef] = &[
             num("beam", "Beam", 0.8, 16.0, 2.6, 0.05, "m"),
             num("depth", "Depth", 0.4, 10.0, 1.3, 0.05, "m"),
             num("deadrise_deg", "Deadrise", 0.0, 30.0, 20.0, 0.5, "deg"),
-            num("flare", "Bow flare", 0.0, 1.0, 0.5, 0.05, "")
+            num("flare", "Bow flare", 0.0, 1.0, 0.5, 0.05, ""),
+            pick("layout", "Deck", &["flush", "runabout"], 0.0)
         ]
     ),
     def!(

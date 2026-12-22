@@ -829,16 +829,20 @@ pub fn speedboat() -> CraftDesign {
         ..Livery::default()
     };
     let hull = d.add(
-        part(
-            PartKind::Hull,
-            &[
-                ("style", 0.0),
-                ("length", 9.5),
-                ("beam", 2.9),
-                ("depth", 1.45),
-                ("deadrise_deg", 21.0),
-                ("flare", 0.6),
-            ],
+        paint(
+            part(
+                PartKind::Hull,
+                &[
+                    ("style", 0.0),
+                    ("length", 9.5),
+                    ("beam", 2.9),
+                    ("depth", 1.45),
+                    ("deadrise_deg", 21.0),
+                    ("flare", 0.6),
+                    ("layout", 1.0),
+                ],
+            ),
+            1,
         ),
         None,
     );
@@ -849,7 +853,7 @@ pub fn speedboat() -> CraftDesign {
                     PartKind::Gondola,
                     &[
                         ("length", 3.6),
-                        ("width", 2.3),
+                        ("width", 2.2),
                         ("height", 1.1),
                         ("style", 1.0),
                     ],
@@ -888,6 +892,7 @@ pub fn speedboat() -> CraftDesign {
         ),
         Some(hull),
     );
+    speedboat_marks(&mut d);
     d
 }
 
@@ -2436,6 +2441,16 @@ fn launcher_marks(d: &mut CraftDesign) {
     for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
         mark(d, upper, Vec3::ZERO, side, Vec3::Y, &flag);
     }
+}
+
+fn speedboat_marks(d: &mut CraftDesign) {
+    let hull = nth(d, PartKind::Hull, 0);
+    mark_sides(
+        d,
+        hull,
+        Vec3::new(0.0, 0.42, 2.9),
+        &Decal::text("NORDLYS", 0.3, GOLD),
+    );
 }
 
 fn airship_marks(d: &mut CraftDesign) {
