@@ -124,6 +124,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::necromancer::Necromancer>()
         .cloned()
         .unwrap_or_default();
+    let revenant = world
+        .get_resource::<crate::revenant::Revenant>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -148,6 +152,7 @@ pub fn save_state(world: &World) -> Json {
         "offices": offices,
         "curfew": curfew,
         "necromancer": necromancer,
+        "revenant": revenant,
     })
 }
 
@@ -288,6 +293,9 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let necromancer: crate::necromancer::Necromancer =
         serde_json::from_value(state["necromancer"].clone()).unwrap_or_default();
     crate::necromancer::restore(world, necromancer);
+    let revenant: crate::revenant::Revenant =
+        serde_json::from_value(state["revenant"].clone()).unwrap_or_default();
+    crate::revenant::restore(world, revenant);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

@@ -1,0 +1,269 @@
+// The dead who walk (revenant.rs, Round 69). William of Newburgh (V.22-24): the Buckingham dead
+// came to the bed and lay on the sleeper with its weight, and was laid by Bishop Hugh's charter
+// of absolution on the corpse's breast; at Berwick ten bold young men dug a walker up, cut it
+// apart and burned it; at Melrose a watcher's axe struck the dead, which fled into its grave,
+// and the wound was found on the corpse; at Anantis two brothers opened a grave and found the
+// corpse swollen, ruddy and full of blood, and burned its heart outside the town, and the
+// sickness stopped. Walter Map (De nugis II.27): the dead called names at doors, and the called
+// sickened. The Byland ghosts (c.1400) were conjured to speak and confessed. Deuteronomy 27:17:
+// cursed be whoever moves a neighbour's landmark.
+// rev_who(), rev_words(), rev_grave(), rev_pyre(), rev_kin(), rev_keeper(), rev_reeve(),
+// rev_wronged(), rev_wrong(), rev_signs(), rev_heard(key), rev_called(), rev_sick(),
+// rev_name(), rev_wound(), rev_confessed(), rev_righted(), rev_leave(), rev_opening(),
+// rev_open_when(), rev_outcome(), rev_nights(), rev_walking(), rev_you(), rev_you_cap(); of the
+// speaker rev_can_tell(key), is_rev(), is_rev_kin(), is_rev_keeper(), is_rev_reeve(),
+// rev_was_called(), rev_can_watch(), rev_can_leave(), rev_can_right(), rev_can_lay_day().
+// `<<rev_tell key>>`, `<<rev_watch>>`, `<<rev_confess>>`, `<<rev_strike>>`, `<<rev_right>>`,
+// `<<rev_leave>>`, `<<rev_lay_day>>`.
+// STAND-IN LINES.
+#status:stand_in
+
+// ---------------------------------------------------------------------------------- the signs
+
+title: RevTellBed
+topic: You look like you haven't slept.
+when: rev_can_tell("bed")
+---
+_: I haven't. Something came in the night and lay on me. On the bed, on my chest, heavy as a sack of meal. #line:fea8c16c
+_: It smelled of the grave, and it had {rev_who()}'s hands. {rev_who()} has been in the ground since the hay harvest. #line:7a2355cc
+<<rev_tell bed>>
+===
+
+title: RevTellDogs
+topic: Quiet night on the watch?
+when: rev_can_tell("dogs")
+---
+_: Quiet? Every dog in the West End went mad at half past midnight. Barking fit to burst, then whining under the doors. #line:2cf345b1
+_: I went out with the lantern. Something went up the lane ahead of me, slow, dragging one foot. When I lifted the light there was nobody there, and the dogs wouldn't come out till dawn. #line:0a2bd071
+<<rev_tell dogs>>
+===
+
+title: RevTellCalled
+topic: You don't look well.
+when: rev_can_tell("called")
+---
+_: It called my name. Last night, at the door. Twice, low, like somebody who didn't want to wake the house. #line:ea618189
+_: I knew the voice. {rev_who()}, God rest them, that we buried at the hay harvest. I've been cold ever since, and I can't get warm. #line:2025ca21
+_: My gran always said, when the dead call your name you've three days. #line:21985401
+<<rev_tell called>>
+===
+
+title: RevTellUnshriven
+topic: Do the dead walk, Mother?
+when: rev_can_tell("unshriven")
+---
+_: Some do. The ones who go into the ground with something on them. #line:44326cdc
+_: {rev_who()} fell off the bakery roof at the hay harvest and was dead before I got there. No shrift, no last word. Whatever they carried, they took it down with them. #line:5d8d4e6c
+_: If they walk, something holds them. Find out what, and they can be laid. Dig them up and burn them, and you'll never know. #line:96d9434d
+<<rev_tell unshriven>>
+===
+
+// --------------------------------------------------------------------------- the morning cries
+
+title: RevBedCry
+---
+_: It was {rev_who()}! On the bed, on top of me, cold as a well-stone! Somebody fetch the keeper! #line:aa20d165
+===
+
+title: RevCalledCry
+---
+_: It called my name last night. At my door! {rev_who()}, dead since the harvest! #line:5d688fa1
+===
+
+// ---------------------------------------------------------------------------------- the night
+
+title: RevCallsKin
+---
+_: {rev_kin()}. It's cold down there. Make room. #line:944be9e8
+===
+
+title: RevKinWakes
+---
+_: Get off! Get off me! You're dead, you're dead! #line:832f43f2
+===
+
+title: RevCalls
+---
+_: {rev_name()}. {rev_name()}... open the door. #line:b423e937
+===
+
+title: RevCalledWakes
+---
+_: Who's there? Who's calling? God keep this house! #line:740d82c5
+===
+
+// ---------------------------------------------------------------------------- the keeper's way
+
+title: RevWatch
+topic: How do we lay them, then?
+when: rev_can_watch()
+---
+_: We ask. The old way: we watch the grave after midnight, and when it rises I conjure it in God's name to say what holds it. #line:805e093d
+<<rev_watch>>
+<<if ok()>>
+    _: Come to {rev_grave()} tonight, after midnight. Bring a stout heart and keep your blade sheathed. Strike the dead and the wound stays on them. #line:e257aef7
+<<else>>
+    _: {why()} #line:afa404c5
+<<endif>>
+===
+
+title: RevConjure
+---
+_: {rev_who()}! Stand, in the name of God, and say what holds you out of your grave! #line:666592e4
+===
+
+title: RevConjured
+---
+_: {rev_keeper()}. You came. Nobody comes. They only bar their doors. #line:b7e069de
+-> What holds you out of the grave? #line:a9749756
+    <<jump RevConfess>>
+-> Why do you call at the doors? #line:5113a6ed
+    _: I come to say what I did, and a name comes out instead. Every door I knock, a name. #line:c8530458
+    _: Ask me. Somebody ask me. #line:3e929156
+    -> Then say it. What did you do? #line:7b19caeb
+        <<jump RevConfess>>
+    -> Back into the ground with you! #line:a2e0fc1f
+        <<jump RevStruck>>
+-> Back into the ground with you! #line:8dfaff40
+    <<jump RevStruck>>
+===
+
+title: RevConfess
+---
+_: {rev_wrong()} #line:03737084
+_: Nobody knew. Then the roof, and the ground, and it lay on me heavier than the earth. #line:2a07b4ea
+<<rev_confess>>
+_: Tell {rev_reeve()}. Put the stone back. Then let {rev_keeper()} lay me down. #line:4ec7f523
+===
+
+title: RevStruck
+---
+<<rev_strike>>
+_: You've marked me. They'll find it on me. #line:2877dab4
+===
+
+title: RevRight
+topic: The dead confessed to a wrong.
+when: rev_can_right()
+---
+_: Confessed? To you, at the graveside, in the middle of the night? #line:304cb05d
+_: A merestone moved, and nine years of {rev_wronged()}'s barley. Well. That's a thing the living can mend. #line:e7d1faac
+<<rev_right>>
+_: We'll walk the bounds of the long field with the old folk who know them, and the stone goes back where it stood. Tell the keeper; the rest is theirs. #line:ff261d3f
+===
+
+title: RevLayDay
+topic: The stone is back where it stood.
+when: rev_can_lay_day()
+---
+_: Then nothing holds {rev_who()} now but the earth, and the earth will do as it's bid. #line:a82c823f
+<<rev_lay_day>>
+_: We open the grave {rev_open_when()}. I'll lay an absolution on {rev_who()}'s breast myself, the way it was done in the old days. #line:b42b2d66
+===
+
+// ------------------------------------------------------------------------------ the bold way
+
+title: RevLeave
+topic: The dead are walking in the West End.
+when: rev_can_leave()
+---
+<<if rev_wound()>>
+    _: The bold say you struck it at the grave and it went into the ground like a fox into its earth. Then your mark will be on it. #line:b943f00f
+<<else>>
+    _: I've heard. The bed, the dogs, names called at doors. Nobody in the West End sleeps. #line:ce913a4b
+<<endif>>
+-> Let the bold dig it up. #line:ba82c019
+    <<rev_leave>>
+    _: So be it. They'll open the grave {rev_open_when()}, cut out the heart and burn it on {rev_pyre()}. #line:03828bc8
+    _: {rev_kin()} won't forgive either of us for it. #line:f2811e24
+-> Give the keeper time to lay it. #line:c53dbc3d
+    _: Time is what the called don't have. A few nights more, and the bold go whether I say so or not. #line:6179b71a
+===
+
+title: RevLeaveSoon
+topic: The dead are walking in the West End.
+when: is_rev_reeve() and not rev_leave() and rev_signs() == 1 and rev_outcome() == "" and rev_opening() == ""
+---
+_: One story's a story. I'll not dig up a neighbour on one story. #line:6a385908
+===
+
+// ----------------------------------------------------------------------- the grave opened: laid
+
+title: RevLayOpen
+---
+_: Gently with the spade. We've come to lay {rev_who()} down, not to rob the grave. #line:ff5fdaaf
+===
+
+title: RevLayAbsolve
+---
+_: {rev_who()}, the stone is back where it stood. Here is your absolution, on your breast. Lie quiet now. #line:dae2a6ea
+===
+
+title: RevLayKin
+---
+_: Sleep now. Sleep. I'll bake you a loaf for the shrine on the rest day. #line:5d837a76
+===
+
+// ---------------------------------------------------------------------- the grave opened: burned
+
+title: RevBurnOpen
+---
+_: Spades in! Down to the lid before the sun turns. #line:485cff58
+===
+
+title: RevBurnShroud
+---
+_: Look at it. Ruddy as a ploughman and swollen with it. That's no corpse a season in the ground. #line:0ea2b622
+===
+
+title: RevBurnStrike
+---
+_: Strike, then, and let's see what's in it. #line:31d2a670
+===
+
+title: RevBurnBleeds
+---
+<<if rev_wound()>>
+    _: There's the wound! Where you struck it at the grave! And the blood's running fresh. #line:4815eb34
+<<else>>
+    _: It bleeds! Fresh blood, like a pig at Martinmas. It's been feeding on somebody. #line:a01ead4f
+<<endif>>
+===
+
+title: RevBurnHeart
+---
+_: Out with the heart, and carry it down to {rev_pyre()}. The rest goes back in the ground. #line:155853e1
+===
+
+title: RevBurnKin
+---
+_: Not the heart! Not the heart! You've butchered them like a beast! #line:6e53d3d5
+===
+
+title: RevBurnFire
+---
+_: Into the fire with it. Let it walk now. #line:d5440502
+===
+
+// ---------------------------------------------------------------------------------- afterwards
+
+title: RevKinLaid
+topic: How are you sleeping?
+when: is_rev_kin() and rev_outcome() == "laid"
+---
+_: Like the dead. The quiet ones. I took the loaf to the shrine. Thank you. #line:558a2f85
+===
+
+title: RevKinBurned
+topic: I'm sorry for what was done.
+when: is_rev_kin() and rev_outcome() == "burned"
+---
+_: They cut out the heart and threw it on a fire like offal. Sorry won't put it back. #line:a29823a5
+===
+
+title: RevCalledMends
+topic: Are you warm again?
+when: rev_was_called() and rev_outcome() != ""
+---
+_: Warm as toast. Whatever was on me went off in the night, all at once, like a fever breaking. #line:ffc87621
+===

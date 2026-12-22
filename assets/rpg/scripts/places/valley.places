@@ -57,6 +57,11 @@
 // Halfbell, digs the Barrows of Ruthven by night (the RPG's marker); who saw what (the signs);
 // Aldous Penn's warrant and bounty, Corran Pike takes the digger and burns the book, Mother
 // Agnet lays the head again; the bounty, the share and the fine for treasure hid, in chits.
+// `revenant` (revenant.rs Round 69, STAND-IN): Hob Brisk (STAND-IN, not in the people records),
+// who fell from the bakery roof and lies by the shrine, walks after midnight: to Ama Brisk's
+// bed, then calling at the West End doors; Corran Pike's dogs, Mother Agnet's watch and
+// absolution, Aldous Penn's leave to the bold (Edric Holm, Ash Lowe, Corin Wainer), the heart
+// burned on the river bank; the wrong it confesses is a merestone moved into Ostrow's barley.
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -75,6 +80,7 @@
     { "id": "westend", "name": "the West End", "kind": "lane", "region": "the Valley", "at": [-75, 0, 70], "radius": 38 },
     { "id": "westend.green", "name": "the West End green", "kind": "green", "region": "the Valley", "at": [-71.1, 0, 75.2], "radius": 6 },
     { "id": "westend.shrine", "name": "the shrine on the green", "kind": "shrine", "region": "the Valley", "at": [-65.0, 0, 78.5], "radius": 3 },
+    { "id": "westend.graves", "name": "the graves by the shrine", "kind": "graves", "region": "the Valley", "at": [-62.6, 0, 82.4], "radius": 4 },
     { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "the Valley", "at": [-62.4, 0, 52.4], "radius": 5, "height": 1.5 },
     { "id": "westend.gardens", "name": "the gardens", "kind": "gardens", "region": "the Valley", "at": [-84.8, 0, 58.7], "radius": 10 },
     { "id": "westend.holm", "name": "the Holm house", "kind": "house", "region": "the Valley", "at": [-72.2, 0, 55.7], "radius": 4, "height": 1.5 },
@@ -313,6 +319,16 @@
       { "key": "dead", "who": "Joss Arn" },
       { "key": "ewe", "who": "Joss Arn" }
     ]
+  },
+  "revenant": {
+    "who": "Hob Brisk", "words": "of the bakery, who fell from its roof at the hay harvest",
+    "grave": "westend.graves", "kin": "Ama Brisk", "home": "westend.brisk",
+    "keeper": "Mother Agnet", "reeve": "Aldous Penn", "watch": "Corran Pike",
+    "wronged": "Ostrow",
+    "wrong": "I moved the merestone between my strip and Ostrow's in the long field. A foot every spring, nine springs. Nine feet of Ostrow's barley, and I ate the bread of it.",
+    "pyre": "river_bank", "bold": ["Edric Holm", "Ash Lowe", "Corin Wainer"],
+    "called": ["Cobb Marsh", "Ilse Tull", "Pell Wainer", "Orm Saddler"],
+    "from_day": 0, "walk_from": 0.5, "walk_to": 3.5, "burn_nights": 5, "open_h": 12
   },
   "strangers": {
     "locals": ["valley_hand"],

@@ -1787,6 +1787,58 @@ local NECRO_ASKS: { [string]: { string } } = {
 	necro_can_lay = { "can_lay", "b" },
 }
 
+-- The dead who walk (Round 69, revenant.rs): rev_who(), rev_words(), rev_grave() (where the
+-- dead lies, as said), rev_pyre(), rev_kin(), rev_keeper(), rev_reeve(), rev_wronged(),
+-- rev_wrong() (what the dead did, as confessed), rev_signs() (signs the player heard),
+-- rev_heard(key), rev_called() (names called at doors), rev_sick(), rev_name() (whose name
+-- was called, in its barks), rev_wound() (struck by night), rev_confessed(), rev_righted(),
+-- rev_leave() (the bold have the reeve's leave), rev_opening() ("", lay, burn),
+-- rev_open_when() ("tomorrow at noon"), rev_outcome() ("", laid, burned), rev_nights(),
+-- rev_walking(), rev_you(), rev_you_cap().
+local REV_GLOBAL: { [string]: { string } } = {
+	rev_who = { "rev_who", "t" },
+	rev_words = { "rev_words", "t" },
+	rev_grave = { "rev_grave", "t" },
+	rev_pyre = { "rev_pyre", "t" },
+	rev_kin = { "rev_kin", "t" },
+	rev_keeper = { "rev_keeper", "t" },
+	rev_reeve = { "rev_reeve", "t" },
+	rev_wronged = { "rev_wronged", "t" },
+	rev_wrong = { "rev_wrong", "t" },
+	rev_signs = { "rev_signs", "n" },
+	rev_heard = { "rev_heard", "b" },
+	rev_called = { "rev_called", "n" },
+	rev_sick = { "rev_sick", "n" },
+	rev_name = { "rev_name", "t" },
+	rev_wound = { "rev_wound", "b" },
+	rev_confessed = { "rev_confessed", "b" },
+	rev_righted = { "rev_righted", "b" },
+	rev_leave = { "rev_leave", "b" },
+	rev_opening = { "rev_opening", "t" },
+	rev_open_when = { "rev_open_when", "t" },
+	rev_outcome = { "rev_outcome", "t" },
+	rev_nights = { "rev_nights", "n" },
+	rev_walking = { "rev_walking", "b" },
+	rev_you = { "rev_you", "t" },
+	rev_you_cap = { "rev_you_cap", "t" },
+}
+
+-- Of the speaker: rev_can_tell(key) (they know that sign and can tell it now), is_rev() (the
+-- dead), is_rev_kin(), is_rev_keeper(), is_rev_reeve(), rev_was_called() (the dead called
+-- their name), rev_can_watch(), rev_can_leave(), rev_can_right(), rev_can_lay_day().
+local REV_ASKS: { [string]: { string } } = {
+	rev_can_tell = { "can_tell", "b" },
+	is_rev = { "is_rev", "b" },
+	is_rev_kin = { "is_rev_kin", "b" },
+	is_rev_keeper = { "is_rev_keeper", "b" },
+	is_rev_reeve = { "is_rev_reeve", "b" },
+	rev_was_called = { "rev_was_called", "b" },
+	rev_can_watch = { "can_watch", "b" },
+	rev_can_leave = { "can_leave", "b" },
+	rev_can_right = { "can_right", "b" },
+	rev_can_lay_day = { "can_lay_day", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2009,6 +2061,19 @@ function Ops:call(name: string, ...: any): any
 		local arg = (...)
 		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
 		local v = if o ~= nil then story_info("necromancer", o, what) else nil
+		return guild_value(v, row[2])
+	elseif REV_GLOBAL[name] ~= nil then
+		-- An argument rides after a colon: rev_heard("bed") asks "rev_heard:bed".
+		local row = REV_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("revenant", nil, what), row[2])
+	elseif REV_ASKS[name] ~= nil then
+		local row = REV_ASKS[name]
+		local o = rawget(self, "owner")
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		local v = if o ~= nil then story_info("revenant", o, what) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3791,6 +3856,37 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	necro_lay = function(c): any
 		return c:service("story.necromancer", { act = "lay" }, false)
+	end,
+	-- The dead who walk (Round 69, revenant.rs): `<<rev_tell bed>>` the speaker tells the
+	-- player a sign; `<<rev_watch>>` the keeper watches the grave with the player tonight;
+	-- `<<rev_confess>>` the dead says its wrong; `<<rev_strike>>` struck at the grave;
+	-- `<<rev_right>>` the reeve sets the wrong right; `<<rev_leave>>` the reeve gives the bold
+	-- leave; `<<rev_lay_day>>` the keeper opens the grave at noon to lay the dead (ok() false
+	-- and why() when not).
+	rev_tell = function(c, key: any): any
+		return c:service(
+			"story.revenant",
+			{ act = "tell", key = text_of(key), who = c.owner and c.owner.name },
+			false
+		)
+	end,
+	rev_watch = function(c): any
+		return c:service("story.revenant", { act = "watch" }, false)
+	end,
+	rev_confess = function(c): any
+		return c:service("story.revenant", { act = "confess" }, false)
+	end,
+	rev_strike = function(c): any
+		return c:service("story.revenant", { act = "strike" }, false)
+	end,
+	rev_right = function(c): any
+		return c:service("story.revenant", { act = "right" }, false)
+	end,
+	rev_leave = function(c): any
+		return c:service("story.revenant", { act = "leave" }, false)
+	end,
+	rev_lay_day = function(c): any
+		return c:service("story.revenant", { act = "lay_day" }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

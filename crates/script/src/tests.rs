@@ -17,6 +17,7 @@ mod arms;
 mod curfew;
 mod necromancer;
 mod offices;
+mod revenant;
 
 /// A scripts folder of its own for one test, removed when the test ends.
 struct Folder(PathBuf);

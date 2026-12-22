@@ -386,6 +386,7 @@ pub mod quest_play;
 pub mod quest_sight;
 pub mod quest_world;
 pub mod report;
+pub mod revenant;
 pub mod rewind;
 pub mod road;
 pub mod rumour;
@@ -758,6 +759,7 @@ impl Plugin for ScriptPlugin {
         offices::register(app);
         curfew::register(app);
         necromancer::register(app);
+        revenant::register(app);
         standing::register(app);
     }
 }

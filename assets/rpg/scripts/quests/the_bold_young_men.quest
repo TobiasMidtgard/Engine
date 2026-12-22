@@ -1,0 +1,69 @@
+{
+  "id": "the_bold_young_men",
+  "title": "The Bold Young Men",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The reeve gave Edric Holm, Ash Lowe and Corin Wainer leave to dig up the dead and burn the heart. At Berwick ten young men known for their boldness did as much; at Anantis the corpse was found swollen and full of blood (William of Newburgh V.23-24; research \u00a775). (revenant.rs, Round 69.)",
+  "start_on": {
+    "event": "rev_leave"
+  },
+  "roles": [
+    {
+      "id": "reeve",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "rev_outcome": "revenant.rs: \"\", laid, burned"
+  },
+  "start": "noon",
+  "stages": [
+    {
+      "id": "noon",
+      "log": "STAND-IN. The bold will open Hob Brisk's grave at noon.",
+      "objectives": [
+        {
+          "text": "Be at the graves by the shrine at noon",
+          "at": "westend.graves",
+          "done_when": "$rev_outcome != \"\""
+        }
+      ],
+      "next": [
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        },
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "burned",
+      "complete": true,
+      "log": "STAND-IN. They found the corpse ruddy and bleeding, and the heart burned on the river bank.",
+      "position": [
+        420,
+        -75
+      ]
+    },
+    {
+      "id": "laid",
+      "complete": true,
+      "log": "STAND-IN. The keeper laid the dead before the bold could dig.",
+      "position": [
+        420,
+        75
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 5
+  },
+  "track": true
+}

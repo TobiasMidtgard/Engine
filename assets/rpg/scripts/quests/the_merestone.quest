@@ -1,0 +1,103 @@
+{
+  "id": "the_merestone",
+  "title": "The Merestone",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Conjured at the grave, Hob Brisk confessed to moving the merestone between their strip and Ostrow's in the long field, a foot each spring for nine springs. \"Cursed be he that removeth his neighbour's landmark\" (Deuteronomy 27:17; research \u00a775). The reeve sets it back; then the keeper can lay the dead (revenant.rs, Round 69).",
+  "start_on": {
+    "event": "rev_confessed"
+  },
+  "roles": [
+    {
+      "id": "dead",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "rev_righted": "revenant.rs: the reeve set the stone back",
+    "rev_opening": "revenant.rs: the grave is to be opened (lay, burn)",
+    "rev_outcome": "revenant.rs: \"\", laid, burned"
+  },
+  "start": "tell",
+  "stages": [
+    {
+      "id": "tell",
+      "log": "STAND-IN. The dead moved a merestone into Ostrow's barley. Aldous Penn, the reeve, can set it back.",
+      "objectives": [
+        {
+          "text": "Tell Aldous Penn what the dead confessed",
+          "done_when": "$rev_righted == true"
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        },
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        },
+        {
+          "to": "keeper",
+          "when": "$rev_righted == true"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "keeper",
+      "log": "STAND-IN. The stone is back where it stood. Mother Agnet should hear it.",
+      "objectives": [
+        {
+          "text": "Tell Mother Agnet the stone is set back",
+          "done_when": "$rev_opening == \"lay\""
+        },
+        {
+          "text": "Be at the graves by the shrine at noon",
+          "at": "westend.graves",
+          "done_when": "$rev_outcome == \"laid\""
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        },
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        }
+      ],
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "id": "laid",
+      "complete": true,
+      "log": "STAND-IN. The stone is back, and Hob Brisk is laid.",
+      "position": [
+        840,
+        -75
+      ]
+    },
+    {
+      "id": "burned",
+      "fail": true,
+      "log": "STAND-IN. The stone went back too late. They burned the heart anyway.",
+      "position": [
+        840,
+        75
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 10
+  },
+  "track": true
+}

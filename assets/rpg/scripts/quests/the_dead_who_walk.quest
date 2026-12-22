@@ -1,0 +1,234 @@
+{
+  "id": "the_dead_who_walk",
+  "title": "The Dead Who Walk",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Hob Brisk, who fell from the bakery roof at the hay harvest and lies by the shrine, walks after midnight: first to the bed of their household, then to the West End's doors, calling names, and the called sicken. William of Newburgh (V.22-24) tells of the Buckingham dead laid by an absolution on the corpse's breast, and of walkers dug up and burned at Berwick and Anantis; Walter Map (II.27) of the dead who called names (research \u00a775). The keeper's way asks what holds the dead; the bold's way digs it up (revenant.rs, Round 69).",
+  "start_on": {
+    "event": "rev_begun"
+  },
+  "roles": [
+    {
+      "id": "teller",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "rev_signs": "revenant.rs: how many signs the player has heard",
+    "rev_watch": "revenant.rs: the keeper will watch the grave with the player",
+    "rev_confessed": "revenant.rs: the dead said what holds it",
+    "rev_leave": "revenant.rs: the reeve gave the bold leave to dig it up",
+    "rev_opening": "revenant.rs: the grave is to be opened (lay, burn)",
+    "rev_outcome": "revenant.rs: \"\", laid, burned",
+    "rev_by_village": "revenant.rs: the bold went without the player"
+  },
+  "start": "signs",
+  "stages": [
+    {
+      "id": "signs",
+      "log": "STAND-IN. Something walks in the West End at night. {teller} spoke of it. I should hear what else the West End has seen.",
+      "objectives": [
+        {
+          "text": "Hear what the West End has seen at night (2 signs)",
+          "done_when": "($rev_signs or 0) >= 2"
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        },
+        {
+          "to": "left_to_them",
+          "when": "$rev_outcome == \"burned\" and $rev_by_village == true"
+        },
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        },
+        {
+          "to": "bold",
+          "when": "$rev_leave == true"
+        },
+        {
+          "to": "watch",
+          "when": "$rev_watch == true"
+        },
+        {
+          "to": "choose",
+          "when": "($rev_signs or 0) >= 2"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "choose",
+      "log": "STAND-IN. It is Hob Brisk, dead since the harvest. Mother Agnet says something holds the dead, and that it can be asked. Aldous Penn could give the bold leave to dig it up.",
+      "objectives": [
+        {
+          "text": "Ask Mother Agnet how the dead are laid",
+          "done_when": "$rev_watch == true or $rev_confessed == true"
+        },
+        {
+          "text": "Or ask Aldous Penn, the reeve, to let the bold dig it up",
+          "done_when": "$rev_leave == true",
+          "optional": true
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        },
+        {
+          "to": "left_to_them",
+          "when": "$rev_outcome == \"burned\" and $rev_by_village == true"
+        },
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        },
+        {
+          "to": "bold",
+          "when": "$rev_leave == true"
+        },
+        {
+          "to": "watch",
+          "when": "$rev_watch == true"
+        }
+      ],
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "id": "watch",
+      "log": "STAND-IN. Mother Agnet will watch the grave with me after midnight and conjure the dead to speak.",
+      "objectives": [
+        {
+          "text": "Watch the graves by the shrine after midnight",
+          "at": "westend.graves",
+          "done_when": "$rev_confessed == true or $rev_leave == true"
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        },
+        {
+          "to": "left_to_them",
+          "when": "$rev_outcome == \"burned\" and $rev_by_village == true"
+        },
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        },
+        {
+          "to": "bold",
+          "when": "$rev_leave == true"
+        },
+        {
+          "to": "confessed",
+          "when": "$rev_confessed == true"
+        }
+      ],
+      "position": [
+        840,
+        -90
+      ]
+    },
+    {
+      "id": "confessed",
+      "log": "STAND-IN. Hob Brisk said what holds them: a merestone moved into Ostrow's barley. When it is set right, the keeper can lay them.",
+      "objectives": [
+        {
+          "text": "See the wrong set right and the dead laid",
+          "done_when": "$rev_outcome == \"laid\""
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        },
+        {
+          "to": "left_to_them",
+          "when": "$rev_outcome == \"burned\" and $rev_by_village == true"
+        },
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        }
+      ],
+      "position": [
+        1260,
+        -90
+      ]
+    },
+    {
+      "id": "bold",
+      "log": "STAND-IN. The bold will dig Hob Brisk up at noon, cut out the heart and burn it on the river bank.",
+      "objectives": [
+        {
+          "text": "Be at the graves by the shrine at noon",
+          "at": "westend.graves",
+          "done_when": "$rev_outcome != \"\""
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$rev_outcome == \"laid\""
+        },
+        {
+          "to": "left_to_them",
+          "when": "$rev_outcome == \"burned\" and $rev_by_village == true"
+        },
+        {
+          "to": "burned",
+          "when": "$rev_outcome == \"burned\""
+        }
+      ],
+      "position": [
+        840,
+        90
+      ]
+    },
+    {
+      "id": "laid",
+      "complete": true,
+      "log": "STAND-IN. Mother Agnet laid an absolution on Hob Brisk's breast. The dead walk no more, and the called are mending.",
+      "position": [
+        1680,
+        -90
+      ]
+    },
+    {
+      "id": "burned",
+      "complete": true,
+      "log": "STAND-IN. The heart went into the fire on the river bank. Nobody walks now. Ama Brisk will not look at me.",
+      "position": [
+        1260,
+        90
+      ]
+    },
+    {
+      "id": "left_to_them",
+      "fail": true,
+      "log": "STAND-IN. I left it too long. The bold went without me, dug Hob Brisk up and burned the heart.",
+      "position": [
+        1260,
+        210
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 20
+  },
+  "track": true
+}
