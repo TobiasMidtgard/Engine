@@ -85,9 +85,9 @@ pub use character::{
 };
 pub use clock::{GameClock, TimeSkipped, WaitRequest, hour_in};
 pub use combat::{
-    Approach, AttackPhase, AttackWindow, BodyHit, BodyInjuries, BodyZone, CombatDifficulty,
-    CombatSkills, CuttingEdge, DifficultyTier, ItemClass, Knockback, Loadout, MeleeContact,
-    MeleeJudge, ZoneInjury, judges_melee,
+    Approach, AttackPhase, AttackWindow, BodyHealth, BodyHit, BodyInjuries, BodyZone,
+    CombatDifficulty, CombatSkills, CuttingEdge, DifficultyTier, ItemClass, Knockback, Loadout,
+    MeleeContact, MeleeJudge, ZoneInjury, judges_melee,
 };
 pub use cover::{CoverCell, CoverKind, GroundCover};
 pub use environment::*;

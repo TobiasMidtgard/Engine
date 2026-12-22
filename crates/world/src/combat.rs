@@ -315,6 +315,47 @@ impl BodyInjuries {
     }
 }
 
+/// How a body fares as a whole: its health as a share of full health and whether it is down
+/// (dead or out cold, nobody's foe). Written by whatever keeps that body's health (the RPG's
+/// vitals, an NPC keeper, a game); read by any module that needs to know whether a body is
+/// worth attacking, healing or fleeing from (magic's creatures, AI, combat, UI). A body
+/// without one counts as whole and up.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BodyHealth {
+    /// 0 (no health left) .. 1 (full health).
+    pub share: f32,
+    /// Dead or out cold.
+    pub down: bool,
+}
+
+impl Default for BodyHealth {
+    fn default() -> Self {
+        Self {
+            share: 1.0,
+            down: false,
+        }
+    }
+}
+
+impl BodyHealth {
+    pub fn new(share: f32, down: bool) -> Self {
+        Self {
+            share: if share.is_finite() {
+                share.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            down,
+        }
+    }
+
+    /// Up and with any health left: a body that can still act and be fought.
+    pub fn standing(&self) -> bool {
+        !self.down && self.share > 0.0
+    }
+}
+
 /// The phase of a strike, as the animation plays it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum AttackPhase {
@@ -495,6 +536,18 @@ pub struct WeaponPiece {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn body_health_is_whole_by_default_and_clamped() {
+        assert!(BodyHealth::default().standing());
+        assert_eq!(BodyHealth::new(1.7, false).share, 1.0);
+        assert_eq!(BodyHealth::new(f32::NAN, false).share, 0.0);
+        assert!(!BodyHealth::new(0.0, false).standing());
+        assert!(!BodyHealth::new(0.6, true).standing());
+        let h: BodyHealth = serde_json::from_str("{\"down\":true}").unwrap();
+        assert_eq!(h.share, 1.0);
+        assert!(h.down);
+    }
 
     #[test]
     fn the_first_melee_judge_stays() {
