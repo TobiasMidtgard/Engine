@@ -916,6 +916,22 @@ compresses and stretches.
   helper's (`SUPPORT_SPEED` suits them); setting the params to 0 lets go where they stand.
   `generated_shots supports <rocketbox dir>` is a lane at dusk after a brawl (`SUPPORTS_OFF`
   gets each up alone, limping beside his friend, `SUPPORTS_ONLY`, `SUPPORTS_FILM`).
+- **A stretcher carried by two (`stretcher.rs`, `build/humanoid/stretcher.rs`).**
+  `spawn_stretcher` lays one on the ground (two poles `STRETCHER_GAP` apart and
+  `STRETCHER_LENGTH` long, a canvas bed, feet `POLE_DOWN` high; its front toward its −Z) for a
+  front and a back bearer, with the body on it (fire `on_stretcher` on the body: on its back,
+  arms along its sides, head at the back). The front bearer stands ahead of it facing the
+  front, the back one `BEARER_SPAN` behind him, each with `stretcher_end` 0 or 1. Both fire
+  `lift_stretcher` (`LIFT_STRETCHER_SECS`, up at `STRETCHER_UP_AT`) and set
+  `carrying_stretcher` 1: a squat (the back one deeper, leaning over the poles), the fists
+  closing on the pole ends, a rise to `POLE_HELD`; then a layer over `move` per end
+  (`stretcher_held_front` / `_back`) keeps the arms on the poles while they walk.
+  `set_down_stretcher` with `carrying_stretcher` 0 lowers it (`STRETCHER_DOWN_AT`) and lets go.
+  While both bearers' `stretcher_grip` curves are on, `follow_stretchers` puts the stretcher
+  between their four fists and the body on its bed; otherwise it lies where it was put.
+  `generated_shots stretchers <rocketbox dir>` is an infirmary courtyard of a grey morning
+  (`STRETCHERS_OFF` slides the stretcher between bearers walking as usual,
+  `STRETCHERS_ONLY`, `STRETCHERS_FILM`).
 - **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
   (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
   `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back

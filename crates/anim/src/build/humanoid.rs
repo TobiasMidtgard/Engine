@@ -61,6 +61,7 @@ mod shop;
 mod shower;
 mod smithy;
 mod snow;
+mod stretcher;
 mod support;
 mod takedown;
 mod talk;
@@ -253,6 +254,12 @@ pub use snow::{
     ROLL_RADII, ROLL_SECS, ROLL_SNOW, ROLL_SPEED, ROLL_STRIDE, ROLLING_SNOW, SCOOPED_AT,
     SNOWBALL_CLIP, SNOWBALL_HITS_AT, SNOWBALL_RADIUS, SNOWBALL_RELEASE, SNOWBALL_SECS,
     SNOWBALL_SPEED, ball_middle, lift_ball_at, snowball_at, snowball_flight_secs,
+};
+pub use stretcher::{
+    BEARER_SPAN, CARRYING_STRETCHER, GRIP_Z, LIFT_STRETCHER, LIFT_STRETCHER_CLIPS,
+    LIFT_STRETCHER_SECS, ON_STRETCHER, POLE_DOWN, POLE_HELD, SET_DOWN_STRETCHER,
+    SET_DOWN_STRETCHER_CLIPS, SET_DOWN_STRETCHER_SECS, STRETCHER_DOWN_AT, STRETCHER_END,
+    STRETCHER_GAP, STRETCHER_GRIP, STRETCHER_HELD, STRETCHER_LENGTH, STRETCHER_UP_AT,
 };
 pub use support::{
     HELP_UP, HELP_UP_SECS, HELPED_UP, HELPER_AT, HOLDING_UP, LEANING_ON, ON_FEET_AT, SUPPORT_SPEED,
@@ -4721,6 +4728,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(from_above::clips(s))
     .chain(drag::clips(s))
     .chain(support::clips(s))
+    .chain(stretcher::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5122,6 +5130,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = carry::layers(leaning);
     // Leaning on a helper's shoulders, or holding one up, walking or standing.
     let leaning = support::layers(leaning);
+    // The poles of a stretcher in both fists, at either end.
+    let leaning = stretcher::layers(leaning);
     // A pike pole held up ahead in both hands, braced when standing still.
     let leaning = pike::layers(leaning);
     // Searching after a noise: the trunk wary, the head sweeping.
@@ -5222,6 +5232,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(from_above::states())
             .chain(drag::states())
             .chain(support::states())
+            .chain(stretcher::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5386,6 +5397,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(from_above::transitions())
             .chain(carry::transitions())
             .chain(drag::transitions())
+            .chain(stretcher::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

@@ -167,19 +167,29 @@ impl BoneAttachment {
 
 #[allow(clippy::type_complexity)]
 pub(crate) fn attachment_system(
-    characters: Query<
-        (
-            &Animator,
-            Ref<GlobalTransform>,
-            Option<&Retarget>,
-            Option<Ref<HeldItems>>,
-            Option<&AnimationParams>,
-        ),
-        (Without<BoneAttachment>, Without<HoePart>),
-    >,
+    mut people: ParamSet<(
+        Query<
+            (
+                &Animator,
+                Ref<GlobalTransform>,
+                Option<&Retarget>,
+                Option<Ref<HeldItems>>,
+                Option<&AnimationParams>,
+            ),
+            (Without<BoneAttachment>, Without<HoePart>),
+        >,
+        // The bodies lying on carried stretchers.
+        Query<
+            (&mut Transform, &mut GlobalTransform),
+            (With<Animator>, Without<BoneAttachment>, Without<HoePart>),
+        >,
+    )>,
     mut q: Query<(&BoneAttachment, &mut Transform, &mut GlobalTransform)>,
     mut hoes: Query<(&HoePart, &mut Transform, &mut GlobalTransform), Without<BoneAttachment>>,
+    mut stretchers: crate::stretcher::Stretchers,
+    mut stretcher_parts: crate::stretcher::StretcherParts,
 ) {
+    let characters = people.p0();
     for (part, mut t, mut gt) in &mut hoes {
         let Some((pos, rot, scale)) = characters
             .get(part.person)
@@ -226,6 +236,19 @@ pub(crate) fn attachment_system(
             t.scale = Vec3::ONE;
         }
         *gt = GlobalTransform::from(*t);
+    }
+    // Stretchers between their bearers' fists, the bodies on them on their beds.
+    let on_beds = crate::stretcher::follow_stretchers(&mut stretchers, &mut stretcher_parts, |e| {
+        let (animator, owner, ..) = characters.get(e).ok()?;
+        crate::stretcher::fists(animator, &owner)
+    });
+    let mut bodies = people.p1();
+    for (at, body) in on_beds {
+        if let Ok((mut t, mut gt)) = bodies.get_mut(body) {
+            t.translation = at.translation;
+            t.rotation = at.rotation;
+            *gt = GlobalTransform::from(*t);
+        }
     }
 }
 

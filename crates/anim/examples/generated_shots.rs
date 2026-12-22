@@ -181,6 +181,11 @@
 //!   moments (`SUPPORTS_ONLY=a,b` for some), or with `SUPPORTS_FILM=1` frames at 30 fps;
 //!   `SUPPORTS_OFF=1` plays what there was before (each gets up alone and limps beside his
 //!   friend).
+//! * `stretchers`: the wounded carried in on stretchers across an infirmary courtyard, two
+//!   bearers to each, walking up to their ends, lifting together, carrying in step and
+//!   setting it down. Stills at their own moments (`STRETCHERS_ONLY=a,b` for some), or with
+//!   `STRETCHERS_FILM=1` frames at 30 fps; `STRETCHERS_OFF=1` plays what there was before (the
+//!   stretcher slid along between bearers walking as usual).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -682,6 +687,10 @@ fn main() {
     }
     if mode == "supports" {
         supports(&models, &out, width, height);
+        return;
+    }
+    if mode == "stretchers" {
+        stretchers(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -14874,6 +14883,369 @@ fn supports(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                 _ => (
                     c + DVec3::new(0.5, 1.5, -3.4),
                     c + DVec3::new(-0.2, 1.0, 0.0),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Carrying the wounded in on stretchers across an infirmary courtyard on a grey morning.
+/// Two men each lie on a stretcher by the gate cart; two bearers walk up to each, turn to
+/// their ends, squat and lift together, carry it in step toward the infirmary door and set
+/// it down. `STRETCHERS_OFF=1` plays what there was before: the bearers walk up and along as
+/// they always did and the stretcher slides along between them at hand height.
+fn stretchers(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CARRYING_STRETCHER, GRIP_Z, LIFT_STRETCHER, LIFT_STRETCHER_SECS, ON_STRETCHER, POLE_HELD,
+        SET_DOWN_STRETCHER, SET_DOWN_STRETCHER_SECS, STRETCHER_END, STRETCHER_LENGTH,
+    };
+    use engine_anim::stretcher::{StretcherPart, spawn_stretcher};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("STRETCHERS_OFF").is_ok();
+    let film = std::env::var("STRETCHERS_FILM").is_ok();
+    let only = std::env::var("STRETCHERS_ONLY").ok();
+    let mut s = stage(width, height);
+    // A grey morning: a high, cool sun from the right.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 8_000.0;
+            l.color = [0.92, 0.95, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(-0.6, -0.62, -0.45), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(4100 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    // The courtyard: flagstones inside cloister walls, the infirmary door ahead.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, -3.0), 0x7a7468)],
+    );
+    let mut walls = vec![
+        ([0.6, 4.2, 22.0], DVec3::new(-5.4, 2.1, -1.0), 0xa39985),
+        ([0.6, 4.0, 22.0], DVec3::new(5.6, 2.0, -1.0), 0xa89e8b),
+        ([11.6, 4.6, 0.6], DVec3::new(0.1, 2.3, -9.0), 0x9d937f),
+        // The gate wall behind, the gate standing open.
+        ([4.0, 4.0, 0.6], DVec3::new(-3.4, 2.0, 9.6), 0xa39985),
+        ([4.4, 4.0, 0.6], DVec3::new(3.6, 2.0, 9.6), 0xa39985),
+        ([3.0, 0.9, 0.6], DVec3::new(0.2, 3.55, 9.6), 0xa39985),
+        ([0.1, 2.9, 1.4], DVec3::new(-1.3, 1.45, 8.6), 0x4a3524),
+        // The infirmary door, its step and the lamp's bracket.
+        ([1.5, 2.5, 0.1], DVec3::new(0.3, 1.25, -8.68), 0x3b2a1b),
+        ([2.2, 0.16, 0.7], DVec3::new(0.3, 0.08, -8.4), 0x8f8673),
+        ([0.06, 0.06, 0.4], DVec3::new(1.4, 2.6, -8.5), 0x2a2622),
+        // A bench under the right wall, a cot beside the door.
+        ([0.45, 0.06, 2.6], DVec3::new(4.9, 0.46, -4.5), 0x6a4c30),
+        ([0.4, 0.44, 0.08], DVec3::new(4.9, 0.22, -5.6), 0x5c4128),
+        ([0.4, 0.44, 0.08], DVec3::new(4.9, 0.22, -3.4), 0x5c4128),
+        ([0.8, 0.08, 2.0], DVec3::new(-3.6, 0.42, -7.4), 0x6e5032),
+        ([0.75, 0.05, 1.9], DVec3::new(-3.6, 0.48, -7.4), 0xd8d0bc),
+    ];
+    // The cloister's piers along both walls.
+    for i in 0..6 {
+        let z = 5.5 - i as f64 * 2.6;
+        walls.push(([0.5, 3.2, 0.5], DVec3::new(-4.85, 1.6, z), 0xb0a692));
+        walls.push(([0.5, 3.2, 0.5], DVec3::new(5.05, 1.6, z), 0xb0a692));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &walls);
+    // The cart by the gate they were brought in on, straw spilling from it.
+    boxes(
+        &mut s,
+        DVec3::new(0.2, 0.0, 6.6),
+        0.0,
+        false,
+        &[
+            ([2.0, 0.08, 1.4], DVec3::new(0.0, 0.62, 0.0), 0x6a4c30),
+            ([2.0, 0.34, 0.05], DVec3::new(0.0, 0.83, -0.68), 0x5c4128),
+            ([1.7, 0.3, 1.1], DVec3::new(0.0, 0.8, 0.0), 0xc4a865),
+            ([1.2, 0.05, 0.9], DVec3::new(-0.4, 0.04, -1.0), 0xb89c5c),
+        ],
+    );
+    for x in [-1.05, 1.45] {
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.5,
+                height: 0.08,
+                segments: 22,
+            },
+            StandardMaterial::hex(0x4a3420).with_roughness(0.9),
+            Transform::from_translation(DVec3::new(x, 0.5, 6.6))
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        );
+    }
+    let lamp_at = DVec3::new(1.4, 2.45, -8.3);
+    solid(
+        &mut s,
+        Shape::Sphere {
+            radius: 0.08,
+            segments: 10,
+        },
+        StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.6, 0.25], 7.0),
+        Transform::from_translation(lamp_at),
+    );
+    let lt = Transform::from_translation(lamp_at + DVec3::new(0.0, 0.0, 0.4));
+    s.app.world.spawn((
+        lt,
+        GlobalTransform::from(lt),
+        PointLight {
+            color: [1.0, 0.62, 0.3],
+            intensity_lm: 1800.0,
+            range: 9.0,
+            radius: 0.08,
+        },
+    ));
+    // The pairs: (front bearer, back bearer, the hurt, the stretcher's middle, how late, the
+    // side the bearers come from: -1 left, 1 right).
+    let pairs = [
+        (
+            1usize,
+            6usize,
+            3usize,
+            DVec3::new(-1.6, 0.0, 2.2),
+            0.0f64,
+            -1.0f64,
+        ),
+        (5, 8, 7, DVec3::new(1.7, 0.0, 3.6), 1.6, 1.0),
+    ];
+    const WALK_IN: f64 = 2.3;
+    const IN_LEN: f64 = 2.2;
+    const TURN_SECS: f64 = 0.7;
+    const CARRY_SECS: f64 = 5.6;
+    const CARRY_SPEED: f64 = 0.85;
+    let half = STRETCHER_LENGTH as f64 * 0.5;
+    struct Pair {
+        bearers: [Entity; 2],
+        spots: [DVec3; 2],
+        hurt: Entity,
+        stretcher: Entity,
+        mid: DVec3,
+        late: f64,
+        side: f64,
+    }
+    let mut group = vec![];
+    for &(front, back, hurt, mid, late, side) in &pairs {
+        let k = |i: usize| people[i].1 as f64 / 1.8;
+        let spots = [
+            mid - DVec3::Z * (half + GRIP_Z[0] as f64 * k(front)),
+            mid + DVec3::Z * (half - GRIP_Z[1] as f64 * k(back)),
+        ];
+        let yaw = (side * std::f64::consts::FRAC_PI_2) as f32;
+        let from = DVec3::X * side * IN_LEN;
+        let bearers = [
+            spawn(&mut s, front, spots[0] + from, yaw),
+            spawn(&mut s, back, spots[1] + from, yaw),
+        ];
+        for (end, &b) in bearers.iter().enumerate() {
+            s.app
+                .world
+                .get_mut::<AnimationParams>(b)
+                .unwrap()
+                .set(STRETCHER_END, end as f32);
+        }
+        let hurt_e = spawn(&mut s, hurt, mid, 0.0);
+        let stretcher = spawn_stretcher(
+            &mut s.app.world,
+            Transform::from_translation(mid),
+            bearers[0],
+            bearers[1],
+            Some(hurt_e),
+        );
+        group.push(Pair {
+            bearers,
+            spots,
+            hurt: hurt_e,
+            stretcher,
+            mid,
+            late,
+            side,
+        });
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    // Before: the stretcher, its parts and the hurt put straight where it should be.
+    let place = |s: &mut Stage, p: &Pair, at: Transform| {
+        let w = &mut s.app.world;
+        *w.get_mut::<Transform>(p.stretcher).unwrap() = at;
+        let mut q = w.query::<(&StretcherPart, &mut Transform)>();
+        for (part, mut t) in q.iter_mut(w) {
+            if part.stretcher == p.stretcher {
+                t.translation = at.translation + (at.rotation * part.offset).as_dvec3();
+                t.rotation = at.rotation * part.turn;
+            }
+        }
+        let mut t = w.get_mut::<Transform>(p.hurt).unwrap();
+        t.translation = at.translation;
+        t.rotation = at.rotation;
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let lift_at = |g: usize| group[g].late + 0.6 + WALK_IN + TURN_SECS + 0.3;
+    let carry_at = |g: usize| lift_at(g) + LIFT_STRETCHER_SECS as f64 - 0.1;
+    let down_at = |g: usize| carry_at(g) + CARRY_SECS + 0.2;
+    let last = down_at(1) + SET_DOWN_STRETCHER_SECS as f64 + 0.9;
+    let (a, b) = (lift_at(0), lift_at(1));
+    let (a_carry, b_carry) = (carry_at(0), carry_at(1));
+    let a_down = down_at(0);
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 1.0),
+        ("a_ends", a - 0.1),
+        ("a_squat", a + 0.6),
+        ("a_lift", a + 1.05),
+        ("a_up", a + 1.7),
+        ("a_carry", a_carry + 2.2),
+        ("a_carry_side", a_carry + 3.2),
+        ("a_carry_back", a_carry + 4.2),
+        ("a_down", a_down + 0.85),
+        ("a_set", a_down + 1.8),
+        ("b_lift", b + 1.05),
+        ("b_carry", b_carry + 2.4),
+        ("yard_after", last - 0.3),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.8;
+    let mut walked = vec![0.0f64; group.len()];
+    let mut was_on = vec![false; group.len()];
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            for p in &group {
+                trigger(&mut s, p.hurt, ON_STRETCHER);
+            }
+        }
+        for g in 0..group.len() {
+            let (lift, carry, down) = (lift_at(g), carry_at(g), down_at(g));
+            let p = &group[g];
+            let walk_at = p.late + 0.6;
+            let came = IN_LEN * ease((t - walk_at) / WALK_IN);
+            let turn = ease((t - walk_at - WALK_IN) / TURN_SECS);
+            let pace = ease((t - carry) / 0.6) * (1.0 - ease((t - carry - CARRY_SECS + 0.6) / 0.6));
+            walked[g] += CARRY_SPEED * pace * STEP;
+            let yaw = (p.side * std::f64::consts::FRAC_PI_2 * (1.0 - turn)) as f32;
+            for (end, &e) in p.bearers.iter().enumerate() {
+                let pos = p.spots[end] + DVec3::X * p.side * (IN_LEN - came) - DVec3::Z * walked[g];
+                let mut tr = s.app.world.get_mut::<Transform>(e).unwrap();
+                tr.translation = pos;
+                tr.rotation = Quat::from_rotation_y(yaw);
+            }
+            let bearers = p.bearers;
+            if now(lift) && !before {
+                for e in bearers {
+                    set(&mut s, e, CARRYING_STRETCHER, 1.0);
+                    trigger(&mut s, e, LIFT_STRETCHER);
+                }
+            }
+            if now(down) && !before {
+                for e in bearers {
+                    set(&mut s, e, CARRYING_STRETCHER, 0.0);
+                    trigger(&mut s, e, SET_DOWN_STRETCHER);
+                }
+            }
+            if before {
+                let on = t >= lift + 0.5 && t < down + 0.8;
+                if on || was_on[g] {
+                    let mid = group[g].mid - DVec3::Z * walked[g];
+                    let y = if on { POLE_HELD as f64 } else { 0.26 };
+                    let at = Transform::from_translation(mid + DVec3::Y * y);
+                    place(&mut s, &group[g], at);
+                }
+                was_on[g] = on;
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                // Both stretchers in frame, from ahead and to the right, backing in with them.
+                let z = ((s.at(group[0].stretcher).z + s.at(group[1].stretcher).z) * 0.5)
+                    .clamp(-2.5, 3.0);
+                s.shoot(
+                    &out.join(format!(
+                        "stretchers_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    DVec3::new(2.6, 2.6, z - 5.8),
+                    DVec3::new(0.0, 0.7, z + 0.2),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let g = usize::from(name.starts_with("b_"));
+            let p = s.at(group[g].stretcher);
+            let c = DVec3::new(p.x, 0.0, p.z);
+            let out_side = group[g].side;
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (DVec3::new(1.4, 3.0, -7.2), DVec3::new(-0.2, 0.6, 1.4)),
+                // At the ends and lifting: from the open side, a little ahead.
+                "a_ends" | "a_squat" | "a_lift" | "a_up" | "b_lift" | "a_down" | "a_set" => (
+                    c + DVec3::new(-out_side * 3.4, 1.5, -1.6),
+                    c + DVec3::new(0.0, 0.55, 0.0),
+                ),
+                "a_carry_side" => (
+                    c + DVec3::new(-out_side * 3.6, 1.4, 0.2),
+                    c + DVec3::new(0.0, 0.8, 0.0),
+                ),
+                "a_carry_back" => (
+                    c + DVec3::new(0.8, 1.9, 3.8),
+                    c + DVec3::new(0.0, 0.9, -0.4),
+                ),
+                // Carrying: from ahead and to the side.
+                _ => (
+                    c + DVec3::new(-out_side * 1.6, 1.6, -4.0),
+                    c + DVec3::new(0.0, 0.8, 0.0),
                 ),
             };
             if !warmed {

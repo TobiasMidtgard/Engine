@@ -69,6 +69,7 @@ pub mod skeleton;
 pub mod skin;
 pub mod smithy;
 pub mod snow;
+pub mod stretcher;
 pub mod stunt;
 pub mod support;
 pub mod takedown;
@@ -311,6 +312,8 @@ impl Plugin for AnimationPlugin {
                     (alarm::play_alarm, alarm::show_alarm, alarm::ease_lantern).chain(),
                     // Fighting a fire: the bucket chain's hand-on, the wet sack.
                     (brigade::play_brigade, brigade::ease_brigade).chain(),
+                    // A stretcher carried by two: the lift, the set-down, each end's hold.
+                    (stretcher::play_stretcher, stretcher::ease_stretcher).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
