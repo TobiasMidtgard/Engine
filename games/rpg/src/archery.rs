@@ -52,7 +52,7 @@ use engine_ui::color::Color;
 use engine_ui::el::El;
 use engine_ui::node::{Node, Screen, Text};
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Corners, Justify, Pick, Position, Val};
+use engine_ui::style::{Align, Justify, Pick, Position, Val};
 use engine_ui::text::BOOK_FONT;
 use engine_ui::toast::{self, ToastKind};
 use serde_json::{Value, json};
@@ -100,6 +100,8 @@ const AIM_PX_PER_DEG: f32 = 14.0;
 /// The reticle's ring across with the string slack and at full draw, logical px.
 const RING_SLACK_PX: f32 = 58.0;
 const RING_FULL_PX: f32 = 22.0;
+/// The reticle's box, room for the widest ring, its ticks and the loading track.
+const AIM_BOX_PX: f32 = 120.0;
 /// A body's radius and height when no controller says, m.
 const BODY_R: f32 = 0.33;
 const BODY_H: f32 = 1.75;
@@ -1813,37 +1815,30 @@ fn take_back(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
 pub fn build_aim(world: &mut World, _args: &Value) -> Result<Entity, String> {
     let ring = El::new()
         .id("rpg_aim_ring")
-        .with_style(|s| {
-            s.size(RING_SLACK_PX, RING_SLACK_PX)
-                .radius(Corners::all(RING_SLACK_PX * 0.5))
-                .border(1.5, Color::hexa(0xf2ead8d0))
-                .row()
-                .align_items(Align::Center)
-                .justify(Justify::Center)
-        })
-        .child(
-            El::new()
-                .with_style(|s| {
-                    s.size(3.0, 3.0)
-                        .radius(Corners::all(1.5))
-                        .background(Color::hexa(0xfff6e0f0))
-                })
-                .pick_ignore(),
+        .paint("gilt_reticle")
+        .attach(
+            "GiltReticle",
+            &engine_ui::gilt::GiltReticle {
+                spread: RING_SLACK_PX,
+                tone: 0,
+                fill: -1.0,
+            },
         )
+        .with_style(|s| s.size(AIM_BOX_PX, AIM_BOX_PX).pick(Pick::Ignore))
         .pick_ignore();
     let aim = El::new()
         .id("rpg_aim")
         .class("col")
         .with_style(|s| {
             s.align_items(Align::Center)
-                .gap(10.0)
+                .gap(0.0)
                 .opacity(0.0)
                 .transition(0.15)
         })
         .child(
             El::new()
                 .with_style(|s| {
-                    s.size(64.0, 64.0)
+                    s.size(AIM_BOX_PX, AIM_BOX_PX)
                         .row()
                         .align_items(Align::Center)
                         .justify(Justify::Center)
@@ -1856,9 +1851,9 @@ pub fn build_aim(world: &mut World, _args: &Value) -> Result<Entity, String> {
                 .id("rpg_aim_words")
                 .text_style(|t| t.nowrap().caps(0.16).shadow())
                 .with_style(|s| {
-                    s.font_size(12.0)
+                    s.font_size(13.0)
                         .font_family(BOOK_FONT)
-                        .color(Color::hexa(0xe8dcbcd8))
+                        .color(Color::hexa(0xdcc48ee8))
                 })
                 .pick_ignore(),
         )
@@ -1872,7 +1867,7 @@ pub fn build_aim(world: &mut World, _args: &Value) -> Result<Entity, String> {
                 .top(Val::Percent(50.0))
                 .row()
                 .justify(Justify::Center)
-                .translate([0.0, -32.0])
+                .translate([0.0, -AIM_BOX_PX * 0.5])
                 .pick(Pick::Ignore)
         })
         .child(aim);
@@ -1932,8 +1927,20 @@ fn reticle(world: &mut World) {
     if !shown {
         return;
     }
-    let (size, colour, (wy, wp), words) = if let Some((px, hex, wander, words)) = gun {
-        (px, Color::hexa(hex), wander, words)
+    let (size, tone, fill, (wy, wp), words) = if let Some((px, hex, wander, words)) = gun {
+        // The gun's sight: loading fills a gold arc round the ring.
+        let g = world.get_resource::<crate::guns::Gun>();
+        let fill = g
+            .and_then(|g| g.loading.map(|left| 1.0 - left / g.load_s.max(0.1)))
+            .map_or(-1.0, |f| f.clamp(0.0, 1.0));
+        let tone = if fill >= 0.0 {
+            3
+        } else if hex == 0xf2d27ae8 {
+            1
+        } else {
+            0
+        };
+        (px, tone, fill, wander, words)
     } else {
         let Some(archer) = archer else {
             return;
@@ -1943,12 +1950,12 @@ fn reticle(world: &mut World) {
             .map_or(0.0, |s| archery::draw_frac(s, archer.draw_s));
         let shaking = d.full_s > archery::steady_s(archer.steady_aim);
         let size = RING_SLACK_PX + (RING_FULL_PX - RING_SLACK_PX) * frac;
-        let colour = if shaking {
-            Color::hexa(0xe88a6ad8)
+        let tone = if shaking {
+            2
         } else if frac >= 1.0 {
-            Color::hexa(0xf2d27ae8)
+            1
         } else {
-            Color::hexa(0xf2ead8c0)
+            0
         };
         // Called shot: the arrow goes where the mark is, so the ring doesn't wander.
         let wander = if archer.called_shot {
@@ -1962,26 +1969,28 @@ fn reticle(world: &mut World) {
             .map_or(0, |(_, n)| *n);
         (
             size,
-            colour,
+            tone,
+            -1.0,
             wander,
             format!("{}  {}", d.kind.label(), count),
         )
     };
-    if let Some(e) = find(world, "rpg_aim_ring")
-        && let Some(mut n) = world.get_mut::<Node>(e)
-    {
-        let w = Some(Val::Px(size));
-        if n.style.width != w {
-            n.style.width = w;
-            n.style.height = w;
-            n.style.radius = Some(Corners::all(size * 0.5));
+    if let Some(e) = find(world, "rpg_aim_ring") {
+        let want = engine_ui::gilt::GiltReticle {
+            spread: size,
+            tone,
+            fill,
+        };
+        if let Some(mut g) = world.get_mut::<engine_ui::gilt::GiltReticle>(e)
+            && *g != want
+        {
+            *g = want;
         }
-        if n.style.border_color != Some(colour) {
-            n.style.border_color = Some(colour);
-        }
-        let shift = Some([wy * AIM_PX_PER_DEG, -wp * AIM_PX_PER_DEG]);
-        if n.style.translate != shift {
-            n.style.translate = shift;
+        if let Some(mut n) = world.get_mut::<Node>(e) {
+            let shift = Some([wy * AIM_PX_PER_DEG, -wp * AIM_PX_PER_DEG]);
+            if n.style.translate != shift {
+                n.style.translate = shift;
+            }
         }
     }
     if let Some(e) = find(world, "rpg_aim_words")

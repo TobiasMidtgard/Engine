@@ -1072,41 +1072,58 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
     let track = El::new()
         .id("heat_track")
         .with_style(|s| {
-            // An iron channel in a fine gold edge, the embers brightening along it.
-            s.size(HEAT_W, 30.0)
-                .radius(Corners::all(3.0))
+            // A narrow iron channel in a fine gold edge, the embers brightening along it.
+            s.at(0.0, 8.0)
+                .size(HEAT_W, 14.0)
+                .radius(Corners::all(7.0))
                 .background(Fill::Linear {
-                    from: Color::hex(0x140c08),
-                    to: Color::hex(0xa8401a),
+                    from: Color::hex(0x120a06),
+                    to: Color::hex(0xb8481c),
                     angle_deg: 90.0,
                 })
-                .border(1.0, Color::hex(0xc9a86a).with_alpha(0.6))
-                .shadow(Shadow::new(Color::hexa(0x000000a0), 8.0, 2.0))
+                .border(1.0, Color::hex(0xc9a86a).with_alpha(0.55))
+                .shadow(Shadow::new(Color::hexa(0x000000b0), 10.0, 2.0))
         })
         .pick_ignore();
+    // The window: a dark gilt frame standing over the channel, a diamond at each end.
     let window = El::new()
         .id("heat_window")
         .with_style(move |s| {
-            s.at(lo * HEAT_W, 0.0)
-                .size((hi - lo) * HEAT_W, 30.0)
-                .background(Fill::Linear {
-                    from: Color::hex(0x8a6630),
-                    to: Color::hex(0x5a4020),
-                    angle_deg: 90.0,
-                })
+            s.at(lo * HEAT_W, 2.0)
+                .size((hi - lo) * HEAT_W, 26.0)
+                .radius(Corners::all(3.0))
+                .background(Color::hexa(0x2a1c0cb8))
                 .border(1.5, engine_ui::gilt::gold_light())
+                .shadow(Shadow::glow(Color::hexa(0xe8c27a40), 10.0))
         })
         .pick_ignore();
+    let end = |x: f32| {
+        El::new()
+            .with_style(move |s| {
+                s.at(x - 6.0, 9.0)
+                    .size(12.0, 12.0)
+                    .rotate_deg(45.0)
+                    .background(Fill::Linear {
+                        from: Color::hex(0xfff0c0),
+                        to: Color::hex(0x9a7840),
+                        angle_deg: 90.0,
+                    })
+                    .border(1.2, Color::hex(0x120d07))
+            })
+            .pick_ignore()
+    };
     let heart = El::new()
         .id("heat_heart")
         .with_style(move |s| {
-            s.at((mid - band * 0.5) * HEAT_W, 0.0)
-                .size(band * HEAT_W, 30.0)
+            s.at((mid - band * 0.5) * HEAT_W, 8.0)
+                .size(band * HEAT_W, 14.0)
+                .radius(Corners::all(2.0))
                 .background(Fill::Linear {
-                    from: Color::hex(0xc9a35a),
-                    to: Color::hex(0xfff0c0),
+                    from: Color::hex(0xd8b060),
+                    to: Color::hex(0xfff4d0),
                     angle_deg: 0.0,
                 })
+                .shadow(Shadow::glow(Color::hexa(0xffe0a070), 14.0))
         })
         .pick_ignore();
     let t = c.heat.unwrap_or(0.0);
@@ -1140,6 +1157,8 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
         .child(track)
         .child(window)
         .child(heart)
+        .child(end(lo * HEAT_W))
+        .child(end(hi * HEAT_W))
         .child(tick)
         .child(marker);
     let said_color = match c.tone {

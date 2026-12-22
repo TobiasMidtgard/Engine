@@ -95,6 +95,7 @@ fn reveal(world: &mut World) {
     let card_first = world
         .get_resource::<crate::beyond::Cards>()
         .is_some_and(|c| c.showing.is_some() || !c.queue.is_empty());
+    let sheet = screens::sheet_open(world);
     let Some(mut r) = world.get_resource_mut::<Reveals>() else {
         return;
     };
@@ -109,7 +110,7 @@ fn reveal(world: &mut World) {
         }
         None => false,
     };
-    let upcoming = if card_first {
+    let upcoming = if card_first || sheet {
         None
     } else {
         r.queue.pop_front()

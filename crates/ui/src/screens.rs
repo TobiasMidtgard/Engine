@@ -61,6 +61,14 @@ fn send(world: &mut World, ev: UiEvent) {
 }
 
 /// The open (not closing) screen with this key.
+/// Whether a sheet is open: a modal screen over the HUD (layer above 9), not closing. Words
+/// and cards that would show through its scrim across its key hints wait while one is.
+pub fn sheet_open(world: &mut World) -> bool {
+    let mut q = world.query::<&Screen>();
+    q.iter(world)
+        .any(|s| s.modal && !s.closing && s.layer > 9 && s.presence > 0.0)
+}
+
 pub fn find_screen(world: &mut World, key: &str) -> Option<Entity> {
     let mut q = world.query::<(Entity, &Screen)>();
     q.iter(world)

@@ -61,6 +61,9 @@ pub fn ui_slot(slot: Slot) -> EquipSlot {
 /// The icon for an item.
 pub fn icon_for(def: &engine_rpg::ItemDef) -> &'static str {
     let id = def.id.as_str();
+    if let Some(icon) = made_icon(id) {
+        return icon;
+    }
     match def.category.as_str() {
         "weapon" => match def.type_name.as_str() {
             "Axes" => "axe",
@@ -81,7 +84,8 @@ pub fn icon_for(def: &engine_rpg::ItemDef) -> &'static str {
         "focus" if id == "ring" => "ring",
         "focus" if id == "orb" => "gem_sapphire",
         "focus" => "staff",
-        "ammo" => "bow",
+        "ammo" if def.type_name == "Arrows" => "item_arrow",
+        "ammo" => "item_powder_round",
         "armour" | "clothing" => match def.slots.first() {
             Some(Slot::Head) => "helmet",
             Some(Slot::Hands) | Some(Slot::Arms) => "gloves",
@@ -157,6 +161,40 @@ pub fn icon_for(def: &engine_rpg::ItemDef) -> &'static str {
         },
         _ => "backpack",
     }
+}
+
+/// Traps, locks, parts and tools with a drawn icon of their own (make_items.py).
+fn made_icon(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "spring_trap" => "item_trap",
+        "snare" | "fishing_line_and_snares" => "item_snare",
+        "cage_trap" => "item_cage",
+        "tripwire_bell" | "small_bell" => "item_bell",
+        "padlock" | "strongbox_lock" | "combination_lock" => "item_padlock",
+        "door_lock" => "item_lock_plate",
+        "smoke_mine" | "smoke_jar" => "item_smoke_jar",
+        "powder_charge" => "item_powder_keg",
+        "black_powder" => "item_powder_horn",
+        "noisemaker" => "item_rattle",
+        "clockwork_decoy" => "item_windup",
+        "grapple" | "tether_bolts" | "raft_hook" => "item_grapple",
+        "zipline_trolley" => "item_pulley",
+        "springs_and_gears" => "item_gears",
+        "wire" => "item_wire",
+        "brass_fittings" => "item_fittings_brass",
+        "iron_fittings" | "nails" => "item_fittings_iron",
+        "iron_ingot" | "bog_iron" => "item_ingot_iron",
+        "steel_ingot" => "item_ingot_steel",
+        "brass" => "item_ingot_brass",
+        "spyglass" => "item_spyglass",
+        "dark_lantern" | "signal_lamp" | "lantern" => "item_lantern",
+        "pry_bar" => "item_pry_bar",
+        "whetstone" => "item_whetstone",
+        "repair_kit" | "forgers_kit" | "tilers_kit" | "disguise_kit" | "key_blanks_and_files" => {
+            "item_toolkit"
+        }
+        _ => return None,
+    })
 }
 
 /// The first tag of an item (`""` when it has none).

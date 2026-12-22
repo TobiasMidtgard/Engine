@@ -418,6 +418,38 @@ fn main() {
         shot(&mut app, "gilt_title.png");
         return;
     }
+    // Aiming reticles (GILT_RETICLE): slack, drawn and ready, shaking, a gun loading.
+    if std::env::var("GILT_RETICLE").is_ok() {
+        let states: [(f32, u8, f32); 5] = [
+            (58.0, 0, -1.0),
+            (36.0, 0, -1.0),
+            (22.0, 1, -1.0),
+            (22.0, 2, -1.0),
+            (30.0, 3, 0.62),
+        ];
+        let mut row = El::new()
+            .class("row")
+            .with_style(|s| s.gap(40.0).align_items(engine_ui::style::Align::Center));
+        for (spread, tone, fill) in states {
+            row = row.child(
+                El::new()
+                    .paint("gilt_reticle")
+                    .attach(
+                        "GiltReticle",
+                        &engine_ui::gilt::GiltReticle { spread, tone, fill },
+                    )
+                    .with_style(|s| s.size(120.0, 120.0)),
+            );
+        }
+        let screen = El::new()
+            .class("screen")
+            .with_style(|s| s.center())
+            .child(row);
+        spawn(&mut app, "gilt_reticle", 0, &screen);
+        app.update_n(30);
+        shot(&mut app, "gilt_reticle.png");
+        return;
+    }
     spawn(&mut app, "gilt_hud", 0, &hud);
     app.update_n(40);
     // The boss bar, then the foe frame in its place (a game shows one at a time).

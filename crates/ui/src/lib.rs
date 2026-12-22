@@ -360,6 +360,7 @@ fn register_types(app: &mut App) {
     .register_component::<gilt::GiltBar>("A vital bar that leans at its start and ends in a point (paint: gilt_bar): bind/max data paths, dark and lit colours, numbers, slant.")
     .register_component::<gilt::field::TextField>("A gilt text field (paint: gilt_field; gilt::field::field builds one): value, placeholder, max_len, bind (data path), submit (action on Enter).")
     .register_component::<gilt::GiltEffect>("Something on the body as a round gilt mark with a ring for its time left (paint: gilt_effect): icon, harmful, left (1..0; below 0 no ring), count.")
+    .register_component::<gilt::GiltReticle>("An aiming reticle in gilt (paint: gilt_reticle): spread (ring across, logical px), tone (0 rest, 1 ready, 2 shaking, 3 loading), fill (0..1 loading arc; below 0 none).")
     .register_component::<gilt::GiltGait>("A ridden horse's gait as four diamonds, walk to gallop (paint: gilt_gait): bind (0 standing .. 4 galloping), blown (1: the lit ones burn red).")
     .register_component::<gilt::GiltDiamond>("A status or mark (paint: gilt_diamond): icon (a gilt_* picture is drawn as it is, others in a small diamond), lit, tint.")
     .register_component::<gilt::GiltRow>("A gilt menu row (paint: gilt_row): icon, word, rule (0 none, 1 faint, 2 plain) over it.")

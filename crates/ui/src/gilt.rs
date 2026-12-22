@@ -711,6 +711,82 @@ fn paint_effect(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     }
 }
 
+// ------------------------------------------------------------------------------- reticle
+
+/// An aiming reticle in gilt (`paint: "gilt_reticle"`): four fine arcs of a ring with gaps
+/// at the cardinals, a gold tick and jewel at each gap pointing in, a diamond at the heart.
+/// The ring is `spread` logical px across (it closes as a bow is drawn, opens with sway);
+/// `tone` 0 at rest (ivory), 1 ready (gold, a soft glow), 2 shaking (ember), 3 loading;
+/// `fill` 0..1 draws a gold arc round a dark track (a gun loading; below 0 none).
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltReticle {
+    pub spread: f32,
+    pub tone: u8,
+    pub fill: f32,
+}
+
+fn paint_reticle(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+    let Some(g) = world.get::<GiltReticle>(e).cloned() else {
+        return;
+    };
+    let r = ctx.rect;
+    let px = ctx.px;
+    let c = r.center();
+    let room = r.w.min(r.h) * 0.5 - 14.0 * px;
+    let rad = (g.spread * 0.5 * px).clamp(6.0 * px, room.max(6.0 * px));
+    let ember = Color::hex(0xd8684e);
+    let hue = match g.tone {
+        1 => gold_light(),
+        2 => ember,
+        3 => gold(),
+        _ => ivory().with_alpha(0.86),
+    };
+    let shade = Color::hexa(0x000000a0);
+    if g.tone == 1 {
+        ctx.glow(c, rad * 1.6 + 8.0 * px, gold().with_alpha(0.22), 1.4);
+    }
+    // Four arcs, each a quarter less its gap, centred on the diagonals.
+    let gap = (10.0 * px / rad).clamp(0.22, 0.75);
+    let sweep = FRAC_PI_2 - gap;
+    let ring = Vec2::splat(rad);
+    for i in 0..4 {
+        let start = FRAC_PI_4 + i as f32 * FRAC_PI_2 - sweep * 0.5;
+        ctx.ring(c, ring, 3.4 * px, shade, start, sweep, 0.0);
+        ctx.ring(c, ring, 1.2 * px, hue, start, sweep, 0.0);
+    }
+    // Loading: the dark track, and the gold arc as far as it has come.
+    if g.fill >= 0.0 {
+        let track = Vec2::splat(rad + 5.0 * px);
+        ctx.ring(c, track, 3.6 * px, Color::hexa(0x000000b0), 0.0, TAU, 0.0);
+        let f = g.fill.clamp(0.0, 1.0);
+        if f > 0.0 {
+            ctx.ring(c, track, 2.0 * px, gold_light(), 0.0, TAU * f, 0.0);
+        }
+    }
+    // A tick in each gap, from just inside the ring outward, a jewel at its outer end.
+    let out = if g.fill >= 0.0 { 8.0 } else { 2.0 } * px;
+    for (dx, dy) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)] {
+        let d = Vec2::new(dx, dy);
+        let a = c + d * (rad - (rad * 0.18).min(4.0 * px));
+        let b = c + d * (rad + out + 5.0 * px);
+        ctx.line(a, b, 3.4 * px, shade, 0.0);
+        ctx.line(a, b, 1.4 * px, hue, 0.0);
+        let j = c + d * (rad + out + 7.5 * px);
+        diamond_fill(ctx, j, 3.4 * px, shade);
+        diamond_fill(ctx, j, 2.3 * px, hue);
+    }
+    // The heart.
+    diamond_fill(ctx, c, 2.9 * px, shade);
+    let heart = match g.tone {
+        1 => gold_light(),
+        2 => ember,
+        _ => bright(),
+    };
+    diamond_fill(ctx, c, 1.9 * px, heart);
+}
+
 // ------------------------------------------------------------------------------- gait
 
 /// A ridden horse's gait as four diamonds on a fine line, walk to gallop, lit up to the
@@ -2099,6 +2175,7 @@ pub fn add_painters(p: &mut Painters) {
     p.add("gilt_gait", paint_gait);
     p.add("gilt_field", field::paint_field);
     p.add("gilt_effect", paint_effect);
+    p.add("gilt_reticle", paint_reticle);
     p.add("gilt_compass", paint_compass);
     p.add("gilt_minimap", paint_minimap);
     p.add("gilt_row", paint_row);

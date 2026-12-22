@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="iron" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#ffffff"/><stop offset="0.50" stop-color="#b5c2d2"/><stop offset="1.00" stop-color="#4f5d70"/></linearGradient>
+<linearGradient id="dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#a4adb8"/><stop offset="0.50" stop-color="#5c6672"/><stop offset="1.00" stop-color="#262c34"/></linearGradient>
+<linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#f4f9ff"/><stop offset="0.50" stop-color="#a8bcd4"/><stop offset="1.00" stop-color="#465a74"/></linearGradient>
+<linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#fff0bd"/><stop offset="0.50" stop-color="#e8b65a"/><stop offset="1.00" stop-color="#8f5a1c"/></linearGradient>
+<linearGradient id="copper" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#ffd2a8"/><stop offset="0.50" stop-color="#d0803e"/><stop offset="1.00" stop-color="#6e3412"/></linearGradient>
+<linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#d09868"/><stop offset="0.50" stop-color="#8a5432"/><stop offset="1.00" stop-color="#46281a"/></linearGradient>
+<linearGradient id="rope" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#f0d8a0"/><stop offset="0.50" stop-color="#bf9658"/><stop offset="1.00" stop-color="#6a4a22"/></linearGradient>
+<linearGradient id="clay" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#dca07a"/><stop offset="0.50" stop-color="#a0603c"/><stop offset="1.00" stop-color="#52301c"/></linearGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#fbf4e0"/><stop offset="0.50" stop-color="#e0d0a8"/><stop offset="1.00" stop-color="#9a8a62"/></linearGradient>
+<linearGradient id="stone" x1="0" y1="0" x2="1" y2="1"><stop offset="0.00" stop-color="#b4b8bc"/><stop offset="0.50" stop-color="#7a8086"/><stop offset="1.00" stop-color="#3a3e44"/></linearGradient>
+<linearGradient id="horn" x1="0" y1="0" x2="1" y2="0"><stop offset="0.00" stop-color="#f6ecd2"/><stop offset="0.50" stop-color="#c9b088"/><stop offset="1.00" stop-color="#6a5434"/></linearGradient>
+<radialGradient id="lead" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#f2f6fa"/><stop offset=".5" stop-color="#8a94a4"/><stop offset="1" stop-color="#363c46"/></radialGradient>
+<radialGradient id="flame" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffc24a"/><stop offset="1" stop-color="#c0501a"/></radialGradient>
+<radialGradient id="glass" cx=".5" cy=".55" r=".7"><stop offset="0" stop-color="#fff6d0"/><stop offset=".5" stop-color="#f0b450"/><stop offset="1" stop-color="#8a4a18"/></radialGradient>
+<linearGradient id="lens" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8f4ff"/><stop offset="1" stop-color="#3a5e86"/></linearGradient>
+<radialGradient id="smoke" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#f2f2f0"/><stop offset="1" stop-color="#8a8e94"/></radialGradient>
+</defs>
+<g stroke="#0c0f16" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke"><path d="M22 6 C14 8 12 16 18 18 C14 12 24 10 26 14 C28 8 36 8 38 14 C42 10 50 14 44 20 C52 18 52 8 42 6 C38 2 28 2 22 6 Z" fill="url(#smoke)"/></g><g stroke="#0c0f16" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke"><path d="M23 22 L41 22 L41 27 C51 31 54 42 50 51 C46 59 18 59 14 51 C10 42 13 31 23 27 Z" fill="url(#clay)"/><rect x="24.5" y="17" width="15" height="7" rx="2" fill="url(#wood)"/></g><path d="M15 40 C24 44 40 44 49 40" stroke="#0c0f16" stroke-width="1.4" fill="none" opacity=".55"/><path d="M19 34 C17 40 17 46 19 50" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>
+</svg>

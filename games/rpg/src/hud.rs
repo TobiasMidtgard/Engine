@@ -464,6 +464,19 @@ pub fn update(world: &mut World) {
         n.style.opacity = Some(hud_alpha);
         n.style.transition = Some(0.2);
     }
+    // A drawn bow or an aimed gun has its own gilt reticle: the grapple's sight steps back.
+    let aiming = screens::find_screen(world, crate::archery::AIM_SCREEN)
+        .and_then(|r| screens::find_in(world, r, "rpg_aim"))
+        .and_then(|e| world.get::<Node>(e))
+        .is_some_and(|n| n.style.opacity == Some(1.0));
+    let sight_alpha = if aiming { 0.0 } else { 1.0 };
+    if let Some(e) = screens::find_in(world, root, "rpg_sight")
+        && let Some(mut n) = world.get_mut::<Node>(e)
+        && n.style.opacity != Some(sight_alpha)
+    {
+        n.style.opacity = Some(sight_alpha);
+        n.style.transition = Some(0.12);
+    }
     let dist = quest_distance(world);
     let dist_on = if dist.is_some() { 1.0 } else { 0.0 };
     if let Some(m) = dist {

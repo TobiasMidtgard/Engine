@@ -195,11 +195,7 @@ pub fn subtitles_system(world: &mut World) {
     };
     // Under another modal screen (a sheet, a bench) the lines would show through its scrim
     // across its key hints: they wait, unseen, until it closes.
-    let covered = !talking && {
-        let mut q = world.query::<&Screen>();
-        q.iter(world)
-            .any(|s| s.modal && !s.closing && s.layer > 9 && s.presence > 0.0)
-    };
+    let covered = !talking && crate::screens::sheet_open(world);
     if let Some(mut n) = world.get_mut::<Node>(list) {
         let want_op = if covered { Some(0.0) } else { None };
         if n.style.opacity != want_op {

@@ -657,9 +657,19 @@ fn cards(world: &mut World) {
     let title_up = world
         .get_resource::<crate::titles::Reveals>()
         .is_some_and(|r| r.showing());
+    // A card over a sheet (a bench, a table) would cross its rows: it waits until it closes.
+    let sheet = screens::sheet_open(world);
     let Some(mut c) = world.get_resource_mut::<Cards>() else {
         return;
     };
+    // A sheet opened over a card: the card steps aside and comes back when it closes.
+    if sheet && let Some((card, _)) = c.showing.take() {
+        c.queue.push_front(card);
+        if let Some(s) = screens::find_screen(world, CARD) {
+            screens::close_screen(world, s, false);
+        }
+        return;
+    }
     let closing = match c.showing.as_mut() {
         Some((_, left)) => {
             *left -= dt;
@@ -671,7 +681,11 @@ fn cards(world: &mut World) {
         }
         None => false,
     };
-    let next = if title_up { None } else { c.queue.pop_front() };
+    let next = if title_up || sheet {
+        None
+    } else {
+        c.queue.pop_front()
+    };
     let any = next.is_some();
     if let Some(n) = next {
         c.showing = Some((n, CARD_S));
