@@ -1032,6 +1032,29 @@ const CLIPS: &[Clip] = &[
             ..cam(7.5, 3.6, 2.8, 0.5)
         },
     },
+    // The free run: over the roofs with the stick, sprint and jump held, from a jump on the
+    // spot (the roof and way of `HIGHROAD_ROOF`, else the harbour row's eastward).
+    Clip {
+        name: "free_run",
+        secs: 12.5,
+        route: |world, pick| {
+            let mut route = roof_route(world, pick)?;
+            route.plan = Some(Plan {
+                sprint: true,
+                crouch: false,
+                jump: false,
+                held: true,
+                far: 80.0,
+                secs: 12.0,
+            });
+            Some(route)
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            ..cam(7.5, 3.6, 2.8, 0.5)
+        },
+    },
     // A zip line made fast to a roof at the feet, down to a lower roof (zip 14 of the town).
     Clip {
         name: "roof_zip",

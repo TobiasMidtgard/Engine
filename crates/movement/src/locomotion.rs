@@ -553,6 +553,7 @@ pub(crate) fn step_movers(
         Has<SkeletonPose>,
         Has<crate::demo::Puppet>,
         Option<&BodyInjuries>,
+        Option<&engine_world::StepNoise>,
     )>,
 ) {
     let world_dt = time.delta_secs();
@@ -573,6 +574,7 @@ pub(crate) fn step_movers(
         posed,
         puppet,
         injuries,
+        steps,
     ) in &mut q
     {
         // An animation module's body emits its own footsteps; a puppet (drawn as a person or
@@ -747,7 +749,7 @@ pub(crate) fn step_movers(
             &probe,
             &body,
         );
-        feedback(&mut m, p, &body, v, dt, animated, puppet, &mut out);
+        feedback(&mut m, p, &body, v, dt, animated, puppet, steps, &mut out);
 
         m.velocity = v;
         // The deck's motion: physics carries a character standing on it, movement one on a
@@ -3619,6 +3621,16 @@ fn resize_capsule(
 /// Footsteps, slide scrapes and wall-run steps (when no animation module emits them; a
 /// puppet's steps on the ground come from its rig's heels, `demo::animate_puppets`).
 #[allow(clippy::too_many_arguments)]
+/// How far a footstep carries: what the game says of this body ([`engine_world::StepNoise`],
+/// `None` at 0: no noise), else `guess`.
+pub(crate) fn step_noise(given: Option<&engine_world::StepNoise>, guess: f32) -> Option<f32> {
+    match given {
+        Some(n) => (n.radius_m > 0.0).then_some(n.radius_m),
+        None => Some(guess),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn feedback(
     m: &mut Mover,
     p: &MovementProfile,
@@ -3627,6 +3639,7 @@ fn feedback(
     dt: f32,
     animated: bool,
     rigged: bool,
+    steps: Option<&engine_world::StepNoise>,
     out: &mut Outputs,
 ) {
     let up = b.up;
@@ -3682,7 +3695,16 @@ fn feedback(
     } else {
         1.0
     };
-    out.noise(b.entity, position, (2.0 + speed * 1.2) * quiet);
+    // (A footstep carries as far as the game says, where it says: a slide keeps its own.)
+    let guess = (2.0 + speed * 1.2) * quiet;
+    let radius = if kind == ContactKind::Foot {
+        step_noise(steps, guess)
+    } else {
+        Some(guess)
+    };
+    if let Some(radius) = radius {
+        out.noise(b.entity, position, radius);
+    }
 }
 
 fn write_params(m: &Mover, params: &mut AnimationParams, up: Vec3) {

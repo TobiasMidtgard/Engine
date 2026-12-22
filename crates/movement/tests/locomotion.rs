@@ -2627,6 +2627,53 @@ fn feet_stand_on_the_ground_under_them_on_a_slope() {
     }
 }
 
+/// A footstep is heard as far as the game says of the body (`engine_world::StepNoise`, written
+/// from gait, floor, gear and skill), and not at all at 0; a body the game says nothing of
+/// steps as loud as its speed makes it.
+#[test]
+fn a_pilots_steps_carry_as_far_as_the_game_says() {
+    use engine_movement::demo;
+    use engine_movement::look::fighter::Style;
+    use engine_world::{NoiseEvent, StepNoise};
+    let heard = |given: Option<f32>| {
+        let mut app = app();
+        let mut pilot = Entity::PLACEHOLDER;
+        with_commands(&mut app, |c| {
+            pilot = demo::spawn_character(
+                c,
+                "Pilot",
+                DVec3::new(0.0, 0.9, 0.0),
+                Vec3::X,
+                Style::Pilot,
+                MovementProfile::pilot(),
+                (),
+            );
+        });
+        if let Some(radius_m) = given {
+            app.world.entity_mut(pilot).insert(StepNoise { radius_m });
+        }
+        app.update();
+        intent(&mut app, pilot, |i| i.direction = Vec3::X);
+        let mut cursor = app.world.resource::<Messages<NoiseEvent>>().get_cursor();
+        let mut out = Vec::new();
+        for _ in 0..240 {
+            app.update();
+            let noises = app.world.resource::<Messages<NoiseEvent>>();
+            out.extend(
+                cursor
+                    .read(noises)
+                    .filter(|n| n.source == Some(pilot))
+                    .map(|n| n.radius),
+            );
+        }
+        out
+    };
+    let (own, soft, none) = (heard(None), heard(Some(1.5)), heard(Some(0.0)));
+    assert!(own.len() > 6 && own.iter().all(|r| *r > 5.0), "{own:?}");
+    assert!(soft.len() > 6 && soft.iter().all(|r| *r == 1.5), "{soft:?}");
+    assert!(none.is_empty(), "{none:?}");
+}
+
 /// A pilot's footsteps come down with its legs' heels, at any frame rate: a stride of its legs
 /// apart (not a step counted out by distance), left and right in turn, and in the same places
 /// at 30 frames a second as at 120 (Tobias, 12-09: the walking sound didn't match the walking).

@@ -2256,6 +2256,7 @@ fn animate_puppets(
         Option<(&mut SkeletonPose, &mut HandControls)>,
         Has<crate::play::Parked>,
         Option<&MovementProfile>,
+        Option<&engine_world::StepNoise>,
     )>,
     mut bones: Query<&mut Transform, (With<PuppetPart>, Without<Puppet>)>,
     queries: Res<PhysicsQueries>,
@@ -2269,7 +2270,9 @@ fn animate_puppets(
             p.anim.impact(hit.strength(), hit.hitstop());
         }
     }
-    for (entity, mut p, t, m, cc, cs, f, params, local, person, parked, profile) in &mut puppets {
+    for (entity, mut p, t, m, cc, cs, f, params, local, person, parked, profile, heard) in
+        &mut puppets
+    {
         let defeated = cs.is_some_and(|c| c.defeated);
         if p.was_defeated && !defeated {
             // Revived: stand straight up instead of getting up through the blend.
@@ -2298,11 +2301,15 @@ fn animate_puppets(
             } else {
                 1.0
             };
-            noises.write(NoiseEvent {
-                position: step.position,
-                radius: (2.0 + step.speed * 1.2) * quiet,
-                source: Some(entity),
-            });
+            // (As far as the game says it carries, where it says.)
+            let guess = (2.0 + step.speed * 1.2) * quiet;
+            if let Some(radius) = crate::locomotion::step_noise(heard, guess) {
+                noises.write(NoiseEvent {
+                    position: step.position,
+                    radius,
+                    source: Some(entity),
+                });
+            }
             steps.write(step);
         }
         for (i, &e) in p.bones.iter().enumerate() {
