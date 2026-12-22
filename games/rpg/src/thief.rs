@@ -991,7 +991,8 @@ pub fn pocket_prompt(world: &mut World) {
     // Not while the hands are full: mid-takedown, a body over the shoulder or by the arms.
     let hands_full = crate::takedown::busy(world)
         || crate::bodies::carrying(world).is_some()
-        || crate::drag::dragging(world).is_some();
+        || crate::drag::dragging(world).is_some()
+        || crate::strip::stripping(world).is_some();
     if crouched(world, h) && !hands_full {
         let mut q = world.query_filtered::<(Entity, &Transform), (
             Or<(With<Person>, With<engine_npc::NpcWeapon>)>,

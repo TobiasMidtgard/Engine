@@ -44,6 +44,30 @@ pub const HOOD_OVER_ADDS: f32 = 0.05;
 pub const WORN_OUT_COSTS: f32 = 0.2;
 /// A trickle of Disguise for each this many seconds worn.
 pub const TRICKLE_S: f64 = 60.0;
+/// Word that someone goes about in a disguise taken off a body ([`Sought`]) lasts this long
+/// (game hours) ...
+pub const SOUGHT_H: f64 = 24.0;
+/// ... and while it does a disguise of that kind counts for this much of itself.
+pub const SOUGHT_KEEPS: f32 = 0.5;
+
+/// Word going round that someone is about in a disguise of some kind (a watch coat taken off a
+/// body found in its shirt): what it passes for, and until when (game hours, the clock's
+/// total). Those who wear the real thing look closer at a face in it.
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub struct Sought(pub Vec<(String, f64)>);
+
+impl Sought {
+    /// Word that `what` is sought, from `now_h` (game hours) for [`SOUGHT_H`].
+    pub fn add(&mut self, what: &str, now_h: f64) {
+        self.0.retain(|(w, until)| w != what && *until > now_h);
+        self.0.push((what.to_string(), now_h + SOUGHT_H));
+    }
+
+    /// Whether `what` is sought at `now_h`.
+    pub fn on(&self, what: &str, now_h: f64) -> bool {
+        self.0.iter().any(|(w, until)| w == what && now_h < *until)
+    }
+}
 
 /// The player wears something that passes them off as someone (set by [`track`]).
 #[derive(Component, Debug, Clone, PartialEq)]
@@ -58,6 +82,8 @@ pub struct Disguised {
     pub worn_s: f64,
     /// Seen through by someone this wearing.
     pub seen_through: bool,
+    /// Counted down for word that its kind is sought ([`Sought`]).
+    pub sought: bool,
 }
 
 /// Who the player passes for, in words for a toast ("One of the watch at a glance").
@@ -149,8 +175,7 @@ pub fn quality(
 #[allow(clippy::type_complexity)]
 pub fn track(
     mut commands: Commands,
-    records: Res<RpgRecords>,
-    time: Res<Time>,
+    (records, time): (Res<RpgRecords>, Res<Time>),
     mut story: MessageReader<StoryEvent>,
     mut bodies: Query<
         (
@@ -164,8 +189,21 @@ pub fn track(
     >,
     mut events: ResMut<RpgEvents>,
     mut uses: MessageWriter<SkillUse>,
+    (sought, clock, settings): (
+        Option<Res<Sought>>,
+        Option<Res<engine_world::GameClock>>,
+        Option<Res<crate::RpgSettings>>,
+    ),
 ) {
     let dt = f64::from(time.delta_secs());
+    let now_h = clock.as_deref().map_or_else(
+        || {
+            time.elapsed_secs_f64() * settings.as_deref().map_or(30.0, |s| f64::from(s.timescale))
+                / 3600.0
+        },
+        |c| c.total_hours(),
+    );
+    let sought_now = |what: &str| sought.as_deref().is_some_and(|s| s.on(what, now_h));
     let heard: Vec<StoryEvent> = story
         .read()
         .filter(|e| {
@@ -196,6 +234,8 @@ pub fn track(
                     let q = quality(def, made, condition, skills, bag.count(KIT) > 0, hood_over);
                     // Ten Faces (a title): a disguise holds up better.
                     let q = (q + titles.map_or(0.0, |t| t.bonus("disguise_hold"))).min(1.0);
+                    let looked_for = sought_now(&def.what);
+                    let q = if looked_for { q * SOUGHT_KEEPS } else { q };
                     events.0.push(RpgEvent::Disguised {
                         who: e,
                         item: item.clone(),
@@ -208,6 +248,7 @@ pub fn track(
                         quality: q,
                         worn_s: 0.0,
                         seen_through: false,
+                        sought: looked_for,
                     });
                 }
                 None => {
@@ -217,6 +258,17 @@ pub fn track(
             continue;
         }
         let Some(mut d) = on else { continue };
+        // Word goes round that one of its kind is sought: told again, for less.
+        if !d.sought && sought_now(&d.what) {
+            d.sought = true;
+            d.quality *= SOUGHT_KEEPS;
+            events.0.push(RpgEvent::Disguised {
+                who: e,
+                item: d.item.clone(),
+                what: d.what.clone(),
+                quality: d.quality,
+            });
+        }
         let before = d.worn_s;
         d.worn_s += dt;
         if (before / TRICKLE_S).floor() < (d.worn_s / TRICKLE_S).floor() {

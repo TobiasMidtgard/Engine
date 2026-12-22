@@ -345,7 +345,10 @@ fn look_round(world: &mut World, mut next: Local<f32>) {
     let mut bodies: Vec<(Entity, DVec3, &'static str)> = people
         .iter()
         .filter(|(e, _)| {
-            person(world, *e) && world.get::<Found>(*e).is_none() && !hidden(world, *e)
+            person(world, *e)
+                && world.get::<Found>(*e).is_none()
+                && !hidden(world, *e)
+                && !crate::bearers::borne(world, *e)
         })
         .filter_map(|(e, p)| body(world, *e).map(|k| (*e, *p, k)))
         .collect();
@@ -959,7 +962,8 @@ fn offer_hide(world: &mut World) {
     };
     let busy = world.contains_resource::<Hiding>()
         || crate::takedown::busy(world)
-        || crate::drag::dragging(world).is_some();
+        || crate::drag::dragging(world).is_some()
+        || crate::strip::stripping(world).is_some();
     let carried = world.get_resource::<Carrying>().map(|c| (c.body, c.phase));
     let now = match carried {
         Some((b, CarryPhase::Holding)) => match chest_by(world, h) {

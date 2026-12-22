@@ -277,6 +277,7 @@ fn busy(world: &World, e: Entity) -> bool {
         || world.get::<crate::bell::Ringing>(e).is_some()
         || world.get::<crate::bodies::Waking>(e).is_some()
         || crate::helped::helping(world, e)
+        || crate::bearers::bearing(world, e)
         || crate::bodies::body(world, e).is_some()
         || engine_rpg::takedowns::senseless(world, e)
         || crate::takedown::asleep_in_bed(world, e)

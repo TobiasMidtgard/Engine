@@ -5794,6 +5794,278 @@ fn steps() -> Vec<Step> {
             frames: 70,
             check: None,
         },
+        Step {
+            name: "289_coat_off",
+            // Round 28, coats off the fallen and the dead carried away. Half past four on the
+            // West End green: one of the watch knocked out from behind, and the hero kneeling
+            // at his side, working the watch's coat off him.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_highwaymen(w);
+                for e in [tour_watch(w).aldo, tour_watch(w).brannoc]
+                    .into_iter()
+                    .flatten()
+                {
+                    if w.get_entity(e).is_ok() {
+                        w.despawn(e);
+                    }
+                }
+                w.insert_resource(TourWatch::default());
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 16.5);
+                do_soon(w, 3, |w| {
+                    let post = lane_at(w, -7.0, 8.5);
+                    let away = lane_at(w, -7.0, 18.5) - post;
+                    let face = away.as_vec3().with_y(0.0).normalize_or(Vec3::Z);
+                    let a = watchman(w, "Aldo Wren", post, post + away + DVec3::Y * 1.5);
+                    w.insert_resource(TourWatch {
+                        aldo: a,
+                        ..tour_watch(w)
+                    });
+                    hero_at(w, post - face.as_dvec3() * 2.2, face, 3.0, -0.1);
+                    crouch_soon(w);
+                });
+                // In the watch's gambeson and green tabard, once he has a look to wear it on.
+                do_soon(w, 12, |w| {
+                    if let Some(a) = tour_watch(w).aldo {
+                        dress(w, a, "watch_coat");
+                    }
+                });
+                do_soon(w, 30, |w| {
+                    if let Some(a) = tour_watch(w).aldo {
+                        crate::takedown::tour(w, a, engine_rpg::takedowns::How::Knockout);
+                    }
+                });
+                do_soon(w, 72, |w| {
+                    crate::takedown::finish_now(w);
+                    crouch(w, false);
+                    if let Some(a) = tour_watch(w).aldo {
+                        let spec = engine_rpg::potions::EffectSpec {
+                            effect: "out_cold".into(),
+                            hours: 10.0,
+                            ..Default::default()
+                        };
+                        engine_rpg::potions::affect(w, a, spec, None, 0.0);
+                    }
+                });
+                do_soon(w, 76, |w| {
+                    let Some(a) = tour_watch(w).aldo else { return };
+                    if crate::strip::coat_of(w, a).is_none() {
+                        tracing::warn!("tour: Aldo wears no coat to take");
+                    }
+                    if !crate::strip::begin(w, a) {
+                        tracing::warn!("tour: no coat taken");
+                    }
+                });
+                do_soon(w, 78, |w| turn_camera(w, 1.35, 2.7, -0.28));
+            },
+            frames: 128,
+            check: None,
+        },
+        Step {
+            name: "290_in_his_shirt",
+            // The coat comes away in the hero's fist and Aldo lies on in his shirt; then the hero
+            // has it on: the watch's gambeson and green tabard, "In disguise".
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 66, |w| {
+                    if crate::strip::stripping(w).is_some() {
+                        tracing::warn!("tour: still taking the coat");
+                    }
+                    call(w, "rpg.equip", json!({"item": "watch_coat"}));
+                });
+                do_soon(w, 68, |w| turn_camera(w, 2.5, 3.4, -0.2));
+            },
+            frames: 96,
+            check: None,
+        },
+        Step {
+            name: "291_found_in_his_shirt",
+            // Brannoc of the watch comes by and finds Aldo lying in his shirt: "Someone's had his
+            // watch coat off him!" Word goes round, and the hero's borrowed coat counts for half.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(a) = tour_watch(w).aldo else { return };
+                    let Some(at) = w.get::<Transform>(a).map(|t| t.translation) else {
+                        return;
+                    };
+                    // The hero a way off in the coat, watching.
+                    let me = lane_at(w, -1.5, 5.5);
+                    let to = (at - me).as_vec3().with_y(0.0).normalize_or(Vec3::Z);
+                    hero_at(w, me, to, 3.4, -0.12);
+                    let side = (me - at).with_y(0.0).normalize_or(DVec3::X).cross(DVec3::Y);
+                    let from = at + side * 7.0;
+                    let b = watchman(w, "Brannoc Hale", from, at + DVec3::Y * 0.3);
+                    w.insert_resource(TourWatch {
+                        brannoc: b,
+                        ..tour_watch(w)
+                    });
+                });
+                do_soon(w, 76, |w| {
+                    let Some(a) = tour_watch(w).aldo else { return };
+                    if !w.get::<crate::strip::Stripped>(a).is_some_and(|s| s.known) {
+                        tracing::warn!("tour: Aldo was not found in his shirt");
+                    }
+                });
+            },
+            frames: 82,
+            check: None,
+        },
+        Step {
+            name: "292_stretcher_lifted",
+            // A man of the lane lies dead on the green. Two of the watch take up the shrine's
+            // stretcher from where it lies beside it, an end each, and lift it together.
+            enter: |w| {
+                close_menus(w);
+                for e in [tour_watch(w).aldo, tour_watch(w).brannoc]
+                    .into_iter()
+                    .flatten()
+                {
+                    if w.get_entity(e).is_ok() {
+                        w.despawn(e);
+                    }
+                }
+                w.insert_resource(TourWatch::default());
+                call(w, "rpg.unequip", json!({"item": "watch_coat"}));
+                do_soon(w, 3, |w| {
+                    let at = lane_at(w, -6.0, 11.0);
+                    let ahead = lane_at(w, 4.0, 11.0) - at;
+                    let face = ahead.as_vec3().with_y(0.0).normalize_or(Vec3::X);
+                    let v = watchman(w, "Hob Tanner", at, at + ahead + DVec3::Y * 1.5);
+                    w.insert_resource(TourStretch {
+                        body: v,
+                        ..Default::default()
+                    });
+                    hero_at(w, at - face.as_dvec3() * 2.2, face, 3.0, -0.1);
+                    crouch_soon(w);
+                });
+                do_soon(w, 24, |w| {
+                    if let Some(v) = w.get_resource::<TourStretch>().and_then(|t| t.body) {
+                        crate::takedown::tour(w, v, engine_rpg::takedowns::How::Knockout);
+                    }
+                });
+                do_soon(w, 66, |w| {
+                    crate::takedown::finish_now(w);
+                    crouch(w, false);
+                    let Some(v) = w.get_resource::<TourStretch>().and_then(|t| t.body) else {
+                        return;
+                    };
+                    // Dead where he fell, and already found (this is the watch come for him).
+                    if let Some(mut vi) = w.get_mut::<engine_rpg::Vitals>(v) {
+                        vi.health = 0.0;
+                    }
+                    let h = hero(w).unwrap_or(v);
+                    w.entity_mut(v).insert(crate::bodies::Found { by: h });
+                    let blood: Vec<Entity> = w
+                        .query_filtered::<Entity, With<crate::bodies::Blood>>()
+                        .iter(w)
+                        .collect();
+                    for b in blood {
+                        w.entity_mut(b).insert(crate::bodies::Found { by: h });
+                    }
+                    // The hero stood back by the well, watching.
+                    let me = lane_at(w, 0.5, 6.0);
+                    let look = lane_at(w, -1.0, 12.0) - me;
+                    hero_at(w, me, look.as_vec3(), 4.6, -0.2);
+                    let Some(rack) = crate::bearers::rack_at(w) else {
+                        tracing::warn!("tour: no stretcher by the shrine");
+                        return;
+                    };
+                    let toward = (lane_at(w, 2.0, 13.0) - rack).with_y(0.0);
+                    let f = watchman(
+                        w,
+                        "Tobin Reed",
+                        rack - toward.normalize_or(DVec3::X) * 2.5,
+                        rack,
+                    );
+                    let b = watchman(
+                        w,
+                        "Garth Wenn",
+                        rack - toward.normalize_or(DVec3::X) * 3.4 + DVec3::new(0.6, 0.0, 0.0),
+                        rack,
+                    );
+                    let (Some(f), Some(b)) = (f, b) else { return };
+                    for e in [f, b] {
+                        dress(w, e, "watch_coat");
+                    }
+                    w.insert_resource(TourStretch {
+                        body: Some(v),
+                        front: Some(f),
+                        back: Some(b),
+                    });
+                });
+                do_soon(w, 72, |w| {
+                    let Some(t) = w.get_resource::<TourStretch>().copied() else {
+                        return;
+                    };
+                    let (Some(v), Some(f), Some(b)) = (t.body, t.front, t.back) else {
+                        return;
+                    };
+                    for e in [f, b] {
+                        dress(w, e, "watch_coat");
+                    }
+                    if !crate::bearers::send(w, v, f, b) {
+                        tracing::warn!("tour: the bearers were not sent");
+                    }
+                });
+                do_soon(w, 74, |w| turn_camera(w, 0.5, 4.6, -0.2));
+            },
+            frames: 176,
+            check: None,
+        },
+        Step {
+            name: "293_stretcher_brought",
+            // Across the green at a slow walk, the empty stretcher between them, the one behind
+            // in the steps of the one ahead.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 110, log_bearing);
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "294_laid_on",
+            // Down beside the dead man, both down on a knee to him, and he is on it, on his back.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 150, log_bearing);
+            },
+            frames: 156,
+            check: None,
+        },
+        Step {
+            name: "295_carried_off",
+            // Up together with him, and back across the green toward the shrine.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 160, log_bearing);
+            },
+            frames: 166,
+            check: None,
+        },
+        Step {
+            name: "296_laid_out",
+            // Set down before the altar, between it and the benches, the candles burning over him:
+            // he will be buried at ten in the morning.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 150, |w| {
+                    log_bearing(w);
+                    let Some(v) = w.get_resource::<TourStretch>().and_then(|t| t.body) else {
+                        return;
+                    };
+                    if w.get::<crate::bearers::LaidOut>(v).is_none() {
+                        tracing::warn!("tour: Hob Tanner is not laid out yet");
+                    }
+                });
+                do_soon(w, 152, |w| turn_camera(w, -0.6, 4.0, -0.3));
+            },
+            frames: 190,
+            check: None,
+        },
     ]
 }
 
@@ -5822,6 +6094,65 @@ fn stick_off(w: &mut World) {
 /// The tour's night watch at her post (round 26).
 #[derive(Resource, Debug, Clone, Copy, Default)]
 struct TourEdda(Option<Entity>);
+
+/// The dead man of round 28's stretcher steps and the two of the watch who carry him.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct TourStretch {
+    body: Option<Entity>,
+    front: Option<Entity>,
+    back: Option<Entity>,
+}
+
+/// A West End point (the lane's frame: x along the lane toward the road, z across it toward
+/// the green), world.
+fn lane_at(w: &World, x: f64, z: f64) -> DVec3 {
+    w.resource::<stage::Site>().at(crate::village::lane(x, z))
+}
+
+/// Puts `e` in the look of `item` (a uniform's top, colours and accent).
+fn dress(w: &mut World, e: Entity, item: &str) {
+    let Some(look) = w
+        .get_resource::<engine_rpg::RpgRecords>()
+        .and_then(|r| r.items.get(item))
+        .and_then(|d| d.look.clone())
+    else {
+        return;
+    };
+    let Some(mut a) = w.get_mut::<engine::world::character::Appearance>(e) else {
+        tracing::warn!("tour: nobody's look to put {item} on");
+        return;
+    };
+    let o = &mut a.outfit;
+    if let Some(t) = look.top {
+        o.top = t;
+    }
+    if let Some(c) = look.top_color {
+        o.top_color = c;
+    }
+    if let Some(b) = look.bottom {
+        o.bottom = b;
+    }
+    if let Some(c) = look.bottom_color {
+        o.bottom_color = c;
+    }
+    if let Some(c) = look.accent {
+        o.accent = c;
+    }
+    if let Some(on) = look.accent_on {
+        o.accent_on = on;
+    }
+}
+
+/// Logs where the stretcher's carry is (to time the shots).
+fn log_bearing(w: &mut World) {
+    let Some(f) = w.get_resource::<TourStretch>().and_then(|t| t.front) else {
+        return;
+    };
+    match w.get::<crate::bearers::Bearing>(f) {
+        Some(b) => tracing::info!("tour: bearers {:?} at {:.1} s", b.phase, b.t),
+        None => tracing::info!("tour: bearers done"),
+    }
+}
 
 /// The hired night beat walking the West End (round 26), if he is out.
 fn beat(w: &World) -> Option<Entity> {

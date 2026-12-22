@@ -460,6 +460,7 @@ fn busy(world: &World, e: Entity) -> bool {
         || world.get::<crate::bell::Ringing>(e).is_some()
         || world.get::<crate::bodies::Waking>(e).is_some()
         || crate::helped::helping(world, e)
+        || crate::bearers::bearing(world, e)
 }
 
 fn errand(world: &mut World, e: Entity, at: DVec3, face: DVec3, run: bool, name: &str) {

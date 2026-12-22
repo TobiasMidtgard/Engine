@@ -168,6 +168,7 @@ fn busy(world: &World) -> bool {
         || crate::takedown::busy(world)
         || crate::above::busy(world)
         || crate::bell::busy(world)
+        || crate::strip::stripping(world).is_some()
 }
 
 /// The nearest body lying on its face whose head the hero is by.
