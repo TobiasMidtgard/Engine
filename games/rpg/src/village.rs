@@ -29,8 +29,11 @@ use engine_fire::rooms::{FireRoom, Lining};
 use engine_rpg::ItemContainer;
 
 use showcase::cottage::{self, Cottage, CottageLook, HouseMeshes, HouseSpec, Opening};
+use showcase::furniture::Kind;
 
-use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
+use crate::builder::{
+    Builder, FurnitureLook, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber,
+};
 use crate::lamps::{HOUSE_LANTERN_LM, Hook, LANE_LANTERN_LM, LitHours, lantern, votive};
 use crate::stage::{Site, mat, prop, stage_id};
 
@@ -1081,19 +1084,23 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
             20.0,
             true,
         );
-        b.deco(
+        // Drawn soft (`house_dressing`): a straw tick, bolster and draped blanket.
+        let blanket = b.deco(
             &name("blanket"),
             [-hx + 0.35, 0.3, z - 0.43],
             [-hx + 1.98, MATTRESS, z + 0.43],
             StandardMaterial::hex([0x7a3b2e, 0x3e5a4a, 0x6a4a2a, 0x4a4a6a][k % 4])
                 .with_roughness(0.95),
         );
-        b.deco(
+        let bolster = b.deco(
             &name("bolster"),
             [-hx + 0.05, 0.3, z - 0.4],
             [-hx + 0.35, MATTRESS + 0.08, z + 0.4],
             StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
         );
+        for e in [blanket, bolster] {
+            b.c.entity(e).remove::<MeshRenderer>();
+        }
         spot(
             b,
             &format!("westend {} bed {}", h.id, k + 1),
@@ -1118,7 +1125,7 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
     let seats = [(-0.3, -1.0), (-0.3, 1.0), (0.3, -1.0), (0.3, 1.0)];
     for (k, (along, side)) in seats.into_iter().take(h.beds.clamp(2, 4)).enumerate() {
         let (x, z) = (tx + along, tz + side * 0.72);
-        prop(
+        let stool = prop(
             b.c,
             &name("stool"),
             Transform::from_translation(b.p(x, 0.225, z)),
@@ -1129,6 +1136,12 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
             },
             timber(),
         );
+        // A three-legged stool's joinery in the cylinder's place.
+        b.c.entity(stool).insert(FurnitureLook {
+            kind: Kind::Stool,
+            size: Vec3::new(0.36, 0.45, 0.36),
+            seed: k as u64,
+        });
         spot(
             b,
             &format!("westend {} seat {}", h.id, k + 1),
@@ -1150,14 +1163,16 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
         LitHours::household(),
     );
     // A shelf with jars on the back wall, the chest in the front left corner.
-    b.deco(
+    // Both drawn by `house_dressing`: a bracketed shelf and glazed crocks.
+    let shelf = b.deco(
         &name("shelf"),
         [-0.7, 1.55, -hz],
         [0.5, 1.6, -hz + 0.28],
         boards(),
     );
+    b.c.entity(shelf).remove::<MeshRenderer>();
     for (k, x) in [-0.5, -0.2, 0.15].into_iter().enumerate() {
-        prop(
+        let jar = prop(
             b.c,
             &name("jar"),
             Transform::from_translation(b.p(x, 1.72, -hz + 0.14)),
@@ -1168,6 +1183,7 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
             },
             StandardMaterial::hex([0x8a4a2a, 0x5a6a4a, 0x9a7a4a][k]).with_roughness(0.6),
         );
+        b.c.entity(jar).remove::<MeshRenderer>();
     }
     let chest = b.bx(
         &name("chest"),
@@ -1176,17 +1192,27 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
         timber(),
     );
     b.c.entity(chest).insert((
+        FurnitureLook {
+            kind: Kind::Chest,
+            size: Vec3::new(0.9, 0.5, 0.55),
+            seed: k as u64,
+        },
         ItemContainer::with_loot("Chest", "valley_farm_chest"),
         stage_id(&name("chest")),
         Saved,
     ));
     // A bench under the front window: the household sits out on summer evenings.
-    b.deco(
+    let bench = b.deco(
         &name("bench"),
         [wx - 0.7, 0.0, hz + t + 0.12],
         [wx + 0.7, 0.45, hz + t + 0.5],
         timber(),
     );
+    b.c.entity(bench).insert(FurnitureLook {
+        kind: Kind::Bench,
+        size: Vec3::new(1.4, 0.45, 0.38),
+        seed: k as u64,
+    });
     spot(
         b,
         &name("bench spot"),
@@ -1198,7 +1224,160 @@ fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
         LANE,
         [0.0, 0.0],
     );
+    house_dressing(b, h, &holes_of(Vec3::NEG_X));
     trade(b, h);
+}
+
+/// A cottage room's lining and things, the same hand in every house of the West End: hewn
+/// joists under the boards, a straw tick, bolster and wool blanket on every bed, a peg rail
+/// over the beds with cloaks and a hat (clear of the left wall's windows), the back wall's
+/// shelf of glazed crocks, bowls and a pewter plate, split logs and a bucket by the hearth,
+/// herbs drying from the beam, bowls and tankards at the table's places and a loaf on a board,
+/// and a braided rag rug under the table. `left` holds the left wall's openings (z from..to,
+/// y from..to).
+fn house_dressing(b: &mut Builder, h: &House, left: &[[f64; 4]]) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::FRAC_PI_2;
+    let (hx, hz) = h.half();
+    let (hx, hz) = (hx as f32, hz as f32);
+    let seed = h.id.bytes().fold(0xe57e_0000u64, |a, c| {
+        a.wrapping_mul(131).wrapping_add(u64::from(c))
+    });
+    let ceiling = EAVES as f32 - 0.04;
+    let mut k = Kit::new();
+    // Joists across the room, front to back, clear of the chimney breast in the back right.
+    k.place(ob::at(Vec3::new(-hx, ceiling, -hz), 0.0), |k| {
+        rk::joists(k, 2.0 * hx - 1.35, 2.0 * hz, 0.55, 0.12, seed ^ 1);
+    });
+    // The beds along the left wall, heads to it.
+    let top = MATTRESS as f32;
+    for i in 0..h.beds {
+        let z = -hz + 0.55 + i as f32 * 1.15;
+        let s = seed ^ (16 + i as u64);
+        k.place(ob::at(Vec3::new(-hx + 0.04, 0.3, z), FRAC_PI_2), |k| {
+            rk::straw_tick(k, 0.84, 1.92, top - 0.3, s);
+        });
+        k.place(
+            ob::at(Vec3::new(-hx + 0.22, top - 0.03, z), FRAC_PI_2),
+            |k| {
+                rk::bolster(k, 0.74, 0.07);
+            },
+        );
+        let wool = WOOLS[(i + h.beds + seed as usize) % WOOLS.len()];
+        k.place(
+            ob::at(Vec3::new(-hx + 0.4, top + 0.03, z), FRAC_PI_2),
+            |k| {
+                rk::blanket(k, 0.86, 1.56, 0.22, wool, s);
+            },
+        );
+    }
+    // Pegs over the beds toward the front, where no window is.
+    let (rail0, rail1) = (hz - 0.3, hz - 1.9);
+    let clear = |z: f32| {
+        !left.iter().any(|o| {
+            (o[0] as f32 - 0.15..=o[1] as f32 + 0.15).contains(&z) && o[2] < 1.95 && o[3] > 1.3
+        })
+    };
+    if clear(rail0) && clear(rail1) && clear((rail0 + rail1) * 0.5) {
+        k.place(ob::at(Vec3::new(-hx + 0.002, 0.0, rail0), FRAC_PI_2), |k| {
+            let pegs = rk::peg_rail(k, rail0 - rail1, 1.62, 0.4);
+            for (i, &px) in pegs.iter().enumerate() {
+                let at = Vec3::new(px, 1.62, 0.12);
+                match i % 3 {
+                    0 => k.place(ob::at(at, 0.0), |k| {
+                        rk::cloak(
+                            k,
+                            0.95,
+                            0.45,
+                            WOOLS[(i + seed as usize) % WOOLS.len()] * 0.85,
+                            seed ^ (32 + i as u64),
+                        );
+                    }),
+                    1 => k.place(ob::at(at + Vec3::Z * -0.02, 0.0), |k| {
+                        rk::hat(k, 0.18, WOOLS[1] * 0.6);
+                    }),
+                    _ => {}
+                }
+            }
+        });
+    }
+    // The back wall's shelf: crocks, bowls stacked, a plate leant at the end.
+    let shelf_y = 1.6;
+    k.place(ob::at(Vec3::new(-0.7, 0.0, -hz), 0.0), |k| {
+        rk::shelf(k, 1.2, 0.28, shelf_y);
+        let glazes = [
+            Vec3::new(0.48, 0.24, 0.13),
+            Vec3::new(0.3, 0.36, 0.26),
+            Vec3::new(0.56, 0.45, 0.28),
+        ];
+        for (i, (x, r, hgt)) in [(0.18, 0.08, 0.24), (0.42, 0.07, 0.3), (0.66, 0.09, 0.2)]
+            .into_iter()
+            .enumerate()
+        {
+            k.place(ob::at(Vec3::new(x, shelf_y, 0.14), 0.0), |k| {
+                rk::crock(k, r, hgt, glazes[(i + seed as usize) % 3])
+            });
+        }
+        for j in 0..3 {
+            k.place(
+                ob::at(Vec3::new(0.88, shelf_y + j as f32 * 0.045, 0.15), j as f32),
+                |k| rk::bowl(k, 0.08 - j as f32 * 0.006),
+            );
+        }
+        k.place(ob::at(Vec3::new(1.08, shelf_y, 0.03), 0.0), |k| {
+            rk::plate(k, 0.12)
+        });
+    });
+    // By the hearth (or the oven): split logs against the back wall and a bucket.
+    k.place(ob::at(Vec3::new(hx - 3.05, 0.0, -hz + 0.02), 0.0), |k| {
+        rk::log_pile(k, 0.95, 0.62, 0.4, seed ^ 2)
+    });
+    k.place(ob::at(Vec3::new(hx - 1.55, 0.0, -hz + 0.75), 0.6), |k| {
+        rk::bucket(k, 0.15, 0.3, seed ^ 3)
+    });
+    // Herbs drying from the back beam, toward the hearth.
+    let beam_z = -hz * 0.4;
+    for (i, x) in [hx - 2.6, hx - 2.25, hx - 1.95].into_iter().enumerate() {
+        k.place(
+            ob::at(Vec3::new(x, EAVES as f32 - 0.22, beam_z), i as f32),
+            |k| rk::herbs(k, seed ^ (48 + i as u64)),
+        );
+    }
+    // The table laid: a bowl and a tankard at each place, a loaf on its board.
+    let (tx, ty) = (0.35f32, 0.76f32);
+    let seats = [(-0.3f32, -1.0f32), (-0.3, 1.0), (0.3, -1.0), (0.3, 1.0)];
+    for (i, (along, side)) in seats.into_iter().take(h.beds.clamp(2, 4)).enumerate() {
+        k.place(ob::at(Vec3::new(tx + along, ty, side * 0.24), 0.0), |k| {
+            rk::bowl(k, 0.075)
+        });
+        k.place(
+            ob::at(
+                Vec3::new(tx + along + 0.17, ty, side * 0.3),
+                side + i as f32,
+            ),
+            rk::tankard,
+        );
+    }
+    k.place(ob::at(Vec3::new(tx - 0.2, ty, 0.0), 0.3), |k| {
+        rk::bread_board(k, seed ^ 4)
+    });
+    k.place(ob::at(Vec3::new(tx, 0.0, 0.0), 0.0), |k| {
+        rk::rug(k, 1.7, 2.3, seed ^ 5)
+    });
+    b.c.spawn((
+        Name::new(format!("westend {} dressing", h.id)),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// What a house's trade puts in it or in front of it.
