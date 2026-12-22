@@ -3231,6 +3231,202 @@ fn a_held_jump_at_an_edge_is_no_longer_than_what_it_lands_on() {
 }
 
 #[test]
+fn sprint_and_jump_held_leaps_to_a_floor_too_small_to_run_on_and_stays_on_it() {
+    // Past a street of 4 m a platform 1.2 m deep, nothing behind it: no floor to run on
+    // from, a spot to stand on.
+    let (mut app, c) = roofs_over_a_street(4.0, 1.2);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 4.0);
+    let p = pos(&app, c);
+    assert!(
+        p.y > 8.5 && p.x > 10.0 && p.x < 11.2,
+        "on the platform: {p:.2?}"
+    );
+    assert_eq!(triggered(&app, c, "land_stick"), 1);
+}
+
+#[test]
+fn sprint_and_jump_held_takes_a_zip_line_that_goes_down_its_way() {
+    let mut app = app();
+    let line = zip_line(&mut app, 6.0);
+    let c = character(
+        &mut app,
+        DVec3::new(-9.0, 2.9, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 0.9);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    // At the deck's edge, with the line over it going on down: up into it, no press.
+    run_until(&mut app, 3.0, |w| w.get::<Mover>(c).unwrap().zip.is_some());
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert_eq!(
+        m.zip.and_then(|z| z.line),
+        Some(line),
+        "riding the line: {at:.2?} {:?}",
+        m.mode
+    );
+    assert!(at.x > -2.5, "taken at the deck's edge: {at:.2?}");
+}
+
+#[test]
+fn sprint_and_jump_held_does_not_take_a_zip_line_that_rises_its_way() {
+    let mut app = app();
+    // A line that drops 1.5 m come to from its low end, on a deck 2 m under it there.
+    zip_line(&mut app, 1.5);
+    block(
+        &mut app,
+        DVec3::new(29.0, 1.0, 0.0),
+        Vec3::new(6.0, 2.0, 4.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(31.0, 2.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 0.9);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::NEG_X;
+        i.sprint = true;
+    });
+    let mut rode = false;
+    run_until(&mut app, 2.5, |w| {
+        rode |= w.get::<Mover>(c).unwrap().zip.is_some();
+        false
+    });
+    let at = pos(&app, c);
+    assert!(!rode, "not up into the line: {at:.2?}");
+    assert!(at.x < 26.0 && at.y < 1.2, "on down off the deck: {at:.2?}");
+}
+
+#[test]
+fn sprint_and_jump_held_on_a_rope_with_the_stick_across_leaps_to_a_roof_beside_it() {
+    let mut app = app();
+    let (rope, c) = rope_over_a_roof(&mut app, 1.85);
+    // A roof beside the rope's middle, 2 m under it.
+    block(
+        &mut app,
+        DVec3::new(6.0, 9.85, 5.0),
+        Vec3::new(6.0, 0.1, 6.0),
+    );
+    intent(&mut app, c, |i| i.sprint = true);
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    assert_eq!(on_a_line(&app.world, c), Some(rope));
+    run_until(&mut app, 4.0, |w| {
+        w.get::<Transform>(c).unwrap().translation.x > 5.0
+    });
+    // The stick across the rope, toward the roof: off the rope and onto the roof.
+    let leaps = triggered(&app, c, "leap");
+    intent(&mut app, c, |i| i.direction = Vec3::Z);
+    run_until(&mut app, 2.0, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        m.grounded && at.z > 2.0 && (at.y - 10.8).abs() < 0.2,
+        "on the roof beside the rope: {at:.2?} {:?}",
+        m.mode
+    );
+    assert_eq!(triggered(&app, c, "leap"), leaps + 1);
+    // With nothing that way it stays on the rope.
+    let mut app = self::app();
+    let (rope, c) = rope_over_a_roof(&mut app, 1.85);
+    intent(&mut app, c, |i| i.sprint = true);
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    run_until(&mut app, 4.0, |w| {
+        w.get::<Transform>(c).unwrap().translation.x > 5.0
+    });
+    intent(&mut app, c, |i| i.direction = Vec3::Z);
+    run(&mut app, 2.0);
+    assert_eq!(on_a_line(&app.world, c), Some(rope), "{:.2?}", pos(&app, c));
+}
+
+/// Three masts in a row 12 m apart with a rope from each one's head to the next, and a
+/// pilot in the first one's nest at `x`, `z` from its mast.
+fn ropes_from_mast_to_mast(app: &mut App, x: f64, z: f64) -> (Entity, Entity, Entity) {
+    for k in 0..3 {
+        mast(app, 12.0 * k as f64, 0.0, 12.0);
+    }
+    let first = rope_between(app, Vec3::new(0.0, 11.2, 0.0), Vec3::new(12.0, 11.2, 0.0));
+    let next = rope_between(app, Vec3::new(12.0, 11.2, 0.0), Vec3::new(24.0, 11.2, 0.0));
+    let c = character(app, DVec3::new(x, 10.51, z), MovementProfile::pilot());
+    run(app, 0.3);
+    (first, next, c)
+}
+
+#[test]
+fn sprint_and_jump_held_goes_on_from_a_rope_s_end_over_the_mast_onto_the_next_rope() {
+    let mut app = app();
+    let (first, next, c) = ropes_from_mast_to_mast(&mut app, 0.5, 0.5);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+        i.jump = true;
+    });
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    assert_eq!(on_a_line(&app.world, c), Some(first));
+    // To the mast in the middle, and on: never down into its nest.
+    let mut lowest = f64::MAX;
+    run_until(&mut app, 8.0, |w| {
+        lowest = lowest.min(w.get::<Transform>(c).unwrap().translation.y);
+        on_a_line(w, c) == Some(next)
+    });
+    let at = pos(&app, c);
+    assert_eq!(
+        on_a_line(&app.world, c),
+        Some(next),
+        "on the next rope: {at:.2?}"
+    );
+    assert!(at.x > 12.3, "past the mast: {at:.2?}");
+    assert!(lowest > 11.5, "not by the nest's floor: {lowest:.2}");
+    // And to the last mast's nest.
+    run_until(&mut app, 8.0, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        m.grounded && (at.x - 24.0).abs() < 0.9 && (at.y - 10.5).abs() < 0.1,
+        "in the last nest: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
+#[test]
+fn a_rope_is_not_leapt_at_where_its_mast_stands_in_the_way() {
+    let mut app = app();
+    // In the nest behind the mast, the rope leaving from the mast's other side.
+    let (first, _, c) = ropes_from_mast_to_mast(&mut app, -0.5, 0.0);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+        i.jump = true;
+    });
+    let mut lowest = f64::MAX;
+    run_until(&mut app, 3.0, |w| {
+        lowest = lowest.min(w.get::<Transform>(c).unwrap().translation.y);
+        false
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(lowest > 10.4, "not off the nest: {lowest:.2} {at:.2?}");
+    assert!(
+        m.line.map(|l| l.element) == Some(first) || (m.grounded && at.x < 0.0),
+        "on the rope or still behind the mast: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
+#[test]
 fn sprint_and_jump_held_goes_up_a_house_in_the_way_and_on_over_it() {
     let mut app = app();
     block(

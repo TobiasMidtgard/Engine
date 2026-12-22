@@ -435,6 +435,45 @@ fn a_look_round_the_town() {
         }
         return;
     }
+    // `ROOF_TOUR` "x y z; x y z; ...": a run by those points with sprint and jump held (see
+    // [`tour`]), with what happened. `ROOF_TOURS` a file of such runs, a line each: a line
+    // of each (`ROOF_RUN_PART` "k n": the kth of n shares of them).
+    let points = |text: &str| -> Vec<DVec3> {
+        text.split(';')
+            .filter_map(|p| {
+                let n: Vec<f64> = p
+                    .split_whitespace()
+                    .filter_map(|v| v.parse().ok())
+                    .collect();
+                (n.len() == 3).then(|| DVec3::new(n[0], n[1], n[2]))
+            })
+            .collect()
+    };
+    if let Ok(text) = std::env::var("ROOF_TOUR") {
+        let every = std::env::var("ROOF_LOG")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(6);
+        let t = tour(&points(&text), every);
+        println!("{}\n{}", t.log, t.line);
+        return;
+    }
+    if let Ok(file) = std::env::var("ROOF_TOURS") {
+        let part: Vec<usize> = std::env::var("ROOF_RUN_PART")
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let text = std::fs::read_to_string(file).unwrap();
+        for (k, l) in text.lines().enumerate() {
+            if part.len() == 2 && k % part[1] != part[0] {
+                continue;
+            }
+            let t = tour(&points(l), 0);
+            println!("tour {k:4}: {}", t.line);
+        }
+        return;
+    }
     // (`ROOF_TOWN`: how far about the place the town stands, 70 m unless said.)
     let radius = std::env::var("ROOF_TOWN")
         .ok()
@@ -1454,6 +1493,144 @@ fn walk(k: usize, back: bool) -> Walk {
     Walk { across, line, log }
 }
 
+/// How a run by a list of points went.
+#[derive(Default)]
+struct Tour {
+    /// How many of the points after the first it got to.
+    got: usize,
+    /// The furthest it fell in one go, m.
+    fall: f64,
+    line: String,
+    log: String,
+}
+
+/// A run from the first of `points` by the others in turn, as a player runs it who knows
+/// the way: the stick toward the next point, sprint and jump held all the way (a free run,
+/// held from before it begins). The points after the first are in turn the end of a line
+/// and the start of the next. A point is got to within 1.5 m of it on the level and 3 m of
+/// its height, or once it is passed close by; a line's end once the line is stepped off. `every`: steps per line of the log
+/// (0: none).
+fn tour(points: &[DVec3], every: usize) -> Tour {
+    let Some((&first, rest)) = points.split_first() else {
+        return Tour::default();
+    };
+    let (lo, hi) = points
+        .iter()
+        .fold((first, first), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
+    let mid = (lo + hi) * 0.5;
+    let Some(mut app) = town(mid, level(lo, hi) * 0.5 + 35.0) else {
+        return Tour::default();
+    };
+    // Somewhere to stand at the first point: under it, or a step to a side of it.
+    let stand = [(0.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5)]
+        .into_iter()
+        .find_map(|(x, z)| {
+            under(&app, first + DVec3::new(x, 0.6, z), 4.0)
+                .filter(|h| h.distance > 0.3 && h.normal.y > 0.52)
+        });
+    let Some(stand) = stand else {
+        return Tour {
+            line: format!("nowhere to stand at {first:.1?}"),
+            ..Tour::default()
+        };
+    };
+    let e = pilot(&mut app, stand.point + DVec3::Y * 0.905);
+    // (The jump is held already as the run begins: the player came here with it held. A
+    // jump on the spot at a rope's end comes down on the rope.)
+    // (`ROOF_TOUR_PRESS`: begun with a press instead, as a film of it is.)
+    app.world.get_mut::<Mover>(e).unwrap().prev_jump =
+        std::env::var_os("ROOF_TOUR_PRESS").is_none();
+    let (mut t, mut got, mut fall, mut step) = (0.0, 0, 0.0f64, 0usize);
+    let mut high = pos(&app, e).y;
+    let mut log = String::new();
+    let mut legs = String::new();
+    let mut from = pos(&app, e) - DVec3::Y * 0.95;
+    for (k, &to) in rest.iter().enumerate() {
+        // (The points are lines' ends and starts in turn: an end is got to once the line
+        // is stepped off.)
+        let end = k % 2 == 0;
+        let span = level(from, to);
+        let way =
+            Vec3::new((to.x - from.x) as f32, 0.0, (to.z - from.z) as f32).normalize_or_zero();
+        let (began, mut how) = (t, std::collections::BTreeSet::new());
+        // (At it already: the line that leaves from where the last one ends.)
+        let at = pos(&app, e) - DVec3::Y * 0.95;
+        let there =
+            level(at, to) < 1.5 && (at.y - to.y).abs() < 3.0 && mover(&app, e).line.is_none();
+        let there = there
+            || loop {
+                let now = pos(&app, e) - DVec3::Y * 0.95;
+                let stick = Vec3::new((to.x - now.x) as f32, 0.0, (to.z - now.z) as f32)
+                    .normalize_or_zero();
+                let leg = Leg {
+                    stick,
+                    secs: DT,
+                    sprint: true,
+                    held: true,
+                    ..Leg::default()
+                };
+                let l = play(&mut app, e, &[leg], 1);
+                if every > 0 && step % every == 0 {
+                    log.push_str(&format!(
+                        "\n{t:6.2}+{}",
+                        l.trim_start_matches('\n').trim_start()
+                    ));
+                }
+                step += 1;
+                t += DT;
+                let (now, m) = (pos(&app, e) - DVec3::Y * 0.95, mover(&app, e));
+                let h = held(&m);
+                if matches!(h, "air" | "leap") && m.mode != engine_world::LocomotionMode::WallRun {
+                    fall = fall.max(high - now.y);
+                } else {
+                    high = now.y;
+                    how.insert(h);
+                }
+                let past = (now - to).dot(way.as_dvec3()) > 0.0 && level(now, to) < 2.5;
+                let on = h == "air" || (end && h == "line");
+                if (level(now, to) < 1.5 || past) && (now.y - to.y).abs() < 3.0 && !on {
+                    break true;
+                }
+                if t - began > span / 1.5 + 10.0 {
+                    break false;
+                }
+            };
+        let now = pos(&app, e) - DVec3::Y * 0.95;
+        legs.push_str(&format!(
+            " [{:.0} m {} in {:.1} s by {}]",
+            span,
+            if there { "got to" } else { "NOT GOT TO" },
+            t - began,
+            how.into_iter().collect::<Vec<_>>().join(" ")
+        ));
+        if !there {
+            legs.push_str(&format!(
+                " ends {} at {:.1} {:.1} {:.1}, {:.1} m from {:.1} {:.1} {:.1}",
+                held(&mover(&app, e)),
+                now.x,
+                now.y,
+                now.z,
+                level(now, to),
+                to.x,
+                to.y,
+                to.z
+            ));
+            break;
+        }
+        got += 1;
+        from = now;
+    }
+    Tour {
+        got,
+        fall,
+        line: format!(
+            "got to {got} of {} in {t:.1} s, furthest fall {fall:.1} m:{legs}",
+            rest.len()
+        ),
+        log,
+    }
+}
+
 /// A pilot on whatever is highest at a place, sprinting one way for `secs`, jumping at
 /// edges and wherever stopped: where it ended, the highest its feet were, how often it was
 /// stopped, and what happened.
@@ -1556,6 +1733,31 @@ fn every_catwalk_and_bridge_of_the_town_is_run_over_from_each_end() {
 
 /// The row of houses along the harbour street (cracks of half a meter to a meter between
 /// them, roofs 3 to 5 m apart in height, a shop's narrow pent roof under a tall wall).
+/// Over the lanes east of the market: a rope from a roof to a mast, three more from mast to
+/// mast and a zip line down from the last, each made fast where the one before it ends.
+const HIGH_ROPES: [[f64; 3]; 10] = [
+    [66.22, 13.20, -87.39],
+    [63.50, 12.10, -71.81],
+    [63.50, 12.10, -71.81],
+    [87.59, 12.10, -52.37],
+    [87.59, 12.10, -52.37],
+    [87.59, 12.10, -44.83],
+    [87.59, 12.10, -44.83],
+    [70.21, 11.92, -62.09],
+    [70.21, 11.92, -62.09],
+    [84.09, 7.48, -60.65],
+];
+
+#[test]
+fn four_ropes_and_a_zip_line_are_run_from_mast_to_mast_in_one_hold() {
+    if slice().is_none() {
+        return;
+    }
+    let points: Vec<DVec3> = HIGH_ROPES.iter().map(|p| DVec3::from_array(*p)).collect();
+    let t = tour(&points, 0);
+    assert!(t.got == points.len() - 1 && t.fall < FALL_OK, "{}", t.line);
+}
+
 const ROW: DVec3 = DVec3::new(-92.0, 0.0, -11.0);
 
 #[test]

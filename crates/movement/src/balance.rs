@@ -45,6 +45,10 @@ const MET: f32 = 0.25;
 const MET_DEEP: f32 = 0.4;
 /// Walking off the end of a line steps down onto a floor up to this far below it, m.
 const STEP_DOWN: f32 = 2.4;
+/// A free run leaps off a line with its stick this much or less along it (of 1).
+const FREE_ACROSS: f32 = 0.5;
+/// How long the stick is held so before the leap, s.
+const FREE_OFF_SECS: f32 = 0.25;
 
 /// Fastest along a line of this kind and width (sprint held: `sprint`), m/s.
 pub fn speed_cap(kind: ElementKind, width: f32, sprint: bool) -> f32 {
@@ -102,6 +106,9 @@ pub struct LineWalk {
     pub narrow: f32,
     /// The way the walker faces along the line (+1 toward `b`).
     pub heading: f32,
+    /// How long a free run has been held that the line does not take the way its stick
+    /// points, s.
+    pub off: f32,
 }
 
 impl LineWalk {
@@ -148,6 +155,7 @@ pub(crate) fn land(
         secs: 0.0,
         narrow,
         heading,
+        off: 0.0,
     });
     m.air_secs = 0.0;
     m.fall_speed = 0.0;
@@ -283,6 +291,27 @@ pub(crate) fn step(
     }
     // Walk along it: only the stick's part along the line counts.
     let push = flat(input.wish, up).dot(dir);
+    // A free run (sprint and jump held) that the line does not take the way its stick
+    // points, the stick across it or its end reached with nothing to step off onto: a leap
+    // off it at what is that way, an element or a floor to land on. With nothing there it
+    // stays on the line.
+    let ended = w.speed == 0.0 && ((w.s <= 0.0 && push < -0.5) || (w.s >= len && push > 0.5));
+    let held = p.free_run
+        && input.jump
+        && input.sprint
+        && !input.crouch
+        && flat(input.wish, up).length() > 0.3;
+    let free = held && (push.abs() < FREE_ACROSS || ended);
+    w.off = if free { w.off + dt } else { 0.0 };
+    if w.off >= FREE_OFF_SECS && w.secs > 0.3 {
+        w.off = 0.0;
+        if let Some(l) = crate::freerun::off_line(m, p, b, probe, input, w.element, moving, true) {
+            crate::traverse::let_go(m, Some(w.element), 0.35);
+            m.jump_buffer = 0.0;
+            out.impact(b.entity, ImpactKind::Launch, b.feet(), up, 0.0);
+            return crate::target::launch(m, b, l, out);
+        }
+    }
     let cap = speed_cap(e.kind, e.width, input.sprint);
     let want = if push.abs() > 0.2 {
         cap * push.clamp(-1.0, 1.0)
@@ -348,6 +377,19 @@ pub(crate) fn step(
             crate::traverse::let_go(m, Some(w.element), 0.6);
             m.set_mode(LocomotionMode::Walk);
             return moving;
+        }
+        // A free run goes on from the end at what is the way its stick points (the next
+        // rope from the same mast, over the mast's top), before a step down to the floor
+        // under the end.
+        if held
+            && push * w.speed.signum() > 0.5
+            && let Some(l) =
+                crate::freerun::off_line(m, p, b, probe, input, w.element, moving, false)
+        {
+            crate::traverse::let_go(m, Some(w.element), 0.35);
+            m.jump_buffer = 0.0;
+            out.impact(b.entity, ImpactKind::Launch, b.feet(), up, 0.0);
+            return crate::target::launch(m, b, l, out);
         }
         // A floor a step down from the end (a rope made fast over a crow's nest, a beam
         // let into a wall over a gallery): step off down onto it, still asked to go on.

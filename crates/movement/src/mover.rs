@@ -443,6 +443,9 @@ pub struct Mover {
     /// the stick points along it (a run carried down a steep roof at a wall across a lane).
     #[serde(skip)]
     pub(crate) free_into: Option<Vec3>,
+    /// A leap at a spot has ended: the landing within this long stays where it comes down, s.
+    #[serde(skip)]
+    pub(crate) free_spot: f32,
     /// No grapple shots until this runs out, s.
     pub(crate) grapple_cooldown: f32,
     /// No catching a zip line until this runs out, s.
@@ -482,7 +485,7 @@ pub struct Mover {
     /// In water last step (going in splashes).
     #[serde(skip)]
     pub(crate) wet: bool,
-    pub(crate) prev_jump: bool,
+    pub prev_jump: bool,
     pub(crate) prev_crouch: bool,
     pub(crate) prev_dash: bool,
     pub(crate) initialized: bool,
@@ -604,6 +607,7 @@ impl Default for Mover {
             free_fly: false,
             free_wall: false,
             free_into: None,
+            free_spot: 0.0,
             grapple_cooldown: 0.0,
             zip_cooldown: 0.0,
             zip_last: None,

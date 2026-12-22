@@ -2024,10 +2024,16 @@ fn land(
     out: &mut Outputs,
 ) {
     let impact = m.fall_speed;
-    if m.air_secs > 0.2 {
+    let up = b.up;
+    // A leap at a spot: the feet stay where they come down.
+    let stuck = m.free_spot > 0.0;
+    if stuck {
+        m.free_spot = 0.0;
+        m.velocity -= flat(m.velocity, up);
+        out.trigger(b.entity, "land_stick");
+    } else if m.air_secs > 0.2 {
         out.trigger(b.entity, "land");
     }
-    let up = b.up;
     let feet = b.feet();
     let right = m.facing.cross(up).as_dvec3() * 0.12;
     let yaw = GroundContact::yaw_of(m.facing);

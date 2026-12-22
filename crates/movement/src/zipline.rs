@@ -321,6 +321,35 @@ fn grab(
     rival: f32,
     out: &mut Outputs,
 ) -> Option<()> {
+    let (line, cable, s, dir) = in_reach(m, b, probe, v, radius, toward, rival)?;
+    let along = cable.tangent(s).normalize_or_zero();
+    m.zip = Some(Zip {
+        line: Some(line),
+        s,
+        dir,
+        speed: (v.dot(along) * dir).max(ENTRY_SPEED),
+        heading: along * dir,
+        secs: 0.0,
+        landing: ZipLanding::Unknown,
+        dragged: 0.0,
+    });
+    m.air_jumps_left = p.air_jumps;
+    m.set_mode(engine_world::LocomotionMode::Air);
+    out.trigger(b.entity, "zip_grab");
+    out.noise(b.entity, hand(b.pos, b.up, b.height), 4.0);
+    Some(())
+}
+
+/// The line [`grab`] catches, where along it (0..1) and the way it is ridden from there.
+fn in_reach(
+    m: &Mover,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    radius: f32,
+    toward: Option<Vec3>,
+    rival: f32,
+) -> Option<(Entity, Cable, f32, f32)> {
     let at = hand(b.pos, b.up, b.height);
     let way = |along: Vec3| match toward {
         Some(dir) if dir.dot(along.normalize_or_zero()).abs() > 0.2 => dir.dot(along).signum(),
@@ -387,23 +416,8 @@ fn grab(
         }
     }
     let (line, cable, s, _) = best?;
-    let along = cable.tangent(s).normalize_or_zero();
-    let dir = downhill(&cable, s, way(along), v);
-    m.zip = Some(Zip {
-        line: Some(line),
-        s,
-        dir,
-        speed: (v.dot(along) * dir).max(ENTRY_SPEED),
-        heading: along * dir,
-        secs: 0.0,
-        landing: ZipLanding::Unknown,
-        dragged: 0.0,
-    });
-    m.air_jumps_left = p.air_jumps;
-    m.set_mode(engine_world::LocomotionMode::Air);
-    out.trigger(b.entity, "zip_grab");
-    out.noise(b.entity, at, 4.0);
-    Some(())
+    let dir = downhill(&cable, s, way(cable.tangent(s).normalize_or_zero()), v);
+    Some((line, cable, s, dir))
 }
 
 /// A jump meant for a zip line: with a cable in a hop's reach the way `dir` points (over the
@@ -435,13 +449,54 @@ pub(crate) fn hop_to(
         z.secs = -JUMP_GRAB_SECS;
         return Some(z.heading * z.speed * 0.5 + up * 1.5);
     }
+    let (v0, _) = hop_arc(m, p, b, probe, v, dir, rival)?;
+    m.jump_buffer = 0.0;
+    m.coyote = 0.0;
+    m.jumping = false;
+    m.air_cap = flat(v0, up).length();
+    m.set_mode(engine_world::LocomotionMode::Air);
+    out.trigger(b.entity, "jump");
+    Some(v0)
+}
+
+/// The way a line is ridden that a jump here the way `dir` points goes up into (see
+/// [`hop_to`]), if there is one: a free run takes a line that goes its way.
+pub(crate) fn hop_way(
+    m: &Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    dir: Vec3,
+) -> Option<Vec3> {
+    if !p.zipline || m.zip_cooldown > 0.0 {
+        return None;
+    }
+    let rival = rival(b, probe, dir);
+    in_reach(m, b, probe, v, JUMP_GRAB, Some(dir), rival)
+        .map(|(_, cable, s, way)| cable.tangent(s).normalize_or_zero() * way)
+        .or_else(|| hop_arc(m, p, b, probe, v, dir, rival).map(|(_, way)| way))
+}
+
+/// The launch of a hop at a line in reach the way `dir` points, and the way the line is
+/// ridden from where it is caught.
+fn hop_arc(
+    m: &Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    dir: Vec3,
+    rival: f32,
+) -> Option<(Vec3, Vec3)> {
+    let up = b.up;
     let at = hand(b.pos, up, b.height);
     let speed = flat(v, up).length();
     let reach = HOP_REACH + (speed * 0.4).min(HOP_RUN);
     let (g_up, g_down) = (b.g * p.rise_gravity, b.g * p.fall_gravity);
     let fastest = speed.max(p.run_speed) * 1.15;
     let highest = p.held_jump_speed(p.jump_height * 1.35, b.g);
-    let mut best: Option<(f32, Vec3)> = None;
+    let mut best: Option<(f32, Vec3, Vec3)> = None;
     for (line, cable) in probe.cables(up) {
         let span = cable.span();
         if m.zip_last == Some(line) || span < 2.0 * ANCHOR_CLEAR + 1.0 {
@@ -500,8 +555,8 @@ pub(crate) fn hop_to(
             // The nearest, the way the stick points, at the pace the body has: a run's jump
             // keeps its speed onto the line.
             let cost = dist + dy.abs() * 0.5 - toward.dot(dir) + (pace - speed).abs();
-            if best.is_none_or(|(c, _)| cost < c) {
-                best = Some((cost, arc.v0));
+            if best.is_none_or(|(c, _, _)| cost < c) {
+                best = Some((cost, arc.v0, along * way));
             }
         }
     }
@@ -564,20 +619,13 @@ pub(crate) fn hop_to(
                     continue;
                 };
                 // The nearest place it can be caught.
-                if best.is_none_or(|(c, _)| dist < c) {
-                    best = Some((dist, arc.v0));
+                if best.is_none_or(|(c, _, _)| dist < c) {
+                    best = Some((dist, arc.v0, along * way));
                 }
             }
         }
     }
-    let (_, v0) = best?;
-    m.jump_buffer = 0.0;
-    m.coyote = 0.0;
-    m.jumping = false;
-    m.air_cap = flat(v0, up).length();
-    m.set_mode(engine_world::LocomotionMode::Air);
-    out.trigger(b.entity, "jump");
-    Some(v0)
+    best.map(|(_, v0, way)| (v0, way))
 }
 
 /// The way a ride goes at `s` of `cable` when `dir` is asked for by a body moving at `v`:

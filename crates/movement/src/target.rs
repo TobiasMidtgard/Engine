@@ -51,6 +51,16 @@ pub const CORRECT: f32 = 6.0;
 /// For every so much the flight's speed across is off what brings it there, m/s, it is
 /// corrected as fast again (up to four times).
 const OFF_WAY: f32 = 1.5;
+/// A line's catch is moved along it out of the way of what stands at it by this much a
+/// step, for so many steps, m.
+const LINE_IN: f32 = 0.3;
+/// A line is not got onto within this far of an end, m, from which it leads this much
+/// against the stick (of 1).
+const LINE_END: f32 = 1.5;
+const LINE_BACK: f32 = -0.3;
+const LINE_IN_STEPS: usize = 6;
+/// A leap at a spot ([`Aim::Spot`]) holds its landing for this long after it ends, s.
+const SPOT_SECS: f32 = 0.4;
 /// The last part of the flight warped onto the catch point, s.
 pub const WARP_SECS: f32 = 0.12;
 /// Farther than this off where the flight would bring it when the warp starts, the leap is
@@ -77,6 +87,9 @@ pub enum Aim {
     /// Land on a floor past a gap (a free run's leap, [`crate::freerun`]): no element takes
     /// the body, the feet come down on it.
     Floor,
+    /// Land on a floor too small to run on (a crow's nest, a chimney's top, a pile's
+    /// head): as [`Aim::Floor`], and the feet stay where they come down.
+    Spot,
 }
 
 /// A leap in flight to an element.
@@ -384,6 +397,45 @@ pub(crate) fn pick(
         let Some((mut aim, mut to)) = catch_point(&e, b, dir) else {
             continue;
         };
+        // A line to walk is not got onto where something stands in the body's way (at its
+        // end on a mast, in the roof it is made fast in): a little along it, in the open.
+        if let Aim::Line { s } = aim {
+            let len = e.length();
+            let inward = if s < len * 0.5 { 1.0 } else { -1.0 };
+            let free = (0..=LINE_IN_STEPS)
+                .map(|k| (s + inward * LINE_IN * k as f32).clamp(0.0, len))
+                .find_map(|s| {
+                    let at = e.top_at(s, e.rest_sag(s), up) + (up * b.height * 0.5).as_dvec3();
+                    let side = flat(e.dir(up), up).cross(up).normalize_or_zero();
+                    let along = side.cross(up);
+                    // (Out from it and in toward it: a line's end is inside the mast it is
+                    // made fast to.)
+                    // (At the body's middle and at its shins: the mast may end under the one.)
+                    let r = b.radius + 0.1;
+                    let shins = at - (up * (b.height * 0.5 - 0.25)).as_dvec3();
+                    [side, -side, along, -along]
+                        .into_iter()
+                        .all(|d| {
+                            [at, shins].into_iter().all(|at| {
+                                probe.ray(at, d, r).is_none()
+                                    && probe.ray(at + (d * r).as_dvec3(), -d, r).is_none()
+                            })
+                        })
+                        .then_some((Aim::Line { s }, at))
+                });
+            match free {
+                Some(found) => (aim, to) = found,
+                None => continue,
+            }
+            // (Nor at its end to walk it back against the stick: the rope the walker has
+            // just come by, from the floor under its end.)
+            if let Aim::Line { s } = aim
+                && s.min(len - s) < LINE_END
+                && flat(e.dir(up), up).normalize_or_zero().dot(dir) * inward < LINE_BACK
+            {
+                continue;
+            }
+        }
         // A line to walk that is over the head, higher than a jump lands on: caught by the
         // hands, where there is room to hang under it, and gone up onto from there (`bar`).
         if let Aim::Line { s } = aim
@@ -544,7 +596,8 @@ pub(crate) fn fly(
     let mut l = m.leap?;
     let up = b.up;
     let e = probe.element(l.element);
-    if e.is_none() && l.aim != Aim::Floor {
+    let floor = matches!(l.aim, Aim::Floor | Aim::Spot);
+    if e.is_none() && !floor {
         m.leap = None;
         return None;
     }
@@ -552,7 +605,10 @@ pub(crate) fn fly(
     let left = l.total - l.secs;
     let gap = (l.to - b.pos).as_vec3();
     // A floor: the last of the way down is the fall's own.
-    if l.aim == Aim::Floor && left < WARP_SECS {
+    if floor && left < WARP_SECS {
+        if l.aim == Aim::Spot {
+            m.free_spot = SPOT_SECS;
+        }
         m.leap = None;
         return None;
     }
@@ -642,7 +698,7 @@ pub(crate) fn arrive(
             m.set_mode(LocomotionMode::Air);
             v
         }
-        Aim::Floor => v,
+        Aim::Floor | Aim::Spot => v,
     }
 }
 

@@ -2533,7 +2533,7 @@ fn anim_input(
                     true,
                 ),
                 Aim::Face => (l.to + up * 0.75, true),
-                Aim::Perch | Aim::Line { .. } | Aim::Soft | Aim::Floor => {
+                Aim::Perch | Aim::Line { .. } | Aim::Soft | Aim::Floor | Aim::Spot => {
                     (l.to - up * half as f64, false)
                 }
             };

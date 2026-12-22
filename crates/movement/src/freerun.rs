@@ -59,6 +59,10 @@ const ROLLED: f32 = 2.0;
 const REACH: f32 = 8.0;
 /// The highest floor leapt up to, over the edge, m.
 const RISE: f32 = 1.0;
+/// A spot to land and stay on goes on this far past where the feet come down, m.
+const SPOT_ROOM: f32 = 0.3;
+/// A zip line is taken that is ridden this much the way the stick points.
+const ZIP_WAY: f32 = 0.5;
 
 /// What a free run does this step.
 #[derive(Debug, Clone, Copy, Default)]
@@ -103,6 +107,7 @@ pub(crate) fn step(
     let up = b.up;
     m.free_press = false;
     m.free_wait = (m.free_wait - dt).max(0.0);
+    m.free_spot = (m.free_spot - dt).max(0.0);
     let wish = flat(intent.direction, up);
     let holding = m.face.is_some() || m.hang.is_some() || m.perch.is_some();
     let held = p.free_run
@@ -366,6 +371,13 @@ fn edge(
     // than its edge.)
     let near_d = (0.45 + speed * 0.05).max(0.5);
     let near = d <= near_d;
+    // A zip line in a hop's reach that is ridden down the way the stick points: a jump
+    // as pressed, which goes up into it. (Not one a run's pace would carry a way up.)
+    if crate::zipline::hop_way(m, p, b, probe, v, to)
+        .is_some_and(|way| way.dot(up) < 0.0 && flat(way, up).normalize_or_zero().dot(to) > ZIP_WAY)
+    {
+        return near.then_some(Edge::Leap(None, dir, d, false, None));
+    }
     if target::pick(m, p, b, probe, v, target::Want::ground(wish, intent))
         .is_some_and(|l| takes(b, &l))
     {
@@ -382,13 +394,7 @@ fn edge(
     let full = p.held_jump_speed(p.jump_height, b.g);
     let past = flat((lip - from).as_vec3(), up).length() + 0.35;
     // (A floor a little to the side of the way will do: the nearer the way the better.)
-    let floor = FAN
-        .into_iter()
-        .filter_map(|deg| {
-            let to = engine_core::math::Quat::from_axis_angle(up, deg.to_radians()) * dir;
-            landing(p, b, probe, from, lip, to, speed).map(|(off, l)| (off + deg.abs() * SIDE, l))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0));
+    let floor = fan(p, b, probe, from, lip, dir, speed);
     let at_wall = floor.is_none();
     let leap = match floor {
         Some((_, l)) => Some(Some(l)),
@@ -423,6 +429,7 @@ fn edge(
 /// at the takeoff): one the feet reach within a drop the legs take, that goes on past the
 /// landing, by an arc nothing stands in. Of all such the one a leap at the run's own pace
 /// comes down on.
+#[allow(clippy::too_many_arguments)]
 fn landing(
     p: &MovementProfile,
     b: &Body,
@@ -431,6 +438,7 @@ fn landing(
     lip: DVec3,
     dir: Vec3,
     speed: f32,
+    spot: bool,
 ) -> Option<(f32, Leap)> {
     let up = b.up;
     let upd = up.as_dvec3();
@@ -450,7 +458,7 @@ fn landing(
         else {
             continue;
         };
-        if !room(b, probe, h.point, dir, ROOM) {
+        if !room(b, probe, h.point, dir, if spot { SPOT_ROOM } else { ROOM }) {
             continue;
         }
         let to = h.point + half;
@@ -466,7 +474,8 @@ fn landing(
         let fall = rise + (from - to).dot(upd) as f32;
         let hits = (2.0 * g_down * fall.max(0.0)).sqrt();
         let hard = hits > ROLL_FROM;
-        if hits > ROLL_TO {
+        // (A roll does not stay on a spot.)
+        if hits > ROLL_TO || (spot && hard) {
             continue;
         }
         let off = (need - speed).abs() + if hard { ROLLED } else { 0.0 };
@@ -475,7 +484,7 @@ fn landing(
                 off,
                 Leap {
                     element: h.entity,
-                    aim: Aim::Floor,
+                    aim: if spot { Aim::Spot } else { Aim::Floor },
                     to,
                     secs: 0.0,
                     total: arc.total,
@@ -487,6 +496,28 @@ fn landing(
         }
     }
     best
+}
+
+/// The best [`landing`] a little to either side of the way `dir`: a floor to run on from,
+/// else a spot to stand on (the nearer the way the better).
+fn fan(
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    from: DVec3,
+    lip: DVec3,
+    dir: Vec3,
+    speed: f32,
+) -> Option<(f32, Leap)> {
+    [false, true].into_iter().find_map(|spot| {
+        FAN.into_iter()
+            .filter_map(|deg| {
+                let to = engine_core::math::Quat::from_axis_angle(b.up, deg.to_radians()) * dir;
+                landing(p, b, probe, from, lip, to, speed, spot)
+                    .map(|(off, l)| (off + deg.abs() * SIDE, l))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    })
 }
 
 /// A fall this close over a roof is down the roof, m.
@@ -630,10 +661,46 @@ pub(crate) fn off_wall(
         .filter_map(|deg| {
             let (sin, cos) = deg.to_radians().sin_cos();
             let to = (along * cos + n * sin).normalize_or_zero();
-            landing(p, b, probe, at, feet, to, pace).map(|(off, l)| (off + deg * SIDE, l))
+            landing(p, b, probe, at, feet, to, pace, false).map(|(off, l)| (off + deg * SIDE, l))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, l)| l)
+}
+
+/// A free run's leap off a line walked that does not take it the way `to` its stick
+/// points (the stick across it, or its end with nothing to step off onto): at an element
+/// that way, else (with `floors`) to a floor it lands on. `moving`: how the body goes on
+/// the line.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn off_line(
+    m: &mut Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    input: &crate::traverse::Input,
+    line: Entity,
+    moving: Vec3,
+    floors: bool,
+) -> Option<Leap> {
+    let to = flat(input.wish, b.up).try_normalize()?;
+    let pace = moving.dot(to).max(0.0);
+    let leap = target::pick(m, p, b, probe, moving, target::Want::off(input, Some(line)))
+        .filter(|l| takes(b, l))
+        .or_else(|| {
+            floors
+                .then(|| fan(p, b, probe, b.pos, b.feet(), to, pace))
+                .flatten()
+                .map(|(_, l)| l)
+        })?;
+    m.free_press = true;
+    m.free_fly = true;
+    m.free_wait = AGAIN_SECS;
+    m.free_secs = 0.0;
+    if leap.aim == Aim::Floor {
+        // (A landing harder than the legs take is rolled out of.)
+        m.crouch_buffer = leap.total + 0.5;
+    }
+    Some(leap)
 }
 
 /// The arc of a leap from `from` to `to` (body centers) that the feet and the body pass

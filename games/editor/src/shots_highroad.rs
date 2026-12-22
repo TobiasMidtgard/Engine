@@ -134,6 +134,9 @@ struct Route {
     house: Option<(DVec3, f64)>,
     /// A run along a line of the town (a zip line, a rope, a catwalk): how it is played.
     plan: Option<Plan>,
+    /// A run by points of the town in turn (`HIGHROAD_TOUR`): after the first, where it
+    /// begins, the end of a line and the start of the next in turn.
+    points: Vec<DVec3>,
 }
 
 /// A run the way the route faces, as the town's tests make it.
@@ -168,6 +171,7 @@ impl Route {
             pole: None,
             house: None,
             plan: None,
+            points: Vec::new(),
         }
     }
 }
@@ -910,6 +914,76 @@ fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
     }
 }
 
+/// The points of `HIGHROAD_TOUR` ("x y z; x y z; ..."), the pilot on what is under the first.
+fn tour_route(world: &mut World, _: usize) -> Option<Route> {
+    use engine::world::physics::{PhysicsQueries, QueryFilter};
+    let points: Vec<DVec3> = std::env::var("HIGHROAD_TOUR")
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|p| {
+            let n: Vec<f64> = p
+                .split_whitespace()
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            (n.len() == 3).then(|| DVec3::new(n[0], n[1], n[2]))
+        })
+        .collect();
+    let (first, next) = (*points.first()?, *points.get(1)?);
+    let q = world.resource::<PhysicsQueries>().0.clone();
+    let floor = [(0.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5)]
+        .into_iter()
+        .find_map(|(x, z)| {
+            q.raycast(
+                first + DVec3::new(x, 0.6, z),
+                Vec3::NEG_Y,
+                4.0,
+                &QueryFilter::default(),
+            )
+            .filter(|h| h.distance > 0.3 && h.normal.y > 0.52)
+        })?;
+    let mut route = Route::new(floor.point + DVec3::Y * 0.95, toward(first, next));
+    route.points = points;
+    Some(route)
+}
+
+/// A run by the route's points as a player runs it who knows the way: a breath, then the
+/// stick toward the next point with sprint and jump held all the way (the free run). A
+/// point is got to within 1.5 m of it on the level, or once it is passed close by; a
+/// line's end once the line is stepped off.
+fn tour_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
+    p.high = (feet.y - (r.start.y - 0.95)) as f32;
+    if p.done {
+        return Pad::default();
+    }
+    if p.stage == 0 {
+        if p.secs > 0.6 {
+            p.next();
+            p.mark = feet;
+        }
+        return Pad::default();
+    }
+    let Some(&to) = r.points.get(p.stage as usize) else {
+        p.done = true;
+        return Pad::default();
+    };
+    let way = toward(p.mark, to);
+    let past = (feet - to).as_vec3().dot(way) > 0.0 && level(feet, to) < 2.5;
+    let near = (level(feet, to) < 1.5 || past) && (feet.y - to.y).abs() < 3.0;
+    // (The points after the first: a line's end, the next one's start, in turn.)
+    let end = p.stage % 2 == 1;
+    let on = m.zip.is_none() && (m.grounded || (m.line.is_some() && !end));
+    if near && on && !(end && m.line.is_some()) {
+        p.next();
+        p.mark = feet;
+    }
+    Pad {
+        stick: toward(feet, to),
+        jump: true,
+        sprint: true,
+        crouch: false,
+    }
+}
+
 fn m_stick(m: &Mover, fallback: Vec3) -> Vec3 {
     m.pole
         .and_then(|h| h.held)
@@ -1058,6 +1132,15 @@ const CLIPS: &[Clip] = &[
             along: Some(r.facing),
             ..cam(7.5, 3.6, 2.8, 0.5)
         },
+    },
+    // A run by points of the town with sprint and jump held (`HIGHROAD_TOUR`; as long as
+    // `HIGHROAD_SECS` says).
+    Clip {
+        name: "tour",
+        secs: 30.0,
+        route: tour_route,
+        script: tour_run,
+        camera: |_, _| cam(5.4, 1.9, 2.0, 0.5),
     },
     // A rope over the head: from the roof or the nest under its end (the place and way of
     // `HIGHROAD_ROOF`), a jump held along it, and the walk over.
@@ -1773,7 +1856,11 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
             .collect();
         for pick in if tries.is_empty() { vec![None] } else { tries } {
             steps.push(Step::Do(Box::new(move |world, _| begin(world, k, pick))));
-            for _ in 0..(clip.secs as f64 / DT).round() as u32 + WARM_UP {
+            let secs = std::env::var("HIGHROAD_SECS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(clip.secs as f64);
+            for _ in 0..(secs / DT).round() as u32 + WARM_UP {
                 let dir = dir.clone();
                 steps.push(Step::Do(Box::new(move |world, editor| {
                     step(world, editor, &dir)
