@@ -93,6 +93,7 @@ pub mod outcast;
 mod output;
 pub mod play;
 pub mod pour;
+pub mod punts;
 pub mod quay;
 pub mod raising;
 pub mod recordings;
@@ -458,7 +459,7 @@ impl Plugin for AudioPlugin {
                                     raising::raising_sounds,
                                     snared::snared_sounds,
                                     knitting::knitting_sounds,
-                                    torches::torch_sounds,
+                                    (torches::torch_sounds, punts::punt_sounds),
                                 ),
                             ),
                         ),
@@ -646,7 +647,8 @@ pub struct AudioSettings {
     /// The menus' clicks, page turns, chimes and coins, sent as [`UiSound`] (`interface.rs`).
     pub interface: bool,
     /// A rope ferry hauled across: the wet rope over the gunwale, water along the punt
-    /// (`ferry.rs`, from the `haul` animation param).
+    /// (`ferry.rs`, from the `haul` animation param); the kit's self-running ferry punts,
+    /// moored, setting off, under way and coming in (`punts.rs`).
     pub ferries: bool,
     /// A town's troubles: buildings on fire, riots, sickness, and the crews that answer them
     /// (`troubles.rs`, from [`Trouble`], [`Smouldering`] and [`Responder`]).
