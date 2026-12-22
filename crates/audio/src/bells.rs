@@ -22,8 +22,194 @@ use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::GameClock;
 
+use crate::animal_takes::{Cut, TakeFile, TakeSound};
 use crate::dsp::{Biquad, Noise, Resonator};
+use crate::recordings::{Recording, Recordings};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
+
+/// A recorded bell's strikes, and the note it rings (its nominal, Hz).
+#[derive(serde::Deserialize)]
+struct BellFile {
+    #[serde(flatten)]
+    take: TakeFile,
+    nominal_hz: f32,
+}
+
+fn bell_files() -> &'static (Vec<TakeFile>, Vec<f32>) {
+    static ALL: std::sync::OnceLock<(Vec<TakeFile>, Vec<f32>)> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<BellFile>,
+        }
+        let files = serde_json::from_str::<Json>(include_str!("../../../assets/audio/bells.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/bells.json: {e}");
+                Vec::new()
+            });
+        files.into_iter().map(|f| (f.take, f.nominal_hz)).unzip()
+    })
+}
+
+/// Recorded takes (`assets/audio/bells.json`), one cut per strike: `bell_great`,
+/// `bell_church`, `bell_small`, `bell_ship`, `bell_hand`.
+pub fn takes() -> &'static [TakeFile] {
+    &bell_files().0
+}
+
+/// A species' strikes against [`STRIKE_GAIN`]: strikes are levelled by their peaks, and a
+/// small bell's ring dies away faster after it, so it needs more to sound as loud.
+fn level(species: &str) -> f32 {
+    match species {
+        "bell_great" => 1.25,
+        "bell_small" => 2.2,
+        "bell_ship" => 2.0,
+        "bell_hand" => 1.4,
+        _ => 1.0,
+    }
+}
+
+/// The recorded strikes a bell plays: the species nearest its kind and size first.
+fn species_for(bell: &Bell) -> [&'static str; 3] {
+    match bell.kind {
+        BellKind::Tower if bell.mass_kg >= 1_200.0 => ["bell_great", "bell_church", "bell_small"],
+        BellKind::Tower if bell.mass_kg >= 250.0 => ["bell_church", "bell_great", "bell_small"],
+        BellKind::Tower => ["bell_small", "bell_church", "bell_ship"],
+        BellKind::Ship => ["bell_ship", "bell_small", "bell_hand"],
+        BellKind::Hand => ["bell_hand", "bell_small", "bell_ship"],
+    }
+}
+
+/// Recorded strikes of a bell's kind, loaded so far: (recording, strike, high-pass, nominal,
+/// level).
+#[derive(Clone, Default)]
+pub(crate) struct BellTakes {
+    takes: Vec<(Recording, Cut, f32, f32, f32)>,
+}
+
+impl BellTakes {
+    /// The strikes for `bell` (`wait`: offline, load them now): its own species, or the
+    /// nearest one with takes.
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool, bell: &Bell) -> Self {
+        let (files, nominals) = bell_files();
+        for species in species_for(bell) {
+            let mut takes = Vec::new();
+            for (t, nominal) in files
+                .iter()
+                .zip(nominals)
+                .filter(|(t, _)| t.species == species)
+            {
+                let rec = if wait {
+                    recordings.wait(&t.path(), 5.0)
+                } else {
+                    recordings.loaded(&t.path())
+                };
+                match rec {
+                    Some(r) => takes.extend(
+                        t.cuts
+                            .iter()
+                            .map(|c| (r.clone(), *c, t.highpass_hz, *nominal, level(species))),
+                    ),
+                    None => {
+                        recordings.get(&t.path());
+                    }
+                }
+            }
+            if !takes.is_empty() {
+                return Self { takes };
+            }
+        }
+        Self::default()
+    }
+
+    /// One recording's strikes for a bell whose note is `want` Hz: one of those that need no
+    /// more than [`MAX_RETUNE`] (picked by `pick`), else the nearest. With how much to retune
+    /// it and the note it then rings.
+    fn one_bell(self, want: f32, pick: u64) -> Option<(BellTakes, f32, f32)> {
+        let mut notes: Vec<f32> = self.takes.iter().map(|t| t.3).collect();
+        notes.sort_by(f32::total_cmp);
+        notes.dedup();
+        let off = |n: f32| (want / n).ln().abs();
+        let near: Vec<f32> = notes
+            .iter()
+            .copied()
+            .filter(|&n| off(n) <= MAX_RETUNE.ln())
+            .collect();
+        let note = if near.is_empty() {
+            notes
+                .into_iter()
+                .min_by(|a, b| off(*a).total_cmp(&off(*b)))?
+        } else {
+            near[(pick % near.len() as u64) as usize]
+        };
+        let pitch = (want / note).clamp(1.0 / MAX_RETUNE, MAX_RETUNE);
+        let takes = self.takes.into_iter().filter(|t| t.3 == note).collect();
+        Some((BellTakes { takes }, pitch, note * pitch))
+    }
+}
+
+/// The most a recorded bell is retuned, either way (a quarter-tone short of a fourth): more
+/// and it sounds sped up or slowed down.
+const MAX_RETUNE: f32 = 1.3;
+
+/// A recorded strike at RMS 1 (strike cuts store a tenth of their peak as `rms`, so this is
+/// a tenth of the strike's peak) for a full blow.
+const STRIKE_GAIN: f32 = 0.05;
+/// The modelled partials under a recorded strike.
+const MODELLED_UNDER_RECORDED: f32 = 0.3;
+/// Recorded strikes ringing at once on one bell.
+const MAX_STRIKES: usize = 6;
+
+/// A bell's recorded strikes, retuned to its note.
+struct Recorded {
+    takes: BellTakes,
+    pitch: f32,
+    /// Ringing: the strike, and the sample of this block it starts on.
+    playing: Vec<(TakeSound, usize)>,
+    scratch: Vec<f32>,
+}
+
+impl Recorded {
+    /// A strike `at` samples into the block; the `last` of a toll rings out in full (one of
+    /// the longer strikes: in a recording of several, a strike is cut where the next one
+    /// lands).
+    fn strike(&mut self, fs: f32, rng: &mut Noise, strength: f32, at: usize, last: bool) {
+        let all = &self.takes.takes;
+        if all.is_empty() {
+            return;
+        }
+        let longest = all.iter().map(|t| t.1.end - t.1.start).fold(0.0, f32::max);
+        let pool: Vec<usize> = (0..all.len())
+            .filter(|&i| !last || all[i].1.end - all[i].1.start >= 0.6 * longest)
+            .collect();
+        let (rec, cut, hp, _, level) = &all[pool[rng.next_u32() as usize % pool.len()]];
+        let pitch = self.pitch * rng.range(0.997, 1.003);
+        let gain = STRIKE_GAIN * level * strength / cut.rms.max(1e-4);
+        if let Some(t) = TakeSound::filtered(fs, rec, *cut, pitch, gain.min(40.0), *hp) {
+            if self.playing.len() >= MAX_STRIKES {
+                self.playing.remove(0);
+            }
+            self.playing.push((t, at));
+        }
+    }
+
+    /// Add the strikes into `out`.
+    fn fill(&mut self, out: &mut [f32]) {
+        for (t, at) in &mut self.playing {
+            let from = (*at).min(out.len());
+            let n = out.len() - from;
+            self.scratch.clear();
+            self.scratch.resize(n, 0.0);
+            let got = t.fill(&mut self.scratch);
+            for (o, v) in out[from..].iter_mut().zip(&self.scratch[..got]) {
+                *o += v;
+            }
+            *at = if got < n { usize::MAX } else { 0 };
+        }
+        self.playing.retain(|(_, at)| *at != usize::MAX);
+    }
+}
 
 /// What kind of bell, and how big.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -212,13 +398,45 @@ pub struct BellSound {
     /// Samples since the last strike (the sound ends once it has rung out).
     since: u32,
     ring_out: u32,
+    /// Recorded strikes over the modelled partials, where there are takes.
+    recorded: Option<Box<Recorded>>,
 }
 
 impl BellSound {
     /// A bell of `kind` and `mass_kg`, rung `ringing`.
     pub fn new(fs: f32, bell: Bell, ringing: Ringing, seed: u64) -> Self {
+        Self::tuned(fs, bell, ringing, seed, bell.nominal_hz())
+    }
+
+    /// A real bell's recorded strikes (one recording of `takes`, the same for the same
+    /// `pick`, so a bell always sounds like itself), retuned towards this bell's note, over the
+    /// modelled partials (quieter, tuned to the recording's note so the two agree). The
+    /// modelled bell alone where there are no takes.
+    pub(crate) fn recorded(
+        fs: f32,
+        bell: Bell,
+        ringing: Ringing,
+        seed: u64,
+        takes: BellTakes,
+        pick: u64,
+    ) -> Self {
+        let want = bell.nominal_hz();
+        let Some((takes, pitch, note)) = takes.one_bell(want, pick) else {
+            return Self::new(fs, bell, ringing, seed);
+        };
+        let mut s = Self::tuned(fs, bell, ringing, seed, note);
+        s.recorded = Some(Box::new(Recorded {
+            takes,
+            pitch,
+            playing: Vec::new(),
+            scratch: Vec::new(),
+        }));
+        s.gain *= MODELLED_UNDER_RECORDED;
+        s
+    }
+
+    fn tuned(fs: f32, bell: Bell, ringing: Ringing, seed: u64, nominal: f32) -> Self {
         let mut rng = Noise::new(seed ^ 0x00BE_110F_703E);
-        let nominal = bell.nominal_hz();
         let prime = nominal / 2.0;
         let t_nom = nominal_t60(bell.kind, bell.mass_kg);
         // A hand bell or ship's bell is thinner: its partials sit less true and its hum
@@ -305,12 +523,26 @@ impl BellSound {
             gain: 0.13,
             since: 0,
             ring_out: ((t_nom * 5.0).min(70.0) * fs) as u32,
+            recorded: None,
         }
+    }
+
+    /// Whether real strikes ring over the modelled ones.
+    pub fn is_recorded(&self) -> bool {
+        self.recorded.is_some()
     }
 
     /// Strike the bell now at `strength` (0..1).
     pub fn strike(&mut self, strength: f32) {
+        self.strike_at(strength, 0, true);
+    }
+
+    /// Strike the bell `at` samples into the block being filled (`last`: no more to come).
+    fn strike_at(&mut self, strength: f32, at: usize, last: bool) {
         let s = strength.clamp(0.0, 1.0);
+        if let Some(r) = &mut self.recorded {
+            r.strike(self.fs, &mut self.rng, s, at, last);
+        }
         // Each mode is set going at its level (a little more or less each strike) on the
         // next sample.
         for (k, (_, _, level, _)) in self.kicks.iter_mut().zip(&self.modes) {
@@ -334,15 +566,20 @@ impl BellSound {
 
 impl Sound for BellSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
-        for (i, o) in out.iter_mut().enumerate() {
+        let mut n = out.len();
+        // Indexed: a strike in the loop needs `self`, and marks where in `out` it lands.
+        #[allow(clippy::needless_range_loop)]
+        for i in 0..out.len() {
             while let Some(&(wait, strength)) = self.queue.last() {
                 if wait > 0 {
                     self.queue.last_mut().unwrap().0 -= 1;
                     break;
                 }
                 self.queue.pop();
-                self.strike(strength);
+                let last = self.queue.is_empty();
+                self.strike_at(strength, i, last);
             }
+            let o = &mut out[i];
             let mut y = 0.0;
             if self.kicked {
                 for ((a, b, _, pair), k) in self.modes.iter_mut().zip(&self.kicks) {
@@ -365,11 +602,19 @@ impl Sound for BellSound {
             // Strikes on a bell still ringing add up: keep the peaks soft.
             *o = (y * self.gain).tanh();
             self.since += 1;
-            if self.queue.is_empty() && self.since > self.ring_out {
-                return i + 1;
+            let ringing = self
+                .recorded
+                .as_ref()
+                .is_some_and(|r| !r.playing.is_empty());
+            if self.queue.is_empty() && self.since > self.ring_out && !ringing {
+                n = i + 1;
+                break;
             }
         }
-        out.len()
+        if let Some(r) = &mut self.recorded {
+            r.fill(&mut out[..n]);
+        }
+        n
     }
 
     fn set_param(&mut self, name: &str, value: f32) {
@@ -404,6 +649,7 @@ pub(crate) fn bell_sounds(
     placed: Query<&GlobalTransform>,
     mut rings: MessageReader<RingBell>,
     mut cues: MessageWriter<AudioCue>,
+    mut recordings: ResMut<Recordings>,
     mut state: Local<BellState>,
 ) {
     for (e, name) in &new_names {
@@ -503,7 +749,11 @@ pub(crate) fn bell_sounds(
         }
         let fs = audio.sample_rate();
         let seed = audio.next_seed();
-        let sound = BellSound::new(fs, b, ringing, seed);
+        let takes = BellTakes::gather(&mut recordings, audio.is_offline(), &b);
+        // The same bell (by where it hangs) always rings the same recording.
+        let pick = (p.x.round() as i64).wrapping_mul(73_856_093)
+            ^ (p.z.round() as i64).wrapping_mul(19_349_663);
+        let sound = BellSound::recorded(fs, b, ringing, seed, takes, pick.unsigned_abs());
         let id = audio.play_boxed(
             Box::new(sound),
             PlayOptions::at(p)
@@ -552,6 +802,61 @@ mod tests {
 
     fn rms(x: &[f32]) -> f32 {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    #[test]
+    fn every_kind_of_bell_has_real_strikes_and_rings_without_them() {
+        for species in [
+            "bell_great",
+            "bell_church",
+            "bell_small",
+            "bell_ship",
+            "bell_hand",
+        ] {
+            let (files, notes) = bell_files();
+            let mine: Vec<_> = files
+                .iter()
+                .zip(notes)
+                .filter(|(t, _)| t.species == species)
+                .collect();
+            let cuts: usize = mine.iter().map(|(t, _)| t.cuts.len()).sum();
+            assert!(cuts >= 8, "{species}: {cuts} strikes");
+            assert!(
+                mine.iter()
+                    .all(|(t, n)| t.file.starts_with("audio/") && **n > 100.0)
+            );
+        }
+        // Each bell rings one recording, retuned at most MAX_RETUNE.
+        let (files, notes) = bell_files();
+        let rec = Recording {
+            bytes: std::sync::Arc::from(Vec::new()),
+            rms: 0.0,
+            secs: 0.0,
+            rate: 48_000,
+            channels: 1,
+        };
+        let takes = BellTakes {
+            takes: files
+                .iter()
+                .zip(notes)
+                .flat_map(|(t, n)| t.cuts.iter().map(|c| (rec.clone(), *c, 0.0, *n, 1.0)))
+                .collect(),
+        };
+        for b in [Bell::TOWER, Bell::CHAPEL, Bell::SHIP, Bell::HAND] {
+            let (one, pitch, note) = takes.clone().one_bell(b.nominal_hz(), 7).unwrap();
+            let first = one.takes[0].3;
+            assert!(one.takes.iter().all(|t| t.3 == first));
+            assert!(
+                (1.0 / MAX_RETUNE..=MAX_RETUNE).contains(&pitch),
+                "{b:?} {pitch}"
+            );
+            assert!((note - first * pitch).abs() < 0.01);
+        }
+        // With nothing loaded a bell is its modelled self.
+        let s = BellSound::recorded(FS, Bell::TOWER, Ringing::Once, 1, BellTakes::default(), 0);
+        assert!(!s.is_recorded());
+        let mut s = s;
+        assert!(rms(&render(&mut s, 3.0)) > 1e-3);
     }
 
     /// Strength of `hz` in `x` (one DFT bin).

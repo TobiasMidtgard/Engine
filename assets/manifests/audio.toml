@@ -10040,3 +10040,237 @@ sha256 = "ebe7a48b5c30ebb432225bb1710e16902d4f61eeb9a5a78420e60fdd58d97049"
 license = "CC-BY-3.0"
 source = "https://freesound.org/people/jakobthiesen/sounds/101683/"
 author = "jakobthiesen"
+
+# Bells: great, church, small, ship's and hand bells, struck
+# Bells (bell_great): A single strike of a very large bell.
+[[file]]
+path = "audio/bells/daytripper_bell_great_73678.ogg"
+url = "https://cdn.freesound.org/previews/73/73678_796067-hq.ogg"
+sha256 = "4944a8f6d5fa465d802b275c6b7bb831d22043ffae3db54790d25c1e65608d73"
+license = "CC0-1.0"
+source = "https://freesound.org/people/daytripper/sounds/73678/"
+author = "daytripper"
+# Bells (bell_great): The Albert Memorial Clock tower in Belfast striking, from inside the tower.
+[[file]]
+path = "audio/bells/iainmccurdy_bell_great_433773.ogg"
+url = "https://cdn.freesound.org/previews/433/433773_3655844-hq.ogg"
+sha256 = "270a3af83b73ea4d3e7a041d49e2c9444e669213a195189b63802a0900a16f51"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/iainmccurdy/sounds/433773/"
+author = "iainmccurdy"
+# Bells (bell_great): A massive, deep clock tower bell striking the hours.
+[[file]]
+path = "audio/bells/craigsmith_bell_great_438212.ogg"
+url = "https://cdn.freesound.org/previews/438/438212_2524442-hq.ogg"
+sha256 = "d3cef41f0cf43668ae380212520230d6940d20b2ff171591a87711e6dd8ac893"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438212/"
+author = "craigsmith"
+# Bells (bell_great): Notre-Dame de Paris' great bell Emmanuel rung alone.
+[[file]]
+path = "audio/bells/mxsmanic_bell_great_139110.ogg"
+url = "https://cdn.freesound.org/previews/139/139110_630368-hq.ogg"
+sha256 = "e47e2235cf896ccc935f0598a9afc18e21b1dd7edd1f32c7522a806d86fe4feb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mxsmanic/sounds/139110/"
+author = "Mxsmanic"
+# Bells (bell_great): Leipzig's Old Town Hall clock bell over the market square.
+[[file]]
+path = "audio/bells/garuda1982_bell_great_559606.ogg"
+url = "https://cdn.freesound.org/previews/559/559606_2061858-hq.ogg"
+sha256 = "6ef5d9cfd99ad3d1d4adb463b1faff766656d884f6169c81b55a228a26f9de34"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Garuda1982/sounds/559606/"
+author = "Garuda1982"
+# Bells (bell_church): A church bell striking twelve.
+[[file]]
+path = "audio/bells/jarredgibb_bell_church_219044.ogg"
+url = "https://cdn.freesound.org/previews/219/219044_4056007-hq.ogg"
+sha256 = "021437ac813ac0771bf1a200f284d617e858a9299249ae030f864a2f30318bfe"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JarredGibb/sounds/219044/"
+author = "JarredGibb"
+# Bells (bell_church): A church's bell.
+[[file]]
+path = "audio/bells/audeption_bell_church_425172.ogg"
+url = "https://cdn.freesound.org/previews/425/425172_8323418-hq.ogg"
+sha256 = "5ab87c914ccc9206eb6185b0baf951bf659e96fc6fd514ea27313983da918602"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Audeption/sounds/425172/"
+author = "Audeption"
+# Bells (bell_church): An old church bell.
+[[file]]
+path = "audio/bells/dsp9000_bell_church_76405.ogg"
+url = "https://cdn.freesound.org/previews/76/76405_1020096-hq.ogg"
+sha256 = "d194c40f86a2f5370f5d383eb7d80bbe20a8da1f8fdbb835560542d9a658ac3e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dsp9000/sounds/76405/"
+author = "dsp9000"
+# Bells (bell_church): A church bell recorded outside the church.
+[[file]]
+path = "audio/bells/cosmicembers_bell_church_160689.ogg"
+url = "https://cdn.freesound.org/previews/160/160689_2895542-hq.ogg"
+sha256 = "72d7ff2bb61af5deb22e36a4072d89dc53adc3c3fd5efc5e3c2f26d9aac01541"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CosmicEmbers/sounds/160689/"
+author = "CosmicEmbers"
+# Bells (bell_church): A funeral toll at a small medieval church.
+[[file]]
+path = "audio/bells/aoristos_bell_church_329324.ogg"
+url = "https://cdn.freesound.org/previews/329/329324_2060528-hq.ogg"
+sha256 = "4eda0e9587c215b40382e7effde66cdfdd9a973c34dd0dd2a1abbebb790d4ce9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/aoristos/sounds/329324/"
+author = "aoristos"
+# Bells (bell_church): St. Anna's church clock in Cologne striking noon.
+[[file]]
+path = "audio/bells/reinsamba_bell_church_148742.ogg"
+url = "https://cdn.freesound.org/previews/148/148742_18799-hq.ogg"
+sha256 = "e5f0701598a4c1b4ce94baa47f30308880a46ee40384518ffa095eafa1ef1cda"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/reinsamba/sounds/148742/"
+author = "reinsamba"
+# Bells (bell_church): A village church bell tower striking seven in the morning.
+[[file]]
+path = "audio/bells/volivieri_bell_church_161187.ogg"
+url = "https://cdn.freesound.org/previews/161/161187_374422-hq.ogg"
+sha256 = "503341a0e7e8a6ad666d4fed03a5c268486dbbeb494acd5688c76c401fb99aaa"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/volivieri/sounds/161187/"
+author = "volivieri"
+# Bells (bell_small): More hits on the same 15 kilo bell.
+[[file]]
+path = "audio/bells/juskiddink_bell_small_61071.ogg"
+url = "https://cdn.freesound.org/previews/61/61071_649468-hq.ogg"
+sha256 = "27bd310b9d2ba1d67cf5fe42bb03cfc617f1db1364b86fddba9f04cf66e3bf5e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/61071/"
+author = "juskiddink"
+# Bells (bell_small): A single beat of a bell.
+[[file]]
+path = "audio/bells/zabuhailo_bell_small_145500.ogg"
+url = "https://cdn.freesound.org/previews/145/145500_2580450-hq.ogg"
+sha256 = "06bf6c1d4a56e7c635cd3d66180a9f0602c42f14a8f5cffb80d37c7b867cbbd1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/145500/"
+author = "Zabuhailo"
+# Bells (bell_small): Another single beat of the same bell.
+[[file]]
+path = "audio/bells/zabuhailo_bell_small_145503.ogg"
+url = "https://cdn.freesound.org/previews/145/145503_2580450-hq.ogg"
+sha256 = "144ba94600e7e96d55903c0ebdf386d7ccfc31d1d7fa60295b99a6b1c3c85338"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/145503/"
+author = "Zabuhailo"
+# Bells (bell_small): Two beats of the same bell.
+[[file]]
+path = "audio/bells/zabuhailo_bell_small_145501.ogg"
+url = "https://cdn.freesound.org/previews/145/145501_2580450-hq.ogg"
+sha256 = "add724ddafd3f0a98dd7ac9d025783e7364087a7d9fbb11f6df26ea44901d6d8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/145501/"
+author = "Zabuhailo"
+# Bells (bell_small): A rescued bronze clock bell struck with a wooden striker.
+[[file]]
+path = "audio/bells/benboncan_bell_small_62587.ogg"
+url = "https://cdn.freesound.org/previews/62/62587_634166-hq.ogg"
+sha256 = "e846ec29323a8dfa6367f0eeb077729814310d753b82ca85d6f8c4825e460df2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/62587/"
+author = "Benboncan"
+# Bells (bell_small): A rope-hung museum bell rung three times.
+[[file]]
+path = "audio/bells/designerschoice_bell_small_804785.ogg"
+url = "https://cdn.freesound.org/previews/804/804785_6951162-hq.ogg"
+sha256 = "a73f04ece67d0821d3da9b80d12c4bc95863a7f702e31ab384a599e2d42e8867"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/designerschoice/sounds/804785/"
+author = "designerschoice"
+# Bells (bell_small): The same bell rung once.
+[[file]]
+path = "audio/bells/designerschoice_bell_small_804786.ogg"
+url = "https://cdn.freesound.org/previews/804/804786_6951162-hq.ogg"
+sha256 = "6218dd239c398794318905e5ca5d9e23b16ca099a8ab9b34f02b5c3806c6b0e8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/designerschoice/sounds/804786/"
+author = "designerschoice"
+# Bells (bell_ship): One strike of a small ship's bell.
+[[file]]
+path = "audio/bells/sojan_bell_ship_353233.ogg"
+url = "https://cdn.freesound.org/previews/353/353233_5477651-hq.ogg"
+sha256 = "6e7e71f994d90161b6f84e2b0e0ea45e559eb4b3da319d39bfb50b69aa7fe5ee"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sojan/sounds/353233/"
+author = "Sojan"
+# Bells (bell_ship): Two strikes of the same ship's bell.
+[[file]]
+path = "audio/bells/sojan_bell_ship_353232.ogg"
+url = "https://cdn.freesound.org/previews/353/353232_5477651-hq.ogg"
+sha256 = "bfad28318156e5e8edb26945be2c80fcf970355840f4b0d27f737a7142762854"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sojan/sounds/353232/"
+author = "Sojan"
+# Bells (bell_ship): Two bells, ship's time.
+[[file]]
+path = "audio/bells/benboncan_bell_ship_77699.ogg"
+url = "https://cdn.freesound.org/previews/77/77699_634166-hq.ogg"
+sha256 = "a98c4f4b71ef08948bc8b5bfedb3327709a73564ee6b8e6e93fd057bade4aaf7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77699/"
+author = "Benboncan"
+# Bells (bell_ship): Four bells, ship's time.
+[[file]]
+path = "audio/bells/benboncan_bell_ship_77694.ogg"
+url = "https://cdn.freesound.org/previews/77/77694_634166-hq.ogg"
+sha256 = "1b3c5cbdcdf36abeaa2efd52f76e36145bd9c062756a03a0c1303819a0b63d91"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77694/"
+author = "Benboncan"
+# Bells (bell_ship): Six bells, ship's time.
+[[file]]
+path = "audio/bells/benboncan_bell_ship_77697.ogg"
+url = "https://cdn.freesound.org/previews/77/77697_634166-hq.ogg"
+sha256 = "0a693fdc8a52e52d4d53b5cb7a230df9ac610423665f8779426c249cc02deba3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77697/"
+author = "Benboncan"
+# Bells (bell_ship): Eight bells, ship's time.
+[[file]]
+path = "audio/bells/benboncan_bell_ship_77692.ogg"
+url = "https://cdn.freesound.org/previews/77/77692_634166-hq.ogg"
+sha256 = "c39c3b605d15fd389d86bc7af945f7f66f9729eca880353bef59358aca95c749"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77692/"
+author = "Benboncan"
+# Bells (bell_ship): A real ship's bell clanging.
+[[file]]
+path = "audio/bells/cgeffex_bell_ship_97795.ogg"
+url = "https://cdn.freesound.org/previews/97/97795_1386366-hq.ogg"
+sha256 = "a333fb810bea7c05ba4eea2b516f5e3f69899bc58df807efa0fa3f87178d3181"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/CGEffex/sounds/97795/"
+author = "CGEffex"
+# Bells (bell_ship): A ship's bell from 1936.
+[[file]]
+path = "audio/bells/mateusz_chenc_bell_ship_519080.ogg"
+url = "https://cdn.freesound.org/previews/519/519080_10756146-hq.ogg"
+sha256 = "8447d55ecae2020f8f0454b58d088a94f234d07ee9582d94d149e4664ef14e4f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Mateusz_Chenc/sounds/519080/"
+author = "Mateusz_Chenc"
+# Bells (bell_hand): A brass bell about 10 cm across rung several times.
+[[file]]
+path = "audio/bells/kyster_bell_hand_79540.ogg"
+url = "https://cdn.freesound.org/previews/79/79540_646701-hq.ogg"
+sha256 = "3d52207ff55daaf6f8137731fdf2cb33f84652acc0c552147e758d0da5f92917"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Kyster/sounds/79540/"
+author = "Kyster"
+# Bells (bell_hand): An iron bell shaken side to side, then rung.
+[[file]]
+path = "audio/bells/kandiklover_bell_hand_641146.ogg"
+url = "https://cdn.freesound.org/previews/641/641146_4870240-hq.ogg"
+sha256 = "6acff9bb1f5d1c2bb4786cb23388eb407cfadeeb746b5fe3597b0a1e3ec6580a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/KandiKlover/sounds/641146/"
+author = "KandiKlover"

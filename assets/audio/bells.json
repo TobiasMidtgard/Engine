@@ -1,0 +1,811 @@
+{
+ "_about": "Bell strikes (engine_audio::bells): bell_great, bell_church, bell_small, bell_ship, bell_hand; one cut per strike, rms = peak/10; nominal_hz is the strongest partial of the strike's first second, so a bell is retuned to the one it should ring. Cut by scratchpad r127/cut.py.",
+ "files": [
+  {
+   "species": "bell_church",
+   "calls": [
+    "bell_church"
+   ],
+   "file": "audio/bells/aoristos_bell_church_329324.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 967.2,
+   "cuts": [
+    {
+     "start": 0.548,
+     "end": 7.59,
+     "rms": 0.11031
+    },
+    {
+     "start": 14.728,
+     "end": 21.78,
+     "rms": 0.07434
+    },
+    {
+     "start": 21.798,
+     "end": 28.817,
+     "rms": 0.11181
+    }
+   ]
+  },
+  {
+   "species": "bell_church",
+   "calls": [
+    "bell_church"
+   ],
+   "file": "audio/bells/audeption_bell_church_425172.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 393.3,
+   "cuts": [
+    {
+     "start": 27.338,
+     "end": 31.59,
+     "rms": 0.07398
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/benboncan_bell_ship_77692.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1503.7,
+   "cuts": [
+    {
+     "start": 0.388,
+     "end": 2.16,
+     "rms": 0.08602
+    },
+    {
+     "start": 2.558,
+     "end": 4.29,
+     "rms": 0.0872
+    },
+    {
+     "start": 4.688,
+     "end": 6.37,
+     "rms": 0.08703
+    },
+    {
+     "start": 6.768,
+     "end": 9.93,
+     "rms": 0.08911
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/benboncan_bell_ship_77694.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1503.7,
+   "cuts": [
+    {
+     "start": 0.388,
+     "end": 2.16,
+     "rms": 0.08849
+    },
+    {
+     "start": 2.558,
+     "end": 5.72,
+     "rms": 0.08986
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/benboncan_bell_ship_77697.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1503.7,
+   "cuts": [
+    {
+     "start": 0.388,
+     "end": 2.16,
+     "rms": 0.08813
+    },
+    {
+     "start": 2.558,
+     "end": 4.29,
+     "rms": 0.08927
+    },
+    {
+     "start": 4.688,
+     "end": 7.84,
+     "rms": 0.09029
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/benboncan_bell_ship_77699.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1503.7,
+   "cuts": [
+    {
+     "start": 0.388,
+     "end": 3.38,
+     "rms": 0.09223
+    }
+   ]
+  },
+  {
+   "species": "bell_small",
+   "calls": [
+    "bell_small"
+   ],
+   "file": "audio/bells/benboncan_bell_small_62587.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1516.1,
+   "cuts": [
+    {
+     "start": 0.578,
+     "end": 10.578,
+     "rms": 0.07958
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/cgeffex_bell_ship_97795.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1766.2,
+   "cuts": [
+    {
+     "start": 1.488,
+     "end": 4.36,
+     "rms": 0.1029
+    },
+    {
+     "start": 6.658,
+     "end": 9.52,
+     "rms": 0.05965
+    },
+    {
+     "start": 12.488,
+     "end": 14.72,
+     "rms": 0.10634
+    },
+    {
+     "start": 17.308,
+     "end": 19.96,
+     "rms": 0.02951
+    },
+    {
+     "start": 20.968,
+     "end": 23.08,
+     "rms": 0.01276
+    },
+    {
+     "start": 23.098,
+     "end": 25.6,
+     "rms": 0.07463
+    },
+    {
+     "start": 28.688,
+     "end": 30.97,
+     "rms": 0.07487
+    },
+    {
+     "start": 34.428,
+     "end": 37.01,
+     "rms": 0.07749
+    }
+   ]
+  },
+  {
+   "species": "bell_church",
+   "calls": [
+    "bell_church"
+   ],
+   "file": "audio/bells/cosmicembers_bell_church_160689.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 743.0,
+   "cuts": [
+    {
+     "start": 1.158,
+     "end": 4.93,
+     "rms": 0.02756
+    }
+   ]
+  },
+  {
+   "species": "bell_great",
+   "calls": [
+    "bell_great"
+   ],
+   "file": "audio/bells/craigsmith_bell_great_438212.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 492.0,
+   "cuts": [
+    {
+     "start": 4.628,
+     "end": 9.31,
+     "rms": 0.03431
+    },
+    {
+     "start": 9.328,
+     "end": 13.87,
+     "rms": 0.03528
+    },
+    {
+     "start": 13.888,
+     "end": 18.42,
+     "rms": 0.03678
+    },
+    {
+     "start": 18.438,
+     "end": 22.77,
+     "rms": 0.02239
+    },
+    {
+     "start": 22.788,
+     "end": 27.18,
+     "rms": 0.02266
+    },
+    {
+     "start": 27.198,
+     "end": 31.55,
+     "rms": 0.02053
+    },
+    {
+     "start": 31.568,
+     "end": 40.34,
+     "rms": 0.02311
+    },
+    {
+     "start": 40.358,
+     "end": 44.84,
+     "rms": 0.02231
+    }
+   ]
+  },
+  {
+   "species": "bell_great",
+   "calls": [
+    "bell_great"
+   ],
+   "file": "audio/bells/daytripper_bell_great_73678.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 432.1,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 7.8,
+     "rms": 0.11693
+    }
+   ]
+  },
+  {
+   "species": "bell_small",
+   "calls": [
+    "bell_small"
+   ],
+   "file": "audio/bells/designerschoice_bell_small_804785.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 994.3,
+   "cuts": [
+    {
+     "start": 0.688,
+     "end": 2.2,
+     "rms": 0.06784
+    },
+    {
+     "start": 2.218,
+     "end": 3.88,
+     "rms": 0.07555
+    },
+    {
+     "start": 3.898,
+     "end": 7.52,
+     "rms": 0.10621
+    }
+   ]
+  },
+  {
+   "species": "bell_small",
+   "calls": [
+    "bell_small"
+   ],
+   "file": "audio/bells/designerschoice_bell_small_804786.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 994.6,
+   "cuts": [
+    {
+     "start": 0.548,
+     "end": 4.09,
+     "rms": 0.09833
+    }
+   ]
+  },
+  {
+   "species": "bell_church",
+   "calls": [
+    "bell_church"
+   ],
+   "file": "audio/bells/dsp9000_bell_church_76405.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 281.6,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 4.25,
+     "rms": 0.03502
+    }
+   ]
+  },
+  {
+   "species": "bell_great",
+   "calls": [
+    "bell_great"
+   ],
+   "file": "audio/bells/garuda1982_bell_great_559606.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 436.9,
+   "cuts": [
+    {
+     "start": 24.428,
+     "end": 35.99,
+     "rms": 0.05008
+    },
+    {
+     "start": 36.008,
+     "end": 60.008,
+     "rms": 0.00665
+    }
+   ]
+  },
+  {
+   "species": "bell_great",
+   "calls": [
+    "bell_great"
+   ],
+   "file": "audio/bells/iainmccurdy_bell_great_433773.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 571.7,
+   "cuts": [
+    {
+     "start": 3.678,
+     "end": 14.67,
+     "rms": 0.08237
+    }
+   ]
+  },
+  {
+   "species": "bell_church",
+   "calls": [
+    "bell_church"
+   ],
+   "file": "audio/bells/jarredgibb_bell_church_219044.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 601.3,
+   "cuts": [
+    {
+     "start": 0.018,
+     "end": 2.57,
+     "rms": 0.07411
+    },
+    {
+     "start": 2.588,
+     "end": 5.19,
+     "rms": 0.07441
+    },
+    {
+     "start": 5.208,
+     "end": 7.75,
+     "rms": 0.07844
+    },
+    {
+     "start": 7.768,
+     "end": 10.13,
+     "rms": 0.0805
+    },
+    {
+     "start": 10.148,
+     "end": 12.98,
+     "rms": 0.09225
+    },
+    {
+     "start": 12.998,
+     "end": 15.55,
+     "rms": 0.10332
+    },
+    {
+     "start": 15.568,
+     "end": 18.11,
+     "rms": 0.09804
+    },
+    {
+     "start": 18.128,
+     "end": 20.69,
+     "rms": 0.09573
+    }
+   ]
+  },
+  {
+   "species": "bell_small",
+   "calls": [
+    "bell_small"
+   ],
+   "file": "audio/bells/juskiddink_bell_small_61071.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 282.0,
+   "cuts": [
+    {
+     "start": 0.088,
+     "end": 10.088,
+     "rms": 0.09955
+    },
+    {
+     "start": 17.118,
+     "end": 27.118,
+     "rms": 0.06485
+    },
+    {
+     "start": 28.338,
+     "end": 36.45,
+     "rms": 0.04469
+    },
+    {
+     "start": 36.468,
+     "end": 46.468,
+     "rms": 0.03281
+    }
+   ]
+  },
+  {
+   "species": "bell_hand",
+   "calls": [
+    "bell_hand"
+   ],
+   "file": "audio/bells/kandiklover_bell_hand_641146.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1184.7,
+   "cuts": [
+    {
+     "start": 30.168,
+     "end": 31.02,
+     "rms": 0.00549
+    },
+    {
+     "start": 31.038,
+     "end": 31.89,
+     "rms": 0.01133
+    },
+    {
+     "start": 31.908,
+     "end": 32.32,
+     "rms": 0.00891
+    },
+    {
+     "start": 32.338,
+     "end": 32.84,
+     "rms": 0.00826
+    },
+    {
+     "start": 32.858,
+     "end": 33.85,
+     "rms": 0.00857
+    },
+    {
+     "start": 33.868,
+     "end": 34.88,
+     "rms": 0.01129
+    },
+    {
+     "start": 34.898,
+     "end": 35.37,
+     "rms": 0.01437
+    },
+    {
+     "start": 35.958,
+     "end": 36.36,
+     "rms": 0.0077
+    }
+   ]
+  },
+  {
+   "species": "bell_hand",
+   "calls": [
+    "bell_hand"
+   ],
+   "file": "audio/bells/kyster_bell_hand_79540.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 4117.7,
+   "cuts": [
+    {
+     "start": 0.308,
+     "end": 2.18,
+     "rms": 0.07383
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/mateusz_chenc_bell_ship_519080.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1353.9,
+   "cuts": [
+    {
+     "start": 0.348,
+     "end": 2.9,
+     "rms": 0.08769
+    },
+    {
+     "start": 6.048,
+     "end": 8.77,
+     "rms": 0.08278
+    },
+    {
+     "start": 11.378,
+     "end": 14.18,
+     "rms": 0.08658
+    }
+   ]
+  },
+  {
+   "species": "bell_great",
+   "calls": [
+    "bell_great"
+   ],
+   "file": "audio/bells/mxsmanic_bell_great_139110.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 212.8,
+   "cuts": [
+    {
+     "start": 0.728,
+     "end": 24.728,
+     "rms": 0.09217
+    }
+   ]
+  },
+  {
+   "species": "bell_church",
+   "calls": [
+    "bell_church"
+   ],
+   "file": "audio/bells/reinsamba_bell_church_148742.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 817.7,
+   "cuts": [
+    {
+     "start": 11.188,
+     "end": 14.12,
+     "rms": 0.01137
+    },
+    {
+     "start": 14.138,
+     "end": 17.23,
+     "rms": 0.0135
+    },
+    {
+     "start": 17.248,
+     "end": 33.248,
+     "rms": 0.01148
+    },
+    {
+     "start": 33.698,
+     "end": 36.93,
+     "rms": 0.01156
+    },
+    {
+     "start": 36.948,
+     "end": 39.95,
+     "rms": 0.0105
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/sojan_bell_ship_353232.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 3027.5,
+   "cuts": [
+    {
+     "start": 0.368,
+     "end": 2.49,
+     "rms": 0.03875
+    }
+   ]
+  },
+  {
+   "species": "bell_ship",
+   "calls": [
+    "bell_ship"
+   ],
+   "file": "audio/bells/sojan_bell_ship_353233.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1823.7,
+   "cuts": [
+    {
+     "start": 0.118,
+     "end": 2.96,
+     "rms": 0.04675
+    }
+   ]
+  },
+  {
+   "species": "bell_church",
+   "calls": [
+    "bell_church"
+   ],
+   "file": "audio/bells/volivieri_bell_church_161187.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1405.9,
+   "cuts": [
+    {
+     "start": 4.448,
+     "end": 6.74,
+     "rms": 0.02319
+    },
+    {
+     "start": 17.278,
+     "end": 33.278,
+     "rms": 0.01918
+    },
+    {
+     "start": 33.378,
+     "end": 36.34,
+     "rms": 0.02282
+    },
+    {
+     "start": 38.518,
+     "end": 42.23,
+     "rms": 0.0205
+    },
+    {
+     "start": 42.248,
+     "end": 45.19,
+     "rms": 0.02688
+    },
+    {
+     "start": 45.208,
+     "end": 53.22,
+     "rms": 0.0239
+    },
+    {
+     "start": 53.238,
+     "end": 55.47,
+     "rms": 0.02419
+    },
+    {
+     "start": 56.188,
+     "end": 64.93,
+     "rms": 0.06601
+    }
+   ]
+  },
+  {
+   "species": "bell_small",
+   "calls": [
+    "bell_small"
+   ],
+   "file": "audio/bells/zabuhailo_bell_small_145500.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 3184.9,
+   "cuts": [
+    {
+     "start": 0.308,
+     "end": 5.91,
+     "rms": 0.06694
+    }
+   ]
+  },
+  {
+   "species": "bell_small",
+   "calls": [
+    "bell_small"
+   ],
+   "file": "audio/bells/zabuhailo_bell_small_145501.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 2603.8,
+   "cuts": [
+    {
+     "start": 0.088,
+     "end": 6.54,
+     "rms": 0.06981
+    }
+   ]
+  },
+  {
+   "species": "bell_small",
+   "calls": [
+    "bell_small"
+   ],
+   "file": "audio/bells/zabuhailo_bell_small_145503.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 1524.9,
+   "cuts": [
+    {
+     "start": 1.338,
+     "end": 6.88,
+     "rms": 0.07046
+    }
+   ]
+  },
+  {
+   "species": "bell_hand",
+   "calls": [
+    "bell_hand"
+   ],
+   "file": "audio/foley/crier/webbfilmsuk_handbell_200318.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 4221.7,
+   "cuts": [
+    {
+     "start": 0.128,
+     "end": 2.628,
+     "rms": 0.11494
+    }
+   ]
+  },
+  {
+   "species": "bell_hand",
+   "calls": [
+    "bell_hand"
+   ],
+   "file": "audio/foley/crier/craigsmith_handbell_479978.ogg",
+   "highpass_hz": 60.0,
+   "nominal_hz": 2838.7,
+   "cuts": [
+    {
+     "start": 0.478,
+     "end": 1.19,
+     "rms": 0.00768
+    },
+    {
+     "start": 1.208,
+     "end": 1.96,
+     "rms": 0.01095
+    },
+    {
+     "start": 1.978,
+     "end": 2.75,
+     "rms": 0.01321
+    },
+    {
+     "start": 2.768,
+     "end": 3.88,
+     "rms": 0.01448
+    },
+    {
+     "start": 3.898,
+     "end": 4.63,
+     "rms": 0.01495
+    },
+    {
+     "start": 4.648,
+     "end": 5.36,
+     "rms": 0.0129
+    },
+    {
+     "start": 5.378,
+     "end": 6.13,
+     "rms": 0.01461
+    },
+    {
+     "start": 6.148,
+     "end": 6.86,
+     "rms": 0.01218
+    }
+   ]
+  }
+ ]
+}
