@@ -419,6 +419,22 @@ pub struct Mover {
     pub(crate) grab_cooldown: f32,
     /// No mantle is begun until this runs out (after one that was held up on the way), s.
     pub(crate) mantle_cooldown: f32,
+    /// A free run ([`crate::freerun`]): where the body was when it last got anywhere, and
+    /// how long ago, s.
+    #[serde(skip)]
+    pub(crate) free_from: DVec3,
+    #[serde(skip)]
+    pub(crate) free_secs: f32,
+    /// No jump of the free run's own until this runs out, s.
+    #[serde(skip)]
+    pub(crate) free_wait: f32,
+    /// This step's jump is the free run's own, not pressed.
+    #[serde(skip)]
+    pub(crate) free_press: bool,
+    /// In the air on a jump of the free run's own (no wall beside the way is run along:
+    /// that is for a jump that is pressed).
+    #[serde(skip)]
+    pub(crate) free_fly: bool,
     /// No grapple shots until this runs out, s.
     pub(crate) grapple_cooldown: f32,
     /// No catching a zip line until this runs out, s.
@@ -573,6 +589,11 @@ impl Default for Mover {
             slide_cooldown: 0.0,
             grab_cooldown: 0.0,
             mantle_cooldown: 0.0,
+            free_from: DVec3::ZERO,
+            free_secs: 0.0,
+            free_wait: 0.0,
+            free_press: false,
+            free_fly: false,
             grapple_cooldown: 0.0,
             zip_cooldown: 0.0,
             zip_last: None,

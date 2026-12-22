@@ -77,6 +77,8 @@ pub(crate) struct Held {
     /// Jump pressed (or still buffered).
     pub jump: bool,
     pub sprint: bool,
+    /// The free run is held: no vault to where the floor ends before the run can stop.
+    pub free: bool,
 }
 
 /// An obstacle to vault.
@@ -90,6 +92,8 @@ struct Obstacle {
     gap: f32,
     surface: SurfaceId,
     entity: Entity,
+    /// The ground beyond it.
+    land: DVec3,
 }
 
 /// Taking off for a vault.
@@ -191,6 +195,9 @@ pub(crate) fn take_off(
     );
     let closing = speed - moving.dot(dir);
     if closing < MIN_SPEED {
+        return TakeOff::No;
+    }
+    if held.free && crate::freerun::ends(b, probe, o.land, dir, closing * KEEP) {
         return TakeOff::No;
     }
     // Take off once rising at `LIFT` (or faster, rising already) just clears the top at the
@@ -374,5 +381,6 @@ fn find(
         gap: (face.distance - b.radius).max(0.0) + edge_in,
         surface: top.surface,
         entity: top.entity,
+        land: land.point,
     })
 }

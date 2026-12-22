@@ -40,7 +40,7 @@ pub const ABOVE: f32 = 3.0;
 /// The lowest an arc up to something peaks over it, m (see [`extra_for`] for the usual).
 const LOW_EXTRA: f32 = 0.12;
 /// Fastest the stick may build a launch above what the body has, as a multiple.
-const SPEED_SLACK: f32 = 1.15;
+pub(crate) const SPEED_SLACK: f32 = 1.15;
 /// Launch speed a perch, bar, pole or line adds to a standstill, m/s.
 const SPRING: f32 = 2.5;
 /// Largest in-flight correction, m/s² (horizontal; half that vertical).
@@ -67,6 +67,9 @@ pub enum Aim {
     Face,
     /// Land on an awning or in hay.
     Soft,
+    /// Land on a floor past a gap (a free run's leap, [`crate::freerun`]): no element takes
+    /// the body, the feet come down on it.
+    Floor,
 }
 
 /// A leap in flight to an element.
@@ -120,7 +123,7 @@ pub(crate) fn extra_for(dh: f32, dy: f32) -> f32 {
 }
 
 /// Where an arc launched at `v0` from `from` is after `t` s.
-fn arc_at(from: DVec3, v0: Vec3, up: Vec3, g_up: f32, g_down: f32, t: f32) -> DVec3 {
+pub(crate) fn arc_at(from: DVec3, v0: Vec3, up: Vec3, g_up: f32, g_down: f32, t: f32) -> DVec3 {
     let vy = v0.dot(up);
     from + ((v0 - up * vy) * t + up * predict_drop(vy, t, g_up, g_down)).as_dvec3()
 }
@@ -159,7 +162,7 @@ pub(crate) fn clears(
 /// Whether nothing stands in the body's way along an arc (a house the stick points
 /// through to a post in the street behind it), up to the last stretch where it meets its
 /// target.
-fn open(probe: &Probe, from: DVec3, arc: Arc, up: Vec3, g_up: f32, g_down: f32) -> bool {
+pub(crate) fn open(probe: &Probe, from: DVec3, arc: Arc, up: Vec3, g_up: f32, g_down: f32) -> bool {
     const STEPS: usize = 10;
     let mut last = from;
     for i in 1..=(STEPS * 4 / 5) {
@@ -183,7 +186,7 @@ fn open(probe: &Probe, from: DVec3, arc: Arc, up: Vec3, g_up: f32, g_down: f32) 
 /// The arc from `from` to `to`, peaking `extra` m up, or higher if that is what it takes to
 /// clear the ledge it leaps from (a leap down off a roof arcs out over the edge instead of
 /// touching down on it). Returns the peak height used.
-fn clear_arc(
+pub(crate) fn clear_arc(
     probe: &Probe,
     from: DVec3,
     to: DVec3,
@@ -508,17 +511,23 @@ pub(crate) fn fly(
 ) -> Option<Vec3> {
     let mut l = m.leap?;
     let up = b.up;
-    let Some(e) = probe.element(l.element) else {
+    let e = probe.element(l.element);
+    if e.is_none() && l.aim != Aim::Floor {
         m.leap = None;
         return None;
-    };
+    }
     l.secs += dt;
     let left = l.total - l.secs;
     let gap = (l.to - b.pos).as_vec3();
+    // A floor: the last of the way down is the fall's own.
+    if l.aim == Aim::Floor && left < WARP_SECS {
+        m.leap = None;
+        return None;
+    }
     // Arrived (or overdue and close): hand over to the element.
     if left <= dt * 0.5 || gap.length() < 0.12 {
         m.leap = None;
-        return Some(arrive(m, p, b, probe, &e, l.aim, v, out));
+        return Some(arrive(m, p, b, probe, &e?, l.aim, v, out));
     }
     if blocked && l.secs > 0.1 {
         // Something in the way: fall as a normal flight (the ledge catch may still save it).
@@ -597,6 +606,7 @@ pub(crate) fn arrive(
             m.set_mode(LocomotionMode::Air);
             v
         }
+        Aim::Floor => v,
     }
 }
 

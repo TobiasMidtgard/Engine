@@ -170,7 +170,14 @@ fn run(app: &mut App, secs: f64) {
 fn pilot(app: &mut App, at: DVec3) -> Entity {
     let e = app
         .world
-        .spawn((Transform::from_translation(at), MovementProfile::pilot()))
+        .spawn((
+            Transform::from_translation(at),
+            // (`ROOF_NO_FREE`: a held jump is one jump, as it was before the free run.)
+            MovementProfile {
+                free_run: std::env::var_os("ROOF_NO_FREE").is_none(),
+                ..MovementProfile::pilot()
+            },
+        ))
         .id();
     app.update();
     app.world.get_mut::<Mover>(e).unwrap().variable_jump = true;
@@ -238,10 +245,12 @@ struct Leg {
     stalled: bool,
     /// Jumps where the roof underfoot ends over a drop, as a player does at an edge.
     edges: bool,
+    /// Jump held all the way (a free run: the pilot finds its own moments).
+    held: bool,
 }
 
-/// "x,z,secs[,jscae]; ..." (j jump held for the first 0.2 s, s sprint, c crouch, a jump
-/// again wherever stopped, e jump at the edge of a drop).
+/// "x,z,secs[,jscaeh]; ..." (j jump held for the first 0.2 s, s sprint, c crouch, a jump
+/// again wherever stopped, e jump at the edge of a drop, h jump held all the way).
 fn plan(text: &str) -> Vec<Leg> {
     text.split(';')
         .filter(|l| !l.trim().is_empty())
@@ -257,6 +266,7 @@ fn plan(text: &str) -> Vec<Leg> {
                 crouch: keys.contains('c'),
                 stalled: keys.contains('a'),
                 edges: keys.contains('e'),
+                held: keys.contains('h'),
             }
         })
         .collect()
@@ -280,7 +290,7 @@ fn play(app: &mut App, e: Entity, legs: &[Leg], every: usize) -> String {
                 }
                 i.sprint = leg.sprint;
                 i.crouch = leg.crouch;
-                i.jump = (leg.jump && into < 0.2) || jump > 0.0;
+                i.jump = leg.held || (leg.jump && into < 0.2) || jump > 0.0;
             });
             app.update();
             // (Where it is, not how fast it means to go: a body pushing at a wall reads a
@@ -425,7 +435,12 @@ fn a_look_round_the_town() {
         }
         return;
     }
-    let mut app = town(at, 70.0).unwrap();
+    // (`ROOF_TOWN`: how far about the place the town stands, 70 m unless said.)
+    let radius = std::env::var("ROOF_TOWN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(70.0);
+    let mut app = town(at, radius).unwrap();
     if n.len() == 2 {
         at.y = top(&app, at.x, at.z) + 0.95;
     }
@@ -629,6 +644,73 @@ fn a_look_round_the_town() {
         );
         return;
     }
+    // `ROOF_RUN` ("half step secs"): from every place to stand on a grid about the place, a
+    // free run each of four ways (`ROOF_RUN_HOW`: "held" sprint and jump held, "keys" a
+    // sprint with a jump at edges and where stopped, "sprint" a sprint alone); a line for
+    // each that fell far or stood long, and the sums (`ROOF_RUN_ONE` "x z dx dz": that one
+    // alone with its log).
+    if let Ok(line) = std::env::var("ROOF_RUN") {
+        let n: Vec<f64> = line
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let (half, step, secs) = (n[0], n[1], n[2]);
+        let how = std::env::var("ROOF_RUN_HOW").unwrap_or("held".into());
+        let one: Vec<f64> = std::env::var("ROOF_RUN_ONE")
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        if one.len() == 4 {
+            let way = Vec3::new(one[2] as f32, 0.0, one[3] as f32);
+            let f = free_run(&mut app, one[0], one[1], way, secs, &how, every);
+            println!("{}{}", f.log, f.line);
+            return;
+        }
+        let k = (half / step) as i32;
+        // (`ROOF_RUN_PART` "k n": the k-th of n shares of the grid, to run them side by
+        // side.)
+        let part: Vec<i32> = std::env::var("ROOF_RUN_PART")
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        // (`ROOF_RUN_ALL`: a line of every run, not only of those that fell or stood.)
+        let all = std::env::var_os("ROOF_RUN_ALL").is_some();
+        let (mut runs, mut made, mut still, mut far, mut hard) = (0, Vec::new(), 0.0, 0, 0);
+        for i in -k..=k {
+            for j in -k..=k {
+                let (x, z) = (at.x + i as f64 * step, at.z + j as f64 * step);
+                let cell = (i + k) * (2 * k + 1) + j + k;
+                if top(&app, x, z) < 0.4 || (part.len() == 2 && cell % part[1] != part[0]) {
+                    continue;
+                }
+                for (dx, dz) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                    let f = free_run(&mut app, x, z, Vec3::new(dx, 0.0, dz), secs, &how, 1);
+                    if f.bad {
+                        continue;
+                    }
+                    runs += 1;
+                    made.push(f.made);
+                    still += f.still;
+                    far += (f.fall > ROLL_OK) as usize;
+                    hard += (f.fall > FALL_OK) as usize;
+                    if f.fall > ROLL_OK || f.still > secs * 0.5 || all {
+                        println!("{x:7.2} {z:7.2} going {dx:2} {dz:2}: {}", f.line);
+                    }
+                }
+            }
+        }
+        made.sort_by(|a, b| a.total_cmp(b));
+        let sum: f64 = made.iter().sum();
+        println!(
+            "{runs} runs ({how}): made {:.1} m in the middle, {:.1} m a run; stood {:.1} s a run; {hard} fell over {FALL_OK} m, {far} over {ROLL_OK} m (sums: made {sum:.1} stood {still:.1})",
+            made.get(made.len() / 2).copied().unwrap_or(0.0),
+            sum / runs.max(1) as f64,
+            still / runs.max(1) as f64,
+        );
+        return;
+    }
     // `ROOF_DOWN` ("half step secs"): from every roof on a grid about the place, down to
     // the street each of four ways as a player goes down (the stick held, crouch held); a
     // line for each that fell far or did not get down (`ROOF_DOWN_ONE` "x z dx dz": that
@@ -693,6 +775,150 @@ fn a_look_round_the_town() {
 }
 
 /// The furthest a way down may fall in one go, m (a floor's height and a little).
+/// How a free run went.
+struct Free {
+    /// The furthest it got the way it was going, m.
+    made: f64,
+    /// The furthest it fell in one go, m.
+    fall: f64,
+    /// How long it went nowhere (under half a meter in 0.6 s), s.
+    still: f64,
+    /// It did not stand where it was put (a ridge, a lip, a spire): no run.
+    bad: bool,
+    line: String,
+    log: String,
+}
+
+/// From what stands at `x`, `z` a run going `way` with one thing held all the way (`how`:
+/// "held" sprint and jump, "keys" a sprint with a jump at edges and where stopped,
+/// "sprint" a sprint alone). `every`: steps per line of the log.
+fn free_run(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, how: &str, every: usize) -> Free {
+    let from = DVec3::new(x, top(app, x, z) + 0.95, z);
+    let e = pilot(app, from);
+    let leg = Leg {
+        stick: way,
+        secs,
+        sprint: true,
+        held: how == "held",
+        stalled: how == "keys",
+        edges: how == "keys",
+        ..Leg::default()
+    };
+    // (Stood first, to see that it stands there; held from a jump on the spot: the press
+    // that begins it is a jump like any other.)
+    const STAND: f64 = 0.6;
+    const SPOT: f64 = 1.3;
+    let stand = Leg {
+        secs: STAND,
+        ..Leg::default()
+    };
+    let spot = Leg {
+        secs: SPOT,
+        held: leg.held,
+        ..Leg::default()
+    };
+    let all = play(app, e, &[stand, spot, leg], 1);
+    let (end, m) = (pos(app, e), mover(app, e));
+    // What is past where it ended: how far down the next two meters go at the most.
+    let ahead = (1..=4)
+        .map(|k| {
+            end.y
+                - 0.95
+                - top(
+                    app,
+                    end.x + way.x as f64 * 0.5 * k as f64,
+                    end.z + way.z as f64 * 0.5 * k as f64,
+                )
+        })
+        .fold(f64::MIN, f64::max);
+    app.world.despawn(e);
+    app.update();
+    let (mut made, mut fall, mut still, mut bad) = (0.0f64, 0.0f64, 0.0, false);
+    let (mut from, mut begun, mut stood_at) = (from, false, from);
+    let (mut high, mut fell_at, mut held_at) = (from.y - 0.95, from, from);
+    // What it held before the fall under way, when that began, and the same of the furthest.
+    let (mut off, mut fell_off) = (("ground", 0.0), ("ground", 0.0));
+    let mut trail: Vec<DVec3> = Vec::new();
+    let mut log = String::new();
+    for (k, l) in all.lines().filter(|l| !l.is_empty()).enumerate() {
+        if k % every == 0 {
+            log.push_str(l);
+            log.push('\n');
+        }
+        let f: Vec<&str> = l.split_whitespace().collect();
+        let n = |k: usize| f.get(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+        let now = DVec3::new(n(1), n(2), n(3));
+        // (The run is from where the jump on the spot came down.)
+        if n(0) < STAND + SPOT {
+            if n(0) < STAND + SPOT - 0.2 {
+                stood_at = now;
+            }
+            continue;
+        }
+        if !begun {
+            begun = true;
+            // (Not where it was put, or sliding there.)
+            bad = f.get(4) != Some(&"ground")
+                || now.distance(from - DVec3::Y * 0.95) > 0.6
+                || now.distance(stood_at) > 0.03;
+            from = now;
+            (high, fell_at, held_at) = (now.y, now, now);
+        }
+        made = made.max((now - from).dot(way.as_dvec3()));
+        if matches!(f.get(4), Some(&"air") | Some(&"leap")) {
+            if high - now.y > fall {
+                fall = high - now.y;
+                fell_at = held_at;
+                fell_off = off;
+            }
+        } else {
+            high = now.y;
+            held_at = now;
+            off = (
+                match f.get(4).copied().unwrap_or("") {
+                    "wall" => "wall",
+                    "round" => "round",
+                    "hang" => "hang",
+                    "mantle" => "mantle",
+                    "perch" => "perch",
+                    "zip" => "zip",
+                    "line" => "line",
+                    "ladder" => "ladder",
+                    "pole" => "pole",
+                    "rope" => "rope",
+                    "runup" => "runup",
+                    _ => "ground",
+                },
+                n(0),
+            );
+        }
+        if trail.len() >= 36 && now.distance(trail[trail.len() - 36]) < 0.5 {
+            still += DT;
+        }
+        trail.push(now);
+    }
+    let line = format!(
+        "made {made:5.1} m, stood {still:4.1} s, furthest fall {fall:4.1} m (off {} at {:.2} s, {:.1} {:.1} {:.1}), ends {} at {:.1} {:.1} {:.1} over {ahead:.1}",
+        fell_off.0,
+        fell_off.1,
+        fell_at.x,
+        fell_at.y,
+        fell_at.z,
+        held(&m),
+        end.x,
+        end.y - 0.95,
+        end.z,
+    );
+    Free {
+        made,
+        fall,
+        still,
+        bad,
+        line,
+        log,
+    }
+}
+
 const FALL_OK: f64 = 3.5;
 
 /// How a way down from a roof went.
@@ -1404,6 +1630,54 @@ fn the_roofs_of_the_row_are_come_down_from_with_crouch_held() {
     assert!(
         runs >= 50 && down * 3 >= runs * 2,
         "{down} of {runs} down on the street"
+    );
+}
+
+#[test]
+fn the_roofs_of_the_row_are_run_with_sprint_and_jump_held() {
+    let Some(mut app) = town(ROW, 70.0) else {
+        return;
+    };
+    // From every roof on a grid about the row where the pilot can stand, each of four
+    // ways, as a player free runs: the stick that way, sprint and jump held. A leap is
+    // flown to a roof the legs take the drop to, a wall in the way is jumped at and gone
+    // up, and where there is nothing to leap to the run stops at the edge. (Before
+    // 2026-12-22 a held jump was one jump: 105 of 232 such runs over the town went off a
+    // roof into a fall of over 5 m; `ROOF_RUN` in the workbench below is that survey.)
+    let (mut runs, mut made, mut far) = (0, 0.0, Vec::new());
+    for i in -2..=2 {
+        for j in -2..=2 {
+            let (x, z) = (ROW.x + 5.0 * i as f64, ROW.z + 5.0 * j as f64);
+            if top(&app, x, z) < 4.0 {
+                continue;
+            }
+            for (dx, dz) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                let f = free_run(
+                    &mut app,
+                    x,
+                    z,
+                    Vec3::new(dx, 0.0, dz),
+                    8.0,
+                    "held",
+                    usize::MAX,
+                );
+                if f.bad {
+                    continue;
+                }
+                runs += 1;
+                made += f.made;
+                if f.fall > ROLL_OK {
+                    far.push(format!("from {x} {z} going {dx} {dz}: {}", f.line));
+                }
+            }
+        }
+    }
+    assert!(far.is_empty(), "{}", far.join("\n"));
+    // (It goes somewhere: not a stop at the first edge everywhere.)
+    assert!(
+        runs >= 30 && made / runs as f64 > 8.0,
+        "{runs} runs, made {:.1} m a run",
+        made / runs as f64
     );
 }
 

@@ -403,15 +403,24 @@ pub fn spawn_body(commands: &mut Commands, owner: Entity, style: Style, lift: f3
         if part.mat.emissive() {
             r = r.without_shadows();
         }
-        commands.spawn((
-            Transform::default(),
-            r,
-            ChildOf(bones[part.bone.index()]),
-            super::person::BodyPart {
-                owner,
-                bone: part.bone,
-            },
-        ));
+        let e = commands
+            .spawn((
+                Transform::default(),
+                r,
+                ChildOf(bones[part.bone.index()]),
+                super::person::BodyPart {
+                    owner,
+                    bone: part.bone,
+                },
+            ))
+            .id();
+        // (The sword's pieces are a held weapon's: magic draws an imbued element along
+        // them, found by the contract's mark.)
+        if matches!(part.bone, Bone::Sword | Bone::Blade) {
+            commands
+                .entity(e)
+                .insert(engine_world::combat::WeaponPiece { holder: owner });
+        }
     }
     let blade = bones[Bone::Blade.index()];
     let tip = commands
@@ -5319,6 +5328,36 @@ fn same_surface(uv: Vec2, same: Vec3) -> Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pieces_of_the_sword_are_marked_as_a_held_weapon_of_the_body() {
+        use engine_world::combat::WeaponPiece;
+        let mut world = World::new();
+        let owner = world.spawn_empty().id();
+        let mut queue = bevy_ecs::world::CommandQueue::default();
+        spawn_body(
+            &mut Commands::new(&mut queue, &world),
+            owner,
+            Style::ALL[0],
+            0.0,
+        );
+        queue.apply(&mut world);
+        let mut parts = world.query::<(&super::super::person::BodyPart, Option<&WeaponPiece>)>();
+        let (mut sword, mut rest) = (0, 0);
+        for (part, piece) in parts.iter(&world) {
+            if matches!(part.bone, Bone::Sword | Bone::Blade) {
+                assert_eq!(piece, Some(&WeaponPiece { holder: owner }));
+                sword += 1;
+            } else {
+                assert_eq!(piece, None, "{:?}", part.bone);
+                rest += 1;
+            }
+        }
+        assert!(
+            sword >= 2 && rest > 10,
+            "{sword} of the sword, {rest} of the body"
+        );
+    }
 
     #[test]
     fn every_style_has_a_full_set_of_parts() {

@@ -2526,7 +2526,9 @@ fn anim_input(
                     true,
                 ),
                 Aim::Face => (l.to + up * 0.75, true),
-                Aim::Perch | Aim::Line { .. } | Aim::Soft => (l.to - up * half as f64, false),
+                Aim::Perch | Aim::Line { .. } | Aim::Soft | Aim::Floor => {
+                    (l.to - up * half as f64, false)
+                }
             };
             rig::Reach {
                 at: inv * (at - feet).as_vec3(),

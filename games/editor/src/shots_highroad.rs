@@ -19,6 +19,7 @@
 //! - `HIGHROAD_DRY=1`: nothing is drawn; where the pilot is and what it holds is logged four
 //!   times a second (to work a route out).
 //! - `HIGHROAD_LOG` (3): in a dry run, a line every so many steps instead of every 15.
+//! - `HIGHROAD_NO_FREE=1`: the pilot has no free run (a held jump is one jump).
 //! - `HIGHROAD_BEFORE=1`: the pieces' markup is taken off first, as the city was before the
 //!   movement module knew its pieces, and the pilot cannot climb a wall free.
 //! - `HIGHROAD_PICK` ("mast_zip=2,scaffold=1"): which of the pieces found a clip uses.
@@ -144,6 +145,9 @@ struct Plan {
     crouch: bool,
     /// A jump at the start (into a zip line); else a jump wherever stopped.
     jump: bool,
+    /// Jump held all the way from a jump on the spot (the free run): no jump of the
+    /// script's own.
+    held: bool,
     /// Done this far from the start, m, or after this long, s.
     far: f64,
     secs: f32,
@@ -855,18 +859,22 @@ fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
     p.hold -= DT as f32;
     match p.stage {
         0 => {
-            if p.secs > 0.6 {
+            // (The free run is held from a jump on the spot, down again before the run.)
+            if p.secs > if plan.held { 1.6 } else { 0.6 } {
                 p.next();
                 p.still = 0.0;
             }
-            Pad::default()
+            Pad {
+                jump: plan.held && p.secs > 0.3,
+                ..Pad::default()
+            }
         }
         1 => {
             if m.zip.is_some() {
                 p.next();
                 return walk(r.facing);
             }
-            if !plan.jump && !plan.crouch && p.hold < -0.3 && p.still > 0.33 {
+            if !plan.jump && !plan.crouch && !plan.held && p.hold < -0.3 && p.still > 0.33 {
                 p.hold = 0.2;
                 p.still = 0.0;
             }
@@ -879,7 +887,7 @@ fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 jump: if plan.jump {
                     p.secs < 0.2
                 } else {
-                    p.hold > 0.0
+                    plan.held || p.hold > 0.0
                 },
                 sprint: plan.sprint,
                 crouch: plan.crouch,
@@ -1036,6 +1044,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: false,
                     jump: true,
+                    held: false,
                     far: 60.0,
                     secs: 6.0,
                 },
@@ -1059,6 +1068,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: false,
                     jump: false,
+                    held: false,
                     far: 15.3,
                     secs: 10.0,
                 },
@@ -1082,6 +1092,7 @@ const CLIPS: &[Clip] = &[
                     sprint: true,
                     crouch: false,
                     jump: false,
+                    held: false,
                     far: 7.5,
                     secs: 6.0,
                 },
@@ -1106,6 +1117,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: true,
                     jump: false,
+                    held: false,
                     far: 12.0,
                     secs: 7.0,
                 },
@@ -1130,6 +1142,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: true,
                     jump: false,
+                    held: false,
                     far: 12.0,
                     secs: 7.5,
                 },
@@ -1155,6 +1168,7 @@ const CLIPS: &[Clip] = &[
                     sprint: true,
                     crouch: false,
                     jump: false,
+                    held: false,
                     far: 36.0,
                     secs: 8.0,
                 },
@@ -1276,6 +1290,8 @@ fn begin(world: &mut World, k: usize, pick: Option<usize>) {
     let mut queue = engine::core::ecs::world::CommandQueue::default();
     let profile = MovementProfile {
         wall_climb: std::env::var_os("HIGHROAD_BEFORE").is_none(),
+        // (`HIGHROAD_NO_FREE`: a held jump is one jump, as before the free run.)
+        free_run: std::env::var_os("HIGHROAD_NO_FREE").is_none(),
         ..MovementProfile::pilot()
     };
     let pilot = {

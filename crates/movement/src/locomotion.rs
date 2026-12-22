@@ -994,7 +994,10 @@ fn step_one(
 
     // ---- timers and edge-triggered intents
     m.mode_secs += dt;
-    let jump_pressed = intent.jump && !m.prev_jump;
+    // (A jump pressed is a jump: the free run's own are for while it is held.)
+    let pressed = intent.jump && !m.prev_jump;
+    let run = crate::freerun::step(m, p, b, probe, intent, v, grounded && !pressed, dt);
+    let jump_pressed = pressed || run.press;
     m.prev_jump = intent.jump;
     m.jump_buffer = if jump_pressed {
         p.jump_buffer_secs
@@ -1220,7 +1223,16 @@ fn step_one(
         m.mantle = None;
         m.catch_wait = CATCH_WAIT;
         m.set_mode(LocomotionMode::Run);
-        return mt.forward * mt.exit_speed - up * GROUND_STICK;
+        // (A free run comes up onto a top no wider than a wall, a ridge, at a walk: the
+        // way on from it is the free run's to find.)
+        let exit = if crate::freerun::wanted(p, intent)
+            && crate::freerun::ends(b, probe, b.feet(), mt.forward, mt.exit_speed)
+        {
+            mt.exit_speed.min(crate::freerun::TOP_SPEED)
+        } else {
+            mt.exit_speed
+        };
+        return mt.forward * exit - up * GROUND_STICK;
     }
 
     // ---- vault in progress
@@ -1472,6 +1484,7 @@ fn step_one(
     let held = vault::Held {
         jump: m.jump_buffer > 0.0,
         sprint: intent.sprint,
+        free: crate::freerun::wanted(p, intent),
     };
     let vault_ahead = match vault::take_off(m, p, b, probe, v, wish, held, grounded, out) {
         vault::TakeOff::Go(v) => return v,
@@ -1565,6 +1578,10 @@ fn step_one(
         if m.recover.0 > 0.15 {
             m.jump_buffer = 0.0;
         }
+        // ---- a free run's leap to the floor past a gap
+        if let Some(l) = run.leap.filter(|_| m.jump_buffer > 0.0) {
+            return target::launch(m, b, l, out);
+        }
         // ---- a jump meant for a zip line in a hop's reach: up into it
         if m.jump_buffer > 0.0
             && let Some(v) = zipline::hop_to(m, p, b, probe, v, jump_way(m, wish, intent, up), out)
@@ -1575,6 +1592,7 @@ fn step_one(
         if m.jump_buffer > 0.0
             && wish.length() > 0.3
             && let Some(l) = target::pick(m, p, b, probe, v, target::Want::ground(wish, intent))
+                .filter(|l| !m.free_press || crate::freerun::takes(b, l))
         {
             return target::launch(m, b, l, out);
         }
@@ -1587,6 +1605,10 @@ fn step_one(
             m.jumped = true;
             out.trigger(b.entity, "jump");
             let launch = p.held_jump_speed(p.jump_height, b.g);
+            // (A free run's own jump at a wall keeps the pace it leaves the ground with.)
+            if m.free_press {
+                m.air_cap = flat(v, up).length();
+            }
             return flat(v, up) + up * launch;
         }
         // ---- crouched at an edge: over it and hang from it
@@ -1606,7 +1628,8 @@ fn step_one(
         // over the edge by the hands and in under it
         // (With no way down a drop the legs do not take, a crouched walk stops at the edge
         // and goes on along it.)
-        let (mut v, mut wish) = (v, wish);
+        // (A free run stops short of an edge with nothing to leap to.)
+        let (mut v, mut wish) = run.hold(p, v, wish);
         if intent.crouch {
             match crate::wallclimb::over_edge(m, p, b, probe, v, wish, out) {
                 Some(crate::wallclimb::Edge::Over(v)) => return v,
@@ -2269,7 +2292,7 @@ fn find_wall_to_run(
     wish: Vec3,
 ) -> Option<WallContact> {
     let up = b.up;
-    if v.dot(up) < -10.0 {
+    if v.dot(up) < -10.0 || m.free_fly {
         return None;
     }
     // High enough above the ground?

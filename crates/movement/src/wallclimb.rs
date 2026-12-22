@@ -1108,7 +1108,8 @@ pub(crate) fn step(
         }
     }
 
-    if dead_end && f.moving.is_none() && f.wall.is_some_and(|w| w.round.is_none()) {
+    if dead_end && !m.free_press && f.moving.is_none() && f.wall.is_some_and(|w| w.round.is_none())
+    {
         let push = level * 4.5 + up * p.jump_speed(0.9, b.g);
         out.impact(b.entity, ImpactKind::Kick, f.feet[0], n, 4.0);
         return crate::target::jump_off(m, p, b, probe, input, Some(f.element), push, push, out);

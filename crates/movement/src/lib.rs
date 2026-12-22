@@ -11,6 +11,7 @@ pub mod combat;
 pub mod demo;
 pub mod face;
 mod fallback;
+mod freerun;
 pub mod fx;
 pub mod grapple;
 pub mod impact;

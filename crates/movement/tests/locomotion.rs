@@ -2960,3 +2960,116 @@ fn a_jump_at_a_dead_end_of_a_wall_is_a_kick_off_it() {
         m.velocity
     );
 }
+
+/// Two roofs 8 m up with a street of `gap` m between them, the far one `deep` m long (the
+/// near one ends at x = 6), and a pilot on the near one that has just come down from a
+/// jump on the spot with jump still held.
+fn roofs_over_a_street(gap: f64, deep: f64) -> (App, Entity) {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(120.0, 1.0, 60.0),
+    );
+    block(
+        &mut app,
+        DVec3::new(0.0, 4.0, 0.0),
+        Vec3::new(12.0, 8.0, 8.0),
+    );
+    block(
+        &mut app,
+        DVec3::new(6.0 + gap + deep * 0.5, 4.0, 0.0),
+        Vec3::new(deep as f32, 8.0, 8.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(-4.0, 8.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 0.9);
+    (app, c)
+}
+
+#[test]
+fn sprint_and_jump_held_leaps_a_street_between_two_roofs_by_itself() {
+    let (mut app, c) = roofs_over_a_street(5.0, 12.0);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    let (fall, _) = fastest_fall(&mut app, c, 2.4);
+    let p = pos(&app, c);
+    assert!(p.x > 12.0 && p.y > 8.5, "over the street: {p:.2?}");
+    assert!(fall < 9.0, "{fall:.1}");
+    assert_eq!(triggered(&app, c, "leap"), 1);
+}
+
+#[test]
+fn sprint_and_jump_held_stops_at_an_edge_with_nothing_to_leap_to() {
+    // (The far roof is too far off for a jump.)
+    let (mut app, c) = roofs_over_a_street(14.0, 12.0);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 3.0);
+    let p = pos(&app, c);
+    assert!(p.y > 8.5 && p.x > 5.0 && p.x < 5.9, "at the edge: {p:.2?}");
+    assert_eq!(triggered(&app, c, "jump"), 1);
+    // Jump let go and pressed again is a jump like any other.
+    intent(&mut app, c, |i| i.jump = false);
+    run(&mut app, 0.1);
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 0.5);
+    assert_eq!(triggered(&app, c, "jump"), 2);
+    assert!(pos(&app, c).x > 6.5, "{:.2?}", pos(&app, c));
+}
+
+#[test]
+fn a_held_jump_at_an_edge_is_no_longer_than_what_it_lands_on() {
+    // An alley of 1.2 m and past it a roof of 4 m: a full jump from a sprint goes 7 m.
+    let (mut app, c) = roofs_over_a_street(1.2, 4.0);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 4.0);
+    let p = pos(&app, c);
+    assert!(
+        p.y > 8.5 && p.x > 7.2 && p.x < 11.2,
+        "on the far roof: {p:.2?}"
+    );
+}
+
+#[test]
+fn sprint_and_jump_held_goes_up_a_house_in_the_way_and_on_over_it() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(120.0, 1.0, 60.0),
+    );
+    // A house 6 m high, its face at x = 8.
+    block(
+        &mut app,
+        DVec3::new(13.0, 3.0, 0.0),
+        Vec3::new(10.0, 6.0, 8.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 0.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 0.9);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 6.0);
+    let p = pos(&app, c);
+    assert!(p.y > 6.5 && p.x > 9.0, "up on the house: {p:.2?}");
+}
