@@ -10,7 +10,7 @@ use engine_world::animation::{
     AnimationEvent, AnimationParams, AnimationTrigger, BodyRequest, SkeletonPose,
 };
 use engine_world::locomotion::LocomotionState;
-use engine_world::{ContactKind, GroundContact, WorldPlugin};
+use engine_world::{ContactKind, GroundContact, NoiseEvent, StepNoise, WorldPlugin};
 
 const STEP: f64 = 1.0 / 60.0;
 
@@ -19,13 +19,20 @@ const STEP: f64 = 1.0 / 60.0;
 struct Heard {
     contacts: Vec<(Entity, ContactKind, f32)>,
     events: Vec<(Entity, String, Option<String>)>,
+    noises: Vec<(Entity, f32)>,
 }
 
 fn listen(
     mut heard: ResMut<Heard>,
     mut contacts: MessageReader<GroundContact>,
     mut events: MessageReader<AnimationEvent>,
+    mut noises: MessageReader<NoiseEvent>,
 ) {
+    for n in noises.read() {
+        if let Some(e) = n.source {
+            heard.noises.push((e, n.radius));
+        }
+    }
     for c in contacts.read() {
         if let Some(e) = c.entity {
             heard.contacts.push((e, c.kind, c.speed));
@@ -86,6 +93,53 @@ fn footsteps(app: &mut App, e: Entity) -> (usize, usize) {
         .count();
     *heard = Heard::default();
     (contacts, events)
+}
+
+/// The radii of the noises `e`'s steps made since the last call, and its footstep contacts.
+fn step_noises(app: &mut App, e: Entity) -> (Vec<f32>, usize) {
+    let mut heard = app.world.resource_mut::<Heard>();
+    let radii = heard
+        .noises
+        .iter()
+        .filter(|n| n.0 == e)
+        .map(|n| n.1)
+        .collect();
+    let contacts = heard.contacts.iter().filter(|c| c.0 == e).count();
+    *heard = Heard::default();
+    (radii, contacts)
+}
+
+#[test]
+fn steps_carry_as_far_as_the_game_says() {
+    let mut app = app();
+    let hiker = requester(&mut app, "Trail hiker", BodyRequest::human(0));
+    app.update();
+    engine_anim::character::finish_loading(&mut app.world);
+    walk(&mut app, hiker, 1.4, 1.0);
+    step_noises(&mut app, hiker);
+    walk(&mut app, hiker, 1.4, 2.0);
+    let (guessed, _) = step_noises(&mut app, hiker);
+    assert!(guessed.len() >= 3, "{} step noises in 2 s", guessed.len());
+    assert!(
+        guessed.iter().all(|r| *r > 3.0),
+        "guessed radii {guessed:?}"
+    );
+    // A sneak on moss: the game's radius on every step.
+    app.world
+        .entity_mut(hiker)
+        .insert(StepNoise { radius_m: 1.5 });
+    walk(&mut app, hiker, 1.4, 2.0);
+    let (told, _) = step_noises(&mut app, hiker);
+    assert!(told.len() >= 3, "{} step noises in 2 s", told.len());
+    assert!(told.iter().all(|r| *r == 1.5), "told radii {told:?}");
+    // 0: still stepping (prints, sounds), but nothing to hear.
+    app.world
+        .entity_mut(hiker)
+        .insert(StepNoise { radius_m: 0.0 });
+    walk(&mut app, hiker, 1.4, 2.0);
+    let (silent, contacts) = step_noises(&mut app, hiker);
+    assert!(silent.is_empty(), "silent steps made noises {silent:?}");
+    assert!(contacts >= 3, "{contacts} footstep contacts in 2 s");
 }
 
 #[test]

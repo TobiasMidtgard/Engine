@@ -4,15 +4,15 @@
 //! * Clip events become [`AnimationEvent`]s. Events named `footstep…` with a foot bone also
 //!   become a [`GroundContact`] (footprints in mud and snow, bent grass, footstep sounds) at
 //!   the character's `speed` parameter, and a quiet [`NoiseEvent`] (AI hearing); `impact…`
-//!   events make a loud one.
+//!   events make a loud one. A body with the game's [`StepNoise`] steps that loud (0: none).
 //! * Procedural gaits report every footfall the same way (a `footstep` event on the foot's
-//!   bone and a contact with the creature's weight).
+//!   bone, a contact with the creature's weight and a noise by its weight or `StepNoise`).
 //! * A body that has mostly gone limp (`Ragdoll` weight 0.5 and up) takes no steps.
 //! * Vehicle rigs report each wheel's contact every frame (tire tracks).
 
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationEvent, AnimationParams, Ragdoll};
-use engine_world::{ContactKind, Ground, GroundContact, NoiseEvent};
+use engine_world::{ContactKind, Ground, GroundContact, NoiseEvent, StepNoise};
 
 use crate::animator::Animator;
 use crate::ik::FootIk;
@@ -38,9 +38,13 @@ pub(crate) fn emit_events(
         Option<&mut LeggedGait>,
         Option<&mut VehicleRig>,
         Option<&Ragdoll>,
+        Option<&StepNoise>,
     )>,
 ) {
-    for (entity, animator, gt, foot_ik, params, gait, vehicle, ragdoll) in &mut q {
+    for (entity, animator, gt, foot_ik, params, gait, vehicle, ragdoll, step_noise) in &mut q {
+        // The game's word on how far this body's steps carry (gait, floor, gear, skill),
+        // else our guess; 0 writes no noise at all.
+        let step_radius = |guess: f32| step_noise.map_or(guess, |s| s.radius_m.max(0.0));
         let yaw = GroundContact::yaw_of(gt.rotation() * Vec3::NEG_Z);
         // A body that has mostly gone limp doesn't step (its parts report their own falls).
         let down = ragdoll.is_some_and(|r| r.weight >= 0.5);
@@ -79,11 +83,14 @@ pub(crate) fn emit_events(
                     surface: sample.map(|s| s.surface),
                     entity: Some(entity),
                 });
-                noises.write(NoiseEvent {
-                    position,
-                    radius: 8.0,
-                    source: Some(entity),
-                });
+                let radius = step_radius(8.0);
+                if radius > 0.0 {
+                    noises.write(NoiseEvent {
+                        position,
+                        radius,
+                        source: Some(entity),
+                    });
+                }
             } else if e.name.starts_with("impact") {
                 noises.write(NoiseEvent {
                     position: bone_pos.unwrap_or(gt.translation()),
@@ -121,11 +128,14 @@ pub(crate) fn emit_events(
                     surface: Some(f.surface),
                     entity: Some(entity),
                 });
-                noises.write(NoiseEvent {
-                    position: f.position,
-                    radius: (4.0 + f.load_kg.sqrt() * 0.8).min(40.0),
-                    source: Some(entity),
-                });
+                let radius = step_radius((4.0 + f.load_kg.sqrt() * 0.8).min(40.0));
+                if radius > 0.0 {
+                    noises.write(NoiseEvent {
+                        position: f.position,
+                        radius,
+                        source: Some(entity),
+                    });
+                }
             }
         }
         if let Some(mut vehicle) = vehicle {
