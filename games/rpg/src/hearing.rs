@@ -306,6 +306,10 @@ fn heard(world: &mut World, who: Entity, what: &'static str) {
             format!("{name} heard the arrow shriek"),
             "They go to look where it came down.",
         ),
+        "shot" => (
+            format!("{name} heard a shot"),
+            "They come to see who fired.",
+        ),
         _ => (
             format!("{name} heard footsteps"),
             "They come to look where they heard them.",

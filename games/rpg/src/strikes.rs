@@ -185,6 +185,8 @@ fn hero_strikes(world: &mut World, mut was: Local<Option<AttackPhase>>) {
     }
     let (item, kind) = main_hand(world, h);
     let judged = world.contains_resource::<MeleeJudge>();
+    // A torch lit in the off hand burns them too (`torch`).
+    crate::torch::burn_struck(world, h, &struck, dir);
     for (e, p) in struck {
         let blow = DamageEvent {
             target: e,

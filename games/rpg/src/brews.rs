@@ -3,10 +3,11 @@
 //! * A thrown jar's cloud hangs where it broke: the smoke module's smoke rising from it and a
 //!   field of the brew's colour on the ground (lilac sleeping smoke, yellow choking smoke,
 //!   ochre sneezing dust, glittering silver), thinning as it goes.
-//! * The world's people asleep (a nightcap, a smoke) or out cold drop limp where they stand
-//!   and get up when they wake (not a body a takedown left lying in its clip's pose); the
-//!   hero asleep in a smoke drops too, controls taken, until the smoke's minute is up or a
-//!   blow wakes them.
+//! * The world's people asleep (a nightcap, a smoke) or out cold are laid down and got up by
+//!   NPC AI itself (its sleep, `engine_npc::minds`); anyone else asleep here drops limp and
+//!   gets up when they wake (not a body a takedown left lying in its clip's pose); the hero
+//!   asleep in a smoke drops too, controls taken, until the smoke's minute is up or a blow
+//!   wakes them.
 //! * Poison shows on a body as green breath every second or two; a coated blade sends a
 //!   spurt of its colour on each cut; acid smokes on its lock.
 //! * Night eyes light the dark round the hero with a faint cold light, a glowing brew with a
@@ -190,6 +191,15 @@ fn acids(world: &mut World) {
 
 // ---------------------------------------------------------------- bodies
 
+/// Whether NPC AI lays `e` down and gets them up itself while they sleep: any of its people or
+/// beasts (they have a mind it plays) not held lying by an order (a takedown's).
+fn sleeps_itself(world: &World, e: Entity) -> bool {
+    world.get::<engine_npc::Spellbound>(e).is_some()
+        && !world
+            .get::<engine_npc::NpcBrain>(e)
+            .is_some_and(|b| matches!(b.order, Some(engine_npc::NpcOrder::Hold { .. })))
+}
+
 /// Sleepers drop limp and get up when they wake; poison breathes green; night eyes and glow
 /// light the hero (`Update`).
 fn bodies(world: &mut World, mut puff: Local<f32>) {
@@ -199,7 +209,9 @@ fn bodies(world: &mut World, mut puff: Local<f32>) {
         .query::<(Entity, &Effects)>()
         .iter(world)
         .filter(|(e, f)| {
-            (f.has("asleep") || f.has("out_cold")) && !crate::takedown::lying(world, *e)
+            (f.has("asleep") || f.has("out_cold"))
+                && !crate::takedown::lying(world, *e)
+                && !sleeps_itself(world, *e)
         })
         .map(|(e, _)| e)
         .collect();

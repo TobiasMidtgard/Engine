@@ -1,7 +1,8 @@
 //! Work in caves and dungeons as the hero's body does it (the animation module's delve cues):
 //!
 //! * a lit torch carried in the left hand inside a dungeon, when there is one in the pack and
-//!   the hands are not busy;
+//!   the hands are not busy (and anywhere dark, or with the weapons out, when one is worn in
+//!   the off hand: [`crate::torch`], which puts the torch itself in the fist);
 //! * a seam mined in three swings of the pick, the hero squared up to it at the swing's reach;
 //! * a lock picked on one knee while the lock's screen is open, the pick snapping when it
 //!   breaks;
@@ -212,12 +213,15 @@ fn tick(world: &mut World) {
     let torch = world
         .get::<Belongings>(h)
         .is_some_and(|b| b.count(TORCH) > 0);
-    let free = !busy(world);
+    // Held up in the dark, or with the weapons out, when it is worn in the off hand
+    // (`torch`); never with both hands on a weapon or a shield up.
+    let wanted = (inside && torch) || crate::torch::wants(world, h);
+    let free = !busy(world) && !crate::torch::hands_full(world, h);
     set_param(
         world,
         h,
         CARRY_TORCH,
-        if inside && torch && free { 1.0 } else { 0.0 },
+        if wanted && free { 1.0 } else { 0.0 },
     );
 }
 

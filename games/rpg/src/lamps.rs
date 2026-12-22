@@ -337,12 +337,16 @@ pub fn carry_lantern(
     indoors: Option<Res<Indoors>>,
     hero: Query<(Entity, &Belongings), With<Hero>>,
     carried: Query<(Entity, &Carried)>,
+    torches: Query<&crate::torch::HandTorch>,
 ) {
     let hour = clock.map_or(12.0, |c| c.hour());
     let room = indoors.as_ref().map_or("", |i| i.focus_room.as_str());
+    // Not while a torch lights the way from the same hand (`torch`).
     let want = hero
         .iter()
-        .find(|(_, bag)| bag.count("lantern") > 0 && dark(hour, room))
+        .find(|(e, bag)| {
+            bag.count("lantern") > 0 && dark(hour, room) && !torches.iter().any(|t| t.by == *e)
+        })
         .map(|(e, _)| e);
     for (e, c) in &carried {
         if want != Some(c.by) {
@@ -512,7 +516,10 @@ struct LampReach {
 fn lamp_in_reach(world: &mut World, h: Entity) -> Option<Entity> {
     let t = world.get::<Transform>(h)?;
     let feet = t.translation - DVec3::Y * 0.95;
-    let mut q = world.query::<(Entity, &Lamp, &GlobalTransform, Has<Doused>, Has<Carried>)>();
+    let mut q = world.query_filtered::<
+        (Entity, &Lamp, &GlobalTransform, Has<Doused>, Has<Carried>),
+        Without<crate::torch::HandTorch>,
+    >();
     q.iter(world)
         .filter(|(_, l, _, doused, carried)| !carried && !l.broken && (l.lit || *doused))
         .filter_map(|(e, l, g, _, _)| {

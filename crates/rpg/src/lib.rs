@@ -53,6 +53,7 @@ pub mod dungeons;
 pub mod enchanting;
 pub mod fishing;
 pub mod foes;
+pub mod guns;
 pub mod homes;
 pub mod hooks;
 pub mod horses;
@@ -1161,6 +1162,7 @@ impl Plugin for RpgPlugin {
         stealth::register(app);
         power::register(app);
         archery::register(app);
+        guns::register(app);
         tinkering::register(app);
         homes::register(app);
         foes::register(app);

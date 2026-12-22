@@ -4624,6 +4624,159 @@ fn steps() -> Vec<Step> {
             frames: 80,
             check: None,
         },
+        Step {
+            name: "249_torch_dark",
+            // Round 19, the torch and the carbine. Night in the yard: a sword in the right
+            // hand and a pitch torch held up in the left, the fire module's own flame on it
+            // streaming in the air, its light on the hero and the ground about.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                go(w, false, false);
+                crouch(w, false);
+                to_hour(w, 22.0);
+                set_might(w, 12, engine_rpg::stats::Being::Human);
+                w.resource_mut::<crate::archery::KeepView>().0 = false;
+                torch_ready(w);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 2.6);
+                do_soon(w, 2, |w| turn_camera(w, 2.6, 2.5, -0.04));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "250_torch_swing",
+            // A straw butt beside the hero, struck: the sword's blow and the torch's fire with
+            // it, and the straw caught and burning.
+            enter: |w| {
+                close_menus(w);
+                let Some(h) = hero(w) else { return };
+                let (Some(t), site) = (
+                    w.get::<Transform>(h).map(|t| t.translation),
+                    *w.resource::<stage::Site>(),
+                ) else {
+                    return;
+                };
+                let fwd = flow::facing(w, h).as_dvec3();
+                let feet = (t - DVec3::Y * 0.95) + fwd * 1.6;
+                let y = w
+                    .get_resource::<engine::world::Ground>()
+                    .and_then(|g| g.0.height(feet + DVec3::Y * 2.0))
+                    .unwrap_or(site.origin.y);
+                crate::archery::butt(w, DVec3::new(feet.x, y, feet.z), (-fwd).as_vec3());
+                swing_soon(w);
+                do_soon(w, 2, |w| turn_camera(w, 1.35, 3.6, -0.12));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "251_wolves_keep_away",
+            // Three wolves come at the hero out of the dark: the torch held up, they turn and
+            // run from the flame before they close.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 22.5);
+                at_place(w, DVec3::ZERO, [-2.6, 0.0, 0.9], [0.95, 0.0, -0.3], 3.0);
+                do_soon(w, 1, |w| {
+                    foe_beside(w, 3.2, -1.6, "wolf");
+                    foe_beside(w, 3.8, 1.7, "wolf");
+                    foe_beside(w, 2.6, 0.3, "wolf");
+                });
+                do_soon(w, 2, |w| turn_camera(w, 0.45, 7.0, -0.42));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "252_carbine_ready",
+            // By day a powder carbine, walnut and browned iron, carried at the low ready
+            // eighteen paces from the butt.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 15.0);
+                clear_wolves(w);
+                gun_ready(w);
+                let (_, feet, dir) = butt_spot(w, 18.0);
+                at_place(w, DVec3::ZERO, feet, dir, 2.8);
+                aim_at_butt(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.1, 2.6, -0.06));
+            },
+            frames: 18,
+            check: None,
+        },
+        Step {
+            name: "253_carbine_aimed",
+            // The guard held: shouldered, the view in over the shoulder, the ring as wide as
+            // the aim wanders, the rounds counted under it.
+            enter: |w| {
+                close_menus(w);
+                press(w, "block", true);
+                do_soon(w, 1, |w| turn_camera(w, 0.0, 2.6, -0.04));
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "254_carbine_fired",
+            // Fired, seen from the side: the flash and its light, sparks of burning powder,
+            // the white smoke bursting from the muzzle, the gun kicked up.
+            enter: |w| {
+                close_menus(w);
+                w.resource_mut::<crate::archery::KeepView>().0 = true;
+                crate::archery::reset_view(w);
+                turn_camera(w, 1.35, 3.4, -0.05);
+                do_soon(w, 1, |w| {
+                    let (mid, ..) = butt_spot(w, 0.0);
+                    call(w, "rpg.fire", json!({"at": [mid.x, mid.y, mid.z]}));
+                });
+            },
+            frames: 3,
+            check: None,
+        },
+        Step {
+            name: "255_carbine_loading",
+            // Loading again: a paper round from the pouch into the breech, the smoke of the
+            // shot still hanging in the air.
+            enter: |w| {
+                close_menus(w);
+                press(w, "block", false);
+                do_soon(w, 1, |w| turn_camera(w, 2.3, 2.3, -0.1));
+            },
+            frames: 18,
+            check: None,
+        },
+        Step {
+            name: "256_lantern_shot",
+            // Night in the farmhouse: a shot at the lantern over the table, its glass
+            // shattered and its flame gone, the room lit only by the flash.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 21.0);
+                w.resource_mut::<crate::guns::Gun>().loaded = true;
+                let flame = farm_lantern(w).and_then(|l| {
+                    crate::lamps::relight(w, l, None);
+                    crate::lamps::flame_at(w, l)
+                });
+                w.resource_mut::<crate::archery::AimAt>().0 = flame;
+                at_place(
+                    w,
+                    DVec3::ZERO,
+                    [-10.8, 0.21, -7.2],
+                    [0.857, 0.0, -0.514],
+                    2.2,
+                );
+                press(w, "block", true);
+                do_soon(w, 3, |w| turn_camera(w, 0.35, 2.2, 0.06));
+                do_soon(w, 14, |w| {
+                    let at = w.resource::<crate::archery::AimAt>().0;
+                    let at = at.map_or(json!({}), |p| json!({"at": [p.x, p.y, p.z]}));
+                    call(w, "rpg.fire", at);
+                });
+            },
+            frames: 16,
+            check: None,
+        },
     ]
 }
 
@@ -4673,6 +4826,22 @@ fn shoot_butt(w: &mut World, side: f64, up: f64) {
         "rpg.shoot",
         json!({"kind": "arrow", "at": [at.x, at.y, at.z]}),
     );
+}
+
+/// A sword in the right hand and a pitch torch in the left (two, the second to light when
+/// the first burns down), the weapons out.
+fn torch_ready(w: &mut World) {
+    arm(w, "arming_sword");
+    call(w, "rpg.give", json!({"item": "pitch_torch", "count": 1}));
+    arm(w, "pitch_torch");
+    call(w, "rpg.arms", json!({"out": true}));
+}
+
+/// A powder carbine in the hero's hands, two packets of rounds, the gun out.
+fn gun_ready(w: &mut World) {
+    arm(w, "powder_carbine");
+    call(w, "rpg.give", json!({"item": "powder_rounds", "count": 2}));
+    call(w, "rpg.arms", json!({"out": true}));
 }
 
 /// The hero's level and what they have become, for the power shots.

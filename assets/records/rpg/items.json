@@ -6539,7 +6539,7 @@
    "class": "Torch",
    "skill": "maces",
    "slots": [
-    "main_hand"
+    "off_hand"
    ],
    "two_handed": false,
    "damage": 6.0,
@@ -6555,7 +6555,8 @@
    "value_chits": 3,
    "rarity": "Common",
    "fire_damage": 8.0,
-   "stack": 1
+   "stack": 1,
+   "effect": "Held up lit in the off hand: light, fire on every swing, and beasts keep their distance. Forty minutes of pitch"
   },
   {
    "id": "pitchfork",
@@ -7342,6 +7343,18 @@
    "rarity": "Common",
    "stack": 100,
    "effect": "Twenty lead balls in paper with their powder"
+  },
+  {
+   "id": "ceramic_rounds",
+   "name": "Ceramic rounds",
+   "category": "ammo",
+   "type": "Ammunition",
+   "weight_kg": 0.3,
+   "value_chits": 20,
+   "rarity": "Uncommon",
+   "stack": 100,
+   "effect": "Twenty fired-clay rounds for a pattern carbine",
+   "where": "Tessara"
   },
   {
    "id": "own_keys",

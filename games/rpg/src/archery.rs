@@ -148,6 +148,10 @@ pub struct Draw {
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct AimAt(pub Option<DVec3>);
 
+/// The view left where a scene (the tour) put it, aimed or not: the aim doesn't draw it in.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct KeepView(pub bool);
+
 /// An arrow in flight.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct InFlight {
@@ -198,7 +202,7 @@ pub struct Butt;
 
 // ---------------------------------------------------------------- in hand
 
-fn playing(world: &mut World) -> bool {
+pub(crate) fn playing(world: &mut World) -> bool {
     world
         .get_resource::<crate::Phase>()
         .is_some_and(|p| *p == crate::Phase::Play)
@@ -307,9 +311,18 @@ fn show_arms(world: &mut World) {
             props.extend(engine_anim::props::spawn_bow(world, h));
             carry = Some("bow_carry");
         }
+        if a.rifle {
+            props.extend(crate::guns::spawn_gun(world, h));
+            carry = Some("rifle_carry");
+        }
     }
     let mut params = world.get::<AnimationParams>(h).cloned().unwrap_or_default();
-    for layer in ["sword_carry", "greatsword_carry", "bow_carry"] {
+    for layer in [
+        "sword_carry",
+        "greatsword_carry",
+        "bow_carry",
+        "rifle_carry",
+    ] {
         params.set(layer, if Some(layer) == carry { 1.0 } else { 0.0 });
     }
     world.entity_mut(h).insert(params);
@@ -318,11 +331,11 @@ fn show_arms(world: &mut World) {
     a.props = props;
 }
 
-/// A bow in the hero's hands neither swings nor guards as a blade (`FixedUpdate`, between the
-/// movement module's intent and its acting on it).
+/// A bow or a gun in the hero's hands neither swings nor guards as a blade (`FixedUpdate`,
+/// between the movement module's intent and its acting on it).
 fn bow_not_blade(mut q: Query<(&Loadout, &mut MoveIntent), With<crate::Hero>>) {
     for (l, mut i) in &mut q {
-        if holds_bow(l) {
+        if holds_bow(l) || crate::guns::gun_in(l) {
             if i.attack.is_some() {
                 i.attack = None;
             }
@@ -336,7 +349,7 @@ fn bow_not_blade(mut q: Query<(&Loadout, &mut MoveIntent), With<crate::Hero>>) {
 // ---------------------------------------------------------------- the aim
 
 /// The active camera: where it is and the way it looks.
-fn camera(world: &mut World) -> Option<(DVec3, Vec3)> {
+pub(crate) fn camera(world: &mut World) -> Option<(DVec3, Vec3)> {
     world
         .query::<(&Camera, &GlobalTransform)>()
         .iter(world)
@@ -346,7 +359,7 @@ fn camera(world: &mut World) -> Option<(DVec3, Vec3)> {
 }
 
 /// Where an arrow leaves the hero's bow, and the way the hero faces.
-fn bow_hand(world: &World, h: Entity) -> Option<(DVec3, Vec3)> {
+pub(crate) fn bow_hand(world: &World, h: Entity) -> Option<(DVec3, Vec3)> {
     let mid = world.get::<Transform>(h)?.translation;
     let fwd = crate::flow::facing(world, h);
     let right = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
@@ -357,7 +370,7 @@ fn bow_hand(world: &World, h: Entity) -> Option<(DVec3, Vec3)> {
 }
 
 /// What the hero aims at: the held aim, else what the view's middle falls on.
-fn mark(world: &mut World, h: Entity, from: DVec3, fwd: Vec3) -> DVec3 {
+pub(crate) fn mark(world: &mut World, h: Entity, from: DVec3, fwd: Vec3) -> DVec3 {
     if let Some(p) = world.resource::<AimAt>().0 {
         return p;
     }
@@ -397,7 +410,7 @@ pub fn wander(t: f32, sway_deg: f32) -> (f32, f32) {
 }
 
 /// `dir` turned `yaw` degrees about up and `pitch` degrees up.
-fn turned(dir: Vec3, yaw: f32, pitch: f32) -> Vec3 {
+pub(crate) fn turned(dir: Vec3, yaw: f32, pitch: f32) -> Vec3 {
     let right = dir.cross(Vec3::Y).normalize_or(Vec3::X);
     let q = Quat::from_axis_angle(Vec3::Y, -yaw.to_radians())
         * Quat::from_axis_angle(right, pitch.to_radians());
@@ -440,7 +453,8 @@ fn bow(world: &mut World, mut was: Local<bool>) {
             trigger(world, h, "lower");
             d.held_s = None;
         }
-        d.aiming = false;
+        // The view stays drawn in while a gun is aimed (`guns`).
+        d.aiming = crate::guns::aiming(world);
         zoom(world, &mut d, dt);
         *world.resource_mut::<Draw>() = d;
         return;
@@ -526,7 +540,7 @@ fn bow(world: &mut World, mut was: Local<bool>) {
     *world.resource_mut::<Draw>() = d;
 }
 
-fn trigger(world: &mut World, e: Entity, name: &str) {
+pub(crate) fn trigger(world: &mut World, e: Entity, name: &str) {
     world.write_message(AnimationTrigger {
         entity: e,
         name: name.into(),
@@ -541,6 +555,9 @@ fn note(world: &mut World, kind: ToastKind, title: &str, text: &str) {
 
 /// The view drawn in over the shoulder while aiming, and back out after.
 fn zoom(world: &mut World, d: &mut Draw, dt: f32) {
+    if world.get_resource::<KeepView>().is_some_and(|k| k.0) {
+        return;
+    }
     let first = world
         .get_resource::<crate::view::View>()
         .is_some_and(|v| v.first);
@@ -890,7 +907,7 @@ pub fn spawn_arrow(world: &mut World, kind: ArrowKind, tip: DVec3, dir: Vec3) ->
 
 /// What an arrow met.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Met {
+pub(crate) enum Met {
     Body(Entity),
     Lamp(Entity),
     Thing {
@@ -1007,8 +1024,36 @@ fn bodies(world: &mut World, shooter: Entity) -> Vec<(Entity, DVec3, DVec3, f64)
         .collect()
 }
 
+/// What flies: an arrow of a kind, or a gun's ball.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Missile {
+    Arrow(ArrowKind),
+    Ball,
+}
+
 /// What the arrow flying from `p0` to `p1` meets first, and where.
 fn strike(world: &mut World, f: &InFlight, p0: DVec3, p1: DVec3) -> Option<(DVec3, Met)> {
+    strike_path(
+        world,
+        f.shooter,
+        Missile::Arrow(f.shot.kind),
+        f.passed,
+        p0,
+        p1,
+    )
+}
+
+/// What `what` from `shooter` flying from `p0` to `p1` meets first, and where (`passed`: the
+/// lamp it last went through, met once): a body, a thing, the ground, a lamp's flame (a water
+/// arrow a lit one, a fire arrow an unlit one, any arrow a candle's, a ball any lamp).
+pub(crate) fn strike_path(
+    world: &mut World,
+    shooter: Entity,
+    what: Missile,
+    passed: Option<Entity>,
+    p0: DVec3,
+    p1: DVec3,
+) -> Option<(DVec3, Met)> {
     let path = p1 - p0;
     let len = path.length();
     if len < 1e-9 {
@@ -1021,7 +1066,11 @@ fn strike(world: &mut World, f: &InFlight, p0: DVec3, p1: DVec3) -> Option<(DVec
             *best = Some((s, p, m));
         }
     }
-    let filter = QueryFilter::excluding(f.shooter);
+    // Not the shooter, nor what the missile already went through.
+    let filter = QueryFilter {
+        exclude: std::iter::once(shooter).chain(passed).collect(),
+        ..Default::default()
+    };
     let hit = world
         .get_resource::<PhysicsQueries>()
         .and_then(|q| q.0.raycast(p0, dir, len as f32, &filter));
@@ -1030,7 +1079,7 @@ fn strike(world: &mut World, f: &InFlight, p0: DVec3, p1: DVec3) -> Option<(DVec
         let body = world.get::<Person>(hit.entity).is_some()
             || world.get::<NpcBrain>(hit.entity).is_some()
             || world.get::<Animal>(hit.entity).is_some();
-        if body && hit.entity != f.shooter {
+        if body && hit.entity != shooter {
             keep(&mut best, s, hit.point, Met::Body(hit.entity));
         } else {
             let name = world
@@ -1052,7 +1101,10 @@ fn strike(world: &mut World, f: &InFlight, p0: DVec3, p1: DVec3) -> Option<(DVec
             );
         }
     }
-    for (e, a, b, r) in bodies(world, f.shooter) {
+    for (e, a, b, r) in bodies(world, shooter)
+        .into_iter()
+        .filter(|(e, ..)| Some(*e) != passed)
+    {
         let (d, s) = nearest(p0, p1, a, b);
         if d < r {
             // Where the path first comes within the body's radius, near enough.
@@ -1061,18 +1113,26 @@ fn strike(world: &mut World, f: &InFlight, p0: DVec3, p1: DVec3) -> Option<(DVec
             keep(&mut best, s, p0 + path * s, Met::Body(e));
         }
     }
-    if matches!(f.shot.kind, ArrowKind::Water | ArrowKind::Fire) || f.passed.is_none() {
-        let mut q = world.query::<(Entity, &Lamp)>();
+    let lamps_too = match what {
+        Missile::Arrow(k) => matches!(k, ArrowKind::Water | ArrowKind::Fire) || passed.is_none(),
+        Missile::Ball => true,
+    };
+    if lamps_too {
+        let mut q = world.query::<(Entity, &Lamp, Option<&crate::torch::HandTorch>)>();
         let lamps: Vec<Entity> = q
             .iter(world)
-            .filter(|(e, l)| Some(*e) != f.passed && !l.broken)
-            .filter(|(_, l)| match f.shot.kind {
-                ArrowKind::Water => l.lit,
-                ArrowKind::Fire => !l.lit,
-                // Any arrow through a candle's flame snuffs it.
-                _ => l.lit && l.kind == LampKind::Candle,
+            .filter(|(e, l, held)| {
+                Some(*e) != passed && !l.broken && held.is_none_or(|t| t.by != shooter)
             })
-            .map(|(e, _)| e)
+            .filter(|(_, l, _)| match what {
+                Missile::Arrow(ArrowKind::Water) => l.lit,
+                Missile::Arrow(ArrowKind::Fire) => !l.lit,
+                // Any arrow through a candle's flame snuffs it.
+                Missile::Arrow(_) => l.lit && l.kind == LampKind::Candle,
+                // A ball shatters a lantern and snuffs any flame.
+                Missile::Ball => l.lit || l.kind == LampKind::Lantern,
+            })
+            .map(|(e, _, _)| e)
             .collect();
         for l in lamps {
             if let Some(p) = crate::lamps::flame_at(world, l) {
@@ -1261,13 +1321,13 @@ fn heard(world: &mut World, at: DVec3, radius: f32, kind: ArrowKind) {
 }
 
 /// A mark left on the world (`vfx.mark`), where the effects module is about.
-fn vfx(world: &mut World, args: Value) {
+pub(crate) fn vfx(world: &mut World, args: Value) {
     if world.contains_resource::<engine::core::registry::ApiRegistry>() {
         let _ = call_api(world, "vfx.mark", args);
     }
 }
 
-fn chip(world: &mut World, at: DVec3, n: Vec3, radius: f32) {
+pub(crate) fn chip(world: &mut World, at: DVec3, n: Vec3, radius: f32) {
     vfx(
         world,
         json!({"kind": "chip", "position": [at.x, at.y, at.z], "normal": [n.x, n.y, n.z],
@@ -1333,7 +1393,7 @@ fn burst(world: &mut World, at: DVec3, dir: Vec3, shooter: Entity) {
 
 /// Whether `target` doesn't see `shooter` coming: not in a fight or hunting, and the shooter
 /// not in their sight (by the light on them).
-fn unseen(world: &World, target: Entity, shooter: Entity) -> bool {
+pub(crate) fn unseen(world: &World, target: Entity, shooter: Entity) -> bool {
     if world
         .get::<NpcBrain>(target)
         .is_some_and(|b| matches!(b.alert, AlertLevel::Combat | AlertLevel::Searching))
@@ -1351,7 +1411,7 @@ fn unseen(world: &World, target: Entity, shooter: Entity) -> bool {
 }
 
 /// Whether `e` wears armour.
-fn armoured(world: &World, e: Entity) -> bool {
+pub(crate) fn armoured(world: &World, e: Entity) -> bool {
     let (Some(bag), Some(records)) = (
         world.get::<Belongings>(e),
         world.get_resource::<RpgRecords>(),
@@ -1821,7 +1881,8 @@ pub fn build_aim(world: &mut World, _args: &Value) -> Result<Entity, String> {
     sp.root.ok_or_else(|| "the aim is empty".into())
 }
 
-/// The reticle while the bow is drawn or aimed, the view behind the hero (`Update`).
+/// The reticle while the bow is drawn or aimed, or the gun aimed or loading, the view behind
+/// the hero (`Update`).
 fn reticle(world: &mut World) {
     if !world.contains_resource::<ScreenRegistry>() {
         return;
@@ -1833,11 +1894,10 @@ fn reticle(world: &mut World) {
         _ => false,
     };
     let archer = archery::archer_of(world, h);
-    let shown = world.resource::<Arms>().out
-        && archer.is_some()
-        && (d.held_s.is_some() || d.aiming)
-        && behind
-        && playing(world);
+    let gun = crate::guns::sight(world, h);
+    let bow_shown =
+        world.resource::<Arms>().out && archer.is_some() && (d.held_s.is_some() || d.aiming);
+    let shown = (bow_shown || gun.is_some()) && behind && playing(world);
     let root = match screens::find_screen(world, AIM_SCREEN) {
         Some(r) => r,
         None if !shown => return,
@@ -1858,26 +1918,43 @@ fn reticle(world: &mut World) {
             n.style.opacity = Some(want);
         }
     }
-    let Some(archer) = archer.filter(|_| shown) else {
+    if !shown {
         return;
-    };
-    let frac = d
-        .held_s
-        .map_or(0.0, |s| archery::draw_frac(s, archer.draw_s));
-    let shaking = d.full_s > archery::steady_s(archer.steady_aim);
-    let size = RING_SLACK_PX + (RING_FULL_PX - RING_SLACK_PX) * frac;
-    let colour = if shaking {
-        Color::hexa(0xe88a6ad8)
-    } else if frac >= 1.0 {
-        Color::hexa(0xf2d27ae8)
+    }
+    let (size, colour, (wy, wp), words) = if let Some((px, hex, wander, words)) = gun {
+        (px, Color::hexa(hex), wander, words)
     } else {
-        Color::hexa(0xf2ead8c0)
-    };
-    // Called shot: the arrow goes where the mark is, so the ring doesn't wander.
-    let (wy, wp) = if archer.called_shot {
-        (0.0, 0.0)
-    } else {
-        d.wander
+        let Some(archer) = archer else {
+            return;
+        };
+        let frac = d
+            .held_s
+            .map_or(0.0, |s| archery::draw_frac(s, archer.draw_s));
+        let shaking = d.full_s > archery::steady_s(archer.steady_aim);
+        let size = RING_SLACK_PX + (RING_FULL_PX - RING_SLACK_PX) * frac;
+        let colour = if shaking {
+            Color::hexa(0xe88a6ad8)
+        } else if frac >= 1.0 {
+            Color::hexa(0xf2d27ae8)
+        } else {
+            Color::hexa(0xf2ead8c0)
+        };
+        // Called shot: the arrow goes where the mark is, so the ring doesn't wander.
+        let wander = if archer.called_shot {
+            (0.0, 0.0)
+        } else {
+            d.wander
+        };
+        let count = archery::quiver(world, h)
+            .iter()
+            .find(|(k, _)| *k == d.kind)
+            .map_or(0, |(_, n)| *n);
+        (
+            size,
+            colour,
+            wander,
+            format!("{}  {}", d.kind.label(), count),
+        )
     };
     if let Some(e) = find(world, "rpg_aim_ring")
         && let Some(mut n) = world.get_mut::<Node>(e)
@@ -1896,11 +1973,6 @@ fn reticle(world: &mut World) {
             n.style.translate = shift;
         }
     }
-    let count = archery::quiver(world, h)
-        .iter()
-        .find(|(k, _)| *k == d.kind)
-        .map_or(0, |(_, n)| *n);
-    let words = format!("{}  {}", d.kind.label(), count);
     if let Some(e) = find(world, "rpg_aim_words")
         && let Some(mut t) = world.get_mut::<Text>(e)
         && t.text != words
@@ -2084,6 +2156,7 @@ pub fn register(app: &mut App) {
     app.init_resource::<Arms>()
         .init_resource::<Draw>()
         .init_resource::<AimAt>()
+        .init_resource::<KeepView>()
         .add_message::<ProjectileTrace>()
         .add_message::<Douse>()
         .add_message::<IgniteRequest>()
@@ -2094,7 +2167,17 @@ pub fn register(app: &mut App) {
         .add_message::<AnimationTrigger>()
         .add_systems(
             Update,
-            (arms_keys, show_arms, bow, fly, lie, take_back, reticle).chain(),
+            (
+                arms_keys,
+                show_arms,
+                crate::guns::gun,
+                bow,
+                fly,
+                lie,
+                take_back,
+                reticle,
+            )
+                .chain(),
         )
         .add_systems(
             FixedUpdate,
