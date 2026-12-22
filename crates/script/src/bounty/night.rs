@@ -171,6 +171,8 @@ pub(super) fn evaded(world: &mut World, ev: &engine_world::StoryEvent, me: Entit
     if let Some(id) = asked.as_ref().and_then(|a| a.talk) {
         let _ = call_api(world, "story.stop", json!({"id": id}));
     }
+    let dark = asked.as_ref().is_some_and(|a| a.dark);
+    crate::curfew::met(world, &who, "evaded", dark);
     let mut law = world.resource_mut::<Law>();
     law.asked = None;
     let r = law.regions.entry(region.clone()).or_default();
@@ -270,11 +272,15 @@ pub(super) fn answer(world: &mut World) -> Json {
         return json!({"ok": false, "why": "No watchman is asking."});
     };
     answered(world, me, a.guard);
-    let mut law = world.resource_mut::<Law>();
-    if let Some(x) = law.asked.as_mut() {
-        x.passed = true;
+    {
+        let mut law = world.resource_mut::<Law>();
+        if let Some(x) = law.asked.as_mut() {
+            x.passed = true;
+        }
+        law.note(format!("{} lets them pass", a.guard_name));
     }
-    law.note(format!("{} lets them pass", a.guard_name));
+    // After the curfew bell it goes in the night book (Round 67).
+    crate::curfew::met(world, &a.guard_name, "passed", a.dark);
     json!({"ok": true})
 }
 
@@ -294,6 +300,8 @@ pub(super) fn bribe(world: &mut World) -> Json {
             _ => {}
         }
     }
+    // (Before the answer: the night book keeps it as bought, not passed.)
+    crate::curfew::met(world, &a.guard_name, "bribed", a.dark);
     answer(world);
     world
         .resource_mut::<Law>()
@@ -310,6 +318,7 @@ pub(super) fn hold_till_morning(world: &mut World) -> Json {
     let cell = lockup(world, &a.region);
     let planning = world.contains_resource::<crate::quest_play::Planning>();
     world.resource_mut::<Law>().asked = None;
+    crate::curfew::met(world, &a.guard_name, "held", a.dark);
     if let (Some(c), false) = (&cell, planning) {
         let stop = Stop {
             guard: a.guard,

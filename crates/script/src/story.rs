@@ -3860,6 +3860,10 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "offices" => {
                         crate::offices::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // After the bell: the curfew, the taverns, the eaves (curfew.rs).
+                    "curfew" => {
+                        crate::curfew::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3927,6 +3931,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::wounds::step(world);
     crate::arms::step(world);
     crate::offices::step(world);
+    crate::curfew::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

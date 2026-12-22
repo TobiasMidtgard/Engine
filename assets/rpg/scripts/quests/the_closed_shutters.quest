@@ -1,0 +1,69 @@
+{
+  "id": "the_closed_shutters",
+  "title": "The Closed Shutters",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. No taverner was to keep open or let anyone sit after the curfew: 40d the first time, then 6s 8d, 10s, 20s, then never to sell in the city again (London, 1285; research \u00a773). A taverner let the player sit on after the bell; if the watch learns where they came from, the taverner answers at the view (curfew.rs, Round 67).",
+  "start_on": {
+    "event": "sat_after_bell"
+  },
+  "roles": [
+    {
+      "id": "taverner",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "kept_found": "curfew.rs: the taverner found out for keeping the player",
+    "kept_quiet": "curfew.rs: the night passed and nobody knew"
+  },
+  "start": "sitting",
+  "stages": [
+    {
+      "id": "sitting",
+      "log": "STAND-IN. {taverner} let me sit on after the curfew bell, the shutters closed. It's on their head if the watch comes.",
+      "objectives": [
+        {
+          "text": "Get home without the watch knowing where you've been",
+          "done_when": "($kept_quiet or \"\") != \"\""
+        }
+      ],
+      "next": [
+        {
+          "to": "found",
+          "when": "($kept_found or \"\") != \"\""
+        },
+        {
+          "to": "quiet",
+          "when": "($kept_quiet or \"\") != \"\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "found",
+      "complete": true,
+      "log": "STAND-IN. The watch knew where I'd been. {taverner} will answer for it at the next view.",
+      "position": [
+        420,
+        -90
+      ]
+    },
+    {
+      "id": "quiet",
+      "complete": true,
+      "log": "STAND-IN. Morning, and nobody the wiser. {taverner}'s shutters kept it.",
+      "position": [
+        420,
+        90
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 5
+  },
+  "track": true
+}

@@ -188,8 +188,20 @@ title: WhoGoesThere
 <<if in_the_dark()>>
     _: Abroad at this hour, and without a light. Honest folk carry one. #line:08b83b98
 <<endif>>
+<<if curfew_rung() and curfew_from() != "">>
+    _: Out of {curfew_from()}'s, {curfew_past()}? I'll remember that. #line:bd0deaa2
+<<elseif curfew_rung()>>
+    _: The curfew's rung, and honest folk are behind their doors. #line:ee3c506c
+<<endif>>
 -> A friend. I lodge at {lodging()}. <<if lodging() != "" and not sick_named()>> #line:b4ac1f40
     _: {lodging()}, is it. Then get along there, and keep to the road. #line:bad5d60c
+    <<answer_watch>>
+-> I'm of the Valley, in {tithing_pledge()}'s ten. <<if tithing_sworn() and not sick_named()>> #line:f4b3b96d
+    <<if in_the_dark()>>
+        _: In {tithing_pledge()}'s ten, and no light on you? Get home. The view will hear you were out. #line:7b2cc287
+    <<else>>
+        _: {tithing_pledge()}'s, is it. Then get home to your bed, and keep to the road. #line:051b0e39
+    <<endif>>
     <<answer_watch>>
 -> {stranger_host()} answers for me. <<if stranger_host() != "" and lodging() == "" and not sick_named()>> #line:21b565e7
     _: {stranger_host()}'s guest, is it. Then you're answered for. Get along there, and keep to the road. #line:de4b5798

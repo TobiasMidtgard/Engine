@@ -1,0 +1,64 @@
+{
+  "id": "after_the_bell",
+  "title": "After the Bell",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. After the curfew bell none were to go about the streets without a light, and the watch held strangers till morning (London 1285; Winchester 1285); night-walkers were presented at the leet (Earls Colne, 1578: 12d; research \u00a773). The watch met the player abroad after the bell and will present them at the next view of frankpledge (curfew.rs, Round 67).",
+  "start_on": {
+    "event": "night_presented"
+  },
+  "roles": [
+    {
+      "id": "watchman",
+      "event": "actor"
+    },
+    {
+      "id": "fault",
+      "event": "fault"
+    },
+    {
+      "id": "fine",
+      "event": "fine"
+    }
+  ],
+  "from_game": {
+    "walk_amerced": "offices.rs: how often a view has amerced the player for night-walking"
+  },
+  "start": "presented",
+  "stages": [
+    {
+      "id": "presented",
+      "log": "STAND-IN. {watchman} met me after the curfew bell. The watch will present me at the next view of frankpledge: {fault}.",
+      "objectives": [
+        {
+          "text": "Answer at the next view of frankpledge, at the cross",
+          "at": "village.cross",
+          "done_when": "($walk_amerced or 0) > 0"
+        }
+      ],
+      "next": [
+        {
+          "to": "amerced",
+          "when": "($walk_amerced or 0) > 0"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "amerced",
+      "complete": true,
+      "log": "STAND-IN. The view heard it, and I was in mercy. Honest folk are abed after the bell, or carry a light.",
+      "position": [
+        420,
+        0
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 5
+  },
+  "track": true
+}

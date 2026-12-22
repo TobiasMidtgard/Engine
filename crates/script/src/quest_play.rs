@@ -116,6 +116,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::offices::Offices>()
         .cloned()
         .unwrap_or_default();
+    let curfew = world
+        .get_resource::<crate::curfew::Curfew>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -138,6 +142,7 @@ pub fn save_state(world: &World) -> Json {
         "wounds": wounds,
         "arms": arms,
         "offices": offices,
+        "curfew": curfew,
     })
 }
 
@@ -272,6 +277,9 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let offices: crate::offices::Offices =
         serde_json::from_value(state["offices"].clone()).unwrap_or_default();
     crate::offices::restore(world, offices);
+    let curfew: crate::curfew::Curfew =
+        serde_json::from_value(state["curfew"].clone()).unwrap_or_default();
+    crate::curfew::restore(world, curfew);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

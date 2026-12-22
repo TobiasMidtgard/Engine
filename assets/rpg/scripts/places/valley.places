@@ -278,6 +278,21 @@
       { "who": "Gerda Lowe", "at": "westend.lowe", "every_days": 7, "offset": 2, "hour": 10, "good": 0.4, "thin": 0.4, "sealed": 0.4, "defiant": true }
     ]
   },
+  "curfew": {
+    "bell_h": 21, "dawn_h": 5, "by": "Corran Pike", "at": "village.cross", "grace_h": 0.2,
+    "sit": 2, "dark": 1, "held": 2, "evaded": 2, "eaves_fine": 2, "taverner": [2, 4, 6, 12],
+    "taverns": [
+      { "who": "Wenna Kell", "room": "tavern.common" },
+      { "who": "Maddy Croft", "room": "halfbell.common" }
+    ],
+    "eaves": [
+      { "house": "westend.vell", "who": "Una Vell" },
+      { "house": "westend.penn", "who": "Aldous Penn" },
+      { "house": "westend.holm", "who": "Garr Holm" },
+      { "house": "westend.lowe", "who": "Gerda Lowe" },
+      { "house": "westend.saddler", "who": "Orm Saddler" }
+    ]
+  },
   "strangers": {
     "locals": ["valley_hand"],
     "court": "village.cross",

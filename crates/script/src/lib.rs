@@ -349,6 +349,7 @@ pub mod case;
 pub mod chase;
 pub mod companion;
 mod convert;
+pub mod curfew;
 pub mod curve;
 pub mod cutscene;
 mod dap;
@@ -754,6 +755,7 @@ impl Plugin for ScriptPlugin {
         wounds::register(app);
         arms::register(app);
         offices::register(app);
+        curfew::register(app);
         standing::register(app);
     }
 }

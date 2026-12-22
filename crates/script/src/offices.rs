@@ -28,6 +28,10 @@
 //!   ale passed at full price, may be told by the drinkers (amerced for concealing), a gallon
 //!   taken found out; brews left untasted are neglect. Amerced twice in a view, or bribed, and
 //!   the reeve discharges the taster.
+//! * **What others bring** (Round 67, [`present`]). After the oath the view hears what the
+//!   watch and the neighbours present ([`Presentment`]): the night-walkers the watch met after
+//!   the curfew bell, an eavesdropper under a householder's eaves, a taverner who kept
+//!   drinkers past the bell ([`crate::curfew`]). The player's fines are paid there or owed.
 //!
 //! Styles: "of the Valley", "ale-taster" ([`style`]); folk greet the taster by the office
 //! (arms.rs's notices). The places files' `offices` {reeve, with, instead, penny, excuse,
@@ -376,6 +380,31 @@ pub struct Presented {
     pub still: bool,
 }
 
+/// A fault someone else brings to the next view (Round 67): the watch's night-walkers, a
+/// householder's eavesdropper, a taverner who kept drinkers past the curfew bell
+/// ([`crate::curfew`]). Read after the oath, before the taster's account.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Presentment {
+    /// One a night for each person and fault: a worse one the same night takes its place.
+    pub key: String,
+    /// Who presents it (the watchman, the householder).
+    pub by: String,
+    /// Whose fault ([`PLAYER`] for the player).
+    pub who: String,
+    /// "dark", "held", "evaded", "eaves", "kept".
+    pub kind: String,
+    /// The words the view reads: "abroad after the bell without a light".
+    pub fault: String,
+    pub fine: u64,
+    /// Amerced for the like at an earlier view: the fine doubled.
+    pub still: bool,
+    pub day: i64,
+    pub h: f64,
+    /// Read at a view: the player's fine paid there, or owed.
+    pub paid: bool,
+}
+
 /// A view of frankpledge.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -387,6 +416,9 @@ pub struct Leet {
     /// The player's oath: "" not yet, "sworn", "absent", "none" (nothing to swear).
     pub oath: String,
     pub accounted: bool,
+    /// What others brought read (the watch, householders), and what it was.
+    pub watched: bool,
+    pub watch: Vec<Presentment>,
     /// The homage's choice: "" not yet, "you", "none".
     pub chose: String,
     pub chose_h: f64,
@@ -430,6 +462,8 @@ pub struct Offices {
     pub leets: Vec<Leet>,
     /// What the player owes the court (the penny, a refusal, a taster's fines unpaid).
     pub owed: u64,
+    /// Faults waiting for the next view (the watch's, householders').
+    pub presents: Vec<Presentment>,
     pub next_id: u32,
     pub notes: Vec<String>,
     /// The line being said speaks of this.
@@ -466,6 +500,7 @@ impl Default for Offices {
             brews: Vec::new(),
             leets: Vec::new(),
             owed: 0,
+            presents: Vec::new(),
             next_id: 1,
             notes: Vec::new(),
             ctx: Json::Null,
@@ -807,7 +842,7 @@ fn next_leet_words(world: &World) -> String {
 
 /// What the reeve calls the player: their name if the Valley knows it, the newcomer once
 /// received or sworn, else the stranger.
-fn you(world: &mut World) -> String {
+pub(crate) fn you(world: &mut World) -> String {
     let words = crate::arms::you_words(world);
     let known = world.resource::<Offices>().sworn || settled(world).is_some();
     if words == "the stranger" && known {
@@ -1165,6 +1200,129 @@ pub fn account(world: &mut World) {
     );
 }
 
+/// A fault brought for the next view. A worse one with the same key (the same person, night
+/// and kind of thing) replaces a lighter one; a lighter one is dropped. Whether it went in.
+pub fn present(world: &mut World, p: Presentment) -> bool {
+    world.get_resource_or_insert_with(Offices::default);
+    let mut s = world.resource_mut::<Offices>();
+    if let Some(i) = s.presents.iter().position(|x| x.key == p.key) {
+        if s.presents[i].fine >= p.fine {
+            return false;
+        }
+        s.presents.remove(i);
+    }
+    let whose = if p.who == PLAYER {
+        "you".to_string()
+    } else {
+        p.who.clone()
+    };
+    s.note(format!(
+        "{} will present {whose} at the next view: {}",
+        if p.by.is_empty() { "the watch" } else { &p.by },
+        p.fault
+    ));
+    s.presents.push(p);
+    true
+}
+
+/// How many times a view has read one of these faults against `who`.
+pub fn presented_before(world: &World, who: &str, kinds: &[&str]) -> usize {
+    world.get_resource::<Offices>().map_or(0, |s| {
+        s.leets
+            .iter()
+            .flat_map(|l| l.watch.iter())
+            .filter(|p| p.who == who && kinds.contains(&p.kind.as_str()))
+            .count()
+    })
+}
+
+/// The view hears what the watch and the neighbours bring: each presents, the one presented
+/// answers (a taverner pleads; the player's fine is paid or owed), the reeve amerces.
+fn watch_presents(world: &mut World) {
+    let reeve = reeve(world);
+    let you = you(world);
+    let waiting = std::mem::take(&mut world.resource_mut::<Offices>().presents);
+    let mut says = Vec::new();
+    let mut read = Vec::new();
+    let mut mine = 0u32;
+    for mut p in waiting {
+        let me = p.who == PLAYER;
+        let who = if me { you.clone() } else { p.who.clone() };
+        let ctx = json!({"by": p.by, "who": who, "fault": p.fault, "kind": p.kind,
+                         "fine": p.fine, "still": p.still, "you": you});
+        let by = if p.by.is_empty() {
+            reeve.clone()
+        } else {
+            p.by.clone()
+        };
+        let node = if p.kind == "eaves" {
+            "LeetNeighbourPresents"
+        } else {
+            "LeetWatchPresents"
+        };
+        says.push(say_with(&by, node, ctx.clone()));
+        if me {
+            mine += 1;
+            p.paid = crate::arms::have(world) >= p.fine && pay(world, p.fine, &reeve).is_ok();
+            if !p.paid {
+                world.resource_mut::<Offices>().owed += p.fine;
+            }
+            says.push(say_with(
+                &reeve,
+                if p.paid {
+                    "LeetNightPays"
+                } else {
+                    "LeetNightOwes"
+                },
+                ctx,
+            ));
+        } else {
+            says.push(say_with(&p.who, "LeetKeptPleads", ctx.clone()));
+            says.push(say_with(&reeve, "LeetAmerced", ctx));
+        }
+        read.push(p);
+    }
+    {
+        let mut s = world.resource_mut::<Offices>();
+        if !read.is_empty() {
+            let n = read.len();
+            s.note(format!(
+                "the view heard {n} presented by the watch and the neighbours"
+            ));
+        }
+        if let Some(l) = s.leet_mut() {
+            l.watched = true;
+            l.watch = read.clone();
+        }
+    }
+    queue(world, says);
+    if mine > 0 {
+        let before = world
+            .get_resource::<crate::story::StoryFacts>()
+            .and_then(|f| f.values.get("night_amerced").and_then(Json::as_u64))
+            .unwrap_or(0);
+        set_fact(world, "night_amerced", json!(before + u64::from(mine)));
+        for p in read.iter().filter(|p| p.who == PLAYER) {
+            let fact = if p.kind == "eaves" {
+                "eaves_amerced"
+            } else {
+                "walk_amerced"
+            };
+            let n = world
+                .get_resource::<crate::story::StoryFacts>()
+                .and_then(|f| f.values.get(fact).and_then(Json::as_u64))
+                .unwrap_or(0);
+            set_fact(world, fact, json!(n + 1));
+            quest_event(
+                world,
+                "night_amerced",
+                &p.by,
+                json!({"kind": p.kind, "fault": p.fault, "fine": p.fine}),
+            );
+        }
+    }
+}
+
 fn leet_every(world: &World) -> i64 {
     let d = defs(world);
     if d.view.every_days > 0 {
@@ -1403,6 +1561,10 @@ fn leet_step(world: &mut World) {
         } else if now - l.h >= ABSENT_H {
             let _ = oath(world, false);
         }
+        return;
+    }
+    if !l.watched {
+        watch_presents(world);
         return;
     }
     if !l.accounted {
@@ -1856,18 +2018,22 @@ fn global(world: &mut World, what: &str) -> Json {
         "leet_fee" => json!(s.ctx["fee"].as_u64().unwrap_or(0)),
         "leet_still" => json!(s.ctx["still"].as_bool().unwrap_or(false)),
         "leet_n" => json!(s.ctx["n"].as_u64().unwrap_or(0)),
+        "leet_by" => json!(ctx_str(&s, "by")),
+        "leet_who_cap" => json!(crate::arms::cap(&ctx_str(&s, "who"))),
+        "offices_presents" => json!(s.presents.len()),
         _ => Json::Null,
     }
 }
 
 pub fn state(world: &World) -> Json {
     let Some(s) = world.get_resource::<Offices>() else {
-        return json!({"brews": [], "leets": [], "notes": []});
+        return json!({"brews": [], "leets": [], "presents": [], "notes": []});
     };
     json!({"sworn": s.sworn, "how": s.how, "pledge": s.pledge, "tithing_of": s.tithing_of,
            "office": s.office, "answer": s.answer, "term_day": s.term_day, "terms": s.terms,
            "again": s.again, "rest_until": s.rest_until, "discharged": s.discharged,
-           "owed": s.owed, "brews": s.brews, "leets": s.leets, "notes": s.notes,
+           "owed": s.owed, "presents": s.presents, "brews": s.brews, "leets": s.leets,
+           "notes": s.notes,
            "style": style(world)})
 }
 

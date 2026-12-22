@@ -1,0 +1,64 @@
+{
+  "id": "under_the_eaves",
+  "title": "Under the Eaves",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Village courts presented eavesdroppers with the night-walkers: John Rexheth (1425) for listening at night and snooping into his neighbours' secrets, Agnes Nevell (1517) for lying under Edward Node's windows (research \u00a773). A householder saw the player at their wall after the bell and will present them at the next view (curfew.rs, Round 67).",
+  "start_on": {
+    "event": "eaves_seen"
+  },
+  "roles": [
+    {
+      "id": "householder",
+      "event": "actor"
+    },
+    {
+      "id": "house",
+      "event": "house"
+    },
+    {
+      "id": "fine",
+      "event": "fine"
+    }
+  ],
+  "from_game": {
+    "eaves_amerced": "offices.rs: how often a view has amerced the player as an eavesdropper"
+  },
+  "start": "seen",
+  "stages": [
+    {
+      "id": "seen",
+      "log": "STAND-IN. {householder} caught me at the wall of {house} after the bell. They'll present me at the next view of frankpledge as an eavesdropper.",
+      "objectives": [
+        {
+          "text": "Answer at the next view of frankpledge, at the cross",
+          "at": "village.cross",
+          "done_when": "($eaves_amerced or 0) > 0"
+        }
+      ],
+      "next": [
+        {
+          "to": "amerced",
+          "when": "($eaves_amerced or 0) > 0"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "amerced",
+      "complete": true,
+      "log": "STAND-IN. In mercy for listening at doors. The Valley will remember whose shutters I stood under.",
+      "position": [
+        420,
+        0
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 5
+  },
+  "track": true
+}

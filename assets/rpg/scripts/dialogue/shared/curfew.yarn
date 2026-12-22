@@ -1,0 +1,78 @@
+// After the bell: the curfew, the taverns shut, the eaves (curfew.rs, Round 67). London's 1285
+// ordinances: none to go about the streets "after Curfew tolled" without a light, and no
+// taverner to keep open or let anyone sit after it (40d, then 6s 8d, 10s, 20s). Earls Colne's
+// leet, 1578: none out of their houses "after the ninth hour". Night-walkers and eavesdroppers
+// were presented together at village courts (John Rexheth, 1425; Agnes Nevell, 1517).
+// curfew_rung(), curfew_sit(), curfew_have(), curfew_from() (the taverner who kept them
+// tonight), curfew_met_tonight(), curfew_you(), curfew_you_cap(), curfew_house(),
+// curfew_taverner(); of the speaker is_taverner(), is_curfew_watch(), sitting_here(),
+// can_sit_here(). `<<curfew_sit>>` the taverner lets them sit on (ok(), why()).
+// STAND-IN LINES.
+#status:stand_in
+
+// ----------------------------------------------------------------------------------- the bell
+
+title: CurfewBell
+---
+=> _: Curfew! Cover your fires and bar your doors. The watch walks till light! #line:32c1cf11
+=> _: Curfew! Fires covered, doors barred, and every soul abed. The watch is out! #line:e6c50a24
+===
+
+// -------------------------------------------------------------------------------- the taverns
+
+title: TavernLastCall
+---
+=> _: Last cups! The bell's in a quarter hour, and then you're out, the lot of you. #line:7c195154
+=> _: Drink up. The curfew's near, and I'll not have the watch at my door. #line:1846afe3
+===
+
+title: TavernShut
+---
+=> _: That's the bell. Out, all of you, and home to your beds. #line:f466c1b6
+=> _: Curfew. Off home with you. I want my door barred. #line:d60ca380
+===
+
+title: TavernOutYou
+---
+_: You too, {curfew_you()}. I'll not pay the reeve forty pence for your thirst. #line:647f9145
+===
+
+title: TavernSit
+topic: Let me sit a while longer. ({curfew_sit()} chits)
+when: can_sit_here() and curfew_have() >= curfew_sit()
+---
+<<curfew_sit>>
+<<if ok()>>
+    _: Quiet, then, and away before light. The shutters stay closed. It's on my head if the watch comes. #line:a3f812dc
+<<else>>
+    _: {why()} #line:3fa34f1a
+<<endif>>
+===
+
+title: TavernSitting
+topic: Another cup.
+when: sitting_here()
+---
+=> _: One more, and keep your voice down. The watch passes at the turn of the hour. #line:f30e247e
+=> _: Here. And if anyone asks, you came in at the back and I never saw you. #line:5e4514e0
+===
+
+// ---------------------------------------------------------------------------------- the eaves
+
+title: EavesWho
+---
+=> _: Who's out there? I can hear you at my door. #line:b79fcd35
+=> _: Who's that at my wall? Show yourself! #line:2f68636c
+===
+
+title: EavesSeen
+---
+=> _: {curfew_you_cap()}! Listening at my door at this hour. The reeve will hear of it at the view. #line:f282425d
+=> _: I see you, {curfew_you()}. Ears to my shutters in the dark. You'll answer for that at the view. #line:688d10fc
+===
+
+title: EavesGone
+---
+=> _: Nobody. The wind, then. Or a fox. #line:5f4728e7
+=> _: Gone, whoever it was. I'll bar the shutter. #line:978cef0c
+===

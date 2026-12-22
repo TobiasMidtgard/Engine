@@ -5,7 +5,7 @@ use super::*;
 
 const COURT: [f64; 3] = [-33.0, 0.0, 21.0];
 
-fn offices_town() -> LawTown {
+pub(super) fn offices_town() -> LawTown {
     let mut t = super::arms::arms_town();
     t._folder.write(
         "dialogue/shared/offices.yarn",
@@ -74,12 +74,12 @@ fn offices_town() -> LawTown {
     t
 }
 
-fn offices(app: &mut App, args: Value) -> Value {
+pub(super) fn offices(app: &mut App, args: Value) -> Value {
     call_api(&mut app.world, "story.offices", args).unwrap()
 }
 
 /// On to `day` at `hour` (game days from the start).
-fn go_to(app: &mut App, day: i64, hour: f64) {
+pub(super) fn go_to(app: &mut App, day: i64, hour: f64) {
     let now = crate::quest_world::game_hours(&app.world);
     let at = day as f64 * 24.0 + hour;
     assert!(at >= now, "{at} is before {now}");
@@ -87,7 +87,7 @@ fn go_to(app: &mut App, day: i64, hour: f64) {
     app.update_n(2);
 }
 
-fn fact(app: &App, name: &str) -> Value {
+pub(super) fn fact(app: &App, name: &str) -> Value {
     app.world
         .resource::<crate::story::StoryFacts>()
         .values

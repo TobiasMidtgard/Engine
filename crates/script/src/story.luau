@@ -1656,7 +1656,8 @@ local ARMS_ASKS: { [string]: { string } } = {
 -- ale_price() (the price set: "full", "half", "none"). A line of the view: leet_who(),
 -- leet_of(), leet_you() (leet_you_cap() to begin a sentence), leet_with(), leet_instead(),
 -- leet_brewer(), leet_fault(), leet_fault_kind() ("early", "measure", "thin", "sour"),
--- leet_fine(), leet_fee(), leet_still(), leet_n().
+-- leet_fine(), leet_fee(), leet_still(), leet_n(); what the watch and the neighbours bring
+-- (Round 67): leet_by() who presents, leet_who_cap(), offices_presents() how many wait.
 local OFFICES_GLOBAL: { [string]: { string } } = {
 	offices_style = { "offices_style", "t" },
 	offices_office = { "offices_office", "t" },
@@ -1692,6 +1693,9 @@ local OFFICES_GLOBAL: { [string]: { string } } = {
 	leet_brewer = { "leet_brewer", "t" },
 	leet_fault = { "leet_fault", "t" },
 	leet_fault_kind = { "leet_fault_kind", "t" },
+	leet_by = { "leet_by", "t" },
+	leet_who_cap = { "leet_who_cap", "t" },
+	offices_presents = { "offices_presents", "n" },
 	leet_fine = { "leet_fine", "n" },
 	leet_fee = { "leet_fee", "n" },
 	leet_still = { "leet_still", "b" },
@@ -1713,6 +1717,32 @@ local OFFICES_ASKS: { [string]: { string } } = {
 	is_other_taster = { "is_other_taster", "b" },
 	ale_up_me = { "ale_up_me", "b" },
 	ale_tasted_me = { "ale_tasted_me", "b" },
+}
+
+-- After the bell (Round 67, curfew.rs): curfew_rung() (after the bell tonight), curfew_sit()
+-- (chits to sit on in a tavern), curfew_have(), curfew_from() (the taverner who kept them
+-- tonight, once they've left), curfew_met_tonight(), curfew_you(), curfew_you_cap(); a line in
+-- hand: curfew_house(), curfew_taverner().
+local CURFEW_GLOBAL: { [string]: { string } } = {
+	curfew_rung = { "curfew_rung", "b" },
+	curfew_sit = { "curfew_sit", "n" },
+	curfew_have = { "curfew_have", "n" },
+	curfew_from = { "curfew_from", "t" },
+	curfew_past = { "curfew_past", "t" },
+	curfew_met_tonight = { "curfew_met_tonight", "n" },
+	curfew_you = { "curfew_you", "t" },
+	curfew_you_cap = { "curfew_you_cap", "t" },
+	curfew_house = { "curfew_house", "t" },
+	curfew_taverner = { "curfew_taverner", "t" },
+}
+
+-- Of the speaker: is_taverner(), is_curfew_watch(), sitting_here() (the player sits on in
+-- their tavern tonight), can_sit_here().
+local CURFEW_ASKS: { [string]: { string } } = {
+	is_taverner = { "is_taverner", "b" },
+	is_curfew_watch = { "is_curfew_watch", "b" },
+	sitting_here = { "sitting_here", "b" },
+	can_sit_here = { "can_sit_here", "b" },
 }
 
 local function guild_value(v: any, kind: string): any
@@ -1916,6 +1946,14 @@ function Ops:call(name: string, ...: any): any
 		local row = OFFICES_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("offices", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif CURFEW_GLOBAL[name] ~= nil then
+		local row = CURFEW_GLOBAL[name]
+		return guild_value(story_info("curfew", nil, row[1]), row[2])
+	elseif CURFEW_ASKS[name] ~= nil then
+		local row = CURFEW_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("curfew", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3660,6 +3698,11 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	ale_let = function(c, fault: any): any
 		return c:service("story.offices", { act = "let", who = c.owner and c.owner.name, fault = text_of(fault) }, false)
+	end,
+	-- After the bell (Round 67, curfew.rs): `<<curfew_sit>>` the taverner lets the player sit on
+	-- after the curfew bell (ok() false and why() when not).
+	curfew_sit = function(c): any
+		return c:service("story.curfew", { act = "sit", who = c.owner and c.owner.name }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

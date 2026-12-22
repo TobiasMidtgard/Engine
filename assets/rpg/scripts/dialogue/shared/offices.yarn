@@ -8,7 +8,8 @@
 // brewed as they liked, tasters or no (Gillian Pykard, Wakefield, 1275).
 // leet_who(), leet_of(), leet_you(), leet_you_cap(), leet_with(), leet_instead(), leet_brewer(), leet_fault(),
 // leet_fault_kind() ("early", "measure", "thin", "sour"),
-// leet_fine(), leet_fee(), leet_still(), leet_n(), leet_penny(), leet_next_day(); the tasting:
+// leet_fine(), leet_fee(), leet_still(), leet_n(), leet_by(), leet_who_cap(), offices_presents(),
+// leet_penny(), leet_next_day(); the tasting:
 // ale_brewer(), ale_quality() ("good", "thin", "sour"), ale_sealed(), ale_early(), ale_bribe(),
 // ale_price(); offices_style(), offices_office(), offices_you(), offices_reeve(),
 // tithing_sworn(), tithing_pledge(), tithing_of(), tithing_due(), office_held(),
@@ -355,5 +356,52 @@ when: ale_up_me()
     _: Half price! I'll be ruined. #line:a330cd82
 <<elseif ale_price() == "none">>
     _: Then it's for the pigs. Gods. #line:6b1c0804
+<<endif>>
+===
+
+// ------------------------------------------------ what the watch and the neighbours bring (R67)
+
+title: LeetWatchPresents
+---
+<<if leet_fault_kind() == "kept">>
+    _: The watch presents {leet_who()}: kept drinkers in after the curfew bell. #line:a4943de8
+<<else>>
+    _: The watch presents {leet_who()}: {leet_fault()}. #line:e82d10c8
+<<endif>>
+===
+
+title: LeetNeighbourPresents
+---
+_: I present {leet_who()}, reeve: {leet_fault()}. Ears to my shutters, in the dark. #line:fdd7e8b2
+===
+
+title: LeetNightPays
+---
+<<if leet_still()>>
+    _: {leet_who_cap()}, in mercy again, and twice over: {leet_fine()} chits. Paid. Stay in your bed. #line:80c12f74
+<<elseif leet_fine() == 1>>
+    _: {leet_who_cap()} in mercy, 1 chit. Paid. Honest folk are abed after the bell. #line:ead76690
+<<else>>
+    _: {leet_who_cap()} in mercy, {leet_fine()} chits. Paid. Honest folk are abed after the bell. #line:c0d79208
+<<endif>>
+===
+
+title: LeetNightOwes
+---
+_: {leet_who_cap()} in mercy, {leet_fine()} chits, owed to the court till paid. #line:0c8de672
+===
+
+title: LeetKeptPleads
+---
+=> _: They begged one more cup, reeve, and it was raining. I'd not turn a dog out in it. #line:73973237
+=> _: The shutters were closed, and nobody was singing. Where's the harm? #line:a59f6df4
+===
+
+title: LeetAmerced
+---
+<<if leet_still()>>
+    _: {leet_who()}, in mercy again, and more: {leet_fine()} chits. Next time it's your licence to sell. #line:9d86c810
+<<else>>
+    _: {leet_who()} in mercy, {leet_fine()} chits. #line:12b09760
 <<endif>>
 ===
