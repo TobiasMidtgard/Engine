@@ -7968,3 +7968,66 @@ fn a_felled_tree_is_heard_going_over_and_crashing_but_an_old_burning_log_is_not(
     }
     assert_eq!(heard, ["tree.falling", "tree.crash"]);
 }
+
+#[test]
+fn a_spell_landing_and_a_wall_giving_way_are_not_bangs_but_a_keg_still_is() {
+    use engine_world::{NoiseEvent, SpellCue, WorldImpulse};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let caster = app.world.spawn(Transform::default()).id();
+    let spell_at = DVec3::new(-4.0, 0.0, -7.0);
+    app.world.write_message(WorldImpulse {
+        center: spell_at,
+        radius: 3.2,
+        strength: 9.0,
+        energy_j: 0.0,
+        heat_c: 0.0,
+        source: Some(caster),
+    });
+    let wall = DVec3::new(9.0, 2.0, -12.0);
+    app.world.write_message(NoiseEvent {
+        position: wall,
+        radius: 30.0,
+        source: None,
+    });
+    app.world.write_message(WorldImpulse {
+        center: wall,
+        radius: 4.5,
+        strength: 6.2,
+        energy_j: 0.0,
+        heat_c: 0.0,
+        source: None,
+    });
+    app.world.write_message(WorldImpulse {
+        center: DVec3::new(-18.0, 0.5, -24.0),
+        radius: 6.0,
+        strength: 40.0,
+        energy_j: 250_000.0,
+        heat_c: 900.0,
+        source: None,
+    });
+    let mut heard = Vec::new();
+    for frame in 0..5 {
+        // The spell's look comes a frame after its push of air.
+        if frame == 1 {
+            app.world.write_message(SpellCue::Impact {
+                at: spell_at,
+                normal: Vec3::Y,
+                look: "frost".into(),
+                scale: 1.0,
+                color: [0.6, 0.8, 1.0],
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("collapse.") || c.name == "explosion")
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["collapse.giving_way", "explosion"]);
+}

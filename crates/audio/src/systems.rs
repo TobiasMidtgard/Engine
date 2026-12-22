@@ -411,6 +411,11 @@ fn collider_sound(
 #[derive(Default)]
 pub(crate) struct ImpactMemory {
     last: HashMap<(Entity, Entity), f64>,
+    /// Blasts waiting a frame to know whether a spell's impact cue is beside them
+    /// (`collapsing.rs`).
+    blasts: Vec<WorldImpulse>,
+    /// Where spells' impact cues landed, and how many frames ago.
+    spell_hits: Vec<(DVec3, u8)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -420,10 +425,11 @@ pub(crate) fn play_world_events(
     mut traces: MessageReader<ProjectileTrace>,
     mut attacks: MessageReader<AttackEvent>,
     mut contacts: MessageReader<ContactEvent>,
-    (mut stories, mut noises, settings): (
+    (mut stories, mut noises, settings, mut spell_cues): (
         MessageReader<engine_world::StoryEvent>,
         MessageReader<engine_world::NoiseEvent>,
         Res<crate::AudioSettings>,
+        MessageReader<engine_world::SpellCue>,
     ),
     transforms: Query<&GlobalTransform>,
     windows: Query<(), With<engine_world::AttackWindow>>,
@@ -458,6 +464,24 @@ pub(crate) fn play_world_events(
         }
     }
     let noises: Vec<engine_world::NoiseEvent> = noises.read().copied().collect();
+    // Spells' impacts: an impulse beside one is the spell's, voiced by `spells.rs`.
+    memory.spell_hits.retain_mut(|h| {
+        h.1 += 1;
+        h.1 <= 2
+    });
+    for c in spell_cues.read() {
+        if let engine_world::SpellCue::Impact { at, .. } = c {
+            memory.spell_hits.push((*at, 0));
+        }
+    }
+    // Last frame's blasts, now that any impact cue beside them has come.
+    let waited = std::mem::take(&mut memory.blasts);
+    let mut bangs: Vec<WorldImpulse> = waited
+        .into_iter()
+        .filter(|i| {
+            !settings.blasts_by_kind || !crate::collapsing::near_a_cue(i.center, &memory.spell_hits)
+        })
+        .collect();
     // Explosions and other blasts.
     for i in impulses.read() {
         if i.source
@@ -471,11 +495,40 @@ pub(crate) fn play_world_events(
         {
             continue;
         }
+        // A structure giving way is heard as itself.
+        if let Some(size) = crate::collapsing::collapse_size(i, &noises)
+            && settings.blasts_by_kind
+        {
+            let seed = audio.next_seed();
+            let voice = audio.play(
+                crate::collapsing::giving_way_sound(fs, seed, size),
+                PlayOptions::at(i.center)
+                    .range(4.0 + 3.0 * size, 600.0)
+                    .gain_db(2.0)
+                    .reverb(0.5),
+            );
+            if !voice.is_none() {
+                cues.write(AudioCue {
+                    voice,
+                    position: Some(i.center),
+                    name: "collapse.giving_way".into(),
+                    loudness: 0.8,
+                });
+            }
+            continue;
+        }
         let energy = i.energy_j.max(i.strength * i.strength * 2_000.0);
         // A lightning strike's blast is already in its thunder.
         if energy < 5e4 || strikes.is_strike(i.center) {
             continue;
         }
+        if settings.blasts_by_kind && crate::collapsing::near_a_cue(i.center, &memory.spell_hits) {
+            continue;
+        }
+        memory.blasts.push(*i);
+    }
+    for i in bangs.drain(..) {
+        let energy = i.energy_j.max(i.strength * i.strength * 2_000.0);
         let seed = audio.next_seed();
         let voice = audio.play(
             ExplosionSound::new(fs, energy, seed),

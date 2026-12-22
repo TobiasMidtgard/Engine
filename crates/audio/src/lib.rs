@@ -24,6 +24,7 @@ pub mod carried;
 pub mod chores;
 #[cfg(test)]
 mod clips;
+pub mod collapsing;
 pub mod combat;
 pub mod companions;
 pub mod cover;
@@ -916,6 +917,10 @@ pub struct AudioSettings {
     /// A tree coming down: the hinge tearing and groaning, the crown rushing down, the crash
     /// of the crown and the trunk's thud (`felled.rs`).
     pub felled_trees: bool,
+    /// Pushes of air that are not explosions heard as what they are: a spell landing (its own
+    /// impact only) and a structure giving way (a crack, a groan and a rumble), not as bangs
+    /// (`collapsing.rs`).
+    pub blasts_by_kind: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1076,6 +1081,7 @@ impl Default for AudioSettings {
             stealthy: true,
             power_blows: true,
             felled_trees: true,
+            blasts_by_kind: true,
             battening: true,
             shouldered: true,
             smithy: true,
