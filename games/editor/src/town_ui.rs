@@ -9,6 +9,7 @@ use crate::editor::Editor;
 use crate::kit::{self, Cover, Style};
 use crate::theme;
 use crate::town::{self, Person};
+use crate::town_icons;
 use crate::town_lines;
 use crate::view::ViewInfo;
 
@@ -128,7 +129,9 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     let tool = &mut editor.build;
     // What is picked now. When that changed since the last frame, by a click here or from
     // elsewhere, its tab comes to the front.
-    let pick = if let Some(l) = tool.lines.kind {
+    let pick = if let Some(k) = tool.settle.kind {
+        (TAB_BLUEPRINTS, format!("place:{k:?}"))
+    } else if let Some(l) = tool.lines.kind {
         (TAB_OUTDOORS, format!("line:{l}"))
     } else if let Some(k) = tool.ward {
         (TAB_MODELS, format!("ward:{k}"))
@@ -153,6 +156,14 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         .get_resource::<engine::assets::AssetServer>()
         .map(|s| s.root())
         .unwrap_or_default();
+    let mut icons = world
+        .remove_resource::<town_icons::Icons>()
+        .unwrap_or_default();
+    icons.receive(ui.ctx());
+    let mut thumbs = world
+        .remove_resource::<crate::thumbs::Thumbs>()
+        .unwrap_or_default();
+    thumbs.receive(ui.ctx());
     let models = tool
         .models
         .take()
@@ -241,238 +252,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     });
     ui.separator();
     let tab = tool.tab;
-    if tab == TAB_BLUEPRINTS {
-        ui.label(theme::dim("A whole building in one click"));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            for b in crate::town_blueprints::BLUEPRINTS {
-                let on = tool.blueprint == Some(b.key);
-                if ui
-                    .selectable_label(on, format!("{} {}", b.icon, b.label))
-                    .on_hover_text(b.tip)
-                    .clicked()
-                {
-                    tool.blueprint = if on { None } else { Some(b.key) };
-                    tool.model = None;
-                    tool.ward = None;
-                    if !on && b.sized {
-                        // Every sized blueprint starts at its own size.
-                        tool.bp_size = b.size;
-                    }
-                    tool.drawing_wall = false;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
-                }
-            }
-        });
-    }
-    if let Some(b) = tool.blueprint.and_then(crate::town_blueprints::find)
-        && b.sized
-        && tab == TAB_BLUEPRINTS
-    {
-        ui.horizontal(|ui| {
-            ui.label(theme::dim("Size"));
-            ui.add(
-                egui::DragValue::new(&mut tool.bp_size[0])
-                    .range(1..=8)
-                    .suffix(" wide"),
-            );
-            ui.add(
-                egui::DragValue::new(&mut tool.bp_size[1])
-                    .range(1..=8)
-                    .suffix(" deep"),
-            );
-            ui.add(
-                egui::DragValue::new(&mut tool.bp_size[2])
-                    .range(1..=6)
-                    .suffix(" storeys"),
-            );
-        })
-        .response
-        .on_hover_text("In 4 m cells and 3 m storeys");
-    }
-    for group in kit::GROUPS {
-        if !TABS[tab].2.contains(&group) {
-            continue;
-        }
-        ui.label(theme::dim(group));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            if group == engine_kit::catalog::CASTLE {
-                let on = tool.drawing_wall;
-                if ui
-                    .selectable_label(on, "✏ Draw castle wall")
-                    .on_hover_text(
-                        "Click, click, click: a round tower at every click and a curtain wall \
-                         with battlements between them. Right click or Esc ends the wall.",
-                    )
-                    .clicked()
-                {
-                    tool.drawing_wall = !on;
-                    tool.wall_from = None;
-                    tool.blueprint = None;
-                    tool.model = None;
-                    tool.ward = None;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
-                }
-            }
-            for p in kit::PIECES.iter().filter(|p| p.group == group) {
-                let on = tool.lines.kind.is_none()
-                    && tool.blueprint.is_none()
-                    && tool.model.is_none()
-                    && tool.ward.is_none()
-                    && !tool.drawing_wall
-                    && !tool.dressed.brush
-                    && tool.piece == p.key;
-                if ui
-                    .selectable_label(on, format!("{} {}", p.icon, p.label))
-                    .on_hover_text(p.tip)
-                    .clicked()
-                {
-                    if tool.piece != p.key {
-                        tool.kind = 0;
-                    }
-                    tool.piece = p.key;
-                    tool.dressed.brush = false;
-                    tool.span_from = None;
-                    tool.blueprint = None;
-                    tool.model = None;
-                    tool.ward = None;
-                    tool.drawing_wall = false;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
-                }
-            }
-        });
-    }
-    // The kinds the picked piece comes in: a rope line as a washing line or a zip line, a
-    // walk with no rail, a bridge with lanterns.
-    let kinds = kit::kinds(tool.piece);
-    if !kinds.is_empty()
-        && tool.blueprint.is_none()
-        && tool.model.is_none()
-        && tool.ward.is_none()
-        && !tool.drawing_wall
-        && tool.lines.kind.is_none()
-    {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            ui.label(theme::dim("Kind"));
-            for &(label, flags) in kinds {
-                if ui.selectable_label(tool.kind == flags, label).clicked() {
-                    tool.kind = flags;
-                }
-            }
-        });
-    }
-    // Whole wards of Vantress, built of the generated models as the city's own wards are:
-    // one click a block of rafts with its rows of houses, yards, quays, boats and lamps.
-    if tab == TAB_MODELS && models.iter().any(|m| m.city == "vantress") {
-        ui.label(theme::dim(
-            "Whole wards: rafts, houses, quays, boats and lamps in one click",
-        ));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            for (k, (_, label, rows)) in crate::shots_vantress_city::WARDS.iter().enumerate() {
-                let on = tool.ward == Some(k);
-                let rafts: usize = rows
-                    .iter()
-                    .map(|r| r.bytes().filter(|&b| b != b'.').count())
-                    .sum();
-                if ui
-                    .selectable_label(on, *label)
-                    .on_hover_text(format!(
-                        "{rafts} rafts of Vantress, built as the city's own wards are: rows of \
-                         houses and yards, plank quays, piers and boats along the water, \
-                         lantern posts, strings of lanterns and washing across the lanes. No \
-                         two come out alike: R rolls another. Join wards with a bridge from \
-                         the Water tab."
-                    ))
-                    .clicked()
-                {
-                    tool.ward = if on { None } else { Some(k) };
-                    tool.model = None;
-                    tool.blueprint = None;
-                    tool.drawing_wall = false;
-                    tool.span_from = None;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
-                }
-            }
-        });
-    }
-    // The generated models this machine has (they are kept out of git): whole buildings, and
-    // the boats, goods and works that stand round them. One click places one.
-    for (title, buildings) in [
-        ("Buildings and big things: a whole model in one click", true),
-        ("Boats, stalls and goods", false),
-    ] {
-        if tab != TAB_MODELS || !models.iter().any(|m| m.building() == buildings) {
-            continue;
-        }
-        ui.label(theme::dim(title));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            for m in models.iter().filter(|m| m.building() == buildings) {
-                let on = tool.model.as_deref() == Some(m.key.as_str());
-                let size = m.size.map_or(String::new(), |s| {
-                    format!(
-                        " · {:.1} m wide, {:.1} m tall, {:.1} m deep",
-                        s[0], s[1], s[2]
-                    )
-                });
-                if ui
-                    .selectable_label(on, &m.label)
-                    .on_hover_text(format!(
-                        "A generated model made for {}{size}. It stands where you click (boats \
-                         float on open water); \"Vary\" turns and sizes each one a little.",
-                        m.city
-                    ))
-                    .clicked()
-                {
-                    tool.model = if on { None } else { Some(m.key.clone()) };
-                    tool.ward = None;
-                    tool.blueprint = None;
-                    tool.drawing_wall = false;
-                    tool.span_from = None;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
-                }
-            }
-        });
-    }
-    tool.models = Some(models);
-    if tab == TAB_OUTDOORS {
-        ui.label(theme::dim("Roads and streams"));
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            for l in town_lines::LINES {
-                let on = tool.lines.kind == Some(l.key);
-                if ui
-                    .selectable_label(on, format!("{} {}", l.icon, l.label))
-                    .on_hover_text(l.tip)
-                    .clicked()
-                {
-                    tool.lines.kind = Some(l.key);
-                    tool.lines.drawing.clear();
-                    tool.blueprint = None;
-                    tool.model = None;
-                    tool.ward = None;
-                    tool.drawing_wall = false;
-                }
-            }
-        });
-    }
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut tool.cutaway, "Cut away")
-            .on_hover_text("Hide roofs and the storeys above the one picked, to furnish inside");
-        ui.label(theme::dim("Town"));
-        ui.add(egui::TextEdit::singleline(&mut tool.town).desired_width(70.0))
-            .on_hover_text(
-                "New buildings' place ids start with this (\"brook\" makes brook.house_1)",
-            );
-    });
+    // What to do with the pick, and what it can be made as.
     if tool.lines.kind.is_some() {
         let drawn = &tool.lines.drawing;
         let hint = if drawn.is_empty() {
@@ -524,6 +304,270 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
              undoes"
         )));
     }
+    if let Some(b) = tool.blueprint.and_then(crate::town_blueprints::find)
+        && b.sized
+        && tab == TAB_BLUEPRINTS
+    {
+        ui.horizontal(|ui| {
+            ui.label(theme::dim("Size"));
+            ui.add(
+                egui::DragValue::new(&mut tool.bp_size[0])
+                    .range(1..=8)
+                    .suffix(" wide"),
+            );
+            ui.add(
+                egui::DragValue::new(&mut tool.bp_size[1])
+                    .range(1..=8)
+                    .suffix(" deep"),
+            );
+            ui.add(
+                egui::DragValue::new(&mut tool.bp_size[2])
+                    .range(1..=6)
+                    .suffix(" storeys"),
+            );
+        })
+        .response
+        .on_hover_text("In 4 m cells and 3 m storeys");
+    }
+    // The kinds the picked piece comes in: a rope line as a washing line or a zip line, a
+    // walk with no rail, a bridge with lanterns.
+    let kinds = kit::kinds(tool.piece);
+    if !kinds.is_empty()
+        && tool.blueprint.is_none()
+        && tool.model.is_none()
+        && tool.ward.is_none()
+        && !tool.drawing_wall
+        && tool.lines.kind.is_none()
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            ui.label(theme::dim("Kind"));
+            for &(label, flags) in kinds {
+                if ui.selectable_label(tool.kind == flags, label).clicked() {
+                    tool.kind = flags;
+                }
+            }
+        });
+    }
+    let wide = town_icons::width(ui);
+    if tab == TAB_BLUEPRINTS {
+        if crate::town_settle::row(ui, &mut tool.settle, &mut icons) {
+            tool.blueprint = None;
+            tool.model = None;
+            tool.ward = None;
+            tool.drawing_wall = false;
+            tool.lines.kind = None;
+            tool.lines.drawing.clear();
+        }
+        ui.label(theme::dim("A whole building in one click"));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for b in crate::town_blueprints::BLUEPRINTS {
+                let on = tool.blueprint == Some(b.key);
+                let (style, cover, hip) = (tool.style, tool.cover, tool.hip);
+                let picture = icons.get(&format!("{}:{style:?}:{cover:?}:{hip}", b.key), || {
+                    crate::town_blueprints::plan(b.key, b.size, style, cover, hip)
+                        .items
+                        .into_iter()
+                        .map(|i| (i.piece, i.at))
+                        .collect()
+                });
+                if town_icons::tile(ui, wide, picture, b.icon, b.label, on)
+                    .on_hover_text(format!("{}. {}", b.label, b.tip))
+                    .clicked()
+                {
+                    tool.blueprint = if on { None } else { Some(b.key) };
+                    tool.model = None;
+                    tool.settle.kind = None;
+                    tool.ward = None;
+                    if !on && b.sized {
+                        // Every sized blueprint starts at its own size.
+                        tool.bp_size = b.size;
+                    }
+                    tool.drawing_wall = false;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
+        });
+    }
+    for group in kit::GROUPS {
+        if !TABS[tab].2.contains(&group) {
+            continue;
+        }
+        ui.label(theme::dim(group));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            if group == engine_kit::catalog::CASTLE {
+                let on = tool.drawing_wall;
+                if ui
+                    .selectable_label(on, "✏ Draw castle wall")
+                    .on_hover_text(
+                        "Click, click, click: a round tower at every click and a curtain wall \
+                         with battlements between them. Right click or Esc ends the wall.",
+                    )
+                    .clicked()
+                {
+                    tool.drawing_wall = !on;
+                    tool.wall_from = None;
+                    tool.blueprint = None;
+                    tool.model = None;
+                    tool.settle.kind = None;
+                    tool.ward = None;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
+            for p in kit::PIECES.iter().filter(|p| p.group == group) {
+                let on = tool.lines.kind.is_none()
+                    && tool.blueprint.is_none()
+                    && tool.model.is_none()
+                    && tool.ward.is_none()
+                    && !tool.drawing_wall
+                    && !tool.dressed.brush
+                    && tool.piece == p.key;
+                let (style, cover) = (tool.style, tool.cover);
+                let picture = icons.get(&format!("{}:{style:?}:{cover:?}", p.key), || {
+                    let mut piece = engine_kit::KitPiece::new(p.key, style);
+                    piece.cover = cover.unwrap_or(piece.cover);
+                    vec![(piece, Transform::IDENTITY)]
+                });
+                if town_icons::tile(ui, wide, picture, p.icon, p.label, on)
+                    .on_hover_text(format!("{}. {}", p.label, p.tip))
+                    .clicked()
+                {
+                    if tool.piece != p.key {
+                        tool.kind = 0;
+                    }
+                    tool.piece = p.key;
+                    tool.dressed.brush = false;
+                    tool.span_from = None;
+                    tool.blueprint = None;
+                    tool.model = None;
+                    tool.settle.kind = None;
+                    tool.ward = None;
+                    tool.drawing_wall = false;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
+        });
+    }
+    // Whole wards of Vantress, built of the generated models as the city's own wards are:
+    // one click a block of rafts with its rows of houses, yards, quays, boats and lamps.
+    if tab == TAB_MODELS && models.iter().any(|m| m.city == "vantress") {
+        ui.label(theme::dim(
+            "Whole wards: rafts, houses, quays, boats and lamps in one click",
+        ));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for (k, (_, label, rows)) in crate::shots_vantress_city::WARDS.iter().enumerate() {
+                let on = tool.ward == Some(k);
+                let rafts: usize = rows
+                    .iter()
+                    .map(|r| r.bytes().filter(|&b| b != b'.').count())
+                    .sum();
+                if ui
+                    .selectable_label(on, *label)
+                    .on_hover_text(format!(
+                        "{rafts} rafts of Vantress, built as the city's own wards are: rows of \
+                         houses and yards, plank quays, piers and boats along the water, \
+                         lantern posts, strings of lanterns and washing across the lanes. No \
+                         two come out alike: R rolls another. Join wards with a bridge from \
+                         the Water tab."
+                    ))
+                    .clicked()
+                {
+                    tool.ward = if on { None } else { Some(k) };
+                    tool.model = None;
+                    tool.settle.kind = None;
+                    tool.blueprint = None;
+                    tool.drawing_wall = false;
+                    tool.span_from = None;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
+        });
+    }
+    // The generated models this machine has (they are kept out of git): whole buildings, and
+    // the boats, goods and works that stand round them. One click places one.
+    for (title, buildings) in [
+        ("Buildings and big things: a whole model in one click", true),
+        ("Boats, stalls and goods", false),
+    ] {
+        if tab != TAB_MODELS || !models.iter().any(|m| m.building() == buildings) {
+            continue;
+        }
+        ui.label(theme::dim(title));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for m in models.iter().filter(|m| m.building() == buildings) {
+                let on = tool.model.as_deref() == Some(m.key.as_str());
+                let size = m.size.map_or(String::new(), |s| {
+                    format!(
+                        " · {:.1} m wide, {:.1} m tall, {:.1} m deep",
+                        s[0], s[1], s[2]
+                    )
+                });
+                let picture = thumbs.get(&m.key, &root.join(&m.key));
+                if town_icons::tile(ui, wide, picture, "🏠", &m.label, on)
+                    .on_hover_text(format!(
+                        "{}: a generated model made for {}{size}. It stands where you click (boats \
+                         float on open water); \"Vary\" turns and sizes each one a little.",
+                        m.label, m.city
+                    ))
+                    .clicked()
+                {
+                    tool.model = if on { None } else { Some(m.key.clone()) };
+                    tool.ward = None;
+                    tool.settle.kind = None;
+                    tool.blueprint = None;
+                    tool.drawing_wall = false;
+                    tool.span_from = None;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
+        });
+    }
+    tool.models = Some(models);
+    if icons.busy() {
+        ui.ctx().request_repaint();
+    }
+    world.insert_resource(icons);
+    world.insert_resource(thumbs);
+    if tab == TAB_OUTDOORS {
+        ui.label(theme::dim("Roads and streams"));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for l in town_lines::LINES {
+                let on = tool.lines.kind == Some(l.key);
+                if ui
+                    .selectable_label(on, format!("{} {}", l.icon, l.label))
+                    .on_hover_text(l.tip)
+                    .clicked()
+                {
+                    tool.lines.kind = Some(l.key);
+                    tool.lines.drawing.clear();
+                    tool.blueprint = None;
+                    tool.model = None;
+                    tool.settle.kind = None;
+                    tool.ward = None;
+                    tool.drawing_wall = false;
+                }
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        ui.checkbox(&mut tool.cutaway, "Cut away")
+            .on_hover_text("Hide roofs and the storeys above the one picked, to furnish inside");
+        ui.label(theme::dim("Town"));
+        ui.add(egui::TextEdit::singleline(&mut tool.town).desired_width(70.0))
+            .on_hover_text(
+                "New buildings' place ids start with this (\"brook\" makes brook.house_1)",
+            );
+    });
     ui.separator();
     let mut save = false;
     let path = crate::town_file::town_path(world, &tool.town, tool.example);

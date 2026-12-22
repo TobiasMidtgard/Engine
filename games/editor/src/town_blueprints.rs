@@ -84,6 +84,8 @@ pub const BLUEPRINTS: &[Blueprint] = &[
         "A cobbled market square with stalls, a well and lamp posts (its place id starts with \"market\")."),
     bp("farm", "Farm plot", "🌾", [3, 2, 1], false, Some(Style::Timber), false,
         "Fields with a fence round them, hay bales and a cart."),
+    bp("barn", "Barn", "🐎", [2, 3, 2], true, Some(Style::Timber), false,
+        "A barn: boarded walls as high as its storeys say round one open space, a wide way in at the front, hay, sacks and a cart inside. Stables are one with more bays."),
     bp("raft_house", "Raft house", "🚣", [2, 2, 3], true, Some(Style::Lacquer), true,
         "Vantress: a raft with a black lacquered house under copper (up to 3 cells wide, 2 deep, 6 storeys). A gallery runs round its first floor with a ladder up to it, an awning and lanterns stand on the deck, a cargo net hangs down the back of a tall one."),
     bp("shopstack", "Shopstack", "🏮", [3, 2, 4], true, Some(Style::Lacquer), true,
@@ -144,10 +146,10 @@ pub struct Raft {
 }
 
 /// A small generator for a blueprint's variant: the same variant always lays out the same.
-struct Rng(u32);
+pub(crate) struct Rng(u32);
 
 impl Rng {
-    fn new(variant: u32) -> Self {
+    pub(crate) fn new(variant: u32) -> Self {
         let mut r = Rng(variant.wrapping_mul(0x9E37_79B1) ^ 0x5bd1_e995 | 1);
         for _ in 0..4 {
             r.next();
@@ -163,17 +165,17 @@ impl Rng {
     }
 
     /// A whole number under `n`.
-    fn below(&mut self, n: u32) -> u32 {
+    pub(crate) fn below(&mut self, n: u32) -> u32 {
         (self.next() >> 8) % n.max(1)
     }
 
     /// True `pct` times in a hundred.
-    fn chance(&mut self, pct: u32) -> bool {
+    pub(crate) fn chance(&mut self, pct: u32) -> bool {
         self.below(100) < pct
     }
 
     /// A number from `a` to `b`.
-    fn range(&mut self, a: f64, b: f64) -> f64 {
+    pub(crate) fn range(&mut self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.below(10_000) as f64 / 10_000.0
     }
 }
@@ -203,6 +205,8 @@ enum Use {
     Shop,
     Chapel,
     Keep,
+    /// One open space with a wide way in and no hearth.
+    Barn,
 }
 
 /// Lay out blueprint `key`: `size` = cells across, deep, storeys (for sized ones).
@@ -255,6 +259,11 @@ pub fn plan_varied(
         "shop" => {
             house(&mut p, w, d, n, style, cover, hip, Use::Shop);
             p.building = Some(("Shop", BuildingUse::Shop));
+        }
+        "barn" => {
+            let cover = Some(cover.unwrap_or(Cover::Shingle));
+            house(&mut p, w, d, n, style, cover, hip, Use::Barn);
+            p.building = Some(("Barn", BuildingUse::Store));
         }
         "chapel" => {
             house(
@@ -1150,8 +1159,9 @@ fn house(
     }
     let cover = cover.unwrap_or_else(|| style.cover());
     let cells: Vec<(i32, i32)> = (0..w).flat_map(|x| (0..d).map(move |z| (x, z))).collect();
-    // A chapel is one tall room: walls on both storeys, one floor.
-    let floored = |l: i32| use_ != Use::Chapel || l == 0;
+    // A chapel and a barn are one tall room: walls on every storey, one floor.
+    let hall = matches!(use_, Use::Chapel | Use::Barn);
+    let floored = |l: i32| !hall || l == 0;
     // Stairs go up in a back corner, alternating sides, the floor above left open.
     let stair = |l: i32| -> Option<(i32, i32)> {
         (l + 1 < n && floored(l + 1) && w * d > 1).then_some(if l % 2 == 0 {
@@ -1189,6 +1199,8 @@ fn house(
             let key = if yaw.abs() < 0.1 {
                 // The street front.
                 match (l, use_) {
+                    (0, Use::Barn) if i == front_mid => "arch",
+                    (_, Use::Barn) => "wall",
                     (0, _) if i == front_mid => "door",
                     (0, Use::Shop) => "shop",
                     (0, Use::Inn) => "window",
@@ -1196,7 +1208,7 @@ fn house(
                     _ => "window",
                 }
             } else if (yaw - PI).abs() < 0.1 {
-                if (i + l) % 2 == 1 || use_ == Use::Chapel {
+                if use_ != Use::Barn && (i + l) % 2 == 1 || use_ == Use::Chapel {
                     "window"
                 } else {
                     "wall"
@@ -1204,7 +1216,8 @@ fn house(
             } else {
                 // Sides: the chimney's wall at the back left stays blind.
                 let chimney_wall = yaw < 0.0 && j == 0 && use_ != Use::Chapel && use_ != Use::Keep;
-                if chimney_wall || (j + l) % 2 == 1 && d > 1 {
+                let blind = use_ == Use::Barn && (l == 0 || j != d / 2);
+                if chimney_wall || blind || (j + l) % 2 == 1 && d > 1 {
                     "wall"
                 } else {
                     "window"
@@ -1255,7 +1268,7 @@ fn house(
             .flags(if hip { roofs::HIP } else { 0 });
         p.put(roof, DVec3::new(fw * 0.5, top, fd * 0.5), yaw);
         // A chimney on the left side's back wall, a metre over the ridge.
-        if use_ != Use::Chapel {
+        if !hall {
             let rise = roofs::rise(span as f32, cover) as f64;
             let h = top + rise + 1.0;
             let mut c = KitPiece::new("chimney", style);
@@ -1263,7 +1276,7 @@ fn house(
             p.put(c, DVec3::new(0.0, 0.0, CELL * 0.5), -FRAC_PI_2);
         }
     }
-    furnish(p, w, d, n, use_);
+    furnish(p, w, d, n, style, use_);
 }
 
 /// Where the posts of a set of cells stand: every point of the outline where a wall bay ends,
@@ -1281,10 +1294,33 @@ fn corners(cells: &[(i32, i32)]) -> Vec<DVec3> {
     out
 }
 
+/// Which wall something stands against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Back,
+    Left,
+    Right,
+}
+
 /// Furniture for a house's use.
-fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, use_: Use) {
+fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, style: Style, use_: Use) {
     let (fw, fd) = (w as f64 * CELL, d as f64 * CELL);
     let fx = |k: &str| KitPiece::new(k, Style::Timber);
+    // The floor of storey `l`, and a place along a wall: its back `off` from the plaster.
+    let floor = |l: i32| l as f64 * LEVEL + 0.12;
+    let inset = style.thickness() as f64 * 0.5;
+    let by = |side: Side, along: f64, off: f64, l: i32| -> (DVec3, f64) {
+        let y = floor(l);
+        let t = inset + off;
+        match side {
+            Side::Back => (DVec3::new(along, y, t), 0.0),
+            Side::Left => (DVec3::new(t, y, along), FRAC_PI_2),
+            Side::Right => (DVec3::new(fw - t, y, along), -FRAC_PI_2),
+        }
+    };
+    // (Vantress's houses keep their bare rooms: there are hundreds of them, seen from the
+    // street.)
+    let rich = style != Style::Lacquer;
     match use_ {
         Use::Chapel => {
             p.put(fx("altar"), DVec3::new(fw * 0.5, 0.12, 1.2), 0.0);
@@ -1295,23 +1331,89 @@ fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, use_: Use) {
                     p.put(fx("bench"), DVec3::new(fw * 0.5 + s * 1.4, 0.12, z), PI);
                 }
             }
+            if rich {
+                for s in [-1.0, 1.0] {
+                    p.put(
+                        fx("candle_stand"),
+                        DVec3::new(fw * 0.5 + s * 1.35, 0.12, 1.3),
+                        0.0,
+                    );
+                }
+                let carpet = fx("rug").sized([1.3, 0.0, (fd - 5.0).clamp(1.6, 5.0) as f32]);
+                p.put(carpet, DVec3::new(fw * 0.5, 0.12, fd * 0.5 + 0.4), 0.0);
+            }
+            return;
+        }
+        Use::Barn => {
+            for (key, x, z, yaw) in [
+                ("hay", 1.1, 1.0, 0.1),
+                ("hay", 2.9, 0.9, -0.15),
+                ("hay", 1.0, 2.4, 1.5),
+                ("crate", fw - 0.8, 0.8, 0.3),
+                ("barrel", fw - 0.7, 1.8, 0.0),
+                ("barrel", fw - 1.5, 0.7, 0.0),
+                ("cart", fw - 1.6, fd * 0.5 + 0.6, 1.4),
+                ("woodpile", 0.8, fd - 1.8, FRAC_PI_2),
+            ] {
+                p.put(fx(key), DVec3::new(x, 0.12, z), yaw);
+            }
             return;
         }
         Use::Keep => {
-            p.put(fx("hearth"), DVec3::new(fw * 0.5, 0.12, 0.8), 0.0);
-            p.put(fx("table"), DVec3::new(fw * 0.5, 0.12, fd * 0.5), 0.0);
+            // The hall: the high seat at its back between two banners, the hearth on the left,
+            // the long table down the middle under a wheel of candles, arms by the door.
+            p.put(fx("throne"), DVec3::new(fw * 0.5, 0.12, inset + 1.0), 0.0);
+            let (at, yaw) = by(Side::Left, fd * 0.5, 0.5, 0);
+            p.put(fx("hearth"), at, yaw);
+            let table = fx("table").sized([2.6, 0.0, 0.95]);
+            p.put(table, DVec3::new(fw * 0.5, 0.12, fd * 0.5 + 1.0), FRAC_PI_2);
             for s in [-1.0, 1.0] {
                 p.put(
-                    fx("bench"),
-                    DVec3::new(fw * 0.5, 0.12, fd * 0.5 + s * 0.8),
-                    if s < 0.0 { 0.0 } else { PI },
+                    fx("bench").sized([2.2, 0.0, 0.0]),
+                    DVec3::new(fw * 0.5 + s * 0.85, 0.12, fd * 0.5 + 1.0),
+                    -s * FRAC_PI_2,
+                );
+                let (at, yaw) = by(Side::Back, fw * 0.5 + s * 1.95, 0.0, 0);
+                p.put(fx("banner"), at, yaw);
+                p.put(
+                    fx("candle_stand"),
+                    DVec3::new(fw * 0.5 + s * 1.55, 0.12, inset + 1.5),
+                    0.0,
                 );
             }
+            p.put(
+                fx("chandelier"),
+                DVec3::new(fw * 0.5, 0.12, fd * 0.5 + 1.0),
+                0.0,
+            );
+            let (at, yaw) = by(Side::Right, fd * 0.5 + 0.6, 0.3, 0);
+            p.put(fx("arms_rack"), at, yaw);
+            // Above: the guard's beds with a chest each, the lord's books higher up.
             for i in 0..3 {
+                let x = 2.9 + i as f64 * 1.9;
+                p.put(fx("bed"), DVec3::new(x, floor(1), fd - inset - 1.05), PI);
+                p.put(
+                    fx("chest"),
+                    DVec3::new(x, floor(1), fd - inset - 2.6),
+                    if i == 1 { PI } else { 0.0 },
+                );
+            }
+            if n > 2 {
+                p.put(fx("rug"), DVec3::new(fw * 0.5, floor(2), fd * 0.5), 0.0);
+                p.put(fx("table"), DVec3::new(fw * 0.5, floor(2), fd * 0.5), 0.0);
+                p.put(
+                    fx("chair"),
+                    DVec3::new(fw * 0.5, floor(2), fd * 0.5 - 0.8),
+                    0.0,
+                );
+                for (along, key) in [(fw * 0.5 - 0.7, "bookcase"), (fw * 0.5 + 0.7, "bookcase")] {
+                    let (at, yaw) = by(Side::Back, along, 0.2, 2);
+                    p.put(fx(key), at, yaw);
+                }
                 p.put(
                     fx("bed"),
-                    DVec3::new(1.4 + i as f64 * 1.4, 3.12, fd - 1.6),
-                    0.0,
+                    DVec3::new(fw * 0.5, floor(2), fd - inset - 1.05),
+                    PI,
                 );
             }
             return;
@@ -1323,10 +1425,11 @@ fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, use_: Use) {
     let (tx, tz) = (fw * 0.5 - 0.3, fd * 0.5 + 0.2);
     match use_ {
         Use::Inn => {
+            // (Its front to the room, room for the keeper between it and the casks.)
             p.put(
                 fx("counter"),
                 DVec3::new(fw - 2.2, 0.12, fd * 0.5 - 0.4),
-                FRAC_PI_2,
+                -FRAC_PI_2,
             );
             p.put(
                 fx("barrel"),
@@ -1338,6 +1441,10 @@ fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, use_: Use) {
                 DVec3::new(fw - 0.7, 0.12, fd * 0.5 - 0.5),
                 0.0,
             );
+            if rich {
+                let (at, yaw) = by(Side::Right, fd * 0.5 + 0.8, 0.0, 0);
+                p.put(fx("shelf"), at, yaw);
+            }
             let tables = (w - 1).max(1);
             for t in 0..tables {
                 let x = 2.6 + t as f64 * 3.4;
@@ -1348,6 +1455,9 @@ fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, use_: Use) {
                         DVec3::new(x, 0.12, fd - 2.4 + s * 0.75),
                         if s < 0.0 { 0.0 } else { PI },
                     );
+                }
+                if rich && t % 2 == 0 {
+                    p.put(fx("chandelier"), DVec3::new(x, 0.12, fd - 2.4), 0.4);
                 }
             }
         }
@@ -1362,18 +1472,47 @@ fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, use_: Use) {
             p.put(fx("chair"), DVec3::new(tx, 0.12, tz - 0.8), 0.0);
             p.put(fx("chair"), DVec3::new(tx, 0.12, tz + 0.8), PI);
             p.put(fx("barrel"), DVec3::new(fw - 0.6, 0.12, fd - 0.7), 0.0);
+            if rich {
+                p.put(fx("rug"), DVec3::new(tx, 0.12, tz), 0.0);
+                if w > 1 {
+                    // On the blind bay beside the hearth.
+                    let (at, yaw) = by(Side::Back, 2.75, 0.27, 0);
+                    p.put(fx("dresser"), at, yaw);
+                }
+                if d > 1 {
+                    let (at, yaw) = by(Side::Left, CELL * 1.5, 0.0, 0);
+                    p.put(fx("shelf"), at, yaw);
+                    let (at, yaw) = by(Side::Right, CELL * 1.5 - 0.4, 0.32, 0);
+                    p.put(fx("chest"), at, yaw);
+                }
+            }
         }
     }
     // Beds on the top storey (or beside the hearth in a one-storey house).
     let l = n - 1;
-    let y = l as f64 * LEVEL + 0.12;
+    let y = floor(l);
     let beds = if use_ == Use::Inn { (w * 2).min(6) } else { 2 };
     for i in 0..beds {
         let x = 1.0 + i as f64 * 1.5;
         if x > fw - 1.0 || (l == 0 && x < 2.2) {
             continue;
         }
-        p.put(fx("bed"), DVec3::new(x, y, fd - 1.4), 0.0);
+        // (The head against the front wall, the foot into the room.)
+        p.put(fx("bed"), DVec3::new(x, y, fd - 1.4), PI);
+    }
+    if rich && l == 1 && use_ != Use::Inn {
+        // Upstairs, clear of the stairwell at the back right: a chest under the chimney, a
+        // rug at the beds' feet, books on the blind bay.
+        let (at, yaw) = by(Side::Left, CELL * 0.5, 0.32, l);
+        p.put(fx("chest"), at, yaw);
+        if d > 1 {
+            let rug = fx("rug").sized([2.0, 0.0, 1.3]);
+            p.put(rug, DVec3::new(1.9, y, fd - 3.2), 0.0);
+        }
+        if w > 2 {
+            let (at, yaw) = by(Side::Back, CELL * 1.5, 0.2, l);
+            p.put(fx("bookcase"), at, yaw);
+        }
     }
 }
 

@@ -16,12 +16,15 @@ use std::collections::{HashMap, HashSet};
 
 use engine::core::math::{DQuat, DVec3, Quat, Vec3};
 use engine::core::prelude::*;
+use engine::prelude::{Assets, Handle, MeshRenderer};
+use engine::render::{Mesh, ResolvedMesh};
 use engine::world::{BuildingUse, Room};
 use engine_kit::pieces::{rain, street};
 use engine_kit::{KitPiece, Style};
 
 use crate::editor::{self, Editor};
 use crate::kit::{self, CELL};
+use crate::scene_ops::EditorOnly;
 use crate::town::{self, Placed};
 use crate::undo::Command;
 use crate::view::ViewInfo;
@@ -259,7 +262,7 @@ pub fn dressing(
                 let p = s.point(along + a * t.half.0, back + t.half.1 * (1.0 + b));
                 ground(p).is_some_and(|g| (g - y).abs() < FLAT)
             });
-        if !flat || y.abs() > 0.6 {
+        if !flat || !(-1.8..0.6).contains(&y) {
             return false;
         }
         taken.push(patch);
@@ -562,9 +565,116 @@ pub fn house_of(world: &World, e: Entity) -> Option<Entity> {
     (size.x.min(size.z) >= HOUSE.0 && size.y >= HOUSE.1).then_some(model)
 }
 
+/// How far from a house's middle its walls and what stands before them can be, meters.
+const ABOUT: f64 = 30.0;
+
+/// A drawn mesh and its box in the world.
+pub struct Drawn {
+    pub e: Entity,
+    global: GlobalTransform,
+    mesh: Handle<Mesh>,
+    pub low: DVec3,
+    pub high: DVec3,
+}
+
+/// Every drawn mesh of the scene with its box, but for what the editor draws for itself, for
+/// feeling about with many rays: [`crate::picking`] measures all of them anew for each ray,
+/// and a walled town took minutes. (Many pieces share a mesh: each is measured once.)
+pub fn drawn(world: &mut World) -> Vec<Drawn> {
+    let mut q = world.query_filtered::<(Entity, &GlobalTransform, &ResolvedMesh, &MeshRenderer), Without<EditorOnly>>();
+    let Some(meshes) = world.get_resource::<Assets<Mesh>>() else {
+        return Vec::new();
+    };
+    let mut boxes = HashMap::new();
+    q.iter(world)
+        .filter(|(_, _, _, r)| r.visible)
+        .filter_map(|(e, global, resolved, _)| {
+            let mesh = meshes.get(resolved.mesh)?;
+            let b = *boxes.entry(resolved.mesh).or_insert_with(|| mesh.aabb());
+            let (mut low, mut high) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+            for k in 0..8 {
+                let pick = |bit: u32, lo: f32, hi: f32| if k & bit == 0 { lo } else { hi };
+                let corner = Vec3::new(
+                    pick(1, b.min.x, b.max.x),
+                    pick(2, b.min.y, b.max.y),
+                    pick(4, b.min.z, b.max.z),
+                );
+                let p = global.transform_point(corner.as_dvec3());
+                (low, high) = (low.min(p), high.max(p));
+            }
+            Some(Drawn {
+                e,
+                global: *global,
+                mesh: resolved.mesh,
+                low,
+                high,
+            })
+        })
+        .collect()
+}
+
+/// The scene as a dresser feels it: a house at a time, with hundreds of rays each.
+struct Feel {
+    all: Vec<Drawn>,
+    /// The ones about the house being dressed.
+    near: Vec<usize>,
+}
+
+impl Feel {
+    fn new(world: &mut World) -> Self {
+        Self {
+            all: drawn(world),
+            near: Vec::new(),
+        }
+    }
+
+    /// Attends to what (still) stands within `r` meters of `p`, on the level.
+    fn about(&mut self, world: &World, p: DVec3, r: f64) {
+        self.near = (0..self.all.len())
+            .filter(|&k| {
+                let m = &self.all[k];
+                let gap = (m.low - p).max(p - m.high).max(DVec3::ZERO);
+                gap.x.hypot(gap.z) < r && world.get::<ResolvedMesh>(m.e).is_some()
+            })
+            .collect();
+    }
+
+    /// How far a ray goes before it meets one of the meshes `keep` names.
+    fn ray(
+        &self,
+        world: &World,
+        from: DVec3,
+        dir: Vec3,
+        keep: &dyn Fn(Entity) -> bool,
+    ) -> Option<f64> {
+        let meshes = world.get_resource::<Assets<Mesh>>()?;
+        self.near
+            .iter()
+            .map(|&k| &self.all[k])
+            .filter(|m| crate::picking::ray_box(from, dir.as_dvec3(), m.low, m.high).is_some())
+            .filter(|m| keep(m.e))
+            .filter_map(|m| crate::picking::ray_mesh(&m.global, meshes.get(m.mesh)?, from, dir))
+            .min_by(f64::total_cmp)
+    }
+
+    /// The surface, mesh or ground, straight under `over`, no further down than `most`.
+    fn under(&self, world: &World, over: DVec3, most: f64) -> Option<DVec3> {
+        let mesh = self.ray(world, over, Vec3::NEG_Y, &|_| true);
+        let ground = world
+            .get_resource::<engine::world::Ground>()
+            .and_then(|g| crate::landscape::ground_hit(g, over, Vec3::NEG_Y, most))
+            .map(|p| (p - over).length());
+        let d = match (mesh, ground) {
+            (Some(a), Some(b)) => a.min(b),
+            (a, b) => a.or(b)?,
+        };
+        (d <= most).then(|| over - DVec3::Y * d)
+    }
+}
+
 /// What there is to dress about house `b`, with the `seed` of an arrangement: `None` if it
 /// has no walls on the ground.
-fn lot(world: &mut World, b: Entity, much: Much, roll: u32) -> Option<Lot> {
+fn lot(world: &mut World, sense: &Feel, b: Entity, much: Much, roll: u32) -> Option<Lot> {
     if world.get::<Room>(b).is_some() {
         let placed = town::pieces(world, Some(b));
         let sides = sides(&placed);
@@ -586,7 +696,7 @@ fn lot(world: &mut World, b: Entity, much: Much, roll: u32) -> Option<Lot> {
     let mut feel = |from: DVec3, dir: DVec3| {
         let from = town::to_world(f, Transform::from_translation(from)).translation;
         let dir = (f.1 * dir).as_vec3();
-        crate::picking::pick_mesh_except(world, from, dir, &|e| !own.contains(&e)).map(|(_, d)| d)
+        sense.ray(world, from, dir, &|e| own.contains(&e))
     };
     let sides = felt(low, high, &mut feel);
     let path = world.get::<crate::models::Model>(b)?.path.clone();
@@ -623,13 +733,19 @@ fn lot(world: &mut World, b: Entity, much: Much, roll: u32) -> Option<Lot> {
     })
 }
 
-/// Dresses `houses`: takes away what it put about each before, plans another arrangement
-/// and puts it down, all one undo step. Returns how many things stand there now.
-pub fn dress(world: &mut World, editor: &mut Editor, houses: &[Entity]) -> usize {
+/// [`dress`] for a bigger step to take in: what was done, and how many of the houses have no
+/// walls on the ground. Nothing goes where `clear` says no.
+pub fn dress_with(
+    world: &mut World,
+    editor: &mut Editor,
+    houses: &[Entity],
+    clear: &dyn Fn(DVec3) -> bool,
+) -> (Vec<Command>, usize) {
     let mut commands = Vec::new();
     // What has just been put down is not in the scene's meshes yet.
     let mut stood: Vec<(DVec3, f64)> = Vec::new();
     let mut bare = 0;
+    let mut sense = Feel::new(world);
     for &b in houses {
         let (before, roll) = editor.build.dressed.by.remove(&b).unwrap_or_default();
         for e in before {
@@ -638,12 +754,13 @@ pub fn dress(world: &mut World, editor: &mut Editor, houses: &[Entity]) -> usize
                 commands.push(town::despawn_piece(world, e));
             }
         }
-        let Some(mut lot) = lot(world, b, editor.build.dressed.much, roll) else {
+        let f = town::frame(world, b);
+        sense.about(world, f.0, ABOUT);
+        let Some(mut lot) = lot(world, &sense, b, editor.build.dressed.much, roll) else {
             bare += 1;
             continue;
         };
-        let f = town::frame(world, b);
-        let mut wanted = eaves(world, f, &lot, b);
+        let mut wanted = eaves(world, &sense, f, &lot, b);
         for (piece, at) in &wanted {
             if piece.piece == "rain_barrel" {
                 lot.taken.push(Patch::round(at.translation, 0.42));
@@ -652,13 +769,16 @@ pub fn dress(world: &mut World, editor: &mut Editor, houses: &[Entity]) -> usize
         let mut ground = |p: DVec3| {
             let over = town::to_world(f, Transform::from_translation(p + DVec3::Y * 2.0));
             let over = over.translation;
+            if !clear(over) {
+                return None;
+            }
             if stood
                 .iter()
                 .any(|(q, r)| q.distance_squared(over.with_y(q.y)) < r * r)
             {
                 return None;
             }
-            let hit = crate::picking::pick_surface(world, over, Vec3::NEG_Y, 4.0, &|_| false)?;
+            let hit = sense.under(world, over, 4.0)?;
             Some(town::to_local(f, hit).y)
         };
         wanted.extend(dressing(&lot, &mut ground));
@@ -678,6 +798,13 @@ pub fn dress(world: &mut World, editor: &mut Editor, houses: &[Entity]) -> usize
         }
         editor.build.dressed.by.insert(b, (put, roll + 1));
     }
+    (commands, bare)
+}
+
+/// Dresses `houses`: takes away what it put about each before, plans another arrangement
+/// and puts it down, all one undo step. Returns how many things stand there now.
+pub fn dress(world: &mut World, editor: &mut Editor, houses: &[Entity]) -> usize {
+    let (commands, bare) = dress_with(world, editor, houses, &|_| true);
     let n: usize = houses
         .iter()
         .filter_map(|b| editor.build.dressed.by.get(b))
@@ -810,7 +937,13 @@ pub fn brush(
 
 /// Rain chains from the building's eaves into barrels, with a gutter along a straight one:
 /// found by looking down on the roof along each outside corner.
-fn eaves(world: &mut World, f: (DVec3, DQuat), lot: &Lot, b: Entity) -> Vec<(KitPiece, Transform)> {
+fn eaves(
+    world: &World,
+    sense: &Feel,
+    f: (DVec3, DQuat),
+    lot: &Lot,
+    b: Entity,
+) -> Vec<(KitPiece, Transform)> {
     let most = match lot.much {
         Much::Little => 1,
         Much::LivedIn => 2,
@@ -858,16 +991,16 @@ fn eaves(world: &mut World, f: (DVec3, DQuat), lot: &Lot, b: Entity) -> Vec<(Kit
             )
             .translation;
             // (Its own roof, not a mast's rope or a tree over it.)
-            let Some((_, d)) =
-                crate::picking::pick_mesh_except(world, high, Vec3::NEG_Y, &|e| !own.contains(&e))
-            else {
+            let Some(d) = sense.ray(world, high, Vec3::NEG_Y, &|e| own.contains(&e)) else {
                 continue;
             };
             let roof = high - DVec3::Y * d;
             let eye = roof
                 + town::to_world(f, Transform::from_translation(s.at + s.out() * 30.0)).translation
                 - town::to_world(f, Transform::from_translation(s.at)).translation;
-            let Some((edge, under)) = town::eave(world, roof, eye, &|_| false) else {
+            let Some((edge, under)) =
+                town::eave(roof, eye, &mut |over| sense.under(world, over, 80.0))
+            else {
                 continue;
             };
             // An eave, that the water runs toward: not a gable's edge.

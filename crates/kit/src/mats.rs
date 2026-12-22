@@ -4,6 +4,8 @@
 use engine_render::{MaterialPreset, StandardMaterial};
 use serde::{Deserialize, Serialize};
 
+use crate::pattern::Art;
+
 /// A surface pieces are made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Mat {
@@ -132,6 +134,8 @@ pub enum Mat {
     /// Gold leaf on a painted board: letters and mouldings that read from across the water in
     /// any light, where polished [`Mat::Gold`] only mirrors a dark sky.
     Gilt,
+    /// Cloth (or a page, or fire) that wears a picture: its mesh lays it out by UV, 0 to 1.
+    Drawn(Art),
 }
 
 impl Mat {
@@ -157,6 +161,7 @@ impl Mat {
                 | Mat::WardViolet
                 | Mat::HushLantern
                 | Mat::Runnel
+                | Mat::Drawn(Art::Flame(_))
         )
     }
 
@@ -180,6 +185,10 @@ impl Mat {
             | Duckweed | Moss | Sedge | Wicker => "leaves",
             Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater
             | StreamWater | Runnel | Foam | LakeWater | RiverWater => "water",
+            Drawn(Art::Flame(_)) => "default",
+            Drawn(Art::Shield(_)) => "wood",
+            Drawn(Art::Hay | Art::Tuft(_)) => "leaves",
+            Drawn(_) => "fabric",
             Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
         }
     }
@@ -240,11 +249,15 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Boards => preset(P::WoodPlanks)
             .with_triplanar()
             .with_tint_hex(0x7d6a58),
+        // (Each stone is a stone of its own: the rock's cracks at a stone's size, not a
+        // cliff's.)
         Mat::Stone => preset(P::Rock)
             .with_triplanar_world()
+            .with_texture_scale(1.1)
             .with_tint_hex(0xc4bdb1),
         Mat::Footing => preset(P::Rock)
             .with_triplanar_world()
+            .with_texture_scale(1.4)
             .with_tint_hex(0x9e978d),
         Mat::Roof => preset(P::WoodPlanks)
             .with_triplanar()
@@ -426,6 +439,27 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_roughness(0.8)
             .with_emissive([1.0, 0.62, 0.3], 4.0),
         Mat::Gold => hex(0xd4a640).with_metallic(1.0).with_roughness(0.3),
+        // (The picture itself is laid on when the piece is built.)
+        Mat::Drawn(Art::Flame(_)) => {
+            let mut m = hex(0x000000)
+                .with_roughness(1.0)
+                .with_alpha(1.0)
+                .with_emissive([1.0; 3], 15.0);
+            m.double_sided = true;
+            m
+        }
+        Mat::Drawn(Art::Shield(_)) => hex(0xffffff).with_roughness(0.62),
+        Mat::Drawn(Art::Hay) => hex(0xffffff).with_roughness(1.0).with_subsurface(0.3),
+        Mat::Drawn(Art::Tuft(_)) => {
+            let mut m = hex(0xffffff)
+                .with_roughness(1.0)
+                .with_subsurface(0.3)
+                .with_alpha_mask(0.45);
+            m.double_sided = true;
+            m
+        }
+        Mat::Drawn(Art::Page { .. }) => hex(0xffffff).with_roughness(0.9),
+        Mat::Drawn(_) => hex(0xffffff).with_roughness(0.92).with_subsurface(0.2),
         Mat::Gilt => hex(0xe0ab3a).with_metallic(0.2).with_roughness(0.5),
         Mat::Banner => hex(0x23407a).with_roughness(0.9).with_subsurface(0.2),
         Mat::Lead => hex(0x3a3d40).with_metallic(0.6).with_roughness(0.5),

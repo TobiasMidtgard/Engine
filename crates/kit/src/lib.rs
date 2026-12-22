@@ -20,8 +20,8 @@
 pub mod build;
 pub mod catalog;
 pub mod ferry;
-mod legacy;
 pub mod mats;
+pub mod pattern;
 pub mod pieces;
 pub mod traverse;
 
@@ -30,12 +30,13 @@ use std::sync::Arc;
 
 use engine_assets::{Assets, Handle};
 use engine_core::prelude::*;
-use engine_render::{MaterialRef, Mesh, MeshRef, MeshRenderer, StandardMaterial};
+use engine_render::{Image, MaterialRef, Mesh, MeshRef, MeshRenderer, StandardMaterial};
 use engine_world::physics::{Collider, ColliderShape, RigidBody};
 
 pub use build::{Builder, Rng, Solid};
 pub use catalog::{CATALOG, PieceInfo, Snap};
 pub use mats::{Dye, Mat, material};
+pub use pattern::Art;
 
 /// One grid cell, meters.
 pub const CELL: f32 = 4.0;
@@ -236,9 +237,7 @@ impl KitPiece {
     /// colourings of a building do not make 25 different walls.
     pub fn build(&self) -> Builder {
         let mut b = Builder::new((self.seed / 25) ^ 0x51ed_270b);
-        if !pieces::build(self, &mut b) {
-            legacy::build(self, &mut b);
-        }
+        pieces::build(self, &mut b);
         b
     }
 }
@@ -268,6 +267,13 @@ pub struct KitStrand;
 /// and turned about its piece's upright then, so that the turns it is wound in run down.
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct KitRunnel;
+
+/// On the part of a piece that is a fire's tongues ([`Art::Flame`]): it goes through its
+/// pictures, from one of its own so that no two fires burn in step.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct KitFire {
+    pub from: u8,
+}
 
 /// A piece built once: its meshes (keyed by what is in them, so equal meshes of different
 /// pieces are one asset), each with its material and dye, and its colliders.
@@ -316,7 +322,7 @@ impl Plugin for KitPlugin {
             )
             .add_systems(
                 Update,
-                (build_pieces, run_in_the_rain, ferry::lay_ropes).chain(),
+                (build_pieces, (run_in_the_rain, burn), ferry::lay_ropes).chain(),
             )
             .add_systems(
                 FixedUpdate,
@@ -425,6 +431,7 @@ pub fn build_pieces(
     mut cache: ResMut<KitCache>,
     settings: Res<KitSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     surfaces: Option<Res<engine_world::SurfaceMaterials>>,
     pieces: Query<ToBuild, Stale>,
     parts: Query<(), With<KitPart>>,
@@ -459,6 +466,9 @@ pub fn build_pieces(
                 for (base, c) in m.base_color.iter_mut().zip(c) {
                     *base *= c;
                 }
+                if let (Mat::Drawn(art), Some(images)) = (mat, images.as_mut()) {
+                    wear(&mut m, *art, images);
+                }
                 m
             };
             let mut r = MeshRenderer::new(MeshRef::Handle(*handle), MaterialRef::Inline(material));
@@ -474,6 +484,10 @@ pub fn build_pieces(
                 }
                 Mat::Runnel => {
                     commands.entity(part).insert(KitRunnel);
+                }
+                Mat::Drawn(Art::Flame(from)) if !ghost => {
+                    let from = from + (e.index_u32() % pattern::FLAME_FRAMES as u32) as u8;
+                    commands.entity(part).insert(KitFire { from });
                 }
                 _ => {}
             }
@@ -518,6 +532,62 @@ pub fn build_pieces(
                 commands.entity(e).remove::<engine_world::Climbable>();
             }
             None => {}
+        }
+    }
+}
+
+/// Lay a picture on a material (painted the first time a piece wears it).
+fn wear(m: &mut StandardMaterial, art: Art, images: &mut Assets<Image>) {
+    let image = images.get_or_insert_keyed(&format!("kit/{art:?}"), || art.paint());
+    m.base_color_texture = Some(image);
+    if matches!(art, Art::Flame(_)) {
+        m.emissive_texture = Some(image);
+    }
+}
+
+/// How many pictures of a fire go by in a second.
+const FLAME_RATE: f64 = 13.0;
+/// Fires further from the player than this stand still.
+const FLAME_REACH: f64 = 60.0;
+
+/// Fires burn: their tongues go through their pictures.
+fn burn(
+    time: Res<Time>,
+    focus: Option<Res<engine_world::FocusPoints>>,
+    images: Option<ResMut<Assets<Image>>>,
+    mut frames: Local<Vec<Handle<Image>>>,
+    mut fires: Query<(&GlobalTransform, &KitFire, &mut MeshRenderer)>,
+) {
+    let Some(mut images) = images else {
+        return;
+    };
+    if fires.is_empty() {
+        return;
+    }
+    let now = (time.elapsed_secs_f64() * FLAME_RATE) as u64;
+    if frames.is_empty() || frames.iter().any(|f| images.get(*f).is_none()) {
+        *frames = (0..pattern::FLAME_FRAMES)
+            .map(|f| {
+                let art = Art::Flame(f);
+                images.get_or_insert_keyed(&format!("kit/{art:?}"), || art.paint())
+            })
+            .collect();
+    }
+    for (at, fire, mut renderer) in &mut fires {
+        let near = focus
+            .as_ref()
+            .is_none_or(|f| f.distance(at.translation()) < FLAME_REACH);
+        let frame = frames[((now + fire.from as u64) % frames.len() as u64) as usize];
+        let shown = matches!(
+            &renderer.material,
+            MaterialRef::Inline(m) if m.emissive_texture == Some(frame)
+        );
+        if near
+            && !shown
+            && let MaterialRef::Inline(m) = &mut renderer.material
+        {
+            m.base_color_texture = Some(frame);
+            m.emissive_texture = Some(frame);
         }
     }
 }

@@ -82,9 +82,11 @@ mod shops_ui;
 mod shots;
 mod shots_arena_city;
 mod shots_highroad;
+mod shots_home;
 mod shots_keth_veyra;
 mod shots_kit;
 mod shots_orath;
+mod shots_settle;
 mod shots_sifting_basin;
 mod shots_vantress;
 mod shots_vantress_city;
@@ -103,9 +105,11 @@ mod town_blueprints;
 mod town_days;
 mod town_dress;
 mod town_file;
+mod town_icons;
 mod town_lines;
 mod town_mood;
 mod town_run;
+mod town_settle;
 mod town_ui;
 mod ui;
 mod undo;
@@ -253,6 +257,8 @@ fn main() {
             Some("kit_street") => shots_kit::kit_street(dir),
             Some("kit_rain") => shots_kit::kit_rain(dir),
             Some("kit_dress") => shots_kit::kit_dress(dir),
+            Some("kit_home") => shots_home::kit_home(dir),
+            Some("kit_settle") => shots_settle::kit_settle(dir),
             Some("kit_landmarks") => shots_kit::kit_landmarks(dir),
             Some("vantress") => shots_vantress::vantress(dir),
             Some("vantress_rafts") => shots_vantress::rafts(dir),

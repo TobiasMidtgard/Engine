@@ -10,7 +10,7 @@ use std::f32::consts::{PI, TAU};
 use engine_core::math::{Quat, Vec3};
 
 use super::layers::rope_rail;
-use super::water::lantern_body;
+use super::water::{lantern_body, storm_lantern};
 use crate::KitPiece;
 use crate::build::Builder;
 use crate::mats::Mat;
@@ -237,6 +237,119 @@ pub fn pile_walk(p: &KitPiece, b: &mut Builder) {
                 Mat::Lacquer,
                 Vec3::new(0.2, 1.2, 0.2),
                 at + Vec3::Y * 0.6,
+                Quat::IDENTITY,
+            );
+        }
+    }
+}
+
+/// Quay piles flag: a storm lantern hangs over the water from the tallest of them.
+pub const QUAY_LAMP: u32 = 1;
+
+/// The piles of a quay's edge (`p.size` = [length, how high the tallest stand, -]): how far
+/// along each stands, how far out, its radius and how high its head is over the deck. No two
+/// stand alike, and one in five was sawn off level with the planks.
+pub fn quay_heads(p: &KitPiece) -> Vec<(f32, f32, f32, f32)> {
+    let s = p.size();
+    let (len, high) = (s.x.max(1.0), s.y.max(0.3));
+    let rng = crate::build::Rng::new(p.seed ^ 0x51AB);
+    let n = ((len / 1.95).round() as usize).max(1);
+    let apart = len / n as f32;
+    (0..n)
+        .map(|k| {
+            let x = -len * 0.5 + apart * (k as f32 + 0.5 + rng.s() * 0.22);
+            let r = rng.range(0.105, 0.155);
+            let h = match rng.f() {
+                f if f < 0.2 => 0.03,
+                f if f < 0.32 => high * rng.range(0.85, 1.0),
+                _ => high * rng.range(0.4, 0.68),
+            };
+            (x, r + 0.05 + rng.f() * 0.05, r, h)
+        })
+        .collect()
+}
+
+/// The edge of an old quay: a rubbing strake along the deck's side, bolted to a row of piles
+/// that stand up past the planks, worn, leaning a little and furred green at the water, some
+/// with a hawser's turns or an iron hoop round the head, a rope slung between two here and
+/// there and a rope fender down to the water. It runs along x at a deck's height with the
+/// water toward +z. ([`QUAY_LAMP`]: its lantern glows; a light for it is the scene's to add.)
+pub fn quay_piles(p: &KitPiece, b: &mut Builder) {
+    let len = p.size().x.max(1.0);
+    let heads = quay_heads(p);
+    b.vary(0.1);
+    b.cube(
+        Mat::Boards,
+        Vec3::new(len - 0.04, 0.2, 0.07),
+        Vec3::new(0.0, -0.2, 0.035),
+    );
+    let lamp = heads
+        .iter()
+        .max_by(|a, b| a.3.total_cmp(&b.3))
+        .filter(|_| p.flags & QUAY_LAMP != 0)
+        .map(|h| h.0);
+    let mut last: Option<(Vec3, f32)> = None;
+    for &(x, out, r, h) in &heads {
+        let foot = Vec3::new(x + b.rng.s() * 0.12, -WATER - 1.8, out + b.rng.f() * 0.14);
+        let head = Vec3::new(x, h, out);
+        let grey = 0.62 + b.rng.f() * 0.3;
+        b.tinted(Vec3::new(grey, grey * 0.96, grey * 0.9));
+        b.rod(Mat::Beam, foot, head, r, 7);
+        // Worn round at the top, where the end grain shows pale.
+        if h > 0.1 {
+            b.post(Mat::Boards, r, r * 0.62, 0.05, head - Vec3::Y * 0.004, 7);
+        }
+        b.plain();
+        let wet = foot.lerp(head, (1.8 - 0.1) / (head.y - foot.y));
+        b.post(Mat::Algae, r + 0.012, r + 0.008, 0.26, wet, 7);
+        match b.rng.pick(9) {
+            0 | 1 if h > 0.4 => {
+                let y = h - 0.3 + b.rng.f() * 0.08;
+                for k in 0..3 {
+                    let wide = r + 0.022 + b.rng.f() * 0.012;
+                    let at = Vec3::new(x, y + 0.04 * k as f32, out);
+                    b.post(Mat::Rope, wide, wide, 0.036, at, 8);
+                }
+            }
+            2 | 3 if h > 0.3 => b.post(
+                Mat::Iron,
+                r + 0.008,
+                r + 0.008,
+                0.055,
+                Vec3::new(x, h - 0.13, out),
+                8,
+            ),
+            4 => {
+                // A fender of old rope, hung to the water.
+                let top = Vec3::new(x + 0.3, -0.12, out + 0.04);
+                b.rod(Mat::Rope, top, top + Vec3::Y * 0.2, 0.012, 4);
+                b.post(Mat::Rope, 0.06, 0.085, 0.42, top - Vec3::Y * 0.42, 7);
+            }
+            _ => {}
+        }
+        if let Some((a, tall)) = last
+            && tall.min(h) > 0.42
+            && b.rng.f() < 0.45
+        {
+            let (a, e) = (a - Vec3::Y * 0.12, head - Vec3::Y * 0.12);
+            b.rope(Mat::Rope, a, e, 0.1 + 0.18 * b.rng.f(), 0.016);
+        }
+        last = Some((head, h));
+        if lamp == Some(x) {
+            // A pole lashed to the pile, its crook out over the water.
+            let top = head + Vec3::new(b.rng.s() * 0.08, 1.05, 0.12);
+            b.rod(Mat::Bamboo, head - Vec3::Y * 0.4, top, 0.024, 6);
+            let tip = top + Vec3::new(0.0, -0.02, 0.38);
+            b.rod(Mat::Bamboo, top, top + Vec3::new(0.0, 0.09, 0.2), 0.017, 5);
+            b.rod(Mat::Bamboo, top + Vec3::new(0.0, 0.09, 0.2), tip, 0.017, 5);
+            b.post(Mat::Rope, r + 0.03, r + 0.03, 0.1, head - Vec3::Y * 0.22, 8);
+            storm_lantern(b, tip);
+        }
+        if h > 0.1 {
+            b.solid(
+                Mat::Beam,
+                Vec3::new(r * 1.8, h + 0.5, r * 1.8),
+                Vec3::new(x, (h - 0.5) * 0.5, out),
                 Quat::IDENTITY,
             );
         }

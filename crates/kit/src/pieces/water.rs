@@ -1301,7 +1301,11 @@ pub fn boat_lamp(p: &KitPiece, b: &mut Builder) {
         lantern_body(b, hang - Vec3::Y * 0.44);
         return;
     }
-    // A storm lantern: a ring to hang by, a cap, four bars, amber panes and a base.
+    storm_lantern(b, hang);
+}
+
+/// An iron storm lantern hung from `hang`: a ring, a cap, four bars, amber panes and a base.
+pub fn storm_lantern(b: &mut Builder, hang: Vec3) {
     let mid = hang - Vec3::Y * 0.3;
     b.add(
         Mat::Iron,

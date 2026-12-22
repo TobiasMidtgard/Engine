@@ -1,0 +1,742 @@
+//! What is drawn on cloth: woven blankets and rugs, heraldic banners and shields, painted
+//! awnings, a book's pages, and the tongues of a fire.
+//!
+//! A pattern in vertex colours goes to mud at a distance, when the mesh loses its vertices.
+//! So each of these is a small picture, painted here once and shared by every piece that
+//! wears it ([`crate::mats::Mat::Drawn`]); the cloth that carries it needs no more triangles
+//! than its folds.
+
+use std::f32::consts::TAU;
+
+use engine_core::math::{Vec2, Vec3, Vec4};
+use engine_render::Image;
+use serde::{Deserialize, Serialize};
+
+/// A picture some piece wears. The number picks its colours (and its arms), as a building's
+/// seed picks its paint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Art {
+    /// A checked wool blanket.
+    Blanket(u8),
+    /// A knotted rug: a border and a field of lozenges.
+    Rug(u8),
+    /// A banner's cloth, down to the notch between its two tails.
+    Banner(u8),
+    /// A heater shield's painted face.
+    Shield(u8),
+    /// The square of cloth behind a lord's back.
+    Hanging(u8),
+    /// The long carpet that runs up to a high seat.
+    Carpet(u8),
+    /// A linen runner with a woven band at its hanging end.
+    Runner(u8),
+    /// The cloth over an altar.
+    AltarCloth(u8),
+    /// A written page, the left one with a red initial.
+    Page { left: bool },
+    /// A market awning: seams, stripes, rain marks and a patch.
+    Awning(u8),
+    /// The coarse cloth down the front of a counter.
+    Skirt(u8),
+    /// A fire's tongues, one of [`FLAME_FRAMES`] moments.
+    Flame(u8),
+    /// The outside of a haycock: straw over straw, all the way round.
+    Hay,
+    /// A tuft of straws standing out of it, clear between them.
+    Tuft(u8),
+}
+
+/// A fire goes round in this many pictures.
+pub const FLAME_FRAMES: u8 = 12;
+
+/// Heraldic colours: a field and its charge.
+pub const ARMS: [[[f32; 3]; 2]; 6] = [
+    [[0.34, 0.035, 0.03], [0.72, 0.45, 0.09]],
+    [[0.035, 0.08, 0.2], [0.74, 0.7, 0.6]],
+    [[0.05, 0.12, 0.055], [0.72, 0.45, 0.09]],
+    [[0.62, 0.4, 0.07], [0.07, 0.05, 0.045]],
+    [[0.09, 0.035, 0.12], [0.74, 0.7, 0.6]],
+    [[0.7, 0.66, 0.56], [0.34, 0.035, 0.03]],
+];
+
+/// What blankets are woven of, a ground and its stripe: madder, woad, weld and wool as the
+/// sheep wore it.
+pub const WOVEN: [[[f32; 3]; 2]; 5] = [
+    [[0.36, 0.06, 0.045], [0.62, 0.42, 0.2]],
+    [[0.07, 0.13, 0.24], [0.62, 0.56, 0.44]],
+    [[0.2, 0.17, 0.12], [0.5, 0.41, 0.29]],
+    [[0.1, 0.17, 0.08], [0.55, 0.45, 0.2]],
+    [[0.47, 0.28, 0.08], [0.2, 0.06, 0.05]],
+];
+
+/// The awnings of a market: faded dyes, each striped with undyed cloth.
+pub const AWNINGS: [[f32; 3]; 6] = [
+    [0.42, 0.075, 0.05],
+    [0.08, 0.16, 0.27],
+    [0.13, 0.22, 0.1],
+    [0.55, 0.33, 0.08],
+    [0.3, 0.1, 0.13],
+    [0.1, 0.24, 0.25],
+];
+
+const CREAM: Vec3 = Vec3::new(0.6, 0.53, 0.4);
+const GOLD: Vec3 = Vec3::new(0.62, 0.38, 0.09);
+
+/// A field and its charge for number `k`.
+pub fn arms(k: u8) -> [Vec3; 2] {
+    ARMS[k as usize % ARMS.len()].map(Vec3::from_array)
+}
+
+/// The two wools of blanket `k`.
+pub fn wool(k: u8) -> [Vec3; 2] {
+    WOVEN[k as usize % WOVEN.len()].map(Vec3::from_array)
+}
+
+/// The dye of awning `k`.
+pub fn awning(k: u8) -> Vec3 {
+    Vec3::from_array(AWNINGS[k as usize % AWNINGS.len()])
+}
+
+fn hash(x: i32, y: i32, k: i32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x27d4_eb2f)
+        ^ (y as u32).wrapping_mul(0x1656_67b1)
+        ^ (k as u32).wrapping_mul(0x9e37_79b9);
+    h = (h ^ (h >> 15)).wrapping_mul(0x85eb_ca6b);
+    h = (h ^ (h >> 13)).wrapping_mul(0xc2b2_ae35);
+    ((h ^ (h >> 16)) >> 8) as f32 / (1u32 << 24) as f32
+}
+
+/// Smooth noise 0 to 1; `wrap` (in cells) makes it repeat along y.
+fn noise(p: Vec2, k: i32, wrap: i32) -> f32 {
+    let (x, y) = (p.x.floor(), p.y.floor());
+    let (fx, fy) = (p.x - x, p.y - y);
+    let (fx, fy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+    let at = |i: i32, j: i32| {
+        let row = y as i32 + j;
+        hash(
+            x as i32 + i,
+            if wrap > 0 { row.rem_euclid(wrap) } else { row },
+            k,
+        )
+    };
+    let (a, b) = (
+        at(0, 0) + (at(1, 0) - at(0, 0)) * fx,
+        at(0, 1) + (at(1, 1) - at(0, 1)) * fx,
+    );
+    a + (b - a) * fy
+}
+
+/// Smooth from 0 at `a` to 1 at `b`.
+fn ramp(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Whether the point (`x`, `y`, each -1 to 1) lies on charge `k`: a chevron, a tower, a
+/// cross, a star, three pales, a crescent.
+pub fn charge_at(k: u8, x: f32, y: f32) -> bool {
+    match k % 6 {
+        0 => (y - (0.35 - x.abs() * 0.9)).abs() < 0.2 && x.abs() < 0.86,
+        1 => {
+            // A tower with its battlements and its door.
+            let body = x.abs() < 0.42 && (-0.75..0.35).contains(&y);
+            let head = x.abs() < 0.56 && (0.35..0.55).contains(&y);
+            let teeth =
+                x.abs() < 0.56 && (0.55..0.78).contains(&y) && ((x + 0.56) / 0.224) as i32 % 2 == 0;
+            let door = x.abs() < 0.14 && (-0.75..-0.3).contains(&y);
+            (body || head || teeth) && !door
+        }
+        2 => (x.abs() < 0.17 || (y - 0.18).abs() < 0.13) && x.abs() < 0.72 && y.abs() < 0.86,
+        3 => {
+            let (r, a) = ((x * x + y * y).sqrt(), x.atan2(y));
+            let point = (a * 8.0 / TAU).rem_euclid(1.0);
+            r < 0.32 + 0.44 * (1.0 - (point - 0.5).abs() * 2.0)
+        }
+        4 => (x.abs() < 0.1 || (x.abs() - 0.42).abs() < 0.1) && y.abs() < 0.86,
+        _ => {
+            let near = |cx: f32, cy: f32| ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
+            near(0.0, 0.0) < 0.66 && near(0.0, 0.26) > 0.52
+        }
+    }
+}
+
+/// How much of a heater shield's half width there is at `v` (0 at the top): straight sides,
+/// then an arc to the point.
+pub fn heater(v: f32) -> f32 {
+    if v < 0.4 {
+        1.0
+    } else {
+        (1.0 - ((v - 0.4) / 0.6).powi(2)).max(0.0).sqrt()
+    }
+}
+
+impl Art {
+    /// The picture's size: pixels across and down, and the metres of cloth it is drawn for.
+    fn size(self) -> (u32, u32, Vec2) {
+        match self {
+            Art::Blanket(_) => (512, 448, Vec2::new(1.47, 1.3)),
+            Art::Rug(_) => (768, 512, Vec2::new(2.4, 1.6)),
+            Art::Banner(_) => (384, 768, Vec2::new(1.1, 2.2)),
+            Art::Shield(_) => (256, 320, Vec2::new(0.5, 0.62)),
+            Art::Hanging(_) => (192, 384, Vec2::new(0.44, 0.86)),
+            Art::Carpet(_) => (256, 640, Vec2::new(0.9, 2.3)),
+            Art::Runner(_) => (128, 256, Vec2::new(0.26, 0.52)),
+            Art::AltarCloth(_) => (256, 640, Vec2::new(0.56, 1.45)),
+            Art::Page { .. } => (192, 256, Vec2::new(0.19, 0.25)),
+            Art::Awning(_) => (640, 384, Vec2::new(2.78, 1.7)),
+            Art::Skirt(_) => (640, 224, Vec2::new(2.58, 0.8)),
+            Art::Flame(_) => (96, 160, Vec2::new(0.6, 1.0)),
+            Art::Hay => (1024, 344, Vec2::new(4.8, 1.6)),
+            Art::Tuft(_) => (192, 160, Vec2::new(0.6, 0.5)),
+        }
+    }
+
+    /// Its colour (linear) and cover at (`u`, `v`), v from the top (or a cloth's far end) down.
+    fn at(self, u: f32, v: f32, m: Vec2) -> Vec4 {
+        let (x, y) = (u * m.x, v * m.y);
+        let c = match self {
+            Art::Blanket(k) => blanket(k, x, y),
+            Art::Rug(k) => rug(k, x, y, m),
+            Art::Banner(k) => banner(k, u, v, m),
+            Art::Shield(k) => shield(k, u, v, m),
+            Art::Hanging(k) => {
+                let [field, charge] = arms(k);
+                let edge = x.min(m.x - x).min(y).min(m.y - y);
+                let (cx, cy) = ((u - 0.5) * 2.5, (0.42 - v) * 4.9);
+                let on = cx.abs() < 1.0 && cy.abs() < 1.0 && charge_at(k, cx, cy);
+                let line = (0.014..0.024).contains(&edge);
+                (if line || on {
+                    charge
+                } else {
+                    damask(field, x, y, 0.11)
+                }) * linen(x, y, 0.05)
+            }
+            Art::Carpet(k) => {
+                let [field, charge] = arms(k);
+                let e = x.min(m.x - x);
+                let band = (0.045..0.08).contains(&e) || (0.108..0.12).contains(&e);
+                let end = m.y - y < 0.05;
+                // Trodden pale down its middle.
+                let trod = 1.0
+                    + 0.35
+                        * ramp(0.3, 0.0, (x - m.x * 0.5).abs())
+                        * noise(Vec2::new(x * 9.0, y * 5.0), 4, 0);
+                let c = if band || end {
+                    charge
+                } else {
+                    damask(field, x, y, 0.16)
+                };
+                c * trod * linen(x, y, 0.09)
+            }
+            Art::Runner(k) => {
+                let dye = arms(k)[0];
+                let e = x.min(m.x - x);
+                let band = (0.8..0.86).contains(&v) || (0.89..0.92).contains(&v) || e < 0.012;
+                let tooth = (0.7..0.77).contains(&v)
+                    && ((x / 0.024).fract() - 0.5).abs() * 2.0 < 1.0 - (v - 0.7) / 0.07;
+                (if band || tooth {
+                    dye * 1.3
+                } else {
+                    CREAM * 1.15
+                }) * linen(x, y, 0.05)
+            }
+            Art::AltarCloth(k) => {
+                let ground = awning(k) * 0.72;
+                let e = x.min(m.x - x);
+                let from_end = m.y - y;
+                let line = (0.03..0.05).contains(&e)
+                    || (0.058..0.063).contains(&e)
+                    || (0.07..0.1).contains(&from_end)
+                    || (0.115..0.121).contains(&from_end);
+                // A star of eight points in a ring, where it hangs down the front.
+                let (cx, cy) = (x - m.x * 0.5, y - 1.1);
+                let (r, a) = (cx.hypot(cy), cx.atan2(cy));
+                let point = (a * 8.0 / TAU).rem_euclid(1.0);
+                let star = r < 0.03 + 0.068 * (1.0 - (point - 0.5).abs() * 2.0).powi(2);
+                let halo = (0.118..0.126).contains(&r);
+                let gold = line || star || halo;
+                (if gold {
+                    GOLD * 1.1
+                } else {
+                    damask(ground, x, y, 0.13)
+                }) * linen(x, y, 0.05)
+            }
+            Art::Page { left } => page(left, x, y, m),
+            Art::Awning(k) => canvas(k, u, v, m),
+            Art::Skirt(k) => {
+                let band = (0.84..0.92).contains(&v);
+                let c = if band { awning(k) } else { CREAM * 0.9 };
+                // Mud from the street up its foot, hands on its upper edge.
+                let mud = ramp(
+                    0.7,
+                    1.0,
+                    v + 0.16 * noise(Vec2::new(x * 11.0, y * 6.0), 9, 0) - 0.08,
+                );
+                let worn = c.lerp(Vec3::new(0.2, 0.145, 0.09), mud * 0.6);
+                worn * linen(x, y, 0.12) * stain(x, y, 21)
+            }
+            Art::Flame(f) => return flame(u, v, f),
+            Art::Hay => haycock(x, y, m),
+            Art::Tuft(k) => return tuft(x, y, m, k),
+        };
+        c.extend(1.0)
+    }
+
+    /// Paint it.
+    pub fn paint(self) -> Image {
+        let (w, h, m) = self.size();
+        let mut data = Vec::with_capacity((w * h * 4) as usize);
+        for j in 0..h {
+            for i in 0..w {
+                let (u, v) = ((i as f32 + 0.5) / w as f32, (j as f32 + 0.5) / h as f32);
+                let c = self.at(u, v, m);
+                for x in [c.x, c.y, c.z] {
+                    data.push(to_srgb(x));
+                }
+                data.push((c.w.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+            }
+        }
+        Image::new(w, h, data, true)
+    }
+}
+
+fn to_srgb(x: f32) -> u8 {
+    let x = x.clamp(0.0, 1.0);
+    let y = if x <= 0.003_130_8 {
+        x * 12.92
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
+    };
+    (y * 255.0 + 0.5) as u8
+}
+
+/// Dry grass from fresh to weathered.
+fn straw(k: f32) -> Vec3 {
+    Vec3::new(0.52, 0.4, 0.17).lerp(Vec3::new(0.36, 0.31, 0.19), k)
+}
+
+/// How far across a straw from `a` to `b` the point is, 1 at its edge.
+fn across(p: Vec2, a: Vec2, b: Vec2, thick: f32) -> f32 {
+    let d = b - a;
+    let t = ((p - a).dot(d) / d.length_squared()).clamp(0.0, 1.0);
+    p.distance(a + d * t) / (thick * 0.5)
+}
+
+/// Straws lying every way but mostly down, in five layers with the dark between them; it
+/// meets itself round the heap.
+fn haycock(x: f32, y: f32, m: Vec2) -> Vec3 {
+    const CELL: f32 = 0.05;
+    let round = (m.x / CELL).round() as i32;
+    let p = Vec2::new(x, y);
+    let (i, j) = ((x / CELL).floor() as i32, (y / CELL).floor() as i32);
+    for layer in 0..5 {
+        let mut best = f32::MAX;
+        let mut tone = 0.0;
+        for (di, dj) in (-2..=2).flat_map(|di| (-2..=2).map(move |dj| (di, dj))) {
+            let (ci, cj) = ((i + di).rem_euclid(round), j + dj);
+            let h = |k: i32| hash(ci, cj, layer * 16 + k);
+            let mid = Vec2::new((i + di) as f32 + h(0), cj as f32 + h(1)) * CELL;
+            let turn = (h(2) - 0.5) * 2.6 * (0.4 + h(3));
+            let half = Vec2::new(turn.sin(), turn.cos()) * (0.03 + 0.045 * h(4));
+            let far = across(p, mid - half, mid + half, 0.0055 + 0.003 * h(5));
+            if far < best {
+                (best, tone) = (far, h(6));
+            }
+        }
+        if best < 1.0 {
+            let deep = 1.0 - 0.17 * layer as f32;
+            return straw(tone) * (0.6 + 0.95 * tone) * deep * (1.12 - 0.45 * best * best);
+        }
+    }
+    Vec3::new(0.09, 0.065, 0.03)
+}
+
+/// Straws fanning out from the foot of the picture.
+fn tuft(x: f32, y: f32, m: Vec2, k: u8) -> Vec4 {
+    let p = Vec2::new(x, y);
+    for n in 0..30 {
+        let h = |i: i32| hash(n, i, 90 + i32::from(k));
+        let foot = Vec2::new(m.x * (0.5 + 0.55 * (h(0) - 0.5)), m.y);
+        let turn = (h(1) - 0.5) * 1.9;
+        let tip = foot + Vec2::new(turn.sin(), -turn.cos()) * m.y * (0.35 + 0.6 * h(2));
+        let bend = (foot + tip) * 0.5 + Vec2::new(h(3) - 0.5, 0.0) * 0.07;
+        let thick = 0.0085;
+        let far = across(p, foot, bend, thick).min(across(p, bend, tip, thick));
+        if far < 1.0 {
+            let tone = h(4);
+            return (straw(tone) * (0.75 + 0.7 * tone) * (1.1 - 0.4 * far * far)).extend(1.0);
+        }
+    }
+    // (Straw-coloured where it is clear, so that no dark edge shows from afar.)
+    straw(0.5).extend(0.0)
+}
+
+/// The threads of a weave as a brightness: each warp and weft thread a little lighter or
+/// darker than the next, thick and thin along its length.
+fn linen(x: f32, y: f32, much: f32) -> f32 {
+    let (i, j) = ((x / 0.0032) as i32, (y / 0.0032) as i32);
+    let warp = hash(i, (y / 0.11) as i32, 1) - 0.5;
+    let weft = hash((x / 0.11) as i32, j, 2) - 0.5;
+    1.0 + much * 1.6 * (warp + weft)
+}
+
+/// Large soft marks: where cloth has been wet, faded or handled.
+fn stain(x: f32, y: f32, k: i32) -> f32 {
+    let a = noise(Vec2::new(x * 3.1, y * 3.1), k, 0);
+    let b = noise(Vec2::new(x * 9.0, y * 9.0), k + 1, 0);
+    1.0 - 0.22 * ramp(0.55, 0.85, a) - 0.12 * ramp(0.6, 0.9, b)
+}
+
+/// A ground with small sprigs in it, half a shade lighter.
+fn damask(c: Vec3, x: f32, y: f32, step: f32) -> Vec3 {
+    let row = (y / step).floor();
+    let sx = x / step + 0.5 * (row as i32).rem_euclid(2) as f32;
+    let (fx, fy) = (sx - sx.floor() - 0.5, y / step - row - 0.5);
+    let r = fx.hypot(fy);
+    let a = fx.atan2(fy);
+    if r < 0.1 + 0.15 * (a * 2.0).cos().abs() {
+        c * 1.45
+    } else {
+        c
+    }
+}
+
+fn blanket(k: u8, x: f32, y: f32) -> Vec3 {
+    let [ground, stripe] = wool(k);
+    let band = |s: f32| {
+        let s = s.rem_euclid(0.36);
+        (0.03..0.085).contains(&s) || (0.115..0.13).contains(&s) || (0.265..0.275).contains(&s)
+    };
+    let c = match (band(x + 0.06), band(y + 0.11)) {
+        (true, true) => stripe,
+        (true, false) => ground.lerp(stripe, twill(x, y, 0.55)),
+        (false, true) => ground.lerp(stripe, twill(y, x, 0.5)),
+        _ => ground,
+    };
+    let felt = 0.9 + 0.2 * noise(Vec2::new(x * 60.0, y * 60.0), 3, 0);
+    c * linen(x, y, 0.14) * felt * stain(x, y, 5)
+}
+
+/// Where a stripe crosses the ground its thread shows on every other diagonal.
+fn twill(x: f32, y: f32, much: f32) -> f32 {
+    if (((x + y) / 0.0058) as i32) % 2 == 0 {
+        much + 0.35
+    } else {
+        much - 0.35
+    }
+}
+
+fn rug(k: u8, x: f32, y: f32, m: Vec2) -> Vec3 {
+    let [field, charge] = arms(k);
+    // (It is knotted: every edge follows the knots.)
+    let knot = 0.0066;
+    let (x, y) = (
+        ((x / knot).floor() + 0.5) * knot,
+        ((y / knot).floor() + 0.5) * knot,
+    );
+    let edge = x.min(m.x - x).min(y).min(m.y - y);
+    let dark = field * 0.32;
+    let lozenge = |cx: f32, cy: f32| {
+        let (fx, fy) = (cx - cx.round(), cy - cy.round());
+        fx.abs() + fy.abs()
+    };
+    let c = if edge < 0.035 {
+        dark
+    } else if edge < 0.05 {
+        charge
+    } else if edge < 0.19 {
+        // The border: diamonds with a heart, on the darker ground.
+        let r = lozenge(x / 0.14, y / 0.14 + 0.5);
+        if r < 0.13 {
+            dark
+        } else if r < 0.3 {
+            charge
+        } else if (0.38..0.44).contains(&r) {
+            charge * 0.7
+        } else {
+            field * 0.55
+        }
+    } else if edge < 0.205 {
+        charge
+    } else if edge < 0.222 {
+        dark
+    } else {
+        // The field: lozenges one inside the other, stepped at their sides.
+        let r = lozenge((x - m.x * 0.5) / 0.44, (y - m.y * 0.5) / 0.44);
+        let step = 0.02 * (((x / 0.0264) as i32 + (y / 0.0264) as i32) % 2) as f32;
+        let r = r + step;
+        if r < 0.075 {
+            charge
+        } else if r < 0.16 {
+            dark
+        } else if r < 0.2 {
+            charge * 0.85
+        } else if (0.36..0.41).contains(&r) {
+            charge * 0.8
+        } else if r > 0.45 {
+            dark * 1.5
+        } else {
+            field
+        }
+    };
+    // Each knot its own wool; paths trodden pale across it; dust in its lap.
+    let tuft = 0.86 + 0.28 * hash((x / knot) as i32, (y / knot) as i32, 7);
+    let abrash = 0.9 + 0.2 * noise(Vec2::new(0.5, y * 7.0), 8, 0);
+    let path = ramp(0.34, 0.75, noise(Vec2::new(x * 1.9, y * 2.3), 6, 0));
+    (c * tuft * abrash).lerp(Vec3::new(0.32, 0.26, 0.18), 0.2 * path)
+}
+
+fn banner(k: u8, u: f32, v: f32, m: Vec2) -> Vec3 {
+    let [field, charge] = arms(k);
+    let mid = (u - 0.5).abs() * 2.0;
+    let notch = 1.0 - 0.13 * (1.0 - mid);
+    let y = v * notch * m.y;
+    let foot = (notch - v * notch) * m.y;
+    let side = (0.5 - (u - 0.5).abs()) * m.x;
+    let edge = side.min(foot).min(y);
+    let s = m.x * 0.36;
+    let (cx, cy) = (((u - 0.5) * m.x) / s, (m.y * 0.36 - y) / s);
+    let on = |g: f32| {
+        let (cx, cy) = (cx * g, cy * g);
+        cx.abs() < 1.0 && cy.abs() < 1.0 && charge_at(k, cx, cy)
+    };
+    let bars = (1.45..1.51).contains(&y) || (1.55..1.58).contains(&y);
+    let (x, yy) = (u * m.x, v * m.y);
+    let c = if edge < 0.03 || (0.042..0.048).contains(&edge) || bars {
+        charge * 1.05
+    } else if on(1.0) {
+        // Applied cloth: a line of stitches runs just inside its edge.
+        if on(1.07) { charge } else { charge * 0.62 }
+    } else if on(0.95) {
+        field * 0.55
+    } else {
+        damask(field, x, yy, 0.12)
+    };
+    // The sun and the smoke of the hall: paler at the top, dark toward its foot.
+    let smoke = 1.08 - 0.2 * (y / m.y);
+    c * smoke * linen(x, yy, 0.06) * stain(x, yy, 31)
+}
+
+fn shield(k: u8, u: f32, v: f32, m: Vec2) -> Vec3 {
+    let [field, charge] = arms(k);
+    let s = u * 2.0 - 1.0;
+    let half = heater(v);
+    let (x, y) = (s * half * m.x * 0.5, v * m.y);
+    let rim = ((1.0 - s.abs()) * half * m.x * 0.5).min(y);
+    if rim < 0.016 {
+        let nail = ((y / 0.05).fract() - 0.5).abs() < 0.09 && (0.005..0.012).contains(&rim);
+        return if nail {
+            Vec3::splat(0.4)
+        } else {
+            Vec3::new(0.11, 0.105, 0.1) * linen(x, y, 0.3)
+        };
+    }
+    let (cx, cy) = (s * half * 1.35, (0.42 - v) * 2.4);
+    let on = cx.abs() < 1.0 && cy.abs() < 1.0 && charge_at(k, cx, cy);
+    let c = if on { charge } else { field };
+    // Blows: long thin cuts through the paint into the lime wood.
+    let mut cut = false;
+    for i in 0..9 {
+        let h = |n: i32| hash(i, n, k as i32 + 40);
+        let at = Vec2::new((h(1) - 0.5) * m.x * 0.8, h(2) * m.y * 0.8 + 0.04);
+        let way = Vec2::from_angle((h(3) - 0.5) * 2.4);
+        let d = Vec2::new(x, y) - at;
+        let (along, off) = (d.dot(way), d.perp_dot(way));
+        let len = 0.02 + 0.05 * h(4);
+        cut |= along.abs() < len && off.abs() < 0.0022 * (1.0 - (along / len).powi(2)) + 0.0004;
+    }
+    let chipped = noise(Vec2::new(x * 70.0, y * 70.0), 44, 0) > 0.72 + 1.6 * rim;
+    if cut || chipped {
+        Vec3::new(0.42, 0.29, 0.16)
+    } else {
+        c * (0.86 + 0.28 * noise(Vec2::new(x * 12.0, y * 12.0), 45, 0))
+    }
+}
+
+fn page(left: bool, x: f32, y: f32, m: Vec2) -> Vec3 {
+    let gutter = if left { m.x - x } else { x };
+    let paper = Vec3::new(0.74, 0.64, 0.46)
+        * (0.92 + 0.1 * noise(Vec2::new(x * 40.0, y * 40.0), 12, 0))
+        * (0.72 + 0.28 * ramp(0.0, 0.03, gutter));
+    let edge = x.min(m.x - x).min(y).min(m.y - y);
+    let brown = 1.0 - 0.25 * ramp(0.014, 0.0, edge);
+    let ink = Vec3::new(0.07, 0.045, 0.03);
+    let (x0, x1) = (0.024, m.x - 0.024);
+    let (y0, y1) = (0.024, m.y - 0.026);
+    if left && x < x0 + 0.042 && x > x0 && y > y0 && y < y0 + 0.042 {
+        // A red initial with a gold heart.
+        let (cx, cy) = ((x - x0) / 0.021 - 1.0, (y - y0) / 0.021 - 1.0);
+        let r = cx.hypot(cy);
+        return if r < 0.3 {
+            GOLD
+        } else if (0.55..0.85).contains(&r) && !(cx > 0.4 && cy.abs() < 0.2) {
+            paper
+        } else {
+            Vec3::new(0.38, 0.035, 0.025)
+        };
+    }
+    if x > x0 && x < x1 && y > y0 && y < y1 && !(left && x < x0 + 0.048 && y < y0 + 0.046) {
+        let step = 0.0108;
+        let line = (y - y0) / step;
+        let (row, f) = (line as i32, line.fract());
+        // Words: runs of strokes with gaps between them.
+        let word = noise(Vec2::new(x * 130.0, row as f32 * 7.3), 13, 0);
+        let tall = noise(Vec2::new(x * 420.0, row as f32 * 3.1), 14, 0);
+        let last = row == 18 && x > x0 + 0.07;
+        let stroke = ((x * 780.0) as i32 % 2 == 0) || (0.52..0.62).contains(&f);
+        let up = if tall > 0.72 { 0.16 } else { 0.32 };
+        if !last && word > 0.24 && stroke && (up..0.66).contains(&f) {
+            return ink.lerp(paper, 0.25 * tall);
+        }
+    }
+    paper * brown
+}
+
+fn canvas(k: u8, u: f32, v: f32, m: Vec2) -> Vec3 {
+    const SCALLOPS: f32 = 9.0;
+    let (x, y) = (u * m.x, v * m.y);
+    let dye = awning(k);
+    let i = (u * SCALLOPS) as i32;
+    let across = (u * SCALLOPS).fract();
+    let mut c = if i % 2 == 0 { dye } else { CREAM };
+    // The seam between two strips: a double thickness with a line of thread.
+    let seam = across.min(1.0 - across) * m.x / SCALLOPS;
+    if seam < 0.008 {
+        c *= 0.78;
+    }
+    // A patch somebody sewed over a tear.
+    let at = Vec2::new(m.x * (0.18 + 0.6 * hash(k as i32, 3, 50)), m.y * 0.44);
+    let d = (Vec2::new(x, y) - at).abs();
+    let r = d.x.max(d.y);
+    if r < 0.085 {
+        c = Vec3::new(0.4, 0.31, 0.2) * if r > 0.074 { 0.6 } else { 1.0 };
+    }
+    // The sun has been at its top, rain has run down it and stood along its edge.
+    let sun = ramp(0.75, 0.0, v);
+    c = c.lerp(c * 1.25 + Vec3::splat(0.05), sun);
+    let run = noise(Vec2::new(x * 26.0, y * 1.6), 51, 0);
+    let run = ramp(0.52, 0.9, run) * ramp(0.0, 0.6, v);
+    let stood = ramp(0.72, 0.84, v) * (0.5 + noise(Vec2::new(x * 7.0, 0.0), 52, 0));
+    let grime = Vec3::new(0.16, 0.135, 0.09);
+    c = c.lerp(grime, (0.34 * run + 0.22 * stood).min(0.6));
+    c * linen(x, y, 0.09) * stain(x, y, 53)
+}
+
+/// The tongues of a fire at moment `f`: hot and nearly white at the root, thin and red where
+/// they tear off. Everything in it repeats after [`FLAME_FRAMES`] pictures.
+fn flame(u: f32, v: f32, f: u8) -> Vec4 {
+    let t = f as f32 / FLAME_FRAMES as f32;
+    let up = 1.0 - v;
+    let x = u - 0.5;
+    // Rolling air pulls it sideways, more the higher it is.
+    let wrap = 5;
+    let drift = noise(
+        Vec2::new(
+            x * 2.0 + 3.0,
+            (up * 2.4 - t * wrap as f32).rem_euclid(wrap as f32),
+        ),
+        60,
+        wrap,
+    ) - 0.5;
+    let lick = noise(
+        Vec2::new(x * 7.0 + 9.0, (up * 5.0 - t * 10.0).rem_euclid(10.0)),
+        61,
+        10,
+    ) - 0.5;
+    let x = x + drift * 0.34 * up + lick * 0.16 * up;
+    // Tongues that run together at their feet: each takes its share of what is left cold.
+    let mut cold = 1.0f32;
+    for (cx, tall, wide, k) in [
+        (0.02f32, 0.95f32, 0.23f32, 0.0f32),
+        (-0.17, 0.66, 0.17, 2.1),
+        (0.18, 0.74, 0.17, 4.3),
+        (0.3, 0.4, 0.13, 1.2),
+        (-0.31, 0.38, 0.13, 5.0),
+        (0.0, 0.2, 0.42, 3.0),
+    ] {
+        let tall = tall * (0.86 + 0.14 * (t * TAU + k).sin());
+        let s = up / tall;
+        if s < 1.0 {
+            // A drop's outline: round at the foot, drawn out to a point.
+            let half = wide * (0.45 + 2.0 * s).min(1.0) * (1.0 - s).powf(0.7);
+            let h = (1.0 - ((x - cx) / half.max(1e-3)).powi(2)).max(0.0);
+            cold *= 1.0 - h * (0.8 - 0.35 * s);
+        }
+    }
+    let heat = 1.0 - cold;
+    let torn = 0.9 * up * lick.max(0.0) + 0.5 * up * drift.max(0.0);
+    let h = (heat - torn).clamp(0.0, 1.0);
+    let foot = ramp(0.0, 0.07, up);
+    let cover = ramp(0.0, 0.42, h) * foot * (0.55 + 0.45 * ramp(0.2, 0.7, h));
+    let c = Vec3::new(0.55, 0.05, 0.006)
+        .lerp(Vec3::new(0.95, 0.24, 0.03), ramp(0.1, 0.55, h))
+        .lerp(Vec3::new(1.0, 0.6, 0.2), ramp(0.55, 1.0, h));
+    c.extend(cover)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Art; 15] = [
+        Art::Blanket(0),
+        Art::Rug(1),
+        Art::Banner(1),
+        Art::Shield(2),
+        Art::Hanging(3),
+        Art::Carpet(0),
+        Art::Runner(4),
+        Art::AltarCloth(0),
+        Art::Page { left: true },
+        Art::Page { left: false },
+        Art::Awning(0),
+        Art::Skirt(1),
+        Art::Flame(3),
+        Art::Hay,
+        Art::Tuft(1),
+    ];
+
+    /// Every picture has something on it, and is small enough to share by the dozen.
+    #[test]
+    fn every_picture_shows_something() {
+        for art in ALL {
+            let image = art.paint();
+            let px: Vec<&[u8]> = image.data.chunks(4).collect();
+            let grey = |p: &&[u8]| (p[0] as u32 + p[1] as u32 + p[2] as u32) * p[3] as u32 / 765;
+            let (lo, hi) = (
+                px.iter().map(grey).min().unwrap_or(0),
+                px.iter().map(grey).max().unwrap_or(0),
+            );
+            assert!(hi > lo + 40, "{art:?} is one flat colour: {lo}..{hi}");
+            assert!(px.len() <= 768 * 512, "{art:?} is {} pixels", px.len());
+            if let Ok(dir) = std::env::var("KIT_ART") {
+                // (To look at them: raw RGBA, its size in the name.)
+                let name = format!("{art:?}").replace(|c: char| !c.is_alphanumeric(), "");
+                let path = format!("{dir}/{name}_{}x{}.rgba", image.width, image.height);
+                std::fs::write(path, &image.data).expect("written");
+            }
+        }
+    }
+
+    /// A fire's last picture leads back to its first.
+    #[test]
+    fn a_fire_goes_round() {
+        let differ = |a: u8, b: u8| {
+            let (a, b) = (Art::Flame(a).paint(), Art::Flame(b).paint());
+            let sum: u64 = a
+                .data
+                .iter()
+                .zip(&b.data)
+                .map(|(a, b)| a.abs_diff(*b) as u64)
+                .sum();
+            sum as f64 / a.data.len() as f64
+        };
+        let step = differ(0, 1);
+        let round = differ(FLAME_FRAMES - 1, 0);
+        assert!(step > 0.5, "nothing moves: {step}");
+        assert!(
+            round < step * 2.0,
+            "a jump of {round} where a step is {step}"
+        );
+    }
+}

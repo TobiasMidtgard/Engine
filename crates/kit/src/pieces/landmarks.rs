@@ -35,7 +35,7 @@ pub const NAMES: [&str; 8] = [
 
 /// A cloth drawn from `at(u, v)` for u and v from 0 to 1, `n` by `m` squares, seen from both
 /// sides; `shade(u, v)` is its colour there (times the builder's tint).
-fn cloth(
+pub(super) fn cloth(
     n: usize,
     m: usize,
     at: &dyn Fn(f32, f32) -> Vec3,
@@ -649,7 +649,7 @@ pub fn slipway(p: &KitPiece, b: &mut Builder) {
 }
 
 /// The strokes of a capital letter, in a cell 4 wide and 6 high.
-fn strokes(c: char) -> &'static [[f32; 4]] {
+pub(super) fn strokes(c: char) -> &'static [[f32; 4]] {
     match c {
         'A' => &[
             [0.0, 0.0, 2.0, 6.0],
@@ -717,6 +717,12 @@ fn strokes(c: char) -> &'static [[f32; 4]] {
             [1.2, 3.5, 4.0, 0.0],
         ],
         'L' => &[[0.0, 0.0, 0.0, 6.0], [0.0, 0.0, 3.6, 0.0]],
+        'M' => &[
+            [0.0, 0.0, 0.0, 6.0],
+            [0.0, 6.0, 2.0, 2.2],
+            [2.0, 2.2, 4.0, 6.0],
+            [4.0, 6.0, 4.0, 0.0],
+        ],
         'N' => &[
             [0.0, 0.0, 0.0, 6.0],
             [0.0, 6.0, 4.0, 0.0],
@@ -759,6 +765,14 @@ fn strokes(c: char) -> &'static [[f32; 4]] {
             [1.3, 0.0, 0.1, 0.9],
         ],
         'T' => &[[2.0, 0.0, 2.0, 6.0], [0.0, 6.0, 4.0, 6.0]],
+        'U' => &[
+            [0.0, 6.0, 0.0, 1.5],
+            [0.0, 1.5, 1.2, 0.0],
+            [1.2, 0.0, 2.8, 0.0],
+            [2.8, 0.0, 4.0, 1.5],
+            [4.0, 1.5, 4.0, 6.0],
+        ],
+        'V' => &[[0.0, 6.0, 2.0, 0.0], [2.0, 0.0, 4.0, 6.0]],
         'W' => &[
             [0.0, 6.0, 1.0, 0.0],
             [1.0, 0.0, 2.0, 4.2],

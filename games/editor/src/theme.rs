@@ -223,6 +223,7 @@ mod tests {
             include_str!("road_ui.rs"),
             include_str!("build_ui.rs"),
             include_str!("kit.rs"),
+            include_str!("../../../crates/kit/src/catalog.rs"),
             include_str!("town.rs"),
             include_str!("town_ui.rs"),
             include_str!("town_file.rs"),
@@ -230,6 +231,7 @@ mod tests {
             include_str!("town_blueprints.rs"),
             include_str!("town_days.rs"),
             include_str!("town_dress.rs"),
+            include_str!("town_settle.rs"),
             include_str!("town_mood.rs"),
             include_str!("sheet_ui.rs"),
         ];

@@ -291,7 +291,7 @@ fn timber(p: &KitPiece, b: &mut Builder, len: f32, h: f32, t: f32, hole: Option<
                 let a = Vec3::new(s * (half - 0.12), sill_h, 0.0);
                 let c = Vec3::new(s * (half - 0.95), h - 0.25, 0.0);
                 b.vary(0.06);
-                b.beam(Mat::Beam, a, c, 0.16, face - 0.02);
+                brace(b, a, c, 0.17, face - 0.02);
             }
         }
         for i in 0..n {
@@ -329,11 +329,24 @@ fn timber(p: &KitPiece, b: &mut Builder, len: f32, h: f32, t: f32, hole: Option<
                 (Vec3::new(x1, sill_h, 0.0), Vec3::new(x0, o.low - 0.16, 0.0)),
             ] {
                 b.vary(0.05);
-                b.beam(Mat::Beam, a, c, 0.12, face - 0.03);
+                brace(b, a, c, 0.12, face - 0.03);
             }
         }
     }
     b.plain();
+}
+
+/// A timber across a wall's panel from `a` to `c`, `w` wide on its face and `d` deep. (Not
+/// [`Builder::beam`], which turns a steep timber on its side: a brace has to stand proud of
+/// the plaster like the studs beside it, or it flickers through it.)
+fn brace(b: &mut Builder, a: Vec3, c: Vec3, w: f32, d: f32) {
+    let way = c - a;
+    b.bevel(
+        Mat::Beam,
+        Vec3::new(way.length(), w, d),
+        (a + c) * 0.5,
+        Quat::from_rotation_z(way.y.atan2(way.x)),
+    );
 }
 
 /// Upper timber and lacquer storeys overhang the one below on joist ends and a bressummer.
@@ -1349,6 +1362,10 @@ pub fn floor(p: &KitPiece, b: &mut Builder) {
         }
         b.plain();
     } else {
+        // A tongue through all of them, so that no daylight falls between two boards or cells.
+        b.tinted(Vec3::splat(0.3));
+        b.cube(boards_mat, Vec3::new(w, 0.01, d), Vec3::Y * 0.095);
+        b.plain();
         // Boards along Z, in random lengths.
         let bw = 0.22;
         let n = (w / bw).round() as i32;

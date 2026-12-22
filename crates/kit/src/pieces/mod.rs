@@ -7,27 +7,34 @@ pub mod castle;
 pub mod crossings;
 pub mod crown;
 pub mod dam;
+pub mod footing;
 pub mod garden;
+pub mod hall;
+pub mod home;
 pub mod landmarks;
 pub mod layers;
 pub mod props;
 pub mod quarry;
 pub mod rain;
 pub mod roofs;
+pub mod square;
 pub mod street;
 pub mod sump;
 pub mod walls;
 pub mod water;
+pub mod yard;
 
 use crate::KitPiece;
 use crate::build::Builder;
 
-/// Build `p` if a detailed builder knows it (false leaves it to the first kit).
-pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
+/// Build `p`. (A key nobody knows, from a newer scene perhaps, builds nothing.)
+pub fn build(p: &KitPiece, b: &mut Builder) {
     match p.piece.as_str() {
         "floor" => walls::floor(p, b),
         k if walls::is_wall(k) => walls::wall(p, b),
         "corner" => walls::corner(p, b),
+        "footing" => footing::footing(p, b),
+        "door_steps" => footing::door_steps(p, b),
         "roof" => roofs::roof(p, b),
         "gable" => roofs::gable(p, b),
         "chimney" => roofs::chimney(p, b),
@@ -38,10 +45,42 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "tower" => castle::tower(p, b),
         "gatehouse" => castle::gatehouse(p, b),
         "battlement" => castle::battlement(p, b),
+        "stairs" => home::stairs(p, b),
+        "bed" => home::bed(p, b),
+        "chair" => home::chair(p, b),
+        "bench" => home::bench(p, b),
+        "table" => home::table(p, b),
+        "hearth" => home::hearth(p, b),
+        "workbench" => home::workbench(p, b),
+        "anvil" => home::anvil(p, b),
+        "counter" => home::counter(p, b),
+        "stall" => square::stall(p, b),
+        "barrel" => square::barrel(p, b),
+        "crate" => square::crate_box(p, b),
+        "lamp" => square::lamp(p, b),
+        "fountain" => square::fountain(p, b),
+        "altar" => square::altar(p, b),
+        "signpost" => square::signpost(p, b),
+        "brazier" => square::brazier(p, b),
+        "plot" => square::plot(p, b),
+        "shelf" => hall::shelf(p, b),
+        "dresser" => hall::dresser(p, b),
+        "bookcase" => hall::bookcase(p, b),
+        "chest" => hall::chest(p, b),
+        "rug" => hall::rug(p, b),
+        "chandelier" => hall::chandelier(p, b),
+        "candle_stand" => hall::candle_stand(p, b),
+        "banner" => hall::banner(p, b),
+        "arms_rack" => hall::arms_rack(p, b),
+        "throne" => hall::throne(p, b),
         "well" => props::well(p, b),
         "fence" => props::fence(p, b),
         "cart" => props::cart(p, b),
-        "hay" => props::hay(p, b),
+        "hay" => yard::hay(p, b),
+        "jetty" => yard::jetty(p, b),
+        "paving" => yard::paving(p, b),
+        "pond" => yard::pond(p, b),
+        "bridge" => yard::bridge(p, b),
         "woodpile" => props::woodpile(p, b),
         "plinth" => props::plinth(p, b),
         "raft" => water::raft(p, b),
@@ -56,6 +95,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "skiff" => water::skiff(p, b),
         "pile_bridge" => crossings::pile_bridge(p, b),
         "pile_walk" => crossings::pile_walk(p, b),
+        "quay_piles" => crossings::quay_piles(p, b),
         "ferry" => crossings::ferry(p, b),
         "punt" => crossings::punt(p, b),
         "scum" => sump::scum(p, b),
@@ -123,7 +163,6 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "raft_farm" => dam::raft_farm(p, b),
         "valley_hill" => dam::valley_hill(p, b),
         "dam_ramp" => dam::dam_ramp(p, b),
-        _ => return false,
+        _ => {}
     }
-    true
 }

@@ -72,6 +72,8 @@ pub struct BuildTool {
     pub ward: Option<usize>,
     pub ward_hover: Option<DVec3>,
     pub ward_roll: u32,
+    /// A whole hamlet, village, town or castle at a click.
+    pub settle: crate::town_settle::Settle,
     /// The palette's open tab (`town_ui::TABS`), and what was picked when it was last drawn:
     /// a pick made elsewhere (a script, a hotkey) brings its own tab to the front.
     pub tab: usize,
@@ -132,6 +134,7 @@ impl Default for BuildTool {
             ward: None,
             ward_hover: None,
             ward_roll: 1,
+            settle: Default::default(),
             tab: 0,
             tab_pick: String::new(),
             turns: 0,
@@ -476,19 +479,19 @@ const EAVE_REACH: f64 = 1.5;
 
 /// The edge of the eave or balcony the cursor's point `hit` is on or near, going out from it
 /// toward the eye: a point just off the edge, as high as the edge is, and what is straight
-/// under it (the ground, a barrel's water). `None` where there is no such drop.
+/// under it (the ground, a barrel's water). `under` finds the surface below a point. `None`
+/// where there is no such drop.
 pub(crate) fn eave(
-    world: &mut World,
     hit: DVec3,
     eye: DVec3,
-    skip: &dyn Fn(Entity) -> bool,
+    under: &mut dyn FnMut(DVec3) -> Option<DVec3>,
 ) -> Option<(DVec3, DVec3)> {
     let out = (eye - hit).with_y(0.0).normalize_or_zero();
     let mut edge = hit.y;
     let mut off = 0.06;
     while off < EAVE_REACH {
         let over = hit.with_y(edge + 0.25) + out * off;
-        let under = crate::picking::pick_surface(world, over, Vec3::NEG_Y, 80.0, skip)?;
+        let under = under(over)?;
         if edge - under.y > 1.2 {
             return Some((over.with_y(edge), under));
         }
@@ -1924,7 +1927,7 @@ fn check(ok: bool, text: impl Into<String>) -> Check {
     }
 }
 
-fn capitalized(s: &str) -> String {
+pub(crate) fn capitalized(s: &str) -> String {
     let mut c = s.chars();
     c.next()
         .map(|f| f.to_uppercase().chain(c).collect())
@@ -2711,6 +2714,10 @@ type Ghost = (Transform, Vec<(KitPiece, Transform)>, String);
 
 /// What the ghost shows: pieces in its frame.
 fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
+    if tool.settle.kind.is_some() {
+        let (items, key) = crate::town_settle::ghost(&tool.settle)?;
+        return Some((Transform::IDENTITY, items, key));
+    }
     if let Some(k) = tool.ward {
         // A ward's ghost is its decks: what stands on them is rolled when it is built.
         let at = Transform::from_translation(tool.ward_hover?);
@@ -2994,6 +3001,18 @@ pub fn brush(
         clear_ghost(world, &mut editor.build);
         return;
     };
+    if editor.build.settle.kind.is_some() {
+        editor.build.hover = None;
+        editor.build.span_from = None;
+        let turns = editor.build.turns;
+        crate::town_settle::plan_at(world, &mut editor.build.settle, turns, hit);
+        update_ghost(world, &mut editor.build);
+        if response.clicked() {
+            clear_ghost(world, &mut editor.build);
+            crate::town_settle::build(world, editor);
+        }
+        return;
+    }
     if let Some(k) = editor.build.ward {
         editor.build.hover = None;
         editor.build.span_from = None;
@@ -3070,18 +3089,24 @@ pub fn brush(
         }
         return;
     }
+    // A gutter is drawn along the eave the cursor is on or near, a rain chain hangs from it.
+    let hung = matches!(editor.build.piece, "rain_gutter" | "rain_chain")
+        .then(|| {
+            eave(hit, origin, &mut |over| {
+                crate::picking::pick_surface(world, over, Vec3::NEG_Y, 80.0, &|e| skip.contains(&e))
+            })
+        })
+        .flatten();
     if kit::spans(editor.build.piece) {
         // Two clicks: the first end, then the far end.
         editor.build.hover = None;
         if response.secondary_clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             editor.build.span_from = None;
         }
-        let at = span_end(hit, editor.build.span_from, shift);
-        // A gutter is drawn along the eave the cursor is on or near.
-        let at = (editor.build.piece == "rain_gutter")
-            .then(|| eave(world, hit, origin, &|e| skip.contains(&e)))
-            .flatten()
-            .map_or(at, |(edge, _)| edge);
+        let at = hung.map_or_else(
+            || span_end(hit, editor.build.span_from, shift),
+            |(edge, _)| edge,
+        );
         editor.build.span_hover = Some(at);
         update_ghost(world, &mut editor.build);
         if response.clicked() {
@@ -3099,9 +3124,6 @@ pub fn brush(
         return;
     }
     editor.build.span_from = None;
-    let hung = (editor.build.piece == "rain_chain")
-        .then(|| eave(world, hit, origin, &|e| skip.contains(&e)))
-        .flatten();
     editor.build.hover = match hung {
         // (To the nearest decimeter, so that chains share their meshes, and the ghost is not
         // rebuilt at every move of the cursor.)
@@ -3240,9 +3262,11 @@ mod tests {
             ));
         }
         let eye = DVec3::new(0.0, 5.0, 12.0);
+        let mut under =
+            |over| crate::picking::pick_surface(&mut world, over, Vec3::NEG_Y, 80.0, &|_| false);
         for back in [0.02, 0.3, 0.9] {
             let hit = DVec3::new(-1.0, 3.0, 2.0 - back);
-            let (edge, foot) = eave(&mut world, hit, eye, &|_| false).unwrap();
+            let (edge, foot) = eave(hit, eye, &mut under).unwrap();
             assert!(edge.z > 2.0 && edge.z < 2.2, "{back} m in: {edge}");
             assert!(
                 (edge.y - 3.0).abs() < 1e-3 && foot.y.abs() < 1e-3,
@@ -3250,10 +3274,10 @@ mod tests {
             );
         }
         // Over the barrel it ends on the barrel.
-        let (_, foot) = eave(&mut world, DVec3::new(1.0, 3.0, 1.9), eye, &|_| false).unwrap();
+        let (_, foot) = eave(DVec3::new(1.0, 3.0, 1.9), eye, &mut under).unwrap();
         assert!((foot.y - 0.7).abs() < 1e-3, "{foot}");
-        assert!(eave(&mut world, DVec3::new(0.0, 3.0, -1.5), eye, &|_| false).is_none());
-        assert!(eave(&mut world, DVec3::new(4.0, 0.0, 6.0), eye, &|_| false).is_none());
+        assert!(eave(DVec3::new(0.0, 3.0, -1.5), eye, &mut under).is_none());
+        assert!(eave(DVec3::new(4.0, 0.0, 6.0), eye, &mut under).is_none());
     }
 
     #[test]

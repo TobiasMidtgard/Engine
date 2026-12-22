@@ -521,40 +521,6 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
     );
 }
 
-/// Hay bales stacked three, two, one, tied with twine.
-pub fn hay(_p: &KitPiece, b: &mut Builder) {
-    let (w, h, d) = (0.95, 0.42, 0.5);
-    for (row, count) in [(0usize, 3usize), (1, 2), (2, 1)] {
-        for i in 0..count {
-            let x = (i as f32 - (count - 1) as f32 * 0.5) * (d + 0.02);
-            let at = Vec3::new(x, h * (row as f32 + 0.5), 0.0);
-            let rot = Quat::from_rotation_y(FRAC_PI_2 + b.rng.s() * 0.06);
-            b.vary(0.12);
-            b.add(
-                Mat::Hay,
-                &engine_render::mesh::rounded_cuboid(Vec3::new(w, h, d), 0.06, 2),
-                at,
-                rot,
-            );
-            b.plain();
-            for t in [-0.25f32, 0.25] {
-                b.cube_r(
-                    Mat::Rope,
-                    Vec3::new(0.025, h + 0.01, d + 0.01),
-                    at + rot * Vec3::new(t, 0.0, 0.0),
-                    rot,
-                );
-            }
-        }
-    }
-    b.solid(
-        Mat::Hay,
-        Vec3::new(1.6, 1.26, 1.0),
-        Vec3::new(0.0, 0.63, 0.0),
-        Quat::IDENTITY,
-    );
-}
-
 /// Split logs stacked end-on under a little lean-to roof.
 pub fn woodpile(p: &KitPiece, b: &mut Builder) {
     let (len, h) = (2.0, 1.1);

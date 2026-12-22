@@ -140,9 +140,16 @@ fn hash01(i: u32) -> f32 {
     (x & 0xffff) as f32 / 65535.0
 }
 
-/// Things set along both sides of a line every `step` meters, `off` out from its middle:
-/// (where, which way along, which side, a steady random 0..1).
-fn along_sides(pts: &[Vec3], off: f32, step: f32, mut f: impl FnMut(Vec3, Vec3, f32, f32)) {
+/// Things set along both sides of a line every `step` meters, `off` out from its middle and
+/// `rough` off the row (0: a mason's, 1: as they fell): (where, which way along, which side, a
+/// steady random 0..1).
+fn along_sides(
+    pts: &[Vec3],
+    off: f32,
+    step: f32,
+    rough: f32,
+    mut f: impl FnMut(Vec3, Vec3, f32, f32),
+) {
     let mut k = 0u32;
     for w in pts.windows(2) {
         let d = w[1] - w[0];
@@ -158,8 +165,8 @@ fn along_sides(pts: &[Vec3], off: f32, step: f32, mut f: impl FnMut(Vec3, Vec3, 
             for s in [-1.0f32, 1.0] {
                 k += 1;
                 let r = hash01(k);
-                let jitter = (hash01(k * 3 + 1) - 0.5) * step * 0.5;
-                let at = w[0] + d * t + dir * jitter + side * s * (off + (r - 0.5) * 0.3);
+                let jitter = (hash01(k * 3 + 1) - 0.5) * step * 0.5 * rough;
+                let at = w[0] + d * t + dir * jitter + side * s * (off + (r - 0.5) * 0.3 * rough);
                 f(at, dir, s, r);
             }
         }
@@ -188,7 +195,7 @@ pub fn parts(kind: &LineKind, pts: &[Vec3]) -> Vec<Part> {
         }
         "street" => {
             strip(&mut p, "Street", w, 0.14, 0.05, Mat::Cobbles, true);
-            along_sides(pts, w * 0.5 - 0.1, 0.9, |at, dir, _, r| {
+            along_sides(pts, w * 0.5 - 0.1, 0.86, 0.12, |at, dir, _, r| {
                 p.push(Part {
                     name: "Kerb stone",
                     shape: Shape::RoundedCuboid {
@@ -206,7 +213,7 @@ pub fn parts(kind: &LineKind, pts: &[Vec3]) -> Vec<Part> {
         "stream" => {
             strip(&mut p, "Stream bank", w + 1.4, 0.1, 0.025, Mat::Soil, false);
             strip(&mut p, "Stream", w, 0.04, 0.07, Mat::Water, false);
-            along_sides(pts, w * 0.5 + 0.15, 0.7, |at, dir, _, r| {
+            along_sides(pts, w * 0.5 + 0.15, 0.7, 1.0, |at, dir, _, r| {
                 let size = [0.3 + r * 0.45, 0.12 + r * 0.16, 0.26 + r * 0.25];
                 p.push(Part {
                     name: "Bank stone",
@@ -221,7 +228,7 @@ pub fn parts(kind: &LineKind, pts: &[Vec3]) -> Vec<Part> {
                     solid: false,
                 });
             });
-            along_sides(pts, w * 0.5 + 0.55, 3.1, |at, _, s, r| {
+            along_sides(pts, w * 0.5 + 0.55, 3.1, 1.0, |at, _, s, r| {
                 if r < 0.55 {
                     return;
                 }
@@ -335,6 +342,20 @@ fn surfaces(world: &World) -> engine::world::SurfaceMaterials {
         .unwrap_or_default()
 }
 
+/// Lays a new line down, for a bigger step to take in.
+pub fn lay(world: &mut World, kind: &LineKind, pts: &[DVec3]) -> Option<Command> {
+    if pts.len() < 2 {
+        return None;
+    }
+    let s = surfaces(world);
+    let d = doc(kind, pts, &|n| s.id_or_default(n));
+    let e = scene_ops::spawn_doc_tree(world, &d, None);
+    Some(Command::Spawned {
+        saved: scene_ops::save_entity(world, e),
+        parent: None,
+    })
+}
+
 /// Lay a new line down, as one undo step.
 pub fn add(
     world: &mut World,
@@ -342,16 +363,11 @@ pub fn add(
     kind: &LineKind,
     pts: &[DVec3],
 ) -> Option<Entity> {
-    if pts.len() < 2 {
+    let cmd = lay(world, kind, pts)?;
+    let Command::Spawned { saved, .. } = &cmd else {
         return None;
-    }
-    let s = surfaces(world);
-    let d = doc(kind, pts, &|n| s.id_or_default(n));
-    let e = scene_ops::spawn_doc_tree(world, &d, None);
-    let cmd = Command::Spawned {
-        saved: scene_ops::save_entity(world, e),
-        parent: None,
     };
+    let e = saved.old;
     let t = editor::now(world);
     editor.history.record(
         world,

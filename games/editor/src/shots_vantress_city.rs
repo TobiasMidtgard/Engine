@@ -543,6 +543,8 @@ fn tint(world: &mut World, root: Entity, k: usize) {
 /// front.
 struct House {
     name: &'static str,
+    /// The raft it stands on, or off, on a stage of its own.
+    raft: (i32, i32),
     at: DVec3,
     yaw: f64,
     scale: f64,
@@ -1310,6 +1312,7 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
         }
         houses.push(House {
             name,
+            raft: (i, j),
             at,
             yaw,
             scale: s,
@@ -3038,7 +3041,8 @@ fn stand(
         }
         // Along the water: a boat made fast on about every other open side, a lamp on some
         // of the rest, and now and then a plank pier with a boat at its end.
-        for (k, (di, dj)) in [(0, 1), (1, 0), (0, -1), (-1, 0)].into_iter().enumerate() {
+        let mut taken: [Vec<(f64, f64)>; 4] = Default::default();
+        for (k, (di, dj)) in OUT.into_iter().enumerate() {
             let here: Side = ((i, j), (di, dj));
             if present(i + di, j + dj) {
                 continue;
@@ -3049,6 +3053,8 @@ fn stand(
             if let Some((slide, tall)) = quays.twin(here) {
                 let at = Twin::foot(here, slide);
                 let yaw = (di as f64).atan2(dj as f64);
+                let along = v(-dj as f64, 0.0, di as f64);
+                taken[k].push(((at - c).dot(along), 1.3));
                 let foot = KitPiece::new("pile_walk", L)
                     .sized([2.4, 0.4, 2.4])
                     .seed((h >> 3) % 2 * 25)
@@ -3072,6 +3078,7 @@ fn stand(
             }
             if quays.slips.contains(&here) {
                 // The yard's ways run down into the water here, a hull on most of them.
+                taken[k].push((0.0, 2.9));
                 let edge = if di != 0 { RAFT.0 } else { RAFT.1 } * 0.5;
                 let ways = KitPiece::new("slipway", L)
                     .sized([4.6 + (h % 8) as f32 * 0.1, 1.9, 10.4])
@@ -3111,6 +3118,24 @@ fn stand(
                         let eye = centre(a, b) + v(x, 0.0, z);
                         (eye.x - pier.x).hypot(eye.z - pier.z) > len * 0.5 + 9.0
                     }));
+            // A hut on a stage of its own out over the water, off about one side in four: an
+            // island grows where there is room, and its edge is never a straight line.
+            let shanty = fringe()
+                && cell(i, j) != b'A'
+                && clear
+                && !quays.spanned.contains(&(i + di, j + dj))
+                && !present(i + di + dj, j + dj + di)
+                && !present(i + di - dj, j + dj - di)
+                && (roll >= 79 || ((22..52).contains(&roll) && (h >> 23) % 100 < 45));
+            if shanty
+                && let Some(hut) = stage_hut(world, sizes, (i, j), (c, out, along), (half, side), h)
+            {
+                let (house, goods, run, wide) = hut;
+                good(world, cell(i, j), goods, h >> 9);
+                houses.push(house);
+                taken[k].push((run, wide));
+                continue;
+            }
             // A plank skirt on piles along more than half of the other open sides, a step
             // down from the deck, its mooring posts to the water: from the air a ward's edge
             // is a ragged quay, not the sawn sides of its rafts. Boats lie along it.
@@ -3132,6 +3157,7 @@ fn stand(
                     .flags(spans::NO_RAIL);
                 // (The walk's +z, where its posts stand, turned to the water.)
                 kit(world, walk, at, (di as f64).atan2(dj as f64));
+                taken[k].push((run, len * 0.5 + 0.1));
                 if (hs >> 5).is_multiple_of(3) {
                     let end = if hs & 2 == 0 { 1.0 } else { -1.0 };
                     good(
@@ -3150,6 +3176,7 @@ fn stand(
                     .seed((h >> 3) % 6 * 25)
                     .flags(spans::NO_RAIL);
                 kit(world, walk, pier, yaw);
+                taken[k].push((slide, 1.2));
                 let hand = if h & 1 == 0 { 1.0 } else { -1.0 };
                 let off = |name: &str| 1.15 + beam(sizes, name) * 0.5;
                 boat(
@@ -3178,7 +3205,8 @@ fn stand(
                         let share = ((h >> 8) % 1000) as f64 / 500.0 - 1.0;
                         (wide, run + share * (len * 0.5 - 1.0))
                     }
-                    None => (0.0, slide),
+                    // (Clear of the quay's piles.)
+                    None => (if fringe() { 0.25 } else { 0.0 }, slide),
                 };
                 let at = c + out * (half + off + 0.3 + beam(sizes, name) * 0.5) + along * slide;
                 let lie = along + out * (((h >> 12) % 100) as f64 / 100.0 - 0.5) * 0.12;
@@ -3196,6 +3224,7 @@ fn stand(
                     }
                     None => {
                         let at = c + out * (half + 1.15) + along * slide - v(0.0, drop, 0.0);
+                        taken[k].push((slide, 1.3));
                         let foot = KitPiece::new("pile_walk", L)
                             .sized([2.4, 0.4, 2.4])
                             .seed((h >> 3) % 6 * 25)
@@ -3219,7 +3248,156 @@ fn stand(
                 });
             }
         }
+        if fringe() {
+            for (k, taken) in taken.into_iter().enumerate() {
+                quay_edge(world, quays, (i, j), k, taken);
+            }
+        }
     }
+}
+
+/// The four ways out of a raft, as (east, south).
+const OUT: [(i32, i32); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)];
+
+/// Old piles along side `k` ([`OUT`]) of raft `ij` where it lies on open water, but for what
+/// is `taken` (how far along, and half how wide) and where a way over lands.
+fn quay_edge(
+    world: &mut World,
+    quays: &Quays,
+    (i, j): (i32, i32),
+    k: usize,
+    mut taken: Vec<(f64, f64)>,
+) {
+    /// From pile to pile.
+    const APART: f64 = 1.95;
+    let (di, dj) = OUT[k];
+    if present(i + di, j + dj) {
+        return;
+    }
+    let c = centre(i, j);
+    let out = DVec3::new(di as f64, 0.0, dj as f64);
+    let along = DVec3::new(-dj as f64, 0.0, di as f64);
+    let (half, side) = if di != 0 {
+        (RAFT.0 * 0.5, RAFT.1 * 0.5)
+    } else {
+        (RAFT.1 * 0.5, RAFT.0 * 0.5)
+    };
+    for &(at, inland, wide) in &quays.ashore {
+        let rel = at - c;
+        if inland.dot(out) < -0.9
+            && (rel.dot(out) - half).abs() < 1.5
+            && rel.dot(along).abs() < side + wide
+        {
+            taken.push((rel.dot(along), wide + 0.4));
+        }
+    }
+    taken.push((side + 1.0, 1.15));
+    taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut from = -side + 0.15;
+    for (n, (mid, wide)) in taken.into_iter().enumerate() {
+        let room = mid - wide - from;
+        let piles = (room / APART).floor() as i32;
+        // (In runs of three at most, from a few meshes that all of them share.)
+        let mut x = from + (room - piles as f64 * APART) * 0.5;
+        let mut left = piles;
+        while left > 0 {
+            let run = left.min(3);
+            let h = hash(i * 16 + left, j * 16 + k as i32 * 4 + n as i32, 153);
+            let len = run as f64 * APART;
+            let row = KitPiece::new("quay_piles", L)
+                .sized([len as f32, 1.15, 0.4])
+                .seed(h % 6 * 25)
+                // (A glow and no more: the city's lamps are spoken for.)
+                .flags(if (h >> 8).is_multiple_of(4) {
+                    spans::QUAY_LAMP
+                } else {
+                    0
+                });
+            kit(
+                world,
+                row,
+                c + out * half + along * (x + len * 0.5),
+                out.x.atan2(out.z),
+            );
+            x += len;
+            left -= run;
+        }
+        from = from.max(mid + wide);
+    }
+}
+
+/// Whether huts stand out over the water off the islands' edges (`VANTRESS_FRINGE=off`: the
+/// city before them, for a picture).
+fn fringe() -> bool {
+    std::env::var("VANTRESS_FRINGE").as_deref() != Ok("off")
+}
+
+/// A small house on a stage of planks and piles off a deck's edge, its door to one end of
+/// the stage, where goods wait and now and then a lantern hangs, and a skiff made fast
+/// behind it. `ij` is the raft it stands off; `c`, `out` and `along` are its deck's middle,
+/// the way to the water and the way along the edge; `half` and `side` the deck's half width
+/// toward the water and along it. Returns the house, where its goods go, and how far along
+/// the edge the stage lies and half how much of it it takes.
+fn stage_hut(
+    world: &mut World,
+    sizes: &Sizes,
+    ij: (i32, i32),
+    (c, out, along): (DVec3, DVec3, DVec3),
+    (half, side): (f64, f64),
+    h: u32,
+) -> Option<(House, DVec3, f64, f64)> {
+    let name = if (h >> 3) % 100 < 64 {
+        "fisher_hut"
+    } else {
+        "house_narrow"
+    };
+    let [w, tall, d] = sizes.get(name)?;
+    let wide = 4.7 + ((h >> 10) % 5) as f64 * 0.1;
+    let len = (6.8 + ((h >> 13) % 8) as f64 * 0.1).min(side * 2.0 - 0.5);
+    let scale = ((len - 1.9) / d).min((wide - 0.5) / w).min(1.0);
+    let run = (((h >> 8) % 1000) as f64 / 500.0 - 1.0) * (side - len * 0.5 - 0.15);
+    let hand = if h & 1 == 0 { 1.0 } else { -1.0 };
+    // (A step down from the deck, no two alike.)
+    let drop = 0.13 + 0.03 * ((h >> 17) % 4) as f64;
+    let stage = c + out * (half + wide * 0.5 - 0.05) + along * run - DVec3::Y * drop;
+    let walk = KitPiece::new("pile_walk", L)
+        .sized([len as f32, 0.4, wide as f32])
+        .seed((h >> 3) % 6 * 25)
+        .flags(spans::NO_RAIL);
+    // (The stage's +z, where its posts stand, turned to the water.)
+    kit(world, walk, stage, out.x.atan2(out.z));
+    let front = along * hand;
+    let askew = (((h >> 19) % 9) as f64 - 4.0) * 0.012;
+    let yaw = front.x.atan2(front.z) + askew;
+    let at = stage - front * (len * 0.5 - d * scale * 0.5 - 0.15)
+        + out * (wide * 0.5 - w * scale * 0.5 - 0.2);
+    let house = part_at(world, name, at, yaw, scale as f32);
+    if let Some(e) = house {
+        tint(world, e, (h >> 21) as usize % 7);
+    }
+    let end = stage + front * (len * 0.5 - 0.7);
+    if (h >> 7).is_multiple_of(3) {
+        let pole = KitPiece::new("lantern", L).seed(h % 4 * 25);
+        kit(world, pole, end - out * (wide * 0.5 - 0.5), yaw);
+    }
+    if (h >> 5) % 5 < 3 {
+        let at = stage + out * (wide * 0.5 + 0.45 + beam(sizes, "skiff") * 0.5);
+        boat(world, sizes, "skiff", at - front * 0.6, along, 35);
+    }
+    let house = House {
+        name,
+        raft: ij,
+        at,
+        yaw,
+        scale,
+        r: w.max(d) * scale * 0.5,
+        h: tall * scale,
+        along: DQuat::from_rotation_y(yaw) * DVec3::X,
+        half: (w * scale * 0.5, d * scale * 0.5),
+        scaffold: None,
+    };
+    let goods = end + out * (wide * 0.5 - 0.9);
+    Some((house, goods, run, len * 0.5 + 0.1))
 }
 
 /// Whether `VANTRESS_HIGH=tell` asks for a log line for each catwalk, scaffold and mast line
@@ -4104,7 +4282,7 @@ fn roof_road(sizes: &Sizes, houses: &[House], masts: &[Mast], walks: &[Walk]) ->
     let island = islands();
     let home: Vec<Option<usize>> = houses
         .iter()
-        .map(|h| island.get(&raft_at(h.at)).copied())
+        .map(|h| island.get(&h.raft).copied())
         .collect();
     let mut ways: Vec<Link> = Vec::new();
     for ia in 0..houses.len() {
@@ -4690,7 +4868,7 @@ fn over_water(sizes: &Sizes, houses: &[House], masts: &[Mast], plan: &mut High) 
     let island = islands();
     let home: Vec<Option<usize>> = houses
         .iter()
-        .map(|h| island.get(&raft_at(h.at)).copied())
+        .map(|h| island.get(&h.raft).copied())
         .collect();
     let level = |a: DVec3, b: DVec3| (b.x - a.x).hypot(b.z - a.z);
     // The houses that face each other over the water between each two islands.
@@ -4918,7 +5096,7 @@ fn drains(houses: &[House], quays: &Quays, set: &[Set]) -> Vec<Drain> {
         let Some((_, hooks)) = EAVES.iter().find(|e| e.0 == house.name) else {
             continue;
         };
-        let (i, j) = raft_at(house.at);
+        let (i, j) = house.raft;
         let grand = cell(i, j) == b'A';
         let roll = hash(k as i32, 3, 150);
         if roll % 100 >= if grand { 55 } else { 90 } {
@@ -5398,7 +5576,7 @@ fn town_plan(sizes: &Sizes, houses: &[House], ways: &[Crossing], share: u32) -> 
         );
     }
     for (k, h) in houses.iter().enumerate() {
-        let (i, j) = raft_at(h.at);
+        let (i, j) = h.raft;
         let home = kind(h.name) == Some(Kind::Home);
         if home && hash(k as i32, 3, 170) % 100 >= share {
             continue;
@@ -5569,7 +5747,7 @@ fn names(world: &mut World, sizes: &Sizes, houses: &[House]) -> usize {
         let house = houses
             .iter()
             .filter(|h| {
-                let (i, j) = raft_at(h.at);
+                let (i, j) = h.raft;
                 h.name == "warehouse" && cell(i, j) == letter
             })
             .min_by(|a, b| a.at.distance(to).total_cmp(&b.at.distance(to)));
@@ -5715,8 +5893,8 @@ fn swamp_kinds(world: &mut World) -> [&'static str; 2] {
         kind.crown_radius_m = 4.5;
         kind.trunk_radius_m = 0.62;
         kind.bark_color = [0.12, 0.1, 0.082];
-        kind.leaf_color = [0.068, 0.1, 0.044];
-        kind.accent_color = [0.1, 0.115, 0.066];
+        kind.leaf_color = [0.056, 0.074, 0.043];
+        kind.accent_color = [0.088, 0.096, 0.066];
         kind.seasons = None;
         kind.canopy_density = 1.0;
         kind.shape.crown_base = 0.38;
@@ -5735,8 +5913,8 @@ fn swamp_kinds(world: &mut World) -> [&'static str; 2] {
         kind.crown_radius_m = 4.6;
         kind.trunk_radius_m = 0.55;
         kind.bark_color = [0.13, 0.115, 0.095];
-        kind.leaf_color = [0.056, 0.088, 0.036];
-        kind.accent_color = [0.09, 0.1, 0.05];
+        kind.leaf_color = [0.047, 0.063, 0.036];
+        kind.accent_color = [0.078, 0.084, 0.052];
         kind.seasons = None;
         kind.shape.crown_base = 0.4;
         kind.shape.gnarl = 0.7;
@@ -7171,6 +7349,7 @@ mod tests {
     fn a_house_knows_where_its_walls_are() {
         let house = House {
             name: "tenement",
+            raft: (0, 0),
             at: DVec3::ZERO,
             yaw: 0.0,
             scale: 1.0,
@@ -7813,7 +7992,7 @@ mod tests {
         let (sizes, houses, masts, high, over) = planned();
         let island = islands();
         let home = |h: Hold| match h {
-            Hold::Roof(k) => island[&raft_at(houses[k].at)],
+            Hold::Roof(k) => island[&houses[k].raft],
             Hold::Nest(k) => island[&masts[k].side.0],
         };
         // Who rides or walks from which island to which: down a zip line one way, along a
@@ -7905,7 +8084,7 @@ mod tests {
         let groups = joined(houses.len(), &roofs.links);
         let mut wards: BTreeMap<usize, HashSet<usize>> = BTreeMap::new();
         for (k, h) in houses.iter().enumerate() {
-            let home = island[&raft_at(h.at)];
+            let home = island[&h.raft];
             wards.entry(home).or_default().insert(groups[k]);
         }
         for (ward, groups) in &wards {
@@ -8137,7 +8316,7 @@ mod tests {
             Hold::Nest(k) => masts[k].at,
         };
         let home = |h: Hold| match h {
-            Hold::Roof(_) => island.get(&raft_at(at(h))).copied(),
+            Hold::Roof(k) => island.get(&houses[k].raft).copied(),
             Hold::Nest(k) => island.get(&masts[k].side.0).copied(),
         };
         let letter = |k: usize| {
