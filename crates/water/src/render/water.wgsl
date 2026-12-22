@@ -1871,6 +1871,81 @@ fn rain_specks(wp: vec2<f32>, mm_h: f32, pixel: f32) -> vec2<f32> {
     return vec2<f32>(specks * seen, mean * (1.0 - seen));
 }
 
+// Life in a swamp's still water (`swamp_rises`): the rings where marsh gas bubbles up and
+// bursts, and fewer, wider ones where a fish or a frog breaks the surface. Each class: its
+// grid's cell (m), the share of cells with a source, the time between rings (s, least and
+// spread), the share of that the ring runs, how fast it spreads (m/s), its crests' length
+// (m) and its steepest slope. (Ripples a few centimeters long run at a quarter to a third of
+// a meter a second and fade within a meter or two; the drawn crests stand for the packet.)
+const RISE_GAS_CELL: f32 = 2.5;
+const RISE_GAS_SHARE: f32 = 0.45;
+const RISE_FISH_CELL: f32 = 9.0;
+const RISE_FISH_SHARE: f32 = 0.5;
+// How fast a ring's train of crests lengthens, against how fast it runs (capillary ripples
+// disperse: the short ones outrun the long).
+const RISE_SPREAD: f32 = 0.25;
+
+// One class of rings at world `p`: slope (x, y), the burst's fleck of froth (z), and the mean
+// square slope of crests too fine for the pixel to draw (w). (Seen from a roof the crests are
+// lost, but a ring still shows, as a band where the mirror breaks up; that band widens as the
+// ring runs, its crests dispersing into a train.)
+fn rise_layer(p: vec2<f32>, cell_m: f32, share: f32, period0: f32, period_span: f32, runs: f32,
+              speed: f32, lambda: f32, slope: f32, pixel: f32, seed: f32) -> vec4<f32> {
+    let seen = 1.0 - smoothstep(lambda * 0.2, lambda * 0.45, pixel);
+    let q = p / cell_m;
+    let cell = floor(q);
+    let k = TAU / lambda;
+    let t = time_s();
+    var out = vec4<f32>(0.0);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = cell + vec2<f32>(f32(x), f32(y));
+            let h = hash12(c + vec2<f32>(seed, 1.3));
+            if (h > share) { continue; }
+            let period = period0 + period_span * hash12(c + vec2<f32>(5.1, seed));
+            let life = fract(t / period + hash12(c + vec2<f32>(seed, 8.7)));
+            if (life > runs) { continue; }
+            let u = life / runs;
+            let age = life * period;
+            // (Each ring from a new place in its cell: a burst doesn't come up twice at a spot.)
+            let turn = floor(t / period + hash12(c + vec2<f32>(seed, 8.7)));
+            let at = (c + vec2<f32>(0.15) + 0.7 * vec2<f32>(hash12(c + vec2<f32>(turn, seed)), hash12(c + vec2<f32>(seed, turn + 3.7)))) * cell_m;
+            let d = p - at;
+            let r = length(d);
+            let front = speed * age;
+            let x0 = r - front;
+            let w = 1.3 * lambda + RISE_SPREAD * front;
+            if (abs(x0) > 3.0 * w) {
+                // (Still the burst's fleck, while it lasts.)
+                out.z = max(out.z, (1.0 - smoothstep(lambda * 0.3, lambda * 0.6, r)) * (1.0 - smoothstep(0.0, 0.12, u)));
+                continue;
+            }
+            // A ring spreads its energy over its turn and loses it as it goes: fainter as it
+            // widens and as it ages.
+            let a = slope / k * min(1.0, sqrt(lambda * 6.0 / max(front, 1e-3))) * (1.0 - u);
+            let env = exp(-(x0 * x0) / (w * w));
+            let dhdr = a * env * (-k * sin(k * x0) - cos(k * x0) * 2.0 * x0 / (w * w));
+            out = vec4<f32>(out.xy + d / max(r, 1e-3) * dhdr * seen, out.zw);
+            out.z = max(out.z, (1.0 - smoothstep(lambda * 0.3, lambda * 0.6, r)) * (1.0 - smoothstep(0.0, 0.12, u)) * seen);
+            // (Past the pixel: the train's mean square slope, smeared over the pixel it falls in.)
+            let wpx = max(w, pixel);
+            // (Only once the ring has outrun its own width: before that the band is a blurred
+            // disc, not a ring.)
+            let band = exp(-(x0 * x0) / (wpx * wpx)) * w / wpx * smoothstep(0.5 * w, 2.0 * w, front);
+            out.w += 0.5 * (a * k) * (a * k) * band * (1.0 - seen);
+        }
+    }
+    return out;
+}
+
+// The swamp's rings at world `p` (`fs_body`, on a sump's still water between the breeze's
+// patches): slope (x, y), froth (z) and the unresolved crests' mean square slope (w).
+fn swamp_rises(p: vec2<f32>, pixel: f32) -> vec4<f32> {
+    let gas = rise_layer(p, RISE_GAS_CELL, RISE_GAS_SHARE, 3.0, 5.0, 0.55, 0.26, 0.07, 0.3, pixel, 2.0);
+    let fish = rise_layer(p, RISE_FISH_CELL, RISE_FISH_SHARE, 7.0, 9.0, 0.7, 0.34, 0.22, 0.3, pixel, 11.0);
+    return vec4<f32>(gas.xy + fish.xy, gas.z * 0.7, gas.w + fish.w);
+}
+
 fn rain_gradient(p: vec2<f32>, mm_h: f32, fade_in: f32, vel: vec2<f32>) -> vec2<f32> {
     let fade = fade_in * (1.0 - smoothstep(1.2, 3.0, length(vel)));
     if (mm_h <= 0.01 || fade <= 0.0) { return vec2<f32>(0.0); }
@@ -4172,6 +4247,8 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let swampy = smoothstep(0.02, 0.15, max(sk.x, sk.y));
     var paw = 1.0;
     var gusty = 1.0;
+    // How still and open it lies here, for the swamp's rings.
+    var glass = 0.0;
     if (swampy > 0.0) {
         let drift = wind_dir * time_s() * (0.4 + 0.1 * wind);
         let pn = value_noise2(TURN_A * (wp - drift) * PAW_SCALE + vec2<f32>(6.3, 2.8)) * 0.7
@@ -4181,6 +4258,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         gusty = smoothstep(0.6, 0.76, pn);
         paw = mix(1.0, PAW_CALM + (PAW_GUST - PAW_CALM) * gusty, swampy);
         rough_cap = mix(1.0, mix(PAW_GLASS_ROUGH, 1.0, gusty), swampy);
+        glass = swampy * (1.0 - gusty);
     }
     let touch = smoothstep(1.15, 1.6, g0);
     let reach = max(exposure, touch * 0.7);
@@ -4277,6 +4355,18 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     bubbles += boil.x * 0.8;
     g += boil.yz;
     vel += plunge_flow(in.rel);
+    // The swamp's still water is alive: rings spread where marsh gas bursts and where a fish
+    // or a frog breaks the surface, crossing the houses mirrored in it. (Not under the weed,
+    // which holds the ripples down, nor in the breeze's patches, where the wind's own waves
+    // hide them.)
+    let lively = glass * (1.0 - saturate(floating.x + floating.y));
+    if (lively > 0.0) {
+        let rises = swamp_rises(wp, pixel);
+        g += rises.xy * lively;
+        foam += rises.z * lively;
+        slope_var += rises.w * lively;
+        rough_cap = max(rough_cap, sqrt(sqrt(rises.w * lively)));
+    }
     n = normalize(n + vec3<f32>(-g.x, 0.0, -g.y));
     // The swash: its own slope where it runs free (the lake's waves have become it), and the
     // foam its bores and run-up tips make.
