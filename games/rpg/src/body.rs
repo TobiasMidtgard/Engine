@@ -26,7 +26,7 @@ use engine_ui::el::El;
 use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Corners, Justify, Shadow};
+use engine_ui::style::{Align, Corners, Justify, Pick};
 use engine_ui::toast::{self, ToastKind};
 use engine_ui::widgets;
 use serde_json::{Value, json};
@@ -160,24 +160,34 @@ pub fn open(world: &mut World) {
 
 /// Where each part sits on the figure (seen from the front: your right on the left), left,
 /// top, width, height and corner, logical px in a [`FIGURE`] box.
-const PARTS: [(BodyZone, [f32; 4], f32); 16] = [
-    (BodyZone::Head, [118.0, 6.0, 64.0, 74.0], 32.0),
-    (BodyZone::Neck, [135.0, 82.0, 30.0, 22.0], 6.0),
-    (BodyZone::Chest, [94.0, 106.0, 112.0, 94.0], 16.0),
-    (BodyZone::Belly, [102.0, 202.0, 96.0, 72.0], 12.0),
-    (BodyZone::UpperArmR, [58.0, 110.0, 32.0, 96.0], 14.0),
-    (BodyZone::UpperArmL, [210.0, 110.0, 32.0, 96.0], 14.0),
-    (BodyZone::ForearmR, [48.0, 210.0, 30.0, 90.0], 13.0),
-    (BodyZone::ForearmL, [222.0, 210.0, 30.0, 90.0], 13.0),
-    (BodyZone::HandR, [42.0, 304.0, 32.0, 42.0], 12.0),
-    (BodyZone::HandL, [226.0, 304.0, 32.0, 42.0], 12.0),
-    (BodyZone::ThighR, [102.0, 278.0, 46.0, 104.0], 14.0),
-    (BodyZone::ThighL, [152.0, 278.0, 46.0, 104.0], 14.0),
-    (BodyZone::KneeR, [105.0, 385.0, 40.0, 34.0], 12.0),
-    (BodyZone::KneeL, [155.0, 385.0, 40.0, 34.0], 12.0),
-    (BodyZone::ShinR, [107.0, 422.0, 36.0, 112.0], 12.0),
-    (BodyZone::ShinL, [157.0, 422.0, 36.0, 112.0], 12.0),
+const PARTS: [(BodyZone, &str, [f32; 4]); 16] = [
+    (BodyZone::Head, "head", [121.0, 6.0, 58.0, 72.0]),
+    (BodyZone::Neck, "neck", [134.0, 80.0, 32.0, 23.0]),
+    (BodyZone::Chest, "chest", [88.0, 106.0, 124.0, 94.0]),
+    (BodyZone::Belly, "belly", [94.0, 204.0, 112.0, 68.0]),
+    (
+        BodyZone::UpperArmR,
+        "upper_arm_r",
+        [58.0, 112.0, 31.0, 94.0],
+    ),
+    (
+        BodyZone::UpperArmL,
+        "upper_arm_l",
+        [211.0, 112.0, 31.0, 94.0],
+    ),
+    (BodyZone::ForearmR, "forearm_r", [50.0, 210.0, 32.0, 88.0]),
+    (BodyZone::ForearmL, "forearm_l", [218.0, 210.0, 32.0, 88.0]),
+    (BodyZone::HandR, "hand_r", [42.0, 302.0, 32.0, 48.0]),
+    (BodyZone::HandL, "hand_l", [226.0, 302.0, 32.0, 48.0]),
+    (BodyZone::ThighR, "thigh_r", [96.0, 278.0, 52.0, 104.0]),
+    (BodyZone::ThighL, "thigh_l", [152.0, 278.0, 52.0, 104.0]),
+    (BodyZone::KneeR, "knee_r", [106.0, 386.0, 38.0, 32.0]),
+    (BodyZone::KneeL, "knee_l", [156.0, 386.0, 38.0, 32.0]),
+    (BodyZone::ShinR, "shin_r", [106.0, 422.0, 38.0, 118.0]),
+    (BodyZone::ShinL, "shin_l", [156.0, 422.0, 38.0, 118.0]),
 ];
+/// The margin round each zone's pictures (engine_ui's make_gilt.py, BODY_M).
+const PART_M: f32 = 10.0;
 /// The figure's box, logical px.
 const FIGURE: [f32; 2] = [300.0, 545.0];
 
@@ -188,61 +198,68 @@ pub fn state_colour(state: &str) -> Color {
         "injured" => Color::hexa(0xe2782ee0),
         "crippled" => Color::hexa(0xc6302ae8),
         "severed" => Color::hexa(0x00000000),
-        _ => Color::hexa(0xffffff16),
+        _ => Color::hexa(0x4a3e2aff),
     }
 }
 
-/// One part of the figure: coloured by its wound, ringed red while it bleeds, with linen
-/// across it once dressed, splints down its sides, and a pale line where it scarred.
+/// One part of the figure: a shaded plate coloured by its wound inside a gold line (red and
+/// haloed while it bleeds), with linen across it once dressed, splints down its sides, and
+/// a pale line where it scarred (pictures from engine_ui's make_gilt.py).
 fn part(z: BodyZone, w: &ZoneInjury, c: &ZoneCare, scarred: bool, splinted: bool) -> El {
-    let (rect, round) = PARTS
+    let (name, rect) = PARTS
         .iter()
         .find(|(p, _, _)| *p == z)
-        .map_or(([0.0; 4], 0.0), |(_, r, k)| (*r, *k));
+        .map_or(("head", [0.0; 4]), |(_, n, r)| (*n, *r));
     let [x, y, wd, ht] = rect;
     let st = wounds::state(w);
-    let fill = state_colour(st);
     let bleeding = w.bleeding > 0.0;
-    let (bw, bc) = if bleeding {
-        (2.5, Color::hexa(0xff3b30ff))
-    } else if st == "severed" {
-        (2.0, Color::hexa(0xc6302aff))
+    let severed = st == "severed";
+    let edge = if bleeding {
+        Color::hexa(0xff4a3cff)
+    } else if severed {
+        Color::hexa(0xc6302ad0)
     } else if st.is_empty() {
-        (1.0, Color::hexa(0xffffff3a))
+        Color::hexa(0xc9a86ac0)
     } else {
-        (1.5, Color::hexa(0xffffff80))
+        Color::hexa(0xf2dca8ff)
     };
-    let mut el = El::new().with_style(move |s| {
-        let s = s
-            .at(x, y)
-            .size(wd, ht)
-            .bg(fill)
-            .border(bw, bc)
-            .radius(Corners::all(round));
-        if bleeding {
-            s.shadow(Shadow::glow(Color::hexa(0xff3b30aa), 14.0))
-        } else {
-            s
-        }
-    });
+    let layer = move |kind: &str, tint: Color| {
+        El::icon(format!("gilt_body_{name}_{kind}"))
+            .icon_tint(tint)
+            .with_style(move |s| {
+                s.at(-PART_M, -PART_M)
+                    .size(wd + 2.0 * PART_M, ht + 2.0 * PART_M)
+                    .pick(Pick::Ignore)
+            })
+    };
+    let mut el = El::new().with_style(move |s| s.at(x, y).size(wd, ht));
+    if bleeding {
+        el = el.child(layer("glow", Color::hexa(0xff3b30c0)));
+    }
+    if !severed {
+        el = el.child(layer("fill", state_colour(st)));
+    }
+    el = el.child(layer("edge", edge));
     if scarred {
         el = el.child(El::new().with_style(move |s| {
             s.at(wd * 0.18, ht * 0.46)
                 .size(wd * 0.64, 2.5)
                 .bg(Color::hexa(0xf0d2bcdd))
+                .radius(Corners::all(1.0))
                 .rotate_deg(-24.0)
         }));
     }
     if c.dressed && !w.severed && (w.wound > 0.005 || splinted) {
         el = el.child(El::new().with_style(move |s| {
-            s.at(0.0, ht * 0.36)
-                .size(wd - 2.0 * bw, ht * 0.26)
-                .bg(Color::hexa(0xf3ecdce6))
+            s.at(1.0, ht * 0.36)
+                .size(wd - 2.0, ht * 0.26)
+                .bg(Color::hexa(0xece2cce8))
+                .border(1.0, Color::hexa(0x9c8a6aff))
                 .radius(Corners::all(3.0))
         }));
     }
     if splinted {
-        for left in [1.0, wd - 2.0 * bw - 6.0] {
+        for left in [-3.0, wd - 2.0] {
             el = el.child(El::new().with_style(move |s| {
                 s.at(left, -6.0)
                     .size(5.0, ht + 12.0)
@@ -264,22 +281,23 @@ fn figure(inj: &BodyInjuries, care: &Care, now: f64) -> El {
         fig = fig.child(part(z, inj.get(z), c, scarred, splinted));
     }
     // Which side is which (seen from the front).
-    fig.child(small("R", 15.0, Colors::text_faint()).with_style(|s| s.at(6.0, 6.0)))
-        .child(small("L", 15.0, Colors::text_faint()).with_style(|s| s.at(282.0, 6.0)))
+    fig.child(small("R", 15.0, Colors::accent()).with_style(|s| s.at(6.0, 6.0)))
+        .child(small("L", 15.0, Colors::accent()).with_style(|s| s.at(282.0, 6.0)))
 }
 
+/// A wound colour in the key: a small lit diamond.
 fn key_swatch(state: &str, text: &str) -> El {
     let fill = state_colour(state);
     El::new()
         .class("row")
-        .with_style(|s| s.gap(6.0).align_items(Align::Center))
+        .with_style(|s| s.gap(8.0).align_items(Align::Center))
         .child(El::new().with_style(move |s| {
-            s.size(14.0, 14.0)
+            s.size(11.0, 11.0)
                 .bg(fill)
-                .border(1.0, Color::hexa(0xffffff70))
-                .radius(Corners::all(3.0))
+                .border(1.0, Color::hexa(0xe8cf98ff))
+                .rotate_deg(45.0)
         }))
-        .child(small(text.to_string(), 13.0, Colors::text_dim()))
+        .child(small(text.to_string(), 14.0, Colors::text_dim()))
 }
 
 fn plate(title: &str, width: f32) -> El {

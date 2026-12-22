@@ -18,7 +18,7 @@ use engine_ui::el::El;
 use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Corners, Justify};
+use engine_ui::style::{Align, Justify};
 use engine_ui::toast::{self, ToastKind};
 use engine_ui::widgets;
 use serde_json::{Value, json};
@@ -374,17 +374,18 @@ fn plate(title: &str, width: f32) -> El {
         .child(heading(title))
 }
 
+/// One of the vessel's room: a gilt setting, with a cut gem in the enchantment's colour
+/// once filled.
 fn gem(fill: Option<[f32; 3]>) -> El {
-    let (bg, border) = match fill {
-        Some(c) => (colour(c), Color::hexa(0xffffffcc)),
-        None => (Color::hexa(0xffffff10), Color::hexa(0xffffff55)),
-    };
-    El::new().with_style(move |s| {
-        s.size(30.0, 30.0)
-            .bg(bg)
-            .border(1.5, border)
-            .radius(Corners::all(6.0))
-    })
+    let mut el = El::icon("gilt_gem_socket").with_style(|s| s.size(40.0, 40.0));
+    if let Some(c) = fill {
+        el = el.child(
+            El::icon("gilt_gem_fill")
+                .icon_tint(colour(c))
+                .with_style(|s| s.at(5.0, 5.0).size(30.0, 30.0)),
+        );
+    }
+    el
 }
 
 fn row() -> El {

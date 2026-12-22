@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="64"><stop offset="0" stop-color="#fff4d2"/><stop offset="0.2" stop-color="#edd294"/><stop offset="0.46" stop-color="#b48f55"/><stop offset="0.66" stop-color="#f4dfab"/><stop offset="0.84" stop-color="#c9a566"/><stop offset="1" stop-color="#8e6c38"/></linearGradient>
+</defs>
+<path d="M32 3 L61 32 L32 61 L3 32 Z" fill="#0d0a06" fill-opacity="0.85" stroke="url(#gold)" stroke-width="2.2" stroke-linejoin="round"/><path d="M32 7.5 L56.5 32 L32 56.5 L7.5 32 Z" fill="none" stroke="#d4b77f" stroke-opacity="0.45" stroke-width="1"/>
+</svg>

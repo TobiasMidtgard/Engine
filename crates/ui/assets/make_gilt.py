@@ -797,6 +797,136 @@ FRAMES = {
 }
 
 
+# ------------------------------------------------------------------------------ body figure
+
+# The wounds screen's figure, seen from the front (its right on the left), in a 300 x 545
+# box: one plate per body zone. Each zone gets three pictures cut to its own box plus
+# BODY_M on every side: `fill` (white, shaded; the game tints it by the wound), `edge` (its
+# outline) and `glow` (a soft halo, shown while it bleeds).
+BODY_M = 10
+BODY = {
+    "head": ("ellipse", (150, 42, 29, 36)),
+    "neck": ("poly", [(138, 80), (162, 80), (166, 103), (134, 103)], 5),
+    "chest": ("poly", [(108, 106), (192, 106), (212, 116), (206, 160), (198, 200),
+                       (102, 200), (94, 160), (88, 116)], 12),
+    "belly": ("poly", [(103, 204), (197, 204), (198, 236), (206, 272), (94, 272),
+                       (102, 236)], 10),
+    "upper_arm_r": ("poly", [(66, 112), (85, 112), (89, 130), (82, 206), (58, 204),
+                             (60, 130)], 11),
+    "forearm_r": ("poly", [(57, 210), (82, 210), (77, 256), (71, 298), (50, 296),
+                           (52, 256)], 10),
+    "hand_r": ("poly", [(48, 302), (70, 302), (74, 322), (68, 344), (56, 350), (44, 340),
+                        (42, 318)], 7),
+    "thigh_r": ("poly", [(96, 278), (148, 278), (146, 330), (142, 382), (108, 382),
+                         (100, 330)], 12),
+    "knee_r": ("poly", [(108, 386), (142, 386), (144, 402), (140, 418), (110, 418),
+                        (106, 402)], 9),
+    "shin_r": ("poly", [(108, 422), (142, 422), (140, 470), (136, 510), (144, 530),
+                        (144, 540), (108, 540), (106, 532), (114, 510), (110, 470)], 6),
+}
+for _z in list(BODY):
+    if _z.endswith("_r"):
+        _k, _pts, _r = BODY[_z]
+        BODY[_z[:-2] + "_l"] = (_k, [(300 - x, y) for x, y in reversed(_pts)], _r)
+
+
+def rounded_poly(pts, r):
+    """A closed path through `pts` with each corner rounded by up to `r`."""
+    n = len(pts)
+    out = []
+    for i in range(n):
+        p0, p1, p2 = pts[i - 1], pts[i], pts[(i + 1) % n]
+        def toward(a, b, d):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            ln = max((dx * dx + dy * dy) ** 0.5, 1e-6)
+            d = min(d, ln * 0.45)
+            return (a[0] + dx / ln * d, a[1] + dy / ln * d)
+        a = toward(p1, p0, r)
+        b = toward(p1, p2, r)
+        out.append((a, p1, b))
+    d = f"M{out[0][2][0]:.2f} {out[0][2][1]:.2f}"
+    for i in range(1, n + 1):
+        a, c, b = out[i % n]
+        d += f" L{a[0]:.2f} {a[1]:.2f} Q{c[0]:.2f} {c[1]:.2f} {b[0]:.2f} {b[1]:.2f}"
+    return d + " Z"
+
+
+def body_shape(spec):
+    """The zone's path and its box (x, y, w, h) in figure units."""
+    if spec[0] == "ellipse":
+        cx, cy, rx, ry = spec[1]
+        d = (f"M{cx - rx} {cy} A{rx} {ry} 0 1 1 {cx + rx} {cy} "
+             f"A{rx} {ry} 0 1 1 {cx - rx} {cy} Z")
+        return d, (cx - rx, cy - ry, 2 * rx, 2 * ry)
+    _, pts, r = spec
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return rounded_poly(pts, r), (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+
+
+def body_svg(spec, kind):
+    d, (x, y, w, h) = body_shape(spec)
+    m = BODY_M
+    vx, vy, vw, vh = x - m, y - m, w + 2 * m, h + 2 * m
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vx} {vy} {vw} {vh}" '
+            f'width="{vw}" height="{vh}">\n')
+    if kind == "fill":
+        defs = (f'<linearGradient id="s" gradientUnits="userSpaceOnUse" x1="{x}" y1="{y}" '
+                f'x2="{x + w * 0.35}" y2="{y + h}"><stop offset="0" stop-color="#ffffff"/>'
+                '<stop offset="0.55" stop-color="#d9d9d9"/><stop offset="1" '
+                'stop-color="#9a9a9a"/></linearGradient>')
+        body = (f'<path d="{d}" fill="url(#s)"/>'
+                f'<path d="{d}" fill="none" stroke="#000000" stroke-opacity="0.35" '
+                'stroke-width="3"/>')
+    elif kind == "edge":
+        defs = ""
+        body = (f'<path d="{d}" fill="none" stroke="#ffffff" stroke-width="1.6" '
+                'stroke-linejoin="round"/>')
+    else:
+        defs = blur("b", 4.5)
+        body = f'<path d="{d}" fill="#ffffff" filter="url(#b)"/>'
+    return head + f"<defs>{defs}</defs>\n{body}\n</svg>\n"
+
+
+def body_table():
+    """The zones' boxes as body.rs's PARTS table wants them."""
+    rows = []
+    for z, spec in BODY.items():
+        _, (x, y, w, h) = body_shape(spec)
+        rows.append(f'("{z}", [{x:.1f}, {y:.1f}, {w:.1f}, {h:.1f}])')
+    return rows
+
+
+def gem_fill():
+    """A cut gem, facets in greys (the game tints it by the enchantment's colour)."""
+    c, r, t = 32, 25, 10
+    top, rt, bot, lt = (c, c - r), (c + r, c), (c, c + r), (c - r, c)
+    tt, tr, tb, tl = (c, c - t), (c + t, c), (c, c + t), (c - t, c)
+    def poly(pts, fill):
+        return ('<path d="M' + " L".join(f"{x} {y}" for x, y in pts)
+                + f' Z" fill="{fill}"/>')
+    body = "".join([
+        poly([top, rt, tr, tt], "#e6e6e6"),
+        poly([rt, bot, tb, tr], "#8a8a8a"),
+        poly([bot, lt, tl, tb], "#b4b4b4"),
+        poly([lt, top, tt, tl], "#ffffff"),
+        poly([tt, tr, tb, tl], "#f2f2f2"),
+        f'<path d="M{c - 6} {c - 3} L{c - 2} {c - 7}" stroke="#ffffff" stroke-width="2" '
+        'stroke-linecap="round"/>',
+    ])
+    return svg(64, body)
+
+
+def gem_socket():
+    """The gilt setting a gem sits in: a dark diamond in a double gold line."""
+    defs = gold(64)
+    body = (f'<path d="{dia(32, 32, 29)}" fill="#0d0a06" fill-opacity="0.85" stroke="url(#gold)" '
+            'stroke-width="2.2" stroke-linejoin="round"/>'
+            f'<path d="{dia(32, 32, 24.5)}" fill="none" stroke="#d4b77f" stroke-opacity="0.45" '
+            'stroke-width="1"/>')
+    return svg(64, body, defs)
+
+
 def write(root, rel, text):
     path = os.path.join(root, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -826,6 +956,13 @@ def main():
         write(root, f"icons/gilt_spell_{name}.svg", glyph(shape, "flat"))
     for name, make in FRAMES.items():
         write(root, f"frames/{name}.svg", make())
+    write(root, "icons/gilt_gem_fill.svg", gem_fill())
+    write(root, "icons/gilt_gem_socket.svg", gem_socket())
+    for zone, spec in BODY.items():
+        for kind in ("fill", "edge", "glow"):
+            write(root, f"icons/gilt_body_{zone}_{kind}.svg", body_svg(spec, kind))
+    if os.environ.get("GILT_BODY_TABLE"):
+        print("\n".join(body_table()))
 
 
 if __name__ == "__main__":
