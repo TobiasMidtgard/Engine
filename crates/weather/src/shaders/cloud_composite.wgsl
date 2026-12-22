@@ -14,6 +14,12 @@ struct Celestial {
     flash: vec4<f32>,      // a lightning flash inside the cloud: camera-relative position (m), intensity (cd; 0 = none)
     haze: vec4<f32>,       // the damp air under the clouds: extinction at the ground (1/m), scale height (m), drawn out to (m), samples along a ray
     water: vec4<f32>,      // open water round the camera: its level over the camera (m; far below: none)
+    dust_front: vec4<f32>, // dust in the air (dust.wgsl, `DustAir`)
+    dust_level: vec4<f32>,
+    dust_noise: vec4<f32>,
+    dust_light: vec4<f32>,
+    dust_light_dir: vec4<f32>,
+    dust_wind: vec4<f32>,  // the way the wind blows (x, z), how far it has blown (m, wrapped at 3600), how much it tears the dust into streaks 0..1
 };
 
 @group(1) @binding(0) var<uniform> sky: Celestial;
@@ -21,6 +27,7 @@ struct Celestial {
 @group(1) @binding(2) var cloud_depth: texture_2d<f32>;
 @group(1) @binding(3) var clear_sky: texture_2d<f32>;
 @group(1) @binding(4) var scene_depth: texture_depth_2d;
+@group(1) @binding(5) var dust_noise: texture_3d<f32>;
 
 fn camera_dir(uv: vec2<f32>) -> vec3<f32> {
     if (frame.exposure.w > 0.5) {
@@ -348,6 +355,17 @@ fn fs_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
         let near = fog_in_front(dir, in.position.xy, rain_distance(half_opacity_depth(depth.z), depth, back_km));
         fogged = mix(fogged, c * near.a + near.rgb, w);
     }
+    // A wall of dust a few kilometers off has only the fog in front of it as well. With the
+    // fog of the whole ray over it (down to the far ground, in the wall's own shadow there),
+    // its foot seen from the air was a dark veil with black holes, ruled off at the horizon.
+    if (dust_present(dust_air())) {
+        let front = cloud_span(in.uv).x;
+        let close = (1.0 - cl.a) * (1.0 - smoothstep(8.0, 16.0, front));
+        if (close > 0.01) {
+            let near = fog_in_front(dir, in.position.xy, front * 1000.0);
+            fogged = mix(fogged, c * near.a + near.rgb, close);
+        }
+    }
     return vec4<f32>(min(fogged, vec3(60000.0)), 1.0);
 }
 
@@ -648,4 +666,125 @@ fn fs_haze(in: FullscreenOut) -> @location(0) vec4<f32> {
     // scene: the haze dims only the second (dimming both drew a dark band over a fogged sky).
     let seen = exp(-height_fog_optical_depth(dir, 0.0, end));
     return vec4<f32>(min(pre_expose(light * HAZE_ALBEDO), vec3(60000.0)), 1.0 - dims * seen);
+}
+
+// ---------------------------------------------------------------- dust close by
+fn dust_air() -> DustAir {
+    return DustAir(sky.dust_front, sky.dust_level, sky.dust_noise, sky.dust_light, sky.dust_light_dir);
+}
+
+// Samples of the dust along a pixel's ray out to where the march takes over.
+const DUST_STEPS: i32 = 20;
+// They crowd toward the camera by this power of an even spacing.
+const DUST_CROWD: f32 = 2.5;
+
+// How the wind tears the dust near the camera into streaks: curtains a hundred meters long
+// and ribbons a few meters across that race past downwind, thick and thin by turns (a
+// sandstorm's air is never even, and through it a street's far end comes and goes). A factor
+// on what the dust at camera-relative `at` hides, 1 beyond a few hundred meters, where the
+// streaks are too fine to tell.
+fn dust_streaks(at: vec3<f32>, t: f32) -> f32 {
+    let near = sky.dust_wind.w * (1.0 - smoothstep(180.0, 460.0, t));
+    if (near <= 0.0) { return 1.0; }
+    let q = at + sky.dust_noise.xyz;
+    let wind = sky.dust_wind.xy;
+    let a = dot(q.xz, wind) - sky.dust_wind.z;
+    let c = dot(q.xz, vec2<f32>(-wind.y, wind.x));
+    let big = textureSampleLevel(dust_noise, linear_repeat, vec3<f32>(a / 400.0, q.y / 60.0, c / 90.0), 0.0);
+    let thick = smoothstep(0.2, 0.8, big.g);
+    var m = 0.25 + 1.9 * thick * thick;
+    let close = 1.0 - smoothstep(40.0, 130.0, t);
+    if (close > 0.0) {
+        let small = textureSampleLevel(dust_noise, linear_repeat, vec3<f32>(a / 90.0, q.y / 15.0, c / 20.0) + vec3(0.37, 0.11, 0.73), 0.0);
+        m *= mix(1.0, 0.45 + 2.6 * small.g * small.b, close);
+    }
+    return mix(1.0, m, near);
+}
+
+// The dust between the camera and what a pixel shows, out to `DUST_FAR_M` (beyond, the
+// clouds' march has it): the brown air inside a sandstorm that takes a street's far end, and
+// the wall's face as it closes the last kilometer. At full resolution and against the scene's
+// depth, so a lamp post ten meters off stands clear of the house behind it. Its light in rgb,
+// what it lets through in alpha.
+@fragment
+fn fs_dust(in: FullscreenOut) -> @location(0) vec4<f32> {
+    let da = dust_air();
+    if (!dust_present(da) || frame.exposure.w > 0.5) { discard; }
+    let d = textureLoad(scene_depth, vec2<i32>(in.position.xy), 0);
+    var dir = camera_dir(in.uv);
+    var end = DUST_FAR_M;
+    if (d > 0.0) {
+        let ndc = vec4<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, d, 1.0);
+        let p = frame.inv_view_proj * ndc;
+        let dist = length(p.xyz / p.w);
+        dir = p.xyz / (p.w * max(dist, 1e-4));
+        end = min(end, dist);
+    } else if (frame.planet.w > 0.0) {
+        let ground = ray_shell_mu(frame.camera_world.w, dot(dir, normalize(-frame.planet.xyz)), 0.0);
+        if (ground.x > 0.0) { end = min(end, ground.x); }
+    }
+    // The dust ends at its ceiling: a ray climbing out ends there, and a camera above it
+    // looking up sees none.
+    let h0 = dust_height(da, vec3<f32>(0.0));
+    let climb = (dust_height(da, dir * 1000.0) - h0) * 0.001;
+    var begin = 0.0;
+    if (climb > 1e-6) {
+        end = min(end, max(DUST_CEILING_M - h0, 0.0) / climb);
+    } else if (h0 > DUST_CEILING_M) {
+        if (climb > -1e-6) { discard; }
+        begin = (h0 - DUST_CEILING_M) / -climb;
+    }
+    if (end - begin < 0.5) { discard; }
+
+    let cos_t = dot(dir, da.light_dir.xyz);
+    let key = da.light.rgb * sun_transmittance(vec3<f32>(0.0, 50.0, 0.0));
+    let sky_light = dust_sky_light(da, frame.camera_world.w) * da.light.rgb;
+    let jitter = frame_noise(in.position.xy);
+    let span = end - begin;
+    // Only a ray at the sun has to know how little gets through once the dust has hidden
+    // what lies behind it.
+    let at_sun = d <= 0.0 && cos_t > 0.9997;
+    var light = vec3<f32>(0.0);
+    var through = 1.0;
+    for (var i = 0; i < DUST_STEPS; i++) {
+        let u0 = f32(i) / f32(DUST_STEPS);
+        let u1 = f32(i + 1) / f32(DUST_STEPS);
+        let um = (f32(i) + jitter) / f32(DUST_STEPS);
+        let t = begin + span * pow(um, DUST_CROWD);
+        let at = dir * t;
+        let h = dust_height(da, at);
+        let sigma = dust_sigma(da, dust_noise, at, h, 2) * dust_streaks(at, t);
+        let tau = sigma * (1.0 - dust_far_share(t)) * span * (pow(u1, DUST_CROWD) - pow(u0, DUST_CROWD));
+        if (tau <= 1e-5) { continue; }
+        let part = 1.0 - exp(-tau);
+        // Past where the dust has hidden all but a few thousandths its own light no longer
+        // shows, but what it lets through still counts (the sun's pale disc).
+        if (through >= 0.004) {
+            light += through * part * dust_light(da, dust_noise, at, h, sigma, key, sky_light, cos_t, 3);
+            if (through * (1.0 - part) < 0.004) { light /= 1.0 - through * (1.0 - part); }
+        }
+        through *= 1.0 - part;
+        if (through < select(0.004, 1e-7, at_sun)) {
+            through = 0.0;
+            break;
+        }
+    }
+    if (through > 0.9995) { discard; }
+    var rgb = min(pre_expose(light), vec3(60000.0));
+    // The sun through the dust: a pale disc, amber where the dust is deep. The sky's own
+    // disc is capped at the brightest the picture holds, a few times under the sun's real
+    // brightness, so through dust that passes a hundred-thousandth it was lost in the dust's
+    // glow, where the real sun still shows. Give back what the cap took.
+    let cos_sun = cos(sky.sun.w);
+    let cd = dot(dir, sky.sun.xyz);
+    if (d <= 0.0 && cd > cos_sun && through > 0.0) {
+        let mu = saturate((cd - cos_sun) / (1.0 - cos_sun));
+        let disc = pre_expose(sky.sun_color.rgb / (PI * sky.sun.w * sky.sun.w)
+            * view_transmittance(dir) * (0.4 + 0.6 * sqrt(mu)));
+        let behind = clouds_at(in.uv).a;
+        let deep = saturate(-log(max(through * behind, 1e-9)) / 9.0);
+        let seen = disc * behind * through * mix(vec3<f32>(1.0), vec3<f32>(1.0, 0.7, 0.4), deep);
+        rgb += max(min(seen, vec3(60000.0)) - min(disc, vec3(60000.0)) * behind * through, vec3(0.0));
+    }
+    return vec4<f32>(rgb, through);
 }

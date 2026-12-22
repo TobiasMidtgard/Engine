@@ -29,11 +29,14 @@ pub enum WeatherPreset {
     Blizzard,
     /// Thick ground fog under a calm, humid sky.
     Fog,
+    /// A wall of dust driven by a gale over dry ground (a haboob): day turns to a brown dusk
+    /// and you see a street's length.
+    Sandstorm,
 }
 
 impl WeatherPreset {
     /// Every preset, in a stable order (API listings, UI).
-    pub const ALL: [WeatherPreset; 9] = [
+    pub const ALL: [WeatherPreset; 10] = [
         WeatherPreset::Clear,
         WeatherPreset::PartlyCloudy,
         WeatherPreset::Overcast,
@@ -43,6 +46,7 @@ impl WeatherPreset {
         WeatherPreset::Snow,
         WeatherPreset::Blizzard,
         WeatherPreset::Fog,
+        WeatherPreset::Sandstorm,
     ];
 
     /// Lowercase name used by the API (`"partly_cloudy"`).
@@ -57,6 +61,7 @@ impl WeatherPreset {
             WeatherPreset::Snow => "snow",
             WeatherPreset::Blizzard => "blizzard",
             WeatherPreset::Fog => "fog",
+            WeatherPreset::Sandstorm => "sandstorm",
         }
     }
 
@@ -72,6 +77,7 @@ impl WeatherPreset {
             WeatherPreset::Snow => "Snow",
             WeatherPreset::Blizzard => "Blizzard",
             WeatherPreset::Fog => "Fog",
+            WeatherPreset::Sandstorm => "Sandstorm",
         }
     }
 
@@ -93,6 +99,7 @@ impl WeatherPreset {
             "snow" | "snowy" => WeatherPreset::Snow,
             "blizzard" => WeatherPreset::Blizzard,
             "fog" | "foggy" | "mist" => WeatherPreset::Fog,
+            "sandstorm" | "duststorm" | "dust" | "haboob" => WeatherPreset::Sandstorm,
             _ => return None,
         })
     }
@@ -199,6 +206,7 @@ impl WeatherPreset {
                 // Light: the falling snow's own veil does most of the hiding.
                 fog: 0.08,
                 storm: 0.0,
+                ..base
             },
             WeatherPreset::Blizzard => Regime {
                 cloud_cover: 1.0,
@@ -213,6 +221,7 @@ impl WeatherPreset {
                 pressure_offset_hpa: -14.0,
                 fog: 0.55,
                 storm: 0.0,
+                ..base
             },
             WeatherPreset::Fog => Regime {
                 cloud_cover: 0.35,
@@ -226,6 +235,23 @@ impl WeatherPreset {
                 pressure_offset_hpa: 4.0,
                 fog: 0.85,
                 storm: 0.0,
+                ..base
+            },
+            // A haboob: a gale over dry ground under a sky with a few high heaps. The dust
+            // does the hiding, not fog (the renderer's fog is white).
+            WeatherPreset::Sandstorm => Regime {
+                cloud_cover: 0.22,
+                cloud_density: 0.7,
+                cloud_type: 0.5,
+                precipitation_mm_h: 0.0,
+                wind_speed: 19.0,
+                gustiness: 0.9,
+                temperature_offset_c: -3.0,
+                humidity: 0.16,
+                pressure_offset_hpa: -6.0,
+                fog: 0.0,
+                storm: 0.0,
+                dust: 1.0,
                 ..base
             },
         }
@@ -260,6 +286,9 @@ pub struct Regime {
     pub fog: f32,
     /// Thunderstorm activity, 0..1 (lightning, gust fronts).
     pub storm: f32,
+    /// Dust and sand the wind carries, 0 clear air .. 1 a sandstorm (see
+    /// [`dust_extinction`]).
+    pub dust: f32,
 }
 
 impl Default for Regime {
@@ -277,6 +306,7 @@ impl Default for Regime {
             pressure_offset_hpa: 0.0,
             fog: 0.0,
             storm: 0.0,
+            dust: 0.0,
         }
     }
 }
@@ -299,9 +329,30 @@ impl Regime {
             pressure_offset_hpa: l(self.pressure_offset_hpa, other.pressure_offset_hpa),
             fog: l(self.fog, other.fog),
             storm: l(self.storm, other.storm),
+            dust: l(self.dust, other.dust),
         }
     }
 }
+
+/// How much the dust in the air hides per meter at the ground, for a [`Regime::dust`] of
+/// `dust`: a sandstorm's body (1) lets you see about 250 m (visibility = 3.912 / this), air
+/// a fifth as dusty about 4 km. A dust wall's head, right behind its face, is denser still
+/// ([`DUST_HEAD`]).
+pub fn dust_extinction(dust: f32) -> f32 {
+    let d = dust.clamp(0.0, 1.0);
+    if d <= 0.0 {
+        return 0.0;
+    }
+    0.0157 * d.powf(1.7)
+}
+
+/// A dust wall's head against the storm's body behind it: its first two kilometers are the
+/// thickest (you see 80 m).
+pub const DUST_HEAD: f32 = 3.0;
+
+/// The height dust thins out over above the ground, meters (its extinction falls by e each
+/// time): what a sandstorm's light and the sun's dimming count the column with.
+pub const DUST_SCALE_HEIGHT_M: f32 = 380.0;
 
 /// Cloud layer thickness for a cloud type (0 stratus .. 1 cumulonimbus), meters.
 pub fn cloud_thickness_m(cloud_type: f32) -> f32 {

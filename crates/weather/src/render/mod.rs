@@ -299,6 +299,10 @@ mod tests {
         ] {
             let code = if name == "cloud_noise" {
                 src.to_string()
+            } else if name.starts_with("cloud") {
+                // The clouds' march and the composite share the dust.
+                let with_dust = include_str!("../shaders/dust.wgsl").to_string() + src;
+                compose_shader(&with_dust, frame)
             } else {
                 compose_shader(src, frame)
             };

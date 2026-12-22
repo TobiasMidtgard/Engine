@@ -26,6 +26,7 @@ struct GroundUniform {
     map: [f32; 4],
     rain: [f32; 4],
     params: [f32; 4],
+    sand: [f32; 4],
 }
 
 struct Gpu {
@@ -54,6 +55,8 @@ pub struct GroundFeature {
     heights_known: bool,
     since_upload: f32,
     time: f64,
+    /// How far the sand streamers have run downwind, m (wrapped).
+    sand_travel: f64,
     /// The cover packed this upload, compared with what `bytes` holds.
     packed: Vec<u8>,
     /// What the textures hold, while they hold it.
@@ -259,8 +262,29 @@ impl RenderFeature for GroundFeature {
         // cloud VM at the lake, and ripples ran twice as fast with a mirror on screen).
         if !view.extra_view {
             self.time += view.delta.max(0.0) as f64;
+            // Streamers run at about half the wind's speed.
+            let wind = world
+                .get_resource::<WeatherState>()
+                .map_or(0.0, |s| s.wind.length());
+            self.sand_travel =
+                (self.sand_travel + 0.5 * wind as f64 * view.delta.max(0.0) as f64) % 4096.0;
             self.since_upload += view.delta.max(1.0 / 240.0);
         }
+        // Sand blows over the ground where dust is in the air and the wind can carry it.
+        let sand = world
+            .get_resource::<crate::sim::WeatherSim>()
+            .zip(world.get_resource::<WeatherState>())
+            .map_or([0.0; 4], |(sim, state)| {
+                let wind = engine_core::math::Vec2::new(state.wind.x, state.wind.z);
+                let carried = ((wind.length() - 5.0) / 9.0).clamp(0.0, 1.0);
+                let toward = wind.normalize_or_zero();
+                [
+                    sim.air.dust * carried,
+                    toward.x,
+                    toward.y,
+                    self.sand_travel as f32,
+                ]
+            });
         let (Some(surface), Some(g)) = (world.get_resource::<SurfaceLayers>(), &mut self.gpu)
         else {
             self.active = false;
@@ -308,7 +332,8 @@ impl RenderFeature for GroundFeature {
                 }
             });
             drop(pack);
-            let any = any.into_inner();
+            // Sand blowing over dry ground is drawn here too.
+            let any = any.into_inner() || sand[0] > 0.0;
             self.active = any;
             if any {
                 let size = (grid.width, grid.height);
@@ -412,6 +437,7 @@ impl RenderFeature for GroundFeature {
                 (self.height_ref - view.origin.y) as f32,
                 if self.heights_known { 1.0 } else { 0.0 },
             ],
+            sand,
         };
         gpu.queue
             .write_buffer(&g.uniform, 0, bytemuck::bytes_of(&u));

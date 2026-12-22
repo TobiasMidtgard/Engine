@@ -63,15 +63,16 @@ fn moon_fill(moon_key: bool, moon_lux: f32, ambient_luminance: f32) -> (f32, f32
 }
 
 /// How much the weather already dimmed the light the renderer shades with (its brightest, the
-/// sun or the moon) for thick cloud at the player ([`SkyLights::cloud_dimming`], with the
-/// same floors). The cloud shadow map holds the sunlight the clouds let through relative to
+/// sun or the moon) for thick cloud and for dust at the player ([`SkyLights::cloud_dimming`]
+/// and `dust_dimming`, with the same floors). The cloud shadow map holds the sunlight the clouds let through relative to
 /// that, so the ground under the deck isn't dimmed twice; gaps in it stay at the dimmed sun.
 fn shadow_dimming(lights: &SkyLights) -> f32 {
     if !lights.in_charge {
         return 1.0;
     }
-    let sun = lights.cloud_dimming.max(crate::sky::SUN_DIMMING_FLOOR);
-    let moon = lights.cloud_dimming.max(crate::sky::MOON_DIMMING_FLOOR);
+    let dimming = lights.cloud_dimming * lights.dust_dimming;
+    let sun = dimming.max(crate::sky::SUN_DIMMING_FLOOR);
+    let moon = dimming.max(crate::sky::MOON_DIMMING_FLOOR);
     if lights.sun_lux * sun >= lights.moon_lux * moon {
         sun
     } else {
@@ -105,6 +106,8 @@ struct CloudUniform {
     shadow: [f32; 4],
     far: [f32; 4],
     front: [f32; 4],
+    dust_front: [f32; 4],
+    dust_level: [f32; 4],
 }
 
 #[repr(C)]
@@ -121,6 +124,13 @@ struct CelestialUniform {
     haze: [f32; 4],
     /// Open water round the camera: its level over the camera, m (far below: none).
     water: [f32; 4],
+    /// Dust in the air (dust.wgsl, `DustAir`).
+    dust_front: [f32; 4],
+    dust_level: [f32; 4],
+    dust_noise: [f32; 4],
+    dust_light: [f32; 4],
+    dust_light_dir: [f32; 4],
+    dust_wind: [f32; 4],
 }
 
 struct Target {
@@ -560,6 +570,9 @@ struct Gpu {
     sky_over: wgpu::RenderPipeline,
     geo: wgpu::RenderPipeline,
     haze: wgpu::RenderPipeline,
+    dust: wgpu::RenderPipeline,
+    /// The clouds' shape noise, which the composite's dust reads too.
+    shape_view: wgpu::TextureView,
     shadow_update: wgpu::RenderPipeline,
     shadow_copy: wgpu::RenderPipeline,
     shadow_update_layout: wgpu::BindGroupLayout,
@@ -596,6 +609,12 @@ pub struct CloudFeature {
     lit_by: Option<engine_core::math::Vec3>,
     /// Whether the air is damp enough this frame for the haze pass to draw (`damp_air`).
     haze_drawn: bool,
+    /// Dust is in the air this frame: the composite draws it close by.
+    dust_drawn: bool,
+    /// The main view's camera height over the ground, eased (the dust lies on that ground).
+    dust_over_ground: Option<f32>,
+    /// How far the wind has carried the dust's streaks, m (wrapped).
+    dust_travel: f64,
 }
 
 /// How damp the air under the clouds is for the eye, 0 (dry: the far hills are crisp) .. 1
@@ -884,7 +903,8 @@ impl RenderFeature for CloudFeature {
         });
         let shader = gpu.shader(
             "clouds",
-            &super::shader_source("clouds.wgsl", include_str!("../shaders/clouds.wgsl")),
+            &(super::shader_source("dust.wgsl", include_str!("../shaders/dust.wgsl")).into_owned()
+                + &super::shader_source("clouds.wgsl", include_str!("../shaders/clouds.wgsl"))),
             true,
         );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1018,14 +1038,16 @@ impl RenderFeature for CloudFeature {
                     wgpu::TextureViewDimension::D2,
                     wgpu::TextureSampleType::Depth,
                 ),
+                float_tex(5, wgpu::TextureViewDimension::D3),
             ],
         });
         let composite_shader = gpu.shader(
             "clouds composite",
-            &super::shader_source(
-                "cloud_composite.wgsl",
-                include_str!("../shaders/cloud_composite.wgsl"),
-            ),
+            &(super::shader_source("dust.wgsl", include_str!("../shaders/dust.wgsl")).into_owned()
+                + &super::shader_source(
+                    "cloud_composite.wgsl",
+                    include_str!("../shaders/cloud_composite.wgsl"),
+                )),
             true,
         );
         let composite_pipeline_layout =
@@ -1074,6 +1096,16 @@ impl RenderFeature for CloudFeature {
             &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
             Some(depth_always(gpu)),
         );
+        let dust = fullscreen_pipeline(
+            gpu,
+            "dust close by",
+            &composite_pipeline_layout,
+            &composite_shader,
+            "vs_geo",
+            "fs_dust",
+            &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
+            Some(depth_always(gpu)),
+        );
 
         self.gpu = Some(Gpu {
             uniform,
@@ -1089,6 +1121,8 @@ impl RenderFeature for CloudFeature {
             sky_over,
             geo,
             haze,
+            dust,
+            shape_view,
             shadow_update,
             shadow_copy,
             shadow_update_layout,
@@ -1352,6 +1386,36 @@ impl RenderFeature for CloudFeature {
             })
             .unwrap_or([0.0; 4]);
 
+        // Dust in the air: a sandstorm's wall near enough to see, or the dust all round. It
+        // lies on the ground under the camera (eased, so a step off a ledge doesn't jolt it).
+        let over_ground = world
+            .get_resource::<engine_world::Ground>()
+            .and_then(|g| g.height(origin))
+            .map_or(origin.y, |y| origin.y - y)
+            .clamp(0.0, 100_000.0) as f32;
+        let over_ground = match self.dust_over_ground {
+            Some(was) if (was - over_ground).abs() < 200.0 && !view.extra_view => {
+                was + (over_ground - was) * 0.08
+            }
+            _ => over_ground,
+        };
+        if !view.extra_view {
+            self.dust_over_ground = Some(over_ground);
+        }
+        let (dust_front, dust_level) = sim
+            .dust_field(DVec2::new(origin.x, origin.z), settings.max_distance_m)
+            .map_or(([0.0; 4], [0.0; 4]), |d| {
+                (
+                    [d.toward.x, d.toward.y, d.ahead_m, d.rise_m],
+                    [
+                        crate::presets::dust_extinction(d.before),
+                        crate::presets::dust_extinction(d.behind),
+                        d.head,
+                        over_ground,
+                    ],
+                )
+            });
+        self.dust_drawn = dust_level[0].max(dust_level[1]) > 0.0;
         let u = CloudUniform {
             layer: [
                 altitude,
@@ -1410,6 +1474,8 @@ impl RenderFeature for CloudFeature {
             } else {
                 [0.0; 4]
             },
+            dust_front,
+            dust_level,
         };
         gpu.queue
             .write_buffer(&g.uniform, 0, bytemuck::bytes_of(&u));
@@ -1461,6 +1527,22 @@ impl RenderFeature for CloudFeature {
         } else {
             [0.0; 4]
         };
+        // The wind tears the dust near the camera into streaks, from a fresh breeze up.
+        let dust_wind = {
+            let wind = engine_core::math::Vec2::new(state.wind.x, state.wind.z);
+            let speed = wind.length();
+            if !view.extra_view {
+                self.dust_travel =
+                    (self.dust_travel + (speed * view.delta.max(0.0)) as f64) % 3600.0;
+            }
+            let toward = wind.normalize_or_zero();
+            [
+                toward.x,
+                toward.y,
+                self.dust_travel as f32,
+                ((speed - 5.0) / 9.0).clamp(0.0, 1.0),
+            ]
+        };
         let lat = climate.latitude_deg.to_radians();
         let sidereal = (state.time_of_day_h / 24.0 + state.day_of_year / climate.year_days) * TAU;
         let size = self.targets().map(|t| t.size).unwrap_or((1, 1));
@@ -1490,6 +1572,12 @@ impl RenderFeature for CloudFeature {
                 0.0,
                 0.0,
             ],
+            dust_front,
+            dust_level,
+            dust_noise: u.noise,
+            dust_light: [key_color.x, key_color.y, key_color.z, 0.0],
+            dust_light_dir: [key_dir.x, key_dir.y, key_dir.z, 0.0],
+            dust_wind,
         };
         self.haze_drawn = haze[0] > 0.0;
         gpu.queue
@@ -1616,6 +1704,10 @@ impl RenderFeature for CloudFeature {
                 binding: 4,
                 resource: wgpu::BindingResource::TextureView(ctx.scene_depth_copy),
             },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(&g.shape_view),
+            },
         ];
         // Rebuilt every frame: the renderer's depth copy is recreated on resize.
         self.composite = Some(
@@ -1665,6 +1757,11 @@ impl RenderFeature for CloudFeature {
         }
         pass.set_pipeline(pipeline);
         pass.draw(0..3, 0..1);
+        // The dust close by lies in front of all of it.
+        if phase == RenderPhase::Transparent && self.dust_drawn && self.noise_ready {
+            pass.set_pipeline(&g.dust);
+            pass.draw(0..3, 0..1);
+        }
     }
 
     fn needs_scene_copy(&self) -> bool {

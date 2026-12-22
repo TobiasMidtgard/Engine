@@ -76,6 +76,12 @@ pub struct SkyLights {
     pub sun_lux: f32,
     /// Factor the sun was dimmed by because thick cloud covers it (1 = not dimmed).
     pub cloud_dimming: f32,
+    /// Factor the sun and moon were dimmed by because of dust in the air at the player
+    /// (1 = none; a sandstorm leaves a few thousandths).
+    pub dust_dimming: f32,
+    /// What that dust does to the colour of the direct light (white = nothing): dust takes
+    /// the blue first, so the sun through it goes amber, then orange.
+    pub dust_tint: Vec3,
     pub moon_lux: f32,
     /// The moon's angular radius when the real moon is known (engine_world's
     /// [`MoonSource`](engine_world::MoonSource)), radians; 0 = the clock's own moon.
@@ -95,6 +101,8 @@ impl Default for SkyLights {
             moon_lit: 0.0,
             sun_lux: 120_000.0,
             cloud_dimming: 1.0,
+            dust_dimming: 1.0,
+            dust_tint: Vec3::ONE,
             moon_lux: 0.0,
             moon_radius: 0.0,
             moon_drawn_elsewhere: false,
@@ -162,6 +170,7 @@ pub(crate) fn sky_system(
     moon_source: Option<Res<engine_world::MoonSource>>,
     game_clock: Option<Res<engine_world::GameClock>>,
     mut clock_seen: Local<Option<f64>>,
+    mut clear_colors: Local<(Option<[f32; 3]>, Option<[f32; 3]>)>,
 ) {
     let in_charge = !suns.is_empty();
     if !in_charge {
@@ -221,11 +230,15 @@ pub(crate) fn sky_system(
         // By day the sun stays brighter than the moon however thick the cloud: the renderer
         // takes its brightest light for the sun that lights the sky, haze and fog, and a
         // moon below the horizon turned a storm at noon black.
-        light.illuminance = out.sun_lux * out.cloud_dimming.max(SUN_DIMMING_FLOOR);
+        light.illuminance =
+            out.sun_lux * (out.cloud_dimming * out.dust_dimming).max(SUN_DIMMING_FLOOR);
+        tint_through_dust(&mut light, &mut clear_colors.0, out.dust_tint);
     }
     for (mut t, mut light) in &mut moons {
         aim(&mut t, out.moon_dir);
-        light.illuminance = out.moon_lux * out.cloud_dimming.max(MOON_DIMMING_FLOOR);
+        light.illuminance =
+            out.moon_lux * (out.cloud_dimming * out.dust_dimming).max(MOON_DIMMING_FLOOR);
+        tint_through_dust(&mut light, &mut clear_colors.1, out.dust_tint);
     }
 
     // Night fill: a dim blue constant light so moonless nights still read.
@@ -234,6 +247,19 @@ pub(crate) fn sky_system(
     let night_color = Vec3::new(0.35, 0.45, 0.8);
     ambient.color = day_color.lerp(night_color, night).to_array();
     ambient.brightness = 0.05 + night * sky.night_fill;
+}
+
+/// Colour a light by the dust it shines through, and give it its own colour back when the
+/// air clears (`clear` keeps that colour meanwhile).
+fn tint_through_dust(light: &mut DirectionalLight, clear: &mut Option<[f32; 3]>, tint: Vec3) {
+    if tint == Vec3::ONE {
+        if let Some(color) = clear.take() {
+            light.color = color;
+        }
+        return;
+    }
+    let color = *clear.get_or_insert(light.color);
+    light.color = (Vec3::from_array(color) * tint).to_array();
 }
 
 /// Where the sun and moon are and how bright, for a clock and climate. `sim` dims the sun
@@ -274,6 +300,8 @@ pub fn compute_lights_toward(
     // nautical twilight and the moon takes over at night.
     let sun_lux = sky.sun_lux * smoothstep(-14.0, -5.0, elevation);
     let moon_lux = sky.moon_lux * moon_lit.powf(1.5) * smoothstep(-1.0, 4.0, moon_elevation);
+    let by_day = sun_lux >= moon_lux;
+    let (dust_dimming, dust_tint) = dust_dimming(sim, if by_day { sun_dir } else { moon_dir });
     SkyLights {
         sun_dir,
         sun_elevation_deg: elevation,
@@ -281,6 +309,8 @@ pub fn compute_lights_toward(
         moon_lit,
         sun_lux,
         cloud_dimming: cloud_dimming(sim, sun_dir),
+        dust_dimming,
+        dust_tint,
         moon_lux,
         moon_radius: moon.map_or(0.0, |m| (m.angular_diameter_deg * 0.5).to_radians()),
         moon_drawn_elsewhere: moon.is_some_and(|m| m.drawn_by_space),
@@ -312,6 +342,22 @@ pub fn cloud_dimming(sim: &WeatherSim, sun_dir: Vec3) -> f32 {
     let tau = smoothstep(0.3, 0.9, cell.coverage) * cell.density * thickness / 1000.0 * 5.0;
     let transmittance = (-tau).exp();
     1.0 - (1.0 - transmittance) * overcast
+}
+
+/// How much the dust in the air at the player dims a light at `toward`, and the colour it
+/// leaves (white: no dust). The dust thins with height ([`DUST_SCALE_HEIGHT_M`]), so a low
+/// light crosses far more of it.
+pub fn dust_dimming(sim: &WeatherSim, toward: Vec3) -> (f32, Vec3) {
+    let at_ground = sim.air.dust_extinction;
+    if at_ground <= 0.0 {
+        return (1.0, Vec3::ONE);
+    }
+    let tau = at_ground * crate::presets::DUST_SCALE_HEIGHT_M / toward.y.max(0.12);
+    // Dust takes blue about half again as fast as red. The colour stops deepening at a
+    // burnt orange: past that the direct light is gone and what is left is scattered.
+    let t = tau.min(2.6);
+    let through = Vec3::new((-0.86 * t).exp(), (-t).exp(), (-1.34 * t).exp());
+    ((-tau).exp(), through / through.x)
 }
 
 fn aim(t: &mut Transform, toward: Vec3) {

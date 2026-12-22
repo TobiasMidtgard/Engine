@@ -20,6 +20,8 @@ struct Clouds {
     far: vec4<f32>,         // far cloud layer drawn by another module: hand over from x to y m of ground distance, z = its weight
     front: vec4<f32>,       // a storm front's squall line: the way it moves (x, z), how far the camera is ahead of
                             // the face of its wall of towers (m), w = how stormy (0 = none)
+    dust_front: vec4<f32>,  // dust in the air (dust.wgsl, `DustAir::front` and `level`)
+    dust_level: vec4<f32>,
 };
 
 @group(1) @binding(0) var<uniform> clouds: Clouds;
@@ -795,20 +797,169 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     return r;
 }
 
-// Clouds plus rain shafts in front of them. `front` and `back` stay the clouds' own; the
-// rain's span is kept apart so hills inside the rain are veiled by the rain in front of them.
+// ---------------------------------------------------------------- dust
+fn dust_air() -> DustAir {
+    return DustAir(clouds.dust_front, clouds.dust_level, clouds.noise, vec4<f32>(clouds.light.rgb, 0.0), clouds.light_dir);
+}
+
+// Whether the march draws all the dust along a ray (the environment map), or only what lies
+// beyond the composite's reach (the screen: `fs_dust` in cloud_composite.wgsl draws the dust
+// close by at full resolution, in front of what each pixel shows).
+var<private> dust_whole: bool = true;
+
+// The dust along `dir`: a sandstorm's wall seen from afar, the brown air inside it, a haze of
+// dust to the horizon. `front` is where it starts to show and `back` where it has hidden
+// what lies behind (or, for a haze that never does, where the ray leaves it), so a hill
+// inside it is veiled by its share (`fs_geo`).
+//
+// Long strides through thin dust; on meeting a wall, step back and walk its face finely, as
+// the clouds are walked: a stride of 600 m at 5 km stepped over the billows of its face and
+// top, and left them a blur.
+fn march_dust(dir: vec3<f32>, jitter: f32) -> CloudResult {
+    var r: CloudResult;
+    r.radiance = vec3(0.0);
+    r.transmittance = 1.0;
+    r.front = clouds.layer.w;
+    r.back = clouds.layer.w;
+    let d = dust_air();
+    if (!dust_present(d) || clouds.params.x <= 0.001 || frame.planet.w <= 0.0) { return r; }
+    let h0 = frame.camera_world.w;
+    let ceiling = h0 - d.level.w + DUST_CEILING_M;
+    let out = ray_shell(vec3(0.0), h0, dir, ceiling);
+    var t0 = 0.0;
+    var t1 = out.y;
+    if (h0 > ceiling) {
+        if (out.x <= 0.0) { return r; }
+        t0 = out.x;
+    }
+    let ground = ray_shell(vec3(0.0), h0, dir, 0.0).x;
+    if (ground > 0.0) { t1 = min(t1, ground); }
+    t1 = min(t1, clouds.layer.w);
+    if (!dust_whole) { t0 = max(t0, DUST_NEAR_M); }
+    if (t1 <= t0) { return r; }
+
+    let cos_t = dot(dir, d.light_dir.xyz);
+    // Only a ray at the sun has to know how little the dust lets through once it has hidden
+    // what lies behind: the sun's disc shows through ten optical depths, nothing else does.
+    let at_sun = cos_t > 0.9997;
+    let key = clouds.light.rgb * key_transmittance(dir * t0 + vec3(0.0, 50.0, 0.0));
+    let sky = dust_sky_light(d, h0) * clouds.light.rgb;
+    var t = t0 + max(t0 * 0.12, 30.0) * jitter;
+    var fine = false;
+    var thin = 0;
+    var last = 0.0;
+    var hit = false;
+    var seen = t0;
+    for (var i = 0; i < 128; i++) {
+        if (t >= t1) { break; }
+        let coarse_dt = max(t * 0.12, 30.0);
+        let p = dir * t;
+        let h = dust_height(d, p);
+        let sigma = dust_sigma(d, shape_noise, p, h, 2);
+        // Fine steps hide a quarter each at most and are no finer than a pixel is deep; through
+        // thin dust they lengthen (at one length a ray along the wall's ragged foot ran out
+        // of steps and left a hole), but not to a stride: the walk up to the face must not
+        // step over it.
+        let fine_dt = clamp(0.25 / max(sigma, 1e-6), max(t * 0.008, 8.0), max(t * 0.02, 16.0));
+        let dense = sigma * coarse_dt > 0.5;
+        if (dense && !fine) {
+            fine = true;
+            thin = 0;
+            t = max(t - last + fine_dt * jitter, t0);
+            last = 0.0;
+            continue;
+        }
+        if (fine && !dense) {
+            thin += 1;
+            if (thin > 6) { fine = false; }
+        } else {
+            thin = 0;
+        }
+        let dt = select(coarse_dt, fine_dt, fine);
+        let share = select(dust_far_share(t), 1.0, dust_whole);
+        let tau = sigma * share * dt;
+        if (tau > 1e-4) {
+            let tr = exp(-tau);
+            // Past where the dust has hidden all but a hundredth, its own light no longer
+            // shows, but what it lets through still counts: the sun is a hundred thousand
+            // times brighter than the dust, and shows as a pale disc through ten optical
+            // depths of it.
+            if (r.transmittance >= 0.01) {
+                let s = dust_light(d, shape_noise, p, h, sigma, key, sky, cos_t, 3);
+                r.radiance += r.transmittance * s * (1.0 - tr);
+                if (r.transmittance * tr < 0.01) { r.radiance /= 1.0 - r.transmittance * tr; }
+            }
+            if (!hit && r.transmittance * tr < 0.97) {
+                hit = true;
+                r.front = t;
+            }
+            r.transmittance *= tr;
+            seen = t + dt;
+            if (r.transmittance < 0.15 && r.back >= clouds.layer.w) { r.back = t; }
+            if (r.transmittance < select(0.01, 1e-7, at_sun)) {
+                r.transmittance = 0.0;
+                break;
+            }
+        }
+        last = dt;
+        t += dt;
+    }
+    if (!hit) {
+        r.transmittance = 1.0;
+        r.radiance = vec3(0.0);
+        return r;
+    }
+    r.back = min(max(min(r.back, seen), r.front + 1.0), t1);
+    let fade = 1.0 - smoothstep(clouds.layer.w * 0.75, clouds.layer.w, r.front);
+    let vis = clouds.params.x * fade;
+    // The air between the camera and the dust: in the wall's shadow where a low sun stands
+    // behind it (lit all the way, the evening air before a wall glowed and the wall behind
+    // it looked like haze).
+    let air = atmosphere(vec3(0.0), dir, r.front, 6);
+    let lit = 0.5 * (exp(-dust_shadow_depth(d, shape_noise, dir * r.front * 0.35))
+        + exp(-dust_shadow_depth(d, shape_noise, dir * r.front * 0.8)));
+    r.radiance = (r.radiance * air.transmittance
+        + air.radiance * clouds.light.rgb * mix(0.15, 1.0, lit) * (1.0 - r.transmittance)) * vis;
+    r.transmittance = mix(1.0, r.transmittance, vis);
+    return r;
+}
+
+// `c` (clouds and rain) with the dust along the ray: in front of them where it starts nearer.
+fn with_dust(c: CloudResult, dust: CloudResult) -> CloudResult {
+    if (dust.transmittance >= 1.0) { return c; }
+    var o = c;
+    if (dust.front <= c.front) {
+        o.radiance = dust.radiance + c.radiance * dust.transmittance;
+        o.front = dust.front;
+        // Dust that hides what is behind it ends the span; a haze shares it with the cloud.
+        if (dust.transmittance < 0.15 || c.transmittance >= 1.0) {
+            o.back = dust.back;
+        } else {
+            o.back = max(dust.back, c.back);
+        }
+    } else {
+        o.radiance = c.radiance + dust.radiance * c.transmittance;
+    }
+    o.transmittance = c.transmittance * dust.transmittance;
+    return o;
+}
+
+// Clouds plus rain shafts in front of them, and the dust in the air. `front` and `back`
+// stay the clouds' and the dust's own; the rain's span is kept apart so hills inside the rain
+// are veiled by the rain in front of them.
 fn clouds_and_rain(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> CloudResult {
     var c = march_clouds(dir, steps, light_steps, jitter);
     c.rain_front = clouds.layer.w;
     c.rain_back = clouds.layer.w;
     let s = rain_shafts(dir, c);
-    if (s.transmittance >= 1.0) { return c; }
-    c.radiance = s.radiance + c.radiance * s.transmittance;
-    c.transmittance *= s.transmittance;
-    c.rain = s.rain;
-    c.rain_front = s.front;
-    c.rain_back = s.back;
-    return c;
+    if (s.transmittance < 1.0) {
+        c.radiance = s.radiance + c.radiance * s.transmittance;
+        c.transmittance *= s.transmittance;
+        c.rain = s.rain;
+        c.rain_front = s.front;
+        c.rain_back = s.back;
+    }
+    return with_dust(c, march_dust(dir, jitter));
 }
 
 // The open ground's color as the weather leaves it (`frame.surface_open`): snow whitens it
@@ -881,6 +1032,7 @@ fn fs_march(in: FullscreenOut) -> MarchOut {
     let px = floor(in.position.xy) * slot.offset.z + slot.offset.xy + 0.5;
     let dir = camera_dir(px / slot.size.xy);
     flash_in_march = false;
+    dust_whole = false;
     let r = clouds_and_rain(dir, i32(clouds.light.w), i32(clouds.light_dir.w), ign(px, slot.turn.y));
     var out: MarchOut;
     out.color = vec4<f32>(min(pre_expose(r.radiance), vec3(60000.0)), r.transmittance);
@@ -915,7 +1067,11 @@ fn fs_env(in: FullscreenOut) -> @location(0) vec4<f32> {
         let lit = planet_ground(dir, ground_t) * shade + weathered_ground() * sky_up * 0.8;
         let haze = a.radiance * frame.sun_color.rgb * shade
             + (vec3(1.0) - a.transmittance) * sky_up * (1.0 - shade) * 0.8;
-        let c = haze + lit * a.transmittance;
+        var c = haze + lit * a.transmittance;
+        // Dust between the camera and the ground: inside a sandstorm the light from below
+        // is the dust's too.
+        let dust = march_dust(dir, 0.5);
+        c = dust.radiance + c * dust.transmittance;
         return vec4<f32>(min(c, vec3(60000.0)), 1.0);
     }
     if (abs(dir.y) > 0.25) {
@@ -954,18 +1110,26 @@ fn cloud_shadow_at(uv: vec2<f32>) -> vec4<f32> {
     let rise = max(dot(l, normalize(start - frame.planet.xyz)), 0.05);
     let t0 = max(clouds.layer.x - h, 0.0) / rise;
     let t1 = min(max(clouds.layer.y - h, 0.0) / rise, t0 + 30000.0);
-    if (t1 <= t0) { return vec4<f32>(1.0); }
-    let steps = i32(clouds.shadow.y);
-    let dt = (t1 - t0) / f32(steps);
     var od = 0.0;
-    for (var i = 0; i < steps; i++) {
-        let q = start + l * (t0 + dt * (f32(i) + 0.5));
-        od += cloud_density(q, planet_height(q), weather_at_smooth(q.xz), true) * dt;
+    if (t1 > t0) {
+        let steps = i32(clouds.shadow.y);
+        let dt = (t1 - t0) / f32(steps);
+        for (var i = 0; i < steps; i++) {
+            let q = start + l * (t0 + dt * (f32(i) + 0.5));
+            od += cloud_density(q, planet_height(q), weather_at_smooth(q.xz), true) * dt;
+        }
+        od *= clouds.layer.z;
     }
-    od *= clouds.layer.z;
     // Light scattered forward through the cloud softens thin cloud's shadow; under a thick
     // deck only the sky's light is left.
-    let through = max(exp(-od), 0.2 * exp(-0.3 * od));
+    var through = max(exp(-od), 0.2 * exp(-0.3 * od));
+    // A wall of dust lays its shadow on the ground too: on the ground this ray comes down
+    // to. (Under the cloud base the map holds one value for all heights.)
+    let dust = dust_air();
+    if (dust_present(dust)) {
+        let down = max(dust_height(dust, start), 0.0) / rise;
+        through *= exp(-dust_shadow_depth(dust, shape_noise, start - l * down));
+    }
     let t = saturate(through / max(clouds.shadow.x, 1e-4));
     return vec4<f32>(t, t, t, 1.0);
 }

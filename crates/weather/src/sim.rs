@@ -13,7 +13,7 @@ use engine_core::prelude::*;
 use engine_world::{FocusPoints, PrecipitationKind, WeatherState, WorldShift};
 
 use crate::climate::{self, Climate};
-use crate::presets::{Regime, WeatherPreset, cloud_thickness_m};
+use crate::presets::{DUST_HEAD, Regime, WeatherPreset, cloud_thickness_m, dust_extinction};
 
 /// What the weather should do. Edit it (or call `weather.set`) to change the weather;
 /// [`WeatherState`] is the simulated result and is overwritten every step.
@@ -72,6 +72,8 @@ pub struct WeatherTweaks {
     /// Relative humidity of the air at the day's mean temperature, 0..1 (it still rises
     /// toward dawn and falls in the afternoon).
     pub humidity: Option<f32>,
+    /// Dust in the air, 0 clear .. 1 a sandstorm.
+    pub dust: Option<f32>,
 }
 
 impl WeatherTweaks {
@@ -93,6 +95,9 @@ impl WeatherTweaks {
         }
         if let Some(v) = self.humidity {
             r.humidity = v.clamp(0.05, 1.0);
+        }
+        if let Some(v) = self.dust {
+            r.dust = v.clamp(0.0, 1.0);
         }
         if self.temperature_c.is_some() {
             // The temperature is set where the air's target is worked out (see `step`).
@@ -206,6 +211,54 @@ impl Front {
             * self.to.storm
     }
 
+    /// Whether the front leads with a wall of dust: it brings a sandstorm's worth of it.
+    fn has_dust_wall(&self) -> bool {
+        self.to.dust > DUST_WALL
+    }
+
+    /// How far `p` (pattern X/Z) is ahead of the face of the front's dust wall, meters
+    /// (negative: inside the dust). The wall stands at the leading edge of the mix zone:
+    /// the dust comes first and the wind behind it builds over the zone.
+    fn ahead_of_dust(&self, p: DVec2, t: f64) -> f32 {
+        -self.half_width_m - self.past(p, t)
+    }
+
+    /// How much of the front's dust has arrived at `p` (pattern X/Z), 0..1. A front that
+    /// brings a sandstorm has a face: all of its dust within [`DUST_RISE_M`] behind it,
+    /// where every other part of its weather takes the whole mix zone. Dust settling out
+    /// behind a front that brings clear air goes with the rest of the weather.
+    fn dust_arrived(&self, p: DVec2, t: f64) -> f32 {
+        if self.has_dust_wall() {
+            smoothstep(0.0, DUST_RISE_M, -self.ahead_of_dust(p, t))
+        } else {
+            self.weight(p, t)
+        }
+    }
+
+    /// How much denser than the storm's body the dust at `p` (pattern X/Z) is: the head of
+    /// a dust wall, its first two kilometers, is the thickest of it ([`DUST_HEAD`]).
+    fn dust_head(&self, p: DVec2, t: f64) -> f32 {
+        if !self.has_dust_wall() {
+            return 1.0;
+        }
+        let behind = -self.ahead_of_dust(p, t);
+        1.0 + (DUST_HEAD - 1.0)
+            * smoothstep(0.0, DUST_RISE_M, behind)
+            * (1.0 - smoothstep(DUST_HEAD_M * 0.4, DUST_HEAD_M, behind))
+    }
+
+    /// The dust wall's gust front at `p` (pattern X/Z), 0..1: the wind jumps as the wall
+    /// arrives and eases over the next kilometers, while the storm's own wind builds.
+    pub fn dust_gust(&self, p: DVec2, t: f64) -> f32 {
+        if !self.has_dust_wall() {
+            return 0.0;
+        }
+        let ahead = self.ahead_of_dust(p, t);
+        (1.0 - smoothstep(0.0, 600.0, ahead))
+            * (1.0 - smoothstep(1000.0, 6000.0, -ahead))
+            * self.to.dust
+    }
+
     /// How much the sky at `p` (pattern X/Z) clears ahead of the squall line, 0..1: the
     /// fair-weather heaps die down in the few kilometers before the wall, so it stands free.
     pub fn clear_ahead(&self, p: DVec2, t: f64) -> f32 {
@@ -232,6 +285,33 @@ const LINE_RAIN: f32 = 1.6;
 /// The sky clears this far ahead of the wall's face, meters, and by this share of its cover.
 const LINE_CLEAR_M: f32 = 9000.0;
 const LINE_CLEAR: f32 = 0.8;
+
+/// Fronts whose weather is dustier than this lead with a wall of dust.
+const DUST_WALL: f32 = 0.3;
+/// How far behind a dust wall's face its dust reaches full strength, meters: at a front's
+/// 15 to 20 m/s the day goes brown in five seconds.
+pub const DUST_RISE_M: f32 = 80.0;
+/// How deep a dust wall's head is, meters: the churning front of it, taller and denser than
+/// the storm behind.
+pub const DUST_HEAD_M: f32 = 3000.0;
+
+/// The dust in the air as it is drawn round a spot: see [`WeatherSim::dust_field`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DustField {
+    /// The way the nearest dust front moves (unit, world X/Z).
+    pub toward: Vec2,
+    /// How far the spot is ahead of that front's face, meters (negative: behind it). With no
+    /// front near, far behind one.
+    pub ahead_m: f32,
+    /// How far behind the face the dust has all arrived, meters.
+    pub rise_m: f32,
+    /// The dust ahead of the face and behind it ([`Regime::dust`], 0..1).
+    pub before: f32,
+    pub behind: f32,
+    /// How much denser the head right behind the face is than the dust behind it (1: no
+    /// wall, the dust changes gently).
+    pub head: f32,
+}
 
 /// A storm front's squall line as the clouds are drawn round a spot: see
 /// [`WeatherSim::squall_line`].
@@ -303,6 +383,12 @@ pub struct Air {
     /// Cloud base above sea level, meters.
     pub cloud_base_m: f32,
     pub fog: f32,
+    /// Dust in the air here, 0..1 ([`Regime::dust`]; a sandstorm's wall arrives at once).
+    #[serde(default)]
+    pub dust: f32,
+    /// What that dust hides per meter at the ground (visibility = 3.912 / this).
+    #[serde(default)]
+    pub dust_extinction: f32,
 }
 
 impl Default for Air {
@@ -316,6 +402,8 @@ impl Default for Air {
             gustiness: 0.3,
             cloud_base_m: 1200.0,
             fog: 0.0,
+            dust: 0.0,
+            dust_extinction: 0.0,
         }
     }
 }
@@ -545,6 +633,84 @@ impl WeatherSim {
         };
         let offset = regime_cover - at(self.focus);
         (at(p) + offset * near).clamp(0.0, 1.0)
+    }
+
+    /// The dust in the air at world X/Z `p`, 0..1 ([`Regime::dust`]): the weather's own
+    /// there, with a sandstorm front's wall arriving all at once.
+    pub fn dust_at(&self, p: DVec2) -> f32 {
+        if let Some(v) = self.tweaks.dust {
+            return v.clamp(0.0, 1.0);
+        }
+        let q = self.frame.to_pattern(p);
+        let mut dust = self.base.dust;
+        for f in &self.fronts {
+            dust += (f.to.dust - dust) * f.dust_arrived(q, self.time_s);
+        }
+        dust
+    }
+
+    /// How much the dust at world X/Z `p` hides per meter at the ground
+    /// ([`dust_extinction`] of [`Self::dust_at`], times a dust wall's denser head).
+    pub fn dust_extinction_at(&self, p: DVec2) -> f32 {
+        let q = self.frame.to_pattern(p);
+        let head = if self.tweaks.dust.is_some() {
+            1.0
+        } else {
+            self.fronts
+                .iter()
+                .map(|f| f.dust_head(q, self.time_s))
+                .fold(1.0, f32::max)
+        };
+        dust_extinction(self.dust_at(p)) * head
+    }
+
+    /// The dust in the air as seen from world X/Z `p`: the nearest front that changes it
+    /// within `within_m` (a sandstorm's wall on its way or just past, or clear air driving
+    /// the dust off), else the same dust all round. `None` in clear air with no dust coming.
+    pub fn dust_field(&self, p: DVec2, within_m: f32) -> Option<DustField> {
+        let here = self.dust_at(p);
+        let level = |toward: Vec2| DustField {
+            toward,
+            ahead_m: -1.0e6,
+            rise_m: DUST_RISE_M,
+            before: here,
+            behind: here,
+            head: 1.0,
+        };
+        let wind = self.frame.dir_to_world(self.air.wind_dir);
+        if self.tweaks.dust.is_some() {
+            return (here > 0.0).then(|| level(wind));
+        }
+        let q = self.frame.to_pattern(p);
+        // The dust there is before each front, in the order they came.
+        let mut before = self.base.dust;
+        let mut nearest: Option<DustField> = None;
+        for f in &self.fronts {
+            let changes = (f.to.dust - before).abs() > 0.02;
+            let ahead_m = f.ahead_of_dust(q, self.time_s);
+            let rise_m = if f.has_dust_wall() {
+                DUST_RISE_M
+            } else {
+                2.0 * f.half_width_m
+            };
+            // Still to be seen: on its way within reach, or not yet all the way past.
+            if changes
+                && ahead_m < within_m
+                && -ahead_m < within_m.max(rise_m)
+                && nearest.is_none_or(|n| ahead_m.abs() < n.ahead_m.abs())
+            {
+                nearest = Some(DustField {
+                    toward: self.frame.dir_to_world(f.dir),
+                    ahead_m,
+                    rise_m,
+                    before,
+                    behind: f.to.dust,
+                    head: if f.has_dust_wall() { DUST_HEAD } else { 1.0 },
+                });
+            }
+            before += (f.to.dust - before) * f.dust_arrived(q, self.time_s);
+        }
+        nearest.or_else(|| (here > 0.0).then(|| level(wind)))
     }
 
     /// How much front `f` has taken over at world X/Z `p` (see [`Front::weight`]).
@@ -788,6 +954,7 @@ pub fn step(
                 mixing
             }
         })
+        .chain(sim.fronts.iter().map(|f| f.dust_gust(focus_q, sim.time_s)))
         .fold(0.0, f32::max);
 
     // Temperature and moisture relax toward the regime with thermal inertia (~25 min).
@@ -876,6 +1043,8 @@ pub fn step(
         _ => (cell.precipitation_mm_h * 0.006).min(0.15),
     };
     air.fog = regime.fog.max(radiation) + precip_haze;
+    sim.air.dust = sim.dust_at(focus_xz);
+    sim.air.dust_extinction = sim.dust_extinction_at(focus_xz);
 }
 
 /// Rain, sleet or snow at a ground temperature.
@@ -961,6 +1130,8 @@ fn pick_auto(sim: &mut WeatherSim, climate: &Climate, day_of_year: f32) -> Weath
         Snow => &[(Overcast, 3.0), (Snow, 1.0), (Blizzard, 1.0), (Clear, 1.0)],
         Blizzard => &[(Snow, 3.0), (Overcast, 2.0)],
         Fog => &[(Clear, 3.0), (PartlyCloudy, 3.0), (Overcast, 1.0)],
+        // A sandstorm is asked for (a desert's game, a spell): it blows itself out.
+        Sandstorm => &[(Clear, 2.0), (PartlyCloudy, 3.0)],
     };
     let total: f32 = weights.iter().map(|w| w.1).sum();
     let mut pick = sim.rng.f32() * total;
@@ -1222,6 +1393,90 @@ mod tests {
         assert!(sim.squall_line(DVec2::ZERO, 60_000.0).is_none());
         let (rain_front, _) = storm_coming(true, WeatherPreset::Rain);
         assert!(rain_front.squall_line(DVec2::ZERO, 60_000.0).is_none());
+    }
+
+    #[test]
+    fn a_sandstorm_arrives_as_a_wall_of_dust() {
+        let mut weather = Weather::default();
+        let mut sim = WeatherSim::new(&weather);
+        run(&mut sim, &mut weather, 5.0);
+        assert_eq!(sim.air.dust, 0.0);
+        assert!(sim.dust_field(DVec2::ZERO, 60_000.0).is_none());
+        // 36 km in 2400 s: the wall comes at 15 m/s.
+        weather.preset = WeatherPreset::Sandstorm;
+        weather.transition_s = 2400.0;
+        run(&mut sim, &mut weather, 1.0);
+        let coming = sim
+            .dust_field(DVec2::ZERO, 60_000.0)
+            .expect("a wall on its way");
+        assert!(coming.ahead_m > 20_000.0, "{coming:?}");
+        assert_eq!((coming.before, coming.behind), (0.0, 1.0));
+        assert_eq!(coming.head, DUST_HEAD);
+        // It comes with the wind.
+        let wind = sim.frame.dir_to_world(sim.air.wind_dir);
+        assert!(coming.toward.dot(wind) > 0.99, "{coming:?} wind {wind:?}");
+        let calm = sim.air.wind_speed;
+
+        // Until the face is here the air stays clear; then the day goes brown within the
+        // minute and the wind jumps.
+        let face_in_s = coming.ahead_m / 15.0;
+        run(&mut sim, &mut weather, face_in_s - 20.0);
+        assert_eq!(sim.air.dust, 0.0, "the face is still 300 m off");
+        let near = sim.dust_field(DVec2::ZERO, 60_000.0).unwrap();
+        assert!((near.ahead_m - 300.0).abs() < 40.0, "{near:?}");
+        run(&mut sim, &mut weather, 60.0);
+        assert!(sim.air.dust > 0.95, "dust {}", sim.air.dust);
+        let visibility = 3.912 / sim.air.dust_extinction;
+        assert!(
+            (40.0..160.0).contains(&visibility),
+            "inside the head you see {visibility} m"
+        );
+        assert!(sim.gust_front > 0.9, "gust {}", sim.gust_front);
+        assert!(
+            sim.air.wind_speed > calm + 5.0,
+            "wind {} from {calm}",
+            sim.air.wind_speed
+        );
+        // The rest of the storm's weather takes the mix zone's time.
+        assert!(sim.local_regime.wind_speed < 12.0);
+
+        // Behind the head it thins to the storm's body.
+        run(&mut sim, &mut weather, 600.0);
+        let visibility = 3.912 / sim.air.dust_extinction;
+        assert!(
+            (200.0..320.0).contains(&visibility),
+            "inside the storm you see {visibility} m"
+        );
+        // Clear air drives the dust off gently, with no wall.
+        weather.preset = WeatherPreset::Clear;
+        weather.transition_s = 600.0;
+        run(&mut sim, &mut weather, 500.0);
+        let leaving = sim.dust_field(DVec2::ZERO, 60_000.0).unwrap();
+        assert_eq!(leaving.head, 1.0);
+        assert!(
+            sim.air.dust > 0.05 && sim.air.dust < 0.95,
+            "{}",
+            sim.air.dust
+        );
+        run(&mut sim, &mut weather, 200.0);
+        assert!(sim.air.dust < 0.01, "{}", sim.air.dust);
+    }
+
+    #[test]
+    fn dust_set_by_hand_is_the_same_all_round() {
+        let mut weather = Weather::default();
+        let mut sim = WeatherSim::new(&weather);
+        weather.tweaks.dust = Some(0.5);
+        run(&mut sim, &mut weather, 2.0);
+        assert_eq!(sim.air.dust, 0.5);
+        let field = sim
+            .dust_field(DVec2::new(4000.0, -900.0), 60_000.0)
+            .unwrap();
+        assert_eq!((field.before, field.behind, field.head), (0.5, 0.5, 1.0));
+        assert!(field.ahead_m < -100_000.0);
+        // Half the dust is a haze you see kilometers through, not half a sandstorm.
+        let visibility = 3.912 / sim.air.dust_extinction;
+        assert!(visibility > 700.0, "{visibility}");
     }
 
     #[test]

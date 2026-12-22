@@ -242,6 +242,56 @@ mod tests {
         assert!(sun > moon, "sun {sun} lux, moon {moon} lux");
     }
 
+    #[test]
+    fn a_sandstorm_takes_the_sun_and_leaves_it_orange() {
+        let mut app = app();
+        app.update_n(2);
+        let sun = |app: &mut App| {
+            // One fixed step, whatever the wall clock says.
+            app.world.run_schedule(FixedUpdate);
+            let mut q = app.world.query::<(&DirectionalLight, Has<SunLight>)>();
+            let (l, _) = q.iter(&app.world).find(|(_, is_sun)| *is_sun).unwrap();
+            (l.illuminance, l.color)
+        };
+        call_api(&mut app.world, "weather.time", json!({"hour": 13.0})).unwrap();
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        let (clear_lux, clear_color) = sun(&mut app);
+        assert!(clear_lux > 50_000.0, "{clear_lux}");
+        call_api(
+            &mut app.world,
+            "weather.set",
+            json!({"preset": "sandstorm", "transition_s": 0}),
+        )
+        .unwrap();
+        let out = call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        assert_eq!(out["here"], "sandstorm", "{out}");
+        assert_eq!(out["dust"], 1.0, "{out}");
+        let seen = out["dust_visibility_m"].as_f64().unwrap();
+        assert!((200.0..320.0).contains(&seen), "{out}");
+        let (lux, color) = sun(&mut app);
+        assert!(lux < clear_lux * 0.02, "the sun is a pale disc: {lux} lux");
+        assert!(
+            color[0] == clear_color[0] && color[2] < clear_color[2] * 0.5,
+            "and orange: {color:?} from {clear_color:?}"
+        );
+        // A little dust by hand: a warm haze, most of the sun still there.
+        call_api(
+            &mut app.world,
+            "weather.set",
+            json!({"preset": "clear", "transition_s": 0}),
+        )
+        .unwrap();
+        call_api(&mut app.world, "weather.tune", json!({"dust": 0.3})).unwrap();
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        let (hazy, color) = sun(&mut app);
+        assert!(hazy > clear_lux * 0.25 && hazy < clear_lux, "{hazy}");
+        assert!(color[2] < clear_color[2], "{color:?}");
+        // And the air clears: the light has its own colour back.
+        call_api(&mut app.world, "weather.tune", json!({"dust": null})).unwrap();
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        assert_eq!(sun(&mut app), (clear_lux, clear_color));
+    }
+
     /// Prints the humidity and the mist each preset gives through a day (for tuning).
     #[test]
     #[ignore]
@@ -369,7 +419,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len()
-                == 9
+                == 10
         );
     }
 
@@ -639,7 +689,7 @@ mod tests {
             (cover["set"].as_f64().unwrap() - 0.15).abs() < 1e-6,
             "{cover}"
         );
-        assert_eq!(panel["presets"].as_array().unwrap().len(), 9);
+        assert_eq!(panel["presets"].as_array().unwrap().len(), 10);
         let out = call_api(w, "weather.advance", json!({"seconds": 60})).unwrap();
         // The storm's preset is still in, but the sky and the air are as set.
         assert_eq!(out["here"], "storm", "{out}");

@@ -27,7 +27,7 @@ and moves toward the player with the wind. You see the towers on the horizon fir
 picks up as the gust front arrives, then the rain starts, and later it clears again. Clouds,
 rain and the numbers in `WeatherState` all come from one function (`WeatherSim::regime_at`), so
 what you see is what falls. Presets: `clear`, `partly_cloudy`, `overcast`, `showers`, `rain`, `storm`,
-`snow`, `blizzard`, `fog`. `Weather::auto` picks new weather by itself; `Weather::forecast`
+`snow`, `blizzard`, `fog`, `sandstorm`. `Weather::auto` picks new weather by itself; `Weather::forecast`
 queues changes.
 
 **Air.** Temperature follows the season, the time of day, cloud cover (clouds keep nights
@@ -62,6 +62,20 @@ kilometers of visibility (about 10 km at 1 mm/h, 1 km in a cloudburst), snow hid
 few hundred meters out (about 500 m in steady snow, under 300 m in a blizzard), up to the
 cloud base, so mountains in a snowfall fade into the grey instead of standing out above the
 valley fog.
+
+**Sandstorms.** `sandstorm` (also `haboob`, `dust`) comes as a storm's outflow does over dry
+land: a wall of dust a kilometer and more high, lobed and overhanging at its foot, that closes
+at the wind's speed with a gust front at its face. It is drawn as the clouds are while far off
+(tan where the sun is on it, brown with gold rims against the light, casting its shadow on the
+land before it), and against the scene's depth at full resolution within the last kilometer and
+inside it, where it takes a street's far end, then the house across the street: visibility
+falls from kilometers to about 80 m in the head of the wall in under a minute, then eases to a
+few hundred meters. Inside, the sun is a pale disc or gone, sunlight is cut to a small share
+and turned orange (`SkyLights::dust_dimming`, `dust_tint`), thicker patches drift past, and
+sand runs over the ground in snaking streamers. `Air::dust` (0 to 1) and
+`Air::dust_extinction` are the numbers for games (`weather.get` gives `dust` and
+`dust_visibility_m`); `weather.tune {"dust": 0.3}` sets an even haze by hand. Auto weather
+never picks a sandstorm by itself: a game calls it where the land is dry.
 
 **The ground changes.** The weather writes the shared `SurfaceLayers` grid around the player:
 rain wets exposed ground within a millimeter; what the ground can't soak up collects in the low

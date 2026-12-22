@@ -8,6 +8,7 @@ struct GroundFx {
     map: vec4<f32>,     // cover map min corner relative to the camera (x, z), size (m), texels per side
     rain: vec4<f32>,    // rain intensity 0..1, time (s, wrapped), ripples (1/0), puddle depth at 1.0 in the map (m)
     params: vec4<f32>,  // reflection steps, snow meters per unit in the map, height map offset to camera-relative (m), height map valid (1/0)
+    sand: vec4<f32>,    // sand blowing over the ground: how much 0..1, the way the wind blows (x, z), how far it has blown (m, wrapped)
 };
 
 @group(1) @binding(0) var<uniform> fx: GroundFx;
@@ -145,6 +146,11 @@ fn reflection_reaches_sky(start: vec3<f32>, dir: vec3<f32>) -> f32 {
 // depth): a hand's height of fine drops.
 const SPRAY_DEPTH: f32 = 0.05;
 
+// How thick the sand running over the ground in a sandstorm is when looked at straight down
+// (optical depth, where no ribbon runs), and its color.
+const SAND_DEPTH: f32 = 0.09;
+const SAND_COLOR: vec3<f32> = vec3<f32>(1.0, 0.82, 0.58);
+
 // Water's own roughness (GGX alpha): calm standing water, a little blurred by ripples.
 const WATER_ALPHA: f32 = 0.03;
 
@@ -256,7 +262,33 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
         spray = downpour * layer * smoothstep(0.45, 0.7, n.y) * smoothstep(3.0, 10.0, dist)
             * sky_map_visibility(rel, vec3<f32>(0.0, 1.0, 0.0));
     }
-    if (n.y < 0.75 && buried < 0.01 && spray < 0.004) { discard; }
+    // In a sandstorm the sand runs over the ground in streamers: ribbons a hand high and a
+    // stride wide that snake downwind faster than a man runs, over a thin sheet of it. Pale
+    // against the ground, thickest where the eye looks along the surface.
+    var sand = 0.0;
+    if (fx.sand.x > 0.0 && n.y > 0.45) {
+        let dist = length(rel);
+        let along = max(dot(-rel / max(dist, 1e-3), n), 0.05);
+        let wind = fx.sand.yz;
+        let a = dot(pos, wind) - fx.sand.w;
+        let c = dot(pos, vec2<f32>(-wind.y, wind.x));
+        // Each ribbon wanders from side to side as it goes.
+        let snake = (value_noise2(vec2<f32>(a * 0.035, c * 0.05)) - 0.5) * 7.0;
+        let band = fbm2(vec2<f32>(a * 0.045, (c + snake) * 0.8), 3);
+        let fine = value_noise2(vec2<f32>(a * 0.3, (c + snake) * 4.0));
+        // Past a stone's throw the ribbons run together into the sheet: drawn each on its
+        // own there they are ruled lines, thinner than a pixel.
+        let apart = 1.0 - smoothstep(50.0, 140.0, dist);
+        let ribbon = mix(0.3, smoothstep(0.42, 0.8, band) * (0.6 + 0.8 * fine), apart);
+        // Pulses run down the ribbons: a gust lifts more.
+        let pulse = 0.6 + 0.8 * value_noise2(vec2<f32>(a * 0.012 + fx.rain.y * 0.7, c * 0.03));
+        let layer = 1.0 - exp(-SAND_DEPTH * (0.25 + 3.0 * ribbon) * pulse / along);
+        // Not past where the eye could tell a ribbon from the next: there the dust in the
+        // air has it.
+        sand = fx.sand.x * layer * smoothstep(0.45, 0.7, n.y) * (1.0 - smoothstep(120.0, 260.0, dist))
+            * mix(0.35, 1.0, sky_map_visibility(rel, vec3<f32>(0.0, 1.0, 0.0)));
+    }
+    if (n.y < 0.75 && buried < 0.01 && spray < 0.004 && sand < 0.004) { discard; }
     let flat_ground = smoothstep(0.85, 0.97, n.y);
 
     // Standing water: the shore runs where the simulated water depth meets the ground's small
@@ -279,7 +311,7 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
     let applied_snow = saturate(applied.z * SURFACE_SNOW_SCALE_M * 10.0);
     let lying = saturate(saturate(snow_m * 10.0) - applied_snow) * smoothstep(0.75, 0.9, n.y);
     let extra_snow = max(lying, buried);
-    if (water < 0.003 && extra_wet < 0.01 && extra_snow < 0.01 && spray < 0.004) { discard; }
+    if (water < 0.003 && extra_wet < 0.01 && extra_snow < 0.01 && spray < 0.004 && sand < 0.004) { discard; }
 
     let base = textureLoad(scene_color, px, 0).rgb;
     var col = base * (1.0 - 0.4 * extra_wet);
@@ -332,6 +364,11 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
         // Lit by the sky like the falling rain.
         let lit = sample_env(vec3<f32>(0.0, 1.0, 0.0)) * 0.6 + sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) * INV_PI * 0.4;
         col = mix(col, pre_expose(lit), spray);
+    }
+    if (sand > 0.0) {
+        // Lit by the sky as the air's dust is, and sand-colored.
+        let lit = sample_env(vec3<f32>(0.0, 1.0, 0.0)) * 0.5 + sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) * INV_PI * 0.5;
+        col = mix(col, pre_expose(lit * SAND_COLOR), sand);
     }
     return vec4<f32>(min(col, vec3(60000.0)), 1.0);
 }
