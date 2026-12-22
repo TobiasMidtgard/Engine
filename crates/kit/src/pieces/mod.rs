@@ -5,6 +5,7 @@ pub mod arena;
 pub mod basin;
 pub mod castle;
 pub mod crossings;
+pub mod crown;
 pub mod layers;
 pub mod props;
 pub mod quarry;
@@ -95,6 +96,11 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "spoil_heap" => quarry::spoil_heap(p, b),
         "proving_floor" => quarry::proving_floor(p, b),
         "ward_arc" => quarry::ward_arc(p, b),
+        "crown_tier" => crown::crown_tier(p, b),
+        "crown_stair" => crown::crown_stair(p, b),
+        "crown_rib" => crown::crown_rib(p, b),
+        "crown_hub" => crown::crown_hub(p, b),
+        "spring_pit" => crown::spring_pit(p, b),
         _ => return false,
     }
     true

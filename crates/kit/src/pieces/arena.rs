@@ -107,7 +107,7 @@ fn ashlar_face(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, z: f32, t: f
 
 /// Paving slabs in rows across a sector, from `z0` back to `z1` (`z1` < `z0`), their tops at
 /// `y`; `half(z)` is half the sector's width there.
-fn flag_rows(b: &mut Builder, z0: f32, z1: f32, y: f32, half: impl Fn(f32) -> f32) {
+pub(super) fn flag_rows(b: &mut Builder, z0: f32, z1: f32, y: f32, half: impl Fn(f32) -> f32) {
     let mut z = z0;
     while z > z1 + 0.02 {
         let d = b.rng.range(0.7, 1.0).min(z - z1);
@@ -135,7 +135,7 @@ fn flag_rows(b: &mut Builder, z0: f32, z1: f32, y: f32, half: impl Fn(f32) -> f3
 
 /// A stone balustrade along x from `x0` to `x1` at `z`, standing on `y`: a plinth, square
 /// balusters, a rail and a pier at each end.
-fn balustrade(b: &mut Builder, x0: f32, x1: f32, y: f32, z: f32) {
+pub(super) fn balustrade(b: &mut Builder, x0: f32, x1: f32, y: f32, z: f32) {
     let len = x1 - x0;
     if len < 0.6 {
         return;

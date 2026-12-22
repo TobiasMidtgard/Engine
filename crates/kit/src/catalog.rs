@@ -46,11 +46,13 @@ pub const ARENA: &str = "Arena City";
 pub const BASIN: &str = "Sifting Basin";
 /// Veyrhold's quarry benches, stairs, spoil heaps and testing ground.
 pub const VEYRHOLD: &str = "Veyrhold";
+/// Orath's terraces, stairs and ribs: the Hollow Crown and the hill town under it.
+pub const ORATH: &str = "Orath";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 13] = [
+pub const GROUPS: [&str; 14] = [
     WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA, BASIN,
-    VEYRHOLD,
+    VEYRHOLD, ORATH,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -292,6 +294,16 @@ pub const CATALOG: &[PieceInfo] = &[
         "The floor of a testing ground: rock fused to glass in overlapping rings of violet, cyan, amber and green, a long scar across them and two iron rails round it (x = radius)."),
     p("ward_arc", "Ward arc", "〰", VEYRHOLD, Snap::Free, false, [12.0, 1.5, 0.0],
         "An arc of ward light between two points, along X (x = length, y = how low it hangs in the middle, z = how much higher its far end is). Flag 1: violet instead of cyan."),
+    p("crown_tier", "Crown terrace", "◗", ORATH, Snap::Free, false, [78.0, 5.5, 6.5],
+        "A sector of one terrace of a ring temple or of a hill town, its face looking outward and down (x = how far its outer edge is from the centre, y = rise, z = depth; the flags' low bits its angle in tenths of a degree). Plain: an arcade of round arches, a cornice, flagstones and a balustrade. Flags: 0x1000 faces the centre, 0x2000 a street of the town (ochre retaining wall, cobbles, parapet), 0x4000 black foundation stone, 0x8000 nothing along the edge, 0x10000 banners in the arcade, 0x20000 a water channel with a fall, 0x40000 dry earth."),
+    p("crown_stair", "Crown stair", "◿", ORATH, Snap::Free, false, [78.0, 5.5, 6.5],
+        "A sector that is a flight of steps climbing back into its terrace between cheek walls (x, y, z and the angle as the crown terrace). Flag 0x2000: the town's ochre stone and cobbles."),
+    p("crown_rib", "Crown rib", "❩", ORATH, Snap::Free, false, [1.6, 20.0, 5.0],
+        "A tall blade of pale stone that curves in at its tip, one of the ribs of the Hollow Crown (x = thickness, y = height, z = how far the tip leans in). The centre is toward -Z."),
+    p("crown_hub", "Bridge hub", "◎", ORATH, Snap::Free, false, [14.0, 0.8, 7.0],
+        "The ring of paving where four bridges meet over a spring, with a parapet round its opening and rim (x = width across, y = thickness, z = width of the opening)."),
+    p("spring_pit", "Spring pit", "◉", ORATH, Snap::Free, false, [48.0, 14.0, 9.0],
+        "A funnel of black foundation rock in rough steps with a pool at the bottom (x = width across at the top, y = depth, z = width of the pool). The origin is the middle of the top."),
 ];
 
 pub fn find(key: &str) -> Option<&'static PieceInfo> {

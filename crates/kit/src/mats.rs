@@ -103,6 +103,10 @@ pub enum Mat {
     HushWet,
     /// The flame of a ledge lantern: bright enough to show as a point of light by day.
     HushLantern,
+    // Added with Orath: the black foundation stone under the Hollow Crown.
+    Blackstone,
+    /// The water of one of Orath's Four Waters: clear, green over its stone bed.
+    StreamWater,
     FusedViolet,
     FusedCyan,
     FusedAmber,
@@ -132,6 +136,7 @@ impl Mat {
                 | Mat::LimeMilk
                 | Mat::Puddle
                 | Mat::PoolWater
+                | Mat::StreamWater
                 | Mat::WardCyan
                 | Mat::WardViolet
                 | Mat::HushLantern
@@ -147,7 +152,7 @@ impl Mat {
             | Deck | Bamboo => "wood",
             Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
             | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushPaving
-            | HushWet | Seam => "rock",
+            | HushWet | Seam | Blackstone => "rock",
             Plaster | Adobe => "concrete",
             Iron | Brass | Copper | ChainRed | Gold | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
@@ -156,7 +161,8 @@ impl Mat {
             Soil | Gravel | Earth | Sand | Tailings | Heath => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
-            Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater => "water",
+            Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater
+            | StreamWater => "water",
             Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
         }
     }
@@ -292,6 +298,11 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_tint_hex(0x626c86)
             .with_roughness(0.93),
         Mat::HushLantern => hex(0xffd08a).with_emissive([1.0, 0.66, 0.28], 70.0),
+        Mat::StreamWater => hex(0x3d7469).with_roughness(0.04).with_alpha(0.78),
+        Mat::Blackstone => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0x34353c)
+            .with_roughness(0.7),
         Mat::Seam => hex(0xe9eef6)
             .with_roughness(0.5)
             .with_emissive([0.75, 0.86, 1.0], 0.35),
