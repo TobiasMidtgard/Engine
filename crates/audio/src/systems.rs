@@ -13,7 +13,7 @@ use engine_world::{
     ProjectileTrace, SurfaceCell, SurfaceId, WorldImpulse,
 };
 
-use crate::ambience::{RainSound, WindSound};
+use crate::ambience::{RainSound, RainTakes, WindSound};
 use crate::dsp::{Noise, to_db};
 use crate::effects::{ExplosionSound, WhizSound, WhooshSound};
 use crate::footstep::{FootstepSound, Step, SurfaceSound};
@@ -673,6 +673,12 @@ pub(crate) struct AmbienceState {
     snow_bed: VoiceId,
     roof_bed: VoiceId,
     roof_bed_path: &'static str,
+    /// Whether the rain and the roof play their recordings (until they have loaded, the
+    /// modelled ones play alone, and are swapped for recorded ones once they load).
+    rain_recorded: bool,
+    roof_recorded: bool,
+    next_takes_check: f64,
+    next_roof_check: f64,
 }
 
 /// A recorded bed kept playing at `level` (started once its recording has loaded, stopped at
@@ -842,12 +848,30 @@ pub(crate) fn weather_ambience(
                 audio.stop(state.hail, 3.0);
                 state.hail = VoiceId::NONE;
             }
-            if !audio.is_playing(state.rain) {
+            let now = time.real_elapsed_secs_f64();
+            let check = !state.rain_recorded && now >= state.next_takes_check;
+            let takes = if !audio.is_playing(state.rain) || check {
+                state.next_takes_check = now + 1.0;
+                Some(RainTakes::gather(&mut recordings, audio.is_offline()))
+            } else {
+                None
+            };
+            // The recordings have loaded since the rain began: cross-fade to them.
+            if let Some(t) = &takes
+                && check
+                && t.is_complete()
+                && audio.is_playing(state.rain)
+            {
+                audio.stop(state.rain, 2.0);
+                state.rain = VoiceId::NONE;
+            }
+            if !audio.is_playing(state.rain)
+                && let Some(t) = takes
+            {
                 let seed = audio.next_seed();
-                state.rain = audio.play(
-                    RainSound::new(fs, seed),
-                    PlayOptions::ambience().outdoors().fade_in(2.0),
-                );
+                let sound = RainSound::new(fs, seed).with_takes(t, seed);
+                state.rain_recorded = sound.is_recorded();
+                state.rain = audio.play(sound, PlayOptions::ambience().outdoors().fade_in(2.0));
             }
             audio.set_param(state.rain, "slush", sleet);
             (state.rain, rain)
@@ -954,15 +978,25 @@ pub(crate) fn weather_ambience(
     let on_roof = rain.max(hail);
     match over {
         Some((kind, height)) if on_roof > 0.02 => {
-            if state.roof_kind != Some(kind) || !audio.is_playing(state.roof) {
+            let now = time.real_elapsed_secs_f64();
+            let fresh = state.roof_kind != Some(kind) || !audio.is_playing(state.roof);
+            let held = if fresh || (!state.roof_recorded && now >= state.next_roof_check) {
+                state.next_roof_check = now + 1.0;
+                let h = crate::roof::roof_takes(&mut recordings, audio.is_offline(), kind);
+                // Unchanged and still modelled: wait for the recording to load.
+                let unchanged = state.roof_kind == Some(kind) && audio.is_playing(state.roof);
+                (!unchanged || !h.is_empty()).then_some(h)
+            } else {
+                None
+            };
+            if let Some(held) = held {
                 if !state.roof.is_none() {
                     audio.stop(state.roof, 1.0);
                 }
                 let seed = audio.next_seed();
-                state.roof = audio.play(
-                    RoofRainSound::new(fs, kind, seed),
-                    PlayOptions::ambience().fade_in(1.0),
-                );
+                let sound = RoofRainSound::new(fs, kind, seed).with_bed(held, seed);
+                state.roof_recorded = sound.is_recorded();
+                state.roof = audio.play(sound, PlayOptions::ambience().fade_in(1.0));
                 state.roof_kind = Some(kind);
             }
             audio.set_param(state.roof, "intensity", on_roof);
@@ -1052,8 +1086,9 @@ pub(crate) fn weather_ambience(
                 Some(&(_, id)) => id,
                 None => {
                     let seed = audio.next_seed();
+                    let held = crate::roof::runoff_takes(&mut recordings, audio.is_offline());
                     let id = audio.play(
-                        RunoffSound::new(fs, seed),
+                        RunoffSound::new(fs, seed).with_bed(held, seed),
                         PlayOptions::at(at)
                             .bus(Bus::Ambience)
                             .range(1.0, RUNOFF_RANGE_M as f32 + 5.0)

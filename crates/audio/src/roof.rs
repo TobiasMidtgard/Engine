@@ -9,8 +9,87 @@
 //! * [`RunoffSound`]: the water pouring off the eaves at a door or window, splashing into
 //!   the puddle under it: a trickle in a shower, a stream in a downpour.
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::{Bed, Held};
 use crate::dsp::{Biquad, Bubble, Noise, Resonator, pan_gains};
 use crate::mixer::Sound;
+use crate::recordings::Recordings;
+
+/// Recorded takes (`assets/audio/rain.json`): rain around you (`rain_soft` on leaves and grass,
+/// `rain_hard` on stone, `rain_water` on ponds and puddles), rain heard under a roof
+/// (`roof_thatch`, `roof_wood`, `roof_tile`, `roof_metal`) and `eaves_runoff`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: std::sync::OnceLock<Vec<TakeFile>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/rain.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/rain.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// A recorded bed heard by two ears: each plays its own takes, so it is wide, not a mono
+/// middle.
+pub(crate) struct StereoBed {
+    ears: [Bed; 2],
+    scratch: [Vec<f32>; 2],
+}
+
+impl StereoBed {
+    pub(crate) fn new(fs: f32, takes: Held, fade: f32, seed: u64) -> Self {
+        Self {
+            ears: [
+                Bed::new(fs, takes.clone(), fade, seed ^ 0x4c45_4654),
+                Bed::new(fs, takes, fade, seed ^ 0x5249_4748),
+            ],
+            scratch: [Vec::new(), Vec::new()],
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.ears[0].is_empty()
+    }
+
+    /// Add the bed into interleaved stereo `out` at `gain`.
+    pub(crate) fn fill(&mut self, out: &mut [f32], gain: f32) {
+        let frames = out.len() / 2;
+        for (bed, buf) in self.ears.iter_mut().zip(&mut self.scratch) {
+            buf.clear();
+            buf.resize(frames, 0.0);
+            bed.fill(buf, gain);
+        }
+        if gain <= 1e-5 {
+            return;
+        }
+        for f in 0..frames {
+            out[f * 2] += self.scratch[0][f];
+            out[f * 2 + 1] += self.scratch[1][f];
+        }
+    }
+}
+
+/// The recorded rain under a roof of `kind`, as many takes as have loaded.
+pub(crate) fn roof_takes(recordings: &mut Recordings, wait: bool, kind: RoofKind) -> Held {
+    Held::gather(recordings, wait, kind.species())
+}
+
+/// The recorded water off the eaves, as many takes as have loaded.
+pub(crate) fn runoff_takes(recordings: &mut Recordings, wait: bool) -> Held {
+    Held::gather(recordings, wait, "eaves_runoff")
+}
+
+/// The modelled patter and the roof's modes under a recorded roof.
+const UNDER_RECORDED: f32 = 0.35;
+/// The single drops overhead under a recorded roof.
+const TAPS_UNDER_RECORDED: f32 = 0.8;
+/// The recorded runoff at RMS 1 for a full flow.
+const RUNOFF_GAIN: f32 = 0.06;
 
 /// What a roof is made of, as rain on it sounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +119,27 @@ impl RoofKind {
 
     fn from_index(v: f32) -> Self {
         Self::ALL[(v.round().max(0.0) as usize).min(3)]
+    }
+
+    /// The recorded rain's species under this roof.
+    pub fn species(self) -> &'static str {
+        match self {
+            RoofKind::Thatch => "roof_thatch",
+            RoofKind::Wood => "roof_wood",
+            RoofKind::Tile => "roof_tile",
+            RoofKind::Metal => "roof_metal",
+        }
+    }
+
+    /// The recorded roof at RMS 1 for the modelled roof's level: a tin roof rings out over
+    /// the room, thatch hushes it.
+    fn recorded_gain(self) -> f32 {
+        match self {
+            RoofKind::Thatch => 0.25,
+            RoofKind::Wood => 0.28,
+            RoofKind::Tile => 0.4,
+            RoofKind::Metal => 0.65,
+        }
     }
 
     fn material(self) -> &'static Material {
@@ -154,6 +254,8 @@ pub struct RoofRainSound {
     t: u32,
     hail: f32,
     hail_target: f32,
+    /// The recorded roof under the modelled one, if any of its takes have loaded.
+    bed: Option<Box<StereoBed>>,
 }
 
 impl RoofRainSound {
@@ -186,7 +288,21 @@ impl RoofRainSound {
             t: 0,
             hail: 0.0,
             hail_target: 0.0,
+            bed: None,
         }
+    }
+
+    /// The roof's recorded rain under the modelled drumming, if there are takes.
+    pub(crate) fn with_bed(mut self, takes: Held, seed: u64) -> Self {
+        if !takes.is_empty() {
+            self.bed = Some(Box::new(StereoBed::new(self.fs, takes, 1.5, seed)));
+        }
+        self
+    }
+
+    /// Whether a recorded roof plays under the modelled one.
+    pub fn is_recorded(&self) -> bool {
+        self.bed.as_ref().is_some_and(|b| !b.is_empty())
     }
 
     pub fn kind(&self) -> RoofKind {
@@ -299,6 +415,11 @@ impl Sound for RoofRainSound {
         let m = self.kind.material();
         let mut level = 0.0;
         let mut rate = 0.0;
+        let (under, taps_under) = if self.is_recorded() {
+            (UNDER_RECORDED, TAPS_UNDER_RECORDED)
+        } else {
+            (1.0, 1.0)
+        };
         for f in 0..frames {
             if self.t.is_multiple_of(64) {
                 let k = 1.0 - (-64.0 / (0.6 * fs)).exp();
@@ -337,7 +458,7 @@ impl Sound for RoofRainSound {
                     body += mode[c].process(drive);
                 }
                 let bed = self.bed_lp[c].process(self.bed_hp[c].process(n));
-                *v = (bed * m.bed + body * m.modes_gain) * lvl;
+                *v = (bed * m.bed + body * m.modes_gain) * lvl * under;
             }
             for t in &mut self.taps {
                 if t.wait > 0 {
@@ -350,12 +471,19 @@ impl Sound for RoofRainSound {
                     t.left -= 1;
                 }
                 let y = t.filter.process(x) + t.ring.process(x) * t.ring_gain;
-                let y = y * self.near;
+                let y = y * self.near * taps_under;
                 lr[0] += y * t.gl;
                 lr[1] += y * t.gr;
             }
             out[f * 2] = lr[0];
             out[f * 2 + 1] = lr[1];
+        }
+        if let Some(bed) = &mut self.bed {
+            // The recording follows the modelled roof's level, gusts and all.
+            bed.fill(
+                &mut out[..frames * 2],
+                level * self.sway * self.kind.recorded_gain(),
+            );
         }
         frames
     }
@@ -375,6 +503,9 @@ pub struct RunoffSound {
     splash_left: u32,
     splash_amp: f32,
     t: u32,
+    /// Recorded water off the eaves under the modelled drips, if any takes have loaded.
+    bed: Option<Box<Bed>>,
+    scratch: Vec<f32>,
 }
 
 impl RunoffSound {
@@ -391,6 +522,30 @@ impl RunoffSound {
             splash_left: 0,
             splash_amp: 0.0,
             t: 0,
+            bed: None,
+            scratch: Vec::new(),
+        }
+    }
+
+    /// Recorded water off the eaves under the modelled drips, if there are takes.
+    pub(crate) fn with_bed(mut self, takes: Held, seed: u64) -> Self {
+        if !takes.is_empty() {
+            self.bed = Some(Box::new(Bed::new(self.fs, takes, 1.2, seed)));
+        }
+        self
+    }
+
+    /// Whether recorded runoff plays under the modelled drips.
+    pub fn is_recorded(&self) -> bool {
+        self.bed.as_ref().is_some_and(|b| !b.is_empty())
+    }
+
+    /// The recorded runoff's level at `mm_h` of rain on the roof.
+    pub fn recorded_level(mm_h: f32) -> f32 {
+        if mm_h < 0.2 {
+            0.0
+        } else {
+            RUNOFF_GAIN * (mm_h / 8.0).powf(0.6).min(1.6)
         }
     }
 
@@ -415,6 +570,7 @@ impl Sound for RunoffSound {
         let fs = self.fs;
         let mut rate = 0.0;
         let mut pour = 0.0;
+        let under = if self.is_recorded() { 0.5 } else { 1.0 };
         for o in out.iter_mut() {
             if self.t.is_multiple_of(64) {
                 let k = 1.0 - (-64.0 / (1.0 * fs)).exp();
@@ -453,7 +609,15 @@ impl Sound for RunoffSound {
                 let n = self.rng.white();
                 y += self.stream.process(self.stream_hp.process(n)) * pour;
             }
-            *o = y;
+            *o = y * under;
+        }
+        if let Some(bed) = &mut self.bed {
+            self.scratch.clear();
+            self.scratch.resize(out.len(), 0.0);
+            bed.fill(&mut self.scratch, Self::recorded_level(self.flow));
+            for (o, v) in out.iter_mut().zip(&self.scratch) {
+                *o += v;
+            }
         }
         out.len()
     }
@@ -473,6 +637,45 @@ mod tests {
 
     fn rms(x: &[f32]) -> f32 {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    #[test]
+    fn rain_has_recordings_for_every_ground_and_roof_and_plays_without_them() {
+        for species in [
+            "rain_soft",
+            "rain_hard",
+            "rain_water",
+            "roof_thatch",
+            "roof_wood",
+            "roof_tile",
+            "roof_metal",
+            "eaves_runoff",
+        ] {
+            let cuts: Vec<_> = takes()
+                .iter()
+                .filter(|t| t.species == species)
+                .flat_map(|t| t.cuts.iter())
+                .collect();
+            assert!(cuts.len() >= 6, "{species}: {} cuts", cuts.len());
+            // A bed drops a take not longer than two of its crossfades (2 s at most here).
+            assert!(cuts.iter().all(|c| c.end - c.start > 6.0), "{species}");
+            assert!(takes().iter().all(|t| t.file.starts_with("audio/")));
+        }
+        // With nothing loaded the roofs and the eaves are their modelled selves.
+        let mut recordings = Recordings::default();
+        for kind in RoofKind::ALL {
+            let held = roof_takes(&mut recordings, false, kind);
+            let mut s = RoofRainSound::new(FS, kind, 3).with_bed(held, 3);
+            assert!(!s.is_recorded());
+            s.set_param("intensity", 6.0);
+            assert!(rms(&render(&mut s, 2.0)) > 1e-3, "{kind:?}");
+        }
+        let mut s = RunoffSound::new(FS, 4).with_bed(runoff_takes(&mut recordings, false), 4);
+        assert!(!s.is_recorded());
+        s.set_param("flow", 8.0);
+        assert!(rms(&render(&mut s, 2.0)) > 1e-4);
+        assert_eq!(RunoffSound::recorded_level(0.0), 0.0);
+        assert!(RunoffSound::recorded_level(20.0) > RunoffSound::recorded_level(4.0));
     }
 
     /// Share of the left ear's energy above 2 kHz (a crude brightness) of a stereo render.

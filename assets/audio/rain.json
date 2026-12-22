@@ -1,0 +1,1177 @@
+{
+ "_about": "Rain beds (engine_audio::roof and ambience::RainSound): rain_soft, rain_hard, rain_water around you; roof_thatch, roof_wood, roof_tile, roof_metal under a roof; eaves_runoff. 12 s cuts at the file's steady level, without sparse drips or bangs (99.9th percentile under 9x RMS, at most ~1 hit over 15x RMS a second). Cut by scratchpad r126/cut.py.",
+ "files": [
+  {
+   "species": "roof_thatch",
+   "calls": [
+    "roof_thatch"
+   ],
+   "file": "audio/weather/rain/barredowl_roof_thatch_20129.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03003,
+     "crest": 13.9
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03005,
+     "crest": 10.3
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03231,
+     "crest": 13.0
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.02873,
+     "crest": 12.6
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.02907,
+     "crest": 12.7
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.02784,
+     "crest": 13.1
+    },
+    {
+     "start": 72.5,
+     "end": 90.73,
+     "rms": 0.02671,
+     "crest": 13.7
+    }
+   ]
+  },
+  {
+   "species": "eaves_runoff",
+   "calls": [
+    "eaves_runoff"
+   ],
+   "file": "audio/weather/rain/clif_creates_eaves_runoff_381418.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.08736,
+     "crest": 10.0
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.09159,
+     "crest": 11.1
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.09543,
+     "crest": 12.0
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.08818,
+     "crest": 9.9
+    },
+    {
+     "start": 48.5,
+     "end": 65.32,
+     "rms": 0.08406,
+     "crest": 14.6
+    }
+   ]
+  },
+  {
+   "species": "roof_thatch",
+   "calls": [
+    "roof_thatch"
+   ],
+   "file": "audio/weather/rain/daveincamas_roof_thatch_45476.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.0363,
+     "crest": 14.2
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03689,
+     "crest": 16.7
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.04207,
+     "crest": 14.5
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.0401,
+     "crest": 16.8
+    },
+    {
+     "start": 48.5,
+     "end": 68.21,
+     "rms": 0.03612,
+     "crest": 17.0
+    }
+   ]
+  },
+  {
+   "species": "roof_thatch",
+   "calls": [
+    "roof_thatch"
+   ],
+   "file": "audio/weather/rain/daveincamas_roof_thatch_45477.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03481,
+     "crest": 12.2
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03232,
+     "crest": 11.8
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03421,
+     "crest": 13.6
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03489,
+     "crest": 12.1
+    },
+    {
+     "start": 48.5,
+     "end": 59.05,
+     "rms": 0.03497,
+     "crest": 12.8
+    }
+   ]
+  },
+  {
+   "species": "roof_metal",
+   "calls": [
+    "roof_metal"
+   ],
+   "file": "audio/weather/rain/digifishmusic_roof_metal_23087.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03441,
+     "crest": 20.6
+    },
+    {
+     "start": 12.5,
+     "end": 27.99,
+     "rms": 0.03392,
+     "crest": 21.3
+    }
+   ]
+  },
+  {
+   "species": "roof_metal",
+   "calls": [
+    "roof_metal"
+   ],
+   "file": "audio/weather/rain/dobroide_roof_metal_33720.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03259,
+     "crest": 11.1
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03411,
+     "crest": 7.5
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.0341,
+     "crest": 9.3
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.0384,
+     "crest": 10.1
+    },
+    {
+     "start": 48.5,
+     "end": 60.69,
+     "rms": 0.03296,
+     "crest": 11.8
+    }
+   ]
+  },
+  {
+   "species": "roof_tile",
+   "calls": [
+    "roof_tile"
+   ],
+   "file": "audio/weather/rain/erbsland_music_roof_tile_184627.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.10423,
+     "crest": 7.8
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.11238,
+     "crest": 7.4
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.13796,
+     "crest": 6.3
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.14252,
+     "crest": 7.8
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.10001,
+     "crest": 6.3
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.11674,
+     "crest": 8.6
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.12566,
+     "crest": 6.8
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.1116,
+     "crest": 7.5
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.11244,
+     "crest": 9.5
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.14683,
+     "crest": 8.2
+    }
+   ]
+  },
+  {
+   "species": "rain_hard",
+   "calls": [
+    "rain_hard"
+   ],
+   "file": "audio/weather/rain/hoshisato_rain_hard_825226.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.04675,
+     "crest": 14.1
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03952,
+     "crest": 5.5
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03826,
+     "crest": 5.3
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03665,
+     "crest": 5.3
+    },
+    {
+     "start": 48.5,
+     "end": 60.18,
+     "rms": 0.04102,
+     "crest": 15.6
+    }
+   ]
+  },
+  {
+   "species": "eaves_runoff",
+   "calls": [
+    "eaves_runoff"
+   ],
+   "file": "audio/weather/rain/inspectorj_eaves_runoff_401276.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.05291,
+     "crest": 7.1
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.0492,
+     "crest": 9.8
+    },
+    {
+     "start": 24.5,
+     "end": 39.85,
+     "rms": 0.05493,
+     "crest": 10.4
+    }
+   ]
+  },
+  {
+   "species": "roof_tile",
+   "calls": [
+    "roof_tile"
+   ],
+   "file": "audio/weather/rain/inspectorj_roof_tile_346641.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.0103,
+     "crest": 6.3
+    },
+    {
+     "start": 12.5,
+     "end": 31.61,
+     "rms": 0.00906,
+     "crest": 7.4
+    }
+   ]
+  },
+  {
+   "species": "roof_tile",
+   "calls": [
+    "roof_tile"
+   ],
+   "file": "audio/weather/rain/inspectorj_roof_tile_346642.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.00821,
+     "crest": 8.2
+    },
+    {
+     "start": 12.5,
+     "end": 31.22,
+     "rms": 0.00875,
+     "crest": 6.9
+    }
+   ]
+  },
+  {
+   "species": "rain_water",
+   "calls": [
+    "rain_water"
+   ],
+   "file": "audio/weather/rain/jakobthiesen_rain_water_101683.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 10,
+     "end": 22.0,
+     "rms": 0.04558,
+     "crest": 13.8
+    },
+    {
+     "start": 22.0,
+     "end": 34.0,
+     "rms": 0.04733,
+     "crest": 10.3
+    },
+    {
+     "start": 34.0,
+     "end": 46.0,
+     "rms": 0.04403,
+     "crest": 12.2
+    },
+    {
+     "start": 46.0,
+     "end": 62.48,
+     "rms": 0.04143,
+     "crest": 15.6
+    }
+   ]
+  },
+  {
+   "species": "rain_soft",
+   "calls": [
+    "rain_soft"
+   ],
+   "file": "audio/weather/rain/jmbphilmes_rain_soft_200271.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.00479,
+     "crest": 8.2
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.00493,
+     "crest": 7.5
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.0047,
+     "crest": 7.4
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.00441,
+     "crest": 8.8
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.00417,
+     "crest": 6.5
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.00419,
+     "crest": 10.9
+    },
+    {
+     "start": 72.5,
+     "end": 89.84,
+     "rms": 0.00352,
+     "crest": 11.6
+    }
+   ]
+  },
+  {
+   "species": "eaves_runoff",
+   "calls": [
+    "eaves_runoff"
+   ],
+   "file": "audio/weather/rain/joedeshon_eaves_runoff_78522.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.02213,
+     "crest": 16.3
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.03491,
+     "crest": 15.4
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.03416,
+     "crest": 16.3
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.02277,
+     "crest": 15.3
+    }
+   ]
+  },
+  {
+   "species": "rain_hard",
+   "calls": [
+    "rain_hard"
+   ],
+   "file": "audio/weather/rain/kevp888_rain_hard_483440.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.01083,
+     "crest": 22.2
+    },
+    {
+     "start": 48.5,
+     "end": 64,
+     "rms": 0.01059,
+     "crest": 19.0
+    }
+   ]
+  },
+  {
+   "species": "roof_metal",
+   "calls": [
+    "roof_metal"
+   ],
+   "file": "audio/weather/rain/kevp888_roof_metal_827442.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.02202,
+     "crest": 5.2
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.01863,
+     "crest": 4.5
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.01725,
+     "crest": 4.7
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.01665,
+     "crest": 7.5
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.01725,
+     "crest": 4.7
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.01647,
+     "crest": 5.0
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.01719,
+     "crest": 4.8
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.016,
+     "crest": 4.8
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.01522,
+     "crest": 4.7
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.01405,
+     "crest": 5.1
+    }
+   ]
+  },
+  {
+   "species": "roof_wood",
+   "calls": [
+    "roof_wood"
+   ],
+   "file": "audio/weather/rain/lolitaperdurabo_roof_wood_213329.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.02023,
+     "crest": 8.8
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.02081,
+     "crest": 7.1
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.02063,
+     "crest": 7.9
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.0225,
+     "crest": 7.6
+    },
+    {
+     "start": 132.5,
+     "end": 144.5,
+     "rms": 0.03599,
+     "crest": 7.7
+    },
+    {
+     "start": 144.5,
+     "end": 156.5,
+     "rms": 0.03993,
+     "crest": 9.6
+    },
+    {
+     "start": 156.5,
+     "end": 168.5,
+     "rms": 0.0422,
+     "crest": 8.6
+    },
+    {
+     "start": 168.5,
+     "end": 180.5,
+     "rms": 0.0401,
+     "crest": 6.1
+    },
+    {
+     "start": 180.5,
+     "end": 192.5,
+     "rms": 0.05097,
+     "crest": 9.0
+    },
+    {
+     "start": 192.5,
+     "end": 204.5,
+     "rms": 0.05918,
+     "crest": 8.5
+    }
+   ]
+  },
+  {
+   "species": "rain_soft",
+   "calls": [
+    "rain_soft"
+   ],
+   "file": "audio/weather/rain/rasunter255_rain_soft_416227.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.01767,
+     "crest": 21.5
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.01776,
+     "crest": 16.6
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.01393,
+     "crest": 22.0
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.02157,
+     "crest": 21.2
+    },
+    {
+     "start": 120.5,
+     "end": 132.5,
+     "rms": 0.01279,
+     "crest": 22.1
+    }
+   ]
+  },
+  {
+   "species": "rain_hard",
+   "calls": [
+    "rain_hard"
+   ],
+   "file": "audio/weather/rain/straget_rain_hard_527674.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03089,
+     "crest": 10.8
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03033,
+     "crest": 9.0
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.04795,
+     "crest": 8.5
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.03357,
+     "crest": 9.4
+    }
+   ]
+  },
+  {
+   "species": "roof_wood",
+   "calls": [
+    "roof_wood"
+   ],
+   "file": "audio/weather/rain/tomlija_roof_wood_199835.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03824,
+     "crest": 9.3
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03679,
+     "crest": 5.5
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03871,
+     "crest": 7.2
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03717,
+     "crest": 13.2
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.03572,
+     "crest": 8.4
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.03882,
+     "crest": 10.4
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.03449,
+     "crest": 12.8
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.03499,
+     "crest": 8.3
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.03864,
+     "crest": 7.1
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.03572,
+     "crest": 12.7
+    }
+   ]
+  },
+  {
+   "species": "rain_hard",
+   "calls": [
+    "rain_hard"
+   ],
+   "file": "audio/weather/rain/vibe_crc_rain_hard_50062.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.01857,
+     "crest": 16.8
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.01875,
+     "crest": 13.2
+    },
+    {
+     "start": 24.5,
+     "end": 41.24,
+     "rms": 0.02019,
+     "crest": 20.6
+    }
+   ]
+  },
+  {
+   "species": "roof_metal",
+   "calls": [
+    "roof_metal"
+   ],
+   "file": "audio/weather/rain/vlatkoblazek_roof_metal_260980.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.05929,
+     "crest": 6.1
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.05728,
+     "crest": 8.2
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.05859,
+     "crest": 6.2
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.05816,
+     "crest": 7.0
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.0581,
+     "crest": 8.0
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.0585,
+     "crest": 6.8
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.05723,
+     "crest": 7.7
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.05921,
+     "crest": 5.8
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.05678,
+     "crest": 8.1
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.05904,
+     "crest": 6.4
+    }
+   ]
+  },
+  {
+   "species": "rain_water",
+   "calls": [
+    "rain_water"
+   ],
+   "file": "audio/weather/rain/ylearkisto_rain_water_248281.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.11084,
+     "crest": 10.4
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.10471,
+     "crest": 11.6
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.09161,
+     "crest": 12.0
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.09539,
+     "crest": 11.6
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.09123,
+     "crest": 12.1
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.09156,
+     "crest": 12.0
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.0902,
+     "crest": 12.3
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.08818,
+     "crest": 12.8
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.10349,
+     "crest": 11.5
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.10241,
+     "crest": 11.1
+    }
+   ]
+  },
+  {
+   "species": "rain_water",
+   "calls": [
+    "rain_water"
+   ],
+   "file": "audio/weather/rain/ylearkisto_rain_water_248282.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.04251,
+     "crest": 12.5
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.0407,
+     "crest": 13.3
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03745,
+     "crest": 14.4
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03936,
+     "crest": 14.6
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.04022,
+     "crest": 13.7
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.03891,
+     "crest": 13.8
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.03908,
+     "crest": 13.6
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.04014,
+     "crest": 12.7
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.04107,
+     "crest": 12.4
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.04313,
+     "crest": 11.8
+    }
+   ]
+  },
+  {
+   "species": "rain_water",
+   "calls": [
+    "rain_water"
+   ],
+   "file": "audio/weather/rain/ylearkisto_rain_water_326443.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03937,
+     "crest": 11.5
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03959,
+     "crest": 11.4
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03924,
+     "crest": 10.5
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03937,
+     "crest": 11.5
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.03957,
+     "crest": 13.5
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.03901,
+     "crest": 11.7
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.03969,
+     "crest": 11.5
+    },
+    {
+     "start": 84.5,
+     "end": 96.5,
+     "rms": 0.03979,
+     "crest": 11.4
+    },
+    {
+     "start": 96.5,
+     "end": 108.5,
+     "rms": 0.03909,
+     "crest": 11.6
+    },
+    {
+     "start": 108.5,
+     "end": 120.5,
+     "rms": 0.03925,
+     "crest": 10.6
+    }
+   ]
+  },
+  {
+   "species": "eaves_runoff",
+   "calls": [
+    "eaves_runoff"
+   ],
+   "file": "audio/weather/rain/youmightlikethis_eaves_runoff_787956.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.00931,
+     "crest": 7.2
+    },
+    {
+     "start": 12.5,
+     "end": 31.96,
+     "rms": 0.0088,
+     "crest": 15.1
+    }
+   ]
+  }
+ ]
+}

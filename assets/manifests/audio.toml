@@ -9830,3 +9830,213 @@ sha256 = "760c6db2102b1b8f148c009e51dc3f49eecc3e7d24a68a698701f27de4ae26a2"
 license = "CC0-1.0"
 source = "https://freesound.org/people/cabro/sounds/265622/"
 author = "cabro"
+
+# Rain: around you, under roofs, off the eaves
+# Rain (roof_metal): Standing under a tin veranda roof in steady rain.
+[[file]]
+path = "audio/weather/rain/digifishmusic_roof_metal_23087.ogg"
+url = "https://cdn.freesound.org/previews/23/23087_29541-hq.ogg"
+sha256 = "79d017bfa64c466e9ad50d74f9cd0e31d9969d7a941b45c5f90e06dc301979e0"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/digifishmusic/sounds/23087/"
+author = "digifishmusic"
+# Rain (roof_metal): Night rain on a metal roof over a small concrete yard.
+[[file]]
+path = "audio/weather/rain/kevp888_roof_metal_827442.ogg"
+url = "https://cdn.freesound.org/previews/827/827442_9034501-hq.ogg"
+sha256 = "a98bbaa53d13ff7e8399db01b1c4cb6a1475520acef3ad023c0292337894015c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kevp888/sounds/827442/"
+author = "kevp888"
+# Rain (roof_metal): Rain on a metal roof heard from a balcony.
+[[file]]
+path = "audio/weather/rain/vlatkoblazek_roof_metal_260980.ogg"
+url = "https://cdn.freesound.org/previews/260/260980_3452716-hq.ogg"
+sha256 = "e662d27fa06d60b3dc312103104421b26a76422cc6710f395f65f421c3f17e68"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/VlatkoBlazek/sounds/260980/"
+author = "VlatkoBlazek"
+# Rain (roof_metal): Rain on a metal plate at a stable entrance, heavy rain outside.
+[[file]]
+path = "audio/weather/rain/dobroide_roof_metal_33720.ogg"
+url = "https://cdn.freesound.org/previews/33/33720_8043-hq.ogg"
+sha256 = "3ed360f4dd446863c736ae7b3d39a4f16b635609432ac10e43c678e7642f64c4"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/dobroide/sounds/33720/"
+author = "dobroide"
+# Rain (roof_wood): Inside an old wooden stairwell, heavy rain on the roof.
+[[file]]
+path = "audio/weather/rain/tomlija_roof_wood_199835.ogg"
+url = "https://cdn.freesound.org/previews/199/199835_1163166-hq.ogg"
+sha256 = "6a9514c7cbaf168776c258716632d5c6081541e967e11103d6d6e7df8804e3a1"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/199835/"
+author = "Tomlija"
+# Rain (roof_wood): Heavy rain and wind on a sheltered rooftop.
+[[file]]
+path = "audio/weather/rain/lolitaperdurabo_roof_wood_213329.ogg"
+url = "https://cdn.freesound.org/previews/213/213329_1854719-hq.ogg"
+sha256 = "1737d6de2d68d2266fd72fce15ba71dd9917ecde80e742517ab12ac9dd8b7dc2"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/LolitaPerdurabo/sounds/213329/"
+author = "LolitaPerdurabo"
+# Rain (roof_tile): Rain on a skylight heard from inside a house.
+[[file]]
+path = "audio/weather/rain/inspectorj_roof_tile_346642.ogg"
+url = "https://cdn.freesound.org/previews/346/346642_5121236-hq.ogg"
+sha256 = "d17715e83c8d734716081742158a8c9530639b3071540e77c53b81698b657c69"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/InspectorJ/sounds/346642/"
+author = "InspectorJ"
+# Rain (roof_tile): Rain on a skylight heard from inside a house, take B.
+[[file]]
+path = "audio/weather/rain/inspectorj_roof_tile_346641.ogg"
+url = "https://cdn.freesound.org/previews/346/346641_5121236-hq.ogg"
+sha256 = "585b8abdf2eed5475c63daf7aa5dd41a4d13de2a3f974492d4516e60cb1dd934"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/InspectorJ/sounds/346641/"
+author = "InspectorJ"
+# Rain (roof_tile): Heavy night rain on a roof and window, with gusts.
+[[file]]
+path = "audio/weather/rain/erbsland_music_roof_tile_184627.ogg"
+url = "https://cdn.freesound.org/previews/184/184627_522747-hq.ogg"
+sha256 = "01fb068d9899bee8f7f38956c9185c8fca0d781d05c7c884aae36711f2464981"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Erbsland-Music/sounds/184627/"
+author = "Erbsland-Music"
+# Rain (roof_thatch): Rain on a yurt roof in a storm, wind and surf behind.
+[[file]]
+path = "audio/weather/rain/daveincamas_roof_thatch_45476.ogg"
+url = "https://cdn.freesound.org/previews/45/45476_111413-hq.ogg"
+sha256 = "2ec02d8c3be45f8f7370a157dff2eec1ef68e74773ccdc719fd77d39da32d0df"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/daveincamas/sounds/45476/"
+author = "daveincamas"
+# Rain (roof_thatch): Rain on a yurt roof, drips from a tree.
+[[file]]
+path = "audio/weather/rain/daveincamas_roof_thatch_45477.ogg"
+url = "https://cdn.freesound.org/previews/45/45477_111413-hq.ogg"
+sha256 = "db8811ed16948893c485ec7ea46ce9bcd877a85ad94b52326711082a14764bdb"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/daveincamas/sounds/45477/"
+author = "daveincamas"
+# Rain (roof_thatch): Rain on a tent while camping.
+[[file]]
+path = "audio/weather/rain/barredowl_roof_thatch_20129.ogg"
+url = "https://cdn.freesound.org/previews/20/20129_76661-hq.ogg"
+sha256 = "c3c4fe2f2a2eda8d1676f5d56270a5c106351af31be46bea6b99e3358ddc926f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/barredowl/sounds/20129/"
+author = "barredowl"
+# Rain (eaves_runoff): Moderate rain, water running down a drain on a house's side.
+[[file]]
+path = "audio/weather/rain/inspectorj_eaves_runoff_401276.ogg"
+url = "https://cdn.freesound.org/previews/401/401276_5121236-hq.ogg"
+sha256 = "74c5e34c0e4fd49e14fd79e3b557cbc0a79be169f8addbd5c04988d925afd95e"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/InspectorJ/sounds/401276/"
+author = "InspectorJ"
+# Rain (eaves_runoff): Water draining from a pipe under a roof in moderate rain.
+[[file]]
+path = "audio/weather/rain/youmightlikethis_eaves_runoff_787956.ogg"
+url = "https://cdn.freesound.org/previews/787/787956_16787921-hq.ogg"
+sha256 = "1ad1e923521557a51c0c559fb13e8dc61ca810d9cd65ca19700ea7ccf1358d2e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/YouMightLikeThis/sounds/787956/"
+author = "YouMightLikeThis"
+# Rain (eaves_runoff): Summer rain at night above a porch roof: gutter, roof and driveway.
+[[file]]
+path = "audio/weather/rain/joedeshon_eaves_runoff_78522.ogg"
+url = "https://cdn.freesound.org/previews/78/78522_1218676-hq.ogg"
+sha256 = "c9e4ba35af22d55bc3d8cb5769646c0fd1510dc344417397e872a213e0e7d0f3"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/joedeshon/sounds/78522/"
+author = "joedeshon"
+# Rain (eaves_runoff): Water running through a gutter downspout, close.
+[[file]]
+path = "audio/weather/rain/clif_creates_eaves_runoff_381418.ogg"
+url = "https://cdn.freesound.org/previews/381/381418_3530854-hq.ogg"
+sha256 = "a4d97db6031c0652d6e8018688de23ed96327acbb6512c1cd4dd1d0abf74ae12"
+license = "CC0-1.0"
+source = "https://freesound.org/people/clif_creates/sounds/381418/"
+author = "clif_creates"
+# Rain (rain_soft): Gentle rain in the woods, rising and falling.
+[[file]]
+path = "audio/weather/rain/rasunter255_rain_soft_416227.ogg"
+url = "https://cdn.freesound.org/previews/416/416227_5438412-hq.ogg"
+sha256 = "50b9a40a6d7eece1f12c12ef673111b0d9ac98fa93fa897032cb1a15a84179dd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rasunter255/sounds/416227/"
+author = "rasunter255"
+# Rain (rain_soft): Light rain in the country.
+[[file]]
+path = "audio/weather/rain/jmbphilmes_rain_soft_200271.ogg"
+url = "https://cdn.freesound.org/previews/200/200271_2322692-hq.ogg"
+sha256 = "918b2a157c3dd159c1dc445d0dd13cc929c4cf048a50f4ab0241fd5ac6d3ff45"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jmbphilmes/sounds/200271/"
+author = "jmbphilmes"
+# Rain (rain_hard): Medium to heavy rain, big drops on a wet concrete road.
+[[file]]
+path = "audio/weather/rain/vibe_crc_rain_hard_50062.ogg"
+url = "https://cdn.freesound.org/previews/50/50062_333536-hq.ogg"
+sha256 = "3ea301aa5fdc4a2a738f39ecdf49a4ad0321caac97ff73dd63c39a5216b622ff"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vibe_crc/sounds/50062/"
+author = "vibe_crc"
+# Rain (rain_hard): Heavy rain drumming on stone balcony tiles.
+[[file]]
+path = "audio/weather/rain/hoshisato_rain_hard_825226.ogg"
+url = "https://cdn.freesound.org/previews/825/825226_17756109-hq.ogg"
+sha256 = "64d654dce7b6f8bed45ec893073ddfce95150dc8e3096829522364c9bfb98c93"
+license = "CC0-1.0"
+source = "https://freesound.org/people/hoshisato/sounds/825226/"
+author = "hoshisato"
+# Rain (rain_hard): Rain on a quiet village street, from a window.
+[[file]]
+path = "audio/weather/rain/kevp888_rain_hard_483440.ogg"
+url = "https://cdn.freesound.org/previews/483/483440_9034501-hq.ogg"
+sha256 = "ef1ac7a2c056d081a8a0b2cb7a52c3046b0ca9b77d7e6ef240496dc64a5d3e94"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/kevp888/sounds/483440/"
+author = "kevp888"
+# Rain (rain_hard): A short heavy shower by a front door.
+[[file]]
+path = "audio/weather/rain/straget_rain_hard_527674.ogg"
+url = "https://cdn.freesound.org/previews/527/527674_7707368-hq.ogg"
+sha256 = "f4e2ab9f6e3b6d30d39c2f0286fd98e4cf0254ba0ed181ad980f37d11d8ed130"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/straget/sounds/527674/"
+author = "straget"
+# Rain (rain_water): Fairly heavy rain on a lake.
+[[file]]
+path = "audio/weather/rain/ylearkisto_rain_water_248281.ogg"
+url = "https://cdn.freesound.org/previews/248/248281_4415905-hq.ogg"
+sha256 = "003ed2af08b5ebea3308b75eef2f072f1299f666c2cf8780efee4de06a2d85a6"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/YleArkisto/sounds/248281/"
+author = "YleArkisto"
+# Rain (rain_water): Light, calm rain on a lake.
+[[file]]
+path = "audio/weather/rain/ylearkisto_rain_water_248282.ogg"
+url = "https://cdn.freesound.org/previews/248/248282_4415905-hq.ogg"
+sha256 = "c40888a4fd82805b9e777873cdc88fdeacc9b3a0827591d4006faaf749d8aa41"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/YleArkisto/sounds/248282/"
+author = "YleArkisto"
+# Rain (rain_water): Soft steady rain on a water surface, close.
+[[file]]
+path = "audio/weather/rain/ylearkisto_rain_water_326443.ogg"
+url = "https://cdn.freesound.org/previews/326/326443_4415905-hq.ogg"
+sha256 = "94d035e1701171e45195c2debea34e3cf58fb40f865c57b4b01b5e13f5d63acb"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/YleArkisto/sounds/326443/"
+author = "YleArkisto"
+# Rain (rain_water): Heavy rain at a lake.
+[[file]]
+path = "audio/weather/rain/jakobthiesen_rain_water_101683.ogg"
+url = "https://cdn.freesound.org/previews/101/101683_213393-hq.ogg"
+sha256 = "ebe7a48b5c30ebb432225bb1710e16902d4f61eeb9a5a78420e60fdd58d97049"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/jakobthiesen/sounds/101683/"
+author = "jakobthiesen"

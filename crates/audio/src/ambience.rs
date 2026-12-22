@@ -61,7 +61,53 @@ pub struct RainSound {
     rumble: [Biquad; 2],
     drops: Vec<Drop>,
     slush: f32,
+    /// Recorded rain on what it falls on, under the modelled drops, once takes have loaded.
+    beds: Option<Box<RainBeds>>,
 }
+
+/// Recorded rain around you: on leaves and grass, on stone, on water.
+#[derive(Clone, Default)]
+pub struct RainTakes {
+    pub soft: Held,
+    pub hard: Held,
+    pub water: Held,
+}
+
+impl RainTakes {
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool) -> Self {
+        Self {
+            soft: Held::gather(recordings, wait, "rain_soft"),
+            hard: Held::gather(recordings, wait, "rain_hard"),
+            water: Held::gather(recordings, wait, "rain_water"),
+        }
+    }
+
+    /// Whether every kind of ground has its takes.
+    pub fn is_complete(&self) -> bool {
+        !(self.soft.is_empty() || self.hard.is_empty() || self.water.is_empty())
+    }
+}
+
+struct RainBeds {
+    /// soft, hard, water.
+    beds: [crate::roof::StereoBed; 3],
+}
+
+/// The recorded rain's level at RMS 1 for `mm_h` (all on one kind of ground).
+pub fn recorded_rain_level(mm_h: f32) -> f32 {
+    if mm_h < 0.05 {
+        0.0
+    } else {
+        RAIN_GAIN * (mm_h / 6.0).powf(0.5).min(2.2)
+    }
+}
+
+/// The recorded rain at 6 mm/h, RMS.
+const RAIN_GAIN: f32 = 0.017;
+/// The modelled hiss and rumble under the recorded rain.
+const RAIN_UNDER_RECORDED: f32 = 0.3;
+/// The modelled drops under the recorded rain.
+const DROPS_UNDER_RECORDED: f32 = 0.7;
 
 impl RainSound {
     pub fn new(fs: f32, seed: u64) -> Self {
@@ -80,7 +126,35 @@ impl RainSound {
             rumble: [Biquad::lowpass(fs, 380.0, 0.7); 2],
             drops: Vec::with_capacity(MAX_DROPS),
             slush: 0.0,
+            beds: None,
         }
+    }
+
+    /// Recorded rain under the modelled drops, where there are takes (a kind of ground with
+    /// none of its own borrows the hard ground's, or the soft's).
+    pub fn with_takes(mut self, takes: RainTakes, seed: u64) -> Self {
+        let any = [&takes.hard, &takes.soft, &takes.water]
+            .into_iter()
+            .find(|h| !h.is_empty())
+            .cloned();
+        if let Some(fallback) = any {
+            let fs = self.fs;
+            let or = |h: Held| if h.is_empty() { fallback.clone() } else { h };
+            let bed = |h: Held, k: u64| crate::roof::StereoBed::new(fs, or(h), 2.0, seed ^ k);
+            self.beds = Some(Box::new(RainBeds {
+                beds: [
+                    bed(takes.soft, 0x534f),
+                    bed(takes.hard, 0x4841),
+                    bed(takes.water, 0x5741),
+                ],
+            }));
+        }
+        self
+    }
+
+    /// Whether recorded rain plays under the modelled drops.
+    pub fn is_recorded(&self) -> bool {
+        self.beds.is_some()
     }
 
     /// Drops per second at `mm_h` (1 mm/h ≈ 60, 10 ≈ 340, 50 ≈ 1100).
@@ -190,6 +264,11 @@ impl Sound for RainSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
         let frames = out.len() / 2;
         let fs = self.fs;
+        let (under, drops_under) = if self.beds.is_some() {
+            (RAIN_UNDER_RECORDED, DROPS_UNDER_RECORDED)
+        } else {
+            (1.0, 1.0)
+        };
         for f in 0..frames {
             if f % 64 == 0 {
                 // Smooth parameter changes over ~0.5 s.
@@ -203,8 +282,8 @@ impl Sound for RainSound {
             if self.rng.uniform() * fs < Self::drop_rate(i) {
                 self.spawn_drop();
             }
-            let hiss = 0.03 * (i / 10.0).powf(0.5).min(2.2);
-            let rumble = 0.08 * ((i - 4.0) / 30.0).clamp(0.0, 1.0);
+            let hiss = 0.03 * (i / 10.0).powf(0.5).min(2.2) * under;
+            let rumble = 0.08 * ((i - 4.0) / 30.0).clamp(0.0, 1.0) * under;
             let mut l = 0.0;
             let mut r = 0.0;
             for c in 0..2 {
@@ -230,11 +309,23 @@ impl Sound for RainSound {
                     DropKind::Plink => d.filter.process(x) + d.bubble.process(),
                     DropKind::Ping => d.filter.process(x) * 0.5 + d.res.process(x) * 0.5,
                 };
-                l += y * d.gl;
-                r += y * d.gr;
+                l += y * d.gl * drops_under;
+                r += y * d.gr * drops_under;
             }
             out[f * 2] = l;
             out[f * 2 + 1] = r;
+        }
+        if let Some(beds) = &mut self.beds {
+            // Each kind of ground by its share of what the rain falls on (metal rings like
+            // stone in a recording).
+            let m = self.mix;
+            let total = m.iter().sum::<f32>().max(1e-3);
+            let shares = [m[0] / total, (m[1] + m[3]) / total, m[2] / total];
+            let level = recorded_rain_level(self.intensity);
+            for (bed, share) in beds.beds.iter_mut().zip(shares) {
+                // Equal power across the kinds, so a mixed spot isn't quieter.
+                bed.fill(&mut out[..frames * 2], level * share.sqrt());
+            }
         }
         frames
     }
