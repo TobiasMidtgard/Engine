@@ -22,12 +22,106 @@ use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::{Env, StoryEvent};
 
+use std::sync::OnceLock;
+
+use crate::animal_takes::{Cut, TakeFile, TakeSound};
+use crate::belongings::{Rec, all_files};
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::{Recording, Recordings};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
 /// Seconds a stroke takes, catch to catch (an easy fisher's pace).
 const STROKE_S: f32 = 2.6;
+/// How loud a recorded stroke, oarlock creak and wavelet on the hull play (RMS, before
+/// [`GAIN`]).
+const STROKE_RMS: f32 = 0.022;
+const CREAK_RMS: f32 = 0.008;
+const LAP_RMS: f32 = 0.012;
+
+/// Recorded takes (`assets/audio/rowing.json`): `oar_stroke` (a whole stroke from the catch,
+/// blades in, drive, out, dripping), `oar_creak` (an oar working in its lock) and `hull_lap`
+/// (a wavelet on a wooden hull). Bites and catches use angling's `rope_handle`'s line hauled,
+/// `fish_out`, `flap` and `plop` (`angling.rs`, `quay.rs`).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/rowing.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/rowing.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// Recorded takes of one species, held by a boat's long-running sound (picked up as it
+/// starts, since its strokes and slaps are made later, away from the recordings).
+#[derive(Clone, Default)]
+pub struct Held {
+    takes: Vec<(Recording, Cut, f32)>,
+}
+
+impl Held {
+    /// The `species` takes loaded so far (`wait`: offline, load them now).
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool, species: &str) -> Self {
+        let mut takes = Vec::new();
+        for t in all_files().filter(|t| t.species == species) {
+            let rec = if wait {
+                recordings.wait(&t.path(), 5.0)
+            } else {
+                recordings.loaded(&t.path())
+            };
+            match rec {
+                Some(r) => takes.extend(t.cuts.iter().map(|c| (r.clone(), *c, t.highpass_hz))),
+                None => {
+                    recordings.get(&t.path());
+                }
+            }
+        }
+        Self { takes }
+    }
+
+    /// One take at `at` s, `rms` loud, at most `max_s` long. Whether one played.
+    fn play(&self, f: &mut Foley, rng: &mut Noise, at: f32, rms: f32, max_s: f32) -> bool {
+        if self.takes.is_empty() {
+            return false;
+        }
+        let (rec, cut, hp) = &self.takes[rng.next_u32() as usize % self.takes.len()];
+        let mut cut = *cut;
+        cut.end = cut.end.min(cut.start + max_s);
+        let gain = (rms / cut.rms.max(1e-5)).min(10.0);
+        match TakeSound::filtered(f.fs, rec, cut, rng.range(0.96, 1.04), gain, *hp) {
+            Some(t) => {
+                f.take(at, t);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+/// A boat's recorded oars, locks and hull, where there are any.
+#[derive(Clone, Default)]
+pub struct BoatTakes {
+    pub strokes: Held,
+    pub creaks: Held,
+    pub laps: Held,
+}
+
+impl BoatTakes {
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool) -> Self {
+        Self {
+            strokes: Held::gather(recordings, wait, "oar_stroke"),
+            creaks: Held::gather(recordings, wait, "oar_creak"),
+            laps: Held::gather(recordings, wait, "hull_lap"),
+        }
+    }
+}
 /// Boats heard at once.
 const MOST: usize = 3;
 /// Heard this far, m.
@@ -67,6 +161,7 @@ pub struct RowSound {
     lock_hz: f32,
     board_hz: f32,
     plunk_hz: f32,
+    takes: BoatTakes,
 }
 
 impl RowSound {
@@ -86,8 +181,15 @@ impl RowSound {
             lock_hz: rng.range(340.0, 560.0),
             board_hz: rng.range(170.0, 240.0),
             plunk_hz: rng.range(140.0, 200.0),
+            takes: BoatTakes::default(),
             rng,
         }
+    }
+
+    /// Rowed with recorded strokes and creaks where there are any.
+    pub fn with_takes(mut self, takes: BoatTakes) -> Self {
+        self.takes = takes;
+        self
     }
 
     /// One stroke: catch, drive, release, recovery.
@@ -96,6 +198,19 @@ impl RowSound {
         let seed = (self.rng.uniform() * 1e9) as u64;
         let mut f = Foley::new(fs, Noise::new(seed | 1));
         let r = &mut self.rng;
+        // A recorded stroke where there is one: the oars' own catch, drive, splash and drips.
+        let recorded = self.takes.strokes.play(&mut f, r, 0.0, STROKE_RMS, 2.4);
+        // The oars creak in their locks through the drive (a recorded stroke often has its own
+        // creak, so only now and then is one laid over it).
+        let creak_at = r.range(0.1, 0.25);
+        if recorded {
+            if r.uniform() < 0.35 {
+                self.takes.creaks.play(&mut f, r, creak_at, CREAK_RMS, 1.1);
+            }
+            f.last(2.6);
+            return f;
+        }
+        let creaked = self.takes.creaks.play(&mut f, r, creak_at, CREAK_RMS, 1.1);
         // The catch: both blades in, a hair apart, each a hollow bloop and a splash.
         for (k, at) in [0.0, r.range(0.006, 0.025)].into_iter().enumerate() {
             let side = if k == 0 { 1.0 } else { r.range(0.85, 1.1) };
@@ -116,18 +231,8 @@ impl RowSound {
         // The drive: water rushing past the blades, the oars creaking in their thole pins.
         f.burst(0.05, 0.85, Biquad::bandpass(fs, 650.0, 0.8), 0.1, 0.5)
             .grains = 0.12;
-        for side in [1.0, r.range(1.06, 1.15)] {
-            f.squeal(
-                r.range(0.12, 0.25),
-                r.range(18.0, 36.0) as u32,
-                r.range(40.0, 70.0),
-                0.11,
-                modes(
-                    fs,
-                    self.lock_hz * side,
-                    &[(1.0, 0.04, 1.0), (2.4, 0.03, 0.4), (4.1, 0.02, 0.2)],
-                ),
-            );
+        if !creaked {
+            Self::creak(&mut f, r, self.lock_hz, 1.0);
         }
         // The release: blades out with a splash, the looms knock in the locks.
         let out = r.range(0.9, 1.05);
@@ -152,6 +257,24 @@ impl RowSound {
         .grains = 0.7;
         f.last(2.6);
         f
+    }
+
+    /// Both oars creaking in their thole pins through the drive.
+    fn creak(f: &mut Foley, r: &mut Noise, lock_hz: f32, loud: f32) {
+        let fs = f.fs;
+        for side in [1.0, r.range(1.06, 1.15)] {
+            f.squeal(
+                r.range(0.12, 0.25),
+                r.range(18.0, 36.0) as u32,
+                r.range(40.0, 70.0),
+                0.11 * loud,
+                modes(
+                    fs,
+                    lock_hz * side,
+                    &[(1.0, 0.04, 1.0), (2.4, 0.03, 0.4), (4.1, 0.02, 0.2)],
+                ),
+            );
+        }
     }
 }
 
@@ -213,6 +336,7 @@ pub struct AfloatSound {
     ending: bool,
     gone: f32,
     board_hz: f32,
+    laps: Held,
 }
 
 impl AfloatSound {
@@ -228,8 +352,15 @@ impl AfloatSound {
             ending: false,
             gone: 0.0,
             board_hz: rng.range(150.0, 230.0),
+            laps: Held::default(),
             rng,
         }
+    }
+
+    /// Wavelets on the hull recorded where there are any.
+    pub fn with_takes(mut self, takes: &BoatTakes) -> Self {
+        self.laps = takes.laps.clone();
+        self
     }
 
     fn slap(&mut self) -> Foley {
@@ -237,6 +368,10 @@ impl AfloatSound {
         let mut f = Foley::new(fs, Noise::new(self.rng.next_u32() as u64 | 1));
         let r = &mut self.rng;
         let amp = r.range(0.08, 0.2);
+        if self.laps.play(&mut f, r, 0.0, LAP_RMS * amp / 0.14, 1.2) {
+            f.last(1.3);
+            return f;
+        }
         let len = r.range(0.12, 0.3);
         f.burst(0.0, len, Biquad::lowpass(fs, 520.0, 0.8), amp, 0.25)
             .grains = 0.15;
@@ -328,13 +463,18 @@ impl Sound for AfloatSound {
 
 /// A bite reeled in: the line drawn in hand over hand over the gunwale, the fish fighting at
 /// the surface.
-pub(crate) fn reel(fs: f32, seed: u64) -> Foley {
+pub(crate) fn reel(fs: f32, seed: u64, rec: &mut Rec) -> Foley {
     let mut r = Noise::new(seed ^ 0x0005_2EE1);
     let mut f = Foley::new(fs, Noise::new(r.next_u32() as u64 | 1));
     let pulls = r.range(4.0, 8.0) as u32;
     let line_hz = r.range(900.0, 1_300.0);
     let mut at = 0.0;
     for _ in 0..pulls {
+        // A real wet line drawn in over the wood where there is one.
+        if rec.take(&mut f, "rope_handle", at, 0.012, 0.45) {
+            at += r.range(0.32, 0.45);
+            continue;
+        }
         // The wet line over the wood, and its swish.
         f.squeal(
             at,
@@ -351,7 +491,12 @@ pub(crate) fn reel(fs: f32, seed: u64) -> Foley {
         at += r.range(0.3, 0.45);
     }
     drips(&mut f, &mut r, 0.1, at + 0.3, (pulls * 2) as usize, 0.8);
-    // The fish fights at the surface, close by the boat.
+    // The fish fights at the surface, close by the boat: thrashing water, recorded where
+    // there is a take.
+    if rec.take(&mut f, "fish_out", (at - 0.7).max(0.0), 0.05, 1.0) {
+        f.last(at + 0.6);
+        return f;
+    }
     for k in 0..r.range(2.0, 4.0) as u32 {
         let t = at - 0.6 + k as f32 * r.range(0.15, 0.3);
         f.burst(t, 0.2, Biquad::bandpass(fs, 900.0, 0.8), 0.22, 0.1)
@@ -364,7 +509,7 @@ pub(crate) fn reel(fs: f32, seed: u64) -> Foley {
 }
 
 /// A fish landed: it thumps down on the boards (or the bank) and flaps, weaker and weaker.
-pub(crate) fn landed(fs: f32, seed: u64, boards: bool) -> Foley {
+pub(crate) fn landed(fs: f32, seed: u64, boards: bool, rec: &mut Rec) -> Foley {
     let mut r = Noise::new(seed ^ 0x00F1_5400);
     let mut f = Foley::new(fs, Noise::new(r.next_u32() as u64 | 1));
     // On the bank the ground answers dull and short.
@@ -386,8 +531,22 @@ pub(crate) fn landed(fs: f32, seed: u64, boards: bool) -> Foley {
             &[(1.0, 0.1, 1.0), (2.6, 0.06, 0.4), (4.4, 0.03, 0.2)],
         ),
     );
-    let n = r.range(10.0, 20.0) as u32;
+    // A real fish flapping, weaker and weaker, where there are takes.
     let mut at = 0.45;
+    let mut flapped = false;
+    for k in 0..4 {
+        let fade = 1.0 - k as f32 * 0.22;
+        if !rec.take(&mut f, "flap", at, 0.035 * fade, 0.6) {
+            break;
+        }
+        flapped = true;
+        at += r.range(0.5, 0.7) * (1.0 + 0.5 * k as f32);
+    }
+    if flapped {
+        f.last(at + 0.4);
+        return f;
+    }
+    let n = r.range(10.0, 20.0) as u32;
     for k in 0..n {
         let fade = 1.0 - k as f32 / n as f32;
         f.strike(
@@ -424,10 +583,12 @@ pub(crate) fn throw(fs: f32, seed: u64) -> Foley {
 }
 
 /// One skip of a stone on the water (`last`: it sinks with a plunk).
-pub(crate) fn skip(fs: f32, seed: u64, last: bool) -> Foley {
+pub(crate) fn skip(fs: f32, seed: u64, last: bool, rec: &mut Rec) -> Foley {
     let mut r = Noise::new(seed ^ 0x005C_1990);
     let mut f = Foley::new(fs, Noise::new(r.next_u32() as u64 | 1));
-    if last {
+    if last && rec.take(&mut f, "plop", 0.0, 0.035, 0.6) {
+        f.last(0.7);
+    } else if last {
         // In it goes: a bubble ringing up in pitch and a small splash.
         let b = f.burst(0.0, 0.12, Biquad::bandpass(fs, 600.0, 4.0), 0.3, 0.05);
         b.glide = Some((450.0, 1_100.0, 6.0));
@@ -487,9 +648,11 @@ pub(crate) fn boat_sounds(
     mut triggers: MessageReader<AnimationTrigger>,
     mut stories: MessageReader<StoryEvent>,
     mut cues: MessageWriter<AudioCue>,
+    mut recordings: ResMut<Recordings>,
     mut state: Local<Boats>,
 ) {
     let enabled = audio.is_running() && settings.boats;
+    let wait = audio.is_offline();
     let listener = audio.listener_position();
     let mut afloat: Vec<(Entity, Doing, DVec3, f64)> = if enabled {
         bodies
@@ -529,9 +692,16 @@ pub(crate) fn boat_sounds(
             continue;
         }
         let seed = e.to_bits();
+        let held = BoatTakes::gather(&mut recordings, wait);
         let (sound, name): (Box<dyn Sound>, &str) = match doing {
-            Doing::Rowing => (Box::new(RowSound::new(fs, seed)), "boat.row"),
-            Doing::Fishing => (Box::new(AfloatSound::new(fs, seed)), "boat.afloat"),
+            Doing::Rowing => (
+                Box::new(RowSound::new(fs, seed).with_takes(held)),
+                "boat.row",
+            ),
+            Doing::Fishing => (
+                Box::new(AfloatSound::new(fs, seed).with_takes(&held)),
+                "boat.afloat",
+            ),
         };
         let id = audio.play_boxed(
             sound,
@@ -579,6 +749,11 @@ pub(crate) fn boat_sounds(
             continue;
         }
         let seed = audio.next_seed();
+        let mut rec = Rec {
+            recordings: &mut recordings,
+            wait,
+            rng: Noise::new(seed ^ 0x524f_5753),
+        };
         if what == "skip" {
             // Off the hand, then out over the water the way the thrower faces: each skip
             // farther, quicker and lighter, the last a plunk.
@@ -593,7 +768,7 @@ pub(crate) fn boat_sounds(
             let (mut when, mut gap, mut dist) = (0.45f32, 0.36f32, 4.0f64);
             for k in 0..=skips {
                 let last = k == skips;
-                let s = skip(fs, seed.wrapping_add(k as u64 * 7919), last);
+                let s = skip(fs, seed.wrapping_add(k as u64 * 7919), last, &mut rec);
                 let mut opts = PlayOptions::at(water + out * dist)
                     .range(2.0, REACH_M)
                     .reverb(0.2)
@@ -615,9 +790,9 @@ pub(crate) fn boat_sounds(
             continue;
         }
         let (f, delay) = match what {
-            "reel" => (reel(fs, seed), 0.0),
+            "reel" => (reel(fs, seed, &mut rec), 0.0),
             // Landed once it is reeled in.
-            _ => (landed(fs, seed, on_water(&env, at)), 2.4),
+            _ => (landed(fs, seed, on_water(&env, at), &mut rec), 2.4),
         };
         let mut opts = PlayOptions::at(at)
             .follow(who)
@@ -679,7 +854,17 @@ mod tests {
             mean(&row)
         );
         assert!(mean(&afloat) > 0.002);
-        for mut f in [reel(FS, 3), landed(FS, 4, true), landed(FS, 4, false)] {
+        let mut recordings = Recordings::default();
+        let mut rec = Rec {
+            recordings: &mut recordings,
+            wait: false,
+            rng: Noise::new(1),
+        };
+        for mut f in [
+            reel(FS, 3, &mut rec),
+            landed(FS, 4, true, &mut rec),
+            landed(FS, 4, false, &mut rec),
+        ] {
             let mut out = vec![0.0; (6.0 * FS) as usize];
             let n = f.fill(&mut out);
             let secs = n as f32 / FS;

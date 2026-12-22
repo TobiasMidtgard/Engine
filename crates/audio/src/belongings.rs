@@ -289,7 +289,7 @@ pub fn takes() -> &'static [TakeFile] {
 }
 
 /// Every take file these sounds may play from.
-fn all_files() -> impl Iterator<Item = &'static TakeFile> {
+pub(crate) fn all_files() -> impl Iterator<Item = &'static TakeFile> {
     takes()
         .iter()
         .chain(crate::crafting::takes().iter())
@@ -346,6 +346,7 @@ fn all_files() -> impl Iterator<Item = &'static TakeFile> {
         .chain(crate::snared::takes().iter())
         .chain(crate::stealthy::takes().iter())
         .chain(crate::felled::takes().iter())
+        .chain(crate::rowing::takes().iter())
 }
 
 /// Asks for every recording these sounds use, so they are in memory before the first click.

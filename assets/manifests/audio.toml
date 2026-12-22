@@ -8126,3 +8126,77 @@ sha256 = "5738f90e6b85fb5b166ec864efd228045240f706345ee80dcd063ec8b36ecfd6"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/jjhouse4/sounds/203039/"
 author = "jjhouse4"
+
+# Rowing: oars, oarlocks and water on the hull
+# Rowing (oar_stroke): Oars rowing on a calm stream, recorded from inside the boat.
+[[file]]
+path = "audio/foley/rowing/brunoboselli_oar_stroke_249707.ogg"
+url = "https://cdn.freesound.org/previews/249/249707_300738-hq.ogg"
+sha256 = "25404933dc593a82a585cfe1af3ea4dd27f569ab210424a2ffedf999e25cbcbd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/brunoboselli/sounds/249707/"
+author = "brunoboselli"
+# Rowing (oar_stroke): Rowing a small boat on a calm freshwater lake, steady strokes.
+[[file]]
+path = "audio/foley/rowing/juskiddink_oar_stroke_101921.ogg"
+url = "https://cdn.freesound.org/previews/101/101921_649468-hq.ogg"
+sha256 = "3ec33abaaf4ee6bf75139c143e777e63e3ba1ad1d5d2b056d095030112a1c33f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/101921/"
+author = "juskiddink"
+# Rowing (oar_stroke): Rowing an old rowing boat on Lake Saimaa, recorded close.
+[[file]]
+path = "audio/foley/rowing/ilmari_freesound_oar_stroke_585315.ogg"
+url = "https://cdn.freesound.org/previews/585/585315_12458758-hq.ogg"
+sha256 = "1dca4327bbd4f074bb3d30be1f7c1b752e16c183771f817d1eabfdf17ff5ea84"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ilmari_freesound/sounds/585315/"
+author = "ilmari_freesound"
+# Rowing (oar_stroke): Rowing a wooden boat through water.
+[[file]]
+path = "audio/foley/rowing/bulbastre_oar_stroke_127006.ogg"
+url = "https://cdn.freesound.org/previews/127/127006_149596-hq.ogg"
+sha256 = "781d90ef005cac32620c116016fed57e51f053d3c5bed6bc2b23ca4b9c20b019"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/bulbastre/sounds/127006/"
+author = "bulbastre"
+# Rowing (oar_creak): Lazy rowing from inside the boat: creaking rowlocks and a splash as each oar enters.
+[[file]]
+path = "audio/foley/rowing/fenodyrie_oar_creak_588307.ogg"
+url = "https://cdn.freesound.org/previews/588/588307_6371307-hq.ogg"
+sha256 = "3a283ea50ba4e23be3e74dd4334ccb77b1c1483c3ce08e7c31539e2c91682450"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Fenodyrie/sounds/588307/"
+author = "Fenodyrie"
+# Rowing (oar_creak): Rowing on a lake: soft water and unoiled, squeaking oarlocks.
+[[file]]
+path = "audio/foley/rowing/juskiddink_oar_creak_56166.ogg"
+url = "https://cdn.freesound.org/previews/56/56166_649468-hq.ogg"
+sha256 = "0574382906b73b6dc02391e5f497c46014f9f68357a40e38d4bb675ba0ef3638"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/56166/"
+author = "juskiddink"
+# Rowing (oar_creak): A wooden rowing boat in a quiet harbour: oar and oarlock creaks.
+[[file]]
+path = "audio/foley/rowing/martian_oar_creak_234361.ogg"
+url = "https://cdn.freesound.org/previews/234/234361_84709-hq.ogg"
+sha256 = "715aba2480d06a31740f068e36bcc75f6e4dc3b8fd30e72c43122dbfda8c5cbb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/martian/sounds/234361/"
+author = "martian"
+# Rowing (hull_lap): Water lapping against a wooden boat.
+[[file]]
+path = "audio/foley/rowing/craigsmith_hull_lap_480838.ogg"
+url = "https://cdn.freesound.org/previews/480/480838_2524442-hq.ogg"
+sha256 = "38ad7b2edbdcfe3eaee368a8e8f73389d59a677a6a18e7dbd85c00af78aca913"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480838/"
+author = "craigsmith"
+# Rowing (hull_lap): Water clucking at a dock.
+[[file]]
+path = "audio/foley/rowing/cribbler_hull_lap_511456.ogg"
+url = "https://cdn.freesound.org/previews/511/511456_3728489-hq.ogg"
+sha256 = "432ca3e8a0b1c45247c1e7da1b19883e157ae5f5c0393030ef020f267e3ed474"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cribbler/sounds/511456/"
+author = "cribbler"
