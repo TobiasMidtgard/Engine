@@ -100,6 +100,9 @@ struct WaterUniform {
 
 // The body being shaded reflects through the lake mirror (set by fs_body).
 var<private> use_mirror: bool = false;
+// The most roughness the water's glitter and reflections take here (set by fs_body: a
+// swamp's glassy water between its patches of breeze). 1: no cap.
+var<private> rough_cap: f32 = 1.0;
 // The body being shaded is calm enough to reflect through the frame's rays where the screen's
 // march finds nothing (set by fs_body; `ray_reflection` asks them only in the bodies' traced
 // pipeline, trial_cut_more::RAY_WATER, and finds nothing in every other: flows, creeks, puddles).
@@ -957,8 +960,12 @@ fn gusts(p: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> f32 {
 // slope in the calm between them and in them, against an even breeze's. (Roughness goes as
 // its fourth root: a calm patch needs a twentieth of the slope to read as a mirror.)
 const PAW_SCALE: f32 = 0.022;
-const PAW_CALM: f32 = 0.05;
-const PAW_GUST: f32 = 1.6;
+const PAW_CALM: f32 = 0.04;
+const PAW_GUST: f32 = 2.0;
+// And how rough the glassy water between them can be, at most. (Roughness goes as the
+// slopes' fourth root, so cutting the slopes alone left it at 0.25 to 0.35 and the far water
+// a pale sheet of glitter still; at 0.15 it is a dark mirror with the trees in it.)
+const PAW_GLASS_ROUGH: f32 = 0.15;
 
 // How much of the wind reaches body `bi`'s water at camera-relative `rel` (crate::shelter):
 // 0 in the lee of its banks and crags .. 1 in the open.
@@ -3259,7 +3266,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     if (r.y < 0.02) { r = normalize(vec3<f32>(r.x, 0.02 + (0.02 - r.y) * 0.5, r.z)); }
     // GGX's α² follows the facets' mean square slope (as Beckmann's m² does).
     let base_a = look.roughness * look.roughness;
-    let rough = clamp(sqrt(sqrt(base_a * base_a + slope_var)), 0.02, 0.75);
+    let rough = clamp(min(sqrt(sqrt(base_a * base_a + slope_var)), rough_cap), 0.02, 0.75);
     let fill = frame.ambient.rgb;
     let env = (mix(sample_env(r), sky_ambient(r), saturate(rough * 1.5)) - fill) * sky_vis + fill;
     var refl = pre_expose(env);
@@ -4155,17 +4162,20 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // glitter breaks up into bright drifting fields with dark mirror between, the trees
     // mirrored in it. (One even roughness, it was a pale sheet of glitter woven like a
     // corrugated roof from the rainworks.)
-    // (Over all of the water's slopes, the long waves' too: on the gusts alone it changed
-    // nothing, as a sump's films already hold the fine waves down and the glitter there
-    // comes from the waves too short to draw.)
+    // (Over all of the water's slopes, the drawn waves' too: on the gusts alone it changed
+    // nothing, as a sump's films already hold the fine waves down, and the glitter there
+    // comes from the wind's own waves the mesh draws.)
     let sk = water.bodies[bi].scum;
-    let swampy = smoothstep(0.05, 0.3, max(sk.x, sk.y));
+    let swampy = smoothstep(0.02, 0.15, max(sk.x, sk.y));
     var paw = 1.0;
+    var gusty = 1.0;
     if (swampy > 0.0) {
         let drift = wind_dir * time_s() * (0.4 + 0.1 * wind);
         let pn = value_noise2(TURN_A * (wp - drift) * PAW_SCALE + vec2<f32>(6.3, 2.8)) * 0.7
             + value_noise2(TURN_C * (wp - drift) * PAW_SCALE * 2.7 + vec2<f32>(1.9, 7.4)) * 0.3;
-        paw = mix(1.0, PAW_CALM + (PAW_GUST - PAW_CALM) * smoothstep(0.4, 0.68, pn), swampy);
+        gusty = smoothstep(0.52, 0.72, pn);
+        paw = mix(1.0, PAW_CALM + (PAW_GUST - PAW_CALM) * gusty, swampy);
+        rough_cap = mix(1.0, mix(PAW_GLASS_ROUGH, 1.0, gusty), swampy);
     }
     let touch = smoothstep(1.15, 1.6, g0);
     let reach = max(exposure, touch * 0.7);
@@ -4177,7 +4187,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let sc = water.bodies[bi].scum;
     let filmed = 1.0 - SUMP_CALM * max(sc.y, sc.z);
     let calm = select(1.0, reach * (1.0 - 0.85 * film), sheltering) * filmed;
-    let tilt = mix(0.2, 1.0, calm);
+    let tilt = mix(0.2, 1.0, calm) * sqrt(paw);
     var n = normalize(vec3<f32>(w.normal.x * tilt, w.normal.y, w.normal.z * tilt));
     // Where a drain pours in it froths (and the froth parts the weed).
     var foam = fall.y * (0.55 + 0.45 * value_noise2(wp * 5.0 + vec2<f32>(time_s() * 2.3, 0.0)));
@@ -4251,7 +4261,10 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // Rain pocks even a sump's filmed, sheltered water (the drops punch through the film): its
     // rings and craters, too small to draw past a few meters, roughen it all over, and its
     // splashes stand up off it in white specks (`rain_rough`, `rain_specks`).
-    slope_var += rain_rough(rain_mm, pixel);
+    let pocks = rain_rough(rain_mm, pixel);
+    slope_var += pocks;
+    // (The rain pocks the glassy water too.)
+    rough_cap = max(rough_cap, sqrt(sqrt(pocks)));
     let specks = rain_specks(wp, rain_mm, pixel);
     foam += specks.y;
     let boil = plunge_boil(in.rel);
