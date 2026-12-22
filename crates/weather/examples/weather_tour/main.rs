@@ -595,10 +595,16 @@ fn main() {
         .set_source(TimeSource::Manual { step_secs: 0.05 });
     app.add_plugins((engine_world::WorldPlugin, RenderPlugin, WeatherPlugin));
     scene(&mut app);
+    // `TOUR_FOV=30`: a longer lens (a 1440p picture's pixels at 720p's cost: noise that shows
+    // only at a monitor's size shows here).
+    let fov = std::env::var("TOUR_FOV")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(60.0);
     let camera = app
         .world
         .spawn((
-            Camera::perspective(60.0),
+            Camera::perspective(fov),
             Transform::from_xyz(0.0, 2.0, 10.0),
         ))
         .id();

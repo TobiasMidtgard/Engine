@@ -119,6 +119,8 @@ struct CelestialUniform {
     veil: [f32; 4],
     flash: [f32; 4],
     haze: [f32; 4],
+    /// Open water round the camera: its level over the camera, m (far below: none).
+    water: [f32; 4],
 }
 
 struct Target {
@@ -1165,6 +1167,8 @@ impl RenderFeature for CloudFeature {
         if let Some(t) = self.current.and_then(|i| self.views.get_mut(i)) {
             t.current = 1 - t.current;
             let (ox, oy) = block_offset(t.side, t.frames);
+            // One start-offset pattern for each pass over the blocks (see `ign` in clouds.wgsl).
+            let turn = (t.frames / (t.side * t.side)) % 64;
             t.frames = t.frames.wrapping_add(1);
             let usable = t.drawn && view.history_valid;
             let ratio = view.exposure / t.exposure.max(1e-12);
@@ -1173,7 +1177,7 @@ impl RenderFeature for CloudFeature {
             let u = ReprojectUniform {
                 offset: [ox, oy, t.side as f32, if usable { 1.0 } else { 0.0 }],
                 size: [t.size.0 as f32, t.size.1 as f32, m.0 as f32, m.1 as f32],
-                exposure: [ratio, 0.0, 0.0, 0.0],
+                exposure: [ratio, turn as f32, 0.0, 0.0],
             };
             gpu.queue
                 .write_buffer(&t.uniform, 0, bytemuck::bytes_of(&u));
@@ -1480,6 +1484,12 @@ impl RenderFeature for CloudFeature {
             veil,
             flash,
             haze,
+            water: [
+                super::precipitation::water_level(world, view.origin),
+                0.0,
+                0.0,
+                0.0,
+            ],
         };
         self.haze_drawn = haze[0] > 0.0;
         gpu.queue

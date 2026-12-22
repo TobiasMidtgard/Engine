@@ -226,6 +226,11 @@ pub(crate) fn register(app: &mut App) {
         r#"{"preset": "storm", "transition_s": 300, "auto": false, "wind_from_deg": 250}"#,
         |world, args| {
             let preset = preset_arg(args.get("preset").unwrap_or(&Value::Null))?;
+            // Before the first weather step (an editor's still, a script at load) the sim
+            // would take the new preset as the weather the world begins with: begin with
+            // the weather there is, so the new one comes in as a front.
+            let before = world.resource::<Weather>().clone();
+            world.resource_mut::<WeatherSim>().begin(&before);
             let mut weather = world.resource_mut::<Weather>();
             if let Some(t) = f32_arg(&args, "transition_s") {
                 weather.transition_s = t.max(0.0);

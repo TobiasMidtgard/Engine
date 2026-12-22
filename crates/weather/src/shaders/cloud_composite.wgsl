@@ -13,6 +13,7 @@ struct Celestial {
     veil: vec4<f32>,       // falling rain or snow veils from x (m), fully from y (m) (as the march)
     flash: vec4<f32>,      // a lightning flash inside the cloud: camera-relative position (m), intensity (cd; 0 = none)
     haze: vec4<f32>,       // the damp air under the clouds: extinction at the ground (1/m), scale height (m), drawn out to (m), samples along a ray
+    water: vec4<f32>,      // open water round the camera: its level over the camera (m; far below: none)
 };
 
 @group(1) @binding(0) var<uniform> sky: Celestial;
@@ -406,13 +407,29 @@ fn rain_reach_inverse(reach: f32) -> f32 {
     return sky.veil.x + span * 0.5 * (lo + hi);
 }
 
+// Where a ray's rain begins, in meters of rain (`rain_reach`), from where the march found 10%
+// (`front`) and 90% (`back`) of it: the even spread between those two carried back to zero,
+// but never to before the veil's own start.
+fn rain_start(front: f32, back: f32) -> f32 {
+    return max(front - 0.125 * max(back - front, 1.0), 0.0);
+}
+
 // The share of a ray's rain reached `reach` meters of rain out (`rain_reach`), from where the
 // march found 10% (`front`) and 90% (`back`): even in between, as the march spreads each
-// step's rain over its meters of rain, and the same slope before and after. In meters of rain
-// that slope is exact for rain all the way out, and rain that begins far away leaves the ground
-// in front of it clear.
+// step's rain over its meters of rain, and the same slope after. In meters of rain that slope
+// is exact for rain all the way out, and rain that begins far away leaves the ground in front
+// of it clear. Before `front` the share rises evenly from the rain's start (`rain_start`): with
+// most of the rain far along the ray (a downpour here, a break behind it, then 30 km of storm)
+// the slope between the two points carried back gave a share of several percent, of an optical
+// depth of 60, right where the veil begins. The veil was opaque from its first meter, so the
+// fog in front of it was cut off there on some rays and ran kilometers out on their
+// neighbors: pale slabs of fog on the horizon in a downpour.
 fn rain_share(reach: f32, front: f32, back: f32) -> f32 {
-    return saturate(0.1 + 0.8 * (reach - front) / max(back - front, 1.0));
+    if (reach < front) {
+        let start = rain_start(front, back);
+        return 0.1 * saturate((reach - start) / max(front - start, 1.0));
+    }
+    return min(0.1 + 0.8 * (reach - front) / max(back - front, 1.0), 1.0);
 }
 
 // Where the rain along this pixel's ray reaches optical depth `tau` (m): `depth` and `back_km`
@@ -420,7 +437,12 @@ fn rain_share(reach: f32, front: f32, back: f32) -> f32 {
 fn rain_distance(tau: f32, depth: vec4<f32>, back_km: f32) -> f32 {
     let front = rain_reach(depth.w * 1000.0);
     let back = rain_reach(back_km * 1000.0);
-    let reach = front + (tau / max(depth.z, 1e-6) - 0.1) / 0.8 * max(back - front, 1.0);
+    let share = tau / max(depth.z, 1e-6);
+    var reach = front + (share - 0.1) / 0.8 * max(back - front, 1.0);
+    if (share < 0.1) {
+        let start = rain_start(front, back);
+        reach = start + share * 10.0 * (front - start);
+    }
     return rain_reach_inverse(max(reach, 0.0));
 }
 
@@ -428,6 +450,25 @@ fn rain_distance(tau: f32, depth: vec4<f32>, back_km: f32) -> f32 {
 // of its light comes from in front of that (ln 2 once it is opaque).
 fn half_opacity_depth(tau: f32) -> f32 {
     return -log(0.5 * (1.0 + exp(-tau)));
+}
+
+// How far along `dir` the open water round the camera lies (`sky.water.x`: its level over
+// the camera), m; 0 where the ray never comes down to it, with no open water near, or with
+// the camera under it. Past the water's own shore this is the planet's ground at that level:
+// the sky's picture of it has its veil already, and a second one over it does not show.
+fn open_water_distance(dir: vec3<f32>) -> f32 {
+    let level = sky.water.x;
+    if (level > -0.05 || level < -1.0e5) { return 0.0; }
+    if (frame.planet.w > 0.0) {
+        let mu = dot(dir, normalize(-frame.planet.xyz));
+        let hit = ray_shell_mu(frame.camera_world.w, mu, frame.camera_world.w + level).x;
+        if (hit > 0.0) { return hit; }
+        // Water drawn as a level sheet reaches up to the level horizon, a little over the
+        // curved one: that last strip is as far off as water gets.
+        return select(0.0, 2.0e5, mu < 0.0);
+    }
+    if (dir.y > -1.0e-5) { return 0.0; }
+    return level / dir.y;
 }
 
 // Geometry pixels: only the part of the rain and cloud in front of the surface. A hill inside
@@ -438,10 +479,21 @@ fn half_opacity_depth(tau: f32) -> f32 {
 fn fs_geo(in: FullscreenOut) -> @location(0) vec4<f32> {
     let px = vec2<i32>(in.position.xy);
     let d = textureLoad(scene_depth, px, 0);
-    if (d <= 0.0) { discard; }
-    let ndc = vec4<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, d, 1.0);
-    let p = frame.inv_view_proj * ndc;
-    let dist = length(p.xyz / p.w);
+    var dir = camera_dir(in.uv);
+    var dist = 0.0;
+    if (d > 0.0) {
+        let ndc = vec4<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, d, 1.0);
+        let p = frame.inv_view_proj * ndc;
+        dist = length(p.xyz / p.w);
+        dir = p.xyz / (p.w * dist);
+    } else {
+        // Open water is drawn over the sky after this depth was copied, so a sea or a lake
+        // with nothing solid under it reads as sky here and went without its veil: under a
+        // storm the far water stayed clear and bright to the horizon below a dark sky, and
+        // clouds seen from above ended where the water began.
+        dist = open_water_distance(dir);
+        if (dist <= 0.0) { discard; }
+    }
     let depth = textureSampleLevel(cloud_depth, linear_clamp, in.uv, 0.0);
     // The rain's optical depth reached at the surface. The march gives where 10% and 90% of
     // it is reached; between them the rain is about even along the ray, and showers beyond
@@ -470,7 +522,6 @@ fn fs_geo(in: FullscreenOut) -> @location(0) vec4<f32> {
     // only lies behind the fog out to where the rain is half opaque, as over the sky: fogged
     // all the way to a hill kilometers away, snow hid the hill in tan. The march already put
     // the air over its rain and clouds, so this is the fog alone.
-    let dir = p.xyz / (p.w * dist);
     let k_cloud = k - k_rain;
     var through = 0.0;
     var inscatter = vec3(0.0);
@@ -560,7 +611,17 @@ fn fs_haze(in: FullscreenOut) -> @location(0) vec4<f32> {
     let jitter = frame_noise(in.position.xy);
     var light = vec3<f32>(0.0);
     var through = 1.0;
+    var dims = 0.0;
     let span = end - begin;
+    // Falling rain or snow hides the haze behind it as it hides a hill (`fs_geo`): without
+    // this the haze kilometers off was drawn over a downpour at full strength.
+    let rain = textureSampleLevel(cloud_depth, linear_clamp, in.uv, 0.0);
+    var rain_front = 0.0;
+    var rain_back = 1.0;
+    if (rain.z > 0.0) {
+        rain_front = rain_reach(rain.w * 1000.0);
+        rain_back = rain_reach(textureSampleLevel(clear_sky, linear_clamp, in.uv, 0.0).a * 1000.0);
+    }
     for (var i = 0; i < steps; i++) {
         let u0 = f32(i) / f32(steps);
         let u1 = f32(i + 1) / f32(steps);
@@ -574,11 +635,17 @@ fn fs_haze(in: FullscreenOut) -> @location(0) vec4<f32> {
         // (drawn over the fogged scene without this, a foggy morning got a tan sky; see the
         // end too).
         let fog = exp(-height_fog_optical_depth(dir, 0.0, t));
-        light += through * fog * part * (sun * lit + sky_light);
+        var shown = 1.0;
+        if (rain.z > 0.0 && t > sky.veil.x) {
+            shown = exp(-rain.z * rain_share(rain_reach(t), rain_front, rain_back));
+        }
+        light += through * fog * shown * part * (sun * lit + sky_light);
+        // Haze behind the rain does not dim the rain's own light either.
+        dims += through * shown * part;
         through *= 1.0 - part;
     }
     // What the pixel shows is the fog's own light from close by and, through the fog, the
     // scene: the haze dims only the second (dimming both drew a dark band over a fogged sky).
     let seen = exp(-height_fog_optical_depth(dir, 0.0, end));
-    return vec4<f32>(min(pre_expose(light * HAZE_ALBEDO), vec3(60000.0)), 1.0 - (1.0 - through) * seen);
+    return vec4<f32>(min(pre_expose(light * HAZE_ALBEDO), vec3(60000.0)), 1.0 - dims * seen);
 }

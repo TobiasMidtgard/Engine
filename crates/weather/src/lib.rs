@@ -288,6 +288,47 @@ mod tests {
     }
 
     #[test]
+    fn weather_asked_for_before_the_first_step_still_arrives_as_a_front() {
+        // An editor's still, or a script at load: no weather step has run when it asks.
+        let mut app = app();
+        let w = &mut app.world;
+        call_api(
+            w,
+            "weather.set",
+            json!({"preset": "storm", "transition_s": 1800}),
+        )
+        .unwrap();
+        let out = call_api(w, "weather.advance", json!({"seconds": 300})).unwrap();
+        assert_ne!(out["here"], "storm", "there at once: {out}");
+        assert!(out["storm"].as_f64().unwrap() < 0.2, "{out}");
+        assert_eq!(out["fronts"].as_array().unwrap().len(), 1, "{out}");
+        let out = call_api(w, "weather.advance", json!({"seconds": 2400})).unwrap();
+        assert_eq!(out["here"], "storm", "{out}");
+    }
+
+    #[test]
+    fn a_storm_asked_for_with_a_wind_comes_from_that_wind() {
+        let mut app = app();
+        app.update_n(2);
+        let w = &mut app.world;
+        // The wind blows from 250 degrees; the storm is asked for from the east-north-east.
+        call_api(
+            w,
+            "weather.set",
+            json!({"preset": "storm", "transition_s": 1800, "wind_from_deg": 72}),
+        )
+        .unwrap();
+        call_api(w, "weather.advance", json!({"seconds": 900})).unwrap();
+        let sim = w.resource::<WeatherSim>();
+        let line = sim
+            .squall_line(engine_core::math::DVec2::ZERO, 20_000.0)
+            .expect("a squall line on its way");
+        // It comes out of the east (−X) and moves west, not on with the old wind.
+        assert!(line.toward.x > 0.8, "{line:?}");
+        assert!(line.ahead_m > 1000.0, "{line:?}");
+    }
+
+    #[test]
     fn api_sets_and_fast_forwards_the_weather() {
         let mut app = app();
         app.update_n(2);

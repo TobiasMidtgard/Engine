@@ -153,12 +153,13 @@ fn cloud_body_density(p: vec3<f32>, h: f32, w: vec4<f32>, with_detail: bool) -> 
     let family = textureSampleLevel(shape_noise, linear_repeat, np * 0.55 + vec3(0.71, 0.29, 0.13), 0.0).g;
     let heaped = smoothstep(0.3, 0.5, w.g) * (1.0 - smoothstep(0.6, 0.8, w.g)) * (1.0 - smoothstep(0.6, 0.85, w.r));
     let tower = smoothstep(0.55, 0.9, w.g);
-    // Towers boil up in turrets half a kilometer to two across, far smaller than the
-    // billows: they bulge from the flanks and stand on the top. Without them a storm cell
+    // Towers boil up in turrets one to three kilometers across (and smaller ones on those):
+    // they bulge from the flanks and stand on the top. At a third of that size a squall
+    // line's face was a quilt of equal pebbles. Without them a storm cell
     // was one smooth egg, its outline the weather map's soft blob filled solid.
     var turret = 0.5;
     if (tower > 0.0) {
-        let s2 = textureSampleLevel(shape_noise, linear_repeat, np * 2.0 + vec3(0.17, 0.53, 0.91), 0.0);
+        let s2 = textureSampleLevel(shape_noise, linear_repeat, np * 0.7 + vec3(0.17, 0.53, 0.91), 0.0);
         turret = s2.g * 0.7 + s2.b * 0.3;
     }
     // Towers narrow as they climb, then spread into an anvil under the tropopause.
@@ -211,7 +212,7 @@ fn cloud_body_density(p: vec3<f32>, h: f32, w: vec4<f32>, with_detail: bool) -> 
             m = mix(m, m * 0.6 + ffbm * 0.55, close);
             d *= mix(1.0, 0.45 + 1.1 * ffbm, close);
         }
-        d = saturate(remap(d, m * 0.45, 1.0, 0.0, 1.0));
+        d = saturate(remap(d, m * mix(0.45, 0.32, tower), 1.0, 0.0, 1.0));
         // Real clouds end abruptly: droplets evaporate within meters of the edge. Lift the
         // thin fringe the noise leaves so billows get crisp outlines instead of a cotton-wool
         // blur; the cores keep their density.
@@ -265,11 +266,15 @@ const DEEP_GREY: f32 = 0.35;
 // How much more cloud than the light march samples shades a point (see march_clouds).
 const SELF_SHADOW: f32 = 2.0;
 
-// Interleaved gradient noise: a per-pixel start offset that hides banding. It moves every
-// frame (Jimenez's 5.588238 px step) so the renderer's TAA averages the offsets away; a fixed
-// pattern left diagonal stripes and wood-grain contours across smooth storm decks.
-fn ign(px: vec2<f32>) -> f32 {
-    let p = px + 5.588238 * f32(u32(frame.time.w) % 64u);
+// Interleaved gradient noise: a per-pixel start offset that hides banding. Any 3x3 pixels of
+// it hold an even spread of offsets, which the composite's tent filter averages away, but only
+// among pixels that share one shift: so the pattern moves (Jimenez's 5.588238 px step) once
+// for each pass over the blocks (`turn`), not every frame. Moved every frame, the sixteen
+// pixels of a block each had their own shift and the image was plain noise: corduroy streaks
+// down a storm wall's face at 1440p. A fixed pattern left wood-grain contours across smooth
+// storm decks.
+fn ign(px: vec2<f32>, turn: f32) -> f32 {
+    let p = px + 5.588238 * turn;
     return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
 }
 
@@ -523,13 +528,24 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
 
 // How much of the air along `dir` out to `t` (m) the sun reaches through the clouds above
 // it, 0..1.
+// The stretches it looks at lie at the same distances on every ray (each 35% longer than the
+// one before, 66 km in all), and only the last one is cut at `t`. Four stretches that were
+// quarters of `t` slid along the ray with it: under a storm's deck, whose lumpy base sets `t`,
+// one row of pixels counted the sunlit air before the front and the next did not, and the
+// haze under the deck came out in level stripes of tan and grey.
 fn sun_under_clouds(dir: vec3<f32>, t: f32) -> f32 {
     var lit = 0.0;
-    for (var i = 0; i < 4; i++) {
-        let p = dir * (t * (f32(i) + 0.5) * 0.25);
-        lit += 1.0 - 0.9 * saturate(weather_at(p.xz).r * 1.2);
+    var a = 0.0;
+    var b = 300.0;
+    for (var i = 0; i < 18; i++) {
+        if (a >= t) { break; }
+        let e = select(min(b, t), t, i == 17);
+        let p = dir * (0.5 * (a + e));
+        lit += (1.0 - 0.9 * saturate(weather_at(p.xz).r * 1.2)) * (e - a);
+        a = e;
+        b *= 1.35;
     }
-    return lit * 0.25;
+    return lit / max(t, 1.0);
 }
 
 // How much rain the march counts out to `t` meters along a ray: the rain fades in from
@@ -555,10 +571,20 @@ fn veil_reach_inverse(reach: f32) -> f32 {
     return clouds.veil.x + span * 0.5 * (lo + hi);
 }
 
-// Edge `i` of the rain march's steps: `near` steps from `t0` to `tn`, then 12 to `t1`.
-fn shaft_edge(i: i32, near: i32, t0: f32, tn: f32, t1: f32) -> f32 {
+// The rain march's far steps: up to 16 of 2.5 km, out to `RAIN_FAR_M`.
+const RAIN_FAR_M: f32 = 40000.0;
+const RAIN_FAR_STEPS: i32 = 16;
+
+// Edge `i` of the rain march's `steps` steps: `near` steps from `t0` to `tn`, then steps
+// whose edges lie `stride` apart from `origin` on, at the same distances on every ray, with
+// the last one cut at `t1`. As even shares of the way to `t1` the far steps all slid along
+// the ray with it, and `t1` is where the ray meets the clouds' lumpy base: a squall line's
+// narrow core was caught by one row of pixels and missed by the next, and the curtain under
+// a far front came out in level stripes.
+fn shaft_edge(i: i32, near: i32, steps: i32, t0: f32, tn: f32, t1: f32, origin: f32, stride: f32) -> f32 {
     if (i <= near && near > 0) { return mix(t0, tn, f32(i) / f32(near)); }
-    return mix(tn, t1, f32(i - near) / 12.0);
+    if (i >= steps) { return t1; }
+    return clamp(origin + f32(i - near) * stride, tn, t1);
 }
 
 // The light the underside of the clouds over camera-relative `at` gives off, shaded as the
@@ -643,7 +669,7 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     }
     let max_t = c.front;
     var t0 = clouds.veil.x;
-    var t1 = min(max_t, 40000.0);
+    var t1 = min(max_t, RAIN_FAR_M);
     let shell = ray_shell(vec3(0.0), h0, dir, base);
     if (h0 <= base) {
         if (shell.y > 0.0) { t1 = min(t1, shell.y); }
@@ -660,11 +686,13 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     // first 2 km: the far steps are kilometers long.
     let tn = select(t0, min(t1, mix(t0, 2000.0, snow)), snow > 0.0);
     let near = select(0, 4, tn > t0 + 1.0);
-    let steps = near + 12;
+    let origin = mix(clouds.veil.x, 2000.0, snow);
+    let stride = (RAIN_FAR_M - origin) / f32(RAIN_FAR_STEPS);
+    let steps = near + clamp(i32(ceil((t1 - origin) / stride)), 1, RAIN_FAR_STEPS);
     // Each step counts its sample's rain times the fade's integral over the step (the
     // fade changes a lot within one step), in "meters of rain" as `veil_reach` counts them.
-    var od: array<f32, 16>;
-    var reach: array<f32, 17>;
+    var od: array<f32, 20>;
+    var reach: array<f32, 21>;
     reach[0] = veil_reach(t0);
     var total = 0.0;
     // The share of the rain's light that reaches the camera: each step's opacity, dimmed by
@@ -676,8 +704,8 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     // far front came out in level bands.
     var s_a = rain_extinction(dir.xz * t0, snow) * below_base;
     for (var i = 0; i < steps; i++) {
-        let a = shaft_edge(i, near, t0, tn, t1);
-        let b = shaft_edge(i + 1, near, t0, tn, t1);
+        let a = shaft_edge(i, near, steps, t0, tn, t1, origin, stride);
+        let b = shaft_edge(i + 1, near, steps, t0, tn, t1, origin, stride);
         reach[i + 1] = veil_reach(b);
         let s_m = rain_extinction(dir.xz * (0.5 * (a + b)), snow) * below_base;
         let s_b = rain_extinction(dir.xz * b, snow) * below_base;
@@ -825,6 +853,7 @@ struct MarchOut {
 struct MarchSlot {
     offset: vec4<f32>,
     size: vec4<f32>,
+    turn: vec4<f32>, // y: which pass over the blocks this is (0..63)
 };
 @group(2) @binding(0) var<uniform> slot: MarchSlot;
 
@@ -835,7 +864,7 @@ fn fs_march(in: FullscreenOut) -> MarchOut {
     let px = floor(in.position.xy) * slot.offset.z + slot.offset.xy + 0.5;
     let dir = camera_dir(px / slot.size.xy);
     flash_in_march = false;
-    let r = clouds_and_rain(dir, i32(clouds.light.w), i32(clouds.light_dir.w), ign(px));
+    let r = clouds_and_rain(dir, i32(clouds.light.w), i32(clouds.light_dir.w), ign(px, slot.turn.y));
     var out: MarchOut;
     out.color = vec4<f32>(min(pre_expose(r.radiance), vec3(60000.0)), r.transmittance);
     out.depth = vec4<f32>(r.front * 0.001, r.back * 0.001, r.rain, r.rain_front * 0.001);

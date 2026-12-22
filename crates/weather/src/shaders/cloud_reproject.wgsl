@@ -8,7 +8,7 @@
 struct Reproject {
     offset: vec4<f32>,   // the block pixel marched this frame (x, y), block side, 1 = history usable
     size: vec4<f32>,     // cloud image size (w, h), march size (w, h)
-    exposure: vec4<f32>, // this frame's pre-exposure over the history's
+    exposure: vec4<f32>, // x: this frame's pre-exposure over the history's; y: the march's turn
 };
 
 @group(1) @binding(0) var<uniform> rp: Reproject;
@@ -36,6 +36,41 @@ fn camera_dir(uv: vec2<f32>) -> vec3<f32> {
     return normalize(p.xyz / p.w);
 }
 
+// How much of a freshly marched pixel is this frame's sample; the rest is what the pixel has
+// gathered so far.
+const FRESH_SHARE: f32 = 0.25;
+
+// A freshly marched pixel blended into what the same piece of cloud gathered over the passes
+// before. Each pass marches with another start offset (`ign` in clouds.wgsl), and one sample
+// alone showed that pattern wherever a few steps cross a thin cloud: a weave across a shelf
+// cloud, corduroy down a storm wall's face, plain at a monitor's size. The history is clamped
+// to the fresh samples around the pixel first, so a cloud that changed is taken at once.
+fn gathered(fresh: vec4<f32>, front_km: f32, m: vec2<i32>, msize: vec2<i32>, uv: vec2<f32>) -> vec4<f32> {
+    let dir = camera_dir(uv);
+    var clip: vec4<f32>;
+    if (fresh.a > 0.999) {
+        clip = frame.prev_view_proj * vec4<f32>(dir, 0.0);
+    } else {
+        clip = frame.prev_view_proj * vec4<f32>(static_prev_rel(dir * front_km * 1000.0), 1.0);
+    }
+    let prev = vec2<f32>(clip.x, -clip.y) / clip.w * 0.5 + 0.5;
+    if (clip.w <= 0.0 || any(prev < vec2(0.0)) || any(prev > vec2(1.0))) {
+        return fresh;
+    }
+    var lo = fresh;
+    var hi = fresh;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = textureLoad(march_color, clamp(m + vec2<i32>(x, y), vec2<i32>(0), msize - 1), 0);
+            lo = min(lo, c);
+            hi = max(hi, c);
+        }
+    }
+    let ratio = vec4<f32>(vec3(rp.exposure.x), 1.0);
+    let h = clamp(textureSampleLevel(history_color, linear_clamp, prev, 0.0) * ratio, lo, hi);
+    return mix(h, fresh, FRESH_SHARE);
+}
+
 @fragment
 fn fs_reproject(in: FullscreenOut) -> CloudImage {
     let q = floor(in.position.xy);
@@ -48,6 +83,9 @@ fn fs_reproject(in: FullscreenOut) -> CloudImage {
         out.color = textureLoad(march_color, m, 0);
         out.depth = textureLoad(march_depth, m, 0);
         out.sky = textureLoad(march_sky, m, 0);
+        if (rp.offset.w > 0.5 && frame.camera_delta.w > 0.5) {
+            out.color = gathered(out.color, out.depth.x, m, msize, (q + 0.5) / rp.size.xy);
+        }
         return out;
     }
     // The four fresh samples around this pixel: upsampled, and their range.

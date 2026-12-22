@@ -387,6 +387,8 @@ struct SheetOut {
     // one value down its length), world height (m), the ring's radius (m), the ring.
     @location(1) coord: vec4<f32>,
     @location(2) sky: vec3<f32>,
+    // Distance along the view axis, m.
+    @location(3) view_depth: f32,
 };
 
 @vertex
@@ -414,6 +416,12 @@ fn vs_sheet(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> S
     let height = y + frame.camera_world_frac.y;
     var out: SheetOut;
     out.position = frame.view_proj * vec4<f32>(rel, 1.0);
+    out.view_depth = out.position.w;
+    // The rain between the eye and the near plane veils the scene like the rest: a sheet
+    // nearer than the near plane is drawn on it, not cut by it. (A picture of a city from
+    // the air, taken with the near plane 200 m off, showed the one ring left as a pane of
+    // glass standing in the sky.)
+    out.position.z = min(out.position.z, out.position.w);
     out.rel = rel;
     out.coord = vec4<f32>(along + height * dot(precip.velocity.xz, t) / fall, height, r, select(f32(i), -1.0, halo));
     out.sky = rain_air(normalize(rel));
@@ -514,7 +522,7 @@ fn fs_sheet(in: SheetOut) -> @location(0) vec4<f32> {
     let r = in.coord.z;
     let near_plane = frame.exposure.z;
     let scene = textureLoad(prepass_depth, vec2<i32>(in.position.xy), 0);
-    let view_depth = near_plane / max(in.position.z, 1e-7);
+    let view_depth = in.view_depth;
     if (in.coord.w < -0.5) {
         // The halo layer: every lamp's light scattered by the rain and mist between the eye
         // and the scene behind, added to the picture.

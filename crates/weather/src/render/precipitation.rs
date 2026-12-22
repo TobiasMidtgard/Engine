@@ -51,7 +51,7 @@ const DRIP_CELL_M: f32 = 0.5;
 /// How far around the camera roofs' edges run, m.
 const DRIP_REACH_M: f32 = 18.0;
 /// A camera-relative water level that is under everything: no open water near.
-const NO_WATER: f32 = -1.0e6;
+pub(crate) const NO_WATER: f32 = -1.0e6;
 
 /// How hard the roofs' edges run, 0..1, from the rain falling now (`rain`, 0..1) and how wet
 /// everything still is (`wetness`, 0..1): a roof goes on dripping a while after the rain.
@@ -64,7 +64,7 @@ pub(crate) fn run_off(rain: f32, wetness: f32) -> f32 {
 /// the highest surface found at the camera and a few points around it. Open water isn't in
 /// the renderer's top-down map of the highest surfaces, so without this splashes and run-off
 /// land on a canal's bed.
-fn water_level(world: &World, origin: DVec3) -> f32 {
+pub(crate) fn water_level(world: &World, origin: DVec3) -> f32 {
     let Some(water) = world.get_resource::<engine_world::Water>() else {
         return NO_WATER;
     };

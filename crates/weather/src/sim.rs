@@ -241,6 +241,10 @@ pub struct SquallLine {
 
 /// How far upwind a new front forms, meters (far enough to see it coming).
 pub const FRONT_DISTANCE_M: f32 = 30_000.0;
+/// A front travels with the wind there is while that blows within about 40 degrees of the
+/// direction asked for (the cosine); past that the wind is still turning to a direction just
+/// asked for, and the front comes from there.
+const FRONT_FOLLOWS_WIND: f32 = 0.77;
 /// Fronts are merged into the background once they are this far past where they formed.
 const FRONT_DONE_M: f64 = 220_000.0;
 const MAX_FRONTS: usize = 4;
@@ -541,7 +545,17 @@ impl WeatherSim {
 
     /// Send a front carrying `preset` toward `focus`, arriving in `transition_s` weather
     /// seconds (0 = switch everywhere now).
-    pub fn start_front(&mut self, preset: WeatherPreset, transition_s: f32, focus: DVec2) {
+    ///
+    /// `toward` is where the asked wind blows: the front travels with the wind there is,
+    /// unless that is still turning to a direction just asked for (`weather.set` with a
+    /// preset and `wind_from_deg` in one call means "a storm from there").
+    pub fn start_front(
+        &mut self,
+        preset: WeatherPreset,
+        transition_s: f32,
+        focus: DVec2,
+        toward: Vec2,
+    ) {
         self.target = preset;
         if transition_s <= 0.0 {
             self.base = preset.regime();
@@ -551,7 +565,9 @@ impl WeatherSim {
             self.snap_air = true;
             return;
         }
-        let dir = self.air.wind_dir.normalize_or(Vec2::X);
+        let blowing = self.air.wind_dir.normalize_or(toward);
+        let turning = blowing.dot(toward) < FRONT_FOLLOWS_WIND;
+        let dir = if turning { toward } else { blowing }.normalize_or(Vec2::X);
         let half_width = FRONT_DISTANCE_M * 0.2;
         // Arrive fully (weight ≈ 1) at the focus after `transition_s`.
         let speed = (FRONT_DISTANCE_M + half_width) / transition_s.max(1.0);
@@ -640,6 +656,37 @@ pub fn cloud_cell(r: &Regime, drifted: DVec2, seed: u64) -> CloudCell {
     }
 }
 
+impl WeatherSim {
+    /// Where the wind blows toward now: the asked direction, wandering a little with time.
+    fn wind_toward(&self, weather: &Weather) -> Vec2 {
+        let wander = engine_core::math::noise::perlin2(self.time_s / 1800.0, 3.7, self.seed) * 18.0;
+        let from = (weather.wind_from_deg + wander).to_radians();
+        // "From" north (+Z) blows toward −Z; from east (−X) blows toward +X.
+        Vec2::new(from.sin(), -from.cos())
+    }
+
+    /// Starts the weather as `weather` has it, unless it has started: its preset is the
+    /// weather everywhere, with no front. The first step does this by itself; a change asked
+    /// for before any step has run (an editor's still, a script at load) calls it first, so
+    /// the new weather arrives as a front and not as the weather the world began with.
+    pub fn begin(&mut self, weather: &Weather) {
+        if self.seed != weather.seed {
+            self.seed = weather.seed;
+            self.rng = Rng::new(weather.seed);
+        }
+        if self.initialized {
+            return;
+        }
+        self.initialized = true;
+        self.air.wind_dir = self.wind_toward(weather);
+        self.base = weather.preset.regime();
+        self.base_preset = weather.preset;
+        self.target = weather.preset;
+        self.fronts.clear();
+        self.next_change_s = schedule_next(self, weather);
+    }
+}
+
 /// Run one weather step of `dt` game seconds. Pure function of the inputs, so tools and tests
 /// can fast-forward the weather (`weather.advance`).
 pub fn step(
@@ -656,40 +703,23 @@ pub fn step(
     sim.focus = focus_xz;
     // Fronts and the cloud pattern live in the weather's own frame.
     let focus_q = sim.frame.to_pattern(focus_xz);
-    if sim.seed != weather.seed {
-        sim.seed = weather.seed;
-        sim.rng = Rng::new(weather.seed);
-    }
-
     // The wind direction comes first: fronts travel with it.
-    let wander = engine_core::math::noise::perlin2(sim.time_s / 1800.0, 3.7, sim.seed) * 18.0;
-    let from = (weather.wind_from_deg + wander).to_radians();
-    // "From" north (+Z) blows toward −Z; from east (−X) blows toward +X.
-    let toward = Vec2::new(from.sin(), -from.cos());
-
-    if !sim.initialized {
-        sim.initialized = true;
-        sim.air.wind_dir = toward;
-        sim.base = weather.preset.regime();
-        sim.base_preset = weather.preset;
-        sim.target = weather.preset;
-        sim.fronts.clear();
-        sim.next_change_s = schedule_next(sim, weather);
-    }
+    sim.begin(weather);
+    let toward = sim.wind_toward(weather);
 
     // Requested changes: the preset field, then the forecast queue, then auto mode.
     if weather.preset != sim.target {
-        sim.start_front(weather.preset, weather.transition_s, focus_xz);
+        sim.start_front(weather.preset, weather.transition_s, focus_xz, toward);
         sim.next_change_s = schedule_next(sim, weather);
     } else if sim.time_s >= sim.next_change_s {
         if !weather.forecast.is_empty() {
             let next = weather.forecast.remove(0);
             weather.preset = next.preset;
-            sim.start_front(next.preset, next.transition_s, focus_xz);
+            sim.start_front(next.preset, next.transition_s, focus_xz, toward);
         } else if weather.auto {
             let next = pick_auto(sim, climate, day_of_year);
             weather.preset = next;
-            sim.start_front(next, weather.transition_s, focus_xz);
+            sim.start_front(next, weather.transition_s, focus_xz, toward);
         }
         sim.next_change_s = schedule_next(sim, weather);
     }
