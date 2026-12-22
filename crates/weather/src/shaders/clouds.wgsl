@@ -588,13 +588,13 @@ fn shaft_edge(i: i32, near: i32, steps: i32, t0: f32, tn: f32, t1: f32, origin: 
 }
 
 // The light the underside of the clouds over camera-relative `at` gives off, shaded as the
-// march shades a cloud's base (rgb), and how much of a deck stands over the spot (a).
-fn light_under_deck(at: vec3<f32>) -> vec4<f32> {
+// march shades a cloud's base (rgb), and how much of a deck stands over the spot (a). `w` is
+// the weather there.
+fn light_under_deck(at: vec3<f32>, w: vec4<f32>) -> vec4<f32> {
     let up = normalize(at - frame.planet.xyz);
     let base_p = at + up * (clouds.layer.x - planet_height(at));
     // From the weather map alone, not the cloud's own lumps: the light under a deck is the
     // sum of kilometers of it, and one sample's lump or gap banded the rain from ray to ray.
-    let w = weather_at_smooth(base_p.xz);
     let mean_density = 0.5 * w.r * w.a * (1.0 + 1.5 * smoothstep(0.55, 0.9, w.g));
     // As deep as the march's own look toward the light reaches (4.4 km).
     let od = mean_density * min(type_thickness(w.g), 4400.0) * clouds.layer.z;
@@ -614,9 +614,9 @@ fn light_under_deck(at: vec3<f32>) -> vec4<f32> {
 }
 
 // The light under the clouds that rain on `dir` is lit by: their underside's color, and how
-// much of a deck there is. `c` is the clouds' own march along `dir`; `mid_t` is how far out
-// the rain's veil reaches half its opacity.
-fn rain_deck(dir: vec3<f32>, c: CloudResult, mid_t: f32) -> vec4<f32> {
+// much of a deck there is. `c` is the clouds' own march along `dir`; `at_t` is how far out
+// the rain seen on the ray falls on average, and `w` is the weather over that rain.
+fn rain_deck(dir: vec3<f32>, c: CloudResult, at_t: f32, w: vec4<f32>) -> vec4<f32> {
     let cover = 1.0 - c.transmittance;
     var deck = vec4<f32>(c.radiance / max(cover, 1e-3), smoothstep(0.05, 0.6, cover));
     // A ray that runs low under the deck (down at the ground, or toward the horizon) sees no
@@ -629,18 +629,18 @@ fn rain_deck(dir: vec3<f32>, c: CloudResult, mid_t: f32) -> vec4<f32> {
     let up = normalize(-frame.planet.xyz);
     let low = 1.0 - smoothstep(0.06, 0.12, dot(dir, up));
     if (low > 0.0 && frame.planet.w > 0.0 && frame.camera_world.w < clouds.layer.x) {
-        let over = light_under_deck(dir * mid_t);
+        let over = light_under_deck(dir * at_t, w);
         deck = mix(deck, vec4<f32>(mix(deck.rgb, over.rgb, over.a), max(deck.a, over.a)), low);
     }
     return deck;
 }
 
-// How much the rain or snow falling at camera-relative X/Z hides per meter (`snow` 0..1).
+// How much the rain or snow falling under weather `w` hides per meter (`snow` 0..1).
 // Visibility in rain: ~10 km at 1 mm/h, ~1 km at 50 mm/h; drizzle thins to nothing. Snow hides
 // far more for the water it carries: ~1 km at 1 mm/h, ~500 m at 2.5 mm/h, under 300 m in a
 // blizzard.
-fn rain_extinction(xz: vec2<f32>, snow: f32) -> f32 {
-    let mm_h = weather_at(xz).b * 50.0;
+fn rain_extinction(w: vec4<f32>, snow: f32) -> f32 {
+    let mm_h = w.b * 50.0;
     if (mm_h <= 0.0) { return 0.0; }
     return mix(0.00025 * pow(mm_h, 0.65), 0.003 * pow(mm_h, 0.7), snow) * saturate(mm_h * 10.0);
 }
@@ -702,23 +702,46 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     // line's core is narrower than a far step, and as the steps slid along the rays from one
     // row of pixels to the next, a single sample fell in and out of it: the curtain under a
     // far front came out in level bands.
-    var s_a = rain_extinction(dir.xz * t0, snow) * below_base;
+    var w_a = weather_at(dir.xz * t0);
+    var s_a = rain_extinction(w_a, snow) * below_base;
+    // The rain the camera sees, each step by its share of `seen`: the weather over it, how
+    // far out it is (in meters of rain) and how much of the air in front of it the sun
+    // reaches. Its light is worked out from these. Taken at the one spot where the veil
+    // reaches half its opacity, the light jumped from ray to ray wherever that spot jumped
+    // from thin rain close by to the core behind it: a far front's rain stood under it in
+    // flat columns with ruled edges, and along the horizon in a pale strip.
+    var w_seen = vec4<f32>(0.0);
+    var reach_seen = 0.0;
+    var sun_seen = 0.0;
+    var sun_m = t0 * (1.0 - 0.9 * saturate(w_a.r * 1.2));
     for (var i = 0; i < steps; i++) {
         let a = shaft_edge(i, near, steps, t0, tn, t1, origin, stride);
         let b = shaft_edge(i + 1, near, steps, t0, tn, t1, origin, stride);
         reach[i + 1] = veil_reach(b);
-        let s_m = rain_extinction(dir.xz * (0.5 * (a + b)), snow) * below_base;
-        let s_b = rain_extinction(dir.xz * b, snow) * below_base;
+        let w_m = weather_at(dir.xz * (0.5 * (a + b)));
+        let w_b = weather_at(dir.xz * b);
+        let s_m = rain_extinction(w_m, snow) * below_base;
+        let s_b = rain_extinction(w_b, snow) * below_base;
         let sigma = 0.25 * (s_a + 2.0 * s_m + s_b);
-        s_a = s_b;
+        let open = (1.0 - 0.9 * saturate(w_m.r * 1.2)) * (b - a);
         od[i] = 0.0;
         if (sigma > 0.0) {
             od[i] = sigma * (reach[i + 1] - reach[i]);
             let tr = exp(-od[i]);
-            seen += r.transmittance * (1.0 - tr);
+            let part = r.transmittance * (1.0 - tr);
+            seen += part;
             r.transmittance *= tr;
             total += od[i];
+            // Where in the step its light comes from: the middle of thin rain, the near
+            // end of rain too thick to see into.
+            let into = select(0.5, 1.0 / od[i] - tr / (1.0 - tr), od[i] > 1e-3);
+            w_seen += (s_a * w_a + 2.0 * s_m * w_m + s_b * w_b) * (0.25 * part / sigma);
+            reach_seen += part * mix(reach[i], reach[i + 1], into);
+            sun_seen += part * (sun_m + into * open) / max(mix(a, b, into), 1.0);
         }
+        sun_m += open;
+        s_a = s_b;
+        w_a = w_b;
     }
     if (total < 1e-5) {
         r.transmittance = 1.0;
@@ -730,25 +753,16 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     // bands of veil; the composite reads them back the same way (`rain_share`).
     let lo = total * 0.1;
     let hi = total * 0.9;
-    // Where the veil has reached half its opacity: most of its light comes from in front of
-    // that (a few hundred meters out in snow).
-    let mid = -log(0.5 * (1.0 + exp(-total)));
     var front_r = reach[0];
-    var mid_r = reach[steps];
     var back_r = reach[steps];
     var sum = 0.0;
     var found = false;
-    var found_mid = false;
     for (var i = 0; i < steps; i++) {
         let next = sum + od[i];
         let per_depth = (reach[i + 1] - reach[i]) / max(od[i], 1e-12);
         if (!found && next >= lo) {
             front_r = reach[i] + (lo - sum) * per_depth;
             found = true;
-        }
-        if (!found_mid && next >= mid) {
-            mid_r = reach[i] + (mid - sum) * per_depth;
-            found_mid = true;
         }
         if (next >= hi) {
             back_r = reach[i] + (hi - sum) * per_depth;
@@ -758,8 +772,8 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     }
     r.front = veil_reach_inverse(front_r);
     r.back = veil_reach_inverse(back_r);
-    let mid_t = veil_reach_inverse(mid_r);
-    let deck = rain_deck(dir, c, mid_t);
+    let at_t = veil_reach_inverse(reach_seen / seen);
+    let deck = rain_deck(dir, c, at_t, w_seen / seen);
     let sky = atmosphere(vec3(0.0), vec3<f32>(0.0, 1.0, 0.0), 1e12, 6).radiance * clouds.light.rgb;
     // Rain is lit by the grey light under the clouds and a little by the sun from the side.
     let open_sky = sky * 0.55 + clouds.light.rgb * saturate(clouds.light_dir.y) * INV_PI * 0.06 + frame.ambient.rgb;
@@ -768,10 +782,13 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     let below = mix(0.7, 0.9, saturate(frame.surface_open.z * SURFACE_SNOW_SCALE_M * 10.0));
     let lit = mix(open_sky, deck.rgb * below + frame.ambient.rgb, deck.a);
     r.radiance = lit * seen;
-    // The air in front dims the veil and adds its own light, lit as the veil is: under a deck
-    // by the deck's grey rather than the sun (dimming alone turned far rain and snow tan).
-    let air = atmosphere(vec3(0.0), dir, mid_t, 4);
-    let haze = mix(air.radiance * frame.sun_color.rgb, (vec3(1.0) - air.transmittance) * lit, deck.a);
+    // The air in front dims the veil and adds its own light. Under the deck that air is lit
+    // as the veil is, by the deck's grey (dimming alone turned far rain and snow tan); the
+    // air before a far front stands in the sun and is as blue as the air before the front's
+    // clouds (`sun_under_clouds`), or their rain stood out of them in another color.
+    let air = atmosphere(vec3(0.0), dir, at_t, 4);
+    let shaded = deck.a * (1.0 - sun_seen / seen);
+    let haze = mix(air.radiance * frame.sun_color.rgb, (vec3(1.0) - air.transmittance) * lit, shaded);
     r.radiance = (r.radiance * air.transmittance + haze * (1.0 - r.transmittance)) * clouds.params.x;
     r.transmittance = mix(1.0, r.transmittance, clouds.params.x);
     r.rain = select(-log(max(r.transmittance, 1e-30)), total, clouds.params.x >= 1.0);
