@@ -170,6 +170,7 @@ pub fn sync(world: &mut World, playing: bool) {
     if solid() {
         solid_models(world, false);
     }
+    one_rope(world);
     if !playing {
         // Stop took the runner away with everything else Play made: give the mouse back.
         world.remove_resource::<Pending>();
@@ -185,6 +186,35 @@ pub fn sync(world: &mut World, playing: bool) {
         } else {
             world.remove_resource::<Pending>();
             put_runner(world, None, Vec3::ZERO, true);
+        }
+    }
+}
+
+/// The movement system draws the line somebody is on, pressed down under their weight. The
+/// kit's own rope or cable, which hangs there as if nobody were, is out of sight as long.
+fn one_rope(world: &mut World) {
+    let on: Vec<Entity> = world
+        .query::<&engine_movement::mover::Mover>()
+        .iter(world)
+        .flat_map(|m| {
+            [
+                m.line.map(|l| l.element),
+                m.bar.map(|b| b.element),
+                m.zip.and_then(|z| z.line),
+            ]
+        })
+        .flatten()
+        .collect();
+    let pieces: Vec<Entity> = on
+        .into_iter()
+        .filter_map(|e| world.get::<ChildOf>(e).map(ChildOf::parent))
+        .collect();
+    let mut strands =
+        world.query_filtered::<(&ChildOf, &mut MeshRenderer), With<engine_kit::KitStrand>>();
+    for (of, mut renderer) in strands.iter_mut(world) {
+        let shown = !pieces.contains(&of.parent());
+        if renderer.visible != shown {
+            renderer.visible = shown;
         }
     }
 }
@@ -260,6 +290,19 @@ pub fn put_runner(
     Some(pilot)
 }
 
+/// Lets go of the jump `put_runner` was told to start with (a way that leans up): held on, it
+/// would be a second jump at the first chance.
+pub fn release_jump(world: &mut World) {
+    let pilot = world
+        .get_resource::<engine_movement::Play>()
+        .and_then(|p| p.pilot);
+    if let Some(pilot) = pilot
+        && let Some(mut intent) = world.get_mut::<engine::world::MoveIntent>(pilot)
+    {
+        intent.jump = false;
+    }
+}
+
 /// Where the runner is and what it is doing, into the log (a script's pictures say less).
 pub fn tell_runner(world: &mut World) {
     let Some(pilot) = world
@@ -285,8 +328,9 @@ pub fn tell_runner(world: &mut World) {
     });
     let hangs = mover.is_some_and(|m| m.hang.is_some());
     let on_line = mover.is_some_and(|m| m.line.is_some());
+    let zip = mover.is_some_and(|m| m.zip.is_some());
     engine::core::log::info!(
-        "town run: runner at {:?}, {:?}, ladder {:?}, hangs {hangs}, on a line {on_line}",
+        "town run: runner at {:?}, {:?}, ladder {:?}, hangs {hangs}, on a line {on_line}, rides a zip line {zip}",
         at.map(|p| [p.x as f32, p.y as f32, p.z as f32]),
         state.map(|s| (s.mode, s.grounded, s.velocity)),
         ladder
@@ -305,5 +349,44 @@ mod tests {
         assert_eq!(wrap("cypress"), Wrap::Trunk);
         assert_eq!(wrap("cask"), Wrap::Hull);
         assert_eq!(wrap("tannery_frame"), Wrap::Nothing);
+    }
+
+    /// The rope somebody rides is drawn once; every other hangs as it did, and so does this
+    /// one when it is let go of.
+    #[test]
+    fn a_line_someone_is_on_is_not_drawn_twice() {
+        use engine_movement::mover::{Mover, Zip, ZipLanding};
+        let mut world = World::new();
+        let [ridden, free] = [0, 1].map(|_| {
+            let piece = world.spawn(Transform::IDENTITY).id();
+            let rope = world
+                .spawn((
+                    engine_kit::KitStrand,
+                    MeshRenderer::new(MeshRef::Asset(String::new()), MaterialRef::default()),
+                    ChildOf(piece),
+                ))
+                .id();
+            let line = world.spawn((Transform::IDENTITY, ChildOf(piece))).id();
+            (rope, line)
+        });
+        let rider = world.spawn(Mover::default()).id();
+        world.get_mut::<Mover>(rider).unwrap().zip = Some(Zip {
+            line: Some(ridden.1),
+            s: 0.5,
+            dir: 1.0,
+            speed: 8.0,
+            heading: Vec3::X,
+            secs: 1.0,
+            landing: ZipLanding::default(),
+            dragged: 0.0,
+        });
+        let shown = |world: &World| {
+            [ridden.0, free.0].map(|e| world.get::<MeshRenderer>(e).unwrap().visible)
+        };
+        one_rope(&mut world);
+        assert_eq!(shown(&world), [false, true]);
+        world.get_mut::<Mover>(rider).unwrap().zip = None;
+        one_rope(&mut world);
+        assert_eq!(shown(&world), [true, true]);
     }
 }

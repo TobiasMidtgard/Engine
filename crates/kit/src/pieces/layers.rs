@@ -12,7 +12,7 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use engine_core::math::{Quat, Vec3};
+use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus};
 
 use super::water::{chain, lantern_body};
@@ -43,6 +43,20 @@ pub const ROPE_STEP: u32 = 8;
 /// The flags of a rope step whose outer end stands `leg` meters over the roof under it.
 pub fn rope_step(leg: f32) -> u32 {
     ROPE_STEP | (((leg.clamp(0.0, 6.0) * 10.0).round() as u32) << 8)
+}
+
+/// Zip line gate flag: a paper lantern under one end of its beam. The length of its legs in
+/// tenths of a meter goes in the flags above bit 8 ([`gate_legs`]).
+pub const GATE_LAMP: u32 = 1;
+/// How far in from its outer end a zip line gate's posts stand, m.
+pub const GATE_IN: f32 = 0.6;
+/// How high over its board a gate holds the line, m: a runner on the board reaches it with a
+/// hop, and one who comes in hanging from it (feet 1.95 m under it) comes in over the board.
+pub const GATE_UP: f32 = 2.3;
+
+/// The flags of a zip line gate whose posts go `leg` meters down past its board.
+pub fn gate_legs(leg: f32) -> u32 {
+    ((leg.clamp(0.0, 6.0) * 10.0).round() as u32) << 8
 }
 
 /// What a [`line`] is, in its flags.
@@ -639,7 +653,7 @@ pub fn line(p: &KitPiece, b: &mut Builder) {
         ZIPLINE => {
             // A steel cable, a trolley with a handle bar waiting at the high end, red
             // markers near both ends where riders let go.
-            b.rope(Mat::Iron, a, e, sag, 0.014);
+            b.rope(Mat::LineSteel, a, e, sag, 0.014);
             let (hi_t, lo_t) = if rise >= 0.0 {
                 (0.96, 0.04)
             } else {
@@ -669,7 +683,7 @@ pub fn line(p: &KitPiece, b: &mut Builder) {
         }
         _ => {
             // A tightrope: thick laid rope, whipped red at the ends, a tassel at the middle.
-            b.rope(Mat::Rope, a, e, sag, 0.03);
+            b.rope(Mat::LineRope, a, e, sag, 0.03);
             let dir = (e - a).normalize_or(Vec3::X);
             let rot = Quat::from_rotation_arc(Vec3::Y, dir);
             for (q, d) in [(a, 1.0f32), (e, -1.0)] {
@@ -878,6 +892,187 @@ pub fn roof_plank(p: &KitPiece, b: &mut Builder) {
                     Quat::from_rotation_z(FRAC_PI_2),
                 );
             }
+        }
+    }
+}
+
+/// Where a zip line is made fast on a roof: a level standing board at the eave, and at its
+/// outer end (+x, toward the line) two posts and a beam that carry the line over one's head
+/// (`p.size` = [length of the board, height of the line over it, its width]). The board's
+/// inner end lies on the slates; the posts go on down past the board to the roof
+/// ([`gate_legs`]). Flag [`GATE_LAMP`] hangs a paper lantern from the beam. Its origin is
+/// the middle of the board's top, and the line is made fast [`GATE_IN`] in from the outer
+/// end, `p.size.y` up.
+pub fn zip_gate(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (len, up, wide) = (s.x.max(1.2), s.y.clamp(1.8, 3.0), s.z.clamp(0.8, 2.0));
+    let half = len * 0.5;
+    let leg = ((p.flags >> 8) & 0xff) as f32 * 0.1;
+    let gate = half - GATE_IN;
+    // The board: planks out over the eave, none quite the colour or the length of the next,
+    // battens for the feet.
+    let planks = (wide / 0.27).round().max(3.0) as usize;
+    let each = wide / planks as f32;
+    for k in 0..planks {
+        let z = (k as f32 + 0.5) * each - wide * 0.5;
+        let grey = b.rng.range(0.95, 1.4);
+        b.tinted(Vec3::new(grey * 1.03, grey, grey * 0.95));
+        let (in_a, in_b) = (b.rng.range(0.0, 0.12), b.rng.range(0.0, 0.08));
+        b.cube_r(
+            Mat::Deck,
+            Vec3::new(len - in_a - in_b, 0.045, each - 0.014),
+            Vec3::new((in_a - in_b) * 0.5, -0.0225, z),
+            Quat::from_rotation_y(b.rng.s() * 0.005),
+        );
+    }
+    for x in [-half + 0.45, gate - 0.45] {
+        b.vary(0.14);
+        b.cube_r(
+            Mat::Deck,
+            Vec3::new(0.05, 0.026, wide - 0.1),
+            Vec3::new(x, 0.012, 0.0),
+            Quat::from_rotation_y(b.rng.s() * 0.03),
+        );
+    }
+    b.plain();
+    b.solid(
+        Mat::Deck,
+        Vec3::new(len, 0.1, wide),
+        Vec3::new(0.0, -0.05, 0.0),
+        Quat::IDENTITY,
+    );
+    // The timbers it lies on, one on the slates and one from post to post.
+    for x in [-half + 0.2, gate] {
+        b.vary(0.06);
+        b.bevel(
+            Mat::Lacquer,
+            Vec3::new(0.13, 0.12, wide + 0.46),
+            Vec3::new(x, -0.105, 0.0),
+            Quat::from_rotation_y(b.rng.s() * 0.02),
+        );
+    }
+    // The gate: two posts from the slates to over the line, a beam across them with its ends
+    // proud, red caps, a brace back down to the board at either hand.
+    let side = wide * 0.5 + 0.13;
+    let head = up + 0.34;
+    for e in [-1.0f32, 1.0] {
+        let z = e * side;
+        b.vary(0.05);
+        b.bevel(
+            Mat::Lacquer,
+            Vec3::new(0.13, head + leg.max(0.2), 0.13),
+            Vec3::new(gate, (head - leg.max(0.2)) * 0.5, z),
+            Quat::IDENTITY,
+        );
+        b.vary(0.05);
+        b.rod(
+            Mat::Lacquer,
+            Vec3::new(gate - 0.05, up * 0.72, z),
+            Vec3::new(-half + 0.2, -0.08, z),
+            0.036,
+            6,
+        );
+        b.plain();
+        b.bevel(
+            Mat::LacquerRed,
+            Vec3::new(0.17, 0.09, 0.17),
+            Vec3::new(gate, head + 0.045, z),
+            Quat::IDENTITY,
+        );
+        // Rope wound where the beam crosses the post.
+        for k in 0..4 {
+            b.add(
+                Mat::Rope,
+                &torus(0.105, 0.017, 10),
+                Vec3::new(gate, up - 0.03 - 0.036 * k as f32, z),
+                Quat::IDENTITY,
+            );
+        }
+        b.solid(
+            Mat::Lacquer,
+            Vec3::new(0.14, head + leg, 0.14),
+            Vec3::new(gate, (head - leg) * 0.5, z),
+            Quat::IDENTITY,
+        );
+        // A strip of red cloth at either end of the beam, washed out by the sun and slit up the
+        // middle by the wind: from three roofs off it says that a line starts or ends here.
+        let drop = b.rng.range(0.55, 0.85);
+        let slit = b.rng.range(0.25, 0.5);
+        let faded = b.rng.range(0.42, 0.6);
+        b.tinted(Vec3::new(faded, faded * 1.1, faded * 1.1));
+        let hung = Quat::from_rotation_y(FRAC_PI_2 + b.rng.s() * 0.3);
+        for (hand, tail) in [(-1.0f32, 1.0), (1.0, b.rng.range(0.72, 0.95))] {
+            let mut half = [
+                Vec2::new(0.0, 0.0),
+                Vec2::new(0.0, -drop * (1.0 - slit)),
+                Vec2::new(0.035 * hand, -drop * tail),
+                Vec2::new(0.105 * hand, -drop * tail * 0.93),
+                Vec2::new(0.095 * hand, 0.0),
+            ];
+            if hand < 0.0 {
+                half.reverse();
+            }
+            b.prism(
+                Mat::AwningRed,
+                &half,
+                0.012,
+                Vec3::new(gate, up + 0.07, e * (side + 0.24)),
+                hung * Quat::from_rotation_x(0.05 + b.rng.s() * 0.1),
+            );
+        }
+    }
+    if leg > 0.9 {
+        // Long legs are tied across.
+        b.rod(
+            Mat::Lacquer,
+            Vec3::new(gate, -0.2, -side),
+            Vec3::new(gate, -leg + 0.15, side),
+            0.026,
+            5,
+        );
+    }
+    b.vary(0.05);
+    b.bevel(
+        Mat::Lacquer,
+        Vec3::new(0.15, 0.16, side * 2.0 + 0.62),
+        Vec3::new(gate, up + 0.14, 0.0),
+        Quat::IDENTITY,
+    );
+    b.plain();
+    // The iron strap round the beam and the eye the line is spliced to.
+    b.cube(
+        Mat::Iron,
+        Vec3::new(0.17, 0.18, 0.07),
+        Vec3::new(gate, up + 0.14, 0.0),
+    );
+    b.add(
+        Mat::Iron,
+        &torus(0.06, 0.016, 10),
+        Vec3::new(gate, up, 0.0),
+        Quat::from_rotation_z(FRAC_PI_2),
+    );
+    if p.flags & GATE_LAMP != 0 {
+        let at = Vec3::new(gate, up - 0.32, side - 0.24);
+        b.rod(
+            Mat::Iron,
+            at + Vec3::Y * 0.38,
+            at + Vec3::Y * 0.17,
+            0.006,
+            4,
+        );
+        b.add(
+            Mat::Paper,
+            &engine_render::mesh::uv_sphere(0.15, 10),
+            at,
+            Quat::IDENTITY,
+        );
+        for cap in [-0.16f32, 0.16] {
+            b.add(
+                Mat::LacquerRed,
+                &cylinder(0.07, 0.07, 0.05, 8),
+                at + Vec3::Y * cap,
+                Quat::IDENTITY,
+            );
         }
     }
 }

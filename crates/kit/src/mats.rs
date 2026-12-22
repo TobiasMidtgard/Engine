@@ -109,6 +109,11 @@ pub enum Mat {
     FusedGreen,
     WardCyan,
     WardViolet,
+    /// The rope of a line to walk and the cable of a line to ride: rope and iron, but parts
+    /// of their own ([`crate::KitStrand`]), so that a game can take them out of sight while it
+    /// draws the line pressed down under somebody.
+    LineRope,
+    LineSteel,
 }
 
 impl Mat {
@@ -144,10 +149,10 @@ impl Mat {
             | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushPaving
             | HushWet | Seam => "rock",
             Plaster | Adobe => "concrete",
-            Iron | Brass | Copper | ChainRed | Gold | Lead => "metal",
+            Iron | Brass | Copper | ChainRed | Gold | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
             Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
-            | AwningGreen | Paper | Banner | Rope => "fabric",
+            | AwningGreen | Paper | Banner | Rope | LineRope => "fabric",
             Soil | Gravel | Earth | Sand | Tailings | Heath => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
@@ -221,7 +226,7 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Roof => preset(P::WoodPlanks)
             .with_triplanar()
             .with_tint_hex(0x6a3f33),
-        Mat::Iron => preset(P::PaintedMetal).with_tint_hex(0x2b2b2e),
+        Mat::Iron | Mat::LineSteel => preset(P::PaintedMetal).with_tint_hex(0x2b2b2e),
         Mat::Brass => hex(0xc0954a).with_metallic(1.0).with_roughness(0.38),
         Mat::Glass => hex(0x9fb6c2).with_roughness(0.04).with_alpha(0.32),
         Mat::Shutter => preset(P::WoodPlanks)
@@ -352,7 +357,7 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_tint_hex(0x626a6b)
             .with_roughness(0.82),
         Mat::Ceramic => hex(0xdcd6c6).with_roughness(0.22),
-        Mat::Rope => hex(0x9b8358).with_roughness(0.95),
+        Mat::Rope | Mat::LineRope => hex(0x9b8358).with_roughness(0.95),
         Mat::ChainRed => preset(P::PaintedMetal).with_tint_hex(0x9a271b),
         // Glow algae at the water line: a faint sheen after dark, not a lit edge at dusk.
         Mat::Algae => hex(0x263f2a)

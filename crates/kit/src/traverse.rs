@@ -13,7 +13,7 @@ use engine_core::math::Vec3;
 use engine_world::Climbable;
 use serde::Serialize;
 
-use crate::pieces::{crossings, layers, roofs};
+use crate::pieces::{crossings, layers, roofs, water};
 use crate::{KitPiece, LEVEL};
 
 /// A kind of traversal feature.
@@ -186,17 +186,10 @@ pub fn features(p: &KitPiece) -> Vec<Feature> {
             out.push(point(Way::Awning, v(0.0, s.y - 0.2, 0.0), s.x.min(s.z)));
         }
         "hay" => out.push(point(Way::Soft, v(0.0, s.y, 0.0), s.x)),
+        // The tops of its mooring posts, wherever it has them.
         "raft" => {
-            let (hx, hz) = (s.x * 0.5 - 0.3, s.z * 0.5 - 0.3);
-            for (x, z) in [
-                (-hx, -hz),
-                (hx, -hz),
-                (-hx, hz),
-                (hx, hz),
-                (0.0, hz),
-                (0.0, -hz),
-            ] {
-                out.push(point(Way::Perch, v(x, 0.46, z), 0.2));
+            for (_, _, at, h) in water::raft_posts(p) {
+                out.push(point(Way::Perch, at + Vec3::Y * h, 0.2));
             }
         }
         "rope_bridge" => {
@@ -404,6 +397,60 @@ mod tests {
             assert!(c.facing.dot(way.b - way.a) > 0.0, "faced up the slope");
             assert!(c.exit.y > way.b.y && c.exit.distance(c.top) < 0.45);
         }
+    }
+
+    #[test]
+    fn a_rafts_perches_are_its_posts_tops_and_a_landing_has_none() {
+        let on = |p: &KitPiece| {
+            let solids = p.build().solids;
+            let perches = features(p);
+            for f in &perches {
+                let top = solids.iter().any(|s| {
+                    (s.center.x - f.a.x).abs() < 0.01
+                        && (s.center.z - f.a.z).abs() < 0.01
+                        && (s.center.y + s.half.y - f.a.y).abs() < 0.01
+                });
+                assert!(f.way == Way::Perch && top, "no post under {f:?}");
+            }
+            perches
+        };
+        let raft = KitPiece::new("raft", Style::Lacquer).sized([12.0, 0.6, 9.6]);
+        assert_eq!(on(&raft).len(), 12, "three posts to a corner");
+        assert_eq!(on(&raft.clone().flags(2 | 16)).len(), 6);
+        let lane = raft
+            .clone()
+            .flags(water::NO_CORNER << 1 | water::NO_POST_Z << 1);
+        let left = on(&lane);
+        assert_eq!(left.len(), 10);
+        assert!(
+            left.iter().all(|f| !(f.a.x > 5.0 && f.a.z < -3.0)),
+            "the landing at the +x -z corner is clear"
+        );
+        // A small raft has its corner posts and nothing in the middle of its sides, where
+        // bridges land.
+        let small = KitPiece::new("raft", Style::Lacquer).sized([3.2, 0.6, 3.2]);
+        let posts = on(&small);
+        assert_eq!(posts.len(), 4);
+        assert!(posts.iter().all(|f| f.a.x.abs() > 1.2 && f.a.z.abs() > 1.2));
+    }
+
+    #[test]
+    fn a_zip_line_gate_leaves_its_rider_room_and_stands_on_its_roof() {
+        use crate::mats::Mat;
+        let gate = KitPiece::new("zip_gate", Style::Lacquer)
+            .sized([1.8, layers::GATE_UP, 1.2])
+            .flags(layers::gate_legs(1.2));
+        let built = gate.build();
+        // The way through under the line, for a body 0.8 m wide: only the board's in it.
+        for s in &built.solids {
+            let clear = s.center.z.abs() - s.half.z > 0.5 || s.center.y + s.half.y < 0.01;
+            assert!(clear, "{:?} stands in the rider's way", s.center);
+        }
+        let low = built.solids.iter().map(|s| s.center.y - s.half.y);
+        assert!((low.fold(f32::MAX, f32::min) + 1.2).abs() < 0.06, "legs");
+        let has = |p: &KitPiece, mat: Mat| p.build().meshes.iter().any(|(m, _, _)| *m == mat);
+        assert!(!has(&gate, Mat::Paper));
+        assert!(has(&gate.clone().flags(layers::GATE_LAMP), Mat::Paper));
     }
 
     #[test]

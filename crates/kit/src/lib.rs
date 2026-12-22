@@ -257,6 +257,12 @@ pub struct KitBuilt {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct KitPart;
 
+/// On the part of a piece that is the rope or cable someone may be on ([`Mat::LineRope`],
+/// [`Mat::LineSteel`]), hanging as it does with nobody on it. Whoever draws it pressed down
+/// under a walker or a rider hides this part meanwhile.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct KitStrand;
+
 /// A piece built once: its meshes (keyed by what is in them, so equal meshes of different
 /// pieces are one asset), each with its material and dye, and its colliders.
 pub struct BuiltPiece {
@@ -444,7 +450,12 @@ pub fn build_pieces(
             };
             let mut r = MeshRenderer::new(MeshRef::Handle(*handle), MaterialRef::Inline(material));
             r.cast_shadows = !ghost && mat.casts_shadow();
-            commands.spawn((KitPart, Transform::IDENTITY, r, ChildOf(e)));
+            let part = commands
+                .spawn((KitPart, Transform::IDENTITY, r, ChildOf(e)))
+                .id();
+            if matches!(mat, Mat::LineRope | Mat::LineSteel) {
+                commands.entity(part).insert(KitStrand);
+            }
         }
         if !ghost && !b.solids.is_empty() {
             // One compound per surface (footsteps and fire read the surface).

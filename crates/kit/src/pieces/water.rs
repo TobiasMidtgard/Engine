@@ -50,6 +50,50 @@ pub fn chain(b: &mut Builder, mat: Mat, a: Vec3, e: Vec3, link: f32) {
 /// Raft flag: a deck fresh from the yard, its planks of one width laid flat and dry, with
 /// none of the years on it (stains, repairs, moss, weeds, puddles).
 pub const FRESH: u32 = 32;
+/// Raft flags that keep a landing clear, each shifted by a corner's number (0 to 3: −x −z,
+/// +x −z, −x +z, +x +z): no post in that corner itself, none beside it along x, none beside
+/// it along z.
+pub const NO_CORNER: u32 = 1 << 8;
+pub const NO_POST_X: u32 = 1 << 12;
+pub const NO_POST_Z: u32 = 1 << 16;
+/// How far in from the deck's edge a raft's mooring posts stand, and how far from the corner
+/// post the two beside it, m.
+pub const POST_IN: f32 = 0.24;
+pub const POST_APART: f32 = 1.25;
+
+/// A raft's mooring posts: the corner's number, which of its three posts it is (0 the corner
+/// post, 1 the one along x, 2 the one along z), its foot on the deck and its height. A
+/// corner inside an island has none (flags 2, 4, 8 and 16), a landing keeps its own clear
+/// ([`NO_CORNER`], [`NO_POST_X`], [`NO_POST_Z`]), and a side under five meters has its two
+/// corner posts and no more: a post beside one would stand in the middle of it.
+pub fn raft_posts(p: &KitPiece) -> Vec<(usize, usize, Vec3, f32)> {
+    let s = p.size();
+    let (hx, hz) = (s.x * 0.5, s.z * 0.5);
+    let mut out = Vec::new();
+    for (k, (sx, sz)) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+        .into_iter()
+        .enumerate()
+    {
+        if p.flags & (2 << k) != 0 {
+            continue;
+        }
+        let corner = Vec3::new(sx * (hx - POST_IN), 0.0, sz * (hz - POST_IN));
+        for (n, (step, side, flag)) in [
+            (Vec3::ZERO, f32::MAX, NO_CORNER),
+            (Vec3::X * (sx * POST_APART), s.x, NO_POST_X),
+            (Vec3::Z * (sz * POST_APART), s.z, NO_POST_Z),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if side >= 5.0 && p.flags & (flag << k) == 0 {
+                let h = 0.75 + 0.55 * lattice(k as i32, n as i32, p.seed / 25 + 7);
+                out.push((k, n, corner - step, h));
+            }
+        }
+    }
+    out
+}
 
 /// A steady 0..1 for a point of a lattice.
 fn lattice(ix: i32, iz: i32, seed: u32) -> f32 {
@@ -434,31 +478,36 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
         );
         b.cube(Mat::LacquerRed, band, at + Vec3::Y * 0.02);
     }
-    // Mooring posts in a cluster at every corner: weathered, none quite upright or the same
-    // height, rope wound round their heads and slung between them. The middle of each edge
-    // stays clear for gangways and bridges. A corner inside an island has none: flags 2, 4,
-    // 8 and 16 leave out the cluster at -x -z, +x -z, -x +z and +x +z.
-    let corners = [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
-    for (k, (sx, sz)) in corners.into_iter().enumerate() {
-        if p.flags & (2 << k) != 0 {
-            continue;
-        }
-        let corner = Vec3::new(sx * (hx - 0.24), 0.0, sz * (hz - 0.24));
+    // Mooring posts in a cluster at every corner ([`raft_posts`]): weathered, none quite
+    // upright or the same height, rope wound round their heads and slung between them. The
+    // middle of each edge stays clear for gangways and bridges.
+    let posts = raft_posts(p);
+    for k in (0..4).filter(|k| p.flags & (2 << k) == 0) {
+        // The tie on the corner post's head.
+        let mut corner: Option<Vec3> = None;
         let mut heads = Vec::new();
-        for (dx, dz) in [(0.0f32, 0.0f32), (1.25, 0.0), (0.0, 1.25)] {
-            let at = corner - Vec3::new(sx * dx, 0.0, sz * dz);
-            let h = b.rng.range(0.75, 1.3);
+        for n in 0..3 {
+            // (Rolled for a post that is left out too: what grows on the deck comes after
+            // this, and stays where it is.)
+            b.rng.f();
             let r = b.rng.range(0.085, 0.12);
             let lean =
                 Quat::from_rotation_x(b.rng.s() * 0.06) * Quat::from_rotation_z(b.rng.s() * 0.06);
             b.vary(0.16);
-            b.add(
-                Mat::Beam,
-                &cylinder(r, r * 0.86, h + 0.5, 8),
-                at + Vec3::Y * (h * 0.5 - 0.25),
-                lean,
-            );
+            let post = posts.iter().find(|post| (post.0, post.1) == (k, n));
+            if let Some(&(_, _, at, h)) = post {
+                b.add(
+                    Mat::Beam,
+                    &cylinder(r, r * 0.86, h + 0.5, 8),
+                    at + Vec3::Y * (h * 0.5 - 0.25),
+                    lean,
+                );
+            }
             b.plain();
+            let turns = 2 + (b.rng.f() * 3.0) as usize;
+            let Some(&(_, _, at, h)) = post else {
+                continue;
+            };
             b.solid(
                 Mat::Beam,
                 Vec3::new(0.22, h, 0.22),
@@ -466,7 +515,7 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
                 Quat::IDENTITY,
             );
             let head = at + lean * Vec3::Y * (h - 0.12);
-            for j in 0..2 + (b.rng.f() * 3.0) as usize {
+            for j in 0..turns {
                 b.add(
                     Mat::Rope,
                     &torus(r + 0.012, 0.022, 10),
@@ -474,14 +523,21 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
                     lean,
                 );
             }
-            heads.push(head - Vec3::Y * 0.06);
+            let tie = head - Vec3::Y * 0.06;
+            if n == 0 {
+                corner = Some(tie);
+            } else {
+                heads.push(tie);
+            }
         }
         // Slack rope from the corner post to each of the others.
-        for k in 1..heads.len() {
-            let (a, c) = (heads[0], heads[k]);
-            let low = (a + c) * 0.5 - Vec3::Y * b.rng.range(0.18, 0.4);
-            b.rod(Mat::Rope, a, low, 0.016, 5);
-            b.rod(Mat::Rope, low, c, 0.016, 5);
+        for n in 0..2 {
+            let slack = b.rng.range(0.18, 0.4);
+            if let (Some(a), Some(&c)) = (corner, heads.get(n)) {
+                let low = (a + c) * 0.5 - Vec3::Y * slack;
+                b.rod(Mat::Rope, a, low, 0.016, 5);
+                b.rod(Mat::Rope, low, c, 0.016, 5);
+            }
         }
     }
     b.plain();
@@ -543,7 +599,7 @@ pub fn rope_bridge(p: &KitPiece, b: &mut Builder) {
             0.03,
         );
         b.rope(
-            Mat::Rope,
+            Mat::LineRope,
             Vec3::new(-half - 0.1, 1.15, e * (w * 0.5 + 0.05)),
             Vec3::new(half + 0.1, 1.15, e * (w * 0.5 + 0.05)),
             sag * 0.75,

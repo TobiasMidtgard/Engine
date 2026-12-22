@@ -237,6 +237,8 @@ pub const CATALOG: &[PieceInfo] = &[
         "A ladder fixed to the wall behind it (y = height). Characters climb it (an engine_world Climbable)."),
     p("roof_plank", "Roof plank", "▱", LAYERS, Snap::Free, false, [4.0, 0.65, 0.0],
         "A pale plank with battens for the feet, laid from roof to roof on a lashed cross timber at each end, a red-capped post to hold beside each (x = length, y = width, z = how much higher the far end is). Flag 1 strings a hand rope along it; flag 2 makes it a roofer's ladder that lies on a slope, hooked over the ridge; flag 4 hangs a small lantern at its near end."),
+    p("zip_gate", "Zip line gate", "Π", LAYERS, Snap::Free, false, [1.8, 2.3, 1.2],
+        "Where a zip line starts or ends on a roof: a standing board out over the eave, two posts and a beam that carry the line over one's head, red strips to find it by (x = length of the board, y = height of the line over it, z = width). The line goes out along +x, made fast 0.6 m in from the board's outer end. Flag 1 hangs a lantern from the beam."),
     p("net", "Cargo net", "▩", LAYERS, Snap::Free, false, [3.0, 6.0, 0.2],
         "A cargo net hung down the wall behind it, climbed anywhere across its width."),
     p("mast", "Mast", "⚑", LAYERS, Snap::Free, false, [2.0, 18.0, 2.0],
@@ -367,6 +369,12 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
             ("With a hand rope and a lantern", 5),
             // (`layers::rope_step(1.0)`: legs a meter long.)
             ("Rope step on legs", 8 | (10 << 8)),
+        ],
+        "zip_gate" => &[
+            ("Plain", 0),
+            ("With a lantern", 1),
+            // (`layers::gate_legs(1.0)`: its posts go a meter down past the board.)
+            ("On legs, with a lantern", 1 | (10 << 8)),
         ],
         "tower" | "gatehouse" => &[("Battlements", 0), ("Spires", 1)],
         _ => &[],
