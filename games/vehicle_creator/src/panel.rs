@@ -306,7 +306,7 @@ pub(crate) fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, u
 fn left_content(
     ui: &CreatorUi,
     ed: &Editor,
-    fl: (usize, usize, usize, bool, bool),
+    fl: (usize, usize, usize, bool, bool, usize),
     lab: &TunnelLab,
 ) -> Vec<El> {
     let mut out = Vec::new();
@@ -409,6 +409,16 @@ fn left_content(
                     ]
                     .into_iter(),
                 ));
+                out.push(heading("The sky"));
+                out.extend(chips(crate::weather::SKIES.iter().enumerate().map(
+                    |(i, sky)| {
+                        (
+                            format!("{} ({:.0}% cloud)", sky.label, sky.cover * 100.0),
+                            format!("vc.sky:{i}"),
+                            fl.5 == i,
+                        )
+                    },
+                )));
                 out.push(crate::sections::caption(
                     "In humid air a hard pull draws white threads from the wingtips (the \
                      vortex cores cool below the dew point) and a sheet of cloud over the \
@@ -1030,6 +1040,15 @@ pub fn act(world: &mut World, action: &str) {
                     f.hide_arrows = !f.hide_arrows;
                 }
             }
+            world.resource_mut::<CreatorUi>().shown.0 = 0;
+            return;
+        }
+        if verb == "sky" {
+            let i = arg
+                .parse::<usize>()
+                .unwrap_or(1)
+                .min(crate::weather::SKIES.len() - 1);
+            crate::weather::set_sky(world, i);
             world.resource_mut::<CreatorUi>().shown.0 = 0;
             return;
         }
@@ -1828,6 +1847,16 @@ pub fn sync(world: &mut World) {
             let f = world.resource::<crate::flight::Flight>();
             (f.air_start, f.air_speed, f.humidity, f.smoke, f.hide_arrows)
         };
+        let fl = (
+            fl.0,
+            fl.1,
+            fl.2,
+            fl.3,
+            fl.4,
+            world
+                .get_resource::<crate::weather::SkyNow>()
+                .map_or(1, |s| s.0),
+        );
         world.resource_mut::<CreatorUi>().mission.plan();
         let lc = left_content(
             world.resource::<CreatorUi>(),

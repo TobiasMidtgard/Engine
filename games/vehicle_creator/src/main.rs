@@ -37,6 +37,7 @@ mod shots;
 mod structure;
 mod tunnel;
 mod vapour;
+mod weather;
 
 use engine::prelude::*;
 
@@ -107,6 +108,8 @@ fn main() {
     let ui = std::env::args().any(|a| a == "--ui");
     let shooting = plan.is_some();
     country::install(&mut app, shooting);
+    // Cumulus over the field (`weather`): lit by the hangar's sun, the air kept still.
+    weather::install(&mut app, shooting);
     if shooting {
         // Picture sheets stay quick: no offline mixing.
         app.world
