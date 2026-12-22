@@ -6066,6 +6066,333 @@ fn steps() -> Vec<Step> {
             frames: 190,
             check: None,
         },
+        Step {
+            name: "297_smiths_dog",
+            // Round 29, the smith's dog. One in the afternoon in the West End: Cinder lies by
+            // Garr Holm's door, the hero in the lane looking over at it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_highwaymen(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                w.insert_resource(engine::world::WindOverride::default());
+                to_hour(w, 13.0);
+                do_soon(w, 3, |w| {
+                    dog_home(w);
+                    let Some((rest, out)) = dog_rest(w) else {
+                        tracing::warn!("tour: no dog at the smith's");
+                        return;
+                    };
+                    let side = out.cross(Vec3::Y).as_dvec3();
+                    let me = rest + out.as_dvec3() * 4.2 - side * 2.6;
+                    hero_at(w, me, (rest - me).as_vec3(), 3.6, -0.14);
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.6, 3.6, -0.16));
+                do_soon(w, 88, |w| log_dog(w, "297"));
+            },
+            frames: 90,
+            check: None,
+        },
+        Step {
+            name: "298_dog_stirs",
+            // Eleven at night, a stiff breeze. The hero walks down the lane past the smith's;
+            // the wind carries their scent to the dog, and its head comes up.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 23.0);
+                w.insert_resource(engine::world::WindOverride {
+                    speed_m_s: Some(4.5),
+                });
+                w.insert_resource(crate::dogs::DogFriends::default());
+                do_soon(w, 3, |w| {
+                    dog_home(w);
+                    let Some((rest, out)) = dog_rest(w) else {
+                        return;
+                    };
+                    // Along the lane on the windward side of the dog, 4.5 m out from it.
+                    let side = out.cross(Vec3::Y).as_dvec3();
+                    let wind = dog_wind(w);
+                    let toward = if wind.dot(side) > 0.0 { side } else { -side };
+                    let start = rest + out.as_dvec3() * 4.5 - toward * 7.0;
+                    hero_at(w, start, toward.as_vec3(), 3.4, -0.1);
+                });
+                // The camera first: the stick pushes the way it looks.
+                do_soon(w, 4, |w| turn_camera(w, -2.2, 4.2, -0.18));
+                do_soon(w, 5, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let dir = flow::facing(w, h);
+                    stick_at(w, dir, 0.42);
+                });
+                do_soon(w, 32, |w| {
+                    stick_off(w);
+                    log_dog(w, "298");
+                });
+            },
+            frames: 34,
+            check: None,
+        },
+        Step {
+            name: "299_dog_bays",
+            // It is up and out at them, standing off and barking.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(d)) = (hero(w), village_dog(w)) else {
+                        return;
+                    };
+                    let me = w.get::<Transform>(h).map(|t| t.translation);
+                    let dp = w.get::<Transform>(d).map(|t| t.translation);
+                    if let (Some(me), Some(dp)) = (me, dp) {
+                        flow::face(w, h, (dp - me).as_vec3());
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 2.4, 4.6, -0.16));
+                do_soon(w, 78, |w| log_dog(w, "299"));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "300_smith_roused",
+            // The barking brings Garr Holm to his door with a light: "Who's there?"
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 2.9, 5.6, -0.2));
+                do_soon(w, 150, |w| {
+                    log_dog(w, "300");
+                    let roused = w
+                        .get_resource::<engine_npc::watch::Night>()
+                        .map_or(0, |n| n.roused.len());
+                    if roused == 0 {
+                        tracing::warn!("tour: nobody roused by the dog");
+                    } else {
+                        tracing::info!("tour: {roused} roused by the dog");
+                    }
+                });
+            },
+            frames: 152,
+            check: None,
+        },
+        Step {
+            name: "301_creeping_downwind",
+            // A quarter to midnight: creeping past it with the wind in the hero's face, their
+            // scent blown away behind them; it sleeps on.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 23.75);
+                do_soon(w, 3, |w| {
+                    dog_home(w);
+                    let Some((rest, out)) = dog_rest(w) else {
+                        return;
+                    };
+                    let side = out.cross(Vec3::Y).as_dvec3();
+                    let wind = dog_wind(w);
+                    // The way across the lane that keeps them most downwind of it.
+                    let spot = (-8..=8)
+                        .map(|i| {
+                            let a = f64::from(i) * 10f64.to_radians();
+                            rest + (out.as_dvec3() * a.cos() + side * a.sin()) * 6.0
+                        })
+                        .min_by(|a, b| {
+                            let c = |p: &DVec3| wind.dot((rest - *p).normalize_or_zero());
+                            c(a).total_cmp(&c(b))
+                        })
+                        .unwrap_or(rest + out.as_dvec3() * 6.0);
+                    // Creeping the way that keeps them downwind of it.
+                    let c = |p: DVec3| wind.dot((rest - p).normalize_or_zero());
+                    let toward = if c(spot + side) < c(spot - side) {
+                        side
+                    } else {
+                        -side
+                    };
+                    hero_at(w, spot - toward * 1.2, toward.as_vec3(), 3.2, -0.12);
+                    crouch_soon(w);
+                });
+                do_soon(w, 8, |w| turn_camera(w, -2.4, 3.8, -0.22));
+                do_soon(w, 10, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let dir = flow::facing(w, h);
+                    stick_at(w, dir, 1.0);
+                });
+                do_soon(w, 50, stick_off);
+                do_soon(w, 108, |w| {
+                    log_dog(w, "301");
+                    if village_dog(w)
+                        .and_then(|d| w.get::<crate::dogs::Nose>(d).copied())
+                        .is_some_and(|n| n.sniff != crate::dogs::Sniff::Asleep)
+                    {
+                        tracing::warn!("tour: the dog smelled the hero downwind of it");
+                    }
+                });
+            },
+            frames: 110,
+            check: None,
+        },
+        Step {
+            name: "302_dog_fed",
+            // The next morning: the hero tosses it a strip of jerky underhand, and it catches
+            // it and eats.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                w.insert_resource(engine::world::WindOverride::default());
+                to_hour(w, 10.0);
+                do_soon(w, 3, |w| {
+                    dog_home(w);
+                    let Some((rest, out)) = dog_rest(w) else {
+                        return;
+                    };
+                    let me = rest + out.as_dvec3() * 1.9;
+                    hero_at(w, me, -out, 3.0, -0.12);
+                    call(w, "rpg.give", json!({"item": "jerky", "count": 2}));
+                });
+                do_soon(w, 8, |w| turn_camera(w, 1.45, 3.2, -0.14));
+                do_soon(w, 24, |w| {
+                    let (Some(h), Some(d)) = (hero(w), village_dog(w)) else {
+                        return;
+                    };
+                    if !crate::dogs::feed(w, h, d) {
+                        tracing::warn!("tour: the dog was not fed");
+                    }
+                });
+                do_soon(w, 108, |w| log_dog(w, "302"));
+            },
+            frames: 110,
+            check: None,
+        },
+        Step {
+            name: "303_dog_knows_you",
+            // Fed on two days, it knows the hero: at night it comes up wagging to be patted
+            // instead of barking.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 22.5);
+                w.insert_resource(engine::world::WindOverride {
+                    speed_m_s: Some(4.5),
+                });
+                do_soon(w, 3, |w| {
+                    // Fed yesterday as well as this morning.
+                    let now = engine_rpg::reputation::game_hours(w);
+                    {
+                        let mut f = w.get_resource_or_insert_with(crate::dogs::DogFriends::default);
+                        f.feed(crate::dogs::DOG_NAME, now - 24.0);
+                        f.feed(crate::dogs::DOG_NAME, now - 15.0);
+                    }
+                    dog_home(w);
+                    let Some((rest, out)) = dog_rest(w) else {
+                        return;
+                    };
+                    let side = out.cross(Vec3::Y).as_dvec3();
+                    let me = rest + out.as_dvec3() * 4.0 + side * 1.5;
+                    hero_at(w, me, (rest - me).as_vec3(), 3.6, -0.12);
+                });
+                do_soon(w, 10, |w| turn_camera(w, 1.2, 3.8, -0.16));
+                do_soon(w, 116, |w| log_dog(w, "303"));
+            },
+            frames: 118,
+            check: None,
+        },
+        Step {
+            name: "304_dog_noses_it",
+            // Half past twelve: a dead man of the watch hidden in the West End's watch chest by
+            // its post. Cinder, ambling up the lane on its rounds, nose down, catches it, runs
+            // to the chest and stands barking at it.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                w.insert_resource(engine::world::WindOverride::default());
+                to_hour(w, 12.5);
+                do_soon(w, 3, |w| {
+                    let Some(c) = named(w, "westend watch chest")
+                        .and_then(|c| w.get::<Transform>(c).map(|t| t.translation))
+                    else {
+                        tracing::warn!("tour: no watch chest at the West End post");
+                        return;
+                    };
+                    let (along, across) = lane_axes();
+                    let v = watchman(w, "Wil Ashby", c + across * 1.2, c + DVec3::Y);
+                    w.insert_resource(TourHidden(v));
+                    let me = c - along * 6.5 + across * 5.0;
+                    hero_at(w, me, (c - me).as_vec3(), 3.6, -0.14);
+                });
+                do_soon(w, 5, |w| {
+                    let (Some(v), Some(c)) = (
+                        w.get_resource::<TourHidden>().and_then(|t| t.0),
+                        named(w, "westend watch chest"),
+                    ) else {
+                        return;
+                    };
+                    if let Some(mut x) = w.get_mut::<engine_rpg::Vitals>(v) {
+                        x.health = 0.0;
+                    }
+                    crate::bodies::hide(w, v, c);
+                    // The dog up the lane, ambling toward the post.
+                    let Some(d) = village_dog(w) else { return };
+                    let Some(cp) = w.get::<Transform>(c).map(|t| t.translation) else {
+                        return;
+                    };
+                    let (along, across) = lane_axes();
+                    let from = cp - along * 11.0 + across * 2.6;
+                    if let Some(mut t) = w.get_mut::<Transform>(d) {
+                        t.translation = from;
+                        t.look_to(along.as_vec3(), Vec3::Y);
+                    }
+                    let now = w.get::<engine_npc::NpcClock>(d).map_or(0.0, |c| c.now);
+                    if let Some(mut t) = w.get_mut::<engine_npc::town_dog::TownDog>(d) {
+                        t.job = engine_npc::town_dog::DogJob::Sniff {
+                            to: cp - along * 2.0 + across * 1.2,
+                        };
+                        t.since = now;
+                        t.until = now + 60.0;
+                    }
+                    w.entity_mut(d).insert(crate::dogs::Nose::default());
+                });
+                do_soon(w, 8, |w| turn_camera(w, 0.5, 4.4, -0.16));
+                do_soon(w, 216, |w| {
+                    log_dog(w, "304");
+                    let onto = village_dog(w).and_then(|d| w.get::<crate::dogs::Onto>(d).copied());
+                    match onto {
+                        Some(o) => {
+                            tracing::info!("tour: dog onto it {:.1} s, looker {:?}", o.t, o.looker)
+                        }
+                        None => tracing::warn!("tour: the dog did not nose out the chest"),
+                    }
+                });
+            },
+            frames: 218,
+            check: None,
+        },
+        Step {
+            name: "305_what_is_it_boy",
+            // The day watchman comes over from his post: "What is it, boy? What've you got?",
+            // and kneels to the chest.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 1.1, 3.6, -0.2));
+                do_soon(w, 138, |w| log_dog(w, "305"));
+            },
+            frames: 140,
+            check: None,
+        },
+        Step {
+            name: "306_found_in_the_chest",
+            // The lid up, and Wil Ashby hauled out dead onto the grass; the watchman starts back
+            // from him and raises the alarm.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 1.6, 4.2, -0.2));
+                do_soon(w, 158, |w| {
+                    let Some(v) = w.get_resource::<TourHidden>().and_then(|t| t.0) else {
+                        return;
+                    };
+                    if crate::bodies::hidden(w, v) {
+                        tracing::warn!("tour: Wil Ashby is still in the chest");
+                    }
+                });
+            },
+            frames: 160,
+            check: None,
+        },
     ]
 }
 
@@ -6152,6 +6479,92 @@ fn log_bearing(w: &mut World) {
         Some(b) => tracing::info!("tour: bearers {:?} at {:.1} s", b.phase, b.t),
         None => tracing::info!("tour: bearers done"),
     }
+}
+
+/// The West End's dog (round 29), if it is in the world.
+fn village_dog(w: &mut World) -> Option<Entity> {
+    let mut q = w.query_filtered::<Entity, With<crate::dogs::VillageDog>>();
+    q.iter(w).next()
+}
+
+/// Where the dog lies by the smith's door (world) and the way it looks.
+fn dog_rest(w: &mut World) -> Option<(DVec3, Vec3)> {
+    let d = village_dog(w)?;
+    w.get::<engine_npc::town_dog::TownDog>(d)
+        .map(|t| (t.rest, t.facing))
+}
+
+/// The dog back at its door, lying, its nose quiet (a shot starts from it there).
+fn dog_home(w: &mut World) {
+    let Some(d) = village_dog(w) else { return };
+    let now = w.get::<engine_npc::NpcClock>(d).map_or(0.0, |c| c.now);
+    let Some((rest, facing)) = w.get_mut::<engine_npc::town_dog::TownDog>(d).map(|mut t| {
+        t.job = engine_npc::town_dog::DogJob::Lie;
+        t.since = now;
+        t.until = now + 600.0;
+        (t.rest, t.facing)
+    }) else {
+        return;
+    };
+    if let Some(mut t) = w.get_mut::<Transform>(d) {
+        t.translation = rest;
+        t.look_to(facing, Vec3::Y);
+    }
+    w.entity_mut(d).insert(crate::dogs::Nose::default());
+}
+
+/// The way the wind blows over the ground (unit, world; the air's way).
+fn dog_wind(w: &World) -> DVec3 {
+    w.get_resource::<engine::world::WindField>()
+        .map_or(DVec3::X, |f| {
+            f.prevailing.with_y(0.0).as_dvec3().normalize_or(DVec3::X)
+        })
+}
+
+/// Logs what the dog is doing (to time the shots).
+fn log_dog(w: &mut World, at: &str) {
+    let Some(d) = village_dog(w) else {
+        tracing::warn!("tour {at}: no dog");
+        return;
+    };
+    let job = w.get::<engine_npc::town_dog::TownDog>(d).map(|t| t.job);
+    let nose = w.get::<crate::dogs::Nose>(d).map(|n| n.sniff);
+    let gap = hero(w)
+        .and_then(|h| w.get::<Transform>(h).map(|t| t.translation))
+        .zip(w.get::<Transform>(d).map(|t| t.translation))
+        .map_or(-1.0, |(a, b)| (a - b).with_y(0.0).length());
+    let wind = w
+        .get_resource::<engine::world::WindField>()
+        .map_or(Vec3::ZERO, |f| f.prevailing);
+    tracing::info!("tour {at}: dog {job:?} nose {nose:?} {gap:.1} m off, wind {wind:?}");
+}
+
+/// The move stick pushed `k` of the way (under 0.55 a walk) toward `dir` (world).
+fn stick_at(w: &mut World, dir: Vec3, k: f32) {
+    let yaw = {
+        let mut q = w.query::<&engine_movement::camera::PilotCamera>();
+        q.iter(w).next().map_or(0.0, |c| c.yaw)
+    };
+    let fwd = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+    let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+    let d = dir.with_y(0.0).normalize_or(Vec3::NEG_Z);
+    let axis = Vec2::new(d.dot(right), d.dot(fwd)) * k.clamp(0.0, 1.0);
+    if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
+        a.set_axis("move", axis, None);
+        a.release("sprint");
+    }
+}
+/// The body hidden in the West End's watch chest (round 29).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct TourHidden(Option<Entity>);
+
+/// The West End lane's axes in the world: along it toward the road, and across it.
+fn lane_axes() -> (DVec3, DVec3) {
+    let o = crate::village::lane(0.0, 0.0);
+    (
+        (crate::village::lane(1.0, 0.0) - o).normalize_or(DVec3::X),
+        (crate::village::lane(0.0, 1.0) - o).normalize_or(DVec3::Z),
+    )
 }
 
 /// The hired night beat walking the West End (round 26), if he is out.

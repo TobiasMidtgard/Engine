@@ -51,6 +51,7 @@ mod cave;
 mod craft;
 mod delve;
 mod dice;
+mod dogs;
 mod doors;
 mod down;
 mod drag;
@@ -383,6 +384,7 @@ fn main() {
     helped::register(&mut app);
     strip::register(&mut app);
     bearers::register(&mut app);
+    dogs::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
     strikes::register(&mut app);

@@ -71,6 +71,8 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     (clips::WAKE_SLEEPER, clips::WAKE_SLEEPER, 0.2, 0.35),
     (clips::GRAB_TO_DRAG, clips::GRAB_TO_DRAG, 0.25, 0.3),
     (clips::LET_GO_DRAG, clips::LET_GO_DRAG, 0.15, 0.35),
+    (clips::TOSS_SCRAP_CLIP, clips::TOSS_SCRAP_CLIP, 0.15, 0.3),
+    (clips::PAT_DOG_CLIP, clips::PAT_DOG_CLIP, 0.3, 0.4),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.

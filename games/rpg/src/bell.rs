@@ -357,12 +357,43 @@ fn farm_bell(world: &mut World) {
 /// horn and the like, and big enough to hide a body in (bodies.rs), so the watch looks in it
 /// when one of theirs goes missing (watch.rs).
 pub fn watch_chest(world: &mut World, at: DVec3, yaw: f32) -> Entity {
+    watch_chest_named(world, "watch chest", at, yaw)
+}
+
+/// The West End's watch chest, by its post at the lane's mouth (`Update`, until it is there).
+fn post_chest(world: &mut World, mut next: Local<f32>) {
+    *next -= world.resource::<Time>().delta_secs();
+    if *next > 0.0 {
+        return;
+    }
+    *next = 2.0;
+    const NAME: &str = "westend watch chest";
+    let mut post = None;
+    for (n, t) in world.query::<(&Name, &Transform)>().iter(world) {
+        match n.as_str() {
+            NAME => return,
+            "westend watch post" => post = Some(t.translation),
+            _ => {}
+        }
+    }
+    let Some(at) = post else { return };
+    // The post looks down the lane's +X to the road; the chest to its left, against the
+    // smithy's side, out of the way.
+    let f = (crate::village::lane(1.0, 0.0) - crate::village::lane(0.0, 0.0))
+        .as_vec3()
+        .normalize_or(Vec3::X);
+    let yaw = (-f.x).atan2(-f.z);
+    watch_chest_named(world, NAME, at, yaw);
+}
+
+/// [`watch_chest`] named `name` (its saved id too).
+pub fn watch_chest_named(world: &mut World, name: &str, at: DVec3, yaw: f32) -> Entity {
     let turn = Quat::from_rotation_y(yaw);
     let size = Vec3::new(1.0, 0.55, 0.55);
     let p = at + (turn * Vec3::new(-1.6, size.y * 0.5, 0.35)).as_dvec3();
     world
         .spawn((
-            Name::new("watch chest"),
+            Name::new(name.to_string()),
             Transform::from_translation(p).with_rotation(turn),
             GlobalTransform::default(),
             MeshRenderer::new(cuboid(size.to_array()), timber()),
@@ -377,7 +408,7 @@ pub fn watch_chest(world: &mut World, at: DVec3, yaw: f32) -> Entity {
             },
             RigidBody::fixed(),
             Collider::cuboid(size * 0.5),
-            stage_id("watch chest"),
+            stage_id(name),
             Saved,
         ))
         .id()
@@ -903,7 +934,8 @@ pub fn tour_ring(world: &mut World, ringer: Entity) {
 
 pub fn register(app: &mut App) {
     app.add_systems(Startup, farm_bell)
-        .add_systems(Update, (offer, ring, swing).chain());
+        .add_systems(Update, (offer, ring, swing).chain())
+        .add_systems(Update, post_chest);
 }
 
 #[cfg(test)]
