@@ -8588,3 +8588,157 @@ sha256 = "498915f8c039fd1fc331995ff279c3a5351be874958d70f17792fc06af36d610"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Atrius1/sounds/470164/"
 author = "Atrius1"
+
+# Woods: wind in leafy trees, a gale in them, pines, grass and bare winter branches
+# Woods (leaf_rustle): Soft wind in summer trees, leaves rustling in a light steady wind.
+[[file]]
+path = "audio/ambience/woods/borgory_leaf_rustle_751473.ogg"
+url = "https://cdn.freesound.org/previews/751/751473_801011-hq.ogg"
+sha256 = "d95bbd9135e592acf5bfc0bbead98a22ab720090eb2988af45711d3a9f1c051e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Borgory/sounds/751473/"
+author = "Borgory"
+# Woods (leaf_rustle): A breeze through cottonwood trees in a canyon, leaves clattering.
+[[file]]
+path = "audio/ambience/woods/danjocross_leaf_rustle_579249.ogg"
+url = "https://cdn.freesound.org/previews/579/579249_2977885-hq.ogg"
+sha256 = "8fc72c503c4cd4706fd48f72072423cce88399a797e0b5a425cdb53147ef2bec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Danjocross/sounds/579249/"
+author = "Danjocross"
+# Woods (leaf_rustle): Wind shaking the leaves of a poplar, light to moderate wind.
+[[file]]
+path = "audio/ambience/woods/dobroide_leaf_rustle_17508.ogg"
+url = "https://cdn.freesound.org/previews/17/17508_8043-hq.ogg"
+sha256 = "4d5537c4ba08c0c3aa03f91b2721d8e45bfff7d1c07205fe587fcf54732f52c3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/17508/"
+author = "dobroide"
+# Woods (leaf_rustle): A steady breeze through trees, leaves and branches rustling.
+[[file]]
+path = "audio/ambience/woods/byjoshberry_leaf_rustle_551318.ogg"
+url = "https://cdn.freesound.org/previews/551/551318_5409980-hq.ogg"
+sha256 = "2d2ff7241dce5094f999e0d52c52341baec17316e01998488a5686900ed95480"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/byjoshberry/sounds/551318/"
+author = "byjoshberry"
+# Woods (leaf_rustle): Leaves on a tree blowing in the wind.
+[[file]]
+path = "audio/ambience/woods/sandermotions_leaf_rustle_276294.ogg"
+url = "https://cdn.freesound.org/previews/276/276294_1402315-hq.ogg"
+sha256 = "fd92dacc0b889e51fcccf2a54a4c1c045ba6262800ddadeab6f099e052037479"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sandermotions/sounds/276294/"
+author = "Sandermotions"
+# Woods (leaf_rustle_strong): Strong wind through deciduous woodland.
+[[file]]
+path = "audio/ambience/woods/benboncan_leaf_rustle_strong_104485.ogg"
+url = "https://cdn.freesound.org/previews/104/104485_634166-hq.ogg"
+sha256 = "988ca6ade1fe720a3639676b310a34fc4b83c67d905d84e2f0abbed40f388991"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/104485/"
+author = "Benboncan"
+# Woods (leaf_rustle_strong): Aspen leaves rattling in strong gusting wind.
+[[file]]
+path = "audio/ambience/woods/juskiddink_leaf_rustle_strong_78955.ogg"
+url = "https://cdn.freesound.org/previews/78/78955_649468-hq.ogg"
+sha256 = "a659cf972003f739184032fa4c55be6899609477bba4f86b446de8bcc5db77df"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/78955/"
+author = "juskiddink"
+# Woods (leaf_rustle_strong): Leaves of birch and ash roaring in a strong wind.
+[[file]]
+path = "audio/ambience/woods/juskiddink_leaf_rustle_strong_81188.ogg"
+url = "https://cdn.freesound.org/previews/81/81188_649468-hq.ogg"
+sha256 = "535c3066c09dc943ca1a5ac2daf84a7523963fe4f5e7f1fb25f257dc18036cfa"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/81188/"
+author = "juskiddink"
+# Woods (leaf_rustle_strong): Strong wind in a wood, under the trees.
+[[file]]
+path = "audio/ambience/woods/chabbb_leaf_rustle_strong_444852.ogg"
+url = "https://cdn.freesound.org/previews/444/444852_3229321-hq.ogg"
+sha256 = "73d4fa7f57d1ff29f772400e85ae586a90b0e21a89804b7fd16f02c7eec0ebd0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/chabbb/sounds/444852/"
+author = "chabbb"
+# Woods (leaf_rustle_strong): Stormy night wind through large oak trees.
+[[file]]
+path = "audio/ambience/woods/170129_leaf_rustle_strong_408266.ogg"
+url = "https://cdn.freesound.org/previews/408/408266_7906405-hq.ogg"
+sha256 = "4a4c428329ffe63c695e78fca8afeabee53b8a217bbf9ce3e7ba6e0109e6cf09"
+license = "CC0-1.0"
+source = "https://freesound.org/people/170129/sounds/408266/"
+author = "170129"
+# Woods (pine_wind): A gale through maritime pine needles, a near-solid roar.
+[[file]]
+path = "audio/ambience/woods/dobroide_pine_wind_84735.ogg"
+url = "https://cdn.freesound.org/previews/84/84735_8043-hq.ogg"
+sha256 = "cf0851de1048ecb71873c08a31967d9b76dd31cbc69e5cd84049cb5810de16b8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/84735/"
+author = "dobroide"
+# Woods (pine_wind): Fairly strong wind through pines, easing toward the end.
+[[file]]
+path = "audio/ambience/woods/funwithsound_pine_wind_390740.ogg"
+url = "https://cdn.freesound.org/previews/390/390740_6456158-hq.ogg"
+sha256 = "add16e8bfee0dbe0dd65aa51dc4ab5358222ec338d69ff3dac7886fcac00f387"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FunWithSound/sounds/390740/"
+author = "FunWithSound"
+# Woods (pine_wind): A medium breeze through pine trees on a winter night.
+[[file]]
+path = "audio/ambience/woods/funwithsound_pine_wind_381381.ogg"
+url = "https://cdn.freesound.org/previews/381/381381_6456158-hq.ogg"
+sha256 = "cf9b7c2d34ea35a5c1b7a814ad43a2b2ca4fb59d59609c29e76834860ca3ccbd"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FunWithSound/sounds/381381/"
+author = "FunWithSound"
+# Woods (pine_wind): Wind in coniferous trees on a cold mountain winter day.
+[[file]]
+path = "audio/ambience/woods/lwdickens_pine_wind_259968.ogg"
+url = "https://cdn.freesound.org/previews/259/259968_2663250-hq.ogg"
+sha256 = "3e49ac64ce9a2b56cff67a41bb9a357ea132e71a48d7d5e1f1aa256e8f884577"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lwdickens/sounds/259968/"
+author = "lwdickens"
+# Woods (grass_wind): Wind through grass on a Patagonian plain.
+[[file]]
+path = "audio/ambience/woods/felix_blume_grass_wind_139337.ogg"
+url = "https://cdn.freesound.org/previews/139/139337_1661766-hq.ogg"
+sha256 = "aef76291a6c7fb73682959e71e0f1986ea944012d699cdb69cdd9f765edc6cc6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/139337/"
+author = "felix.blume"
+# Woods (grass_wind): Dry grass and bushes rustling in light to strong wind.
+[[file]]
+path = "audio/ambience/woods/felix_blume_grass_wind_146436.ogg"
+url = "https://cdn.freesound.org/previews/146/146436_1661766-hq.ogg"
+sha256 = "ebbca3168ad4b969b8a3c3ab4a9fa6f70c63d76cd0e534abeb596927e23add39"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/146436/"
+author = "felix.blume"
+# Woods (grass_wind): Wind rushing through a wheat field, soft crackling.
+[[file]]
+path = "audio/ambience/woods/uganda_grass_wind_38976.ogg"
+url = "https://cdn.freesound.org/previews/38/38976_226484-hq.ogg"
+sha256 = "aa7517a0d2b187849644c684c58465954b7004176503a8f38c06d0dc86052e82"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Uganda/sounds/38976/"
+author = "Uganda"
+# Woods (bare_branches): High winds through bare winter trees on a mountainside.
+[[file]]
+path = "audio/ambience/woods/lakewoodsound_bare_branches_719095.ogg"
+url = "https://cdn.freesound.org/previews/719/719095_2250422-hq.ogg"
+sha256 = "7cd74ecdef377ee04c6b01156646e4e66d1e04e1d170af030f2644832360483f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lakewoodsound/sounds/719095/"
+author = "lakewoodsound"
+# Woods (bare_branches): Strong winter wind outdoors.
+[[file]]
+path = "audio/ambience/woods/elanor1995_bare_branches_688841.ogg"
+url = "https://cdn.freesound.org/previews/688/688841_6903350-hq.ogg"
+sha256 = "7a49a9d9829f4c637c729ac0e2e1c35f971f55d383275d51b44ed26f99923538"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Elanor1995/sounds/688841/"
+author = "Elanor1995"

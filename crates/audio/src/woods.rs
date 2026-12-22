@@ -23,6 +23,11 @@
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{Env, ForestCover};
+use std::sync::OnceLock;
+
+use crate::animal_takes::TakeFile;
+use crate::belongings::{Bed, Held};
+use crate::recordings::Recordings;
 
 use crate::dsp::{Biquad, Noise, OnePole, Resonator, decay_coef, pan_gains, soft_clip};
 use crate::mixer::{Sound, VoiceId};
@@ -84,6 +89,81 @@ pub struct FoliageWindSound {
     swell: OnePole,
     wave: OnePole,
     smooth_k: f32,
+    beds: Option<Box<WindBeds>>,
+}
+
+/// Recorded wind in the vegetation (`assets/audio/woods.json`): `leaf_rustle` (leafy trees in
+/// a breeze), `leaf_rustle_strong` (a gale through them), `pine_wind` (conifers soughing),
+/// `grass_wind` (a meadow or a field hissing) and `bare_branches` (winter trees).
+#[derive(Clone, Default)]
+pub struct WindTakes {
+    pub leaf: Held,
+    pub strong: Held,
+    pub pine: Held,
+    pub grass: Held,
+    pub bare: Held,
+}
+
+impl WindTakes {
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool) -> Self {
+        Self {
+            leaf: Held::gather(recordings, wait, "leaf_rustle"),
+            strong: Held::gather(recordings, wait, "leaf_rustle_strong"),
+            pine: Held::gather(recordings, wait, "pine_wind"),
+            grass: Held::gather(recordings, wait, "grass_wind"),
+            bare: Held::gather(recordings, wait, "bare_branches"),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        [
+            &self.leaf,
+            &self.strong,
+            &self.pine,
+            &self.grass,
+            &self.bare,
+        ]
+        .iter()
+        .all(|h| h.is_empty())
+    }
+}
+
+/// The beds one side plays its recordings through.
+struct WindBeds {
+    leaf: Bed,
+    strong: Bed,
+    pine: Bed,
+    grass: Bed,
+    bare: Bed,
+}
+
+/// How loud each recorded bed plays against the model's level (RMS per unit of
+/// [`wood_level`] or [`grass_level`]), matched by ear to the synthesis.
+const LEAF_BED: f32 = 0.029;
+const PINE_BED: f32 = 0.028;
+const BARE_BED: f32 = 0.0135;
+const GRASS_BED: f32 = 0.08;
+/// The synthesis under the recordings, where there are any: it keeps the model's gusts and
+/// clatter.
+const SYNTH_UNDER: f32 = 0.4;
+/// A bed is not played for a component weaker than this.
+const BED_FROM: f32 = 0.05;
+
+/// Recorded takes (`assets/audio/woods.json`), see [`WindTakes`].
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/woods.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/woods.json: {e}");
+                Vec::new()
+            })
+    })
 }
 
 impl FoliageWindSound {
@@ -106,9 +186,26 @@ impl FoliageWindSound {
             swell: OnePole::new(fs, 0.25),
             wave: OnePole::new(fs, 0.7),
             smooth_k: 1.0 - (-32.0 / (0.6 * fs)).exp(),
+            beds: None,
         };
         s.retune();
         s
+    }
+
+    /// Wind in the vegetation recorded where there are takes, the synthesis under it.
+    pub fn with_takes(mut self, takes: WindTakes, seed: u64) -> Self {
+        if !takes.is_empty() {
+            let fs = self.fs;
+            let bed = |h: Held, k: u64| Bed::new(fs, h, 1.5, seed ^ k);
+            self.beds = Some(Box::new(WindBeds {
+                leaf: bed(takes.leaf, 1),
+                strong: bed(takes.strong, 2),
+                pine: bed(takes.pine, 3),
+                grass: bed(takes.grass, 4),
+                bare: bed(takes.bare, 5),
+            }));
+        }
+        self
     }
 
     fn retune(&mut self) {
@@ -197,7 +294,30 @@ impl Sound for FoliageWindSound {
                 // Grass feels the wind near the ground, not in the crowns.
                 y += self.hiss.process(n) * grass_level(0.6 * v) * st.grass * wave * 0.14;
             }
-            *o = soft_clip(y);
+            *o = y;
+        }
+        if let Some(beds) = &mut self.beds {
+            let st = self.now;
+            let v = st.wind;
+            let wood = wood_level(v);
+            let on = |w: f32| w * smooth(0.5 * BED_FROM, BED_FROM, w);
+            let leafy = on(st.broadleaf * st.leaves.powf(0.7));
+            let gale = smooth(4.0, 9.0, v);
+            let bare = on(st.broadleaf * (1.0 - st.leaves));
+            for o in out.iter_mut() {
+                *o *= SYNTH_UNDER;
+            }
+            let strong = if beds.strong.is_empty() { 0.0 } else { gale };
+            beds.leaf
+                .fill(out, LEAF_BED * wood * leafy * (1.0 - strong));
+            beds.strong.fill(out, LEAF_BED * wood * leafy * strong);
+            beds.pine.fill(out, PINE_BED * wood * on(st.conifer));
+            beds.bare.fill(out, BARE_BED * wood * bare);
+            beds.grass
+                .fill(out, GRASS_BED * grass_level(0.6 * v) * on(st.grass));
+        }
+        for o in out.iter_mut() {
+            *o = soft_clip(*o);
         }
         out.len()
     }
@@ -493,6 +613,10 @@ pub(crate) struct WoodsState {
     canopy_rain: VoiceId,
     /// Water held in the crowns overhead, 0..1.
     wet: f32,
+    /// Which sides play recordings.
+    recorded: [bool; 4],
+    /// When to look again for recordings that have loaded since a side started without.
+    next_takes: f64,
 }
 
 /// The four sides around the listener: offsets on the ground (north, east, south, west).
@@ -539,6 +663,7 @@ pub(crate) fn woods_wind(
     mut canopy: ResMut<Canopy>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<WoodsState>,
+    mut recordings: ResMut<Recordings>,
 ) {
     let state = &mut *state;
     let now = time.elapsed_secs_f64();
@@ -573,6 +698,8 @@ pub(crate) fn woods_wind(
     let away = if submerged || aloft > 60.0 { 0.0 } else { 1.0 };
     let fs = audio.sample_rate();
     let mut strongest: Option<(f32, DVec3)> = None;
+    let wait = audio.is_offline();
+    let mut takes: Option<WindTakes> = None;
     for (i, dir) in SIDES.into_iter().enumerate() {
         let stand = sample_side(&env, forest.as_deref(), listener, dir);
         let stand = Stand {
@@ -583,16 +710,30 @@ pub(crate) fn woods_wind(
         };
         let at = listener + DVec3::new(dir.0 * SIDE_M, CROWN_M, dir.1 * SIDE_M);
         let heard = stand.broadleaf + stand.conifer + stand.grass > 0.02 && stand.wind > 0.3;
-        let id = state.sides[i];
+        let mut id = state.sides[i];
+        let mut handover = false;
+        // A side that started before the recordings loaded hands over to one with them.
+        if !id.is_none() && !state.recorded[i] && heard && now >= state.next_takes {
+            let t = takes.get_or_insert_with(|| WindTakes::gather(&mut recordings, wait));
+            if !t.is_empty() {
+                audio.stop(id, 3.0);
+                id = VoiceId::NONE;
+                handover = true;
+            }
+        }
         if heard && (id.is_none() || !audio.is_playing(id)) {
             let seed = audio.next_seed();
+            let t = takes
+                .get_or_insert_with(|| WindTakes::gather(&mut recordings, wait))
+                .clone();
+            state.recorded[i] = !t.is_empty();
             let voice = audio.play(
-                FoliageWindSound::new(fs, stand, seed),
+                FoliageWindSound::new(fs, stand, seed).with_takes(t, seed),
                 PlayOptions::at(at)
                     .bus(crate::mixer::Bus::Ambience)
                     .range(SIDE_M as f32, 200.0)
                     .no_propagation_delay()
-                    .fade_in(2.0),
+                    .fade_in(if handover { 3.0 } else { 2.0 }),
             );
             state.sides[i] = voice;
             if !voice.is_none() {
@@ -623,6 +764,10 @@ pub(crate) fn woods_wind(
         if trees > 0.35 && strongest.is_none_or(|s| stand.wind > s.0) {
             strongest = Some((stand.wind, at));
         }
+    }
+
+    if takes.is_some_and(|t| t.is_empty()) {
+        state.next_takes = now + 2.0;
     }
 
     // Rain on the crowns overhead, and the drips under them.

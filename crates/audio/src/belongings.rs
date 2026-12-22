@@ -25,6 +25,7 @@ use std::sync::OnceLock;
 use crate::animal_takes::{Cut, TakeFile, TakeSound};
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::mixer::Sound;
 use crate::recordings::{Recording, Recordings};
 
 /// What a thing in the pack is made of, as far as its sound goes.
@@ -349,6 +350,7 @@ pub(crate) fn all_files() -> impl Iterator<Item = &'static TakeFile> {
         .chain(crate::rowing::takes().iter())
         .chain(crate::alarm::takes().iter())
         .chain(crate::happenings::takes().iter())
+        .chain(crate::woods::takes().iter())
 }
 
 /// Asks for every recording these sounds use, so they are in memory before the first click.
@@ -409,6 +411,93 @@ impl Held {
             }
             None => false,
         }
+    }
+}
+
+impl Held {
+    /// Whether there are any takes.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.takes.is_empty()
+    }
+
+    /// One whole cut as a sound, at an RMS of 1, and its length, s. Beds are quiet
+    /// recordings (wind in leaves far from the microphone) brought up a long way.
+    fn whole(&self, fs: f32, rng: &mut Noise) -> Option<(TakeSound, f32)> {
+        if self.takes.is_empty() {
+            return None;
+        }
+        let (rec, cut, hp) = &self.takes[rng.next_u32() as usize % self.takes.len()];
+        let gain = 1.0 / cut.rms.max(1e-3);
+        let t = TakeSound::filtered(fs, rec, *cut, rng.range(0.98, 1.02), gain, *hp)?;
+        Some((t, cut.end - cut.start))
+    }
+}
+
+/// A bed of recorded takes played end to end with long crossfades, for a sound that goes on
+/// (wind in the leaves): one take after another, picked at random, at an RMS of about 1.
+/// Takes are decoded only while [`Bed::fill`] is asked for sound above silence.
+pub(crate) struct Bed {
+    takes: Held,
+    fs: f32,
+    rng: Noise,
+    fade: f32,
+    /// Playing: the take, samples into it, its length in samples.
+    playing: Vec<(TakeSound, u32, u32)>,
+    scratch: Vec<f32>,
+}
+
+impl Bed {
+    /// `fade`: the crossfade between takes, s.
+    pub(crate) fn new(fs: f32, takes: Held, fade: f32, seed: u64) -> Self {
+        Self {
+            takes,
+            fs,
+            rng: Noise::new(seed | 1),
+            fade,
+            playing: Vec::new(),
+            scratch: Vec::new(),
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.takes.is_empty()
+    }
+
+    /// Add the bed into `out` at `gain` (held for the block). At 0 gain it lets its takes go
+    /// and decodes nothing.
+    pub(crate) fn fill(&mut self, out: &mut [f32], gain: f32) {
+        if gain <= 1e-5 || self.takes.is_empty() {
+            self.playing.clear();
+            return;
+        }
+        let fade = (self.fade * self.fs) as u32;
+        // The next take comes in as the last one starts to fade out.
+        let due = self
+            .playing
+            .last()
+            .is_none_or(|(_, at, len)| *at + fade >= *len);
+        if due && let Some((t, secs)) = self.takes.whole(self.fs, &mut self.rng) {
+            let len = (secs * self.fs) as u32;
+            if len > 2 * fade {
+                self.playing.push((t, 0, len));
+            }
+        }
+        self.scratch.resize(out.len(), 0.0);
+        for (t, at, len) in &mut self.playing {
+            let n = t.fill(&mut self.scratch);
+            for (k, (o, v)) in out.iter_mut().zip(&self.scratch[..n]).enumerate() {
+                let i = *at + k as u32;
+                let edge = (i.min(len.saturating_sub(i)) as f32 / fade.max(1) as f32).min(1.0);
+                // Equal power: a raised sine in and out.
+                let env = (edge * std::f32::consts::FRAC_PI_2).sin();
+                *o += v * env * gain;
+            }
+            *at += n as u32;
+            if n < out.len() {
+                *at = *len;
+            }
+        }
+        self.playing.retain(|(_, at, len)| at < len);
     }
 }
 

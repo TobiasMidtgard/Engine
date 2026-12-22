@@ -1,0 +1,699 @@
+{
+ "files": [
+  {
+   "species": "leaf_rustle_strong",
+   "calls": [
+    "leaf_rustle_strong"
+   ],
+   "file": "audio/ambience/woods/170129_leaf_rustle_strong_408266.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 14.5,
+     "end": 22.5,
+     "rms": 0.03826
+    },
+    {
+     "start": 24.5,
+     "end": 32.5,
+     "rms": 0.00914
+    },
+    {
+     "start": 48.5,
+     "end": 56.5,
+     "rms": 0.00765
+    },
+    {
+     "start": 76.5,
+     "end": 84.5,
+     "rms": 0.00682
+    },
+    {
+     "start": 102.5,
+     "end": 110.5,
+     "rms": 0.00348
+    },
+    {
+     "start": 118.5,
+     "end": 126.5,
+     "rms": 0.00391
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle_strong",
+   "calls": [
+    "leaf_rustle_strong"
+   ],
+   "file": "audio/ambience/woods/benboncan_leaf_rustle_strong_104485.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 74.5,
+     "end": 82.5,
+     "rms": 0.05646
+    },
+    {
+     "start": 124.5,
+     "end": 132.5,
+     "rms": 0.0373
+    },
+    {
+     "start": 248.5,
+     "end": 256.5,
+     "rms": 0.036
+    },
+    {
+     "start": 280.5,
+     "end": 288.5,
+     "rms": 0.05993
+    },
+    {
+     "start": 398.5,
+     "end": 406.5,
+     "rms": 0.03611
+    },
+    {
+     "start": 408.5,
+     "end": 416.5,
+     "rms": 0.0251
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle",
+   "calls": [
+    "leaf_rustle"
+   ],
+   "file": "audio/ambience/woods/borgory_leaf_rustle_751473.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 10.5,
+     "end": 18.5,
+     "rms": 0.00298
+    },
+    {
+     "start": 68.5,
+     "end": 76.5,
+     "rms": 0.0046
+    },
+    {
+     "start": 90.5,
+     "end": 98.5,
+     "rms": 0.00825
+    },
+    {
+     "start": 106.5,
+     "end": 114.5,
+     "rms": 0.00704
+    },
+    {
+     "start": 114.5,
+     "end": 122.5,
+     "rms": 0.00608
+    },
+    {
+     "start": 134.5,
+     "end": 142.5,
+     "rms": 0.00751
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle",
+   "calls": [
+    "leaf_rustle"
+   ],
+   "file": "audio/ambience/woods/byjoshberry_leaf_rustle_551318.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 8.5,
+     "end": 16.5,
+     "rms": 0.00859
+    },
+    {
+     "start": 18.5,
+     "end": 26.5,
+     "rms": 0.00318
+    },
+    {
+     "start": 30.5,
+     "end": 38.5,
+     "rms": 0.00415
+    },
+    {
+     "start": 94.5,
+     "end": 102.5,
+     "rms": 0.01148
+    },
+    {
+     "start": 118.5,
+     "end": 126.5,
+     "rms": 0.00406
+    },
+    {
+     "start": 126.5,
+     "end": 134.5,
+     "rms": 0.00353
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle_strong",
+   "calls": [
+    "leaf_rustle_strong"
+   ],
+   "file": "audio/ambience/woods/chabbb_leaf_rustle_strong_444852.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 16.5,
+     "end": 24.5,
+     "rms": 0.00386
+    },
+    {
+     "start": 32.5,
+     "end": 40.5,
+     "rms": 0.00717
+    },
+    {
+     "start": 60.5,
+     "end": 68.5,
+     "rms": 0.00788
+    },
+    {
+     "start": 88.5,
+     "end": 96.5,
+     "rms": 0.00577
+    },
+    {
+     "start": 102.5,
+     "end": 110.5,
+     "rms": 0.0061
+    },
+    {
+     "start": 112.5,
+     "end": 120.5,
+     "rms": 0.00815
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle",
+   "calls": [
+    "leaf_rustle"
+   ],
+   "file": "audio/ambience/woods/danjocross_leaf_rustle_579249.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 24.5,
+     "end": 32.5,
+     "rms": 0.07417
+    },
+    {
+     "start": 38.5,
+     "end": 46.5,
+     "rms": 0.07805
+    },
+    {
+     "start": 82.5,
+     "end": 90.5,
+     "rms": 0.05938
+    },
+    {
+     "start": 114.5,
+     "end": 122.5,
+     "rms": 0.05276
+    },
+    {
+     "start": 128.5,
+     "end": 136.5,
+     "rms": 0.06146
+    },
+    {
+     "start": 146.5,
+     "end": 154.5,
+     "rms": 0.10583
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle",
+   "calls": [
+    "leaf_rustle"
+   ],
+   "file": "audio/ambience/woods/dobroide_leaf_rustle_17508.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.01589
+    },
+    {
+     "start": 10.5,
+     "end": 18.5,
+     "rms": 0.03648
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.01548
+    }
+   ]
+  },
+  {
+   "species": "pine_wind",
+   "calls": [
+    "pine_wind"
+   ],
+   "file": "audio/ambience/woods/dobroide_pine_wind_84735.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 118.5,
+     "end": 126.5,
+     "rms": 0.02694
+    },
+    {
+     "start": 140.5,
+     "end": 148.5,
+     "rms": 0.02948
+    },
+    {
+     "start": 148.5,
+     "end": 156.5,
+     "rms": 0.02184
+    },
+    {
+     "start": 162.5,
+     "end": 170.5,
+     "rms": 0.01631
+    },
+    {
+     "start": 174.5,
+     "end": 182.5,
+     "rms": 0.02292
+    },
+    {
+     "start": 192.5,
+     "end": 200.5,
+     "rms": 0.0246
+    }
+   ]
+  },
+  {
+   "species": "bare_branches",
+   "calls": [
+    "bare_branches"
+   ],
+   "file": "audio/ambience/woods/elanor1995_bare_branches_688841.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 16.5,
+     "end": 24.5,
+     "rms": 0.00745
+    },
+    {
+     "start": 32.5,
+     "end": 40.5,
+     "rms": 0.01344
+    },
+    {
+     "start": 56.5,
+     "end": 64.5,
+     "rms": 0.01642
+    },
+    {
+     "start": 78.5,
+     "end": 86.5,
+     "rms": 0.03164
+    },
+    {
+     "start": 100.5,
+     "end": 108.5,
+     "rms": 0.01667
+    },
+    {
+     "start": 116.5,
+     "end": 124.5,
+     "rms": 0.02067
+    }
+   ]
+  },
+  {
+   "species": "grass_wind",
+   "calls": [
+    "grass_wind"
+   ],
+   "file": "audio/ambience/woods/felix_blume_grass_wind_139337.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 18.5,
+     "end": 26.5,
+     "rms": 0.00494
+    },
+    {
+     "start": 46.5,
+     "end": 54.5,
+     "rms": 0.00439
+    },
+    {
+     "start": 62.5,
+     "end": 70.5,
+     "rms": 0.00381
+    },
+    {
+     "start": 78.5,
+     "end": 86.5,
+     "rms": 0.00636
+    },
+    {
+     "start": 86.5,
+     "end": 94.5,
+     "rms": 0.0049
+    },
+    {
+     "start": 102.5,
+     "end": 110.5,
+     "rms": 0.00676
+    }
+   ]
+  },
+  {
+   "species": "grass_wind",
+   "calls": [
+    "grass_wind"
+   ],
+   "file": "audio/ambience/woods/felix_blume_grass_wind_146436.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.5,
+     "end": 10.5,
+     "rms": 0.05075
+    },
+    {
+     "start": 68.5,
+     "end": 76.5,
+     "rms": 0.0392
+    },
+    {
+     "start": 88.5,
+     "end": 96.5,
+     "rms": 0.05863
+    },
+    {
+     "start": 104.5,
+     "end": 112.5,
+     "rms": 0.0471
+    },
+    {
+     "start": 122.5,
+     "end": 130.5,
+     "rms": 0.04058
+    },
+    {
+     "start": 140.5,
+     "end": 148.5,
+     "rms": 0.03445
+    }
+   ]
+  },
+  {
+   "species": "pine_wind",
+   "calls": [
+    "pine_wind"
+   ],
+   "file": "audio/ambience/woods/funwithsound_pine_wind_381381.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.01305
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.0086
+    },
+    {
+     "start": 38.5,
+     "end": 46.5,
+     "rms": 0.00586
+    },
+    {
+     "start": 48.5,
+     "end": 56.5,
+     "rms": 0.00886
+    },
+    {
+     "start": 56.5,
+     "end": 64.5,
+     "rms": 0.0099
+    },
+    {
+     "start": 64.5,
+     "end": 72.5,
+     "rms": 0.00825
+    }
+   ]
+  },
+  {
+   "species": "pine_wind",
+   "calls": [
+    "pine_wind"
+   ],
+   "file": "audio/ambience/woods/funwithsound_pine_wind_390740.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.00799
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.01381
+    },
+    {
+     "start": 40.5,
+     "end": 48.5,
+     "rms": 0.00448
+    },
+    {
+     "start": 54.5,
+     "end": 62.5,
+     "rms": 0.00371
+    },
+    {
+     "start": 68.5,
+     "end": 76.5,
+     "rms": 0.0027
+    },
+    {
+     "start": 76.5,
+     "end": 84.5,
+     "rms": 0.00324
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle_strong",
+   "calls": [
+    "leaf_rustle_strong"
+   ],
+   "file": "audio/ambience/woods/juskiddink_leaf_rustle_strong_78955.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 20.5,
+     "rms": 0.0066
+    },
+    {
+     "start": 48.5,
+     "end": 56.5,
+     "rms": 0.00578
+    },
+    {
+     "start": 58.5,
+     "end": 66.5,
+     "rms": 0.00576
+    },
+    {
+     "start": 72.5,
+     "end": 80.5,
+     "rms": 0.00411
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle_strong",
+   "calls": [
+    "leaf_rustle_strong"
+   ],
+   "file": "audio/ambience/woods/juskiddink_leaf_rustle_strong_81188.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.01183
+    },
+    {
+     "start": 8.5,
+     "end": 16.5,
+     "rms": 0.02504
+    },
+    {
+     "start": 16.5,
+     "end": 24.5,
+     "rms": 0.01172
+    },
+    {
+     "start": 28.5,
+     "end": 36.5,
+     "rms": 0.021
+    }
+   ]
+  },
+  {
+   "species": "bare_branches",
+   "calls": [
+    "bare_branches"
+   ],
+   "file": "audio/ambience/woods/lakewoodsound_bare_branches_719095.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 4.5,
+     "end": 12.5,
+     "rms": 0.00909
+    },
+    {
+     "start": 12.5,
+     "end": 20.5,
+     "rms": 0.00884
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.00796
+    },
+    {
+     "start": 30.5,
+     "end": 38.5,
+     "rms": 0.00605
+    },
+    {
+     "start": 38.5,
+     "end": 46.5,
+     "rms": 0.00547
+    }
+   ]
+  },
+  {
+   "species": "pine_wind",
+   "calls": [
+    "pine_wind"
+   ],
+   "file": "audio/ambience/woods/lwdickens_pine_wind_259968.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.00621
+    },
+    {
+     "start": 8.5,
+     "end": 16.5,
+     "rms": 0.00588
+    },
+    {
+     "start": 28.5,
+     "end": 36.5,
+     "rms": 0.00549
+    },
+    {
+     "start": 40.5,
+     "end": 48.5,
+     "rms": 0.00571
+    },
+    {
+     "start": 48.5,
+     "end": 56.5,
+     "rms": 0.00613
+    },
+    {
+     "start": 56.5,
+     "end": 64.5,
+     "rms": 0.00559
+    }
+   ]
+  },
+  {
+   "species": "leaf_rustle",
+   "calls": [
+    "leaf_rustle"
+   ],
+   "file": "audio/ambience/woods/sandermotions_leaf_rustle_276294.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 26.5,
+     "end": 34.5,
+     "rms": 0.00253
+    }
+   ]
+  },
+  {
+   "species": "grass_wind",
+   "calls": [
+    "grass_wind"
+   ],
+   "file": "audio/ambience/woods/uganda_grass_wind_38976.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.5,
+     "end": 10.5,
+     "rms": 0.00542
+    },
+    {
+     "start": 10.5,
+     "end": 18.5,
+     "rms": 0.00559
+    },
+    {
+     "start": 32.5,
+     "end": 40.5,
+     "rms": 0.00516
+    },
+    {
+     "start": 42.5,
+     "end": 50.5,
+     "rms": 0.00417
+    },
+    {
+     "start": 56.5,
+     "end": 64.5,
+     "rms": 0.0037
+    },
+    {
+     "start": 92.5,
+     "end": 100.5,
+     "rms": 0.00704
+    }
+   ]
+  }
+ ]
+}
