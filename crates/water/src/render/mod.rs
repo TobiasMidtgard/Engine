@@ -3205,6 +3205,11 @@ impl RenderFeature for WaterFeature {
             0.0,
         ];
         // The drains pouring in round the camera, and what each kind of waste looks like.
+        // (The looks always: the foam's dye reads them even where no drain pours, and zeros
+        // made every patch of foam NaN, drawn black, on water without a drain near.)
+        for (i, w) in crate::outfall::Waste::ALL.iter().enumerate() {
+            (g.waste_absorb[i], g.waste_scatter[i]) = optics_vectors(&w.optics());
+        }
         if let Some(outfalls) = world.get_resource::<crate::outfall::Outfalls>() {
             for ((dst, dir), n) in g
                 .outfalls
@@ -3222,11 +3227,6 @@ impl RenderFeature for WaterFeature {
             }
             let count = outfalls.near.len().min(MAX_OUTFALLS);
             g.outfall_n = [count as f32, 0.0, 0.0, 0.0];
-            if count > 0 {
-                for (i, w) in crate::outfall::Waste::ALL.iter().enumerate() {
-                    (g.waste_absorb[i], g.waste_scatter[i]) = optics_vectors(&w.optics());
-                }
-            }
         }
         if !view.extra_view {
             let calm = self.bodies.iter().filter(|d| d.calm).count();

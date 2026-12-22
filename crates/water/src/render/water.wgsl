@@ -4145,7 +4145,10 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // What the drains pour in stains the water (`crate::outfall`).
     let fall = outfalls_at(in.rel, wp, wind_dir, wind);
     let look = outfall_stain(sump_murk(look_in, wp, water.bodies[bi].scum), fall);
-    foam_dye = mix(vec3<f32>(1.0), pour_froth(fall.z + 1.0), smoothstep(0.05, 0.4, fall.x));
+    // (Only where a drain's waste is in the water: mixed in at a weight of nothing, a NaN
+    // from it still turned all the foam black.)
+    let dyed = smoothstep(0.05, 0.4, fall.x);
+    if (dyed > 0.0) { foam_dye = mix(vec3<f32>(1.0), pour_froth(fall.z + 1.0), dyed); }
     // How much wind reaches the water here: the lee of the banks and the crag lies calm, and
     // the breeze touches down there only in its strongest gusts (cat's paws). Where it stays
     // under about 4 m/s, slicks smooth the short waves in bands. Only the wind's own waves
@@ -4899,7 +4902,7 @@ fn waste_colour(waste: f32) -> vec3<f32> {
     let wa = water.g.waste_absorb[k];
     let ws = water.g.waste_scatter[k].rgb;
     let hue = ws / max(max(ws.r, max(ws.g, ws.b)), 1e-6);
-    let albedo = wa.w / (wa.rgb + wa.w);
+    let albedo = wa.w / max(wa.rgb + wa.w, vec3<f32>(1e-6));
     return hue * albedo * albedo;
 }
 
