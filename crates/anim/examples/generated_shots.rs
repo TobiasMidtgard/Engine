@@ -167,6 +167,10 @@
 //!   one to the next and thrown by the last, and one beating flames in the grass with a green
 //!   bough. Stills at their own moments (`BRIGADE_ONLY=a,b` for some), or with
 //!   `BRIGADE_FILM=1` frames at 30 fps; `BRIGADE_OFF=1` plays the chain as it was.
+//! * `drops`: takedowns dropped from above in a castle yard at sundown: one steps off a wall
+//!   onto a guard's back and rides him down to pin him, another drops with a dagger. Stills at
+//!   their own moments (`DROPS_ONLY=a,b` for some), or with `DROPS_FILM=1` frames at 30 fps;
+//!   `DROPS_OFF=1` plays what there was before (the knockout from behind from the landing).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -656,6 +660,10 @@ fn main() {
     }
     if mode == "brigade" {
         brigade(&models, &out, width, height);
+        return;
+    }
+    if mode == "drops" {
+        drops(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -13959,6 +13967,249 @@ fn alarm(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
     }
 }
 
+/// Takedowns dropped from above in a castle yard at sundown: two guards stand with their
+/// backs to a wall 1.6 m high; one attacker steps off it onto the left guard's back and rides
+/// him down, the other drops on the right guard with a dagger. On each trigger the attacker's
+/// root is put on the ground `DROP_FROM` behind its victim (the clip carries the end of the
+/// fall). `DROPS_OFF=1` plays the knockout from behind from the landing instead, as the game
+/// did before.
+fn drops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        DROP_FROM, DROPPED_ON, KNOCKED_OUT_FROM_BEHIND, STABBED_FROM_ABOVE, TAKEDOWN_BEHIND,
+        TAKEDOWN_DROP, TAKEDOWN_DROP_LETHAL, TAKEDOWN_KNOCKOUT,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("DROPS_OFF").is_ok();
+    let film = std::env::var("DROPS_FILM").is_ok();
+    let only = std::env::var("DROPS_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_500.0;
+            l.color = [1.0, 0.76, 0.52];
+            *t = Transform::default().looking_at(DVec3::new(-0.7, -0.35, -0.6), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(3700 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    // Flagstones, the low wall the attackers stand on (its top walkable), the curtain wall
+    // behind with its merlons, a tower corner, torches.
+    let stone = 0x837c70;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 30.0], DVec3::new(0.0, 0.02, 0.0), 0x6f6a61),
+            ([9.0, 1.62, 0.5], DVec3::new(0.0, 0.81, -0.78), 0x8a8274),
+        ],
+    );
+    let mut wall = vec![
+        ([18.0, 4.2, 0.9], DVec3::new(0.0, 2.1, -5.2), stone),
+        ([3.2, 6.2, 3.2], DVec3::new(-7.0, 3.1, -4.6), 0x787166),
+        ([9.1, 0.08, 0.56], DVec3::new(0.0, 1.62, -0.78), 0x726b60),
+    ];
+    for j in 0..12 {
+        wall.push((
+            [0.8, 0.7, 0.9],
+            DVec3::new(-5.4 + j as f64 * 1.4, 4.55, -5.2),
+            stone,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &wall);
+    for j in 0..14 {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[
+                (
+                    [16.0, 0.006, 0.03],
+                    DVec3::new(0.0, 0.043, -4.2 + j as f64 * 0.7),
+                    0x57524a,
+                ),
+                (
+                    [0.03, 0.006, 10.0],
+                    DVec3::new(-7.0 + j as f64 * 1.1, 0.043, 0.5),
+                    0x57524a,
+                ),
+            ],
+        );
+    }
+    for x in [-3.6f64, 3.6] {
+        let at = DVec3::new(x, 2.3, -4.7);
+        for (shape, material, t) in [
+            (
+                Shape::Cuboid {
+                    size: [0.06, 0.5, 0.06],
+                },
+                StandardMaterial::hex(0x2b2b2d).with_roughness(0.6),
+                Transform::from_translation(at),
+            ),
+            (
+                Shape::Sphere {
+                    radius: 0.07,
+                    segments: 10,
+                },
+                StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.55, 0.2], 9.0),
+                Transform::from_translation(at + DVec3::Y * 0.3),
+            ),
+        ] {
+            s.app.world.spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ));
+        }
+        let lt = Transform::from_translation(at + DVec3::new(0.0, 0.35, 0.25));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.6, 0.28],
+                intensity_lm: 1200.0,
+                range: 9.0,
+                radius: 0.06,
+            },
+        ));
+    }
+    // The pairs, the guards facing the yard (+Z) with their backs to the wall, each attacker
+    // standing on the wall top behind: (attacker, victim, x, when, attacker clip, victim clip).
+    let pairs = [
+        (6usize, 1usize, -1.5f64, 1.0f64, TAKEDOWN_DROP, DROPPED_ON),
+        (8, 3, 1.5, 4.4, TAKEDOWN_DROP_LETHAL, STABBED_FROM_ABOVE),
+    ];
+    let to_yard = std::f32::consts::PI;
+    let mut bodies = vec![];
+    for &(a, v, x, at, ac, vc) in &pairs {
+        let victim = spawn(&mut s, v, DVec3::new(x, 0.0, 0.0), to_yard);
+        let attacker = spawn(&mut s, a, DVec3::new(x, 1.66, -0.66), to_yard);
+        let k = people[a].1 as f64 / 1.8;
+        // Where the game puts the root as it drops (behind the victim is -Z here).
+        let landing = if off {
+            DVec3::new(x, 0.0, -TAKEDOWN_BEHIND as f64 * k)
+        } else {
+            DVec3::new(x, 0.0, -DROP_FROM.z as f64 * k)
+        };
+        let (ac, vc) = if off {
+            (TAKEDOWN_KNOCKOUT, KNOCKED_OUT_FROM_BEHIND)
+        } else {
+            (ac, vc)
+        };
+        bodies.push((attacker, victim, x, at, ac, vc, landing));
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let last = 7.8;
+    let (a0, b0) = (pairs[0].3, pairs[1].3);
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 0.6),
+        ("drop_air", a0 + 0.06),
+        ("drop_hit", a0 + 0.18),
+        ("drop_ride", a0 + 0.4),
+        ("drop_knees", a0 + 0.6),
+        ("drop_down", a0 + 1.05),
+        ("drop_pin", a0 + 1.5),
+        ("drop_up", a0 + 2.5),
+        ("lethal_air", b0 + 0.06),
+        ("lethal_stab", b0 + 0.22),
+        ("lethal_ride", b0 + 0.45),
+        ("lethal_down", b0 + 1.1),
+        ("lethal_out", b0 + 1.55),
+        ("lethal_sheathe", b0 + 1.9),
+        ("lethal_up", b0 + 2.7),
+        ("yard_after", 7.6),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for &(attacker, victim, _, at, ac, vc, landing) in &bodies {
+            if now(at) {
+                s.app
+                    .world
+                    .get_mut::<Transform>(attacker)
+                    .unwrap()
+                    .translation = landing;
+                trigger(&mut s, attacker, ac);
+                trigger(&mut s, victim, vc);
+            }
+        }
+        s.app.update();
+        let pair_x = |i: usize| bodies[i].2;
+        if film {
+            if f % 2 == 0 {
+                let w = |a: f64, b: f64| ((t - a) / (b - a)).clamp(0.0, 1.0);
+                let ease = |u: f64| u * u * (3.0 - 2.0 * u);
+                let x = pair_x(0) + (pair_x(1) - pair_x(0)) * ease(w(3.6, 4.3));
+                let focus = DVec3::new(x, 0.0, 0.2);
+                s.shoot(
+                    &out.join(format!("drops_{:03}.png", f / 2)),
+                    focus + DVec3::new(2.8, 2.1, 4.0),
+                    focus + DVec3::new(-0.2, 1.25, -0.1),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let pair = usize::from(name.starts_with("lethal"));
+            let c = DVec3::new(pair_x(pair), 0.0, 0.0);
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (DVec3::new(0.8, 2.6, 8.6), DVec3::new(0.0, 1.35, -0.4)),
+                // From the side, high, as it lands.
+                "drop_air" | "drop_hit" | "lethal_air" | "lethal_stab" => (
+                    c + DVec3::new(2.8, 1.9, 0.9),
+                    c + DVec3::new(0.0, 1.45, -0.2),
+                ),
+                "drop_ride" | "drop_knees" | "lethal_ride" => {
+                    (c + DVec3::new(2.3, 1.5, 2.0), c + DVec3::new(0.0, 0.9, 0.0))
+                }
+                // From the front, where it lies facing.
+                _ => (
+                    c + DVec3::new(1.3, 1.5, 3.2),
+                    c + DVec3::new(0.0, 0.55, 0.5),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
 /// Fighting a fire in a village yard: a bucket chain from the well to a burning shed, each
 /// full bucket handed on from one to the next and thrown on by the last, and one beating at
 /// the flames in the grass with a green bough. Stills at their own moments (`BRIGADE_ONLY=a,b`
@@ -14158,7 +14409,7 @@ fn brigade(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
         .map(|(&i, &p)| spawn(&mut s, i, p, to_well))
         .collect();
     let beater = spawn(&mut s, 8, beat_at, 0.0);
-    let watcher = spawn(&mut s, 10, DVec3::new(-1.0, 0.0, 3.6), -0.6);
+    let watcher = spawn(&mut s, 10, DVec3::new(0.9, 0.0, -1.7), -1.2);
     s.ready();
     s.once = true;
     let trigger = |s: &mut Stage, e: Entity, name: &str| {

@@ -39,6 +39,7 @@ mod evening;
 mod fields;
 mod fire;
 mod fright;
+mod from_above;
 mod haul;
 mod hawk;
 mod hound;
@@ -126,6 +127,11 @@ pub use fire::{
     AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
 };
 pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
+pub use from_above::{
+    DEAD_FACE_DOWN, DROP_DOWN_AT, DROP_ENDS_AT, DROP_FROM, DROP_HEIGHT, DROP_HIT_AT,
+    DROP_LETHAL_SECS, DROP_SECS, DROP_SHEATHED_AT, DROP_STAB_AT, DROPPED_ON, PAIRS as DROP_PAIRS,
+    STABBED_FROM_ABOVE, TAKEDOWN_DROP, TAKEDOWN_DROP_LETHAL,
+};
 pub use haul::{
     BARREL, BARREL_CARRIED, CARRY_BARREL, CARRY_CRATE, CARRY_KINDS, CARRY_LOAD, CARRY_SACK,
     CARRYING_LOADS, CRATE, CRATE_CARRIED, HOLDING_LOAD, LIFT_LOAD_CLIPS, LIFT_LOAD_SECS,
@@ -177,6 +183,7 @@ pub use missed::{
     PAIRS as MISSED_PAIRS, SLEEPER_FROM, SLEEPER_LETHAL_SECS, SLEEPER_SHEATHED_AT, SLEEPER_STAB_AT,
     SLEEPER_TURN, SMOTHER_LIMP_AT, SMOTHER_SECS, SMOTHERED, STABBED_ASLEEP, TAKEDOWN_CHOKE_BROKEN,
     TAKEDOWN_KNIFE_TWISTED, TAKEDOWN_SLEEPER_LETHAL, TAKEDOWN_SMOTHER, TWISTED_KNIFE_AWAY,
+    WOKE_IN_BED,
 };
 pub use nip::{
     BELT_PURSE, CAUGHT_HANDS_UP, CUT_CLIPS, CUT_SECS, HANDS_RAISED, KNIFE_OUT, PAT_PURSE_CLIP,
@@ -316,8 +323,8 @@ mod prone;
 pub use chores::{
     ANVIL_FACE, ASLEEP, CLIMB, GET_OUT_OF_BED, HAMMER, HAMMERING, HOE, HOEING, LADDER, LADDER_DIR,
     LADDER_DOWN, LADDER_PACE, LADDER_RISE, LADDER_UP, LEAN, LEANING, LIE_DOWN, MATTRESS_HEIGHT,
-    RUNG_AHEAD, RUNG_SPACING, SEAT_BACK, SEAT_HEIGHT, SEATED, SIT, SIT_DOWN, SIT_UP, SLEEP,
-    WALL_BEHIND,
+    OUT_OF_BED_SECS, RUNG_AHEAD, RUNG_SPACING, SEAT_BACK, SEAT_HEIGHT, SEATED, SIT, SIT_DOWN,
+    SIT_UP, SLEEP, WALL_BEHIND,
 };
 pub use parkour::{
     AIR, DOUBLE_JUMP, JUMP, LAND, LAND_HARD, SLIDE, TRIGGER_DOUBLE_JUMP, TRIGGER_JUMP,
@@ -4700,6 +4707,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(snow::clips(s))
     .chain(takedown::clips(s))
     .chain(missed::clips(s))
+    .chain(from_above::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5196,6 +5204,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(parkour::states())
             .chain(takedown::states())
             .chain(missed::states())
+            .chain(from_above::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5355,6 +5364,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(wounded::transitions())
             .chain(takedown::transitions())
             .chain(missed::transitions())
+            .chain(from_above::transitions())
             .chain(carry::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())

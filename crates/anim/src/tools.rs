@@ -485,7 +485,11 @@ fn craft_tool(params: &AnimationParams) -> Option<Tool> {
         .and_then(|(_, tool)| tool)
 }
 
-fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Quat)> {
+/// The fixed shapes a body holds for `tool`, each on a bone: (bone, shape, material, offset
+/// and turn from the bone, attached as `BoneAttachment::new(person, bone).with_offset(offset,
+/// turn).in_fist()`). Empty for the tools posed every frame (a hoe, a bell rope, a bough),
+/// which follow the body's [`Animator`] here.
+pub fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Quat)> {
     let cyl = |radius: f32, height: f32| Shape::Cylinder {
         radius,
         height,

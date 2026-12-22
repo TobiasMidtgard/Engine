@@ -21,14 +21,15 @@
 //!   - `takedown_smother` ([`SMOTHER_SECS`]) with `smothered`: bent over the bed, the left
 //!     hand clamped over the mouth and the right on the chest; the sleeper wakes, claws at the
 //!     arm and kicks, weakens and goes limp (event `smother_limp` at [`SMOTHER_LIMP_AT`]),
-//!     then lies [`OUT_COLD_IN_BED`], breathing.
+//!     then lies [`OUT_COLD_IN_BED`], breathing, until `sleep` goes down or the game triggers
+//!     [`WOKE_IN_BED`]: then it gets out of bed as a sleeper does.
 //!   - `takedown_sleeper_lethal` ([`SLEEPER_LETHAL_SECS`]) with `stabbed_asleep`: the hand
 //!     over the mouth, the dagger driven down into the chest (event `stab` at
 //!     [`SLEEPER_STAB_AT`]); the body jerks, grabs at the arm, sags and lies [`DEAD_IN_BED`];
 //!     the dagger is drawn out and sheathed ([`SLEEPER_SHEATHED_AT`]).
 //! * Character frame, a 1.8 m body (the game scales positions by height / 1.8).
 
-use super::chores::MATTRESS_HEIGHT;
+use super::chores::{ASLEEP, GET_OUT_OF_BED, MATTRESS_HEIGHT, SLEEP};
 use super::market::{REST_L, REST_R, Waypoint, at};
 use super::takedown::{BEHIND, Hand, Pair, STAB_LINE, along, braced, hand, on, pair_clips, turned};
 use super::*;
@@ -55,6 +56,9 @@ pub const SMOTHERED: &str = "smothered";
 pub const SMOTHER_SECS: f32 = 4.0;
 pub const SMOTHER_LIMP_AT: f32 = 2.9;
 pub const OUT_COLD_IN_BED: &str = "out_cold_in_bed";
+/// The game's: wakes one lying in bed, asleep or out cold, and gets them up (as `sleep` going
+/// down does).
+pub const WOKE_IN_BED: &str = "woke_in_bed";
 
 pub const TAKEDOWN_SLEEPER_LETHAL: &str = "takedown_sleeper_lethal";
 pub const STABBED_ASLEEP: &str = "stabbed_asleep";
@@ -980,6 +984,7 @@ pub(super) fn states() -> Vec<StateDef> {
 
 pub(super) fn transitions() -> Vec<TransitionDef> {
     let after = [MOVE_STATE, MOVE_STATE, OUT_COLD_IN_BED, DEAD_IN_BED];
+    let woken = Condition::param(SLEEP, Cmp::Lt, 0.5);
     PAIRS
         .iter()
         .zip(after)
@@ -989,6 +994,17 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
                 TransitionDef::new(v, then, Condition::Finished, 0.0),
             ]
         })
+        .chain([
+            // Out cold until the night ends, or until shaken awake: up as a sleeper gets up.
+            TransitionDef::new(OUT_COLD_IN_BED, GET_OUT_OF_BED, woken, 0.5),
+            TransitionDef::new(
+                OUT_COLD_IN_BED,
+                GET_OUT_OF_BED,
+                Condition::trigger(WOKE_IN_BED),
+                0.5,
+            ),
+            TransitionDef::new(ASLEEP, GET_OUT_OF_BED, Condition::trigger(WOKE_IN_BED), 0.4),
+        ])
         .collect()
 }
 
@@ -1109,5 +1125,25 @@ mod tests {
             assert!((y - MATTRESS_HEIGHT - 0.1).abs() < 0.06, "{v} hips at {y}");
         }
         let _ = TAKEDOWN_BEHIND;
+    }
+
+    #[test]
+    fn one_out_cold_in_bed_gets_up_when_the_night_ends_or_it_is_woken() {
+        let t = transitions();
+        let ups = t
+            .iter()
+            .filter(|t| t.from == OUT_COLD_IN_BED && t.to == GET_OUT_OF_BED)
+            .count();
+        assert_eq!(ups, 2, "out cold in bed: {ups} ways up");
+        assert!(
+            t.iter().any(|t| t.from == ASLEEP
+                && t.to == GET_OUT_OF_BED
+                && t.when == Condition::trigger(WOKE_IN_BED)),
+            "a sleeper woken by the trigger"
+        );
+        assert!(
+            !t.iter().any(|t| t.from == DEAD_IN_BED),
+            "the dead stay down"
+        );
     }
 }

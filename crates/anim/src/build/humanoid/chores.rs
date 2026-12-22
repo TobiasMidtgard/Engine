@@ -46,6 +46,9 @@ pub const SIT_UP: &str = "sit_up";
 pub const LIE_DOWN: &str = "lie_down";
 pub const ASLEEP: &str = "asleep";
 pub const GET_OUT_OF_BED: &str = "get_out_of_bed";
+/// How long getting out of bed takes (s). It ends standing on the spot, facing −Z as it
+/// stood before lying down: the root does not move.
+pub const OUT_OF_BED_SECS: f32 = 2.0;
 pub const HAMMERING: &str = "hammering";
 pub const HOEING: &str = "hoeing";
 pub const LEANING: &str = "leaning";
@@ -354,9 +357,13 @@ fn lie_down(s: &Skeleton, name: &str, out: bool) -> AnimationClip {
     let samples = 2 * 30 + 1;
     let floor = [(0.0, 0.0), (0.15, 0.0), (0.3, 1.0), (1.0, 1.0)];
     let at = move |ph: f32| if out { 1.0 - ph } else { ph };
-    AnimationClip::from_fn(name, if out { 2.0 } else { 2.4 }, samples, false, |ph| {
-        Key::sample(s, &keys, at(ph)).1
-    })
+    AnimationClip::from_fn(
+        name,
+        if out { OUT_OF_BED_SECS } else { 2.4 },
+        samples,
+        false,
+        |ph| Key::sample(s, &keys, at(ph)).1,
+    )
     .with_curve("floor", 25, move |ph| keyed(at(ph), &floor))
     .with_curve("effort", 25, |ph| Key::sample(s, &keys, at(ph)).0.effort)
 }

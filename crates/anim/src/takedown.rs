@@ -6,18 +6,21 @@
 //! The game stands the victim [`TAKEDOWN_BEHIND`] ahead of the attacker (× height / 1.8),
 //! both facing the same way, and sends both triggers on the same frame. A victim's trigger
 //! also stops whatever it was playing over its body. During `takedown_lethal` a dagger is
-//! drawn in the attacker's right fist until it is sheathed at [`DAGGER_SHEATHED_AT`].
+//! drawn in the attacker's right fist until it is sheathed at [`DAGGER_SHEATHED_AT`]. The
+//! missed takedowns, the sleepers' and the drops from above (`takedown_drop`,
+//! `takedown_drop_lethal` with `dropped_on`, `stabbed_from_above`) play the same way.
 
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
 use crate::animator::{AnimationLibrary, Animator};
-use crate::build::humanoid::MISSED_PAIRS;
 pub use crate::build::humanoid::TAKEDOWN_BEHIND;
 use crate::build::humanoid::{
-    DAGGER_DROPPED_AT, DAGGER_SHEATHED_AT, SLEEPER_SHEATHED_AT, TAKEDOWN_KNIFE_TWISTED,
-    TAKEDOWN_LETHAL, TAKEDOWN_SLEEPER_LETHAL, Takedown,
+    DAGGER_DROPPED_AT, DAGGER_SHEATHED_AT, DROP_SHEATHED_AT, SLEEPER_SHEATHED_AT,
+    TAKEDOWN_DROP_LETHAL, TAKEDOWN_KNIFE_TWISTED, TAKEDOWN_LETHAL, TAKEDOWN_SLEEPER_LETHAL,
+    Takedown,
 };
+use crate::build::humanoid::{DROP_PAIRS, MISSED_PAIRS};
 
 /// This module's: the dagger in the right fist (0 or 1).
 pub const DAGGER_IN_HAND: &str = "dagger_in_hand";
@@ -42,6 +45,7 @@ pub(crate) fn play_takedown(
             .iter()
             .map(|k| k.attacker_clip())
             .chain(MISSED_PAIRS.iter().map(|p| p.0))
+            .chain(DROP_PAIRS.iter().map(|p| p.0))
             .find(|&a| a == t.name);
         if let Some(name) = attacker {
             if let Some(clip) = library.clip(name) {
@@ -51,6 +55,7 @@ pub(crate) fn play_takedown(
             .iter()
             .map(|k| k.victim_clip())
             .chain(MISSED_PAIRS.iter().map(|p| p.1))
+            .chain(DROP_PAIRS.iter().map(|p| p.1))
             .any(|v| v == t.name)
         {
             animator.stop_overlay(0.1);
@@ -68,6 +73,7 @@ pub(crate) fn show_dagger(mut q: Query<(&Animator, &mut AnimationParams)>) {
                     TAKEDOWN_LETHAL => DAGGER_SHEATHED_AT,
                     TAKEDOWN_KNIFE_TWISTED => DAGGER_DROPPED_AT,
                     TAKEDOWN_SLEEPER_LETHAL => SLEEPER_SHEATHED_AT,
+                    TAKEDOWN_DROP_LETHAL => DROP_SHEATHED_AT,
                     _ => return false,
                 };
                 o.time < until

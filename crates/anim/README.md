@@ -873,8 +873,23 @@ compresses and stretches.
   mouth, a hand on the chest, the sleeper waking, kicking and clawing at the arm until it goes
   limp, `smother_limp`, then `out_cold_in_bed`) and `takedown_sleeper_lethal` +
   `stabbed_asleep` (`SLEEPER_LETHAL_SECS`; the mouth covered, the dagger down into the chest,
-  `stab`, a jerk, then `dead_in_bed`). `generated_shots missed <rocketbox dir>` is a barracks
-  by lamplight (`MISSED_OFF`, `MISSED_ONLY`, `MISSED_FILM`).
+  `stab`, a jerk, then `dead_in_bed`). One `out_cold_in_bed` gets out of bed as a sleeper does
+  (`get_out_of_bed`, `OUT_OF_BED_SECS`, the root unmoved) when `sleep` goes down or on the
+  game's `woke_in_bed`, which also gets a plain sleeper up. `generated_shots missed <rocketbox
+  dir>` is a barracks by lamplight (`MISSED_OFF`, `MISSED_ONLY`, `MISSED_FILM`).
+- **Takedowns from above (`build/humanoid/from_above.rs`).** The same paired solver for an
+  attacker dropping onto an unaware victim: the game puts the attacker's root on the ground
+  `DROP_FROM` behind the victim (its frame) at the end of the fall and starts both clips, the
+  attacker's hips starting `DROP_HEIGHT` above where they land. `takedown_drop` + `dropped_on`
+  (`DROP_SECS`): the knees come down on the upper back and the hands on the shoulders
+  (`drop_hit`), the victim buckles onto its knees and over onto its face (`drop_down`, then
+  `out_cold_front`), the attacker riding it down to crouch astride its legs, pinning its back,
+  then standing. `takedown_drop_lethal` + `stabbed_from_above` (`DROP_LETHAL_SECS`): the dagger
+  raised in the fall and driven down into the top of the right shoulder on landing (`stab`),
+  drawn as it pitches over and sheathed (`DROP_SHEATHED_AT`); `dead_face_down` after. The
+  attacker ends standing `DROP_ENDS_AT` from where its root was (the game moves the root
+  there). `generated_shots drops <rocketbox dir>` is a castle yard at sundown (`DROPS_OFF`
+  plays the knockout from behind from the landing, `DROPS_ONLY`, `DROPS_FILM`).
 - **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
   (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
   `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back
