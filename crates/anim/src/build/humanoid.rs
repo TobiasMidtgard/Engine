@@ -37,6 +37,7 @@ mod crafts;
 mod delve;
 mod drag;
 mod evening;
+mod fallen;
 mod fields;
 mod fire;
 mod fright;
@@ -123,6 +124,11 @@ pub use drag::{
 pub use evening::{
     CALL_AT, CALL_OUT_CLIP, CALL_OUT_SECS, CARRY_STOOL, CARRYING_STOOL, STOOL_FIST, STOOL_HEIGHT,
     STOOL_SEAT,
+};
+pub use fallen::{
+    COME_TO_SITTING, ROLL_FROM, ROLL_FROM_PARAM, ROLL_LIES, ROLL_OVER, ROLL_OVER_CLIPS,
+    ROLL_OVER_SECS, ROLLED_AT, ROLLED_CLIPS, ROLLED_MOVE, ROLLED_OVER, ROLLED_TO, ROLLED_TURN,
+    SIT_UP_CLIPS, SIT_UP_FROM, SIT_UP_MOVE, SIT_UP_SECS,
 };
 pub use fields::{
     BIND, BIND_CLIP, BIND_HELD, BIND_SECS, BIND_SHEAF, BINDING, CARRY_WATER, CARRYING_WATER,
@@ -4729,6 +4735,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(drag::clips(s))
     .chain(support::clips(s))
     .chain(stretcher::clips(s))
+    .chain(fallen::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5233,6 +5240,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(drag::states())
             .chain(support::states())
             .chain(stretcher::states())
+            .chain(fallen::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5398,6 +5406,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(carry::transitions())
             .chain(drag::transitions())
             .chain(stretcher::transitions())
+            .chain(fallen::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

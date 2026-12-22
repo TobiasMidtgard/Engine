@@ -932,6 +932,18 @@ compresses and stretches.
   `generated_shots stretchers <rocketbox dir>` is an infirmary courtyard of a grey morning
   (`STRETCHERS_OFF` slides the stretcher between bearers walking as usual,
   `STRETCHERS_ONLY`, `STRETCHERS_FILM`).
+- **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
+  A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
+  its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires
+  `roll_over` (`ROLL_OVER_SECS`): down on one knee, hands on the top shoulder and hip, a
+  shove (`rolled` at `ROLLED_AT`), and up. With it the game fires `rolled_over` on the body
+  and turns its root `ROLLED_TURN` and moves it `ROLLED_MOVE` in the same frame; it ends in
+  `ROLLED_TO` (face down, ready for `grabbed_to_drag` or a lift; a body `dead_face_down` now
+  lifts like one out cold on its face). `come_to_sitting` on one out cold on its side or face
+  (`SIT_UP_FROM`; set `slumped` 1 and move the root `SIT_UP_MOVE`) pushes up (from the face:
+  onto hands and knees, back on the heels, down onto the hip), sits, holds its head and
+  settles `slumped_sitting`, so `help_up` follows on. `generated_shots fallen <rocketbox
+  dir>` is a farmyard after a scuffle (`FALLEN_OFF`, `FALLEN_ONLY`, `FALLEN_FILM`).
 - **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
   (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
   `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back

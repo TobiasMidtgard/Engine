@@ -186,6 +186,12 @@
 //!   setting it down. Stills at their own moments (`STRETCHERS_ONLY=a,b` for some), or with
 //!   `STRETCHERS_FILM=1` frames at 30 fps; `STRETCHERS_OFF=1` plays what there was before (the
 //!   stretcher slid along between bearers walking as usual).
+//! * `fallen`: after a scuffle in a farmyard, a choked man rolled onto his face and dragged
+//!   clear, a knifed one rolled over, one knocked flat coming round and sitting up holding
+//!   his head, another coming round against a bale and helped home. Stills at their own
+//!   moments (`FALLEN_ONLY=a,b` for some), or with `FALLEN_FILM=1` frames at 30 fps;
+//!   `FALLEN_OFF=1` plays what there was before (no roll, so no drag; straight up when they
+//!   come round).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -691,6 +697,10 @@ fn main() {
     }
     if mode == "stretchers" {
         stretchers(&models, &out, width, height);
+        return;
+    }
+    if mode == "fallen" {
+        fallen(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -15247,6 +15257,386 @@ fn stretchers(models: &std::path::Path, out: &std::path::Path, width: u32, heigh
                     c + DVec3::new(-out_side * 1.6, 1.6, -4.0),
                     c + DVec3::new(0.0, 0.8, 0.0),
                 ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// After a scuffle in a farmyard of a late afternoon: one choked man is rolled onto his face
+/// and dragged clear to the barn, a knifed one is rolled over, one knocked flat comes round
+/// and sits up holding his head, and another comes round against a bale and is helped home.
+/// `FALLEN_OFF=1` plays what there was before: no roll (the dragger can't take a body on its
+/// side), and those coming round get straight up.
+fn fallen(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CHOKED, COME_TO_SITTING, DRAG_FROM, DRAG_SPEED, DRAG_TURN, DRAGGING_BODY,
+        DROPPED_FROM_DRAG, GRAB_SECS, GRAB_TO_DRAG, GRABBED_TO_DRAG, HELP_UP, HELP_UP_SECS,
+        HELPED_UP, HELPER_AT, KNOCKED_OUT_FROM_BEHIND, LAME, LET_GO_DRAG, LET_GO_SECS, ROLL_FROM,
+        ROLL_FROM_PARAM, ROLL_OVER, ROLL_OVER_SECS, ROLLED_MOVE, ROLLED_OVER, ROLLED_TURN,
+        SIT_UP_MOVE, SIT_UP_SECS, SLUMPED, STABBED_FROM_BEHIND, SUPPORT_SPEED, SUPPORTED,
+        SUPPORTING,
+    };
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::PI;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("FALLEN_OFF").is_ok();
+    let film = std::env::var("FALLEN_FILM").is_ok();
+    let only = std::env::var("FALLEN_ONLY").ok();
+    let mut s = stage(width, height);
+    // A low late-afternoon sun from the front left.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_500.0;
+            l.color = [1.0, 0.89, 0.76];
+            *t = Transform::default().looking_at(DVec3::new(0.55, -0.42, 0.7), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(4300 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The yard: trodden earth, the barn behind with its door open, a fence each side, bales.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x5a5040)],
+    );
+    let mut parts = vec![
+        ([14.0, 4.6, 0.4], DVec3::new(0.0, 2.3, 4.6), 0x58342a),
+        ([2.6, 3.0, 0.06], DVec3::new(-3.6, 1.5, 4.38), 0x1c1510),
+        ([14.6, 0.5, 1.2], DVec3::new(0.0, 4.75, 4.4), 0x3e322b),
+        // Bales by the barn, and one behind where the last one sits.
+        ([1.1, 0.5, 0.55], DVec3::new(1.6, 0.25, 3.9), 0xa89366),
+        ([1.1, 0.5, 0.55], DVec3::new(2.8, 0.25, 3.9), 0xa38e61),
+        ([1.1, 0.5, 0.55], DVec3::new(2.2, 0.75, 3.9), 0xae996b),
+        ([1.1, 0.5, 0.55], DVec3::new(3.0, 0.25, -1.82), 0xa89366),
+        // A cart by the barn door.
+        ([1.4, 0.08, 2.2], DVec3::new(-5.6, 0.62, 2.4), 0x6a4c30),
+        ([0.05, 0.32, 2.2], DVec3::new(-6.27, 0.82, 2.4), 0x5c4128),
+    ];
+    for i in 0..14 {
+        let z = 3.6 - i as f64 * 1.2;
+        parts.push(([0.1, 1.1, 0.1], DVec3::new(-7.0, 0.55, z), 0x5a4632));
+        parts.push(([0.1, 1.1, 0.1], DVec3::new(6.6, 0.55, z), 0x5a4632));
+    }
+    for y in [0.5, 0.95] {
+        parts.push(([0.06, 0.1, 16.0], DVec3::new(-7.0, y, -4.2), 0x6a5440));
+        parts.push(([0.06, 0.1, 16.0], DVec3::new(6.6, y, -4.2), 0x6a5440));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The fallen (all facing -Z): A choked on its side, B knocked flat on its face, C knifed
+    // on its side, D choked on its side against the bale.
+    let roots = [
+        DVec3::new(-0.9, 0.0, 0.7),
+        DVec3::new(1.2, 0.0, 1.9),
+        DVec3::new(3.6, 0.0, 0.5),
+        DVec3::new(3.0, 0.0, -2.4),
+    ];
+    let downs = [CHOKED, KNOCKED_OUT_FROM_BEHIND, STABBED_FROM_BEHIND, CHOKED];
+    let who = [3usize, 7, 2, 0];
+    let bodies: Vec<Entity> = (0..4)
+        .map(|i| spawn(&mut s, who[i], roots[i], 0.0))
+        .collect();
+    // The roller who then drags A (R1), the roller of C (R2), D's friend (H).
+    let (r1, r2, h) = (1usize, 8usize, 5usize);
+    const IN_LEN: f64 = 2.3;
+    const WALK_IN: f64 = 2.0;
+    let r1_spot = roots[0] + ROLL_FROM[0].as_dvec3() * k(r1);
+    let r2_spot = roots[2] + ROLL_FROM[1].as_dvec3() * k(r2);
+    let roller1 = spawn(&mut s, r1, r1_spot + DVec3::Z * IN_LEN, 0.0);
+    let roller2 = spawn(&mut s, r2, r2_spot + DVec3::Z * IN_LEN, 0.0);
+    let h_spot = roots[3] + HELPER_AT.as_dvec3() * k(h);
+    let helper = spawn(&mut s, h, h_spot - DVec3::Z * IN_LEN, PI);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    set(&mut s, roller1, ROLL_FROM_PARAM, 0.0);
+    set(&mut s, roller2, ROLL_FROM_PARAM, 1.0);
+    // The moments.
+    const A_ROLL: f64 = 7.4;
+    const B_SIT: f64 = 6.2;
+    const C_ROLL: f64 = 9.2;
+    const D_SIT: f64 = 7.0;
+    let roll_secs = ROLL_OVER_SECS as f64;
+    let sit_secs = SIT_UP_SECS as f64;
+    // A after the roll: the root turned onto its face, R1 round to the head to drag it.
+    let a_rolled = roots[0] + ROLLED_MOVE[0].as_dvec3() * k(who[0]);
+    let a_turn = ROLLED_TURN[0].to_radians();
+    let drag_spot = a_rolled + (Quat::from_rotation_y(a_turn) * DRAG_FROM).as_dvec3() * k(r1);
+    let drag_yaw = a_turn + DRAG_TURN.to_radians();
+    let to_head_at = A_ROLL + roll_secs + 0.1;
+    const TO_HEAD: f64 = 2.0;
+    let grab = to_head_at + TO_HEAD + 0.3;
+    let drag_from = grab + GRAB_SECS as f64 - 0.25;
+    const DRAG_SECS: f64 = 3.0;
+    let let_go = drag_from + DRAG_SECS + 0.2;
+    // D's friend walks up once D sits, gets him up, and they go.
+    let h_walk_at = D_SIT + sit_secs - 0.6;
+    const TURN_SECS: f64 = 0.7;
+    let help = h_walk_at + WALK_IN + TURN_SECS + 0.3;
+    let off_at = help + HELP_UP_SECS as f64 + 0.1;
+    const WALK_OFF: f64 = 4.4;
+    let last = (let_go + LET_GO_SECS as f64).max(off_at + WALK_OFF) + 0.8;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 5.6),
+        ("b_press", B_SIT + 0.9),
+        ("b_fours", B_SIT + 1.5),
+        ("b_heels", B_SIT + 1.85),
+        ("b_head", B_SIT + 2.8),
+        ("a_kneel", A_ROLL + 1.0),
+        ("a_shove", A_ROLL + 1.5),
+        ("a_rolled", A_ROLL + 2.1),
+        ("d_elbow", D_SIT + 1.0),
+        ("d_hip", D_SIT + 1.7),
+        ("d_head", D_SIT + 2.6),
+        ("c_shove", C_ROLL + 1.5),
+        ("c_rolled", C_ROLL + 2.5),
+        ("a_grab", grab + 0.7),
+        ("a_drag", drag_from + 1.6),
+        ("d_help", help + 1.6),
+        ("d_walk", off_at + 2.4),
+        ("yard_after", last - 0.3),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 4.8;
+    let mut dragged = 0.0f64;
+    let mut walked = 0.0f64;
+    let mut prev_r1 = r1_spot;
+    let mut prev_h = h_spot;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 0 {
+            for i in 0..4 {
+                trigger(&mut s, bodies[i], downs[i]);
+            }
+        }
+        // The rollers walk up behind the backs.
+        for (e, spot, at) in [(roller1, r1_spot, A_ROLL), (roller2, r2_spot, C_ROLL)] {
+            if t <= at + 0.1 {
+                let came = IN_LEN * ease((t - (at - 0.3 - WALK_IN)) / WALK_IN);
+                s.app.world.get_mut::<Transform>(e).unwrap().translation =
+                    spot + DVec3::Z * (IN_LEN - came);
+            }
+        }
+        if now(A_ROLL) && !before {
+            trigger(&mut s, roller1, ROLL_OVER);
+            trigger(&mut s, bodies[0], ROLLED_OVER);
+            let mut tr = s.app.world.get_mut::<Transform>(bodies[0]).unwrap();
+            tr.translation = a_rolled;
+            tr.rotation = Quat::from_rotation_y(a_turn);
+        }
+        if now(C_ROLL) && !before {
+            trigger(&mut s, roller2, ROLL_OVER);
+            trigger(&mut s, bodies[2], ROLLED_OVER);
+            let mut tr = s.app.world.get_mut::<Transform>(bodies[2]).unwrap();
+            tr.translation = roots[2] + ROLLED_MOVE[1].as_dvec3() * k(who[2]);
+            tr.rotation = Quat::from_rotation_y(ROLLED_TURN[1].to_radians());
+        }
+        // R1 round to the head, then the drag backward along -X.
+        if t > to_head_at {
+            let u = ease((t - to_head_at) / TO_HEAD);
+            let pace =
+                ease((t - drag_from) / 0.4) * (1.0 - ease((t - drag_from - DRAG_SECS + 0.4) / 0.4));
+            if !before {
+                dragged += DRAG_SPEED as f64 * k(r1) * pace * STEP;
+            }
+            let back = 0.6 * ease((t - let_go - LET_GO_SECS as f64 + 0.1) / 0.9);
+            let pos = r1_spot.lerp(drag_spot, u) - DVec3::X * (dragged + back);
+            let mut tr = s.app.world.get_mut::<Transform>(roller1).unwrap();
+            tr.translation = pos;
+            tr.rotation = Quat::from_rotation_y(drag_yaw * u as f32);
+            if t >= drag_from && t < let_go && !before {
+                let d = pos - prev_r1;
+                s.app
+                    .world
+                    .get_mut::<Transform>(bodies[0])
+                    .unwrap()
+                    .translation += d;
+            }
+            prev_r1 = pos;
+        }
+        if now(grab) && !before {
+            set(&mut s, roller1, DRAGGING_BODY, 1.0);
+            trigger(&mut s, roller1, GRAB_TO_DRAG);
+            trigger(&mut s, bodies[0], GRABBED_TO_DRAG);
+        }
+        if now(let_go) && !before {
+            set(&mut s, roller1, DRAGGING_BODY, 0.0);
+            trigger(&mut s, roller1, LET_GO_DRAG);
+            trigger(&mut s, bodies[0], DROPPED_FROM_DRAG);
+        }
+        // Coming round.
+        if now(B_SIT) {
+            if before {
+                trigger(&mut s, bodies[1], "get_up_front");
+            } else {
+                set(&mut s, bodies[1], SLUMPED, 1.0);
+                trigger(&mut s, bodies[1], COME_TO_SITTING);
+                s.app
+                    .world
+                    .get_mut::<Transform>(bodies[1])
+                    .unwrap()
+                    .translation += SIT_UP_MOVE[1].as_dvec3() * k(who[1]);
+            }
+        }
+        if now(D_SIT) {
+            if before {
+                trigger(&mut s, bodies[3], "get_up_back");
+            } else {
+                set(&mut s, bodies[3], SLUMPED, 1.0);
+                trigger(&mut s, bodies[3], COME_TO_SITTING);
+            }
+        }
+        // D's friend: up from down the yard, a turn beside him, the help up, away together.
+        {
+            let came = IN_LEN * ease((t - h_walk_at) / WALK_IN);
+            let turn = ease((t - h_walk_at - WALK_IN) / TURN_SECS);
+            let pace = ease((t - off_at) / 0.6) * (1.0 - ease((t - off_at - WALK_OFF + 0.6) / 0.6));
+            walked += SUPPORT_SPEED as f64 * k(h) * pace * STEP;
+            let pos = h_spot - DVec3::Z * (IN_LEN - came) - DVec3::Z * walked;
+            let mut tr = s.app.world.get_mut::<Transform>(helper).unwrap();
+            tr.translation = pos;
+            tr.rotation = Quat::from_rotation_y(PI * (1.0 - turn as f32));
+            if t >= off_at && f > 0 {
+                let d = pos - prev_h;
+                s.app
+                    .world
+                    .get_mut::<Transform>(bodies[3])
+                    .unwrap()
+                    .translation += d;
+            }
+            prev_h = pos;
+        }
+        if now(help) {
+            set(&mut s, bodies[3], SLUMPED, 0.0);
+            if !before {
+                set(&mut s, helper, SUPPORTING, 1.0);
+                set(&mut s, bodies[3], SUPPORTED, 1.0);
+                trigger(&mut s, helper, HELP_UP);
+                trigger(&mut s, bodies[3], HELPED_UP);
+            }
+        }
+        if now(off_at) {
+            set(&mut s, bodies[3], LAME[0], 1.0);
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "fallen_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    DVec3::new(0.9, 3.4, -7.6),
+                    DVec3::new(0.5, 0.4, 0.2),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let at_of = |e: Entity, s: &Stage| {
+                let p = s.at(e);
+                DVec3::new(p.x, 0.0, p.z)
+            };
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (DVec3::new(0.6, 3.2, -7.4), DVec3::new(0.6, 0.4, 0.6)),
+                // The rolls: from ahead, a little to the head's side, low.
+                "a_kneel" | "a_shove" | "a_rolled" => {
+                    let c = roots[0];
+                    (
+                        c + DVec3::new(-1.2, 1.3, -2.6),
+                        c + DVec3::new(-0.2, 0.35, 0.2),
+                    )
+                }
+                "c_shove" | "c_rolled" => {
+                    let c = roots[2];
+                    (
+                        c + DVec3::new(1.0, 1.3, -2.6),
+                        c + DVec3::new(0.2, 0.35, 0.2),
+                    )
+                }
+                // Coming round: from ahead and to the side.
+                "b_press" | "b_fours" | "b_heels" | "b_head" => {
+                    let c = roots[1] + SIT_UP_MOVE[1].as_dvec3();
+                    (
+                        c + DVec3::new(-2.0, 1.2, -1.8),
+                        c + DVec3::new(0.0, 0.4, 0.0),
+                    )
+                }
+                "d_elbow" | "d_hip" | "d_head" => {
+                    let c = roots[3];
+                    (
+                        c + DVec3::new(-1.4, 1.1, -2.0),
+                        c + DVec3::new(-0.1, 0.4, 0.0),
+                    )
+                }
+                "d_help" => {
+                    let c = roots[3];
+                    (
+                        c + DVec3::new(-1.0, 1.3, -2.6),
+                        c + DVec3::new(0.2, 0.6, 0.0),
+                    )
+                }
+                "d_walk" => {
+                    let c = at_of(helper, &s);
+                    (
+                        c + DVec3::new(-0.8, 1.5, -3.4),
+                        c + DVec3::new(-0.2, 0.9, 0.0),
+                    )
+                }
+                // The drag: from the side it backs toward.
+                _ => {
+                    let c = at_of(roller1, &s);
+                    (
+                        c + DVec3::new(-1.0, 1.4, -2.8),
+                        c + DVec3::new(0.7, 0.4, 0.0),
+                    )
+                }
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);

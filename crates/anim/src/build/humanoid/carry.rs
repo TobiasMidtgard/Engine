@@ -644,6 +644,14 @@ pub(super) fn states() -> Vec<StateDef> {
 /// says, or dumped.
 pub(super) fn transitions() -> Vec<TransitionDef> {
     let mut v = vec![];
+    // Dead on its face (dropped from above, rolled over, let go after a drag) it is lifted
+    // as one out cold on its face is (`lift_from` 1).
+    v.push(TransitionDef::new(
+        super::from_above::DEAD_FACE_DOWN,
+        LIFTED_CLIPS[1],
+        Condition::trigger(LIFTED),
+        0.0,
+    ));
     for (i, lie) in LIES.iter().enumerate() {
         v.push(TransitionDef::new(
             lie,

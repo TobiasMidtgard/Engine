@@ -23,6 +23,7 @@ pub mod drag;
 pub mod evening;
 pub mod events;
 pub mod face;
+pub mod fallen;
 pub mod fields;
 pub mod fighter;
 pub mod first_person;
@@ -298,6 +299,8 @@ impl Plugin for AnimationPlugin {
                     (carry::play_carry, carry::ease_carry).chain(),
                     // Dragging a body clear by the armpits: the dragger's grab and let-go.
                     drag::play_drag,
+                    // Rolling a body on its side over onto its face.
+                    fallen::play_roll_over,
                     // Helping the hurt up and along, an arm over the shoulders.
                     (support::play_support, support::ease_support).chain(),
                     // A pike pole held and heaved (a house raising's bents).

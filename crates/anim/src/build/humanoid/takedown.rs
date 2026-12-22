@@ -341,6 +341,39 @@ pub(super) fn pair_clips(
     attacker_name: &str,
     victim_name: &str,
 ) -> [AnimationClip; 2] {
+    pair_clips_rerooted(s, p, attacker_name, victim_name, (0.0, Vec3::ZERO))
+}
+
+/// A pose (as [`Key::sample`] gives it) seen from a root turned `turn` degrees about up and
+/// moved `by` (the old root's frame, m, × height / 1.8).
+pub(super) fn rerooted(
+    s: &Skeleton,
+    mut pose: Vec<(&'static str, Xf)>,
+    (turn, by): (f32, Vec3),
+) -> Vec<(&'static str, Xf)> {
+    if turn == 0.0 && by == Vec3::ZERO {
+        return pose;
+    }
+    let r = Quat::from_rotation_y(-turn.to_radians());
+    let by = by * body_scale(s);
+    for (b, x) in &mut pose {
+        if *b == "hips" {
+            x.r = (r * x.r).normalize();
+            x.t = r * (x.t - by);
+        }
+    }
+    pose
+}
+
+/// [`pair_clips`], the victim's clip seen from its root as the game turns and moves it with
+/// the trigger (`reroot`, as [`rerooted`] takes it): the victim's keys are in its old frame.
+pub(super) fn pair_clips_rerooted(
+    s: &Skeleton,
+    p: &Pair,
+    attacker_name: &str,
+    victim_name: &str,
+    reroot: (f32, Vec3),
+) -> [AnimationClip; 2] {
     {
         let samples = (p.secs * 30.0) as usize + 1;
         let attacker = AnimationClip::from_fn(attacker_name, p.secs, samples, false, |ph| {
@@ -353,7 +386,7 @@ pub(super) fn pair_clips(
             eased_at(ph * p.secs, &p.attacker_floor)
         });
         let victim = AnimationClip::from_fn(victim_name, p.secs, samples, false, |ph| {
-            victim_pose(s, p, ph * p.secs)
+            rerooted(s, victim_pose(s, p, ph * p.secs), reroot)
         })
         .with_curve("effort", samples, |ph| {
             Key::sample(s, &p.victim, ph).0.effort
@@ -532,7 +565,7 @@ fn sitting(at: f32, z: f32) -> Key {
 
 /// Down on the right knee behind a body on the floor, the left foot planted ahead and to the
 /// left (attacker's frame).
-fn kneeling(at: f32, effort: f32) -> Key {
+pub(super) fn kneeling(at: f32, effort: f32) -> Key {
     Key {
         at,
         hips: Vec3::new(0.06, 0.55, -0.02),
