@@ -86,6 +86,14 @@ pub const BLUEPRINTS: &[Blueprint] = &[
         "Fields with a fence round them, hay bales and a cart."),
     bp("barn", "Barn", "🐎", [2, 3, 2], true, Some(Style::Timber), false,
         "A barn: boarded walls as high as its storeys say round one open space, a wide way in at the front, hay, sacks and a cart inside. Stables are one with more bays."),
+    bp("windmill", "Windmill", "🌾", [2, 2, 3], false, None, false,
+        "A windmill whose sails turn with the wind: boarded on a stone foot in timber, stone all the way up otherwise. A ladder leads up to its stage, sacks and a cart stand at its foot."),
+    bp("watermill", "Watermill", "🌊", [3, 2, 2], false, None, false,
+        "A mill on its race: a big wheel turns in the water along its side. Draw a stream up to the arches the water comes from and goes to."),
+    bp("smithy", "Smithy", "⚒", [2, 2, 1], false, None, false,
+        "An open workshop: a forge under its hood, an anvil, a bench, a rack of arms and a pile of wood."),
+    bp("lighthouse", "Lighthouse", "🗼", [2, 2, 5], false, Some(Style::Stone), false,
+        "A white tower with red bands on the shore, its lamp turning in a room of glass over the gallery, a ladder up its back."),
     bp("raft_house", "Raft house", "🚣", [2, 2, 3], true, Some(Style::Lacquer), true,
         "Vantress: a raft with a black lacquered house under copper (up to 3 cells wide, 2 deep, 6 storeys). A gallery runs round its first floor with a ladder up to it, an awning and lanterns stand on the deck, a cargo net hangs down the back of a tall one."),
     bp("shopstack", "Shopstack", "🏮", [3, 2, 4], true, Some(Style::Lacquer), true,
@@ -207,6 +215,8 @@ enum Use {
     Keep,
     /// One open space with a wide way in and no hearth.
     Barn,
+    /// One room open to the street, with a forge.
+    Smithy,
 }
 
 /// Lay out blueprint `key`: `size` = cells across, deep, storeys (for sized ones).
@@ -312,6 +322,95 @@ pub fn plan_varied(
                 0.0,
             );
             p.footprint = [12.0, 8.0];
+        }
+        "windmill" => {
+            let (cx, cz) = (4.0, 4.0);
+            let own = if style == Style::Lacquer { style } else { own };
+            let tower = KitPiece::new("windmill", own).cover(cover.unwrap_or(Cover::Shingle));
+            let hub = engine_kit::pieces::mill::hub(&tower).as_dvec3();
+            p.put(tower.clone(), DVec3::new(cx, 0.0, cz), 0.0);
+            p.put(
+                KitPiece::new("mill_sails", own),
+                DVec3::new(cx, 0.0, cz) + hub,
+                0.0,
+            );
+            if let Some((at, yaw, h)) = engine_kit::pieces::mill::stage_ladder(&tower) {
+                p.put(
+                    KitPiece::new("ladder", Style::Timber).sized([0.5, h, 0.0]),
+                    DVec3::new(cx, 0.0, cz) + at.as_dvec3(),
+                    yaw as f64,
+                );
+            }
+            let r = tower.size().x as f64 * 0.5;
+            for (key, x, z, yaw) in [
+                ("cart", cx + r + 1.6, cz + 1.9, 1.2),
+                ("barrel", cx + r + 0.5, cz + 1.75, 0.0),
+                ("crate", cx + r + 0.55, cz - 1.75, 0.35),
+                ("crate", cx + r + 1.4, cz - 1.5, 0.1),
+                ("hay", cx - r - 0.9, cz - 2.0, 0.6),
+            ] {
+                p.put(
+                    KitPiece::new(key, Style::Timber),
+                    DVec3::new(x, 0.0, z),
+                    yaw,
+                );
+            }
+            p.building = Some(("Windmill", BuildingUse::Workshop));
+            p.footprint = [8.0, 8.0];
+        }
+        "watermill" => {
+            let own = if style == Style::Castle {
+                Style::Stone
+            } else {
+                style
+            };
+            house(
+                &mut p,
+                w,
+                d,
+                n,
+                own,
+                Some(cover.unwrap_or(Cover::Shingle)),
+                hip,
+                Use::Home,
+            );
+            // The race along the right side, the wheel in the middle of it, its axle in the
+            // wall (which has no window there).
+            let side = w as f64 * CELL;
+            for it in &mut p.items {
+                if it.piece.piece == "window" && (it.at.translation.x - side).abs() < 0.3 {
+                    it.piece.piece = "wall".into();
+                }
+            }
+            let wheel = KitPiece::new("water_wheel", Style::Timber);
+            let race = KitPiece::new("mill_race", Style::Stone);
+            let x =
+                w as f64 * CELL + own.thickness() as f64 * 0.5 + race.size().x as f64 * 0.5 + 0.42;
+            let z = d as f64 * CELL * 0.5;
+            let up = engine_kit::pieces::mill::axle(&wheel) as f64;
+            p.put(wheel, DVec3::new(x, up, z), FRAC_PI_2);
+            p.put(race, DVec3::new(x, 0.0, z), 0.0);
+            p.building = Some(("Watermill", BuildingUse::Workshop));
+            p.footprint = [w as f64 * CELL + 3.4, d as f64 * CELL];
+        }
+        "smithy" => {
+            house(&mut p, w, d, n, style, cover, hip, Use::Smithy);
+            p.building = Some(("Smithy", BuildingUse::Workshop));
+        }
+        "lighthouse" => {
+            let tower = KitPiece::new("lighthouse", Style::Stone);
+            let lamp = engine_kit::pieces::mill::lamp_room(&tower).as_dvec3();
+            let at = DVec3::new(4.0, 0.0, 4.0);
+            let (foot, yaw, h) = engine_kit::pieces::mill::gallery_ladder(&tower);
+            p.put(
+                KitPiece::new("ladder", Style::Timber).sized([0.5, h, 0.0]),
+                at + foot.as_dvec3(),
+                yaw as f64,
+            );
+            p.put(tower, at, 0.0);
+            p.put(KitPiece::new("beacon", Style::Stone), at + lamp, 0.0);
+            p.building = Some(("Lighthouse", BuildingUse::Other("lighthouse".into())));
+            p.footprint = [8.0, 8.0];
         }
         "well" => {
             p.put(
@@ -1200,6 +1299,7 @@ fn house(
                 // The street front.
                 match (l, use_) {
                     (0, Use::Barn) if i == front_mid => "arch",
+                    (0, Use::Smithy) => "arch",
                     (_, Use::Barn) => "wall",
                     (0, _) if i == front_mid => "door",
                     (0, Use::Shop) => "shop",
@@ -1342,6 +1442,26 @@ fn furnish(p: &mut Plan, w: i32, d: i32, n: i32, style: Style, use_: Use) {
                 let carpet = fx("rug").sized([1.3, 0.0, (fd - 5.0).clamp(1.6, 5.0) as f32]);
                 p.put(carpet, DVec3::new(fw * 0.5, 0.12, fd * 0.5 + 0.4), 0.0);
             }
+            return;
+        }
+        Use::Smithy => {
+            // The forge on the chimney's wall, the anvil a turn away from it, the bench at the
+            // back, what is finished by the door.
+            let (at, yaw) = by(Side::Left, CELL * 0.5, 0.5, 0);
+            p.put(fx("hearth"), at, yaw);
+            p.put(fx("anvil"), DVec3::new(2.75, 0.12, CELL * 0.62), FRAC_PI_2);
+            p.put(
+                fx("rain_barrel"),
+                DVec3::new(2.0, 0.12, CELL * 0.5 + 1.75),
+                0.0,
+            );
+            let (at, yaw) = by(Side::Back, fw - 2.3, 0.4, 0);
+            p.put(fx("workbench"), at, yaw);
+            let (at, yaw) = by(Side::Right, fd * 0.55, 0.3, 0);
+            p.put(fx("arms_rack"), at, yaw);
+            let (at, yaw) = by(Side::Left, fd - 2.0, 0.5, 0);
+            p.put(fx("woodpile"), at, yaw);
+            p.put(fx("crate"), DVec3::new(fw - 0.9, 0.12, fd - 1.0), 0.3);
             return;
         }
         Use::Barn => {

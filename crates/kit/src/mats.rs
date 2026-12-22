@@ -221,7 +221,7 @@ impl Mat {
                 | Mat::WardViolet
                 | Mat::HushLantern
                 | Mat::Runnel
-                | Mat::Drawn(Art::Flame(_))
+                | Mat::Drawn(Art::Flame(_) | Art::Shaft)
         )
     }
 
@@ -245,8 +245,9 @@ impl Mat {
             | Duckweed | Moss | Sedge | Wicker => "leaves",
             Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater
             | StreamWater | Runnel | Foam | LakeWater | RiverWater => "water",
-            Drawn(Art::Flame(_)) => "default",
+            Drawn(Art::Flame(_) | Art::Shaft) => "default",
             Drawn(Art::Shield(_)) => "wood",
+            Drawn(Art::Tower(_)) => "concrete",
             Drawn(Art::Hay | Art::Tuft(_) | Art::Ivy(_) | Art::Posy(_)) => "leaves",
             Drawn(_) => "fabric",
             Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
@@ -524,7 +525,17 @@ pub fn material(m: Mat) -> StandardMaterial {
             m.double_sided = true;
             m
         }
+        Mat::Drawn(Art::Shaft) => {
+            let mut m = hex(0x000000)
+                .with_roughness(1.0)
+                .with_alpha(1.0)
+                .with_emissive([1.0; 3], 4.0);
+            m.double_sided = true;
+            m.receives_wetness = false;
+            m
+        }
         Mat::Drawn(Art::Shield(_)) => hex(0xffffff).with_roughness(0.62),
+        Mat::Drawn(Art::Tower(_)) => hex(0xffffff).with_roughness(0.86),
         Mat::Drawn(Art::Hay) => hex(0xffffff).with_roughness(1.0).with_subsurface(0.3),
         Mat::Drawn(Art::Tuft(_)) => {
             let mut m = hex(0xffffff)

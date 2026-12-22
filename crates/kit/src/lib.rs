@@ -354,7 +354,7 @@ impl Plugin for KitPlugin {
                 Update,
                 (
                     (build_pieces, road::lay_roads),
-                    (run_in_the_rain, burn),
+                    (run_in_the_rain, burn, turn, light_beams),
                     ferry::lay_ropes,
                 )
                     .chain(),
@@ -505,8 +505,12 @@ pub fn build_pieces(
             };
             let mut r = MeshRenderer::new(MeshRef::Handle(*handle), MaterialRef::Inline(material));
             r.cast_shadows = !ghost && mat.casts_shadow();
-            // (Rain water starts out dry.)
-            r.visible = ghost || *mat != Mat::Runnel;
+            // (Rain water starts out dry, a beam unlit.)
+            r.visible = match mat {
+                Mat::Runnel => ghost,
+                Mat::Drawn(Art::Shaft) => false,
+                _ => true,
+            };
             let part = commands
                 .spawn((KitPart, Transform::IDENTITY, r, ChildOf(e)))
                 .id();
@@ -521,11 +525,27 @@ pub fn build_pieces(
                     let from = from + (e.index_u32() % pattern::FLAME_FRAMES as u32) as u8;
                     commands.entity(part).insert(KitFire { from });
                 }
+                Mat::Drawn(Art::Shaft) => {
+                    commands.entity(part).insert(KitShaft);
+                }
                 // (Simplified, a wall of ivy loses leaf after leaf and stands bare from afar.)
                 Mat::Drawn(Art::Ivy(_)) => {
                     commands.entity(part).insert(NoMeshLod);
                 }
                 _ => {}
+            }
+            if let Some((axis, by)) = pieces::mill::turns(piece).filter(|_| !ghost) {
+                // (No two mills stand alike.)
+                let angle = (piece.seed % 97) as f32 * 0.37;
+                commands.entity(part).insert((
+                    KitTurn {
+                        axis,
+                        by,
+                        angle,
+                        rate: None,
+                    },
+                    Transform::from_rotation(Quat::from_axis_angle(axis, angle)),
+                ));
             }
         }
         if !ghost && !b.solids.is_empty() {
@@ -596,8 +616,69 @@ fn wear(m: &mut StandardMaterial, mat: Mat, images: &mut Assets<Image>) {
     };
     let image = images.get_or_insert_keyed(&format!("kit/{art:?}"), || art.paint());
     m.base_color_texture = Some(image);
-    if matches!(art, Art::Flame(_)) {
+    if matches!(art, Art::Flame(_) | Art::Shaft) {
         m.emissive_texture = Some(image);
+    }
+}
+
+/// A part of a piece that goes round ([`pieces::mill::turns`]): a mill's sails, a water wheel,
+/// a lighthouse's lamp.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct KitTurn {
+    axis: Vec3,
+    by: pieces::mill::Drive,
+    /// Where it stands, radians, and how fast it goes; no speed yet before its first step.
+    angle: f32,
+    rate: Option<f32>,
+}
+
+/// On a lighthouse's beams: there from dusk to dawn, and by day only in the dark of a storm.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct KitShaft;
+
+fn light_beams(
+    weather: Option<Res<engine_world::WeatherState>>,
+    mut shafts: Query<&mut MeshRenderer, With<KitShaft>>,
+) {
+    let dark = weather.is_some_and(|w| w.daylight() * (1.0 - 0.8 * w.storm) < 0.3);
+    for mut renderer in &mut shafts {
+        if renderer.visible != dark {
+            renderer.visible = dark;
+        }
+    }
+}
+
+/// Lamps and wheels further from the player than this stand still; sails are seen from far.
+const TURN_REACH: f64 = 260.0;
+const SAILS_REACH: f64 = 1600.0;
+
+/// Mills and lamps turn: sails with the wind, and as slow to take up a gust as so much timber is.
+fn turn(
+    time: Res<Time>,
+    weather: Option<Res<engine_world::WeatherState>>,
+    focus: Option<Res<engine_world::FocusPoints>>,
+    mut parts: Query<(&GlobalTransform, &mut KitTurn, &mut Transform)>,
+) {
+    use pieces::mill::Drive;
+    let dt = time.delta_secs().min(0.1);
+    let wind = weather.map_or(5.0, |w| w.wind.length());
+    for (at, mut turn, mut transform) in &mut parts {
+        let (aim, reach) = match turn.by {
+            Drive::Wind => (((wind - 1.0) * 0.2).clamp(0.0, 1.7), SAILS_REACH),
+            Drive::Water => (0.55, TURN_REACH),
+            Drive::Clock => (0.42, SAILS_REACH),
+        };
+        let rate = turn
+            .rate
+            .map_or(aim, |r| r + (aim - r) * (dt * 0.2).min(1.0));
+        turn.rate = Some(rate);
+        turn.angle = (turn.angle + rate * dt) % std::f32::consts::TAU;
+        let near = focus
+            .as_ref()
+            .is_none_or(|f| f.distance(at.translation()) < reach);
+        if near {
+            transform.rotation = Quat::from_axis_angle(turn.axis, turn.angle);
+        }
     }
 }
 

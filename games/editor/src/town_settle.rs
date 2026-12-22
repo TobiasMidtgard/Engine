@@ -778,6 +778,21 @@ impl Site<'_> {
                     }
                 }
             }
+            // The smith at the far end of what one hears from the inn.
+            let smithy: House = (
+                "smithy",
+                [2, 2, 1],
+                Style::Stone,
+                Some(self.look.roofs[0]),
+                false,
+            );
+            for &spot in spots.iter().rev() {
+                let (p, out, face) = look(spot);
+                let at = p + out * (width * 0.5 + 1.6 + CELL);
+                if self.house(smithy, at, face, 0.6, SLOPE) {
+                    break;
+                }
+            }
             // The chapel behind the market, on the higher ground of the two ways.
             let chapel: House = ("chapel", [2, 4, 2], Style::Castle, None, false);
             'chapel: for more in [6.0, 12.0, 20.0] {
@@ -825,6 +840,9 @@ impl Site<'_> {
             self.rows(way, w, so_far + share, &|q| far(q).max(0.45));
         }
         self.barns(middle, reach, if big { 3 } else { 2 });
+        if self.kind == Kind::Village {
+            self.windmill(middle, reach);
+        }
         self.yards(first, if big { 45 } else { 65 });
         if big {
             self.lamps(&main, width, 15.0);
@@ -868,6 +886,38 @@ impl Site<'_> {
                         face + FRAC_PI_2 + askew,
                     );
                 }
+            }
+        }
+    }
+
+    /// A windmill on the highest ground at the village's edge, where the wind is, its sails
+    /// toward the houses.
+    fn windmill(&mut self, middle: DVec2, reach: f64) {
+        let mut spots: Vec<(f64, DVec2)> = Vec::new();
+        for k in 0..36 {
+            let a = TAU * k as f64 / 36.0 + self.rng.range(0.0, 0.1);
+            let p = middle + facing(a) * reach * self.rng.range(0.72, 1.12);
+            if let Some(y) = (self.ground)(p) {
+                spots.push((y, p));
+            }
+        }
+        spots.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let style = if self.look.stone > 50 {
+            Style::Stone
+        } else {
+            Style::Timber
+        };
+        let mill: House = (
+            "windmill",
+            [2, 2, 3],
+            style,
+            Some(self.look.roofs[0]),
+            false,
+        );
+        for (_, p) in spots {
+            let face = yaw_of(middle - p) + self.rng.range(-0.3, 0.3);
+            if self.house(mill, p, face, 5.0, SLOPE) {
+                break;
             }
         }
     }
@@ -1060,7 +1110,7 @@ impl Site<'_> {
                 false,
             ),
             ("house", [3, 2, 2], stone, slate, false),
-            ("shop", [2, 2, 1], stone, slate, false),
+            ("smithy", [2, 2, 1], stone, slate, false),
             (
                 "house",
                 [2, 2, 2],
@@ -1942,7 +1992,10 @@ mod tests {
                 assert!(!plan.roads.is_empty() && !plan.trees.is_empty(), "{what}");
                 match kind {
                     Kind::Hamlet => {}
-                    Kind::Village => assert!(has("market") || has("inn"), "{what}"),
+                    Kind::Village => {
+                        assert!(has("market") || has("inn"), "{what}");
+                        assert!(has("windmill"), "{what}");
+                    }
                     Kind::Town => assert!(has("inn") && has("keep"), "{what}"),
                     Kind::Castle => assert!(has("keep") && has("barn"), "{what}"),
                 }

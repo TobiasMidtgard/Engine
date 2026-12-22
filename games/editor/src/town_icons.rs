@@ -251,7 +251,7 @@ fn draw(scene: &Scene, size: usize, arts: &mut Arts) -> Vec<u8> {
     let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
     for (piece, at) in scene {
         for (mat, dye, mesh) in piece.build().meshes {
-            if mat == Mat::Runnel {
+            if matches!(mat, Mat::Runnel | Mat::Drawn(Art::Shaft)) {
                 continue;
             }
             let rot: Quat = at.rotation;

@@ -13,6 +13,7 @@ pub mod hall;
 pub mod home;
 pub mod landmarks;
 pub mod layers;
+pub mod mill;
 pub mod props;
 pub mod quarry;
 pub mod rain;
@@ -118,6 +119,12 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "market_tent" => landmarks::market_tent(p, b),
         "hide_frame" => landmarks::hide_frame(p, b),
         "slipway" => landmarks::slipway(p, b),
+        "windmill" => mill::windmill(p, b),
+        "mill_sails" => mill::mill_sails(p, b),
+        "water_wheel" => mill::water_wheel(p, b),
+        "mill_race" => mill::mill_race(p, b),
+        "lighthouse" => mill::lighthouse(p, b),
+        "beacon" => mill::beacon(p, b),
         "hall_sign" => landmarks::hall_sign(p, b),
         "catwalk" => layers::catwalk(p, b),
         "gallery" => layers::gallery(p, b),

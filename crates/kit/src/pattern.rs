@@ -40,6 +40,11 @@ pub enum Art {
     Skirt(u8),
     /// A fire's tongues, one of [`FLAME_FRAMES`] moments.
     Flame(u8),
+    /// A lighthouse's beam in the damp air, from the lamp (v = 0) out to where it is lost.
+    Shaft,
+    /// A lighthouse's rendered wall, all the way round and from its gallery (v = 0) down:
+    /// how its bands are painted, and what rain and spray have done to them.
+    Tower(u8),
     /// The outside of a haycock: straw over straw, all the way round.
     Hay,
     /// A tuft of straws standing out of it, clear between them.
@@ -190,6 +195,8 @@ impl Art {
             Art::Awning(_) => (640, 384, Vec2::new(2.78, 1.7)),
             Art::Skirt(_) => (640, 224, Vec2::new(2.58, 0.8)),
             Art::Flame(_) => (96, 160, Vec2::new(0.6, 1.0)),
+            Art::Shaft => (64, 256, Vec2::new(4.0, 90.0)),
+            Art::Tower(_) => (512, 768, Vec2::new(14.0, 15.0)),
             Art::Hay => (1024, 344, Vec2::new(4.8, 1.6)),
             Art::Tuft(_) => (192, 160, Vec2::new(0.6, 0.5)),
             Art::Ivy(_) => (256, 256, Vec2::new(0.5, 0.5)),
@@ -282,6 +289,8 @@ impl Art {
                 worn * linen(x, y, 0.12) * stain(x, y, 21)
             }
             Art::Flame(f) => return flame(u, v, f),
+            Art::Shaft => return shaft(u, v),
+            Art::Tower(k) => tower(u, v, y, k),
             Art::Hay => haycock(x, y, m),
             Art::Tuft(k) => return tuft(x, y, m, k),
             Art::Ivy(k) => return ivy(x, y, m, k),
@@ -741,6 +750,54 @@ fn canvas(k: u8, u: f32, v: f32, m: Vec2) -> Vec3 {
     c * linen(x, y, 0.09) * stain(x, y, 53)
 }
 
+/// Whitewash with red bands. Rain draws the dirt down from the gallery in streaks, moss and
+/// spray darken the foot, and under old paint the render shows.
+fn tower(u: f32, v: f32, y: f32, k: u8) -> Vec3 {
+    let a = u * TAU;
+    let up = 1.0 - v;
+    // (Round the tower everything ends where it began.)
+    let ring =
+        |n: i32, high: f32, salt: i32| noise(Vec2::new(y * high + 3.0, u * n as f32), salt, n);
+    let edge = 0.004 * (ring(24, 0.0, 80) - 0.5);
+    let red = |lo: f32, hi: f32| (lo..hi).contains(&(up + edge));
+    let band = match k % 4 {
+        0 => red(0.42, 0.62),
+        1 => red(0.28, 0.44) || red(0.62, 0.78),
+        2 => false,
+        _ => red(0.72, 1.1),
+    };
+    let paint = if band {
+        Vec3::new(0.4, 0.05, 0.036)
+    } else {
+        Vec3::new(0.8, 0.78, 0.71)
+    };
+    let render = Vec3::new(0.46, 0.42, 0.35);
+    let lost = ramp(
+        0.66,
+        0.74,
+        ring(12, 0.8, 81) * 0.62 + ring(42, 2.9, 82) * 0.36,
+    );
+    let c = paint.lerp(render, lost * if band { 0.55 } else { 0.8 });
+    let streak = (0.5 + 0.5 * (a * 23.0 + (a * 7.0 + k as f32).sin() * 2.0).sin()).powi(4);
+    let under = ramp(0.45, 1.0, up);
+    let run = ring(22, 0.3, 83);
+    let c = c * (1.0 - (0.42 * streak * under * run + 0.1 * streak * run));
+    let c = c * (0.9 + 0.2 * ring(7, 0.5, 84));
+    let moss = ramp(0.2, 0.02, up + 0.08 * (ring(18, 0.9, 85) - 0.5)) * 0.7;
+    c.lerp(Vec3::new(0.13, 0.14, 0.075), moss)
+}
+
+/// A beam of light: dense along its middle and by the lamp, nothing at its sides and its end.
+fn shaft(u: f32, v: f32) -> Vec4 {
+    let x = u * 2.0 - 1.0;
+    let across = (1.0 - x * x).max(0.0).powi(2);
+    let far = (1.0 - v).powf(1.5);
+    // Mist drifts through it.
+    let mist = 0.8 + 0.4 * noise(Vec2::new(x * 1.5 + 4.0, v * 14.0), 71, 0);
+    let a = (0.34 * across * far * mist).min(1.0);
+    Vec4::new(1.0, 0.84, 0.58, a)
+}
+
 /// The tongues of a fire at moment `f`: hot and nearly white at the root, thin and red where
 /// they tear off. Everything in it repeats after [`FLAME_FRAMES`] pictures.
 fn flame(u: f32, v: f32, f: u8) -> Vec4 {
@@ -797,7 +854,7 @@ fn flame(u: f32, v: f32, f: u8) -> Vec4 {
 mod tests {
     use super::*;
 
-    const ALL: [Art; 19] = [
+    const ALL: [Art; 21] = [
         Art::Blanket(0),
         Art::Rug(1),
         Art::Banner(1),
@@ -811,6 +868,8 @@ mod tests {
         Art::Awning(0),
         Art::Skirt(1),
         Art::Flame(3),
+        Art::Shaft,
+        Art::Tower(1),
         Art::Hay,
         Art::Tuft(1),
         Art::Ivy(0),

@@ -85,6 +85,7 @@ mod shots_highroad;
 mod shots_home;
 mod shots_keth_veyra;
 mod shots_kit;
+mod shots_mill;
 mod shots_orath;
 mod shots_ruin;
 mod shots_settle;
@@ -262,6 +263,7 @@ fn main() {
             Some("kit_rain") => shots_kit::kit_rain(dir),
             Some("kit_dress") => shots_kit::kit_dress(dir),
             Some("kit_home") => shots_home::kit_home(dir),
+            Some("kit_mills") => shots_mill::kit_mills(dir),
             Some("kit_paint") => shots_home::kit_paint(dir),
             Some("kit_ruin") => shots_ruin::kit_ruin(dir),
             Some("kit_settle") => shots_settle::kit_settle(dir),

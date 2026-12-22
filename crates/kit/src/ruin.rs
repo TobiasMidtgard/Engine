@@ -104,7 +104,7 @@ fn class(p: &KitPiece, mat: Mat) -> Class {
             | FlowerViolet
             | Drawn(_)
     );
-    if fine {
+    if fine && !matches!(mat, Drawn(Art::Tower(_))) {
         return Class::Gone;
     }
     let timber = matches!(mat, Beam | LacquerRed);
@@ -134,6 +134,13 @@ fn class(p: &KitPiece, mat: Mat) -> Class {
                 Class::Roof
             }
         }
+        // A round tower with a cap: its stage and its boards go with the wall they are on.
+        "windmill" | "lighthouse" => match mat {
+            _ if masonry(mat) || matches!(mat, Drawn(_)) => Class::Wall,
+            Beam | Iron | Brass | Rope => Class::Prop,
+            Copper | Roof | Shingle | Slate | ClayTile | Thatch => Class::Roof,
+            _ => Class::Skin,
+        },
         _ if group == CASTLE => match mat {
             _ if masonry(mat) => Class::Wall,
             Beam | Planks | Iron | Brass => Class::Prop,
@@ -389,7 +396,7 @@ pub fn fall(p: &KitPiece, b: Builder) -> Builder {
     let mut wreck = Wreck::new(&p.ruin, top, gate);
     let s = p.size();
     wreck.rings = match p.piece.as_str() {
-        "tower" => vec![(Vec2::ZERO, s.x * 0.5)],
+        "tower" | "windmill" | "lighthouse" => vec![(Vec2::ZERO, s.x * 0.5)],
         "gatehouse" => {
             let (x, z) = (s.x * 0.5 - 0.3, s.z * 0.5 - 0.6);
             vec![(Vec2::new(-x, z), 2.1), (Vec2::new(x, z), 2.1)]

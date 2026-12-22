@@ -269,6 +269,13 @@ pub fn light(key: &str) -> Option<(Vec3, PointLight, LampFlicker)> {
             6.0,
             LampFlicker::candle(),
         ),
+        "beacon" => (
+            Vec3::ZERO,
+            [1.0, 0.84, 0.6],
+            26000.0,
+            48.0,
+            LampFlicker::lantern(),
+        ),
         "brazier" => (
             Vec3::new(0.0, 1.35, 0.0),
             [1.0, 0.5, 0.22],
