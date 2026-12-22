@@ -10,8 +10,9 @@ use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{Env, WaterSplash, WorldShift};
 
-use crate::ambience::WaterSound;
+use crate::ambience::{WaterSound, WaterTakes};
 use crate::footstep::{FootstepSound, FootstepSurfaces, Step, SurfaceSound};
+use crate::recordings::Recordings;
 use crate::systems::clock_for;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, VoiceId};
 
@@ -174,6 +175,8 @@ pub(crate) struct WaterAmbience {
     /// Two shores (the nearest, and the nearest one well away from it) and the nearest stream.
     voices: [Slot; 3],
     next_scan: f64,
+    /// Next time to look for recorded water for voices started before the takes loaded.
+    next_takes: f64,
     /// Sampled grid cells around the listener.
     cells: HashMap<(i64, i64), Cell>,
 }
@@ -182,6 +185,8 @@ pub(crate) struct WaterAmbience {
 struct Slot {
     id: VoiceId,
     position: DVec3,
+    /// Plays recorded water under the synthesis.
+    recorded: bool,
 }
 
 /// One sampled grid cell: the water surface there (if any is above the ground) and its
@@ -205,6 +210,7 @@ pub(crate) fn water_ambience(
     env: Env,
     time: Res<Time>,
     mut shifts: MessageReader<WorldShift>,
+    mut recordings: ResMut<Recordings>,
     mut state: Local<WaterAmbience>,
 ) {
     let now = time.real_elapsed_secs_f64();
@@ -267,9 +273,22 @@ pub(crate) fn water_ambience(
         stream.map(|(p, v)| (p, 0.0, v)),
     ];
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
+    let mut takes: Option<WaterTakes> = None;
+    let look = now >= state.next_takes;
     for (slot, want) in state.voices.iter_mut().zip(wanted) {
         match want {
             Some((p, waves, flow)) => {
+                // Water that started before the recordings loaded hands over to recorded water.
+                let mut handover = false;
+                if audio.is_playing(slot.id) && !slot.recorded && look {
+                    let t = takes.get_or_insert_with(|| WaterTakes::gather(&mut recordings, wait));
+                    if !t.is_empty() {
+                        audio.stop(slot.id, 3.0);
+                        slot.id = VoiceId::NONE;
+                        handover = true;
+                    }
+                }
                 if audio.is_playing(slot.id) {
                     // Glide, so walking along a shore doesn't make the water jump.
                     let p = if slot.position.distance(p) < 15.0 {
@@ -282,9 +301,17 @@ pub(crate) fn water_ambience(
                     audio.set_last(slot.id, p);
                 } else {
                     let seed = audio.next_seed();
+                    let t = takes
+                        .get_or_insert_with(|| WaterTakes::gather(&mut recordings, wait))
+                        .clone();
+                    slot.recorded = !t.is_empty();
                     slot.id = audio.play(
-                        WaterSound::new(fs, seed),
-                        PlayOptions::at(p).range(2.0, 60.0).fade_in(2.0),
+                        WaterSound::new(fs, seed).with_takes(t, seed),
+                        PlayOptions::at(p).range(2.0, 60.0).fade_in(if handover {
+                            3.0
+                        } else {
+                            2.0
+                        }),
                     );
                     slot.position = p;
                 }
@@ -298,6 +325,9 @@ pub(crate) fn water_ambience(
                 *slot = Slot::default();
             }
         }
+    }
+    if takes.is_some_and(|t| t.is_empty()) {
+        state.next_takes = now + 2.0;
     }
 }
 

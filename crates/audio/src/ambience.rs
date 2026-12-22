@@ -11,8 +11,12 @@
 //!
 //! Thunder lives in [`crate::thunder`]: it rolls along the lightning channel.
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::{Bed, Held};
 use crate::dsp::{Biquad, Bubble, Noise, OnePole, Resonator, decay_coef, pan_gains};
 use crate::mixer::Sound;
+use crate::recordings::Recordings;
+use std::sync::OnceLock;
 
 /// Drops in flight at once (more are dropped, which you can't hear in a downpour).
 const MAX_DROPS: usize = 48;
@@ -884,10 +888,74 @@ pub struct WaterSound {
     roar: Biquad,
     bubbles: Vec<Bubble>,
     t: u32,
+    beds: Option<Box<WaterBeds>>,
 }
 
 /// Most bubbles ringing at once.
 const MAX_BUBBLES: usize = 40;
+
+/// Recorded water (`assets/audio/waters.json`) for the shores and streams: `lake_lap` (small
+/// waves lapping at a lake's stones and reeds), `shore_wash` (bigger waves washing up a beach
+/// and draining back), `brook` (a stream babbling over stones) and `river_rapids` (a fast
+/// river rushing over rocks).
+#[derive(Clone, Default)]
+pub struct WaterTakes {
+    pub lap: Held,
+    pub wash: Held,
+    pub brook: Held,
+    pub rapids: Held,
+}
+
+impl WaterTakes {
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool) -> Self {
+        Self {
+            lap: Held::gather(recordings, wait, "lake_lap"),
+            wash: Held::gather(recordings, wait, "shore_wash"),
+            brook: Held::gather(recordings, wait, "brook"),
+            rapids: Held::gather(recordings, wait, "river_rapids"),
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        [&self.lap, &self.wash, &self.brook, &self.rapids]
+            .iter()
+            .all(|h| h.is_empty())
+    }
+}
+
+struct WaterBeds {
+    lap: Bed,
+    wash: Bed,
+    brook: Bed,
+    rapids: Bed,
+    scratch: Vec<f32>,
+}
+
+/// How loud each recorded bed plays (RMS at a full wave, or per unit of the brook's flow
+/// level, or in full rapids), matched by ear to the synthesis.
+const LAP_BED: f32 = 0.05;
+const WASH_BED: f32 = 0.045;
+const BROOK_BED: f32 = 0.04;
+const RAPIDS_BED: f32 = 0.09;
+/// The synthesis under the recordings, where there are any.
+const WATER_SYNTH_UNDER: f32 = 0.4;
+
+/// Recorded takes (`assets/audio/waters.json`), see [`WaterTakes`].
+pub fn water_takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/waters.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/waters.json: {e}");
+                Vec::new()
+            })
+    })
+}
 
 impl WaterSound {
     pub fn new(fs: f32, seed: u64) -> Self {
@@ -916,7 +984,24 @@ impl WaterSound {
             roar: Biquad::lowpass(fs, 500.0, 0.7),
             bubbles: Vec::with_capacity(MAX_BUBBLES),
             t: 0,
+            beds: None,
         }
+    }
+
+    /// Recorded shores and streams under the synthesis, where there are takes.
+    pub fn with_takes(mut self, takes: WaterTakes, seed: u64) -> Self {
+        if !takes.is_empty() {
+            let fs = self.fs;
+            let bed = |h: Held, k: u64| Bed::new(fs, h, 1.5, seed ^ (0x5741_5445 + k));
+            self.beds = Some(Box::new(WaterBeds {
+                lap: bed(takes.lap, 1),
+                wash: bed(takes.wash, 2),
+                brook: bed(takes.brook, 3),
+                rapids: bed(takes.rapids, 4),
+                scratch: Vec::new(),
+            }));
+        }
+        self
     }
 
     fn bubble(&mut self, small: f32, big: f32, amp: f32, delay_s: f32) {
@@ -1033,6 +1118,29 @@ impl Sound for WaterSound {
             }
             self.t = self.t.wrapping_add(1);
             *o = y + b;
+        }
+        if let Some(beds) = &mut self.beds {
+            for o in out.iter_mut() {
+                *o *= WATER_SYNTH_UNDER;
+            }
+            let shore = self.waves.powf(0.7);
+            let big = ((self.waves - 0.35) / 0.35).clamp(0.0, 1.0);
+            let big = big * big * (3.0 - 2.0 * big);
+            let big = if beds.wash.is_empty() { 0.0 } else { big };
+            let rapids = ((self.flow - 1.0) / 2.0).clamp(0.0, 1.0);
+            let rapids = if beds.rapids.is_empty() { 0.0 } else { rapids };
+            let brook = self.flow.min(2.0).sqrt() * (self.flow > 0.05) as u8 as f32;
+            beds.scratch.resize(out.len(), 0.0);
+            beds.scratch.fill(0.0);
+            beds.lap
+                .fill(&mut beds.scratch, LAP_BED * shore * (1.0 - big));
+            beds.wash.fill(&mut beds.scratch, WASH_BED * shore * big);
+            beds.brook
+                .fill(&mut beds.scratch, BROOK_BED * brook * (1.0 - rapids));
+            beds.rapids.fill(&mut beds.scratch, RAPIDS_BED * rapids);
+            for (o, b) in out.iter_mut().zip(&beds.scratch) {
+                *o += b;
+            }
         }
         out.len()
     }

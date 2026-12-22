@@ -8962,3 +8962,213 @@ sha256 = "22e4d007fd2c358c1ed6467358326ccb79fd920de10f9ead68a0f8d6eebec478"
 license = "CC0-1.0"
 source = "https://freesound.org/people/kingsrow/sounds/181578/"
 author = "kingsrow"
+
+# Waters: lake lapping, waves washing a shore, brooks and rapids
+# Water (lake_lap): Tiny waves lapping quartzite pebbles at night, no wind.
+[[file]]
+path = "audio/ambience/water/guyburns_lake_lap_464799.ogg"
+url = "https://cdn.freesound.org/previews/464/464799_5454234-hq.ogg"
+sha256 = "54a489385726e5d615a2c094f6e9a86c8115f42be2314737bdb55d602915206e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/guyburns/sounds/464799/"
+author = "guyburns"
+# Water (lake_lap): Small lake waves breaking on a sandy shore.
+[[file]]
+path = "audio/ambience/water/juskiddink_lake_lap_102808.ogg"
+url = "https://cdn.freesound.org/previews/102/102808_649468-hq.ogg"
+sha256 = "95a99ed1e37f558f4612f738e11b662079fdb3cb679c080a98b30f0ad6f29cb8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/102808/"
+author = "juskiddink"
+# Water (lake_lap): Small waves lapping a sand beach at dawn, close.
+[[file]]
+path = "audio/ambience/water/ambient_x_lake_lap_743342.ogg"
+url = "https://cdn.freesound.org/previews/743/743342_13721094-hq.ogg"
+sha256 = "14241995fe77052cc711d7f20fd592b50d423dbac5c6a523b655139c4871a4ef"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Ambient-X/sounds/743342/"
+author = "Ambient-X"
+# Water (lake_lap): Water lapping against a rocky shore.
+[[file]]
+path = "audio/ambience/water/sofajoe_lake_lap_73376.ogg"
+url = "https://cdn.freesound.org/previews/73/73376_238949-hq.ogg"
+sha256 = "4fc4bac358e2902dc665f16d6488ef1cfd45c6dc15a0cd04eb87c2482bd6b25e"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/sofajoe/sounds/73376/"
+author = "sofajoe"
+# Water (lake_lap): Gentle lake waves on the shore.
+[[file]]
+path = "audio/ambience/water/halsound13_lake_lap_489388.ogg"
+url = "https://cdn.freesound.org/previews/489/489388_10449690-hq.ogg"
+sha256 = "4d5bf5ee0eb2e078278f49c962b7fc932fe1c699a26868ff0d850ab3d58a713c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/halsound13/sounds/489388/"
+author = "halsound13"
+# Water (lake_lap): Gentle waves on a stone wall at a lake's edge.
+[[file]]
+path = "audio/ambience/water/benboncan_lake_lap_67884.ogg"
+url = "https://cdn.freesound.org/previews/67/67884_634166-hq.ogg"
+sha256 = "d22a4d2c4e99a8dab5e013ead5d9d7c09aa2f17232c23c8433a9f4a69655fa2c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/67884/"
+author = "Benboncan"
+# Water (shore_wash): Small waves on a pebbly beach on a still night.
+[[file]]
+path = "audio/ambience/water/rtb45_shore_wash_148461.ogg"
+url = "https://cdn.freesound.org/previews/148/148461_2409224-hq.ogg"
+sha256 = "16df9b22ae568cd229f1c557ad8aac667190c4b2d0823d55c842973227a82817"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/RTB45/sounds/148461/"
+author = "RTB45"
+# Water (shore_wash): Gentle morning waves on a sandy beach, close.
+[[file]]
+path = "audio/ambience/water/juskiddink_shore_wash_194868.ogg"
+url = "https://cdn.freesound.org/previews/194/194868_649468-hq.ogg"
+sha256 = "7bb3fa8b8b5808fd71cdd322a44a7c434ccb70d8c12b016e346c5f0466c13a95"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/194868/"
+author = "juskiddink"
+# Water (shore_wash): Small waves on a sandy shore, close.
+[[file]]
+path = "audio/ambience/water/alex_hears_things_shore_wash_352356.ogg"
+url = "https://cdn.freesound.org/previews/352/352356_2309965-hq.ogg"
+sha256 = "15d660685a8cab26df6f3803f477d63a55ccbd121a75f267636fc41435786f85"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Alex_hears_things/sounds/352356/"
+author = "Alex_hears_things"
+# Water (shore_wash): Waves lapping a shore.
+[[file]]
+path = "audio/ambience/water/tom_kaszuba_shore_wash_659002.ogg"
+url = "https://cdn.freesound.org/previews/659/659002_11673893-hq.ogg"
+sha256 = "44222ccd18dc90efbcc97e1698c4bf5f396e166b4d2aac0b7cdd7a59c5c829f0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Tom_Kaszuba/sounds/659002/"
+author = "Tom_Kaszuba"
+# Water (shore_wash): Waves breaking on a pebble beach with foamy backwash.
+[[file]]
+path = "audio/ambience/water/benboncan_shore_wash_88575.ogg"
+url = "https://cdn.freesound.org/previews/88/88575_634166-hq.ogg"
+sha256 = "a090e41abcac77ac6e1bce7f344eff47e16fa4203caf1d152f8403e6e85be653"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/88575/"
+author = "Benboncan"
+# Water (shore_wash): Gently lapping waves on a sand and stone shore.
+[[file]]
+path = "audio/ambience/water/benboncan_shore_wash_82058.ogg"
+url = "https://cdn.freesound.org/previews/82/82058_634166-hq.ogg"
+sha256 = "50855d30743b2b1422f6015b934d0b6e0e9672321ca122de6d5ccb918089a9a2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/82058/"
+author = "Benboncan"
+# Water (brook): A small stream recorded close up.
+[[file]]
+path = "audio/ambience/water/sclolex_brook_324207.ogg"
+url = "https://cdn.freesound.org/previews/324/324207_985466-hq.ogg"
+sha256 = "79f82b87ecb23bdd2dc71438b9dbbd5d568b108a9f320da2f433342c57168a8b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sclolex/sounds/324207/"
+author = "Sclolex"
+# Water (brook): A mountain stream.
+[[file]]
+path = "audio/ambience/water/benboncan_brook_72044.ogg"
+url = "https://cdn.freesound.org/previews/72/72044_634166-hq.ogg"
+sha256 = "5f89bd05b040b7149d464dfffa1c7e5d284348d3921e7c3cb87f12a9b147abed"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/72044/"
+author = "Benboncan"
+# Water (brook): A stream in woods.
+[[file]]
+path = "audio/ambience/water/taylordonj_brook_266759.ogg"
+url = "https://cdn.freesound.org/previews/266/266759_21674-hq.ogg"
+sha256 = "156e37fdd014ab9ff46e082f3d87e9711c0a147afcfcbcfbd974590cde130d90"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/taylordonj/sounds/266759/"
+author = "taylordonj"
+# Water (brook): A small stream babbling.
+[[file]]
+path = "audio/ambience/water/juskiddink_brook_60485.ogg"
+url = "https://cdn.freesound.org/previews/60/60485_649468-hq.ogg"
+sha256 = "86ce756d4a954603fe1e9ad28f9046831e46c1481b526e12e690143a52c1a74f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/60485/"
+author = "juskiddink"
+# Water (brook): A small stream swollen after rain.
+[[file]]
+path = "audio/ambience/water/juskiddink_brook_59350.ogg"
+url = "https://cdn.freesound.org/previews/59/59350_649468-hq.ogg"
+sha256 = "ff07518ca1f19333a5f88167ec6f8f0436de4561584ae66d264be25633a8ed54"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/59350/"
+author = "juskiddink"
+# Water (brook): Water trickling under boulders.
+[[file]]
+path = "audio/ambience/water/rocktopus_brook_233445.ogg"
+url = "https://cdn.freesound.org/previews/233/233445_40561-hq.ogg"
+sha256 = "4c0c208d4b82545f7f183dd86027680d9123b076b875271c3880f94a7afabff5"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Rocktopus/sounds/233445/"
+author = "Rocktopus"
+# Water (river_rapids): An alpine torrent rushing past rocks.
+[[file]]
+path = "audio/ambience/water/bassimat_river_rapids_869104.ogg"
+url = "https://cdn.freesound.org/previews/869/869104_15636277-hq.ogg"
+sha256 = "ee1decd7ec46faefc1591632e1ee38f8001ac75c2f7f09f110f9bad9670768b5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bassimat/sounds/869104/"
+author = "bassimat"
+# Water (river_rapids): A glacial river.
+[[file]]
+path = "audio/ambience/water/ali_g_river_rapids_827176.ogg"
+url = "https://cdn.freesound.org/previews/827/827176_17584222-hq.ogg"
+sha256 = "f2bbd19ad5b8be0bd0e4986b453493d08e5e3b2b85c2c5f1b072fce23ad17109"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ali.g/sounds/827176/"
+author = "ali.g"
+# Water (river_rapids): Loud rushing water in a small river.
+[[file]]
+path = "audio/ambience/water/andy_gardner_river_rapids_124733.ogg"
+url = "https://cdn.freesound.org/previews/124/124733_2254206-hq.ogg"
+sha256 = "942e8c317943db773035dbc8fe875b0d28fdc321fbd4d1c3b2f2d06b3ca2d3f1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Andy_Gardner/sounds/124733/"
+author = "Andy_Gardner"
+# Water (river_rapids): A forest river over big rocks.
+[[file]]
+path = "audio/ambience/water/bonnyorbit_river_rapids_442478.ogg"
+url = "https://cdn.freesound.org/previews/442/442478_5902878-hq.ogg"
+sha256 = "54aafda22979ccba639f2b115ad0cfc10cd9e4837a01077bdf1eb7ad1186e017"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BonnyOrbit/sounds/442478/"
+author = "BonnyOrbit"
+# Water (river_rapids): Rushing water in a stream.
+[[file]]
+path = "audio/ambience/water/toam_river_rapids_188818.ogg"
+url = "https://cdn.freesound.org/previews/188/188818_2214556-hq.ogg"
+sha256 = "7fff2527e5782088b51e0ebc3e9f6a4d182ba2f66fa09d2494c6d7a8bf0313e8"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/toam/sounds/188818/"
+author = "toam"
+# Water (river_rapids): A river rapid.
+[[file]]
+path = "audio/ambience/water/tomlija_river_rapids_98021.ogg"
+url = "https://cdn.freesound.org/previews/98/98021_1163166-hq.ogg"
+sha256 = "a5a684db784b44d1b0848f721bf547bd83e3079b59994c1394d4a298f63eeb20"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/98021/"
+author = "Tomlija"
+# Water (river_rapids): A loud, fast river.
+[[file]]
+path = "audio/ambience/water/thewoodlandnomad_river_rapids_363116.ogg"
+url = "https://cdn.freesound.org/previews/363/363116_6612464-hq.ogg"
+sha256 = "dc834b8abeb6135dda6f0470fe8d2d94d11edb7f2d89e1c4a791571e30705224"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TheWoodlandNomad/sounds/363116/"
+author = "TheWoodlandNomad"
+# Water (river_rapids): A rushing river in woods.
+[[file]]
+path = "audio/ambience/water/castleofsamples_river_rapids_145394.ogg"
+url = "https://cdn.freesound.org/previews/145/145394_2607024-hq.ogg"
+sha256 = "d425dffb4507ca1e68c33e40367e010344e949839060f88cb79cad8179d3993f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CastleofSamples/sounds/145394/"
+author = "CastleofSamples"

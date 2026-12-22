@@ -1,0 +1,979 @@
+{
+ "files": [
+  {
+   "species": "shore_wash",
+   "calls": [
+    "shore_wash"
+   ],
+   "file": "audio/ambience/water/alex_hears_things_shore_wash_352356.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2.5,
+     "end": 12.5,
+     "rms": 0.00875
+    },
+    {
+     "start": 14.5,
+     "end": 24.5,
+     "rms": 0.00842
+    },
+    {
+     "start": 52.5,
+     "end": 62.5,
+     "rms": 0.00853
+    },
+    {
+     "start": 66.5,
+     "end": 76.5,
+     "rms": 0.00904
+    },
+    {
+     "start": 84.5,
+     "end": 94.5,
+     "rms": 0.01575
+    },
+    {
+     "start": 122.5,
+     "end": 132.5,
+     "rms": 0.00901
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/ali_g_river_rapids_827176.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 14.5,
+     "end": 22.5,
+     "rms": 0.02065
+    },
+    {
+     "start": 126.5,
+     "end": 134.5,
+     "rms": 0.02087
+    },
+    {
+     "start": 176.5,
+     "end": 184.5,
+     "rms": 0.0207
+    },
+    {
+     "start": 272.5,
+     "end": 280.5,
+     "rms": 0.02062
+    },
+    {
+     "start": 294.5,
+     "end": 302.5,
+     "rms": 0.02058
+    },
+    {
+     "start": 378.5,
+     "end": 386.5,
+     "rms": 0.02074
+    }
+   ]
+  },
+  {
+   "species": "lake_lap",
+   "calls": [
+    "lake_lap"
+   ],
+   "file": "audio/ambience/water/ambient_x_lake_lap_743342.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 24.5,
+     "end": 32.5,
+     "rms": 0.01031
+    },
+    {
+     "start": 32.5,
+     "end": 40.5,
+     "rms": 0.0144
+    },
+    {
+     "start": 70.5,
+     "end": 78.5,
+     "rms": 0.01916
+    },
+    {
+     "start": 82.5,
+     "end": 90.5,
+     "rms": 0.01967
+    },
+    {
+     "start": 92.5,
+     "end": 100.5,
+     "rms": 0.01358
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/andy_gardner_river_rapids_124733.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 20.5,
+     "rms": 0.03584
+    },
+    {
+     "start": 22.5,
+     "end": 30.5,
+     "rms": 0.03825
+    },
+    {
+     "start": 34.5,
+     "end": 42.5,
+     "rms": 0.03673
+    },
+    {
+     "start": 54.5,
+     "end": 62.5,
+     "rms": 0.03547
+    },
+    {
+     "start": 80.5,
+     "end": 88.5,
+     "rms": 0.03581
+    },
+    {
+     "start": 94.5,
+     "end": 102.5,
+     "rms": 0.03618
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/bassimat_river_rapids_869104.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 166.5,
+     "end": 174.5,
+     "rms": 0.06478
+    },
+    {
+     "start": 230.5,
+     "end": 238.5,
+     "rms": 0.0688
+    },
+    {
+     "start": 264.5,
+     "end": 272.5,
+     "rms": 0.06473
+    },
+    {
+     "start": 316.5,
+     "end": 324.5,
+     "rms": 0.06545
+    },
+    {
+     "start": 326.5,
+     "end": 334.5,
+     "rms": 0.06727
+    },
+    {
+     "start": 404.5,
+     "end": 412.5,
+     "rms": 0.0677
+    }
+   ]
+  },
+  {
+   "species": "brook",
+   "calls": [
+    "brook"
+   ],
+   "file": "audio/ambience/water/benboncan_brook_72044.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 4.5,
+     "end": 12.5,
+     "rms": 0.10174
+    },
+    {
+     "start": 12.5,
+     "end": 20.5,
+     "rms": 0.10218
+    },
+    {
+     "start": 22.5,
+     "end": 30.5,
+     "rms": 0.09838
+    },
+    {
+     "start": 36.5,
+     "end": 44.5,
+     "rms": 0.10337
+    },
+    {
+     "start": 50.5,
+     "end": 58.5,
+     "rms": 0.10327
+    },
+    {
+     "start": 70.5,
+     "end": 78.5,
+     "rms": 0.10237
+    }
+   ]
+  },
+  {
+   "species": "lake_lap",
+   "calls": [
+    "lake_lap"
+   ],
+   "file": "audio/ambience/water/benboncan_lake_lap_67884.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 6.5,
+     "end": 14.5,
+     "rms": 0.02295
+    },
+    {
+     "start": 14.5,
+     "end": 22.5,
+     "rms": 0.01442
+    },
+    {
+     "start": 22.5,
+     "end": 30.5,
+     "rms": 0.0205
+    },
+    {
+     "start": 30.5,
+     "end": 38.5,
+     "rms": 0.01206
+    },
+    {
+     "start": 40.5,
+     "end": 48.5,
+     "rms": 0.01365
+    }
+   ]
+  },
+  {
+   "species": "shore_wash",
+   "calls": [
+    "shore_wash"
+   ],
+   "file": "audio/ambience/water/benboncan_shore_wash_82058.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 22.5,
+     "rms": 0.04039
+    },
+    {
+     "start": 54.5,
+     "end": 64.5,
+     "rms": 0.04214
+    },
+    {
+     "start": 78.5,
+     "end": 88.5,
+     "rms": 0.0498
+    },
+    {
+     "start": 98.5,
+     "end": 108.5,
+     "rms": 0.03017
+    },
+    {
+     "start": 118.5,
+     "end": 128.5,
+     "rms": 0.03683
+    },
+    {
+     "start": 132.5,
+     "end": 142.5,
+     "rms": 0.0405
+    }
+   ]
+  },
+  {
+   "species": "shore_wash",
+   "calls": [
+    "shore_wash"
+   ],
+   "file": "audio/ambience/water/benboncan_shore_wash_88575.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 6.5,
+     "end": 16.5,
+     "rms": 0.08331
+    },
+    {
+     "start": 18.5,
+     "end": 28.5,
+     "rms": 0.0386
+    },
+    {
+     "start": 144.5,
+     "end": 154.5,
+     "rms": 0.0472
+    },
+    {
+     "start": 178.5,
+     "end": 188.5,
+     "rms": 0.08765
+    },
+    {
+     "start": 204.5,
+     "end": 214.5,
+     "rms": 0.03134
+    },
+    {
+     "start": 310.5,
+     "end": 320.5,
+     "rms": 0.04259
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/bonnyorbit_river_rapids_442478.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 36.5,
+     "end": 44.5,
+     "rms": 0.0747
+    },
+    {
+     "start": 58.5,
+     "end": 66.5,
+     "rms": 0.0747
+    },
+    {
+     "start": 70.5,
+     "end": 78.5,
+     "rms": 0.07572
+    },
+    {
+     "start": 78.5,
+     "end": 86.5,
+     "rms": 0.07469
+    },
+    {
+     "start": 88.5,
+     "end": 96.5,
+     "rms": 0.07586
+    },
+    {
+     "start": 98.5,
+     "end": 106.5,
+     "rms": 0.0746
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/castleofsamples_river_rapids_145394.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 4.5,
+     "end": 12.5,
+     "rms": 0.02205
+    },
+    {
+     "start": 14.5,
+     "end": 22.5,
+     "rms": 0.02215
+    },
+    {
+     "start": 22.5,
+     "end": 30.5,
+     "rms": 0.02148
+    },
+    {
+     "start": 30.5,
+     "end": 38.5,
+     "rms": 0.02137
+    },
+    {
+     "start": 38.5,
+     "end": 46.5,
+     "rms": 0.02161
+    },
+    {
+     "start": 46.5,
+     "end": 54.5,
+     "rms": 0.02138
+    }
+   ]
+  },
+  {
+   "species": "lake_lap",
+   "calls": [
+    "lake_lap"
+   ],
+   "file": "audio/ambience/water/guyburns_lake_lap_464799.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 20.5,
+     "rms": 0.00437
+    },
+    {
+     "start": 40.5,
+     "end": 48.5,
+     "rms": 0.00547
+    },
+    {
+     "start": 54.5,
+     "end": 62.5,
+     "rms": 0.00632
+    },
+    {
+     "start": 66.5,
+     "end": 74.5,
+     "rms": 0.00777
+    }
+   ]
+  },
+  {
+   "species": "lake_lap",
+   "calls": [
+    "lake_lap"
+   ],
+   "file": "audio/ambience/water/halsound13_lake_lap_489388.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 6.5,
+     "end": 14.5,
+     "rms": 0.01159
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.02341
+    },
+    {
+     "start": 28.5,
+     "end": 36.5,
+     "rms": 0.01287
+    },
+    {
+     "start": 36.5,
+     "end": 44.5,
+     "rms": 0.01691
+    },
+    {
+     "start": 44.5,
+     "end": 52.5,
+     "rms": 0.01465
+    },
+    {
+     "start": 52.5,
+     "end": 60.5,
+     "rms": 0.0146
+    }
+   ]
+  },
+  {
+   "species": "brook",
+   "calls": [
+    "brook"
+   ],
+   "file": "audio/ambience/water/juskiddink_brook_59350.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 6.5,
+     "end": 14.5,
+     "rms": 0.01626
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.01627
+    },
+    {
+     "start": 34.5,
+     "end": 42.5,
+     "rms": 0.01744
+    }
+   ]
+  },
+  {
+   "species": "brook",
+   "calls": [
+    "brook"
+   ],
+   "file": "audio/ambience/water/juskiddink_brook_60485.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.01943
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.01919
+    },
+    {
+     "start": 36.5,
+     "end": 44.5,
+     "rms": 0.02022
+    },
+    {
+     "start": 44.5,
+     "end": 52.5,
+     "rms": 0.02137
+    }
+   ]
+  },
+  {
+   "species": "lake_lap",
+   "calls": [
+    "lake_lap"
+   ],
+   "file": "audio/ambience/water/juskiddink_lake_lap_102808.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.00489
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.00545
+    },
+    {
+     "start": 32.5,
+     "end": 40.5,
+     "rms": 0.0054
+    },
+    {
+     "start": 44.5,
+     "end": 52.5,
+     "rms": 0.00756
+    },
+    {
+     "start": 54.5,
+     "end": 62.5,
+     "rms": 0.00798
+    },
+    {
+     "start": 86.5,
+     "end": 94.5,
+     "rms": 0.01299
+    }
+   ]
+  },
+  {
+   "species": "shore_wash",
+   "calls": [
+    "shore_wash"
+   ],
+   "file": "audio/ambience/water/juskiddink_shore_wash_194868.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 88.5,
+     "end": 98.5,
+     "rms": 0.01963
+    },
+    {
+     "start": 150.5,
+     "end": 160.5,
+     "rms": 0.02279
+    },
+    {
+     "start": 282.5,
+     "end": 292.5,
+     "rms": 0.02053
+    },
+    {
+     "start": 492.5,
+     "end": 502.5,
+     "rms": 0.0236
+    },
+    {
+     "start": 618.5,
+     "end": 628.5,
+     "rms": 0.01952
+    }
+   ]
+  },
+  {
+   "species": "brook",
+   "calls": [
+    "brook"
+   ],
+   "file": "audio/ambience/water/rocktopus_brook_233445.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 8.5,
+     "end": 16.5,
+     "rms": 0.00591
+    },
+    {
+     "start": 42.5,
+     "end": 50.5,
+     "rms": 0.00713
+    },
+    {
+     "start": 94.5,
+     "end": 102.5,
+     "rms": 0.00733
+    },
+    {
+     "start": 130.5,
+     "end": 138.5,
+     "rms": 0.00651
+    },
+    {
+     "start": 160.5,
+     "end": 168.5,
+     "rms": 0.00786
+    },
+    {
+     "start": 188.5,
+     "end": 196.5,
+     "rms": 0.00704
+    }
+   ]
+  },
+  {
+   "species": "shore_wash",
+   "calls": [
+    "shore_wash"
+   ],
+   "file": "audio/ambience/water/rtb45_shore_wash_148461.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 14.5,
+     "end": 24.5,
+     "rms": 0.06787
+    },
+    {
+     "start": 38.5,
+     "end": 48.5,
+     "rms": 0.08265
+    },
+    {
+     "start": 156.5,
+     "end": 166.5,
+     "rms": 0.1206
+    },
+    {
+     "start": 174.5,
+     "end": 184.5,
+     "rms": 0.08335
+    },
+    {
+     "start": 184.5,
+     "end": 194.5,
+     "rms": 0.13934
+    },
+    {
+     "start": 244.5,
+     "end": 254.5,
+     "rms": 0.08633
+    }
+   ]
+  },
+  {
+   "species": "brook",
+   "calls": [
+    "brook"
+   ],
+   "file": "audio/ambience/water/sclolex_brook_324207.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 24.5,
+     "end": 32.5,
+     "rms": 0.10812
+    },
+    {
+     "start": 36.5,
+     "end": 44.5,
+     "rms": 0.11058
+    },
+    {
+     "start": 52.5,
+     "end": 60.5,
+     "rms": 0.10644
+    },
+    {
+     "start": 62.5,
+     "end": 70.5,
+     "rms": 0.10876
+    },
+    {
+     "start": 100.5,
+     "end": 108.5,
+     "rms": 0.11052
+    },
+    {
+     "start": 108.5,
+     "end": 116.5,
+     "rms": 0.108
+    }
+   ]
+  },
+  {
+   "species": "lake_lap",
+   "calls": [
+    "lake_lap"
+   ],
+   "file": "audio/ambience/water/sofajoe_lake_lap_73376.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 16.5,
+     "end": 24.5,
+     "rms": 0.03643
+    },
+    {
+     "start": 38.5,
+     "end": 46.5,
+     "rms": 0.06498
+    },
+    {
+     "start": 52.5,
+     "end": 60.5,
+     "rms": 0.05586
+    },
+    {
+     "start": 60.5,
+     "end": 68.5,
+     "rms": 0.0536
+    },
+    {
+     "start": 70.5,
+     "end": 78.5,
+     "rms": 0.05805
+    },
+    {
+     "start": 84.5,
+     "end": 92.5,
+     "rms": 0.02327
+    }
+   ]
+  },
+  {
+   "species": "brook",
+   "calls": [
+    "brook"
+   ],
+   "file": "audio/ambience/water/taylordonj_brook_266759.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 14.5,
+     "end": 22.5,
+     "rms": 0.06427
+    },
+    {
+     "start": 24.5,
+     "end": 32.5,
+     "rms": 0.06724
+    },
+    {
+     "start": 34.5,
+     "end": 42.5,
+     "rms": 0.06331
+    },
+    {
+     "start": 42.5,
+     "end": 50.5,
+     "rms": 0.06355
+    },
+    {
+     "start": 60.5,
+     "end": 68.5,
+     "rms": 0.06116
+    },
+    {
+     "start": 70.5,
+     "end": 78.5,
+     "rms": 0.06322
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/thewoodlandnomad_river_rapids_363116.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 4.5,
+     "end": 12.5,
+     "rms": 0.10132
+    },
+    {
+     "start": 12.5,
+     "end": 20.5,
+     "rms": 0.10362
+    },
+    {
+     "start": 22.5,
+     "end": 30.5,
+     "rms": 0.10393
+    },
+    {
+     "start": 32.5,
+     "end": 40.5,
+     "rms": 0.09093
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/toam_river_rapids_188818.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 4.5,
+     "end": 12.5,
+     "rms": 0.15102
+    },
+    {
+     "start": 20.5,
+     "end": 28.5,
+     "rms": 0.1517
+    },
+    {
+     "start": 28.5,
+     "end": 36.5,
+     "rms": 0.15262
+    },
+    {
+     "start": 46.5,
+     "end": 54.5,
+     "rms": 0.14825
+    },
+    {
+     "start": 58.5,
+     "end": 66.5,
+     "rms": 0.15079
+    },
+    {
+     "start": 76.5,
+     "end": 84.5,
+     "rms": 0.15059
+    }
+   ]
+  },
+  {
+   "species": "shore_wash",
+   "calls": [
+    "shore_wash"
+   ],
+   "file": "audio/ambience/water/tom_kaszuba_shore_wash_659002.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 8.5,
+     "end": 18.5,
+     "rms": 0.09508
+    },
+    {
+     "start": 18.5,
+     "end": 28.5,
+     "rms": 0.08008
+    },
+    {
+     "start": 36.5,
+     "end": 46.5,
+     "rms": 0.03782
+    },
+    {
+     "start": 46.5,
+     "end": 56.5,
+     "rms": 0.03753
+    },
+    {
+     "start": 56.5,
+     "end": 66.5,
+     "rms": 0.0343
+    }
+   ]
+  },
+  {
+   "species": "river_rapids",
+   "calls": [
+    "river_rapids"
+   ],
+   "file": "audio/ambience/water/tomlija_river_rapids_98021.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.27139
+    },
+    {
+     "start": 8.5,
+     "end": 16.5,
+     "rms": 0.26608
+    },
+    {
+     "start": 16.5,
+     "end": 24.5,
+     "rms": 0.27315
+    },
+    {
+     "start": 26.5,
+     "end": 34.5,
+     "rms": 0.27223
+    },
+    {
+     "start": 38.5,
+     "end": 46.5,
+     "rms": 0.27149
+    },
+    {
+     "start": 48.5,
+     "end": 56.5,
+     "rms": 0.26282
+    }
+   ]
+  }
+ ]
+}
