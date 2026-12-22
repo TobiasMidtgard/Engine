@@ -34,6 +34,7 @@ const GAP_S: f64 = 0.35;
 /// How far off a reaction is heard (and bothered with), m.
 const REACT_M: f32 = 40.0;
 const LAUGH_RMS: f32 = 0.03;
+const GROAN_RMS: f32 = 0.03;
 
 /// What a body caught in the rain says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +89,17 @@ pub(crate) fn caught_sound(
     let fsr = m.fs;
     m.len = match what {
         Caught::Gasp => unreachable!(),
+        Caught::Groan
+            if rec.take(
+                &mut m.foley,
+                if high { "groan_f" } else { "groan_m" },
+                0.0,
+                GROAN_RMS,
+                2.0,
+            ) =>
+        {
+            2.1
+        }
         Caught::Groan => {
             throat.breath = 0.6;
             throat.press = 0.35;
@@ -109,6 +121,18 @@ pub(crate) fn caught_sound(
             len + 0.35
         }
         Caught::Laugh if child && rec.take(&mut m.foley, "giggle", 0.0, LAUGH_RMS, 1.4) => 1.5,
+        Caught::Laugh
+            if !child
+                && rec.take(
+                    &mut m.foley,
+                    if high { "laugh_f" } else { "laugh_m" },
+                    0.0,
+                    LAUGH_RMS,
+                    2.4,
+                ) =>
+        {
+            2.5
+        }
         Caught::Laugh => {
             throat.breath = 0.75;
             throat.press = 0.45;
@@ -233,7 +257,7 @@ pub(crate) fn drenched_sounds(
         let look = look_of(&looks, e);
         let young = look.is_some_and(|(_, age)| age < 25.0);
         let roll =
-            Noise::new(e.to_bits().wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x524f_4c4c).uniform();
+            Noise::new(e.to_bits().wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x4c41_5547).uniform();
         let what = if roll < 0.22 {
             Caught::Gasp
         } else if roll < if young { 0.32 } else { 0.45 } {

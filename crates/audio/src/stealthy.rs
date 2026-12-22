@@ -16,10 +16,13 @@
 //! Heard as close, quiet sounds (the game makes them carry to its villagers a few metres:
 //! [`STONE_M`] for the loudest pebble, [`LAMP_M`] for a lamp).
 
+use std::sync::OnceLock;
+
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::{NoiseEvent, StoryEvent};
 
+use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
@@ -33,6 +36,24 @@ pub const STONE_M: f32 = 30.0;
 pub const LAMP_M: f32 = 15.0;
 /// How long a place-only noise waits for its story, s.
 const NOISE_KEEP_S: f64 = 0.5;
+const STONE_RMS: f32 = 0.04;
+
+/// Recorded takes: `stone_hard`, `stone_wood` (pebbles landing), `flint_steel`, `candle_blow`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/stealth.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/stealth.json: {e}");
+                Vec::new()
+            })
+    })
+}
 
 /// What a pebble lands on (the RPG's floors).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,10 +232,31 @@ fn knock(f: &mut Foley, rng: &mut Noise, floor: Floor, at: f32, force: f32) {
     }
 }
 
-/// A pebble landing on `floor`: the knock, a bounce or two, a skitter on hard floors.
-pub(crate) fn stone_sound(fs: f32, seed: u64, floor: Floor) -> Foley {
+/// A pebble landing on `floor`: the knock, a bounce or two, a skitter on hard floors. On
+/// stone and boards a recorded pebble where there is one.
+pub(crate) fn stone_sound(
+    fs: f32,
+    seed: u64,
+    floor: Floor,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x5354_4f4e));
     let mut rng = Noise::new(seed | 1);
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5045_4242),
+    };
+    let recorded = match floor {
+        Floor::Hard => rec.take(&mut f, "stone_hard", 0.0, STONE_RMS, 1.2),
+        Floor::Boards => rec.take(&mut f, "stone_wood", 0.0, STONE_RMS, 0.8),
+        _ => false,
+    };
+    if recorded {
+        f.last(1.3);
+        return f;
+    }
     knock(&mut f, &mut rng, floor, 0.0, 1.0);
     let mut t = 0.0;
     let mut force = 1.0;
@@ -289,7 +331,9 @@ pub(crate) fn lamp_sound(
         ("lantern", true) => {
             hinge(&mut f, 0.0, 0.3, &mut rng);
             // A short breath blown in.
-            f.burst(0.45, 0.22, Biquad::bandpass(fsr, 700.0, 0.6), 0.07, 0.25);
+            if !rec.take(&mut f, "candle_blow", 0.4, 0.02, 0.8) {
+                f.burst(0.45, 0.22, Biquad::bandpass(fsr, 700.0, 0.6), 0.07, 0.25);
+            }
             if !rec.take(&mut f, "snuff", 0.6, 0.008, 0.6) {
                 snuff(&mut f, 0.62);
             }
@@ -314,11 +358,15 @@ pub(crate) fn lamp_sound(
             0.6
         }
         (kind, false) => {
-            let n = 2 + (rng.uniform() * 3.0) as usize;
             let mut t = 0.0;
-            for _ in 0..n {
-                flint(&mut f, &mut rng, t);
-                t += rng.range(0.22, 0.38);
+            if rec.take(&mut f, "flint_steel", 0.0, 0.03, 1.5) {
+                t = 1.5;
+            } else {
+                let n = 2 + (rng.uniform() * 3.0) as usize;
+                for _ in 0..n {
+                    flint(&mut f, &mut rng, t);
+                    t += rng.range(0.22, 0.38);
+                }
             }
             fwup(&mut f, t);
             if kind == "torch" {
@@ -389,7 +437,7 @@ pub(crate) fn stealthy_sounds(
                 st.played += 1;
                 let floor = Floor::parse(&ev.item);
                 (
-                    stone_sound(fs, st.played ^ 0x5045_4242, floor),
+                    stone_sound(fs, st.played ^ 0x5045_4242, floor, &mut recordings, wait),
                     at + DVec3::Y * 0.05,
                     STONE_M,
                     "stealth.stone",
@@ -461,8 +509,20 @@ mod tests {
 
     #[test]
     fn a_pebble_on_flagstones_clicks_and_bounces_and_in_grass_only_thumps() {
-        let hard = render(stone_sound(48_000.0, 3, Floor::Hard));
-        let soft = render(stone_sound(48_000.0, 3, Floor::Soft));
+        let hard = render(stone_sound(
+            48_000.0,
+            3,
+            Floor::Hard,
+            &mut Recordings::default(),
+            false,
+        ));
+        let soft = render(stone_sound(
+            48_000.0,
+            3,
+            Floor::Soft,
+            &mut Recordings::default(),
+            false,
+        ));
         assert!(hard.len() > soft.len());
         for s in [&hard, &soft] {
             let p = peak(s);
@@ -473,7 +533,13 @@ mod tests {
         let later = peak(&hard[2_400..14_400]);
         assert!(later > first * 0.1, "{first} {later}");
         for floor in ["earth", "loose", "boards", "water", "snow", "mud", "?"] {
-            let s = render(stone_sound(48_000.0, 5, Floor::parse(floor)));
+            let s = render(stone_sound(
+                48_000.0,
+                5,
+                Floor::parse(floor),
+                &mut Recordings::default(),
+                false,
+            ));
             assert!(peak(&s) > 0.005, "{floor}");
         }
     }

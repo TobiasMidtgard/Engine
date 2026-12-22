@@ -1,0 +1,444 @@
+{
+ "files": [
+  {
+   "species": "stone_hard",
+   "calls": [
+    "stone_hard"
+   ],
+   "file": "audio/foley/stealth/alegemaate_stone_hard_364711.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.47,
+     "rms": 0.06386
+    }
+   ]
+  },
+  {
+   "species": "stone_hard",
+   "calls": [
+    "stone_hard"
+   ],
+   "file": "audio/foley/stealth/kasparsj_stone_hard_513693.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.0,
+     "rms": 0.01358
+    }
+   ]
+  },
+  {
+   "species": "stone_hard",
+   "calls": [
+    "stone_hard"
+   ],
+   "file": "audio/foley/stealth/kalou_stone_hard_388096.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 10.120000000000001,
+     "end": 10.85,
+     "rms": 0.23693
+    },
+    {
+     "start": 12.700000000000001,
+     "end": 13.43,
+     "rms": 0.08512
+    },
+    {
+     "start": 13.72,
+     "end": 14.45,
+     "rms": 0.22773
+    },
+    {
+     "start": 20.459999999999997,
+     "end": 21.19,
+     "rms": 0.03355
+    },
+    {
+     "start": 21.5,
+     "end": 22.23,
+     "rms": 0.0243
+    },
+    {
+     "start": 25.86,
+     "end": 26.59,
+     "rms": 0.03771
+    },
+    {
+     "start": 30.07,
+     "end": 30.8,
+     "rms": 0.27333
+    },
+    {
+     "start": 39.019999999999996,
+     "end": 39.75,
+     "rms": 0.29901
+    }
+   ]
+  },
+  {
+   "species": "stone_hard",
+   "calls": [
+    "stone_hard"
+   ],
+   "file": "audio/foley/stealth/lolamadeus_stone_hard_179360.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.71,
+     "end": 1.34,
+     "rms": 0.0466
+    },
+    {
+     "start": 3.8800000000000003,
+     "end": 4.51,
+     "rms": 0.05624
+    },
+    {
+     "start": 10.38,
+     "end": 11.01,
+     "rms": 0.04199
+    },
+    {
+     "start": 16.64,
+     "end": 17.27,
+     "rms": 0.03453
+    },
+    {
+     "start": 20.29,
+     "end": 20.92,
+     "rms": 0.06331
+    },
+    {
+     "start": 25.54,
+     "end": 26.17,
+     "rms": 0.05537
+    }
+   ]
+  },
+  {
+   "species": "stone_wood",
+   "calls": [
+    "stone_wood"
+   ],
+   "file": "audio/foley/stealth/worthahep88_stone_wood_319226.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.38,
+     "rms": 0.01624
+    }
+   ]
+  },
+  {
+   "species": "flint_steel",
+   "calls": [
+    "flint_steel"
+   ],
+   "file": "audio/foley/stealth/tairblenn_flint_steel_538024.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 1.75,
+     "rms": 0.03878
+    },
+    {
+     "start": 2.1,
+     "end": 3.6,
+     "rms": 0.03513
+    },
+    {
+     "start": 5.75,
+     "end": 7.25,
+     "rms": 0.03701
+    }
+   ]
+  },
+  {
+   "species": "flint_steel",
+   "calls": [
+    "flint_steel"
+   ],
+   "file": "audio/foley/stealth/16fthumaf_flint_steel_499027.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 3.86,
+     "end": 4.86,
+     "rms": 0.01184
+    },
+    {
+     "start": 5.21,
+     "end": 6.21,
+     "rms": 0.00761
+    },
+    {
+     "start": 6.7700000000000005,
+     "end": 7.77,
+     "rms": 0.00767
+    },
+    {
+     "start": 10.040000000000001,
+     "end": 11.04,
+     "rms": 0.00713
+    }
+   ]
+  },
+  {
+   "species": "flint_steel",
+   "calls": [
+    "flint_steel"
+   ],
+   "file": "audio/foley/stealth/benboncan_flint_steel_66457.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 5.9,
+     "end": 7.4,
+     "rms": 0.01999
+    },
+    {
+     "start": 8.85,
+     "end": 10.0,
+     "rms": 0.02695
+    },
+    {
+     "start": 11.7,
+     "end": 12.9,
+     "rms": 0.02708
+    },
+    {
+     "start": 16.25,
+     "end": 17.4,
+     "rms": 0.02323
+    }
+   ]
+  },
+  {
+   "species": "candle_blow",
+   "calls": [
+    "candle_blow"
+   ],
+   "file": "audio/foley/stealth/reitanna_candle_blow_242867.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.79,
+     "rms": 0.04703
+    }
+   ]
+  },
+  {
+   "species": "candle_blow",
+   "calls": [
+    "candle_blow"
+   ],
+   "file": "audio/foley/stealth/deqsterslab_candle_blow_826338.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.2,
+     "end": 2.5,
+     "rms": 0.06592
+    }
+   ]
+  },
+  {
+   "species": "candle_blow",
+   "calls": [
+    "candle_blow"
+   ],
+   "file": "audio/foley/stealth/bbrocer_candle_blow_382667.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 7.0,
+     "end": 7.9,
+     "rms": 0.01204
+    },
+    {
+     "start": 9.95,
+     "end": 10.8,
+     "rms": 0.0115
+    }
+   ]
+  },
+  {
+   "species": "laugh_f",
+   "calls": [
+    "laugh_f"
+   ],
+   "file": "audio/foley/stealth/kalibrk_laugh_f_433921.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.1,
+     "rms": 0.03842
+    }
+   ]
+  },
+  {
+   "species": "laugh_f",
+   "calls": [
+    "laugh_f"
+   ],
+   "file": "audio/foley/stealth/waveletaudio_laugh_f_568121.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.18,
+     "rms": 0.02412
+    }
+   ]
+  },
+  {
+   "species": "laugh_f",
+   "calls": [
+    "laugh_f"
+   ],
+   "file": "audio/foley/stealth/cueckermann_laugh_f_444826.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.9,
+     "rms": 0.04874
+    },
+    {
+     "start": 7.4,
+     "end": 8.5,
+     "rms": 0.0496
+    },
+    {
+     "start": 15.9,
+     "end": 16.6,
+     "rms": 0.04386
+    },
+    {
+     "start": 17.4,
+     "end": 18.5,
+     "rms": 0.0405
+    }
+   ]
+  },
+  {
+   "species": "laugh_m",
+   "calls": [
+    "laugh_m"
+   ],
+   "file": "audio/foley/stealth/tiger_v15_laugh_m_231495.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.25,
+     "rms": 0.02862
+    }
+   ]
+  },
+  {
+   "species": "laugh_m",
+   "calls": [
+    "laugh_m"
+   ],
+   "file": "audio/foley/stealth/erikschenkel_laugh_m_257923.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.0,
+     "rms": 0.09881
+    }
+   ]
+  },
+  {
+   "species": "laugh_m",
+   "calls": [
+    "laugh_m"
+   ],
+   "file": "audio/foley/stealth/arbernaut_laugh_m_450528.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 1.9,
+     "rms": 0.06196
+    },
+    {
+     "start": 2.9,
+     "end": 4.3,
+     "rms": 0.03007
+    },
+    {
+     "start": 7.4,
+     "end": 9.0,
+     "rms": 0.09695
+    },
+    {
+     "start": 9.9,
+     "end": 11.4,
+     "rms": 0.0707
+    },
+    {
+     "start": 12.4,
+     "end": 14.0,
+     "rms": 0.07392
+    }
+   ]
+  },
+  {
+   "species": "groan_m",
+   "calls": [
+    "groan_m"
+   ],
+   "file": "audio/foley/stealth/sadiquecat_groan_m_801012.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.79,
+     "rms": 0.1274
+    }
+   ]
+  },
+  {
+   "species": "groan_m",
+   "calls": [
+    "groan_m"
+   ],
+   "file": "audio/foley/stealth/brookmorgan_groan_m_189565.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.98,
+     "rms": 0.01098
+    }
+   ]
+  },
+  {
+   "species": "groan_f",
+   "calls": [
+    "groan_f"
+   ],
+   "file": "audio/foley/stealth/monsterthing_groan_f_663651.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.2,
+     "rms": 0.03293
+    }
+   ]
+  }
+ ]
+}

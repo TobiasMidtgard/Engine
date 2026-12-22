@@ -7802,3 +7802,165 @@ sha256 = "5e8ffe388283652cea52d144787face966433efa3ca8fbc6c368188d2a1c6afc"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/Sauron974/sounds/188733/"
 author = "Sauron974"
+
+# Stealth and rain cries: pebbles, flint, candles, laughs and groans
+# Stealth (stone_hard): A small stone bouncing off another stone.
+[[file]]
+path = "audio/foley/stealth/alegemaate_stone_hard_364711.ogg"
+url = "https://cdn.freesound.org/previews/364/364711_2531187-hq.ogg"
+sha256 = "aa44d288a1eee7e3d8e18826e827c4bcd14385af788d2619de839571b715867a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alegemaate/sounds/364711/"
+author = "alegemaate"
+# Stealth (stone_hard): A stone thrown onto stone.
+[[file]]
+path = "audio/foley/stealth/kasparsj_stone_hard_513693.ogg"
+url = "https://cdn.freesound.org/previews/513/513693_914915-hq.ogg"
+sha256 = "92a21f3d9af652e3c057303a753bc26e08c7d9175678fb84347673d4d3fa4e89"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kasparsj/sounds/513693/"
+author = "kasparsj"
+# Stealth (stone_hard): A stone thrown onto a floor, several takes.
+[[file]]
+path = "audio/foley/stealth/kalou_stone_hard_388096.ogg"
+url = "https://cdn.freesound.org/previews/388/388096_2123898-hq.ogg"
+sha256 = "0188cff1b166adce6de29db06aa559a41b89ac4ac91ba83316d58d5d6b005b8d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Kalou/sounds/388096/"
+author = "Kalou"
+# Stealth (stone_hard): Small rocks thrown at a pile of rocks.
+[[file]]
+path = "audio/foley/stealth/lolamadeus_stone_hard_179360.ogg"
+url = "https://cdn.freesound.org/previews/179/179360_544580-hq.ogg"
+sha256 = "a23640a4e5ceb68c1e42a993b811c159b2a445b8649c0cbbca68c827bd9f0d92"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lolamadeus/sounds/179360/"
+author = "lolamadeus"
+# Stealth (stone_wood): A pebble thrown onto wood.
+[[file]]
+path = "audio/foley/stealth/worthahep88_stone_wood_319226.ogg"
+url = "https://cdn.freesound.org/previews/319/319226_3443504-hq.ogg"
+sha256 = "f8352b27ec25d65a7056bcbaa5c61bd27bf490122d80c92a2c660ed910cc2a67"
+license = "CC0-1.0"
+source = "https://freesound.org/people/worthahep88/sounds/319226/"
+author = "worthahep88"
+# Stealth (flint_steel): Flint and steel strikes.
+[[file]]
+path = "audio/foley/stealth/tairblenn_flint_steel_538024.ogg"
+url = "https://cdn.freesound.org/previews/538/538024_11663790-hq.ogg"
+sha256 = "9b4cba8034ec5e3a544e5a16e65a4de22c0c69d5158c21f42cfe803a4886014c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Tairblenn/sounds/538024/"
+author = "Tairblenn"
+# Stealth (flint_steel): Repeated flint and steel strikes.
+[[file]]
+path = "audio/foley/stealth/16fthumaf_flint_steel_499027.ogg"
+url = "https://cdn.freesound.org/previews/499/499027_10791958-hq.ogg"
+sha256 = "4023136faa1841fae540649881566772ddffe2041e07a7f113f75c95d3033507"
+license = "CC0-1.0"
+source = "https://freesound.org/people/16FThumaF/sounds/499027/"
+author = "16FThumaF"
+# Stealth (flint_steel): A fire steel striking sparks.
+[[file]]
+path = "audio/foley/stealth/benboncan_flint_steel_66457.ogg"
+url = "https://cdn.freesound.org/previews/66/66457_634166-hq.ogg"
+sha256 = "a89fbf06a0e206021a5c0482d85d016e8dda3fe8cf40ade7791a1168f0be55fb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/66457/"
+author = "Benboncan"
+# Stealth (candle_blow): A candle blown out.
+[[file]]
+path = "audio/foley/stealth/reitanna_candle_blow_242867.ogg"
+url = "https://cdn.freesound.org/previews/242/242867_950925-hq.ogg"
+sha256 = "da55c24a95a0488237dedf7342b872341ef7082821fd9c4e4bf79fcae3cc3a2c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/242867/"
+author = "Reitanna"
+# Stealth (candle_blow): A candle blown out, several takes.
+[[file]]
+path = "audio/foley/stealth/bbrocer_candle_blow_382667.ogg"
+url = "https://cdn.freesound.org/previews/382/382667_4297074-hq.ogg"
+sha256 = "4ebe1489459b3bb890a3823b85ddf59ce856af6dbcc79696ec39148a7898d136"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bbrocer/sounds/382667/"
+author = "bbrocer"
+# Stealth (candle_blow): A candle flickering, then puffed out.
+[[file]]
+path = "audio/foley/stealth/deqsterslab_candle_blow_826338.ogg"
+url = "https://cdn.freesound.org/previews/826/826338_189858-hq.ogg"
+sha256 = "164fd068b91234c8e5c4d6b9b3c29aed9ab9f333fd6231ca38704219a2a13a7b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DeqstersLab/sounds/826338/"
+author = "DeqstersLab"
+# Stealth (laugh_f): A short woman's laugh.
+[[file]]
+path = "audio/foley/stealth/kalibrk_laugh_f_433921.ogg"
+url = "https://cdn.freesound.org/previews/433/433921_3618969-hq.ogg"
+sha256 = "56ddfb86017432f4e76a1a9170f31bb27113e3d47d0462f4ebd847fcddef5353"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kalibrk/sounds/433921/"
+author = "Kalibrk"
+# Stealth (laugh_f): A short light woman's laugh (Wavelet Audio).
+[[file]]
+path = "audio/foley/stealth/waveletaudio_laugh_f_568121.ogg"
+url = "https://cdn.freesound.org/previews/568/568121_12149323-hq.ogg"
+sha256 = "ed54dd6129eb85fc30aa55dcc5c32868518abb7d0e7fb2f7314ef191a24d06c2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/waveletaudio/sounds/568121/"
+author = "waveletaudio"
+# Stealth (laugh_f): A woman's laughs, soft and hard.
+[[file]]
+path = "audio/foley/stealth/cueckermann_laugh_f_444826.ogg"
+url = "https://cdn.freesound.org/previews/444/444826_8292600-hq.ogg"
+sha256 = "8abc546d30deb88bf7a0ce55855ac1959800def5f8114f130e3ddd3c5883085d"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CUeckermann/sounds/444826/"
+author = "CUeckermann"
+# Stealth (laugh_m): A short man's chuckle.
+[[file]]
+path = "audio/foley/stealth/tiger_v15_laugh_m_231495.ogg"
+url = "https://cdn.freesound.org/previews/231/231495_2476414-hq.ogg"
+sha256 = "2e1adcf9a947cc41dd2b846c3e4c148b5d7438c047a7fae7f09cf75064f93c32"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Tiger_v15/sounds/231495/"
+author = "Tiger_v15"
+# Stealth (laugh_m): A young man laughing.
+[[file]]
+path = "audio/foley/stealth/erikschenkel_laugh_m_257923.ogg"
+url = "https://cdn.freesound.org/previews/257/257923_4286975-hq.ogg"
+sha256 = "2f596c0fb3d37266a5d229b3b2544aad9586c7412568bb68cd45e91364bff3de"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/erikschenkel/sounds/257923/"
+author = "erikschenkel"
+# Stealth (laugh_m): Male laughter.
+[[file]]
+path = "audio/foley/stealth/arbernaut_laugh_m_450528.ogg"
+url = "https://cdn.freesound.org/previews/450/450528_763327-hq.ogg"
+sha256 = "48546db8e912d8bd62091a7297ceecea4812ea8c5dfb007f5344a041e11a5219"
+license = "CC0-1.0"
+source = "https://freesound.org/people/arbernaut/sounds/450528/"
+author = "arbernaut"
+# Stealth (groan_m): An annoyed man's ughh.
+[[file]]
+path = "audio/foley/stealth/sadiquecat_groan_m_801012.ogg"
+url = "https://cdn.freesound.org/previews/801/801012_5287430-hq.ogg"
+sha256 = "9a295b7e9bb3c6cce79062a569857d5d4d6e454b223934caa26b9b164d06838b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sadiquecat/sounds/801012/"
+author = "Sadiquecat"
+# Stealth (groan_m): A man's dismayed ugh.
+[[file]]
+path = "audio/foley/stealth/brookmorgan_groan_m_189565.ogg"
+url = "https://cdn.freesound.org/previews/189/189565_3527874-hq.ogg"
+sha256 = "0c7b8dff79e279957c308f864cb79960fd212dd42f32ebc221f3386daf09d97f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/brookmorgan/sounds/189565/"
+author = "brookmorgan"
+# Stealth (groan_f): A woman's exasperated sigh.
+[[file]]
+path = "audio/foley/stealth/monsterthing_groan_f_663651.ogg"
+url = "https://cdn.freesound.org/previews/663/663651_6113906-hq.ogg"
+sha256 = "0f40569f8a4e177f37d901caefab26a3da1d85290a0f1f397fa07ca38439aea1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/monsterthing/sounds/663651/"
+author = "monsterthing"
