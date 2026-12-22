@@ -1057,9 +1057,13 @@ pub fn loose(world: &mut World, h: Entity, foes: &Foes) {
             world,
             foes.at + across * side - foes.facing.as_dvec3() * (i as f64 * 1.2),
         );
+        // Firearms are rare this far from Tessara: one road in three, the third has a powder
+        // carbine (`gunners`).
+        let gunner = i == 2 && trips % 3 == 2;
         let (skills, weapon) = match i {
             0 => ("soldier", "sword"),
             1 => ("rookie", "sword"),
+            _ if gunner => ("rookie", "carbine"),
             _ => ("rookie", "bow"),
         };
         let face = foes.at + foes.facing.as_dvec3() * 10.0;
@@ -1077,6 +1081,9 @@ pub fn loose(world: &mut World, h: Entity, foes: &Foes) {
                 place: "bell_road".into(),
                 ..Default::default()
             });
+            if gunner {
+                crate::gunners::arm_with_powder(world, e);
+            }
             spawned.push(e.to_bits());
         }
     }

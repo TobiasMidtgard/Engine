@@ -4777,6 +4777,77 @@ fn steps() -> Vec<Step> {
             frames: 16,
             check: None,
         },
+        Step {
+            name: "257_highwayman_gun",
+            // Round 20, gunfights and the last blow. A highwayman with a powder carbine twelve
+            // paces off by day: this world's walnut gun in his hands, shouldered, and the shot
+            // cracking past the hero, the flash and the white smoke at his muzzle.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 15.0);
+                w.resource_mut::<crate::archery::KeepView>().0 = false;
+                clear_highwaymen(w);
+                arm(w, "arming_sword");
+                call(w, "rpg.arms", json!({"out": true}));
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.2);
+                do_soon(w, 1, |w| {
+                    highwayman(w, 12.0, 2.5);
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.55, 4.2, -0.06));
+                do_soon(w, 26, |w| {
+                    let (Some(h), Some(g)) = (hero(w), highwaymen(w).first().copied()) else {
+                        return;
+                    };
+                    let Some(t) = w.get::<Transform>(h).map(|t| t.translation) else {
+                        return;
+                    };
+                    // A near miss over the hero's shoulder.
+                    let at = t + DVec3::Y * 0.7 + DVec3::new(0.6, 0.0, 0.0);
+                    call(
+                        w,
+                        "rpg.gunner_fire",
+                        json!({"id": g.to_bits(), "at": [at.x, at.y, at.z]}),
+                    );
+                });
+            },
+            frames: 28,
+            check: None,
+        },
+        Step {
+            name: "258_gun_smoke",
+            // A breath later: the smoke of the shot hanging white between them while he loads.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| turn_camera(w, 0.9, 5.0, -0.12));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "259_last_blow",
+            // The last wolf of a fight, struck down: the world drops into slow motion and the
+            // view swings out to the side of the blow.
+            enter: |w| {
+                close_menus(w);
+                clear_highwaymen(w);
+                clear_wolves(w);
+                w.insert_resource(crate::killcam::KillCam::default());
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.0);
+                do_soon(w, 1, |w| {
+                    foe_beside(w, 1.4, 0.1, "wolf");
+                });
+                do_soon(w, 4, |w| {
+                    if let Some(&wolf) = wolves(w).first()
+                        && let Some(mut v) = w.get_mut::<engine_npc::NpcVitals>(wolf)
+                    {
+                        v.health = 1.0;
+                    }
+                    swing_soon(w);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
     ]
 }
 
@@ -4835,6 +4906,53 @@ fn torch_ready(w: &mut World) {
     call(w, "rpg.give", json!({"item": "pitch_torch", "count": 1}));
     arm(w, "pitch_torch");
     call(w, "rpg.arms", json!({"out": true}));
+}
+
+/// A highwayman with a powder carbine `ahead` m before the hero and `side` m to the right,
+/// set on the hero.
+fn highwayman(w: &mut World, ahead: f64, side: f64) -> Option<Entity> {
+    let h = hero(w)?;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero().as_dvec3();
+    let right = DVec3::new(-fwd.z, 0.0, fwd.x);
+    let at = t.translation + fwd * ahead + right * side;
+    let v = engine::core::registry::call_api(
+        w,
+        "npc.spawn",
+        json!({"position": [at.x, at.y, at.z], "skills": "rookie", "weapon": "carbine",
+               "faction": "enemy", "squad": 72, "name": "Highwayman with a carbine",
+               "face": [t.translation.x, t.translation.y, t.translation.z]}),
+    )
+    .ok()?;
+    let e = engine::core::registry::resolve_entity(w, &v["id"]).ok()?;
+    w.entity_mut(e).insert(engine_rpg::Opinion {
+        outlook: "bandits".into(),
+        faction: "bandit".into(),
+        ..Default::default()
+    });
+    crate::gunners::arm_with_powder(w, e);
+    call(
+        w,
+        "npc.order",
+        json!({"ids": [e.to_bits()], "order": {"attack": h.to_bits()}}),
+    );
+    Some(e)
+}
+
+/// The tour's highwaymen with carbines.
+fn highwaymen(w: &mut World) -> Vec<Entity> {
+    let mut q = w.query::<(Entity, &Name)>();
+    q.iter(w)
+        .filter(|(_, n)| n.as_str() == "Highwayman with a carbine")
+        .map(|(e, _)| e)
+        .collect()
+}
+
+fn clear_highwaymen(w: &mut World) {
+    for e in highwaymen(w) {
+        w.despawn(e);
+    }
 }
 
 /// A powder carbine in the hero's hands, two packets of rounds, the gun out.
@@ -6756,6 +6874,7 @@ pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>, from: Option<Stri
         .set_source(TimeSource::Manual {
             step_secs: 1.0 / 20.0,
         });
+    app.insert_resource(crate::killcam::KillCam::off());
     app.insert_resource(Tour {
         dir,
         only,
