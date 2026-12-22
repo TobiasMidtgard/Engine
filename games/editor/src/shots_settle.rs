@@ -227,7 +227,7 @@ fn draw_roads(world: &mut World) {
 
 /// Whole places on hills (700 on), and the roads by themselves (820 on). `SETTLE_ONLY` ("700,703") takes those pictures and builds
 /// only their places; `SETTLE_WAIT` is the frames before each; `SETTLE_HOUR` the hour;
-/// `SETTLE_ROLL` other dice for every place; `SETTLE_TRY` ("site bearing out up bearing out
+/// `SETTLE_ROLL` other dice for every place, `SETTLE_RUIN` lets them fall to ruin; `SETTLE_TRY` ("site bearing out up bearing out
 /// up lens; ...") takes trial views from 730 on.
 pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
     let wait = number("SETTLE_WAIT", 24.0) as u32;
@@ -479,6 +479,7 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             crate::town::clear_ghost(world, &mut editor.build);
             editor.build.settle.kind = Some(kind);
             editor.build.settle.roll = roll;
+            editor.build.settle.fallen = std::env::var("SETTLE_RUIN").is_ok();
             town_settle::plan_at(world, &mut editor.build.settle, turns, at);
             let planned = started.elapsed();
             let n = town_settle::build(world, editor);

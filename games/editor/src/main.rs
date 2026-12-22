@@ -86,6 +86,7 @@ mod shots_home;
 mod shots_keth_veyra;
 mod shots_kit;
 mod shots_orath;
+mod shots_ruin;
 mod shots_settle;
 mod shots_sifting_basin;
 mod shots_vantress;
@@ -110,6 +111,7 @@ mod town_icons;
 mod town_lines;
 mod town_mood;
 mod town_paint;
+mod town_ruin;
 mod town_run;
 mod town_settle;
 mod town_ui;
@@ -261,6 +263,7 @@ fn main() {
             Some("kit_dress") => shots_kit::kit_dress(dir),
             Some("kit_home") => shots_home::kit_home(dir),
             Some("kit_paint") => shots_home::kit_paint(dir),
+            Some("kit_ruin") => shots_ruin::kit_ruin(dir),
             Some("kit_settle") => shots_settle::kit_settle(dir),
             Some("kit_landmarks") => shots_kit::kit_landmarks(dir),
             Some("vantress") => shots_vantress::vantress(dir),

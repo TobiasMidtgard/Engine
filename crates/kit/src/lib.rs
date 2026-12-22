@@ -20,11 +20,13 @@
 pub mod build;
 pub mod catalog;
 pub mod ferry;
+pub mod grain;
 pub mod mats;
 pub mod paint;
 pub mod pattern;
 pub mod pieces;
 pub mod road;
+pub mod ruin;
 pub mod traverse;
 
 use std::collections::HashMap;
@@ -32,7 +34,7 @@ use std::sync::Arc;
 
 use engine_assets::{Assets, Handle};
 use engine_core::prelude::*;
-use engine_render::{Image, MaterialRef, Mesh, MeshRef, MeshRenderer, StandardMaterial};
+use engine_render::{Image, MaterialRef, Mesh, MeshRef, MeshRenderer, NoMeshLod, StandardMaterial};
 use engine_world::physics::{Collider, ColliderShape, RigidBody};
 
 pub use build::{Builder, Rng, Solid};
@@ -41,6 +43,7 @@ pub use mats::{Dye, Mat, material};
 pub use paint::Paint;
 pub use pattern::Art;
 pub use road::KitRoad;
+pub use ruin::Ruin;
 
 /// One grid cell, meters.
 pub const CELL: f32 = 4.0;
@@ -164,6 +167,9 @@ pub struct KitPiece {
     /// The colours picked for it, in place of its building's own ([`paint`]).
     #[serde(skip_serializing_if = "Paint::is_none")]
     pub paint: Paint,
+    /// How far it has fallen to ruin ([`ruin`]).
+    #[serde(skip_serializing_if = "Ruin::is_none")]
+    pub ruin: Ruin,
 }
 
 impl Default for KitPiece {
@@ -177,6 +183,7 @@ impl Default for KitPiece {
             seed: 0,
             flags: 0,
             paint: Paint::default(),
+            ruin: Ruin::default(),
         }
     }
 }
@@ -230,10 +237,13 @@ impl KitPiece {
     /// A stable key for pieces that are built alike (FNV-1a of every field but the paint,
     /// which goes on the materials).
     pub fn key(&self) -> u64 {
-        let text = format!(
+        let mut text = format!(
             "{}|{:?}|{:?}|{:?}|{}|{}|{}",
             self.piece, self.style, self.cover, self.size, self.level, self.seed, self.flags
         );
+        if !self.ruin.is_none() {
+            text += &format!("|{:?}", self.ruin);
+        }
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         for b in text.bytes() {
             h ^= b as u64;
@@ -246,8 +256,13 @@ impl KitPiece {
     /// colourings of a building do not make 25 different walls.
     pub fn build(&self) -> Builder {
         let mut b = Builder::new((self.seed / 25) ^ 0x51ed_270b);
+        if self.ruin.is_none() {
+            pieces::build(self, &mut b);
+            return b;
+        }
+        b.keep_parts();
         pieces::build(self, &mut b);
-        b
+        ruin::fall(self, b)
     }
 }
 
@@ -483,8 +498,8 @@ pub fn build_pieces(
                 // The building's colour goes on the material, so the mesh stays shared.
                 let mut m = material(*mat);
                 piece.paint.lay(&mut m, *mat, *dye, piece.seed);
-                if let (Mat::Drawn(art), Some(images)) = (mat, images.as_mut()) {
-                    wear(&mut m, *art, images);
+                if let Some(images) = images.as_mut() {
+                    wear(&mut m, *mat, images);
                 }
                 m
             };
@@ -505,6 +520,10 @@ pub fn build_pieces(
                 Mat::Drawn(Art::Flame(from)) if !ghost => {
                     let from = from + (e.index_u32() % pattern::FLAME_FRAMES as u32) as u8;
                     commands.entity(part).insert(KitFire { from });
+                }
+                // (Simplified, a wall of ivy loses leaf after leaf and stands bare from afar.)
+                Mat::Drawn(Art::Ivy(_)) => {
+                    commands.entity(part).insert(NoMeshLod);
                 }
                 _ => {}
             }
@@ -557,8 +576,24 @@ pub fn build_pieces(
     }
 }
 
-/// Lay a picture on a material (painted the first time a piece wears it).
-fn wear(m: &mut StandardMaterial, art: Art, images: &mut Assets<Image>) {
+/// Lay its picture on a material that has one (painted the first time a piece wears it).
+fn wear(m: &mut StandardMaterial, mat: Mat, images: &mut Assets<Image>) {
+    if let Mat::Sawn(_) = mat {
+        // (Both are painted at once: the relief is kept for the line after.)
+        let mut relief = None;
+        m.base_color_texture = Some(images.get_or_insert_keyed("kit/grain", || {
+            let (colour, bumps) = grain::paint();
+            relief = Some(bumps);
+            colour
+        }));
+        m.normal_texture = Some(images.get_or_insert_keyed("kit/grain/relief", || {
+            relief.unwrap_or_else(|| grain::paint().1)
+        }));
+        return;
+    }
+    let Mat::Drawn(art) = mat else {
+        return;
+    };
     let image = images.get_or_insert_keyed(&format!("kit/{art:?}"), || art.paint());
     m.base_color_texture = Some(image);
     if matches!(art, Art::Flame(_)) {
@@ -678,7 +713,7 @@ mod tests {
         let span = |b: &crate::build::Builder, mat: Mat| {
             let mut x = (f32::MAX, f32::MIN);
             for (m, _, mesh) in &b.meshes {
-                if *m == mat {
+                if m.whole() == mat {
                     for v in &mesh.vertices {
                         x = (x.0.min(v.position[0]), x.1.max(v.position[0]));
                     }

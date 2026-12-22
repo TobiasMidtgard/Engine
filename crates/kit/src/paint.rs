@@ -91,7 +91,7 @@ impl Paint {
     /// The coat this paint lays on a material, and how far it hides what is under it.
     fn on(&self, mat: Mat, dye: Dye) -> Option<(Coat, f32)> {
         let from = |pots: &[Coat], n: u8| pots.get((n as usize).checked_sub(1)?).copied();
-        match (mat, dye) {
+        match (mat.whole(), dye) {
             (_, Dye::Plaster) | (Mat::Lacquer, _) => Some((from(&LIMEWASH, self.walls)?, 1.0)),
             (Mat::Stone | Mat::Ashlar | Mat::Brick | Mat::Mortar, _) => {
                 Some((from(&LIMEWASH, self.walls)?, ON_STONE))
@@ -113,7 +113,7 @@ impl Paint {
         };
         // (What the texture is by itself is taken out, so the wall comes out the colour that
         // was picked, with the texture's light and dark on it.)
-        let under = m.preset.map_or([1.0; 3], |p| p.mean_albedo());
+        let under = mat.under(m);
         let picked = StandardMaterial::hex(coat.rgb).base_color;
         for k in 0..3 {
             let own = m.base_color[k];

@@ -126,12 +126,21 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     });
     crate::town_mood::rows(ui, world);
     let tool = &mut editor.build;
-    let (dressing, painting) = (tool.dressed.brush, tool.paint.brush);
+    let held = [tool.dressed.brush, tool.paint.brush, tool.ruin.brush];
     crate::town_dress::row(ui, &mut tool.dressed);
     crate::town_paint::rows(ui, &mut tool.paint);
+    crate::town_ruin::rows(ui, &mut tool.ruin);
     // (One brush at a time: the one just taken up.)
-    tool.paint.brush &= !(tool.dressed.brush && !dressing);
-    tool.dressed.brush &= !(tool.paint.brush && !painting);
+    let brushes = [
+        &mut tool.dressed.brush,
+        &mut tool.paint.brush,
+        &mut tool.ruin.brush,
+    ];
+    if let Some(new) = (0..3).find(|&k| *brushes[k] && !held[k]) {
+        for (k, on) in brushes.into_iter().enumerate() {
+            *on = k == new;
+        }
+    }
     // What is picked now. When that changed since the last frame, by a click here or from
     // elsewhere, its tab comes to the front.
     let pick = if let Some(k) = tool.settle.kind {
@@ -151,11 +160,14 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     };
     if tool.tab_pick != pick.1 {
         // (A tool never used yet opens on the blueprints, where a first house is one click.)
-        if !tool.tab_pick.is_empty() || pick.1 != "piece:wall" {
+        let used = !tool.tab_pick.is_empty();
+        if used || pick.1 != "piece:wall" {
             tool.tab = pick.0;
         }
         tool.tab_pick = pick.1;
-        tool.put_brushes_away();
+        if used {
+            tool.put_brushes_away();
+        }
     }
     let root = world
         .get_resource::<engine::assets::AssetServer>()

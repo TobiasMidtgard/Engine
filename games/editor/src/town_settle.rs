@@ -130,6 +130,8 @@ pub struct Settle {
     pub roll: u32,
     /// Grass grows between the houses and round them.
     pub grass: bool,
+    /// Nobody has lived there for a long time.
+    pub fallen: bool,
     pub hover: Option<DVec3>,
     plan: Option<(String, Plan)>,
     /// The ground felt so far, on a lattice of [`FEEL`] (`None`: water, or something built).
@@ -143,6 +145,7 @@ impl Default for Settle {
             size: 1,
             roll: 0,
             grass: true,
+            fallen: false,
             hover: None,
             plan: None,
             felt: HashMap::new(),
@@ -1632,7 +1635,8 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
             commands.extend(crate::town_lines::lay(world, kind, pts));
         }
     }
-    let mut houses = Vec::new();
+    let fallen = editor.build.settle.fallen;
+    let (mut houses, mut roots) = (Vec::new(), Vec::new());
     let mut brush = Rng::new(editor.build.settle.roll.wrapping_mul(97) + 5);
     for lot in &plan.lots {
         let mut bp = blueprints::plan(lot.key, lot.size, lot.style, lot.cover, lot.hip);
@@ -1652,12 +1656,18 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
             // (A well: pieces of nobody's.)
             let f = (lot.at.translation, lot.at.rotation.as_dquat());
             for it in bp.items {
-                commands.push(town::spawn_kit(world, &it.piece, town::to_world(f, it.at), None).1);
+                let (e, cmd) = town::spawn_kit(world, &it.piece, town::to_world(f, it.at), None);
+                commands.push(cmd);
+                roots.push(e);
             }
             continue;
         };
+        // (A ruin is nobody's home.)
+        let lived_in = use_ != BuildingUse::Yard;
+        let use_ = if fallen { BuildingUse::Yard } else { use_ };
         let (b, cmd) = town::new_building_named(world, &editor.build, lot.at, name, use_.clone());
         commands.push(cmd);
+        roots.push(b);
         let base = town::building_seed(world, Some(b));
         for it in bp.seeded(base).items {
             commands.push(town::spawn_kit(world, &it.piece, it.at, Some(b)).1);
@@ -1666,7 +1676,7 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
             commands.push(town::spawn_kit(world, &piece, at, Some(b)).1);
         }
         commands.extend(town::sync(world, b));
-        if use_ != BuildingUse::Yard {
+        if lived_in {
             houses.push(b);
         }
     }
@@ -1678,8 +1688,22 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
         let p = flat(p);
         !plan.ways.iter().any(|t| t.holds(p, 0.1)) && !plan.taken.iter().any(|t| t.holds(p, 0.15))
     };
-    let (dressed, _) = crate::town_dress::dress_with(world, editor, &houses, &clear);
+    let homes: &[Entity] = if fallen { &[] } else { &houses };
+    let (dressed, _) = crate::town_dress::dress_with(world, editor, homes, &clear);
     commands.extend(dressed);
+    if fallen {
+        for (k, b) in roots.into_iter().enumerate() {
+            let how = 0.42 + 0.3 * brush.below(100) as f32 / 100.0;
+            let green = 0.6 + 0.4 * brush.below(100) as f32 / 100.0;
+            commands.extend(crate::town_ruin::ruin_with(
+                world,
+                b,
+                how,
+                green,
+                k as u32 + 1,
+            ));
+        }
+    }
     for (species, at, size) in &plan.trees {
         commands.extend(plant(world, species, *at, *size));
     }
@@ -1853,6 +1877,11 @@ pub fn row(ui: &mut egui::Ui, tool: &mut Settle, icons: &mut town_icons::Icons) 
             }
             ui.checkbox(&mut tool.grass, "Grass")
                 .on_hover_text("Turf between the houses and a meadow with flowers round them");
+            ui.checkbox(&mut tool.fallen, "In ruins").on_hover_text(
+                "Nobody has lived there for a long time: roofs are down, walls broken and \
+                     overgrown. \"Old and ruined\" up there takes them one by one, back to \
+                     whole if you like",
+            );
         });
     }
     if let (Some(kind), Some((_, plan))) = (tool.kind, &tool.plan)

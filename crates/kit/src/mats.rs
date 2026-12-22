@@ -6,6 +6,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::pattern::Art;
 
+/// The woods a timber can be ([`Mat::Sawn`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Wood {
+    Beam,
+    Planks,
+    Boards,
+    Roof,
+    Shutter,
+    Shingle,
+    Lacquer,
+    LacquerRed,
+    Deck,
+}
+
 /// A surface pieces are made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Mat {
@@ -134,11 +148,57 @@ pub enum Mat {
     /// Gold leaf on a painted board: letters and mouldings that read from across the water in
     /// any light, where polished [`Mat::Gold`] only mirrors a dark sky.
     Gilt,
+    /// One length of timber by itself, a post, a board or a beam, its grain running the long
+    /// way ([`crate::grain`]). The builder makes a narrow box of wood this; a wide one keeps
+    /// the engine's planks, side by side with joints.
+    Sawn(Wood),
     /// Cloth (or a page, or fire) that wears a picture: its mesh lays it out by UV, 0 to 1.
     Drawn(Art),
 }
 
 impl Mat {
+    /// This wood as one length of timber, if it is wood.
+    pub fn sawn(self) -> Option<Mat> {
+        Some(Mat::Sawn(match self {
+            Mat::Beam => Wood::Beam,
+            Mat::Planks => Wood::Planks,
+            Mat::Boards => Wood::Boards,
+            Mat::Roof => Wood::Roof,
+            Mat::Shutter => Wood::Shutter,
+            Mat::Shingle => Wood::Shingle,
+            Mat::Lacquer => Wood::Lacquer,
+            Mat::LacquerRed => Wood::LacquerRed,
+            Mat::Deck => Wood::Deck,
+            Mat::Sawn(wood) => wood,
+            _ => return None,
+        }))
+    }
+
+    /// The wood a timber is of, by its name for planks; anything else is itself.
+    pub fn whole(self) -> Mat {
+        match self {
+            Mat::Sawn(Wood::Beam) => Mat::Beam,
+            Mat::Sawn(Wood::Planks) => Mat::Planks,
+            Mat::Sawn(Wood::Boards) => Mat::Boards,
+            Mat::Sawn(Wood::Roof) => Mat::Roof,
+            Mat::Sawn(Wood::Shutter) => Mat::Shutter,
+            Mat::Sawn(Wood::Shingle) => Mat::Shingle,
+            Mat::Sawn(Wood::Lacquer) => Mat::Lacquer,
+            Mat::Sawn(Wood::LacquerRed) => Mat::LacquerRed,
+            Mat::Sawn(Wood::Deck) => Mat::Deck,
+            mat => mat,
+        }
+    }
+
+    /// What the pictures on this surface's material `m` come to on average (linear): its
+    /// colour times this is the colour it shows from across the street.
+    pub fn under(self, m: &StandardMaterial) -> [f32; 3] {
+        match self {
+            Mat::Sawn(_) => [crate::grain::MEAN; 3],
+            _ => m.preset.map_or([1.0; 3], |p| p.mean_albedo()),
+        }
+    }
+
     /// Glass and water draw no shadow and have no collider.
     pub fn casts_shadow(self) -> bool {
         !matches!(
@@ -171,7 +231,7 @@ impl Mat {
         use Mat::*;
         match self {
             Beam | Planks | Boards | Roof | Shutter | Bark | Shingle | Lacquer | LacquerRed
-            | Deck | Bamboo => "wood",
+            | Deck | Bamboo | Sawn(_) => "wood",
             Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
             | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushPaving
             | HushWet | Seam | Blackstone | DamStone | DamWet => "rock",
@@ -187,7 +247,7 @@ impl Mat {
             | StreamWater | Runnel | Foam | LakeWater | RiverWater => "water",
             Drawn(Art::Flame(_)) => "default",
             Drawn(Art::Shield(_)) => "wood",
-            Drawn(Art::Hay | Art::Tuft(_)) => "leaves",
+            Drawn(Art::Hay | Art::Tuft(_) | Art::Ivy(_) | Art::Posy(_)) => "leaves",
             Drawn(_) => "fabric",
             Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
         }
@@ -439,6 +499,22 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_roughness(0.8)
             .with_emissive([1.0, 0.62, 0.3], 4.0),
         Mat::Gold => hex(0xd4a640).with_metallic(1.0).with_roughness(0.3),
+        // (Its grain is laid on when the piece is built, as the pictures below are.)
+        Mat::Sawn(wood) => {
+            let planks = material(Mat::Sawn(wood).whole());
+            let mut m = hex(0xffffff).with_roughness(match wood {
+                Wood::Lacquer => 0.36,
+                Wood::LacquerRed => 0.32,
+                Wood::Deck | Wood::Planks => 0.64,
+                _ => 0.76,
+            });
+            // The colour the same wood has in planks.
+            let under = planks.preset.map_or([1.0; 3], |p| p.mean_albedo());
+            for (k, u) in under.iter().enumerate() {
+                m.base_color[k] = planks.base_color[k] * u / crate::grain::MEAN;
+            }
+            m
+        }
         // (The picture itself is laid on when the piece is built.)
         Mat::Drawn(Art::Flame(_)) => {
             let mut m = hex(0x000000)
@@ -455,6 +531,16 @@ pub fn material(m: Mat) -> StandardMaterial {
                 .with_roughness(1.0)
                 .with_subsurface(0.3)
                 .with_alpha_mask(0.45);
+            m.double_sided = true;
+            m
+        }
+        Mat::Drawn(Art::Ivy(_) | Art::Posy(_)) => {
+            // (Matt: a sheen on hundreds of leaves turned a wall white against the light.)
+            let mut m = hex(0xffffff)
+                .with_roughness(0.95)
+                .with_subsurface(0.35)
+                .with_alpha_mask(0.5);
+            m.reflectance = 0.2;
             m.double_sided = true;
             m
         }

@@ -2,11 +2,14 @@
 //! mesh per material, with a tint per stone, tile or plank (vertex colors multiply the
 //! material's color) so a wall of a hundred stones is one draw and no two stones look alike.
 
+use std::ops::Range;
+
 use engine_core::math::{Quat, Vec2, Vec3, Vec4};
 use engine_render::Mesh;
 use engine_render::mesh::{cuboid, cylinder, rounded_cuboid, uv_sphere};
 
 use crate::mats::{Dye, Mat};
+use crate::pattern::Art;
 
 /// A steady random stream (xorshift), so a piece looks the same on every build. It draws
 /// through a shared reference, so `b.cube(.., b.rng.s())` reads naturally.
@@ -63,6 +66,36 @@ pub struct Solid {
     pub mat: Mat,
 }
 
+/// What shape a part was made in, for whoever has to cut it ([`crate::ruin`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Kind {
+    #[default]
+    Other,
+    /// A box, its edges chamfered or not.
+    Box,
+    /// A flat polygon (counter-clockwise, about the part's middle) made thick along Z.
+    Slab(Vec<Vec2>),
+    /// A round rod along Y.
+    Rod,
+    /// A round tower's core, standing along Y.
+    Drum,
+}
+
+/// One shape of a piece: a stone, a tile, a plank.
+#[derive(Debug, Clone)]
+pub struct Part {
+    /// Which of the builder's meshes it is in, and where.
+    pub mesh: usize,
+    pub vertices: Range<usize>,
+    pub indices: Range<usize>,
+    /// The box round it, in the piece's frame: its middle, its turn and half its size.
+    pub at: Vec3,
+    pub rot: Quat,
+    pub half: Vec3,
+    pub tint: Vec3,
+    pub kind: Kind,
+}
+
 /// Collects a piece's geometry.
 pub struct Builder {
     /// One mesh per material and dye.
@@ -73,6 +106,10 @@ pub struct Builder {
     pub tint: Vec3,
     /// The building colour what is added next takes from its material (see [`Dye`]).
     pub dye: Dye,
+    /// The shapes one by one, when they are kept ([`Builder::keep_parts`]).
+    pub parts: Option<Vec<Part>>,
+    /// What the next shape is.
+    kind: Kind,
     pos: Vec3,
     rot: Quat,
 }
@@ -85,9 +122,22 @@ impl Builder {
             rng: Rng::new(seed),
             tint: Vec3::ONE,
             dye: Dye::None,
+            parts: None,
+            kind: Kind::Other,
             pos: Vec3::ZERO,
             rot: Quat::IDENTITY,
         }
+    }
+
+    /// Remember every shape that is added from here on, so that the piece can be taken apart.
+    pub fn keep_parts(&mut self) {
+        self.parts.get_or_insert_default();
+    }
+
+    /// Says what the next shape added is.
+    pub fn next_is(&mut self, kind: Kind) -> &mut Self {
+        self.kind = kind;
+        self
     }
 
     /// Build inside a frame moved to `at` and turned by `rot` (frames nest).
@@ -136,9 +186,9 @@ impl Builder {
         self
     }
 
-    fn bucket(&mut self, mat: Mat) -> &mut Mesh {
+    fn bucket(&mut self, mat: Mat) -> usize {
         let dye = self.dye;
-        let i = match self
+        match self
             .meshes
             .iter()
             .position(|(m, d, _)| *m == mat && *d == dye)
@@ -148,8 +198,7 @@ impl Builder {
                 self.meshes.push((mat, dye, Mesh::default()));
                 self.meshes.len() - 1
             }
-        };
-        &mut self.meshes[i].2
+        }
     }
 
     /// Add a mesh at `at` turned by `rot` (in the current frame).
@@ -158,10 +207,23 @@ impl Builder {
         let r = fr * rot;
         let p = fp + fr * at;
         let color = Vec4::new(self.tint.x, self.tint.y, self.tint.z, 1.0).to_array();
-        let out = self.bucket(mat);
+        let kind = std::mem::take(&mut self.kind);
+        let grain = (kind == Kind::Box)
+            .then(|| Grain::of(mat, mesh, p))
+            .flatten();
+        let mat = if grain.is_some() {
+            mat.sawn().unwrap_or(mat)
+        } else {
+            mat
+        };
+        let i = self.bucket(mat);
+        let out = &mut self.meshes[i].2;
         let base = out.vertices.len() as u32;
         out.vertices.extend(mesh.vertices.iter().map(|v| {
             let mut v = *v;
+            if let Some(grain) = &grain {
+                v.uv = grain.uv(v.position.into(), v.normal.into()).to_array();
+            }
             v.position = (p + r * Vec3::from(v.position)).to_array();
             v.normal = (r * Vec3::from(v.normal)).to_array();
             v.color = [
@@ -172,7 +234,35 @@ impl Builder {
             ];
             v
         }));
+        let first = out.indices.len();
         out.indices.extend(mesh.indices.iter().map(|i| i + base));
+        if let Some(parts) = &mut self.parts {
+            let (lo, hi) = mesh
+                .vertices
+                .iter()
+                .fold((Vec3::MAX, Vec3::MIN), |(lo, hi), v| {
+                    let q = Vec3::from(v.position);
+                    (lo.min(q), hi.max(q))
+                });
+            if lo.x <= hi.x {
+                let mid = (lo + hi) * 0.5;
+                parts.push(Part {
+                    mesh: i,
+                    vertices: base as usize..base as usize + mesh.vertices.len(),
+                    indices: first..first + mesh.indices.len(),
+                    at: p + r * mid,
+                    rot: r,
+                    half: (hi - lo) * 0.5,
+                    tint: self.tint,
+                    kind: match kind {
+                        Kind::Slab(o) => {
+                            Kind::Slab(o.iter().map(|q| *q - mid.truncate()).collect())
+                        }
+                        k => k,
+                    },
+                });
+            }
+        }
     }
 
     /// A sharp box `size` with its middle at `at`.
@@ -182,7 +272,7 @@ impl Builder {
 
     pub fn cube_r(&mut self, mat: Mat, size: Vec3, at: Vec3, rot: Quat) -> &mut Self {
         if size.min_element() > 0.0 {
-            self.add(mat, &cuboid(size), at, rot);
+            self.next_is(Kind::Box).add(mat, &cuboid(size), at, rot);
         }
         self
     }
@@ -194,7 +284,8 @@ impl Builder {
         if c < 0.004 {
             return self.cube_r(mat, size, at, rot);
         }
-        self.add(mat, &chamfer_box(size, c), at, rot);
+        self.next_is(Kind::Box)
+            .add(mat, &chamfer_box(size, c), at, rot);
         self
     }
 
@@ -239,7 +330,8 @@ impl Builder {
             return;
         }
         let rot = Quat::from_rotation_arc(Vec3::Y, d / len);
-        self.add(mat, &cylinder(r, r, len, segs.max(3)), (a + b) * 0.5, rot);
+        self.next_is(Kind::Rod)
+            .add(mat, &cylinder(r, r, len, segs.max(3)), (a + b) * 0.5, rot);
     }
 
     /// A box `w` wide and `d` deep from `a` to `b`, its width kept level where it can be.
@@ -314,7 +406,8 @@ impl Builder {
             m.indices
                 .extend_from_slice(&[base, base + 2, base + 1, base, base + 3, base + 2]);
         }
-        self.add(mat, &m, at, rot);
+        self.next_is(Kind::Slab(poly.to_vec()))
+            .add(mat, &m, at, rot);
     }
 
     /// A ring of `n` box segments around Y (a round tower's course, a well's rim): radius `r`
@@ -333,11 +426,116 @@ impl Builder {
         self.plain();
     }
 
+    /// A small picture (leaves, flowers) on a card `size` bent out like a cushion, facing +Z,
+    /// its normals fanned so that the light goes round it. `light` is its brightness.
+    pub fn card(&mut self, art: Art, at: Vec3, rot: Quat, size: Vec2, light: f32) {
+        let mut m = Mesh::default();
+        for j in 0..3 {
+            for i in 0..3 {
+                let (u, v) = (i as f32 * 0.5, j as f32 * 0.5);
+                let (x, y) = (u - 0.5, 0.5 - v);
+                let out = 0.16 * (1.0 - (x * x + y * y) * 2.0) * size.min_element();
+                let mut p = engine_render::Vertex::new(
+                    Vec3::new(x * size.x, y * size.y, out),
+                    Vec3::new(x * 0.9, y * 0.9 + 0.25, 1.0).normalize(),
+                    Vec2::new(u, v),
+                );
+                p.color = [light, light, light, 1.0];
+                m.vertices.push(p);
+            }
+        }
+        for j in 0..2u32 {
+            for i in 0..2u32 {
+                let a = j * 3 + i;
+                m.indices
+                    .extend_from_slice(&[a, a + 3, a + 1, a + 1, a + 3, a + 4]);
+            }
+        }
+        self.plain();
+        self.add(Mat::Drawn(art), &m, at, rot);
+    }
+
     pub fn triangles(&self) -> usize {
         self.meshes
             .iter()
             .map(|(_, _, m)| m.indices.len() / 3)
             .sum()
+    }
+}
+
+/// How the grain lies on a timber: along it, with a stretch of wood of its own.
+struct Grain {
+    along: Vec3,
+    from: Vec2,
+}
+
+impl Grain {
+    /// Wider than this a wooden box is planks side by side, not one timber, meters.
+    const WIDEST: f32 = 0.46;
+
+    /// The grain of box `mesh` at `p` in its piece, if it is a timber.
+    fn of(mat: Mat, mesh: &Mesh, p: Vec3) -> Option<Self> {
+        mat.sawn()?;
+        let mut half = Vec3::ZERO;
+        for v in &mesh.vertices {
+            half = half.max(Vec3::from(v.position).abs());
+        }
+        let along = if half.x >= half.y && half.x >= half.z {
+            Vec3::X
+        } else if half.y >= half.z {
+            Vec3::Y
+        } else {
+            Vec3::Z
+        };
+        let across = (half * (Vec3::ONE - along)).max_element();
+        if across * 2.0 > Self::WIDEST && !matches!(mat, Mat::Sawn(_)) {
+            return None;
+        }
+        // (From where it stands, so that a piece comes out the same every time.)
+        let from = |a: Vec3| (p.dot(a) * 7.13 + 0.37).rem_euclid(1.0);
+        Some(Self {
+            along,
+            from: Vec2::new(
+                from(Vec3::new(0.91, 1.7, 1.31)),
+                from(Vec3::new(1.23, 0.57, 0.83)),
+            ),
+        })
+    }
+
+    /// Where a point of the timber (in the box's own frame) lies on the picture.
+    fn uv(&self, at: Vec3, normal: Vec3) -> Vec2 {
+        let n = normal * (Vec3::ONE - self.along);
+        // Round the timber face by face, each a stretch further across the picture.
+        let (across, face) = if n.length_squared() < 0.25 {
+            // Its sawn end: the grain end on is taken for a short piece of it.
+            let a = Vec3::ONE - self.along;
+            return self.from + Vec2::new(at.dot(a * Vec3::new(1.0, 1.0, 0.6)), at.dot(a) * 0.1);
+        } else if (n.x.abs() >= n.y.abs() && n.x.abs() >= n.z.abs() && self.along != Vec3::X)
+            || self.along == Vec3::X && n.y.abs() >= n.z.abs()
+        {
+            (
+                if self.along == Vec3::Z {
+                    Vec3::Y
+                } else {
+                    Vec3::Z
+                },
+                0.0,
+            )
+        } else {
+            (
+                if self.along == Vec3::X {
+                    Vec3::Y
+                } else {
+                    Vec3::X
+                },
+                0.37,
+            )
+        };
+        self.from
+            + Vec2::new(
+                at.dot(across) / crate::grain::LENGTH.x + face,
+                at.dot(self.along) / crate::grain::LENGTH.y,
+            )
     }
 }
 

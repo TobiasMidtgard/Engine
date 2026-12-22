@@ -44,6 +44,10 @@ pub enum Art {
     Hay,
     /// A tuft of straws standing out of it, clear between them.
     Tuft(u8),
+    /// A clump of ivy leaves, clear round them.
+    Ivy(u8),
+    /// A geranium of a window box: its leaves and three or four heads of flowers.
+    Posy(u8),
 }
 
 /// A fire goes round in this many pictures.
@@ -188,6 +192,8 @@ impl Art {
             Art::Flame(_) => (96, 160, Vec2::new(0.6, 1.0)),
             Art::Hay => (1024, 344, Vec2::new(4.8, 1.6)),
             Art::Tuft(_) => (192, 160, Vec2::new(0.6, 0.5)),
+            Art::Ivy(_) => (256, 256, Vec2::new(0.5, 0.5)),
+            Art::Posy(_) => (256, 224, Vec2::new(0.4, 0.35)),
         }
     }
 
@@ -278,6 +284,8 @@ impl Art {
             Art::Flame(f) => return flame(u, v, f),
             Art::Hay => haycock(x, y, m),
             Art::Tuft(k) => return tuft(x, y, m, k),
+            Art::Ivy(k) => return ivy(x, y, m, k),
+            Art::Posy(k) => return posy(x, y, m, k),
         };
         c.extend(1.0)
     }
@@ -369,6 +377,117 @@ fn tuft(x: f32, y: f32, m: Vec2, k: u8) -> Vec4 {
     }
     // (Straw-coloured where it is clear, so that no dark edge shows from afar.)
     straw(0.5).extend(0.0)
+}
+
+/// Ivy: leaves with five points lapped like scales, the ones on top lighter, stems between.
+fn ivy(x: f32, y: f32, m: Vec2, k: u8) -> Vec4 {
+    const DEEP: Vec3 = Vec3::new(0.021, 0.052, 0.014);
+    const FRESH: Vec3 = Vec3::new(0.085, 0.15, 0.03);
+    let p = Vec2::new(x, y);
+    // From the top one down.
+    for n in 0..46 {
+        let h = |i: i32| hash(n, i, 131 + i32::from(k));
+        let (a, r) = (h(0) * TAU, h(1).sqrt() * 0.4);
+        let mid = m * 0.5 + Vec2::from_angle(a) * r * m.x;
+        // They hang, each a little its own way.
+        let turn = (h(2) - 0.5) * 1.5 + (mid.x / m.x - 0.5) * 1.1;
+        let size = m.x * (0.075 + 0.055 * h(3));
+        let d = p - mid;
+        let (s, c) = turn.sin_cos();
+        let q = Vec2::new(d.x * c + d.y * s, d.y * c - d.x * s) / size;
+        // (q.y runs down to the leaf's tip.)
+        let angle = q.x.atan2(q.y);
+        let points = (angle * 2.5).cos().abs().powf(1.5);
+        let reach = 0.5 + 0.5 * points - 0.16 * ramp(2.2, 3.1, angle.abs());
+        let far = q.length() / reach;
+        if far < 1.0 {
+            let tone = h(4);
+            let rib = q.x.abs() < 0.035 && q.y > -0.4;
+            let vein = ((angle * 2.5).sin().abs() < 0.07) && far < 0.85;
+            // The deeper in the clump, the darker.
+            let deep = 1.0 - 0.6 * n as f32 / 46.0;
+            let mut col = DEEP.lerp(FRESH, 0.15 + 0.75 * tone * tone) * deep;
+            col *= 0.82 + 0.3 * q.y + 0.12 * q.x;
+            if rib || vein {
+                col *= 1.45;
+            }
+            if h(5) > 0.93 {
+                col = col.lerp(Vec3::new(0.16, 0.05, 0.02), 0.45);
+            }
+            return (col * ramp(1.02, 0.86, far).mul_add(0.35, 0.65)).extend(1.0);
+        }
+    }
+    DEEP.extend(0.0)
+}
+
+/// A geranium: round scalloped leaves with a darker ring in them, and over them flowers in
+/// heads on thin stems: red, gold, violet or white by `k`.
+fn posy(x: f32, y: f32, m: Vec2, k: u8) -> Vec4 {
+    const LEAF: Vec3 = Vec3::new(0.055, 0.12, 0.025);
+    let p = Vec2::new(x, y);
+    let petal = [
+        Vec3::new(0.62, 0.028, 0.02),
+        Vec3::new(0.78, 0.36, 0.03),
+        Vec3::new(0.3, 0.09, 0.42),
+        Vec3::new(0.72, 0.68, 0.62),
+    ][k as usize % 4];
+    let h = |n: i32, i: i32| hash(n, i, 171 + i32::from(k));
+    // The heads, a dozen florets each, the front ones over the ones behind.
+    let heads = 5;
+    let head = |n: i32| {
+        let across = (n as f32 + 0.5 + 0.6 * (h(n, 0) - 0.5)) / heads as f32;
+        Vec2::new(m.x * (0.1 + 0.8 * across), m.y * (0.13 + 0.24 * h(n, 1)))
+    };
+    for n in 0..heads {
+        let mid = head(n);
+        if (p - mid).length() > 0.05 {
+            continue;
+        }
+        for i in 0..15 {
+            let g = |j: i32| h(n * 40 + i + 50, j);
+            let off = Vec2::from_angle(g(0) * TAU) * (g(1).sqrt() * 0.031);
+            let d = p - mid - off * Vec2::new(1.0, 0.75);
+            let r = 0.0115 * (0.8 + 0.4 * g(2));
+            let lobe = 0.72 + 0.28 * (d.x.atan2(d.y) * 2.5 + g(3) * TAU).cos().abs();
+            let far = d.length() / (r * lobe);
+            if far < 1.0 {
+                let shade = 0.6 + 0.55 * g(4) - 0.25 * (off.y / 0.031);
+                let eye = if far < 0.2 { 0.55 } else { 1.0 };
+                return (petal * shade * eye).extend(1.0);
+            }
+        }
+    }
+    // Its leaves, from the top one down.
+    for n in 0..34 {
+        let g = |j: i32| h(n + 700, j);
+        let mid = Vec2::new(
+            m.x * (0.1 + 0.8 * g(0)),
+            m.y * (0.42 + 0.46 * (1.0 - g(1) * g(1))),
+        );
+        let d = (p - mid) * Vec2::new(1.0, 1.25);
+        let r = 0.027 + 0.017 * g(2);
+        let a = d.x.atan2(d.y) + g(3) * 2.0;
+        let edge = 1.0 - 0.09 * (a * 4.5).sin().abs();
+        // (The slit where the stem comes in.)
+        let far = d.length() / (r * edge * (1.0 - 0.45 * ramp(0.35, 0.0, a.abs())));
+        if far < 1.0 {
+            let ring = ramp(0.45, 0.58, far) * ramp(0.8, 0.66, far);
+            let rib = ((a * 3.5).sin().abs() < 0.09) as u8 as f32;
+            let deep = 1.0 - 0.62 * n as f32 / 34.0;
+            let c = LEAF * (0.75 + 0.75 * g(4)) * deep * (1.0 - 0.42 * ring + 0.3 * rib);
+            return c.extend(1.0);
+        }
+    }
+    // The stems.
+    for n in 0..heads {
+        let top = head(n);
+        let foot = Vec2::new(m.x * 0.5 + (top.x - m.x * 0.5) * 0.7, m.y * 0.7);
+        if across(p, top, foot, 0.0028) < 1.0 {
+            return (LEAF * 0.9).extend(1.0);
+        }
+    }
+    let clear = if y < m.y * 0.36 { petal } else { LEAF };
+    (clear * 0.7).extend(0.0)
 }
 
 /// The threads of a weave as a brightness: each warp and weft thread a little lighter or
@@ -678,7 +797,7 @@ fn flame(u: f32, v: f32, f: u8) -> Vec4 {
 mod tests {
     use super::*;
 
-    const ALL: [Art; 15] = [
+    const ALL: [Art; 19] = [
         Art::Blanket(0),
         Art::Rug(1),
         Art::Banner(1),
@@ -694,6 +813,10 @@ mod tests {
         Art::Flame(3),
         Art::Hay,
         Art::Tuft(1),
+        Art::Ivy(0),
+        Art::Ivy(1),
+        Art::Posy(0),
+        Art::Posy(2),
     ];
 
     /// Every picture has something on it, and is small enough to share by the dozen.

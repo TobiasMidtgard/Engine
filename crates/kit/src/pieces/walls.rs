@@ -8,6 +8,7 @@ use engine_core::math::{Quat, Vec2, Vec3};
 
 use crate::build::Builder;
 use crate::mats::{Dye, Mat};
+use crate::pattern::Art;
 use crate::{KitPiece, Style};
 
 /// A hole in a wall: `w` wide, from `low` to `high` above the floor, centered at `x`.
@@ -1034,30 +1035,39 @@ fn window(p: &KitPiece, b: &mut Builder, o: Opening, t: f32, shutters: bool) {
             Vec3::new(o.x, o.low - 0.2, bz),
             Quat::IDENTITY,
         );
-        for i in 0..9 {
-            let x = o.x - o.w * 0.45 + o.w * 0.9 * i as f32 / 8.0;
-            b.vary(0.15);
-            b.ball(
-                Mat::Leaves,
-                b.rng.range(0.07, 0.11),
-                Vec3::new(
-                    x,
-                    o.low - 0.06 + b.rng.range(0.0, 0.05),
-                    bz + b.rng.s() * 0.05,
-                ),
-                6,
+        // Geraniums shoulder to shoulder, some leaning out, and a little ivy over the edge.
+        let kind = ((p.seed / 25) % 4) as u8;
+        let n = (o.w / 0.17).round().max(3.0) as usize;
+        for i in 0..n {
+            let x = o.x + (o.w * 0.94) * ((i as f32 + 0.5) / n as f32 - 0.5);
+            let size = b.rng.range(0.34, 0.43);
+            let lean = b.rng.range(-0.1, 0.45);
+            let turn = Quat::from_rotation_y(b.rng.s() * 0.55) * Quat::from_rotation_x(lean);
+            let at = Vec3::new(
+                x + b.rng.s() * 0.02,
+                o.low - 0.1 + size * 0.36,
+                bz - 0.03 + 0.09 * lean + b.rng.s() * 0.03,
             );
-            let flower =
-                [Mat::FlowerRed, Mat::FlowerGold, Mat::FlowerViolet][((p.seed / 25) % 3) as usize];
-            if i % 2 == 0 {
-                b.plain();
-                b.ball(
-                    flower,
-                    0.045,
-                    Vec3::new(x + 0.03, o.low + 0.04, bz + 0.04),
-                    5,
-                );
-            }
+            let light = b.rng.range(0.85, 1.2);
+            // (Now and then one that has no flowers yet.)
+            let art = if b.rng.f() < 0.16 {
+                Art::Ivy(1)
+            } else {
+                Art::Posy(kind)
+            };
+            b.card(art, at, turn, Vec2::new(size * 1.1, size), light);
+        }
+        for _ in 0..2 {
+            let x = o.x + b.rng.s() * o.w * 0.42;
+            let turn = Quat::from_rotation_z(b.rng.s() * 0.5) * Quat::from_rotation_x(-0.1);
+            let size = b.rng.range(0.16, 0.24);
+            b.card(
+                Art::Ivy(0),
+                Vec3::new(x, o.low - 0.17, bz + 0.15),
+                turn,
+                Vec2::splat(size),
+                1.0,
+            );
         }
         b.plain();
     }

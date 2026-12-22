@@ -100,6 +100,7 @@ pub struct BuildTool {
     /// What "Dress it" leaves about, and what it put there.
     pub dressed: crate::town_dress::Dressed,
     pub paint: crate::town_paint::Painting,
+    pub ruin: crate::town_ruin::Ruining,
     /// Typed into the place id field: the building, the room name it started from, the text.
     pub rename: Option<(Entity, String, String)>,
     /// Roads, paths and streams.
@@ -113,14 +114,15 @@ pub struct BuildTool {
 }
 
 impl BuildTool {
-    /// Whether a click is for whole houses: to dress or to paint them.
+    /// Whether a click is for whole houses: to dress, to paint or to ruin them.
     pub fn on_houses(&self) -> bool {
-        self.dressed.brush || self.paint.brush
+        self.dressed.brush || self.paint.brush || self.ruin.brush
     }
 
     pub fn put_brushes_away(&mut self) {
         self.dressed.brush = false;
         self.paint.brush = false;
+        self.ruin.brush = false;
     }
 }
 
@@ -163,6 +165,7 @@ impl Default for BuildTool {
             hire: String::new(),
             dressed: Default::default(),
             paint: Default::default(),
+            ruin: Default::default(),
             rename: None,
             lines: Default::default(),
             example: false,
@@ -2963,6 +2966,7 @@ pub fn brush(
         crate::town_lines::clear_ghost(world, &mut editor.build.lines);
         if crate::town_dress::brush(ui, world, editor, view, response)
             || crate::town_paint::brush(ui, world, editor, view, response)
+            || crate::town_ruin::brush(ui, world, editor, view, response)
         {
             return;
         }

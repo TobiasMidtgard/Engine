@@ -367,7 +367,7 @@ mod tests {
             let ys = built
                 .meshes
                 .iter()
-                .filter(|(m, _, _)| *m == mat)
+                .filter(|(m, _, _)| m.whole() == mat)
                 .flat_map(|(_, _, mesh)| mesh.vertices.iter().map(|v| v.position[1]));
             ys.fold(f32::MAX, f32::min)
         };

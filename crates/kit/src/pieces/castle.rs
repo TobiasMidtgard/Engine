@@ -13,7 +13,7 @@ use engine_core::math::{Quat, Vec3};
 use engine_render::mesh::{cylinder, torus};
 
 use super::walls::{Opening, masonry};
-use crate::build::Builder;
+use crate::build::{Builder, Kind};
 use crate::mats::Mat;
 use crate::{KitPiece, Style};
 
@@ -249,8 +249,7 @@ pub fn curtain(p: &KitPiece, b: &mut Builder) {
 fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool) {
     let skin = 0.32;
     // The core and its collider (a ring of boxes, the top walkable).
-    b.plain();
-    b.add(
+    b.plain().next_is(Kind::Drum).add(
         Mat::Mortar,
         &cylinder(r - skin + 0.02, r - skin + 0.02, h, 24),
         Vec3::new(0.0, h * 0.5, 0.0),
@@ -282,16 +281,24 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
     for k in 0..3 {
         let rr = r + 0.45 - k as f32 * 0.15;
         let n = ((TAU * rr / 1.0).ceil() as usize).max(8);
-        b.ring(
-            Mat::Ashlar,
-            rr - 0.25,
-            n,
-            0.48,
-            0.5,
-            0.25 + k as f32 * 0.5,
-            k as f32 * 0.3,
-            0.02,
-        );
+        let (mid, step) = (rr - 0.25, TAU / n as f32);
+        let w = (2.0 * mid + 0.5) * (step * 0.5).tan() - 0.02;
+        for i in 0..n {
+            let a = k as f32 * 0.3 + step * i as f32;
+            // (It breaks off at the doorway, which faces +z.)
+            let off = (a - 1.5 * PI + PI).rem_euclid(TAU) - PI;
+            if door && off.abs() * mid < 0.95 + w * 0.5 {
+                continue;
+            }
+            b.vary(0.08);
+            b.cube_r(
+                Mat::Ashlar,
+                Vec3::new(w, 0.48, 0.5),
+                Vec3::new(a.cos() * mid, 0.25 + k as f32 * 0.5, -a.sin() * mid),
+                Quat::from_rotation_y(a + FRAC_PI_2),
+            );
+        }
+        b.plain();
     }
     // Courses in a broken bond: each course's joints sit between the ones below.
     let n = ((TAU * r / 0.95).ceil() as usize).max(8);

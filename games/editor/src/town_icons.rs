@@ -176,7 +176,7 @@ type Arts = HashMap<Art, Arc<Painted>>;
 
 fn look(mat: Mat, tint: [f32; 3], arts: &mut Arts) -> Look {
     let m = material(mat);
-    let mean = m.preset.map_or([1.0; 3], |p| p.mean_albedo());
+    let mean = mat.under(&m);
     let k = |i: usize| m.base_color[i] * mean[i] * tint[i];
     let glow = Vec3::from_array(m.emissive) * m.emissive_strength.min(1.2);
     let art = match mat {
