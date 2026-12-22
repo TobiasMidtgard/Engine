@@ -192,6 +192,12 @@
 //!   moments (`FALLEN_ONLY=a,b` for some), or with `FALLEN_FILM=1` frames at 30 fps;
 //!   `FALLEN_OFF=1` plays what there was before (no roll, so no drag; straight up when they
 //!   come round).
+//! * `wary`: a village lane of a morning, a guard who glances past a man stepping out from
+//!   behind crates, looks again, leans in to peer, and backs away with his hands open as the
+//!   man comes on with a knife out; a stallholder who looks twice at a shouting customer and
+//!   talks him down, hands open. Stills at their own moments (`WARY_ONLY=a,b` for some), or
+//!   with `WARY_FILM=1` frames at 30 fps; `WARY_OFF=1` plays what there was before (no second
+//!   look; walking backward with the arms hanging).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -701,6 +707,10 @@ fn main() {
     }
     if mode == "fallen" {
         fallen(&models, &out, width, height);
+        return;
+    }
+    if mode == "wary" {
+        wary(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -15635,6 +15645,300 @@ fn fallen(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                     (
                         c + DVec3::new(-1.0, 1.4, -2.8),
                         c + DVec3::new(0.7, 0.4, 0.0),
+                    )
+                }
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A village lane of a morning: a guard glances past a man stepping out from behind crates,
+/// looks again, leans in to peer, and backs away with his hands open as the man comes on with
+/// a knife out; a stallholder looks twice at a customer come up shouting and talks him down,
+/// hands open. `WARY_OFF=1` plays what there was before: no second look, and backing away is
+/// walking backward with the arms hanging.
+fn wary(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BACK_AWAY_SPEED, DOUBLE_TAKE, DOUBLE_TAKE_SECS, MENACE, PLACATE, SHOUT, SNAPPED_AT,
+    };
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("WARY_OFF").is_ok();
+    let film = std::env::var("WARY_FILM").is_ok();
+    let only = std::env::var("WARY_ONLY").ok();
+    let mut s = stage(width, height);
+    // Morning: cool light from high on the left.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 6_500.0;
+            l.color = [0.9, 0.93, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(0.45, -0.7, 0.5), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(4600 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The lane: cobbles, house fronts along the back with doors and shutters, an alley gap,
+    // crates stacked at its mouth, a stall against the right-hand house.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x5e5a52)],
+    );
+    let mut parts = vec![
+        // Houses: left of the alley and right of it, their eaves, a far wall across the gap.
+        ([22.0, 5.2, 0.5], DVec3::new(-10.8, 2.6, 4.2), 0x8a7f6c),
+        ([22.0, 5.2, 0.5], DVec3::new(13.4, 2.6, 4.2), 0x7d7262),
+        ([22.4, 0.4, 1.0], DVec3::new(-10.8, 5.3, 3.9), 0x40342a),
+        ([22.4, 0.4, 1.0], DVec3::new(13.4, 5.3, 3.9), 0x40342a),
+        // The lane bends away at each end: houses across it.
+        ([0.5, 5.6, 14.0], DVec3::new(-15.0, 2.8, -2.6), 0x82776a),
+        ([0.5, 5.6, 14.0], DVec3::new(16.0, 2.8, -2.6), 0x7a6f60),
+        // A gable over the right-hand house's middle, a chimney on the left one.
+        ([3.2, 1.2, 0.5], DVec3::new(9.6, 5.9, 4.2), 0x7d7262),
+        ([0.7, 1.6, 0.7], DVec3::new(-7.4, 6.1, 4.6), 0x5a4a3e),
+        ([2.4, 5.0, 0.4], DVec3::new(1.3, 2.5, 8.0), 0x6e6456),
+        ([0.4, 5.0, 3.8], DVec3::new(0.0, 2.5, 6.1), 0x766b5b),
+        ([0.4, 5.0, 3.8], DVec3::new(2.6, 2.5, 6.1), 0x766b5b),
+        // Doors and shutters.
+        ([1.1, 2.1, 0.06], DVec3::new(-5.6, 1.05, 3.94), 0x3a2a1e),
+        ([1.1, 2.1, 0.06], DVec3::new(7.6, 1.05, 3.94), 0x3a2a1e),
+        ([0.9, 1.0, 0.06], DVec3::new(-2.6, 1.9, 3.94), 0x4a5a48),
+        ([0.9, 1.0, 0.06], DVec3::new(-2.6, 3.9, 3.94), 0x4a5a48),
+        ([0.9, 1.0, 0.06], DVec3::new(5.2, 3.9, 3.94), 0x4a5a48),
+        ([0.9, 1.0, 0.06], DVec3::new(9.8, 1.9, 3.94), 0x4a5a48),
+        ([1.1, 2.1, 0.06], DVec3::new(-11.0, 1.05, 3.94), 0x3a2a1e),
+        ([0.9, 1.0, 0.06], DVec3::new(-8.6, 1.9, 3.94), 0x4a5a48),
+        ([0.9, 1.0, 0.06], DVec3::new(-8.6, 3.9, 3.94), 0x4a5a48),
+        ([0.9, 1.0, 0.06], DVec3::new(12.6, 3.9, 3.94), 0x4a5a48),
+        // Crates at the alley's mouth.
+        ([0.8, 0.7, 0.7], DVec3::new(0.7, 0.35, 1.7), 0x7a5e3c),
+        ([0.8, 0.7, 0.7], DVec3::new(1.55, 0.35, 1.75), 0x735836),
+        ([0.75, 0.65, 0.7], DVec3::new(1.1, 1.03, 1.72), 0x80643f),
+        ([0.6, 0.5, 0.6], DVec3::new(0.85, 1.6, 1.75), 0x6e5434),
+        // The stall: a trestle table of goods, posts and a cloth awning.
+        ([2.0, 0.08, 0.8], DVec3::new(4.6, 0.82, 3.3), 0x6a4c30),
+        ([0.08, 0.8, 0.7], DVec3::new(3.7, 0.4, 3.3), 0x5a4128),
+        ([0.08, 0.8, 0.7], DVec3::new(5.5, 0.4, 3.3), 0x5a4128),
+        ([0.5, 0.22, 0.4], DVec3::new(4.1, 0.97, 3.3), 0x9a7a3a),
+        ([0.4, 0.3, 0.35], DVec3::new(4.8, 1.01, 3.25), 0x7a8a4a),
+        ([0.35, 0.18, 0.3], DVec3::new(5.25, 0.95, 3.35), 0x8a4a32),
+        ([0.06, 2.3, 0.06], DVec3::new(3.6, 1.15, 2.7), 0x4a3424),
+        ([0.06, 2.3, 0.06], DVec3::new(5.6, 1.15, 2.7), 0x4a3424),
+        ([2.3, 0.04, 1.5], DVec3::new(4.6, 2.3, 3.3), 0x8a3c2c),
+        // A barrel and a bench along the left house.
+        ([0.6, 0.9, 0.6], DVec3::new(-6.4, 0.45, 3.4), 0x5c4128),
+        ([1.8, 0.45, 0.4], DVec3::new(-1.4, 0.23, 3.6), 0x5a4632),
+    ];
+    // The lane's near kerb, a line of setts.
+    parts.push(([30.0, 0.06, 0.3], DVec3::new(0.0, 0.03, -3.0), 0x4a463e));
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    let east = -FRAC_PI_2;
+    let west = FRAC_PI_2;
+    // The guard (G) facing up the lane; the knifeman (S) behind the crates; the stallholder
+    // (K) at her stall and the customer (M) coming up the lane to it.
+    let (gi, si, ki, mi) = (3usize, 8usize, 2usize, 5usize);
+    let g_at = DVec3::new(-3.0, 0.0, 0.6);
+    let s_hid = DVec3::new(1.15, 0.0, 2.55);
+    let s_out = DVec3::new(0.4, 0.0, 0.6);
+    let k_at = DVec3::new(3.9, 0.0, 2.2);
+    let m_from = DVec3::new(9.5, 0.0, 2.2);
+    let m_at = DVec3::new(5.1, 0.0, 2.2);
+    let guard = spawn(&mut s, gi, g_at, east);
+    let knifeman = spawn(&mut s, si, s_hid, west + 0.4);
+    // She is turned to her goods when he comes up.
+    let keeper = spawn(&mut s, ki, k_at, east + 0.9);
+    let customer = spawn(&mut s, mi, m_from, west);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    // The moments.
+    const S_OUT: f64 = 2.0;
+    const S_OUT_SECS: f64 = 1.8;
+    const G_TAKE: f64 = 4.2;
+    const M_WALK: f64 = 1.0;
+    const M_WALK_SECS: f64 = 3.6;
+    const K_TURN: f64 = 3.6;
+    const K_TAKE: f64 = 4.0;
+    const SHOUTS: [f64; 2] = [5.2, 8.6];
+    const K_EASY: f64 = 5.6;
+    const K_EASY_OFF: f64 = 11.6;
+    let come_on = G_TAKE + DOUBLE_TAKE_SECS as f64 + 0.2;
+    const COME_SECS: f64 = 3.8;
+    const COME_SPEED: f64 = 0.85;
+    let g_easy = come_on + 0.25;
+    let last = come_on + COME_SECS + 2.4;
+    let take = G_TAKE + SNAPPED_AT as f64;
+    let stills: Vec<(&str, f64)> = vec![
+        ("lane", S_OUT + 1.4),
+        ("g_away", G_TAKE + 0.5),
+        ("g_snap", take + 0.06),
+        ("g_peer", G_TAKE + 1.55),
+        ("k_snap", K_TAKE + SNAPPED_AT as f64 + 0.06),
+        ("k_easy", SHOUTS[0] + 1.3),
+        ("k_shout", SHOUTS[1] + 0.45),
+        ("g_back", come_on + 1.4),
+        ("g_back2", come_on + 3.0),
+        ("lane_after", last - 0.4),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 1.6;
+    let mut backed = 0.0f64;
+    let mut came = 0.0f64;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 0 {
+            set(&mut s, knifeman, engine_anim::takedown::DAGGER_DRAWN, 1.0);
+        }
+        // The knifeman steps out from behind the crates and squares up to the guard.
+        {
+            let u = ease((t - S_OUT) / S_OUT_SECS);
+            let pace =
+                ease((t - come_on) / 0.5) * (1.0 - ease((t - come_on - COME_SECS + 0.6) / 0.6));
+            came += COME_SPEED * k(si) * pace * STEP;
+            let mut tr = s.app.world.get_mut::<Transform>(knifeman).unwrap();
+            tr.translation = s_hid.lerp(s_out, u) - DVec3::X * came;
+            tr.rotation = Quat::from_rotation_y(west + 0.4 * (1.0 - u as f32));
+        }
+        if now(S_OUT + 0.8) && !before {
+            set(&mut s, knifeman, MENACE, 1.0);
+        }
+        if now(G_TAKE) && !before {
+            trigger(&mut s, guard, DOUBLE_TAKE);
+        }
+        // The guard backs off down the lane as the knifeman comes on, still facing him.
+        {
+            let pace =
+                ease((t - g_easy) / 0.5) * (1.0 - ease((t - come_on - COME_SECS + 0.4) / 0.7));
+            backed += BACK_AWAY_SPEED as f64 * k(gi) * pace * STEP;
+            s.app.world.get_mut::<Transform>(guard).unwrap().translation = g_at - DVec3::X * backed;
+        }
+        if now(g_easy) && !before {
+            set(&mut s, guard, PLACATE, 1.0);
+        }
+        // The customer comes up the lane to the stall; she turns from her goods to him.
+        {
+            let u = ease((t - M_WALK) / M_WALK_SECS);
+            s.app
+                .world
+                .get_mut::<Transform>(customer)
+                .unwrap()
+                .translation = m_from.lerp(m_at, u);
+            let turn = ease((t - K_TURN) / 0.5);
+            s.app.world.get_mut::<Transform>(keeper).unwrap().rotation =
+                Quat::from_rotation_y(east + 0.9 * (1.0 - turn as f32));
+        }
+        if now(K_TAKE) && !before {
+            trigger(&mut s, keeper, DOUBLE_TAKE);
+        }
+        for at in SHOUTS {
+            if now(at) {
+                trigger(&mut s, customer, SHOUT);
+            }
+        }
+        if now(K_EASY) && !before {
+            set(&mut s, keeper, PLACATE, 1.0);
+        }
+        if now(K_EASY_OFF) {
+            set(&mut s, keeper, PLACATE, 0.0);
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "wary_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    DVec3::new(-0.5, 2.5, -10.4),
+                    DVec3::new(-0.5, 1.2, 1.4),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let at_of = |e: Entity, s: &Stage| {
+                let p = s.at(e);
+                DVec3::new(p.x, 0.0, p.z)
+            };
+            let (eye, target) = match name {
+                "lane" | "lane_after" => (DVec3::new(-0.5, 2.5, -10.4), DVec3::new(-0.5, 1.2, 1.4)),
+                // The double take: ahead of the guard and to the near side, face on.
+                "g_away" | "g_snap" | "g_peer" => {
+                    let c = at_of(guard, &s);
+                    (
+                        c + DVec3::new(2.6, 1.55, -0.7),
+                        c + DVec3::new(0.1, 1.3, 0.1),
+                    )
+                }
+                "k_snap" => {
+                    let c = at_of(keeper, &s);
+                    (
+                        c + DVec3::new(2.0, 1.5, -2.2),
+                        c + DVec3::new(0.15, 1.25, 0.0),
+                    )
+                }
+                // Talking him down: side on, both of them in frame.
+                "k_easy" | "k_shout" => {
+                    let c = at_of(keeper, &s);
+                    (
+                        c + DVec3::new(0.6, 1.5, -3.3),
+                        c + DVec3::new(0.6, 1.1, 0.0),
+                    )
+                }
+                // Backing off: side on, the knifeman coming on.
+                _ => {
+                    let c = at_of(guard, &s);
+                    (
+                        c + DVec3::new(1.6, 1.6, -4.4),
+                        c + DVec3::new(1.5, 1.0, 0.0),
                     )
                 }
             };

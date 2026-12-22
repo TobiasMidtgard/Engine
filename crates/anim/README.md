@@ -944,6 +944,17 @@ compresses and stretches.
   onto hands and knees, back on the heels, down onto the hip), sits, holds its head and
   settles `slumped_sitting`, so `help_up` follows on. `generated_shots fallen <rocketbox
   dir>` is a farmyard after a scuffle (`FALLEN_OFF`, `FALLEN_ONLY`, `FALLEN_FILM`).
+- **Second looks and backing off (`wary.rs`, `build/humanoid/wary.rs`).** `double_take`
+  (`DOUBLE_TAKE_SECS`, over the body; face the thing first): a glance off to the left that
+  drifts on, the head snapping back (`snapped` at `SNAPPED_AT`), a half step in on the right
+  foot to peer with the chin out, and back to where the feet began. `placate` (0..1, eased
+  into `placating` over whatever the legs do): both hands up and open before the chest,
+  palms out, patting the air; walk the root backward (up to `BACK_AWAY_SPEED`) to back away,
+  or stand to talk someone down (giving up is still `surrender`, or the cutpurse's
+  `hands_up`). `menace` (eased into `menacing`) is the other side of it: leant in, the knife
+  held out low ahead (draw it with `dagger_drawn`), the left hand out to fend. `generated_shots
+  wary <rocketbox dir>` is a village lane: a guard and a man with a knife, a stallholder and
+  a shouting customer (`WARY_OFF`, `WARY_ONLY`, `WARY_FILM`).
 - **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
   (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
   `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back

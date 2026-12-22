@@ -70,6 +70,7 @@ mod tend;
 mod town;
 mod trades;
 mod traps;
+mod wary;
 mod water;
 mod wounded;
 mod yardwork;
@@ -302,6 +303,10 @@ pub use traps::{
     DEVICE_STOWED_AT, DEVICE_TAKEN_AT, HELD_BY_LEG, IN_CAGE, SET_DEVICE_CLIP, SET_DEVICE_SECS,
     TAKE_DEVICE_CLIP, TAKE_DEVICE_SECS, TRAP_JAWS, WIND_DECOY_CLIP, WIND_DECOY_SECS, WIND_TURNS,
     WRENCH_AT, WRENCH_CLIP, WRENCH_FREE_CLIP, WRENCH_FREE_SECS, WRENCH_SECS,
+};
+pub use wary::{
+    BACK_AWAY_SPEED, DOUBLE_TAKE, DOUBLE_TAKE_SECS, MENACE, MENACING, PLACATE, PLACATING,
+    SNAPPED_AT,
 };
 pub use water::{
     FISH, FISHING_SEATED, FISHING_STANDING, HAUL, HAULING, HOLDING_STONE, IN_BOAT, OAR_INBOARD,
@@ -4736,6 +4741,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(support::clips(s))
     .chain(stretcher::clips(s))
     .chain(fallen::clips(s))
+    .chain(wary::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5139,6 +5145,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = support::layers(leaning);
     // The poles of a stretcher in both fists, at either end.
     let leaning = stretcher::layers(leaning);
+    let leaning = wary::layers(leaning);
     // A pike pole held up ahead in both hands, braced when standing still.
     let leaning = pike::layers(leaning);
     // Searching after a noise: the trunk wary, the head sweeping.

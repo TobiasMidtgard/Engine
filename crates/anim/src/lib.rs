@@ -81,6 +81,7 @@ pub mod town;
 pub mod traps;
 pub mod validate;
 pub mod warp;
+pub mod wary;
 pub mod water;
 pub mod wounds;
 pub mod xform;
@@ -317,6 +318,8 @@ impl Plugin for AnimationPlugin {
                     (brigade::play_brigade, brigade::ease_brigade).chain(),
                     // A stretcher carried by two: the lift, the set-down, each end's hold.
                     (stretcher::play_stretcher, stretcher::ease_stretcher).chain(),
+                    // A double take; hands up to back away or give up.
+                    (wary::play_wary, wary::ease_wary).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
