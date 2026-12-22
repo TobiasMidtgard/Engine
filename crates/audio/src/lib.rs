@@ -8,6 +8,7 @@ pub mod angling;
 pub mod animal;
 pub mod animal_takes;
 mod api;
+pub mod arrows;
 pub mod babble;
 pub mod barge;
 pub mod battening;
@@ -280,6 +281,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<stealthy::Stealthy>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
+            .init_resource::<arrows::Arrows>()
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<pour::Pours>()
@@ -393,6 +395,7 @@ impl Plugin for AudioPlugin {
                         stealthy::stealthy_sounds,
                         mighty::mighty_sounds,
                         felled::felled_sounds,
+                        arrows::arrow_sounds,
                         (
                             happenings::happening_sounds,
                             interface::interface_sounds,
@@ -921,6 +924,10 @@ pub struct AudioSettings {
     /// impact only) and a structure giving way (a crack, a groan and a rumble), not as bangs
     /// (`collapsing.rs`).
     pub blasts_by_kind: bool,
+    /// The RPG's special arrows: a whistling arrow howling as it flies, a fire arrow's flame
+    /// roaring in flight and crackling where it sticks, a water arrow's bulb bursting
+    /// (`arrows.rs`).
+    pub special_arrows: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1082,6 +1089,7 @@ impl Default for AudioSettings {
             power_blows: true,
             felled_trees: true,
             blasts_by_kind: true,
+            special_arrows: true,
             battening: true,
             shouldered: true,
             smithy: true,

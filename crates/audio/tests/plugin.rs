@@ -8031,3 +8031,48 @@ fn a_spell_landing_and_a_wall_giving_way_are_not_bangs_but_a_keg_still_is() {
     heard.sort();
     assert_eq!(heard, ["collapse.giving_way", "explosion"]);
 }
+
+#[test]
+fn a_whistling_arrow_howls_in_flight_a_fire_arrow_burns_and_a_water_arrow_bursts() {
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let arrow = |app: &mut App, name: &str, x: f64| {
+        app.world
+            .spawn((
+                Name::new(name.to_string()),
+                Transform::from_xyz(x, 1.5, -5.0),
+            ))
+            .id()
+    };
+    let whistle = arrow(&mut app, "Whistling arrows arrow", -20.0);
+    let fire = arrow(&mut app, "Fire arrows arrow", 2.0);
+    app.world.spawn((
+        Transform::default(),
+        engine_render::PointLight::default(),
+        ChildOf(fire),
+    ));
+    let water = arrow(&mut app, "Water arrows arrow", 4.0);
+    let plain = arrow(&mut app, "Arrows arrow", 6.0);
+    let mut heard = Vec::new();
+    for frame in 0..12 {
+        for e in [whistle, water, plain] {
+            if let Some(mut t) = app.world.get_mut::<Transform>(e) {
+                t.translation.x += 0.8;
+            }
+        }
+        if frame == 8 {
+            app.world.despawn(water);
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("arrow."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["arrow.burst", "arrow.flame", "arrow.whistle"]);
+}
