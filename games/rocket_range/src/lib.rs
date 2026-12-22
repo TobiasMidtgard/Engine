@@ -14,6 +14,7 @@ pub mod mission;
 pub mod recovery;
 pub mod rendezvous;
 pub mod starship;
+pub mod webb;
 
 use engine::core::time::TimeSource;
 use engine::prelude::*;

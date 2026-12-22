@@ -40,6 +40,7 @@ use rocket_range::mars_trip::{
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase, TripBodies, moon_window};
 use rocket_range::rendezvous::{CrewMission, CrewPhase};
 use rocket_range::starship::StarshipFlight;
+use rocket_range::webb::{WebbAfterOrbit, WebbPhase, WebbTrip};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG};
 
 use crate::camera::{RangeCamera, ViewState};
@@ -71,6 +72,8 @@ pub struct Film {
     trip: bool,
     /// Filming Starship's Flight 5.
     starship: bool,
+    /// Filming Webb's trip, the pad to L2.
+    webb: bool,
     /// Frames since the Atlas was set on the pad.
     on_pad: u64,
     /// Filming Juno's trip, the Cape to Jupiter orbit.
@@ -193,6 +196,7 @@ impl Film {
         let trip = args.iter().any(|a| a == "--film-trip");
         let juno = args.iter().any(|a| a == "--film-juno");
         let starship = args.iter().any(|a| a == "--film-starship");
+        let webb = args.iter().any(|a| a == "--film-webb");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -203,6 +207,7 @@ impl Film {
                 || a == "--film-trip"
                 || a == "--film-juno"
                 || a == "--film-starship"
+                || a == "--film-webb"
         })?;
         Some(Film {
             home,
@@ -210,6 +215,7 @@ impl Film {
             trip,
             juno,
             starship,
+            webb,
             on_pad: 0,
             moon,
             landing,
@@ -239,7 +245,11 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.starship {
+        if self.webb {
+            app.world.resource_mut::<crate::Range>().pick = crate::WEBB_PICK;
+            app.insert_resource(self)
+                .add_systems(Update, run_webb.after(rocket_range::webb::warp_webb));
+        } else if self.starship {
             app.world.resource_mut::<crate::Range>().pick = crate::STARSHIP_PICK;
             app.insert_resource(self).add_systems(Update, run_starship);
         } else if self.juno {
@@ -360,6 +370,9 @@ fn chase(c: &mut RangeCamera, v: &mut ViewState, distance: f64, yaw: f64, pitch:
     v.fixed_at = None;
     v.backdrop = None;
     v.backdrop_ship = None;
+    v.fill_lm = None;
+    v.in_ship = None;
+    v.aim_up_m = 0.0;
     c.distance = distance;
     c.yaw = yaw;
     c.pitch = pitch;
@@ -368,6 +381,32 @@ fn chase(c: &mut RangeCamera, v: &mut ViewState, distance: f64, yaw: f64, pitch:
 fn behind(c: &mut RangeCamera, v: &mut ViewState, body: &str, distance: f64, yaw: f64, pitch: f64) {
     chase(c, v, distance, yaw, pitch);
     v.backdrop = Some(body.into());
+}
+
+/// On the Sun's side of the ship, the Sun behind the camera: `turn` from straight down the
+/// sunlight (radians round it), raised by `pitch`.
+fn sunlit(c: &mut RangeCamera, v: &mut ViewState, distance: f64, turn: f64, pitch: f64) {
+    behind(c, v, "Sun", distance, std::f64::consts::PI - turn, pitch);
+}
+
+/// On the cold side of Webb's sunshield, the Sun behind it, `turn` round from straight down
+/// the sunlight: the telescope is in the shade there, so a fill lamp beside the camera lights
+/// it as a photographer's would, about a tenth of sunlight at the ship.
+fn cold(c: &mut RangeCamera, v: &mut ViewState, distance: f64, turn: f64, pitch: f64) {
+    behind(c, v, "Sun", distance, turn, pitch);
+    let lux = 12_000.0;
+    v.fill_lm = Some((lux * 4.0 * std::f64::consts::PI * distance * distance) as f32);
+}
+
+/// Framed on Webb in its own axes (+Y away from the Sun through the sunshield to the
+/// telescope, +Z the way the telescope looks): the camera off along `dir`, aimed `aim_up` m up
+/// the tower, and the fill lamp beside it (the telescope's side is in the sunshield's shade).
+fn webb_at(c: &mut RangeCamera, v: &mut ViewState, distance: f64, dir: DVec3, aim_up: f64) {
+    chase(c, v, distance, 0.0, 0.0);
+    v.in_ship = Some(dir);
+    v.aim_up_m = aim_up;
+    let lux = 12_000.0;
+    v.fill_lm = Some((lux * 4.0 * std::f64::consts::PI * distance * distance) as f32);
 }
 
 fn moon_shots() -> Vec<MoonShot> {
@@ -2601,5 +2640,329 @@ fn run_starship(
         if failed {
             film.shot = list.len();
         }
+    }
+}
+
+/// What a picture of Webb's trip is taken on.
+struct WebbSeen<'a> {
+    g: Option<&'a AscentGuidance>,
+    trip: Option<&'a WebbTrip>,
+    t: f64,
+    frames: u64,
+}
+
+impl WebbSeen<'_> {
+    fn flown(&self, s: f64) -> bool {
+        self.g.is_some_and(|g| g.elapsed_s >= s)
+    }
+
+    fn after(&self, what: &str) -> Option<f64> {
+        let g = self.g?;
+        g.event(what).map(|e| g.elapsed_s - e.sample.t)
+    }
+
+    fn firing(&self, name: &str) -> Option<f64> {
+        let b = self.trip?.burn_progress().filter(|b| b.name == name)?;
+        (self.t >= b.ignite).then_some(self.t - b.ignite)
+    }
+
+    /// The space clock moment `what` came, plus `s`.
+    fn mark(&self, what: &str, s: f64) -> Option<f64> {
+        self.trip
+            .and_then(|m| m.since(what, self.t))
+            .map(|a| self.t - a + s)
+    }
+}
+
+/// When a picture of Webb's trip is taken.
+enum WebbWant {
+    If(fn(&WebbSeen) -> bool),
+    At(fn(&WebbSeen) -> Option<f64>),
+}
+
+struct WebbShot {
+    name: &'static str,
+    when: WebbWant,
+    view: fn(&mut RangeCamera, &mut ViewState),
+}
+
+fn webb_shots() -> Vec<WebbShot> {
+    use WebbWant::{At, If};
+    const H: f64 = 3_600.0;
+    const DAY: f64 = 86_400.0;
+    vec![
+        WebbShot {
+            name: "w01_ariane_5_on_the_pad",
+            when: If(|s| s.g.is_none() && s.frames >= 90),
+            view: |c, v| {
+                chase(c, v, 200.0, 0.0, 0.0);
+                v.fixed_at = Some(TRIP_PAD_EYE);
+            },
+        },
+        WebbShot {
+            name: "w02_liftoff",
+            when: If(|s| s.flown(5.0)),
+            view: |c, v| {
+                chase(c, v, 200.0, 0.0, 0.0);
+                v.fixed_at = Some(TRIP_PAD_EYE);
+            },
+        },
+        WebbShot {
+            name: "w03_on_two_solids",
+            when: If(|s| s.flown(50.0)),
+            view: |c, v| chase(c, v, 150.0, 2.2, -0.15),
+        },
+        WebbShot {
+            name: "w04_boosters_away",
+            when: If(|s| s.after("stage 3").is_some_and(|a| a >= 1.5)),
+            view: |c, v| chase(c, v, 130.0, 2.6, 0.3),
+        },
+        WebbShot {
+            name: "w05_fairing_opens_webb_folded",
+            when: If(|s| s.after("stage 4").is_some_and(|a| a >= 1.2)),
+            view: |c, v| chase(c, v, 30.0, 1.0, 0.25),
+        },
+        WebbShot {
+            name: "w06_core_stage_away",
+            when: If(|s| s.after("stage 5").is_some_and(|a| a >= 4.0)),
+            view: |c, v| chase(c, v, 45.0, 2.4, 0.25),
+        },
+        WebbShot {
+            name: "w07_upper_stage_burn",
+            when: If(|s| s.flown(1_150.0)),
+            view: |c, v| behind(c, v, "Earth", 30.0, 0.5, 0.2),
+        },
+        WebbShot {
+            name: "w08_webb_separates",
+            when: At(|s| s.mark("separation", 20.0)),
+            view: |c, v| chase(c, v, 24.0, 0.9, 0.3),
+        },
+        WebbShot {
+            name: "w09_solar_array_unfolds",
+            when: At(|s| s.mark("solar array out", 70.0)),
+            view: |c, v| sunlit(c, v, 18.0, 0.6, 0.3),
+        },
+        WebbShot {
+            name: "w10_first_correction",
+            when: If(|s| s.firing("MCC-1a").is_some_and(|f| f >= 900.0)),
+            view: |c, v| sunlit(c, v, 24.0, 0.75, 0.2),
+        },
+        WebbShot {
+            name: "w11_antenna_out_earth_behind",
+            when: At(|s| s.mark("high-gain antenna out", 2.0 * H)),
+            view: |c, v| behind(c, v, "Earth", 22.0, 0.3, 0.15),
+        },
+        WebbShot {
+            name: "w12_pallets_lowering",
+            when: At(|s| s.mark("sunshield pallets down", 3.0 * H)),
+            view: |c, v| sunlit(c, v, 28.0, 0.85, 0.35),
+        },
+        WebbShot {
+            name: "w13_tower_extended",
+            when: At(|s| s.mark("tower extended", 7.0 * H)),
+            view: |c, v| sunlit(c, v, 28.0, 1.15, 0.15),
+        },
+        WebbShot {
+            name: "w14_covers_off_flap_out",
+            when: At(|s| s.mark("sunshield covers off", 2.0 * H)),
+            view: |c, v| sunlit(c, v, 32.0, 0.55, 0.45),
+        },
+        WebbShot {
+            name: "w15_booms_reaching_out",
+            when: At(|s| s.mark("sunshield booms out", 4.0 * H)),
+            view: |c, v| sunlit(c, v, 36.0, 0.95, 0.5),
+        },
+        WebbShot {
+            name: "w16_sunshield_slack",
+            when: At(|s| s.mark("sunshield booms out", 2.0 * DAY)),
+            view: |c, v| sunlit(c, v, 38.0, 0.35, 0.6),
+        },
+        WebbShot {
+            name: "w17_layers_drawn_apart",
+            when: At(|s| s.mark("sunshield tensioned", 6.0 * H)),
+            view: |c, v| sunlit(c, v, 34.0, 1.25, 0.08),
+        },
+        WebbShot {
+            name: "w18_sunshield_tensioned",
+            when: At(|s| s.mark("sunshield tensioned", 16.0 * H)),
+            view: |c, v| cold(c, v, 40.0, 0.9, 0.55),
+        },
+        WebbShot {
+            name: "w19_sun_side",
+            when: At(|s| s.mark("sunshield tensioned", 20.0 * H)),
+            view: |c, v| sunlit(c, v, 36.0, 0.3, -0.5),
+        },
+        WebbShot {
+            name: "w20_secondary_mirror_swings_out",
+            when: At(|s| s.mark("secondary mirror out", 2.0 * H)),
+            view: |c, v| webb_at(c, v, 24.0, DVec3::new(-0.9, 0.55, 0.75), 3.0),
+        },
+        WebbShot {
+            name: "w21_port_wing_unfolding",
+            when: At(|s| s.mark("port mirror wing in place", 2.0 * H)),
+            view: |c, v| webb_at(c, v, 22.0, DVec3::new(0.25, 0.35, 1.0), 4.0),
+        },
+        WebbShot {
+            name: "w22_mirror_complete",
+            when: At(|s| s.mark("starboard mirror wing in place", 6.0 * H)),
+            view: |c, v| webb_at(c, v, 26.0, DVec3::new(0.45, 0.4, 1.0), 4.0),
+        },
+        WebbShot {
+            name: "w23_insertion_at_l2",
+            when: If(|s| s.firing("MCC-2").is_some_and(|f| f >= 60.0)),
+            view: |c, v| sunlit(c, v, 30.0, 0.7, 0.25),
+        },
+        WebbShot {
+            name: "w24_orbit_round_l2_map",
+            when: At(|s| s.trip.map(|m| m.launch_t + 120.0 * DAY)),
+            view: |c, v| {
+                chase(c, v, 45.0, 0.3, 1.1);
+                v.map = true;
+                c.map_distance_radii = 500.0;
+            },
+        },
+        WebbShot {
+            name: "w25_first_pictures_day",
+            when: At(|s| s.mark("first pictures", 30.0)),
+            view: |c, v| webb_at(c, v, 40.0, DVec3::new(0.8, 0.75, 0.9), 2.0),
+        },
+    ]
+}
+
+/// Webb's film: the clock to the planned launch hour on its day, the Ariane 5 on the pad,
+/// then the trip's pictures to the first pictures' day.
+#[allow(clippy::too_many_arguments)]
+fn run_webb(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    guidance: Query<&AscentGuidance>,
+    trips: Query<&WebbTrip>,
+    bodies: Query<&Transform, With<Rocket>>,
+    all: Query<Entity, With<Rocket>>,
+    planets: Option<Res<TripPlanets>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+    mut plan: Local<Option<rocket_range::webb::WebbLaunch>>,
+) {
+    film.frames += 1;
+    if film.frames > 6_000_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    if plan.is_none() {
+        let Some(l) = planets.as_deref().and_then(rocket_range::webb::webb_launch) else {
+            return;
+        };
+        *plan = Some(l);
+    }
+    let Some(p) = *plan else {
+        return;
+    };
+    if !film.windowed {
+        for e in &all {
+            commands.entity(e).despawn();
+        }
+        clock.seconds = p.launch - 10.0;
+        clock.warp = 1.0;
+        commands.queue(|world: &mut World| {
+            engine_space::travel_home(world, 0.05);
+        });
+        let ship = crate::spawn_ship(&mut commands, &range);
+        range.ship = Some(ship);
+        film.windowed = true;
+        return;
+    }
+    // After separation the ship is Webb (the trip goes with it).
+    let ship = range
+        .ship
+        .filter(|s| bodies.contains(*s))
+        .or_else(|| range.ship);
+    let Some(ship) = ship else {
+        return;
+    };
+    film.on_pad += 1;
+    let list = webb_shots();
+    if guidance
+        .get(ship)
+        .is_ok_and(|g| g.phase == AscentPhase::Failed)
+        || trips.iter().any(|m| m.phase == WebbPhase::Failed)
+    {
+        engine::core::log::warn!("film: the trip failed");
+        exit.write(AppExit::Success);
+        return;
+    }
+    if film.shot >= 1 && !film.launched && clock.seconds >= p.launch {
+        film.launched = true;
+        commands.entity(ship).insert((
+            rocket_range::webb::webb_ascent(p.apoapsis_m, p.azimuth_deg),
+            WebbAfterOrbit { launch_t: p.launch },
+        ));
+    }
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let seen = WebbSeen {
+        g: guidance.get(ship).ok().filter(|_| film.launched),
+        trip: trips.iter().next(),
+        t: clock.seconds,
+        frames: film.on_pad,
+    };
+    let due = match shot.when {
+        WebbWant::If(f) => f(&seen),
+        WebbWant::At(f) => {
+            let at = f(&seen);
+            match at {
+                Some(a) => commands.insert_resource(rocket_range::juno::WarpTo(a)),
+                None => commands.remove_resource::<rocket_range::juno::WarpTo>(),
+            }
+            at.is_some_and(|a| seen.t >= a)
+        }
+    };
+    if due {
+        commands.insert_resource(rocket_range::juno::WarpTo(seen.t));
+    } else if matches!(shot.when, WebbWant::If(_)) {
+        commands.remove_resource::<rocket_range::juno::WarpTo>();
+    }
+    if film.frames.is_multiple_of(20_000) {
+        let phase = trips.iter().next().map(|m| m.phase);
+        engine::core::log::info!("film: Webb {phase:?}, next picture {}", shot.name);
+    }
+    time.set_source(TimeSource::Manual {
+        step_secs: if due || !film.launched {
+            SETTLE_S
+        } else {
+            1.0 / 60.0
+        },
+    });
+    if !due {
+        if film.launched {
+            commands.insert_resource(RenderPaused);
+        }
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.map = false;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
     }
 }

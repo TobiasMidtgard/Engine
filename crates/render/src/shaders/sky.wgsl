@@ -162,8 +162,14 @@ fn fs_night_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
     let night = frame.sky.y;
     // No air, no blue: with the atmosphere off (a void, a test box, space) the sky stays black.
     if (night <= 0.0 || frame.planet.w <= 0.0) { return vec4<f32>(0.0); }
+    // Above the air there is no airglow to adapt to: from orbit and beyond, on the night side
+    // (out toward the Sun-Earth L2 point the Sun is straight "below"), space is black. The
+    // floor fades out from the top of the atmosphere to twice that height.
+    let height = length(frame.planet.xyz) - frame.planet.w;
+    let in_air = 1.0 - smoothstep(frame.atmosphere.x, 2.0 * frame.atmosphere.x, height);
+    if (in_air <= 0.0) { return vec4<f32>(0.0); }
     let up = saturate(dot(view_dir(in.uv), fog_up(vec3<f32>(0.0))));
-    let seen = NIGHT_SKY_SEEN * (0.6 + 1.4 * pow(1.0 - up, 4.0)) * night;
+    let seen = NIGHT_SKY_SEEN * (0.6 + 1.4 * pow(1.0 - up, 4.0)) * night * in_air;
     let clear = 1.0 - smoothstep(0.4, 0.95, saturate(frame.weather.z));
     // Deep blue under a clear sky, blue-grey under cloud; luminance 1 each.
     let blue = vec3<f32>(0.42, 0.55, 1.0) / 0.5554;

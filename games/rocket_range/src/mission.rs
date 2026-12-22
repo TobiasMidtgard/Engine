@@ -111,6 +111,11 @@ pub enum Cutoff {
     ApoapsisBelow(f64),
     /// The orbital energy against the body reaches this, J/kg.
     EnergyAbove(f64),
+    /// The engines have given the planned speed (thrust over mass, summed), held along the
+    /// aim's first direction: for small burns far from any one body, where the coast a
+    /// [`Aim::Gain`] is measured against (a conic round one body) leaves out pulls as big as
+    /// the burn's (Earth pulls 1.8e-4 m/s² at L2, a third of a 1.5 m/s burn over five minutes).
+    Flown,
 }
 
 /// A planned burn.
@@ -1104,6 +1109,7 @@ fn fly(
                 Cutoff::Gained => left <= spool,
                 Cutoff::ApoapsisBelow(ra) => o.energy() < 0.0 && o.apoapsis() <= ra,
                 Cutoff::EnergyAbove(en) => o.energy() >= en,
+                Cutoff::Flown => a.spec.planned_dv - a.record.flown_dv <= spool,
             };
             // An engine that will not light, or runs dry, ends the burn too (the orbit it
             // left is planned from), as does one burning twice as long as it should.

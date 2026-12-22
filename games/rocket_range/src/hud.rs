@@ -16,6 +16,7 @@ use rocket_range::mars_trip::{MarsAfterOrbit, MarsTrip, TripPhase, TripPlanets};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
 use rocket_range::rendezvous::{CrewMission, CrewPhase, clock_text, ms27};
 use rocket_range::starship::StarshipFlight;
+use rocket_range::webb::{WebbAfterOrbit, WebbPhase, WebbTrip};
 
 const PANEL: &str = r##"{
   "id": "flight", "style": {"position": "absolute", "left": 28, "top": 28, "width": 430,
@@ -790,6 +791,101 @@ pub fn update_juno(
             format!("Next: {what} in {wait}")
         }
         _ => format!("{:.0} million km round the Sun", m.travelled_m / 1e9),
+    };
+    set(&mut data, "next", next);
+    let n = m.notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| m.notes.get(k))
+            .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+fn webb_phase(p: WebbPhase) -> &'static str {
+    match p {
+        WebbPhase::Injected => "on the way out, just off the upper stage",
+        WebbPhase::Cruise => "on the way out to L2",
+        WebbPhase::Orbit => "in orbit round L2",
+        WebbPhase::Done => "in orbit round L2, the first pictures taken",
+        WebbPhase::Failed => "the trip has failed",
+    }
+}
+
+/// The right-hand panel on the way to L2: days out, distance from Earth, the orbit's reach,
+/// what comes next and the last log lines.
+pub fn update_webb(
+    range: Res<crate::Range>,
+    clock: Res<SpaceClock>,
+    mut data: ResMut<UiData>,
+    ships: Query<(Option<&WebbTrip>, Has<WebbAfterOrbit>)>,
+) {
+    use serde_json::json;
+    let (m, waiting) = range
+        .ship
+        .and_then(|s| ships.get(s).ok())
+        .unwrap_or((None, false));
+    if m.is_none() && !waiting && range.pick != crate::WEBB_PICK {
+        return;
+    }
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    set(&mut data, "title", "James Webb to L2".into());
+    let Some(m) = m else {
+        set(
+            &mut data,
+            "phase",
+            if waiting {
+                "Ariane 5 ECA straight onto the way out to L2".into()
+            } else {
+                "On the pad at Kourou. J: Webb's launch day, G: fly it to L2".into()
+            },
+        );
+        set(
+            &mut data,
+            "next",
+            "Webb: 25 Dec 2021 12:20 UTC, L2 24 Jan 2022, first pictures 12 Jul 2022".into(),
+        );
+        for i in 0..4 {
+            set(&mut data, &format!("log{i}"), String::new());
+        }
+        return;
+    };
+    let t = clock.seconds;
+    let days = (t - m.launch_t) / 86_400.0;
+    let reach = if matches!(m.phase, WebbPhase::Orbit | WebbPhase::Done) {
+        format!(
+            ", orbit ±{:.0}k km across, ±{:.0}k km off the ecliptic",
+            m.reach.y_max / 1e6,
+            m.reach.z_max / 1e6
+        )
+    } else {
+        String::new()
+    };
+    set(
+        &mut data,
+        "phase",
+        format!(
+            "L+{days:.2} d   {}   {:.0}k km from Earth{reach}",
+            capital(webb_phase(m.phase)),
+            m.from_earth_m / 1e6
+        ),
+    );
+    let next = match (m.burn_progress(), m.next_event()) {
+        (Some(b), _) => format!(
+            "{}: {:.2} of {:.2} m/s flown",
+            b.name, b.flown_dv, b.planned_dv
+        ),
+        (None, Some((what, at))) => {
+            let wait = if at - t > 2.0 * 86_400.0 {
+                format!("{:.1} days", (at - t) / 86_400.0)
+            } else {
+                clock_text(at - t)
+            };
+            format!("Next: {what} in {wait}")
+        }
+        _ => String::new(),
     };
     set(&mut data, "next", next);
     let n = m.notes.len();

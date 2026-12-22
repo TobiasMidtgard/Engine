@@ -26,6 +26,7 @@
 //! home; `--film-dock <dir>` flies the crew ship to the station and docks; `--film-return
 //! <dir>` brings it home from the station to the ground by the range.
 
+mod ariane_mesh;
 mod atlas_mesh;
 mod camera;
 mod film;
@@ -35,6 +36,7 @@ mod map;
 mod msl_mesh;
 mod starship_mesh;
 mod visual;
+mod webb_mesh;
 
 use engine::prelude::*;
 use engine::world::{SimulationFocus, VehicleControls};
@@ -53,6 +55,8 @@ pub const ATLAS_PICK: usize = 5;
 pub const JUNO_PICK: usize = 6;
 /// Where Starship (Flight 5) stands, on its launch mount beside the catch tower.
 pub const STARSHIP_PICK: usize = 7;
+/// Where the Ariane 5 ECA carrying the James Webb Space Telescope stands.
+pub const WEBB_PICK: usize = 8;
 
 /// The rocket the range flies now, and the list to pick from.
 #[derive(Resource)]
@@ -84,6 +88,11 @@ impl Range {
             rocket_range::juno::juno_ascent(self.azimuth_deg)
         } else if self.pick == STARSHIP_PICK {
             rocket_range::starship::starship_ascent()
+        } else if self.pick == WEBB_PICK {
+            rocket_range::webb::webb_ascent(
+                rocket_range::webb::DEFAULT_APOAPSIS_M,
+                rocket_range::webb::AZIMUTH_DEG,
+            )
         } else if self.crew() {
             rocket_range::rendezvous::crew_ascent()
         } else if self.crafts[self.pick].is_some() {
@@ -157,6 +166,7 @@ fn main() {
         .add_plugins(rocket_range::mars_trip::MarsTripPlugin)
         .add_plugins(rocket_range::juno::JunoPlugin)
         .add_plugins(rocket_range::starship::StarshipPlugin)
+        .add_plugins(rocket_range::webb::WebbPlugin)
         .add_systems(
             Update,
             (
@@ -164,6 +174,8 @@ fn main() {
                 atlas_mesh::dress_atlas,
                 juno_mesh::dress_juno,
                 starship_mesh::dress_starship,
+                ariane_mesh::dress_ariane,
+                webb_mesh::dress_webb,
             ),
         )
         .add_systems(
@@ -173,6 +185,7 @@ fn main() {
                 msl_mesh::msl_bridles,
                 juno_mesh::juno_motion,
                 starship_mesh::arms_motion,
+                webb_mesh::webb_motion,
                 starship_site,
             ),
         )
@@ -212,6 +225,7 @@ fn main() {
                     hud::update_return,
                     hud::update_mars_trip,
                     hud::update_juno,
+                    hud::update_webb,
                     hud::update_mars,
                 )
                     .chain(),
@@ -221,7 +235,7 @@ fn main() {
         )
         .add_systems(
             PostUpdate,
-            (camera::follow, camera::haze_table)
+            (camera::follow, camera::haze_table, camera::fill_lamp)
                 .chain()
                 .after(engine_space::SpacePlaced)
                 .before(UpdateSet::Propagate),
@@ -255,6 +269,7 @@ fn range() -> Range {
             rocket_range::mars_trip::atlas_msl_design(),
             rocket_range::juno::atlas_juno_design(),
             rocket_range::starship::starship_design(),
+            rocket_range::webb::ariane_webb_design(),
         ],
         crafts: vec![
             None,
@@ -262,6 +277,7 @@ fn range() -> Range {
             None,
             None,
             Some(crew),
+            None,
             None,
             None,
             None,
@@ -439,6 +455,7 @@ type ShipControls = (
     Has<MoonMission>,
     Has<rocket_range::mars_trip::MarsTrip>,
     Has<rocket_range::juno::JunoTrip>,
+    Has<rocket_range::webb::WebbTrip>,
 );
 
 /// Keys: staging, throttle, steering, autopilot, time warp, map, next rocket, reset.
@@ -456,7 +473,16 @@ fn controls(
     trip: Option<Res<TripBodies>>,
     crews: Query<(Entity, &CrewMission)>,
     planets: Option<Res<rocket_range::mars_trip::TripPlanets>>,
+    mut webb_plan: Local<Option<rocket_range::webb::WebbLaunch>>,
 ) {
+    // Webb's launch on its day (planned once: the hour whose way out keeps its orbit
+    // smallest, and the climb's target).
+    if range.pick == WEBB_PICK
+        && webb_plan.is_none()
+        && let Some(p) = planets.as_deref()
+    {
+        *webb_plan = rocket_range::webb::webb_launch(p);
+    }
     // The Atlas flies MSL's day: its launch and the azimuth to Mars.
     let msl = planets
         .as_deref()
@@ -497,6 +523,12 @@ fn controls(
         } else if window && range.pick == JUNO_PICK {
             // Juno's launch, 5 August 2011 at 16:25 UTC.
             clock.seconds = rocket_range::juno::launch_t() - 60.0;
+        } else if window && range.pick == WEBB_PICK {
+            // Webb's day, 25 December 2021 (its launch was 12:20 UTC; the plan's hour here).
+            clock.seconds = webb_plan
+                .as_ref()
+                .map_or(rocket_range::webb::launch_t(), |l| l.launch)
+                - 60.0;
         } else if window
             && let Some(at) = trip.as_deref().and_then(|b| {
                 moon_window(
@@ -535,12 +567,14 @@ fn controls(
         range.ship = Some(ship);
         return;
     }
-    let Ok((mut rocket, mut c, guided, to_moon, to_mars, to_jupiter)) = ships.get_mut(ship) else {
+    let Ok((mut rocket, mut c, guided, to_moon, to_mars, to_jupiter, to_l2)) = ships.get_mut(ship)
+    else {
         return;
     };
     if to_moon
         || to_mars
         || to_jupiter
+        || to_l2
         || crews
             .iter()
             .any(|(_, m)| m.ship == ship || m.station == ship)
@@ -590,6 +624,21 @@ fn controls(
             commands.entity(ship).insert((
                 rocket_range::juno::juno_ascent(azimuth),
                 rocket_range::juno::JunoAfterOrbit {
+                    launch_t: clock.seconds,
+                },
+            ));
+        } else if range.pick == WEBB_PICK && rocket.clamped {
+            // To L2: the climb straight onto the way out, then the trip.
+            let (apo, az) = webb_plan.as_ref().map_or(
+                (
+                    rocket_range::webb::DEFAULT_APOAPSIS_M,
+                    rocket_range::webb::AZIMUTH_DEG,
+                ),
+                |l| (l.apoapsis_m, l.azimuth_deg),
+            );
+            commands.entity(ship).insert((
+                rocket_range::webb::webb_ascent(apo, az),
+                rocket_range::webb::WebbAfterOrbit {
                     launch_t: clock.seconds,
                 },
             ));

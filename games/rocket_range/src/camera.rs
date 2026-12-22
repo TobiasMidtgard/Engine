@@ -37,6 +37,51 @@ pub struct ViewState {
     pub backdrop: Option<String>,
     /// The same with another ship behind the rocket (the station a crew ship closes on).
     pub backdrop_ship: Option<Entity>,
+    /// Set by the film: a soft lamp beside the camera, lumens, the way a photographer fills a
+    /// subject that its light leaves in shade (Webb's telescope behind its sunshield).
+    pub fill_lm: Option<f32>,
+    /// Set by the film: the camera stands off along this direction in the ship's own axes
+    /// (its nose +Y), looking at the ship's middle raised `aim_up_m` along its nose, with the
+    /// nose up in the picture: for a view framed on the craft itself, whichever way it is
+    /// turned (Webb's mirror from in front).
+    pub in_ship: Option<DVec3>,
+    pub aim_up_m: f64,
+}
+
+/// The film's fill lamp ([`ViewState::fill_lm`]).
+#[derive(Component)]
+pub struct FillLamp;
+
+/// Keeps the film's fill lamp a little above and beside the camera, or dark.
+pub fn fill_lamp(
+    mut commands: Commands,
+    view: Res<ViewState>,
+    cams: Query<(&Transform, &RangeCamera), Without<FillLamp>>,
+    mut lamps: Query<(&mut Transform, &mut PointLight), With<FillLamp>>,
+) {
+    let Some((cam, rc)) = cams.iter().next() else {
+        return;
+    };
+    let lm = view.fill_lm.unwrap_or(0.0);
+    let at = cam.translation
+        + (cam.rotation * (Vec3::Y * 0.35 + Vec3::X * 0.25)).as_dvec3() * rc.distance;
+    if let Some((mut t, mut l)) = lamps.iter_mut().next() {
+        t.translation = at;
+        l.intensity_lm = lm;
+        l.range = (rc.distance * 4.0) as f32;
+        l.radius = (rc.distance * 0.15) as f32;
+    } else if lm > 0.0 {
+        commands.spawn((
+            Transform::from_translation(at),
+            PointLight {
+                color: [1.0, 0.98, 0.95],
+                intensity_lm: lm,
+                range: (rc.distance * 4.0) as f32,
+                radius: (rc.distance * 0.15) as f32,
+            },
+            FillLamp,
+        ));
+    }
 }
 
 /// Earth's center in the world now.
@@ -146,6 +191,11 @@ pub fn follow(
             (eye, center, up)
         } else if let Some(at) = view.fixed_at {
             (at, target, up)
+        } else if let Some(d) = view.in_ship {
+            let nose = (ship_t.rotation * Vec3::Y).as_dvec3();
+            let aim = target + nose * view.aim_up_m;
+            let off = (ship_t.rotation.as_dquat() * d).normalize_or(nose);
+            (aim + off * cam.distance, aim, nose)
         } else if let Some(behind) = view
             .backdrop_ship
             .and_then(|e| ships.get(e).ok())

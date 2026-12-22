@@ -2,6 +2,7 @@
 
 pub mod conic;
 pub mod demo;
+pub mod halo;
 pub mod look;
 pub mod maneuver;
 pub mod nbody;
@@ -336,7 +337,8 @@ impl Default for SpaceFrame {
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpaceSettings {
-    /// Write `Gravity::bodies` (and zero `Gravity::uniform`).
+    /// Write `Gravity::bodies`, and in `Gravity::uniform` the tide of the bodies the anchor
+    /// falls round with the world.
     pub drive_gravity: bool,
     /// Set the renderer's `Atmosphere` to the nearest body with air.
     pub drive_atmosphere: bool,
@@ -1335,8 +1337,12 @@ pub fn update_space(world: &mut World) {
             around.push(p);
             up = states[p].parent;
         }
+        // The anchor's own moons (its planets, for the Sun) always pull, as on the rails
+        // (`nbody`): a ship near Webb's L2, 1.5 million km out and past Earth's reach, still
+        // falls toward Earth.
         let pulls = |i: usize, s: &BodyState| {
             i == anchor
+                || s.parent == Some(anchor)
                 || (s.parent.is_some()
                     && !around.contains(&i)
                     && (s.world_position - f).length() < s.soi_m * 1.5)
@@ -1355,8 +1361,37 @@ pub fn update_space(world: &mut World) {
                 radius: s.radius_m,
             })
             .collect();
+        // The anchor itself falls toward every other body: in its frame each pulls by its tide
+        // only (its pull here less its pull on the anchor), as on the rails. The bodies it
+        // orbits are not in the list (they would out-pull it far out and pass for the planet
+        // a ship is around), so their tide is taken at the focus, the same across the few
+        // kilometers physics flies (the Sun's tide at L2 is 1.2e-4 m/s², and its gradient
+        // 1e-13 /s² per meter). Left out, a ship flown at low warp near L2 drifted from the
+        // rails' path by 0.1 m/s a station-keeping turn.
+        let at_anchor = states[anchor].world_position;
+        let pull = |mu: f64, from: DVec3, to: DVec3| {
+            let d = to - from;
+            let r2 = d.length_squared();
+            if r2 > 0.0 {
+                d * (mu / (r2 * r2.sqrt()))
+            } else {
+                DVec3::ZERO
+            }
+        };
+        let mut tide = DVec3::ZERO;
+        for (i, s) in states.iter().enumerate() {
+            if i == anchor || s.mu == 0.0 {
+                continue;
+            }
+            if around.contains(&i) {
+                tide += pull(s.mu, f, s.world_position);
+                tide -= pull(s.mu, at_anchor, s.world_position);
+            } else if pulls(i, s) {
+                tide -= pull(s.mu, at_anchor, s.world_position);
+            }
+        }
         let mut g = world.resource_mut::<Gravity>();
-        g.uniform = Vec3::ZERO;
+        g.uniform = tide.as_vec3();
         g.bodies = list;
         // Turning with the anchor, the world's axes spin with it: physics adds the Coriolis
         // and centrifugal pull of that spin, so free flight stays true to the stars.
