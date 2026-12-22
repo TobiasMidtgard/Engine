@@ -330,6 +330,14 @@ pub(crate) fn set_demo_zones(zones: Option<Vec<String>>) {
     *DEMO_ZONE_KEYS.write().unwrap_or_else(|e| e.into_inner()) = zones;
 }
 
+/// Does `key`'s demo spawn (every zone's does unless the game named which, see
+/// [`crate::Valley::zones`])? A zone whose demo doesn't spawn lays no ground of its own.
+pub fn demo_spawns(key: &str) -> bool {
+    let keys = DEMO_ZONE_KEYS.read().unwrap_or_else(|e| e.into_inner());
+    keys.as_deref()
+        .is_none_or(|keys| keys.iter().any(|k| k == key))
+}
+
 /// Is (x, z) within `reach` of the bare footprint of a zone whose demo spawns?
 pub fn on_bare_footprint(x: f64, z: f64, reach: f64) -> bool {
     let keys = DEMO_ZONE_KEYS.read().unwrap_or_else(|e| e.into_inner());

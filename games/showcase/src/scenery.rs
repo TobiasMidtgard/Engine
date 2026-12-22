@@ -743,11 +743,14 @@ fn on_wooded_rim(x: f64, z: f64) -> bool {
 
 /// Inside a zone whose ground is paved, built over or its own (no scenery grass there), or
 /// within `reach` of a grassy zone's bare footprint or a game's (how far the grass placed here
-/// spreads).
+/// spreads). A zone whose demo doesn't spawn is meadow like anywhere else (the RPG's Halfbell
+/// stands where the Weaving hall's paved floor would be, and stood in a bare ring).
 fn in_hard_zone(x: f64, z: f64, reach: f64) -> bool {
     ZONES.iter().any(|zn| {
         let d = DVec2::new(x - zn.center.x, z - zn.center.z).length();
-        d < zn.radius - 2.0 && !crate::zones::GRASSY_ZONES.contains(&zn.key)
+        d < zn.radius - 2.0
+            && !crate::zones::GRASSY_ZONES.contains(&zn.key)
+            && crate::zones::demo_spawns(zn.key)
     }) || crate::zones::on_bare_footprint(x, z, reach)
         || crate::zones::on_game_footprint(x, z, reach)
 }
@@ -960,6 +963,7 @@ fn meadow_cover(land: &Landscape, x: f64, z: f64) -> (f32, f32) {
     }
     if ZONES.iter().any(|zn| {
         OWN_GRASS_ZONES.contains(&zn.key)
+            && crate::zones::demo_spawns(zn.key)
             && DVec2::new(x - zn.center.x, z - zn.center.z).length() < zn.radius
     }) {
         return (0.0, 0.0);
