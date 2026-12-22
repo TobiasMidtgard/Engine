@@ -1,0 +1,389 @@
+{
+ "files": [
+  {
+   "species": "chain_rattle",
+   "calls": [
+    "chain_rattle"
+   ],
+   "file": "audio/foley/trapping/georgesavic_chain_rattle_593458.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.4,
+     "rms": 0.00978
+    }
+   ]
+  },
+  {
+   "species": "chain_rattle",
+   "calls": [
+    "chain_rattle"
+   ],
+   "file": "audio/foley/trapping/mffm_chain_rattle_235960.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.6,
+     "rms": 0.09827
+    }
+   ]
+  },
+  {
+   "species": "chain_rattle",
+   "calls": [
+    "chain_rattle"
+   ],
+   "file": "audio/foley/trapping/kp69606_chain_rattle_448917.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.9,
+     "rms": 0.11425
+    },
+    {
+     "start": 1.2,
+     "end": 1.9,
+     "rms": 0.10107
+    },
+    {
+     "start": 2.4,
+     "end": 3.0,
+     "rms": 0.0966
+    },
+    {
+     "start": 3.4,
+     "end": 4.1,
+     "rms": 0.11042
+    },
+    {
+     "start": 4.6,
+     "end": 5.2,
+     "rms": 0.1318
+    }
+   ]
+  },
+  {
+   "species": "chain_jerk",
+   "calls": [
+    "chain_jerk"
+   ],
+   "file": "audio/foley/trapping/mrthenoronha_chain_jerk_405417.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.0,
+     "rms": 0.16747
+    }
+   ]
+  },
+  {
+   "species": "chain_jerk",
+   "calls": [
+    "chain_jerk"
+   ],
+   "file": "audio/foley/trapping/ldezem_chain_jerk_386174.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.3,
+     "rms": 0.04416
+    }
+   ]
+  },
+  {
+   "species": "chain_jerk",
+   "calls": [
+    "chain_jerk"
+   ],
+   "file": "audio/foley/trapping/gaelanw_chain_jerk_490069.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.38,
+     "end": 0.9,
+     "rms": 0.0162
+    },
+    {
+     "start": 1.36,
+     "end": 1.85,
+     "rms": 0.01798
+    },
+    {
+     "start": 4.24,
+     "end": 4.9,
+     "rms": 0.0246
+    },
+    {
+     "start": 16.1,
+     "end": 16.7,
+     "rms": 0.02401
+    },
+    {
+     "start": 24.42,
+     "end": 24.9,
+     "rms": 0.02359
+    }
+   ]
+  },
+  {
+   "species": "bodyfall",
+   "calls": [
+    "bodyfall"
+   ],
+   "file": "audio/foley/trapping/cosmicembers_bodyfall_160741.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.04938
+    }
+   ]
+  },
+  {
+   "species": "bodyfall",
+   "calls": [
+    "bodyfall"
+   ],
+   "file": "audio/foley/trapping/dylanthefish_bodyfall_417994.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.1,
+     "rms": 0.07064
+    }
+   ]
+  },
+  {
+   "species": "bodyfall",
+   "calls": [
+    "bodyfall"
+   ],
+   "file": "audio/foley/trapping/evanboyerman_bodyfall_372224.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.06797
+    }
+   ]
+  },
+  {
+   "species": "bodyfall",
+   "calls": [
+    "bodyfall"
+   ],
+   "file": "audio/foley/trapping/evanboyerman_bodyfall_372226.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.06853
+    }
+   ]
+  },
+  {
+   "species": "bodyfall",
+   "calls": [
+    "bodyfall"
+   ],
+   "file": "audio/foley/trapping/project_trident_bodyfall_128103.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 1.05,
+     "rms": 0.0706
+    },
+    {
+     "start": 4.3,
+     "end": 4.9,
+     "rms": 0.05373
+    },
+    {
+     "start": 9.92,
+     "end": 10.52,
+     "rms": 0.07789
+    },
+    {
+     "start": 18.75,
+     "end": 19.35,
+     "rms": 0.07708
+    },
+    {
+     "start": 21.13,
+     "end": 21.73,
+     "rms": 0.10176
+    },
+    {
+     "start": 27.75,
+     "end": 28.35,
+     "rms": 0.07156
+    },
+    {
+     "start": 38.1,
+     "end": 38.7,
+     "rms": 0.08775
+    }
+   ]
+  },
+  {
+   "species": "bars_rattle",
+   "calls": [
+    "bars_rattle"
+   ],
+   "file": "audio/foley/trapping/fartmuffin_bars_rattle_571421.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.2,
+     "rms": 0.03582
+    },
+    {
+     "start": 4.4,
+     "end": 5.2,
+     "rms": 0.04615
+    }
+   ]
+  },
+  {
+   "species": "bars_rattle",
+   "calls": [
+    "bars_rattle"
+   ],
+   "file": "audio/foley/trapping/freqman_bars_rattle_31369.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 2.0,
+     "rms": 0.07085
+    }
+   ]
+  },
+  {
+   "species": "bars_rattle",
+   "calls": [
+    "bars_rattle"
+   ],
+   "file": "audio/foley/trapping/thencamenow_bars_rattle_31233.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.0,
+     "rms": 0.03352
+    },
+    {
+     "start": 5.0,
+     "end": 6.5,
+     "rms": 0.02702
+    }
+   ]
+  },
+  {
+   "species": "bars_rattle",
+   "calls": [
+    "bars_rattle"
+   ],
+   "file": "audio/foley/trapping/thencamenow_bars_rattle_31237.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 2.6,
+     "rms": 0.0647
+    }
+   ]
+  },
+  {
+   "species": "tarp_flap",
+   "calls": [
+    "tarp_flap"
+   ],
+   "file": "audio/foley/trapping/kyles_tarp_flap_637534.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.95,
+     "end": 3.5,
+     "rms": 0.02475
+    }
+   ]
+  },
+  {
+   "species": "tarp_flap",
+   "calls": [
+    "tarp_flap"
+   ],
+   "file": "audio/foley/trapping/craigsmith_tarp_flap_481896.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.0,
+     "rms": 0.03942
+    },
+    {
+     "start": 4.4,
+     "end": 5.2,
+     "rms": 0.06457
+    },
+    {
+     "start": 8.3,
+     "end": 9.1,
+     "rms": 0.0565
+    },
+    {
+     "start": 12.7,
+     "end": 13.6,
+     "rms": 0.06251
+    }
+   ]
+  },
+  {
+   "species": "tarp_flap",
+   "calls": [
+    "tarp_flap"
+   ],
+   "file": "audio/foley/trapping/sauron974_tarp_flap_188733.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.8,
+     "rms": 0.02158
+    },
+    {
+     "start": 1.95,
+     "end": 2.5,
+     "rms": 0.02875
+    },
+    {
+     "start": 3.95,
+     "end": 4.5,
+     "rms": 0.03437
+    },
+    {
+     "start": 6.45,
+     "end": 7.0,
+     "rms": 0.01787
+    },
+    {
+     "start": 11.2,
+     "end": 11.8,
+     "rms": 0.02203
+    }
+   ]
+  }
+ ]
+}

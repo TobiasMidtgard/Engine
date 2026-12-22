@@ -7657,3 +7657,148 @@ sha256 = "cb95dac74bd4a994cecb7a971c542ae128eb5907136dfce8e35fb5dfcbf06a2b"
 license = "CC0-1.0"
 source = "https://freesound.org/people/minituffy/sounds/385966/"
 author = "minituffy"
+
+# Traps, carrying and battening (chain_rattle): A chain shuffled and shaken in the hands.
+[[file]]
+path = "audio/foley/trapping/georgesavic_chain_rattle_593458.ogg"
+url = "https://cdn.freesound.org/previews/593/593458_11182796-hq.ogg"
+sha256 = "2db89b77c464033cf08f434dcccd8f04ab1e5508f11e9e68494eebfa316b804a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/georgesavic/sounds/593458/"
+author = "georgesavic"
+# Traps, carrying and battening (chain_rattle): A short metal chain rattled.
+[[file]]
+path = "audio/foley/trapping/mffm_chain_rattle_235960.ogg"
+url = "https://cdn.freesound.org/previews/235/235960_3840145-hq.ogg"
+sha256 = "0114ca2c5e0d619ec697c07dfc636194df5955bb4f0efc2f54d7be302e36bb1b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mffm/sounds/235960/"
+author = "mffm"
+# Traps, carrying and battening (chain_rattle): Leg chains rattling on the ground.
+[[file]]
+path = "audio/foley/trapping/kp69606_chain_rattle_448917.ogg"
+url = "https://cdn.freesound.org/previews/448/448917_9094336-hq.ogg"
+sha256 = "d6f36751d5907e5cc2c00fbd723ab5f7316f1b2754527308e2435de21c5322a3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kp69606/sounds/448917/"
+author = "Kp69606"
+# Traps, carrying and battening (chain_jerk): A chain pulled once.
+[[file]]
+path = "audio/foley/trapping/mrthenoronha_chain_jerk_405417.ogg"
+url = "https://cdn.freesound.org/previews/405/405417_2402876-hq.ogg"
+sha256 = "461de0fd5ec126c9209e2062122dcaa1d9b1814ab8f9831d12480d3068277b46"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mrthenoronha/sounds/405417/"
+author = "Mrthenoronha"
+# Traps, carrying and battening (chain_jerk): A chain pulled through a chain pulley.
+[[file]]
+path = "audio/foley/trapping/ldezem_chain_jerk_386174.ogg"
+url = "https://cdn.freesound.org/previews/386/386174_1655965-hq.ogg"
+sha256 = "57088c281b3707f21cfb8a984303c79dcf8c9ce0bdf53652a0bab7c6b23d0888"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ldezem/sounds/386174/"
+author = "ldezem"
+# Traps, carrying and battening (chain_jerk): A heavy chain shaken and pulled taut.
+[[file]]
+path = "audio/foley/trapping/gaelanw_chain_jerk_490069.ogg"
+url = "https://cdn.freesound.org/previews/490/490069_9624077-hq.ogg"
+sha256 = "21b956c4220fc69694bc3adb578b8cfb154a760591e9361af74d06167693812b"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/GaelanW/sounds/490069/"
+author = "GaelanW"
+# Traps, carrying and battening (bodyfall): A body falling to the ground (mixed foley).
+[[file]]
+path = "audio/foley/trapping/evanboyerman_bodyfall_372224.ogg"
+url = "https://cdn.freesound.org/previews/372/372224_6823432-hq.ogg"
+sha256 = "b7a8efff66f34095c39a1e0c70963beeaed13996f9e9bd7af5ced80e782a3a6f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/EvanBoyerman/sounds/372224/"
+author = "EvanBoyerman"
+# Traps, carrying and battening (bodyfall): A body falling to the ground (mixed foley).
+[[file]]
+path = "audio/foley/trapping/evanboyerman_bodyfall_372226.ogg"
+url = "https://cdn.freesound.org/previews/372/372226_6823432-hq.ogg"
+sha256 = "a475fbe501a4e7300a7c960424646cd61e5ca18d4b57a2cfc26b1f6264507962"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/EvanBoyerman/sounds/372226/"
+author = "EvanBoyerman"
+# Traps, carrying and battening (bodyfall): A person falling onto a wooden floor (layered foley).
+[[file]]
+path = "audio/foley/trapping/dylanthefish_bodyfall_417994.ogg"
+url = "https://cdn.freesound.org/previews/417/417994_7482766-hq.ogg"
+sha256 = "1c36eb266560a3deb5d12c4d20a5e0609ba2f6fe93f4f02b7df618aa98779669"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DylanTheFish/sounds/417994/"
+author = "DylanTheFish"
+# Traps, carrying and battening (bodyfall): A body fall on concrete.
+[[file]]
+path = "audio/foley/trapping/cosmicembers_bodyfall_160741.ogg"
+url = "https://cdn.freesound.org/previews/160/160741_2895542-hq.ogg"
+sha256 = "0a745b32d4b31576137da1263d13c62160d82666e8fb95031a131d5a27f66202"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CosmicEmbers/sounds/160741/"
+author = "CosmicEmbers"
+# Traps, carrying and battening (bodyfall): Body slams on a wooden floor, several takes.
+[[file]]
+path = "audio/foley/trapping/project_trident_bodyfall_128103.ogg"
+url = "https://cdn.freesound.org/previews/128/128103_2338419-hq.ogg"
+sha256 = "4d5637f5d9f5c959a8fabd7167e98a12a6a7b2b4171c31e4485369c64b3145f8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Project_Trident/sounds/128103/"
+author = "Project_Trident"
+# Traps, carrying and battening (bars_rattle): A metal fence shaken.
+[[file]]
+path = "audio/foley/trapping/fartmuffin_bars_rattle_571421.ogg"
+url = "https://cdn.freesound.org/previews/571/571421_10643288-hq.ogg"
+sha256 = "59c3d076c1ffb67ffe33a0dcf857caee7a34646d7eebf10a06af8bffe558860e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FartMuffin/sounds/571421/"
+author = "FartMuffin"
+# Traps, carrying and battening (bars_rattle): A large metal gate close: squeaks, rattles and bangs.
+[[file]]
+path = "audio/foley/trapping/thencamenow_bars_rattle_31233.ogg"
+url = "https://cdn.freesound.org/previews/31/31233_28931-hq.ogg"
+sha256 = "d0b4572270a49470996e2f8a369c0e8afdacdf7dec3642bc8dd6b62fd779988f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ThenCameNow/sounds/31233/"
+author = "ThenCameNow"
+# Traps, carrying and battening (bars_rattle): A large metal gate: squeak, rattle, bang.
+[[file]]
+path = "audio/foley/trapping/thencamenow_bars_rattle_31237.ogg"
+url = "https://cdn.freesound.org/previews/31/31237_28931-hq.ogg"
+sha256 = "45f62883e42b4f708bf32962a7e52ba0313dd041ac8ea7d6a63199268f287fcc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ThenCameNow/sounds/31237/"
+author = "ThenCameNow"
+# Traps, carrying and battening (bars_rattle): A chain-link gate shaken by hand.
+[[file]]
+path = "audio/foley/trapping/freqman_bars_rattle_31369.ogg"
+url = "https://cdn.freesound.org/previews/31/31369_92661-hq.ogg"
+sha256 = "0be32bb4564ae5d0caf50df9a433c27ae762136a7f379aba97009e3dc450f8f7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/31369/"
+author = "FreqMan"
+# Traps, carrying and battening (tarp_flap): A sheet or blanket thrown and unfurled, flapping.
+[[file]]
+path = "audio/foley/trapping/kyles_tarp_flap_637534.ogg"
+url = "https://cdn.freesound.org/previews/637/637534_612689-hq.ogg"
+sha256 = "446703a5e3c7ea401c9525abd376e4819f4aa69050f207258fd08ca94e4d3816"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/637534/"
+author = "kyles"
+# Traps, carrying and battening (tarp_flap): A tent or tarp unfolded and shaken in the air.
+[[file]]
+path = "audio/foley/trapping/craigsmith_tarp_flap_481896.ogg"
+url = "https://cdn.freesound.org/previews/481/481896_2524442-hq.ogg"
+sha256 = "b841aa885ed2998ad52baaeea4a4db61ffec7599475ce7e741ff3ed3aff39750"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481896/"
+author = "craigsmith"
+# Traps, carrying and battening (tarp_flap): A cotton bedsheet flung into the air, flapping.
+[[file]]
+path = "audio/foley/trapping/sauron974_tarp_flap_188733.ogg"
+url = "https://cdn.freesound.org/previews/188/188733_152878-hq.ogg"
+sha256 = "5e8ffe388283652cea52d144787face966433efa3ca8fbc6c368188d2a1c6afc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sauron974/sounds/188733/"
+author = "Sauron974"

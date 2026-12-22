@@ -106,7 +106,9 @@ pub(crate) fn batten_sound(
     };
     if !off {
         // Shaken out.
-        if !rec.take(&mut m.foley, "cloth_shake", 0.0, 0.03, 0.7) {
+        if !rec.take(&mut m.foley, "tarp_flap", 0.0, 0.03, 0.8)
+            && !rec.take(&mut m.foley, "cloth_shake", 0.0, 0.03, 0.7)
+        {
             flaps(&mut m.foley, &mut rng, 0.0, 0.5, 3, 0.04);
         }
         // Thrown over: a rush of air, and the wind catching it.
@@ -181,7 +183,9 @@ pub(crate) fn batten_sound(
         b.grains = 0.5;
         rec.take(&mut m.foley, "cloth", 2.55, 0.016, 0.5);
         // Shaken out and folded.
-        if !rec.take(&mut m.foley, "cloth_shake", 3.25, 0.028, 0.7) {
+        if !rec.take(&mut m.foley, "tarp_flap", 3.25, 0.028, 0.7)
+            && !rec.take(&mut m.foley, "cloth_shake", 3.25, 0.028, 0.7)
+        {
             flaps(&mut m.foley, &mut rng, 3.25, 0.4, 3, 0.035);
         }
         for t in [3.9f32, 4.25] {

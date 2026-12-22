@@ -75,7 +75,9 @@ impl Shouldered {
 /// A body coming down on the ground: a heavy soft thump, then its limbs settling.
 fn body_lands(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, weight: f32) {
     let fs = f.fs;
-    if !rec.take(f, "sack_drop", at - 0.02, 0.04 * weight, 0.6) {
+    if !rec.take(f, "bodyfall", at - 0.01, 0.035 * weight, 0.9)
+        && !rec.take(f, "sack_drop", at - 0.02, 0.04 * weight, 0.6)
+    {
         f.burst(
             at,
             0.12,

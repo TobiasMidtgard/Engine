@@ -27,11 +27,13 @@
 //! when the clip is played: whichever is heard first, the other leaves them out.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
+use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
 use crate::beyond::MomentSound;
 use crate::dsp::{Biquad, Noise};
@@ -97,6 +99,43 @@ impl Snared {
             Snared::Caught => "trap.caught",
             Snared::Caged => "cage.shaken",
         }
+    }
+}
+
+/// Recorded chains, body falls, gate bars and sheets (`assets/audio/trapping.json`): the
+/// traps here, the carried body's landing (`shouldered.rs`) and the storm's sheets
+/// (`battening.rs`).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/trapping.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/trapping.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// A recorded chain (`species`, at `rms`, at most `len` s), else `n` made clinks.
+#[allow(clippy::too_many_arguments)]
+fn rattle(
+    f: &mut Foley,
+    rec: &mut Rec,
+    rng: &mut Noise,
+    species: &str,
+    at: f32,
+    len: f32,
+    n: usize,
+    amp: f32,
+    rms: f32,
+) {
+    if !rec.take(f, species, at, rms, len) {
+        chain(f, rng, at, len, n, amp);
     }
 }
 
@@ -223,7 +262,17 @@ pub(crate) fn snared_sound(
         Snared::Set { works } => {
             rec.take(&mut m.foley, "cloth", 0.05, 0.01, 0.4);
             grit(&mut m.foley, &mut rec, 0.3, 0.012);
-            chain(&mut m.foley, &mut rng, 0.0, 1.1, 7, 0.012);
+            rattle(
+                &mut m.foley,
+                &mut rec,
+                &mut rng,
+                "chain_rattle",
+                0.0,
+                1.1,
+                7,
+                0.012,
+                0.005,
+            );
             rec.take(&mut m.foley, "cloth", 0.6, 0.012, 0.4);
             kneel(&mut m.foley, &mut rec, &mut rng, 0.75);
             // The iron down on the ground, the chain slithering after it.
@@ -236,13 +285,16 @@ pub(crate) fn snared_sound(
                 0.003,
             );
             b.grains = 0.3;
-            chain(
+            rattle(
                 &mut m.foley,
+                &mut rec,
                 &mut rng,
+                "chain_rattle",
                 DEVICE_DOWN_AT + 0.05,
                 0.35,
                 6,
                 0.016,
+                0.01,
             );
             if works {
                 // Both palms on the springs, twice: the spring groans down, a grunt each time.
@@ -275,7 +327,17 @@ pub(crate) fn snared_sound(
                 6,
                 0.018,
             );
-            chain(&mut m.foley, &mut rng, 1.8, 0.9, 6, 0.01);
+            rattle(
+                &mut m.foley,
+                &mut rec,
+                &mut rng,
+                "chain_rattle",
+                1.8,
+                0.9,
+                6,
+                0.01,
+                0.005,
+            );
             rec.take(&mut m.foley, "cloth", 1.9, 0.012, 0.4);
             // Hung at the hip: a soft thump on the leather, a last clink.
             let b = m.foley.burst(
@@ -348,14 +410,34 @@ pub(crate) fn snared_sound(
             }
             // The chain snatched taut against its stake, the jaws grinding on the boot.
             iron(&mut m.foley, &mut rng, at, 0.06);
-            chain(&mut m.foley, &mut rng, at - 0.03, 0.18, 8, 0.03);
+            rattle(
+                &mut m.foley,
+                &mut rec,
+                &mut rng,
+                "chain_jerk",
+                at - 0.03,
+                0.45,
+                8,
+                0.03,
+                0.03,
+            );
             grind(&mut m.foley, &mut rng, at + 0.02, 0.3, 0.02);
             grit(&mut m.foley, &mut rec, at + 0.05, 0.014);
             if free {
                 // The foot out: the jaws scrape off and clatter back, a gasp, a stagger.
                 grind(&mut m.foley, &mut rng, at + 0.3, 0.12, 0.03);
                 iron(&mut m.foley, &mut rng, at + 0.45, 0.05);
-                chain(&mut m.foley, &mut rng, at + 0.46, 0.4, 7, 0.016);
+                rattle(
+                    &mut m.foley,
+                    &mut rec,
+                    &mut rng,
+                    "chain_rattle",
+                    at + 0.46,
+                    0.45,
+                    7,
+                    0.016,
+                    0.012,
+                );
                 if !rec.take(&mut m.foley, "gasp", at + 0.5, 0.02, 0.6) {
                     grunt(&mut m, at + 0.5, 0.25, 0.35, "ah");
                 }
@@ -380,7 +462,17 @@ pub(crate) fn snared_sound(
         Snared::Caught => {
             // Hauling at the thigh: the chain rattles twice; prying at the jaws: they grate.
             for at in [0.35f32, 0.95] {
-                chain(&mut m.foley, &mut rng, at, 0.2, 6, 0.045);
+                rattle(
+                    &mut m.foley,
+                    &mut rec,
+                    &mut rng,
+                    "chain_rattle",
+                    at,
+                    0.35,
+                    6,
+                    0.045,
+                    0.02,
+                );
                 rec.take(&mut m.foley, "cloth", at - 0.05, 0.01, 0.35);
                 if rng.chance(0.6) {
                     grunt(&mut m, at - 0.08, 0.22, 0.3, "uh");
@@ -411,7 +503,8 @@ pub(crate) fn snared_sound(
         Snared::Caged => {
             // Both fists on the bars, shaking them: iron rattling, the latch knocking.
             let shakes = 5 + (rng.next_u32() % 3) as usize;
-            for k in 0..shakes {
+            let recorded = rec.take(&mut m.foley, "bars_rattle", 0.3, 0.03, 1.2);
+            for k in 0..if recorded { 0 } else { shakes } {
                 let t = 0.3 + k as f32 * rng.range(0.13, 0.18);
                 let force = rng.range(0.06, 0.1);
                 iron(&mut m.foley, &mut rng, t, force);
