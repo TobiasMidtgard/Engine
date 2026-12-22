@@ -32,7 +32,7 @@ const FLASH_SECS: f64 = 1.4;
 /// Every spell's own picture, so two spells of one effect don't share one on the bar or the
 /// Spells page. Each is kept as `spell_<name>`; a spell without one (a later record, a mod's)
 /// shows its record's icon. Drawn by `icons/make_icons.py`, the first seven by hand.
-const PICTURES: [(&str, &str); 42] = [
+const PICTURES: [(&str, &str); 57] = [
     ("spell_spark", include_str!("icons/spark.svg")),
     ("spell_rime", include_str!("icons/rime.svg")),
     ("spell_ice_floe", include_str!("icons/ice_floe.svg")),
@@ -81,6 +81,22 @@ const PICTURES: [(&str, &str); 42] = [
     ("spell_flame_blade", include_str!("icons/flame_blade.svg")),
     ("spell_frost_blade", include_str!("icons/frost_blade.svg")),
     ("spell_storm_blade", include_str!("icons/storm_blade.svg")),
+    // The high shelf (round 28).
+    ("spell_wall_of_fire", include_str!("icons/wall_of_fire.svg")),
+    ("spell_rain_of_fire", include_str!("icons/rain_of_fire.svg")),
+    ("spell_blink", include_str!("icons/blink.svg")),
+    ("spell_recall", include_str!("icons/recall.svg")),
+    ("spell_gate", include_str!("icons/gate.svg")),
+    ("spell_fault_line", include_str!("icons/fault_line.svg")),
+    ("spell_meteor", include_str!("icons/meteor.svg")),
+    ("spell_entangle", include_str!("icons/entangle.svg")),
+    ("spell_sanctuary", include_str!("icons/sanctuary.svg")),
+    ("spell_bone_prison", include_str!("icons/bone_prison.svg")),
+    ("spell_bone_dragon", include_str!("icons/bone_dragon.svg")),
+    ("spell_hellgate", include_str!("icons/hellgate.svg")),
+    ("spell_mirror_image", include_str!("icons/mirror_image.svg")),
+    ("spell_decoy", include_str!("icons/decoy.svg")),
+    ("spell_command", include_str!("icons/command.svg")),
 ];
 
 /// The picture name a spell would have: "Flame jet" is `spell_flame_jet`.

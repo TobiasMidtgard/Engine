@@ -8,9 +8,11 @@
 use bevy_ecs::message::MessageCursor;
 use engine::prelude::*;
 use engine_magic::crafter;
+use engine_magic::effects::effect;
 use engine_magic::player::{SLOTS, SpellBar};
-use engine_magic::spellbook::Spellbook;
-use engine_magic::{MagicCaster, Modifier, weave};
+use engine_magic::spellbook::{Spellbook, SpellsKnown};
+use engine_magic::study::{self, Study};
+use engine_magic::{MagicCaster, Modifier, Subclass, weave};
 use engine_ui::el::El;
 use engine_ui::input::UiEvent;
 use engine_ui::kit::meridian::{self, Colors};
@@ -118,6 +120,63 @@ fn row(world: &World, caster: &MagicCaster, bar: Option<&SpellBar>, i: usize, on
     el
 }
 
+/// The road (round 28): every school the hero has begun, its effects in the order study
+/// gives them. An effect understood is its name; one still ahead says the level it asks, and
+/// what it asked before the hero met it in the world.
+fn road_rows(world: &World, h: Entity, caster: &MagicCaster) -> Vec<El> {
+    let known = world.get::<SpellsKnown>(h).cloned().unwrap_or_default();
+    let none = Study::default();
+    let met = world.get::<Study>(h).unwrap_or(&none);
+    let mut out = Vec::new();
+    for school in Subclass::ALL {
+        let road = study::road(school);
+        let level = caster.skills.get(&school).map_or(0.0, |s| s.level);
+        let begun = level >= 1.0
+            || road
+                .iter()
+                .any(|(k, _)| known.effects.contains(*k) || met.points(k) > 0);
+        if !begun {
+            continue;
+        }
+        let steps: Vec<String> = road
+            .iter()
+            .map(|(k, at)| {
+                let name = effect(k).map_or(*k, |e| e.name);
+                if known.effects.contains(*k) {
+                    return name.to_string();
+                }
+                let asks = met.asks(k).unwrap_or(*at);
+                if asks < *at {
+                    format!("{name} at {asks} (was {at})")
+                } else {
+                    format!("{name} at {at}")
+                }
+            })
+            .collect();
+        out.push(
+            El::new()
+                .class("col")
+                .with_style(|s| s.gap(2.0).padding([6.0, 14.0]))
+                .child(display(
+                    format!("{} {:.0}", school.name(), level.floor()),
+                    18.0,
+                    Colors::text(),
+                ))
+                .child(
+                    El::text(steps.join(" · "))
+                        .with_style(|s| {
+                            s.font_size(15.0)
+                                .color(Colors::text_dim())
+                                .max_width(LIST_W - 40.0)
+                        })
+                        .pick_ignore(),
+                )
+                .pick_ignore(),
+        );
+    }
+    out
+}
+
 /// What a spell is made of, in a line: "Fire + Frost, thrown as a Lob, with Blast".
 fn made_of(design: &engine_magic::SpellDesign) -> String {
     let effects: Vec<&str> = design
@@ -148,9 +207,10 @@ fn side(world: &World, caster: &MagicCaster, bar: Option<&SpellBar>, st: &PageSt
         .with_style(|s| s.width(SIDE_W).padding([24.0, 26.0]).gap(14.0));
     let Some(i) = st.selected.filter(|i| *i < caster.grimoire.len()) else {
         return col.child(ink(
-            "Effects are learnt from teachers and books; the common spells they open come by \
-             themselves as your skill grows. At a ring of weaving stones you can weave effects \
-             you know into spells of your own.",
+            "Each school teaches its effects as your skill in it grows, and magic you live \
+             through or watch being worked teaches you too. The common spells they open come \
+             by themselves. At a ring of weaving stones you can weave effects you know into \
+             spells of your own.",
             16.0,
             inner,
         ));
@@ -351,6 +411,15 @@ pub(super) fn content(world: &mut World) -> El {
             i,
             st.selected == Some(i),
         ));
+    }
+    let road = h.map_or(Vec::new(), |h| road_rows(world, h, &caster));
+    if !road.is_empty() {
+        list = list
+            .child(El::new().with_style(|s| s.height(10.0)).pick_ignore())
+            .child(caps("The road"));
+        for r in road {
+            list = list.child(r);
+        }
     }
     let plate = meridian::plate()
         .class("col")

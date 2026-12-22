@@ -125,6 +125,26 @@ def tongue(cx, cy, s, lean=0.0):
     )
 
 
+def star4(cx, cy, r, waist=0.26):
+    """A four-pointed star (a glint)."""
+    w = r * waist
+    pts = [
+        (cx, cy - r), (cx + w, cy - w), (cx + r, cy), (cx + w, cy + w),
+        (cx, cy + r), (cx - w, cy + w), (cx - r, cy), (cx - w, cy - w),
+    ]
+    return poly(pts)
+
+
+def bust(cx, top):
+    """A head and shoulders, the head's crown at `top`."""
+    return (
+        ell(cx, top + 9, 8.6, 9)
+        + f" M{n(cx - 17)} {n(top + 50)} C{n(cx - 17)} {n(top + 33)} {n(cx - 10)} {n(top + 23)} "
+        f"{n(cx)} {n(top + 23)} C{n(cx + 10)} {n(top + 23)} {n(cx + 17)} {n(top + 33)} "
+        f"{n(cx + 17)} {n(top + 50)} Z"
+    )
+
+
 SHIELD = "M32 4 L54.4 11.4 V30 C54.4 44.4 45.4 54.4 32 60.4 C18.6 54.4 9.6 44.4 9.6 30 V11.4 Z"
 CLOUD = (
     "M14 30 C8 30 4 26 4 21 C4 16 8 12.4 13 12.4 C14.6 7 19.6 3 26 3 C32 3 37 6.4 39.4 11.4 "
@@ -480,6 +500,132 @@ PICTURES = {
         'stroke-width="4.6" stroke-linecap="round"/>'
         '<path d="M5 53 C12 47 19 59 26 53 C33 47 40 59 47 53 C51 49.6 55 50 59 53" fill="none" '
         'stroke="G" stroke-width="4.6" stroke-linecap="round"/>'
+    ),
+    # Wall of fire: five tongues of flame in a row on the ground.
+    "wall_of_fire": (
+        f'<path d="{tongue(9, 40, 13, -0.1)} {tongue(21, 33, 19, 0.12)} {tongue(33, 36, 16, -0.14)} '
+        f'{tongue(44.6, 31, 21, 0.1)} {tongue(56, 41, 12, -0.08)}" fill="G"/>'
+        f'<path d="{tongue(21, 40, 8)} {tongue(44.6, 39, 9)}" fill="K"/>'
+        '<path d="M3 58.6 H61" fill="none" stroke="G" stroke-width="3" stroke-linecap="round"/>'
+    ),
+    # Rain of fire: the cloud, and fire falling out of it.
+    "rain_of_fire": (
+        f'<path d="{CLOUD}" fill="G"/>'
+        '<path d="M12.6 22 C12.6 18 15.6 15.6 19 15.6 M27 9.6 C29.6 8.6 32.6 9.4 34.4 11.6" '
+        'fill="none" stroke="K" stroke-width="1.8" stroke-linecap="round"/>'
+        f'<path d="{tongue(14, 44, 9, 0.5)} {tongue(31, 51, 11, 0.5)} {tongue(49, 43, 9, 0.5)}" '
+        'fill="G"/>'
+        f'<path d="{tongue(31, 54, 4.6, 0.4)}" fill="K"/>'
+    ),
+    # Blink: here, a leap of three strokes, and the glint where you land.
+    "blink": (
+        f'<path d="{ring(13.6, 49, 9.6, 9.6, 3.6)}" fill="G" fill-rule="evenodd"/>'
+        '<path d="M22 37 L26 32 M30.6 27.6 L35.4 23.6 M40 20 L44 17.4" fill="none" stroke="G" '
+        'stroke-width="3.4" stroke-linecap="round"/>'
+        f'<path d="{star4(50, 14, 12.6)}" fill="G"/>'
+        f'<path d="{ell(50, 14, 2, 2)}" fill="K"/>'
+    ),
+    # Recall: an arrow turning back on itself round the place you stood.
+    "recall": (
+        '<path d="M46.6 13.6 A23 23 0 1 0 55 32" fill="none" stroke="G" stroke-width="5.4" '
+        'stroke-linecap="round"/>'
+        '<path d="M52.6 3.6 L50.6 21 L35.6 12.6 Z" fill="G"/>'
+        f'<path d="{ell(32, 32, 6, 6)}" fill="G"/>'
+        '<path d="M32 32 L32 22 M32 32 L39.4 36" fill="none" stroke="G" stroke-width="2.8" '
+        'stroke-linecap="round"/>'
+    ),
+    # Gate: an oval door in the air, and the turning inside it.
+    "gate": (
+        f'<path d="{ring(32, 32, 20, 28, 5.4)}" fill="G" fill-rule="evenodd"/>'
+        f'<path d="{spiral(32, 32, 1.6, 1.06, 1.9)}" fill="none" stroke="G" stroke-width="2.8" '
+        'stroke-linecap="round"/>'
+        f'<path d="{star4(7.6, 12, 5.6)} {star4(56.4, 52, 5.6)}" fill="G"/>'
+    ),
+    # Fault line: the ground split, and a slab heaved up on each side of the crack.
+    "fault_line": (
+        '<path d="M3 36 H61 L55 59 H9 Z" fill="G"/>'
+        '<path d="M9 36 L20 15 L28.6 36 Z M35.4 36 L45 20 L55 36 Z" fill="G"/>'
+        '<path d="M32 4 L29 15 L35 25 L29.6 36 L35.4 46 L30 59" fill="none" stroke="E" '
+        'stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>'
+        '<path d="M14 46 H22 M42 50 H50" fill="none" stroke="K" stroke-width="1.8" '
+        'stroke-linecap="round"/>'
+    ),
+    # Meteor: the rock, its tail of fire, and the ground it is about to meet.
+    "meteor": (
+        '<path d="M4 3 L37.6 27 L28 37.6 Z" fill="G"/>'
+        '<path d="M22 5 L43 24 M4 21 L24.6 41" fill="none" stroke="G" stroke-width="3" '
+        'stroke-linecap="round"/>'
+        f'<path d="{ell(40.6, 40.6, 13, 13)}" fill="G"/>'
+        f'<path d="{ell(37, 37.6, 3, 3)} {ell(45.6, 44.6, 2.2, 2.2)} {ell(39, 47, 1.6, 1.6)}" fill="K"/>'
+        '<path d="M22 60.6 H61" fill="none" stroke="G" stroke-width="2.8" stroke-linecap="round"/>'
+    ),
+    # Entangle: three roots out of the ground, curling in.
+    "entangle": (
+        '<path d="M12 59 C10 44 24 44 23 31 C22.4 23 14 22 14 29 M52 59 C54 44 40 44 41 31 '
+        'C41.6 23 50 22 50 29 M32 59 C32 46 26 38 32 26 C36 18 32 10 27 12" fill="none" stroke="G" '
+        'stroke-width="4.8" stroke-linecap="round"/>'
+        '<path d="M32 44 L38 40 M30 34 L24.6 30.6 M20 44 L15 41 M44 44 L49 41" fill="none" '
+        'stroke="G" stroke-width="2.6" stroke-linecap="round"/>'
+        '<path d="M3 59.6 H61" fill="none" stroke="G" stroke-width="2.8" stroke-linecap="round"/>'
+    ),
+    # Sanctuary: a dome over the ground and the one it keeps.
+    "sanctuary": (
+        '<path d="M6 53 A26 26 0 0 1 58 53" fill="none" stroke="G" stroke-width="5.4" '
+        'stroke-linecap="round"/>'
+        '<path d="M17 53 A15 15 0 0 1 47 53" fill="none" stroke="K" stroke-width="2"/>'
+        '<path d="M3 58.6 H61" fill="none" stroke="G" stroke-width="3" stroke-linecap="round"/>'
+        f'<path d="{star4(32, 41, 9.6)}" fill="G"/>'
+        f'<path d="{star4(32, 13, 4.6)}" fill="G"/>'
+    ),
+    # Bone prison: ribs out of the ground, closing over.
+    "bone_prison": (
+        '<path d="M10 58 C6 34 18 14 32 7 M54 58 C58 34 46 14 32 7 M21 58 C18 38 24 20 32 7 '
+        'M43 58 C46 38 40 20 32 7 M32 58 V7" fill="none" stroke="G" stroke-width="4.2" '
+        'stroke-linecap="round"/>'
+        f'<path d="{ell(32, 7.6, 4.6, 4.6)}" fill="G"/>'
+        '<path d="M4 59.6 H60" fill="none" stroke="G" stroke-width="3" stroke-linecap="round"/>'
+        '<path d="M12.6 40 H51.4" fill="none" stroke="E" stroke-width="2.2"/>'
+    ),
+    # Bone dragon: a horned skull with a long jaw.
+    "bone_dragon": (
+        '<path d="M15 17 L3 2 L25 9.6 Z M49 17 L61 2 L39 9.6 Z" fill="G"/>'
+        '<path d="M32 8 C44 8 51 15.6 51 25 C51 31 48.6 35 45 38 L41 56 C40.4 59 38.6 60.4 '
+        '36 60.4 H28 C25.4 60.4 23.6 59 23 56 L19 38 C15.4 35 13 31 13 25 C13 15.6 20 8 32 8 Z" '
+        'fill="G"/>'
+        '<path d="M18.6 22 L28.6 26.6 L22 31 Z M45.4 22 L35.4 26.6 L42 31 Z" fill="K"/>'
+        '<path d="M29.6 50 L28.6 46 M34.4 50 L35.4 46" fill="none" stroke="K" stroke-width="2" '
+        'stroke-linecap="round"/>'
+        '<path d="M24.6 40 L27 46 L29.4 40 M34.6 40 L37 46 L39.4 40" fill="none" stroke="K" '
+        'stroke-width="1.8" stroke-linejoin="round"/>'
+    ),
+    # Hellgate: a horned arch of stone, and the fire in it.
+    "hellgate": (
+        '<path d="M9 59 V26 C9 4.6 55 4.6 55 26 V59 H45.4 V27 C45.4 15.6 18.6 15.6 18.6 27 V59 Z" '
+        'fill="G"/>'
+        '<path d="M13 15 L4 1.6 L24 8.6 Z M51 15 L60 1.6 L40 8.6 Z" fill="G"/>'
+        f'<path d="{tongue(32, 43, 15, 0.1)}" fill="G"/>'
+        f'<path d="{tongue(32, 48, 7)}" fill="K"/>'
+        '<path d="M9 40 H18.6 M45.4 40 H55" fill="none" stroke="E" stroke-width="2"/>'
+    ),
+    # Mirror image: you, and another of you a step to the side.
+    "mirror_image": (
+        f'<path d="{bust(41, 7)}" fill="none" stroke="G" stroke-width="2.8" stroke-linejoin="round"/>'
+        f'<path d="{bust(23, 7)}" fill="G"/>'
+        '<path d="M23 34 V52" fill="none" stroke="K" stroke-width="1.8" stroke-linecap="round"/>'
+    ),
+    # Decoy: a hollow figure with a mark on its chest.
+    "decoy": (
+        f'<path d="{bust(32, 5)}" fill="none" stroke="G" stroke-width="3.4" stroke-linejoin="round"/>'
+        f'<path d="{ring(32, 43, 7.6, 7.6, 2.8)}" fill="G" fill-rule="evenodd"/>'
+        f'<path d="{ell(32, 43, 1.9, 1.9)}" fill="G"/>'
+        f'<path d="{star4(8.6, 12, 6)} {star4(55.4, 12, 6)}" fill="G"/>'
+    ),
+    # Command: a crown.
+    "command": (
+        '<path d="M9 44 L5.6 15 L20.6 28 L32 8 L43.4 28 L58.4 15 L55 44 Z" fill="G"/>'
+        '<path d="M9 48.6 H55 V56 H9 Z" fill="G"/>'
+        f'<path d="{ell(32, 34, 3.6, 3.6)} {ell(18, 37.6, 2.2, 2.2)} {ell(46, 37.6, 2.2, 2.2)}" fill="K"/>'
+        f'<path d="{ell(5.6, 13, 3, 3)} {ell(32, 6, 3, 3)} {ell(58.4, 13, 3, 3)}" fill="G"/>'
     ),
 }
 

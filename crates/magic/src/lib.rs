@@ -82,6 +82,7 @@ pub mod space;
 pub mod spellbook;
 pub mod status;
 pub mod stone;
+pub mod study;
 pub mod summon;
 pub mod tether;
 pub mod undead;
@@ -336,6 +337,7 @@ impl Plugin for MagicPlugin {
             );
         api::register(app);
         spellbook::register(app);
+        study::register(app);
         crafter::register(app);
         wards::register(app);
         space::register(app);

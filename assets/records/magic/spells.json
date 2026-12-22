@@ -1,6 +1,6 @@
 {
  "kind": "spell",
- "about": "The common spells: what a caster takes up once it knows a spell's effects and its school's skill has reached `level`. Read by engine_magic::spellbook; `growth` is the path a damage bolt follows as mastery rises (volley, blast, burn, lance). Effects are learnt through a game's rules (an origin, a book, a teacher).",
+ "about": "The common spells: what a caster takes up once it knows a spell's effects and its school's skill has reached `level`. Read by engine_magic::spellbook; `growth` is the path a damage bolt follows as mastery rises (volley, blast, burn, lance). Effects are learnt by study and by what a caster meets (engine_magic::study), or through a game's rules (a book, a teacher).",
  "records": [
   {
    "id": "spark",
@@ -509,6 +509,193 @@
    "level": 25,
    "order": 300,
    "words": "The one it hits turns on whoever is nearest."
+  },
+  {
+   "id": "wall_of_fire",
+   "name": "Wall of fire",
+   "effects": [
+    "fire"
+   ],
+   "cast": "wall",
+   "icon": "gilt_spell_fire",
+   "level": 50,
+   "order": 54,
+   "words": "A wall of flame drawn where you look. Whoever goes through it burns."
+  },
+  {
+   "id": "rain_of_fire",
+   "name": "Rain of fire",
+   "effects": [
+    "fire"
+   ],
+   "cast": "rain",
+   "icon": "gilt_spell_fire",
+   "level": 75,
+   "order": 56,
+   "words": "Fire falls on the ground you point at, drop after drop, and what it falls on burns."
+  },
+  {
+   "id": "sanctuary",
+   "name": "Sanctuary",
+   "effects": [
+    "ward"
+   ],
+   "cast": "area",
+   "modifiers": [
+    {
+     "kind": "size",
+     "factor": 1.6
+    }
+   ],
+   "icon": "gilt_spell_ward",
+   "level": 50,
+   "order": 112,
+   "words": "A dome of warding over the ground you point at. Arrows and enemy spells stop at it; you and yours walk through and fight from inside."
+  },
+  {
+   "id": "entangle",
+   "name": "Entangle",
+   "effects": [
+    "wilds"
+   ],
+   "cast": "area",
+   "icon": "herb",
+   "level": 30,
+   "order": 125,
+   "words": "Roots break out of the ground under your enemies, coil up their legs and hold them where they stand."
+  },
+  {
+   "id": "mirror_image",
+   "name": "Mirror image",
+   "effects": [
+    "phantasm"
+   ],
+   "cast": "self",
+   "icon": "cloak",
+   "level": 35,
+   "order": 154,
+   "words": "Copies of you step out to your sides and keep there. Enemies take them for you, and any blow breaks one into glass."
+  },
+  {
+   "id": "decoy",
+   "name": "Decoy",
+   "effects": [
+    "phantasm"
+   ],
+   "cast": "summon",
+   "icon": "cloak",
+   "level": 50,
+   "order": 156,
+   "words": "A likeness of you stands where you point and walks at your enemies, who go for it first."
+  },
+  {
+   "id": "blink",
+   "name": "Blink",
+   "effects": [
+    "blink"
+   ],
+   "cast": "self",
+   "icon": "ability_dash",
+   "level": 30,
+   "order": 192,
+   "words": "You are where you were looking: a short step through nothing, over a gap or up onto a ledge."
+  },
+  {
+   "id": "recall",
+   "name": "Recall",
+   "effects": [
+    "recall"
+   ],
+   "cast": "self",
+   "icon": "ability_time_slow",
+   "level": 45,
+   "order": 194,
+   "words": "Back along your own last seconds to where you stood, untouchable on the way, with the health you had there if that was more."
+  },
+  {
+   "id": "gate",
+   "name": "Gate",
+   "effects": [
+    "portal"
+   ],
+   "cast": "area",
+   "icon": "gilt_spell_light",
+   "level": 55,
+   "order": 196,
+   "words": "The first cast opens a door in the air before you, the second its other end where you point. Walk through it, or throw a spell through it."
+  },
+  {
+   "id": "fault_line",
+   "name": "Fault line",
+   "effects": [
+    "stone"
+   ],
+   "cast": "wave",
+   "icon": "gilt_spell_stone",
+   "level": 60,
+   "order": 202,
+   "words": "A crack runs along the ground from your feet, heaving slabs up on both sides and throwing whoever stands on it. Then it closes."
+  },
+  {
+   "id": "meteor",
+   "name": "Meteor",
+   "effects": [
+    "stone",
+    "fire"
+   ],
+   "cast": "rain",
+   "icon": "gilt_spell_stone",
+   "level": 75,
+   "order": 204,
+   "words": "A burning rock out of the sky onto the ring you mark. It spares nobody near where it lands, and it leaves a crater."
+  },
+  {
+   "id": "bone_prison",
+   "name": "Bone prison",
+   "effects": [
+    "bone"
+   ],
+   "cast": "area",
+   "icon": "scroll",
+   "level": 40,
+   "order": 255,
+   "words": "Great ribs break out of the ground round each enemy in the circle and close over it. A heavy blow shatters them."
+  },
+  {
+   "id": "bone_dragon",
+   "name": "Bone dragon",
+   "effects": [
+    "bone"
+   ],
+   "cast": "summon",
+   "icon": "scroll",
+   "level": 90,
+   "order": 265,
+   "words": "The bones of something vast fly together where you point. It takes wing, breathes grave frost down on your enemies and lands among them."
+  },
+  {
+   "id": "hellgate",
+   "name": "Hellgate",
+   "effects": [
+    "demon"
+   ],
+   "cast": "summon",
+   "icon": "marker_danger",
+   "level": 60,
+   "order": 285,
+   "words": "A gate of horned stone opens where you point. Hounds leap out of it, then imps, for as long as it stands; break it and it closes."
+  },
+  {
+   "id": "command",
+   "name": "Command",
+   "effects": [
+    "command"
+   ],
+   "cast": "bolt",
+   "icon": "sword",
+   "level": 45,
+   "order": 305,
+   "words": "The creature it strikes fights for you until the hold lets go."
   }
  ]
 }

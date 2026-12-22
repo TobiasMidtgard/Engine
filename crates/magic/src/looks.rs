@@ -270,9 +270,17 @@ fn bases(look: &str, role: Role) -> &'static [&'static str] {
             Storm => &["spell.lightning_hit"],
             _ => &["spell.starburst"],
         },
-        Role::Field | Role::Aura => match fam {
+        Role::Field => match fam {
             Fire => &["spell.heal_aura", "fire.torch"],
             Frost => &["spell.heal_aura", "water.mist"],
+            Storm => &["spell.heal_aura", "magic.orb"],
+            Mist => &["water.mist", "spell.heal_aura"],
+            _ => &["spell.heal_aura"],
+        },
+        // An aura is worn, and its wearer has to be seen: no bank of mist round a frost
+        // aura (round 27's Frost step hid the hero in a grey cloud).
+        Role::Aura => match fam {
+            Fire => &["spell.heal_aura", "fire.torch"],
             Storm => &["spell.heal_aura", "magic.orb"],
             Mist => &["water.mist", "spell.heal_aura"],
             _ => &["spell.heal_aura"],

@@ -24,6 +24,13 @@
 //! fall for good. Its plain film is the same fight against the game as it was: every foe
 //! that cast was a hexer. `--spells-shot tempest` is the same round's stormcaller, by the
 //! fold in the evening sun.
+//!
+//! `--spells-shot learns` is round 28's shot (`--origin valley_hand`): a farm hand who has
+//! never cast anything, and a bandit hexer whose bolts are lessons. Burnt once, the hero
+//! understands Fire and a Spark comes to the bar; struck twice by frost, a Rime. Both go
+//! back. `--spells-shot shelf` and `company` are the high spells the same round puts in the
+//! book, against a war band. `SPELLS_SCRIPT=<file>` reads a shot's
+//! staging from a file ([`scripted`]), so a trial of new beats needs no build.
 //! It writes `NNNNN.png` and `film.json` (what was cast and what it did, and twice a second
 //! where the hero and every foe stood, their health, and the lights that burned).
 //!
@@ -107,6 +114,11 @@ enum Do {
     Bones,
     /// As [`Do::Charge`], at the foe that casts while it stands, whoever is nearer.
     Hunt,
+    /// As [`Do::Mage`], and the same foe in the plain film: the shot is about the hero.
+    Foe(&'static str, u32, [f32; 3]),
+    /// The first of these spells that is on the bar, tapped at the aim: what a hero who has
+    /// just learnt a spell reaches for, and the plain film's hero the old one.
+    Best(&'static [&'static str], Aim),
 }
 
 /// When a beat is played.
@@ -124,6 +136,9 @@ enum When {
     /// Once one of the fallen dead has stood up again, or this many seconds into the shot at
     /// the latest.
     Risen(f32),
+    /// Once this spell is on the hero's bar (learnt in the shot), or this many seconds into
+    /// the shot at the latest.
+    Knows(&'static str, f32),
 }
 
 /// One shot of the film.
@@ -158,12 +173,24 @@ struct Shot {
 
 /// What the hero is given for a shot: skills trained up to these levels, effects learnt, and
 /// the bar, slot 1 on.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 struct Kit {
     train: &'static [(&'static str, u32)],
     learn: &'static [&'static str],
     bar: [&'static str; 8],
+    /// What the hero learns in the shot is said on the screen ([`Lessons`]).
+    lessons: bool,
+    /// The plain film's bar, where it is not the same one: the book as it was.
+    plain_bar: &'static [&'static str],
+    /// The pool is filled before every cast: the shot is about what the spells do, not
+    /// about what a pool holds.
+    tireless: bool,
 }
+
+/// A film in which the spellbook speaks: what the hero learns in it is the story, so an
+/// effect understood and a spell taken up are said on the screen as in play (round 28).
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct Lessons;
 
 /// The den: in at the mouth and a few steps down the throat, the low passage to the bone
 /// pit ahead on the left. (The throat is under three meters wide: the camera stays close
@@ -407,6 +434,9 @@ const BLADES_KIT: Kit = Kit {
         "mend",
         "kitchen_ward",
     ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: false,
 };
 
 /// The meadow below the fold at dusk, and a necromancer on it (round 26). The hero meets
@@ -562,6 +592,9 @@ const ICE_KIT: Kit = Kit {
         "frost_wall",
         "jolt",
     ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: false,
 };
 
 /// The wakes shot's kit: a spellblade with the day in one hand.
@@ -578,6 +611,9 @@ const WAKES_KIT: Kit = Kit {
         "mend",
         "kitchen_ward",
     ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: false,
 };
 
 /// The wakes shot's dice: the same necromancer in every run of it.
@@ -597,6 +633,9 @@ const LIGHT_KIT: Kit = Kit {
         "kitchen_ward",
         "flame_jet",
     ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: false,
 };
 
 /// The storm shot's kit: a storm mage who can speak to the sky.
@@ -613,7 +652,444 @@ const STORM_KIT: Kit = Kit {
         "mend",
         "spark",
     ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: false,
 };
+
+/// What the learner reaches for: the newest thing they understand.
+const LEARNT: &[&str] = &["rime", "spark"];
+
+/// The meadow below the fold on a bright afternoon, a bandit hexer on it, and a farm hand
+/// who has never cast anything (round 28; run it with `--origin valley_hand`). The hexer's
+/// bolts are the lessons. Fire asks nothing of anyone who has felt it: the first burn is
+/// Fire understood and a Spark on the first key, and the Spark goes back. Frost asks more:
+/// struck twice, the hero understands it and a Rime comes to the bar. Then the sword. (The
+/// plain film is the game as it was: the same bolts teach nothing, and the sword is all
+/// there is.)
+const LEARNS_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [16.0, 0.0, -4.0],
+    face: [14.0, 1.0, -17.0],
+    secs: 42.0,
+    tail: 5.0,
+    camera: [3.6, 0.9, -0.14],
+    pack: None,
+    beats: &[
+        (When::At(0.4), Do::Foe("hexer", 4, [14.0, 0.0, -17.0])),
+        (When::At(1.0), Do::Watch),
+        (When::Knows("spark", 12.0), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
+        (When::After(1.6), Do::Hunt),
+    ],
+    hour: 16.4,
+    weather: "partly_cloudy",
+    kit: &LEARNS_KIT,
+    plain_casts: &[],
+    arms: &["arming_sword"],
+};
+
+/// The learns shot's kit: nothing, and an empty bar for what the shot teaches.
+const LEARNS_KIT: Kit = Kit {
+    train: &[],
+    learn: &[],
+    bar: [""; 8],
+    lessons: true,
+    plain_bar: &[],
+    tireless: false,
+};
+
+/// The same meadow, a war band on it, and a master's battle magic (round 28's high shelf).
+/// A necromancer sends its dead and two hexers throw fire. A sanctuary takes their bolts;
+/// roots hold the dead and a fault opens under them; a meteor comes down on the
+/// necromancer; a wall of fire and a rain of it for the hexers, a cage of bone for one of
+/// them, and the hero blinks out of what is left. (The plain film is the game as it was: the
+/// same master with the old book, whose top shelf was Chain lightning.)
+const SHELF_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [16.0, 0.0, -4.0],
+    face: [14.0, 1.0, -17.0],
+    secs: 46.0,
+    tail: 6.0,
+    camera: [4.6, 1.2, -0.2],
+    pack: None,
+    beats: &[
+        (
+            When::At(0.4),
+            Do::Foe("necromancer", 30, [14.0, 0.0, -26.0]),
+        ),
+        (When::At(0.5), Do::Foe("hexer", 12, [7.0, 0.0, -20.0])),
+        (When::At(0.6), Do::Foe("hexer", 12, [21.0, 0.0, -21.0])),
+        (When::At(1.0), Do::Watch),
+        (
+            When::At(1.4),
+            Do::Cast("sanctuary", 0.0, Aim::At([16.0, 0.0, -4.5])),
+        ),
+        (When::Near(11.0, 7.0), Do::Cast("entangle", 0.0, Aim::Foe)),
+        (
+            When::After(2.2),
+            Do::Best(&["fault_line", "chain_lightning"], Aim::Foe),
+        ),
+        (
+            When::After(2.8),
+            Do::Best(&["meteor", "chain_lightning"], Aim::Caster),
+        ),
+        (
+            When::After(5.0),
+            Do::Cast("wall_of_fire", 0.0, Aim::At([14.0, 0.0, -13.0])),
+        ),
+        (
+            When::After(2.6),
+            Do::Best(&["rain_of_fire", "chain_lightning"], Aim::Caster),
+        ),
+        (When::After(4.0), Do::Cast("bone_prison", 0.0, Aim::Caster)),
+        (
+            When::After(3.0),
+            Do::Cast("blink", 0.0, Aim::At([25.0, 0.0, 1.0])),
+        ),
+        (When::After(0.8), Do::Watch),
+    ],
+    hour: 17.6,
+    weather: "partly_cloudy",
+    kit: &SHELF_KIT,
+    plain_casts: &["chain_lightning"],
+    arms: &[],
+};
+
+/// The shelf shot's kit: a master of four schools. (Skill opens the effects, and the book's
+/// high spells follow; the plain film's hero has the same skill and the book as it was.)
+const SHELF_KIT: Kit = Kit {
+    train: &[
+        ("evocation", 80),
+        ("shaping", 80),
+        ("vitalism", 55),
+        ("necromancy", 45),
+    ],
+    learn: &["fire", "storm"],
+    bar: [
+        "sanctuary",
+        "entangle",
+        "fault_line",
+        "meteor",
+        "wall_of_fire",
+        "rain_of_fire",
+        "bone_prison",
+        "blink",
+    ],
+    lessons: false,
+    plain_bar: &[
+        "chain_lightning",
+        "flame_jet",
+        "spark",
+        "jolt",
+        "call_storm",
+    ],
+    tireless: true,
+};
+
+/// The same meadow, four hexers on it, and a master's company (round 28's high shelf).
+/// Images of the hero step out beside them and take the first bolts; a dragon of bone is
+/// called up and a gate to somewhere worse opens, and what lives there comes through; a
+/// decoy draws the hexers' fire and one of them is turned on the rest; then a door through
+/// space, and the hero steps out of the fight and comes back along their own last seconds.
+/// (The plain film is the game as it was: the old book raised the dead and threw bone.)
+const COMPANY_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [16.0, 0.0, -4.0],
+    face: [14.0, 1.0, -17.0],
+    secs: 46.0,
+    tail: 6.0,
+    camera: [4.6, 1.2, -0.2],
+    pack: None,
+    beats: &[
+        (When::At(0.4), Do::Foe("hexer", 12, [14.0, 0.0, -24.0])),
+        (When::At(0.5), Do::Foe("hexer", 12, [7.0, 0.0, -21.0])),
+        (When::At(0.6), Do::Foe("hexer", 12, [21.0, 0.0, -22.0])),
+        (When::At(0.7), Do::Foe("hexer", 12, [11.0, 0.0, -28.0])),
+        (When::At(1.0), Do::Watch),
+        (
+            When::At(1.4),
+            Do::Cast("mirror_image", 0.0, Aim::At([14.0, 1.0, -17.0])),
+        ),
+        (
+            When::After(3.0),
+            Do::Best(&["bone_dragon", "raise_dead"], Aim::At([11.0, 0.0, -12.0])),
+        ),
+        (
+            When::After(3.5),
+            Do::Cast("hellgate", 0.0, Aim::At([19.0, 0.0, -12.0])),
+        ),
+        (
+            When::After(4.0),
+            Do::Cast("decoy", 0.0, Aim::At([21.0, 0.0, -7.0])),
+        ),
+        (
+            When::After(2.5),
+            Do::Best(&["command", "bone_spear"], Aim::Foe),
+        ),
+        (
+            When::After(4.0),
+            Do::Cast("gate", 0.0, Aim::At([16.0, 0.0, -7.5])),
+        ),
+        (
+            When::After(1.6),
+            Do::Cast("gate", 0.0, Aim::At([27.0, 0.0, 1.0])),
+        ),
+        (When::After(1.2), Do::Walk([16.0, -8.5])),
+        (When::After(3.0), Do::Watch),
+        (When::After(1.0), Do::Cast("recall", 0.0, Aim::Foe)),
+    ],
+    hour: 17.6,
+    weather: "partly_cloudy",
+    kit: &COMPANY_KIT,
+    plain_casts: &["raise_dead", "bone_spear"],
+    arms: &[],
+};
+
+/// The company shot's kit: a master of what is called and what is not there.
+const COMPANY_KIT: Kit = Kit {
+    train: &[
+        ("necromancy", 95),
+        ("pactbinding", 65),
+        ("illusion", 55),
+        ("shaping", 60),
+        ("domination", 50),
+    ],
+    learn: &["raise", "bone"],
+    bar: [
+        "mirror_image",
+        "bone_dragon",
+        "hellgate",
+        "decoy",
+        "command",
+        "gate",
+        "recall",
+        "blink",
+    ],
+    lessons: false,
+    plain_bar: &["raise_dead", "bone_spear", "leech", "fetter", "dread"],
+    tireless: true,
+};
+
+/// `SPELLS_SCRIPT=<file>`: the shots' staging read from a file instead of this one, so a
+/// trial of new beats needs no build. See [`script`] for what the file holds.
+fn scripted(shot: Shot) -> Shot {
+    let Some(path) = std::env::var_os("SPELLS_SCRIPT") else {
+        return shot;
+    };
+    let read = std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
+    match read {
+        Ok(v) => script(shot, &v),
+        Err(e) => {
+            tracing::warn!("dark film: script {}: {e}", PathBuf::from(path).display());
+            shot
+        }
+    }
+}
+
+/// Kept for the run: a script's words stand where the shots' own constants do.
+fn keep(s: &str) -> &'static str {
+    Box::leak(s.to_owned().into_boxed_str())
+}
+
+fn kept<T>(v: Vec<T>) -> &'static [T] {
+    Box::leak(v.into_boxed_slice())
+}
+
+fn num(v: &Value) -> Option<f32> {
+    v.as_f64().map(|x| x as f32)
+}
+
+fn nums<const N: usize>(v: &Value) -> Option<[f32; N]> {
+    let a = v.as_array()?;
+    if a.len() != N {
+        return None;
+    }
+    let mut out = [0.0; N];
+    for (o, x) in out.iter_mut().zip(a) {
+        *o = num(x)?;
+    }
+    Some(out)
+}
+
+fn words(v: &Value) -> Option<&'static [&'static str]> {
+    let a = v.as_array()?;
+    Some(kept(a.iter().filter_map(Value::as_str).map(keep).collect()))
+}
+
+/// A script's aim: "foe", "caster", or a point of the frame.
+fn aim_of(v: &Value) -> Option<Aim> {
+    match v.as_str() {
+        Some("foe") => Some(Aim::Foe),
+        Some("caster") => Some(Aim::Caster),
+        Some(_) => None,
+        None => nums::<3>(v).map(Aim::At),
+    }
+}
+
+/// A script's when: `"at": s`, `"after": s`, `"near": [m, latest]`, `"piles": [n, latest]`,
+/// `"risen": latest` or `"knows": [spell, latest]`.
+fn when_of(b: &Value) -> Option<When> {
+    if let Some(s) = b.get("at").and_then(num) {
+        return Some(When::At(s));
+    }
+    if let Some(s) = b.get("after").and_then(num) {
+        return Some(When::After(s));
+    }
+    if let Some([m, latest]) = b.get("near").and_then(nums::<2>) {
+        return Some(When::Near(m, latest));
+    }
+    if let Some([n, latest]) = b.get("piles").and_then(nums::<2>) {
+        return Some(When::Piles(n as u32, latest));
+    }
+    if let Some(s) = b.get("risen").and_then(num) {
+        return Some(When::Risen(s));
+    }
+    let k = b.get("knows")?.as_array()?;
+    Some(When::Knows(keep(k.first()?.as_str()?), num(k.get(1)?)?))
+}
+
+/// A script's what: `"do"` names it ("cast", "best", "candle", "walk", "run", "look",
+/// "watch", "pack", "swing", "charge", "mage", "foe", "bones", "hunt"), and beside it
+/// stand `spell`, `spells`, `hold`, `aim`, `to`, `count`, `on`, `calling` and `level` as
+/// the beat needs them.
+fn what_of(b: &Value) -> Option<Do> {
+    let to3 = || b.get("to").and_then(nums::<3>);
+    let to2 = || b.get("to").and_then(nums::<2>);
+    let word = |k: &str| b.get(k).and_then(Value::as_str).map(keep);
+    let count = |k: &str| b.get(k).and_then(Value::as_u64).map(|n| n as u32);
+    let aim = || b.get("aim").and_then(aim_of);
+    Some(match b.get("do")?.as_str()? {
+        "cast" => Do::Cast(
+            word("spell")?,
+            b.get("hold").and_then(num).unwrap_or(0.0),
+            aim()?,
+        ),
+        "best" => Do::Best(b.get("spells").and_then(words)?, aim()?),
+        "candle" => Do::Candle,
+        "walk" => Do::Walk(to2()?),
+        "run" => Do::Run(to2()?),
+        "look" => Do::Look(to3()?),
+        "watch" => Do::Watch,
+        "pack" => Do::Pack(count("count")?, to3()?),
+        "swing" => Do::Swing,
+        "charge" => Do::Charge(b.get("on").and_then(Value::as_bool).unwrap_or(true)),
+        "mage" => Do::Mage(word("calling")?, count("level")?, to3()?),
+        "foe" => Do::Foe(word("calling")?, count("level")?, to3()?),
+        "bones" => Do::Bones,
+        "hunt" => Do::Hunt,
+        _ => return None,
+    })
+}
+
+/// A shot restaged by a script: any of `secs`, `tail`, `hour`, `start`, `face`, `camera`,
+/// `weather`, `pack` (`[count, [x, y, z]]`), `plain_casts`, `arms`, `kit` (`{train: [[skill,
+/// level]], learn, bar, plain_bar, lessons, tireless}`) and `beats` (each a [`when_of`] and
+/// a [`what_of`] in one object). What the script leaves out stays as the shot has it; a
+/// beat that is not understood is said in the log and left out.
+fn script(mut shot: Shot, v: &Value) -> Shot {
+    let n = |k: &str| v.get(k).and_then(num);
+    if let Some(x) = n("secs") {
+        shot.secs = x;
+    }
+    if let Some(x) = n("tail") {
+        shot.tail = x;
+    }
+    if let Some(x) = v.get("hour").and_then(Value::as_f64) {
+        shot.hour = x;
+    }
+    if let Some(x) = v.get("start").and_then(nums::<3>) {
+        shot.start = x;
+    }
+    if let Some(x) = v.get("face").and_then(nums::<3>) {
+        shot.face = x;
+    }
+    if let Some(x) = v.get("camera").and_then(nums::<3>) {
+        shot.camera = x;
+    }
+    if let Some(x) = v.get("weather").and_then(Value::as_str) {
+        shot.weather = keep(x);
+    }
+    if let Some(p) = v.get("pack") {
+        shot.pack = p
+            .as_array()
+            .and_then(|a| Some((a.first()?.as_u64()? as u32, nums::<3>(a.get(1)?)?)));
+    }
+    if let Some(x) = v.get("plain_casts").and_then(words) {
+        shot.plain_casts = x;
+    }
+    if let Some(x) = v.get("arms").and_then(words) {
+        shot.arms = x;
+    }
+    if let Some(k) = v.get("kit") {
+        let mut kit = *shot.kit;
+        if let Some(t) = k.get("train").and_then(Value::as_array) {
+            kit.train = kept(
+                t.iter()
+                    .filter_map(|p| {
+                        let p = p.as_array()?;
+                        Some((keep(p.first()?.as_str()?), p.get(1)?.as_u64()? as u32))
+                    })
+                    .collect(),
+            );
+        }
+        if let Some(x) = k.get("learn").and_then(words) {
+            kit.learn = x;
+        }
+        if let Some(x) = k.get("bar").and_then(words) {
+            let mut bar = [""; 8];
+            for (slot, name) in bar.iter_mut().zip(x.iter().copied()) {
+                *slot = name;
+            }
+            kit.bar = bar;
+        }
+        if let Some(x) = k.get("plain_bar").and_then(words) {
+            kit.plain_bar = x;
+        }
+        if let Some(x) = k.get("lessons").and_then(Value::as_bool) {
+            kit.lessons = x;
+        }
+        if let Some(x) = k.get("tireless").and_then(Value::as_bool) {
+            kit.tireless = x;
+        }
+        shot.kit = Box::leak(Box::new(kit));
+    }
+    if let Some(beats) = v.get("beats").and_then(Value::as_array) {
+        let mut out = Vec::new();
+        for (i, b) in beats.iter().enumerate() {
+            match (when_of(b), what_of(b)) {
+                (Some(w), Some(d)) => out.push((w, d)),
+                _ => tracing::warn!("dark film: script: beat {i} is not understood: {b}"),
+            }
+        }
+        shot.beats = kept(out);
+    }
+    shot
+}
+
+/// A foe this near the line from the lens to the hero (m, flat) hides the fight, unless it
+/// stands within [`BLOCK_NEAR_M`] of the hero, where it is the fight; so does one this near
+/// the lens itself.
+const BLOCK_WIDE_M: f64 = 0.8;
+const BLOCK_NEAR_M: f64 = 0.9;
+const BLOCK_LENS_M: f64 = 1.8;
+/// How far the view rises over a body in its way: its pitch (radians) and its boom (m), and
+/// how fast (1/s).
+const LIFT_PITCH: f32 = 0.5;
+const LIFT_BOOM: f32 = 1.2;
+const LIFT_RATE: f32 = 5.0;
+/// With a foe standing this near (m), the hero does not turn to look at bones.
+const BONES_SAFE_M: f64 = 4.0;
 
 /// The night's hour: the moon up, the den's mouth a shade of blue.
 const HOUR: f64 = 23.0;
@@ -699,6 +1175,8 @@ pub struct DarkFilm {
     hunt: bool,
     /// The view is on the nearest pile of bones while one lies.
     bones: bool,
+    /// How far the view has risen over a body that stood in its way, 0..1.
+    lift: f32,
     /// The pack sent for this shot.
     pack: Vec<Entity>,
     log: Vec<Value>,
@@ -733,11 +1211,19 @@ pub fn install(app: &mut App, dir: PathBuf) {
             "storm" => Some(STORM_SHOT),
             "snow" => Some(SNOW_SHOT),
             "mist" => Some(MIST_SHOT),
+            "learns" => Some(LEARNS_SHOT),
+            "shelf" => Some(SHELF_SHOT),
+            "company" => Some(COMPANY_SHOT),
             _ => None,
         })
         .collect();
     if shots.is_empty() {
         shots = vec![DEN_SHOT, FOLD_SHOT, BARROW_SHOT];
+    }
+    let shots: Vec<Shot> = shots.into_iter().map(scripted).collect();
+    // The game as it was has no study: its hero learns nothing from skill or from magic met.
+    if std::env::args().any(|a| a == "--spells-plain") {
+        app.insert_resource(super::NoStudy);
     }
     app.world
         .resource_mut::<Time>()
@@ -765,6 +1251,7 @@ pub fn install(app: &mut App, dir: PathBuf) {
         charge: false,
         hunt: false,
         bones: false,
+        lift: 0.0,
         pack: Vec::new(),
         log: Vec::new(),
         hits: Vec::new(),
@@ -1009,12 +1496,19 @@ fn equip(world: &mut World, run: &DarkFilm, shot: &Shot) {
         );
     }
     super::keep_caster(world);
-    film::call(
-        world,
-        "magic.learn",
-        json!({"caster": h.to_bits(), "effects": shot.kit.learn}),
-    );
-    film::arrange_bar(world, h, &shot.kit.bar);
+    if !shot.kit.learn.is_empty() {
+        film::call(
+            world,
+            "magic.learn",
+            json!({"caster": h.to_bits(), "effects": shot.kit.learn}),
+        );
+    }
+    let bar: &[&str] = if run.plain && !shot.kit.plain_bar.is_empty() {
+        shot.kit.plain_bar
+    } else {
+        &shot.kit.bar
+    };
+    film::arrange_bar(world, h, bar);
 }
 
 /// The hero is put at the shot's start, and the view behind them.
@@ -1041,6 +1535,12 @@ fn cut(world: &mut World, run: &mut DarkFilm) {
             json!({"preset": shot.weather, "transition_s": 0, "auto": false}),
         );
         film::call(world, "weather.ground", json!({"dry": true}));
+    }
+    // A shot about what the hero learns says it on the screen, as play does.
+    if shot.kit.lessons && !run.plain {
+        world.insert_resource(Lessons);
+    } else {
+        world.remove_resource::<Lessons>();
     }
     equip(world, run, &shot);
     // What the shot is fought with, in the plain film too.
@@ -1112,6 +1612,7 @@ fn cut(world: &mut World, run: &mut DarkFilm) {
     run.charge = false;
     run.hunt = false;
     run.bones = false;
+    run.lift = 0.0;
     run.next_beat = 0;
     run.played_at = 0.0;
     run.lead = LEAD_FRAMES;
@@ -1128,15 +1629,17 @@ fn track(world: &mut World, run: &mut DarkFilm) {
     let Some(here) = world.get::<GlobalTransform>(h).map(|t| t.translation()) else {
         return;
     };
+    clear_view(world, run, &shot, here);
     let walking = world.get::<Walk>(h).map(|w| w.to);
     let at = if run.watch {
-        let pile = if run.bones {
+        let foe = nearest(world, shot.place, &run.pack, here);
+        // (Nobody turns their back on what still stands in reach to look at bones.)
+        let pile = if run.bones && foe.is_none_or(|f| f.2 > BONES_SAFE_M) {
             nearest_pile(world, here)
         } else {
             None
         };
-        pile.or_else(|| nearest(world, shot.place, &run.pack, here).map(|n| n.1))
-            .or(run.look_at)
+        pile.or(foe.map(|n| n.1)).or(run.look_at)
     } else {
         walking.or(run.look_at)
     };
@@ -1162,6 +1665,40 @@ fn track(world: &mut World, run: &mut DarkFilm) {
         && let Some(look) = look
     {
         flow::face(world, h, look);
+    }
+}
+
+/// A body between the lens and the hero hides the fight (a film found a skeleton's skull
+/// filling the picture for ten seconds): the view rises over it, and comes down again when
+/// the way is clear.
+fn clear_view(world: &mut World, run: &mut DarkFilm, shot: &Shot, here: DVec3) {
+    let yaw = {
+        let mut q = world.query::<&PilotCamera>();
+        q.iter(world).next().map(|c| c.yaw)
+    };
+    let Some(yaw) = yaw else { return };
+    let (sin, cos) = (f64::from(yaw.sin()), f64::from(yaw.cos()));
+    // Where the lens is from the hero, flat: back along the look and over the shoulder.
+    let back = DVec3::new(sin, 0.0, cos);
+    let right = DVec3::new(cos, 0.0, -sin);
+    let lens = right * f64::from(shot.camera[1]) + back * f64::from(shot.camera[0]);
+    let len = lens.length().max(0.1);
+    let dir = lens / len;
+    let blocked = foes(world, shot.place, &run.pack)
+        .into_iter()
+        .any(|(_, p)| {
+            let d = DVec3::new(p.x - here.x, 0.0, p.z - here.z);
+            let along = d.dot(dir);
+            let off = (d - dir * along).length();
+            (along > BLOCK_NEAR_M && along < len + 0.6 && off < BLOCK_WIDE_M)
+                || (d - lens).length() < BLOCK_LENS_M
+        });
+    let k = 1.0 - (-LIFT_RATE / run.fps as f32).exp();
+    run.lift += (f32::from(u8::from(blocked)) - run.lift) * k;
+    let mut q = world.query::<&mut PilotCamera>();
+    for mut c in q.iter_mut(world) {
+        c.pitch = shot.camera[2] - LIFT_PITCH * run.lift;
+        c.distance = shot.camera[0] + LIFT_BOOM * run.lift;
     }
 }
 
@@ -1250,10 +1787,11 @@ fn play(world: &mut World, run: &mut DarkFilm, shot: &Shot, what: Do, secs: f32)
             run.bones = true;
             run.log.push(json!({"at": secs, "bones": true}));
         }
-        Do::Mage(calling, level, at) => {
+        Do::Mage(calling, level, at) | Do::Foe(calling, level, at) => {
             let at = point(world, shot.place, at);
-            // The game as it was: every foe that cast was a hexer.
-            let calling = if run.plain {
+            // The game as it was: every foe that cast was a hexer (unless the shot is about
+            // the hero, and keeps its foe).
+            let calling = if run.plain && matches!(what, Do::Mage(..)) {
                 Vocation::Hexer
             } else {
                 Vocation::from_key(calling).unwrap_or(Vocation::Hexer)
@@ -1267,7 +1805,8 @@ fn play(world: &mut World, run: &mut DarkFilm, shot: &Shot, what: Do, secs: f32)
                 feet,
                 Some(level),
                 name,
-                Some(WAKES_SEED),
+                // (Its own dice for each of a band; the first has the wakes shot's.)
+                Some(WAKES_SEED + run.pack.len() as u32),
             ) {
                 Ok(e) => {
                     film::call(
@@ -1307,11 +1846,24 @@ fn play(world: &mut World, run: &mut DarkFilm, shot: &Shot, what: Do, secs: f32)
         }
         Do::Pack(count, from) => {
             let from = point(world, shot.place, from);
+            // (With whoever of an earlier pack still stands.)
             match sheepfold::send_wolves(world, count, Some(from)) {
-                Ok(ids) => run.pack = ids,
+                Ok(ids) => run.pack.extend(ids),
                 Err(e) => tracing::warn!("dark film: wolves: {e}"),
             }
             run.log.push(json!({"at": secs, "pack": count}));
+        }
+        Do::Best(spells, aim) => {
+            let best = spells.iter().copied().find(|&s| {
+                super::slot_of(world, h, s).is_some()
+                    && !(run.plain && !shot.plain_casts.contains(&s))
+            });
+            match best {
+                Some(spell) => play(world, run, shot, Do::Cast(spell, 0.0, aim), secs),
+                None => run.log.push(json!({
+                    "at": secs, "best": spells, "error": "none of them on the bar",
+                })),
+            }
         }
         Do::Candle => {
             let lit = {
@@ -1380,6 +1932,16 @@ fn cast(
     world.entity_mut(h).remove::<Walk>();
     if let Some(mut i) = world.get_mut::<MoveIntent>(h) {
         i.direction = Vec3::ZERO;
+    }
+    if shot.kit.tireless {
+        // (Both sides of the one pool: the rules' mana, and what magic may spend this step.)
+        let full = world.get_mut::<Vitals>(h).map(|mut v| {
+            v.mana = v.max_mana;
+            v.max_mana
+        });
+        if let (Some(full), Some(mut c)) = (full, world.get_mut::<MagicCaster>(h)) {
+            c.mana = c.mana.max(full);
+        }
     }
     film::press_at(world, h, slot, Some(at), follow, hold, speed);
     let v = world.get::<Vitals>(h).cloned().unwrap_or_default();
@@ -1662,7 +2224,14 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
     let stop = std::env::var("SPELLS_STOP")
         .ok()
         .and_then(|v| v.parse::<f32>().ok());
-    if secs >= shot.secs || played_out || stop.is_some_and(|s| secs >= s) {
+    // A hero who has fallen ends the shot: there is no more of its story to film.
+    let fell = h
+        .and_then(|h| world.get::<Vitals>(h))
+        .is_some_and(|v| v.health <= 0.0);
+    if fell {
+        run.log.push(json!({"at": secs, "fell": true}));
+    }
+    if secs >= shot.secs || played_out || fell || stop.is_some_and(|s| secs >= s) {
         run.shot += 1;
         run.frame = Some(0);
         if run.shot < run.shots.len() {
@@ -1678,7 +2247,15 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
         .and_then(|h| world.get::<GlobalTransform>(h))
         .map(|t| t.translation());
     while let Some(&(when, what)) = shot.beats.get(run.next_beat) {
-        if busy && matches!(what, Do::Cast(..) | Do::Candle) {
+        // A fight's last blows have nobody left to land on: they are passed over at once.
+        if matches!(what, Do::Best(_, Aim::Foe | Aim::Caster))
+            && run.next_beat > 0
+            && foes(world, shot.place, &run.pack).is_empty()
+        {
+            run.next_beat += 1;
+            continue;
+        }
+        if busy && matches!(what, Do::Cast(..) | Do::Best(..) | Do::Candle) {
             break;
         }
         let due = match when {
@@ -1697,6 +2274,9 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
                 }
             }
             When::Risen(latest) => secs >= latest || risen(world),
+            When::Knows(spell, latest) => {
+                secs >= latest || h.is_some_and(|h| super::slot_of(world, h, spell).is_some())
+            }
         };
         if !due {
             break;
@@ -1704,7 +2284,7 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
         play(world, &mut run, &shot, what, secs);
         run.played_at = secs;
         run.next_beat += 1;
-        if matches!(what, Do::Cast(..) | Do::Candle) {
+        if matches!(what, Do::Cast(..) | Do::Best(..) | Do::Candle) {
             break;
         }
     }
@@ -1816,5 +2396,83 @@ fn step_out(world: &mut World) {
             s.last.pop_front();
         }
         s.last.push_back(note);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_script_restages_a_shot_and_leaves_the_rest() {
+        let v = json!({
+            "secs": 12.5,
+            "hour": 16.0,
+            "pack": [3, [1.0, 0.0, -2.0]],
+            "kit": {"train": [["evocation", 30]], "bar": ["spark", "", "jolt"], "lessons": true},
+            "beats": [
+                {"at": 0.5, "do": "foe", "calling": "stormcaller", "level": 6, "to": [1, 0, -9]},
+                {"near": [8.0, 5.0], "do": "cast", "spell": "spark", "aim": "foe"},
+                {"knows": ["jolt", 20.0], "do": "best", "spells": ["jolt", "spark"],
+                 "aim": "caster"},
+                {"after": 1.0, "do": "cast", "spell": "blink", "hold": 0.4, "aim": [2, 0, 3]},
+                {"after": 1.0, "do": "walk", "to": [4.0, -5.0]},
+                {"after": 1.0, "do": "dance"},
+                {"sometime": 1.0, "do": "watch"},
+            ],
+        });
+        let shot = script(LEARNS_SHOT, &v);
+        assert_eq!(shot.secs, 12.5);
+        assert_eq!(shot.hour, 16.0);
+        assert_eq!(shot.pack, Some((3, [1.0, 0.0, -2.0])));
+        // What the script does not name stays.
+        assert_eq!(shot.tail, LEARNS_SHOT.tail);
+        assert_eq!(shot.weather, LEARNS_SHOT.weather);
+        assert_eq!(shot.plain_casts, LEARNS_SHOT.plain_casts);
+        assert_eq!(shot.kit.train, &[("evocation", 30)]);
+        assert_eq!(shot.kit.bar, ["spark", "", "jolt", "", "", "", "", ""]);
+        assert!(shot.kit.lessons);
+        assert_eq!(shot.kit.tireless, LEARNS_KIT.tireless);
+        // The two beats that say nothing known are left out.
+        assert_eq!(
+            shot.beats,
+            &[
+                (When::At(0.5), Do::Foe("stormcaller", 6, [1.0, 0.0, -9.0])),
+                (When::Near(8.0, 5.0), Do::Cast("spark", 0.0, Aim::Foe)),
+                (
+                    When::Knows("jolt", 20.0),
+                    Do::Best(&["jolt", "spark"], Aim::Caster)
+                ),
+                (
+                    When::After(1.0),
+                    Do::Cast("blink", 0.4, Aim::At([2.0, 0.0, 3.0]))
+                ),
+                (When::After(1.0), Do::Walk([4.0, -5.0])),
+            ]
+        );
+    }
+
+    #[test]
+    fn every_shots_spells_are_on_its_bar() {
+        // (The learns shot's bar is empty by design: its spells are learnt in it.)
+        for shot in [SHELF_SHOT, COMPANY_SHOT] {
+            for (_, what) in shot.beats {
+                let (spells, plain): (Vec<&str>, bool) = match *what {
+                    Do::Cast(s, ..) => (vec![s], false),
+                    Do::Best(all, _) => (all.to_vec(), true),
+                    _ => continue,
+                };
+                // The first choice is on the bar, and a second one is the plain film's.
+                assert!(shot.kit.bar.contains(&spells[0]), "{}", spells[0]);
+                if plain && spells.len() > 1 {
+                    let old = spells[spells.len() - 1];
+                    assert!(shot.plain_casts.contains(&old), "{old}");
+                    assert!(
+                        shot.kit.plain_bar.contains(&old) || shot.kit.bar.contains(&old),
+                        "{old}"
+                    );
+                }
+            }
+        }
     }
 }

@@ -70,6 +70,7 @@ use engine::world::SaveAppExt;
 use engine_magic::hits::Mended;
 use engine_magic::player::{CastInput, PlayerMagic, SLOTS, ScriptedInput, SpellBar};
 use engine_magic::spellbook::{self, SpellLearnt, Spellbook, SpellsKnown};
+use engine_magic::study::{self, EffectLearnt, Learnt, Study, Witnessed};
 use engine_magic::{CastOutcome, MagicCaster, SpellCast, SpellHit, Subclass};
 use engine_rpg::{Belongings, CharacterStats, Progress, SkillUse, Skills, Vitals};
 use engine_ui::toast::{self, ToastKind};
@@ -249,6 +250,11 @@ pub fn keep_caster(world: &mut World) {
     }
     if world.get::<SpellsKnown>(h).is_none() {
         world.entity_mut(h).insert(SpellsKnown::default());
+    }
+    // The hero studies: skill in a school opens its effects in order, and magic lived
+    // through or watched teaches too (engine_magic::study, round 28).
+    if world.get::<Study>(h).is_none() && !world.contains_resource::<NoStudy>() {
+        world.entity_mut(h).insert(Study::default());
     }
 
     // One pool: what magic spent since last frame comes out of the rules' mana, and the
@@ -485,11 +491,7 @@ pub fn learnt_toasts(world: &mut World, mut cursor: Local<MessageCursor<SpellLea
         None => return,
     };
     let h = hero(world);
-    if *world.resource::<Phase>() != Phase::Play
-        || world.contains_resource::<film::SpellFilm>()
-        || world.contains_resource::<dark::DarkFilm>()
-        || world.contains_resource::<weave_film::WeaveFilm>()
-    {
+    if *world.resource::<Phase>() != Phase::Play || film_keeps_quiet(world) {
         return;
     }
     for l in learnt.iter().filter(|l| Some(l.caster) == h) {
@@ -507,6 +509,106 @@ pub fn learnt_toasts(world: &mut World, mut cursor: Local<MessageCursor<SpellLea
             &format!("Spell learnt: {}", l.name),
             &key,
             3.5,
+        );
+    }
+}
+
+/// The hero does not study: the game as it was before round 28, for a film's "before".
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct NoStudy;
+
+/// A film is being made and has not asked for the spellbook's news ([`dark::Lessons`]): its
+/// kit is handed over, not learnt, and nothing of that belongs on the screen.
+fn film_keeps_quiet(world: &World) -> bool {
+    let filming = world.contains_resource::<film::SpellFilm>()
+        || world.contains_resource::<dark::DarkFilm>()
+        || world.contains_resource::<weave_film::WeaveFilm>();
+    filming && !world.contains_resource::<dark::Lessons>()
+}
+
+/// Seconds after the hero begins to study in which what they understand is not announced:
+/// a new character's skills open their first effects all at once.
+const SETTLE_SECS: f64 = 3.0;
+
+/// "Once more", "Twice more", "4 more times".
+fn more_times(n: u32) -> String {
+    match n {
+        1 => "Once more".to_string(),
+        2 => "Twice more".to_string(),
+        n => format!("{n} more times"),
+    }
+}
+
+/// What the hero's study says (`Update`): magic met in the world, and an effect understood.
+/// (A film says it only when it asks: [`film_keeps_quiet`].)
+pub fn study_toasts(
+    world: &mut World,
+    mut met: Local<MessageCursor<Witnessed>>,
+    mut understood: Local<MessageCursor<EffectLearnt>>,
+    mut began: Local<Option<(Entity, f64)>>,
+) {
+    let met: Vec<Witnessed> = match world.get_resource::<Messages<Witnessed>>() {
+        Some(m) => met.read(m).cloned().collect(),
+        None => return,
+    };
+    let understood: Vec<EffectLearnt> = match world.get_resource::<Messages<EffectLearnt>>() {
+        Some(m) => understood.read(m).cloned().collect(),
+        None => return,
+    };
+    let Some(h) = hero(world) else { return };
+    let now = world.resource::<Time>().elapsed_secs_f64();
+    if began.is_none_or(|(e, _)| e != h) {
+        *began = Some((h, now));
+    }
+    let settled = began.is_some_and(|(_, t)| now - t >= SETTLE_SECS);
+    if *world.resource::<Phase>() != Phase::Play || film_keeps_quiet(world) {
+        return;
+    }
+    let name =
+        |k: &str| engine_magic::effects::effect(k).map_or(k.to_string(), |e| e.name.to_string());
+    let school = |k: &str| engine_magic::effects::effect(k).map(|e| e.subclass);
+    // A spell lived through says how near it has brought its effect. (One only seen cast is
+    // quiet: the Spells page keeps count.)
+    for w in met.iter().filter(|w| w.student == h && w.felt) {
+        let level = school(&w.effect)
+            .and_then(|s| world.get::<MagicCaster>(h)?.skills.get(&s).map(|s| s.level))
+            .unwrap_or(0.0);
+        let short = (w.asks as f32 - level).max(0.0);
+        // About to be understood: that says so itself.
+        if short <= 0.0 {
+            continue;
+        }
+        let left = (short / (study::HIT_POINTS * study::POINT_LEVELS) as f32).ceil() as u32;
+        toast::notify(
+            world,
+            ToastKind::Info,
+            "spellbook",
+            &format!("You have felt {}", name(&w.effect)),
+            &format!("{} and you will understand it", more_times(left)),
+            3.5,
+        );
+    }
+    if !settled {
+        return;
+    }
+    for l in understood.iter().filter(|l| l.caster == h) {
+        let sub = match l.how {
+            Learnt::Witness => "From magic you have met".to_string(),
+            Learnt::Study => school(&l.effect).map_or(String::new(), |s| {
+                format!(
+                    "{} {}",
+                    s.name(),
+                    study::study_level(&l.effect).unwrap_or(1)
+                )
+            }),
+        };
+        toast::notify(
+            world,
+            ToastKind::Good,
+            "spellbook",
+            &format!("{} understood", name(&l.effect)),
+            &sub,
+            4.0,
         );
     }
 }
@@ -600,10 +702,19 @@ pub fn register(app: &mut App) {
     });
     app.save_component::<MagicCaster>()
         .save_component::<SpellBar>()
-        .save_component::<SpellsKnown>();
+        .save_component::<SpellsKnown>()
+        .save_component::<Study>();
     app.add_systems(
         Update,
-        (lucky_chit, keep_caster, lessons, mend, teach, learnt_toasts)
+        (
+            lucky_chit,
+            keep_caster,
+            lessons,
+            mend,
+            teach,
+            learnt_toasts,
+            study_toasts,
+        )
             .chain()
             .after(crate::mirror::sync_inventory)
             .before(crate::mirror::hud_data),

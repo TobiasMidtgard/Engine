@@ -9124,3 +9124,180 @@ fn the_look_stops_on_the_water_not_on_the_lake_bed() {
     // Short of it: not within reach.
     assert!(engine_magic::player::water_cut(&water, eye, dir, 3.0).is_none());
 }
+
+// --- Round 28: study ---------------------------------------------------------------------
+
+/// Someone who learns: no skill in any school but what is given, and nothing known.
+fn student(app: &mut App, at: DVec3, skills: &[(Subclass, f32)]) -> Entity {
+    let mut c = MagicCaster {
+        mana_regen: 0.0,
+        ..MagicCaster::new(10.0, Mastery::Novice)
+    };
+    for s in Subclass::ALL {
+        c.skills.entry(s).or_default().level = 0.0;
+    }
+    for (s, level) in skills {
+        c.skills.entry(*s).or_default().level = *level;
+    }
+    app.world
+        .spawn((
+            Name::new("Student"),
+            Transform::from_translation(at),
+            c,
+            Vitality {
+                revive_secs: 0.0,
+                ..Vitality::new(2000.0)
+            },
+            Body(0.5),
+            spellbook::SpellsKnown::default(),
+            study::Study::default(),
+        ))
+        .id()
+}
+
+fn knows(app: &App, e: Entity, effect: &str) -> bool {
+    app.world
+        .get::<spellbook::SpellsKnown>(e)
+        .unwrap()
+        .effects
+        .contains(effect)
+}
+
+fn took_up(app: &App, e: Entity, spell: &str) -> bool {
+    app.world
+        .get::<spellbook::SpellsKnown>(e)
+        .unwrap()
+        .spells
+        .iter()
+        .any(|s| s == spell)
+}
+
+#[test]
+fn a_schools_skill_opens_its_effects_in_order_and_their_spells_follow() {
+    let mut app = app();
+    let s = student(&mut app, DVec3::ZERO, &[(Subclass::Evocation, 12.0)]);
+    run(&mut app, 0.1);
+    assert!(knows(&app, s, "fire") && knows(&app, s, "frost"));
+    assert!(!knows(&app, s, "storm"), "storm waits for Evocation 20");
+    assert!(!knows(&app, s, "heal"), "no skill in Vitalism");
+    for spell in ["spark", "rime", "ice_floe"] {
+        assert!(took_up(&app, s, spell), "{spell}");
+    }
+    assert!(!took_up(&app, s, "jolt"));
+    // The skill rises: the next effect, and the spells it opens at this level.
+    app.world
+        .get_mut::<MagicCaster>(s)
+        .unwrap()
+        .skills
+        .entry(Subclass::Evocation)
+        .or_default()
+        .level = 20.0;
+    run(&mut app, 0.1);
+    assert!(knows(&app, s, "storm"));
+    assert!(took_up(&app, s, "jolt") && took_up(&app, s, "storm_blade"));
+    assert!(!took_up(&app, s, "chain_lightning"), "that asks 25");
+    // The road says where it stands.
+    let road = call_api(
+        &mut app.world,
+        "magic.study",
+        json!({"caster": s.to_bits()}),
+    )
+    .unwrap();
+    let evocation = &road["schools"][0];
+    assert_eq!(evocation["name"], "Evocation");
+    assert_eq!(evocation["effects"][2]["effect"], "storm");
+    assert_eq!(evocation["effects"][2]["known"], true);
+    let shaping = road["schools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Shaping")
+        .unwrap();
+    assert_eq!(shaping["effects"][0]["effect"], "push");
+    assert_eq!(shaping["effects"][0]["known"], false);
+}
+
+#[test]
+fn magic_lived_through_teaches_it_to_anyone() {
+    let mut app = app();
+    let caster = mage(&mut app, DVec3::ZERO, Mastery::Apprentice);
+    let s = student(&mut app, DVec3::new(6.0, 0.0, 0.0), &[]);
+    let bolt = || SpellDesign::new(&["storm"], CastType::Bolt);
+    cast(&mut app, caster, bolt(), Aim::Entity(s));
+    run(&mut app, 3.0);
+    assert!(!hits_on(&app, s).is_empty(), "the bolt landed");
+    let met = app.world.get::<study::Study>(s).unwrap().clone();
+    assert_eq!(
+        met.points("storm"),
+        study::HIT_POINTS,
+        "seen, then felt: one lesson"
+    );
+    assert_eq!(met.asks("storm"), Some(12));
+    assert!(!knows(&app, s, "storm"));
+    for _ in 0..2 {
+        cast(&mut app, caster, bolt(), Aim::Entity(s));
+        run(&mut app, 3.0);
+    }
+    assert!(knows(&app, s, "storm"), "three bolts lived through");
+    assert!(took_up(&app, s, "jolt"), "and the spell that asks no skill");
+    assert!(!took_up(&app, s, "chain_lightning"));
+    // What is understood needs no more insight, and the caster learnt nothing from itself.
+    assert_eq!(app.world.get::<study::Study>(s).unwrap().points("storm"), 0);
+}
+
+#[test]
+fn magic_watched_teaches_slowly_and_ones_own_teaches_nothing() {
+    let mut app = app();
+    let caster = mage(&mut app, DVec3::ZERO, Mastery::Apprentice);
+    let far = mage(&mut app, DVec3::new(0.0, 0.0, 60.0), Mastery::Apprentice);
+    let target = dummy(&mut app, DVec3::new(0.0, 0.0, -8.0));
+    let s = student(&mut app, DVec3::new(5.0, 0.0, 0.0), &[]);
+    // Its own spark: nothing learnt from that.
+    cast(
+        &mut app,
+        s,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Entity(target),
+    );
+    // A spell out of sight: nothing either.
+    cast(
+        &mut app,
+        far,
+        SpellDesign::new(&["storm"], CastType::Bolt),
+        Aim::Direction(Vec3::Z),
+    );
+    run(&mut app, 2.0);
+    let met = app.world.get::<study::Study>(s).unwrap().clone();
+    assert_eq!(met.points("fire"), 0);
+    assert_eq!(met.points("storm"), 0);
+    // Frost thrown at a dummy beside it, three times: frost asks 12 and a sight is 4 levels
+    // off, but watching stops teaching once it asks half or less, so the third adds nothing.
+    for seen in 1..=3u32 {
+        cast(
+            &mut app,
+            caster,
+            SpellDesign::new(&["frost"], CastType::Bolt),
+            Aim::Entity(target),
+        );
+        run(&mut app, 4.4);
+        let met = app.world.get::<study::Study>(s).unwrap();
+        assert_eq!(met.points("frost"), seen.min(2) * study::SIGHT_POINTS);
+        assert!(!knows(&app, s, "frost"));
+    }
+    assert_eq!(
+        app.world.get::<study::Study>(s).unwrap().asks("frost"),
+        Some(4)
+    );
+    assert!(hits_on(&app, s).is_empty(), "nothing ever landed on it");
+    // The little skill it still asks closes it.
+    app.world
+        .get_mut::<MagicCaster>(s)
+        .unwrap()
+        .skills
+        .entry(Subclass::Evocation)
+        .or_default()
+        .level = 4.0;
+    run(&mut app, 0.1);
+    assert!(knows(&app, s, "frost"));
+    assert!(took_up(&app, s, "rime"));
+}
