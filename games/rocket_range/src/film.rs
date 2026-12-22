@@ -2452,9 +2452,10 @@ fn starship_shots() -> Vec<StarshipShot> {
 /// The morning flight films Starship's shots before this one, the midnight flight this one on.
 const STARSHIP_RETURN_SHOT: usize = 13;
 
-/// The midnight flight's launch: the pad's hour angle from noon, degrees (the ship's track
-/// from the entry to the splashdown is then in sunlight, the Sun 35-70° up there).
-const STARSHIP_RETURN_HOUR_DEG: f64 = 180.0;
+/// The midnight flight's launch: the pad's hour angle from noon, degrees (1:20 in the
+/// morning: the ship's track from the entry to the splashdown is then in sunlight, the Sun
+/// 45-75° up there).
+const STARSHIP_RETURN_HOUR_DEG: f64 = -160.0;
 
 /// The pad's hour angle from noon, degrees (-180..180, rising through the day), with the world
 /// at home and the pad at its origin.
@@ -2568,12 +2569,18 @@ fn run_starship(
         frames: film.frames,
     };
     let due = (shot.when)(&seen) || failed;
-    // The long coast is flown fast once the booster is held, up to the entry.
+    // The long coast is flown on rails once the booster is held, up to the entry: by the
+    // same rule as the flight's test (on the way up, or over 140 km), so the film flies the
+    // test's flight (rails leave out the thin air's drag and the ship's turn to its entry
+    // attitude, which move the splashdown hundreds of kilometres).
+    let high = g.track.last().is_some_and(|s| {
+        s.altitude_m > 125_000.0 && (s.flight_path_deg > 0.0 || s.altitude_m > 140_000.0)
+    });
     let coasting = flight.as_ref().and_then(|f| f.caught).is_some()
-        && back.as_ref().is_some_and(|b| {
-            matches!(b.phase, BellyflopPhase::Coast | BellyflopPhase::Entry)
-                && b.track.last().is_some_and(|x| x.altitude_m > 100_000.0)
-        })
+        && back
+            .as_ref()
+            .is_some_and(|b| b.phase == BellyflopPhase::Coast)
+        && high
         && film.shot > 13;
     let warp = if coasting && !due { 100.0 } else { 1.0 };
     if clock.warp != warp {

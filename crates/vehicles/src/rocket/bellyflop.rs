@@ -15,6 +15,14 @@
 //! 5. **Landing burn.** The engines bring it down standing up (the hoverslam: they cannot
 //!    throttle low enough to hover), and cut as it meets the surface.
 //!
+//! Through the entry it steers for [`BellyflopGuidance::target`] the way the Space Shuttle
+//! did: rolling about the airflow tips its lift out of the vertical, and less lift held up
+//! means a steeper, shorter way down. Every second a numerical predictor flies the rest of
+//! the entry ahead (point mass over a round planet, the drag and lift it has just measured,
+//! an exponential atmosphere fitted to the air here) and a bisection picks the roll that
+//! ends it over the target; the roll's side follows the target, reversing when it drifts
+//! too far off the track.
+//!
 //! The flip's height is the one from which the landing burn, flown ahead through the air
 //! ([`super::landing::burn_drop`]), stops it at the surface, plus the height the flip itself
 //! falls through.
@@ -102,9 +110,18 @@ pub struct Splash {
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BellyflopGuidance {
-    /// Where it should come down, on the surface (world; follows the world's shifts). Used
-    /// for the miss only: the ship comes down where its path takes it.
+    /// Where it should come down, on the surface (world; follows the world's shifts). The
+    /// entry rolls to come down there when [`Self::steer_entry`] is set; otherwise it is the
+    /// miss only and the ship comes down where its path takes it.
     pub target: DVec3,
+    /// Roll through the entry to come down at [`Self::target`].
+    pub steer_entry: bool,
+    /// The drag and lift it expects through the entry per unit ρv², m²/kg (Cd·A/2m and
+    /// Cl·A/2m), until the air is thick enough to measure them.
+    pub drag_m2_kg: f64,
+    pub lift_m2_kg: f64,
+    /// The most the entry rolls its lift from straight up, degrees.
+    pub max_bank_deg: f32,
     /// Angle of attack through the entry and in the belly flop, degrees.
     pub entry_aoa_deg: f32,
     pub flop_aoa_deg: f32,
@@ -144,12 +161,32 @@ pub struct BellyflopWork {
     transonic: bool,
     subsonic: bool,
     level: f32,
+    /// Seconds spent all but still before the landing burn (resting on ground over sea level).
+    still_s: f32,
+    /// The velocity last step (world, the planet's frame), for the measured air's push.
+    last_v: Option<DVec3>,
+    last_t: f64,
+    /// Drag and lift per unit ρv² (m²/kg), measured and smoothed.
+    pub k_drag: f64,
+    pub k_lift: f64,
+    /// The entry's roll: its cosine and which side (+1 tips the lift to the left of the
+    /// track), and when the predictor runs next.
+    pub bank_cos: f64,
+    pub bank_sign: f64,
+    next_predict: f64,
+    /// The range left to the target and the range the predictor sees, m.
+    pub range_to_go_m: f64,
+    pub predicted_m: f64,
 }
 
 impl Default for BellyflopGuidance {
     fn default() -> Self {
         Self {
             target: DVec3::ZERO,
+            steer_entry: false,
+            drag_m2_kg: 1.2e-3,
+            lift_m2_kg: 3.0e-4,
+            max_bank_deg: 150.0,
             entry_aoa_deg: 65.0,
             flop_aoa_deg: 88.0,
             flop_below_mach: 1.0,
@@ -172,6 +209,7 @@ impl FollowsWorldShift for BellyflopGuidance {
     fn follow(&mut self, s: &WorldShift) {
         self.target.follow(s);
         self.work.heading = (s.rotation * self.work.heading.as_dvec3()).as_vec3();
+        self.work.last_v = self.work.last_v.map(|v| s.rotation * v);
     }
 }
 
@@ -209,6 +247,77 @@ fn landing_model(rocket: &Rocket, engines: &[u32], com_local: Vec3) -> StageMode
     m.flow_kg_s = flow;
     m.nozzles = 1;
     m
+}
+
+/// Where the entry is, for its predictor.
+#[derive(Debug, Clone, Copy)]
+struct EntryState {
+    altitude_m: f64,
+    /// Through the air, m/s, and the flight path angle, rad.
+    speed: f64,
+    gamma: f64,
+    radius: f64,
+    mu: f64,
+    /// Air density here, kg/m³.
+    rho_here: f64,
+    /// Drag and lift per unit ρv², m²/kg.
+    k_drag: f64,
+    k_lift: f64,
+    /// The turning planet's pull up (Coriolis) at this speed, m/s²; it scales with speed.
+    coriolis_up: f64,
+}
+
+/// The air's density scale height for the predictor, m.
+const PREDICT_SCALE_M: f64 = 7_200.0;
+
+/// Range flown over the ground from `e` to a hundred metres a second or the surface, m, with
+/// the lift's vertical share `bank_cos` held.
+fn entry_range(e: &EntryState, bank_cos: f64) -> f64 {
+    let (mut h, mut v, mut gamma, mut s) = (e.altitude_m, e.speed, e.gamma, 0.0);
+    let dt = 2.0;
+    for _ in 0..3_000 {
+        if v < 300.0 || h < 0.0 {
+            break;
+        }
+        let r = e.radius + h;
+        let g = e.mu / (r * r);
+        let rho = e.rho_here * (-(h - e.altitude_m) / PREDICT_SCALE_M).exp();
+        let q = rho * v * v;
+        let dv = -e.k_drag * q - g * gamma.sin();
+        let dgamma =
+            (e.k_lift * q * bank_cos) / v + e.coriolis_up / e.speed - (g / v - v / r) * gamma.cos();
+        let dh = v * gamma.sin();
+        let ds = v * gamma.cos() * e.radius / r;
+        v += dv * dt;
+        gamma += dgamma * dt;
+        h += dh * dt;
+        s += ds * dt;
+    }
+    s
+}
+
+/// The lift's vertical share (cosine of the roll, from `lowest` to 1) whose way down ends
+/// `range_m` on, and the range it gives.
+fn solve_bank(e: &EntryState, range_m: f64, lowest: f64) -> (f64, f64) {
+    let (mut lo, mut hi) = (lowest, 1.0);
+    let far = entry_range(e, hi);
+    if far <= range_m {
+        return (hi, far);
+    }
+    let near = entry_range(e, lo);
+    if near >= range_m {
+        return (lo, near);
+    }
+    for _ in 0..14 {
+        let mid = 0.5 * (lo + hi);
+        if entry_range(e, mid) > range_m {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    let c = 0.5 * (lo + hi);
+    (c, entry_range(e, c))
 }
 
 /// The landing burn lights with this much height to spare.
@@ -268,6 +377,93 @@ pub fn bellyflop_system(
         // (the craft's −Z) to the air.
         let vdir = v.normalize_or(-up);
         let side = (up - vdir * up.dot(vdir)).normalize_or(nose);
+        // The air's push, measured: what moved the ship beyond gravity and the turning
+        // frame's own pulls (no engines burn before the flip).
+        // Over half a second at a time: the body's velocity is stored in single precision,
+        // too coarse at 7 km/s to read a thin air's push from one step to the next.
+        let vel = f.linear.as_dvec3();
+        let span = g.elapsed_s - g.work.last_t;
+        if g.phase != BellyflopPhase::Entry {
+            g.work.last_v = None;
+        } else if let Some(last) = g.work.last_v
+            && span >= 0.5
+        {
+            let spin = gravity.frame_spin.as_dvec3();
+            let rel = f.com - gravity.frame_pivot;
+            let mid = 0.5 * (vel + last);
+            let accel = (vel - last) / span - f.gravity.as_dvec3()
+                + 2.0 * spin.cross(mid)
+                + spin.cross(spin.cross(rel));
+            let rho_v2 = f.air.density as f64 * speed * speed;
+            if rho_v2 > 2.0 * 100.0 {
+                let drag = -accel.dot(vdir);
+                let lift = (accel + vdir * drag).length();
+                let w = (span / 4.0).min(1.0);
+                let (kd, kl) = (drag / rho_v2, lift / rho_v2);
+                g.work.k_drag += (kd - g.work.k_drag) * w;
+                g.work.k_lift += (kl - g.work.k_lift) * w;
+            }
+            g.work.last_v = Some(vel);
+            g.work.last_t = g.elapsed_s;
+        } else if g.work.last_v.is_none() {
+            g.work.last_v = Some(vel);
+            g.work.last_t = g.elapsed_s;
+        }
+        // Roll for the target through the entry, once the air's push can be read.
+        if g.phase != BellyflopPhase::Entry {
+            (g.work.k_drag, g.work.k_lift) = (g.drag_m2_kg, g.lift_m2_kg);
+        }
+        if g.steer_entry && g.phase == BellyflopPhase::Entry && g.work.k_drag > 0.0 {
+            if g.elapsed_s >= g.work.next_predict {
+                g.work.next_predict = g.elapsed_s + 1.0;
+                let to = (g.target - body.center).normalize_or(up);
+                // Along the ground, negative once the target is behind.
+                let ahead = to.dot(vdir - up * vdir.dot(up));
+                let togo = up.angle_between(to) * body.radius * ahead.signum();
+                let gamma = (climb / speed.max(1.0)).clamp(-1.0, 1.0).asin();
+                // The turning planet's sideways pull on a ship crossing it (Coriolis), up or
+                // down: flying east it holds the ship up like lift.
+                let spin = gravity.frame_spin.as_dvec3();
+                let coriolis_up = (-2.0 * spin.cross(v)).dot(up);
+                let entry = EntryState {
+                    altitude_m: alt,
+                    speed,
+                    gamma,
+                    radius: body.radius,
+                    mu: body.mu,
+                    rho_here: f.air.density as f64,
+                    k_drag: g.work.k_drag,
+                    k_lift: g.work.k_lift,
+                    coriolis_up,
+                };
+                let lowest = (g.max_bank_deg as f64).to_radians().cos();
+                let (c, got) = solve_bank(&entry, togo, lowest);
+                g.work.bank_cos = c;
+                g.work.range_to_go_m = togo;
+                g.work.predicted_m = got;
+                // The side: toward the target, reversing once it is 2° of the way off.
+                let normal = up.cross(vdir).normalize_or(side);
+                let off = to.dot(normal);
+                let lean = (togo / body.radius).max(1e-3);
+                if g.work.bank_sign == 0.0 || off * g.work.bank_sign < -0.035 * lean.min(1.0) {
+                    g.work.bank_sign = if off >= 0.0 { 1.0 } else { -1.0 };
+                }
+            }
+        } else if g.phase != BellyflopPhase::Entry {
+            g.work.bank_cos = 1.0;
+        }
+        let c = if g.work.bank_cos == 0.0 && g.work.bank_sign == 0.0 {
+            1.0
+        } else {
+            g.work.bank_cos
+        };
+        let bank_sin = (1.0 - c * c).max(0.0).sqrt() * g.work.bank_sign;
+        let normal = up.cross(vdir).normalize_or(side);
+        let side = if g.phase == BellyflopPhase::Entry {
+            (side * c + normal * bank_sin).normalize_or(side)
+        } else {
+            side
+        };
         let belly_first = |aoa_deg: f32| {
             let a = (aoa_deg as f64).to_radians();
             (vdir * a.cos() + side * a.sin(), -vdir)
@@ -425,6 +621,27 @@ pub fn bellyflop_system(
         if !g.work.subsonic && mach < 0.8 && g.work.transonic {
             g.work.subsonic = true;
             log(g, "subsonic", rocket, &f, &body, height);
+        }
+        // Come to rest before the landing burn: down on land, higher than the sea it expects.
+        let early = !matches!(
+            g.phase,
+            BellyflopPhase::LandingBurn | BellyflopPhase::Down | BellyflopPhase::Failed
+        );
+        g.work.still_s = if early && speed < 2.0 && g.work.subsonic {
+            g.work.still_s + dt as f32
+        } else {
+            0.0
+        };
+        if g.work.still_s > 5.0 {
+            enter(
+                g,
+                BellyflopPhase::Failed,
+                "came down on land",
+                rocket,
+                &f,
+                &body,
+                height,
+            );
         }
         if height <= 0.0
             && !matches!(

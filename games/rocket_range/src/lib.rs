@@ -27,6 +27,21 @@ use std::sync::{Arc, Mutex};
 pub const PAD_LAT_DEG: f64 = 28.608;
 pub const PAD_LON_DEG: f64 = -80.604;
 
+/// The pad on the game's Earth: a coastal plain with the sea a few km east, as at the Cape.
+pub fn range_pad() -> engine_terrain::FlatPad {
+    engine_terrain::FlatPad {
+        lat_deg: PAD_LAT_DEG,
+        lon_deg: PAD_LON_DEG,
+        radius_m: 600.0,
+        blend_m: 2_000.0,
+        height_m: 0.0,
+        mountains: 0.0,
+        sea_azimuth_deg: 90.0,
+        sea_distance_m: 3_000.0,
+        ..engine_terrain::FlatPad::default()
+    }
+}
+
 /// Fixed step of the simulation, Hz.
 pub const SIM_HZ: f64 = 60.0;
 

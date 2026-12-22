@@ -323,17 +323,7 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
     let bodies = engine_space::demo::spawn_solar_system(&mut commands);
     // Earth's ground: a coastal plain with the pad on it and the sea a few km east, as at
     // the Cape.
-    let pad = FlatPad {
-        lat_deg: PAD_LAT_DEG,
-        lon_deg: PAD_LON_DEG,
-        radius_m: 600.0,
-        blend_m: 2_000.0,
-        height_m: 0.0,
-        mountains: 0.0,
-        sea_azimuth_deg: 90.0,
-        sea_distance_m: 3_000.0,
-        ..FlatPad::default()
-    };
+    let pad = rocket_range::range_pad();
     let earth = PlanetTerrain::earthlike(7)
         .with_radius(6_371_000.0)
         .with_pad(pad);

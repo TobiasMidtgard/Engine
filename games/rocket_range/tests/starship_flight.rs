@@ -35,6 +35,32 @@ fn numbers() {
     assert!((4_900.0..5_100.0).contains(&m), "{m} t");
 }
 
+/// The game's Earth's ground, as `games/rocket_range` draws it: height over sea level at a
+/// latitude and longitude, m.
+fn ground_at(lat: f64, lon: f64) -> f64 {
+    use std::sync::OnceLock;
+    static EARTH: OnceLock<engine_terrain::PlanetTerrain> = OnceLock::new();
+    let earth = EARTH.get_or_init(|| {
+        engine_terrain::PlanetTerrain::earthlike(7)
+            .with_radius(6_371_000.0)
+            .with_pad(rocket_range::range_pad())
+    });
+    earth
+        .shape
+        .sample(engine_terrain::dir_from_lat_lon(lat, lon), 1_000.0)
+        .height
+}
+
+/// Latitude, longitude and the game's ground under a world point.
+fn under(space: &engine_space::SpaceState, p: DVec3) -> (f64, f64, f64) {
+    let Some(e) = space.body("Earth") else {
+        return (0.0, 0.0, 0.0);
+    };
+    let inertial = space.world_from_inertial.0.inverse() * (p - e.world_position);
+    let (lat, lon) = engine_terrain::lat_lon_from_dir(e.orientation.inverse() * inertial);
+    (lat, lon, ground_at(lat, lon))
+}
+
 #[test]
 #[ignore = "flies an hour of flight: about ten minutes in release"]
 fn starship_flight_5() {
@@ -78,8 +104,22 @@ fn starship_flight_5() {
                 let s = (sun.world_position - e.world_position).normalize();
                 let (up, sp) = (u - k * u.dot(k), s - k * s.dot(k));
                 let h = k.dot(sp.cross(up)).atan2(sp.dot(up));
+                let (lat, lon, ground) = under(space, at.translation);
+                if let Some(bg) = app.world.get::<BellyflopGuidance>(ship) {
+                    let w = &bg.work;
+                    eprintln!(
+                        "entry t {now:6.0} {:?} to go {:7.0} km predicted {:7.0} km bank cos {:5.2} side {:+.0} kD {:.2e} kL {:.2e}",
+                        bg.phase,
+                        w.range_to_go_m / 1e3,
+                        w.predicted_m / 1e3,
+                        w.bank_cos,
+                        w.bank_sign,
+                        w.k_drag,
+                        w.k_lift
+                    );
+                }
                 eprintln!(
-                    "sun t {now:6.0} lat {:7.2} hour {:7.2} dec {:6.2} sin_el {:6.3}",
+                    "sun t {now:6.0} lat {:7.2} hour {:7.2} dec {:6.2} sin_el {:6.3}  over {lat:6.2}, {lon:7.2}: ground {ground:6.0} m",
                     u.dot(k).asin().to_degrees(),
                     h.to_degrees(),
                     s.dot(k).asin().to_degrees(),
@@ -288,6 +328,19 @@ fn starship_flight_5() {
         );
     }
     eprintln!("caught: {:?}  touchdown {:?}", m.caught, l.touchdown);
+    // The game's Earth has its own seas and lands: the ship must come down in open sea there.
+    let space = app.world.resource::<engine_space::SpaceState>();
+    let at = app.world.get::<Transform>(ship).unwrap().translation;
+    let (lat, lon, ground) = under(space, at);
+    eprintln!("splashdown over {lat:.2}, {lon:.2}: the game's ground {ground:.0} m");
+    let deepest_near = [(-0.2, 0.0), (0.2, 0.0), (0.0, -0.2), (0.0, 0.2)]
+        .iter()
+        .map(|(a, b)| ground_at(lat + a, lon + b))
+        .fold(ground, f64::max);
+    assert!(
+        deepest_near < -30.0,
+        "the ship comes down on land in the game ({deepest_near:.0} m within 20 km)"
+    );
     if let Ok(dir) = std::env::var("ROCKET_PROOF_DIR") {
         let _ = std::fs::create_dir_all(&dir);
         let a = app.world.get::<AscentGuidance>(ship).unwrap();

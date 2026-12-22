@@ -7,7 +7,9 @@ use engine::world::VehicleControls;
 use engine_space::{SpaceClock, rails::OnRails};
 use engine_ui::{El, UiData};
 use engine_vehicles::VehicleTelemetry;
-use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, LandingPhase, Rocket};
+use engine_vehicles::rocket::{
+    AscentGuidance, BellyflopGuidance, BellyflopPhase, LandingGuidance, LandingPhase, Rocket,
+};
 use rocket_range::juno::{JunoAfterOrbit, JunoPhase, JunoTrip};
 use rocket_range::mars::{MarsLanding, MarsPhase};
 use rocket_range::mars_trip::{MarsAfterOrbit, MarsTrip, TripPhase, TripPlanets};
@@ -71,7 +73,7 @@ pub fn spawn(world: &mut World) {
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update(
     range: Res<crate::Range>,
     clock: Res<SpaceClock>,
@@ -88,6 +90,7 @@ pub fn update(
     gravity: Res<engine::world::Gravity>,
     bodies: Query<(&Transform, &engine::world::physics::Velocity)>,
     starship: Query<&StarshipFlight>,
+    returns: Query<&BellyflopGuidance>,
 ) {
     let Some(ship) = range.shown().filter(|&e| ships.contains(e)).or(range.ship) else {
         return;
@@ -115,6 +118,9 @@ pub fn update(
     let phase = match (guidance, landing) {
         _ if mars.is_some() => mars.map_or(String::new(), |m| capital(mars_phase(m.phase))),
         (_, Some(l)) => format!("Booster coming home: {}", landing_phase(l)),
+        _ if returns.contains(ship) => returns.get(ship).map_or(String::new(), |b| {
+            format!("Ship coming home: {}", ship_phase(b.phase))
+        }),
         (Some(g), _) => format!("Autopilot: {:?}", g.phase),
         _ if rocket.clamped => "On the pad. Space lights the engines.".into(),
         _ => "Manual".into(),
@@ -282,6 +288,19 @@ fn landing_phase(l: &LandingGuidance) -> String {
 
 /// The right-hand panel while a booster is coming home: where it is, where it is headed and
 /// what it has done (it takes the Moon trip's panel over; there is no trip with this rocket).
+/// What Starship's ship is doing on its way home, in words.
+fn ship_phase(p: BellyflopPhase) -> &'static str {
+    match p {
+        BellyflopPhase::Coast => "coasting, belly turned to the way it meets the air",
+        BellyflopPhase::Entry => "entry, belly first at 65° to the air",
+        BellyflopPhase::BellyFlop => "belly flop, falling flat on its flaps",
+        BellyflopPhase::Flip => "flip, swinging upright on its engines",
+        BellyflopPhase::LandingBurn => "landing burn",
+        BellyflopPhase::Down => "down on the sea",
+        BellyflopPhase::Failed => "lost",
+    }
+}
+
 pub fn update_recovery(
     range: Res<crate::Range>,
     mut data: ResMut<UiData>,

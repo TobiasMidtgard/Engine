@@ -107,6 +107,11 @@ pub mod site {
     use engine::prelude::DVec3;
     /// The launch mount's table: the booster stands on it this high, m.
     pub const MOUNT_TOP_M: f64 = 19.0;
+    /// Where the ship comes down: open sea on the game's Earth (its own lands and seas, not
+    /// ours), where Flight 5 came down in the Indian Ocean. The cut-off's perigee puts the end
+    /// of its path near here and the entry banks to come down on it.
+    pub const SPLASH_LAT_DEG: f64 = -28.3;
+    pub const SPLASH_LON_DEG: f64 = 84.0;
     /// The tower: 146 m tall, its middle this far north of the rocket's axis, 12 m square.
     pub const TOWER_HEIGHT_M: f64 = 146.0;
     pub const TOWER_AT: DVec3 = DVec3::new(0.0, 0.0, -24.0);
@@ -474,9 +479,9 @@ pub fn starship_ascent() -> AscentGuidance {
     }
 }
 
-/// The suborbital path's perigee, m over sea level: inside the air, so the ship comes down
+/// The suborbital path's perigee, m over sea level: at the sea, so the ship comes down
 /// on its first pass, about forty minutes after the cut-off as Flight 5 did.
-pub const PERIGEE_M: f64 = 20_000.0;
+pub const PERIGEE_M: f64 = 0.0;
 /// Propellant Super Heavy keeps for the boostback and the landing burn, kg.
 pub const BOOSTER_RESERVE_KG: f32 = 430_000.0;
 
@@ -509,9 +514,17 @@ pub fn booster_landing(target: DVec3) -> LandingGuidance {
 pub fn ship_return(target: DVec3) -> BellyflopGuidance {
     BellyflopGuidance {
         target,
+        steer_entry: target != DVec3::ZERO,
         landing_engines: vec![part::SHIP_RSL],
         ..Default::default()
     }
+}
+
+/// The world point at sea level under a latitude and longitude on Earth.
+pub fn splash_point(space: &engine_space::SpaceState, lat_deg: f64, lon_deg: f64) -> Option<DVec3> {
+    let e = space.body("Earth")?;
+    let local = engine_space::dir_from_lat_lon(lat_deg, lon_deg) * e.radius_m;
+    Some(space.world_from_inertial.0 * (e.orientation * local) + e.world_position)
 }
 
 /// A Starship flight on the range: which body is which, and the catch.
@@ -570,7 +583,7 @@ pub fn on_mount() -> Transform {
 
 /// Gives the dropped booster its way home, the ship its return after cut-off, lets the ring
 /// go after the boostback and holds the booster once the arms have it.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn fly_starship(
     mut commands: Commands,
     mut flights: Query<(Entity, &mut StarshipFlight, &AscentGuidance, &Transform)>,
@@ -579,6 +592,7 @@ pub fn fly_starship(
     has_return: Query<(), With<BellyflopGuidance>>,
     mut bodies: Query<(&mut RigidBody, &mut Velocity)>,
     clock: Res<engine_space::SpaceClock>,
+    space: Option<Res<engine_space::SpaceState>>,
 ) {
     for (ship, mut m, ascent, _tf) in &mut flights {
         if m.liftoff_s.is_none() && ascent.event("liftoff").is_some() {
@@ -633,7 +647,11 @@ pub fn fly_starship(
         }
         // The ship's way home once its engines are off.
         if ascent.phase == AscentPhase::Orbit && !has_return.contains(ship) {
-            commands.entity(ship).insert(ship_return(DVec3::ZERO));
+            let target = space
+                .as_deref()
+                .and_then(|s| splash_point(s, site::SPLASH_LAT_DEG, site::SPLASH_LON_DEG))
+                .unwrap_or(DVec3::ZERO);
+            commands.entity(ship).insert(ship_return(target));
         }
     }
 }

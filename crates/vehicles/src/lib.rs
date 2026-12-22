@@ -161,6 +161,7 @@ impl Plugin for VehiclesPlugin {
         engine_world::WorldShiftAppExt::shift_components::<rocket::Rocket>(app);
         engine_world::WorldShiftAppExt::shift_components::<rocket::AscentGuidance>(app);
         engine_world::WorldShiftAppExt::shift_components::<rocket::LandingGuidance>(app);
+        engine_world::WorldShiftAppExt::shift_components::<rocket::BellyflopGuidance>(app);
         register_types(app);
         api::register(app);
         drive::register(app);
