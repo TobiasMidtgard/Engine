@@ -9,6 +9,7 @@ pub mod crown;
 pub mod layers;
 pub mod props;
 pub mod quarry;
+pub mod rain;
 pub mod roofs;
 pub mod street;
 pub mod sump;
@@ -64,6 +65,10 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "timber_stack" => street::timber_stack(p, b),
         "cook_stand" => street::cook_stand(p, b),
         "shop_sign" => street::shop_sign(p, b),
+        "rain_gutter" => rain::rain_gutter(p, b),
+        "rain_chain" => rain::rain_chain(p, b),
+        "rain_barrel" => rain::rain_barrel(p, b),
+        "umbrella" => rain::umbrella(p, b),
         "catwalk" => layers::catwalk(p, b),
         "gallery" => layers::gallery(p, b),
         "scaffold" => layers::scaffold(p, b),

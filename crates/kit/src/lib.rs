@@ -263,6 +263,11 @@ pub struct KitPart;
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct KitStrand;
 
+/// On the part of a piece that is rain water running ([`Mat::Runnel`]): drawn while it rains,
+/// and turned about its piece's upright then, so that the turns it is wound in run down.
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct KitRunnel;
+
 /// A piece built once: its meshes (keyed by what is in them, so equal meshes of different
 /// pieces are one asset), each with its material and dye, and its colliders.
 pub struct BuiltPiece {
@@ -308,7 +313,7 @@ impl Plugin for KitPlugin {
             .register_resource::<KitSettings>(
                 "Building kit: new_per_frame (new piece meshes built a frame).",
             )
-            .add_systems(Update, build_pieces);
+            .add_systems(Update, (build_pieces, run_in_the_rain).chain());
         app.register_api(
             "kit.pieces",
             "Every building kit piece: key, name, group, how it snaps, default size, what it \
@@ -450,11 +455,19 @@ pub fn build_pieces(
             };
             let mut r = MeshRenderer::new(MeshRef::Handle(*handle), MaterialRef::Inline(material));
             r.cast_shadows = !ghost && mat.casts_shadow();
+            // (Rain water starts out dry.)
+            r.visible = ghost || *mat != Mat::Runnel;
             let part = commands
                 .spawn((KitPart, Transform::IDENTITY, r, ChildOf(e)))
                 .id();
-            if matches!(mat, Mat::LineRope | Mat::LineSteel) {
-                commands.entity(part).insert(KitStrand);
+            match mat {
+                Mat::LineRope | Mat::LineSteel => {
+                    commands.entity(part).insert(KitStrand);
+                }
+                Mat::Runnel => {
+                    commands.entity(part).insert(KitRunnel);
+                }
+                _ => {}
             }
         }
         if !ghost && !b.solids.is_empty() {
@@ -497,6 +510,38 @@ pub fn build_pieces(
                 commands.entity(e).remove::<engine_world::Climbable>();
             }
             None => {}
+        }
+    }
+}
+
+/// How often a runnel turns in a second: with a turn to every 16 cm, water that comes down at
+/// a meter a second.
+const RUNNEL_TURNS: f32 = 6.0;
+/// Runnels further from the player than this hang still.
+const RUNNEL_REACH: f64 = 45.0;
+
+/// Rain water runs down the chains and into the barrels while it rains, and only then.
+fn run_in_the_rain(
+    time: Res<Time>,
+    weather: Option<Res<engine_world::WeatherState>>,
+    focus: Option<Res<engine_world::FocusPoints>>,
+    mut runnels: Query<(&GlobalTransform, &mut Transform, &mut MeshRenderer), With<KitRunnel>>,
+) {
+    let Some(weather) = weather else {
+        return;
+    };
+    let rains = weather.precipitation_mm_h > 0.3
+        && weather.precipitation_kind == engine_world::PrecipitationKind::Rain;
+    let turn = (time.elapsed_secs_f64() * RUNNEL_TURNS as f64).fract() as f32;
+    for (at, mut transform, mut renderer) in &mut runnels {
+        if renderer.visible != rains {
+            renderer.visible = rains;
+        }
+        let near = focus
+            .as_ref()
+            .is_none_or(|f| f.distance(at.translation()) < RUNNEL_REACH);
+        if rains && near {
+            transform.rotation = Quat::from_rotation_y(-turn * std::f32::consts::TAU);
         }
     }
 }

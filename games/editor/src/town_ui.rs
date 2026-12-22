@@ -122,6 +122,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             crate::editor::stop(world, editor);
         }
     });
+    crate::town_mood::rows(ui, world);
     let tool = &mut editor.build;
     // What is picked now. When that changed since the last frame, by a click here or from
     // elsewhere, its tab comes to the front.

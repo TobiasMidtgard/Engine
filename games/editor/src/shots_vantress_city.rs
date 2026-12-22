@@ -15,7 +15,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::path::PathBuf;
 
 use engine::prelude::*;
-use engine_kit::pieces::{crossings as spans, layers, street, sump as mats, water as rafts};
+use engine_kit::pieces::{crossings as spans, layers, rain, street, sump as mats, water as rafts};
 use engine_kit::{KitPiece, Style};
 use engine_npc::populace::{
     PlanHouse, PlanStall, PlanYard, TownPlan, Use as Kind, Walk as Floor, door, on_walk,
@@ -24,8 +24,9 @@ use engine_npc::trades::MARKET_ROOM;
 use engine_water::{OutfallMouth, Waste, WaterOutfall};
 
 use crate::shots::{ShotScript, Step};
-use crate::shots_kit::{hold_hour, kit, lake, part, part_at, viewport_only};
+use crate::shots_kit::{self, hold_hour, lake, viewport_only};
 use crate::shots_vantress::{hash as roll_of, rope_line};
+use crate::vantress_eaves::{EAVES, Hook};
 use crate::vantress_roofs::{CELLS, ROOFS};
 
 const L: Style = Style::Lacquer;
@@ -128,6 +129,7 @@ const LANDMARKS: &[(&str, Rafts, u8, f32)] = &[
 ];
 
 /// Width, height and depth in metres of every generated model this machine has.
+#[derive(Default, Clone)]
 struct Sizes(HashMap<String, [f64; 3]>);
 
 impl Sizes {
@@ -149,7 +151,9 @@ impl Sizes {
                 map.insert(name.to_string(), [size[0], size[1], size[2]]);
             }
         }
-        Self(map)
+        let sizes = Self(map);
+        MODELS.with(|m| *m.borrow_mut() = sizes.clone());
+        sizes
     }
 
     fn get(&self, name: &str) -> Option<[f64; 3]> {
@@ -585,6 +589,21 @@ impl House {
         through(self.at, self.along, self.half, from, dir)
     }
 
+    /// How far beside its footprint the point `p` is (negative within it).
+    fn beside(&self, p: DVec3) -> f64 {
+        let rel = (p - self.at).with_y(0.0);
+        let across = DVec3::new(-self.along.z, 0.0, self.along.x);
+        let (x, z) = (
+            rel.dot(self.along).abs() - self.half.0,
+            rel.dot(across).abs() - self.half.1,
+        );
+        if x > 0.0 && z > 0.0 {
+            x.hypot(z)
+        } else {
+            x.max(z)
+        }
+    }
+
     /// How high its roof is over the point `p`, chimneys left out (`vantress_roofs`):
     /// `None` beside the roof, over a porch or a shop's awning (nothing stands on canvas), and
     /// for a model that has no roof table.
@@ -858,6 +877,99 @@ thread_local! {
     /// emptied: each piece and where it stands (for the log, and for tests).
     static LEFT: std::cell::RefCell<Vec<(&'static str, DVec3)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A thing that has been set down: what it is, its foot, its turn, half its length and depth
+/// (its own x and z), and how high above and below its foot it reaches.
+#[derive(Debug, Clone)]
+struct Set {
+    what: String,
+    at: DVec3,
+    yaw: f64,
+    half: (f64, f64),
+    tall: (f64, f64),
+}
+
+impl Set {
+    /// How far outside it the point `p` is, seen from above (negative within it).
+    fn off(&self, p: DVec3) -> f64 {
+        let own = DQuat::from_rotation_y(-self.yaw) * (p - self.at);
+        let (x, z) = (own.x.abs() - self.half.0, own.z.abs() - self.half.1);
+        if x > 0.0 && z > 0.0 {
+            x.hypot(z)
+        } else {
+            x.max(z)
+        }
+    }
+
+    /// Whether it stands in the way of an upright thing `r` round at `p`, reaching `up` over
+    /// its foot.
+    fn blocks(&self, p: DVec3, r: f64, up: f64) -> bool {
+        self.at.y - self.tall.1 < p.y + up
+            && self.at.y + self.tall.0 > p.y + 0.02
+            && self.off(p) < r
+    }
+}
+
+thread_local! {
+    /// Everything the builders have set down since the list was last emptied, but for the
+    /// decks and what floats or hangs: what the last ones to come have to find room between.
+    static SET: std::cell::RefCell<Vec<Set>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// [`shots_kit::kit`], noted in [`SET`].
+fn kit(world: &mut World, piece: KitPiece, at: DVec3, yaw: f64) -> Entity {
+    if !matches!(
+        piece.piece.as_str(),
+        "raft" | "scum" | "line" | "lantern" | "boat_lamp" | "outfall"
+    ) {
+        let size = piece.size().as_dvec3();
+        // (A plank from roof to roof has its rise where others have their depth.)
+        let (deep, tall) = match piece.piece.as_str() {
+            "roof_plank" => (size.y, (size.z.abs() * 0.5 + 1.2, size.z.abs() * 0.5 + 0.3)),
+            "catwalk" => (size.z, (1.1, 0.4)),
+            // (Its foot is given at the wall: it stands out from there.)
+            "scaffold" => (size.z * 2.0, (size.y, 0.0)),
+            _ => (size.z, (size.y, 0.0)),
+        };
+        SET.with(|s| {
+            s.borrow_mut().push(Set {
+                what: piece.piece.clone(),
+                at,
+                yaw,
+                half: (size.x * 0.5, deep * 0.5),
+                tall,
+            })
+        });
+    }
+    shots_kit::kit(world, piece, at, yaw)
+}
+
+/// [`shots_kit::part_at`], noted in [`SET`] with the size its model has.
+fn part_at(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) -> Option<Entity> {
+    if let Some([w, h, d]) = MODELS.with(|m| m.borrow().get(name)) {
+        let s = scale as f64;
+        SET.with(|set| {
+            set.borrow_mut().push(Set {
+                what: name.to_string(),
+                at,
+                yaw,
+                half: (w * s * 0.5, d * s * 0.5),
+                tall: (h * s, 0.0),
+            })
+        });
+    }
+    shots_kit::part_at(world, name, at, yaw, scale)
+}
+
+/// [`part_at`], for a model nobody asks back for.
+fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) {
+    part_at(world, name, at, yaw, scale);
+}
+
+thread_local! {
+    /// The sizes read last: how big what is set down is.
+    static MODELS: std::cell::RefCell<Sizes> = std::cell::RefCell::new(Sizes::default());
 }
 
 /// Sets a street piece down and notes it in [`LEFT`].
@@ -4478,6 +4590,356 @@ fn strings(world: &mut World, houses: &[House]) {
     }
 }
 
+/// Whether the city has its rain gear (`VANTRESS_RAIN=off`: without, for a picture of
+/// before).
+fn rained() -> bool {
+    std::env::var("VANTRESS_RAIN").as_deref() != Ok("off")
+}
+
+/// What a rain chain leads the water to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Catch {
+    /// A barrel standing here (a chain close to the wall leans out over its near side).
+    Barrel(DVec3),
+    /// A bowl of pebbles on the deck.
+    Bowl,
+    /// The canal under the eave.
+    Canal,
+}
+
+/// The way one house's roof gives up its rain: a chain of cups from its eave, what is under
+/// it, and the gutter that brings it the water of a straight eave.
+#[derive(Debug, Clone)]
+struct Drain {
+    /// Whose roof it is (the house's place in the list).
+    house: usize,
+    /// The point on the eave's edge, and out of the wall there.
+    eave: DVec3,
+    out: DVec3,
+    catch: Catch,
+    /// The way the gutter runs back from the chain, and its length.
+    gutter: Option<(DVec3, f64)>,
+}
+
+impl Drain {
+    /// Where the chain is hung: from the eave, or from its gutter's outlet.
+    fn hook(&self) -> DVec3 {
+        let drop = self
+            .gutter
+            .map_or(0.0, |(_, len)| rain::gutter_drop(len as f32) as f64);
+        self.eave - DVec3::Y * drop
+    }
+
+    /// The foot of the chain: at a barrel's water, on the deck, on the canal.
+    fn foot(&self) -> DVec3 {
+        let y = match self.catch {
+            Catch::Barrel(at) => at.y + rain::BARREL_BRIM as f64,
+            Catch::Bowl => water_y() + DECK,
+            Catch::Canal => water_y(),
+        };
+        self.eave.with_y(y)
+    }
+}
+
+/// Whether a thing `r` round at `p` stands on decks all round.
+fn on_deck(p: DVec3, r: f64) -> bool {
+    [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
+        .into_iter()
+        .all(|(x, z)| {
+            let q = p + DVec3::new(x, 0.0, z) * r;
+            let (i, j) = raft_at(q);
+            present(i, j)
+        })
+}
+
+/// Where the roofs' water comes down: for most houses a chain of cups or two, at their
+/// corners and at the ends of their straight eaves, which get gutters, wherever what already
+/// stands there leaves room under the eave. Along the lanes it ends in barrels; in Argent
+/// Heights, and where a barrel has no room, in a bowl of pebbles; over open water, in it.
+fn drains(houses: &[House], quays: &Quays, set: &[Set]) -> Vec<Drain> {
+    let mut out: Vec<Drain> = Vec::new();
+    // (The houses' own boxes are in the list too, awnings, porches and all: a chain hangs
+    // inside its own house's, and the table has seen to it that nothing is under it.)
+    let others = |k: usize, p: DVec3, r: f64, up: f64| {
+        set.iter().any(|s| {
+            !(s.what == houses[k].name && s.at.distance(houses[k].at) < 0.5) && s.blocks(p, r, up)
+        })
+    };
+    for (k, house) in houses.iter().enumerate() {
+        let Some((_, hooks)) = EAVES.iter().find(|e| e.0 == house.name) else {
+            continue;
+        };
+        let (i, j) = raft_at(house.at);
+        let grand = cell(i, j) == b'A';
+        let roll = hash(k as i32, 3, 150);
+        if roll % 100 >= if grand { 55 } else { 90 } {
+            continue;
+        }
+        let want = if grand {
+            1
+        } else {
+            1 + (roll >> 8) as usize % 2
+        };
+        let turn = DQuat::from_rotation_y(house.yaw);
+        // A gutter's end before a corner, the front before the other sides.
+        let mut order: Vec<(u32, &Hook)> = hooks
+            .iter()
+            .enumerate()
+            .map(|(n, hook)| {
+                let luck = hash(k as i32, n as i32, 151) % 100;
+                let gutter = if hook.5 != 0.0 { 60 } else { 0 };
+                let front = if hook.0 == 2 { 45 } else { 0 };
+                (luck + 200 - gutter - front, hook)
+            })
+            .collect();
+        order.sort_by_key(|o| o.0);
+        let mut hung = 0;
+        for (n, &(_, &(side, along, far, level, gap, straight))) in order.iter().enumerate() {
+            if hung == want {
+                break;
+            }
+            let place = |along: f64, far: f64| match side {
+                0 => DVec3::new(far, 0.0, along),
+                1 => DVec3::new(-far, 0.0, along),
+                2 => DVec3::new(along, 0.0, far),
+                _ => DVec3::new(along, 0.0, -far),
+            };
+            let s = house.scale;
+            let eave =
+                house.at + turn * (place(along as f64, far as f64) + DVec3::Y * level as f64) * s;
+            let outward = turn * place(0.0, 1.0);
+            let deck = eave.with_y(water_y() + DECK);
+            if out.iter().any(|d| d.eave.distance(eave) < 2.4) {
+                continue;
+            }
+            let clear = |p: DVec3, r: f64, up: f64| {
+                !others(k, p, r, up)
+                    && houses
+                        .iter()
+                        .enumerate()
+                        .all(|(o, h)| o == k || h.beside(p) > r + 0.05)
+            };
+            let reach = rain::BARREL_REACH as f64;
+            let gutter = (straight != 0.0 && !grand).then(|| {
+                let back = turn * place(straight.signum() as f64, 0.0);
+                (back, straight.abs() as f64 * s)
+            });
+            // Room for the gutter all along the eave: no neighbour's wall, no catwalk.
+            let gutter = gutter.filter(|&(back, len)| {
+                let steps = (len / 0.5).ceil() as usize;
+                (0..=steps).all(|n| {
+                    let p = eave + back * (len * n as f64 / steps as f64) - DVec3::Y * 0.3;
+                    clear(p, 0.1, 0.3)
+                })
+            });
+            let catch = if on_deck(deck, 0.12) {
+                // Its near side to the wall, under the chain if the eave is wide enough.
+                let lean = (reach + 0.03 - gap as f64 * s).max(0.0);
+                let barrel = deck + outward * lean;
+                if !grand
+                    && lean < 0.24
+                    && (roll >> (12 + n % 8)) % 10 < 8
+                    && on_deck(barrel, reach)
+                    && clear(barrel, reach, 0.9)
+                    && !quays.stood_in(barrel, 2.0 * reach)
+                {
+                    Catch::Barrel(barrel)
+                } else if gap as f64 * s > 0.2
+                    && on_deck(deck, 0.25)
+                    && clear(deck, 0.25, 0.2)
+                    && !quays.stood_in(deck, 0.5)
+                {
+                    Catch::Bowl
+                } else {
+                    continue;
+                }
+            } else if !on_water(deck) {
+                continue;
+            } else {
+                Catch::Canal
+            };
+            let drain = Drain {
+                house: k,
+                eave,
+                out: outward,
+                catch,
+                gutter,
+            };
+            let (foot, hook) = (drain.foot(), drain.hook());
+            if !clear(foot, 0.1, hook.y - foot.y) {
+                continue;
+            }
+            out.push(drain);
+            hung += 1;
+        }
+    }
+    out
+}
+
+/// Whether no deck comes within half a meter of `p`.
+fn on_water(p: DVec3) -> bool {
+    [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.0, 0.0)]
+        .into_iter()
+        .all(|(x, z)| {
+            let (i, j) = raft_at(p + DVec3::new(x, 0.0, z) * 0.5);
+            !present(i, j)
+        })
+}
+
+/// Hangs the houses' rain chains and gutters, stands barrels and bowls under them, and puts
+/// the town's paper umbrellas where people stand about in the rain: over every street cook,
+/// over hawkers' goods on Knot Square, shut in a jar or drying open beside the doors'
+/// benches. Returns how many chains, barrels, gutters and umbrellas there are.
+fn rainwork(world: &mut World, houses: &[House], quays: &Quays) -> [usize; 4] {
+    if !rained() {
+        return [0; 4];
+    }
+    let v = DVec3::new;
+    let set = SET.with(|s| s.borrow().clone());
+    let mut count = [0; 4];
+    for (k, d) in drains(houses, quays, &set).into_iter().enumerate() {
+        let h = hash(k as i32, 5, 152);
+        let (hook, foot) = (d.hook(), d.foot());
+        // (To the nearest decimeter, so that chains share their meshes; the hook takes up
+        // the rest.)
+        let long = ((hook.y - foot.y) * 10.0).round() / 10.0;
+        if tell() {
+            engine::core::log::info!(
+                "rain chain {:.1} {:.1} {:.1}, {long:.1} m, out {:.2} {:.2}, {}, {:?}, gutter {:.1} m",
+                foot.x,
+                foot.y,
+                foot.z,
+                d.out.x,
+                d.out.z,
+                houses[d.house].name,
+                d.catch,
+                d.gutter.map_or(0.0, |g| g.1)
+            );
+        }
+        let chain = KitPiece::new("rain_chain", L)
+            .sized([0.0, long as f32, 0.0])
+            .seed(h % 3 * 25)
+            .flags(if d.catch == Catch::Bowl {
+                rain::CHAIN_BOWL
+            } else {
+                0
+            });
+        kit(world, chain, foot, (h >> 8) as f64 % 6.0);
+        count[0] += 1;
+        if let Catch::Barrel(at) = d.catch {
+            let barrel = KitPiece::new("rain_barrel", L)
+                .seed((h >> 4) % 6 * 25)
+                .flags(if (h >> 12).is_multiple_of(3) {
+                    rain::BARREL_LID
+                } else {
+                    0
+                });
+            // Its bucket stands along the wall, not out in the lane.
+            let along = d.out.cross(DVec3::Y);
+            let along = if h & 0x8_0000 == 0 { along } else { -along };
+            leave(world, barrel, at, (-along.z).atan2(along.x));
+            count[1] += 1;
+        }
+        if let Some((back, len)) = d.gutter {
+            let long = (len * 5.0).floor() / 5.0;
+            let gutter = KitPiece::new("rain_gutter", L)
+                .sized([long as f32, 0.0, 0.0])
+                .seed((h >> 16) % 3 * 25);
+            // It runs back along its own -x.
+            kit(world, gutter, d.eave + d.out * 0.02, back.z.atan2(-back.x));
+            count[2] += 1;
+        }
+    }
+    // Umbrellas. (The barrels have joined the list since.)
+    let set = SET.with(|s| s.borrow().clone());
+    let clear = |p: DVec3, r: f64, up: f64| {
+        set.iter().all(|s| !s.blocks(p, r, up)) && houses.iter().all(|h| h.beside(p) > r)
+    };
+    for (n, s) in set.iter().enumerate() {
+        let h = hash(n as i32, 9, 153);
+        let own = |x: f64, z: f64| s.at + DQuat::from_rotation_y(s.yaw) * v(x, 0.0, z);
+        match s.what.as_str() {
+            "cook_stand" => {
+                let up = KitPiece::new("umbrella", L)
+                    .sized([2.3, 2.75, 2.3])
+                    .seed(h % 5 + 25 * ((h >> 8) % 3))
+                    .flags(rain::UMBRELLA_UP);
+                kit(world, up, own(0.1, -0.5), s.yaw);
+                count[3] += 1;
+            }
+            "stoop" if h % 100 < 40 => {
+                let shut = h % 100 < 24;
+                let (r, off) = if shut { (0.2, 1.08) } else { (0.55, 1.45) };
+                let spot = [1.0, -1.0]
+                    .map(|side| own(side * off, if shut { 0.0 } else { 0.35 }))
+                    .into_iter()
+                    .find(|&p| on_deck(p, r) && clear(p, r, 0.9) && !quays.stood_in(p, 2.0 * r));
+                if let Some(at) = spot {
+                    if tell() {
+                        engine::core::log::info!("umbrella {:.1} {:.1}, shut {shut}", at.x, at.z);
+                    }
+                    let piece = KitPiece::new("umbrella", L)
+                        .seed((h >> 8) % 5)
+                        .flags(if shut { rain::UMBRELLA_SHUT } else { 0 });
+                    let turn = if shut {
+                        s.yaw
+                    } else {
+                        s.yaw + ((h >> 12) % 100) as f64 / 50.0
+                    };
+                    leave(world, piece, at, turn);
+                    count[3] += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    // Hawkers with no stall of their own, each under an umbrella with their goods about them.
+    let (mid, reach) = plaza();
+    let mut pitched: Vec<DVec3> = Vec::new();
+    for n in 0..400 {
+        if pitched.len() == 12 || WARD.with(|w| w.borrow().is_some()) {
+            break;
+        }
+        let at = mid
+            + v(
+                (unit(n, 0, 154) * 2.0 - 1.0) * (reach.x - 1.6),
+                0.0,
+                (unit(n, 1, 154) * 2.0 - 1.0) * (reach.z - 1.6),
+            );
+        let rel = at - mid;
+        // The four ways in stay open, and room to walk round the statue.
+        if rel.x.abs() < 2.2
+            || rel.z.abs() < 2.2
+            || pitched.iter().any(|p| p.distance(at) < 4.6)
+            || !clear(at, 1.25, 2.6)
+            || quays.stood_in(at, 2.4)
+        {
+            continue;
+        }
+        let h = hash(n, 2, 154);
+        let up = KitPiece::new("umbrella", L)
+            .sized([2.3, 2.45, 2.3])
+            .seed(h % 5 + 25 * ((h >> 8) % 3))
+            .flags(rain::UMBRELLA_UP);
+        kit(world, up, at, unit(n, 3, 154) * TAU);
+        for g in 0..3 {
+            let t = (g as f64 + 0.6 * unit(n, 4 + g, 154)) / 3.0 * TAU;
+            good(
+                world,
+                b'K',
+                at + v(t.cos(), 0.0, t.sin()) * 0.75,
+                hash(n, 7 + g, 154),
+            );
+        }
+        if tell() {
+            engine::core::log::info!("hawker's umbrella {:.1} {:.1}", at.x, at.z);
+        }
+        pitched.push(at);
+        count[3] += 1;
+    }
+    count
+}
+
 /// The wards the Build tool stamps with one click: a key, a name, and a map drawn as the
 /// city's own is (a letter is a raft of that ward, a dot open water; north at the top).
 pub(crate) const WARDS: &[(&str, &str, &[&str])] = &[
@@ -4554,6 +5016,7 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
         seed: 1 + (seed % 100_000) as i32,
     };
     WARD.with(|w| *w.borrow_mut() = Some(ward));
+    SET.with(|s| s.borrow_mut().clear());
     decks(world, &cells, &[]);
     let mut houses = Vec::new();
     let mut masts = Vec::new();
@@ -4569,6 +5032,7 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
     );
     strings(world, &houses);
     high_road(world, &sizes, &houses, &masts, &[]);
+    rainwork(world, &houses, &Quays::default());
     WARD.with(|w| *w.borrow_mut() = None);
     Some(houses.len())
 }
@@ -4835,6 +5299,7 @@ fn build(world: &mut World) {
     let cells: Vec<(i32, i32)> = (0..MAP.len() as i32)
         .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
         .collect();
+    SET.with(|s| s.borrow_mut().clear());
     // The ways over the water, and the decks with their landings kept clear.
     let ways = crossings(&sizes);
     decks(world, &cells, &ways);
@@ -4890,6 +5355,11 @@ fn build(world: &mut World) {
     sump(world, &sizes, &cells);
     strings(world, &houses);
     let (walks, ropes, lines) = high_road(world, &sizes, &houses, &masts, &quays.twins);
+    let [chains, barrels, gutters, umbrellas] = rainwork(world, &houses, &quays);
+    engine::core::log::info!(
+        "vantress: {chains} rain chains, {barrels} of them into barrels, {gutters} gutters, \
+         {umbrellas} paper umbrellas"
+    );
     let share = peopled();
     if share > 0 {
         people(world, &sizes, &houses, &ways, share);
@@ -5287,8 +5757,18 @@ struct LampGain(f32, f32);
 #[derive(Resource)]
 struct Grade(f32, f32);
 
+/// The weather the pictures are taken in (`VANTRESS_WEATHER`: "rain", "storm", "fog",
+/// "clouds"); unset, the dry evening air the views were found in.
+fn asked_air() -> Option<crate::town_mood::Air> {
+    crate::town_mood::Air::named(&std::env::var("VANTRESS_WEATHER").ok()?)
+}
+
 /// Lights the scene for a take.
 fn light(world: &mut World, take: Take) {
+    let air = asked_air();
+    if let Some(air) = air {
+        air.set(world);
+    }
     hold_hour(world, take.hour);
     // Where the sun stands tells a take before sunset (its last light is on every wall that
     // faces it) from one in the blue hour.
@@ -5303,7 +5783,9 @@ fn light(world: &mut World, take: Take) {
             take.hour
         );
     }
-    if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
+    if air.is_none()
+        && let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>()
+    {
         weather.cloud_cover = take.clouds;
     }
     // The mist burns off by day and gathers again as the light goes.
@@ -6611,6 +7093,54 @@ mod tests {
                     apart > 0.7,
                     "{key} and {other} stand in each other at {at:?}"
                 );
+            }
+        }
+    }
+
+    /// Most houses lead their rain down a chain or two, from the eave to a barrel, a bowl or
+    /// the canal: none through a neighbour, a bench or a catwalk, none in a landing, and no
+    /// two on one corner.
+    #[test]
+    fn the_roofs_give_up_their_rain_where_nothing_stands_in_its_way() {
+        SET.with(|s| s.borrow_mut().clear());
+        let (sizes, houses, ..) = planned();
+        let quays = Quays::of(&sizes, &crossings(&sizes));
+        let set = SET.with(|s| s.borrow().clone());
+        let drains = drains(&houses, &quays, &set);
+        let count = |f: &dyn Fn(&Drain) -> bool| drains.iter().filter(|d| f(d)).count();
+        let barrels = count(&|d| matches!(d.catch, Catch::Barrel(_)));
+        let bowls = count(&|d| d.catch == Catch::Bowl);
+        let gutters = count(&|d| d.gutter.is_some());
+        println!(
+            "{} chains on {} houses: {barrels} into barrels, {bowls} into bowls, {} into the \
+             water; {gutters} gutters",
+            drains.len(),
+            houses.len(),
+            drains.len() - barrels - bowls
+        );
+        assert!(drains.len() > 120 && barrels > 60 && gutters > 25);
+        for (k, d) in drains.iter().enumerate() {
+            let (hook, foot) = (d.hook(), d.foot());
+            assert!(hook.y - foot.y > 1.2, "a chain of {:.1} m", hook.y - foot.y);
+            assert!((d.out.length() - 1.0).abs() < 1e-6 && d.out.y.abs() < 1e-6);
+            for (o, h) in houses.iter().enumerate() {
+                assert!(
+                    o == d.house || h.beside(foot) > 0.1,
+                    "a chain at {foot:?} hangs in {} at {:?}",
+                    h.name,
+                    h.at
+                );
+            }
+            if let Catch::Barrel(at) = d.catch {
+                assert!(on_deck(at, 0.3), "a barrel at {at:?} stands over the water");
+                assert!(
+                    !quays.stood_in(at, 0.6),
+                    "a barrel in the landing at {at:?}"
+                );
+                assert!(at.distance(d.eave.with_y(at.y)) < 0.25);
+            }
+            for other in &drains[k + 1..] {
+                assert!(d.eave.distance(other.eave) > 2.0);
             }
         }
     }

@@ -118,6 +118,8 @@ pub enum Mat {
     /// draws the line pressed down under somebody.
     LineRope,
     LineSteel,
+    /// Rain water on its way down a chain or into a barrel: drawn only while it rains.
+    Runnel,
 }
 
 impl Mat {
@@ -140,6 +142,7 @@ impl Mat {
                 | Mat::WardCyan
                 | Mat::WardViolet
                 | Mat::HushLantern
+                | Mat::Runnel
         )
     }
 
@@ -162,7 +165,7 @@ impl Mat {
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
             Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater
-            | StreamWater => "water",
+            | StreamWater | Runnel => "water",
             Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
         }
     }
@@ -280,6 +283,7 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::BlueTile => hex(0x1f4f9a).with_roughness(0.16),
         Mat::PoolTile => hex(0x8fd6cc).with_roughness(0.3),
         Mat::PoolWater => hex(0x3fb8b2).with_roughness(0.03).with_alpha(0.72),
+        Mat::Runnel => hex(0xd4e2e6).with_roughness(0.03).with_alpha(0.42),
         Mat::Sailcloth => hex(0xf1e8d2).with_roughness(0.9).with_subsurface(0.85),
         Mat::Hushstone => preset(P::Concrete)
             .with_triplanar_world()

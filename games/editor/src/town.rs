@@ -161,6 +161,8 @@ pub struct Placement {
     pub level: i32,
     /// The piece's kind (`kit::kinds`).
     pub flags: u32,
+    /// Its size, where that comes from what it hangs from ([`eave`]); zeros: its own.
+    pub size: [f32; 3],
     /// The building it joins (`None` with `new_root`: a new building; else the scene root).
     pub building: Option<Entity>,
     /// A new building's root transform.
@@ -433,6 +435,7 @@ pub fn placement(
             cover,
             level,
             flags: tool.kind,
+            size: [0.0; 3],
             building,
             new_root,
             local,
@@ -457,11 +460,40 @@ pub fn placement(
         cover,
         level: kit::level_of(local_hit.y),
         flags: tool.kind,
+        size: [0.0; 3],
         building,
         new_root: None,
         local,
         world: to_world(f, local),
     })
+}
+
+/// The most a click may miss the edge of an eave by, meters.
+const EAVE_REACH: f64 = 1.5;
+
+/// The edge of the eave or balcony the cursor's point `hit` is on or near, going out from it
+/// toward the eye: a point just off the edge, as high as the edge is, and what is straight
+/// under it (the ground, a barrel's water). `None` where there is no such drop.
+fn eave(
+    world: &mut World,
+    hit: DVec3,
+    eye: DVec3,
+    skip: &dyn Fn(Entity) -> bool,
+) -> Option<(DVec3, DVec3)> {
+    let out = (eye - hit).with_y(0.0).normalize_or_zero();
+    let mut edge = hit.y;
+    let mut off = 0.06;
+    while off < EAVE_REACH {
+        let over = hit.with_y(edge + 0.25) + out * off;
+        let under = crate::picking::pick_surface(world, over, Vec3::NEG_Y, 80.0, skip)?;
+        if edge - under.y > 1.2 {
+            return Some((over.with_y(edge), under));
+        }
+        // Still over the roof: follow it down, or up, to its edge.
+        edge = under.y;
+        off += 0.12;
+    }
+    None
 }
 
 /// Pieces that take each other's place: a door wall put on a wall replaces it.
@@ -666,9 +698,19 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
             commands.push(despawn_piece(world, old.entity));
         }
     }
-    let (e, cmd) = spawn_piece(
-        world, p.key, p.style, p.cover, p.level, p.flags, p.local, building,
-    );
+    let (e, cmd) = if p.size == [0.0; 3] {
+        spawn_piece(
+            world, p.key, p.style, p.cover, p.level, p.flags, p.local, building,
+        )
+    } else {
+        let seed = piece_seed(building_seed(world, building), &p.local);
+        let fitted = kit::piece(p.key, p.style, p.level)
+            .cover(p.cover)
+            .seed(seed)
+            .flags(p.flags)
+            .sized(p.size);
+        spawn_kit(world, &fitted, p.local, building)
+    };
     commands.push(cmd);
     if slot(piece.key) == "wall" && piece.key != "half" && building.is_some() {
         let yaw = {
@@ -2748,14 +2790,16 @@ fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
     let p = tool.hover.clone()?;
     let piece = kit::piece(p.key, p.style, p.level)
         .cover(p.cover)
-        .flags(p.flags);
+        .flags(p.flags)
+        .sized(p.size);
     let key = format!(
-        "{}:{:?}:{:?}:{}:{}",
+        "{}:{:?}:{:?}:{}:{}:{:?}",
         p.key,
         p.style,
         p.cover,
         p.level == 0,
-        p.flags
+        p.flags,
+        p.size
     );
     let _ = world;
     Some((p.world, vec![(piece, Transform::IDENTITY)], key))
@@ -3021,6 +3065,11 @@ pub fn brush(
             editor.build.span_from = None;
         }
         let at = span_end(hit, editor.build.span_from, shift);
+        // A gutter is drawn along the eave the cursor is on or near.
+        let at = (editor.build.piece == "rain_gutter")
+            .then(|| eave(world, hit, origin, &|e| skip.contains(&e)))
+            .flatten()
+            .map_or(at, |(edge, _)| edge);
         editor.build.span_hover = Some(at);
         update_ghost(world, &mut editor.build);
         if response.clicked() {
@@ -3038,7 +3087,18 @@ pub fn brush(
         return;
     }
     editor.build.span_from = None;
-    editor.build.hover = placement(world, &editor.build, hit, shift);
+    let hung = (editor.build.piece == "rain_chain")
+        .then(|| eave(world, hit, origin, &|e| skip.contains(&e)))
+        .flatten();
+    editor.build.hover = match hung {
+        // (To the nearest decimeter, so that chains share their meshes, and the ghost is not
+        // rebuilt at every move of the cursor.)
+        Some((edge, foot)) => placement(world, &editor.build, foot, true).map(|p| Placement {
+            size: [0.0, ((edge.y - foot.y) * 10.0).round() as f32 / 10.0, 0.0],
+            ..p
+        }),
+        None => placement(world, &editor.build, hit, shift),
+    };
     update_ghost(world, &mut editor.build);
     if response.clicked()
         && let Some(p) = editor.build.hover.clone()
@@ -3138,6 +3198,50 @@ mod tests {
             let turn = at.rotation.to_euler(EulerRot::YXZ).0 - std::f32::consts::FRAC_PI_2;
             assert!(turn.abs() <= 0.071 && (at.scale.x - 1.0).abs() <= 0.061);
         }
+    }
+
+    /// A click anywhere on the roof near its edge finds the edge that looks at the eye, and
+    /// what is under it; one on the ground, or too far in, finds none.
+    #[test]
+    fn a_chain_hangs_from_the_edge_of_the_eave_one_clicks() {
+        use engine::render::ResolvedMesh;
+        let mut world = World::new();
+        world.insert_resource(Assets::<Mesh>::default());
+        world.insert_resource(Assets::<engine_anim::skin::SkinnedMesh>::default());
+        let mut materials = Assets::<StandardMaterial>::default();
+        let material = materials.add(StandardMaterial::hex(0x808080));
+        world.insert_resource(materials);
+        // A deck at 0, a flat roof 4 by 4 with its top at 3, and a barrel under its +z edge.
+        for (size, at) in [
+            (Vec3::new(30.0, 0.2, 30.0), DVec3::new(0.0, -0.1, 0.0)),
+            (Vec3::new(4.0, 0.2, 4.0), DVec3::new(0.0, 2.9, 0.0)),
+            (Vec3::new(0.7, 0.7, 0.7), DVec3::new(1.0, 0.35, 2.2)),
+        ] {
+            let mesh = world
+                .resource_mut::<Assets<Mesh>>()
+                .add(engine::render::mesh::cuboid(size));
+            let renderer = MeshRenderer::new(MeshRef::Handle(mesh), MaterialRef::Handle(material));
+            world.spawn((
+                GlobalTransform::from(Transform::from_translation(at)),
+                ResolvedMesh { mesh, material },
+                renderer,
+            ));
+        }
+        let eye = DVec3::new(0.0, 5.0, 12.0);
+        for back in [0.02, 0.3, 0.9] {
+            let hit = DVec3::new(-1.0, 3.0, 2.0 - back);
+            let (edge, foot) = eave(&mut world, hit, eye, &|_| false).unwrap();
+            assert!(edge.z > 2.0 && edge.z < 2.2, "{back} m in: {edge}");
+            assert!(
+                (edge.y - 3.0).abs() < 1e-3 && foot.y.abs() < 1e-3,
+                "{edge} {foot}"
+            );
+        }
+        // Over the barrel it ends on the barrel.
+        let (_, foot) = eave(&mut world, DVec3::new(1.0, 3.0, 1.9), eye, &|_| false).unwrap();
+        assert!((foot.y - 0.7).abs() < 1e-3, "{foot}");
+        assert!(eave(&mut world, DVec3::new(0.0, 3.0, -1.5), eye, &|_| false).is_none());
+        assert!(eave(&mut world, DVec3::new(4.0, 0.0, 6.0), eye, &|_| false).is_none());
     }
 
     #[test]

@@ -177,6 +177,14 @@ pub const CATALOG: &[PieceInfo] = &[
         "A street cook's clay stove with its fire showing, a pot of broth, a table of bowls and flat bread, a stool and a paper lantern on a cane: it glows after dark."),
     p("shop_sign", "Shop sign", "🪧", STREET, Snap::Free, false, [0.3, 3.0, 1.2],
         "A lacquered post with an arm out over the lane and a painted board under it. R rolls the trade: alehouse, locksmith, oil seller, chandler, cobbler, baker (y = height). With a lantern: a paper lantern at the arm's end."),
+    p("rain_barrel", "Rain barrel", "🛢", STREET, Snap::Free, false, [0.7, 0.8, 0.7],
+        "A staved barrel brimful of rain with a cane dipper across it, the deck wet round it. Set it under a rain chain. With a lid: half of it covered by boards with a stone on them."),
+    p("rain_chain", "Rain chain", "⛓", STREET, Snap::Free, false, [0.12, 3.0, 0.12],
+        "Copper cups on a chain from an eave to the ground: when it rains the water runs down it from cup to cup. Click an eave: it hangs from there down to whatever is under it, a barrel's water if one stands there (y = its length). With a bowl: it ends in a clay bowl of pebbles."),
+    p("rain_gutter", "Bamboo gutter", "🎋", STREET, Snap::Free, false, [4.0, 0.2, 0.15],
+        "Split cane hung under an eave on iron straps. Two clicks along the eave: the first where the water is to come out, the second at the far end. Hang a rain chain at the first (x = its length)."),
+    p("umbrella", "Paper umbrella", "⛱", STREET, Snap::Free, false, [1.1, 2.3, 1.1],
+        "Oiled paper on cane ribs, left open to dry. Up: a big one on a cane over a stall or a bench. Shut: two of them in a jar by the door. R rolls its colours."),
     // Yard and fields.
     p("paving", "Paving", "▣", YARD, Snap::Cell, false, [4.0, 0.1, 4.0], "Cobbles over one cell."),
     p("plot", "Farm plot", "🌱", YARD, Snap::Cell, false, [4.0, 0.3, 4.0],
@@ -311,7 +319,7 @@ pub fn find(key: &str) -> Option<&'static PieceInfo> {
 }
 
 /// Whether a piece runs from one point to another (a bridge, a walk on piles, a ferry on its
-/// rope, a gangway, a catwalk, a roof plank, a rope line): the build tool draws these with
+/// rope, a gangway, a catwalk, a roof plank, a rope line, a gutter): the build tool draws these with
 /// two clicks, as long as the gap between them ([`span_size`]).
 pub fn spans(key: &str) -> bool {
     matches!(
@@ -325,6 +333,7 @@ pub fn spans(key: &str) -> bool {
             | "roof_plank"
             | "line"
             | "stone_bridge"
+            | "rain_gutter"
     )
 }
 
@@ -371,6 +380,9 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
         "crane" => &[("Empty hook", 0), ("Loaded", 1)],
         "raft" => &[("Weathered", 0), ("New deck", 32)],
         "shop_sign" => &[("Plain", 0), ("With a lantern", 1)],
+        "rain_barrel" => &[("Open", 0), ("With a lid", 1)],
+        "rain_chain" => &[("Over a barrel", 0), ("With a bowl", 1)],
+        "umbrella" => &[("Drying", 0), ("Up", 1), ("Shut, in a jar", 2)],
         "timber_stack" => &[("Stack", 0), ("With a sawhorse", 1)],
         "boat_lamp" => &[("Paper lantern", 0), ("Storm lantern", 1)],
         "roof_plank" => &[
@@ -405,7 +417,7 @@ mod span_tests {
             assert_eq!(size[0], 17.0, "{}", p.key);
             assert!(span_min(p.key) >= 1.5);
         }
-        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 9);
+        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 10);
         // A rope line and a roof plank climb; a bridge lies level whatever it is told.
         assert_eq!(span_size("line", 10.0, 2.5)[2], 2.5);
         assert_eq!(span_size("roof_plank", 4.0, -1.5)[2], -1.5);

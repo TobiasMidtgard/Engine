@@ -198,6 +198,148 @@ pub fn kit_street(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// The rain pieces (`--script kit_rain`): a workshop with a cane gutter under its eave, the
+/// chain of cups at the gutter's end and the barrel under it, a chain into a bowl at its
+/// other corner; and paper umbrellas, five open to dry, one up and two in a jar. Each dry in
+/// the afternoon, then the water running in the rain.
+pub fn kit_rain(dir: impl Into<PathBuf>) -> ShotScript {
+    use engine_kit::pieces::rain;
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let deck = 0.6;
+    let piece = |key: &str, size: [f32; 3], seed: u32, flags: u32| {
+        KitPiece::new(key, Style::Lacquer)
+            .sized(size)
+            .seed(seed)
+            .flags(flags)
+    };
+    // The end of the workshop's long eave (`vantress_eaves`), and the length of its gutter.
+    let (eave, long) = (v(2.78, deck + 4.04, 2.94), 5.6);
+    let drop = rain::gutter_drop(long) as f64;
+    let views: [(&'static str, DVec3, DVec3); 7] = [
+        ("eave", v(7.6, deck + 2.3, 5.4), v(2.7, deck + 2.3, 0.6)),
+        ("cups", v(3.9, deck + 3.6, 4.3), v(2.78, deck + 3.2, 2.9)),
+        ("barrel", v(4.3, deck + 1.7, 4.2), v(2.85, deck + 0.5, 2.9)),
+        ("bowl", v(-1.2, deck + 1.1, 4.7), v(-2.45, deck + 0.3, 3.2)),
+        (
+            "umbrellas",
+            v(-6.4, deck + 2.4, 11.4),
+            v(-6.0, deck + 0.4, 6.6),
+        ),
+        (
+            "drying",
+            v(-4.6, deck + 1.2, 9.0),
+            v(-5.4, deck + 0.35, 7.0),
+        ),
+        (
+            "up_and_shut",
+            v(4.6, deck + 1.5, 11.2),
+            v(3.6, deck + 1.2, 7.0),
+        ),
+    ];
+    let mut steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            crate::scene_ops::clear_scene(world);
+            editor.history.clear();
+            editor.selection.clear();
+            editor.build.town = "vantress".into();
+            editor.grid = false;
+            editor.icons = false;
+            lake(world, v(0.0, 0.0, 0.0), 0.0);
+            for i in -1..=1 {
+                for j in 0..2 {
+                    let raft = piece(
+                        "raft",
+                        [12.0, deck as f32, 9.6],
+                        ((i + 1) * 2 + j) as u32 * 175 + 25,
+                        1,
+                    );
+                    kit(world, raft, v(i as f64 * 12.12, deck, j as f64 * 9.72), 0.0);
+                }
+            }
+            part(world, "workshop", v(0.0, deck, 0.0), 0.0, 1.0);
+            let quarter = std::f64::consts::FRAC_PI_2;
+            kit(
+                world,
+                piece("rain_gutter", [long, 0.0, 0.0], 0, 0),
+                eave,
+                -quarter,
+            );
+            let foot = eave.with_y(deck + rain::BARREL_BRIM as f64);
+            let chain = (eave.y - drop - foot.y) as f32;
+            kit(
+                world,
+                piece("rain_chain", [0.0, chain, 0.0], 0, 0),
+                foot,
+                0.0,
+            );
+            kit(
+                world,
+                piece("rain_barrel", [0.0; 3], 0, 0),
+                foot.with_y(deck) + v(0.09, 0.0, 0.0),
+                quarter,
+            );
+            kit(
+                world,
+                piece("rain_barrel", [0.0; 3], 25, rain::BARREL_LID),
+                v(3.4, deck, 1.6),
+                quarter,
+            );
+            let bowl = v(-2.32, deck, 3.18);
+            kit(
+                world,
+                piece("rain_chain", [0.0, 4.0, 0.0], 25, rain::CHAIN_BOWL),
+                bowl,
+                0.0,
+            );
+            for k in 0..5 {
+                let at = v(-8.4 + 1.5 * k as f64, deck, 6.4 + 0.5 * (k % 2) as f64);
+                kit(
+                    world,
+                    piece("umbrella", [0.0; 3], k, 0),
+                    at,
+                    0.5 + 1.3 * k as f64,
+                );
+            }
+            kit(
+                world,
+                piece("umbrella", [2.3, 2.45, 2.3], 0, rain::UMBRELLA_UP),
+                v(4.2, deck, 7.0),
+                0.0,
+            );
+            kit(
+                world,
+                piece("umbrella", [0.0; 3], 1, rain::UMBRELLA_SHUT),
+                v(2.4, deck, 7.4),
+                0.0,
+            );
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| hold_hour(world, 15.2))),
+    ];
+    for (n, wet) in [false, true].into_iter().enumerate() {
+        if wet {
+            steps.push(Step::Do(Box::new(|world, _| {
+                crate::town_mood::Air::Rain.set(world);
+            })));
+        }
+        for (k, (name, eye, to)) in views.into_iter().enumerate() {
+            steps.push(Step::Camera(eye, to));
+            steps.push(Step::Wait(wait));
+            let sky = if wet { "in_the_rain" } else { "dry" };
+            steps.push(Step::Shot(Box::leak(
+                format!("{}_{name}_{sky}", 640 + 10 * n + k).into_boxed_str(),
+            )));
+        }
+    }
+    ShotScript::new(dir, steps)
+}
+
 /// A loose kit piece at the scene root.
 pub fn kit(world: &mut World, piece: KitPiece, at: DVec3, yaw: f64) -> Entity {
     let t = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw as f32));

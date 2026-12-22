@@ -102,10 +102,12 @@ mod town_blueprints;
 mod town_days;
 mod town_file;
 mod town_lines;
+mod town_mood;
 mod town_run;
 mod town_ui;
 mod ui;
 mod undo;
+mod vantress_eaves;
 mod vantress_roofs;
 mod view;
 mod viewport;
@@ -247,6 +249,7 @@ fn main() {
             Some("kit_models") => shots_kit::kit_models(dir),
             Some("kit_wards") => shots_kit::kit_wards(dir),
             Some("kit_street") => shots_kit::kit_street(dir),
+            Some("kit_rain") => shots_kit::kit_rain(dir),
             Some("vantress") => shots_vantress::vantress(dir),
             Some("vantress_rafts") => shots_vantress::rafts(dir),
             Some("vantress_city") => {

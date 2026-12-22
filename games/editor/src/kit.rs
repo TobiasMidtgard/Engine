@@ -357,6 +357,13 @@ pub fn span(piece: KitPiece, a: DVec3, b: DVec3) -> Option<(KitPiece, Transform)
     if len < span_min(&piece.piece) as f64 {
         return None;
     }
+    // A gutter is drawn from the end its water runs to, and hangs from the first click.
+    if piece.piece == "rain_gutter" {
+        let back = d.z.atan2(-d.x);
+        let size = span_size(&piece.piece, len as f32, 0.0);
+        let at = Transform::from_translation(a).with_rotation(Quat::from_rotation_y(back as f32));
+        return Some((piece.sized(size), at));
+    }
     // A piece's length runs along its x.
     let yaw = (-d.z).atan2(d.x);
     let mid = DVec3::new((a.x + b.x) * 0.5, a.y, (a.z + b.z) * 0.5);
