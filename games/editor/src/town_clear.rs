@@ -7,8 +7,11 @@
 //! (`engine_foliage`'s `keep_clear`).
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use engine::prelude::*;
+use engine::render::GrassField;
+use engine::world::{BiomeMap, BiomeQuery, BiomeSample};
 use engine_foliage::{FarWoods, KeepClear, NearWoods, WildGrass, flora::WildFlora};
 use engine_kit::{KitGhost, KitPiece, KitRoad};
 
@@ -26,6 +29,36 @@ fn stand_back(key: &str) -> f64 {
         k if engine_kit::pieces::walls::is_wall(k) => 10.0,
         "floor" | "roof" | "corner" | "footing" | "raft" => 10.0,
         _ => 6.0,
+    }
+}
+
+/// Where no grass grows about a piece at `at`: under it and as far round it as feet wear it
+/// down. (The woods stand back from a house; the grass comes up to its wall.)
+fn bare(p: &KitPiece, at: &Transform, out: &mut Vec<(DVec2, f64)>) {
+    let worn = match p.piece.as_str() {
+        "floor" | "footing" if p.level == 0 => 0.3,
+        "tower" | "gatehouse" | "curtain" => 0.7,
+        "paving" | "plot" | "pond" | "fountain" | "well" | "windmill" | "lighthouse" => 0.4,
+        "door" if p.level == 0 => {
+            // The step before it, worn by whoever goes in and out.
+            let step = at.translation + at.rotation.as_dquat() * DVec3::new(0.0, 0.0, 1.5);
+            out.push((DVec2::new(step.x, step.z), 1.3));
+            return;
+        }
+        _ => return,
+    };
+    let s = p.size();
+    let (wide, deep) = (f64::from(s.x), f64::from(s.z));
+    let (long, short) = (wide.max(deep).max(1.0), wide.min(deep).max(1.0));
+    let along = if wide >= deep { DVec3::X } else { DVec3::Z };
+    let along = at.rotation.as_dquat() * along;
+    // A row of circles over a box, wide enough to meet at its edge.
+    let n = (long / (short * 0.7)).ceil().max(1.0) as i32;
+    let step = long / f64::from(n);
+    let radius = (short * 0.5).hypot(step * 0.5) + worn - 0.3;
+    for k in 0..n {
+        let c = at.translation + along * ((f64::from(k) + 0.5) * step - long * 0.5);
+        out.push((DVec2::new(c.x, c.z), radius));
     }
 }
 
@@ -146,6 +179,49 @@ fn cover(mut place: HashSet<(i32, i32)>) -> Vec<(DVec2, f64)> {
     out
 }
 
+/// Mild country everywhere: meadows with their flowers, for a land that says nothing of its own.
+struct Mild;
+
+impl BiomeQuery for Mild {
+    fn sample(&self, _: f64, _: f64) -> Option<BiomeSample> {
+        Some(BiomeSample::default())
+    }
+}
+
+/// The country about here was laid by [`mild_country`], to be taken up again by it.
+#[derive(Resource)]
+pub struct OurCountry;
+
+/// Lays mild country over a world that has none of its own.
+pub fn lay_mild_country(world: &mut World) {
+    if !world.contains_resource::<BiomeMap>() {
+        world.insert_resource(BiomeMap::new(Arc::new(Mild)));
+        world.insert_resource(OurCountry);
+    }
+}
+
+/// Grass and wild flowers grow only where a world says what country it is, and a landscape made
+/// in the editor does not: a house built on one stood on a painted lawn. So while anything is
+/// built on such a landscape it is mild country, as long as the Build tool's switch is on. (A
+/// script's pictures show what the script made.)
+pub fn mild_country(world: &mut World) {
+    let wanted = world
+        .get_resource::<crate::editor::Editor>()
+        .is_some_and(|e| e.build.wild)
+        && !world.contains_resource::<crate::shots::ShotScript>()
+        && world.contains_resource::<engine::world::Ground>();
+    let ours = world.contains_resource::<OurCountry>();
+    if wanted && !world.contains_resource::<BiomeMap>() {
+        let mut built = world.query_filtered::<(), (With<KitPiece>, Without<KitGhost>)>();
+        if built.iter(world).next().is_some() {
+            lay_mild_country(world);
+        }
+    } else if !wanted && ours && !world.contains_resource::<crate::shots::ShotScript>() {
+        world.remove_resource::<OurCountry>();
+        world.remove_resource::<BiomeMap>();
+    }
+}
+
 /// What was last seen of the town.
 #[derive(Default)]
 pub struct Seen {
@@ -153,16 +229,20 @@ pub struct Seen {
     built: Vec<(DVec2, f64)>,
     /// How many of the woods' own circles are ours: the last ones in the lists.
     ours: usize,
+    /// The same for the wild grass, which comes closer.
+    bare: Vec<(DVec2, f64)>,
+    ours_bare: usize,
 }
 
 /// Keeps the woods, the wild flowers and the wild grass out of what is built. Waits until a
 /// house that is being dragged is put down.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn give_way(
     time: Res<Time>,
     pieces: Query<(&KitPiece, &GlobalTransform), Without<KitGhost>>,
     roads: Query<(&KitRoad, &GlobalTransform), Without<KitGhost>>,
     models: Query<&GlobalTransform, With<crate::models::Model>>,
+    sown: Query<(&GrassField, &GlobalTransform), With<crate::scene_ops::InScene>>,
     mut cover: ResMut<engine::world::ForestCover>,
     woods: (
         Option<ResMut<FarWoods>>,
@@ -182,59 +262,83 @@ pub fn give_way(
         .iter()
         .map(|(p, at)| (flat(at.translation()), stand_back(&p.piece)))
         .collect();
+    let mut trodden = Vec::new();
+    for (p, at) in &pieces {
+        let at = Transform::from_translation(at.translation()).with_rotation(at.rotation());
+        bare(p, &at, &mut trodden);
+    }
     for (road, at) in &roads {
         let at = flat(at.translation());
         let wide = f64::from(road.width) * 0.5 + 5.0;
         for r in road.rows.iter().step_by(4) {
-            built.push((at + DVec2::new(f64::from(r[0]), f64::from(r[1])), wide));
+            let mid = at + DVec2::new(f64::from(r[0]), f64::from(r[1]));
+            built.push((mid, wide));
+            trodden.push((mid, wide - 4.2));
         }
     }
     built.extend(models.iter().map(|at| (flat(at.translation()), 8.0)));
-    if built != seen.built {
+    trodden.extend(models.iter().map(|at| (flat(at.translation()), 3.0)));
+    // (Grass sown by hand, or with a village, is its own.)
+    for (field, at) in &sown {
+        let reach = f64::from(field.size[0].min(field.size[1])) * 0.5;
+        if reach > 8.0 {
+            trodden.push((flat(at.translation()), reach - 4.0));
+        }
+    }
+    if built != seen.built || trodden != seen.bare {
         // (Something is still on the move: wait for it to hold still.)
-        seen.built = built;
+        (seen.built, seen.bare) = (built, trodden);
         return;
+    }
+    let clear = |(c, r): &(DVec2, f64)| KeepClear {
+        center: DVec3::new(c.x, 0.0, c.y),
+        radius: *r as f32,
+    };
+    if let Some(mut grass) = woods.3 {
+        let list: Vec<KeepClear> = seen.bare.iter().map(clear).collect();
+        if !holds(&grass.keep_clear, seen.ours_bare, &list) {
+            renew(&mut grass.keep_clear, seen.ours_bare, &list);
+        }
+        seen.ours_bare = list.len();
     }
     let (Some(mut far), Some(mut near)) = (woods.0, woods.1) else {
         return;
     };
-    let list: Vec<KeepClear> = circles(&seen.built)
-        .into_iter()
-        .map(|(c, r)| KeepClear {
-            center: DVec3::new(c.x, 0.0, c.y),
-            radius: r as f32,
-        })
-        .collect();
-    let theirs = far.keep_clear.len().saturating_sub(seen.ours);
-    let same = |a: &KeepClear, b: &KeepClear| {
-        flat(a.center).distance(flat(b.center)) < 0.2 && (a.radius - b.radius).abs() < 0.2
-    };
-    let was = &far.keep_clear[theirs..];
-    if was.len() == list.len() && was.iter().zip(&list).all(|(a, b)| same(a, b)) {
+    let list: Vec<KeepClear> = circles(&seen.built).iter().map(clear).collect();
+    if holds(&far.keep_clear, seen.ours, &list) {
         return;
     }
     // The trees of a wood are laid out anew behind the scenes and change places when they are
     // ready, as they do for a new forest cover: no wood blinks because a shed was put up. (A
     // picture that lays things out in the frame itself is not kept waiting.)
-    let set = |old: &mut Vec<KeepClear>| {
-        let theirs = old.len().saturating_sub(seen.ours);
-        old.truncate(theirs);
-        old.extend_from_slice(&list);
-    };
     if near.background {
-        set(&mut far.bypass_change_detection().keep_clear);
+        let quiet = far.bypass_change_detection();
+        renew(&mut quiet.keep_clear, seen.ours, &list);
         cover.set_changed();
     } else {
-        set(&mut far.keep_clear);
+        renew(&mut far.keep_clear, seen.ours, &list);
         near.set_changed();
     }
     if let Some(mut flora) = woods.2 {
-        set(&mut flora.keep_clear);
-    }
-    if let Some(mut grass) = woods.3 {
-        set(&mut grass.keep_clear);
+        renew(&mut flora.keep_clear, seen.ours, &list);
     }
     seen.ours = list.len();
+}
+
+/// Whether the last `ours` circles of `all` are those of `list`, give or take a hand.
+fn holds(all: &[KeepClear], ours: usize, list: &[KeepClear]) -> bool {
+    let same = |a: &KeepClear, b: &KeepClear| {
+        let (dx, dz) = (a.center.x - b.center.x, a.center.z - b.center.z);
+        dx.hypot(dz) < 0.2 && (a.radius - b.radius).abs() < 0.2
+    };
+    let was = &all[all.len().saturating_sub(ours)..];
+    was.len() == list.len() && was.iter().zip(list).all(|(a, b)| same(a, b))
+}
+
+/// Puts `list` in the place of the last `ours` circles of `all`.
+fn renew(all: &mut Vec<KeepClear>, ours: usize, list: &[KeepClear]) {
+    all.truncate(all.len().saturating_sub(ours));
+    all.extend_from_slice(list);
 }
 
 #[cfg(test)]
@@ -264,6 +368,37 @@ mod tests {
         assert!(!clear(&list, DVec2::new(700.0, 150.0)), "the way between");
         assert!(list.len() < 60, "{} circles", list.len());
         assert!(circles(&[]).is_empty());
+    }
+
+    #[test]
+    fn grass_grows_up_to_the_wall() {
+        // A house of two cells by one, its door to +z, turned a quarter.
+        let turn = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let spot = |x: f64, z: f64| {
+            let at = DVec3::new(100.0, 0.0, 50.0) + turn.as_dquat() * DVec3::new(x, 0.0, z);
+            Transform::from_translation(at).with_rotation(turn)
+        };
+        let piece = |key: &str| KitPiece::new(key, engine_kit::Style::Timber);
+        let mut list = Vec::new();
+        for (p, at) in [
+            (piece("floor"), spot(2.0, 2.0)),
+            (piece("floor"), spot(6.0, 2.0)),
+            (piece("floor").level(1), spot(20.0, 2.0)),
+            (piece("door"), spot(2.0, 4.0)),
+            (piece("wall"), spot(6.0, 4.0)),
+        ] {
+            bare(&p, &at, &mut list);
+        }
+        let grows = |x: f64, z: f64| {
+            let p = spot(x, z).translation;
+            !clear(&list, DVec2::new(p.x, p.z))
+        };
+        for (x, z) in [(0.2, 0.2), (4.0, 2.0), (7.9, 3.9), (2.0, 5.2)] {
+            assert!(!grows(x, z), "in the house or on its step: {x} {z}");
+        }
+        for (x, z) in [(6.0, 5.4), (4.0, -1.4), (20.0, 2.0), (2.0, 7.5)] {
+            assert!(grows(x, z), "beside the house: {x} {z}");
+        }
     }
 
     #[test]

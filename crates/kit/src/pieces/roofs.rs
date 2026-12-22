@@ -17,6 +17,7 @@ use engine_render::mesh::cylinder;
 
 use crate::build::Builder;
 use crate::mats::{Dye, Mat};
+use crate::pattern::Art;
 use crate::{Cover, KitPiece, Style};
 
 /// Hipped: the ends slope too, no gables.
@@ -585,16 +586,38 @@ pub fn roof(p: &KitPiece, b: &mut Builder) {
                 } else {
                     (-half, half, 0.0)
                 };
-                gable_fill(b, p.style, z0, z1, apex, rise, t);
+                gable_fill(b, p, (z0, z1), apex, rise, t);
             });
         }
     }
 }
 
+/// The panes of a window high under a roof, `at` the middle of their front: dark by day, a
+/// candle behind them of an evening. (In Vantress somebody is always up.)
+fn loft_pane(p: &KitPiece, b: &mut Builder, size: Vec2, at: Vec3) {
+    let back = |by: f32| at - Vec3::Z * by;
+    if p.style == Style::Lacquer {
+        b.cube(Mat::LitWindow, size.extend(0.04), back(0.02));
+        return;
+    }
+    b.cube(Mat::Glass, size.extend(0.012), back(0.006));
+    b.sheet(Art::Evening(0), back(0.02), size);
+    b.tinted(Vec3::splat(0.1));
+    b.cube(Mat::Boards, size.extend(0.02), back(0.036));
+    b.plain();
+}
+
 /// Fill a gable triangle: base from `x0` to `x1` on the wall top (y = 0), apex at `apex`,
 /// `rise` high, `t` thick (its middle on z = 0, outside towards +z), in a style.
-#[allow(clippy::too_many_arguments)]
-pub fn gable_fill(b: &mut Builder, style: Style, x0: f32, x1: f32, apex: f32, rise: f32, t: f32) {
+pub fn gable_fill(
+    b: &mut Builder,
+    p: &KitPiece,
+    (x0, x1): (f32, f32),
+    apex: f32,
+    rise: f32,
+    t: f32,
+) {
+    let style = p.style;
     if rise < 0.05 || x1 - x0 < 0.1 {
         return;
     }
@@ -672,10 +695,11 @@ pub fn gable_fill(b: &mut Builder, style: Style, x0: f32, x1: f32, apex: f32, ri
             // A small loft window high in the gable.
             if rise > 1.6 {
                 let y = rise * 0.62;
-                b.cube(
-                    Mat::LitWindow,
-                    Vec3::new(0.42, 0.5, 0.04),
-                    Vec3::new(apex, y, t * 0.5 - 0.1),
+                loft_pane(
+                    p,
+                    b,
+                    Vec2::new(0.42, 0.5),
+                    Vec3::new(apex, y, t * 0.5 - 0.08),
                 );
                 b.cube(
                     Mat::Beam,
@@ -813,7 +837,7 @@ pub fn gable_fill(b: &mut Builder, style: Style, x0: f32, x1: f32, apex: f32, ri
 pub fn gable(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let half = s.x * 0.5;
-    gable_fill(b, p.style, -half, half, 0.0, s.y, p.style.thickness());
+    gable_fill(b, p, (-half, half), 0.0, s.y, p.style.thickness());
 }
 
 /// A chimney stack `p.size.y` tall standing outside a wall (its face on the wall at z = 0
@@ -956,10 +980,11 @@ pub fn dormer(p: &KitPiece, b: &mut Builder) {
     b.plain();
     // Window: frame, glass, mullion, transom, sill.
     let gh = wy1 - wy0;
-    b.cube(
-        Mat::LitWindow,
-        Vec3::new(ww, gh, 0.03),
-        Vec3::new(0.0, (wy0 + wy1) * 0.5, -t * 0.6),
+    loft_pane(
+        p,
+        b,
+        Vec2::new(ww, gh),
+        Vec3::new(0.0, (wy0 + wy1) * 0.5, -t * 0.6 + 0.015),
     );
     b.cube(
         frame,

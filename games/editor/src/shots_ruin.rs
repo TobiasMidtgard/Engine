@@ -1,5 +1,6 @@
 //! Pictures of houses and castles fallen to ruin (`--script kit_ruin`): one row of the same
-//! house from whole to foundations (840), each close up (841 to 844), a stone chapel and a
+//! house from whole to foundations (840), each close up (839 the whole one,
+//! 841 to 844), a stone chapel and a
 //! timber barn in ruins (845), a castle wall with a tower and a gate before and after
 //! (846, 847), and the brush in the palette (848). `RUIN_ONLY` "840,843", `RUIN_WAIT` frames
 //! a view, `RUIN_TRY` "how green seed; ..." renders the close house at those (850 on).
@@ -30,7 +31,7 @@ pub fn kit_ruin(dir: impl Into<PathBuf>) -> ShotScript {
     let only = std::env::var("RUIN_ONLY").unwrap_or_default();
     let wanted =
         move |n: usize| only.is_empty() || only.split(',').any(|s| s.trim().parse() == Ok(n));
-    let row = (0..STATES.len()).any(|k| wanted(840 + k)) || wanted(848);
+    let row = (0..=STATES.len()).any(|k| wanted(839 + k)) || wanted(848);
     let old = wanted(845);
     let castle = wanted(846) || wanted(847);
     let mut steps = vec![
@@ -110,6 +111,7 @@ pub fn kit_ruin(dir: impl Into<PathBuf>) -> ShotScript {
             v(-2.0, 4.6, -30.0),
             v(-0.5, 3.3, 0.0),
         ),
+        close(0, 839, "whole"),
         close(1, 841, "neglected"),
         close(2, 842, "abandoned"),
         close(3, 843, "a_ruin"),

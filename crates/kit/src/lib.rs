@@ -19,6 +19,7 @@
 
 pub mod build;
 pub mod catalog;
+pub mod evening;
 pub mod ferry;
 pub mod grain;
 pub mod mats;
@@ -39,6 +40,7 @@ use engine_world::physics::{Collider, ColliderShape, RigidBody};
 
 pub use build::{Builder, Rng, Solid};
 pub use catalog::{CATALOG, PieceInfo, Snap};
+pub use evening::{KitEvening, KitLantern, KitSmoke};
 pub use mats::{Dye, Mat, material};
 pub use paint::Paint;
 pub use pattern::Art;
@@ -314,17 +316,23 @@ pub struct KitCache {
     pub built: HashMap<u64, Arc<BuiltPiece>>,
 }
 
-/// How many new (not yet cached) pieces are built a frame, so a streamed district comes in
-/// over a few frames instead of one long stall.
+/// How the kit builds and what its houses do by themselves.
 #[derive(Resource, Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KitSettings {
+    /// How many new (not yet cached) pieces are built a frame, so a streamed district comes in
+    /// over a few frames instead of one long stall.
     pub new_per_frame: u32,
+    /// Windows light up at dusk and chimneys smoke ([`evening`]).
+    pub evening: bool,
 }
 
 impl Default for KitSettings {
     fn default() -> Self {
-        Self { new_per_frame: 96 }
+        Self {
+            new_per_frame: 96,
+            evening: true,
+        }
     }
 }
 
@@ -348,13 +356,22 @@ impl Plugin for KitPlugin {
                  seven places from its left bank to its right], about 0.8 m apart.",
             )
             .register_resource::<KitSettings>(
-                "Building kit: new_per_frame (new piece meshes built a frame).",
+                "Building kit: new_per_frame (new piece meshes built a frame), evening (windows \
+                 light up at dusk and chimneys smoke).",
             )
             .add_systems(
                 Update,
                 (
                     (build_pieces, road::lay_roads),
-                    (run_in_the_rain, burn, turn, light_beams),
+                    (
+                        run_in_the_rain,
+                        burn,
+                        turn,
+                        light_beams,
+                        evening::windows,
+                        evening::smoke,
+                        evening::lanterns,
+                    ),
                     ferry::lay_ropes,
                 )
                     .chain(),
@@ -508,7 +525,7 @@ pub fn build_pieces(
             // (Rain water starts out dry, a beam unlit.)
             r.visible = match mat {
                 Mat::Runnel => ghost,
-                Mat::Drawn(Art::Shaft) => false,
+                Mat::Drawn(Art::Shaft | Art::Evening(_)) => false,
                 _ => true,
             };
             let part = commands
@@ -528,8 +545,11 @@ pub fn build_pieces(
                 Mat::Drawn(Art::Shaft) => {
                     commands.entity(part).insert(KitShaft);
                 }
+                Mat::Drawn(Art::Evening(_)) if !ghost => {
+                    commands.entity(part).insert(KitEvening::new(piece));
+                }
                 // (Simplified, a wall of ivy loses leaf after leaf and stands bare from afar.)
-                Mat::Drawn(Art::Ivy(_)) => {
+                Mat::Drawn(Art::Ivy(_) | Art::Bloom(_) | Art::Hedge(_)) => {
                     commands.entity(part).insert(NoMeshLod);
                 }
                 _ => {}
@@ -547,6 +567,10 @@ pub fn build_pieces(
                     Transform::from_rotation(Quat::from_axis_angle(axis, angle)),
                 ));
             }
+        }
+        if !ghost {
+            evening::chimney(&mut commands, e, piece);
+            evening::lantern(&mut commands, e, piece);
         }
         if !ghost && !b.solids.is_empty() {
             // One compound per surface (footsteps and fire read the surface).
@@ -616,7 +640,7 @@ fn wear(m: &mut StandardMaterial, mat: Mat, images: &mut Assets<Image>) {
     };
     let image = images.get_or_insert_keyed(&format!("kit/{art:?}"), || art.paint());
     m.base_color_texture = Some(image);
-    if matches!(art, Art::Flame(_) | Art::Shaft) {
+    if matches!(art, Art::Flame(_) | Art::Shaft | Art::Evening(_)) {
         m.emissive_texture = Some(image);
     }
 }

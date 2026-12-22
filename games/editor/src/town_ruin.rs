@@ -1,4 +1,4 @@
-//! "Old and ruined" in the Build tool: pick how far gone, click a house, a tower or a castle
+//! The Ruin brush on the Build tool's Finish page: pick how far gone, click a house, a tower or a castle
 //! wall, and it falls to ruin; click it again and it falls another way, pick "Whole" and it
 //! stands as it was built. Shift+click takes the street, every house its own share. The pieces
 //! stay pieces ([`engine_kit::ruin`]): a ruin is moved, saved and undone like any house.
@@ -367,18 +367,16 @@ fn state_tile(ui: &mut egui::Ui, name: &str, how: f32, on: bool) -> egui::Respon
     response
 }
 
-/// The palette's rows: the brush and how far gone.
+/// What the brush does, for its button.
+pub const TIP: &str = "A house, a tower or a castle wall falls to ruin: walls crack down, tiles \
+                       fall, ivy climbs. Whole stands it up again";
+
+/// How far gone, and how overgrown.
 pub fn rows(ui: &mut egui::Ui, tool: &mut Ruining) {
-    ui.toggle_value(&mut tool.brush, "🍂 Old and ruined")
-        .on_hover_text(
-            "Pick how far gone and click a house, a tower or a castle wall: it falls to ruin. \
-             Click it again and it falls another way; Whole stands it up again. Shift+click \
-             takes the whole street, Alt+click only the piece under the cursor. Esc puts the \
-             brush away",
-        );
-    if !tool.brush {
-        return;
-    }
+    ui.label(crate::theme::dim(
+        "Pick how far gone and click a house, a tower or a castle wall · again: it falls another \
+         way · Shift+click: the whole street · Alt+click: only the piece under the cursor",
+    ));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
         for (name, how, green, tip) in STATES {

@@ -42,6 +42,13 @@ pub const LINES: &[LineKind] = &[
         tip: "A trodden dirt path 1.6 m wide.",
     },
     LineKind {
+        key: "garden",
+        label: "Garden path",
+        icon: "🌱",
+        width: 1.1,
+        tip: "Trodden earth and flat stones 1.1 m wide, from a gate to a door.",
+    },
+    LineKind {
         key: "track",
         label: "Cart track",
         icon: "🐎",

@@ -11,6 +11,7 @@ use engine_render::{Mesh, Vertex};
 use crate::KitPiece;
 use crate::build::Builder;
 use crate::mats::Mat;
+use crate::pattern::{Art, BLOOMS};
 
 /// Garden bed flag: a sitting plank runs along its front.
 pub const BED_SEAT: u32 = 1;
@@ -278,10 +279,216 @@ pub fn tree_tub(p: &KitPiece, b: &mut Builder) {
     }
 }
 
+/// Hedge flag: hawthorn, looser and lighter than box.
+pub const HEDGE_THORN: u32 = 1;
+
+/// A drift of a border: the plants of its back row and of its front one.
+const DRIFTS: [([u8; 3], [u8; 3]); 4] = [
+    ([1, 4, 3], [0, 2, 5]),
+    ([3, 1, 2], [5, 0, 2]),
+    ([4, 3, 1], [2, 5, 0]),
+    ([1, 3, 4], [0, 0, 2]),
+];
+
+/// One plant of a garden, `kind` of [`BLOOMS`], its foot at `at`, `size` times its usual size:
+/// two cards through one another.
+fn plant(b: &mut Builder, kind: u8, at: Vec3, size: f32) {
+    let [w, h] = BLOOMS[kind as usize % BLOOMS.len()];
+    let size = Vec2::new(w, h) * size;
+    let turn = b.rng.range(0.0, TAU);
+    let light = b.rng.range(0.85, 1.15);
+    for quarter in [0.0, 0.25] {
+        let lean = Quat::from_rotation_z(b.rng.s() * 0.06);
+        b.card(
+            Art::Bloom(kind),
+            at + Vec3::Y * (size.y * 0.5 - 0.03),
+            Quat::from_rotation_y(turn + quarter * TAU) * lean,
+            size,
+            light,
+        );
+    }
+}
+
+/// A flower border along a wall or a path: dug earth `size.x` long and `size.z` deep behind a
+/// row of half sunk field stones, tall plants at its back (-z), low ones spilling over its
+/// front. `size.y` is how tall the tallest may grow.
+pub fn flower_border(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (w, tall, d) = (s.x.max(0.6), s.y.clamp(0.4, 2.2), s.z.max(0.35));
+    b.plain();
+    let ground = earth(b, Vec2::new(w * 0.5, d * 0.5 - 0.04), 0.06, false);
+    b.add(Mat::Soil, &ground, Vec3::Y * 0.035, Quat::IDENTITY);
+    // The stones: along the front, and round both ends.
+    let rows = [
+        (Vec3::new(-w * 0.5, 0.0, d * 0.5), Vec3::X, w),
+        (Vec3::new(-w * 0.5, 0.0, -d * 0.5), Vec3::Z, d),
+        (Vec3::new(w * 0.5, 0.0, -d * 0.5), Vec3::Z, d),
+    ];
+    for (from, way, long) in rows {
+        let mut x = 0.05;
+        while x < long - 0.04 {
+            let l = b.rng.range(0.13, 0.27);
+            let (high, thick) = (b.rng.range(0.09, 0.17), b.rng.range(0.1, 0.16));
+            b.vary(0.2);
+            b.bevel(
+                Mat::Stone,
+                Vec3::new(l, high, thick),
+                from + way * (x + l * 0.5) + Vec3::Y * (high * 0.5 - 0.035),
+                Quat::from_rotation_y((-way.z).atan2(way.x) + b.rng.s() * 0.16)
+                    * Quat::from_rotation_x(b.rng.s() * 0.12),
+            );
+            x += l + b.rng.range(0.0, 0.03);
+        }
+    }
+    b.plain();
+    // The plants, in drifts of one kind and another.
+    let (back, front) = DRIFTS[(p.seed / 25) as usize % DRIFTS.len()];
+    let fits = |k: u8| BLOOMS[k as usize][1] * 0.82 < tall;
+    for (row, z, every, spread) in [(0, -0.24, 0.36, 0.95), (1, 0.2, 0.27, 0.9)] {
+        let kinds = if row == 0 { back } else { front };
+        let n = (w / every).round().max(1.0) as usize;
+        for i in 0..n {
+            let u = (i as f32 + 0.5) / n as f32;
+            // (Drifts a stride wide, running into one another.)
+            let drift = (u * w / 1.1 + b.rng.s() * 0.22 + 0.3) as usize;
+            let mut kind = kinds[drift % 3];
+            if !fits(kind) {
+                kind = kinds.into_iter().find(|k| fits(*k)).unwrap_or(2);
+            }
+            let size = b.rng.range(0.8, 1.08);
+            let size = size.min(tall * 1.12 / BLOOMS[kind as usize][1]);
+            let at = Vec3::new(
+                (u - 0.5) * w * spread + b.rng.s() * 0.05,
+                0.05,
+                z * d + b.rng.s() * 0.05,
+            );
+            plant(b, kind, at, size);
+        }
+    }
+}
+
+/// A clipped hedge `size.x` long, `size.y` high and `size.z` thick: a dark core in a coat of
+/// leaves, a little wider at its foot than at its top, as one clips it so that light gets down.
+pub fn hedge(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let thorn = p.flags & HEDGE_THORN != 0;
+    let (w, h, d) = (s.x.max(0.5), s.y.max(0.35), s.z.max(0.3));
+    let art = Art::Hedge(u8::from(thorn));
+    // The dark within, which shows between the leaves.
+    b.tinted(Vec3::splat(0.3));
+    for (low, high, thick) in [(0.12, 0.55, 0.78), (0.5, 0.94, 0.68)] {
+        b.cube(
+            Mat::Leaves,
+            Vec3::new(w - 0.14, h * (high - low), d * thick),
+            Vec3::Y * (h * (low + high) * 0.5),
+        );
+    }
+    // Stems at its foot.
+    let stems = (w / 0.32).round().max(2.0) as usize;
+    for i in 0..stems {
+        let x = ((i as f32 + 0.5) / stems as f32 - 0.5) * (w - 0.2);
+        b.vary(0.15);
+        b.beam(
+            Mat::Bark,
+            Vec3::new(x, -0.05, b.rng.s() * 0.04),
+            Vec3::new(x + b.rng.s() * 0.08, h * 0.3, b.rng.s() * 0.1),
+            0.035,
+            0.035,
+        );
+    }
+    b.plain();
+    let step = if thorn { 0.33 } else { 0.29 };
+    let card = step * 1.75;
+    let loose = if thorn { 0.06 } else { 0.025 };
+    let leaf = |b: &mut Builder, at: Vec3, out: Quat, light: f32| {
+        let turn = Quat::from_rotation_z(b.rng.range(0.0, TAU));
+        let tilt =
+            Quat::from_rotation_x(b.rng.s() * 0.28) * Quat::from_rotation_y(b.rng.s() * 0.28);
+        let size = Vec2::splat(card * b.rng.range(0.88, 1.12));
+        let light = light * b.rng.range(0.88, 1.1);
+        let away = out * Vec3::Z * (b.rng.s() * loose - 0.03);
+        b.card(art, at + away, out * tilt * turn, size, light);
+    };
+    let (cols, rows) = (
+        (w / step).round().max(2.0) as usize,
+        (h / step).round().max(2.0) as usize,
+    );
+    let deep = (d / step).round().max(1.0) as usize;
+    for j in 0..rows {
+        let v = (j as f32 + 0.5) / rows as f32;
+        // (Darker toward the foot, where less light comes.)
+        let light = 0.68 + 0.4 * v;
+        let half = d * 0.5 * (1.04 - 0.12 * v);
+        for side in [0.0, 0.5] {
+            let out = Quat::from_rotation_y(side * TAU);
+            for i in 0..cols {
+                let x = ((i as f32 + 0.5) / cols as f32 - 0.5) * (w - 0.12);
+                leaf(
+                    b,
+                    out * Vec3::new(x, 0.0, half) + Vec3::Y * (v * h),
+                    out,
+                    light,
+                );
+            }
+        }
+        for side in [0.25, 0.75] {
+            let out = Quat::from_rotation_y(side * TAU);
+            for i in 0..deep {
+                let x = ((i as f32 + 0.5) / deep as f32 - 0.5) * (d - 0.12);
+                let at = out * Vec3::new(x, 0.0, w * 0.5 - 0.03) + Vec3::Y * (v * h);
+                leaf(b, at, out, light);
+            }
+        }
+    }
+    let up = Quat::from_rotation_x(-TAU * 0.25);
+    for i in 0..cols {
+        for j in 0..deep {
+            let x = ((i as f32 + 0.5) / cols as f32 - 0.5) * (w - 0.12);
+            let z = ((j as f32 + 0.5) / deep as f32 - 0.5) * (d * 0.86);
+            let y = h * (0.985 + 0.02 * b.rng.s());
+            leaf(b, Vec3::new(x, y, z), up, 1.12);
+        }
+    }
+    b.solid(
+        Mat::Leaves,
+        Vec3::new(w, h, d * 0.85),
+        Vec3::Y * (h * 0.5),
+        Quat::IDENTITY,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Style;
+
+    /// A border's plants stand in their bed and no taller than asked; a hedge fills its box
+    /// and costs little.
+    #[test]
+    fn borders_and_hedges_keep_to_their_place() {
+        for seed in [0, 26, 53, 77] {
+            for tall in [0.9, 1.9] {
+                let b = built("flower_border", [3.0, tall, 0.8], seed, 0);
+                for (mat, _, m) in &b.meshes {
+                    for v in &m.vertices {
+                        let p = Vec3::from(v.position);
+                        assert!(
+                            p.x.abs() < 2.0 && p.z.abs() < 0.95 && p.y < tall * 1.25 && p.y > -0.2,
+                            "{mat:?} at {p}, {tall} tall"
+                        );
+                    }
+                }
+                assert!(b.triangles() < 2400, "{} triangles", b.triangles());
+            }
+        }
+        for thorn in [0, HEDGE_THORN] {
+            let b = built("hedge", [4.0, 1.2, 0.7], 3, thorn);
+            assert!(b.triangles() < 2200, "{} triangles", b.triangles());
+            let (low, high) = reach(&b, Mat::Drawn(Art::Hedge(thorn as u8)));
+            assert!(high.y > 1.1 && high.y < 1.5 && high.x < 2.35 && high.z < 0.65);
+            assert!(low.y < 0.15, "{low}");
+        }
+    }
 
     fn built(key: &str, size: [f32; 3], seed: u32, flags: u32) -> Builder {
         let piece = KitPiece::new(key, Style::Lacquer)

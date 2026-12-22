@@ -31,6 +31,13 @@ pub(crate) fn hold_hour(world: &mut World, hour: f32) {
         return;
     };
     let lights = engine_weather::sky::compute_lights(&sky, climate, sim);
+    // (The sky's own clock runs by fixed steps, which do not run while a scene is edited; what
+    // goes by the hour, a window's candle or a lighthouse, reads it here.)
+    if let Some(mut state) = world.get_resource_mut::<engine::world::WeatherState>() {
+        state.time_of_day_h = sky.hour;
+        state.day_of_year = sky.day_of_year;
+        state.sun_direction = lights.sun_dir;
+    }
     let aim = |toward: Vec3| {
         let up = if toward.y.abs() > 0.99 {
             Vec3::Z
@@ -1376,7 +1383,7 @@ pub(crate) fn part_at(
 }
 
 /// Where a world point is on the screen (the window's middle before a view has been drawn).
-fn screen(editor: &Editor, at: DVec3) -> egui::Pos2 {
+pub(crate) fn screen(editor: &Editor, at: DVec3) -> egui::Pos2 {
     editor
         .view
         .and_then(|v| v.project(at))
@@ -1384,7 +1391,7 @@ fn screen(editor: &Editor, at: DVec3) -> egui::Pos2 {
 }
 
 /// Queue input events for the next frame, as a user's hands would make them.
-fn inject(world: &mut World, events: Vec<egui::Event>) {
+pub(crate) fn inject(world: &mut World, events: Vec<egui::Event>) {
     world
         .resource_mut::<crate::egui_bridge::EguiInput>()
         .injected
@@ -1392,7 +1399,7 @@ fn inject(world: &mut World, events: Vec<egui::Event>) {
 }
 
 /// The cursor moved onto a world point, then the left button pressed or let go there.
-fn mouse(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+pub(crate) fn mouse(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
     vec![
         egui::Event::PointerMoved(at),
         egui::Event::PointerButton {

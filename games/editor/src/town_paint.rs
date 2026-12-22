@@ -1,4 +1,4 @@
-//! "Paint houses" in the Build tool: pick a scheme, a little house in the palette that shows
+//! The Paint brush on the Build tool's Finish page: pick a scheme, a little house in the palette that shows
 //! its walls, door, timbers and roof, and click a house in the scene: all of it takes those
 //! colours, one undo step. Shift+click paints the street, every house in colours of its own.
 //! "Mix your own" has the pots one by one; Alt+click paints only the piece under the cursor.
@@ -301,17 +301,16 @@ fn pots(ui: &mut egui::Ui, part: &str, pots: &[Coat], pick: &mut Option<u8>) {
     });
 }
 
-/// The palette's rows: the brush, the schemes, and the pots one by one.
+/// What the brush does, for its button.
+pub const TIP: &str = "Walls, doors, shutters, timbers and roof of a house in the colours of a \
+                       scheme";
+
+/// The schemes, and the pots to mix one's own.
 pub fn rows(ui: &mut egui::Ui, tool: &mut Painting) {
-    ui.toggle_value(&mut tool.brush, "🎨 Paint houses")
-        .on_hover_text(
-            "Pick a scheme and click a house: walls, doors, shutters, timbers and roof take its \
-             colours. Shift+click paints the whole street, every house in colours of its own; \
-             Alt+click only the piece under the cursor. Esc puts the brush away",
-        );
-    if !tool.brush {
-        return;
-    }
+    ui.label(crate::theme::dim(
+        "Pick a scheme and click a house · Shift+click: the whole street, every house in colours \
+         of its own · Alt+click: only the piece under the cursor",
+    ));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
         for s in &SCHEMES {

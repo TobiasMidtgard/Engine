@@ -8,14 +8,14 @@ use engine::world::{Room, UseSpot};
 use crate::editor::Editor;
 use crate::kit::{self, Cover, Style};
 use crate::theme;
-use crate::town::{self, Person};
+use crate::town::{self, Page, Person};
 use crate::town_icons;
 use crate::town_lines;
 use crate::view::ViewInfo;
 
 /// The palette, floating at the scene view's left while building.
 /// The palette's tabs: what the tab is called, what it holds, and the kit groups on it.
-pub const TABS: [(&str, &str, &[&str]); 7] = [
+pub const TABS: [(&str, &str, &[&str]); 8] = [
     (
         "Blueprints",
         "Whole buildings in one click: houses, an inn, a keep, a market, Vantress's rafts",
@@ -28,20 +28,8 @@ pub const TABS: [(&str, &str, &[&str]); 7] = [
     ),
     (
         "Castle",
-        "Curtain walls, towers, gatehouses and battlements; Arena City's terraces, great \
-         stairs, Ward Wall and outer wall; the Sifting Basin's mud terraces, sails and pools; \
-         Veyrhold's quarry benches, stairs and testing ground; Orath's terraces, stairs and \
-         ribs; Keth Veyra's dam terraces, buttresses and spillways; the Second City's rooftop \
-         street, bridges, glass arcades and night-sails",
-        &[
-            engine_kit::catalog::CASTLE,
-            engine_kit::catalog::ARENA,
-            engine_kit::catalog::BASIN,
-            engine_kit::catalog::VEYRHOLD,
-            engine_kit::catalog::ORATH,
-            engine_kit::catalog::KETH,
-            engine_kit::catalog::SECOND,
-        ],
+        "Curtain walls, towers, gatehouses and battlements",
+        &[engine_kit::catalog::CASTLE],
     ),
     (
         "Furnish",
@@ -68,6 +56,22 @@ pub const TABS: [(&str, &str, &[&str]); 7] = [
         ],
     ),
     (
+        "Cities",
+        "What only one city has: Arena City's terraces, great stairs, Ward Wall and outer wall; \
+         the Sifting Basin's mud terraces, sails and pools; Veyrhold's quarry benches, stairs \
+         and testing ground; Orath's terraces, stairs and ribs; Keth Veyra's dam terraces, \
+         buttresses and spillways; the Second City's rooftop street, bridges, glass arcades and \
+         night-sails",
+        &[
+            engine_kit::catalog::ARENA,
+            engine_kit::catalog::BASIN,
+            engine_kit::catalog::VEYRHOLD,
+            engine_kit::catalog::ORATH,
+            engine_kit::catalog::KETH,
+            engine_kit::catalog::SECOND,
+        ],
+    ),
+    (
         "Models",
         "The generated models this machine has: whole houses, landmarks, boats, stalls, goods",
         &[],
@@ -75,7 +79,9 @@ pub const TABS: [(&str, &str, &[&str]); 7] = [
 ];
 const TAB_BLUEPRINTS: usize = 0;
 const TAB_OUTDOORS: usize = 4;
-const TAB_MODELS: usize = 6;
+const TAB_CASTLE: usize = 2;
+const TAB_FURNISH: usize = 3;
+const TAB_MODELS: usize = 7;
 
 /// The tab a kit piece is on.
 pub fn tab_of(piece: &str) -> usize {
@@ -102,11 +108,65 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
 }
 
 fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
-    // Try what is built on foot.
+    crate::town_start::card(ui, world, editor);
+    editor.build.follow_the_brush();
+    follow_the_pick(&mut editor.build);
+    pages(ui, world, editor);
+    ui.add_space(2.0);
+    match editor.build.page {
+        Page::Place => place(ui, world, editor),
+        Page::Draw => draw(ui, &mut editor.build),
+        Page::Finish => finish(ui, &mut editor.build),
+        Page::See => see(ui, world, &mut editor.build),
+    }
+    ui.separator();
+    save(ui, world, editor);
+}
+
+/// The four pages of the tool as big buttons, and the walk through what is built.
+fn pages(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
+    const PAGES: [(Page, &str, &str, &str); 4] = [
+        (
+            Page::Place,
+            "🏠",
+            "Place",
+            "Whole villages, buildings and single pieces: pick one, click where it goes",
+        ),
+        (
+            Page::Draw,
+            "✏",
+            "Draw",
+            "Houses drawn by hand: drag a floor out of the ground, a wing out of a wall",
+        ),
+        (
+            Page::Finish,
+            "🎨",
+            "Finish",
+            "Paint houses, dress their walls with benches and barrels, or let them fall to ruin",
+        ),
+        (
+            Page::See,
+            "☀",
+            "See it",
+            "The hour, the weather, who lives there. Clicks put nothing down",
+        ),
+    ];
+    let wide = ((ui.available_width() - 4.0 * 3.0) / 5.0)
+        .floor()
+        .clamp(52.0, 64.0);
     ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        for (page, icon, label, tip) in PAGES {
+            let on = editor.build.page == page;
+            if big_button(ui, wide, icon, label, on)
+                .on_hover_text(tip)
+                .clicked()
+            {
+                editor.build.open(page);
+            }
+        }
         if editor.mode == crate::editor::Mode::Edit {
-            if ui
-                .button("🏃 Run from here")
+            if big_button(ui, wide, "🏃", "Walk", false)
                 .on_hover_text(
                     "Play, with a runner set down on whatever is six meters before the view: a \
                      deck, a roof, a catwalk. WASD runs, Space jumps (again in the air), Shift \
@@ -118,34 +178,49 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             {
                 crate::town_run::run_from_view(world, editor);
             }
-        } else if ui
-            .button("■ Stop running")
+        } else if big_button(ui, wide, "■", "Stop", true)
             .on_hover_text("Back to building: the scene is put back as it was")
             .clicked()
         {
             crate::editor::stop(world, editor);
         }
     });
-    crate::town_mood::rows(ui, world);
-    let tool = &mut editor.build;
-    let held = [tool.dressed.brush, tool.paint.brush, tool.ruin.brush];
-    crate::town_dress::row(ui, &mut tool.dressed);
-    crate::town_paint::rows(ui, &mut tool.paint);
-    crate::town_ruin::rows(ui, &mut tool.ruin);
-    // (One brush at a time: the one just taken up.)
-    let brushes = [
-        &mut tool.dressed.brush,
-        &mut tool.paint.brush,
-        &mut tool.ruin.brush,
-    ];
-    if let Some(new) = (0..3).find(|&k| *brushes[k] && !held[k]) {
-        for (k, on) in brushes.into_iter().enumerate() {
-            *on = k == new;
-        }
+}
+
+/// A button with its picture over its name.
+fn big_button(ui: &mut egui::Ui, wide: f32, icon: &str, label: &str, on: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(wide, 42.0), egui::Sense::click());
+    let (fill, color) = match (on, response.hovered()) {
+        (true, _) => (theme::ACCENT_DIM, egui::Color32::WHITE),
+        (false, true) => (theme::HOVER, theme::TEXT),
+        _ => (theme::WIDGET.gamma_multiply(0.75), theme::TEXT),
+    };
+    let p = ui.painter();
+    p.rect_filled(rect, 4.0, fill);
+    if on {
+        let edge = egui::Stroke::new(1.5, theme::ACCENT);
+        p.rect_stroke(rect, 4.0, edge, egui::StrokeKind::Inside);
     }
-    // What is picked now. When that changed since the last frame, by a click here or from
-    // elsewhere, its tab comes to the front.
-    let pick = if let Some(k) = tool.settle.kind {
+    let middle = egui::Align2::CENTER_CENTER;
+    let (top, foot) = (rect.center_top(), rect.center_bottom());
+    let font = egui::FontId::proportional;
+    p.text(top + egui::vec2(0.0, 15.0), middle, icon, font(17.0), color);
+    p.text(
+        foot - egui::vec2(0.0, 9.0),
+        middle,
+        label,
+        font(11.5),
+        color,
+    );
+    response
+}
+
+/// What is picked now. When that changed since the last frame, by a click in the palette or
+/// from elsewhere, its tab comes to the front.
+fn follow_the_pick(tool: &mut town::BuildTool) {
+    let pick = if let Some(k) = tool.keep.pick {
+        (TAB_BLUEPRINTS, format!("kept:{k}"))
+    } else if let Some(k) = tool.settle.kind {
         (TAB_BLUEPRINTS, format!("place:{k:?}"))
     } else if let Some(l) = tool.lines.kind {
         (TAB_OUTDOORS, format!("line:{l}"))
@@ -156,40 +231,26 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     } else if let Some(b) = tool.blueprint {
         (TAB_BLUEPRINTS, format!("blueprint:{b}"))
     } else if tool.drawing_wall {
-        (2, "castle wall".to_string())
+        (TAB_CASTLE, "castle wall".to_string())
     } else {
         (tab_of(tool.piece), format!("piece:{}", tool.piece))
     };
-    if tool.tab_pick != pick.1 {
-        // (A tool never used yet opens on the blueprints, where a first house is one click.)
-        let used = !tool.tab_pick.is_empty();
-        if used || pick.1 != "piece:wall" {
-            tool.tab = pick.0;
-        }
-        tool.tab_pick = pick.1;
-        if used {
-            tool.put_brushes_away();
-        }
+    if tool.tab_pick == pick.1 {
+        return;
     }
-    let root = world
-        .get_resource::<engine::assets::AssetServer>()
-        .map(|s| s.root())
-        .unwrap_or_default();
-    let mut icons = world
-        .remove_resource::<town_icons::Icons>()
-        .unwrap_or_default();
-    icons.receive(ui.ctx());
-    let mut thumbs = world
-        .remove_resource::<crate::thumbs::Thumbs>()
-        .unwrap_or_default();
-    thumbs.receive(ui.ctx());
-    let models = tool
-        .models
-        .take()
-        .unwrap_or_else(|| town::city_models(&root));
-    if tool.tab == TAB_MODELS && models.is_empty() {
-        tool.tab = TAB_BLUEPRINTS;
+    // (A tool never used yet opens on the blueprints, where a first house is one click.)
+    let used = !tool.tab_pick.is_empty();
+    if used || pick.1 != "piece:wall" {
+        tool.tab = pick.0;
     }
+    tool.tab_pick = pick.1;
+    if used {
+        tool.open(Page::Place);
+    }
+}
+
+/// What a house is built of and roofed with.
+fn styles(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
     ui.horizontal(|ui| {
         ui.label(theme::dim("Style"));
         for s in Style::ALL {
@@ -223,35 +284,152 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             });
         ui.checkbox(&mut tool.hip, "Hipped")
             .on_hover_text("Roofs slope on all four sides instead of ending in gables");
-        let mut vary = tool.variant != 0;
-        if ui
-            .checkbox(&mut vary, "Vary")
-            .on_hover_text(
-                "Every stamp of a Vantress raft comes out different: where the house stands, \
-                 how its top steps back, its annex, its windows and the goods on its deck. \
-                 A generated model is turned a few degrees and made a little bigger or \
-                 smaller each time",
-            )
-            .changed()
-        {
-            tool.variant = vary as u32;
-        }
-        ui.separator();
-        ui.label(theme::dim("Storey"));
-        let text = tool.level.map_or("Auto".to_string(), |l| l.to_string());
-        egui::ComboBox::from_id_salt("build level")
-            .selected_text(text)
-            .width(54.0)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut tool.level, None, "Auto")
-                    .on_hover_text(
-                        "The storey under the cursor: the top of a wall is the one above",
-                    );
-                for l in 0..4 {
-                    ui.selectable_value(&mut tool.level, Some(l), l.to_string());
-                }
-            });
     });
+}
+
+/// Houses drawn by hand.
+fn draw(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
+    crate::town_sketch::rows(ui, &mut tool.sketch);
+    styles(ui, tool);
+}
+
+/// The three brushes for what stands: one at a time.
+fn finish(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
+    let (dress, ruin) = (tool.dressed.brush, tool.ruin.brush);
+    let brushes = [
+        ("🎨 Paint", crate::town_paint::TIP, !dress && !ruin),
+        ("🎍 Dress", crate::town_dress::TIP, dress),
+        ("🍂 Ruin", crate::town_ruin::TIP, ruin),
+    ];
+    ui.horizontal(|ui| {
+        for (k, (label, tip, on)) in brushes.into_iter().enumerate() {
+            let text = egui::RichText::new(label).strong();
+            if ui.selectable_label(on, text).on_hover_text(tip).clicked() {
+                tool.put_brushes_away();
+                tool.paint.brush = k == 0;
+                tool.dressed.brush = k == 1;
+                tool.ruin.brush = k == 2;
+            }
+        }
+    });
+    if tool.dressed.brush {
+        crate::town_dress::rows(ui, &mut tool.dressed);
+    } else if tool.ruin.brush {
+        crate::town_ruin::rows(ui, &mut tool.ruin);
+    } else {
+        crate::town_paint::rows(ui, &mut tool.paint);
+    }
+}
+
+/// What is built at another hour and in other weather, and who comes out at Play.
+fn see(ui: &mut egui::Ui, world: &mut World, tool: &mut town::BuildTool) {
+    ui.label(theme::dim(
+        "Click a house: who lives and works there · clicks put nothing down",
+    ));
+    crate::town_mood::rows(ui, world);
+    cut_away(ui, tool);
+    ui.checkbox(&mut tool.folk, "People move in when you press Play")
+        .on_hover_text(
+            "Families in the houses, keepers behind the market stalls, the smith at the anvil, \
+             guests at the inn, children and a dog in the street. They come out at Play and are \
+             gone at Stop: nothing is kept in the scene",
+        );
+    ui.checkbox(&mut tool.wild, "Wild grass and flowers grow around it")
+        .on_hover_text(
+            "On a landscape of your own the ground is grown with a meadow, up to the walls and \
+             the edges of the roads, as soon as something stands on it",
+        );
+}
+
+fn cut_away(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
+    ui.checkbox(&mut tool.cutaway, "Cut away: look into the houses")
+        .on_hover_text("Hide roofs and the storeys above the one picked, to furnish inside");
+}
+
+/// The town as a file of the game's: for whoever makes the game's own places.
+fn save(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
+    let mut save = None;
+    egui::CollapsingHeader::new("Save it as a town of the game").show(ui, |ui| {
+        let tool = &mut editor.build;
+        let path = crate::town_file::town_path(world, &tool.town, tool.example);
+        ui.horizontal(|ui| {
+            ui.label(theme::dim("Name"));
+            ui.add(egui::TextEdit::singleline(&mut tool.town).desired_width(70.0))
+                .on_hover_text(
+                    "New buildings' place ids start with this (\"brook\" makes brook.house_1)",
+                );
+            ui.checkbox(&mut tool.example, "Example")
+                .on_hover_text("Write it to towns/examples, which the game does not load");
+            if ui
+                .button("💾 Save")
+                .on_hover_text(format!(
+                    "Write {path} for the game: each building split into a plan the game keeps \
+                     loaded (room, doors, use spots) and a look that streams"
+                ))
+                .clicked()
+            {
+                save = Some(path);
+            }
+        });
+    });
+    if let Some(path) = save {
+        crate::editor::save_scene(world, editor, &path);
+    }
+}
+
+/// Whether every stamp comes out different.
+fn vary(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
+    let mut vary = tool.variant != 0;
+    if ui
+        .checkbox(&mut vary, "Vary: no two alike")
+        .on_hover_text(
+            "Every stamp of a Vantress raft comes out different: where the house stands, how its \
+             top steps back, its annex, its windows and the goods on its deck. A generated model \
+             is turned a few degrees and made a little bigger or smaller each time",
+        )
+        .changed()
+    {
+        tool.variant = vary as u32;
+    }
+}
+
+/// The storey a piece goes on.
+fn storey(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
+    ui.label(theme::dim("Storey"));
+    ui.selectable_value(&mut tool.level, None, "Auto")
+        .on_hover_text("The storey under the cursor: the top of a wall is the one above");
+    for l in 0..4 {
+        ui.selectable_value(&mut tool.level, Some(l), l.to_string());
+    }
+}
+
+/// The palette: what a click puts down.
+fn place(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
+    let tool = &mut editor.build;
+    let picks = |t: &town::BuildTool| {
+        let other = (t.settle.kind, t.lines.kind, t.ward, t.model.clone());
+        (other, t.blueprint, t.drawing_wall, t.piece)
+    };
+    let (kept, picked) = (tool.keep.pick, picks(tool));
+    let root = world
+        .get_resource::<engine::assets::AssetServer>()
+        .map(|s| s.root())
+        .unwrap_or_default();
+    let mut icons = world
+        .remove_resource::<town_icons::Icons>()
+        .unwrap_or_default();
+    icons.receive(ui.ctx());
+    let mut thumbs = world
+        .remove_resource::<crate::thumbs::Thumbs>()
+        .unwrap_or_default();
+    thumbs.receive(ui.ctx());
+    let models = tool
+        .models
+        .take()
+        .unwrap_or_else(|| town::city_models(&root));
+    if tool.tab == TAB_MODELS && models.is_empty() {
+        tool.tab = TAB_BLUEPRINTS;
+    }
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
         for (k, (label, tip, _)) in TABS.iter().enumerate() {
@@ -271,6 +449,19 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     });
     ui.separator();
     let tab = tool.tab;
+    if tab != TAB_MODELS {
+        styles(ui, tool);
+    }
+    ui.horizontal(|ui| {
+        if matches!(tab, TAB_BLUEPRINTS | TAB_MODELS) {
+            vary(ui, tool);
+        } else {
+            storey(ui, tool);
+        }
+    });
+    if tab == TAB_FURNISH {
+        cut_away(ui, tool);
+    }
     // What to do with the pick, and what it can be made as.
     if tool.lines.kind.is_some() {
         let drawn = &tool.lines.drawing;
@@ -303,6 +494,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         let hint = match &tool.hover {
             _ if tool.ward.is_some() => "Click builds the ward · R rolls another",
             _ if tool.model.is_some() => "Click places the model",
+            _ if tool.keep.pick.is_some() => "Click builds another one",
             _ if tool.blueprint.is_some() => "Click builds it",
             _ if tool.drawing_wall && tool.wall_from.is_some() => {
                 "Click: the next tower · right click or Esc ends the wall"
@@ -371,12 +563,12 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     let wide = town_icons::width(ui);
     if tab == TAB_BLUEPRINTS {
         if crate::town_settle::row(ui, &mut tool.settle, &mut icons) {
-            tool.blueprint = None;
-            tool.model = None;
-            tool.ward = None;
-            tool.drawing_wall = false;
-            tool.lines.kind = None;
-            tool.lines.drawing.clear();
+            let kind = tool.settle.kind;
+            tool.drop_pick();
+            tool.settle.kind = kind;
+        }
+        if crate::town_keep::row(ui, &root, &mut tool.keep, &mut icons) {
+            tool.drop_pick();
         }
         ui.label(theme::dim("A whole building in one click"));
         ui.horizontal_wrapped(|ui| {
@@ -395,17 +587,14 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     .on_hover_text(format!("{}. {}", b.label, b.tip))
                     .clicked()
                 {
-                    tool.blueprint = if on { None } else { Some(b.key) };
-                    tool.model = None;
-                    tool.settle.kind = None;
-                    tool.ward = None;
-                    if !on && b.sized {
-                        // Every sized blueprint starts at its own size.
-                        tool.bp_size = b.size;
+                    tool.drop_pick();
+                    if !on {
+                        tool.blueprint = Some(b.key);
+                        if b.sized {
+                            // Every sized blueprint starts at its own size.
+                            tool.bp_size = b.size;
+                        }
                     }
-                    tool.drawing_wall = false;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
                 }
             }
         });
@@ -427,18 +616,13 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     )
                     .clicked()
                 {
+                    tool.drop_pick();
                     tool.drawing_wall = !on;
-                    tool.wall_from = None;
-                    tool.blueprint = None;
-                    tool.model = None;
-                    tool.settle.kind = None;
-                    tool.ward = None;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
                 }
             }
             for p in kit::PIECES.iter().filter(|p| p.group == group) {
                 let on = tool.lines.kind.is_none()
+                    && tool.keep.pick.is_none()
                     && tool.blueprint.is_none()
                     && tool.model.is_none()
                     && tool.ward.is_none()
@@ -459,15 +643,9 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                         tool.kind = 0;
                     }
                     tool.piece = p.key;
+                    tool.keep.pick = None;
                     tool.put_brushes_away();
-                    tool.span_from = None;
-                    tool.blueprint = None;
-                    tool.model = None;
-                    tool.settle.kind = None;
-                    tool.ward = None;
-                    tool.drawing_wall = false;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
+                    tool.drop_pick();
                 }
             }
         });
@@ -497,14 +675,8 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     ))
                     .clicked()
                 {
-                    tool.ward = if on { None } else { Some(k) };
-                    tool.model = None;
-                    tool.settle.kind = None;
-                    tool.blueprint = None;
-                    tool.drawing_wall = false;
-                    tool.span_from = None;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
+                    tool.drop_pick();
+                    tool.ward = (!on).then_some(k);
                 }
             }
         });
@@ -538,17 +710,15 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     ))
                     .clicked()
                 {
-                    tool.model = if on { None } else { Some(m.key.clone()) };
-                    tool.ward = None;
-                    tool.settle.kind = None;
-                    tool.blueprint = None;
-                    tool.drawing_wall = false;
-                    tool.span_from = None;
-                    tool.lines.kind = None;
-                    tool.lines.drawing.clear();
+                    tool.drop_pick();
+                    tool.model = (!on).then(|| m.key.clone());
                 }
             }
         });
+    }
+    // (Something else was picked: that it is.)
+    if tool.keep.pick == kept && picks(tool) != picked {
+        tool.keep.pick = None;
     }
     tool.models = Some(models);
     if icons.busy() {
@@ -567,42 +737,11 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     .on_hover_text(l.tip)
                     .clicked()
                 {
+                    tool.drop_pick();
                     tool.lines.kind = Some(l.key);
-                    tool.lines.drawing.clear();
-                    tool.blueprint = None;
-                    tool.model = None;
-                    tool.settle.kind = None;
-                    tool.ward = None;
-                    tool.drawing_wall = false;
                 }
             }
         });
-    }
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut tool.cutaway, "Cut away")
-            .on_hover_text("Hide roofs and the storeys above the one picked, to furnish inside");
-        ui.label(theme::dim("Town"));
-        ui.add(egui::TextEdit::singleline(&mut tool.town).desired_width(70.0))
-            .on_hover_text(
-                "New buildings' place ids start with this (\"brook\" makes brook.house_1)",
-            );
-    });
-    ui.separator();
-    let mut save = false;
-    let path = crate::town_file::town_path(world, &tool.town, tool.example);
-    ui.horizontal(|ui| {
-        save = ui
-            .button("💾 Save as town")
-            .on_hover_text(format!(
-                "Write {path} for the game: each building split into a plan the game keeps \
-                 loaded (room, doors, use spots) and a look that streams"
-            ))
-            .clicked();
-        ui.checkbox(&mut tool.example, "Example")
-            .on_hover_text("Write it to towns/examples, which the game does not load");
-    });
-    if save {
-        crate::editor::save_scene(world, editor, &path);
     }
 }
 
@@ -628,6 +767,24 @@ fn owner_label(owner: &str, people: &[Person]) -> String {
 
 /// The building panel, floating at the scene view's right while building.
 pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
+    // (While one draws, the house is what there is to see.)
+    if editor.build.sketch.on {
+        crate::town_sketch::help(ui);
+        return;
+    }
+    // (With a kept house in hand it is the ground that one looks at.)
+    if let Some(kept) = editor.build.keep.picked() {
+        let title = format!("⭐ {}", kept.name);
+        let rows = [
+            ("Click", "builds another one"),
+            ("R", "turns it"),
+            ("Shift", "off the grid"),
+            ("Ctrl+Z", "takes it back"),
+            ("Esc", "done"),
+        ];
+        crate::town_sketch::card(ui, &title, &rows);
+        return;
+    }
     let list = town::buildings(world);
     if editor
         .build
@@ -671,6 +828,7 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         {
             editor.select(Some(b));
         }
+        crate::town_keep::button(ui, world, editor, b);
         if ui
             .button("🔺 Roof it")
             .on_hover_text(
@@ -973,6 +1131,10 @@ pub fn labels(painter: &egui::Painter, world: &mut World, editor: &Editor, view:
     } else {
         Vec::new()
     };
+    if editor.build.sketch.on {
+        // (A house being drawn needs no name over its roof.)
+        return;
+    }
     let font = egui::FontId::proportional(12.5);
     let pill = |painter: &egui::Painter,
                 at: egui::Pos2,

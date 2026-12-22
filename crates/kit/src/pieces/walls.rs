@@ -167,6 +167,51 @@ fn panel(
 
 // ----------------------------------------------------------------------------------- timber
 
+/// How high the stones go that a timber house stands on: rain splashing off the street would
+/// rot its sill.
+const FOOT: f32 = 0.42;
+
+fn stands_on_stone(p: &KitPiece) -> bool {
+    p.level == 0 && p.piece != "half"
+}
+
+/// The stones under a timber wall's sill from `x0` to `x1`: a course of field stones and flat
+/// ones over it, a little out from the wall.
+fn stone_foot(b: &mut Builder, x0: f32, x1: f32, t: f32) {
+    if x1 - x0 < 0.05 {
+        return;
+    }
+    let top = 0.13;
+    // (All of the footing's own stone: who paints the wall above does not paint this.)
+    b.tinted(Vec3::splat(0.62)).cube(
+        Mat::Footing,
+        Vec3::new(x1 - x0, FOOT - 0.02, t + 0.04),
+        Vec3::new((x0 + x1) * 0.5, FOOT * 0.5 - 0.01, 0.02),
+    );
+    for (low, high, short, long, out) in [
+        (-0.04, FOOT - top, 0.26, 0.62, 0.075),
+        (FOOT - top, FOOT, 0.55, 1.05, 0.055),
+    ] {
+        let mut x = x0;
+        while x < x1 - 0.01 {
+            let mut w = b.rng.range(short, long);
+            if x1 - x - w < short * 0.7 {
+                w = x1 - x;
+            }
+            let out = out + b.rng.range(-0.012, 0.018);
+            let size = Vec3::new(w - 0.018, high - low - 0.016, t + out);
+            let at = Vec3::new(x + w * 0.5, (low + high) * 0.5, out * 0.5);
+            if out > 0.075 || low > 0.0 {
+                b.vary(0.09).bevel(Mat::Footing, size, at, Quat::IDENTITY);
+            } else {
+                b.vary(0.16).cube(Mat::Footing, size, at);
+            }
+            x += w;
+        }
+    }
+    b.plain();
+}
+
 fn timber(p: &KitPiece, b: &mut Builder, len: f32, h: f32, t: f32, hole: Option<Opening>) {
     let infill = 0.16;
     let beam = t;
@@ -188,15 +233,16 @@ fn timber(p: &KitPiece, b: &mut Builder, len: f32, h: f32, t: f32, hole: Option<
     let face = beam;
     // Sill and top plate.
     let gap = hole.filter(|o| o.low < 0.05);
-    let sill_h = 0.22;
+    let foot = if stands_on_stone(p) { FOOT } else { 0.0 };
+    let sill_h = foot + 0.22;
     match gap {
         Some(o) => {
             for (a, c) in [(-half, o.x - o.w * 0.5), (o.x + o.w * 0.5, half)] {
                 if c - a > 0.02 {
                     b.vary(0.06).bevel(
                         Mat::Beam,
-                        Vec3::new(c - a, sill_h, face),
-                        Vec3::new((a + c) * 0.5, sill_h * 0.5, 0.0),
+                        Vec3::new(c - a, 0.22, face),
+                        Vec3::new((a + c) * 0.5, foot + 0.11, 0.0),
                         Quat::IDENTITY,
                     );
                 }
@@ -205,8 +251,8 @@ fn timber(p: &KitPiece, b: &mut Builder, len: f32, h: f32, t: f32, hole: Option<
         None => {
             b.vary(0.06).bevel(
                 Mat::Beam,
-                Vec3::new(len, sill_h, face),
-                Vec3::new(0.0, sill_h * 0.5, 0.0),
+                Vec3::new(len, 0.22, face),
+                Vec3::new(0.0, foot + 0.11, 0.0),
                 Quat::IDENTITY,
             );
         }
@@ -221,11 +267,21 @@ fn timber(p: &KitPiece, b: &mut Builder, len: f32, h: f32, t: f32, hole: Option<
         b.plain();
         return;
     }
+    if foot > 0.0 {
+        match gap {
+            Some(o) => {
+                let w = o.w * 0.5 + 0.18;
+                stone_foot(b, -half, o.x - w, t);
+                stone_foot(b, o.x + w, half, t);
+            }
+            None => stone_foot(b, -half, half, t),
+        }
+    }
     // Studs: close studding on upper storeys, wide panels with braces on the ground.
     let close = p.level >= 1;
     let spacing = if close { 0.5 } else { 1.0 };
     let n = (len / spacing).round() as i32;
-    let rail = 1.05;
+    let rail = 1.05 + foot * 0.4;
     for i in 1..n {
         let x = -half + len * i as f32 / n as f32;
         let mut runs = vec![(sill_h, h - 0.2)];
@@ -854,7 +910,7 @@ fn door(p: &KitPiece, b: &mut Builder, o: Opening, t: f32) {
         );
         b.plain();
         // An iron lantern bracket by the door.
-        let lx = o.x - o.w * 0.5 - 0.45;
+        let lx = lantern_x(&o);
         b.cube(
             Mat::Iron,
             Vec3::new(0.04, 0.04, 0.32),
@@ -877,6 +933,25 @@ fn door(p: &KitPiece, b: &mut Builder, o: Opening, t: f32) {
             Vec3::new(lx, 1.86, t * 0.5 + 0.3),
         );
     }
+}
+
+fn lantern_x(o: &Opening) -> f32 {
+    o.x - o.w * 0.5 - 0.45
+}
+
+/// Where the light of the lantern beside a door is, just before its glass; `None` for what has
+/// none.
+pub fn lantern_at(p: &KitPiece) -> Option<Vec3> {
+    if p.piece != "door" || p.level != 0 {
+        return None;
+    }
+    let o = opening("door", p.style, p.size().y)?;
+    let t = if p.size[2] > 0.0 {
+        p.size[2]
+    } else {
+        p.style.thickness()
+    };
+    Some(Vec3::new(lantern_x(&o), 1.95, t * 0.5 + 0.45))
 }
 
 /// A window: frame, mullion and transom, leaded panes, shutters, sill and a flower box.
@@ -931,6 +1006,15 @@ fn window(p: &KitPiece, b: &mut Builder, o: Opening, t: f32, shutters: bool) {
             0.012,
             Vec3::new(o.x, top, z - 0.01),
             Quat::IDENTITY,
+        );
+    }
+    // The room behind them, after dark (which one, [`crate::evening`] says).
+    if !lacquer {
+        let up = if o.arched { o.w * 0.5 } else { 0.0 };
+        b.sheet(
+            Art::Evening(0),
+            Vec3::new(o.x, (o.low + top + up) * 0.5, z - 0.05),
+            Vec2::new(o.w - 0.06, top + up - o.low - 0.06),
         );
     }
     let mull = if lacquer { Mat::Lacquer } else { fm };
@@ -1270,6 +1354,15 @@ pub fn corner(p: &KitPiece, b: &mut Builder) {
                 Vec3::new(0.0, h * 0.5, 0.0),
                 Quat::IDENTITY,
             );
+            if stands_on_stone(p) {
+                b.vary(0.08).bevel(
+                    Mat::Footing,
+                    Vec3::new(0.46, FOOT + 0.05, 0.46),
+                    Vec3::new(0.0, FOOT * 0.5 - 0.02, 0.0),
+                    Quat::IDENTITY,
+                );
+                b.plain();
+            }
             if p.level >= 1 {
                 // The dragon beam's end at the jetty.
                 b.bevel(

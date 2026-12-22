@@ -81,6 +81,7 @@ mod sheet_ui;
 mod shops_ui;
 mod shots;
 mod shots_arena_city;
+mod shots_draw;
 mod shots_highroad;
 mod shots_home;
 mod shots_keth_veyra;
@@ -109,13 +110,18 @@ mod town_clear;
 mod town_days;
 mod town_dress;
 mod town_file;
+mod town_folk;
 mod town_icons;
+mod town_keep;
 mod town_lines;
 mod town_mood;
 mod town_paint;
 mod town_ruin;
 mod town_run;
 mod town_settle;
+mod town_shape;
+mod town_sketch;
+mod town_start;
 mod town_ui;
 mod ui;
 mod undo;
@@ -263,11 +269,13 @@ fn main() {
             Some("kit_street") => shots_kit::kit_street(dir),
             Some("kit_rain") => shots_kit::kit_rain(dir),
             Some("kit_dress") => shots_kit::kit_dress(dir),
+            Some("kit_draw") => shots_draw::kit_draw(dir),
             Some("kit_home") => shots_home::kit_home(dir),
             Some("kit_mills") => shots_mill::kit_mills(dir),
             Some("kit_paint") => shots_home::kit_paint(dir),
             Some("kit_ruin") => shots_ruin::kit_ruin(dir),
             Some("kit_settle") => shots_settle::kit_settle(dir),
+            Some("kit_start") => shots_settle::kit_start(dir),
             Some("kit_landmarks") => shots_kit::kit_landmarks(dir),
             Some("vantress") => shots_vantress::vantress(dir),
             Some("vantress_rafts") => shots_vantress::rafts(dir),
@@ -439,7 +447,14 @@ impl Plugin for EditorPlugin {
             .add_render_feature(egui_bridge::EguiFeature::default())
             .add_render_feature(outline::OutlineFeature::default())
             .add_systems(Startup, setup)
-            .add_systems(PreUpdate, town_clear::give_way)
+            .add_systems(
+                PreUpdate,
+                (
+                    town_clear::mild_country,
+                    town_clear::give_way,
+                    town_folk::live,
+                ),
+            )
             .add_systems(
                 Update,
                 (

@@ -21,7 +21,7 @@ use engine::core::prelude::*;
 use engine::prelude::Assets;
 use engine::render::{GrassField, GrassStyle, Mesh, ResolvedMesh};
 use engine::world::BuildingUse;
-use engine_kit::pieces::{castle, footing};
+use engine_kit::pieces::{castle, footing, garden};
 use engine_kit::{Cover, KitPiece, Style};
 
 use crate::editor::{self, Editor};
@@ -193,6 +193,8 @@ pub struct Plan {
     pub reach: f64,
     /// What is taken: houses, yards and walls, then roads.
     pub taken: Vec<Rect>,
+    /// Which of those are beds and hedges: grass grows up to them.
+    pub planted: Vec<usize>,
     pub ways: Vec<Rect>,
 }
 
@@ -211,7 +213,7 @@ impl Rect {
     }
 
     /// A point of it: `u` across and `v` out, from -1 to 1 at its edges.
-    fn point(&self, u: f64, v: f64) -> DVec2 {
+    pub fn point(&self, u: f64, v: f64) -> DVec2 {
         let [x, z] = self.axes();
         self.mid + x * (u * self.half.x) + z * (v * self.half.y)
     }
@@ -324,23 +326,152 @@ pub fn lay_out(
     site.plan
 }
 
+/// The lowest and highest ground under a box, `None` where part of it is no ground to build
+/// on.
+fn lie(ground: &mut dyn FnMut(DVec2) -> Option<f64>, r: &Rect) -> Option<(f64, f64)> {
+    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+    let n = |half: f64| ((half * 2.0 / 3.0).ceil() as i32).clamp(1, 12);
+    let (nx, nz) = (n(r.half.x), n(r.half.y));
+    for i in 0..=nx {
+        for j in 0..=nz {
+            let (u, v) = (i as f64 / nx as f64, j as f64 / nz as f64);
+            let y = ground(r.point(u * 2.0 - 1.0, v * 2.0 - 1.0))?;
+            low = low.min(y);
+            high = high.max(y);
+        }
+    }
+    Some((low, high))
+}
+
+/// How a house sits on the ground under it: the lowest and highest of that, and the rise of
+/// the steps to its door (0: a threshold does).
+pub struct Seat {
+    pub low: f64,
+    pub high: f64,
+    pub steps: f64,
+}
+
+/// Sits the blueprint `key` down on `rect`; `None` where nothing can stand, or where the hill
+/// goes up before its door.
+pub fn seat(
+    ground: &mut dyn FnMut(DVec2) -> Option<f64>,
+    key: &str,
+    size: [i32; 3],
+    rect: &Rect,
+) -> Option<Seat> {
+    let (low, high) = lie(ground, rect)?;
+    let mut steps = 0.0;
+    if let Some(x) = door_of(key, size) {
+        let front = rect.point(x / rect.half.x, 1.0);
+        let up = high + 0.12 - ground(front + facing(rect.yaw) * 1.4)?;
+        if up > DOORSTEP {
+            // The flight goes as far down as the ground at its own foot.
+            let reach = footing::steps_reach(up as f32) as f64;
+            let there = ground(front + facing(rect.yaw) * (reach + 0.2))?;
+            steps = (high + 0.12 - there).max(up);
+        } else if up < -0.25 {
+            return None;
+        }
+    }
+    Some(Seat { low, high, steps })
+}
+
+impl Seat {
+    /// The lot of the house that sits here, in its style, with its roof's cover and whether
+    /// that is hipped.
+    pub fn lot(
+        &self,
+        key: &'static str,
+        size: [i32; 3],
+        (style, cover, hip): (Style, Option<Cover>, bool),
+        rect: &Rect,
+    ) -> Lot {
+        let back = rect.point(-1.0, -1.0);
+        let uneven = self.high - self.low;
+        Lot {
+            key,
+            size,
+            style,
+            cover,
+            hip,
+            at: turned(DVec3::new(back.x, self.high, back.y), rect.yaw),
+            wide: rect.half * 2.0,
+            footing: if uneven > LEVEL_ENOUGH {
+                uneven + 0.35
+            } else {
+                0.0
+            },
+            steps: self.steps,
+        }
+    }
+}
+
+/// How something put down by hand with its frame at `root`, `wide` meters across and deep, sits
+/// on the ground there: level with the highest of it, a stone footing under the rest, steps to
+/// its door. `None` where it stands as it is: on a deck, over water, up against something.
+pub fn by_hand(
+    world: &mut World,
+    key: &'static str,
+    size: [i32; 3],
+    look: (Style, Option<Cover>, bool),
+    root: &Transform,
+    wide: DVec2,
+) -> Option<Lot> {
+    /// Ground that falls away further than this is a cliff, meters.
+    const DEEPEST: f64 = 7.0;
+    let turn = root.rotation.as_dquat();
+    let mid = root.translation + turn * DVec3::new(wide.x * 0.5, 0.0, wide.y * 0.5);
+    let front = turn * DVec3::Z;
+    let rect = Rect {
+        mid: DVec2::new(mid.x, mid.z),
+        half: wide * 0.5,
+        yaw: front.x.atan2(front.z),
+    };
+    let mut felt = HashMap::new();
+    let mut ground = felt_ground(world, &mut felt, root.translation.y);
+    let (low, high) = lie(&mut ground, &rect)?;
+    // (Level ground needs nothing under a house, and one held off the ground is meant to be.)
+    let y = root.translation.y;
+    if !(LEVEL_ENOUGH..DEEPEST).contains(&(high - low)) || y < low - 0.6 || y > high + 0.6 {
+        return None;
+    }
+    // (The hill may go up before its door: a hand has its reasons.)
+    let steps = seat(&mut ground, key, size, &rect).map_or(0.0, |s| s.steps);
+    Some(Seat { low, high, steps }.lot(key, size, look, &rect))
+}
+
+/// Puts the building `bp` of a lot up, with what it needs under it, and adds what undoes it to
+/// `commands`. `None` for what is nobody's building (a well).
+pub fn put_up(
+    world: &mut World,
+    tool: &town::BuildTool,
+    lot: &Lot,
+    bp: blueprints::Plan,
+    fallen: bool,
+    commands: &mut Vec<Command>,
+) -> Option<Entity> {
+    let (name, use_) = bp.building.clone()?;
+    // (A ruin is nobody's home.)
+    let use_ = if fallen { BuildingUse::Yard } else { use_ };
+    let (b, cmd) = town::new_building_named(world, tool, lot.at, name, use_);
+    commands.push(cmd);
+    let base = town::building_seed(world, Some(b));
+    for it in bp.seeded(base).items {
+        commands.push(town::spawn_kit(world, &it.piece, it.at, Some(b)).1);
+    }
+    for (piece, at) in under(lot) {
+        commands.push(town::spawn_kit(world, &piece, at, Some(b)).1);
+    }
+    commands.extend(town::sync(world, b));
+    Some(b)
+}
+
 impl Site<'_> {
     // ----------------------------------------------------------------------- the ground
 
     /// The lowest and highest ground under a box.
     fn lie(&mut self, r: &Rect) -> Option<(f64, f64)> {
-        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
-        let n = |half: f64| ((half * 2.0 / 3.0).ceil() as i32).clamp(1, 12);
-        let (nx, nz) = (n(r.half.x), n(r.half.y));
-        for i in 0..=nx {
-            for j in 0..=nz {
-                let (u, v) = (i as f64 / nx as f64, j as f64 / nz as f64);
-                let y = (self.ground)(r.point(u * 2.0 - 1.0, v * 2.0 - 1.0))?;
-                low = low.min(y);
-                high = high.max(y);
-            }
-        }
-        Some((low, high))
+        lie(self.ground, r)
     }
 
     fn on_ground(&mut self, p: DVec2) -> Option<DVec3> {
@@ -440,58 +571,28 @@ impl Site<'_> {
         if !self.free(&rect, gap) {
             return false;
         }
-        let Some((low, high)) = self.lie(&rect) else {
+        let Some(seat) = seat(self.ground, key, size, &rect) else {
             return false;
         };
-        if high - low > slope {
+        if seat.high - seat.low > slope || seat.steps > 2.2 {
             return false;
         }
-        let door = door_of(key, size);
-        let mut steps = 0.0;
-        if let Some(x) = door {
+        if seat.steps > 0.0 {
+            let x = door_of(key, size).unwrap_or(0.0);
             let front = rect.point(x / rect.half.x, 1.0);
-            let foot = front + facing(yaw) * 1.4;
-            let Some(ground) = (self.ground)(foot) else {
-                return false;
+            let reach = footing::steps_reach(seat.steps as f32) as f64 + 0.2;
+            let flight = Rect {
+                mid: front + facing(yaw) * (reach * 0.5 + 0.1),
+                half: DVec2::new(FLIGHT * 0.5, reach * 0.5),
+                yaw,
             };
-            let up = high + 0.12 - ground;
-            if up > DOORSTEP {
-                // The flight goes as far down as the ground at its own foot.
-                let reach = footing::steps_reach(up as f32) as f64;
-                let Some(there) = (self.ground)(front + facing(yaw) * (reach + 0.2)) else {
-                    return false;
-                };
-                steps = (high + 0.12 - there).max(up);
-                let reach = footing::steps_reach(steps as f32) as f64 + 0.2;
-                let flight = Rect {
-                    mid: front + facing(yaw) * (reach * 0.5 + 0.1),
-                    half: DVec2::new(FLIGHT * 0.5, reach * 0.5),
-                    yaw,
-                };
-                if steps > 2.2 || !self.free(&flight, 0.1) {
-                    return false;
-                }
-                self.plan.taken.push(flight);
-            } else if up < -0.25 {
+            if !self.free(&flight, 0.1) {
                 return false;
             }
+            self.plan.taken.push(flight);
         }
-        let back = rect.point(-1.0, -1.0);
-        self.plan.lots.push(Lot {
-            key,
-            size,
-            style,
-            cover,
-            hip,
-            at: turned(DVec3::new(back.x, high, back.y), yaw),
-            wide,
-            footing: if high - low > LEVEL_ENOUGH {
-                high - low + 0.35
-            } else {
-                0.0
-            },
-            steps,
-        });
+        let lot = seat.lot(key, size, (style, cover, hip), &rect);
+        self.plan.lots.push(lot);
         self.plan.taken.push(rect);
         true
     }
@@ -598,6 +699,187 @@ impl Site<'_> {
                 let mid = p + out * (width * 0.5 + near + more + wide.y * 0.5);
                 if self.house(house, mid, yaw_of(-out) + turn, gap, SLOPE) {
                     break;
+                }
+            }
+        }
+    }
+
+    /// What lies between the houses from lot `from` on and their road: a path to the door,
+    /// flowers along the wall, and before some a hedge or a fence that the path goes through.
+    fn fronts(&mut self, from: usize) {
+        // The roads as they are without the paths.
+        let roads = self.plan.ways.clone();
+        let nearest = |p: DVec2| {
+            roads
+                .iter()
+                .map(|r| {
+                    let z = facing(r.yaw);
+                    let t = (p - r.mid).dot(z).clamp(-r.half.y, r.half.y);
+                    let on = r.mid + z * t;
+                    (p.distance(on) - r.half.x, on)
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+        };
+        for i in from..self.plan.lots.len() {
+            let lot = self.plan.lots[i].clone();
+            if !matches!(
+                lot.key,
+                "cottage" | "house" | "townhouse" | "shop" | "inn" | "chapel"
+            ) {
+                continue;
+            }
+            let Some(door) = door_of(lot.key, lot.size) else {
+                continue;
+            };
+            let (yaw, wide) = (lot_yaw(&lot), lot.wide);
+            // From the middle of its front wall: along it, and out from it.
+            let wall = flat(lot.at.translation) + turn(yaw, DVec2::new(wide.x * 0.5, wide.y));
+            let at = |x: f64, z: f64| wall + turn(yaw, DVec2::new(x, z));
+            let step = if lot.steps > 0.0 {
+                footing::steps_reach(lot.steps as f32) as f64 + 0.25
+            } else {
+                0.75
+            };
+            let Some((gap, on)) = nearest(at(door, step)) else {
+                continue;
+            };
+            let dwelling = matches!(lot.key, "cottage" | "house");
+            // How far out its front garden may go: short of the road by a stride.
+            let room = [-0.5, 0.0, 0.5]
+                .into_iter()
+                .filter_map(|u| nearest(at(u * wide.x, 0.0)))
+                .map(|n| n.0)
+                .fold(f64::MAX, f64::min);
+            let deep = (room - 0.55).min(4.2);
+            let closed = dwelling && deep > step + 0.5 && deep > 1.7 && self.rng.chance(72);
+            if gap > 0.45 && gap < 14.0 {
+                let gate = at(door, if closed { deep + 0.6 } else { step + 0.5 });
+                let mut way = vec![at(door, step)];
+                if gate.distance(on) > 1.0 {
+                    way.push(gate);
+                }
+                way.push(on);
+                let clear = way.windows(2).all(|w| {
+                    (0..=8).all(|k| {
+                        let p = w[0].lerp(w[1], k as f64 / 8.0);
+                        let own = p.distance(way[0]) < 0.7;
+                        own || !self.plan.taken.iter().any(|t| t.holds(p, 0.5))
+                    })
+                });
+                if clear {
+                    self.road("garden", &way);
+                }
+            }
+            if closed {
+                self.enclosed(&lot, door, deep);
+            }
+            let share = match lot.key {
+                "cottage" => 85,
+                "house" => 70,
+                "inn" => 100,
+                _ => 0,
+            };
+            if room > 1.3 && self.rng.chance(share) {
+                self.borders(&lot, door);
+            }
+        }
+    }
+
+    /// A hedge, a fence or a low wall round a front garden, `deep` out from the house, open
+    /// before its `door`.
+    fn enclosed(&mut self, lot: &Lot, door: f64, deep: f64) {
+        /// Half the gap the path goes through.
+        const GATE: f64 = 0.85;
+        let (yaw, wide) = (lot_yaw(lot), lot.wide);
+        let wall = flat(lot.at.translation) + turn(yaw, DVec2::new(wide.x * 0.5, wide.y));
+        let piece = match self.rng.below(100) {
+            0..38 => KitPiece::new("hedge", Style::Timber),
+            38..62 => KitPiece::new("hedge", Style::Timber).flags(garden::HEDGE_THORN),
+            _ if self.rng.chance(self.look.stone) => KitPiece::new("fence", Style::Stone),
+            _ => KitPiece::new("fence", Style::Timber),
+        };
+        let (tall, thick) = if piece.piece == "hedge" {
+            (self.rng.range(0.85, 1.15) as f32, 0.6)
+        } else {
+            (1.2, 0.0)
+        };
+        let half = wide.x * 0.5 + 0.35;
+        // Along the front on both sides of the way in, and back to the house at both ends.
+        let runs = [
+            (DVec2::new(-half, deep), DVec2::new(door - GATE, deep)),
+            (DVec2::new(door + GATE, deep), DVec2::new(half, deep)),
+            (DVec2::new(-half, 0.45), DVec2::new(-half, deep - 0.3)),
+            (DVec2::new(half, 0.45), DVec2::new(half, deep - 0.3)),
+        ];
+        let own = lot_rect(lot).mid;
+        for (a, b) in runs {
+            let long = a.distance(b);
+            if long < 0.8 {
+                continue;
+            }
+            let n = (long / 2.2).ceil() as usize;
+            for k in 0..n {
+                let mid = a.lerp(b, (k as f64 + 0.5) / n as f64);
+                let along = b - a;
+                let rect = Rect {
+                    mid: wall + turn(yaw, mid),
+                    half: DVec2::new(long / n as f64 * 0.5, 0.3),
+                    yaw: yaw + (-along.y).atan2(along.x),
+                };
+                let free = |t: &Rect| t.mid.distance(own) < 0.01 || !t.meets(&rect, 0.12);
+                if !self.plan.taken.iter().all(free)
+                    || self.plan.ways.iter().any(|w| w.meets(&rect, 0.05))
+                {
+                    continue;
+                }
+                let size = [(long / n as f64) as f32 + 0.06, tall, thick];
+                self.stand(piece.clone().sized(size), rect.mid, rect.yaw);
+                self.plan.planted.push(self.plan.taken.len());
+                self.plan.taken.push(rect);
+            }
+        }
+    }
+
+    /// Flowers along the front wall of a house, low ones under its windows and tall ones at
+    /// its corners.
+    fn borders(&mut self, lot: &Lot, door: f64) {
+        let (yaw, wide) = (lot_yaw(lot), lot.wide);
+        let wall = flat(lot.at.translation) + turn(yaw, DVec2::new(wide.x * 0.5, wide.y));
+        let out = if lot.footing > 0.0 { 0.72 } else { 0.5 };
+        let half = wide.x * 0.5;
+        let kind = self.rng.below(4) * 25;
+        for (a, b, tall) in [
+            (-half + 0.1, -half + 0.85, 1.9),
+            (-half + 0.9, door - 0.95, 0.8),
+            (door + 0.95, half - 0.9, 0.8),
+            (half - 0.85, half - 0.1, 1.9),
+        ] {
+            let long = b - a;
+            if long < 0.6 {
+                continue;
+            }
+            let n = (long / 3.2).ceil() as usize;
+            for k in 0..n {
+                let x = a + long * (k as f64 + 0.5) / n as f64;
+                let rect = Rect {
+                    mid: wall + turn(yaw, DVec2::new(x, out)),
+                    half: DVec2::new(long / n as f64 * 0.5, 0.36),
+                    yaw,
+                };
+                let ends = [-1.0, 1.0].map(|u| (self.ground)(rect.point(u, 0.0)));
+                let [Some(p), Some(q)] = ends else {
+                    continue;
+                };
+                if (p - q).abs() > 0.3 || self.plan.ways.iter().any(|w| w.meets(&rect, 0.0)) {
+                    continue;
+                }
+                let size = [(long / n as f64) as f32 - 0.06, tall, 0.72];
+                let seed = kind + self.rng.below(25);
+                if let Some(at) = self.on_ground(rect.mid) {
+                    let bed = KitPiece::new("flower_border", Style::Timber).sized(size);
+                    self.plan.loose.push((bed.seed(seed), turned(at, yaw)));
+                    self.plan.planted.push(self.plan.taken.len());
+                    self.plan.taken.push(rect);
                 }
             }
         }
@@ -843,6 +1125,7 @@ impl Site<'_> {
         if self.kind == Kind::Village {
             self.windmill(middle, reach);
         }
+        self.fronts(0);
         self.yards(first, if big { 45 } else { 65 });
         if big {
             self.lamps(&main, width, 15.0);
@@ -1294,6 +1577,16 @@ fn lot_yaw(lot: &Lot) -> f64 {
     (f.x as f64).atan2(f.z as f64)
 }
 
+/// The box a lot stands on.
+fn lot_rect(lot: &Lot) -> Rect {
+    let yaw = lot_yaw(lot);
+    Rect {
+        mid: flat(lot.at.translation) + turn(yaw, lot.wide * 0.5),
+        half: lot.wide * 0.5,
+        yaw,
+    }
+}
+
 fn footprint(key: &str, size: [i32; 3]) -> Option<DVec2> {
     let bp = blueprints::find(key)?;
     let [w, d, _] = if bp.sized { size } else { bp.size };
@@ -1453,7 +1746,7 @@ fn snapped(hit: DVec3) -> DVec3 {
 }
 
 /// The ground as [`feel`] finds it, between the points of a lattice each felt once.
-fn felt_ground<'a>(
+pub fn felt_ground<'a>(
     world: &'a mut World,
     felt: &'a mut HashMap<(i64, i64), Option<f64>>,
     near: f64,
@@ -1625,6 +1918,15 @@ pub fn meadow(
         bloom_color: [0.72, 0.52, 0.08],
         ..GrassStyle::meadow()
     };
+    // Feet wear the ground about a house, not about a hedge.
+    let (mut worn, mut beds) = (plan.ways.clone(), Vec::new());
+    for (k, r) in plan.taken.iter().enumerate() {
+        if plan.planted.contains(&k) {
+            beds.push(*r);
+        } else {
+            worn.push(*r);
+        }
+    }
     let n = (half * 2.0 / CELL_M).round().max(2.0) as u32;
     let mut field = GrassField::flat(half as f32 * 2.0, half as f32 * 2.0)
         .with_style(turf)
@@ -1634,11 +1936,15 @@ pub fn meadow(
                 return (0.0, 0.0, 0.2);
             };
             let near = |list: &[Rect]| list.iter().map(|r| r.away(p)).fold(9.0, f64::min);
-            let bare = near(&plan.ways).min(near(&plan.taken));
+            let bare = near(&worn);
             // Thin where feet go, and out to nothing toward the edge of the place.
             let worn = ((bare - 0.5) / 2.2).clamp(0.0, 1.0);
             let edge = ((half - p.distance(plan.middle)) / 9.0).clamp(0.0, 1.0);
-            let lush = if bare < 0.5 { 0.0 } else { 0.35 + 0.65 * worn };
+            let lush = if bare < 0.5 || near(&beds) < 0.1 {
+                0.0
+            } else {
+                0.35 + 0.65 * worn
+            };
             let dry = 0.12 + 0.2 * (1.0 - worn);
             ((y - middle.y) as f32, (lush * edge) as f32, dry as f32)
         });
@@ -1702,7 +2008,7 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
                 }
             }
         }
-        let Some((name, use_)) = bp.building.clone() else {
+        if bp.building.is_none() {
             // (A well: pieces of nobody's.)
             let f = (lot.at.translation, lot.at.rotation.as_dquat());
             for it in bp.items {
@@ -1711,23 +2017,13 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
                 roots.push(e);
             }
             continue;
-        };
-        // (A ruin is nobody's home.)
-        let lived_in = use_ != BuildingUse::Yard;
-        let use_ = if fallen { BuildingUse::Yard } else { use_ };
-        let (b, cmd) = town::new_building_named(world, &editor.build, lot.at, name, use_.clone());
-        commands.push(cmd);
-        roots.push(b);
-        let base = town::building_seed(world, Some(b));
-        for it in bp.seeded(base).items {
-            commands.push(town::spawn_kit(world, &it.piece, it.at, Some(b)).1);
         }
-        for (piece, at) in under(lot) {
-            commands.push(town::spawn_kit(world, &piece, at, Some(b)).1);
-        }
-        commands.extend(town::sync(world, b));
-        if lived_in {
-            houses.push(b);
+        let lived_in = !matches!(bp.building, Some((_, BuildingUse::Yard)));
+        if let Some(b) = put_up(world, &editor.build, lot, bp, fallen, &mut commands) {
+            roots.push(b);
+            if lived_in {
+                houses.push(b);
+            }
         }
     }
     for (piece, at) in &plan.loose {
@@ -1781,7 +2077,7 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
 }
 
 /// What a lot needs under it, in its house's frame.
-fn under(lot: &Lot) -> Vec<(KitPiece, Transform)> {
+pub fn under(lot: &Lot) -> Vec<(KitPiece, Transform)> {
     let mut out = Vec::new();
     let mid = lot.wide * 0.5;
     if lot.footing > 0.0 {
@@ -1929,7 +2225,7 @@ pub fn row(ui: &mut egui::Ui, tool: &mut Settle, icons: &mut town_icons::Icons) 
                 .on_hover_text("Turf between the houses and a meadow with flowers round them");
             ui.checkbox(&mut tool.fallen, "In ruins").on_hover_text(
                 "Nobody has lived there for a long time: roofs are down, walls broken and \
-                     overgrown. \"Old and ruined\" up there takes them one by one, back to \
+                     overgrown. The Ruin brush on the Finish page takes them one by one, back to \
                      whole if you like",
             );
         });
@@ -1945,16 +2241,6 @@ pub fn row(ui: &mut egui::Ui, tool: &mut Settle, icons: &mut town_icons::Icons) 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The box a lot stands on.
-    fn lot_rect(lot: &Lot) -> Rect {
-        let yaw = lot_yaw(lot);
-        Rect {
-            mid: flat(lot.at.translation) + turn(yaw, lot.wide * 0.5),
-            half: lot.wide * 0.5,
-            yaw,
-        }
-    }
 
     /// A hillside: up to one in six, with a hollow in it.
     fn hill(p: DVec2) -> Option<f64> {
@@ -2032,6 +2318,34 @@ mod tests {
                 assert!(!road, "{kind:?} {size} {roll}: {}", plan.lots[i].key);
             }
         }
+    }
+
+    /// Most doors have a path to them, and no hedge or flower bed stands in a road or a house.
+    #[test]
+    fn houses_have_front_gardens() {
+        let mut counts = [0; 3];
+        for (kind, size, roll, plan) in all(hill) {
+            if !matches!(kind, Kind::Village | Kind::Hamlet) {
+                continue;
+            }
+            let what = format!("{kind:?} {size} {roll}");
+            let paths = plan.roads.iter().filter(|(k, _)| *k == "garden").count();
+            assert!(paths * 3 > plan.lots.len(), "{what}: {paths} paths");
+            for (piece, at) in &plan.loose {
+                let k = match piece.piece.as_str() {
+                    "hedge" => 0,
+                    "flower_border" => 1,
+                    _ => continue,
+                };
+                counts[k] += 1;
+                let p = flat(at.translation);
+                let road = plan.ways.iter().any(|w| w.holds(p, 0.0));
+                let house = plan.lots.iter().any(|l| lot_rect(l).holds(p, 0.0));
+                assert!(!road && !house, "{what}: a {} at {p}", piece.piece);
+            }
+            counts[2] += paths;
+        }
+        assert!(counts.iter().all(|n| *n > 60), "{counts:?}");
     }
 
     /// No house is sunk in the ground or stands on air: its floor is over the highest ground

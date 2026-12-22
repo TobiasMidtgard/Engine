@@ -42,6 +42,8 @@ pub enum Art {
     Flame(u8),
     /// A lighthouse's beam in the damp air, from the lamp (v = 0) out to where it is lost.
     Shaft,
+    /// A room by candlelight, as it shows through a window's panes from the street.
+    Evening(u8),
     /// A lighthouse's rendered wall, all the way round and from its gallery (v = 0) down:
     /// how its bands are painted, and what rain and spray have done to them.
     Tower(u8),
@@ -53,10 +55,28 @@ pub enum Art {
     Ivy(u8),
     /// A geranium of a window box: its leaves and three or four heads of flowers.
     Posy(u8),
+    /// A plant of a cottage garden, foot to top, one of [`BLOOMS`]: lavender, hollyhock,
+    /// marguerites, foxglove, a rose bush, catmint.
+    Bloom(u8),
+    /// A clump of a clipped hedge's leaves: box or hawthorn.
+    Hedge(u8),
 }
+
+/// The plants of a cottage garden, and how wide and tall one stands, meters.
+pub const BLOOMS: [[f32; 2]; 6] = [
+    [0.56, 0.62],
+    [0.62, 1.86],
+    [0.58, 0.66],
+    [0.54, 1.24],
+    [0.84, 0.92],
+    [0.62, 0.42],
+];
 
 /// A fire goes round in this many pictures.
 pub const FLAME_FRAMES: u8 = 12;
+
+/// So many different rooms are seen through the windows of an evening.
+pub const EVENINGS: u8 = 8;
 
 /// Heraldic colours: a field and its charge.
 pub const ARMS: [[[f32; 3]; 2]; 6] = [
@@ -196,11 +216,17 @@ impl Art {
             Art::Skirt(_) => (640, 224, Vec2::new(2.58, 0.8)),
             Art::Flame(_) => (96, 160, Vec2::new(0.6, 1.0)),
             Art::Shaft => (64, 256, Vec2::new(4.0, 90.0)),
+            Art::Evening(_) => (128, 160, Vec2::new(1.0, 1.25)),
             Art::Tower(_) => (512, 768, Vec2::new(14.0, 15.0)),
             Art::Hay => (1024, 344, Vec2::new(4.8, 1.6)),
             Art::Tuft(_) => (192, 160, Vec2::new(0.6, 0.5)),
             Art::Ivy(_) => (256, 256, Vec2::new(0.5, 0.5)),
             Art::Posy(_) => (256, 224, Vec2::new(0.4, 0.35)),
+            Art::Bloom(k) => {
+                let [w, h] = BLOOMS[k as usize % BLOOMS.len()];
+                (256, (256.0 * h / w) as u32 / 8 * 8, Vec2::new(w, h))
+            }
+            Art::Hedge(_) => (256, 256, Vec2::new(0.44, 0.44)),
         }
     }
 
@@ -290,11 +316,14 @@ impl Art {
             }
             Art::Flame(f) => return flame(u, v, f),
             Art::Shaft => return shaft(u, v),
+            Art::Evening(k) => evening(u, v, m, k),
             Art::Tower(k) => tower(u, v, y, k),
             Art::Hay => haycock(x, y, m),
             Art::Tuft(k) => return tuft(x, y, m, k),
             Art::Ivy(k) => return ivy(x, y, m, k),
             Art::Posy(k) => return posy(x, y, m, k),
+            Art::Bloom(k) => return bloom(x, y, m, k),
+            Art::Hedge(k) => return hedge(x, y, m, k),
         };
         c.extend(1.0)
     }
@@ -497,6 +526,288 @@ fn posy(x: f32, y: f32, m: Vec2, k: u8) -> Vec4 {
     }
     let clear = if y < m.y * 0.36 { petal } else { LEAF };
     (clear * 0.7).extend(0.0)
+}
+
+/// A narrow leaf from `a` to `b`, widest `wide` below its middle: how far across it `p` is
+/// (under 1: on it), signed, and how far along.
+fn blade(p: Vec2, a: Vec2, b: Vec2, wide: f32) -> Option<(f32, f32)> {
+    let d = b - a;
+    let t = (p - a).dot(d) / d.length_squared();
+    if !(0.0..1.0).contains(&t) {
+        return None;
+    }
+    let off = (p - a).perp_dot(d) / d.length();
+    let w = wide * 0.5 * (4.0 * t * (1.0 - t)).powf(0.7) * (1.2 - 0.4 * t);
+    let s = off / w.max(1e-5);
+    (s.abs() < 1.0).then_some((s, t))
+}
+
+/// A round leaf, lobed `lobes` times, with its ribs drawn: its colour where `p` is on it.
+fn round_leaf(p: Vec2, mid: Vec2, r: f32, turn: f32, lobes: f32, col: Vec3) -> Option<Vec3> {
+    let d = p - mid;
+    let a = d.x.atan2(d.y) + turn;
+    let edge = 0.84 + 0.16 * (a * lobes * 0.5).cos().abs();
+    let far = d.length() / (r * edge);
+    if far > 1.0 {
+        return None;
+    }
+    let rib = f32::from((a * lobes * 0.5).sin().abs() < 0.08 && far < 0.85);
+    Some(col * (1.12 - 0.35 * far + 0.35 * rib))
+}
+
+/// A plant of a cottage garden, foot at the bottom of its card.
+fn bloom(x: f32, y: f32, m: Vec2, k: u8) -> Vec4 {
+    const GREEN: Vec3 = Vec3::new(0.06, 0.125, 0.028);
+    let k = k % BLOOMS.len() as u8;
+    let p = Vec2::new(x, y);
+    let h = |n: i32, i: i32| hash(n, i, 401 + i32::from(k));
+    let at = |u: f32, v: f32| Vec2::new(m.x * u, m.y * v);
+    match k {
+        // Lavender and catmint: thin stems fanned out of a grey cushion, flowers up their tops.
+        0 | 5 => {
+            let (petal, leaf, n) = if k == 0 {
+                (Vec3::new(0.2, 0.12, 0.42), Vec3::new(0.12, 0.16, 0.085), 30)
+            } else {
+                (Vec3::new(0.24, 0.2, 0.52), Vec3::new(0.09, 0.14, 0.06), 34)
+            };
+            for i in 0..n {
+                let u = (i as f32 + 0.5) / n as f32;
+                let arch = 1.0 - (u * 2.0 - 1.0).powi(2);
+                let top = at(
+                    0.04 + 0.92 * u,
+                    0.4 - 0.36 * arch + 0.16 * h(i, 0) * (1.2 - arch),
+                );
+                let foot = at(0.3 + 0.4 * u, 1.0);
+                let long = m.y * (0.16 + 0.1 * h(i, 1));
+                let down = (foot - top).normalize();
+                let along = (p - top).dot(down);
+                if (0.0..long).contains(&along) {
+                    let off = (p - top).perp_dot(down).abs();
+                    let whorl = 0.65 + 0.35 * (along * 420.0 + h(i, 2) * TAU).sin();
+                    if off < 0.0085 * whorl * (0.5 + 1.2 * (along / long).min(0.5)) {
+                        let c = petal * (0.65 + 0.7 * h(i, 3)) * (0.75 + 0.4 * whorl);
+                        return c.extend(1.0);
+                    }
+                }
+                if across(p, top, foot, 0.0034) < 1.0 {
+                    return (leaf * (0.7 + 0.4 * h(i, 4))).extend(1.0);
+                }
+            }
+            for i in 0..70 {
+                let g = |j: i32| h(i + 200, j);
+                let u = g(0);
+                let arch = 1.0 - (u * 2.0 - 1.0).powi(2);
+                let tip = at(0.06 + 0.88 * u, 0.86 - 0.34 * arch * g(1));
+                let foot = at(0.25 + 0.5 * u, 1.02);
+                let near = tip.lerp(foot, 0.45);
+                if let Some((s, t)) = blade(p, near, tip, 0.014) {
+                    let deep = 1.0 - 0.5 * i as f32 / 70.0;
+                    let c = leaf * (0.75 + 0.7 * g(2)) * deep * (0.9 + 0.2 * s + 0.2 * t);
+                    return c.extend(1.0);
+                }
+            }
+            (petal.lerp(leaf, ramp(0.35, 0.6, y / m.y)) * 0.8).extend(0.0)
+        }
+        // Hollyhocks and foxgloves: spires set with flowers, buds at their tips.
+        1 | 3 => {
+            let holly = k == 1;
+            let spires = if holly { 3 } else { 4 };
+            let petal = if holly {
+                Vec3::new(0.62, 0.16, 0.24)
+            } else {
+                Vec3::new(0.46, 0.12, 0.36)
+            };
+            for i in 0..spires {
+                let u = (i as f32 + 0.5 + 0.5 * (h(i, 0) - 0.5)) / spires as f32;
+                let top = at(0.12 + 0.76 * u, 0.02 + 0.2 * h(i, 1));
+                let foot = at(0.35 + 0.3 * u, 1.0);
+                let down = (foot - top).normalize();
+                let side = down.perp();
+                let long = (foot - top).length() * if holly { 0.68 } else { 0.58 };
+                // (Each spire its own shade: they seed themselves.)
+                let tone = petal.lerp(Vec3::new(0.72, 0.56, 0.5), h(i, 2) * 0.55);
+                let step = if holly { 0.066 } else { 0.034 };
+                let n = (long / step) as i32;
+                // From the lowest up: a flower lies over the one above it.
+                for j in (0..n).rev() {
+                    let t = j as f32 / n as f32;
+                    let g = |q: i32| h(i * 97 + j + 300, q);
+                    let s = if j % 2 == 0 { 1.0 } else { -1.0 };
+                    if holly {
+                        let r = 0.012 + 0.043 * ramp(0.0, 0.45, t);
+                        let c = top + down * (t * long) + side * (s * r * 0.5 * (0.6 + g(0)));
+                        let d = p - c;
+                        let a = d.x.atan2(d.y) + g(1) * TAU;
+                        let far = d.length() / (r * (0.9 + 0.1 * (a * 2.5).cos().abs()));
+                        if far < 1.0 {
+                            if t < 0.14 {
+                                return (GREEN * 1.5).extend(1.0);
+                            }
+                            let eye = ramp(0.42, 0.16, far);
+                            let vein = 0.93 + 0.07 * (a * 20.0).cos();
+                            let mut c = tone * (0.72 + 0.4 * far) * vein;
+                            c = c.lerp(tone * 0.25, eye);
+                            if far < 0.13 {
+                                c = Vec3::new(0.8, 0.7, 0.3);
+                            }
+                            return c.extend(1.0);
+                        }
+                    } else {
+                        let r = 0.006 + 0.0115 * ramp(0.0, 0.4, t);
+                        let c = top + down * (t * long) + side * (s * r * 0.9);
+                        // A bell that hangs, its lip wider than its crown.
+                        let d = p - c - Vec2::new(0.0, r * 1.2);
+                        let v = (d.y / (r * 1.9)).clamp(-1.0, 1.0);
+                        let wide = r * (0.72 + 0.32 * v);
+                        if d.y.abs() < r * 1.9 && d.x.abs() < wide * (1.0 - v.powi(6)).sqrt() {
+                            if t < 0.12 {
+                                return (GREEN * 1.6).extend(1.0);
+                            }
+                            let mouth = v > 0.66 && d.x.abs() < wide * 0.6;
+                            let round = 1.08 - 0.45 * (d.x / wide).abs();
+                            let c = tone * round * if mouth { 0.42 } else { 1.0 };
+                            return c.extend(1.0);
+                        }
+                    }
+                }
+                if across(p, top, foot, if holly { 0.014 } else { 0.009 }) < 1.0 {
+                    return (GREEN * 1.15).extend(1.0);
+                }
+            }
+            for i in 0..if holly { 26 } else { 22 } {
+                let g = |j: i32| h(i + 700, j);
+                let deep = 1.0 - 0.5 * i as f32 / 26.0;
+                let c = GREEN * (0.75 + 0.7 * g(3)) * deep;
+                if holly {
+                    let mid = at(0.12 + 0.76 * g(0), 0.98 - 0.4 * g(1) * g(1));
+                    let r = 0.05 + 0.034 * g(2);
+                    if let Some(c) = round_leaf(p, mid, r, g(4) * TAU, 5.0, c) {
+                        return c.extend(1.0);
+                    }
+                } else {
+                    let lean = g(0) * 2.0 - 1.0;
+                    let foot = at(0.5 + 0.1 * lean, 1.0);
+                    let tip = foot + Vec2::new(lean * 0.24, -0.12 - 0.17 * (1.0 - lean.abs()));
+                    if let Some((s, _)) = blade(p, foot, tip, 0.075) {
+                        let rib = if s.abs() < 0.06 { 1.4 } else { 1.0 };
+                        return (c * rib * (1.0 + 0.2 * s)).extend(1.0);
+                    }
+                }
+            }
+            let clear = if y < m.y * 0.6 { petal } else { GREEN };
+            (clear * 0.7).extend(0.0)
+        }
+        // Marguerites: white stars with gold eyes over feathery green.
+        2 => {
+            for i in 0..19 {
+                let g = |j: i32| h(i, j);
+                let (u, v) = (g(0), g(1));
+                let arch = 1.0 - (u * 2.0 - 1.0).powi(2);
+                let mid = at(0.08 + 0.84 * u, 0.06 + 0.5 * v + 0.16 * (1.0 - arch));
+                let d = (p - mid) * Vec2::new(1.0, 1.0 + 0.5 * g(2));
+                let a = d.x.atan2(d.y) + g(3) * TAU;
+                let r = 0.027 + 0.007 * g(4);
+                let far = d.length() / (r * (0.74 + 0.26 * (a * 6.5).cos().abs().sqrt()));
+                if far < 1.0 {
+                    let light = 0.85 + 0.2 * g(5);
+                    let c = if d.length() < r * 0.33 {
+                        Vec3::new(0.75, 0.47, 0.03) * (1.1 - 0.5 * d.length() / (r * 0.33))
+                    } else {
+                        Vec3::new(0.78, 0.77, 0.72) * (0.78 + 0.22 * far) * light
+                    };
+                    return c.extend(1.0);
+                }
+            }
+            // (Each on its own thin stem out of the green.)
+            for i in 0..19 {
+                let u = h(i, 0);
+                let arch = 1.0 - (u * 2.0 - 1.0).powi(2);
+                let head = at(0.08 + 0.84 * u, 0.06 + 0.5 * h(i, 1) + 0.16 * (1.0 - arch));
+                if across(p, head, at(0.3 + 0.4 * u, 1.0), 0.0045) < 1.0 {
+                    return (GREEN * (0.9 + 0.5 * h(i, 6))).extend(1.0);
+                }
+            }
+            leaves(p, m, 0.34, 300, 0.055, GREEN, &h)
+        }
+        // A rose bush.
+        _ => {
+            let petal = Vec3::new(0.58, 0.05, 0.06);
+            for i in 0..17 {
+                let g = |j: i32| h(i, j);
+                let (u, v) = (g(0), g(1));
+                let arch = 1.0 - (u * 2.0 - 1.0).powi(2);
+                let mid = at(0.1 + 0.8 * u, 0.1 + 0.56 * v + 0.14 * (1.0 - arch));
+                let d = p - mid;
+                let r = 0.03 + 0.013 * g(2);
+                let a = d.x.atan2(d.y) + g(3) * TAU;
+                let far = d.length() / (r * (0.88 + 0.12 * (a * 2.5).cos().abs()));
+                if far < 1.0 {
+                    // Petals wound round each other, darker where one goes under the next.
+                    let wound = (a / TAU * 5.0 + far * 3.2).rem_euclid(1.0);
+                    let c = petal * (0.45 + 0.6 * wound) * (0.72 + 0.5 * far) * (0.8 + 0.5 * g(4));
+                    return c.extend(1.0);
+                }
+            }
+            leaves(p, m, 0.1, 520, 0.056, GREEN * 0.8, &h)
+        }
+    }
+}
+
+/// The leaves of a bush that fills its card from `top` (a share of its height) down: `n` of
+/// them, `long` each, the front ones light and the ones behind dark.
+fn leaves(
+    p: Vec2,
+    m: Vec2,
+    top: f32,
+    n: i32,
+    long: f32,
+    col: Vec3,
+    h: &dyn Fn(i32, i32) -> f32,
+) -> Vec4 {
+    for i in 0..n {
+        let g = |j: i32| h(i + 900, j);
+        let u = g(0) * 2.0 - 1.0;
+        let rim = top + (1.0 - top) * 0.55 * u.abs().powi(3);
+        let mid = Vec2::new(m.x * (0.5 + 0.46 * u), m.y * (rim + (1.0 - rim) * g(1)));
+        let way = Vec2::from_angle(-1.57 + u * 1.1 + (g(2) - 0.5) * 2.2);
+        let half = way * (long * (0.35 + 0.3 * g(3)));
+        if let Some((s, _)) = blade(p, mid - half, mid + half, long * 0.42) {
+            let deep = 1.0 - 0.62 * i as f32 / n as f32;
+            let rib = if s.abs() < 0.09 { 1.35 } else { 1.0 };
+            let c = col * (0.7 + 0.85 * g(4)) * deep * rib * (1.0 + 0.22 * s);
+            return c.extend(1.0);
+        }
+    }
+    (col * 0.7).extend(0.0)
+}
+
+/// A clump of a clipped hedge: small leaves every way, close together, sparser at its rim.
+fn hedge(x: f32, y: f32, m: Vec2, k: u8) -> Vec4 {
+    const BOX: Vec3 = Vec3::new(0.05, 0.105, 0.022);
+    const THORN: Vec3 = Vec3::new(0.07, 0.125, 0.03);
+    let p = Vec2::new(x, y);
+    let col = if k.is_multiple_of(2) { BOX } else { THORN };
+    let (n, long) = if k.is_multiple_of(2) {
+        (330, 0.03)
+    } else {
+        (230, 0.04)
+    };
+    for i in 0..n {
+        let h = |j: i32| hash(i, j, 531 + i32::from(k));
+        let mid = m * 0.5 + Vec2::from_angle(h(0) * TAU) * (h(1).sqrt() * 0.46 * m.x);
+        if p.distance_squared(mid) > long * long {
+            continue;
+        }
+        let way = Vec2::from_angle(h(2) * TAU) * (long * (0.35 + 0.2 * h(3)));
+        if let Some((s, _)) = blade(p, mid - way, mid + way, long * 0.55) {
+            let deep = 1.0 - 0.6 * i as f32 / n as f32;
+            // (Fresh tips at the front, where it was clipped last.)
+            let fresh = if h(4) > 0.8 { 1.5 } else { 1.0 };
+            let c = col * (0.7 + 0.7 * h(5)) * fresh * deep * (1.0 + 0.25 * s);
+            return c.extend(1.0);
+        }
+    }
+    (col * 0.6).extend(0.0)
 }
 
 /// The threads of a weave as a brightness: each warp and weft thread a little lighter or
@@ -798,6 +1109,94 @@ fn shaft(u: f32, v: f32) -> Vec4 {
     Vec4::new(1.0, 0.84, 0.58, a)
 }
 
+/// A room by one candle: its glow on the back wall, beams overhead, curtains at the sides or
+/// drawn across, something standing on the sill.
+fn evening(u: f32, v: f32, m: Vec2, k: u8) -> Vec3 {
+    let f = |n: i32| hash(k as i32, n, 83);
+    let p = Vec2::new(u, v) * m;
+    let candle = Vec2::new(0.24 + 0.52 * f(0), 0.46 + 0.2 * f(1)) * m;
+    let d = p.distance(candle);
+    let near = (-d * 2.6).exp();
+    let c = Vec3::new(0.86, 0.3, 0.055).lerp(Vec3::new(1.0, 0.56, 0.18), near);
+    let mut c = c * (0.17 + 0.68 * near) * (0.8 + 0.4 * noise(p * 6.0, 84 + k as i32, 0));
+    // The ceiling: beams with the dark between them, out of the light.
+    let ceiling = m.y * (0.13 + 0.05 * f(2)) + (p.x - candle.x).abs() * 0.05;
+    if p.y < ceiling {
+        let beam = ((p.x + f(3)) / 0.3).fract() < 0.42;
+        c *= if beam { 0.5 } else { 0.24 };
+    }
+    // A shelf with crocks on the back wall, or a cupboard's side.
+    let shelf = m.y * (0.36 + 0.08 * f(4));
+    let (sx, to) = ((p.x + f(5)) / 0.13, p.y - shelf);
+    if k.is_multiple_of(3) {
+        let crock = 0.05 + 0.07 * hash(sx as i32, k as i32, 85);
+        let round = ((sx.fract() - 0.5).abs() * 2.6).min(1.0);
+        if (0.0..0.022).contains(&to) || to < 0.0 && -to < crock * (1.0 - round * round) {
+            c *= 0.3;
+        }
+    } else if k % 3 == 1 && u > 0.62 + 0.1 * f(5) && v > 0.34 {
+        c *= 0.42;
+    }
+    // The candle on the table before the window, in a dish.
+    let (x, y) = (p.x - candle.x, p.y - candle.y);
+    let table = m.y * 0.9;
+    let foot = (table - candle.y).min(0.26);
+    if x.abs() < 0.011 && (0.03..foot * 0.62).contains(&y) {
+        c = Vec3::new(0.9, 0.5, 0.2);
+    } else if x.abs() < 0.034 && (foot * 0.62..foot * 0.62 + 0.016).contains(&y)
+        || x.abs() < 0.007 && (foot * 0.62..foot).contains(&y)
+        || x.abs() < 0.03 && (foot - 0.012..foot).contains(&y)
+    {
+        c *= 0.12;
+    }
+    // (Where it stands on nothing it hangs from a beam: a cupboard's top is under it.)
+    if y >= foot && (p.y >= table || x.abs() < 0.13) {
+        c *= if y < foot + 0.02 { 0.5 } else { 0.16 };
+    }
+    let tongue = (x / 0.017).powi(2) + ((y - 0.005) / 0.034).powi(2);
+    c = c.lerp(Vec3::new(1.0, 0.86, 0.55), ramp(1.6, 0.5, tongue));
+    // A pot of herbs on the sill.
+    if k % 4 == 2 {
+        let (px, up) = (p.x - m.x * (0.2 + 0.6 * f(6)), m.y - p.y);
+        let pot = up < 0.13 && px.abs() < 0.055 + 0.25 * up * up;
+        let leaf = up > 0.12
+            && (px.abs() * 1.3).hypot(up - 0.22) < 0.1 * (0.6 + 0.8 * noise(p * 34.0, 86, 0));
+        if pot || leaf {
+            c *= 0.1;
+        }
+    }
+    // Curtains, the light coming through them: held back, or drawn for the night.
+    let dye = [
+        CREAM,
+        awning(0) * 1.6,
+        CREAM,
+        awning(3) * 1.2,
+        awning(2) * 1.7,
+    ][k as usize % 5];
+    let half = match k % 4 {
+        0 => 0.0,
+        1 => 0.17,
+        3 => 0.52,
+        _ => 0.24,
+    };
+    let side = u.min(1.0 - u);
+    // (Tied back, they hang free again below the tie.)
+    let tie = if half < 0.5 {
+        half * (0.5 + 0.5 * ramp(0.62, 0.0, v) + 0.16 * ramp(0.62, 0.74, v))
+    } else {
+        half
+    };
+    if side < tie {
+        let fold = 0.5 + 0.5 * (p.x * 78.0 + 2.4 * noise(p * Vec2::new(5.0, 1.5), 87, 0)).sin();
+        let through = 0.1 + 0.55 * (-d * 1.7).exp();
+        c = dye * Vec3::new(1.0, 0.6, 0.27) * through * (0.45 + 0.75 * fold);
+        if v < 0.035 {
+            c *= 0.3;
+        }
+    }
+    c.min(Vec3::ONE)
+}
+
 /// The tongues of a fire at moment `f`: hot and nearly white at the root, thin and red where
 /// they tear off. Everything in it repeats after [`FLAME_FRAMES`] pictures.
 fn flame(u: f32, v: f32, f: u8) -> Vec4 {
@@ -854,7 +1253,7 @@ fn flame(u: f32, v: f32, f: u8) -> Vec4 {
 mod tests {
     use super::*;
 
-    const ALL: [Art; 21] = [
+    const ALL: [Art; 37] = [
         Art::Blanket(0),
         Art::Rug(1),
         Art::Banner(1),
@@ -869,6 +1268,14 @@ mod tests {
         Art::Skirt(1),
         Art::Flame(3),
         Art::Shaft,
+        Art::Evening(0),
+        Art::Evening(1),
+        Art::Evening(2),
+        Art::Evening(3),
+        Art::Evening(4),
+        Art::Evening(5),
+        Art::Evening(6),
+        Art::Evening(7),
         Art::Tower(1),
         Art::Hay,
         Art::Tuft(1),
@@ -876,6 +1283,14 @@ mod tests {
         Art::Ivy(1),
         Art::Posy(0),
         Art::Posy(2),
+        Art::Bloom(0),
+        Art::Bloom(1),
+        Art::Bloom(2),
+        Art::Bloom(3),
+        Art::Bloom(4),
+        Art::Bloom(5),
+        Art::Hedge(0),
+        Art::Hedge(1),
     ];
 
     /// Every picture has something on it, and is small enough to share by the dozen.

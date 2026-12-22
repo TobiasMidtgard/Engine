@@ -22,7 +22,8 @@ const SITES: [(Kind, usize, u32); 4] = [
 /// Where the places stand, and which way they face (quarter turns).
 #[derive(Resource, Debug, Clone, Copy, Default)]
 struct Found {
-    at: [[f64; 2]; 4],
+    /// One spot for each of [`SITES`] (the [`ROADS`] take the last), then the [`HANDS`]'.
+    at: [[f64; 2]; 5],
     turns: u8,
 }
 
@@ -48,7 +49,7 @@ fn seek(world: &mut World) {
         (low, high, sum / 24.0)
     };
     let mut found = Found {
-        at: [[0.0; 2]; 4],
+        at: [[0.0; 2]; 5],
         turns: ((toward / std::f64::consts::FRAC_PI_2).round() as i32).rem_euclid(4) as u8,
     };
     let reach = [80.0, 60.0, 110.0, 55.0];
@@ -140,7 +141,7 @@ fn ground(world: &World, x: f64, z: f64) -> DVec3 {
 /// The point `at` (bearing, meters out, meters up) of site `k` stands for.
 fn spot(world: &World, k: usize, at: [f64; 3]) -> DVec3 {
     let Found { at: sites, turns } = world.get_resource().copied().unwrap_or_default();
-    let [x, z] = sites[k.min(sites.len() - 1)];
+    let [x, z] = sites[if k == HANDS { ROADS } else { k.min(ROADS - 1) }];
     let a = turns as f64 * std::f64::consts::FRAC_PI_2 + at[0].to_radians();
     let p = ground(world, x + a.sin() * at[1], z + a.cos() * at[1]);
     p + DVec3::Y * at[2]
@@ -170,6 +171,10 @@ fn survey(world: &World) {
 
 fn look(world: &mut World, editor: &mut Editor, v: &View) {
     let (eye, to) = (spot(world, v.site, v.eye), spot(world, v.site, v.to));
+    aim(world, editor, eye, to, v.lens);
+}
+
+fn aim(world: &mut World, editor: &mut Editor, eye: DVec3, to: DVec3, lens: f32) {
     if let Some(mut t) = world.get_mut::<Transform>(editor.camera) {
         *t = Transform::from_translation(eye).looking_at(to, Vec3::Y);
         let forward = t.forward();
@@ -179,9 +184,204 @@ fn look(world: &mut World, editor: &mut Editor, v: &View) {
     }
     if let Some(mut c) = world.get_mut::<Camera>(editor.camera) {
         c.projection = Projection::Perspective {
-            fov_y_deg: v.lens,
+            fov_y_deg: lens,
             near: 0.1,
         };
+    }
+}
+
+/// Before a house with a hedge and flowers along its wall, the sun on it: from its road
+/// (`near` false) or from inside its garden.
+fn look_at_a_garden(world: &mut World, editor: &mut Editor, near: bool) {
+    let sun = world
+        .get_resource::<engine::world::WeatherState>()
+        .map_or(Vec3::Z, |w| w.sun_direction);
+    let mid = spot(world, 0, [0.0; 3]);
+    let mut all = world.query::<(&engine_kit::KitPiece, &GlobalTransform)>();
+    let (mut beds, mut hedges, mut flights) = (Vec::new(), Vec::new(), Vec::new());
+    for (p, at) in all.iter(world) {
+        match p.piece.as_str() {
+            "flower_border" if p.size().y < 1.2 => {
+                beds.push((at.translation(), at.rotation() * Vec3::Z));
+            }
+            "hedge" => hedges.push(at.translation()),
+            "door_steps" => flights.push(at.translation()),
+            _ => {}
+        }
+    }
+    let score = |(p, out): &(DVec3, Vec3)| {
+        let within = |list: &[DVec3], r: f64| list.iter().filter(|h| h.distance(*p) < r).count();
+        let steps = if near {
+            within(&flights, 5.0) as f64 * 4.0
+        } else {
+            0.0
+        };
+        out.dot(sun) as f64 * 6.0 + within(&hedges, 7.0).min(5) as f64
+            - steps
+            - p.distance(mid) * 0.03
+    };
+    let Some(&(p, out)) = beds.iter().max_by(|a, b| score(a).total_cmp(&score(b))) else {
+        return;
+    };
+    let out = out.as_dvec3();
+    let side = DVec3::Y.cross(out);
+    let (far, off, up, lens) = if near {
+        (2.4, 2.8, 1.3, 50.0)
+    } else {
+        (10.0, 5.0, 2.0, 50.0)
+    };
+    let eye = p + out * far + side * off;
+    let eye = ground(world, eye.x, eye.z) + DVec3::Y * up;
+    let to = p + out * 0.3 + DVec3::Y * if near { 0.7 } else { 1.7 };
+    aim(world, editor, eye, to, lens);
+}
+
+/// Stands on the village's roads where the most doors are ahead, on both sides, and looks
+/// down the street from there.
+fn look_down_the_street(world: &mut World, editor: &mut Editor) {
+    let mid = spot(world, 0, [0.0; 3]);
+    let mut all = world.query::<(&engine_kit::KitPiece, &GlobalTransform)>();
+    let doors: Vec<DVec3> = all
+        .iter(world)
+        .filter(|(p, at)| p.piece == "door" && at.translation().distance(mid) < 90.0)
+        .map(|(_, at)| at.translation())
+        .collect();
+    let mut roads = world.query::<(&engine_kit::KitRoad, &GlobalTransform)>();
+    let mut best = (0.0, DVec3::ZERO, DVec3::ZERO);
+    for (road, at) in roads.iter(world) {
+        let rows: Vec<DVec3> = road
+            .rows
+            .iter()
+            .map(|r| at.translation() + DVec3::new(r[0].into(), 0.0, r[1].into()))
+            .collect();
+        for (i, j) in (0..rows.len()).flat_map(|i| (0..rows.len()).map(move |j| (i, j))) {
+            let ahead = rows[j] - rows[i];
+            let long = ahead.length();
+            if !(16.0..26.0).contains(&long) || road.width < 2.5 {
+                continue;
+            }
+            let ahead = ahead / long;
+            let mut sides = [0.0f64; 2];
+            for d in &doors {
+                let to = (*d - rows[i]) * DVec3::new(1.0, 0.0, 1.0);
+                let (far, off) = (to.dot(ahead), to.cross(ahead).y);
+                if (6.0..45.0).contains(&far) && off.abs() < 4.0 + far * 0.6 {
+                    sides[usize::from(off > 0.0)] += 1.0 / (1.0 + far * 0.03);
+                }
+            }
+            let score = sides[0].min(sides[1]) * 2.0 + sides[0].max(sides[1]);
+            if score > best.0 {
+                best = (score, rows[i], rows[j]);
+            }
+        }
+    }
+    let (_, from, to) = best;
+    let eye = ground(world, from.x, from.z) + DVec3::Y * 1.9;
+    let to = ground(world, to.x, to.z) + DVec3::Y * 2.6;
+    aim(world, editor, eye, to, 58.0);
+}
+
+/// The people of a place live there for `seconds` until `hour` of a market day, as after Play
+/// (two seconds a frame), and then stand still for
+/// their pictures.
+fn let_them_live(steps: &mut Vec<Step>, hour: f32, seconds: u32) {
+    use engine::core::time::TimeSource;
+    const FRAME_S: f64 = 2.0;
+    steps.push(Step::Do(Box::new(move |world, editor| {
+        // (Up at the sky, which is quick to draw.)
+        let from = view(0, [0.0, 10.0, 40.0], [0.0, 12.0, 90.0], 30.0, "");
+        look(world, editor, &from);
+        crate::editor::play(world, editor);
+        let n = crate::town_folk::move_in(world);
+        engine::core::log::info!("settle: {n} people moved in");
+        let day = engine_npc::trades::MARKET_DAY as u64;
+        world.insert_resource(engine::world::GameClock {
+            timescale: 1.0,
+            ..engine::world::GameClock::at(day, f64::from(hour) - f64::from(seconds) / 3600.0)
+        });
+        world.insert_resource(engine::world::SimulationRange {
+            active_m: 260.0,
+            ..Default::default()
+        });
+        let mut time = world.resource_mut::<Time>();
+        time.resume();
+        time.set_source(TimeSource::Manual { step_secs: FRAME_S });
+        time.set_max_delta(FRAME_S);
+        let mut fixed = world.resource_mut::<FixedTime>();
+        let hz = fixed.hz();
+        fixed.set_max_steps((FRAME_S * hz) as u32);
+    })));
+    steps.push(Step::Wait((f64::from(seconds) / FRAME_S) as u32));
+    steps.push(Step::Do(Box::new(|world, editor| {
+        editor.mode = crate::editor::Mode::Edit;
+        editor.play = None;
+        let mut time = world.resource_mut::<Time>();
+        time.set_source(TimeSource::Realtime);
+        time.set_max_delta(0.25);
+        time.pause();
+        world.resource_mut::<FixedTime>().set_max_steps(8);
+        let mut folk = world.query::<(&Name, &Transform, &engine_npc::days::Resident)>();
+        for (name, t, r) in folk.iter(world) {
+            let p = t.translation;
+            engine::core::log::info!("settle: {name}, {} at {p:.1?}", r.id);
+        }
+    })));
+}
+
+/// Looks at the most people who are out of doors together, from where nothing hides them;
+/// `k` 1 for the next such place.
+fn look_at_people(world: &mut World, editor: &mut Editor, k: usize) {
+    let mid = spot(world, 0, [0.0; 3]);
+    let mut rooms = world.query::<(&engine::world::Room, &GlobalTransform)>();
+    let rooms: Vec<(DVec3, Quat, engine::world::RoomBox)> = rooms
+        .iter(world)
+        .filter(|(r, _)| r.indoor)
+        .flat_map(|(r, at)| {
+            let at = (at.translation(), at.rotation());
+            r.boxes.iter().map(move |b| (at.0, at.1, *b))
+        })
+        .collect();
+    let indoors = |p: DVec3| {
+        rooms.iter().any(|(at, turn, b)| {
+            let l = turn.inverse() * (p - *at).as_vec3() - b.center;
+            l.abs().cmple(b.half_extents + 0.3).all()
+        })
+    };
+    let mut folk = world.query_filtered::<&Transform, With<engine_npc::days::Resident>>();
+    let mut out: Vec<DVec3> = folk
+        .iter(world)
+        .map(|t| t.translation)
+        .filter(|p| p.distance(mid) < 160.0)
+        .filter(|p| !indoors(*p))
+        .collect();
+    let crowd = |all: &[DVec3], p: DVec3| all.iter().filter(|q| q.distance(p) < 8.0).count();
+    let mut at = None;
+    for _ in 0..=k {
+        at = out.iter().copied().max_by_key(|p| crowd(&out, *p));
+        let Some(p) = at else { return };
+        out.retain(|q| q.distance(p) > 16.0);
+    }
+    let Some(p) = at else { return };
+    let sun = world
+        .get_resource::<engine::world::WeatherState>()
+        .map_or(Vec3::Z, |w| w.sun_direction)
+        .as_dvec3();
+    let best = (0..10)
+        .map(|i| {
+            let a = i as f64 * std::f64::consts::TAU / 10.0;
+            let way = DVec3::new(a.sin(), 0.0, a.cos());
+            let eye = p + way * 8.0;
+            let eye = ground(world, eye.x, eye.z) + DVec3::Y * 2.0;
+            let to = p + DVec3::Y * 1.2;
+            let far = eye.distance(to);
+            let dir = ((to - eye) / far).as_vec3();
+            let clear = crate::picking::pick_surface(world, eye, dir, far, &|_| false)
+                .map_or(far, |hit| hit.distance(eye));
+            (clear / far + 0.25 * way.dot(sun), eye, to)
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, eye, to)) = best {
+        aim(world, editor, eye, to, 50.0);
     }
 }
 
@@ -193,6 +393,75 @@ const ROADS: usize = SITES.len();
 /// as [`spot`] takes them.
 fn aside(x: f64, z: f64, up: f64) -> [f64; 3] {
     [x.atan2(z).to_degrees(), x.hypot(z), up]
+}
+
+/// Single houses put down by hand on a hillside.
+const HANDS: usize = ROADS + 1;
+
+/// A steep place that faces the sun, in reach of the hamlet and clear of every other place.
+fn seek_steep(world: &mut World) {
+    let Found { at, turns } = world.get_resource().copied().unwrap_or_default();
+    let [x0, z0] = at[ROADS - 1];
+    let a = turns as f64 * std::f64::consts::FRAC_PI_2;
+    let (out, side) = (DVec2::new(a.sin(), a.cos()), DVec2::new(a.cos(), -a.sin()));
+    let h = |p: DVec2| ground(world, p.x, p.y).y;
+    let mut best = (f64::MAX, [x0, z0]);
+    for (i, j) in (-20..=20).flat_map(|i| (-20..=20).map(move |j| (i, j))) {
+        let p = DVec2::new(x0 + i as f64 * 20.0, z0 + j as f64 * 20.0);
+        if at[..ROADS]
+            .iter()
+            .any(|s| p.distance(DVec2::from(*s)) < 130.0)
+        {
+            continue;
+        }
+        // It falls by a storey under each house, and little from one house to the next.
+        let falls = |q: DVec2| h(q - out * 5.0) - h(q + out * 5.0);
+        let three = [-21.0, 0.0, 21.0].map(|u| p + side * u);
+        let uneven: f64 = three.iter().map(|q| (falls(*q) - 2.4).abs()).sum();
+        let score = uneven
+            + (h(three[0]) - h(three[2])).abs() * 0.4
+            + p.distance(DVec2::new(x0, z0)) * 0.002;
+        if score < best.0 {
+            best = (score, [p.x, p.y]);
+        }
+    }
+    engine::core::log::info!("settle: a hillside at {:.0?}, score {:.1}", best.1, best.0);
+    if let Some(mut found) = world.get_resource_mut::<Found>() {
+        found.at[ROADS] = best.1;
+    }
+}
+
+/// An inn, a house and a chapel, each with one click. (`SETTLE_SEAT=off`: as they stood before
+/// the tool looked at the ground under them.)
+fn by_hand(world: &mut World, editor: &mut Editor) {
+    use engine_kit::{Cover, KitPiece, Style};
+    let turns = world.get_resource::<Found>().map_or(0, |f| f.turns);
+    let houses = [
+        ("inn", [3, 2, 2], Style::Timber, Cover::Clay, 21.0),
+        ("house", [2, 2, 2], Style::Stone, Cover::Slate, 0.0),
+        ("cottage", [3, 2, 1], Style::Timber, Cover::Thatch, -20.0),
+    ];
+    for (key, size, style, cover, x) in houses {
+        let at = spot(world, HANDS, aside(x, 0.0, 0.0));
+        let cover = Some(cover);
+        let b = crate::shots_kit::stamp(world, editor, key, size, style, cover, at, turns);
+        if std::env::var("SETTLE_SEAT").is_ok_and(|v| v == "off")
+            && let Some(b) = b
+        {
+            for p in crate::town::pieces(world, Some(b)) {
+                let under = world
+                    .get::<KitPiece>(p.entity)
+                    .is_some_and(|k| matches!(k.piece.as_str(), "footing" | "door_steps"));
+                if under {
+                    world.despawn(p.entity);
+                }
+            }
+            if let Some(mut t) = world.get_mut::<Transform>(b) {
+                t.translation.y = at.y;
+            }
+        }
+    }
+    editor.build.building = None;
 }
 
 fn draw_roads(world: &mut World) {
@@ -225,10 +494,13 @@ fn draw_roads(world: &mut World) {
     }
 }
 
-/// Whole places on hills (700 on), and the roads by themselves (820 on). `SETTLE_ONLY` ("700,703") takes those pictures and builds
-/// only their places; `SETTLE_WAIT` is the frames before each; `SETTLE_HOUR` the hour;
-/// `SETTLE_ROLL` other dice for every place, `SETTLE_RUIN` lets them fall to ruin; `SETTLE_TRY` ("site bearing out up bearing out
-/// up lens; ...") takes trial views from 730 on.
+/// Whole places on hills (700 on), the roads by themselves (820 on), and single houses put down
+/// on a hillside (830, 831). `SETTLE_ONLY` ("700,703") takes those pictures and builds only
+/// their places; `SETTLE_WAIT` is the frames before each; `SETTLE_HOUR` the hour. `SETTLE_ROLL`
+/// throws other dice for every place, `SETTLE_RUIN` lets them fall to ruin, `SETTLE_FOLK` is
+/// for how many seconds the village's people live there first (712, 713 look at them).
+/// `SETTLE_EVENING=off` keeps the windows dark, `SETTLE_WILD=off` the meadow bare;
+/// `SETTLE_TRY` ("site bearing out up bearing out up lens; ...") takes trial views from 730 on.
 pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
     let wait = number("SETTLE_WAIT", 24.0) as u32;
     let hour = number("SETTLE_HOUR", 16.6);
@@ -380,8 +652,35 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             "the_roads_from_the_air",
         ),
     ];
+    for (n, name) in [
+        (710, "a_front_garden"),
+        (711, "flowers_along_the_wall"),
+        (712, "people_out_together"),
+        (713, "people_about_their_day"),
+    ] {
+        views.push((n, view(0, [0.0, 20.0, 9.0], [0.0; 3], 50.0, name)));
+    }
     for (n, eye, to, lens, name) in roads {
         views.push((n, view(ROADS, eye, to, lens, name)));
+    }
+    let hands = [
+        (
+            830,
+            aside(-31.0, 36.0, 3.0),
+            aside(1.0, 0.0, 2.6),
+            52.0,
+            "one_click_each_on_a_hillside",
+        ),
+        (
+            831,
+            aside(-8.0, 17.0, 1.7),
+            aside(1.0, 0.0, 2.8),
+            58.0,
+            "steps_up_to_the_door",
+        ),
+    ];
+    for (n, eye, to, lens, name) in hands {
+        views.push((n, view(HANDS, eye, to, lens, name)));
     }
     for (n, text) in std::env::var("SETTLE_TRY")
         .unwrap_or_default()
@@ -394,7 +693,7 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             .collect();
         if let [site, a, b, c, d, e, g, lens] = f[..] {
             let name = Box::leak(format!("trial_{n}").into_boxed_str());
-            let site = (site as usize).min(ROADS);
+            let site = (site as usize).min(HANDS);
             views.push((730 + n, view(site, [a, b, c], [d, e, g], lens as f32, name)));
         }
     }
@@ -411,6 +710,9 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             crate::editor::new_scene(world, editor);
             crate::scene_ops::clear_scene(world);
             crate::landscape::create(world, editor);
+            if std::env::var("SETTLE_WILD").map_or(true, |v| v != "off") {
+                crate::town_clear::lay_mild_country(world);
+            }
             editor.history.clear();
             editor.selection.clear();
             editor.build.town = "hill".into();
@@ -428,6 +730,9 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Do(Box::new(move |world, _| {
             survey(world);
             hold_hour(world, hour);
+            if std::env::var("SETTLE_EVENING").is_ok_and(|v| v == "off") {
+                world.resource_mut::<engine_kit::KitSettings>().evening = false;
+            }
             // A clear evening: from above, the weather's haze lies over a place like milk.
             world.resource_mut::<FogSettings>().density = 40e-6;
             if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
@@ -441,6 +746,14 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
     for k in sites {
         if k == ROADS {
             steps.push(Step::Do(Box::new(|world, _| draw_roads(world))));
+            steps.push(Step::Wait(2));
+            continue;
+        }
+        if k == HANDS {
+            steps.push(Step::Do(Box::new(|world, editor| {
+                seek_steep(world);
+                by_hand(world, editor);
+            })));
             steps.push(Step::Wait(2));
             continue;
         }
@@ -497,14 +810,85 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
         })));
         steps.push(Step::Wait(2));
     }
+    let lived_in = number("SETTLE_FOLK", 0.0) as u32;
+    if lived_in > 0 {
+        let_them_live(&mut steps, hour, lived_in);
+    }
     for (n, v) in views {
         let name = Box::leak(format!("{n}_{}", v.name).into_boxed_str());
         steps.push(Step::Do(Box::new(move |world, editor| {
             hold_hour(world, hour);
-            look(world, editor, &v);
+            match n {
+                701 => look_down_the_street(world, editor),
+                710 | 711 => look_at_a_garden(world, editor, n == 711),
+                712 | 713 => look_at_people(world, editor, n - 712),
+                _ => look(world, editor, &v),
+            }
         })));
         steps.push(Step::Wait(wait));
         steps.push(Step::Shot(name));
     }
+    ShotScript::new(dir, steps)
+}
+
+/// Somebody's first minutes: the card of first steps in the courtyard a new scene has (950),
+/// over the land its first button makes (951), with a village in hand (952), and with one
+/// built (953). `START_WAIT` is the frames before each picture.
+pub fn kit_start(dir: impl Into<PathBuf>) -> ShotScript {
+    let wait = number("START_WAIT", 14.0) as u32;
+    let hour = number("START_HOUR", 16.6);
+    let spot = DVec3::new(0.0, 0.0, -30.0);
+    let shot = |steps: &mut Vec<Step>, name: &'static str| {
+        steps.push(Step::Do(Box::new(move |world, _| hold_hour(world, hour))));
+        steps.push(Step::Wait(wait));
+        steps.push(Step::Shot(name));
+    };
+    let mut steps = vec![
+        Step::Do(Box::new(|world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            editor.selection.clear();
+            editor.tool = Tool::Build;
+            editor.grid = false;
+            editor.icons = false;
+        })),
+        Step::Wait(4),
+    ];
+    shot(&mut steps, "950_start_here");
+    steps.push(Step::Do(Box::new(|world, editor| {
+        crate::town_start::take(0, world, editor);
+        crate::town_clear::lay_mild_country(world);
+        if let Some(mut f) = world.get_resource_mut::<engine_foliage::FoliageLoading>() {
+            f.background = false;
+        }
+        if let Some(mut woods) = world.get_resource_mut::<engine_foliage::NearWoods>() {
+            woods.background = false;
+        }
+    })));
+    steps.push(Step::Wait(6));
+    shot(&mut steps, "951_your_land");
+    steps.push(Step::Do(Box::new(move |world, editor| {
+        crate::town_start::take(1, world, editor);
+        editor.build.settle.roll = 1;
+        let at = ground(world, spot.x, spot.z);
+        if let Some(p) = editor.view.and_then(|v| v.project(at)) {
+            world
+                .resource_mut::<crate::egui_bridge::EguiInput>()
+                .injected
+                .push(egui::Event::PointerMoved(p));
+        }
+    })));
+    shot(&mut steps, "952_a_village_in_hand");
+    steps.push(Step::Do(Box::new(move |world, editor| {
+        let at = ground(world, spot.x, spot.z);
+        crate::town::clear_ghost(world, &mut editor.build);
+        editor.build.settle.roll = 1;
+        let turns = editor.build.turns;
+        town_settle::plan_at(world, &mut editor.build.settle, turns, at);
+        let n = town_settle::build(world, editor);
+        engine::core::log::info!("start: a village of {n} houses");
+        editor.build.settle.kind = None;
+    })));
+    shot(&mut steps, "953_a_village_built");
     ShotScript::new(dir, steps)
 }

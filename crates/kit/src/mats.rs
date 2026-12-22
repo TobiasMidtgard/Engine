@@ -226,7 +226,7 @@ impl Mat {
                 | Mat::WardViolet
                 | Mat::HushLantern
                 | Mat::Runnel
-                | Mat::Drawn(Art::Flame(_) | Art::Shaft)
+                | Mat::Drawn(Art::Flame(_) | Art::Shaft | Art::Evening(_))
         )
     }
 
@@ -253,7 +253,14 @@ impl Mat {
             Drawn(Art::Flame(_) | Art::Shaft) => "default",
             Drawn(Art::Shield(_)) => "wood",
             Drawn(Art::Tower(_)) => "concrete",
-            Drawn(Art::Hay | Art::Tuft(_) | Art::Ivy(_) | Art::Posy(_)) => "leaves",
+            Drawn(
+                Art::Hay
+                | Art::Tuft(_)
+                | Art::Ivy(_)
+                | Art::Posy(_)
+                | Art::Bloom(_)
+                | Art::Hedge(_),
+            ) => "leaves",
             Drawn(_) => "fabric",
             Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
         }
@@ -532,6 +539,13 @@ pub fn material(m: Mat) -> StandardMaterial {
             m.double_sided = true;
             m
         }
+        Mat::Drawn(Art::Evening(_)) => {
+            let mut m = hex(0x000000)
+                .with_roughness(1.0)
+                .with_emissive([1.0; 3], 5.0);
+            m.receives_wetness = false;
+            m
+        }
         Mat::Drawn(Art::Shaft) => {
             let mut m = hex(0x000000)
                 .with_roughness(1.0)
@@ -552,7 +566,7 @@ pub fn material(m: Mat) -> StandardMaterial {
             m.double_sided = true;
             m
         }
-        Mat::Drawn(Art::Ivy(_) | Art::Posy(_)) => {
+        Mat::Drawn(Art::Ivy(_) | Art::Posy(_) | Art::Bloom(_) | Art::Hedge(_)) => {
             // (Matt: a sheen on hundreds of leaves turned a wall white against the light.)
             let mut m = hex(0xffffff)
                 .with_roughness(0.95)

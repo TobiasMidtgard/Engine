@@ -426,6 +426,23 @@ impl Builder {
         self.plain();
     }
 
+    /// A flat picture `size` that faces +Z and is not there from behind.
+    pub fn sheet(&mut self, art: Art, at: Vec3, size: Vec2) {
+        let mut m = Mesh::default();
+        for (u, v) in [(0.0f32, 0.0f32), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)] {
+            let mut p = engine_render::Vertex::new(
+                Vec3::new((u - 0.5) * size.x, (0.5 - v) * size.y, 0.0),
+                Vec3::Z,
+                Vec2::new(u, v),
+            );
+            p.color = [1.0; 4];
+            m.vertices.push(p);
+        }
+        m.indices = vec![0, 1, 2, 0, 2, 3];
+        self.plain();
+        self.add(Mat::Drawn(art), &m, at, Quat::IDENTITY);
+    }
+
     /// A small picture (leaves, flowers) on a card `size` bent out like a cushion, facing +Z,
     /// its normals fanned so that the light goes round it. `light` is its brightness.
     pub fn card(&mut self, art: Art, at: Vec3, rot: Quat, size: Vec2, light: f32) {

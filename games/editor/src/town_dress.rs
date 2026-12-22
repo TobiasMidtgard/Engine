@@ -861,24 +861,19 @@ pub fn street(world: &mut World, b: Entity) -> Vec<Entity> {
     out
 }
 
-/// The palette's row: the brush, and how much it leaves about.
-pub fn row(ui: &mut egui::Ui, dressed: &mut Dressed) {
+/// What the brush does, for its button.
+pub const TIP: &str = "Benches, barrels, firewood, a wash tub, a shop's sign and rain chains go \
+                       along a house's walls, and the ways in stay open";
+
+/// How much is put along the walls.
+pub fn rows(ui: &mut egui::Ui, dressed: &mut Dressed) {
+    ui.label(crate::theme::dim(
+        "Click a house, built or ready-made · again for another arrangement · Shift+click: the \
+         whole street · Ctrl+click takes one thing out",
+    ));
     ui.horizontal(|ui| {
-        ui.toggle_value(&mut dressed.brush, "🎍 Dress houses")
-            .on_hover_text(
-                "Click a house, built or ready-made: benches, barrels, firewood, a wash tub, \
-                 a shop's sign and rain chains go along its walls, and the ways in stay open. \
-                 Click it again for another arrangement; Shift+click dresses the whole street; \
-                 Ctrl+click takes one thing out. Esc puts the tool away",
-            );
         for much in Much::ALL {
-            let on = dressed.much == much;
-            if ui
-                .add_enabled(dressed.brush, egui::Button::selectable(on, much.label()))
-                .clicked()
-            {
-                dressed.much = much;
-            }
+            ui.selectable_value(&mut dressed.much, much, much.label());
         }
     });
 }

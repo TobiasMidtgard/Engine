@@ -50,6 +50,8 @@ pub struct BuildTool {
     /// Esc or a right click ends it).
     pub wall_from: Option<DVec3>,
     pub drawing_wall: bool,
+    /// How the blueprint in hand sits on the ground: what for and where that was found.
+    pub(crate) bp_lot: Option<(String, Transform, Option<crate::town_settle::Lot>)>,
     /// Where the blueprint's frame would go, and the wall's next tower.
     pub bp_hover: Option<Transform>,
     pub wall_hover: Option<DVec3>,
@@ -74,6 +76,14 @@ pub struct BuildTool {
     pub ward_roll: u32,
     /// A whole hamlet, village, town or castle at a click.
     pub settle: crate::town_settle::Settle,
+    /// The card of first steps.
+    pub start: crate::town_start::Start,
+    /// People live in what is built, while Play runs.
+    pub folk: bool,
+    /// Grass and wild flowers grow on a landscape of one's own once something stands on it.
+    pub wild: bool,
+    /// What the panel is open on: placing, drawing, finishing or looking.
+    pub page: Page,
     /// The palette's open tab (`town_ui::TABS`), and what was picked when it was last drawn:
     /// a pick made elsewhere (a script, a hotkey) brings its own tab to the front.
     pub tab: usize,
@@ -101,6 +111,10 @@ pub struct BuildTool {
     pub dressed: crate::town_dress::Dressed,
     pub paint: crate::town_paint::Painting,
     pub ruin: crate::town_ruin::Ruining,
+    /// Houses drawn by their floors.
+    pub sketch: crate::town_sketch::Sketch,
+    /// Buildings of one's own in the palette.
+    pub keep: crate::town_keep::Keep,
     /// Typed into the place id field: the building, the room name it started from, the text.
     pub rename: Option<(Entity, String, String)>,
     /// Roads, paths and streams.
@@ -113,16 +127,75 @@ pub struct BuildTool {
     pub chart_day: u64,
 }
 
+/// The Build tool's four pages, in the order one builds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Page {
+    /// Whole places, buildings and pieces out of the palette.
+    #[default]
+    Place,
+    /// Houses drawn by their floors.
+    Draw,
+    /// What stands is dressed, painted or left to fall to ruin.
+    Finish,
+    /// Hands off: the hour, the weather, and a walk through it.
+    See,
+}
+
 impl BuildTool {
-    /// Whether a click is for whole houses: to dress, to paint or to ruin them.
+    /// Opens a page and takes up what goes with it. Of the finishing brushes the paint is the
+    /// first at hand.
+    pub fn open(&mut self, page: Page) {
+        let same = self.page == page;
+        self.page = page;
+        match page {
+            Page::Draw => {
+                self.put_brushes_away();
+                self.sketch.on = true;
+            }
+            Page::Finish if same && self.on_houses() => {}
+            Page::Finish => {
+                self.put_brushes_away();
+                self.paint.brush = true;
+            }
+            Page::Place | Page::See => self.put_brushes_away(),
+        }
+    }
+
+    /// Nothing is picked for a click to put down but the plain piece.
+    pub fn drop_pick(&mut self) {
+        self.settle.kind = None;
+        self.blueprint = None;
+        self.model = None;
+        self.ward = None;
+        self.drawing_wall = false;
+        self.wall_from = None;
+        self.span_from = None;
+        self.lines.kind = None;
+        self.lines.drawing.clear();
+    }
+
+    /// Turns to the page of the brush that is up (a script, a hotkey or the first steps' card
+    /// took it up), and back to the palette when Esc put it down.
+    pub fn follow_the_brush(&mut self) {
+        let finishing = self.dressed.brush || self.paint.brush || self.ruin.brush;
+        self.page = match self.page {
+            _ if self.sketch.on => Page::Draw,
+            _ if finishing => Page::Finish,
+            Page::Draw | Page::Finish => Page::Place,
+            page => page,
+        };
+    }
+
+    /// Whether a click is for whole houses: to draw, to dress, to paint or to ruin them.
     pub fn on_houses(&self) -> bool {
-        self.dressed.brush || self.paint.brush || self.ruin.brush
+        self.sketch.on || self.dressed.brush || self.paint.brush || self.ruin.brush
     }
 
     pub fn put_brushes_away(&mut self) {
         self.dressed.brush = false;
         self.paint.brush = false;
         self.ruin.brush = false;
+        self.sketch.put_away();
     }
 }
 
@@ -135,6 +208,7 @@ impl Default for BuildTool {
             hip: false,
             variant: 0,
             blueprint: None,
+            bp_lot: None,
             bp_size: [3, 2, 2],
             wall_from: None,
             drawing_wall: false,
@@ -150,6 +224,10 @@ impl Default for BuildTool {
             ward_hover: None,
             ward_roll: 1,
             settle: Default::default(),
+            start: Default::default(),
+            folk: true,
+            wild: true,
+            page: Page::default(),
             tab: 0,
             tab_pick: String::new(),
             turns: 0,
@@ -166,6 +244,8 @@ impl Default for BuildTool {
             dressed: Default::default(),
             paint: Default::default(),
             ruin: Default::default(),
+            sketch: Default::default(),
+            keep: Default::default(),
             rename: None,
             lines: Default::default(),
             example: false,
@@ -789,10 +869,23 @@ pub fn blueprint_at(
         tool.hip,
         tool.variant,
     );
-    let yaw = tool.turns as f64 * std::f64::consts::FRAC_PI_2;
+    frame_at(world, tool.turns, plan.footprint, bp.floats, hit, exact)
+}
+
+/// Where the frame of something `footprint` meters large goes for a cursor on `hit`: see
+/// [`blueprint_at`].
+pub fn frame_at(
+    world: &mut World,
+    turns: u8,
+    footprint: [f64; 2],
+    floats: bool,
+    hit: DVec3,
+    exact: bool,
+) -> Option<Transform> {
+    let yaw = turns as f64 * std::f64::consts::FRAC_PI_2;
     let rot = DQuat::from_rotation_y(yaw);
-    let half = DVec3::new(plan.footprint[0] * 0.5, 0.0, plan.footprint[1] * 0.5);
-    if bp.floats {
+    let half = DVec3::new(footprint[0] * 0.5, 0.0, footprint[1] * 0.5);
+    if floats {
         let y = water_level(world, hit).map_or(hit.y, |w| w.max(hit.y)) + 0.6;
         let mut at = hit - rot * half;
         if !exact {
@@ -822,6 +915,32 @@ pub fn blueprint_at(
     Some(Transform::from_translation(at).with_rotation(rot.as_quat()))
 }
 
+/// How the tool's blueprint sits on the ground with its frame at `root`; `None` for what
+/// floats, stands on a raft or is no building.
+fn blueprint_lot(
+    world: &mut World,
+    tool: &BuildTool,
+    root: &Transform,
+) -> Option<crate::town_settle::Lot> {
+    let bp = crate::town_blueprints::find(tool.blueprint?)?;
+    if bp.floats || raft_grid(world, root.translation + DVec3::Y * 0.05).is_some() {
+        return None;
+    }
+    let size = if bp.sized { tool.bp_size } else { bp.size };
+    let plan = crate::town_blueprints::plan_varied(
+        bp.key,
+        size,
+        tool.style,
+        tool.cover,
+        tool.hip,
+        tool.variant,
+    );
+    plan.building.as_ref()?;
+    let look = (tool.style, tool.cover, tool.hip);
+    let wide = DVec2::from_array(plan.footprint);
+    crate::town_settle::by_hand(world, bp.key, size, look, root, wide)
+}
+
 /// Stamp the tool's blueprint with its frame at `root`: a new building (room, use, name) with
 /// every piece as its child, or loose pieces for towers and gates. One undo step.
 pub fn stamp(world: &mut World, editor: &mut Editor, root: Transform) -> Option<Entity> {
@@ -835,8 +954,17 @@ pub fn stamp(world: &mut World, editor: &mut Editor, root: Transform) -> Option<
         tool.hip,
         tool.variant,
     );
+    let lot = blueprint_lot(world, &editor.build, &root);
     let mut commands = Vec::new();
     let made = match plan.building.clone() {
+        Some(_) if lot.is_some() => {
+            let b = lot.and_then(|lot| {
+                let tool = &editor.build;
+                crate::town_settle::put_up(world, tool, &lot, plan.clone(), false, &mut commands)
+            });
+            editor.build.building = b;
+            b
+        }
         Some((name, use_)) => {
             let (b, cmd) = new_building_named(world, &editor.build, root, name, use_);
             commands.push(cmd);
@@ -2731,6 +2859,12 @@ type Ghost = (Transform, Vec<(KitPiece, Transform)>, String);
 
 /// What the ghost shows: pieces in its frame.
 fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
+    if tool.sketch.on {
+        return tool.sketch.ghost.clone();
+    }
+    if tool.keep.pick.is_some() {
+        return tool.keep.ghost();
+    }
     if tool.settle.kind.is_some() {
         let (items, key) = crate::town_settle::ghost(&tool.settle)?;
         return Some((Transform::IDENTITY, items, key));
@@ -2759,7 +2893,12 @@ fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
             "bp:{:?}:{:?}:{:?}:{:?}:{}:{}",
             tool.blueprint, tool.bp_size, tool.style, tool.cover, tool.hip, tool.variant
         );
-        let items = plan.items.into_iter().map(|i| (i.piece, i.at)).collect();
+        let mut items: Vec<_> = plan.items.into_iter().map(|i| (i.piece, i.at)).collect();
+        if let Some((_, _, Some(lot))) = &tool.bp_lot {
+            items.extend(crate::town_settle::under(lot));
+            let key = format!("{key}:{:.2}:{:.2}", lot.footing, lot.steps);
+            return Some((lot.at, items, key));
+        }
         return Some((root, items, key));
     }
     if tool.drawing_wall {
@@ -2871,7 +3010,7 @@ pub fn clear_ghost(world: &mut World, tool: &mut BuildTool) {
     }
 }
 
-fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
+pub(crate) fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
     let mut out = HashSet::new();
     if let Some((g, _)) = tool.ghost {
         let mut stack = vec![g];
@@ -2950,6 +3089,27 @@ pub fn update_cutaway(world: &mut World, editor: &mut Editor) {
     editor.build.cut = want;
 }
 
+/// Hands off: nothing is put down, and a click on a house shows who lives and works there.
+fn look(world: &mut World, editor: &mut Editor, view: &ViewInfo, response: &egui::Response) {
+    editor.build.hover = None;
+    editor.build.span_from = None;
+    editor.build.doomed = None;
+    clear_ghost(world, &mut editor.build);
+    crate::town_lines::clear_ghost(world, &mut editor.build.lines);
+    let Some(pos) = response.hover_pos() else {
+        return;
+    };
+    let (origin, dir) = view.ray(pos);
+    let house = crate::picking::pick_mesh(world, origin, dir)
+        .and_then(|(e, _)| crate::town_dress::house_of(world, e));
+    if let Some(b) = house {
+        crate::town_dress::outline(world, b);
+    }
+    if response.clicked() {
+        editor.build.building = house.filter(|b| world.get::<Building>(*b).is_some());
+    }
+}
+
 /// The tool in the scene view: the ghost under the cursor, click to place, Ctrl+click to take
 /// a piece out, R to turn, Shift to place freely.
 pub fn brush(
@@ -2962,14 +3122,23 @@ pub fn brush(
     if editor.build.on_houses() {
         editor.build.hover = None;
         editor.build.span_from = None;
-        clear_ghost(world, &mut editor.build);
+        editor.build.doomed = None;
         crate::town_lines::clear_ghost(world, &mut editor.build.lines);
+        if crate::town_sketch::brush(ui, world, editor, view, response) {
+            update_ghost(world, &mut editor.build);
+            return;
+        }
+        clear_ghost(world, &mut editor.build);
         if crate::town_dress::brush(ui, world, editor, view, response)
             || crate::town_paint::brush(ui, world, editor, view, response)
             || crate::town_ruin::brush(ui, world, editor, view, response)
         {
             return;
         }
+    }
+    if editor.build.page == Page::See && !ui.input(|i| i.modifiers.command) {
+        look(world, editor, view, response);
+        return;
     }
     if editor.build.lines.kind.is_some() {
         editor.build.hover = None;
@@ -3002,7 +3171,7 @@ pub fn brush(
             .and_then(|(e, _)| piece_of(world, e).or_else(|| model_of(world, e)));
         editor.build.doomed = picked;
         if let Some(e) = picked {
-            outline_piece(world, e);
+            outline_piece(world, e, [1.0, 0.35, 0.3, 1.0]);
             if response.clicked() {
                 remove(world, editor, e);
             }
@@ -3021,6 +3190,24 @@ pub fn brush(
         clear_ghost(world, &mut editor.build);
         return;
     };
+    if let Some(ground) = editor.build.keep.picked().map(|k| k.footprint) {
+        editor.build.hover = None;
+        editor.build.span_from = None;
+        let turns = editor.build.turns;
+        let root = frame_at(world, turns, ground, false, hit, shift);
+        if editor.build.keep.hover != root {
+            editor.build.keep.hover = root;
+            editor.build.keep.lot = root.and_then(|r| crate::town_keep::lot(world, &r, ground));
+        }
+        update_ghost(world, &mut editor.build);
+        if response.clicked()
+            && let Some(root) = editor.build.keep.hover
+        {
+            clear_ghost(world, &mut editor.build);
+            crate::town_keep::stamp(world, editor, root);
+        }
+        return;
+    }
     if editor.build.settle.kind.is_some() {
         editor.build.hover = None;
         editor.build.span_from = None;
@@ -3071,11 +3258,28 @@ pub fn brush(
     if editor.build.blueprint.is_some() {
         editor.build.hover = None;
         editor.build.bp_hover = blueprint_at(world, &editor.build, hit, shift);
+        // (Felt anew only where or what it is has changed.)
+        if let Some(root) = editor.build.bp_hover {
+            let tool = &editor.build;
+            let what = format!(
+                "{:?}{:?}{:?}{:?}{}{}",
+                tool.blueprint, tool.bp_size, tool.style, tool.cover, tool.hip, tool.variant
+            );
+            let known = tool
+                .bp_lot
+                .as_ref()
+                .is_some_and(|(w, r, _)| *w == what && *r == root);
+            if !known {
+                let lot = blueprint_lot(world, &editor.build, &root);
+                editor.build.bp_lot = Some((what, root, lot));
+            }
+        }
         update_ghost(world, &mut editor.build);
         if response.clicked()
             && let Some(root) = editor.build.bp_hover
         {
             stamp(world, editor, root);
+            editor.build.bp_lot = None;
             // The next stamp of a varied blueprint is a different one.
             let variant = &mut editor.build.variant;
             if *variant != 0 {
@@ -3183,7 +3387,7 @@ pub fn span_end(hit: DVec3, from: Option<DVec3>, exact: bool) -> DVec3 {
     at
 }
 
-fn outline_piece(world: &mut World, e: Entity) {
+pub(crate) fn outline_piece(world: &mut World, e: Entity, color: [f32; 4]) {
     let corners = crate::snap::box_corners(world, e);
     if corners.is_empty() {
         return;
@@ -3195,7 +3399,7 @@ fn outline_piece(world: &mut World, e: Entity) {
     }
     world
         .resource_mut::<engine::debug::DebugDraw>()
-        .aabb(lo, hi, [1.0, 0.35, 0.3, 1.0])
+        .aabb(lo, hi, color)
         .on_top();
 }
 
@@ -3256,6 +3460,28 @@ mod tests {
 
     /// A click anywhere on the roof near its edge finds the edge that looks at the eye, and
     /// what is under it; one on the ground, or too far in, finds none.
+    #[test]
+    fn a_page_takes_up_its_brush_and_a_brush_turns_to_its_page() {
+        let mut tool = BuildTool::default();
+        tool.open(Page::Finish);
+        assert!(tool.paint.brush, "the paint is the first at hand");
+        // Another brush of the same page: it stays, and so does the page.
+        (tool.paint.brush, tool.ruin.brush) = (false, true);
+        tool.open(Page::Finish);
+        tool.follow_the_brush();
+        assert!(tool.ruin.brush && tool.page == Page::Finish);
+        tool.open(Page::Draw);
+        assert!(tool.sketch.on && !tool.ruin.brush);
+        // Esc puts it down: back to the palette.
+        tool.put_brushes_away();
+        tool.follow_the_brush();
+        assert_eq!(tool.page, Page::Place);
+        // Nothing to hold, so looking is left by nothing but a click.
+        tool.open(Page::See);
+        tool.follow_the_brush();
+        assert!(tool.page == Page::See && !tool.on_houses());
+    }
+
     #[test]
     fn a_chain_hangs_from_the_edge_of_the_eave_one_clicks() {
         use engine::render::ResolvedMesh;

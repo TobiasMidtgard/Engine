@@ -235,6 +235,8 @@ mod tests {
             include_str!("town_mood.rs"),
             include_str!("town_paint.rs"),
             include_str!("town_ruin.rs"),
+            include_str!("town_sketch.rs"),
+            include_str!("town_start.rs"),
             include_str!("sheet_ui.rs"),
         ];
         let faces: Vec<_> = [

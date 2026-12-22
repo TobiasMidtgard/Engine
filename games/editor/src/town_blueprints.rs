@@ -1381,7 +1381,7 @@ fn house(
 
 /// Where the posts of a set of cells stand: every point of the outline where a wall bay ends,
 /// so the outline's corners and the joints between two bays of a straight wall.
-fn corners(cells: &[(i32, i32)]) -> Vec<DVec3> {
+pub(crate) fn corners(cells: &[(i32, i32)]) -> Vec<DVec3> {
     let mut out: Vec<DVec3> = Vec::new();
     for (at, yaw) in crate::town::perimeter(cells) {
         let along = DVec3::new(yaw.cos(), 0.0, -yaw.sin()) * (CELL * 0.5);

@@ -38,7 +38,7 @@ pub type Row = [f32; 2 + ACROSS];
 #[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KitRoad {
-    /// "street", "track", "path" or "stream".
+    /// "street", "track", "path", "garden" (a narrow path to a door) or "stream".
     pub kind: String,
     /// Across, meters.
     pub width: f32,
@@ -98,7 +98,7 @@ impl KitRoad {
         Some(match self.kind.as_str() {
             "street" => Sort::Street,
             "track" => Sort::Track,
-            "path" => Sort::Path,
+            "path" | "garden" => Sort::Path,
             "stream" => Sort::Stream,
             _ => return None,
         })
@@ -1226,10 +1226,11 @@ pub fn lay_roads(
 mod tests {
     use super::*;
 
-    const KINDS: [(&str, f32); 4] = [
+    const KINDS: [(&str, f32); 5] = [
         ("street", 4.6),
         ("track", 3.4),
         ("path", 1.6),
+        ("garden", 1.1),
         ("stream", 2.2),
     ];
 

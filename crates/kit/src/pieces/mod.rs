@@ -117,6 +117,8 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "umbrella" => rain::umbrella(p, b),
         "garden_bed" => garden::garden_bed(p, b),
         "tree_tub" => garden::tree_tub(p, b),
+        "flower_border" => garden::flower_border(p, b),
+        "hedge" => garden::hedge(p, b),
         "market_tent" => landmarks::market_tent(p, b),
         "hide_frame" => landmarks::hide_frame(p, b),
         "slipway" => landmarks::slipway(p, b),
