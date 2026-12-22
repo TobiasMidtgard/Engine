@@ -619,7 +619,7 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
             town::roof_building(world, editor, b);
         }
         if ui
-            .button("🪣 Dress it")
+            .button("🎍 Dress it")
             .on_hover_text(
                 "Put what people leave about a house along its walls: benches, barrels, \
                  firewood, a wash tub, a shop's sign, rain chains from the eaves. The ways in \

@@ -737,7 +737,7 @@ pub fn street(world: &mut World, b: Entity) -> Vec<Entity> {
 /// The palette's row: the brush, and how much it leaves about.
 pub fn row(ui: &mut egui::Ui, dressed: &mut Dressed) {
     ui.horizontal(|ui| {
-        ui.toggle_value(&mut dressed.brush, "🪣 Dress houses")
+        ui.toggle_value(&mut dressed.brush, "🎍 Dress houses")
             .on_hover_text(
                 "Click a house, built or ready-made: benches, barrels, firewood, a wash tub, \
                  a shop's sign and rain chains go along its walls, and the ways in stay open. \
