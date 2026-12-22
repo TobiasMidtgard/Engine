@@ -95,6 +95,8 @@ pub struct BuildTool {
     /// Picked in the panel's people lists.
     pub move_in: String,
     pub hire: String,
+    /// What "Dress it" leaves about, and what it put there.
+    pub dressed: crate::town_dress::Dressed,
     /// Typed into the place id field: the building, the room name it started from, the text.
     pub rename: Option<(Entity, String, String)>,
     /// Roads, paths and streams.
@@ -143,6 +145,7 @@ impl Default for BuildTool {
             cut: HashSet::new(),
             move_in: String::new(),
             hire: String::new(),
+            dressed: Default::default(),
             rename: None,
             lines: Default::default(),
             example: false,
@@ -176,7 +179,7 @@ pub struct Placement {
 // ----------------------------------------------------------------------------- buildings
 
 /// A building's frame: its root's place and turn (buildings are scene roots).
-fn frame(world: &World, b: Entity) -> (DVec3, DQuat) {
+pub(crate) fn frame(world: &World, b: Entity) -> (DVec3, DQuat) {
     world
         .get::<Transform>(b)
         .map_or((DVec3::ZERO, DQuat::IDENTITY), |t| {
@@ -184,11 +187,11 @@ fn frame(world: &World, b: Entity) -> (DVec3, DQuat) {
         })
 }
 
-fn to_local(f: (DVec3, DQuat), p: DVec3) -> DVec3 {
+pub(crate) fn to_local(f: (DVec3, DQuat), p: DVec3) -> DVec3 {
     f.1.inverse() * (p - f.0)
 }
 
-fn to_world(f: (DVec3, DQuat), t: Transform) -> Transform {
+pub(crate) fn to_world(f: (DVec3, DQuat), t: Transform) -> Transform {
     Transform {
         translation: f.0 + f.1 * t.translation,
         rotation: f.1.as_quat() * t.rotation,
@@ -474,7 +477,7 @@ const EAVE_REACH: f64 = 1.5;
 /// The edge of the eave or balcony the cursor's point `hit` is on or near, going out from it
 /// toward the eye: a point just off the edge, as high as the edge is, and what is straight
 /// under it (the ground, a barrel's water). `None` where there is no such drop.
-fn eave(
+pub(crate) fn eave(
     world: &mut World,
     hit: DVec3,
     eye: DVec3,
@@ -667,7 +670,7 @@ fn spawn_piece(
     spawn_kit(world, &piece, local, parent)
 }
 
-fn despawn_piece(world: &mut World, e: Entity) -> Command {
+pub(crate) fn despawn_piece(world: &mut World, e: Entity) -> Command {
     let parent = world.get::<ChildOf>(e).map(|c| c.parent());
     let saved = scene_ops::save_entity(world, e);
     world.entity_mut(e).despawn();
@@ -1221,7 +1224,7 @@ pub fn span(world: &mut World, editor: &mut Editor, a: DVec3, b: DVec3) -> Optio
 
 /// The style most of a building's walls are in at `level` (its own style for the roof's
 /// gables); timber when it has none.
-fn wall_style(world: &World, placed: &[Placed], level: i32) -> Style {
+pub(crate) fn wall_style(world: &World, placed: &[Placed], level: i32) -> Style {
     let mut count = [0usize; 4];
     for p in placed
         .iter()

@@ -891,6 +891,86 @@ pub fn kit_compare(dir: impl Into<PathBuf>) -> ShotScript {
     ShotScript::new(dir, steps)
 }
 
+/// "Dress it" (`--script kit_dress`): four houses in a row on a meadow and a raft house on
+/// black water, bare as the blueprints stamp them (660 on), dressed with one press each
+/// (670 on), and pressed again with "A lot" (680 on).
+pub fn kit_dress(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::town_dress::{Much, dress};
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let street: [(&'static str, DVec3, DVec3); 4] = [
+        ("a_street", v(-17.0, 3.4, 17.0), v(-1.0, 1.6, 1.0)),
+        ("a_house", v(5.5, 2.0, 12.5), v(-0.5, 1.4, 3.0)),
+        ("a_shop", v(9.0, 1.9, 11.5), v(15.0, 1.3, 3.5)),
+        ("a_townhouse", v(-9.5, 1.9, 12.5), v(-14.5, 1.4, 5.0)),
+    ];
+    let raft: [(&'static str, DVec3, DVec3); 2] = [
+        ("a_raft_house", v(-9.0, 3.2, 12.0), v(0.0, 1.8, 0.0)),
+        ("its_corner", v(7.5, 2.2, 8.5), v(2.0, 1.2, 1.5)),
+    ];
+    let mut steps = Vec::new();
+    for water in [false, true] {
+        steps.push(Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            editor.grid = false;
+            editor.icons = false;
+            if water {
+                crate::editor::new_scene(world, editor);
+                crate::scene_ops::clear_scene(world);
+                editor.history.clear();
+                editor.selection.clear();
+                lake(world, v(0.0, 0.0, 0.0), 0.0);
+                let (key, at) = ("raft_house", v(0.0, 0.0, 0.0));
+                stamp(world, editor, key, [2, 2, 3], Style::Lacquer, None, at, 0);
+            } else {
+                crate::shots::meadow(world, editor);
+                let (t, s) = (Style::Timber, Style::Stone);
+                for (key, size, style, cover, x) in [
+                    ("townhouse", [2, 3, 3], t, Some(Cover::Clay), -14.5),
+                    ("house", [3, 2, 2], t, None, 0.0),
+                    ("shop", [2, 2, 2], s, None, 14.5),
+                ] {
+                    let at = v(x, 0.0, 0.0);
+                    stamp(world, editor, key, size, style, cover, at, 0);
+                }
+                let (key, at) = ("cottage", v(-3.0, 0.0, 24.0));
+                stamp(world, editor, key, [2, 2, 1], t, None, at, 2);
+            }
+        })));
+        steps.push(Step::Wait(3));
+        steps.push(Step::Do(Box::new(|world, _| hold_hour(world, 16.0))));
+        let views: &[_] = if water { &raft } else { &street };
+        for (take, much) in [None, Some(Much::LivedIn), Some(Much::Lot)]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(much) = much {
+                steps.push(Step::Do(Box::new(move |world, editor| {
+                    editor.build.dressed.much = much;
+                    for (b, name) in crate::town::buildings(world) {
+                        let n = dress(world, editor, b);
+                        engine::core::log::info!("dress: {name}, {n} things");
+                    }
+                    editor.selection.clear();
+                })));
+            }
+            for (k, &(name, eye, to)) in views.iter().enumerate() {
+                steps.push(Step::Camera(eye, to));
+                steps.push(Step::Wait(wait));
+                let how = ["bare", "dressed", "dressed_a_lot"][take];
+                let n = 660 + 10 * take + k + if water { street.len() } else { 0 };
+                steps.push(Step::Shot(Box::leak(
+                    format!("{n}_{name}_{how}").into_boxed_str(),
+                )));
+            }
+        }
+    }
+    ShotScript::new(dir, steps)
+}
+
 /// A village round a market and a walled castle beside it, every building stamped from a
 /// blueprint and the castle's curtain drawn with the wall tool, as a player would.
 pub fn kit_village(dir: impl Into<PathBuf>) -> ShotScript {

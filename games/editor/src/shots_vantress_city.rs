@@ -5982,7 +5982,8 @@ impl Run {
 /// of the two views of the whole city (see `Take::list`), `VANTRESS_WATER=slate` the cleaner
 /// water the city had before,
 /// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from above the
-/// roofs are taken by day and in the evening, in tenths of a stop (-13, -7; `VANTRESS_AIR_EV`,
+/// roofs are taken by day and in the evening, in tenths of a stop (-13, -7; the streets'
+/// `VANTRESS_STREET_EV`, 0; `VANTRESS_AIR_EV`,
 /// 14, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
 /// `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the channels' twin masts
 /// out; `VANTRESS_TRY` takes trial views (520 on, 570 on).
@@ -6062,6 +6063,9 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     // trees came out pale as frost).
     let by_day = stops("VANTRESS_DAY_EV", -13);
     let at_dusk = stops("VANTRESS_EV", -7);
+    // The streets are taken at the meter; in the rain at dusk it reads the lanterns and the
+    // sky's last light, and would leave the houses between them black.
+    let street = stops("VANTRESS_STREET_EV", 0);
     // In the blue hour the meter reads the lanterns and would leave the water and the swamp
     // black: the whole city is taken a stop and a half over it.
     let air_dusk = stops("VANTRESS_AIR_EV", 14);
@@ -6503,7 +6507,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                 // would leave the quarter itself in the dark.
                 (_, true) if pass == 0 && k == 4 => compensation + 1.5,
                 (_, true) => compensation,
-                _ => 0.0,
+                _ => street,
             };
             let takes = match (far, pass) {
                 (false, _) => vec![Take::at(hour)],

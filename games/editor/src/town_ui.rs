@@ -615,6 +615,30 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
             town::roof_building(world, editor, b);
         }
     });
+    // One click for all that people leave about a house.
+    ui.horizontal(|ui| {
+        if ui
+            .button("🪣 Dress it")
+            .on_hover_text(
+                "Put what people leave about a house along its walls: benches, barrels, \
+                 firewood, a wash tub, a shop's sign, rain chains from the eaves. The ways in \
+                 stay open. Press again for another arrangement; what you put there yourself \
+                 stays. Shift+click dresses every building.",
+            )
+            .clicked()
+        {
+            if ui.input(|i| i.modifiers.shift) {
+                for (e, _) in &list {
+                    crate::town_dress::dress(world, editor, *e);
+                }
+            } else {
+                crate::town_dress::dress(world, editor, b);
+            }
+        }
+        for much in crate::town_dress::Much::ALL {
+            ui.selectable_value(&mut editor.build.dressed.much, much, much.label());
+        }
+    });
     let Some(room) = world.get::<Room>(b).cloned() else {
         return;
     };

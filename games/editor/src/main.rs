@@ -100,6 +100,7 @@ mod thumbs;
 mod town;
 mod town_blueprints;
 mod town_days;
+mod town_dress;
 mod town_file;
 mod town_lines;
 mod town_mood;
@@ -250,6 +251,7 @@ fn main() {
             Some("kit_wards") => shots_kit::kit_wards(dir),
             Some("kit_street") => shots_kit::kit_street(dir),
             Some("kit_rain") => shots_kit::kit_rain(dir),
+            Some("kit_dress") => shots_kit::kit_dress(dir),
             Some("vantress") => shots_vantress::vantress(dir),
             Some("vantress_rafts") => shots_vantress::rafts(dir),
             Some("vantress_city") => {
