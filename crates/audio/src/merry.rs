@@ -14,6 +14,11 @@
 //!   landed (AnimationTrigger `flinch`) and roars when one goes down (`knocked_down`); the
 //!   fists swish (`punch`) and land.
 //!
+//! Where the room's own recordings have loaded (`merry.json`) they play under or in place of
+//! the synthesis: tankards knocked and the room's "cheers!", the ring's crowd shouting a fight
+//! on (louder as it heats up), its "ooh" at a blow and its roar at a knock-down, fists on
+//! bodies, a body on the boards, and the dance clapped off.
+//!
 //! Tunes: three branles in the manner of Arbeau's (1589) and a drinking song in six-eight,
 //! written for this, in just intonation against the drones (bagpipe scale after Macpherson's
 //! chanter measurements: the third 5:4, the sixth 5:3, the seventh near 7:4). Hand claps are
@@ -27,8 +32,11 @@ use engine_core::prelude::*;
 use engine_world::StoryEvent;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::{Bed, Held, Rec};
 use crate::dsp::{Biquad, Noise, Resonator};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::singing::{Onset, Singer, Syllable, Throat, Vowel, syllable};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
@@ -48,6 +56,41 @@ pub const NEAR_M: f32 = 35.0;
 pub const MOST_GREENS: usize = 2;
 pub const MOST_SONGS: usize = 2;
 pub const MOST_RINGS: usize = 2;
+
+/// Recorded levels (RMS at full gain), set against the synthesis they stand for.
+const CLINK_RMS: f32 = 0.06;
+const CHEERS_RMS: f32 = 0.12;
+const PUNCH_RMS: f32 = 0.12;
+const FALL_RMS: f32 = 0.09;
+const OOH_RMS: f32 = 0.09;
+const ROAR_RMS: f32 = 0.13;
+const APPLAUSE_RMS: f32 = 0.05;
+/// The ring's crowd bed at rest and at its loudest.
+const CROWD_REST: f32 = 0.04;
+const CROWD_HOT: f32 = 0.1;
+
+/// Recorded takes (`assets/audio/merry.json`): `toast_clink`, `toast_cheer`, `fight_crowd`,
+/// `fight_ooh`, `fight_roar`, `punch_body`, `bodyfall_wood`, `small_applause`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: std::sync::OnceLock<Vec<TakeFile>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/merry.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/merry.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// The first of `species` that has a take, played: whether one did.
+fn take_any(rec: &mut Rec, f: &mut Foley, species: &[&str], at: f32, rms: f32, max_s: f32) -> bool {
+    species.iter().any(|s| rec.take(f, s, at, rms, max_s))
+}
 
 // ---------------------------------------------------------------------------------------------
 // Tunes
@@ -1267,6 +1310,9 @@ pub struct CheerCrowd {
     ending: bool,
     /// After a knock-down: a roar, then more.
     roar: f32,
+    /// A recorded crowd under the shouts (`fight_crowd`), louder as it heats up.
+    crowd: Option<Bed>,
+    scratch: Vec<f32>,
 }
 
 impl CheerCrowd {
@@ -1299,7 +1345,17 @@ impl CheerCrowd {
             fade: 1.0,
             ending: false,
             roar: 0.0,
+            crowd: None,
+            scratch: Vec::new(),
         }
+    }
+
+    /// With a recorded crowd under the shouts, which then stand back a little.
+    pub(crate) fn with_crowd(mut self, takes: Held, seed: u64) -> Self {
+        if !takes.is_empty() {
+            self.crowd = Some(Bed::new(self.fs, takes, 0.8, seed ^ 0xC0D));
+        }
+        self
     }
 
     /// Most at once: an "ooh" falling, or (everyone) a roar.
@@ -1326,10 +1382,27 @@ impl CheerCrowd {
 impl Sound for CheerCrowd {
     fn fill(&mut self, out: &mut [f32]) -> usize {
         let dt = 1.0 / self.fs;
+        let mut bed = std::mem::take(&mut self.scratch);
+        bed.clear();
+        bed.resize(out.len(), 0.0);
+        let shouts = match &mut self.crowd {
+            Some(c) => {
+                let heat = (self.excite + self.roar).min(1.0);
+                // A few watching murmur; a packed ring roars.
+                let many = (self.n as f32 / 6.0).clamp(0.4, 1.0);
+                c.fill(
+                    &mut bed,
+                    (CROWD_REST + (CROWD_HOT - CROWD_REST) * heat) * many,
+                );
+                0.55
+            }
+            None => 1.0,
+        };
         for (i, o) in out.iter_mut().enumerate() {
             if self.ending {
                 self.fade -= dt / 1.5;
                 if self.fade <= 0.0 {
+                    self.scratch = bed;
                     return i;
                 }
             }
@@ -1361,8 +1434,9 @@ impl Sound for CheerCrowd {
                 }
                 y += v.singer.sample();
             }
-            *o = y * 1.3 / (self.n.max(1) as f32).sqrt() * self.fade;
+            *o = (y * 1.3 / (self.n.max(1) as f32).sqrt() * shouts + bed[i]) * self.fade;
         }
+        self.scratch = bed;
         out.len()
     }
 
@@ -1393,10 +1467,29 @@ pub struct Toast {
 
 impl Toast {
     pub fn new(fs: f32, cups: usize, seed: u64) -> Self {
+        Self::build(fs, cups, seed, None)
+    }
+
+    /// With recorded tankards and the room's "cheers!" where they have loaded.
+    pub(crate) fn recorded(fs: f32, cups: usize, seed: u64, rec: &mut Rec) -> Self {
+        Self::build(fs, cups, seed, Some(rec))
+    }
+
+    fn build(fs: f32, cups: usize, seed: u64, rec: Option<&mut Rec>) -> Self {
         let mut rng = Noise::new(seed | 1);
         let mut f = Foley::new(fs, Noise::new(seed ^ 0x70A5));
         let cups = cups.clamp(2, 8);
-        for k in 0..cups / 2 + 1 {
+        // A bigger toast is a louder one.
+        let more = (cups as f32 / 4.0).sqrt();
+        let (clinked, cheered) = match rec {
+            Some(rec) => {
+                let c = rec.take(&mut f, "toast_clink", 0.05, CLINK_RMS * more, 1.4);
+                let h = take_any(rec, &mut f, &["toast_cheer"], 0.5, CHEERS_RMS * more, 1.8);
+                (c, h)
+            }
+            None => (false, false),
+        };
+        for k in 0..if clinked { 0 } else { cups / 2 + 1 } {
             let at = rng.range(0.0, 0.35) + k as f32 * 0.04;
             // Pewter rings, earthenware and wood knock.
             match rng.next_u32() % 3 {
@@ -1436,7 +1529,7 @@ impl Toast {
             s.grains = 0.2;
         }
         f.last(0.6);
-        let voices = (0..cups.min(6))
+        let voices = (0..if cheered { 0 } else { cups.min(6) })
             .map(|k| {
                 let (t, woman) = Throat::of(seed.wrapping_add(k as u64 * 313 + 1));
                 let hz = if woman {
@@ -1456,10 +1549,10 @@ impl Toast {
         Self {
             foley: f,
             scratch: Vec::new(),
+            len: if cheered { 2.4 } else { 1.6 },
             voices,
             t: 0.0,
             fs,
-            len: 1.6,
         }
     }
 }
@@ -1526,6 +1619,68 @@ pub(crate) fn fist(fs: f32, landed: bool, seed: u64) -> Foley {
         f.whoosh(0.0, 0.2, 1_400.0, 500.0, 0.12);
         f.last(0.25);
     }
+    f
+}
+
+/// A blow landing as recorded (`punch_body`, else the fight foley's `punch`), with the body's
+/// own thud under it; the swing, and anything with no take loaded, as [`fist`].
+pub(crate) fn fist_recorded(fs: f32, landed: bool, seed: u64, rec: &mut Rec) -> Foley {
+    if !landed {
+        return fist(fs, false, seed);
+    }
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0xF158));
+    if !take_any(rec, &mut f, &["punch_body", "punch"], 0.0, PUNCH_RMS, 0.5) {
+        return fist(fs, true, seed);
+    }
+    let hz = rng.range(70.0, 110.0);
+    f.strike(
+        0.0,
+        0.004,
+        0.45,
+        modes(fs, hz, &[(1.0, 0.08, 1.0), (2.3, 0.05, 0.5)]),
+    );
+    f.last(0.4);
+    f
+}
+
+/// A body on the boards as recorded (`bodyfall_wood`, else `bodyfall`), and the stool it
+/// knocks over; with no take loaded, as [`fall`].
+pub(crate) fn fall_recorded(fs: f32, seed: u64, rec: &mut Rec) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0xFA12));
+    if !take_any(
+        rec,
+        &mut f,
+        &["bodyfall_wood", "bodyfall"],
+        0.0,
+        FALL_RMS,
+        1.4,
+    ) {
+        return fall(fs, seed);
+    }
+    // The floor's weight under it.
+    f.strike(
+        0.1,
+        0.01,
+        0.5,
+        modes(fs, 62.0, &[(1.0, 0.14, 1.0), (1.8, 0.1, 0.5)]),
+    );
+    if rng.chance(0.6) {
+        for (at, force) in [(0.32, 0.5), (0.45, 0.3)] {
+            f.strike(
+                at,
+                0.002,
+                force,
+                modes(
+                    fs,
+                    rng.range(300.0, 450.0),
+                    &[(1.0, 0.08, 1.0), (2.6, 0.05, 0.5)],
+                ),
+            );
+        }
+    }
+    f.last(0.9);
     f
 }
 
@@ -1708,13 +1863,23 @@ pub(crate) struct MerryState {
     gone_greens: Vec<(DVec3, usize, f64)>,
     /// The applause's cheers, and when they die down.
     applause: Vec<(VoiceId, f64)>,
+    /// When a ring last "ooh"ed as recorded (they come no closer than [`OOH_GAP_S`]).
+    last_ooh: f64,
+    played: u64,
 }
 
-/// A dance's end: the dancers and the ring clapping, quick and ragged, dying away.
-pub(crate) fn applause(fs: f32, people: usize, seed: u64) -> Foley {
+/// The least time between two recorded "ooh"s, s.
+const OOH_GAP_S: f64 = 1.6;
+
+/// A dance's end: the dancers and the ring clapping, quick and ragged, dying away; a recorded
+/// small crowd clapping (`small_applause`) where one has loaded, with a few hands near by.
+pub(crate) fn applause_recorded(fs: f32, people: usize, seed: u64, rec: &mut Rec) -> Foley {
     let mut rng = Noise::new(seed | 1);
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x434c_4150));
-    for _ in 0..people.clamp(3, 16) {
+    let more = (people as f32 / 8.0).clamp(0.6, 1.5).sqrt();
+    let recorded = rec.take(&mut f, "small_applause", 0.0, APPLAUSE_RMS * more, 3.5);
+    let hands = if recorded { 3 } else { people.clamp(3, 16) };
+    for _ in 0..hands {
         // Each pair of hands its own pitch and pace, starting together, stopping in turn.
         let hz = rng.range(1_100.0, 2_600.0);
         let rate = rng.range(3.5, 5.5);
@@ -1778,6 +1943,7 @@ pub(crate) fn merry_sounds(
     mut triggers: MessageReader<AnimationTrigger>,
     mut cues: MessageWriter<AudioCue>,
     mut live: ResMut<crate::music::LiveMusic>,
+    mut recordings: ResMut<Recordings>,
     mut state: Local<MerryState>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -1785,6 +1951,12 @@ pub(crate) fn merry_sounds(
     let listener = audio.listener_position();
     let fs = audio.sample_rate();
     let state = &mut *state;
+    state.played += 1;
+    let mut rec = Rec {
+        recordings: &mut recordings,
+        wait: audio.is_offline(),
+        rng: Noise::new(0x4d45_5252 ^ state.played.wrapping_mul(0x9e37_79b9_7f4a_7c15)),
+    };
     for s in stories.read() {
         match s.kind.as_str() {
             "dance" => state.starts.push((Kind::Green, now)),
@@ -1975,12 +2147,28 @@ pub(crate) fn merry_sounds(
             g.excite = (g.excite + 0.15).min(1.0);
             if let Some(id) = g.voice {
                 audio.set_param(id, "ooh", 1.0);
+                // The ring winces as one, now and then.
+                if now - state.last_ooh > OOH_GAP_S && rec.rng.chance(0.7) {
+                    let mut f = Foley::new(fs, Noise::new(audio.next_seed()));
+                    let heat = 0.7 + 0.5 * g.excite;
+                    if take_any(
+                        &mut rec,
+                        &mut f,
+                        &["fight_ooh", "crowd_ooh"],
+                        0.05,
+                        OOH_RMS * heat,
+                        2.0,
+                    ) {
+                        state.last_ooh = now;
+                        audio.play(f, PlayOptions::at(g.at).range(3.0, RING_M).reverb(0.45));
+                    }
+                }
             }
         }
         if enabled && at.distance(listener) < NEAR_M as f64 {
             let seed = audio.next_seed();
             audio.play(
-                fist(fs, *landed, seed),
+                fist_recorded(fs, *landed, seed, &mut rec),
                 PlayOptions::at(at).range(1.0, NEAR_M).reverb(0.4),
             );
             if *landed {
@@ -2003,12 +2191,23 @@ pub(crate) fn merry_sounds(
             g.excite = 1.0;
             if let Some(id) = g.voice {
                 audio.set_param(id, "down", 1.0);
+                let mut f = Foley::new(fs, Noise::new(audio.next_seed()));
+                if take_any(
+                    &mut rec,
+                    &mut f,
+                    &["fight_roar", "crowd_cheer"],
+                    0.1,
+                    ROAR_RMS,
+                    3.5,
+                ) {
+                    audio.play(f, PlayOptions::at(g.at).range(3.0, RING_M).reverb(0.45));
+                }
             }
         }
         if enabled && at.distance(listener) < NEAR_M as f64 {
             let seed = audio.next_seed();
             let id = audio.play(
-                fall(fs, seed),
+                fall_recorded(fs, seed, &mut rec),
                 PlayOptions::at(at).range(1.0, NEAR_M).reverb(0.4),
             );
             if !id.is_none() {
@@ -2037,7 +2236,7 @@ pub(crate) fn merry_sounds(
             if enabled && at.distance(listener) < NEAR_M as f64 {
                 let seed = audio.next_seed();
                 let id = audio.play(
-                    Toast::new(fs, c.len().max(2), seed),
+                    Toast::recorded(fs, c.len().max(2), seed, &mut rec),
                     PlayOptions::at(at).range(1.5, NEAR_M).reverb(0.45),
                 );
                 if !id.is_none() {
@@ -2132,7 +2331,8 @@ pub(crate) fn merry_sounds(
                         (Box::new(s), 3.0, SONG_M, 0.5, "merry.song")
                     }
                     Kind::Ring => {
-                        let mut c = CheerCrowd::new(fs, g.seed);
+                        let crowd = Held::gather(rec.recordings, rec.wait, "fight_crowd");
+                        let mut c = CheerCrowd::new(fs, g.seed).with_crowd(crowd, g.seed);
                         c.set_param("people", g.count as f32);
                         c.set_param("excite", g.excite);
                         (Box::new(c), 3.0, RING_M, 0.45, "merry.ring")
@@ -2205,7 +2405,7 @@ pub(crate) fn merry_sounds(
         let seed = audio.next_seed();
         let people = n.max(6);
         let id = audio.play_boxed(
-            Box::new(applause(fs, people, seed)),
+            Box::new(applause_recorded(fs, people, seed, &mut rec)),
             PlayOptions::at(at)
                 .range(3.0, CLAP_M as f32)
                 .gain_db(4.0)
@@ -2341,6 +2541,52 @@ mod tests {
         assert!(roar > quiet, "roar {roar} vs {quiet}");
         let t = render(&mut Toast::new(FS, 5, 2), 3.0);
         assert!(t.len() < (2.0 * FS) as usize && rms(&t) > 0.005);
+    }
+
+    #[test]
+    fn the_room_has_its_recordings() {
+        for species in [
+            "toast_clink",
+            "toast_cheer",
+            "fight_crowd",
+            "fight_ooh",
+            "fight_roar",
+            "punch_body",
+            "bodyfall_wood",
+            "small_applause",
+        ] {
+            let cuts: usize = takes()
+                .iter()
+                .filter(|t| t.species == species)
+                .map(|t| t.cuts.len())
+                .sum();
+            assert!(cuts > 0, "{species}: no cuts");
+        }
+        // The crowd bed's takes outlast two of its crossfades, or the bed would drop them.
+        for t in takes().iter().filter(|t| t.species == "fight_crowd") {
+            for c in &t.cuts {
+                assert!(
+                    c.end - c.start > 2.0 * 0.8 + 0.5,
+                    "{}: a short bed cut",
+                    t.file
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn with_nothing_loaded_the_room_is_synthesized() {
+        let mut recordings = Recordings::default();
+        let mut rec = Rec {
+            recordings: &mut recordings,
+            wait: false,
+            rng: Noise::new(7),
+        };
+        // Recordings load in the background: the first toast is all synthesis.
+        let t = render(&mut Toast::recorded(FS, 5, 2, &mut rec), 3.0);
+        assert!(t.iter().any(|v| v.abs() > 0.01));
+        let c = CheerCrowd::new(FS, 4).with_crowd(Held::default(), 4);
+        assert!(c.crowd.is_none());
     }
 
     #[test]

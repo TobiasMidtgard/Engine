@@ -292,7 +292,7 @@ pub fn takes() -> &'static [TakeFile] {
 /// Every take file these sounds may play from.
 pub(crate) fn all_files() -> impl Iterator<Item = &'static TakeFile> {
     // One flat list rather than a chain of chains: a chain this deep overflows the compiler.
-    let all: [&'static [TakeFile]; 62] = [
+    let all: [&'static [TakeFile]; 63] = [
         takes(),
         crate::crafting::takes(),
         crate::fight_voices::takes(),
@@ -355,6 +355,7 @@ pub(crate) fn all_files() -> impl Iterator<Item = &'static TakeFile> {
         crate::torches::takes(),
         crate::ambience::water_takes(),
         crate::floes::takes(),
+        crate::merry::takes(),
     ];
     all.into_iter().flatten()
 }

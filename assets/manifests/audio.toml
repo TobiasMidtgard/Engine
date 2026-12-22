@@ -9278,3 +9278,213 @@ sha256 = "77059f2620a85111bd035ec84f5041a469be531a3e2ce3f6c65ddb55a83f7d66"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/GeorgeHopkins/sounds/537250/"
 author = "GeorgeHopkins"
+
+# A merry room: toasts, a fight's ring, blows and falls, applause
+# Merry (toast_clink): Heavy drinking glasses clinked together in a toast, many takes.
+[[file]]
+path = "audio/foley/merry/epicwizard_toast_clink_325195.ogg"
+url = "https://cdn.freesound.org/previews/325/325195_2291325-hq.ogg"
+sha256 = "cae2225b538c34e22bf4ee39ed121a5391f23d61a2db9674a8a34032d6d3e817"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EpicWizard/sounds/325195/"
+author = "EpicWizard"
+# Merry (toast_clink): Partly filled glasses clinked together in a toast, many takes.
+[[file]]
+path = "audio/foley/merry/epicwizard_toast_clink_325194.ogg"
+url = "https://cdn.freesound.org/previews/325/325194_2291325-hq.ogg"
+sha256 = "dd04c0690fcac72cbb27cb0d6adc040ec1f628bfecbaecb4d89b228359262e78"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EpicWizard/sounds/325194/"
+author = "EpicWizard"
+# Merry (toast_clink): Two heavy lowball glasses with drink in them clinked: cheers.
+[[file]]
+path = "audio/foley/merry/everythingsounds_toast_clink_609338.ogg"
+url = "https://cdn.freesound.org/previews/609/609338_3272432-hq.ogg"
+sha256 = "f39b77fc39c5439531942fb40129525c96e1202b981ab3181d989c5fe84b79c8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/everythingsounds/sounds/609338/"
+author = "everythingsounds"
+# Merry (toast_clink): Two glasses clinked together in a toast.
+[[file]]
+path = "audio/foley/merry/hoganthelogan_toast_clink_466776.ogg"
+url = "https://cdn.freesound.org/previews/466/466776_8451485-hq.ogg"
+sha256 = "a591b791077e7209d932ed95cb300479294b95f8dad9f4f17cb571404ce64899"
+license = "CC0-1.0"
+source = "https://freesound.org/people/HogantheLogan/sounds/466776/"
+author = "HogantheLogan"
+# Merry (toast_cheer): About seven people shouting together, outdoors.
+[[file]]
+path = "audio/foley/merry/sirderf_toast_cheer_332316.ogg"
+url = "https://cdn.freesound.org/previews/332/332316_2084653-hq.ogg"
+sha256 = "5fbf6c668d195a96feb46194cb5598174fb2f764a70720fe7bb0c26841097c96"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sirderf/sounds/332316/"
+author = "Sirderf"
+# Merry (toast_cheer): About seven people giving a short cheer, outdoors.
+[[file]]
+path = "audio/foley/merry/sirderf_toast_cheer_332307.ogg"
+url = "https://cdn.freesound.org/previews/332/332307_2084653-hq.ogg"
+sha256 = "d9a432e2be40ca334c715c35d1f060f1d2944c5b87216addba09d00d3bec00ab"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sirderf/sounds/332307/"
+author = "Sirderf"
+# Merry (toast_cheer): A small group of men shouting hey together.
+[[file]]
+path = "audio/foley/merry/khenshom_toast_cheer_527740.ogg"
+url = "https://cdn.freesound.org/previews/527/527740_6652872-hq.ogg"
+sha256 = "926ff24f2b3a07fc62235852f4085dc37cc20104f8fad6e683c65e0a2323d555"
+license = "CC0-1.0"
+source = "https://freesound.org/people/khenshom/sounds/527740/"
+author = "khenshom"
+# Merry (toast_cheer): A street crowd yelling yeah together on cue.
+[[file]]
+path = "audio/foley/merry/tomlija_toast_cheer_99636.ogg"
+url = "https://cdn.freesound.org/previews/99/99636_1163166-hq.ogg"
+sha256 = "101c63ddf3e75f547a7e1ba31d756dc2d4da5940eb6bc371b3af0cc7942166f1"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/99636/"
+author = "Tomlija"
+# Merry (fight_crowd): A group of men watching a fight: oohs, aahs, one shouting them on.
+[[file]]
+path = "audio/foley/merry/craigsmith_fight_crowd_486216.ogg"
+url = "https://cdn.freesound.org/previews/486/486216_2524442-hq.ogg"
+sha256 = "f4dcbaad385b7492be7eea14b2843a152f5bcb20affd653195c30c0f58d18b21"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/486216/"
+author = "craigsmith"
+# Merry (fight_crowd): A bar fight: men and women yelling and scuffling, things breaking.
+[[file]]
+path = "audio/foley/merry/craigsmith_fight_crowd_438405.ogg"
+url = "https://cdn.freesound.org/previews/438/438405_2524442-hq.ogg"
+sha256 = "d37ff04f10f0ec6daf86177f28c1ad78c62665fd646d9b8606b1b8b90bb90e14"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438405/"
+author = "craigsmith"
+# Merry (fight_crowd): A large group of men cheering, clapping, whistling and booing.
+[[file]]
+path = "audio/foley/merry/craigsmith_fight_crowd_675058.ogg"
+url = "https://cdn.freesound.org/previews/675/675058_2524442-hq.ogg"
+sha256 = "f2ca4a97cc9680ea0327b1aba9a79c545f2cbe50e2fec2c105235197c65dbec9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/675058/"
+author = "craigsmith"
+# Merry (fight_ooh): A group of voices going ooh together.
+[[file]]
+path = "audio/foley/merry/challsmith_fight_ooh_870650.ogg"
+url = "https://cdn.freesound.org/previews/870/870650_18412227-hq.ogg"
+sha256 = "902510444c7c8cb6fe6ec105e147d494283b843730c106bce36e99d118ae6560"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CHallSmith/sounds/870650/"
+author = "CHallSmith"
+# Merry (fight_ooh): Small crowd reactions: a surprised ooh, disapproval, applause.
+[[file]]
+path = "audio/foley/merry/ienba_fight_ooh_488472.ogg"
+url = "https://cdn.freesound.org/previews/488/488472_9616576-hq.ogg"
+sha256 = "1a0c6bed36f5e848201adfd2274300738c32253ead6059d40448112475bc5a81"
+license = "CC0-1.0"
+source = "https://freesound.org/people/IENBA/sounds/488472/"
+author = "IENBA"
+# Merry (fight_roar): About seven people cheering, outdoors.
+[[file]]
+path = "audio/foley/merry/sirderf_fight_roar_332305.ogg"
+url = "https://cdn.freesound.org/previews/332/332305_2084653-hq.ogg"
+sha256 = "48a10a8f88674d00f89c013c4092e6bafa82e9c1a02aa636c1e7c97fd61a09cb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sirderf/sounds/332305/"
+author = "Sirderf"
+# Merry (small_applause): About seven people clapping, outdoors.
+[[file]]
+path = "audio/foley/merry/sirderf_small_applause_332313.ogg"
+url = "https://cdn.freesound.org/previews/332/332313_2084653-hq.ogg"
+sha256 = "ad608cb31de22b8a717d77b10b168e90b0894c82e3e272819cd1093e2516f85c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sirderf/sounds/332313/"
+author = "Sirderf"
+# Merry (small_applause): A small party applauding in an open room.
+[[file]]
+path = "audio/foley/merry/snakebarney_small_applause_138113.ogg"
+url = "https://cdn.freesound.org/previews/138/138113_1572282-hq.ogg"
+sha256 = "c55ded4ff680d0835834de2f5559915c3019cacd77c0b28ca41fa02f5d52dcec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/snakebarney/sounds/138113/"
+author = "snakebarney"
+# Merry (small_applause): A few people applauding a street artist.
+[[file]]
+path = "audio/foley/merry/wakerone_small_applause_417554.ogg"
+url = "https://cdn.freesound.org/previews/417/417554_7399650-hq.ogg"
+sha256 = "ccd3001f4eb561b1d2939c0a8ceb4b1adee76cb7b8591b02e916256469ce1d4c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Wakerone/sounds/417554/"
+author = "Wakerone"
+# Merry (small_applause): A group clapping, whooping and hollering.
+[[file]]
+path = "audio/foley/merry/craigsmith_small_applause_480766.ogg"
+url = "https://cdn.freesound.org/previews/480/480766_2524442-hq.ogg"
+sha256 = "8ea794465c0d0bce92bea3b0eec80a9e771349b01658937013a0aae49df435d5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480766/"
+author = "craigsmith"
+# Merry (punch_body): Face punches and body blows, layered foley.
+[[file]]
+path = "audio/foley/merry/kinoton_punch_body_503277.ogg"
+url = "https://cdn.freesound.org/previews/503/503277_2247456-hq.ogg"
+sha256 = "80c47447190529e2aa7dfddc64c84f4ca0a6e9ade27ac5cc1a638f15fa1ea996"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/503277/"
+author = "Kinoton"
+# Merry (punch_body): A fist crack, a punch to the face.
+[[file]]
+path = "audio/foley/merry/craigsmith_punch_body_675929.ogg"
+url = "https://cdn.freesound.org/previews/675/675929_2524442-hq.ogg"
+sha256 = "f8de73bbef22694ee7ad197d9c314308b51a10e9c4b8f2258baf3e6f43b74bfe"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/675929/"
+author = "craigsmith"
+# Merry (punch_body): A punch to the face.
+[[file]]
+path = "audio/foley/merry/george_arkin_punch_body_392041.ogg"
+url = "https://cdn.freesound.org/previews/392/392041_2473828-hq.ogg"
+sha256 = "e18274c5dac35e911bfb59c8f1c9a7bcc8ecc4d0f0f336d63e3ec905567d4833"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/George_Arkin/sounds/392041/"
+author = "George_Arkin"
+# Merry (bodyfall_wood): A body falling on a wooden floor.
+[[file]]
+path = "audio/foley/merry/craigsmith_bodyfall_wood_438305.ogg"
+url = "https://cdn.freesound.org/previews/438/438305_2524442-hq.ogg"
+sha256 = "c6fc3bea0ed70dbcc25f666807592cd3d1ed2d3e0009c2897b5920d6b490a268"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438305/"
+author = "craigsmith"
+# Merry (bodyfall_wood): A body falling on a wooden floor with a grunt.
+[[file]]
+path = "audio/foley/merry/craigsmith_bodyfall_wood_438306.ogg"
+url = "https://cdn.freesound.org/previews/438/438306_2524442-hq.ogg"
+sha256 = "83655dc79511e42268ffbbde9f2a74f35b91b65fa9e6ea1e3bcfb73bad7f70d5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438306/"
+author = "craigsmith"
+# Merry (bodyfall_wood): Two body falls on wood.
+[[file]]
+path = "audio/foley/merry/craigsmith_bodyfall_wood_675927.ogg"
+url = "https://cdn.freesound.org/previews/675/675927_2524442-hq.ogg"
+sha256 = "66d160ba1c57ddab2b6d204d1f4b8cb66cdf0bbe06f5cf6d9d915922ce9c05ab"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/675927/"
+author = "craigsmith"
+# Merry (bodyfall_wood): A body falling hard onto a wooden floor, room sound.
+[[file]]
+path = "audio/foley/merry/jaklocke_bodyfall_wood_261298.ogg"
+url = "https://cdn.freesound.org/previews/261/261298_4877546-hq.ogg"
+sha256 = "f35772b86d3ad3b38b98679ac0ea213fcd9b146ee4d89b80add374dd1d0c3e67"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/261298/"
+author = "JakLocke"
+# Merry (bodyfall_wood): A body falling hard onto a wooden floor, room sound.
+[[file]]
+path = "audio/foley/merry/jaklocke_bodyfall_wood_261295.ogg"
+url = "https://cdn.freesound.org/previews/261/261295_4877546-hq.ogg"
+sha256 = "fd62305480a0987872715ac4712349b08cfb917610ee91e97cb71b62a7979773"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/261295/"
+author = "JakLocke"
