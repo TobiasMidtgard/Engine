@@ -122,6 +122,14 @@ impl Bell {
 /// bells keep quiet).
 pub const FIRST_HOUR: u32 = 6;
 pub const LAST_HOUR: u32 = 22;
+/// The curfew (`script::curfew::BELL_H`, nine at night as in London's 1285 ordinances): the
+/// tower bells strike the hour and then toll the curfew, slow, [`CURFEW_TOLLS`] times.
+pub const CURFEW_HOUR: u32 = 21;
+pub const CURFEW_TOLLS: u32 = 24;
+/// The day bell at dawn (`script::curfew::DAWN_H`), when the curfew ends: a shorter toll and
+/// no hour struck (the bells keep quiet until six).
+pub const DAWN_HOUR: u32 = 5;
+pub const DAWN_TOLLS: u32 = 12;
 
 /// How a bell is rung.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -132,6 +140,9 @@ pub enum Ringing {
     Alarm { secs: f32 },
     /// Struck once.
     Once,
+    /// The hour struck (`hour` strikes, 0 for none), a pause, then `tolls` slower strokes
+    /// dying away at the end: the curfew at night, the day bell at dawn.
+    Curfew { hour: u32, tolls: u32 },
 }
 
 /// Ring a bell: the `bell` entity's (a [`Bell`], or one named as a bell), or a bell of
@@ -243,6 +254,24 @@ impl BellSound {
             Ringing::Toll(n) => {
                 for k in 0..n.max(1) {
                     queue.push((k * gap, rng.range(0.85, 1.0)));
+                }
+            }
+            Ringing::Curfew { hour, tolls } => {
+                for k in 0..hour {
+                    queue.push((k * gap, rng.range(0.85, 1.0)));
+                }
+                // A pause of a few strokes, then the toll: slower, and the last few weaker as
+                // the ringer tires and lets the rope go.
+                let mut at = if hour > 0 { (hour + 3) * gap } else { 0 };
+                for k in 0..tolls.max(1) {
+                    let left = tolls - k;
+                    let fade = if left <= 4 {
+                        0.5 + 0.1 * left as f32
+                    } else {
+                        1.0
+                    };
+                    queue.push((at, rng.range(0.8, 0.95) * fade));
+                    at += (gap as f32 * 1.5 * rng.range(0.96, 1.04)) as u32;
                 }
             }
             Ringing::Alarm { secs } => {
@@ -405,10 +434,22 @@ pub(crate) fn bell_sounds(
         let new_hour = state.last_hour.is_some_and(|h| hour == h + 1);
         state.last_hour = Some(hour);
         let of_day = hour.rem_euclid(24) as u32;
-        if new_hour && (FIRST_HOUR..=LAST_HOUR).contains(&of_day) {
+        let curfew = of_day == CURFEW_HOUR || of_day == DAWN_HOUR;
+        if new_hour && ((FIRST_HOUR..=LAST_HOUR).contains(&of_day) || curfew) {
             let strikes = match of_day % 12 {
                 0 => 12,
                 h => h,
+            };
+            let ringing = match of_day {
+                CURFEW_HOUR => Ringing::Curfew {
+                    hour: strikes,
+                    tolls: CURFEW_TOLLS,
+                },
+                DAWN_HOUR => Ringing::Curfew {
+                    hour: 0,
+                    tolls: DAWN_TOLLS,
+                },
+                _ => Ringing::Toll(strikes),
             };
             let mut keepers: Vec<(Entity, DVec3, Bell)> = marked
                 .iter()
@@ -428,7 +469,17 @@ pub(crate) fn bell_sounds(
                 }
             }
             for (e, p, b) in keepers {
-                asked.push((Some(e), p, b, Ringing::Toll(strikes)));
+                // The curfew is the town's great bell's: a chapel only strikes its hour.
+                let ringing = match ringing {
+                    Ringing::Curfew { .. } if b.mass_kg < 300.0 => {
+                        if of_day == DAWN_HOUR {
+                            continue;
+                        }
+                        Ringing::Toll(strikes)
+                    }
+                    r => r,
+                };
+                asked.push((Some(e), p, b, ringing));
             }
         }
     }
@@ -570,6 +621,29 @@ mod tests {
         let len = |b: Bell| render(&mut BellSound::new(FS, b, Ringing::Once, 2), 80.0).len();
         assert!(len(Bell::TOWER) > len(Bell::HAND) * 2);
         assert!(Bell::TOWER.reach_m() > Bell::HAND.reach_m() * 5.0);
+    }
+
+    #[test]
+    fn the_curfew_strikes_the_hour_then_tolls_slower_and_dies_away() {
+        let b = Bell::TOWER;
+        let gap = b.strike_gap_s();
+        let mut s = BellSound::new(FS, b, Ringing::Curfew { hour: 2, tolls: 6 }, 4);
+        assert_eq!(s.pending(), 8);
+        // Strikes still to come after `secs` more.
+        let mut after = |secs: f32| {
+            render(&mut s, secs);
+            s.pending()
+        };
+        // The hour's two strikes, then a pause of three strokes...
+        assert_eq!(after(gap * 4.5), 6);
+        // ... the first toll ...
+        assert_eq!(after(gap * 0.7), 5);
+        // ... and the next half as long again as the hour's gap after it.
+        assert_eq!(after(gap * 1.2), 5);
+        assert_eq!(after(gap * 0.5), 4);
+        let x = render(&mut s, gap * 8.0);
+        assert_eq!(s.pending(), 0);
+        assert!(x.iter().fold(0.0f32, |m, v| m.max(v.abs())) < 0.95);
     }
 
     #[test]
