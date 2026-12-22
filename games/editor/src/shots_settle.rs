@@ -140,7 +140,7 @@ fn ground(world: &World, x: f64, z: f64) -> DVec3 {
 /// The point `at` (bearing, meters out, meters up) of site `k` stands for.
 fn spot(world: &World, k: usize, at: [f64; 3]) -> DVec3 {
     let Found { at: sites, turns } = world.get_resource().copied().unwrap_or_default();
-    let [x, z] = sites[k];
+    let [x, z] = sites[k.min(sites.len() - 1)];
     let a = turns as f64 * std::f64::consts::FRAC_PI_2 + at[0].to_radians();
     let p = ground(world, x + a.sin() * at[1], z + a.cos() * at[1]);
     p + DVec3::Y * at[2]
@@ -185,7 +185,47 @@ fn look(world: &mut World, editor: &mut Editor, v: &View) {
     }
 }
 
-/// Whole places on hills (700 on). `SETTLE_ONLY` ("700,703") takes those pictures and builds
+/// The roads by themselves, on the slope the hamlet would have: a street, a track that joins
+/// it, a path that leaves it and a stream below them.
+const ROADS: usize = SITES.len();
+
+/// `x` to the right of the way a place faces and `z` out that way, `up` over the ground,
+/// as [`spot`] takes them.
+fn aside(x: f64, z: f64, up: f64) -> [f64; 3] {
+    [x.atan2(z).to_degrees(), x.hypot(z), up]
+}
+
+fn draw_roads(world: &mut World) {
+    let lines: [(&str, &[[f64; 2]]); 4] = [
+        (
+            "street",
+            &[
+                [-46.0, 16.0],
+                [-20.0, 5.0],
+                [2.0, 0.0],
+                [24.0, -9.0],
+                [46.0, -8.0],
+            ],
+        ),
+        ("track", &[[2.0, 0.0], [7.0, 20.0], [-5.0, 42.0]]),
+        ("path", &[[24.0, -9.0], [31.0, -24.0], [24.0, -44.0]]),
+        (
+            "stream",
+            &[[-46.0, -16.0], [-22.0, -17.0], [-2.0, -25.0], [10.0, -46.0]],
+        ),
+    ];
+    for (kind, way) in lines {
+        let pts: Vec<DVec3> = way
+            .iter()
+            .map(|p| spot(world, ROADS, aside(p[0], p[1], 0.0)))
+            .collect();
+        if let Some(kind) = crate::town_lines::find(kind) {
+            crate::town_lines::lay(world, kind, &pts);
+        }
+    }
+}
+
+/// Whole places on hills (700 on), and the roads by themselves (820 on). `SETTLE_ONLY` ("700,703") takes those pictures and builds
 /// only their places; `SETTLE_WAIT` is the frames before each; `SETTLE_HOUR` the hour;
 /// `SETTLE_ROLL` other dice for every place; `SETTLE_TRY` ("site bearing out up bearing out
 /// up lens; ...") takes trial views from 730 on.
@@ -296,6 +336,53 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             ),
         ),
     ];
+    let roads = [
+        (
+            820,
+            aside(-33.0, 10.4, 1.7),
+            aside(4.0, -1.0, 0.4),
+            55.0,
+            "down_the_street",
+        ),
+        (
+            821,
+            aside(13.0, 13.0, 6.5),
+            aside(0.0, 0.5, 0.0),
+            52.0,
+            "where_a_track_joins_the_street",
+        ),
+        (
+            822,
+            aside(5.0, 13.0, 1.7),
+            aside(1.0, 34.0, 0.0),
+            55.0,
+            "along_the_cart_track",
+        ),
+        (
+            823,
+            aside(26.5, -12.5, 1.7),
+            aside(29.5, -34.0, 0.0),
+            55.0,
+            "along_the_path",
+        ),
+        (
+            824,
+            aside(-30.0, -12.0, 2.2),
+            aside(-6.0, -23.0, 0.0),
+            55.0,
+            "along_the_stream",
+        ),
+        (
+            825,
+            aside(6.0, 52.0, 40.0),
+            aside(0.0, -4.0, 0.0),
+            45.0,
+            "the_roads_from_the_air",
+        ),
+    ];
+    for (n, eye, to, lens, name) in roads {
+        views.push((n, view(ROADS, eye, to, lens, name)));
+    }
     for (n, text) in std::env::var("SETTLE_TRY")
         .unwrap_or_default()
         .split(';')
@@ -307,11 +394,12 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             .collect();
         if let [site, a, b, c, d, e, g, lens] = f[..] {
             let name = Box::leak(format!("trial_{n}").into_boxed_str());
-            let site = (site as usize).min(SITES.len() - 1);
+            let site = (site as usize).min(ROADS);
             views.push((730 + n, view(site, [a, b, c], [d, e, g], lens as f32, name)));
         }
     }
-    views.retain(|(n, _)| wanted(*n) || *n >= 730);
+    let trial = 730..800;
+    views.retain(|(n, _)| wanted(*n) && (!only.is_empty() || *n < 820) || trial.contains(n));
     let mut sites: Vec<usize> = views.iter().map(|(_, v)| v.site).collect();
     sites.sort_unstable();
     sites.dedup();
@@ -326,10 +414,14 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             editor.history.clear();
             editor.selection.clear();
             editor.build.town = "hill".into();
+            editor.tool = Tool::Select;
             editor.grid = false;
             editor.icons = false;
             if let Some(mut f) = world.get_resource_mut::<engine_foliage::FoliageLoading>() {
                 f.background = false;
+            }
+            if let Some(mut woods) = world.get_resource_mut::<engine_foliage::NearWoods>() {
+                woods.background = false;
             }
         })),
         Step::Wait(6),
@@ -347,6 +439,11 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Do(Box::new(|world, _| seek(world))),
     ];
     for k in sites {
+        if k == ROADS {
+            steps.push(Step::Do(Box::new(|world, _| draw_roads(world))));
+            steps.push(Step::Wait(2));
+            continue;
+        }
         let (kind, size, roll) = SITES[k];
         let roll = roll + number("SETTLE_ROLL", 0.0) as u32;
         steps.push(Step::Do(Box::new(move |world, editor| {

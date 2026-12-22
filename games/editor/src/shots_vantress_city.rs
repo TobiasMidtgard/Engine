@@ -7987,6 +7987,24 @@ mod tests {
         }
     }
 
+    /// Prints the huts that stand out over the water, each with the way to the water from its
+    /// raft (for placing a camera): `cargo test -p editor --bins print_stage_huts --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "prints the huts; not a check"]
+    fn print_stage_huts() {
+        for h in planned().1 {
+            if raft_at(h.at) != h.raft {
+                let out = h.at - centre(h.raft.0, h.raft.1);
+                let ward = cell(h.raft.0, h.raft.1) as char;
+                println!(
+                    "{ward} {} at {:.1} {:.1} out {:.1} {:.1}",
+                    h.name, h.at.x, h.at.z, out.x, out.z
+                );
+            }
+        }
+    }
+
     #[test]
     fn every_island_is_reached_overhead_from_its_neighbours_and_left_the_same_way() {
         let (sizes, houses, masts, high, over) = planned();
@@ -8311,10 +8329,6 @@ mod tests {
             high.ropes.len(),
             over.len()
         );
-        let at = |h: Hold| match h {
-            Hold::Roof(k) => houses[k].at,
-            Hold::Nest(k) => masts[k].at,
-        };
         let home = |h: Hold| match h {
             Hold::Roof(k) => island.get(&houses[k].raft).copied(),
             Hold::Nest(k) => island.get(&masts[k].side.0).copied(),

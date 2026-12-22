@@ -521,7 +521,7 @@ fn use_of(name: &str) -> BuildingUse {
 }
 
 /// `root` and everything under it.
-fn family(world: &World, root: Entity) -> HashSet<Entity> {
+pub fn family(world: &World, root: Entity) -> HashSet<Entity> {
     let mut out = HashSet::new();
     let mut open = vec![root];
     while let Some(e) = open.pop() {
@@ -910,15 +910,21 @@ pub fn brush(
     else {
         return true;
     };
-    let f = town::frame(world, b);
-    let mut corners = Vec::new();
-    for e in family(world, b) {
-        corners.extend(crate::snap::box_corners(world, e));
+    outline(world, b);
+    if response.clicked() {
+        let houses = if shift { street(world, b) } else { vec![b] };
+        dress(world, editor, &houses);
     }
+    true
+}
+
+/// A box round `b` and all it is made of, for this frame.
+pub fn outline(world: &mut World, b: Entity) {
     let (mut low, mut high) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
-    for c in &corners {
-        low = low.min(*c);
-        high = high.max(*c);
+    for e in family(world, b) {
+        for c in crate::snap::box_corners(world, e) {
+            (low, high) = (low.min(c), high.max(c));
+        }
     }
     if low.x < high.x {
         world
@@ -926,13 +932,6 @@ pub fn brush(
             .aabb(low, high, [1.0, 0.72, 0.3, 1.0])
             .on_top();
     }
-    if response.clicked() {
-        let houses = if shift { street(world, b) } else { vec![b] };
-        dress(world, editor, &houses);
-        let t = editor::now(world);
-        engine::core::log::debug!("dress: {} houses at {:?}, {t:.1} s", houses.len(), f.0);
-    }
-    true
 }
 
 /// Rain chains from the building's eaves into barrels, with a gutter along a straight one:

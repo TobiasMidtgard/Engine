@@ -99,6 +99,7 @@ pub struct BuildTool {
     pub hire: String,
     /// What "Dress it" leaves about, and what it put there.
     pub dressed: crate::town_dress::Dressed,
+    pub paint: crate::town_paint::Painting,
     /// Typed into the place id field: the building, the room name it started from, the text.
     pub rename: Option<(Entity, String, String)>,
     /// Roads, paths and streams.
@@ -109,6 +110,18 @@ pub struct BuildTool {
     pub(crate) water_seen: u64,
     /// The weekday the building panel's "Who's where" chart shows.
     pub chart_day: u64,
+}
+
+impl BuildTool {
+    /// Whether a click is for whole houses: to dress or to paint them.
+    pub fn on_houses(&self) -> bool {
+        self.dressed.brush || self.paint.brush
+    }
+
+    pub fn put_brushes_away(&mut self) {
+        self.dressed.brush = false;
+        self.paint.brush = false;
+    }
 }
 
 impl Default for BuildTool {
@@ -149,6 +162,7 @@ impl Default for BuildTool {
             move_in: String::new(),
             hire: String::new(),
             dressed: Default::default(),
+            paint: Default::default(),
             rename: None,
             lines: Default::default(),
             example: false,
@@ -2942,12 +2956,14 @@ pub fn brush(
     view: &ViewInfo,
     response: &egui::Response,
 ) {
-    if editor.build.dressed.brush {
+    if editor.build.on_houses() {
         editor.build.hover = None;
         editor.build.span_from = None;
         clear_ghost(world, &mut editor.build);
         crate::town_lines::clear_ghost(world, &mut editor.build.lines);
-        if crate::town_dress::brush(ui, world, editor, view, response) {
+        if crate::town_dress::brush(ui, world, editor, view, response)
+            || crate::town_paint::brush(ui, world, editor, view, response)
+        {
             return;
         }
     }

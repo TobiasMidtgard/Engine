@@ -1633,8 +1633,21 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
         }
     }
     let mut houses = Vec::new();
+    let mut brush = Rng::new(editor.build.settle.roll.wrapping_mul(97) + 5);
     for lot in &plan.lots {
-        let bp = blueprints::plan(lot.key, lot.size, lot.style, lot.cover, lot.hip);
+        let mut bp = blueprints::plan(lot.key, lot.size, lot.style, lot.cover, lot.hip);
+        // Half the homes were painted since they were built, in colours that keep the peace.
+        let quiet = engine_kit::paint::quiet(lot.style);
+        let home = matches!(lot.key, "cottage" | "house" | "inn") && !quiet.is_empty();
+        if home && brush.chance(50) {
+            let scheme =
+                engine_kit::paint::SCHEMES[quiet[brush.below(quiet.len() as u32) as usize]];
+            for it in &mut bp.items {
+                if crate::town_paint::paints(&it.piece.piece) {
+                    it.piece.paint = scheme.paint;
+                }
+            }
+        }
         let Some((name, use_)) = bp.building.clone() else {
             // (A well: pieces of nobody's.)
             let f = (lot.at.translation, lot.at.rotation.as_dquat());

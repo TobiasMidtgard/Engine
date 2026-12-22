@@ -125,8 +125,13 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         }
     });
     crate::town_mood::rows(ui, world);
-    crate::town_dress::row(ui, &mut editor.build.dressed);
     let tool = &mut editor.build;
+    let (dressing, painting) = (tool.dressed.brush, tool.paint.brush);
+    crate::town_dress::row(ui, &mut tool.dressed);
+    crate::town_paint::rows(ui, &mut tool.paint);
+    // (One brush at a time: the one just taken up.)
+    tool.paint.brush &= !(tool.dressed.brush && !dressing);
+    tool.dressed.brush &= !(tool.paint.brush && !painting);
     // What is picked now. When that changed since the last frame, by a click here or from
     // elsewhere, its tab comes to the front.
     let pick = if let Some(k) = tool.settle.kind {
@@ -150,7 +155,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             tool.tab = pick.0;
         }
         tool.tab_pick = pick.1;
-        tool.dressed.brush = false;
+        tool.put_brushes_away();
     }
     let root = world
         .get_resource::<engine::assets::AssetServer>()
@@ -424,7 +429,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     && tool.model.is_none()
                     && tool.ward.is_none()
                     && !tool.drawing_wall
-                    && !tool.dressed.brush
+                    && !tool.on_houses()
                     && tool.piece == p.key;
                 let (style, cover) = (tool.style, tool.cover);
                 let picture = icons.get(&format!("{}:{style:?}:{cover:?}", p.key), || {
@@ -440,7 +445,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                         tool.kind = 0;
                     }
                     tool.piece = p.key;
-                    tool.dressed.brush = false;
+                    tool.put_brushes_away();
                     tool.span_from = None;
                     tool.blueprint = None;
                     tool.model = None;

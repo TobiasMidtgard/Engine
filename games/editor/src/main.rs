@@ -102,12 +102,14 @@ mod theme;
 mod thumbs;
 mod town;
 mod town_blueprints;
+mod town_clear;
 mod town_days;
 mod town_dress;
 mod town_file;
 mod town_icons;
 mod town_lines;
 mod town_mood;
+mod town_paint;
 mod town_run;
 mod town_settle;
 mod town_ui;
@@ -258,6 +260,7 @@ fn main() {
             Some("kit_rain") => shots_kit::kit_rain(dir),
             Some("kit_dress") => shots_kit::kit_dress(dir),
             Some("kit_home") => shots_home::kit_home(dir),
+            Some("kit_paint") => shots_home::kit_paint(dir),
             Some("kit_settle") => shots_settle::kit_settle(dir),
             Some("kit_landmarks") => shots_kit::kit_landmarks(dir),
             Some("vantress") => shots_vantress::vantress(dir),
@@ -425,6 +428,7 @@ impl Plugin for EditorPlugin {
             .add_render_feature(egui_bridge::EguiFeature::default())
             .add_render_feature(outline::OutlineFeature::default())
             .add_systems(Startup, setup)
+            .add_systems(PreUpdate, town_clear::give_way)
             .add_systems(
                 Update,
                 (

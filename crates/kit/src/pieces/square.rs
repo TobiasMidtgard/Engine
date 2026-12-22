@@ -1741,7 +1741,7 @@ pub fn plot(p: &KitPiece, b: &mut Builder) {
                 }
                 _ => {
                     // Lettuce, green or copper.
-                    let tint = if first % 2 == 0 {
+                    let tint = if first.is_multiple_of(2) {
                         Vec3::new(1.5, 1.7, 0.9)
                     } else {
                         Vec3::new(1.5, 0.75, 0.75)
@@ -1859,7 +1859,13 @@ fn wattle(b: &mut Builder, half: f32) {
                 if door(i) || door(i + 1) {
                     continue;
                 }
-                let weave = |i: usize| if (i + r) % 2 == 0 { 0.024 } else { -0.024 };
+                let weave = |i: usize| {
+                    if (i + r).is_multiple_of(2) {
+                        0.024
+                    } else {
+                        -0.024
+                    }
+                };
                 let at = |i: usize| {
                     turn * Vec3::new(
                         i as f32 * gap - half,

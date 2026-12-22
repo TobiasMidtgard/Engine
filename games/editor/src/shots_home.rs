@@ -395,3 +395,109 @@ pub fn kit_home(dir: impl Into<PathBuf>) -> ShotScript {
     }
     ShotScript::new(dir, steps)
 }
+
+/// "Paint houses" (`--script kit_paint`): a street of ten houses as the blueprints stamp them
+/// (800), the same street after one Shift+click (801), a house of it close up before and
+/// after (802, 803), and the brush in the palette over the street (804). `HOME_ONLY` and
+/// `HOME_WAIT` as for [`kit_home`].
+pub fn kit_paint(dir: impl Into<PathBuf>) -> ShotScript {
+    use engine_kit::Cover;
+    let v = DVec3::new;
+    let wait = std::env::var("HOME_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(24);
+    let only = std::env::var("HOME_ONLY").unwrap_or_default();
+    let wanted =
+        move |n: usize| only.is_empty() || only.split(',').any(|s| s.trim().parse() == Ok(n));
+    let street = (v(-1.6, 3.3, 25.0), v(0.3, 2.6, -10.0));
+    let near = (v(3.2, 1.9, 2.4), v(-7.2, 2.3, -5.4));
+    let mut steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::shots::meadow(world, editor);
+            editor.grid = false;
+            editor.icons = false;
+            editor.tool = crate::editor::Tool::Select;
+            if let Some(kind) = crate::town_lines::find("street") {
+                let way: Vec<DVec3> = (0..8)
+                    .map(|k| v(0.0, 0.0, 30.0 - 12.0 * k as f64))
+                    .collect();
+                crate::town_lines::lay(world, kind, &way);
+            }
+            let (t, s) = (Style::Timber, Style::Stone);
+            for (k, (key, size, style, cover)) in [
+                ("townhouse", [2, 3, 3], t, Cover::Clay),
+                ("house", [3, 2, 2], t, Cover::Clay),
+                ("house", [3, 2, 2], s, Cover::Slate),
+                ("townhouse", [2, 3, 3], t, Cover::Slate),
+                ("house", [3, 2, 2], t, Cover::Shingle),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let z = 7.0 - 13.0 * k as f64;
+                // (Fronts to the street: a quarter turn one way, the other across it.)
+                crate::shots_kit::stamp(
+                    world,
+                    editor,
+                    key,
+                    size,
+                    style,
+                    Some(cover),
+                    v(-10.0, 0.0, z),
+                    1,
+                );
+                let across = [("house", [3, 2, 2], t), ("townhouse", [2, 3, 3], t)][k % 2];
+                crate::shots_kit::stamp(
+                    world,
+                    editor,
+                    across.0,
+                    across.1,
+                    if k == 3 { s } else { across.2 },
+                    Some(cover),
+                    v(10.0, 0.0, z - 3.0),
+                    3,
+                );
+            }
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| hold_hour(world, 15.6))),
+    ];
+    let (mut first, mut plain) = (true, true);
+    for (n, name, (eye, to), painted) in [
+        (800, "a_street_as_built", street, false),
+        (802, "a_house_as_built", near, false),
+        (801, "the_street_painted", street, true),
+        (803, "the_house_painted", near, true),
+        (804, "the_paint_brush", street, true),
+    ] {
+        if !wanted(n) {
+            continue;
+        }
+        if painted && plain {
+            plain = false;
+            steps.push(Step::Do(Box::new(|world, editor| {
+                let houses: Vec<Entity> = crate::town::buildings(world)
+                    .into_iter()
+                    .map(|(b, _)| b)
+                    .collect();
+                crate::town_paint::paint(world, editor, &houses);
+                editor.selection.clear();
+            })));
+        }
+        if n == 804 {
+            steps.push(Step::Do(Box::new(|_, editor| {
+                editor.tool = crate::editor::Tool::Build;
+                editor.build.paint.brush = true;
+            })));
+        }
+        steps.push(Step::Camera(eye, to));
+        steps.push(Step::Wait(if first { wait * 2 } else { wait }));
+        first = false;
+        steps.push(Step::Shot(Box::leak(
+            format!("{n}_{name}").into_boxed_str(),
+        )));
+    }
+    ShotScript::new(dir, steps)
+}

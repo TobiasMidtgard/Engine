@@ -219,7 +219,7 @@ pub fn jetty(_p: &KitPiece, b: &mut Builder) {
 // ------------------------------------------------------------------------------ the pond
 
 /// A field stone `size` across, worn round, no two alike (`k`), of `n` faces about.
-fn boulder(b: &mut Builder, at: Vec3, size: Vec3, turn: f32, k: f32, n: usize) {
+pub(crate) fn boulder(b: &mut Builder, at: Vec3, size: Vec3, turn: f32, k: f32, n: usize) {
     let shape = |u: f32, v: f32| {
         let (a, t) = (u * TAU, v * PI);
         let way = Vec3::new(a.cos() * t.sin(), t.cos(), -a.sin() * t.sin());
@@ -241,7 +241,7 @@ fn boulder(b: &mut Builder, at: Vec3, size: Vec3, turn: f32, k: f32, n: usize) {
 }
 
 /// A blade of reed standing `tall` at `at`, bent over towards `lean` (level).
-fn blade(b: &mut Builder, at: Vec3, tall: f32, wide: f32, lean: Vec3, tint: Vec3) {
+pub(crate) fn blade(b: &mut Builder, at: Vec3, tall: f32, wide: f32, lean: Vec3, tint: Vec3) {
     let side = Vec3::new(-lean.z, 0.0, lean.x).normalize_or(Vec3::X);
     let shape = |u: f32, v: f32| {
         let w = wide * (1.0 - v * v * 0.9) * (0.6 + 0.4 * (v * 6.0).min(1.0));

@@ -35,7 +35,7 @@ pub const NAMES: [&str; 8] = [
 
 /// A cloth drawn from `at(u, v)` for u and v from 0 to 1, `n` by `m` squares, seen from both
 /// sides; `shade(u, v)` is its colour there (times the builder's tint).
-pub(super) fn cloth(
+pub(crate) fn cloth(
     n: usize,
     m: usize,
     at: &dyn Fn(f32, f32) -> Vec3,

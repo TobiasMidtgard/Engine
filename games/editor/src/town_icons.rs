@@ -310,7 +310,7 @@ fn draw(scene: &Scene, size: usize, arts: &mut Arts) -> Vec<u8> {
             if (look.color.w < 0.95 || fire) != clear {
                 continue;
             }
-            for t in indices.chunks_exact(3) {
+            for t in indices.as_chunks::<3>().0 {
                 let c = [0, 1, 2].map(|k| corners[t[k] as usize]);
                 fill(&c, look, clear, back, ss, &mut depth, &mut color);
             }

@@ -2,20 +2,21 @@
 //! point to move it, Ctrl+click a line to take it out.
 //!
 //! A line is a scene root named by its kind ("Cobbled street") standing on its first point,
-//! with its points as children named "Point" (a `Transform` each, in order) and its meshes
-//! after them, rebuilt from the points whenever they change. Like the kit's pieces it holds
-//! only engine components, so the game streams it as it is.
+//! with its points as children named "Point" (a `Transform` each, in order), and on the root
+//! the road itself ([`KitRoad`]): the way the line takes and the lie of the land on both sides
+//! of it, felt anew whenever a point moves. The kit builds the road from it, in the editor and
+//! in the game alike, so a scene keeps a few numbers a road.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use engine::core::scene::EntityDoc;
 use engine::prelude::*;
-use engine::world::SurfaceId;
-use engine::world::physics::{Collider, RigidBody};
+use engine_kit::KitRoad;
+use glam::Vec3Swizzles;
 use serde_json::{Map, Value};
 
 use crate::editor::{self, Editor};
-use crate::kit::{self, Mat, Part};
+use crate::kit;
 use crate::scene_ops::{self, EditorOnly, InScene};
 use crate::undo::Command;
 use crate::view::ViewInfo;
@@ -94,166 +95,39 @@ pub struct LineTool {
     /// The point being dragged and where it is now.
     pub dragging: Option<(Entity, usize, DVec3)>,
     ghost: Option<(Entity, String)>,
+    /// The ground felt for the ghost so far, so that it keeps up with the cursor.
+    felt: Felt,
+}
+
+/// Heights of the ground on a lattice of points, each asked for once: a landscape answers one
+/// question quickly and the thousands a road has slowly.
+#[derive(Default)]
+struct Felt(HashMap<(i64, i64), Option<f64>>);
+
+/// From one point of the lattice to the next, meters.
+const FEEL: f64 = 1.5;
+
+impl Felt {
+    /// The ground at `p`, evenly between the points about it.
+    fn height(&mut self, land: &engine::world::Ground, p: DVec3) -> Option<f64> {
+        let (x, z) = (p.x / FEEL, p.z / FEEL);
+        let (i, j) = (x.floor(), z.floor());
+        let mut at = |u: f64, v: f64| {
+            *self
+                .0
+                .entry(((i + u) as i64, (j + v) as i64))
+                .or_insert_with(|| {
+                    land.height(DVec3::new((i + u) * FEEL, p.y + 6.0, (j + v) * FEEL))
+                })
+        };
+        let mix = |a: f64, b: f64, t: f64| a + (b - a) * t;
+        let near = mix(at(0.0, 0.0)?, at(1.0, 0.0)?, x - i);
+        let far = mix(at(0.0, 1.0)?, at(1.0, 1.0)?, x - i);
+        Some(mix(near, far, z - j))
+    }
 }
 
 // --------------------------------------------------------------------------- geometry
-
-fn seg_rot(d: Vec3) -> Quat {
-    let h = (d.x * d.x + d.z * d.z).sqrt();
-    Quat::from_rotation_y((-d.z).atan2(d.x)) * Quat::from_rotation_z(d.y.atan2(h))
-}
-
-fn slab(name: &'static str, a: Vec3, b: Vec3, width: f32, thick: f32, lift: f32, mat: Mat) -> Part {
-    let d = b - a;
-    Part {
-        name,
-        shape: Shape::Cuboid {
-            size: [d.length() + 0.01, thick, width],
-        },
-        mat,
-        at: (a + b) * 0.5 + Vec3::Y * (lift - thick * 0.5),
-        rot: seg_rot(d),
-        solid: false,
-    }
-}
-
-fn disc(name: &'static str, at: Vec3, radius: f32, thick: f32, lift: f32, mat: Mat) -> Part {
-    Part {
-        name,
-        shape: Shape::Cylinder {
-            radius,
-            height: thick,
-            segments: 0,
-        },
-        mat,
-        at: at + Vec3::Y * (lift - thick * 0.5),
-        rot: Quat::IDENTITY,
-        solid: false,
-    }
-}
-
-fn hash01(i: u32) -> f32 {
-    let mut x = i.wrapping_mul(0x9e37_79b9) ^ 0x7f4a_7c15;
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x2c1b_3c6d);
-    x ^= x >> 12;
-    (x & 0xffff) as f32 / 65535.0
-}
-
-/// Things set along both sides of a line every `step` meters, `off` out from its middle and
-/// `rough` off the row (0: a mason's, 1: as they fell): (where, which way along, which side, a
-/// steady random 0..1).
-fn along_sides(
-    pts: &[Vec3],
-    off: f32,
-    step: f32,
-    rough: f32,
-    mut f: impl FnMut(Vec3, Vec3, f32, f32),
-) {
-    let mut k = 0u32;
-    for w in pts.windows(2) {
-        let d = w[1] - w[0];
-        let len = d.length();
-        if len < 1e-3 {
-            continue;
-        }
-        let dir = d / len;
-        let side = Vec3::new(-dir.z, 0.0, dir.x).normalize_or_zero();
-        let n = (len / step).floor().max(1.0) as u32;
-        for i in 0..n {
-            let t = (i as f32 + 0.5) / n as f32;
-            for s in [-1.0f32, 1.0] {
-                k += 1;
-                let r = hash01(k);
-                let jitter = (hash01(k * 3 + 1) - 0.5) * step * 0.5 * rough;
-                let at = w[0] + d * t + dir * jitter + side * s * (off + (r - 0.5) * 0.3 * rough);
-                f(at, dir, s, r);
-            }
-        }
-    }
-}
-
-/// A line's meshes for points in its frame.
-pub fn parts(kind: &LineKind, pts: &[Vec3]) -> Vec<Part> {
-    let w = kind.width;
-    let mut p = Vec::new();
-    let strip = |p: &mut Vec<Part>, name, width: f32, thick, lift, mat, solid: bool| {
-        for s in pts.windows(2) {
-            let mut part = slab(name, s[0], s[1], width, thick, lift, mat);
-            part.solid = solid;
-            p.push(part);
-        }
-        for &at in pts {
-            p.push(disc(name, at, width * 0.5, thick, lift, mat));
-        }
-    };
-    match kind.key {
-        "path" => strip(&mut p, "Path", w, 0.1, 0.035, Mat::Gravel, false),
-        "track" => {
-            strip(&mut p, "Track", w, 0.1, 0.03, Mat::Gravel, false);
-            strip(&mut p, "Verge", 0.7, 0.1, 0.045, Mat::Crop, false);
-        }
-        "street" => {
-            strip(&mut p, "Street", w, 0.14, 0.05, Mat::Cobbles, true);
-            along_sides(pts, w * 0.5 - 0.1, 0.86, 0.12, |at, dir, _, r| {
-                p.push(Part {
-                    name: "Kerb stone",
-                    shape: Shape::RoundedCuboid {
-                        size: [0.82 + r * 0.06, 0.16, 0.24],
-                        radius: 0.025,
-                        segments: 2,
-                    },
-                    mat: Mat::Footing,
-                    at: at + Vec3::Y * 0.06,
-                    rot: seg_rot(Vec3::new(dir.x, 0.0, dir.z)),
-                    solid: false,
-                });
-            });
-        }
-        "stream" => {
-            strip(&mut p, "Stream bank", w + 1.4, 0.1, 0.025, Mat::Soil, false);
-            strip(&mut p, "Stream", w, 0.04, 0.07, Mat::Water, false);
-            along_sides(pts, w * 0.5 + 0.15, 0.7, 1.0, |at, dir, _, r| {
-                let size = [0.3 + r * 0.45, 0.12 + r * 0.16, 0.26 + r * 0.25];
-                p.push(Part {
-                    name: "Bank stone",
-                    shape: Shape::RoundedCuboid {
-                        size,
-                        radius: 0.05,
-                        segments: 2,
-                    },
-                    mat: Mat::Stone,
-                    at: at + Vec3::Y * (size[1] * 0.4),
-                    rot: seg_rot(Vec3::new(dir.x, 0.0, dir.z)) * Quat::from_rotation_y(r * 2.0),
-                    solid: false,
-                });
-            });
-            along_sides(pts, w * 0.5 + 0.55, 3.1, 1.0, |at, _, s, r| {
-                if r < 0.55 {
-                    return;
-                }
-                for k in 0..4 {
-                    let q = hash01((r * 9000.0) as u32 + k);
-                    let h = 0.8 + q * 0.6;
-                    p.push(Part {
-                        name: "Reed",
-                        shape: Shape::Cylinder {
-                            radius: 0.022,
-                            height: h,
-                            segments: 0,
-                        },
-                        mat: Mat::Crop,
-                        at: at + Vec3::new((q - 0.5) * 0.4, h * 0.5, (r - 0.5) * 0.4 * s),
-                        rot: Quat::from_rotation_z((q - 0.5) * 0.35),
-                        solid: false,
-                    });
-                }
-            });
-        }
-        _ => {}
-    }
-    p
-}
 
 /// Length across the ground, meters.
 pub fn length(pts: &[DVec3]) -> f64 {
@@ -274,36 +148,54 @@ fn named(name: &str, t: Transform) -> EntityDoc {
     }
 }
 
-/// A line as a scene document: root on the first point, points, then meshes.
-pub fn doc(kind: &LineKind, pts: &[DVec3], surface_id: &dyn Fn(&str) -> SurfaceId) -> EntityDoc {
+/// The land under a road, as `engine_kit` wants it, for a line through `pts`: the ground's
+/// own height where the line's points lie on the ground, the line's own where they lie on
+/// something else (a floor, a deck).
+fn drape(world: &World, kind: &LineKind, pts: &[DVec3], felt: &mut Felt) -> KitRoad {
+    let origin = pts.first().copied().unwrap_or_default();
+    let land = world.get_resource::<engine::world::Ground>();
+    let on_land: Vec<bool> = pts
+        .iter()
+        .map(|p| {
+            land.and_then(|g| g.height(*p + DVec3::Y * 2.0))
+                .is_some_and(|y| (y - p.y).abs() < 0.35)
+        })
+        .collect();
+    // Which stretch of the line a point is on: the one it is nearest to.
+    let grounded = |p: DVec3| {
+        let away = |i: usize| {
+            let (a, d) = (pts[i], pts[i + 1] - pts[i]);
+            let t = ((p - a).xz().dot(d.xz()) / d.xz().length_squared().max(1e-9)).clamp(0.0, 1.0);
+            (a + d * t).xz().distance_squared(p.xz())
+        };
+        (0..pts.len().saturating_sub(1))
+            .min_by(|a, b| away(*a).total_cmp(&away(*b)))
+            .is_some_and(|i| on_land[i] && on_land[i + 1])
+    };
+    let line: Vec<Vec3> = pts.iter().map(|p| (*p - origin).as_vec3()).collect();
+    let seed = (origin.x * 7.0 + origin.z * 31.0).abs() as u32 + pts.len() as u32;
+    let mut on = (Vec3::MAX, false);
+    let mut road = KitRoad::lay(kind.key, kind.width, seed, &line, &mut |p| {
+        // (Seven heights are asked for at every step: the stretch is looked for once.)
+        if on.0.distance_squared(p) > 9.0 {
+            on = (p, grounded(origin + p.as_dvec3()));
+        }
+        let at = origin + p.as_dvec3();
+        let y = land.filter(|_| on.1).and_then(|g| felt.height(g, at));
+        y.map_or(p.y, |y| (y - origin.y) as f32)
+    });
+    road.bare = !on_land.iter().all(|l| *l);
+    road
+}
+
+/// A line as a scene document: its road on a root at the first point, with its points.
+fn doc(kind: &LineKind, pts: &[DVec3], road: &KitRoad) -> EntityDoc {
     let origin = pts.first().copied().unwrap_or_default();
     let mut root = named(kind.label, Transform::from_translation(origin));
-    let local: Vec<Vec3> = pts.iter().map(|p| (*p - origin).as_vec3()).collect();
-    for p in &local {
+    root.components.insert("KitRoad".into(), to_value(road));
+    for p in pts {
         root.children
-            .push(named(POINT, Transform::from_translation(p.as_dvec3())));
-    }
-    for part in parts(kind, &local) {
-        let mut d = named(
-            part.name,
-            Transform::from_translation(part.at.as_dvec3()).with_rotation(part.rot),
-        );
-        let mut r = MeshRenderer::new(part.shape, kit::material(part.mat));
-        r.cast_shadows = !matches!(
-            part.mat,
-            Mat::Water | Mat::Soil | Mat::Gravel | Mat::Cobbles
-        );
-        d.components.insert("MeshRenderer".into(), to_value(&r));
-        if part.solid
-            && let Shape::Cuboid { size } | Shape::RoundedCuboid { size, .. } = part.shape
-        {
-            d.components
-                .insert("RigidBody".into(), to_value(&RigidBody::fixed()));
-            let mut c = Collider::cuboid(Vec3::from(size) * 0.5);
-            c.surface = surface_id(kit::surface(part.mat));
-            d.components.insert("Collider".into(), to_value(&c));
-        }
-        root.children.push(d);
+            .push(named(POINT, Transform::from_translation(*p - origin)));
     }
     root
 }
@@ -335,20 +227,12 @@ pub fn lines(world: &mut World) -> Vec<(Entity, &'static LineKind, Vec<DVec3>)> 
         .collect()
 }
 
-fn surfaces(world: &World) -> engine::world::SurfaceMaterials {
-    world
-        .get_resource::<engine::world::SurfaceMaterials>()
-        .cloned()
-        .unwrap_or_default()
-}
-
 /// Lays a new line down, for a bigger step to take in.
 pub fn lay(world: &mut World, kind: &LineKind, pts: &[DVec3]) -> Option<Command> {
     if pts.len() < 2 {
         return None;
     }
-    let s = surfaces(world);
-    let d = doc(kind, pts, &|n| s.id_or_default(n));
+    let d = doc(kind, pts, &drape(world, kind, pts, &mut Felt::default()));
     let e = scene_ops::spawn_doc_tree(world, &d, None);
     Some(Command::Spawned {
         saved: scene_ops::save_entity(world, e),
@@ -394,8 +278,7 @@ pub fn relay(world: &mut World, editor: &mut Editor, e: Entity, pts: &[DVec3]) -
     let kind = from_name(world.get::<Name>(e)?.as_str())?;
     let saved = scene_ops::save_entity(world, e);
     world.entity_mut(e).despawn();
-    let s = surfaces(world);
-    let d = doc(kind, pts, &|n| s.id_or_default(n));
+    let d = doc(kind, pts, &drape(world, kind, pts, &mut Felt::default()));
     let new = scene_ops::spawn_doc_tree(world, &d, None);
     let cmds = vec![
         Command::Despawned {
@@ -460,37 +343,24 @@ fn update_ghost(world: &mut World, tool: &mut LineTool, kind: &LineKind, pts: &[
     if tool.ghost.as_ref().is_some_and(|(_, k)| *k == key) {
         return;
     }
-    clear_ghost(world, tool);
     if pts.len() < 2 {
+        clear_ghost(world, tool);
         return;
     }
-    let origin = pts[0];
-    let local: Vec<Vec3> = pts.iter().map(|p| (*p - origin).as_vec3()).collect();
-    let root = world
-        .spawn((
-            EditorOnly,
-            Transform::from_translation(origin),
-            Name::new("Line ghost"),
-        ))
-        .id();
-    let tint = StandardMaterial::hex(0x8fd3ff)
-        .with_alpha(0.5)
-        .with_emissive([0.25, 0.55, 0.9], 0.8);
-    for part in parts(kind, &local) {
-        let mut r = MeshRenderer::new(part.shape, tint);
-        r.cast_shadows = false;
-        world.spawn((
-            EditorOnly,
-            Transform::from_translation(part.at.as_dvec3() + DVec3::Y * 0.02)
-                .with_rotation(part.rot),
-            r,
-            ChildOf(root),
-        ));
-    }
+    let road = drape(world, kind, pts, &mut tool.felt);
+    let at = Transform::from_translation(pts[0] + DVec3::Y * 0.02);
+    let root = match tool.ghost.take() {
+        Some((e, _)) if world.get_entity(e).is_ok() => e,
+        _ => world
+            .spawn((EditorOnly, Name::new("Line ghost"), engine_kit::KitGhost))
+            .id(),
+    };
+    world.entity_mut(root).insert((at, road));
     tool.ghost = Some((root, key));
 }
 
 pub fn clear_ghost(world: &mut World, tool: &mut LineTool) {
+    tool.felt.0.clear();
     if let Some((g, _)) = tool.ghost.take()
         && world.get_entity(g).is_ok()
     {
@@ -723,56 +593,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lines_have_their_points_and_meshes() {
+    fn a_line_keeps_its_points_and_lies_on_the_land() {
+        struct Hill;
+        impl engine::world::GroundQuery for Hill {
+            fn sample(&self, p: DVec3) -> Option<engine::world::GroundSample> {
+                Some(engine::world::GroundSample {
+                    height: p.x * 0.1 + (p.z * 0.3).sin(),
+                    normal: Vec3::Y,
+                    surface: Default::default(),
+                })
+            }
+        }
+        let mut world = World::new();
+        world.insert_resource(engine::world::Ground(std::sync::Arc::new(Hill)));
+        let on = |x: f64, z: f64, up: f64| DVec3::new(x, x * 0.1 + (z * 0.3).sin() + up, z);
+        let pts = [on(2.0, 2.0, 0.0), on(12.0, 2.0, 0.0), on(12.0, 14.0, 0.0)];
+        for k in LINES {
+            let road = drape(&world, k, &pts, &mut Felt::default());
+            assert!(
+                !road.bare && road.rows.len() > 20,
+                "{}: {} rows",
+                k.key,
+                road.rows.len()
+            );
+            for r in &road.rows {
+                let mid = on(pts[0].x + f64::from(r[0]), pts[0].z + f64::from(r[1]), 0.0);
+                let y = pts[0].y + f64::from(r[2 + engine_kit::road::ACROSS / 2]);
+                assert!((mid.y - y).abs() < 0.04, "{}: {y} on {}", k.key, mid.y);
+            }
+            let d = doc(k, &pts, &road);
+            assert_eq!(d.name.as_deref(), Some(k.label));
+            assert_eq!(d.children.len(), 3);
+            assert!(d.children.iter().all(|c| c.name.as_deref() == Some(POINT)));
+            assert_eq!(from_name(k.label).unwrap().key, k.key);
+        }
+        // On a deck two meters up it keeps to the deck.
+        let deck = [on(2.0, 2.0, 2.0), on(12.0, 2.0, 2.0)];
+        let road = drape(&world, &LINES[2], &deck, &mut Felt::default());
+        let last = road.rows.last().unwrap();
+        assert!(last[2..].iter().all(|h| (h - 1.0).abs() < 0.02), "{last:?}");
+        assert!(road.bare);
+    }
+
+    #[test]
+    fn a_line_is_as_long_as_its_way() {
         let pts = [
             DVec3::new(2.0, 0.0, 2.0),
             DVec3::new(12.0, 0.0, 2.0),
             DVec3::new(12.0, 1.0, 12.0),
         ];
-        for k in LINES {
-            let d = doc(k, &pts, &|_| SurfaceId::default());
-            assert_eq!(d.name.as_deref(), Some(k.label));
-            let points: Vec<_> = d
-                .children
-                .iter()
-                .filter(|c| c.name.as_deref() == Some(POINT))
-                .collect();
-            assert_eq!(points.len(), 3);
-            assert!(d.children.len() > 3 + 2, "{}: meshes", k.key);
-            assert_eq!(from_name(k.label).unwrap().key, k.key);
-        }
         assert!((length(&pts) - (10.0 + 101f64.sqrt())).abs() < 1e-9);
-    }
-
-    #[test]
-    fn slabs_run_along_their_segment() {
-        let s = slab(
-            "x",
-            Vec3::ZERO,
-            Vec3::new(0.0, 0.0, 10.0),
-            2.0,
-            0.1,
-            0.05,
-            Mat::Soil,
-        );
-        // Local X (the slab's length) points along +Z.
-        let along = s.rot * Vec3::X;
-        assert!((along - Vec3::Z).length() < 1e-5, "{along}");
-        let s = slab(
-            "x",
-            Vec3::ZERO,
-            Vec3::new(10.0, 10.0, 0.0),
-            2.0,
-            0.1,
-            0.05,
-            Mat::Soil,
-        );
-        let along = s.rot * Vec3::X;
-        assert!(
-            (along - Vec3::new(1.0, 1.0, 0.0).normalize()).length() < 1e-5,
-            "{along}"
-        );
-        // Its width stays level.
-        assert!((s.rot * Vec3::Z).y.abs() < 1e-5);
     }
 }

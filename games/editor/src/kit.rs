@@ -24,7 +24,7 @@ use engine_water::{WaterBed, WaterBody};
 use serde_json::{Map, Value};
 
 pub use engine_kit::catalog::{GROUPS, PieceInfo as Piece, kinds, spans};
-pub use engine_kit::{CATALOG as PIECES, Cover, Mat, Snap, Style, material};
+pub use engine_kit::{CATALOG as PIECES, Cover, Snap, Style};
 
 /// One grid cell, meters.
 pub const CELL: f64 = 4.0;
@@ -220,26 +220,6 @@ pub fn rectangles(cells: &[(i32, i32)]) -> Vec<(i32, i32, i32, i32)> {
         out.push((x0, z0, x1, z1));
     }
     out
-}
-
-// ------------------------------------------------------------------------- loose meshes
-
-/// One mesh of something drawn from the engine's shapes (roads and streams).
-#[derive(Debug, Clone)]
-pub struct Part {
-    pub name: &'static str,
-    pub shape: Shape,
-    pub mat: Mat,
-    pub at: Vec3,
-    pub rot: Quat,
-    /// Gets a fixed box collider.
-    pub solid: bool,
-}
-
-/// The surface (engine_world's SurfaceMaterials name) a material is, for friction, footsteps,
-/// fire and destruction.
-pub fn surface(m: Mat) -> &'static str {
-    m.surface()
 }
 
 // ------------------------------------------------------------------- lights, doors, water

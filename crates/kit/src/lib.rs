@@ -21,8 +21,10 @@ pub mod build;
 pub mod catalog;
 pub mod ferry;
 pub mod mats;
+pub mod paint;
 pub mod pattern;
 pub mod pieces;
+pub mod road;
 pub mod traverse;
 
 use std::collections::HashMap;
@@ -36,7 +38,9 @@ use engine_world::physics::{Collider, ColliderShape, RigidBody};
 pub use build::{Builder, Rng, Solid};
 pub use catalog::{CATALOG, PieceInfo, Snap};
 pub use mats::{Dye, Mat, material};
+pub use paint::Paint;
 pub use pattern::Art;
+pub use road::KitRoad;
 
 /// One grid cell, meters.
 pub const CELL: f32 = 4.0;
@@ -157,6 +161,9 @@ pub struct KitPiece {
     pub seed: u32,
     /// Piece switches (see each piece in [`CATALOG`]): a roof's hip ends, a raft's open sides.
     pub flags: u32,
+    /// The colours picked for it, in place of its building's own ([`paint`]).
+    #[serde(skip_serializing_if = "Paint::is_none")]
+    pub paint: Paint,
 }
 
 impl Default for KitPiece {
@@ -169,6 +176,7 @@ impl Default for KitPiece {
             level: 0,
             seed: 0,
             flags: 0,
+            paint: Paint::default(),
         }
     }
 }
@@ -219,7 +227,8 @@ impl KitPiece {
         )
     }
 
-    /// A stable key for equal pieces (FNV-1a of every field).
+    /// A stable key for pieces that are built alike (FNV-1a of every field but the paint,
+    /// which goes on the materials).
     pub fn key(&self) -> u64 {
         let text = format!(
             "{}|{:?}|{:?}|{:?}|{}|{}|{}",
@@ -251,6 +260,7 @@ pub struct KitGhost;
 pub struct KitBuilt {
     pub key: u64,
     pub ghost: bool,
+    pub paint: Paint,
 }
 
 /// A mesh or collider made for a piece; never saved (scenes keep the [`KitPiece`]).
@@ -317,12 +327,22 @@ impl Plugin for KitPlugin {
                  cover (clay/slate/shingle/thatch/copper), size [x, y, z] m (0 = default), \
                  level, seed, flags.",
             )
+            .register_component::<KitRoad>(
+                "A road that builds its own meshes and collider along its rows: kind (street, \
+                 track, path, stream), width m, seed, rows of [x, z, the ground's height at \
+                 seven places from its left bank to its right], about 0.8 m apart.",
+            )
             .register_resource::<KitSettings>(
                 "Building kit: new_per_frame (new piece meshes built a frame).",
             )
             .add_systems(
                 Update,
-                (build_pieces, (run_in_the_rain, burn), ferry::lay_ropes).chain(),
+                (
+                    (build_pieces, road::lay_roads),
+                    (run_in_the_rain, burn),
+                    ferry::lay_ropes,
+                )
+                    .chain(),
             )
             .add_systems(
                 FixedUpdate,
@@ -439,7 +459,7 @@ pub fn build_pieces(
     let mut fresh = 0u32;
     for (e, piece, done, children, ghost, climbable) in &pieces {
         let key = piece.key();
-        if done.is_some_and(|d| d.key == key && d.ghost == ghost) {
+        if done.is_some_and(|d| d.key == key && d.ghost == ghost && d.paint == piece.paint) {
             continue;
         }
         if !cache.built.contains_key(&key) {
@@ -462,10 +482,7 @@ pub fn build_pieces(
             } else {
                 // The building's colour goes on the material, so the mesh stays shared.
                 let mut m = material(*mat);
-                let c = dye.color(piece.seed);
-                for (base, c) in m.base_color.iter_mut().zip(c) {
-                    *base *= c;
-                }
+                piece.paint.lay(&mut m, *mat, *dye, piece.seed);
                 if let (Mat::Drawn(art), Some(images)) = (mat, images.as_mut()) {
                     wear(&mut m, *art, images);
                 }
@@ -522,7 +539,11 @@ pub fn build_pieces(
                 ));
             }
         }
-        commands.entity(e).insert(KitBuilt { key, ghost });
+        commands.entity(e).insert(KitBuilt {
+            key,
+            ghost,
+            paint: piece.paint,
+        });
         // Ladders and nets are climbable (the engine_world contract); a ghost is not.
         match traverse::climb(piece).filter(|_| !ghost) {
             Some(climb) => {
