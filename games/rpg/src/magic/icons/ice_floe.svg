@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="64"><stop offset="0" stop-color="#fff0c8"/><stop offset="0.45" stop-color="#ecd29a"/><stop offset="1" stop-color="#c29d5e"/></linearGradient>
+</defs>
+<path d="M6 38 L18 29 L42 27 L58 34 L52 44.6 L30 48 L12 45 Z" fill="url(#g)"/><path d="M17 37 L28 33.6 L35 39.6 L46 35" fill="none" stroke="#1a1408" stroke-opacity="0.62" fill-opacity="0.62" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 49.4 L30 52 L48 48.6 L39 55.6 L25 56.4 Z" fill="url(#g)"/><path d="M2 51 C4.6 49 7.2 53 9.8 51 M54.2 51 C56.8 49 59.4 53 62 51 M10 61 C13 58.6 16 63.4 19 61 C22 58.6 25 63.4 28 61 C31 58.6 34 63.4 37 61 C40 58.6 43 63.4 46 61 C49 58.6 52 63.4 55 61" fill="none" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round"/><path d="M32 3 L32 22.2 M32 18.17 L34.57 20.18 M32 18.17 L29.43 20.18 M40.31 7.8 L23.69 17.4 M27.18 15.38 L26.72 18.62 M27.18 15.38 L24.15 14.16 M40.31 17.4 L23.69 7.8 M27.18 9.82 L24.15 11.04 M27.18 9.82 L26.72 6.58 M32 7.03 L29.43 5.02 M32 7.03 L34.57 5.02 M36.82 9.82 L37.28 6.58 M36.82 9.82 L39.85 11.04 M36.82 15.38 L39.85 14.16 M36.82 15.38 L37.28 18.62" fill="none" stroke="url(#g)" stroke-width="2.6" stroke-linecap="round"/>
+</svg>

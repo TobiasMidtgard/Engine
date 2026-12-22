@@ -32,9 +32,12 @@ const FLASH_SECS: f64 = 1.4;
 /// Every spell's own picture, so two spells of one effect don't share one on the bar or the
 /// Spells page. Each is kept as `spell_<name>`; a spell without one (a later record, a mod's)
 /// shows its record's icon. Drawn by `icons/make_icons.py`, the first seven by hand.
-const PICTURES: [(&str, &str); 39] = [
+const PICTURES: [(&str, &str); 42] = [
     ("spell_spark", include_str!("icons/spark.svg")),
     ("spell_rime", include_str!("icons/rime.svg")),
+    ("spell_ice_floe", include_str!("icons/ice_floe.svg")),
+    ("spell_frozen_road", include_str!("icons/frozen_road.svg")),
+    ("spell_frost_step", include_str!("icons/frost_step.svg")),
     ("spell_jolt", include_str!("icons/jolt.svg")),
     ("spell_warmth", include_str!("icons/warmth.svg")),
     ("spell_flame_jet", include_str!("icons/flame_jet.svg")),

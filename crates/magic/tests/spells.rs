@@ -8756,3 +8756,371 @@ fn only_a_knitters_dead_get_up_and_only_so_many_times() {
     run(&mut app, 0.3);
     assert!(piles(&mut app).is_empty(), "it has no rising left");
 }
+
+// ------------------------------------------------------------------------------- round 27
+
+/// A lake east of x = 10: its surface half a meter over the ground the stand-in physics
+/// knows (its bed), and two meters of shallows along its shore.
+struct Lake;
+
+impl engine_world::WaterQuery for Lake {
+    fn sample(&self, p: DVec3) -> Option<engine_world::WaterSample> {
+        (p.x >= 8.0).then_some(engine_world::WaterSample {
+            surface_height: 0.5,
+            depth: if p.x >= 10.0 { 0.5 } else { 0.1 },
+            velocity: Vec3::ZERO,
+            normal: Vec3::Y,
+        })
+    }
+}
+
+fn lake(app: &mut App) {
+    app.world
+        .insert_resource(engine_world::Water(Arc::new(Lake)));
+}
+
+fn floes(app: &mut App) -> Vec<(Entity, ice::Floe)> {
+    let mut q = app.world.query::<(Entity, &ice::Floe)>();
+    let mut out: Vec<(Entity, ice::Floe)> =
+        q.iter(&app.world).map(|(e, f)| (e, f.clone())).collect();
+    out.sort_by_key(|(_, f)| f.order);
+    out
+}
+
+fn frost_bolt() -> SpellDesign {
+    SpellDesign::new(&["frost"], CastType::Bolt)
+}
+
+#[test]
+fn frost_that_lands_on_water_leaves_ice_that_carries_and_then_breaks() {
+    let mut app = app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::new(4.0, 0.0, 0.0), Mastery::Adept);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        frost_bolt(),
+        Aim::Point(DVec3::new(16.0, 0.0, 0.0)),
+    );
+    run(&mut app, 2.0);
+    let lying = floes(&mut app);
+    assert_eq!(lying.len(), 1, "one floe where the bolt met the water");
+    let (e, f) = lying[0].clone();
+    // The bolt stopped at the surface, short of the lake's bed where it was aimed.
+    assert!(
+        (f.top.y - (0.5 + f64::from(ice::RISE_M))).abs() < 1e-6,
+        "{}",
+        f.top.y
+    );
+    assert!(f.top.x > 10.0 && f.top.x < 15.5, "{}", f.top.x);
+    assert_eq!(f.owner, Some(me));
+    assert!(f.radius >= ice::RADIUS_M.0);
+    // It is a body to stand on ...
+    let c = app.world.get::<Collider>(e).expect("solid");
+    assert!(matches!(c.shape, ColliderShape::Cylinder { .. }));
+    assert!(matches!(
+        app.world.get::<RigidBody>(e).expect("a body").kind,
+        BodyKind::Static
+    ));
+    assert!(f.holds() && f.left() > ice::FLOE_SECS - 3.0, "{}", f.left());
+    let said = call_api(&mut app.world, "magic.floes", json!({})).unwrap();
+    assert_eq!(said["floes"].as_array().unwrap().len(), 1);
+    // ... until its time is up: it carries nobody from that moment, and is gone soon after.
+    run(&mut app, f.left() + 0.1);
+    let (again, going) = floes(&mut app)[0].clone();
+    assert_eq!(again, e);
+    assert!(!going.holds());
+    assert!(
+        app.world.get::<Collider>(e).is_none(),
+        "broken ice is no floor"
+    );
+    run(&mut app, ice::BREAK_SECS + 0.2);
+    assert!(floes(&mut app).is_empty());
+    assert!(app.world.get_entity(f.plate).is_err(), "its plate went too");
+}
+
+#[test]
+fn frost_on_dry_ground_or_in_the_shallows_leaves_no_ice() {
+    let mut app = app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        frost_bolt(),
+        Aim::Point(DVec3::new(5.0, 0.0, 0.0)),
+    );
+    run(&mut app, 1.5);
+    // (A hand deep.)
+    cast(
+        &mut app,
+        me,
+        frost_bolt(),
+        Aim::Point(DVec3::new(9.0, 0.0, 0.0)),
+    );
+    run(&mut app, 1.5);
+    assert!(
+        app.world.resource::<Seen>().freezes.len() >= 2,
+        "frost asks every time"
+    );
+    assert!(floes(&mut app).is_empty());
+    // Where something else makes the world's ice, magic lays none of its own.
+    let said = call_api(&mut app.world, "magic.ice", json!({"own": false})).unwrap();
+    assert_eq!(said["own"], false);
+    let asked = call_api(
+        &mut app.world,
+        "magic.ice",
+        json!({"at": [14.0, 0.5, 0.0], "radius": 2.0}),
+    )
+    .unwrap();
+    assert_eq!(asked["water"], true);
+    run(&mut app, 0.5);
+    assert!(floes(&mut app).is_empty());
+}
+
+#[test]
+fn fire_melts_the_ice_and_goes_out_on_open_water() {
+    let mut app = app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::new(4.0, 0.0, 0.0), Mastery::Adept);
+    run(&mut app, 0.1);
+    for z in [0.0, 9.0] {
+        call_api(
+            &mut app.world,
+            "magic.ice",
+            json!({"at": [14.0, 0.5, z], "radius": 2.0}),
+        )
+        .unwrap();
+    }
+    run(&mut app, 0.5);
+    assert_eq!(floes(&mut app).len(), 2);
+    let fire = || SpellDesign::new(&["fire"], CastType::Bolt);
+    cast(
+        &mut app,
+        me,
+        fire(),
+        Aim::Point(DVec3::new(14.0, 0.58, 0.0)),
+    );
+    run(&mut app, 1.0);
+    let lying = floes(&mut app);
+    assert!(!lying[0].1.holds(), "the fire melted the one it landed on");
+    assert!(lying[1].1.holds(), "and not the one nine meters off");
+    // A thaw asked for by name takes the other.
+    call_api(
+        &mut app.world,
+        "magic.ice",
+        json!({"at": [14.0, 0.5, 9.0], "secs": -1.0}),
+    )
+    .unwrap();
+    run(&mut app, ice::BREAK_SECS + 0.5);
+    assert!(floes(&mut app).is_empty());
+    // Fire thrown at open water goes out on it: nothing lands, on the surface or the bed.
+    let landed = app.world.resource::<Seen>().hits.len();
+    cast(&mut app, me, fire(), Aim::Point(DVec3::new(16.0, 0.0, 0.0)));
+    run(&mut app, 2.0);
+    assert_eq!(app.world.resource::<Seen>().hits.len(), landed);
+}
+
+#[test]
+fn a_frost_wave_lays_a_road_over_the_water() {
+    let mut app = app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::new(9.0, 0.0, 0.0), Mastery::Adept);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["frost"], CastType::Wave),
+        Aim::Point(DVec3::new(40.0, 0.0, 0.0)),
+    );
+    run(&mut app, 4.0);
+    let road = floes(&mut app);
+    assert!(road.len() >= 8, "{} floes", road.len());
+    // In a line out from the shore, each within a stride of the one before, all on the
+    // surface, and reaching most of the wave's twenty meters.
+    let mut xs: Vec<f64> = road.iter().map(|(_, f)| f.top.x).collect();
+    xs.sort_by(f64::total_cmp);
+    assert!(xs[0] < 12.5, "it starts at the shore: {}", xs[0]);
+    assert!(
+        *xs.last().unwrap() > 24.0,
+        "it ends at {}",
+        xs.last().unwrap()
+    );
+    for pair in xs.windows(2) {
+        let r = f64::from(road[0].1.radius);
+        assert!(
+            pair[1] - pair[0] < 1.6 * r,
+            "a gap from {} to {}",
+            pair[0],
+            pair[1]
+        );
+    }
+    for (_, f) in &road {
+        assert!(f.top.z.abs() < 0.5 && (f.top.y - 0.58).abs() < 0.01);
+        assert!(f.holds());
+    }
+}
+
+#[test]
+fn a_frost_aura_freezes_the_water_under_its_caster_as_they_go() {
+    let mut app = app();
+    lake(&mut app);
+    // (Standing on the water, as a body on a floe or a swimmer is.)
+    let me = mage(&mut app, DVec3::new(14.0, 0.5, 0.0), Mastery::Adept);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["frost"], CastType::Aura),
+        Aim::Direction(Vec3::X),
+    );
+    run(&mut app, 1.5);
+    assert_eq!(floes(&mut app).len(), 1, "ice under their feet");
+    assert!(floes(&mut app)[0].1.under(DVec3::new(14.0, 0.5, 0.0), 0.0));
+    // Three strides on: more ice, under them again.
+    app.world.get_mut::<Transform>(me).unwrap().translation = DVec3::new(17.0, 0.58, 0.0);
+    run(&mut app, 0.5);
+    let lying = floes(&mut app);
+    assert_eq!(lying.len(), 2);
+    assert!(lying[1].1.under(DVec3::new(17.0, 0.5, 0.0), 0.0));
+    // A caster on a bridge high over the water freezes none of it.
+    let mut app = self::app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::new(14.0, 4.0, 0.0), Mastery::Adept);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["frost"], CastType::Aura),
+        Aim::Direction(Vec3::X),
+    );
+    run(&mut app, 1.5);
+    assert!(floes(&mut app).is_empty());
+}
+
+#[test]
+fn storm_in_the_water_reaches_all_who_stand_in_it_and_none_on_the_ice() {
+    let mut app = app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::new(4.0, 0.0, 0.0), Mastery::Adept);
+    // Wading, three meters apart; one far down the shore; one on a floe; one on dry land.
+    let struck = dummy(&mut app, DVec3::new(12.0, 0.0, 0.0));
+    let near = dummy(&mut app, DVec3::new(12.0, 0.0, 3.0));
+    let far = dummy(&mut app, DVec3::new(12.0, 0.0, 20.0));
+    let on_ice = dummy(&mut app, DVec3::new(14.0, 0.58, -3.0));
+    let dry = dummy(&mut app, DVec3::new(6.0, 0.0, 2.0));
+    call_api(
+        &mut app.world,
+        "magic.ice",
+        json!({"at": [14.0, 0.5, -3.0], "radius": 1.5}),
+    )
+    .unwrap();
+    run(&mut app, 0.5);
+    let health = |app: &App, e: Entity| app.world.get::<Vitality>(e).unwrap().health;
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Bolt),
+        Aim::Entity(struck),
+    );
+    run(&mut app, 1.5);
+    let blow = 500.0 - health(&app, struck);
+    assert!(blow > 1.0, "the bolt landed: {blow}");
+    let carried = 500.0 - health(&app, near);
+    assert!(
+        (carried - blow * ice::CONDUCT_SHARE).abs() < 0.2 * blow,
+        "the water carried {carried} of {blow}"
+    );
+    assert_eq!(health(&app, far), 500.0, "too far");
+    assert_eq!(health(&app, on_ice), 500.0, "on the ice, not in the water");
+    assert_eq!(health(&app, dry), 500.0, "on dry land");
+
+    // The same bolt at a body on dry land is carried to nobody.
+    let mut app = self::app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::new(4.0, 0.0, 0.0), Mastery::Adept);
+    let struck = dummy(&mut app, DVec3::new(6.0, 0.0, 2.0));
+    let wading = dummy(&mut app, DVec3::new(10.5, 0.0, 2.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Bolt),
+        Aim::Entity(struck),
+    );
+    run(&mut app, 1.5);
+    assert!(health(&app, struck) < 500.0);
+    assert_eq!(health(&app, wading), 500.0);
+}
+
+#[test]
+fn a_caster_holds_only_so_much_ice_and_the_oldest_breaks_first() {
+    let mut app = app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::new(4.0, 0.0, 0.0), Mastery::Novice);
+    run(&mut app, 0.1);
+    let most = ice::most(Mastery::Novice);
+    for k in 0..=most {
+        call_api(
+            &mut app.world,
+            "magic.ice",
+            json!({"at": [14.0 + 4.0 * k as f64, 0.5, 0.0], "radius": 1.2, "source": me.to_bits()}),
+        )
+        .unwrap();
+        run(&mut app, 0.1);
+    }
+    let lying = floes(&mut app);
+    assert_eq!(lying.len(), most + 1);
+    assert!(!lying[0].1.holds(), "the first laid broke for the last");
+    assert!(lying[1..].iter().all(|(_, f)| f.holds()));
+    // Frost again where ice lies makes that ice new: no second floe on the first.
+    let before = floes(&mut app).len();
+    let (_, last) = lying.last().unwrap().clone();
+    run(&mut app, 5.0);
+    call_api(
+        &mut app.world,
+        "magic.ice",
+        json!({"at": [last.top.x + 0.2, 0.5, 0.1], "radius": 1.2, "source": me.to_bits()}),
+    )
+    .unwrap();
+    run(&mut app, 0.1);
+    let after = floes(&mut app);
+    assert!(after.len() <= before);
+    let renewed = after.iter().find(|(_, f)| f.order == last.order).unwrap();
+    assert!(
+        renewed.1.left() > ice::FLOE_SECS - 1.0,
+        "{}",
+        renewed.1.left()
+    );
+}
+
+#[test]
+fn the_look_stops_on_the_water_not_on_the_lake_bed() {
+    let mut app = app();
+    lake(&mut app);
+    let water = app.world.resource::<engine_world::Water>().clone();
+    // From the bank, looking down at the lake: the surface (y 0.5), a little past x 12.
+    let eye = DVec3::new(6.0, 2.0, 0.0);
+    let dir = Vec3::new(4.0, -1.0, 0.0).normalize();
+    let d = engine_magic::player::water_cut(&water, eye, dir, 60.0).expect("it meets the lake");
+    let at = eye + (dir * d).as_dvec3();
+    assert!(
+        (at.y - 0.5).abs() < 0.1 && (at.x - 12.0).abs() < 0.3,
+        "{at}"
+    );
+    // Looking up, along dry ground, or from under the water: nothing to stop on.
+    assert!(
+        engine_magic::player::water_cut(&water, eye, Vec3::new(1.0, 0.2, 0.0).normalize(), 60.0)
+            .is_none()
+    );
+    assert!(
+        engine_magic::player::water_cut(&water, eye, Vec3::new(-1.0, -0.2, 0.0).normalize(), 60.0)
+            .is_none()
+    );
+    let sunk = DVec3::new(14.0, 0.2, 0.0);
+    assert!(engine_magic::player::water_cut(&water, sunk, dir, 60.0).is_none());
+    // Short of it: not within reach.
+    assert!(engine_magic::player::water_cut(&water, eye, dir, 3.0).is_none());
+}

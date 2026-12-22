@@ -64,6 +64,8 @@ enum Place {
     /// The sheepfold: its middle, on the ground, in the farm's axes.
     Fold,
     Barrow,
+    /// The Valley's lake: the bank beside its jetty, -z out over the water.
+    Lake,
 }
 
 /// What a cast is aimed at.
@@ -491,6 +493,77 @@ const TEMPEST_SHOT: Shot = Shot {
     arms: &[],
 };
 
+/// The Valley's lake at the day's end (round 27). Frost on water stays: a bolt leaves a
+/// stepping stone, a wave lays a road twenty paces out, a thrown ball a floe at its end. The
+/// hero crosses on them, goes on over open water with the cold round them freezing it
+/// underfoot, and burns the road behind. (The plain film is the game as it was: the same
+/// frost bolt leaves nothing on the lake, and the way across is through the water.)
+const ICE_SHOT: Shot = Shot {
+    place: Place::Lake,
+    start: [0.0, 0.0, 2.5],
+    face: [0.0, 0.5, -30.0],
+    secs: 40.0,
+    tail: 9.0,
+    camera: [5.2, 1.2, -0.24],
+    pack: None,
+    beats: &[
+        // A bolt of frost leaves one stepping stone; the wave lays a road.
+        (
+            When::At(0.8),
+            Do::Cast("rime", 0.0, Aim::At([-3.0, 0.0, -7.0])),
+        ),
+        (
+            When::After(2.0),
+            Do::Cast("frozen_road", 0.0, Aim::At([0.0, 0.0, -30.0])),
+        ),
+        (When::After(2.6), Do::Run([0.0, -19.0])),
+        (
+            When::After(5.5),
+            Do::Cast("ice_floe", 0.0, Aim::At([0.5, 0.0, -22.5])),
+        ),
+        (When::After(2.2), Do::Run([0.5, -23.5])),
+        // Out on the floe: the road behind is burnt away.
+        (When::After(2.6), Do::Look([0.0, 0.0, -12.0])),
+        (
+            When::After(0.7),
+            Do::Cast("spark", 0.0, Aim::At([0.0, 0.1, -13.0])),
+        ),
+        (
+            When::After(1.8),
+            Do::Cast("spark", 0.0, Aim::At([0.0, 0.1, -6.0])),
+        ),
+        // And on over open water, the lake freezing under each step. (Last: a spark thrown
+        // from inside one's own cold goes up in steam at the hand.)
+        (When::After(2.2), Do::Look([4.0, 0.5, -45.0])),
+        (
+            When::After(0.5),
+            Do::Cast("frost_step", 0.0, Aim::At([4.0, 0.0, -45.0])),
+        ),
+        (When::After(1.2), Do::Walk([5.0, -44.0])),
+    ],
+    hour: 16.6,
+    weather: "partly_cloudy",
+    kit: &ICE_KIT,
+    plain_casts: &["rime"],
+    arms: &[],
+};
+
+/// The ice shot's kit: an evoker of the cold, with a spark for what the cold made.
+const ICE_KIT: Kit = Kit {
+    train: &[("evocation", 60)],
+    learn: &["frost", "fire", "storm"],
+    bar: [
+        "rime",
+        "ice_floe",
+        "frozen_road",
+        "frost_step",
+        "spark",
+        "flame_jet",
+        "frost_wall",
+        "jolt",
+    ],
+};
+
 /// The wakes shot's kit: a spellblade with the day in one hand.
 const WAKES_KIT: Kit = Kit {
     train: &[("evocation", 55), ("illusion", 55), ("vitalism", 12)],
@@ -656,6 +729,7 @@ pub fn install(app: &mut App, dir: PathBuf) {
             "blades" => Some(BLADES_SHOT),
             "wakes" => Some(WAKES_SHOT),
             "tempest" => Some(TEMPEST_SHOT),
+            "ice" => Some(ICE_SHOT),
             "storm" => Some(STORM_SHOT),
             "snow" => Some(SNOW_SHOT),
             "mist" => Some(MIST_SHOT),
@@ -731,12 +805,95 @@ fn point(world: &World, place: Place, local: [f32; 3]) -> DVec3 {
                 f64::from(local[2]),
             ],
         ),
+        Place::Lake => {
+            let (origin, out, right) = lake_frame(world);
+            let p = origin + right * f64::from(local[0]) - out * f64::from(local[2]);
+            let ground = world
+                .get_resource::<engine::world::Ground>()
+                .and_then(|g| g.height(DVec3::new(p.x, 1000.0, p.y)))
+                .unwrap_or(LAKE_LEVEL);
+            DVec3::new(
+                p.x,
+                ground.max(lake_level(world)) + f64::from(local[1]),
+                p.y,
+            )
+        }
     }
+}
+
+/// The Valley's lake as the tour finds its jetty (`tour::at_jetty`): the water's middle, its
+/// level where the water does not say, and the bearing of the jetty's bank from the middle.
+const LAKE_MID: DVec2 = DVec2::new(240.0, -175.0);
+const LAKE_LEVEL: f64 = 0.0;
+/// The lake's water reaches this far from its middle (past the shore everywhere; the ground
+/// hides the rest), as the showcase's lake zone has it.
+const LAKE_RADIUS_M: f64 = 110.0;
+const LAKE_BEARING: f64 = std::f64::consts::PI * 0.9;
+/// The lake frame's origin is on the bank this far to the right of the jetty, looking out, m.
+const LAKE_SIDE: f64 = 9.0;
+
+/// The lake's surface.
+fn lake_level(world: &World) -> f64 {
+    world
+        .get_resource::<engine::world::Water>()
+        .and_then(|w| w.sample(DVec3::new(LAKE_MID.x, LAKE_LEVEL, LAKE_MID.y)))
+        .map_or(LAKE_LEVEL, |s| s.surface_height)
+}
+
+/// The Valley's lake holds water for the shot. (The game loads the Valley without the lake
+/// zone's demo, which is what fills it in the showcase, so its basin is dry sand. Filled here
+/// as that demo fills it, once, and only where no water lies yet.)
+fn fill_lake(world: &mut World) {
+    let mid = DVec3::new(LAKE_MID.x, LAKE_LEVEL, LAKE_MID.y);
+    let mut bodies = world.query::<(&engine_water::WaterBody, &Transform)>();
+    if bodies
+        .iter(world)
+        .any(|(_, t)| t.translation.distance(mid) < LAKE_RADIUS_M)
+    {
+        return;
+    }
+    world.spawn((
+        Name::new("Valley lake"),
+        Transform::from_translation(mid),
+        engine_water::WaterBody::lake(LAKE_RADIUS_M as f32)
+            .with_bed(engine_water::WaterBed::Ground)
+            .with_optics(engine_water::WaterOptics::clear_lake()),
+    ));
+}
+
+/// The lake's frame: its origin on the bank, the way out over the water, and the right hand.
+fn lake_frame(world: &World) -> (DVec2, DVec2, DVec2) {
+    let bank = DVec2::new(LAKE_BEARING.cos(), LAKE_BEARING.sin());
+    let out = -bank;
+    let right = DVec2::new(-out.y, out.x);
+    let level = lake_level(world);
+    let land = world.get_resource::<engine::world::Ground>();
+    let ground = |p: DVec2| {
+        land.and_then(|g| g.height(DVec3::new(p.x, 1000.0, p.y)))
+            .unwrap_or(level)
+    };
+    let from = LAKE_MID + right * LAKE_SIDE;
+    let mut r = 0.0;
+    while ground(from + bank * r) < level + 0.3 && r < 110.0 {
+        r += 0.5;
+    }
+    (from + bank * r, out, right)
 }
 
 /// A world point in a place's frame (for the log).
 fn local(world: &World, place: Place, p: DVec3) -> [f64; 3] {
     let d = p - point(world, place, [0.0; 3]);
+    let d = if place == Place::Lake {
+        // (Its frame is turned from the world's.)
+        let (_, out, right) = lake_frame(world);
+        DVec3::new(
+            d.x * right.x + d.z * right.y,
+            d.y,
+            -(d.x * out.x + d.z * out.y),
+        )
+    } else {
+        d
+    };
     let r = |v: f64| (v * 10.0).round() / 10.0;
     [r(d.x), r(d.y), r(d.z)]
 }
@@ -744,7 +901,7 @@ fn local(world: &World, place: Place, p: DVec3) -> [f64; 3] {
 /// The place's foes still standing: (who, where).
 fn foes(world: &mut World, place: Place, pack: &[Entity]) -> Vec<(Entity, DVec3)> {
     let all: Vec<Entity> = match place {
-        Place::Fold => pack.to_vec(),
+        Place::Fold | Place::Lake => pack.to_vec(),
         Place::Den => {
             let mut q = world.query::<(Entity, &CaveFoe)>();
             q.iter(world)
@@ -867,7 +1024,12 @@ fn cut(world: &mut World, run: &mut DarkFilm) {
         return;
     };
     if let Some(mut c) = world.get_resource_mut::<engine::world::GameClock>() {
-        c.set_hour(shot.hour);
+        // (`SPELLS_HOUR=16.5`: a trial of the light, without a build.)
+        let hour = std::env::var("SPELLS_HOUR")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(shot.hour);
+        c.set_hour(hour);
     }
     if !shot.weather.is_empty() {
         // The sky as the shot wants it, at once, on dry ground, and no working held over
@@ -898,6 +1060,11 @@ fn cut(world: &mut World, run: &mut DarkFilm) {
             "rpg.equip",
             json!({"who": h.to_bits(), "item": item}),
         );
+    }
+    // The game as it was lays no ice on water.
+    if shot.place == Place::Lake {
+        fill_lake(world);
+        film::call(world, "magic.ice", json!({"own": !run.plain}));
     }
     // The game as it was draws nothing on a blade.
     if let Some(mut b) = world.get_resource_mut::<super::blades::BladeLooks>() {
@@ -1268,7 +1435,7 @@ fn note(world: &mut World, run: &mut DarkFilm, shot: &Shot, secs: f32) {
             .filter(|(t, _)| match shot.place {
                 Place::Barrow => t.dungeon == barrow::ID,
                 Place::Den => t.dungeon == DEN,
-                Place::Fold => false,
+                Place::Fold | Place::Lake => false,
             })
             .map(|(t, n)| json!({"name": n.as_str(), "armed": t.armed, "found": t.found}))
             .collect()
@@ -1327,7 +1494,26 @@ fn note(world: &mut World, run: &mut DarkFilm, shot: &Shot, secs: f32) {
             })
             .collect()
     };
+    // The ice on the water: how much holds, and whether the hero stands on it.
+    let ice = (shot.place == Place::Lake).then(|| {
+        let feet = here - DVec3::Y * FEET_M;
+        let mut q = world.query::<&engine_magic::ice::Floe>();
+        let (mut holds, mut breaking, mut on_ice) = (0, 0, false);
+        for f in q.iter(world) {
+            if f.holds() {
+                holds += 1;
+                on_ice |= f.under(feet, 0.0);
+            } else {
+                breaking += 1;
+            }
+        }
+        let deep = world
+            .get_resource::<engine::world::Water>()
+            .map(|w| (w.submersion(feet) * 100.0).round() / 100.0);
+        json!({"floes": holds, "breaking": breaking, "on_ice": on_ice, "under_water_m": deep})
+    });
     run.log.push(json!({
+        "ice": ice,
         "at": secs, "hero": local(world, shot.place, here - DVec3::Y * FEET_M),
         "health": v.health.round(), "mana": v.mana.round(),
         "gathers": world.get::<Casting>(h).map(|c| c.spell.name.clone()),

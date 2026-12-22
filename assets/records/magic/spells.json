@@ -90,6 +90,18 @@
    "words": "A wall of ice drawn where you look. It stops arrows and people until it is broken or melts."
   },
   {
+   "id": "ice_floe",
+   "name": "Ice floe",
+   "effects": [
+    "frost"
+   ],
+   "cast": "lob",
+   "icon": "gilt_spell_frost",
+   "level": 10,
+   "order": 61,
+   "words": "A ball of frost thrown in an arc. Where it comes down on water it leaves a floe of ice wide enough to stand and fight on, for most of a minute. Fire melts it."
+  },
+  {
    "id": "snowfall",
    "name": "Snowfall",
    "effects": [
@@ -102,6 +114,18 @@
    "words": "Hail where you point, and snow over the land for two minutes. Frost bites harder in it."
   },
   {
+   "id": "frozen_road",
+   "name": "Frozen road",
+   "effects": [
+    "frost"
+   ],
+   "cast": "wave",
+   "icon": "gilt_spell_frost",
+   "level": 20,
+   "order": 63,
+   "words": "Frost that runs out along the ground from your feet and chills what it passes. Over water it leaves a road of ice twenty paces long behind it. Cast it again from the road's end to go on."
+  },
+  {
    "id": "frost_blade",
    "name": "Frost blade",
    "effects": [
@@ -112,6 +136,18 @@
    "level": 20,
    "order": 64,
    "words": "Rime along the weapon in your hand. Its blows chill, and enough of them freeze a body where it stands."
+  },
+  {
+   "id": "frost_step",
+   "name": "Frost step",
+   "effects": [
+    "frost"
+   ],
+   "cast": "aura",
+   "icon": "gilt_spell_frost",
+   "level": 35,
+   "order": 65,
+   "words": "Cold round you for ten seconds that chills whoever comes close. Water freezes under your feet as you go, so you walk out over a lake as over a field."
   },
   {
    "id": "chain_lightning",

@@ -828,10 +828,17 @@ pub fn apply_hits(
                 // Frost freezes water where it lands (an ice floe under a frost bolt), life
                 // greens the plants around and blight withers them.
                 if spell.element() == Some(Element::Frost) {
+                    // (A thrown ball of frost spreads wide where it bursts; a bolt leaves a
+                    // stepping stone.)
+                    let wide = if spell.cast == CastType::Lob {
+                        3.2
+                    } else {
+                        1.0
+                    };
                     out.freeze.write(FreezeRequest {
                         center: h.point,
-                        radius_m: blast_r.clamp(0.8, 8.0),
-                        secs: 20.0 * scale.max(0.5),
+                        radius_m: (blast_r * wide).clamp(0.8, 8.0),
+                        secs: crate::ice::FLOE_SECS * scale.max(0.5),
                         source: h.cast.caster,
                     });
                 }

@@ -63,6 +63,7 @@ pub mod effects;
 pub mod foe;
 pub mod growth;
 pub mod hits;
+pub mod ice;
 pub mod kinesis;
 pub mod life;
 pub mod life_art;
@@ -141,6 +142,7 @@ impl Plugin for MagicPlugin {
             .init_resource::<crafter::Crafter>()
             .init_resource::<wards::WardMeshes>()
             .init_resource::<space::GateMeshes>()
+            .init_resource::<ice::Ice>()
             .add_message::<wards::WardStruck>()
             .add_message::<engine_world::interact::Interact>()
             .register_component::<MagicCaster>(
@@ -194,6 +196,7 @@ impl Plugin for MagicPlugin {
                     crafter::tend_altars,
                     player::write_hud,
                     tether::draw_tethers,
+                    ice::dull_plates,
                     kinesis::draw_grips,
                     minds::draw_threads,
                     demons::dress_demons,
@@ -209,8 +212,10 @@ impl Plugin for MagicPlugin {
                     (sky::read_sky, sky::soak).chain(),
                     (
                         wards::hold_shields,
+                        ice::meet_water,
                         runtime::fly_missiles,
                         runtime::tick_fields,
+                        ice::fields_on_water,
                         runtime::tick_beams,
                         runtime::tick_chains,
                         runtime::tick_rain,
@@ -271,7 +276,13 @@ impl Plugin for MagicPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    hits::apply_hits,
+                    (
+                        hits::apply_hits,
+                        ice::melt_and_conduct,
+                        ice::freeze_water,
+                        ice::tend_floes,
+                    )
+                        .chain(),
                     minds::take_minds,
                     minds::tend_minds,
                     hits::take_damage,
@@ -334,6 +345,7 @@ impl Plugin for MagicPlugin {
         blades::register(app);
         edge::register(app);
         undead::register(app);
+        ice::register(app);
         chains::register(app);
         demons::register(app);
         wilds::register(app);

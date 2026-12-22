@@ -31,6 +31,8 @@ engine_audio.workspace = true
 # Spells (src/magic): the yard adds the plugins itself; the Valley brings them.
 engine_magic.workspace = true
 engine_vfx.workspace = true
+# The lake film fills the Valley's lake where the game has left it dry (src/magic/dark.rs).
+engine_water.workspace = true
 # The world map reads the continent's files when the Valley isn't loaded (--yard).
 engine_continent.workspace = true
 flate2 = "1"

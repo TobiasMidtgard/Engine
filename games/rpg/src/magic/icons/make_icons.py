@@ -156,6 +156,45 @@ PICTURES = {
         '<path d="M46 42 L52 46 L49 51 L57 56 M38 52 L42 58" fill="none" stroke="G" '
         'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
+    # Frozen road: plates of ice running out over the water, away from you.
+    "frozen_road": (
+        f'<path d="{poly([(13, 61), (51, 61), (45, 46), (19, 46)])} '
+        f'{poly([(21, 42.6), (43, 42.6), (39, 31.6), (25, 31.6)])} '
+        f'{poly([(26.4, 28.4), (37.6, 28.4), (35.2, 20.6), (28.8, 20.6)])}" fill="G"/>'
+        '<path d="M21 56 L29 51 L33 55 M37 57 L43 51.6 M27 39 L33 35.6 L37 38.6" fill="none" '
+        'stroke="K" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M2 54 C5 51.6 8 56.4 11 54 M53 54 C56 51.6 59 56.4 62 54 M7 39 C10 36.6 13 41.4 '
+        '16 39 M48 39 C51 36.6 54 41.4 57 39 M14 26 C16.4 24 18.8 28 21.2 26 M42.8 26 C45.2 24 '
+        '47.6 28 50 26" fill="none" stroke="G" stroke-width="2.4" stroke-linecap="round"/>'
+        f'<path d="{flake(32, 9, 7, False)}" fill="none" stroke="G" stroke-width="2.4" '
+        'stroke-linecap="round"/>'
+    ),
+    # Ice floe: a slab of ice afloat, and what it was thrown as.
+    "ice_floe": (
+        f'<path d="{poly([(6, 38), (18, 29), (42, 27), (58, 34), (52, 44.6), (30, 48), (12, 45)])}" '
+        'fill="G"/>'
+        '<path d="M17 37 L28 33.6 L35 39.6 L46 35" fill="none" stroke="K" stroke-width="1.7" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<path d="{poly([(16, 49.4), (30, 52), (48, 48.6), (39, 55.6), (25, 56.4)])}" fill="G"/>'
+        '<path d="M2 51 C4.6 49 7.2 53 9.8 51 M54.2 51 C56.8 49 59.4 53 62 51 M10 61 C13 58.6 16 '
+        '63.4 19 61 C22 58.6 25 63.4 28 61 C31 58.6 34 63.4 37 61 C40 58.6 43 63.4 46 61 C49 58.6 '
+        '52 63.4 55 61" fill="none" stroke="G" stroke-width="2.4" stroke-linecap="round"/>'
+        f'<path d="{flake(32, 12.6, 9.6)}" fill="none" stroke="G" stroke-width="2.6" '
+        'stroke-linecap="round"/>'
+    ),
+    # Frost step: a boot coming down on water, and the ice that meets it.
+    "frost_step": (
+        f'<path d="{poly([(22, 4), (36, 4), (36, 27), (50, 32.6), (53, 41), (22, 41)])}" fill="G"/>'
+        '<path d="M22 12 H36 M36 27 L30 31" fill="none" stroke="K" stroke-width="1.8" '
+        'stroke-linecap="round"/>'
+        f'<path d="{poly([(6, 45), (58, 45), (51, 55.6), (13, 55.6)])}" fill="G"/>'
+        '<path d="M16 49 L25 52 M33 48.6 L40 52.6 L47 49" fill="none" stroke="K" stroke-width="1.6" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M4 61 C7 58.6 10 63.4 13 61 M51 61 C54 58.6 57 63.4 60 61" fill="none" '
+        'stroke="G" stroke-width="2.4" stroke-linecap="round"/>'
+        f'<path d="{flake(10, 22, 6.6, False)} {flake(52, 14, 5, False)}" fill="none" stroke="G" '
+        'stroke-width="2.2" stroke-linecap="round"/>'
+    ),
     # Quicken: an arrowhead with the wind behind it.
     "quicken": (
         '<path d="M35 9 L61 32 L35 55 L40.6 39.6 H24 L28 24.4 H40.6 Z" fill="G"/>'

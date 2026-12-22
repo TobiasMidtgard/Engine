@@ -42,6 +42,8 @@ pub const SLOTS: usize = 8;
 pub const AIM_RANGE_M: f32 = 60.0;
 /// The aiming sweep's radius, m (tinygame.dev's 20 cm sphere).
 pub const AIM_RADIUS_M: f32 = 0.2;
+/// The look is walked this far at a time to find where it goes under water, m.
+pub const WATER_STEP_M: f32 = 1.0;
 /// Seconds of holding for a full charge.
 pub const FULL_CHARGE_SECS: f32 = 1.2;
 /// A channel lasts this long past the last step it was held, s.
@@ -388,11 +390,41 @@ pub fn read_spell_keys(
     }
 }
 
-/// Where a ray from `origin` along `dir` meets the world (a sphere sweep), or the point at full
-/// range.
+/// How far along a ray from `origin` it first goes under water, m (`None`: not within
+/// `reach`, or it starts under water). Water is no body to the world's physics, so a ray
+/// asked of the physics alone looks through a lake to its bed.
+pub fn water_cut(water: &engine_world::Water, origin: DVec3, dir: Vec3, reach: f32) -> Option<f32> {
+    let under = |d: f32| water.submersion(origin + (dir * d).as_dvec3()) > 0.0;
+    if dir.y >= 0.0 || under(0.0) {
+        return None;
+    }
+    let mut d = 0.0;
+    while d < reach {
+        let next = (d + WATER_STEP_M).min(reach);
+        if under(next) {
+            // Between the two: halved down to a hand's width.
+            let (mut dry, mut wet) = (d, next);
+            for _ in 0..6 {
+                let mid = (dry + wet) * 0.5;
+                if under(mid) {
+                    wet = mid;
+                } else {
+                    dry = mid;
+                }
+            }
+            return Some(wet);
+        }
+        d = next;
+    }
+    None
+}
+
+/// Where a ray from `origin` along `dir` meets the world (a sphere sweep) or the surface of
+/// water before it, or the point at full range.
 pub fn aim_point(
     queries: Option<&PhysicsQueries>,
     soft: &crate::soft::SoftBodies,
+    water: Option<&engine_world::Water>,
     origin: DVec3,
     dir: Vec3,
     caster: Entity,
@@ -413,9 +445,16 @@ pub fn aim_point(
     });
     // A wolf with no collider under the crosshair is what is aimed at (soft.rs), not the
     // hillside behind it.
-    soft.nearer(hit, origin, dir, AIM_RANGE_M, AIM_RADIUS_M, &filter)
-        .map(|h| origin + (dir * h.distance).as_dvec3())
-        .unwrap_or(far)
+    let solid = soft
+        .nearer(hit, origin, dir, AIM_RANGE_M, AIM_RADIUS_M, &filter)
+        .map(|h| h.distance);
+    // The crosshair on a lake is on its surface: a thrown floe lands where it is aimed, not
+    // on the bed behind the look.
+    let wet = water.and_then(|w| water_cut(w, origin, dir, solid.unwrap_or(AIM_RANGE_M)));
+    match wet.or(solid) {
+        Some(d) => origin + (dir * d).as_dvec3(),
+        None => far,
+    }
 }
 
 /// Run each bar: cooldowns, holds, and the casts they release.
@@ -423,6 +462,7 @@ pub fn aim_point(
 pub fn drive_spell_bars(
     time: Res<Time>,
     queries: Option<Res<PhysicsQueries>>,
+    water: Option<Res<engine_world::Water>>,
     mut bars: Query<(
         Entity,
         &mut SpellBar,
@@ -453,7 +493,7 @@ pub fn drive_spell_bars(
             .filter(|b| b.1 > 0.0);
         let target = input
             .ray
-            .map(|(o, d)| aim_point(queries.as_deref(), &queue.soft, o, d, e));
+            .map(|(o, d)| aim_point(queries.as_deref(), &queue.soft, water.as_deref(), o, d, e));
         bar.aim_point = target;
         let aim = || match target {
             Some(p) => Aim::Point(p),
