@@ -704,7 +704,8 @@ pub static CATALOG: &[PartDef] = &[
             num("root_chord", "Root chord", 0.1, 10.0, 1.6, 0.02, "m"),
             num("tip_chord", "Tip chord", 0.0, 8.0, 0.6, 0.02, "m"),
             num("sweep_deg", "Sweep", 0.0, 75.0, 40.0, 0.5, "deg"),
-            pick("control", "Steers", ON_OFF, 0.0)
+            pick("control", "Steers", ON_OFF, 0.0),
+            num("hinge", "Hinged share", 0.0, 0.5, 0.0, 0.01, "of chord")
         ]
     ),
     def!(

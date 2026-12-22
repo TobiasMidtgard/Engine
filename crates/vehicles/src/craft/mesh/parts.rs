@@ -1749,11 +1749,19 @@ fn panel(d: &mut Drawn, kind: PartKind, p: &Params, paint: Paint) {
         PartKind::Fin => p.flag("control"),
         _ => true,
     };
+    // A fin with a hinged share keeps its front fixed and steers with the rest, like an
+    // airship's rudders and elevators; without one the whole fin turns.
+    let fin_hinge = if kind == PartKind::Fin {
+        p.get("hinge")
+    } else {
+        0.0
+    };
     let hinge_x = match kind {
         PartKind::Wing => 1.0 - p.get("flap"),
+        _ if fin_hinge > 0.02 => 1.0 - fin_hinge,
         _ => 0.0,
     };
-    let all_moving = kind != PartKind::Wing;
+    let all_moving = kind != PartKind::Wing && fin_hinge <= 0.02;
     if all_moving {
         let pieces = vec![piece(
             mat,
@@ -2491,46 +2499,201 @@ fn gondola(d: &mut Drawn, p: &Params, paint: Paint) {
         open_cockpit(d, l, w, ht, paint);
         return;
     }
-    let r = w.min(ht) * 0.22;
+    cabin_car(d, l, w, ht, paint);
+}
+
+/// An enclosed car: a streamlined body with a rounded glazed nose and a boat tail that
+/// sweeps up underneath, two-tone (the livery's primary above a belt line, the part's
+/// own paint below), a dark window band, doors on both sides and a landing wheel.
+fn cabin_car(d: &mut Drawn, l: f32, w: f32, ht: f32, paint: Paint) {
+    // Squareness of the section (2 is an ellipse).
+    const P: f32 = 3.2;
+    const NOSE: f32 = 0.2;
+    const TAIL: f32 = 0.38;
+    // The section at share `t` of the length (0 at the nose): half width, centre height,
+    // half height.
+    let section = move |t: f32| -> (f32, f32, f32) {
+        let (mut k, mut top, mut bot) = (1.0f32, ht * 0.5, -ht * 0.5);
+        if t < NOSE {
+            let u = (NOSE - t) / NOSE;
+            k = (1.0 - u * u).max(0.0).sqrt();
+            bot += ht * 0.25 * u * u;
+        }
+        if t > 1.0 - TAIL {
+            let v = ((t - (1.0 - TAIL)) / TAIL).min(1.0);
+            k = (1.0 - v.powf(2.4)).max(0.0).powf(0.55);
+            bot += ht * 0.55 * v.powf(1.4);
+            top -= ht * 0.08 * v * v;
+        }
+        let k = k.max(0.012);
+        (w * 0.5 * k, (top + bot) * 0.5, (top - bot) * 0.5 * k)
+    };
+    let sp = |c: f32| c.signum() * c.abs().powf(2.0 / P);
+    let surf = move |t: f32, th: f32| {
+        let (a, c, b) = section(t);
+        Vec3::new(a * sp(th.cos()), c + b * sp(th.sin()), l * (t - 0.5))
+    };
+    let normal = move |t: f32, th: f32| {
+        let e = 1e-3;
+        let n = (surf(t, th + e) - surf(t, th - e))
+            .cross(surf((t + e).min(1.0), th) - surf((t - e).max(0.0), th));
+        let q = surf(t, th);
+        let n = n.normalize_or(q.normalize_or(Vec3::Y));
+        if n.dot(q) < 0.0 { -n } else { n }
+    };
+    // A patch of the surface over shares (t0, t1) and angles (a0, a1), lifted proud.
+    let patch = move |(t0, t1): (f32, f32), (a0, a1): (f32, f32), lift: f32, ease: bool| {
+        let nt = ((t1 - t0) * 90.0).ceil().max(2.0) as usize;
+        let na = ((a1 - a0).abs() * 14.0).ceil().max(2.0) as usize;
+        let rows: Vec<Vec<Vec3>> = (0..=nt)
+            .map(|i| {
+                let s = i as f32 / nt as f32;
+                let s = if ease { 0.5 - 0.5 * (PI * s).cos() } else { s };
+                let t = t0 + (t1 - t0) * s;
+                (0..=na)
+                    .map(|j| {
+                        let a = a0 + (a1 - a0) * j as f32 / na as f32;
+                        surf(t, a) + normal(t, a) * lift
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut m = toolkit::grid(&rows, false, false, |i, j| {
+            Vec2::new(j as f32 / na as f32 * w, i as f32 / nt as f32 * l)
+        });
+        orient(&mut m, |q| q);
+        m
+    };
+    // Both sides: angles on the right (+X, near 0) mirror to π − a on the left.
+    let sides = |(a0, a1): (f32, f32)| [(a0, a1), (PI - a1, PI - a0)];
+    const BELT: f32 = 0.22;
+    d.add(
+        Mat::Panels(paint.primary),
+        patch((0.0, 1.0), (-BELT, PI + BELT), 0.0, true),
+    );
     d.add(
         Mat::Panels(paint.own),
-        rbox(Vec3::ZERO, Vec3::new(w * 0.5, ht * 0.5, l * 0.5), r),
+        patch((0.0, 1.0), (PI + BELT, TAU - BELT), 0.0, true),
     );
-    // A band of windows round the sides and a raked windscreen at the front.
-    let wy = ht * 0.12;
-    let wh = ht * 0.2;
-    for s in [-1.0f32, 1.0] {
+    // A pinstripe on the belt line.
+    for r in sides((-BELT - 0.06, -BELT + 0.005)) {
         d.add(
-            Mat::Glass,
+            Mat::Satin(paint.accent),
+            patch((0.05, 0.94), r, 0.008, true),
+        );
+    }
+    // The window band down each side, panes framed by the dark band.
+    let mask = Mat::Satin(0x14161a);
+    let pane = Mat::Gloss(0x1b2430);
+    let (w0, w1) = (0.2, 0.68);
+    let n = ((w1 - w0) * l / 1.2).round().max(2.0) as usize;
+    let gap = 0.13 / l;
+    for r in sides((0.02, 0.64)) {
+        d.add(mask, patch((w0 - 0.012, w1), r, 0.01, false));
+    }
+    for k in 0..n {
+        let a = w0 + (w1 - w0) * k as f32 / n as f32 + gap * 0.5;
+        let b = w0 + (w1 - w0) * (k + 1) as f32 / n as f32 - gap * 0.5;
+        for r in sides((0.09, 0.57)) {
+            d.add(pane, patch((a, b), r, 0.02, false));
+        }
+    }
+    // Wraparound windscreen over the upper nose: one dark frame and four big panes.
+    d.add(mask, patch((0.014, 0.2), (0.02, PI - 0.02), 0.01, false));
+    for r in sides((0.08, 0.7)).into_iter().chain(sides((0.76, 1.5))) {
+        d.add(pane, patch((0.032, 0.185), r, 0.02, false));
+    }
+    // Doors behind the windows: thin outlines and a window, a step under each.
+    let (d0, d1) = (0.705, 0.705 + 0.95 / l);
+    let (da, db) = (-0.62, 0.56);
+    let et = 0.035 / l;
+    let ea = 0.035 / (ht * 0.5);
+    let edge = Mat::Satin(0x3a3e44);
+    for side in [1.0f32, -1.0] {
+        let ang = |(a0, a1): (f32, f32)| {
+            if side > 0.0 {
+                (a0, a1)
+            } else {
+                (PI - a1, PI - a0)
+            }
+        };
+        for (tt, aa) in [
+            ((d0, d0 + et), (da, db)),
+            ((d1 - et, d1), (da, db)),
+            ((d0, d1), (db - ea, db)),
+            ((d0, d1), (da, da + ea)),
+        ] {
+            d.add(edge, patch(tt, ang(aa), 0.015, false));
+        }
+        d.add(
+            pane,
+            patch(
+                (d0 + (d1 - d0) * 0.2, d1 - (d1 - d0) * 0.2),
+                ang((0.12, 0.5)),
+                0.02,
+                false,
+            ),
+        );
+        let foot = surf((d0 + d1) * 0.5, ang((da, da)).0);
+        d.add(
+            Mat::Trim,
             rbox(
-                Vec3::new(s * (w * 0.5 - 0.004), wy, -l * 0.04),
-                Vec3::new(0.012, wh, l * 0.36),
-                0.01,
+                Vec3::new(foot.x * 0.92, foot.y - 0.12, foot.z),
+                Vec3::new(0.16, 0.025, (d1 - d0) * l * 0.4),
+                0.012,
+            ),
+        );
+    }
+    // Underneath: a castoring landing wheel in a fork, two blade aerials and a red beacon.
+    let wt = 0.6;
+    let (_, c, b) = section(wt);
+    let belly = c - b;
+    let wr = (ht * 0.16).clamp(0.18, 0.5);
+    let axle = Vec3::new(0.0, belly - wr * 1.15, l * (wt - 0.5));
+    for pc in wheel_pieces(wr, wr * 0.55, 2, false) {
+        d.add(
+            pc.mat,
+            toolkit::transformed(pc.mesh, Mat4::from_translation(axle)),
+        );
+    }
+    for s in [-1.0f32, 1.0] {
+        let x = s * (wr * 0.36 + 0.04);
+        d.add(
+            Mat::Trim,
+            rbox(
+                Vec3::new(x, (axle.y + belly) * 0.5 + 0.05, axle.z - wr * 0.25),
+                Vec3::new(0.025, (belly - axle.y) * 0.5 + 0.05, 0.06),
+                0.012,
             ),
         );
     }
     d.add(
-        Mat::Glass,
-        rbox_rot(
-            Vec3::new(0.0, wy + wh * 0.1, -l * 0.5 + r * 0.25),
-            Vec3::new(w * 0.5 - r, wh * 1.2, 0.012),
-            0.01,
-            Quat::from_rotation_x(0.35),
-        ),
-    );
-    d.add(
         Mat::Trim,
         rbox(
-            Vec3::new(0.0, -ht * 0.5 + 0.03, 0.0),
-            Vec3::new(w * 0.5 - r * 0.6, 0.04, l * 0.5 - r * 0.6),
+            Vec3::new(0.0, belly + 0.02, axle.z - wr * 0.25),
+            Vec3::new(wr * 0.36 + 0.08, 0.06, 0.1),
             0.02,
         ),
     );
+    for t in [0.32f32, 0.46] {
+        let (_, c, b) = section(t);
+        d.add(
+            Mat::Trim,
+            rbox_rot(
+                Vec3::new(0.0, c - b - 0.1, l * (t - 0.5)),
+                Vec3::new(0.012, 0.12, 0.07),
+                0.01,
+                Quat::from_rotation_x(-0.35),
+            ),
+        );
+    }
+    let (_, c, b) = section(0.4);
+    d.add(
+        Mat::Glow(0xff2a1a),
+        uv_sphere_at(Vec3::new(0.0, c - b, l * (0.4 - 0.5)), 0.07),
+    );
 }
 
-/// A runabout's open cockpit on the deck: a helm console under a wraparound windscreen with
-/// a chrome frame, a wheel and throttle on the starboard side, two bucket seats on pedestals
-/// and a bench across the stern, inside low gunwales with grab rails.
 fn open_cockpit(d: &mut Drawn, l: f32, w: f32, ht: f32, paint: Paint) {
     let yb = -ht * 0.5;
     let (hw, hl) = (w * 0.5, l * 0.5);
@@ -2754,8 +2917,8 @@ fn envelope(d: &mut Drawn, p: &Params, paint: Paint) {
         Vec2::new(uv.x / (r_ref * TAU) * gores, uv.y / 4.0)
     });
     d.add(Mat::Fabric(paint.own), m);
-    // Nose cap, tail cone and a livery band.
-    let (yn, yt) = (st.last().unwrap().0, st[0].0);
+    // The mooring cone and its battens.
+    let yn = st.last().unwrap().0;
     let cap = |y0: f32, y1: f32| {
         // Bunched toward y1, where a blunt nose's radius changes fastest.
         let pts: Vec<(f32, f32)> = (0..=24)
@@ -2784,11 +2947,31 @@ fn envelope(d: &mut Drawn, p: &Params, paint: Paint) {
             40.0,
         ),
     );
-    d.add(Mat::Satin(paint.accent), cap(yt + l * 0.36, yt + l * 0.40));
-    d.add(
-        Mat::Satin(paint.accent),
-        cap(yt + l * 0.415, yt + l * 0.425),
-    );
+    // Nose battens: stiffening strips fanning back from the mooring cone, each a
+    // constant width laid on the skin.
+    let back = yn - l * 0.085;
+    for k in 0..12 {
+        let a = TAU * k as f32 / 12.0;
+        let rows: Vec<Vec<Vec3>> = (0..=16)
+            .map(|i| {
+                let s = i as f32 / 16.0;
+                let y = yn - l * 0.006 + (back - (yn - l * 0.006)) * s * s.sqrt();
+                let r = lathe_radius(&st, y) * 1.002 + 0.025;
+                let half = (0.16 / r).min(0.18) * (1.0 - 0.4 * s);
+                (0..=2)
+                    .map(|j| {
+                        let b = a + half * (j as f32 - 1.0);
+                        Vec3::new(b.cos() * r, y, -b.sin() * r)
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut m = toolkit::grid(&rows, false, false, |i, j| {
+            Vec2::new(j as f32 * 0.5, i as f32 / 16.0)
+        });
+        orient(&mut m, |q| Vec3::new(q.x, 0.0, q.z));
+        d.add(Mat::Satin(paint.trim), m);
+    }
 }
 
 // ------------------------------------------------------------------------ utility

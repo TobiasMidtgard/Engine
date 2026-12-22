@@ -175,6 +175,13 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             zoom: 0.9,
             ..o
         },
+        // Close on an airship's gondola, from a little below its front quarter.
+        "gondola" => Orbit {
+            yaw: 2.25,
+            pitch: -0.04,
+            reach: 20.0,
+            ..o
+        },
         // Close on the bottom of a rocket (its engines) or the front of anything else.
         "detail" => Orbit {
             yaw: if vertical { 0.5 } else { -0.6 },
@@ -436,6 +443,15 @@ pub fn run_shots(
             .into_iter()
             .find(|(end, _)| shot.file.ends_with(end))
             .map(|(_, k)| k);
+        if shot.file.ends_with("_gondola.png") {
+            let (lo, hi) = editor.world_bounds();
+            let c = (lo + hi) * 0.5;
+            if let Some(p) = editor.placed.iter().find(|p| p.kind == PartKind::Gondola) {
+                let (plo, phi) = craft::resolve::bounds(std::slice::from_ref(p));
+                want.pan = (plo + phi) * 0.5 + Vec3::Y * editor.lift - c;
+                want.reach = (phi - plo).max_element() * 1.6;
+            }
+        }
         if let Some(kind) = aim_kind {
             let (lo, hi) = editor.world_bounds();
             let c = (lo + hi) * 0.5;

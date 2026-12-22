@@ -363,6 +363,7 @@ pub fn levium_skiff() -> CraftDesign {
                             ("tip_chord", 1.8),
                             ("sweep_deg", 35.0),
                             ("control", 1.0),
+                            ("hinge", 0.32),
                         ],
                     ),
                     Attach::surface(0.1, 0.0).with_out(-0.1),
@@ -894,10 +895,10 @@ pub fn speedboat() -> CraftDesign {
 pub fn airship() -> CraftDesign {
     let mut d = CraftDesign::new("Airship", CraftKind::Airship);
     d.livery = Livery {
-        primary: 0xc9ced3,
-        secondary: 0x2b3a55,
-        accent: 0xb5482a,
-        trim: 0x6b7078,
+        primary: 0xe6e8e9,
+        secondary: 0x16324f,
+        accent: TEAL,
+        trim: 0x8a9098,
         ..Livery::default()
     };
     let env = d.add(
@@ -959,6 +960,7 @@ pub fn airship() -> CraftDesign {
                             ("tip_chord", 4.0),
                             ("sweep_deg", 35.0),
                             ("control", 1.0),
+                            ("hinge", 0.3),
                         ],
                     ),
                     Attach::surface(0.09, 0.0).with_out(-0.3),
@@ -969,6 +971,7 @@ pub fn airship() -> CraftDesign {
         ),
         Some(env),
     );
+    airship_marks(&mut d);
     d
 }
 
@@ -2433,6 +2436,28 @@ fn launcher_marks(d: &mut CraftDesign) {
     for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
         mark(d, upper, Vec3::ZERO, side, Vec3::Y, &flag);
     }
+}
+
+fn airship_marks(d: &mut CraftDesign) {
+    let env = nth(d, PartKind::Envelope, 0);
+    mark_sides(
+        d,
+        env,
+        Vec3::new(0.0, 1.4, -3.0),
+        &Decal::text("NORDSKY", 3.6, DECAL_SECONDARY),
+    );
+    mark_sides(
+        d,
+        env,
+        Vec3::new(0.0, -1.9, -3.0),
+        &Decal::new(5, 2.0, DECAL_ACCENT, GOLD).stretched(1.5),
+    );
+    mark_sides(
+        d,
+        env,
+        Vec3::new(0.0, 0.6, 19.5),
+        &Decal::text("LN-NSA", 1.4, DECAL_SECONDARY),
+    );
 }
 
 fn capsule_marks(d: &mut CraftDesign) {
