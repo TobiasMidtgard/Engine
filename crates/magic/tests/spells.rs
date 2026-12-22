@@ -9220,8 +9220,14 @@ fn a_schools_skill_opens_its_effects_in_order_and_their_spells_follow() {
 #[test]
 fn magic_lived_through_teaches_it_to_anyone() {
     let mut app = app();
-    let caster = mage(&mut app, DVec3::ZERO, Mastery::Apprentice);
+    // (One whose spells never fizzle, and a student who lives through three of them.)
+    let caster = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
     let s = student(&mut app, DVec3::new(6.0, 0.0, 0.0), &[]);
+    {
+        let mut v = app.world.get_mut::<Vitality>(s).unwrap();
+        v.max = 1.0e6;
+        v.health = 1.0e6;
+    }
     let bolt = || SpellDesign::new(&["storm"], CastType::Bolt);
     cast(&mut app, caster, bolt(), Aim::Entity(s));
     run(&mut app, 3.0);
@@ -9248,7 +9254,8 @@ fn magic_lived_through_teaches_it_to_anyone() {
 #[test]
 fn magic_watched_teaches_slowly_and_ones_own_teaches_nothing() {
     let mut app = app();
-    let caster = mage(&mut app, DVec3::ZERO, Mastery::Apprentice);
+    // (One whose spells never fizzle: a fizzled cast is not a spell let go, and teaches nothing.)
+    let caster = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
     let far = mage(&mut app, DVec3::new(0.0, 0.0, 60.0), Mastery::Apprentice);
     let target = dummy(&mut app, DVec3::new(0.0, 0.0, -8.0));
     let s = student(&mut app, DVec3::new(5.0, 0.0, 0.0), &[]);
@@ -9270,14 +9277,15 @@ fn magic_watched_teaches_slowly_and_ones_own_teaches_nothing() {
     let met = app.world.get::<study::Study>(s).unwrap().clone();
     assert_eq!(met.points("fire"), 0);
     assert_eq!(met.points("storm"), 0);
-    // Frost thrown at a dummy beside it, three times: frost asks 12 and a sight is 4 levels
-    // off, but watching stops teaching once it asks half or less, so the third adds nothing.
+    // Frost thrown past it, three times: frost asks 12 and a sight is 4 levels off, but
+    // watching stops teaching once it asks half or less, so the third adds nothing. (Thrown
+    // at nobody, so nothing of it lands anywhere near.)
     for seen in 1..=3u32 {
         cast(
             &mut app,
             caster,
             SpellDesign::new(&["frost"], CastType::Bolt),
-            Aim::Entity(target),
+            Aim::Direction(Vec3::NEG_X),
         );
         run(&mut app, 4.4);
         let met = app.world.get::<study::Study>(s).unwrap();

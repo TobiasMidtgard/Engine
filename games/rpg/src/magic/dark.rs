@@ -114,6 +114,9 @@ enum Do {
     Bones,
     /// As [`Do::Charge`], at the foe that casts while it stands, whoever is nearer.
     Hunt,
+    /// The hero drinks one of this (a healing potion in the middle of a fight, as a player
+    /// would).
+    Drink(&'static str),
     /// As [`Do::Mage`], and the same foe in the plain film: the shot is about the hero.
     Foe(&'static str, u32, [f32; 3]),
     /// The first of these spells that is on the bar, tapped at the aim: what a hero who has
@@ -139,6 +142,9 @@ enum When {
     /// Once this spell is on the hero's bar (learnt in the shot), or this many seconds into
     /// the shot at the latest.
     Knows(&'static str, f32),
+    /// Once nothing a foe raised or called stands (only the foes brought for the shot are
+    /// left), or this many seconds into the shot at the latest.
+    Clear(f32),
 }
 
 /// One shot of the film.
@@ -185,6 +191,10 @@ struct Kit {
     /// The pool is filled before every cast: the shot is about what the spells do, not
     /// about what a pool holds.
     tireless: bool,
+    /// The hero's character level, by deeds granted before the shot (0: as training leaves
+    /// it). A spell's power follows the caster's level, far more than a school's skill: the
+    /// high shelf in the hands of a level 24 does a tenth of what it does at 55.
+    level: u32,
 }
 
 /// A film in which the spellbook speaks: what the hero learns in it is the story, so an
@@ -437,6 +447,7 @@ const BLADES_KIT: Kit = Kit {
     lessons: false,
     plain_bar: &[],
     tireless: false,
+    level: 0,
 };
 
 /// The meadow below the fold at dusk, and a necromancer on it (round 26). The hero meets
@@ -595,6 +606,7 @@ const ICE_KIT: Kit = Kit {
     lessons: false,
     plain_bar: &[],
     tireless: false,
+    level: 0,
 };
 
 /// The wakes shot's kit: a spellblade with the day in one hand.
@@ -614,6 +626,7 @@ const WAKES_KIT: Kit = Kit {
     lessons: false,
     plain_bar: &[],
     tireless: false,
+    level: 30,
 };
 
 /// The wakes shot's dice: the same necromancer in every run of it.
@@ -636,6 +649,7 @@ const LIGHT_KIT: Kit = Kit {
     lessons: false,
     plain_bar: &[],
     tireless: false,
+    level: 0,
 };
 
 /// The storm shot's kit: a storm mage who can speak to the sky.
@@ -655,6 +669,7 @@ const STORM_KIT: Kit = Kit {
     lessons: false,
     plain_bar: &[],
     tireless: false,
+    level: 0,
 };
 
 /// What the learner reaches for: the newest thing they understand.
@@ -672,23 +687,27 @@ const LEARNS_SHOT: Shot = Shot {
     start: [16.0, 0.0, -4.0],
     face: [14.0, 1.0, -17.0],
     secs: 42.0,
-    tail: 5.0,
+    tail: 4.0,
     camera: [3.6, 0.9, -0.14],
     pack: None,
     beats: &[
         (When::At(0.4), Do::Foe("hexer", 4, [14.0, 0.0, -17.0])),
         (When::At(1.0), Do::Watch),
-        (When::Knows("spark", 12.0), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(2.2), Do::Best(LEARNT, Aim::Caster)),
-        (When::After(1.6), Do::Hunt),
+        (
+            When::Knows("spark", 12.0),
+            Do::Best(&["rime", "spark"], Aim::Caster),
+        ),
+        (When::After(2.2), Do::Best(&["rime", "spark"], Aim::Caster)),
+        (When::After(2.2), Do::Best(&["rime", "spark"], Aim::Caster)),
+        (When::After(1.0), Do::Drink("healing_potion")),
+        (
+            When::Knows("rime", 16.0),
+            Do::Best(&["rime", "spark"], Aim::Caster),
+        ),
+        (When::After(2.2), Do::Best(&["rime", "spark"], Aim::Caster)),
+        (When::After(1.0), Do::Drink("healing_potion")),
+        (When::After(1.2), Do::Hunt),
+        (When::After(9.0), Do::Watch),
     ],
     hour: 16.4,
     weather: "partly_cloudy",
@@ -705,6 +724,7 @@ const LEARNS_KIT: Kit = Kit {
     lessons: true,
     plain_bar: &[],
     tireless: false,
+    level: 0,
 };
 
 /// The same meadow, a war band on it, and a master's battle magic (round 28's high shelf).
@@ -717,17 +737,18 @@ const SHELF_SHOT: Shot = Shot {
     place: Place::Fold,
     start: [16.0, 0.0, -4.0],
     face: [14.0, 1.0, -17.0],
-    secs: 46.0,
-    tail: 6.0,
+    secs: 52.0,
+    tail: 5.0,
     camera: [4.6, 1.2, -0.2],
     pack: None,
     beats: &[
         (
             When::At(0.4),
-            Do::Foe("necromancer", 30, [14.0, 0.0, -26.0]),
+            Do::Mage("necromancer", 30, [14.0, 0.0, -26.0]),
         ),
         (When::At(0.5), Do::Foe("hexer", 12, [7.0, 0.0, -20.0])),
         (When::At(0.6), Do::Foe("hexer", 12, [21.0, 0.0, -21.0])),
+        (When::At(0.7), Do::Foe("hexer", 12, [12.0, 0.0, -23.0])),
         (When::At(1.0), Do::Watch),
         (
             When::At(1.4),
@@ -743,19 +764,39 @@ const SHELF_SHOT: Shot = Shot {
             Do::Best(&["meteor", "chain_lightning"], Aim::Caster),
         ),
         (
-            When::After(5.0),
-            Do::Cast("wall_of_fire", 0.0, Aim::At([14.0, 0.0, -13.0])),
+            When::After(2.4),
+            Do::Mage("necromancer", 30, [14.0, 0.0, -29.0]),
         ),
+        (When::After(0.1), Do::Foe("hexer", 12, [17.0, 0.0, -27.0])),
+        (When::After(0.1), Do::Foe("hexer", 12, [11.0, 0.0, -27.0])),
+        (When::After(0.1), Do::Foe("hexer", 12, [14.0, 0.0, -26.0])),
+        (
+            When::After(0.4),
+            Do::Cast("wall_of_fire", 0.0, Aim::At([14.0, 0.0, -18.0])),
+        ),
+        (
+            When::After(2.4),
+            Do::Cast("sanctuary", 0.0, Aim::At([16.0, 0.0, -4.5])),
+        ),
+        (
+            When::After(2.4),
+            Do::Best(
+                &["rain_of_fire", "chain_lightning"],
+                Aim::At([14.0, 0.0, -14.0]),
+            ),
+        ),
+        (When::After(4.5), Do::Cast("bone_prison", 0.0, Aim::Foe)),
         (
             When::After(2.6),
-            Do::Best(&["rain_of_fire", "chain_lightning"], Aim::Caster),
+            Do::Best(&["meteor", "chain_lightning"], Aim::Foe),
         ),
-        (When::After(4.0), Do::Cast("bone_prison", 0.0, Aim::Caster)),
         (
-            When::After(3.0),
+            When::After(3.6),
             Do::Cast("blink", 0.0, Aim::At([25.0, 0.0, 1.0])),
         ),
         (When::After(0.8), Do::Watch),
+        (When::After(0.8), Do::Cast("fault_line", 0.0, Aim::Foe)),
+        (When::After(2.6), Do::Cast("meteor", 0.0, Aim::Foe)),
     ],
     hour: 17.6,
     weather: "partly_cloudy",
@@ -793,6 +834,7 @@ const SHELF_KIT: Kit = Kit {
         "call_storm",
     ],
     tireless: true,
+    level: 55,
 };
 
 /// The same meadow, four hexers on it, and a master's company (round 28's high shelf).
@@ -862,6 +904,7 @@ const COMPANY_KIT: Kit = Kit {
         ("illusion", 55),
         ("shaping", 60),
         ("domination", 50),
+        ("vitalism", 55),
     ],
     learn: &["raise", "bone"],
     bar: [
@@ -872,11 +915,12 @@ const COMPANY_KIT: Kit = Kit {
         "command",
         "gate",
         "recall",
-        "blink",
+        "sanctuary",
     ],
     lessons: false,
     plain_bar: &["raise_dead", "bone_spear", "leech", "fetter", "dread"],
     tireless: true,
+    level: 60,
 };
 
 /// `SPELLS_SCRIPT=<file>`: the shots' staging read from a file instead of this one, so a
@@ -938,7 +982,7 @@ fn aim_of(v: &Value) -> Option<Aim> {
 }
 
 /// A script's when: `"at": s`, `"after": s`, `"near": [m, latest]`, `"piles": [n, latest]`,
-/// `"risen": latest` or `"knows": [spell, latest]`.
+/// `"risen": latest`, `"clear": latest` or `"knows": [spell, latest]`.
 fn when_of(b: &Value) -> Option<When> {
     if let Some(s) = b.get("at").and_then(num) {
         return Some(When::At(s));
@@ -955,14 +999,17 @@ fn when_of(b: &Value) -> Option<When> {
     if let Some(s) = b.get("risen").and_then(num) {
         return Some(When::Risen(s));
     }
+    if let Some(s) = b.get("clear").and_then(num) {
+        return Some(When::Clear(s));
+    }
     let k = b.get("knows")?.as_array()?;
     Some(When::Knows(keep(k.first()?.as_str()?), num(k.get(1)?)?))
 }
 
 /// A script's what: `"do"` names it ("cast", "best", "candle", "walk", "run", "look",
-/// "watch", "pack", "swing", "charge", "mage", "foe", "bones", "hunt"), and beside it
-/// stand `spell`, `spells`, `hold`, `aim`, `to`, `count`, `on`, `calling` and `level` as
-/// the beat needs them.
+/// "watch", "pack", "swing", "charge", "mage", "foe", "bones", "hunt", "drink"), and beside
+/// it stand `spell`, `spells`, `hold`, `aim`, `to`, `count`, `on`, `calling`, `level` and
+/// `item` as the beat needs them.
 fn what_of(b: &Value) -> Option<Do> {
     let to3 = || b.get("to").and_then(nums::<3>);
     let to2 = || b.get("to").and_then(nums::<2>);
@@ -988,13 +1035,14 @@ fn what_of(b: &Value) -> Option<Do> {
         "foe" => Do::Foe(word("calling")?, count("level")?, to3()?),
         "bones" => Do::Bones,
         "hunt" => Do::Hunt,
+        "drink" => Do::Drink(word("item")?),
         _ => return None,
     })
 }
 
 /// A shot restaged by a script: any of `secs`, `tail`, `hour`, `start`, `face`, `camera`,
 /// `weather`, `pack` (`[count, [x, y, z]]`), `plain_casts`, `arms`, `kit` (`{train: [[skill,
-/// level]], learn, bar, plain_bar, lessons, tireless}`) and `beats` (each a [`when_of`] and
+/// level]], learn, bar, plain_bar, lessons, tireless, level}`) and `beats` (each a [`when_of`] and
 /// a [`what_of`] in one object). What the script leaves out stays as the shot has it; a
 /// beat that is not understood is said in the log and left out.
 fn script(mut shot: Shot, v: &Value) -> Shot {
@@ -1062,6 +1110,9 @@ fn script(mut shot: Shot, v: &Value) -> Shot {
         if let Some(x) = k.get("tireless").and_then(Value::as_bool) {
             kit.tireless = x;
         }
+        if let Some(x) = k.get("level").and_then(Value::as_u64) {
+            kit.level = x as u32;
+        }
         shot.kit = Box::leak(Box::new(kit));
     }
     if let Some(beats) = v.get("beats").and_then(Value::as_array) {
@@ -1088,6 +1139,8 @@ const BLOCK_LENS_M: f64 = 1.8;
 const LIFT_PITCH: f32 = 0.5;
 const LIFT_BOOM: f32 = 1.2;
 const LIFT_RATE: f32 = 5.0;
+/// The nearest a watched thing counts as for the view's turn past the shoulder, m.
+const SHOULDER_NEAR_M: f32 = 3.0;
 /// With a foe standing this near (m), the hero does not turn to look at bones.
 const BONES_SAFE_M: f64 = 4.0;
 
@@ -1112,6 +1165,10 @@ const TURN_RATE: f32 = 3.0;
 const BOLT_SPEED: f32 = 26.0;
 /// A charge stops this near its foe and cuts, m (the blade's reach, less a little).
 const CUT_REACH_M: f64 = 1.25;
+/// A hero scalded by a cloud steps this far past its edge, and not again within
+/// `SIDESTEP_GAP_S` (a cast in between stops the step where it is).
+const SIDESTEP_PAST_M: f32 = 1.2;
+const SIDESTEP_GAP_S: f32 = 0.8;
 /// How fast the hero goes at a foe, as a share of a run.
 const CHARGE_PACE: f32 = 0.9;
 /// The plain film's shots end this long after their last beat, s.
@@ -1150,8 +1207,9 @@ pub struct DarkFilm {
     pub fps: u32,
     /// No spells known and a lantern in the hand: the game as it was.
     pub plain: bool,
-    /// No pictures (`--spells-blind`): the film is played and only film.json written, with a
-    /// note every frame. A trial of what happens in a minute instead of half an hour.
+    /// No pictures (`--spells-blind`): the film is played with the renderer paused and only
+    /// film.json written, with a note every frame. A trial of what happens in a minute
+    /// instead of half an hour.
     pub blind: bool,
     /// A note every frame, with what moves the hero (`SPELLS_TRACE` set).
     pub trace: bool,
@@ -1177,6 +1235,15 @@ pub struct DarkFilm {
     bones: bool,
     /// How far the view has risen over a body that stood in its way, 0..1.
     lift: f32,
+    /// The most piles of bones that lay at once in this shot, and whether one of them has
+    /// gone since (knitted itself, or its necromancer stood it up again).
+    piles_most: usize,
+    rose: bool,
+    /// When the hero last stepped out of a cloud (shot seconds), and to which side.
+    stepped_at: f32,
+    stepped_left: bool,
+    /// Where the hero stood last frame, and which way it faced ([`keep_place`]).
+    hero_was: Option<(DVec3, Vec3)>,
     /// The pack sent for this shot.
     pack: Vec<Entity>,
     log: Vec<Value>,
@@ -1225,6 +1292,13 @@ pub fn install(app: &mut App, dir: PathBuf) {
     if std::env::args().any(|a| a == "--spells-plain") {
         app.insert_resource(super::NoStudy);
     }
+    // A blind run draws nothing at all: on the VM's software GPU a frame nobody looks at
+    // costs three seconds, and a trial of a minute's film took forty. (`SPELLS_DRAW` set
+    // draws them anyway, should a trial and its film ever disagree.)
+    if std::env::args().any(|a| a == "--spells-blind") && std::env::var_os("SPELLS_DRAW").is_none()
+    {
+        app.insert_resource(engine::render::RenderPaused);
+    }
     app.world
         .resource_mut::<Time>()
         .set_source(TimeSource::Manual {
@@ -1252,6 +1326,11 @@ pub fn install(app: &mut App, dir: PathBuf) {
         hunt: false,
         bones: false,
         lift: 0.0,
+        piles_most: 0,
+        rose: false,
+        stepped_at: -10.0,
+        stepped_left: false,
+        hero_was: None,
         pack: Vec::new(),
         log: Vec::new(),
         hits: Vec::new(),
@@ -1409,6 +1488,9 @@ fn foes(world: &mut World, place: Place, pack: &[Entity]) -> Vec<(Entity, DVec3)
                 .is_some_and(|v| !v.downed && v.health > 0.0)
         })
         .filter_map(|e| Some((e, world.get::<GlobalTransform>(e)?.translation())))
+        // (A body whose place is no number is nobody to look at, walk to or aim at: the
+        // view that turned to one took the hero's own place with it.)
+        .filter(|(_, p)| p.is_finite() && p.length() < 1.0e6)
         .collect();
     if place == Place::Fold {
         // What a foe's magic raised stands with it (magic's own creatures, not NPC bodies).
@@ -1439,6 +1521,17 @@ fn mage(world: &World, pack: &[Entity]) -> Option<(Entity, DVec3)> {
 fn risen(world: &mut World) -> bool {
     let mut q = world.query_filtered::<&Knits, With<Minion>>();
     q.iter(world).any(|k| k.left < KNIT_TIMES)
+}
+
+/// Keeps count of the bones that lie: a pile gone from the most that lay is one that stands
+/// again (its necromancer raises it long before it would knit itself).
+fn count_piles(world: &mut World, run: &mut DarkFilm) {
+    let mut q = world.query::<&Pile>();
+    let lying = q.iter(world).count();
+    if lying < run.piles_most {
+        run.rose = true;
+    }
+    run.piles_most = run.piles_most.max(lying);
 }
 
 /// The nearest pile of bones that lies.
@@ -1493,6 +1586,20 @@ fn equip(world: &mut World, run: &DarkFilm, shot: &Shot) {
             world,
             "rpg.train_free",
             json!({"skills": [skill], "to": to, "who": h.to_bits()}),
+        );
+    }
+    // Deeds until the hero is of the shot's level (a bounded number of them).
+    for _ in 0..400 {
+        let level = world
+            .get::<engine_rpg::Progress>(h)
+            .map_or(u32::MAX, |p| p.level);
+        if level >= shot.kit.level {
+            break;
+        }
+        film::call(
+            world,
+            "rpg.grant_xp",
+            json!({"who": h.to_bits(), "amount": 500.0, "why": "the film's hero"}),
         );
     }
     super::keep_caster(world);
@@ -1613,6 +1720,11 @@ fn cut(world: &mut World, run: &mut DarkFilm) {
     run.hunt = false;
     run.bones = false;
     run.lift = 0.0;
+    run.piles_most = 0;
+    run.rose = false;
+    run.stepped_at = -10.0;
+    run.stepped_left = false;
+    run.hero_was = None;
     run.next_beat = 0;
     run.played_at = 0.0;
     run.lead = LEAD_FRAMES;
@@ -1650,7 +1762,12 @@ fn track(world: &mut World, run: &mut DarkFilm) {
         return;
     }
     let shoulder = shot.camera[1];
-    let yaw = (-to.x).atan2(-to.z) + (shoulder / dist.max(shoulder + 0.1)).asin();
+    // The view turns so that what is watched sits in the middle of the picture, past the
+    // shoulder. For a foe in reach that would be a quarter turn off it, and a swing goes
+    // where the view looks: a film found the hero cutting the air beside a skeleton for ten
+    // seconds. So up close the turn is the one for a foe at SHOULDER_NEAR_M.
+    let yaw =
+        (-to.x).atan2(-to.z) + (shoulder / dist.max(SHOULDER_NEAR_M).max(shoulder + 0.1)).asin();
     let k = 1.0 - (-TURN_RATE / run.fps as f32).exp();
     let mut look = None;
     let mut q = world.query::<&mut PilotCamera>();
@@ -1664,7 +1781,9 @@ fn track(world: &mut World, run: &mut DarkFilm) {
         && world.get::<Scripted>(h).is_none()
         && let Some(look) = look
     {
-        flow::face(world, h, look);
+        // (Whoever watches a foe faces it, not the middle of the picture.)
+        let facing = if run.watch { to / dist } else { look };
+        flow::face(world, h, facing);
     }
 }
 
@@ -1700,6 +1819,79 @@ fn clear_view(world: &mut World, run: &mut DarkFilm, shot: &Shot, here: DVec3) {
         c.pitch = shot.camera[2] - LIFT_PITCH * run.lift;
         c.distance = shot.camera[0] + LIFT_BOOM * run.lift;
     }
+}
+
+/// Further than any spell of these shots takes the hero in one frame (a gate, a blink), m.
+const THROWN_M: f64 = 40.0;
+
+/// Keeps a film from being lost to a throw across the map. Twice in five trials of the
+/// company shot the hero stood in the meadow on one frame and on a cart by the yard's gate, a
+/// hundred metres off, on the next: its ground probe had named that cart as the ground under
+/// its feet, and the movement module carried it to its new deck. (Reported to the lead; the
+/// cause is not magic's.) A hero found further off than [`THROWN_M`] is put back where it
+/// stood, facing as it faced, before the frame is drawn, and the log says so.
+fn keep_place(world: &mut World, run: &mut DarkFilm, secs: f32) {
+    let Some(h) = hero(world) else { return };
+    let Some(now) = world
+        .get::<Transform>(h)
+        .map(|t| (t.translation, t.rotation * Vec3::NEG_Z))
+    else {
+        return;
+    };
+    match run.hero_was {
+        Some((was, facing)) if now.0.is_finite() && now.0.distance(was) <= THROWN_M => {
+            let _ = facing;
+            run.hero_was = Some(now);
+        }
+        Some((was, facing)) => {
+            tracing::warn!(
+                "dark film: {secs:.1} s, the hero was thrown to {:.1?}; put back",
+                now.0
+            );
+            flow::place_hero(world, h, was - DVec3::Y * FEET_M, facing);
+            if let Some(mut m) = world.get_mut::<engine_movement::Mover>(h) {
+                m.platform = None;
+                m.velocity = Vec3::ZERO;
+            }
+            run.log.push(json!({"at": secs, "thrown": true}));
+        }
+        None => run.hero_was = Some(now),
+    }
+}
+
+/// Out of a cloud that scalds, as anyone would: a few steps to the side (across the line to
+/// the nearest foe, turn about), past the cloud's edge. Not in a charge, which has its own
+/// way to go, nor in the middle of a cast or of a walk.
+fn sidestep(world: &mut World, run: &mut DarkFilm, shot: &Shot, wide: f32, secs: f32) {
+    let Some(h) = hero(world) else { return };
+    if run.charge
+        || secs - run.stepped_at < SIDESTEP_GAP_S
+        || world.get::<Casting>(h).is_some()
+        || world.get::<Scripted>(h).is_some()
+        || world.get::<Walk>(h).is_some()
+    {
+        return;
+    }
+    let Some((here, fwd)) = world
+        .get::<GlobalTransform>(h)
+        .map(|t| (t.translation(), t.rotation() * Vec3::NEG_Z))
+    else {
+        return;
+    };
+    let ahead = nearest(world, shot.place, &run.pack, here)
+        .map(|(_, p, _)| DVec3::new(p.x - here.x, 0.0, p.z - here.z))
+        .filter(|d| d.length() > 0.5)
+        .unwrap_or(DVec3::new(f64::from(fwd.x), 0.0, f64::from(fwd.z)))
+        .normalize_or(DVec3::NEG_Z);
+    run.stepped_left = !run.stepped_left;
+    let side = DVec3::new(-ahead.z, 0.0, ahead.x) * if run.stepped_left { -1.0 } else { 1.0 };
+    world.entity_mut(h).insert(Walk {
+        to: here + side * f64::from(wide + SIDESTEP_PAST_M),
+        pace: RUN_PACE,
+    });
+    run.stepped_at = secs;
+    run.log
+        .push(json!({"at": secs, "sidestep": (wide * 10.0).round() / 10.0}));
 }
 
 /// One cut with the weapon in the hand, unless one is in the air already.
@@ -1837,6 +2029,19 @@ fn play(world: &mut World, run: &mut DarkFilm, shot: &Shot, what: Do, secs: f32)
             }
             run.log.push(json!({"at": secs, "charge": on}));
         }
+        Do::Drink(item) => {
+            film::call(
+                world,
+                "rpg.give",
+                json!({"who": h.to_bits(), "item": item, "count": 1}),
+            );
+            film::call(
+                world,
+                "rpg.use_item",
+                json!({"who": h.to_bits(), "item": item}),
+            );
+            run.log.push(json!({"at": secs, "drink": item}));
+        }
         Do::Hunt => {
             run.charge = true;
             run.hunt = true;
@@ -1944,6 +2149,8 @@ fn cast(
         }
     }
     film::press_at(world, h, slot, Some(at), follow, hold, speed);
+    // (In the log too: a run that dies never writes its film.json.)
+    tracing::info!("dark film: {secs:.1} s, cast {spell}");
     let v = world.get::<Vitals>(h).cloned().unwrap_or_default();
     run.log.push(json!({
         "at": secs, "cast": spell, "slot": slot + 1,
@@ -2115,7 +2322,11 @@ fn finish(world: &mut World, run: &mut DarkFilm) {
     world.write_message(AppExit::Success);
 }
 
-fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<SpellHit>>) {
+fn step(
+    world: &mut World,
+    mut hits: Local<bevy_ecs::message::MessageCursor<SpellHit>>,
+    mut harms: Local<bevy_ecs::message::MessageCursor<DamageEvent>>,
+) {
     let mut run = world.resource::<DarkFilm>().clone();
     if run.done {
         return;
@@ -2178,22 +2389,59 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
     }
     let n = run.frame.unwrap_or(0);
     let secs = n as f32 / run.fps as f32;
-    if n.is_multiple_of(run.fps * 2) {
+    if n.is_multiple_of(run.fps * 2) && run.shot < run.shots.len() {
         // (Said in the log, so a run that draws no pictures can be followed.)
         tracing::info!("dark film: shot {} at {secs:.0} s", run.shot);
     }
     let Some(shot) = run.shots.get(run.shot).copied() else {
-        if !world.resource::<Screenshots>().has_pending() {
+        // (A blind run waits for no picture: with the renderer paused, one that something
+        // else asked for, an autosave's say, would never be drawn.)
+        if run.blind || !world.resource::<Screenshots>().has_pending() {
             finish(world, &mut run);
         }
         *world.resource_mut::<DarkFilm>() = run;
         return;
     };
+    keep_place(world, &mut run, secs);
+    // A blind run says in its log every harm that reaches one of the pack, whoever dealt it
+    // (a summoned hound's bite is no hit of the hero's), with the push it says.
+    if run.blind
+        && let Some(m) = world.get_resource::<bevy_ecs::message::Messages<DamageEvent>>()
+    {
+        let said: Vec<String> = harms
+            .read(m)
+            .filter(|d| run.pack.contains(&d.target))
+            .map(|d| {
+                format!(
+                    "{:?} {:.1} on {}, push {:.1}, from {}",
+                    d.kind,
+                    d.amount,
+                    called(world, d.target),
+                    d.impulse.length(),
+                    d.source.map_or("nobody".into(), |e| called(world, e)),
+                )
+            })
+            .collect();
+        for line in said {
+            tracing::info!("dark film: {secs:.1} s, harm: {line}");
+        }
+    }
     // What the hero's spells did.
+    let mut scald: Option<f32> = None;
     if let Some(m) = world.get_resource::<bevy_ecs::message::Messages<SpellHit>>() {
         let new: Vec<SpellHit> = hits.read(m).cloned().collect();
         for hit in new {
             let theirs = hit.caster.is_some_and(|c| run.pack.contains(&c));
+            // A cloud of theirs on the hero (steam where their frost met their fire, a
+            // burning patch): how wide it is.
+            if theirs
+                && h.is_some()
+                && hit.target == h
+                && (hit.reaction.is_some() || hit.spell.carrier.duration > 0.5)
+            {
+                let wide = hit.spell.carrier.radius.clamp(1.5, 4.0);
+                scald = Some(scald.map_or(wide, |w: f32| w.max(wide)));
+            }
             if (hit.caster != h || h.is_none()) && !theirs {
                 continue;
             }
@@ -2201,6 +2449,14 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
                 .target
                 .and_then(|t| world.get::<Name>(t))
                 .map(|n| n.as_str().to_string());
+            if run.blind {
+                tracing::info!(
+                    "dark film: {secs:.1} s, {} lands on {name:?} for {:.1}{}",
+                    hit.spell.name,
+                    hit.damage,
+                    if hit.killed { ", which kills" } else { "" }
+                );
+            }
             run.hits.push(json!({
                 "at": secs, "shot": format!("{:?}", shot.place), "spell": hit.spell.name,
                 "by": theirs.then(|| hit.caster.map(|c| called(world, c))).flatten(),
@@ -2209,6 +2465,9 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
                 "point": [(hit.point.x * 10.0).round() / 10.0, (hit.point.z * 10.0).round() / 10.0],
             }));
         }
+    }
+    if let Some(wide) = scald {
+        sidestep(world, &mut run, &shot, wide, secs);
     }
     if run.blind || run.trace || n.is_multiple_of((run.fps / 2).max(1)) {
         note(world, &mut run, &shot, secs);
@@ -2240,6 +2499,7 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
         *world.resource_mut::<DarkFilm>() = run;
         return;
     }
+    count_piles(world, &mut run);
     // No beat is asked for while a cast is still in the hands.
     let busy =
         h.is_some_and(|h| world.get::<Casting>(h).is_some() || world.get::<Scripted>(h).is_some());
@@ -2273,7 +2533,13 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
                     q.iter(world).count() >= n as usize
                 }
             }
-            When::Risen(latest) => secs >= latest || risen(world),
+            When::Risen(latest) => secs >= latest || run.rose || risen(world),
+            When::Clear(latest) => {
+                secs >= latest
+                    || foes(world, shot.place, &run.pack)
+                        .iter()
+                        .all(|(e, _)| run.pack.contains(e))
+            }
             When::Knows(spell, latest) => {
                 secs >= latest || h.is_some_and(|h| super::slot_of(world, h, spell).is_some())
             }

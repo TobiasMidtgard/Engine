@@ -143,6 +143,20 @@ impl Spellbook {
 
 /// What is wrong with a record, if anything: an effect that doesn't exist, or a spell that a
 /// caster at exactly its level could not cast.
+/// The other subclasses a record's design draws on. Casting it takes Apprentice in each
+/// ([`MagicCaster::compile`]; a push is anybody's), so that is what opens it too.
+fn other_schools(s: &SpellRecord) -> BTreeSet<Subclass> {
+    let own = s.school();
+    s.design
+        .all_effects()
+        .iter()
+        .filter(|k| k.as_str() != "push")
+        .filter_map(|k| effect(k))
+        .map(|e| e.subclass)
+        .filter(|&sub| sub != own)
+        .collect()
+}
+
 fn problem(s: &SpellRecord) -> Option<String> {
     for k in s.design.all_effects() {
         if effect(&k).is_none() {
@@ -151,6 +165,11 @@ fn problem(s: &SpellRecord) -> Option<String> {
     }
     let mut c = MagicCaster::new(1.0, Mastery::Novice);
     c.skills.entry(s.school()).or_default().level = s.level as f32;
+    // (A spell of two schools is sound for one who has Apprentice in the second, which is
+    // what it takes to cast it, and what opens it.)
+    for other in other_schools(s) {
+        c.skills.entry(other).or_default().level = Mastery::Apprentice.skill();
+    }
     let design = match s.growth {
         Some(g) => crate::growth::grow(&s.design, g, c.mastery(s.school())),
         None => s.design.clone(),
@@ -207,6 +226,11 @@ pub fn open_spells<'a>(
         .filter(|s| {
             let skill = caster.skills.get(&s.school()).copied().unwrap_or_default();
             skill.ascensions > 0 || skill.level + 1e-3 >= s.level as f32
+        })
+        .filter(|s| {
+            other_schools(s)
+                .into_iter()
+                .all(|sub| caster.mastery(sub) >= Mastery::Apprentice)
         })
         .collect()
 }
@@ -592,6 +616,27 @@ mod tests {
         assert!(!ids(&book, &known, &c).contains(&"flame_jet".to_string()));
         c.skills.entry(Subclass::Evocation).or_default().level = jet.level as f32;
         assert!(ids(&book, &known, &c).contains(&"flame_jet".to_string()));
+    }
+
+    #[test]
+    fn a_spell_of_two_schools_waits_for_apprentice_in_the_second() {
+        let book = Spellbook::base();
+        let meteor = book.get("meteor").expect("meteor");
+        assert_eq!(meteor.school(), Subclass::Shaping);
+        let mut known = SpellsKnown::default();
+        known.learn(["stone", "fire"]);
+        let mut c = MagicCaster::new(1.0, Mastery::Novice);
+        c.skills.entry(Subclass::Shaping).or_default().level = meteor.level as f32;
+        let open = |c: &MagicCaster| {
+            open_spells(&book, &known, c)
+                .iter()
+                .any(|s| s.id == "meteor")
+        };
+        // A master of stone who never learnt to burn: the rock is not theirs to light.
+        assert!(!open(&c));
+        c.skills.entry(Subclass::Evocation).or_default().level = Mastery::Apprentice.skill();
+        assert!(open(&c));
+        assert!(c.compile(&meteor.design, 0.0).is_ok());
     }
 
     #[test]

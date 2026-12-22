@@ -128,6 +128,32 @@ pub fn look_size(power: Power) -> f32 {
     reaction_size(power).sqrt()
 }
 
+/// The heaviest shove a spell says for a limp body, N·s. Small: whoever animates the body
+/// lands all of it on the one loose limb nearest the blow, and a hound's 60 N·s bite on a
+/// dead hexer's hand, every second, was enough to throw the body apart.
+pub const LIMP_SHOVE: f32 = 8.0;
+/// The push a spell with no force of its own says for a limp body, N·s: nothing a body would
+/// show, and still a push that is said.
+pub const LIMP_NUDGE: f32 = 0.02;
+
+/// The push a hit says with its harm, for whoever rocks the body it lands on. A blow that says
+/// none is given one by the animation module, as heavy as its harm, at its point; on a body
+/// standing that is its flinch. On a limp one (down, or thrown off its feet) the push lands on
+/// the nearest loose limb from wherever the point is: a steam cloud's ticks on a dead hexer
+/// spun its hands until its bodies were no longer numbers and the game went down with them.
+/// So for a limp body magic says the push itself: the spell's own shove, never past
+/// [`LIMP_SHOVE`], and for a spell with none a nudge along `dir`.
+pub fn said_push(force: Option<Vec3>, limp: bool, dir: Vec3) -> Vec3 {
+    let force = force.filter(|f| f.is_finite());
+    if !limp {
+        return force.unwrap_or(Vec3::ZERO);
+    }
+    match force {
+        Some(f) if f.length_squared() > 1e-6 => f.clamp_length_max(LIMP_SHOVE),
+        _ => dir.normalize_or(Vec3::NEG_Y) * LIMP_NUDGE,
+    }
+}
+
 /// How much a spell speeds plants up (> 0, life) or withers them (< 0, blight) where it lands.
 pub fn growth_of(spell: &Spell, scale: f32) -> f32 {
     let p = &spell.payload;
@@ -163,11 +189,12 @@ pub fn apply_hits(
         Query<&crate::summon::Minion>,
         Query<(), With<crate::light::Deathly>>,
     ),
-    (sky, indoors, mut soaked, altars): (
+    (sky, indoors, mut soaked, altars, ragdolls): (
         Option<Res<crate::sky::Sky>>,
         Option<Res<engine_world::Indoors>>,
         Query<&mut crate::sky::Soaked>,
         Query<&crate::crafter::Altar>,
+        Query<&engine_world::animation::Ragdoll>,
     ),
 ) {
     let list = std::mem::take(&mut queue_in.0);
@@ -642,12 +669,13 @@ pub fn apply_hits(
         let mut killed = false;
         if let Some(t) = target {
             if touches_life && (damage > 0.0 || force.is_some()) {
+                let limp = ragdolls.get(t).is_ok_and(|r| r.weight > 0.5);
                 out.damage.write(DamageEvent {
                     target: t,
                     amount: damage,
                     kind: p.damage_kind,
                     point: h.point,
-                    impulse: force.unwrap_or(Vec3::ZERO),
+                    impulse: said_push(force, limp, h.dir),
                     source: h.cast.caster,
                 });
                 if let Ok(v) = vitals.get(t) {
@@ -1027,12 +1055,13 @@ pub fn apply_hits(
                     // takes as any other.
                     Err(_) if creature && dead => {
                         amount = p.heal * scale * crate::life::SEAR;
+                        let limp = ragdolls.get(t).is_ok_and(|r| r.weight > 0.5);
                         out.damage.write(DamageEvent {
                             target: t,
                             amount,
                             kind: DamageKind::Magic,
                             point: h.point,
-                            impulse: Vec3::ZERO,
+                            impulse: said_push(None, limp, h.dir),
                             source: h.cast.caster,
                         });
                     }
@@ -1230,6 +1259,30 @@ pub fn recover(time: Res<Time>, mut vitals: Query<&mut Vitality>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_limp_body_is_told_its_push_and_a_standing_one_left_to_flinch() {
+        // Standing: the spell's own shove whatever its size, or none said (the animation
+        // module makes the flinch of the harm).
+        let shove = Vec3::new(300.0, 40.0, 0.0);
+        assert_eq!(said_push(Some(shove), false, Vec3::X), shove);
+        assert_eq!(said_push(None, false, Vec3::X), Vec3::ZERO);
+        // Limp: a shove no heavier than a person thrown hard, the same way.
+        let limp = said_push(Some(shove), true, Vec3::X);
+        assert!((limp.length() - LIMP_SHOVE).abs() < 1e-3, "{limp}");
+        assert!(limp.normalize().dot(shove.normalize()) > 0.999);
+        // No force (a cloud's tick, a burn): a nudge, and still a push that is said, so
+        // nothing is made of the harm.
+        for dir in [Vec3::X, Vec3::ZERO, Vec3::NAN] {
+            let nudge = said_push(None, true, dir);
+            assert!(nudge.is_finite());
+            assert!(nudge.length_squared() > 1e-6, "{nudge}");
+            assert!(nudge.length() <= LIMP_NUDGE + 1e-6);
+        }
+        // A push that is no number is no push.
+        assert_eq!(said_push(Some(Vec3::NAN), false, Vec3::X), Vec3::ZERO);
+        assert!(said_push(Some(Vec3::INFINITY), true, Vec3::X).is_finite());
+    }
 
     #[test]
     fn a_reaction_is_as_big_as_the_power_behind_it() {

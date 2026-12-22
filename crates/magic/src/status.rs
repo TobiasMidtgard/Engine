@@ -541,6 +541,7 @@ pub fn tick_afflictions(
         &GlobalTransform,
         Option<&mut Statuses>,
         Option<&crate::sky::Soaked>,
+        Option<&engine_world::animation::Ragdoll>,
     )>,
     mut queue: ResMut<MagicQueue>,
     mut damage: MessageWriter<DamageEvent>,
@@ -549,7 +550,7 @@ pub fn tick_afflictions(
     if dt <= 0.0 {
         return;
     }
-    for (e, mut a, gt, shown_to_others, soaked) in &mut bodies {
+    for (e, mut a, gt, shown_to_others, soaked, ragdoll) in &mut bodies {
         let p = gt.translation();
         if let Some(last) = a.last_pos {
             let d = p - last;
@@ -570,7 +571,12 @@ pub fn tick_afflictions(
                     amount,
                     kind,
                     point: p + DVec3::Y,
-                    impulse: engine_core::math::Vec3::ZERO,
+                    // (A burn's tick on a limp body is no blow: hits.rs, `said_push`.)
+                    impulse: crate::hits::said_push(
+                        None,
+                        ragdoll.is_some_and(|r| r.weight > 0.5),
+                        engine_core::math::Vec3::NEG_Y,
+                    ),
                     source: a.source,
                 });
             }
