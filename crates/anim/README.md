@@ -939,6 +939,17 @@ compresses and stretches.
   wins over `sleep`'s own get-up). The game's `lantern` eases a right arm carrying a
   horn-paned lantern by its bail. `generated_shots alarm <rocketbox dir>` is a barracks yard
   by night (`ALARM_OFF`, `ALARM_ONLY`, `ALARM_FILM`).
+- **A bucket chain (`brigade.rs`, `build/humanoid/brigade.rs`).** `carry` now draws the
+  bucket itself (hung plumb from the fist; `hide_props` hides it). A pass is two triggers on
+  the same frame, `hand_on_bucket` on the giver and `take_bucket` on the taker, standing
+  `PASS_GAP` apart (scaled by height) and facing: both step in, both right fists meet on the
+  bail `BAIL_AT` ahead, the bucket changes hands at `BUCKET_HANDED_AT` of `PASS_SECS` (the
+  `handed` event) and they straighten up. The taker keeps facing the giver until the pass
+  ends. `beat_flames` (a parameter) beats grass fire with a green bough held two-handed:
+  raised over the right shoulder and brought down `BOUGH_AHEAD` in front from braced knees,
+  `beat` at `BOUGH_BEAT_AT` of each `BOUGH_SECS` swing. `generated_shots brigade <rocketbox
+  dir>` is a village yard: a five-strong chain from the well to a burning shed, the last one
+  throwing, a beater in the grass fire (`BRIGADE_OFF`, `BRIGADE_ONLY`, `BRIGADE_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
@@ -960,8 +971,8 @@ compresses and stretches.
 - **NPC acts** (`build/humanoid/acts.rs`). `surrender` up lays the weapon down (the
   `weapon_drop` event) and kneels with the hands up beside the head, afraid, getting up when
   it drops; the `surrender` trigger throws the hands up standing. `carry` holds the right arm
-  straight down for a bucket (`props::spawn_bucket` hangs one from the fist), `throw` heaves
-  its water two-handed, the mouth at the fire at `water_release`; `shout` is a war cry (the
+  straight down for a bucket (drawn by `tools.rs`; `props::spawn_bucket` hangs one by
+  hand), `throw` heaves its water two-handed, the mouth at the fire at `water_release`; `shout` is a war cry (the
   face's `shout` curve opens the mouth wide), `spring` a leap from hiding into a fighting
   crouch.
 - **Dying of a wound** (`build/humanoid/wounded.rs`): `clutch` walks hunched with the right

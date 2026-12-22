@@ -934,8 +934,11 @@ fn main() {
             for e in [crier, springer] {
                 engine_anim::props::spawn_sword(&mut s.app.world, e);
             }
-            for e in [thrower, carrier] {
-                engine_anim::props::spawn_bucket(&mut s.app.world, e);
+            // With `carry` up the bucket is drawn by the tools; without it, hand it over here.
+            if off {
+                for e in [thrower, carrier] {
+                    engine_anim::props::spawn_bucket(&mut s.app.world, e);
+                }
             }
             s.ready();
             for e in [kneel, crier, springer] {
@@ -1464,7 +1467,9 @@ fn main() {
             let well_hand = s.person(drawer, 0.0, 105);
             well(&mut s.app.world, drawer);
             let carrier = s.person(DVec3::new(-2.2, 0.0, 2.2), 0.1, 106);
-            engine_anim::props::spawn_bucket(&mut s.app.world, carrier);
+            if off {
+                engine_anim::props::spawn_bucket(&mut s.app.world, carrier);
+            }
             s.ready();
             let (run_speed, carry_speed) = (2.4, 1.2);
             s.set(runner, "speed", run_speed as f32);

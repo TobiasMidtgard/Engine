@@ -7,6 +7,7 @@ pub mod animator;
 pub mod attach;
 pub mod autorig;
 pub mod body;
+pub mod brigade;
 pub mod build;
 pub mod busk;
 pub mod bvh;
@@ -302,6 +303,8 @@ impl Plugin for AnimationPlugin {
                     (inn::ease_inn, inn::play_brawls),
                     // Raising the alarm: a shout, a horn, the bell, a sleeper woken; the lantern.
                     (alarm::play_alarm, alarm::show_alarm, alarm::ease_lantern).chain(),
+                    // Fighting a fire: the bucket chain's hand-on, the wet sack.
+                    (brigade::play_brigade, brigade::ease_brigade).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.

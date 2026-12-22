@@ -25,6 +25,7 @@ use crate::alarm::{BELL_ROPE_IN_HAND, HORN_IN_HAND};
 use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
+use crate::brigade::{BOUGH_IN_HAND, BUCKET_IN_HAND};
 use crate::build::humanoid::{
     AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, BRUSH_BUTT, BRUSH_REACH, BRUSH_WIDTH,
     CARRYING_BASKET, CARRYING_LAUNDRY, CARRYING_LOAF, CARRYING_PARCEL, CARRYING_STOOL, CHOP, COOK,
@@ -229,6 +230,11 @@ pub enum Tool {
     BellRope,
     /// A horn-paned lantern hanging from the right fist by its bail.
     Lantern,
+    /// A wooden bucket of water hanging from the right fist by its bail (a bucket chain's),
+    /// turning with the hand through a throw.
+    Bucket,
+    /// A green bough in both fists, beating at flames.
+    Bough,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -350,6 +356,8 @@ enum PartKind {
     LanternPanes,
     LanternBase,
     LanternPost(usize),
+    /// The green bough: its stick through the fists (0), and the leafy sprays at its end.
+    Bough(usize),
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -1975,6 +1983,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Horn {
                 torch: params.get(TORCH_IN_HAND) > 0.5,
             })
+        } else if params.get(BOUGH_IN_HAND) > 0.5 {
+            Some(Tool::Bough)
         } else if params.get(TRAP_IN_HAND) > 0.5 {
             Some(Tool::Trap)
         } else if params.get(DECOY_IN_HAND) > 0.5 {
@@ -2117,6 +2127,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Parcel)
         } else if params.get(CARRYING_LOAF) > 0.5 {
             Some(Tool::Loaf)
+        } else if params.get(BUCKET_IN_HAND) > 0.5 {
+            Some(Tool::Bucket)
         } else if params.get(LANTERN_HELD) > 0.5 {
             Some(Tool::Lantern)
         } else {
@@ -2934,6 +2946,71 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
+            Some(Tool::Bucket) => {
+                for (shape, material, attach) in crate::props::bucket_parts(person) {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                attach,
+                            ))
+                            .id(),
+                    );
+                }
+                if held.is_none() {
+                    let preset = match presets.as_deref() {
+                        Some(p) => p.get("bucket"),
+                        None => GripPresets::builtin().get("bucket"),
+                    };
+                    commands
+                        .entity(person)
+                        .insert(HeldItems::default().hold_preset(
+                            1,
+                            preset.handle(Vec3::NEG_Z, 0.0),
+                            "bucket",
+                            &preset,
+                        ));
+                    gripped = true;
+                }
+            }
+            Some(Tool::Bough) => {
+                for k in 0..BOUGH_SPRAYS + 1 {
+                    let (shape, material) = if k == 0 {
+                        (
+                            Shape::Cylinder {
+                                radius: 0.017,
+                                height: 1.0,
+                                segments: 8,
+                            },
+                            StandardMaterial::hex(0x5a4630).with_roughness(0.9),
+                        )
+                    } else {
+                        (
+                            Shape::Sphere {
+                                radius: 0.15,
+                                segments: 10,
+                            },
+                            StandardMaterial::hex([0x2f4a22, 0x37542a, 0x2a4220][k % 3])
+                                .with_roughness(0.9),
+                        )
+                    };
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart {
+                                    person,
+                                    kind: PartKind::Bough(k),
+                                },
+                            ))
+                            .id(),
+                    );
+                }
+            }
             Some(Tool::BellRope) => {
                 let hemp = || StandardMaterial::hex(0xa88d5c).with_roughness(0.95);
                 let rope = || Shape::Cylinder {
@@ -3304,6 +3381,32 @@ pub(crate) fn hoe_pose(
         | PartKind::LanternBase
         | PartKind::LanternPost(_) => {
             return alarm_pose(part.kind, animator, owner);
+        }
+        PartKind::Bough(k) => {
+            // The stick along the line from the left fist through the right, on past it; the
+            // sprays bunched along its end, flattened across the swing.
+            let hand =
+                |bone: &str| -> Option<Xf> { animator.model.get(s.index_of(bone)?).copied() };
+            let (hl, hr) = (hand("hand_l")?, hand("hand_r")?);
+            let (l, r) = (hl.t + hl.r * GRIP, hr.t + hr.r * GRIP);
+            let dir = (r - l).normalize_or(Vec3::NEG_Y);
+            let butt = l - dir * 0.15;
+            let tip = r + dir * BOUGH[1];
+            let flat = hr.r * Vec3::X;
+            let x = (flat - dir * flat.dot(dir)).normalize_or(Vec3::X);
+            let rot = Quat::from_mat3(&Mat3::from_cols(x, dir, x.cross(dir))).normalize();
+            if k == 0 {
+                let len = butt.distance(tip);
+                let (c, rot) = animator_world(owner, Xf::from_tr((butt + tip) * 0.5, rot));
+                return Some((c, rot, Vec3::new(1.0, len, 1.0)));
+            }
+            // Spray k: along the last third of the stick, a little to either side.
+            let u = (k - 1) as f32 / (BOUGH_SPRAYS - 1).max(1) as f32;
+            let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+            let at = tip - dir * (0.42 - 0.36 * u) + x * side * 0.05;
+            let at = Vec3::new(at.x, at.y.max(0.06), at.z);
+            let (c, rot) = animator_world(owner, Xf::from_tr(at, rot));
+            return Some((c, rot, Vec3::new(BOUGH[0], 1.6 + 0.5 * u, 0.5)));
         }
         PartKind::CoilLoop(_)
         | PartKind::LineSeg(_)
@@ -3717,6 +3820,11 @@ fn quay_pose(
         }
     }
 }
+
+/// The green bough: how wide its sprays spread (× their radius), and how far the stick runs on
+/// past the right fist (m); how many sprays.
+const BOUGH: [f32; 2] = [1.25, 0.95];
+const BOUGH_SPRAYS: usize = 5;
 
 /// A carried lantern's panes: radius and height (m).
 const LANTERN_BODY: [f32; 2] = [0.07, 0.18];

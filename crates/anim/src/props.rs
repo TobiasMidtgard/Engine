@@ -730,6 +730,28 @@ pub const BUCKET_DEPTH: f32 = 0.285;
 /// the hand while a clip's `grip` curve is on (the `throw`, both hands on it).
 pub fn spawn_bucket(world: &mut World, person: Entity) -> Vec<Entity> {
     hold(world, person, 1, "bucket", Vec3::NEG_Z, 0.0);
+    let at = world
+        .get::<GlobalTransform>(person)
+        .map_or(DVec3::ZERO, |gt| gt.translation());
+    bucket_parts(person)
+        .into_iter()
+        .map(|(shape, material, attach)| {
+            let t = Transform::from_translation(at);
+            world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(shape, material),
+                    attach,
+                ))
+                .id()
+        })
+        .collect()
+}
+
+/// The bucket's pieces and how each hangs from `person`'s right fist (as [`spawn_bucket`]
+/// places them; [`crate::tools`] draws the same bucket while `carry` is up).
+pub(crate) fn bucket_parts(person: Entity) -> Vec<(Shape, StandardMaterial, BoneAttachment)> {
     let axis = BUCKET_AXIS.normalize();
     let q = Quat::from_rotation_arc(Vec3::NEG_Y, axis);
     let wood = StandardMaterial::hex(0x7a5534).with_roughness(0.75);
@@ -794,31 +816,24 @@ pub fn spawn_bucket(world: &mut World, person: Entity) -> Vec<Entity> {
             Quat::IDENTITY,
         ),
     ];
-    let at = world
-        .get::<GlobalTransform>(person)
-        .map_or(DVec3::ZERO, |gt| gt.translation());
     parts
         .into_iter()
         .map(|(shape, material, below, turn)| {
-            let t = Transform::from_translation(at);
-            world
-                .spawn((
-                    t,
-                    GlobalTransform::from(t),
-                    MeshRenderer::new(shape, material),
-                    BoneAttachment::new(person, "hand_r")
-                        .with_offset(GRIP + axis * below, q * turn)
-                        .in_fist()
-                        .with_hang(Hang {
-                            pivot: GRIP,
-                            fist: -GRIP.y,
-                            palm: Vec3::new(-0.025, 0.0, 0.0),
-                            axis,
-                            toward: Vec3::NEG_Y,
-                            curves: vec!["grip".into()],
-                        }),
-                ))
-                .id()
+            (
+                shape,
+                material,
+                BoneAttachment::new(person, "hand_r")
+                    .with_offset(GRIP + axis * below, q * turn)
+                    .in_fist()
+                    .with_hang(Hang {
+                        pivot: GRIP,
+                        fist: -GRIP.y,
+                        palm: Vec3::new(-0.025, 0.0, 0.0),
+                        axis,
+                        toward: Vec3::NEG_Y,
+                        curves: vec!["grip".into()],
+                    }),
+            )
         })
         .collect()
 }

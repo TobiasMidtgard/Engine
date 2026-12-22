@@ -163,6 +163,10 @@
 //!   both get out of their cots, a watchman walks by with a lantern. Stills at their own
 //!   moments (`ALARM_ONLY=a,b` for some), or with `ALARM_FILM=1` frames at 30 fps;
 //!   `ALARM_OFF=1` plays what there was before (a call out, sleepers rising by `sleep`).
+//! * `brigade`: a bucket chain from a well to a burning shed, each full bucket handed on from
+//!   one to the next and thrown by the last, and one beating flames in the grass with a green
+//!   bough. Stills at their own moments (`BRIGADE_ONLY=a,b` for some), or with
+//!   `BRIGADE_FILM=1` frames at 30 fps; `BRIGADE_OFF=1` plays the chain as it was.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -648,6 +652,10 @@ fn main() {
     }
     if mode == "alarm" {
         alarm(&models, &out, width, height);
+        return;
+    }
+    if mode == "brigade" {
+        brigade(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -13942,6 +13950,409 @@ fn alarm(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                     (p + DVec3::new(1.2, 1.3, 2.4), p + DVec3::new(0.2, 0.9, 0.0))
                 }
             };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Fighting a fire in a village yard: a bucket chain from the well to a burning shed, each
+/// full bucket handed on from one to the next and thrown on by the last, and one beating at
+/// the flames in the grass with a green bough. Stills at their own moments (`BRIGADE_ONLY=a,b`
+/// for some), or with `BRIGADE_FILM=1` frames at 30 fps; `BRIGADE_OFF=1` plays the chain as
+/// it was (no bucket drawn, no hand-on: the bucket jumps from one to the next).
+fn brigade(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{BEAT_FLAMES, CARRY, DRAW_WATER, PASS_GAP, PASS_SECS};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("BRIGADE_OFF").is_ok();
+    let film = std::env::var("BRIGADE_FILM").is_ok();
+    let only = std::env::var("BRIGADE_ONLY").ok();
+    let mut s = stage(width, height);
+    // Late afternoon: a low warm sun.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 9000.0;
+            l.color = [1.0, 0.82, 0.62];
+            *t = Transform::default().looking_at(DVec3::new(-0.6, -0.35, -0.7), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(3500 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    let flame = |s: &mut Stage, at: DVec3, size: f32, lm: f32| {
+        for (r, h, c, e, dy) in [
+            (0.5f32, 1.4f32, 0xff7a1a, [1.0, 0.36, 0.06], 0.0f64),
+            (0.3, 1.0, 0xffc04a, [1.0, 0.7, 0.25], 0.05),
+        ] {
+            solid(
+                s,
+                Shape::Cone {
+                    radius: r * size,
+                    height: h * size,
+                    segments: 12,
+                },
+                StandardMaterial::hex(c).with_emissive(e, 6.0),
+                Transform::from_translation(
+                    at + DVec3::Y * (h * size * 0.5) as f64 + DVec3::Y * dy,
+                ),
+            );
+        }
+        let lt = Transform::from_translation(at + DVec3::Y * (0.8 * size) as f64);
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.55, 0.22],
+                intensity_lm: lm,
+                range: 12.0,
+                radius: 0.3,
+            },
+        ));
+    };
+    // The yard: trodden earth, a cottage wall behind.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 30.0], DVec3::new(0.0, 0.02, -3.0), 0x5e5440)],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[([24.0, 4.0, 0.5], DVec3::new(0.0, 2.0, -6.0), 0x8f8470)],
+    );
+    // The well on the left: a round stone curb, two posts and a roof.
+    let well = DVec3::new(-3.2, 0.0, 0.0);
+    solid(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.65,
+            height: 0.8,
+            segments: 24,
+        },
+        StandardMaterial::hex(0x8a8478).with_roughness(0.95),
+        Transform::from_translation(well + DVec3::Y * 0.4),
+    );
+    solid(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.52,
+            height: 0.01,
+            segments: 24,
+        },
+        StandardMaterial::hex(0x14181a).with_roughness(0.1),
+        Transform::from_translation(well + DVec3::Y * 0.78),
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            (
+                [0.12, 2.0, 0.12],
+                well + DVec3::new(0.0, 1.0, -0.6),
+                0x4a3424,
+            ),
+            (
+                [0.12, 2.0, 0.12],
+                well + DVec3::new(0.0, 1.0, 0.6),
+                0x4a3424,
+            ),
+            (
+                [0.08, 0.08, 1.4],
+                well + DVec3::new(0.0, 1.7, 0.0),
+                0x3e2c1e,
+            ),
+            (
+                [1.6, 0.06, 1.6],
+                well + DVec3::new(0.0, 2.05, 0.0),
+                0x5a3a24,
+            ),
+        ],
+    );
+    // The burning shed on the right: charred planks, flames through the roof and in the grass
+    // before it.
+    let shed = DVec3::new(6.6, 0.0, -1.2);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([2.6, 2.4, 2.4], shed + DVec3::new(0.0, 1.2, 0.0), 0x3a2a1e),
+            (
+                [2.9, 0.12, 2.7],
+                shed + DVec3::new(0.0, 2.45, 0.0),
+                0x2a1e16,
+            ),
+            (
+                [0.9, 1.8, 0.04],
+                shed + DVec3::new(-0.3, 0.9, 1.22),
+                0x1a1410,
+            ),
+        ],
+    );
+    flame(&mut s, shed + DVec3::new(0.3, 2.5, 0.2), 1.3, 9000.0);
+    flame(&mut s, shed + DVec3::new(-0.8, 2.5, -0.5), 0.9, 0.0);
+    flame(&mut s, shed + DVec3::new(-0.3, 0.0, 1.3), 0.8, 2500.0);
+    // Flames in the dry grass before it, where the bough beats.
+    let beat_at = DVec3::new(5.4, 0.0, 4.4);
+    let k_beat = people[8].1 as f64 / 1.8;
+    let patch = beat_at + DVec3::new(0.0, 0.0, -1.15 * k_beat);
+    for (dx, dz, sz) in [
+        (0.0f64, 0.0f64, 0.35f32),
+        (0.35, -0.25, 0.28),
+        (-0.3, -0.35, 0.3),
+    ] {
+        flame(&mut s, patch + DVec3::new(dx, 0.0, dz), sz, 0.0);
+    }
+    for (dx, dz) in [(0.6f64, 0.4f64), (-0.5, 0.3), (0.1, -0.7)] {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[([0.6, 0.01, 0.5], patch + DVec3::new(dx, 0.03, dz), 0x1e1a14)],
+        );
+    }
+    // The chain from the well to the shed along x, facing along it; heights differ, so the
+    // gap is the mean of theirs.
+    let crew = [1usize, 6, 3, 5, 2];
+    let k_mean = crew.iter().map(|&i| people[i].1 as f64 / 1.8).sum::<f64>() / crew.len() as f64;
+    let gap = PASS_GAP as f64 * k_mean;
+    let first = DVec3::new(well.x + 1.3, 0.0, 0.6);
+    let stations: Vec<DVec3> = (0..crew.len())
+        .map(|i| first + DVec3::X * gap * i as f64)
+        .collect();
+    let to_fire = -std::f32::consts::FRAC_PI_2;
+    let to_well = std::f32::consts::FRAC_PI_2;
+    let line: Vec<Entity> = crew
+        .iter()
+        .zip(&stations)
+        .map(|(&i, &p)| spawn(&mut s, i, p, to_well))
+        .collect();
+    let beater = spawn(&mut s, 8, beat_at, 0.0);
+    let watcher = spawn(&mut s, 10, DVec3::new(-1.0, 0.0, 3.6), -0.6);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    #[derive(Clone, Copy, PartialEq)]
+    enum Hand {
+        Empty,
+        Drawing,
+        Full,
+        Giving,
+        Throwing,
+    }
+    let n = line.len();
+    let mut hands = vec![Hand::Empty; n];
+    // Buckets already up the line at the start.
+    hands[1] = Hand::Full;
+    hands[3] = Hand::Full;
+    let mut busy = vec![0.0f64; n];
+    let mut yaw: Vec<f32> = vec![to_well; n];
+    const DRAW_S: f64 = 1.8;
+    const THROW_S: f64 = 1.75;
+    let last_t = 12.0;
+    let mut passes: Vec<(f64, usize)> = Vec::new();
+    let mut throws: Vec<f64> = Vec::new();
+    let mut shots: Vec<(String, DVec3, DVec3)> = Vec::new();
+    let mut warmed = false;
+    let frames = (last_t / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        if f == 0 {
+            if !off {
+                set(&mut s, beater, BEAT_FLAMES, 1.0);
+            } else {
+                set(&mut s, beater, "aghast", 1.0);
+            }
+            set(&mut s, watcher, "aghast", 1.0);
+            for &e in &line {
+                if off {
+                    set(&mut s, e, "hide_props", 1.0);
+                }
+            }
+        }
+        // The chain's step, as NPC AI works it.
+        for i in 0..n {
+            if busy[i] > t {
+                continue;
+            }
+            match hands[i] {
+                Hand::Drawing => hands[i] = Hand::Full,
+                Hand::Giving | Hand::Throwing => hands[i] = Hand::Empty,
+                _ => {}
+            }
+        }
+        let last = n - 1;
+        if hands[last] == Hand::Full && busy[last] <= t && t > 0.6 {
+            hands[last] = Hand::Throwing;
+            busy[last] = t + THROW_S;
+            throws.push(t);
+            trigger(&mut s, line[last], "throw");
+        }
+        for i in (0..last).rev() {
+            if hands[i] == Hand::Full
+                && busy[i] <= t
+                && hands[i + 1] == Hand::Empty
+                && busy[i + 1] <= t
+                && (yaw[i] - to_fire).abs() < 0.2
+                && (yaw[i + 1] - to_well).abs() < 0.2
+            {
+                hands[i] = Hand::Giving;
+                busy[i] = t + PASS_SECS as f64;
+                hands[i + 1] = Hand::Full;
+                busy[i + 1] = t + PASS_SECS as f64;
+                passes.push((t, i));
+                if !off {
+                    trigger(&mut s, line[i], "hand_on_bucket");
+                    trigger(&mut s, line[i + 1], "take_bucket");
+                }
+            }
+        }
+        if hands[0] == Hand::Empty && busy[0] <= t && (yaw[0] - to_well).abs() < 0.2 {
+            hands[0] = Hand::Drawing;
+            busy[0] = t + DRAW_S;
+        }
+        for i in 0..n {
+            let carry = matches!(hands[i], Hand::Full | Hand::Giving | Hand::Throwing);
+            set(&mut s, line[i], CARRY, if carry { 1.0 } else { 0.0 });
+            let draw = hands[i] == Hand::Drawing;
+            set(&mut s, line[i], DRAW_WATER, if draw { 1.0 } else { 0.0 });
+            // Turned to the fire with a bucket, to the well without; held facing the other
+            // through a hand-on.
+            let want = match hands[i] {
+                Hand::Full if busy[i] > t => to_well,
+                Hand::Full | Hand::Giving | Hand::Throwing => to_fire,
+                _ => to_well,
+            };
+            let d = want - yaw[i];
+            let turn = 6.0 * STEP as f32;
+            yaw[i] += d.clamp(-turn, turn);
+            s.app.world.get_mut::<Transform>(line[i]).unwrap().rotation =
+                Quat::from_rotation_y(yaw[i]);
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                let w = |a: f64, b: f64| ((t - a) / (b - a)).clamp(0.0, 1.0);
+                let ease = |u: f64| u * u * (3.0 - 2.0 * u);
+                let x = -0.6 + 3.4 * ease(w(5.0, 7.0)) - 1.6 * ease(w(9.6, 11.0));
+                s.shoot(
+                    &out.join(format!("brigade_{:03}.png", f / 2)),
+                    DVec3::new(x + 0.3, 2.4, 7.6),
+                    DVec3::new(x + 0.3, 1.0, -0.4),
+                );
+            }
+            continue;
+        }
+        // Stills: the yard, each early hand-on side on at its handing, a throw, the bough.
+        shots.clear();
+        if (t - 0.8).abs() < STEP * 0.5 {
+            shots.push((
+                "yard".into(),
+                DVec3::new(2.0, 3.4, 11.8),
+                DVec3::new(2.0, 1.0, 0.8),
+            ));
+        }
+        if (t - 11.8).abs() < STEP * 0.5 {
+            shots.push((
+                "yard_after".into(),
+                DVec3::new(2.0, 3.4, 11.8),
+                DVec3::new(2.0, 1.0, 0.8),
+            ));
+        }
+        for (j, &(at, i)) in passes.iter().enumerate().take(4) {
+            let mid = (stations[i] + stations[i + 1]) * 0.5;
+            for (name, dt, eye) in [
+                ("reach", 0.32, DVec3::new(0.2, 1.4, 2.6)),
+                ("handed", 0.52, DVec3::new(0.0, 1.3, 2.4)),
+                ("back", 0.95, DVec3::new(0.2, 1.4, 2.6)),
+                ("handed_high", 0.52, DVec3::new(1.4, 2.6, 2.0)),
+            ] {
+                if (t - (at + dt)).abs() < STEP * 0.5 && (j < 2 || name == "handed") {
+                    shots.push((
+                        format!("pass{j}_{name}"),
+                        mid + eye,
+                        mid + DVec3::new(0.0, 0.95, 0.0),
+                    ));
+                }
+            }
+        }
+        if let Some(&at) = throws.first() {
+            let p = stations[n - 1];
+            for (name, dt) in [("throw_back", 0.55), ("throw", 0.78)] {
+                if (t - (at + dt)).abs() < STEP * 0.5 {
+                    shots.push((
+                        name.into(),
+                        p + DVec3::new(-0.9, 1.6, 4.2),
+                        p + DVec3::new(0.8, 1.0, 0.0),
+                    ));
+                }
+            }
+        }
+        // On the bough's own clock (its loop starts with the scene).
+        for (name, at) in [
+            ("bough_up", 5.2),
+            ("bough_down", 5.62),
+            ("bough_front", 6.87),
+        ] {
+            if (t - at).abs() < STEP * 0.5 {
+                let eye = if name == "bough_front" {
+                    beat_at + DVec3::new(0.9, 1.3, -4.0)
+                } else {
+                    beat_at + DVec3::new(4.2, 1.6, -0.8)
+                };
+                let aim = if name == "bough_front" { 0.6 } else { 1.15 };
+                shots.push((name.into(), eye, beat_at + DVec3::new(0.0, aim, -0.5)));
+            }
+        }
+        for (name, eye, target) in shots.clone() {
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
                 warmed = true;

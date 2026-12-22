@@ -28,6 +28,7 @@ use crate::xform::Xf;
 
 mod acts;
 mod alarm;
+mod brigade;
 mod busk;
 mod carry;
 mod cast;
@@ -77,6 +78,10 @@ pub use alarm::{
     LANTERN_HELD, RING_ALARM_CLIP, RING_ALARM_SECS, ROUSE, ROUSE_SECS, ROUSED, ROUSED_TO,
     ROUSED_TURN, SHOOK_AT, SPOT_CLIP, SPOT_SECS, SPOT_SHOUT_AT, SPOTTED_AT, WAKE_SECS,
     WAKE_SLEEPER, WOKE_AT,
+};
+pub use brigade::{
+    BEAT_FLAMES, BEATING_FLAMES, BOUGH_AHEAD, BOUGH_BEAT_AT, BOUGH_CLIP, BOUGH_SECS,
+    BUCKET_HANDED_AT, HAND_ON_BUCKET, PASS_GAP, PASS_SECS, PASS_TRIGGERS, TAKE_BUCKET,
 };
 pub use busk::{
     BUSK_TRIGGERS, COIN_LET_GO, GASP_CLIP, HAT_UP, JUGGLE, JUGGLE_BEAT, JUGGLE_HANDS,
@@ -4700,6 +4705,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(pike::clips(s))
     .chain(search::clips(s))
     .chain(alarm::clips(s))
+    .chain(brigade::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -5097,6 +5103,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = pike::layers(leaning);
     // Searching after a noise: the trunk wary, the head sweeping.
     let leaning = search::layers(leaning);
+    // Beating flames out with a wet sack, the whole body.
+    let leaning = brigade::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);
