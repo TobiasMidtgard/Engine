@@ -84,7 +84,7 @@ pub const BLOOD_GROW_S: f32 = 24.0;
 pub const BLOOD_R: f32 = 0.55;
 pub const BLOOD_FIND: f64 = 0.6;
 /// At most this many pools lie about (the oldest dry up).
-const BLOOD_MAX: usize = 24;
+const BLOOD_MAX: usize = 64;
 
 /// A body found: by whom.
 #[derive(Component, Debug, Clone, Copy)]
@@ -174,6 +174,11 @@ pub struct Carrying {
 /// Whether the hero has a body on their shoulder (or is lifting or setting one down).
 pub fn carrying(world: &World) -> Option<Entity> {
     world.get_resource::<Carrying>().map(|c| c.body)
+}
+
+/// Whether a body is going into a chest now.
+pub fn putting_away(world: &World) -> bool {
+    world.contains_resource::<Hiding>()
 }
 
 /// A body going into a chest.
@@ -553,6 +558,8 @@ fn wake_them(world: &mut World) {
                 );
             }
             stop_waking(world, f, w);
+            // Dazed: they sit down again and are helped up (helped.rs).
+            crate::helped::begin(world, f, w.body);
             continue;
         }
         world.entity_mut(f).insert(w);
@@ -605,6 +612,24 @@ pub fn spill(world: &mut World, p: DVec3, seed: u64) -> Entity {
     e
 }
 
+/// A smear of blood where a body was dragged over the ground at `p`, drawn out `along` its
+/// way: a short streak, dried as it is (it doesn't spread), found as a pool is.
+pub fn smear(world: &mut World, p: DVec3, along: Vec3, seed: u64) -> Entity {
+    let e = spill(world, p, seed);
+    let dir = along.with_y(0.0).normalize_or(Vec3::Z);
+    let yaw = dir.x.atan2(dir.z);
+    let len = 0.3 + (seed % 5) as f32 * 0.03;
+    let wide = 0.1 + (seed % 3) as f32 * 0.02;
+    if let Some(mut t) = world.get_mut::<Transform>(e) {
+        t.rotation = Quat::from_rotation_y(yaw);
+        t.scale = Vec3::new(wide, 1.0, len);
+    }
+    if let Some(mut b) = world.get_mut::<Blood>(e) {
+        b.t = BLOOD_GROW_S;
+    }
+    e
+}
+
 /// Someone killed by a blade bleeds where they lie (`Update`).
 fn bleed(world: &mut World, mut seen: Local<MessageCursor<Died>>) {
     let died: Vec<Died> = world
@@ -621,6 +646,10 @@ fn bleed(world: &mut World, mut seen: Local<MessageCursor<Died>>) {
         // Under the chest of a body lying down from where it stood.
         let p = t.translation + (t.rotation * Vec3::new(0.15, 0.0, -0.35)).as_dvec3();
         spill(world, p, d.entity.to_bits());
+        let at_h = hours(world);
+        world
+            .entity_mut(d.entity)
+            .insert(crate::drag::Bled { at_h });
     }
 }
 
@@ -896,6 +925,20 @@ fn chest_by(world: &mut World, h: Entity) -> Option<Entity> {
         .map(|(e, _)| e)
 }
 
+/// The nearest chest or crate by the hero that takes a body (for [`crate::drag`]).
+pub(crate) fn chest_near(world: &mut World, h: Entity) -> Option<Entity> {
+    chest_by(world, h)
+}
+
+/// "Hide Hob in the chest".
+pub(crate) fn hide_verb(world: &World, body: Entity, chest: Entity) -> String {
+    format!(
+        "Hide {} in {}",
+        name_of(world, body),
+        the(&box_label(world, chest))
+    )
+}
+
 /// A container's label as written ("Smugglers' crate", "Hask's strongbox"), else "chest".
 fn box_label(world: &World, c: Entity) -> String {
     world
@@ -914,7 +957,9 @@ fn offer_hide(world: &mut World) {
         let mut q = world.query::<(Entity, &HideReach)>();
         q.iter(world).next().map(|(e, r)| (e, *r))
     };
-    let busy = world.contains_resource::<Hiding>() || crate::takedown::busy(world);
+    let busy = world.contains_resource::<Hiding>()
+        || crate::takedown::busy(world)
+        || crate::drag::dragging(world).is_some();
     let carried = world.get_resource::<Carrying>().map(|c| (c.body, c.phase));
     let now = match carried {
         Some((b, CarryPhase::Holding)) => match chest_by(world, h) {
@@ -1477,7 +1522,9 @@ mod tests {
         app.update_n((WAKE_S / 0.05) as usize + 6);
         assert!(!engine_rpg::potions::has(&app.world, down, "out_cold"));
         assert!(app.world.get::<Waking>(mate).is_none());
-        assert!(app.world.get::<NpcBrain>(mate).unwrap().order.is_none());
+        // Dazed, they are to be helped up by the one who woke them (helped.rs).
+        assert!(crate::helped::helping(&app.world, mate));
+        assert!(crate::helped::helping(&app.world, down));
     }
 
     /// A body by a chest is hidden in it: the hero opens the lid, the body goes in and is held

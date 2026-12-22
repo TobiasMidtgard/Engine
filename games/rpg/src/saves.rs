@@ -1329,6 +1329,60 @@ mod tests {
         }
     }
 
+    /// In the Valley a wait from the morning to eleven at night finds Ostrow asleep in his
+    /// bed (the tour waits so from the yard and shoots him there).
+    #[test]
+    fn ostrow_is_asleep_in_his_bed_after_a_wait_to_night() {
+        use engine_npc::days::ResidentState;
+        let dir = std::env::temp_dir().join(format!("rpg_bedwait_{}", std::process::id()));
+        let site = stage::Site::VALLEY;
+        let mut app = app_at(&dir, true, Some(site));
+        let h = player(&mut app.world);
+        let yard = site.at(crate::farmer::WALL_SPOT + DVec3::new(0.0, 0.0, 3.0));
+        app.world.get_mut::<Transform>(h).unwrap().translation = yard + DVec3::Y * CENTER_OVER_FEET;
+        app.world.spawn((
+            Transform::from_translation(yard + DVec3::Y * 1.7),
+            engine::world::SimulationFocus::default(),
+        ));
+        app.update_n(120);
+        let farmer = named(&mut app.world, crate::farmer::FARMER).unwrap();
+        let now = app.world.resource::<GameClock>().hour();
+        let hours = (23.0 - now).rem_euclid(24.0);
+        app.world
+            .write_message(engine::world::WaitRequest { hours });
+        let bed = site.at(crate::farmer::BED_SPOT);
+        for i in 0..240 {
+            app.update();
+            if i % 20 == 19 {
+                let st = app.world.get::<ResidentState>(farmer).unwrap();
+                let t = app.world.get::<Transform>(farmer).unwrap().translation;
+                eprintln!(
+                    "{i}: {:?} {:?} {:?} at {t:.2?} ({:.2} m off the bed)",
+                    st.activity,
+                    st.phase,
+                    st.action,
+                    (t - bed).length()
+                );
+            }
+        }
+        let st = app.world.get::<ResidentState>(farmer).unwrap().clone();
+        let t = app.world.get::<Transform>(farmer).unwrap().translation;
+        assert!(
+            crate::takedown::asleep_in_bed(&app.world, farmer),
+            "{st:?} at {t:.2?}, the bed {bed:.2?}"
+        );
+        // The hero put at his bedside (the tour's waking shot): he sleeps on.
+        let side = site.at(DVec3::new(-9.3, 0.0, -9.6));
+        app.world.get_mut::<Transform>(h).unwrap().translation = side + DVec3::Y * CENTER_OVER_FEET;
+        app.update_n(90);
+        let st = app.world.get::<ResidentState>(farmer).unwrap().clone();
+        let t = app.world.get::<Transform>(farmer).unwrap().translation;
+        assert!(
+            crate::takedown::asleep_in_bed(&app.world, farmer),
+            "woken by the hero at the bedside: {st:?} at {t:.2?}"
+        );
+    }
+
     /// The innkeepers can walk from the kitchen down the stone stair under the trap door into
     /// the cellar (the fire scene's way out runs them there): the stair is a link of the NPCs'
     /// walking grid, too narrow for it as it stands.

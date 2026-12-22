@@ -276,6 +276,7 @@ fn busy(world: &World, e: Entity) -> bool {
         || world.get::<crate::alarm::Alarming>(e).is_some()
         || world.get::<crate::bell::Ringing>(e).is_some()
         || world.get::<crate::bodies::Waking>(e).is_some()
+        || crate::helped::helping(world, e)
         || crate::bodies::body(world, e).is_some()
         || engine_rpg::takedowns::senseless(world, e)
         || crate::takedown::asleep_in_bed(world, e)
@@ -609,6 +610,17 @@ fn hand_over(world: &mut World) {
                 }
             }
             Handing::Talking { t, told } => {
+                // One of the two gone (killed and taken away, say): the handover ends there.
+                if world.get_entity(s.outgoing).is_err() || world.get_entity(s.incoming).is_err() {
+                    if world.get_entity(s.incoming).is_ok() {
+                        errand_off(world, s.incoming);
+                    }
+                    if world.get_entity(s.outgoing).is_ok() {
+                        errand_off(world, s.outgoing);
+                    }
+                    s.state = Handing::Idle;
+                    continue;
+                }
                 let t = t + dt;
                 let watchful_out = world
                     .get::<Watchful>(s.outgoing)
@@ -980,6 +992,40 @@ mod tests {
         assert!(is_watchful(&app.world, harl), "told, and watchful");
         assert_eq!(app.world.get::<Watchful>(harl).unwrap().why, "searched");
         assert!(app.world.get::<Watchful>(edda).is_none(), "off watch");
+    }
+
+    /// One of the two taken away mid-word (killed and carried off, say): the handover ends
+    /// there, and nothing is asked of the one gone.
+    #[test]
+    fn a_handover_ends_when_one_of_the_two_is_gone() {
+        let mut app = app(DAWN - 0.01);
+        let edda = person(&mut app, "Edda Brand", DVec3::ZERO);
+        let harl = person(&mut app, "Harl Brand", DVec3::new(0.0, 0.0, 9.0));
+        watchful(&mut app.world, edda, "searched");
+        let shift = Shift::new(edda, harl, DVec3::ZERO, Vec3::NEG_Z, DAWN);
+        let (_, in_at) = shift.spots();
+        add_shift(&mut app.world, shift);
+        app.world.resource_mut::<GameClock>().set_hour(DAWN + 0.01);
+        app.update();
+        app.world.get_mut::<Transform>(harl).unwrap().translation = in_at;
+        for _ in 0..30 {
+            app.update();
+            if matches!(
+                app.world.resource::<Shifts>().all[0].state,
+                Handing::Talking { .. }
+            ) {
+                break;
+            }
+        }
+        assert!(matches!(
+            app.world.resource::<Shifts>().all[0].state,
+            Handing::Talking { .. }
+        ));
+        app.world.despawn(edda);
+        for _ in 0..((DONE_AT_S + 1.0) * 30.0) as usize {
+            app.update();
+        }
+        assert!(!app.world.resource::<Shifts>().all[0].running());
     }
 
     #[test]

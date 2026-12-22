@@ -259,7 +259,18 @@ fn arms_keys(world: &mut World, mut was: Local<(bool, bool)>) {
     let drawing = world.resource::<Draw>().held_s.is_some();
     let at = world.get::<Transform>(h).map(|t| t.translation);
     let near = at.is_some_and(|p| foe_near(world, p));
+    // Both hands on someone: an arm round a neck, a fist (a knife's takedown keeps its blade),
+    // a body over the shoulder or by the armpits.
+    let hands_on = world
+        .get_resource::<crate::takedown::TakingDown>()
+        .is_some_and(|t| t.out.how != engine_rpg::takedowns::How::Lethal)
+        || crate::bodies::carrying(world).is_some()
+        || crate::drag::dragging(world).is_some();
     let mut a = world.resource_mut::<Arms>();
+    if hands_on {
+        a.out = false;
+        return;
+    }
     if key {
         a.out = !a.out && armed;
         a.quiet_s = 0.0;

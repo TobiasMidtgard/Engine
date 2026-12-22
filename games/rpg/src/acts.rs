@@ -69,6 +69,8 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     ("whetstone", clips::WHETSTONE_CLIP, 0.3, 0.35),
     ("ring_alarm", clips::RING_ALARM_CLIP, 0.2, 0.35),
     (clips::WAKE_SLEEPER, clips::WAKE_SLEEPER, 0.2, 0.35),
+    (clips::GRAB_TO_DRAG, clips::GRAB_TO_DRAG, 0.25, 0.3),
+    (clips::LET_GO_DRAG, clips::LET_GO_DRAG, 0.15, 0.35),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
@@ -99,7 +101,9 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::CHILL, clips::SHIVERING, true),
 ];
 /// Parameters that only pick how an act plays.
-const CHOOSERS: &[&str] = &[clips::LIFT_FROM, SPLINT_SIDE];
+const CHOOSERS: &[&str] = &[clips::LIFT_FROM, SPLINT_SIDE, clips::DRAGGING_BODY];
+/// The graph's speed (its drag steps), the hero's over the ground scaled to the clip's body.
+const SPEED: &str = "speed";
 /// Seconds a layer takes to come on (the animation module's craft ease).
 const LAYER_EASE: f32 = 0.35;
 
@@ -327,6 +331,13 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         acts.crouched,
         dt,
     );
+    // Dragging a body: the clip's own steps backward (the whole body, on the move too), by
+    // the hero's pace.
+    let dragging = acts.params.get(clips::DRAGGING_BODY) > 0.5
+        || acts.states.iter().any(|s| s == clips::DRAGGING);
+    let pace = Vec2::new(loco.velocity.x, loco.velocity.z).length()
+        / crate::takedown::scale(world, h).max(0.1);
+    acts.params.set(SPEED, if dragging { pace } else { 0.0 });
     // A drop from above comes in at once: its first frame carries on the fall, the hips still
     // high over where the hero was just put down.
     let mut snap = false;
@@ -398,7 +409,7 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         acts.weight = 1.0;
     }
     let moving = Vec2::new(loco.velocity.x, loco.velocity.z).length() > MOVING;
-    acts.upper = moving || !(whole || legs);
+    acts.upper = !dragging && (moving || !(whole || legs));
     if acts.weight > 0.0
         && let Some(mut pose) = world.get::<SkeletonPose>(h).cloned()
     {

@@ -5143,6 +5143,7 @@ fn steps() -> Vec<Step> {
             // Never late, that one." He goes looking.
             enter: |w| {
                 close_menus(w);
+                crouch(w, false);
                 do_soon(w, 1, |w| {
                     // Cut to later: the choke over and done.
                     crate::takedown::finish_now(w);
@@ -5181,9 +5182,12 @@ fn steps() -> Vec<Step> {
                     shift.hour = hour - 0.02;
                     shift.wait_s = 1.5;
                     crate::watch::add_shift(w, shift);
-                    hero_at(w, post + face.as_dvec3() * 6.0, -face, 3.2, 0.02);
+                    // Standing off to the side, so the post and the one who comes to it show.
+                    let east = -face.cross(Vec3::Y).normalize_or(Vec3::X).as_dvec3();
+                    let me = post + face.as_dvec3() * 7.0 + east * 2.6;
+                    hero_at(w, me, (post - me).as_vec3(), 4.2, -0.06);
                 });
-                do_soon(w, 9, |w| turn_camera(w, 0.25, 3.2, 0.02));
+                do_soon(w, 9, |w| turn_camera(w, 0.4, 4.2, -0.06));
             },
             frames: 80,
             check: None,
@@ -5229,7 +5233,8 @@ fn steps() -> Vec<Step> {
             // watch crying out and going down on his knees by him to shake him awake.
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 1, |w| turn_camera(w, 0.5, 3.0, -0.18));
+                // From higher and wider, over the hero's shoulder: he lies in the grass.
+                do_soon(w, 1, |w| turn_camera(w, 0.9, 3.8, -0.38));
             },
             frames: 64,
             check: None,
@@ -5309,7 +5314,14 @@ fn steps() -> Vec<Step> {
                         tracing::warn!("tour: the day watch is not watchful");
                         crate::watch::watchful(w, b, "told");
                     }
-                    hero_at(w, post - face.as_dvec3() * 2.6, face, 3.0, -0.08);
+                    let side = face.cross(Vec3::Y).as_dvec3();
+                    hero_at(
+                        w,
+                        post - face.as_dvec3() * 3.2 + side * 1.1,
+                        face,
+                        3.0,
+                        -0.08,
+                    );
                     crouch_soon(w);
                 });
                 do_soon(w, 10, |w| {
@@ -5317,7 +5329,8 @@ fn steps() -> Vec<Step> {
                         crate::watch::look_now(w, b);
                     }
                 });
-                do_soon(w, 11, |w| turn_camera(w, 2.3, 3.2, -0.08));
+                // Behind the hero, past him to the watchman turning round.
+                do_soon(w, 11, |w| turn_camera(w, -0.3, 3.0, -0.08));
             },
             frames: 56,
             check: None,
@@ -5540,7 +5553,270 @@ fn steps() -> Vec<Step> {
             frames: 64,
             check: None,
         },
+        Step {
+            name: "283_grabbed",
+            // Round 27, bodies dragged. One in the night at the farm's bell frame: the night
+            // watchman knocked out from behind falls on his face, and the hero squats at his
+            // head and works both hands in under his armpits.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_highwaymen(w);
+                for e in [tour_watch(w).aldo, tour_watch(w).brannoc]
+                    .into_iter()
+                    .flatten()
+                {
+                    w.despawn(e);
+                }
+                if let Some(e) = w.get_resource::<TourEdda>().and_then(|t| t.0) {
+                    w.despawn(e);
+                }
+                w.insert_resource(TourWatch::default());
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 1.0);
+                do_soon(w, 3, |w| {
+                    let Some((post, face, _)) = bell_post(w) else {
+                        return;
+                    };
+                    let look = post + face.as_dvec3() * 10.0 + DVec3::Y * 1.5;
+                    let a = watchman(w, "Aldo Wren", post, look);
+                    w.insert_resource(TourWatch {
+                        aldo: a,
+                        ..tour_watch(w)
+                    });
+                    hero_at(w, post - face.as_dvec3() * 2.2, face, 3.0, -0.1);
+                    crouch_soon(w);
+                });
+                do_soon(w, 30, |w| {
+                    if let Some(a) = tour_watch(w).aldo {
+                        crate::takedown::tour(w, a, engine_rpg::takedowns::How::Knockout);
+                    }
+                });
+                do_soon(w, 72, |w| {
+                    crate::takedown::finish_now(w);
+                    if let Some(a) = tour_watch(w).aldo {
+                        let spec = engine_rpg::potions::EffectSpec {
+                            effect: "out_cold".into(),
+                            hours: 10.0,
+                            ..Default::default()
+                        };
+                        engine_rpg::potions::affect(w, a, spec, None, 0.0);
+                    }
+                });
+                do_soon(w, 76, |w| {
+                    let Some(a) = tour_watch(w).aldo else { return };
+                    if !crate::drag::face_down(w, a) {
+                        tracing::warn!("tour: Aldo is not lying on his face");
+                    }
+                    crate::drag::grab(w, a);
+                    if crate::drag::dragging(w).is_none() {
+                        tracing::warn!("tour: no drag");
+                    }
+                });
+                do_soon(w, 77, |w| turn_camera(w, 1.25, 2.9, -0.22));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "284_dragged",
+            // Backing off bent low, the body sliding after him on its face, its head hanging
+            // and its boots trailing: off the open yard, toward the dark under the frame.
+            enter: |w| {
+                close_menus(w);
+                // The camera first: the stick is pushed as it sees things.
+                do_soon(w, 12, |w| turn_camera(w, 1.5, 3.4, -0.14));
+                do_soon(w, 14, |w| {
+                    if !w
+                        .get_resource::<crate::drag::Dragging>()
+                        .is_some_and(|d| d.phase == crate::drag::DragPhase::Holding)
+                    {
+                        tracing::warn!("tour: not holding the drag");
+                    }
+                    let (Some(h), Some((_, _, chest))) = (hero(w), bell_post(w)) else {
+                        return;
+                    };
+                    let (Some(me), Some(c)) = (
+                        w.get::<Transform>(h).map(|t| t.translation),
+                        w.get::<Transform>(chest).map(|t| t.translation),
+                    ) else {
+                        return;
+                    };
+                    stick_toward(w, (c - me).as_vec3());
+                });
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "285_by_the_chest",
+            // At the watch's chest: "Hide Aldo Wren in the chest", the body still in hand.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some((_, _, chest))) = (hero(w), bell_post(w)) else {
+                        return;
+                    };
+                    let (Some(me), Some(c)) = (
+                        w.get::<Transform>(h)
+                            .map(|t| t.translation - DVec3::Y * 0.95),
+                        w.get::<Transform>(chest).map(|t| t.translation),
+                    ) else {
+                        return;
+                    };
+                    // Cut to the last steps: stood a stride from the chest.
+                    let off = (me - c).with_y(0.0).normalize_or(DVec3::X);
+                    let feet = DVec3::new(c.x, me.y, c.z) + off * 1.3;
+                    let face = crate::flow::facing(w, h);
+                    crate::flow::place_hero(w, h, feet, face);
+                });
+                do_soon(w, 12, |w| turn_camera(w, 0.9, 3.0, -0.18));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "286_smear",
+            // Four in the afternoon, a highwayman killed from above lies on his face; dragged
+            // off the road by the armpits, he leaves a smear of blood behind him every stride.
+            enter: |w| {
+                close_menus(w);
+                if crate::drag::dragging(w).is_some() {
+                    crate::drag::let_go(w, None);
+                }
+                w.insert_resource(crate::killcam::KillCam::off());
+                to_hour(w, 16.0);
+                call(w, "rpg.give", json!({"item": "dirk"}));
+                call(w, "rpg.equip", json!({"item": "dirk"}));
+                do_soon(w, 40, |w| {
+                    at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.2);
+                });
+                do_soon(w, 42, |w| {
+                    back_turned(w, 2.4);
+                });
+                do_soon(w, 44, |w| {
+                    let Some(h) = hero(w) else { return };
+                    if let Some(mut t) = w.get_mut::<Transform>(h) {
+                        t.translation.y += 3.5;
+                    }
+                    match highwaymen(w).first().copied() {
+                        Some(v) => crate::above::tour(w, v, engine_rpg::takedowns::How::Lethal),
+                        None => tracing::warn!("tour: nobody to drop on"),
+                    }
+                });
+                do_soon(w, 110, |w| {
+                    crate::takedown::finish_now(w);
+                });
+                do_soon(w, 114, |w| {
+                    let Some(v) = highwaymen(w).first().copied() else {
+                        return;
+                    };
+                    if w.get::<crate::drag::Bled>(v).is_none() {
+                        tracing::warn!("tour: the highwayman did not bleed");
+                    }
+                    crate::drag::grab(w, v);
+                    if crate::drag::dragging(w).is_none() {
+                        tracing::warn!("tour: no drag of the dead");
+                    }
+                });
+                do_soon(w, 152, |w| turn_camera(w, 2.2, 4.6, -0.5));
+                do_soon(w, 154, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let back = -crate::flow::facing(w, h);
+                    stick_toward(w, back);
+                });
+            },
+            frames: 212,
+            check: None,
+        },
+        Step {
+            name: "287_helped_up",
+            // One in the night again: Aldo, knocked out and left lying, is found by the day
+            // watch come early, shaken awake, sits down dazed with a hand to his head, and
+            // Brannoc squats at his side and gets him up with his arm over his shoulders.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                if crate::drag::dragging(w).is_some() {
+                    crate::drag::let_go(w, None);
+                }
+                clear_highwaymen(w);
+                to_hour(w, 1.5);
+                do_soon(w, 40, |w| {
+                    let (Some(a), Some((post, face, _))) = (tour_watch(w).aldo, bell_post(w))
+                    else {
+                        return;
+                    };
+                    if crate::bodies::hidden(w, a) {
+                        tracing::warn!("tour: Aldo is hidden");
+                    }
+                    let Some(ap) = w.get::<Transform>(a).map(|t| t.translation) else {
+                        return;
+                    };
+                    // Brannoc a few steps off, looking straight at him.
+                    let side = face.cross(Vec3::Y).as_dvec3();
+                    let at = ap + side * 2.6 + face.as_dvec3() * 0.6;
+                    let b = watchman(w, "Brannoc Hale", at, ap + DVec3::Y * 0.2);
+                    w.insert_resource(TourWatch {
+                        brannoc: b,
+                        ..tour_watch(w)
+                    });
+                    hero_at(
+                        w,
+                        post - face.as_dvec3() * 9.0 - side * 4.0,
+                        face,
+                        3.0,
+                        -0.08,
+                    );
+                    crouch_soon(w);
+                });
+                do_soon(w, 41, |w| turn_camera(w, 0.45, 3.0, -0.12));
+                do_soon(w, 290, |w| {
+                    let ok = tour_watch(w)
+                        .brannoc
+                        .and_then(|b| w.get::<crate::helped::Helping>(b))
+                        .map(|h| h.phase);
+                    tracing::info!("tour: help at 290: {ok:?}");
+                });
+            },
+            frames: 310,
+            check: None,
+        },
+        Step {
+            name: "288_walked_on",
+            // On his feet, the arm over Brannoc's shoulders, leaning into him with his head
+            // down: walked on slowly, Brannoc's arm round his waist.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.6, 3.4, -0.1));
+            },
+            frames: 70,
+            check: None,
+        },
     ]
+}
+
+/// The stick pushed toward world direction `dir` as the camera sees it (round 27's drag).
+fn stick_toward(w: &mut World, dir: Vec3) {
+    let yaw = {
+        let mut q = w.query::<&engine_movement::camera::PilotCamera>();
+        q.iter(w).next().map_or(0.0, |c| c.yaw)
+    };
+    let fwd = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+    let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+    let d = dir.with_y(0.0).normalize_or(Vec3::NEG_Z);
+    let axis = Vec2::new(d.dot(right), d.dot(fwd));
+    if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
+        a.set_axis("move", axis, None);
+        a.release("sprint");
+    }
+}
+
+fn stick_off(w: &mut World) {
+    if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
+        a.release("move");
+    }
 }
 
 /// The tour's night watch at her post (round 26).
