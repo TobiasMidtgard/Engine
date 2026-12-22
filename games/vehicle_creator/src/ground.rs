@@ -361,15 +361,39 @@ pub fn setup(
     }
 
     // The apron, and the runway's concrete shoulders and asphalt.
+    // The apron and the pad's yard are laid in slabs (`apron`): tones, joints, cracks, wear.
+    let sealant = StandardMaterial::hex(0x2b2a28).with_roughness(0.85);
+    for (name, paving) in [
+        (
+            "apron",
+            crate::apron::Paving {
+                center: Vec2::ZERO,
+                half: Vec2::splat(APRON_HALF),
+                y: 0.004,
+                seed: 1,
+            },
+        ),
+        (
+            "pad yard",
+            crate::apron::Paving {
+                center: PAD_CENTER,
+                half: Vec2::splat(70.0),
+                y: 0.004,
+                seed: 2,
+            },
+        ),
+    ] {
+        let (slabs, joints) = crate::apron::build(paving);
+        spawn_mesh(&mut commands, name, slabs, concrete, false);
+        spawn_mesh(
+            &mut commands,
+            &format!("{name} joints"),
+            joints,
+            sealant,
+            false,
+        );
+    }
     let mut slab = Buf::default();
-    slab.rect(Vec2::ZERO, Vec2::splat(APRON_HALF), 0.004, 0.0, Vec4::ONE);
-    slab.rect(
-        Vec2::new(PAD_CENTER.x, PAD_CENTER.y),
-        Vec2::splat(70.0),
-        0.004,
-        0.0,
-        Vec4::ONE,
-    );
     // An access road from the apron to the pad.
     let road_z0 = APRON_HALF;
     let road_z1 = PAD_CENTER.y - 70.0;

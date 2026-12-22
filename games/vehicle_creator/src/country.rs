@@ -24,7 +24,7 @@ const SEGMENTS: usize = 1440;
 /// The flat field's half size (the grass tiles of [`crate::ground`]).
 const FIELD: f32 = 3000.0;
 
-fn hash(ix: i32, iz: i32, seed: u32) -> f32 {
+pub(crate) fn hash(ix: i32, iz: i32, seed: u32) -> f32 {
     let mut h = (ix as u32).wrapping_mul(0x8da6_b343)
         ^ (iz as u32).wrapping_mul(0xd816_3841)
         ^ seed.wrapping_mul(0xcb1a_b31f);
@@ -35,7 +35,7 @@ fn hash(ix: i32, iz: i32, seed: u32) -> f32 {
 }
 
 /// Smooth value noise in 0..1.
-fn noise(x: f32, z: f32, seed: u32) -> f32 {
+pub(crate) fn noise(x: f32, z: f32, seed: u32) -> f32 {
     let (ix, iz) = (x.floor() as i32, z.floor() as i32);
     let (fx, fz) = (x - x.floor(), z - z.floor());
     let s = |t: f32| t * t * (3.0 - 2.0 * t);
@@ -48,7 +48,7 @@ fn noise(x: f32, z: f32, seed: u32) -> f32 {
 }
 
 /// Fractal noise in about 0..1.
-fn fbm(x: f32, z: f32, octaves: u32, seed: u32) -> f32 {
+pub(crate) fn fbm(x: f32, z: f32, octaves: u32, seed: u32) -> f32 {
     let (mut sum, mut amp, mut norm, mut f) = (0.0, 1.0, 0.0, 1.0);
     for o in 0..octaves {
         // Each octave turned a little, so the grid never lines up.
@@ -75,7 +75,7 @@ fn ridged(x: f32, z: f32, seed: u32) -> f32 {
     sum / norm
 }
 
-fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+pub(crate) fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }

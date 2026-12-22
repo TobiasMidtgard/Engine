@@ -107,12 +107,16 @@ pub fn setup(
         ),
     ));
     // Painted guide lines: a yellow cross and a ring under the craft.
+    // Yellow on black, as airfields paint lines on pale concrete so they read.
     let paint = StandardMaterial::hex(0xd9a520).with_roughness(0.7);
-    for (size, at) in [
-        ([0.25, 0.01, 60.0], Vec3::new(0.0, 0.004, 0.0)),
-        ([60.0, 0.01, 0.25], Vec3::new(0.0, 0.004, 0.0)),
+    let border = StandardMaterial::hex(0x151515).with_roughness(0.8);
+    for (size, at, mat) in [
+        ([0.25, 0.01, 60.0], Vec3::new(0.0, 0.0047, 0.0), paint),
+        ([60.0, 0.01, 0.25], Vec3::new(0.0, 0.0047, 0.0), paint),
+        ([0.5, 0.01, 60.3], Vec3::new(0.0, 0.0038, 0.0), border),
+        ([60.3, 0.01, 0.5], Vec3::new(0.0, 0.0038, 0.0), border),
     ] {
-        let mut r = MeshRenderer::new(Shape::Cuboid { size }, paint);
+        let mut r = MeshRenderer::new(Shape::Cuboid { size }, mat);
         r.cast_shadows = false;
         commands.spawn((
             Name::new("guide line"),

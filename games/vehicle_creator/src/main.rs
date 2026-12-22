@@ -14,6 +14,7 @@
 //! 600 m up).
 
 mod airfield;
+mod apron;
 mod breakup;
 mod comms;
 mod country;
