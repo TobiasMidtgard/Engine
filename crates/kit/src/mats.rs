@@ -107,6 +107,15 @@ pub enum Mat {
     Blackstone,
     /// The water of one of Orath's Four Waters: clear, green over its stone bed.
     StreamWater,
+    // Added with Keth Veyra: the dam's weathered stone, the same stone where water runs
+    // over it, white water, the deep water of a reservoir, and meadow.
+    DamStone,
+    DamWet,
+    Foam,
+    LakeWater,
+    RiverWater,
+    Meadow,
+    Woodland,
     FusedViolet,
     FusedCyan,
     FusedAmber,
@@ -142,6 +151,8 @@ impl Mat {
                 | Mat::Puddle
                 | Mat::PoolWater
                 | Mat::StreamWater
+                | Mat::LakeWater
+                | Mat::RiverWater
                 | Mat::WardCyan
                 | Mat::WardViolet
                 | Mat::HushLantern
@@ -158,17 +169,17 @@ impl Mat {
             | Deck | Bamboo => "wood",
             Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
             | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushPaving
-            | HushWet | Seam | Blackstone => "rock",
+            | HushWet | Seam | Blackstone | DamStone | DamWet => "rock",
             Plaster | Adobe => "concrete",
             Iron | Brass | Copper | ChainRed | Gold | Gilt | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
             Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
             | AwningGreen | Paper | Banner | Rope | LineRope => "fabric",
-            Soil | Gravel | Earth | Sand | Tailings | Heath => "dirt",
+            Soil | Gravel | Earth | Sand | Tailings | Heath | Meadow | Woodland => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
             Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater
-            | StreamWater | Runnel => "water",
+            | StreamWater | Runnel | Foam | LakeWater | RiverWater => "water",
             Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
         }
     }
@@ -306,6 +317,25 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_roughness(0.93),
         Mat::HushLantern => hex(0xffd08a).with_emissive([1.0, 0.66, 0.28], 70.0),
         Mat::StreamWater => hex(0x3d7469).with_roughness(0.04).with_alpha(0.78),
+        Mat::DamStone => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0x8d8c88)
+            .with_roughness(0.88),
+        Mat::DamWet => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0x56575a)
+            .with_roughness(0.42),
+        Mat::Foam => hex(0xf1f6f4).with_roughness(0.6),
+        Mat::LakeWater => hex(0x2c6f78).with_roughness(0.05),
+        Mat::RiverWater => hex(0x357a6c).with_roughness(0.06),
+        Mat::Meadow => preset(P::Gravel)
+            .with_triplanar_world()
+            .with_tint_hex(0x6f8a45)
+            .with_roughness(0.96),
+        Mat::Woodland => preset(P::Gravel)
+            .with_triplanar_world()
+            .with_tint_hex(0x3f5a34)
+            .with_roughness(0.97),
         Mat::Blackstone => preset(P::Concrete)
             .with_triplanar_world()
             .with_tint_hex(0x34353c)

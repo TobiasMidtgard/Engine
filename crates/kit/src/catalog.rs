@@ -48,11 +48,13 @@ pub const BASIN: &str = "Sifting Basin";
 pub const VEYRHOLD: &str = "Veyrhold";
 /// Orath's terraces, stairs and ribs: the Hollow Crown and the hill town under it.
 pub const ORATH: &str = "Orath";
+/// Keth Veyra's dam: its stepped face, buttresses, spillways and water.
+pub const KETH: &str = "Keth Veyra";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 14] = [
+pub const GROUPS: [&str; 15] = [
     WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA, BASIN,
-    VEYRHOLD, ORATH,
+    VEYRHOLD, ORATH, KETH,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -324,6 +326,20 @@ pub const CATALOG: &[PieceInfo] = &[
         "The ring of paving where four bridges meet over a spring, with a parapet round its opening and rim (x = width across, y = thickness, z = width of the opening)."),
     p("spring_pit", "Spring pit", "◉", ORATH, Snap::Free, false, [48.0, 14.0, 9.0],
         "A funnel of black foundation rock in rough steps with a pool at the bottom (x = width across at the top, y = depth, z = width of the pool). The origin is the middle of the top."),
+    p("dam_step", "Dam terrace", "▟", KETH, Snap::Free, false, [40.0, 12.0, 14.0],
+        "One terrace of a dam's stepped face: a wall of great weathered blocks, paving on top and a parapet (x = length, y = rise, z = depth; the face looks along +Z). Flag 0x1000: a gallery of arches along its foot. 0x2000: no parapet. 0x4000: meadow on top. 0x8000: the rough rock of the gorge."),
+    p("dam_buttress", "Dam buttress", "◣", KETH, Snap::Free, false, [5.0, 60.0, 50.0],
+        "A tall pier of a dam, its front leaning back as it rises (x = width, y = height, z = how far its foot runs out toward +Z)."),
+    p("spillway", "Spillway", "◢", KETH, Snap::Free, false, [16.0, 50.0, 60.0],
+        "A chute of wet stone with white water running down it, from the gate at the top back to the foot at the front (x = width, y = height, z = run)."),
+    p("dam_water", "Sheet of water", "≈", KETH, Snap::Free, false, [200.0, 3.0, 200.0],
+        "Still deep water, its surface at the piece's height (x = length, y = depth, z = width). Flag 1: a river, flecked with foam."),
+    p("raft_farm", "Raft farm", "▦", KETH, Snap::Free, false, [14.0, 0.4, 9.0],
+        "A floating field: a raft of logs under soil, rows of crop, a fodder stack and mooring posts (x = length, y = how high it rides, z = width)."),
+    p("valley_hill", "Green hill", "◠", KETH, Snap::Free, false, [120.0, 20.0, 90.0],
+        "A long green hill (x = length, y = height, z = width)."),
+    p("dam_ramp", "Dam ramp", "◺", KETH, Snap::Free, false, [24.0, 12.0, 4.0],
+        "A ramp for people and animals from one terrace up to the next, climbing toward +X between kerbs (x = length, y = rise, z = width)."),
 ];
 
 pub fn find(key: &str) -> Option<&'static PieceInfo> {

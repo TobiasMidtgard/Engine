@@ -600,6 +600,11 @@ pub fn sand_road(p: &KitPiece, b: &mut Builder) {
 /// gentle back to windward (+Z), a short slip face to lee, and horns that run on downwind.
 /// Its foot is sunk a hand into the ground it lies on.
 pub fn dune(p: &KitPiece, b: &mut Builder) {
+    mound(p, b, Mat::Sand);
+}
+
+/// The dune's shape in any ground (a green hill is the same mound in meadow).
+pub(super) fn mound(p: &KitPiece, b: &mut Builder, ground: Mat) {
     let s = p.size();
     let (l, h, w) = (s.x.max(4.0), s.y.max(0.3), s.z.max(4.0));
     const NX: usize = 32;
@@ -653,5 +658,5 @@ pub fn dune(p: &KitPiece, b: &mut Builder) {
         }
     }
     b.plain();
-    b.add(Mat::Sand, &m, Vec3::ZERO, Quat::IDENTITY);
+    b.add(ground, &m, Vec3::ZERO, Quat::IDENTITY);
 }

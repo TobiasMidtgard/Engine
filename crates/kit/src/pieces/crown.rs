@@ -68,6 +68,21 @@ fn solids(b: &mut Builder, mat: Mat, d: f32, y0: f32, y1: f32, half: &impl Fn(f3
 /// An arcade from `x0` to `x1` and `y0` up to `y1`, its face at z 0 and its arches
 /// [`RECESS`] deep: piers, round arches with their imposts, the wall over them and a cornice.
 fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, portal: bool) {
+    arcade_of(b, Mat::Limestone, x0, x1, y0, y1, banners, portal);
+}
+
+/// [`arcade`] in another stone (the dam's galleries are built the same way).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn arcade_of(
+    b: &mut Builder,
+    stone: Mat,
+    x0: f32,
+    x1: f32,
+    y0: f32,
+    y1: f32,
+    banners: bool,
+    portal: bool,
+) {
     let bays = if portal {
         1
     } else {
@@ -81,7 +96,7 @@ fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, po
     if springing - foot < 0.8 {
         b.plain();
         b.cube(
-            Mat::Limestone,
+            stone,
             Vec3::new(x1 - x0, y1 - y0, RECESS),
             Vec3::new((x0 + x1) * 0.5, (y0 + y1) * 0.5, zc),
         );
@@ -90,7 +105,7 @@ fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, po
     // The plinth the arcade stands on.
     b.plain();
     b.cube(
-        Mat::Limestone,
+        stone,
         Vec3::new(x1 - x0, foot - y0, RECESS + 0.12),
         Vec3::new((x0 + x1) * 0.5, (y0 + foot) * 0.5, zc + 0.06),
     );
@@ -103,18 +118,18 @@ fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, po
         );
         b.vary(0.05);
         b.cube(
-            Mat::Limestone,
+            stone,
             Vec3::new(c - a, y1 - foot, RECESS),
             Vec3::new((a + c) * 0.5, (foot + y1) * 0.5, zc),
         );
         let w = (c - a).min(0.7);
         b.cube(
-            Mat::Limestone,
+            stone,
             Vec3::new(w, y1 - foot - 0.3, 0.14),
             Vec3::new((a + c) * 0.5, (foot + y1 - 0.3) * 0.5, 0.07),
         );
         b.cube(
-            Mat::Limestone,
+            stone,
             Vec3::new(c - a + 0.16, 0.16, RECESS + 0.16),
             Vec3::new((a + c) * 0.5, springing - 0.08, zc + 0.04),
         );
@@ -143,7 +158,7 @@ fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, po
         // The wall over the arch, and its corners down to the springing.
         b.vary(0.04);
         b.cube(
-            Mat::Limestone,
+            stone,
             Vec3::new(aw, y1 - springing - r, RECESS),
             Vec3::new(xm, (springing + r + y1) * 0.5, zc),
         );
@@ -166,7 +181,7 @@ fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, po
                     quad.reverse();
                 }
                 b.prism(
-                    Mat::Limestone,
+                    stone,
                     &quad,
                     RECESS,
                     Vec3::new(0.0, 0.0, zc),
@@ -177,7 +192,7 @@ fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, po
         // A keystone.
         b.vary(0.08);
         b.cube(
-            Mat::Limestone,
+            stone,
             Vec3::new(0.34, 0.5, 0.12),
             Vec3::new(xm, springing + r + 0.2, 0.06),
         );
@@ -201,12 +216,12 @@ fn arcade(b: &mut Builder, x0: f32, x1: f32, y0: f32, y1: f32, banners: bool, po
     // The cornice.
     b.plain();
     b.cube(
-        Mat::Limestone,
+        stone,
         Vec3::new(x1 - x0 + 0.06, 0.24, RECESS + 0.36),
         Vec3::new((x0 + x1) * 0.5, y1 - 0.12, zc + 0.18),
     );
     b.cube(
-        Mat::Limestone,
+        stone,
         Vec3::new(x1 - x0 + 0.04, 0.12, RECESS + 0.2),
         Vec3::new((x0 + x1) * 0.5, y1 - 0.3, zc + 0.1),
     );

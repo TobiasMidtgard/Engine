@@ -82,6 +82,7 @@ mod shops_ui;
 mod shots;
 mod shots_arena_city;
 mod shots_highroad;
+mod shots_keth_veyra;
 mod shots_kit;
 mod shots_orath;
 mod shots_sifting_basin;
@@ -265,6 +266,7 @@ fn main() {
             Some("sifting_basin") => shots_sifting_basin::city(dir),
             Some("veyrhold") => shots_veyrhold::city(dir),
             Some("orath") => shots_orath::city(dir),
+            Some("keth_veyra") => shots_keth_veyra::city(dir),
             Some("vantress_highroad") => {
                 shots_vantress_city::startup(&mut app.world);
                 shots_highroad::highroad(shots_vantress_city::city(dir.clone()), dir)

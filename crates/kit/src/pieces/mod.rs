@@ -6,6 +6,7 @@ pub mod basin;
 pub mod castle;
 pub mod crossings;
 pub mod crown;
+pub mod dam;
 pub mod garden;
 pub mod landmarks;
 pub mod layers;
@@ -115,6 +116,13 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "crown_rib" => crown::crown_rib(p, b),
         "crown_hub" => crown::crown_hub(p, b),
         "spring_pit" => crown::spring_pit(p, b),
+        "dam_step" => dam::dam_step(p, b),
+        "dam_buttress" => dam::dam_buttress(p, b),
+        "spillway" => dam::spillway(p, b),
+        "dam_water" => dam::dam_water(p, b),
+        "raft_farm" => dam::raft_farm(p, b),
+        "valley_hill" => dam::valley_hill(p, b),
+        "dam_ramp" => dam::dam_ramp(p, b),
         _ => return false,
     }
     true
