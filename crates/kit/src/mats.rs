@@ -132,6 +132,10 @@ pub enum Mat {
     RiverWater,
     Meadow,
     Woodland,
+    // Added with the Second City: the grey canvas of a night-sail and the sea of the Grey
+    // Coast.
+    NightCanvas,
+    SeaWater,
     FusedViolet,
     FusedCyan,
     FusedAmber,
@@ -217,6 +221,7 @@ impl Mat {
                 | Mat::StreamWater
                 | Mat::LakeWater
                 | Mat::RiverWater
+                | Mat::SeaWater
                 | Mat::WardCyan
                 | Mat::WardViolet
                 | Mat::HushLantern
@@ -239,12 +244,12 @@ impl Mat {
             Iron | Brass | Copper | ChainRed | Gold | Gilt | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
             Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
-            | AwningGreen | Paper | Banner | Rope | LineRope => "fabric",
+            | AwningGreen | Paper | Banner | Rope | LineRope | NightCanvas => "fabric",
             Soil | Gravel | Earth | Sand | Tailings | Heath | Meadow | Woodland => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
             Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater
-            | StreamWater | Runnel | Foam | LakeWater | RiverWater => "water",
+            | StreamWater | Runnel | Foam | LakeWater | RiverWater | SeaWater => "water",
             Drawn(Art::Flame(_) | Art::Shaft) => "default",
             Drawn(Art::Shield(_)) => "wood",
             Drawn(Art::Tower(_)) => "concrete",
@@ -402,6 +407,8 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Foam => hex(0xf1f6f4).with_roughness(0.6),
         Mat::LakeWater => hex(0x2c6f78).with_roughness(0.05),
         Mat::RiverWater => hex(0x357a6c).with_roughness(0.06),
+        Mat::NightCanvas => hex(0x5b5d60).with_roughness(0.95),
+        Mat::SeaWater => hex(0x1f3d49).with_roughness(0.07),
         Mat::Meadow => preset(P::Gravel)
             .with_triplanar_world()
             .with_tint_hex(0x6f8a45)

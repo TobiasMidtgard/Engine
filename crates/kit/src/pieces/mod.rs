@@ -7,6 +7,7 @@ pub mod castle;
 pub mod crossings;
 pub mod crown;
 pub mod dam;
+pub mod eaves;
 pub mod footing;
 pub mod garden;
 pub mod hall;
@@ -170,6 +171,13 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "raft_farm" => dam::raft_farm(p, b),
         "valley_hill" => dam::valley_hill(p, b),
         "dam_ramp" => dam::dam_ramp(p, b),
+        "eaves_deck" => eaves::eaves_deck(p, b),
+        "eaves_pier" => eaves::eaves_pier(p, b),
+        "eaves_bridge" => eaves::eaves_bridge(p, b),
+        "glass_arcade" => eaves::glass_arcade(p, b),
+        "night_sail" => eaves::night_sail(p, b),
+        "chimney_stack" => eaves::chimney_stack(p, b),
+        "cobbled_ground" => eaves::cobbled_ground(p, b),
         _ => {}
     }
 }

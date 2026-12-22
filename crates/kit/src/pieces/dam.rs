@@ -32,6 +32,8 @@ pub const GREEN: u32 = 0x4000;
 pub const ROCK: u32 = 0x8000;
 /// [`dam_water`]: running water with flecks of foam, instead of a still reservoir.
 pub const RIVER: u32 = 1;
+/// [`dam_water`]: the grey-green sea of a northern coast.
+pub const SEA: u32 = 2;
 /// [`valley_hill`]: under forest, the dark green of trees seen from far off.
 pub const WOODED: u32 = 1;
 
@@ -296,6 +298,8 @@ pub fn dam_water(p: &KitPiece, b: &mut Builder) {
     b.cube(
         if river {
             Mat::RiverWater
+        } else if p.flags & SEA != 0 {
+            Mat::SeaWater
         } else {
             Mat::LakeWater
         },

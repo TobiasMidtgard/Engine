@@ -50,11 +50,14 @@ pub const VEYRHOLD: &str = "Veyrhold";
 pub const ORATH: &str = "Orath";
 /// Keth Veyra's dam: its stepped face, buttresses, spillways and water.
 pub const KETH: &str = "Keth Veyra";
+/// The Second City: the rooftop street on its iron arches, bridges, glass arcades and
+/// night-sails.
+pub const SECOND: &str = "The Second City";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 15] = [
+pub const GROUPS: [&str; 16] = [
     WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA, BASIN,
-    VEYRHOLD, ORATH, KETH,
+    VEYRHOLD, ORATH, KETH, SECOND,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -372,13 +375,27 @@ pub const CATALOG: &[PieceInfo] = &[
     p("spillway", "Spillway", "🌊", KETH, Snap::Free, false, [16.0, 50.0, 60.0],
         "A chute of wet stone with white water running down it, from the gate at the top back to the foot at the front (x = width, y = height, z = run)."),
     p("dam_water", "Sheet of water", "≈", KETH, Snap::Free, false, [200.0, 3.0, 200.0],
-        "Still deep water, its surface at the piece's height (x = length, y = depth, z = width). Flag 1: a river, flecked with foam."),
+        "Still deep water, its surface at the piece's height (x = length, y = depth, z = width). Flag 1: a river, flecked with foam. 2: the grey-green sea."),
     p("raft_farm", "Raft farm", "🌾", KETH, Snap::Free, false, [14.0, 0.4, 9.0],
         "A floating field: a raft of logs under soil, rows of crop, a fodder stack and mooring posts (x = length, y = how high it rides, z = width)."),
     p("valley_hill", "Green hill", "🌄", KETH, Snap::Free, false, [120.0, 20.0, 90.0],
         "A long green hill (x = length, y = height, z = width)."),
     p("dam_ramp", "Dam ramp", "↗", KETH, Snap::Free, false, [24.0, 12.0, 4.0],
         "A ramp for people and animals from one terrace up to the next, climbing toward +X between kerbs (x = length, y = rise, z = width)."),
+    p("eaves_deck", "Rooftop street", "🌉", SECOND, Snap::Free, false, [44.0, 24.0, 12.0],
+        "A stretch of street five floors up: dark boards on black iron arches and stone piers, railed along both edges (x = length, y = height of the walk, z = width). Flag 0x1000 / 0x2000: no railing along +Z / -Z. 0x4000: nothing under the deck. 0x8000: piers in a lane under the middle, brackets out to the edges. 0x10000: an open roof of lead. 0x20000: lanterns on the railing. 0x40000: a lattice girder under each edge."),
+    p("eaves_pier", "Deck pier", "Π", SECOND, Snap::Free, false, [1.4, 25.0, 1.4],
+        "A pier for a deck with none of its own: sooty stone, an iron column and four curved brackets (x = width, y = height to the deck's underside, z = depth)."),
+    p("eaves_bridge", "Rooftop bridge", "⬌", SECOND, Snap::Free, false, [30.0, 5.0, 4.0],
+        "A bridge from deck to deck on two iron arches; the origin is the middle of its walk (x = span, y = how far the arch drops at its ends, z = width). Flag 1: a glazed cabin on the middle. 0x1000 / 0x2000: no railing along +Z / -Z. 0x20000: lanterns."),
+    p("glass_arcade", "Glass arcade", "🏪", SECOND, Snap::Free, false, [60.0, 13.0, 9.0],
+        "The roof of a covered shopping street: iron columns, arched ribs and glass, gas lamps under the ridge (x = length, y = height of the ridge, z = width). Flag 1: the glass painted black. 2: a walk of boards along the ridge."),
+    p("night_sail", "Night-sail", "⛵", SECOND, Snap::Free, false, [26.0, 13.0, 12.0],
+        "Two old ships' masts and the great canvas spread between them to keep the sun off the roof street (x = mast to mast, y = the masts' height, z = the sail's width). Flag 1: furled for the night."),
+    p("chimney_stack", "Chimney stack", "🏭", SECOND, Snap::Free, false, [1.6, 3.0, 0.8],
+        "A stack of sooty brick with a corbelled cap and a row of clay pots (x = width, y = height, z = depth)."),
+    p("cobbled_ground", "Cobbled ground", "▓", SECOND, Snap::Free, false, [40.0, 0.4, 40.0],
+        "Paving, its top at the piece's height (x = length, y = thickness, z = width). Flag 1: pale flagstones. 2: the dark wet stone of a quay."),
 ];
 
 pub fn find(key: &str) -> Option<&'static PieceInfo> {
