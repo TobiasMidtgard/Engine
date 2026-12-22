@@ -16,9 +16,9 @@
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
-use engine::render::PointLight;
+use engine::render::{Camera, Exposure, PointLight};
 use engine::world::SmokeEmission;
-use engine::world::magic::{SpellCue, SpellLook, SpellRole};
+use engine::world::magic::SpellCue;
 use engine_rpg::RpgRecords;
 use engine_rpg::potions::{self, Acid, Cloud, Effects, PotionMoment};
 use engine_ui::screens::ScreenRegistry;
@@ -119,25 +119,34 @@ fn burst(world: &mut World, at: DVec3, look: &str, scale: f32, c: [f32; 3]) {
 
 // ---------------------------------------------------------------- clouds and acid
 
-/// A new cloud gets its field; every cloud breathes smoke, less as it thins (`Update`).
+/// A cloud that has burst (its first thick puff given).
+#[derive(Component, Debug, Clone, Copy)]
+struct Burst;
+
+/// A new cloud bursts in one thick puff; every cloud breathes smoke, less as it thins: real
+/// smoke of the fire module's, no spell's ring (`Update`).
 fn clouds(world: &mut World) {
     let dt = world.resource::<Time>().delta_secs();
     let fresh: Vec<(Entity, Cloud)> = world
-        .query_filtered::<(Entity, &Cloud), Without<SpellLook>>()
+        .query_filtered::<(Entity, &Cloud), Without<Burst>>()
         .iter(world)
         .map(|(e, c)| (e, c.clone()))
         .collect();
     for (e, c) in fresh {
-        let colour = cloud_colour(&c.brew);
-        world.entity_mut(e).insert(SpellLook {
-            look: format!("potion_{}", c.brew),
-            role: SpellRole::Field,
-            scale: c.radius_m / 2.0,
-            color: colour,
-            power_j: 400.0,
-        });
+        world.entity_mut(e).insert(Burst);
         if let Some(at) = world.get::<Transform>(e).map(|t| t.translation) {
-            burst(world, at, "smoke", c.radius_m * 0.5, colour);
+            world.write_message(SmokeEmission {
+                position: at + DVec3::Y * 0.2,
+                velocity: Vec3::new(0.0, 0.6, 0.0),
+                radius: c.radius_m * 0.8,
+                mass_kg: SMOKE_KG_S * 1.5,
+                temperature_c: 30.0,
+                darkness: cloud_darkness(&c.brew),
+            });
+            // A brewed cloud (not a tinker's plain smoke) puffs out in its own colour.
+            if c.brew != "smoke_jar" {
+                burst(world, at, "blight", c.radius_m * 0.3, cloud_colour(&c.brew));
+            }
         }
     }
     let live: Vec<(Cloud, DVec3)> = world
@@ -237,6 +246,61 @@ fn bodies(world: &mut World, mut puff: Local<f32>) {
         }
     }
     lights(world);
+}
+
+/// The camera as it was before night eyes opened it.
+#[derive(Resource, Debug, Clone, Copy)]
+struct NightSight {
+    cam: Entity,
+    was: Exposure,
+}
+
+/// Night eyes open the eye to the dark: the camera's exposure may adapt four stops further
+/// into the dark and sits a stop and a half brighter, until the brew wears off.
+fn night_sight(world: &mut World) {
+    let on = hero(world)
+        .and_then(|h| world.get::<Effects>(h))
+        .is_some_and(|f| f.has("night_eyes"));
+    match (on, world.get_resource::<NightSight>().copied()) {
+        (true, None) => {
+            let cam = world
+                .query::<(Entity, &Camera)>()
+                .iter(world)
+                .filter(|(_, c)| c.active)
+                .max_by_key(|(_, c)| c.order)
+                .map(|(e, c)| (e, c.exposure));
+            let Some((cam, was)) = cam else { return };
+            if let Some(mut c) = world.get_mut::<Camera>(cam) {
+                c.exposure = opened(was);
+            }
+            world.insert_resource(NightSight { cam, was });
+        }
+        (false, Some(n)) => {
+            if let Some(mut c) = world.get_mut::<Camera>(n.cam) {
+                c.exposure = n.was;
+            }
+            world.remove_resource::<NightSight>();
+        }
+        _ => {}
+    }
+}
+
+/// An exposure opened to the dark.
+fn opened(e: Exposure) -> Exposure {
+    match e {
+        Exposure::Auto {
+            min_ev100,
+            max_ev100,
+            speed,
+            compensation,
+        } => Exposure::Auto {
+            min_ev100: min_ev100 - 4.0,
+            max_ev100,
+            speed,
+            compensation: compensation + 1.5,
+        },
+        Exposure::Manual { ev100 } => Exposure::Manual { ev100: ev100 - 3.0 },
+    }
 }
 
 /// Night eyes: a faint cold light round the hero; a glowing brew: a warm one.
@@ -445,12 +509,16 @@ fn moments(world: &mut World, mut seen: Local<MessageCursor<PotionMoment>>) {
 }
 
 pub fn register(app: &mut App) {
-    app.add_systems(Update, (clouds, acids, bodies, moments).chain());
+    app.add_systems(
+        Update,
+        (clouds, acids, bodies, moments, night_sight).chain(),
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn every_thrown_brew_has_its_own_colour_and_coatings_theirs() {
@@ -469,5 +537,57 @@ mod tests {
             coat_colour("wolfsbane_coating"),
             coat_colour("marsh_viper_venom")
         );
+    }
+
+    /// Night eyes open the camera to the dark while they last, and give it back after.
+    #[test]
+    fn night_eyes_open_the_camera_to_the_dark_and_give_it_back() {
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.add_plugins((
+            engine::input::InputPlugin,
+            engine::world::WorldPlugin,
+            engine_rpg::RpgPlugin {
+                records: Some(RpgRecords::base()),
+            },
+        ));
+        crate::beyond::register(&mut app);
+        register(&mut app);
+        app.world.spawn((
+            Name::new("Wren"),
+            engine::world::Interactor,
+            crate::Hero,
+            Transform::default(),
+        ));
+        engine::core::registry::call_api(
+            &mut app.world,
+            "rpg.new_character",
+            json!({"name": "Wren", "origin": "valley_hand", "points": ["agility", "perception"],
+                   "keepsake": "nothing"}),
+        )
+        .unwrap();
+        let cam = app.world.spawn(Camera::default()).id();
+        let was = app.world.get::<Camera>(cam).unwrap().exposure;
+        engine::core::registry::call_api(
+            &mut app.world,
+            "rpg.affect",
+            json!({"effect": "night_eyes", "secs": 60.0}),
+        )
+        .unwrap();
+        app.update_n(3);
+        let now = app.world.get::<Camera>(cam).unwrap().exposure;
+        let (Exposure::Auto { min_ev100: a, .. }, Exposure::Auto { min_ev100: b, .. }) = (was, now)
+        else {
+            panic!("auto exposure");
+        };
+        assert!(b < a - 3.0, "{a} -> {b}");
+        engine::core::registry::call_api(
+            &mut app.world,
+            "rpg.affect",
+            json!({"effect": "night_eyes", "end": true}),
+        )
+        .unwrap();
+        app.update_n(3);
+        assert_eq!(app.world.get::<Camera>(cam).unwrap().exposure, was);
     }
 }
