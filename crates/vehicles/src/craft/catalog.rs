@@ -679,7 +679,8 @@ pub static CATALOG: &[PartDef] = &[
             ),
             num("camber", "Camber", 0.0, 0.06, 0.02, 0.005, "of chord"),
             num("flap", "Control surface", 0.0, 0.45, 0.25, 0.01, "of chord"),
-            pick("control", "Moves with", CONTROLS, 1.0)
+            pick("control", "Moves with", CONTROLS, 1.0),
+            num("winglet", "Winglet", 0.0, 0.3, 0.0, 0.01, "of span")
         ]
     ),
     def!(

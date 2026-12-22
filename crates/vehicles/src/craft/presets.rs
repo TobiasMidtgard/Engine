@@ -1412,6 +1412,7 @@ pub fn twin_jet() -> CraftDesign {
                         ("camber", 0.025),
                         ("flap", 0.24),
                         ("control", 1.0),
+                        ("winglet", 0.16),
                     ],
                 ),
                 Attach::surface(0.54, 0.0)

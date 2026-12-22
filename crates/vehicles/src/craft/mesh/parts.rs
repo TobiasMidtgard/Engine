@@ -495,6 +495,18 @@ fn cockpit(d: &mut Drawn, p: &Params, paint: Paint) {
         return;
     };
     let seg = seg_for(r);
+    // A big nose without a bubble is an airliner's: its crown slopes down to a radome set
+    // low, the chin nearly straight (each ring's centre sinks as it narrows), and the flight
+    // deck looks out through a band of windscreen panes.
+    let airliner = canopy <= 0.02 && r > 0.7 && taper < 0.35;
+    let droop = if airliner { 0.62 } else { 0.0 };
+    let sink = |y: f32| -(r - lathe_radius(&stations, y)) * droop;
+    let drooped = |mut m: Mesh| {
+        if droop > 0.0 {
+            sink_rings(&mut m, sink);
+        }
+        m
+    };
     // The fuselage nose, a radome at the very front when it comes to a point.
     let mut prof: Vec<(f32, f32)> = vec![(stations[0].0, 0.0)];
     prof.extend(stations.iter().copied());
@@ -503,18 +515,70 @@ fn cockpit(d: &mut Drawn, p: &Params, paint: Paint) {
         let cut = prof.len() - 2;
         d.add(
             Mat::Panels(paint.own),
-            revolve(&prof[..=cut], seg, 0.0, 50.0),
+            drooped(revolve(&prof[..=cut], seg, 0.0, 50.0)),
         );
         let mut cone = prof[cut..].to_vec();
         cone.push((l * 0.5 + tip_r * 0.6, 0.0));
-        d.add(Mat::Satin(paint.trim), revolve(&cone, seg, 0.0, 50.0));
+        // An airliner's radome is painted like the rest; other noses get a grey cone.
+        let cone_mat = if airliner {
+            Mat::Satin(paint.own)
+        } else {
+            Mat::Satin(paint.trim)
+        };
+        d.add(cone_mat, drooped(revolve(&cone, seg, 0.0, 50.0)));
     } else {
         prof.push((l * 0.5, 0.0));
         d.add(Mat::Panels(paint.own), revolve(&prof, seg, 0.0, 50.0));
     }
-    // Without a bubble, a big nose gets a flight-deck windscreen: dark panes on the upper
-    // shoulder, framed by the paint between them.
-    if canopy <= 0.02 && r > 0.7 {
+    if airliner {
+        // A band round the flight deck, painted black, its edges given as stretches of the
+        // nose (0 at the back, 1 at the tip) against the angle off the crown: it sweeps
+        // back and down the sides. Glass panes sit in it with posts between: two big
+        // windscreens meeting at the centre post, a side window and a small rear one.
+        let fore = |a: f32| 0.80 - 0.07 * a.abs().powf(1.5);
+        let aft = |a: f32| 0.675 - 0.125 * a.abs().powf(0.8);
+        let at = |a: f32, t: f32| {
+            let y = (t - 0.5) * l;
+            let rs = lathe_radius(&stations, y);
+            Vec3::new(rs * a.sin(), y, sink(y) + rs * a.cos())
+        };
+        let out = move |q: Vec3| Vec3::new(q.x, 0.0, q.z - sink(q.y));
+        // (angles, share of the band from its aft edge to its fore edge, lift)
+        type Patch = ((f32, f32), (f32, f32), f32, Mat);
+        let mut patches: Vec<Patch> =
+            vec![((-1.04, 1.04), (-0.1, 1.1), 0.004, Mat::Satin(0x14161a))];
+        for side in [-1.0f32, 1.0] {
+            let pane = |a0: f32, a1: f32, s0: f32, s1: f32| {
+                let (lo, hi) = if side < 0.0 { (-a1, -a0) } else { (a0, a1) };
+                // Dark glossy panes: a mirror over this much curve throws blotchy
+                // reflections.
+                ((lo, hi), (s0, s1), 0.008, Mat::Gloss(0x18202a))
+            };
+            patches.push(pane(0.035, 0.53, 0.07, 0.93));
+            patches.push(pane(0.6, 0.98, 0.47, 0.92));
+            patches.push(pane(0.62, 0.96, 0.08, 0.4));
+        }
+        for ((a0, a1), (s0, s1), lift, mat) in patches {
+            let rows: Vec<Vec<Vec3>> = (0..=6)
+                .map(|i| {
+                    let s = s0 + (s1 - s0) * i as f32 / 6.0;
+                    (0..=24)
+                        .map(|j| {
+                            let a = a0 + (a1 - a0) * j as f32 / 24.0;
+                            let q = at(a, aft(a) + (fore(a) - aft(a)) * s);
+                            q + out(q).normalize_or(Vec3::Z) * lift
+                        })
+                        .collect()
+                })
+                .collect();
+            let mut m = toolkit::grid(&rows, false, false, |i, j| {
+                Vec2::new(j as f32 / 24.0, i as f32 / 6.0)
+            });
+            orient(&mut m, out);
+            d.add(mat, m);
+        }
+    } else if canopy <= 0.02 && r > 0.7 {
+        // A blunt big nose: flight-deck panes on the upper shoulder, framed by the paint.
         let y = l * 0.5 - (0.55 * r).min(l * 0.3) - 0.6 * r * taper;
         let radius = |q: f32| lathe_radius(&stations, q);
         let up = -std::f32::consts::FRAC_PI_2;
@@ -566,6 +630,20 @@ fn cockpit(d: &mut Drawn, p: &Params, paint: Paint) {
     }
 }
 
+/// Sinks each ring of a body of revolution about +Y by `sink(y)` along Z (a nose whose
+/// crown slopes down to a low tip), turning the normals with the shear.
+fn sink_rings(m: &mut Mesh, sink: impl Fn(f32) -> f32) {
+    for v in &mut m.vertices {
+        let y = v.position[1];
+        let slope = (sink(y + 0.01) - sink(y - 0.01)) / 0.02;
+        v.position[2] += sink(y);
+        // z' = z + f(y): normals go by the inverse transpose, (nx, ny − f′·nz, nz).
+        let n = Vec3::new(v.normal[0], v.normal[1] - slope * v.normal[2], v.normal[2])
+            .normalize_or(Vec3::Y);
+        v.normal = n.into();
+    }
+}
+
 fn tube(d: &mut Drawn, p: &Params, paint: Paint) {
     let (l, rt, rb, sq) = (
         p.get("length"),
@@ -599,13 +677,47 @@ fn tube(d: &mut Drawn, p: &Params, paint: Paint) {
         let pitch = (0.34 * rmax).clamp(0.3, 0.56);
         let (ww, wh) = (0.24 * rmax, 0.15 * rmax);
         let n = ((l - 1.2 * pitch) / pitch).floor().max(0.0) as i32;
+        // Passenger doors at both ends of a straight cabin section: a panel line round each
+        // (thin dark strips over the paint and cheatline) and a small window in it.
+        let (dw, dh) = (0.56 * rmax, 1.22 * rmax);
+        let straight = (rt - rb).abs() < 0.02 * rmax && l > 6.0 * dw;
+        let doors: Vec<f32> = if straight {
+            let y = l * 0.5 - 0.3 * rmax - dw * 0.5;
+            vec![y, -y]
+        } else {
+            Vec::new()
+        };
         for side in [-0.27f32, PI + 0.27] {
             for k in 0..=n {
                 let y = -0.5 * n as f32 * pitch + k as f32 * pitch;
-                if radius(y) < rmax * 0.72 {
+                if radius(y) < rmax * 0.72 || doors.iter().any(|&dy| (y - dy).abs() < dw * 0.5 + ww)
+                {
                     continue;
                 }
                 d.add(Mat::Glass, lathe_plate(radius, side, y, ww, wh, 0.9, 0.004));
+            }
+            for &door_y in &doors {
+                // A touch below the window line.
+                let a = if side < 1.0 { side + 0.16 } else { side - 0.16 };
+                let line = 0.018 * rmax;
+                let edge = Mat::Satin(0x3a3e44);
+                let half_a = dh * 0.5 / radius(door_y);
+                for k in [-1.0f32, 1.0] {
+                    // Fore and aft edges, then top and bottom.
+                    d.add(
+                        edge,
+                        lathe_plate(radius, a, door_y + k * dw * 0.5, dh, line, 0.0, 0.005),
+                    );
+                    d.add(
+                        edge,
+                        lathe_plate(radius, a + k * half_a, door_y, line, dw, 0.0, 0.005),
+                    );
+                }
+                let wa = if side < 1.0 { side + 0.02 } else { side - 0.02 };
+                d.add(
+                    Mat::Glass,
+                    lathe_plate(radius, wa, door_y, ww * 0.9, wh * 0.9, 0.9, 0.0045),
+                );
             }
             if windows > 1 {
                 let span = l - 0.1;
@@ -622,8 +734,8 @@ fn tube(d: &mut Drawn, p: &Params, paint: Paint) {
             }
         }
     }
-    // Frame rings at the joints of big tubes.
-    if rt.max(rb) > 0.3 && sq < 0.05 {
+    // Frame rings at the joints of big tubes (an airliner's skin runs smooth over them).
+    if rt.max(rb) > 0.3 && sq < 0.05 && windows == 0 {
         d.add(Mat::Gunmetal, ring(-l * 0.5 + 0.03, rb, 0.05, 0.006, seg));
         d.add(Mat::Gunmetal, ring(l * 0.5 - 0.03, rt, 0.05, 0.006, seg));
     }
@@ -1736,6 +1848,66 @@ fn panel(d: &mut Drawn, kind: PartKind, p: &Params, paint: Paint) {
                 (0.0, 1.0 - tip_cap),
                 stations,
                 18,
+            ),
+        );
+    }
+    let winglet = if kind == PartKind::Wing {
+        p.get("winglet")
+    } else {
+        0.0
+    };
+    if winglet > 0.01 {
+        // A winglet turning up off the tip: a tight bend, then a canted blade that tapers
+        // and sweeps back. Its thickness turns with it.
+        let (tip_le, tip_te) = (le(1.0), te(1.0));
+        let chord_v = tip_te - tip_le;
+        let tip_c = chord_v.length();
+        let height = winglet * span_len;
+        let bend = (0.28 * height).min(tip_c * 0.6);
+        let lean = 1.32f32;
+        let arc = bend * lean;
+        let total = arc + (height - bend * (1.0 - lean.cos())) / lean.sin();
+        let path = move |u: f32| {
+            let s = u * total;
+            if s <= arc {
+                let t = s / bend;
+                span * (bend * t.sin()) + up * (bend * (1.0 - t.cos()))
+            } else {
+                let base = span * (bend * lean.sin()) + up * (bend * (1.0 - lean.cos()));
+                base + (span * lean.cos() + up * lean.sin()) * (s - arc)
+            }
+        };
+        let wl = move |u: f32| tip_le + path(u) + chord_v * (0.5 * u.powf(1.3));
+        let wt = move |u: f32| wl(u) + chord_v * (1.0 - 0.62 * u);
+        let side = span.cross(chord).dot(up).signum();
+        let normal = |a: f32| ((span * a.cos() + up * a.sin()).cross(chord) * side).normalize();
+        let ua = arc / total;
+        d.add(
+            mat,
+            airfoil(
+                wl,
+                wt,
+                normal(lean * 0.5),
+                0.09,
+                0.0,
+                (0.0, 1.0),
+                (0.0, ua),
+                4,
+                14,
+            ),
+        );
+        d.add(
+            mat,
+            airfoil(
+                wl,
+                wt,
+                normal(lean),
+                0.09,
+                0.0,
+                (0.0, 1.0),
+                (ua, 1.0),
+                4,
+                14,
             ),
         );
     }
