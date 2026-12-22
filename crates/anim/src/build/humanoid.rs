@@ -61,6 +61,7 @@ mod shop;
 mod shower;
 mod smithy;
 mod snow;
+mod support;
 mod takedown;
 mod talk;
 mod tend;
@@ -252,6 +253,10 @@ pub use snow::{
     ROLL_RADII, ROLL_SECS, ROLL_SNOW, ROLL_SPEED, ROLL_STRIDE, ROLLING_SNOW, SCOOPED_AT,
     SNOWBALL_CLIP, SNOWBALL_HITS_AT, SNOWBALL_RADIUS, SNOWBALL_RELEASE, SNOWBALL_SECS,
     SNOWBALL_SPEED, ball_middle, lift_ball_at, snowball_at, snowball_flight_secs,
+};
+pub use support::{
+    HELP_UP, HELP_UP_SECS, HELPED_UP, HELPER_AT, HOLDING_UP, LEANING_ON, ON_FEET_AT, SUPPORT_SPEED,
+    SUPPORTED, SUPPORTED_AT, SUPPORTING,
 };
 pub use takedown::{
     CHOKE_DOWN_AT, CHOKE_LIMP_AT, CHOKE_SECS, CHOKED, DAGGER_BLADE, DAGGER_SHEATHED_AT,
@@ -4715,6 +4720,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(missed::clips(s))
     .chain(from_above::clips(s))
     .chain(drag::clips(s))
+    .chain(support::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5114,6 +5120,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = traps::layers(leaning);
     // A body carried over the right shoulder, walking or standing.
     let leaning = carry::layers(leaning);
+    // Leaning on a helper's shoulders, or holding one up, walking or standing.
+    let leaning = support::layers(leaning);
     // A pike pole held up ahead in both hands, braced when standing still.
     let leaning = pike::layers(leaning);
     // Searching after a noise: the trunk wary, the head sweeping.
@@ -5213,6 +5221,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(missed::states())
             .chain(from_above::states())
             .chain(drag::states())
+            .chain(support::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5369,6 +5378,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(trades::transitions())
             .chain(fire::transitions())
             .chain(fright::transitions())
+            // Before the wounded's: helped up on the frame `slumped` drops.
+            .chain(support::transitions())
             .chain(wounded::transitions())
             .chain(takedown::transitions())
             .chain(missed::transitions())

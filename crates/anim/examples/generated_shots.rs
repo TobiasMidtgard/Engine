@@ -176,6 +176,11 @@
 //!   bent low with it to the cart, then lowering it. Stills at their own moments
 //!   (`DRAGS_ONLY=a,b` for some), or with `DRAGS_FILM=1` frames at 30 fps; `DRAGS_OFF=1`
 //!   plays what there was before (the body's root slid along after a rescuer backing away).
+//! * `supports`: two hurt men sitting slumped in a lane after a brawl, each helped up with an
+//!   arm over a friend's shoulders and walked off leaning on him, limping. Stills at their own
+//!   moments (`SUPPORTS_ONLY=a,b` for some), or with `SUPPORTS_FILM=1` frames at 30 fps;
+//!   `SUPPORTS_OFF=1` plays what there was before (each gets up alone and limps beside his
+//!   friend).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -673,6 +678,10 @@ fn main() {
     }
     if mode == "drags" {
         drags(&models, &out, width, height);
+        return;
+    }
+    if mode == "supports" {
+        supports(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -14576,6 +14585,295 @@ fn drags(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 _ => (
                     c + DVec3::new(-0.6, 1.4, 2.6),
                     c + DVec3::new(-0.7, 0.35, 0.0),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Two hurt men sitting slumped in a lane at dusk after a brawl, one against a cart wheel, one
+/// against a barrel. A friend walks up to each, turns beside him, squats, draws his arm over
+/// his shoulders and gets him up, and they walk off together up the lane, the hurt one
+/// limping and leaning on the other. `SUPPORTS_OFF=1` plays what there was before: each gets
+/// up by himself and limps along beside his friend.
+fn supports(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        HELP_UP, HELP_UP_SECS, HELPED_UP, HELPER_AT, LAME, SLUMPED, SUPPORT_SPEED, SUPPORTED,
+        SUPPORTING,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("SUPPORTS_OFF").is_ok();
+    let film = std::env::var("SUPPORTS_FILM").is_ok();
+    let only = std::env::var("SUPPORTS_ONLY").ok();
+    let mut s = stage(width, height);
+    // Dusk: a low warm sun from the left.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 6_500.0;
+            l.color = [1.0, 0.74, 0.5];
+            *t = Transform::default().looking_at(DVec3::new(0.8, -0.32, -0.5), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(3900 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    // The lane: packed earth between house fronts, an inn door ahead with a lamp.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, -3.0), 0x5f5546)],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([0.5, 3.6, 16.0], DVec3::new(-4.2, 1.8, -2.0), 0x8a7d6a),
+            ([0.5, 3.4, 16.0], DVec3::new(4.6, 1.7, -2.0), 0x958873),
+            ([9.0, 3.8, 0.5], DVec3::new(0.2, 1.9, -8.0), 0x857865),
+            ([1.1, 2.2, 0.08], DVec3::new(0.4, 1.1, -7.72), 0x3e2c1d),
+            ([0.08, 2.1, 1.0], DVec3::new(-3.92, 1.05, -3.0), 0x3a2a1c),
+            ([0.06, 0.8, 0.7], DVec3::new(4.32, 1.9, -1.0), 0x1d1915),
+            ([0.06, 0.8, 0.7], DVec3::new(-3.92, 1.9, 1.6), 0x1d1915),
+            // A trestle by the wall with a jug and cups knocked over.
+            ([1.6, 0.06, 0.6], DVec3::new(3.6, 0.78, 1.2), 0x6a4c30),
+            ([0.06, 0.75, 0.5], DVec3::new(2.9, 0.38, 1.2), 0x5c4128),
+            ([0.06, 0.75, 0.5], DVec3::new(4.3, 0.38, 1.2), 0x5c4128),
+        ],
+    );
+    let lamp_at = DVec3::new(1.3, 2.3, -7.6);
+    solid(
+        &mut s,
+        Shape::Sphere {
+            radius: 0.08,
+            segments: 10,
+        },
+        StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.6, 0.25], 9.0),
+        Transform::from_translation(lamp_at),
+    );
+    let lt = Transform::from_translation(lamp_at + DVec3::new(0.0, 0.0, 0.4));
+    s.app.world.spawn((
+        lt,
+        GlobalTransform::from(lt),
+        PointLight {
+            color: [1.0, 0.62, 0.3],
+            intensity_lm: 2500.0,
+            range: 10.0,
+            radius: 0.08,
+        },
+    ));
+    // The pairs: (helper, hurt, hurt's root, help up at). Both hurt face down the lane (-Z),
+    // sitting against what is behind them.
+    let pairs = [
+        (5usize, 1usize, DVec3::new(-1.6, 0.0, 1.2), 3.2f64),
+        (8, 3, DVec3::new(1.4, 0.0, 2.0), 4.4),
+    ];
+    // A cart behind the first (its wheel at his back), a barrel behind the second.
+    let wheel = pairs[0].2 + DVec3::new(0.0, 0.48, 0.62);
+    solid(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.48,
+            height: 0.08,
+            segments: 22,
+        },
+        StandardMaterial::hex(0x4a3420).with_roughness(0.9),
+        Transform::from_translation(wheel)
+            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+    );
+    boxes(
+        &mut s,
+        wheel + DVec3::new(-0.7, 0.0, 0.0),
+        0.0,
+        false,
+        &[
+            ([1.3, 0.07, 2.0], DVec3::new(0.0, 0.14, 0.4), 0x6a4c30),
+            ([0.05, 0.3, 2.0], DVec3::new(-0.62, 0.3, 0.4), 0x5c4128),
+            ([1.0, 0.36, 0.6], DVec3::new(0.0, 0.36, 0.0), 0xa08e66),
+        ],
+    );
+    solid(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.32,
+            height: 0.9,
+            segments: 18,
+        },
+        StandardMaterial::hex(0x5b3e26).with_roughness(0.8),
+        Transform::from_translation(pairs[1].2 + DVec3::new(0.0, 0.45, 0.68)),
+    );
+    // Each helper walks up from down the lane (facing back up it, +Z) to his place beside the
+    // hurt one, then turns to face the way they will go.
+    const WALK_IN: f64 = 2.2;
+    const TURN_SECS: f64 = 0.7;
+    const IN_LEN: f64 = 2.4;
+    const WALK_OFF: f64 = 5.6;
+    let mut group = vec![];
+    for &(h, hurt, root, at) in &pairs {
+        let k = people[h].1 as f64 / 1.8;
+        let spot = root + HELPER_AT.as_dvec3() * k;
+        let hurt_e = spawn(&mut s, hurt, root, 0.0);
+        s.app
+            .world
+            .get_mut::<AnimationParams>(hurt_e)
+            .unwrap()
+            .set(SLUMPED, 1.0);
+        let helper = spawn(&mut s, h, spot - DVec3::Z * IN_LEN, std::f32::consts::PI);
+        group.push((helper, hurt_e, spot, at, k));
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let off_at = |g: usize| pairs[g].3 + HELP_UP_SECS as f64 + 0.1;
+    let last = off_at(1) + WALK_OFF + 1.0;
+    let (a, b) = (pairs[0].3, pairs[1].3);
+    let (a_off, b_off) = (off_at(0), off_at(1));
+    let stills: Vec<(&str, f64)> = vec![
+        ("lane", 1.0),
+        ("a_beside", a - 0.15),
+        ("a_squat", a + 0.6),
+        ("a_arm", a + 1.15),
+        ("a_rise", a + 1.75),
+        ("a_up", a + 2.4),
+        ("a_walk", a_off + 2.2),
+        ("a_walk_side", a_off + 3.2),
+        ("a_walk_back", a_off + 4.2),
+        ("b_arm", b + 1.15),
+        ("b_rise", b + 1.75),
+        ("b_walk", b_off + 2.6),
+        ("lane_after", last - 0.4),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.8;
+    let mut prev = vec![DVec3::ZERO; group.len()];
+    let mut walked = vec![0.0f64; group.len()];
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for (g, &(helper, hurt, spot, at, k)) in group.iter().enumerate() {
+            let walk_at = at - 0.3 - TURN_SECS - WALK_IN;
+            let came = IN_LEN * ease((t - walk_at) / WALK_IN);
+            let turn = ease((t - walk_at - WALK_IN) / TURN_SECS);
+            let start = off_at(g);
+            let pace = ease((t - start) / 0.6) * (1.0 - ease((t - start - WALK_OFF + 0.6) / 0.6));
+            walked[g] += SUPPORT_SPEED as f64 * k * pace * STEP;
+            let pos = spot - DVec3::Z * (IN_LEN - came) - DVec3::Z * walked[g];
+            {
+                let mut tr = s.app.world.get_mut::<Transform>(helper).unwrap();
+                tr.translation = pos;
+                tr.rotation = Quat::from_rotation_y(std::f32::consts::PI * (1.0 - turn as f32));
+            }
+            if now(at) {
+                set(&mut s, hurt, SLUMPED, 0.0);
+                if !before {
+                    set(&mut s, helper, SUPPORTING, 1.0);
+                    set(&mut s, hurt, SUPPORTED, 1.0);
+                    trigger(&mut s, helper, HELP_UP);
+                    trigger(&mut s, hurt, HELPED_UP);
+                }
+            }
+            // Limping once on his feet (a stiff knee while getting up kicks the leg out).
+            if now(start) {
+                set(&mut s, hurt, LAME[0], 1.0);
+            }
+            if t >= start && f > 0 {
+                let d = pos - prev[g];
+                s.app.world.get_mut::<Transform>(hurt).unwrap().translation += d;
+            }
+            prev[g] = pos;
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                // Both pairs in frame, backing up the lane ahead of them.
+                let z = ((s.at(group[0].0).z + s.at(group[1].0).z) * 0.5).clamp(-3.0, 1.2);
+                s.shoot(
+                    &out.join(format!(
+                        "supports_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    DVec3::new(1.2, 2.3, z - 5.4),
+                    DVec3::new(-0.1, 0.85, z + 0.3),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let g = usize::from(name.starts_with("b_"));
+            let p = s.at(group[g].0);
+            let c = DVec3::new(p.x, 0.0, p.z);
+            let (eye, target) = match name {
+                "lane" | "lane_after" => (DVec3::new(0.6, 2.6, -6.4), DVec3::new(-0.2, 0.8, 0.6)),
+                // Getting up: from ahead and to the helper's side.
+                "a_beside" | "a_squat" | "a_arm" | "a_rise" | "a_up" | "b_arm" | "b_rise" => (
+                    c + DVec3::new(1.5, 1.2, -2.0),
+                    c + DVec3::new(-0.35, 0.6, 0.15),
+                ),
+                "a_walk_side" => (
+                    c + DVec3::new(2.8, 1.3, -0.4),
+                    c + DVec3::new(-0.2, 0.95, 0.0),
+                ),
+                "a_walk_back" => (
+                    c + DVec3::new(-0.3, 1.7, 3.0),
+                    c + DVec3::new(-0.2, 1.1, 0.0),
+                ),
+                // Walking: from ahead.
+                _ => (
+                    c + DVec3::new(0.5, 1.5, -3.4),
+                    c + DVec3::new(-0.2, 1.0, 0.0),
                 ),
             };
             if !warmed {

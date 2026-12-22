@@ -70,6 +70,7 @@ pub mod skin;
 pub mod smithy;
 pub mod snow;
 pub mod stunt;
+pub mod support;
 pub mod takedown;
 pub mod talk;
 pub mod tend;
@@ -296,6 +297,8 @@ impl Plugin for AnimationPlugin {
                     (carry::play_carry, carry::ease_carry).chain(),
                     // Dragging a body clear by the armpits: the dragger's grab and let-go.
                     drag::play_drag,
+                    // Helping the hurt up and along, an arm over the shoulders.
+                    (support::play_support, support::ease_support).chain(),
                     // A pike pole held and heaved (a house raising's bents).
                     (pike::play_pike, pike::ease_pike).chain(),
                     // Searching after a noise: wary, listening, looking round, under, in.

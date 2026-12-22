@@ -903,6 +903,19 @@ compresses and stretches.
   `let_go` at `LET_GO_AT`) with `dropped_from_drag` (and `dragging_body` to 0) lowers it back
   onto its face where it is. `generated_shots drags <rocketbox dir>` is a burning street
   (`DRAGS_OFF` slides the lying body after a rescuer backing away, `DRAGS_ONLY`, `DRAGS_FILM`).
+- **Helping the hurt along (`support.rs`, `build/humanoid/support.rs`).** For one sitting
+  `slumped`: the game stands the helper `HELPER_AT` from it (its frame, at its right side,
+  facing the same way), fires `help_up` on the helper (`HELP_UP_SECS`, over its body) with
+  `helped_up` on the hurt one, and sets `slumped` 0 and `supporting` / `supported` 1. The
+  helper squats beside it, draws its right arm over its own shoulders by the wrist, gets the
+  left hand under it and they rise together (`on_feet` at `ON_FEET_AT`). Then both are in
+  `move` with a layer each, eased from those params (`holding_up`, `leaning_on`): the helper's
+  left arm round the hurt one's waist and right hand on the wrist at its shoulder; the hurt
+  one's arm over the shoulders, leaning in, head down, the other arm hanging (a `lame_l` /
+  `lame_r` leg limps under it). The game keeps the hurt one's root at `SUPPORTED_AT` from the
+  helper's (`SUPPORT_SPEED` suits them); setting the params to 0 lets go where they stand.
+  `generated_shots supports <rocketbox dir>` is a lane at dusk after a brawl (`SUPPORTS_OFF`
+  gets each up alone, limping beside his friend, `SUPPORTS_ONLY`, `SUPPORTS_FILM`).
 - **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
   (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
   `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back

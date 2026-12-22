@@ -260,7 +260,7 @@ const FEET: [Vec3; 2] = [Vec3::new(-0.2, 0.08, -0.78), Vec3::new(0.17, 0.08, -0.
 
 /// Slumped: the back on what is behind, the hips on the ground, the head hanging, the right
 /// hand pressed under the left ribs and the left arm loose on the ground. `breath` −1..1.
-fn slumped_key(at: f32, breath: f32) -> Key {
+pub(super) fn slumped_key(at: f32, breath: f32) -> Key {
     let b = breath;
     Key {
         at,
