@@ -267,6 +267,8 @@ pub enum BarkLine {
     InsideNow,
     /// Looking out after a storm has blown over: "Some blow, that."
     SomeBlow,
+    /// Woken from a drugged or spellbound sleep, getting up: "Wha... what happened?"
+    Woken,
 }
 
 impl BarkLine {
@@ -393,6 +395,7 @@ impl BarkLine {
             BarkLine::StormComing => "storm_coming",
             BarkLine::InsideNow => "inside_now",
             BarkLine::SomeBlow => "some_blow",
+            BarkLine::Woken => "woken",
         }
     }
 }
@@ -436,12 +439,17 @@ pub struct Barks {
     pub(crate) details: Vec<(Entity, BarkLine, Words)>,
     /// Lines said aloud so far (which way each is said turns on it).
     pub(crate) told: u64,
+    /// Asleep (from [`crate::minds::Sleepers`], each step): they say nothing.
+    pub(crate) hush: Vec<Entity>,
 }
 
 impl Barks {
     /// Say `line` from `speaker` at `at` (feet) for the game to voice and subtitle, with no
     /// noise: a companion's word to its leader shouldn't give them away.
     pub(crate) fn say_quietly(&mut self, now: f64, speaker: Entity, line: BarkLine, at: DVec3) {
+        if self.hush.contains(&speaker) {
+            return;
+        }
         self.said.retain(|b| now - b.time < KEEP);
         self.keep(Bark {
             time: now,
@@ -476,6 +484,9 @@ impl Barks {
         at: DVec3,
         noise: &mut MessageWriter<NoiseEvent>,
     ) {
+        if self.hush.contains(&speaker) {
+            return;
+        }
         self.said.retain(|b| now - b.time < KEEP);
         let at = at + DVec3::Y * 1.6;
         self.keep(Bark {
@@ -918,6 +929,12 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "That cleared the air.",
             "Worse at sea, I'd wager. Poor souls.",
             "Thought the chimney was coming down.",
+        ],
+        Woken => &[
+            "Wha... what happened?",
+            "My head. How long was I out?",
+            "Did I... fall asleep?",
+            "Ugh. What hit me?",
         ],
         AfterChurch => &[
             "A fine sermon today.",

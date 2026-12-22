@@ -223,6 +223,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
+            .init_resource::<minds::Sleepers>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()

@@ -1894,6 +1894,106 @@ fn in_the_rain_the_market_crowd_makes_for_the_doorways_and_comes_out_again_after
     assert!(lowest > DECK - 0.3, "in the water: {lowest}");
 }
 
+#[test]
+fn a_resident_put_to_sleep_lies_where_it_stands_and_goes_on_its_way_after() {
+    // The dockers on their way to work; one breathes in sleeping smoke.
+    let (mut app, folk) = lagoon(5.1, 20.0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    seconds(&mut app, 20.0);
+    let moving = folk
+        .iter()
+        .copied()
+        .find(|&e| {
+            app.world
+                .get::<engine_world::MoveIntent>(e)
+                .is_some_and(|m| m.direction.length() > 0.3)
+        })
+        .expect("someone walking");
+    app.world
+        .resource_mut::<Messages<engine_world::MindEffect>>()
+        .write(engine_world::MindEffect {
+            target: moving,
+            kind: engine_world::MindKind::Sleep,
+            secs: 15.0,
+            source: None,
+        });
+    seconds(&mut app, 1.0);
+    let lay = pos(&app, moving);
+    let downed = |app: &App| {
+        app.world
+            .get::<engine_world::animation::AnimationParams>(moving)
+            .map_or(0.0, |a| a.get("downed"))
+    };
+    assert_eq!(downed(&app), 1.0, "lies down");
+    seconds(&mut app, 12.0);
+    assert!(flat(pos(&app, moving), lay) < 0.15, "walked in its sleep");
+    seconds(&mut app, 3.0 + engine_npc::minds::WAKE_S + 0.5);
+    assert_eq!(downed(&app), 0.0, "up again");
+    assert_eq!(told(&app, "woke").len(), 1);
+    seconds(&mut app, 15.0);
+    assert!(flat(pos(&app, moving), lay) > 2.0, "on its way again");
+}
+
+#[test]
+fn smoke_in_the_market_puts_strollers_down_where_they_walk_and_they_stroll_on_after() {
+    use engine_npc::crowd::CrowdAgent;
+    let (mut app, _folk) = lagoon_with(9.9, 1.0, 12);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    seconds(&mut app, 20.0);
+    let strollers: Vec<Entity> = app
+        .world
+        .query_filtered::<(Entity, &engine_world::MoveIntent), With<CrowdAgent>>()
+        .iter(&app.world)
+        .filter(|(_, m)| m.direction.length() > 0.1)
+        .map(|(e, _)| e)
+        .take(4)
+        .collect();
+    assert!(strollers.len() >= 2, "a crowd walking: {}", strollers.len());
+    for &e in &strollers {
+        app.world
+            .resource_mut::<Messages<engine_world::MindEffect>>()
+            .write(engine_world::MindEffect {
+                target: e,
+                kind: engine_world::MindKind::Sleep,
+                secs: 10.0,
+                source: None,
+            });
+    }
+    seconds(&mut app, 1.0);
+    let lay: Vec<_> = strollers.iter().map(|&e| pos(&app, e)).collect();
+    let downed = |app: &App, e: Entity| {
+        app.world
+            .get::<engine_world::animation::AnimationParams>(e)
+            .map_or(0.0, |a| a.get("downed"))
+    };
+    for &e in &strollers {
+        assert_eq!(downed(&app, e), 1.0, "lies down");
+    }
+    seconds(&mut app, 8.0);
+    for (i, &e) in strollers.iter().enumerate() {
+        assert!(flat(pos(&app, e), lay[i]) < 0.15, "strolled in its sleep");
+    }
+    seconds(&mut app, 2.0 + engine_npc::minds::WAKE_S + 0.5);
+    let up = strollers
+        .iter()
+        .filter(|&&e| app.world.get_entity(e).is_ok())
+        .count();
+    for &e in strollers
+        .iter()
+        .filter(|&&e| app.world.get_entity(e).is_ok())
+    {
+        assert_eq!(downed(&app, e), 0.0, "up again");
+    }
+    seconds(&mut app, 15.0);
+    let moved = strollers
+        .iter()
+        .enumerate()
+        .filter(|&(i, &e)| app.world.get_entity(e).is_ok() && flat(pos(&app, e), lay[i]) > 2.0)
+        .count();
+    eprintln!("up {up}, moved on {moved}");
+    assert!(moved * 2 >= up && up >= 2, "strolling on: {moved} of {up}");
+}
+
 fn r_now(app: &App) -> f64 {
     app.world.resource::<Time>().elapsed_secs_f64()
 }

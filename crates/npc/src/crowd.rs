@@ -514,6 +514,7 @@ pub(crate) struct CrowdWorld<'w, 's> {
     weather: Option<Res<'w, engine_world::WeatherState>>,
     storm: Option<Res<'w, crate::storm::Storm>>,
     showers: Option<Res<'w, crate::showers::Showers>>,
+    spells: Query<'w, 's, &'static crate::minds::Spellbound>,
 }
 
 type AgentItem<'a> = (
@@ -618,6 +619,15 @@ pub(crate) fn move_crowds(
     let mut plans = 0usize;
     for (me, t, mut a, mut intent, mut nav, mut anim, resting) in &mut agents {
         if resting {
+            continue;
+        }
+        // Put to sleep (smoke, a drugged cup): it lies where it fell (the minds lay it down
+        // and get it up) and goes on with its stroll after.
+        if w.spells.get(me).is_ok_and(|m| m.out(now)) {
+            if *intent != MoveIntent::default() {
+                *intent = MoveIntent::default();
+            }
+            nav.clear();
             continue;
         }
         let a = &mut *a;

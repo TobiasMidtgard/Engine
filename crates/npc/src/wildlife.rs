@@ -2065,6 +2065,30 @@ pub(crate) fn animal_think(
             }
         }
 
+        // ------------------------------------------------------------ asleep (a spell, a bait)
+        if mind.state != AnimalState::Dead
+            && spells
+                .get(e)
+                .is_ok_and(|s| s.asleep(w.time.elapsed_secs_f64()))
+        {
+            if mind.state != AnimalState::Rest {
+                mind.set(AnimalState::Rest, now);
+            }
+            nav.clear();
+            if let Some(a) = anim.as_mut() {
+                for p in ["rest", "lie"] {
+                    if a.get(p) != 1.0 {
+                        a.set(p, 1.0);
+                    }
+                }
+                for p in ["graze", "alert"] {
+                    if a.get(p) != 0.0 {
+                        a.set(p, 0.0);
+                    }
+                }
+            }
+            continue;
+        }
         // ------------------------------------------------------------ dead: wait, then respawn
         if mind.state == AnimalState::Dead {
             vitals.downed = true;

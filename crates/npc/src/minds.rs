@@ -14,9 +14,20 @@
 //! - **Frenzy**: a fighter attacks whoever is nearest, friend or foe: it gets a faction of its
 //!   own for the time, hostile to all, and stops taking cover or falling back.
 //!
+//! - **Sleep**: drugged or spellbound sleep. It drops what it is doing and sinks down where it
+//!   stands (param `downed`: the collapse onto its back, then lying still), sees and hears
+//!   nothing ([`Spellbound::asleep`] stops perception and the fighter's brain, a resident is
+//!   held where it lies), and wakes when the time runs out, on any blow, or on a shout: a
+//!   loud noise ([`ROUSE_LOUD`] m or more) within half its reach, or anyone calling out within
+//!   [`ROUSE_NEAR_M`]. Waking, it gets up off its back (`downed` down) and stands a moment,
+//!   dazed, before it goes on ([`WAKE_S`]; story word `woke`). A body the game holds
+//!   ([`crate::agent::NpcOrder::Hold`], a takedown's out-cold) is left lying as the game has
+//!   it: no collapse and no get-up from here.
+//!
 //! Durations run on world time (a spell lasts as long whoever it is cast on).
 
 use engine_core::prelude::*;
+use engine_world::animation::AnimationParams;
 use engine_world::{DamageEvent, DamageKind, MindEffect, MindKind};
 
 use crate::agent::{Npc, NpcBrain, NpcClock};
@@ -48,6 +59,13 @@ pub struct Spellbound {
     pub veil_until: f64,
     pub command: Option<(u32, f64)>,
     pub frenzy_until: f64,
+    /// Asleep until then (from `sleep_from`), and getting up till `wake_until`.
+    pub sleep_until: f64,
+    pub sleep_from: f64,
+    pub wake_until: f64,
+    /// It was laid down by this module (not held lying by the game).
+    #[serde(skip)]
+    pub laid: bool,
     /// The faction and squad it had before Command or Frenzy took it over.
     own: Option<(Faction, Option<Squad>)>,
     /// Its faction while frenzied.
@@ -67,6 +85,14 @@ impl Spellbound {
     pub fn frenzied(&self, now: f64) -> bool {
         now < self.frenzy_until
     }
+    /// Asleep: blind, deaf and still.
+    pub fn asleep(&self, now: f64) -> bool {
+        now < self.sleep_until
+    }
+    /// Asleep, or still getting up from it: it does nothing of its own.
+    pub fn out(&self, now: f64) -> bool {
+        now < self.sleep_until.max(self.wake_until)
+    }
     /// The side it fights for while commanded.
     pub fn commanded(&self, now: f64) -> Option<u32> {
         self.command.filter(|c| now < c.1).map(|c| c.0)
@@ -81,9 +107,19 @@ impl Spellbound {
             || self.calm(now)
             || self.veiled(now)
             || self.frenzied(now)
+            || self.out(now)
+            || self.laid
             || self.commanded(now).is_some()
             || self.own.is_some()
     }
+}
+
+/// Wakes a sleeper now (its calm with it, if the sleep brought the calm).
+fn wake(m: &mut Spellbound, now: f64) {
+    if m.calm_until <= m.sleep_until {
+        m.calm_until = m.calm_until.min(now);
+    }
+    m.sleep_until = now;
 }
 
 /// Where the fear comes from now: the caster where it stands, else where it was cast.
@@ -99,6 +135,8 @@ type MindItem<'a> = (
     Option<&'a mut Squad>,
     Has<Npc>,
     Option<&'a mut AnimalMind>,
+    Option<&'a mut AnimationParams>,
+    Entity,
 );
 
 /// Those beaten down but not dead (the hero of the game's `defeated` story word): no fighter
@@ -108,6 +146,31 @@ type MindItem<'a> = (
 pub struct Beaten {
     /// Who, where they went down, and when.
     pub down: Vec<(Entity, DVec3, f64)>,
+}
+
+/// A noise at least this loud (its reach, m) rouses a sleeper within half that reach; anyone
+/// calling out within [`ROUSE_NEAR_M`] (m) does too.
+pub const ROUSE_LOUD: f32 = 40.0;
+pub const ROUSE_NEAR_M: f64 = 2.2;
+/// Getting up off its back and standing dazed after waking (s).
+pub const WAKE_S: f64 = 3.4;
+
+/// Those asleep or getting up (for the residents' days, who hold them where they lie).
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Sleepers {
+    /// Who, and whether it is still asleep (else getting up).
+    pub out: Vec<(Entity, bool)>,
+    /// Woken since the residents' days last looked (they tell the story: `woke`).
+    pub woke: Vec<Entity>,
+}
+
+impl Sleepers {
+    pub fn holds(&self, e: Entity) -> bool {
+        self.out.iter().any(|x| x.0 == e)
+    }
+    pub fn asleep(&self, e: Entity) -> bool {
+        self.out.iter().any(|x| x.0 == e && x.1)
+    }
 }
 
 /// One down who is [`UP_M`] from where they went down (after [`UP_AFTER_S`]) is up again.
@@ -129,7 +192,9 @@ pub(crate) fn take_minds(
     mut hurts: MessageReader<DamageEvent>,
     mut story: MessageReader<engine_world::StoryEvent>,
     mut died: MessageReader<engine_world::Died>,
+    mut noises: MessageReader<engine_world::NoiseEvent>,
     mut downed: ResMut<Beaten>,
+    mut sleepers: ResMut<Sleepers>,
     mut q: Query<MindItem>,
     positions: Query<&GlobalTransform>,
     mut frenzies: Local<u32>,
@@ -184,8 +249,13 @@ pub(crate) fn take_minds(
             // A later command takes over from an earlier one.
             MindKind::Command { side } => m.command = Some((side, until)),
             MindKind::Frenzy => m.frenzy_until = m.frenzy_until.max(until),
-            // Until NPC AI lies sleepers down: calmed, and woken by a blow as the calmed are.
+            // Asleep (and no aggression while it lasts).
             MindKind::Sleep => {
+                if !m.asleep(now) {
+                    m.sleep_from = now;
+                }
+                m.sleep_until = m.sleep_until.max(until);
+                m.wake_until = 0.0;
                 if !m.calm(now) {
                     m.calm_from = now;
                 }
@@ -193,21 +263,85 @@ pub(crate) fn take_minds(
             }
         }
     }
-    // A blow wakes the calmed (a hit from anyone but itself, swung after the calm fell).
+    // A blow wakes the calmed (a hit from anyone but itself, swung after the calm fell), and
+    // any hurt wakes a sleeper.
     for h in hurts.read() {
+        let Ok((mut m, ..)) = q.get_mut(h.target) else {
+            continue;
+        };
         if h.amount > 0.0
             && h.kind != DamageKind::Bleed
             && h.source != Some(h.target)
-            && let Ok((mut m, ..)) = q.get_mut(h.target)
             && m.calm(now)
             && now > m.calm_from + CALM_GRACE
         {
             m.calm_until = now;
         }
+        if h.amount > 0.0 && m.asleep(now) && now > m.sleep_from + CALM_GRACE {
+            wake(&mut m, now);
+        }
     }
-    for (mut m, _, clock, faction, squad, npc, animal) in &mut q {
+    // A shout rouses a sleeper: a loud noise within half its reach, or anyone calling out
+    // right by it.
+    let heard: Vec<engine_world::NoiseEvent> = noises.read().copied().collect();
+    if !heard.is_empty() && !sleepers.out.is_empty() {
+        for &(e, asleep) in &sleepers.out {
+            if !asleep {
+                continue;
+            }
+            let Some(p) = at(e) else { continue };
+            let roused = heard.iter().any(|n| {
+                let d = n.position.distance(p);
+                // (Not the mumble of one getting up, or the snore of another.)
+                n.source.is_none_or(|s| !sleepers.holds(s))
+                    && ((n.radius >= ROUSE_LOUD && d <= n.radius as f64 * 0.5)
+                        || (n.radius >= crate::bark::BARK_RADIUS && d <= ROUSE_NEAR_M))
+            });
+            if roused
+                && let Ok((mut m, ..)) = q.get_mut(e)
+                && now > m.sleep_from + CALM_GRACE
+            {
+                wake(&mut m, now);
+            }
+        }
+    }
+    sleepers.out.clear();
+    for (mut m, brain, clock, faction, squad, npc, animal, anim, me) in &mut q {
         if !m.active(now) {
             continue;
+        }
+        // Asleep: down where it stands (unless the game holds it lying already), and up again
+        // when it wakes.
+        if m.out(now) || m.laid {
+            let held = brain
+                .as_deref()
+                .is_some_and(|b| matches!(b.order, Some(crate::agent::NpcOrder::Hold { .. })));
+            if m.asleep(now) {
+                if !m.laid && !held {
+                    m.laid = true;
+                }
+            } else if m.laid && m.wake_until <= m.sleep_until {
+                m.wake_until = now + WAKE_S;
+                // (Told by the residents' days; kept short where there are none.)
+                if sleepers.woke.len() >= 64 {
+                    sleepers.woke.remove(0);
+                }
+                sleepers.woke.push(me);
+            } else if m.laid && now >= m.wake_until {
+                m.laid = false;
+            }
+            let down = m.laid && m.asleep(now);
+            if let Some(mut an) = anim
+                && m.laid
+            {
+                let v = if down { 1.0 } else { 0.0 };
+                if an.get("downed") != v {
+                    an.set("downed", v);
+                }
+            }
+            if m.out(now) {
+                sleepers.out.push((me, m.asleep(now)));
+            }
         }
         // Command and Frenzy: the faction a fighter fights under, alone (a squad of its own
         // while it lasts).

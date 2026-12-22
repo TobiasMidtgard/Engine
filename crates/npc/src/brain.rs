@@ -391,10 +391,12 @@ pub(crate) fn think_and_act(
     ) in &mut q
     {
         let now = clock.now;
-        if !npc.active || vitals.downed || clock.dt <= 0.0 {
+        // Asleep (or getting up from it): still, and thinking nothing.
+        let sleeping = mind.is_some_and(|m| m.out(world_now));
+        if !npc.active || vitals.downed || sleeping || clock.dt <= 0.0 {
             // Inactive NPCs leave `MoveIntent` to game code (cutscenes, scripted moves), and
             // the revive they were going for to their mates.
-            if vitals.downed {
+            if vitals.downed || (sleeping && npc.active) {
                 *intent = MoveIntent::default();
             } else if !npc.active && brain.revive.is_some() {
                 stop_revive(

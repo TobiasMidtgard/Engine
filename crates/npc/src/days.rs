@@ -2143,6 +2143,7 @@ pub(crate) struct LawWorld<'w, 's> {
     service: ResMut<'w, crate::service::Service>,
     raising: ResMut<'w, crate::raising::Raising>,
     storm: ResMut<'w, crate::storm::Storm>,
+    sleepers: ResMut<'w, crate::minds::Sleepers>,
     surface: Option<ResMut<'w, engine_world::SurfaceLayers>>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
@@ -2244,6 +2245,10 @@ pub(crate) fn live_days(
     mut law: LawWorld,
 ) {
     let skip = skipped.read().count() > 0;
+    // The sleeping say nothing.
+    law.barks.hush.clear();
+    let hush = law.sleepers.out.iter().filter(|x| x.1).map(|x| x.0);
+    law.barks.hush.extend(hush);
     let Some(clock) = w.clock.as_deref().copied() else {
         return;
     };
@@ -2312,6 +2317,23 @@ pub(crate) fn live_days(
     let mut events: Vec<StoryEvent> = Vec::new();
     let mut triggers: Vec<AnimationTrigger> = Vec::new();
     let mut douses: Vec<Douse> = Vec::new();
+    // Those woken from a drugged or spellbound sleep: dazed, they say so.
+    for e in std::mem::take(&mut law.sleepers.woke) {
+        events.push(StoryEvent {
+            kind: "woke".into(),
+            actor: Some(e),
+            ..Default::default()
+        });
+        if let Ok(t) = bodies.get(e) {
+            law.barks.say(
+                now,
+                e,
+                crate::bark::BarkLine::Woken,
+                t.translation,
+                &mut law.noise,
+            );
+        }
+    }
     // Bucket chains: those fetching water from one well for one fire stand in line.
     if w.heat.is_some() {
         tend_chains(
@@ -7195,6 +7217,17 @@ pub(crate) fn live_days(
             }
         }
         'body: {
+            // Asleep (a drugged cup, sleeping smoke) or getting up from it: where it lies.
+            if law.sleepers.holds(me) {
+                hold = Some(Hold {
+                    at: t.translation,
+                    yaw: None,
+                    blend: 0.3,
+                    walk: false,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
             // Far and on its way: the clock walks it along (and once there, it is placed at its
             // spot as anyone far is: from scratch, next step). Woken, it walks on itself.
             if !resting {

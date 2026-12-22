@@ -377,3 +377,182 @@ fn a_hero_beaten_down_is_left_alone_until_up_again() {
     run(&mut app, 6.0);
     assert!(stats(&app, foe).attacks > n, "never fought the hero again");
 }
+
+fn downed(app: &App, e: Entity) -> f32 {
+    app.world
+        .get::<engine_world::animation::AnimationParams>(e)
+        .map_or(0.0, |a| a.get("downed"))
+}
+
+fn noise(app: &mut App, at: DVec3, radius: f32) {
+    app.world
+        .resource_mut::<Messages<engine_world::NoiseEvent>>()
+        .write(engine_world::NoiseEvent {
+            position: at,
+            radius,
+            source: None,
+        });
+}
+
+#[test]
+fn a_sleeper_lies_down_sees_nothing_and_gets_up_when_the_time_runs_out() {
+    let mut app = app();
+    let npc = fighter(
+        &mut app,
+        DVec3::ZERO,
+        Vec3::NEG_Z,
+        Faction::ENEMY,
+        NpcWeapon::sword(),
+    );
+    run(&mut app, 0.5);
+    cast(&mut app, npc, MindKind::Sleep, 6.0, None);
+    run(&mut app, 0.5);
+    assert_eq!(downed(&app, npc), 1.0, "lies down");
+    // Someone walks up in plain sight, and a word is said aloud 8 m off: it sleeps on.
+    let player = dummy(&mut app, DVec3::new(0.0, 0.0, -6.0), Vec3::Z);
+    noise(
+        &mut app,
+        DVec3::new(8.0, 0.0, 0.0),
+        engine_npc::bark::BARK_RADIUS,
+    );
+    let at = pos(&app, npc);
+    run(&mut app, 3.0);
+    assert!(awareness(&app, npc, player) < 0.01, "saw in its sleep");
+    assert_eq!(downed(&app, npc), 1.0, "woken by talk");
+    assert!(flat(pos(&app, npc), at) < 0.05, "moved in its sleep");
+    assert_eq!(app.world.get::<NpcBrain>(npc).unwrap().target, None);
+    // Time up: it gets up, stands dazed a moment, then sees who is there.
+    run(&mut app, 3.0);
+    assert_eq!(downed(&app, npc), 0.0, "still down");
+    let s = app.world.get::<engine_npc::Spellbound>(npc).unwrap();
+    assert!(s.laid, "getting up");
+    run(&mut app, engine_npc::minds::WAKE_S as f32 + 2.0);
+    assert!(awareness(&app, npc, player) > 0.5, "awake and looking");
+}
+
+#[test]
+fn a_blow_or_a_shout_wakes_a_sleeper_but_a_body_the_game_holds_is_not_laid_down() {
+    let mut app = app();
+    let a = fighter(
+        &mut app,
+        DVec3::ZERO,
+        Vec3::NEG_Z,
+        Faction::ENEMY,
+        NpcWeapon::sword(),
+    );
+    let b = fighter(
+        &mut app,
+        DVec3::new(30.0, 0.0, 0.0),
+        Vec3::NEG_Z,
+        Faction::ENEMY,
+        NpcWeapon::sword(),
+    );
+    let c = fighter(
+        &mut app,
+        DVec3::new(-30.0, 0.0, 0.0),
+        Vec3::NEG_Z,
+        Faction::ENEMY,
+        NpcWeapon::sword(),
+    );
+    app.world.get_mut::<NpcBrain>(c).unwrap().order = Some(NpcOrder::Hold {
+        at: DVec3::new(-30.0, 0.0, 0.0),
+    });
+    run(&mut app, 0.5);
+    for e in [a, b, c] {
+        cast(&mut app, e, MindKind::Sleep, 60.0, None);
+    }
+    run(&mut app, 2.0);
+    assert_eq!(downed(&app, a), 1.0);
+    assert_eq!(downed(&app, b), 1.0);
+    assert_eq!(downed(&app, c), 0.0, "the game's own body laid down");
+    let asleep = |app: &App, e: Entity| {
+        let now = app.world.resource::<Time>().elapsed_secs_f64();
+        app.world
+            .get::<engine_npc::Spellbound>(e)
+            .unwrap()
+            .asleep(now)
+    };
+    assert!(asleep(&app, c), "held, but asleep all the same");
+    // A blow wakes one; a shot fired near wakes the other.
+    let point = pos(&app, a) + DVec3::Y;
+    app.world
+        .resource_mut::<Messages<DamageEvent>>()
+        .write(DamageEvent {
+            target: a,
+            amount: 2.0,
+            kind: DamageKind::Blunt,
+            point,
+            impulse: Vec3::ZERO,
+            source: None,
+        });
+    noise(&mut app, DVec3::new(22.0, 0.0, 0.0), 60.0);
+    run(&mut app, 0.5);
+    assert!(!asleep(&app, a), "slept through a blow");
+    assert!(!asleep(&app, b), "slept through a shot");
+    assert_eq!(downed(&app, a), 0.0);
+    assert!(asleep(&app, c), "the shot was too far off");
+    let woke = app
+        .world
+        .resource::<engine_npc::minds::Sleepers>()
+        .woke
+        .len();
+    assert!(woke <= 2);
+}
+
+#[test]
+fn sleepers_side_by_side_do_not_wake_each_other_but_a_shout_from_the_waking_does() {
+    let mut app = app();
+    let at = [
+        DVec3::ZERO,
+        DVec3::new(1.2, 0.0, 0.0),
+        DVec3::new(3.0, 0.0, 0.0),
+    ];
+    let folk: Vec<Entity> = at
+        .iter()
+        .map(|&p| fighter(&mut app, p, Vec3::NEG_Z, Faction::ENEMY, NpcWeapon::fists()))
+        .collect();
+    run(&mut app, 0.5);
+    for &e in &folk[..2] {
+        cast(&mut app, e, MindKind::Sleep, 60.0, None);
+    }
+    run(&mut app, 2.0);
+    let asleep = |app: &App, e: Entity| {
+        let now = app.world.resource::<Time>().elapsed_secs_f64();
+        app.world
+            .get::<engine_npc::Spellbound>(e)
+            .unwrap()
+            .asleep(now)
+    };
+    // One sleeper's mumble right by the other: nothing.
+    let shout = |app: &mut App, from: Entity| {
+        let p = pos(app, from) + DVec3::Y * 1.6;
+        app.world
+            .resource_mut::<Messages<engine_world::NoiseEvent>>()
+            .write(engine_world::NoiseEvent {
+                position: p,
+                radius: engine_npc::bark::BARK_RADIUS,
+                source: Some(from),
+            });
+    };
+    shout(&mut app, folk[0]);
+    run(&mut app, 0.5);
+    assert!(
+        asleep(&app, folk[0]) && asleep(&app, folk[1]),
+        "woken by a sleeper"
+    );
+    // The one awake calls out beside them: the near one wakes, and its waking wakes no one.
+    let p = pos(&app, folk[1]);
+    app.world.get_mut::<Transform>(folk[2]).unwrap().translation = p + DVec3::new(1.5, 0.0, 0.0);
+    run(&mut app, 0.1);
+    shout(&mut app, folk[2]);
+    run(&mut app, 0.5);
+    assert!(!asleep(&app, folk[1]), "slept through a shout beside it");
+    assert!(asleep(&app, folk[0]), "the shout was out of reach");
+    shout(&mut app, folk[1]);
+    run(&mut app, 0.5);
+    assert!(asleep(&app, folk[0]), "woken by one getting up");
+}
+
+fn flat(a: DVec3, b: DVec3) -> f64 {
+    DVec2::new(a.x - b.x, a.z - b.z).length()
+}

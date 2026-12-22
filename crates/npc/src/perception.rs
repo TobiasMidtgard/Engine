@@ -457,7 +457,9 @@ pub(crate) fn perceive(
     mut traces: MessageReader<ProjectileTrace>,
     mut hurts: MessageReader<DamageEvent>,
     mut scratch: Local<Heard>,
+    (spells, time): (Query<&crate::minds::Spellbound>, Res<Time>),
 ) {
+    let world_now = time.elapsed_secs_f64();
     let heard = &mut *scratch;
     heard.noises.clear();
     heard.noises.extend(noises.read().copied());
@@ -483,7 +485,7 @@ pub(crate) fn perceive(
     let mut near = std::mem::take(&mut heard.near);
 
     for (me, faction, t, perception, skills, clock, mut memory, mut combat, vitals) in &mut q {
-        if vitals.is_some_and(|v| v.downed) {
+        if vitals.is_some_and(|v| v.downed) || spells.get(me).is_ok_and(|m| m.asleep(world_now)) {
             continue;
         }
         let now = clock.now;
