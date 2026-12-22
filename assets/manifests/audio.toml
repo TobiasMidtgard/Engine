@@ -9488,3 +9488,157 @@ sha256 = "fd62305480a0987872715ac4712349b08cfb917610ee91e97cb71b62a7979773"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/JakLocke/sounds/261295/"
 author = "JakLocke"
+
+# Thunder: near claps, medium booms, far rolls
+# Thunder (thunder_near): A close thunderclap: crack, crackle and rumble, no rain.
+[[file]]
+path = "audio/weather/thunder/fission9_thunder_near_505113.ogg"
+url = "https://cdn.freesound.org/previews/505/505113_9395330-hq.ogg"
+sha256 = "850c4bf83a258a53909208aa2d516c9d6520edd06a5d6ee74335122282877a7a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Fission9/sounds/505113/"
+author = "Fission9"
+# Thunder (thunder_near): A dry single strike close by.
+[[file]]
+path = "audio/weather/thunder/kinoton_thunder_near_760212.ogg"
+url = "https://cdn.freesound.org/previews/760/760212_2247456-hq.ogg"
+sha256 = "ea4ba87e4c000cecb40eba8080389f733ba8c8d8ffa73018292f5bf1a83c1734"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/760212/"
+author = "Kinoton"
+# Thunder (thunder_near): A dry single strike close by.
+[[file]]
+path = "audio/weather/thunder/kinoton_thunder_near_760214.ogg"
+url = "https://cdn.freesound.org/previews/760/760214_2247456-hq.ogg"
+sha256 = "35adb4f5dba0607dde976642134cb1ebaab99b091ec4c4caa35f6c854919b9c6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/760214/"
+author = "Kinoton"
+# Thunder (thunder_near): A close thunder strike: crack and boom.
+[[file]]
+path = "audio/weather/thunder/loganzsound_thunder_near_840628.ogg"
+url = "https://cdn.freesound.org/previews/840/840628_16682330-hq.ogg"
+sha256 = "4bed0569715ac2e982ef3724c0bfb55ba1aa45a8c1d28179f98aa0c990f30893"
+license = "CC0-1.0"
+source = "https://freesound.org/people/loganzsound/sounds/840628/"
+author = "loganzsound"
+# Thunder (thunder_near): A sudden loud clap then rolling thunder, little rain.
+[[file]]
+path = "audio/weather/thunder/bluedelta_thunder_near_446753.ogg"
+url = "https://cdn.freesound.org/previews/446/446753_1790434-hq.ogg"
+sha256 = "5ffc46d897fd978a3af9cd56cefc1bda1add56fdfca1c533a9bad4ea6c67016d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BlueDelta/sounds/446753/"
+author = "BlueDelta"
+# Thunder (thunder_mid): A dry single strike at medium distance: clap and rumble.
+[[file]]
+path = "audio/weather/thunder/kinoton_thunder_mid_397952.ogg"
+url = "https://cdn.freesound.org/previews/397/397952_2247456-hq.ogg"
+sha256 = "87d1ff9e61dc49ac9a848d9a598a883d88de65c085a6171a630526bf41e9f10a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/397952/"
+author = "Kinoton"
+# Thunder (thunder_mid): A dry single strike at medium distance.
+[[file]]
+path = "audio/weather/thunder/kinoton_thunder_mid_760215.ogg"
+url = "https://cdn.freesound.org/previews/760/760215_2247456-hq.ogg"
+sha256 = "8ea792e73ccdc10c76616b4fe44d639c8428ca6bf989b0b0dcbffb4a2eceda82"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/760215/"
+author = "Kinoton"
+# Thunder (thunder_mid): A dry single strike at medium distance.
+[[file]]
+path = "audio/weather/thunder/kinoton_thunder_mid_760216.ogg"
+url = "https://cdn.freesound.org/previews/760/760216_2247456-hq.ogg"
+sha256 = "bd3e2ed62d2b784fdb6a72fc1a018ddb605d490908920fe72e0147c06529dafe"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/760216/"
+author = "Kinoton"
+# Thunder (thunder_mid): A strike about 1.6 km away: crack then a fading rumble.
+[[file]]
+path = "audio/weather/thunder/fission9_thunder_mid_534023.ogg"
+url = "https://cdn.freesound.org/previews/534/534023_9395330-hq.ogg"
+sha256 = "dc51be848c14328a99936097690e4aaf10fa55a180a672d126496a231c125ad4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Fission9/sounds/534023/"
+author = "Fission9"
+# Thunder (thunder_mid): A single dry thunderclap and roll by a lake.
+[[file]]
+path = "audio/weather/thunder/juskiddink_thunder_mid_101933.ogg"
+url = "https://cdn.freesound.org/previews/101/101933_649468-hq.ogg"
+sha256 = "cce78eeb2f8e522dc09e7ef70dc13a2ec79270bbddc9771556c7ff8952d844a8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/101933/"
+author = "juskiddink"
+# Thunder (thunder_mid): A single dry thunderclap by a lake, take 2.
+[[file]]
+path = "audio/weather/thunder/juskiddink_thunder_mid_101934.ogg"
+url = "https://cdn.freesound.org/previews/101/101934_649468-hq.ogg"
+sha256 = "5d58b7f80bf64f73695be715bbf436c3fb920c7c5b9e22052b670db13e358d7f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/101934/"
+author = "juskiddink"
+# Thunder (thunder_mid): A thunderclap in a short rainstorm.
+[[file]]
+path = "audio/weather/thunder/straget_thunder_mid_527664.ogg"
+url = "https://cdn.freesound.org/previews/527/527664_7707368-hq.ogg"
+sha256 = "69e41375c7c077ef3ba8c272bccc911e643307ca89e2ebc4e1e448876d63cfe2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/straget/sounds/527664/"
+author = "straget"
+# Thunder (thunder_far): Deep, soft rolling distant thunder.
+[[file]]
+path = "audio/weather/thunder/fission9_thunder_far_581122.ogg"
+url = "https://cdn.freesound.org/previews/581/581122_9395330-hq.ogg"
+sha256 = "322f5107bbad7f56bdf485f917ef598f44ce617008dd926706448bccc67bfb63"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Fission9/sounds/581122/"
+author = "Fission9"
+# Thunder (thunder_far): A short, sudden distant boom and rumble.
+[[file]]
+path = "audio/weather/thunder/fission9_thunder_far_581124.ogg"
+url = "https://cdn.freesound.org/previews/581/581124_9395330-hq.ogg"
+sha256 = "22672aa62ae3da98ad334dcc5136c3ee2e7244e9d03068343619a7aa4c0ee436"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Fission9/sounds/581124/"
+author = "Fission9"
+# Thunder (thunder_far): Distant thunder with no rain.
+[[file]]
+path = "audio/weather/thunder/sarson_thunder_far_195522.ogg"
+url = "https://cdn.freesound.org/previews/195/195522_1272172-hq.ogg"
+sha256 = "2387197fc898fbe2eaffd6a8371f9148a5d5635f1a362e265a1e8ddd9d5d990a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sarson/sounds/195522/"
+author = "sarson"
+# Thunder (thunder_far): A long distant rumble, light rain.
+[[file]]
+path = "audio/weather/thunder/freemanwalking_thunder_far_570334.ogg"
+url = "https://cdn.freesound.org/previews/570/570334_6339769-hq.ogg"
+sha256 = "18ed281aa35c14262cf016cbb4e6e707ddf93ea9a5a7957f6fbb719e7fe53b11"
+license = "CC0-1.0"
+source = "https://freesound.org/people/freemanwalking/sounds/570334/"
+author = "freemanwalking"
+# Thunder (thunder_far): Distant rolling thunder.
+[[file]]
+path = "audio/weather/thunder/marth8880_thunder_far_199956.ogg"
+url = "https://cdn.freesound.org/previews/199/199956_2196083-hq.ogg"
+sha256 = "b630851fcbc30f26fc2c7416dcf126795397c7e2963c11493f069baf86185ceb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Marth8880/sounds/199956/"
+author = "Marth8880"
+# Thunder (thunder_far): Distant thunder at night.
+[[file]]
+path = "audio/weather/thunder/marth8880_thunder_far_160910.ogg"
+url = "https://cdn.freesound.org/previews/160/160910_2196083-hq.ogg"
+sha256 = "924a915491450e7dba069ad5cfcfedb7c8acec8fc248d6130375979bff4c37eb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Marth8880/sounds/160910/"
+author = "Marth8880"
+# Thunder (thunder_far): A distant thunder strike.
+[[file]]
+path = "audio/weather/thunder/loganzsound_thunder_far_805347.ogg"
+url = "https://cdn.freesound.org/previews/805/805347_16682330-hq.ogg"
+sha256 = "c7d67a835eee0c1a193b92f4b478589e39dadd007b4ccbf322c161b61f2bfcac"
+license = "CC0-1.0"
+source = "https://freesound.org/people/loganzsound/sounds/805347/"
+author = "loganzsound"

@@ -1,0 +1,339 @@
+{
+ "_about": "Recorded thunder (engine_audio::thunder): thunder_near, thunder_mid, thunder_far, one strike a cut. Cut by scratchpad r123/cut.py; rms is the first 4 s of each cut.",
+ "files": [
+  {
+   "species": "thunder_near",
+   "calls": [
+    "thunder_near"
+   ],
+   "file": "audio/weather/thunder/bluedelta_thunder_near_446753.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 1.84,
+     "end": 19.54,
+     "rms": 0.17664,
+     "crest": 5.9
+    },
+    {
+     "start": 19.89,
+     "end": 37.59,
+     "rms": 0.02033,
+     "crest": 7.2
+    },
+    {
+     "start": 37.94,
+     "end": 55.64,
+     "rms": 0.00396,
+     "crest": 6.6
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/fission9_thunder_far_581122.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 1.38,
+     "end": 15.08,
+     "rms": 0.02254,
+     "crest": 7.2
+    },
+    {
+     "start": 19.77,
+     "end": 33.47,
+     "rms": 0.02436,
+     "crest": 9.5
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/fission9_thunder_far_581124.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 7.64,
+     "rms": 0.02304,
+     "crest": 14.9
+    }
+   ]
+  },
+  {
+   "species": "thunder_mid",
+   "calls": [
+    "thunder_mid"
+   ],
+   "file": "audio/weather/thunder/fission9_thunder_mid_534023.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.33,
+     "end": 12.86,
+     "rms": 0.06119,
+     "crest": 22.2
+    }
+   ]
+  },
+  {
+   "species": "thunder_near",
+   "calls": [
+    "thunder_near"
+   ],
+   "file": "audio/weather/thunder/fission9_thunder_near_505113.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.16,
+     "end": 13.68,
+     "rms": 0.08159,
+     "crest": 17.3
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/freemanwalking_thunder_far_570334.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 13.7,
+     "rms": 0.05178,
+     "crest": 7.3
+    }
+   ]
+  },
+  {
+   "species": "thunder_mid",
+   "calls": [
+    "thunder_mid"
+   ],
+   "file": "audio/weather/thunder/juskiddink_thunder_mid_101933.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 3.22,
+     "end": 18.92,
+     "rms": 0.24712,
+     "crest": 6.3
+    }
+   ]
+  },
+  {
+   "species": "thunder_mid",
+   "calls": [
+    "thunder_mid"
+   ],
+   "file": "audio/weather/thunder/juskiddink_thunder_mid_101934.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 1.35,
+     "end": 17.05,
+     "rms": 0.21874,
+     "crest": 7.4
+    },
+    {
+     "start": 17.41,
+     "end": 25.26,
+     "rms": 0.01585,
+     "crest": 5.5
+    }
+   ]
+  },
+  {
+   "species": "thunder_mid",
+   "calls": [
+    "thunder_mid"
+   ],
+   "file": "audio/weather/thunder/kinoton_thunder_mid_397952.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.26,
+     "end": 15.96,
+     "rms": 0.12902,
+     "crest": 7.6
+    }
+   ]
+  },
+  {
+   "species": "thunder_mid",
+   "calls": [
+    "thunder_mid"
+   ],
+   "file": "audio/weather/thunder/kinoton_thunder_mid_760215.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.36,
+     "end": 15.85,
+     "rms": 0.13683,
+     "crest": 5.5
+    }
+   ]
+  },
+  {
+   "species": "thunder_mid",
+   "calls": [
+    "thunder_mid"
+   ],
+   "file": "audio/weather/thunder/kinoton_thunder_mid_760216.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 15.84,
+     "rms": 0.10431,
+     "crest": 5.4
+    }
+   ]
+  },
+  {
+   "species": "thunder_near",
+   "calls": [
+    "thunder_near"
+   ],
+   "file": "audio/weather/thunder/kinoton_thunder_near_760212.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.27,
+     "end": 12.88,
+     "rms": 0.11859,
+     "crest": 6.3
+    }
+   ]
+  },
+  {
+   "species": "thunder_near",
+   "calls": [
+    "thunder_near"
+   ],
+   "file": "audio/weather/thunder/kinoton_thunder_near_760214.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.27,
+     "end": 14.4,
+     "rms": 0.18191,
+     "crest": 6.2
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/loganzsound_thunder_far_805347.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 3.56,
+     "end": 17.25,
+     "rms": 0.02697,
+     "crest": 15.9
+    }
+   ]
+  },
+  {
+   "species": "thunder_near",
+   "calls": [
+    "thunder_near"
+   ],
+   "file": "audio/weather/thunder/loganzsound_thunder_near_840628.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.42,
+     "end": 13.4,
+     "rms": 0.15191,
+     "crest": 11.3
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/marth8880_thunder_far_160910.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 4.87,
+     "end": 18.56,
+     "rms": 0.28586,
+     "crest": 5.6
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/marth8880_thunder_far_199956.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 1.17,
+     "end": 9.5,
+     "rms": 0.17658,
+     "crest": 7.8
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/sarson_thunder_far_195522.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 4.48,
+     "end": 16.64,
+     "rms": 0.12874,
+     "crest": 9.0
+    }
+   ]
+  },
+  {
+   "species": "thunder_mid",
+   "calls": [
+    "thunder_mid"
+   ],
+   "file": "audio/weather/thunder/straget_thunder_mid_527664.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 2.24,
+     "end": 17.94,
+     "rms": 0.10183,
+     "crest": 9.9
+    },
+    {
+     "start": 18.95,
+     "end": 32.79,
+     "rms": 0.01227,
+     "crest": 6.2
+    }
+   ]
+  }
+ ]
+}

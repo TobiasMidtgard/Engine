@@ -253,6 +253,22 @@ fn play(world: &mut World, args: Value) -> Result<Value, String> {
 
 /// `audio.play` for thunder: a lightning bolt down onto `at` (or `distance_m` away).
 fn play_thunder(world: &mut World, args: &Value, at: Option<DVec3>) -> Result<Value, String> {
+    let mut recordings = world.remove_resource::<crate::recordings::Recordings>();
+    let out = play_thunder_with(world, recordings.as_mut(), args, at);
+    if let Some(r) = recordings {
+        world.insert_resource(r);
+    }
+    out
+}
+
+fn play_thunder_with(
+    world: &mut World,
+    recordings: Option<&mut crate::recordings::Recordings>,
+    args: &Value,
+    at: Option<DVec3>,
+) -> Result<Value, String> {
+    let mut none = crate::recordings::Recordings::default();
+    let recordings = recordings.unwrap_or(&mut none);
     let mut audio = world.resource_mut::<Audio>();
     if !audio.is_running() {
         return Err(format!("Audio is {}, so nothing can play.", audio.status()));
@@ -272,7 +288,14 @@ fn play_thunder(world: &mut World, args: &Value, at: Option<DVec3>) -> Result<Va
         .iter()
         .map(|p| p.distance(listener))
         .fold(f64::MAX, f64::min);
-    match thunder::play_thunder(&mut audio, &channel, current, speed_of_sound, seed) {
+    match thunder::play_thunder(
+        &mut audio,
+        recordings,
+        &channel,
+        current,
+        speed_of_sound,
+        seed,
+    ) {
         Some(cue) => Ok(json!({
             "playing": "thunder",
             "voice": cue.voice.0,

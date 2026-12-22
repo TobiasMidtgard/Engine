@@ -6,13 +6,49 @@
 //!
 //! The channel is split into a few parts, each played as one positioned voice at its middle,
 //! so the mixer pans, muffles and dulls each part by its own direction and distance.
+//!
+//! Where recorded thunder has loaded (`thunder.json`) a real clap and roll, picked by how far
+//! the nearest stretch of the channel is (`thunder_near`, `thunder_mid`, `thunder_far`),
+//! plays from that stretch as its sound arrives, and the modelled parts stand back under it,
+//! still giving each strike its own timing and direction.
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::LightningStrike;
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::Held;
 use crate::dsp::{Biquad, Noise, OnePole};
+use crate::foley::Foley;
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound};
+
+/// Recorded takes (`assets/audio/thunder.json`): `thunder_near` (a clap, then the roll),
+/// `thunder_mid` (a boom and rumble), `thunder_far` (a low roll).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: std::sync::OnceLock<Vec<TakeFile>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/thunder.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/thunder.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// Below this distance to the channel the recorded thunder is a near clap, m.
+pub const RECORDED_NEAR_M: f64 = 1_500.0;
+/// Below this, a medium boom; beyond, a far roll, m.
+pub const RECORDED_MID_M: f64 = 4_500.0;
+/// The recorded thunder's level as heard (a 30 kA stroke): near, mid, far.
+const RECORDED_RMS: [f32; 3] = [0.16, 0.06, 0.035];
+/// How much the modelled parts stand back under a recording, dB.
+const UNDER_RECORDED_DB: f32 = -7.0;
 
 /// Points along the channel thunder is built from (`LightningStrike::path` detail: 257).
 const PATH_DETAIL: u32 = 8;
@@ -47,6 +83,7 @@ pub(crate) fn play_lightning(
     time: Res<Time>,
     mut strikes: MessageReader<LightningStrike>,
     mut seen: ResMut<Strikes>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     let now = time.real_elapsed_secs_f64();
@@ -61,7 +98,8 @@ pub(crate) fn play_lightning(
         }
         let channel = s.path(PATH_DETAIL);
         let speed = audio.speed_of_sound();
-        if let Some(cue) = play_thunder(&mut audio, &channel, s.peak_current_ka, speed, s.seed) {
+        let (ka, seed) = (s.peak_current_ka, s.seed);
+        if let Some(cue) = play_thunder(&mut audio, &mut recordings, &channel, ka, speed, seed) {
             cues.write(cue);
         }
     }
@@ -168,6 +206,7 @@ pub fn thunder_parts(
 /// listener. Returns the cue for the part heard first (`None` if nothing could play).
 pub(crate) fn play_thunder(
     audio: &mut Audio,
+    recordings: &mut Recordings,
     channel: &[DVec3],
     peak_current_ka: f32,
     speed_of_sound: f32,
@@ -175,6 +214,15 @@ pub(crate) fn play_thunder(
 ) -> Option<AudioCue> {
     let fs = audio.sample_rate();
     let listener = audio.listener_position();
+    let recorded = play_recorded(
+        audio,
+        recordings,
+        channel,
+        peak_current_ka,
+        speed_of_sound,
+        seed,
+    );
+    let under = if recorded { UNDER_RECORDED_DB } else { 0.0 };
     let parts = thunder_parts(fs, channel, listener, speed_of_sound, peak_current_ka, seed);
     let mut first: Option<(f32, AudioCue)> = None;
     for part in parts {
@@ -186,6 +234,7 @@ pub(crate) fn play_thunder(
                 .range(THUNDER_REF_M, 60_000.0)
                 .no_propagation_delay()
                 .delay(delay)
+                .gain_db(under)
                 .reverb(0.3),
         );
         if id.is_none() || first.as_ref().is_some_and(|f| f.0 <= delay) {
@@ -203,6 +252,70 @@ pub(crate) fn play_thunder(
         ));
     }
     first.map(|f| f.1)
+}
+
+/// Which recorded thunder fits a channel whose nearest point is `d` m away: near, mid, far.
+pub fn recorded_kind(d: f64) -> usize {
+    if d < RECORDED_NEAR_M {
+        0
+    } else if d < RECORDED_MID_M {
+        1
+    } else {
+        2
+    }
+}
+
+/// A recorded clap and roll from the channel's nearest stretch, as its sound arrives.
+/// Whether one played.
+fn play_recorded(
+    audio: &mut Audio,
+    recordings: &mut Recordings,
+    channel: &[DVec3],
+    peak_current_ka: f32,
+    speed_of_sound: f32,
+    seed: u64,
+) -> bool {
+    let listener = audio.listener_position();
+    let Some(nearest) = channel
+        .iter()
+        .copied()
+        .min_by(|a, b| a.distance(listener).total_cmp(&b.distance(listener)))
+    else {
+        return false;
+    };
+    let d = nearest.distance(listener).max(1.0);
+    let kind = recorded_kind(d);
+    let species = ["thunder_near", "thunder_mid", "thunder_far"][kind];
+    let held = Held::gather(recordings, audio.is_offline(), species);
+    if held.is_empty() {
+        return false;
+    }
+    let fs = audio.sample_rate();
+    let mut rng = Noise::new(seed ^ 0x5448_554e);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x7444));
+    // Within a kind, nearer is louder (a 1/d fall, gentled: the recordings already differ).
+    let edges = [
+        (100.0, RECORDED_NEAR_M),
+        (RECORDED_NEAR_M, RECORDED_MID_M),
+        (RECORDED_MID_M, 12_000.0),
+    ];
+    let (lo, hi) = edges[kind];
+    let at = ((d - lo) / (hi - lo)).clamp(0.0, 1.0) as f32;
+    let strength = (peak_current_ka.max(1.0) / 30.0).sqrt();
+    let rms = RECORDED_RMS[kind] * strength * (1.6 - 0.9 * at);
+    if !held.play(&mut f, &mut rng, 0.0, rms, 24.0) {
+        return false;
+    }
+    // Heard at the level it was recorded at: the mixer only places it and dulls it a little.
+    let id = audio.play(
+        f,
+        PlayOptions::at(nearest)
+            .range(d as f32 * 0.98, 60_000.0)
+            .no_propagation_delay()
+            .delay((d / speed_of_sound.max(1.0) as f64) as f32)
+            .reverb(0.2),
+    );
+    !id.is_none()
 }
 
 /// Where lightning strikes when the weather doesn't say: somewhere around `listener` (up is
@@ -442,6 +555,27 @@ mod tests {
         let later = rms(4.0, 5.0);
         assert!(later > start * 0.03, "no roll: {start} then {later}");
         assert!(rms(20.0, 21.0) < start * 0.01, "never ends");
+    }
+
+    #[test]
+    fn recorded_thunder_is_picked_by_distance_and_every_kind_has_takes() {
+        assert_eq!(recorded_kind(600.0), 0);
+        assert_eq!(recorded_kind(2_500.0), 1);
+        assert_eq!(recorded_kind(7_000.0), 2);
+        for species in ["thunder_near", "thunder_mid", "thunder_far"] {
+            let cuts: usize = takes()
+                .iter()
+                .filter(|t| t.species == species)
+                .map(|t| t.cuts.len())
+                .sum();
+            assert!(cuts >= 5, "{species}: {cuts} cuts");
+        }
+        // A strike rolls on: every take is long enough to carry the roll.
+        for t in takes() {
+            for c in &t.cuts {
+                assert!(c.end - c.start >= 5.0, "{}: a short cut", t.file);
+            }
+        }
     }
 
     #[test]

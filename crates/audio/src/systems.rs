@@ -1137,7 +1137,10 @@ pub(crate) fn weather_ambience(
             let ground = env.ground(p).map(|g| g.height).unwrap_or(p.y - 1.7);
             let (channel, current) = thunder::random_strike(p, ground, up, 300.0, 8_000.0, seed);
             let speed = audio.speed_of_sound();
-            if let Some(cue) = thunder::play_thunder(&mut audio, &channel, current, speed, seed) {
+            let rec = &mut recordings;
+            if let Some(cue) =
+                thunder::play_thunder(&mut audio, rec, &channel, current, speed, seed)
+            {
                 cues.write(cue);
             }
         }
