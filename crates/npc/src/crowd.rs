@@ -44,7 +44,7 @@ use engine_world::{
 
 use crate::agent::{Npc, NpcMotor, NpcWeapon};
 use crate::bark::{BarkLine, Barks};
-use crate::nav::{NavAgent, NavGrid, NavLinks};
+use crate::nav::{NavAgent, NavGrid, NavLinks, PathStatus};
 use crate::rest::Resting;
 use crate::world_model::TacticalWorld;
 
@@ -80,17 +80,34 @@ const CHAT_CHANCE: f64 = 0.1;
 const CHAT_M: f64 = 2.5;
 /// The run speed `MoveIntent::direction` is a share of (the crowd's motors keep the default).
 const RUN: f32 = 4.5;
+/// On a piece of a ring, a goal nearer than this (m) is walked to straight while its way
+/// is planned.
+const BEELINE_M: f64 = 6.0;
+/// On a piece of a ring, a stroll goes at most this far along it (m): short ways, planned
+/// quickly, that keep to the curve.
+const ARC_STROLL_M: f64 = 45.0;
+
 /// How far ahead a stroller looks for an edge it would walk off (m), and the most it steps
 /// up or down there (stairs are less).
 const EDGE_LOOK_M: f32 = 0.6;
 const EDGE_STEP_M: f64 = 0.75;
 
+/// Grid chunks the edge check may work out a step (the rest wait: nobody steps where the
+/// ground isn't known).
+const FOOTING_BUILDS: usize = 2;
+
 /// Is there somewhere to stand at `to` (X/Z) from `from`: a surface within a step of its
-/// height (not a drop). True where the grid isn't built there (nothing known against it).
-fn footing(nav: &NavGrid, from: DVec3, to: DVec3) -> bool {
+/// height (not a drop). Where the grid isn't worked out yet it is worked out (`builds` a
+/// step at most); past that, no.
+fn footing(w: &mut CrowdWorld, builds: &mut usize, from: DVec3, to: DVec3) -> bool {
     let probe = DVec3::new(to.x, from.y + EDGE_STEP_M, to.z);
-    nav.peek(probe)
-        .is_none_or(|(h, _)| (h - from.y).abs() <= EDGE_STEP_M)
+    let mut got = w.nav.peek(probe);
+    if got.is_none() && !w.nav.built_at(probe) && *builds < FOOTING_BUILDS {
+        *builds += 1;
+        w.nav.ctx(&w.world, &w.ground, &w.water).sample(probe);
+        got = w.nav.peek(probe);
+    }
+    got.is_some_and(|(h, _)| (h - from.y).abs() <= EDGE_STEP_M)
 }
 
 /// The stalls a district's strollers go to: those in it or this near it (m).
@@ -199,6 +216,25 @@ impl CrowdDistrict {
                 dx.hypot(dz)
             }
         }
+    }
+
+    /// Somewhere to stroll to from `from`: anywhere in a box ([`Self::point`]); on a piece of
+    /// a ring, along it within [`ARC_STROLL_M`] either way.
+    pub fn point_near(&self, center: DVec3, from: DVec3, u: f64, v: f64) -> DVec3 {
+        let Some(a) = self.arc else {
+            return self.point(center, u, v);
+        };
+        let span = a.to - a.from;
+        let mid = (a.inner + a.outer) * 0.5;
+        let here = ((from.z - center.z).atan2(from.x - center.x) - a.from)
+            .rem_euclid(std::f64::consts::TAU)
+            .min(span);
+        let reach = ARC_STROLL_M / mid;
+        let lo = (here - reach).max(0.0) / span;
+        let hi = (here + reach).min(span) / span;
+        // `point` keeps a twentieth of the span clear at either end.
+        let v = ((lo + (hi - lo) * v) - 0.05) / 0.9;
+        self.point(center, u, v.clamp(0.0, 1.0))
     }
 
     /// A point in the district from two numbers in 0..1 (evenly over its area; a margin of a
@@ -708,6 +744,7 @@ pub(crate) fn move_crowds(
         .unwrap_or_default();
     let frame_s = w.time.delta_secs();
     let mut plans = 0usize;
+    let mut builds = 0usize;
     for (me, t, mut a, mut intent, mut nav, mut anim, resting) in &mut agents {
         if resting {
             continue;
@@ -727,6 +764,7 @@ pub(crate) fn move_crowds(
             continue;
         };
         let center = dt.translation;
+        let on_ring = district.arc.is_some();
         // Fright: what happened near, or someone running past.
         for &f in &new_frights {
             if !district.contains(center, f) && f.distance(pos) > ALERT_M {
@@ -935,7 +973,7 @@ pub(crate) fn move_crowds(
                     };
                     let spot = lp + right * side * 0.8 - lh.as_dvec3() * 0.2;
                     // No room abreast (a narrow terrace, the edge of a quay): behind instead.
-                    let spot = if footing(&w.nav, pos, spot) {
+                    let spot = if footing(&mut w, &mut builds, pos, spot) {
                         spot
                     } else {
                         lp - lh.as_dvec3() * (0.9 * side.abs())
@@ -1035,7 +1073,7 @@ pub(crate) fn move_crowds(
                                     until,
                                 }
                             } else {
-                                let to = district.point(center, a.roll(), a.roll());
+                                let to = district.point_near(center, pos, a.roll(), a.roll());
                                 Errand::Stroll {
                                     to: DVec3::new(to.x, pos.y, to.z),
                                 }
@@ -1111,12 +1149,26 @@ pub(crate) fn move_crowds(
                 a.next_plan = now + 1.0;
             }
             // A group member walks to its place by its leader; making for shelter, its own way.
+            // With no way planned yet it walks straight there, but on a piece of a ring it
+            // waits for one unless the goal is close: straight at a far goal cuts the corner
+            // off a curved terrace, into its wall or over its lip.
+            let near = !on_ring || DVec2::new(goal.x - pos.x, goal.z - pos.z).length() < BEELINE_M;
             let next =
                 if a.slot > 0 && !a.frightened() && !matches!(a.errand, Errand::Shelter { .. }) {
                     Some(goal)
                 } else {
-                    nav.next_waypoint(pos, 0.5).or(Some(goal))
+                    nav.next_waypoint(pos, 0.5)
+                        .or_else(|| (near || a.frightened()).then_some(goal))
                 };
+            // A stroll that can't be walked (the way ends short of it) is given up for another.
+            if next.is_none()
+                && a.slot == 0
+                && matches!(a.errand, Errand::Stroll { .. })
+                && nav.goal == Some(goal)
+                && matches!(nav.status, Some(PathStatus::Partial | PathStatus::Failed))
+            {
+                a.errand = Errand::None;
+            }
             if let Some(n) = next {
                 dir = (n - pos).as_vec3().with_y(0.0).normalize_or_zero();
             }
@@ -1187,12 +1239,12 @@ pub(crate) fn move_crowds(
         let top = speed.max(0.6) * 1.15;
         v = v.clamp_length_max(top);
         // Never off an edge (a terrace's lip, a quay): turn along it, else stop.
-        if v.length() > 0.1 && !footing(&w.nav, pos, pos + (v.normalize() * EDGE_LOOK_M).as_dvec3())
-        {
+        let ahead = |u: Vec3| pos + (u.normalize() * EDGE_LOOK_M).as_dvec3();
+        if v.length() > 0.1 && !footing(&mut w, &mut builds, pos, ahead(v)) {
             v = [0.6f32, -0.6, 1.3, -1.3]
                 .into_iter()
                 .map(|t| Quat::from_rotation_y(t) * v * t.cos().max(0.3))
-                .find(|u| footing(&w.nav, pos, pos + (u.normalize() * EDGE_LOOK_M).as_dvec3()))
+                .find(|&u| footing(&mut w, &mut builds, pos, ahead(u)))
                 .unwrap_or(Vec3::ZERO);
         }
         if speed == 0.0 && push.length() < 0.25 {

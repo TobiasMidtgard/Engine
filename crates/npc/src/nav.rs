@@ -420,6 +420,14 @@ impl NavGrid {
         Some((col.h[l], col.walk[l]))
     }
 
+    /// Whether the grid is worked out at `p` (X/Z) yet.
+    pub fn built_at(&self, p: DVec3) -> bool {
+        let c = self.settings.cell as f64;
+        let (x, z) = ((p.x / c).floor() as i32, (p.z / c).floor() as i32);
+        self.chunks
+            .contains_key(&(x.div_euclid(CHUNK), z.div_euclid(CHUNK)))
+    }
+
     /// Bind the grid to the world for queries (drops stale chunks if the world changed).
     pub fn ctx<'a>(
         &'a mut self,

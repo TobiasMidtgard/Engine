@@ -26,21 +26,21 @@ use crate::shots_kit::{hold_hour, kit, viewport_only};
 /// City's (its cypress).
 const SETS: &[&str] = &["fetched/city/basin", "fetched/city/arena"];
 /// The floor's edge: the first ring's inner edge from the centre.
-const FLOOR_R: f64 = 100.0;
+pub(crate) const FLOOR_R: f64 = 100.0;
 /// A ring's depth and how much higher each stands than the one below.
-const DEPTH: f64 = 24.0;
+pub(crate) const DEPTH: f64 = 24.0;
 const STEP: f64 = 8.0;
-const RINGS: i32 = 6;
+pub(crate) const RINGS: i32 = 6;
 /// A ring's lane: its middle from the ring's inner edge, and its width. Houses stand on both
 /// sides of it: a front row along the edge over the hollow and a back row against the wall
 /// of the ring above.
-const LANE: f64 = 12.2;
-const LANE_WIDE: f64 = 4.4;
+pub(crate) const LANE: f64 = 12.2;
+pub(crate) const LANE_WIDE: f64 = 4.4;
 /// The dry steps a ring is cut into on the Windward Steps.
 const SIFTS: i32 = 6;
 /// The stairs down the hollow: bearing and width, degrees. They part the districts; the
 /// seventh is the ramp of the Glass Road.
-const STAIRS: [(f64, f64); 8] = [
+pub(crate) const STAIRS: [(f64, f64); 8] = [
     (40.0, 4.0),
     (90.0, 4.0),
     (140.0, 4.0),
@@ -56,17 +56,17 @@ const CATCH_WIDE: f64 = 10.0;
 const CATCH_DEEP: f64 = 5.0;
 
 /// Ring `k`'s inner edge from the centre, and the height of its terrace.
-fn ring_r(k: i32) -> f64 {
+pub(crate) fn ring_r(k: i32) -> f64 {
     FLOOR_R + DEPTH * k as f64
 }
 
-fn ring_y(k: i32) -> f64 {
+pub(crate) fn ring_y(k: i32) -> f64 {
     STEP * (k + 1) as f64
 }
 
 /// The stretch of the hollow between stair `j` and the next, clear of both: from and to,
 /// degrees.
-fn sector(j: usize) -> (f64, f64) {
+pub(crate) fn sector(j: usize) -> (f64, f64) {
     let (a, w) = STAIRS[j];
     let (b, x) = STAIRS[(j + 1) % STAIRS.len()];
     let b = if b < a { b + 360.0 } else { b };
@@ -74,7 +74,7 @@ fn sector(j: usize) -> (f64, f64) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum District {
+pub(crate) enum District {
     HighTerraces,
     Windward,
     Cradle,
@@ -83,7 +83,7 @@ enum District {
     Weighmarket,
 }
 
-fn district(degrees: f64) -> District {
+pub(crate) fn district(degrees: f64) -> District {
     match degrees.rem_euclid(360.0) {
         a if !(40.0..345.0).contains(&a) => District::HighTerraces,
         a if a < 140.0 => District::Windward,
@@ -344,13 +344,13 @@ fn hollow(world: &mut World) {
 /// A building of the city: its kind, the bearing and ring it stands on, the middle of its
 /// foot, its width, height and depth as it stands, and whether it is in the front row.
 #[derive(Debug, Clone)]
-struct House {
-    name: &'static str,
-    at: DVec3,
-    bearing: f64,
-    ring: i32,
-    size: [f64; 3],
-    front: bool,
+pub(crate) struct House {
+    pub(crate) name: &'static str,
+    pub(crate) at: DVec3,
+    pub(crate) bearing: f64,
+    pub(crate) ring: i32,
+    pub(crate) size: [f64; 3],
+    pub(crate) front: bool,
 }
 
 /// An open plot in a ring's front row: its middle's bearing, its ring, how wide it is along
@@ -1139,6 +1139,8 @@ fn build(world: &mut World) {
         houses.len(),
         gaps.len()
     );
+    // `BASIN_PEOPLE` (homes in a hundred lived in): its townsfolk.
+    crate::city_people::basin::people(world, &houses);
 }
 
 /// `--script sifting_basin`: the city by day (views 700 on) and at dusk (720 on).
@@ -1181,6 +1183,13 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
         })),
         Step::Wait(3),
     ];
+    // With people, the world plays for `BASIN_SETTLE` seconds (240) before the pictures, so
+    // they are about their day.
+    if crate::city_people::share("BASIN_PEOPLE") > 0 {
+        let away = dir(0.0) * 900.0 + v(0.0, 3.0, 0.0);
+        let settle_s = env("BASIN_SETTLE", 240) as u32;
+        crate::city_people::settle(&mut steps, "basin", day, settle_s, away);
+    }
     let (rim, rim_y) = (ring_r(RINGS), ring_y(RINGS - 1));
     let (c, f) = (well(), fields());
     // On ring `k` at bearing `a`: `out` metres back from its edge, `up` above its paving.

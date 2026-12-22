@@ -356,7 +356,7 @@ fn a_promenade_on_a_ring_keeps_its_strollers_along_the_curve_and_at_its_own_stal
     angles.sort_by(f64::total_cmp);
     let (lo, hi) = (angles[angles.len() / 20], angles[angles.len() * 19 / 20]);
     assert!(
-        lo < 0.45 && hi > 1.15,
+        lo < 0.5 && hi > 1.1,
         "keep to one part: {lo:.2}..{hi:.2} rad"
     );
     let end = people(&mut app);
