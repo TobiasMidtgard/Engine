@@ -418,18 +418,19 @@ pub(crate) struct ImpactMemory {
     spell_hits: Vec<(DVec3, u8)>,
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn play_world_events(
     mut audio: ResMut<Audio>,
     mut impulses: MessageReader<WorldImpulse>,
     mut traces: MessageReader<ProjectileTrace>,
     mut attacks: MessageReader<AttackEvent>,
     mut contacts: MessageReader<ContactEvent>,
-    (mut stories, mut noises, settings, mut spell_cues): (
+    (mut stories, mut noises, settings, mut spell_cues, mut recordings): (
         MessageReader<engine_world::StoryEvent>,
         MessageReader<engine_world::NoiseEvent>,
         Res<crate::AudioSettings>,
         MessageReader<engine_world::SpellCue>,
+        ResMut<crate::recordings::Recordings>,
     ),
     transforms: Query<&GlobalTransform>,
     windows: Query<(), With<engine_world::AttackWindow>>,
@@ -500,8 +501,9 @@ pub(crate) fn play_world_events(
             && settings.blasts_by_kind
         {
             let seed = audio.next_seed();
+            let wait = audio.is_offline();
             let voice = audio.play(
-                crate::collapsing::giving_way_sound(fs, seed, size),
+                crate::collapsing::giving_way_sound(fs, seed, size, &mut recordings, wait),
                 PlayOptions::at(i.center)
                     .range(4.0 + 3.0 * size, 600.0)
                     .gain_db(2.0)

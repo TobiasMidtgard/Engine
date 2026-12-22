@@ -15,8 +15,10 @@
 use engine_core::math::DVec3;
 use engine_world::{NoiseEvent, WorldImpulse};
 
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 
 /// How near a spell's impact cue an impulse is the spell's own, m.
 pub const CUE_NEAR_M: f64 = 2.0;
@@ -43,11 +45,28 @@ pub(crate) fn collapse_size(i: &WorldImpulse, noises: &[NoiseEvent]) -> Option<f
 }
 
 /// A structure of `size` giving way: the crack, the groan and grind, the grit and the rumble.
-pub(crate) fn giving_way_sound(fs: f32, seed: u64, size: f32) -> Foley {
+/// Recorded rubble pouring and wood cracking go under it where there are takes (`falls.json`).
+pub(crate) fn giving_way_sound(
+    fs: f32,
+    seed: u64,
+    size: f32,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x4749_5645));
     let mut rng = Noise::new(seed | 1);
     let k = size.clamp(0.4, 4.0);
     let g = k.sqrt();
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5255_4242),
+    };
+    let rubble = rec.take(&mut f, "rubble_collapse", 0.06, 0.05 * g, 1.5 + 0.7 * k);
+    let crack = rec.take(&mut f, "wood_crack", 0.0, 0.06 * g, 0.7);
+    if rubble || crack {
+        f.synth = 0.6;
+    }
     let low = 1.0 / k.powf(0.25);
     // The crack running through it: a sharp split and a run of smaller ones.
     f.burst(0.0, 0.05, Biquad::bandpass(fs, 1_800.0, 0.6), 0.4 * g, 0.03);
@@ -156,7 +175,7 @@ mod tests {
         assert!(collapse_size(&i, &[]).is_none());
         let bang = WorldImpulse { energy_j: 2e5, ..i };
         assert!(collapse_size(&bang, &[n]).is_none());
-        let mut f = giving_way_sound(48_000.0, 4, 1.5);
+        let mut f = giving_way_sound(48_000.0, 4, 1.5, &mut Recordings::default(), false);
         let mut buf = vec![0.0f32; 48_000 * 6];
         let len = f.fill(&mut buf);
         assert!(len < buf.len() && len > 48_000 * 2);

@@ -15,19 +15,62 @@
 //! The landing impulse is not also heard as an explosion (`systems.rs`).
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{BurnState, Combustible, GroundContact, NoiseEvent, WorldImpulse};
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise, Resonator};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, VoiceId};
 
 /// Wood drier than this is a dead or burnt tree's.
 pub const DRY_MOISTURE: f32 = 0.3;
 /// A tree heard coming down within this, m.
 pub const FALL_M: f32 = 350.0;
+
+/// Recorded takes (`assets/audio/falls.json`): `tree_crash` and `tree_crash_dry` (a tree
+/// landing, green or dead), `tree_creak` (the trunk cracking and groaning as it goes),
+/// `wood_crack`, `branch_snap`, `rubble_collapse` (`collapsing.rs`) and `earth_thud`
+/// (`mighty.rs`).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/falls.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/falls.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// The trunk cracking and groaning as a tree starts to go, recorded: `None` where there is
+/// no take (the fall's own synthesised hinge carries it).
+pub(crate) fn creak_sound(
+    fs: f32,
+    seed: u64,
+    size: f32,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Option<Foley> {
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x4352_454b));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed | 1),
+    };
+    let rms = 0.03 * (0.5 + 0.5 * size.min(2.0));
+    rec.take(&mut f, "tree_creak", 0.0, rms, 3.2).then_some(f)
+}
 
 /// A tree's size from the noise of its felling (Foliage: `30 + 40 × size` m).
 pub fn size_from_felling(radius: f32) -> Option<f32> {
@@ -70,6 +113,8 @@ pub struct FallSound {
     omega: f32,
     s_tilt: f32,
     s_omega: f32,
+    /// How loud the synthesised hinge is (lower under a recorded creak).
+    hinge: f32,
     // The hinge's fibres popping.
     pop_in: u32,
     pop_env: f32,
@@ -99,6 +144,7 @@ impl FallSound {
             omega: 0.0,
             s_tilt: 0.0,
             s_omega: 0.0,
+            hinge: 1.0,
             pop_in: (fs * 0.05) as u32,
             pop_env: 0.0,
             pop_decay: 0.0,
@@ -132,6 +178,7 @@ impl crate::Sound for FallSound {
         match name {
             "tilt" => self.tilt = value.clamp(0.0, 2.0),
             "omega" => self.omega = value.clamp(0.0, 20.0),
+            "hinge" => self.hinge = value.clamp(0.0, 1.0),
             _ => {}
         }
     }
@@ -153,7 +200,7 @@ impl crate::Sound for FallSound {
             }
             self.retune_in -= 1;
             // How much of the hinge still holds.
-            let hold = (1.0 - self.s_tilt / 0.75).clamp(0.0, 1.0);
+            let hold = (1.0 - self.s_tilt / 0.75).clamp(0.0, 1.0) * self.hinge;
             let mut y = 0.0;
             // Fibres popping, faster as it leans.
             if self.pop_in == 0 {
@@ -235,11 +282,32 @@ fn crack(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32, low: bool) {
 }
 
 /// The landing: the crown crashing, the trunk's thud and bounce, the settling.
-pub(crate) fn crash_sound(fs: f32, seed: u64, size: f32, tip_mps: f32, dry: bool) -> Foley {
+pub(crate) fn crash_sound(
+    fs: f32,
+    seed: u64,
+    size: f32,
+    tip_mps: f32,
+    dry: bool,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x4352_4153));
     let mut rng = Noise::new(seed | 1);
     let k = size.clamp(0.1, 3.0);
     let g = k.sqrt() * (tip_mps / 20.0).clamp(0.4, 1.5);
+    // A real tree landing, with the synthesis under it for weight and the settling.
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5245_4320),
+    };
+    let crash = if dry { "tree_crash_dry" } else { "tree_crash" };
+    if rec.take(&mut f, crash, 0.0, 0.09 * g, 3.5) {
+        f.synth = 0.45;
+        for at in [rng.range(0.7, 1.1), rng.range(1.3, 2.0)] {
+            rec.take(&mut f, "branch_snap", at, 0.025 * g, 0.7);
+        }
+    }
     let leafy = if dry { 0.2 } else { 1.0 };
     // The crown: twigs and branches snapping all at once, leaves thrashing.
     let twigs = 25 + (k * 30.0) as u32;
@@ -328,6 +396,7 @@ pub(crate) fn felled_sounds(
     mut contacts: MessageReader<GroundContact>,
     new: Query<(&Transform, &Combustible), Added<Combustible>>,
     bodies: Query<&Transform>,
+    mut recordings: ResMut<Recordings>,
     mut state: ResMut<Felled>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -344,6 +413,7 @@ pub(crate) fn felled_sounds(
     let dt = time.delta_secs();
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     let noises: Vec<NoiseEvent> = noises.read().copied().collect();
     // Felled: a new combustible body with a noise of its own.
     for n in &noises {
@@ -369,6 +439,17 @@ pub(crate) fn felled_sounds(
         );
         if voice.is_none() {
             continue;
+        }
+        // The trunk cracking at the cut, recorded where there is a take.
+        if let Some(creak) = creak_sound(fs, st.played ^ 0x4849_4e47, size, &mut recordings, wait) {
+            audio.set_param(voice, "hinge", 0.35);
+            audio.play(
+                creak,
+                PlayOptions::at(t.translation + DVec3::Y)
+                    .range(3.0 + 2.0 * size, FALL_M)
+                    .reverb(0.35)
+                    .outdoors(),
+            );
         }
         cues.write(AudioCue {
             voice,
@@ -444,7 +525,15 @@ pub(crate) fn felled_sounds(
         }
         st.played += 1;
         let voice = audio.play(
-            crash_sound(fs, st.played ^ 0x5452_4545, size, tip, dry),
+            crash_sound(
+                fs,
+                st.played ^ 0x5452_4545,
+                size,
+                tip,
+                dry,
+                &mut recordings,
+                wait,
+            ),
             PlayOptions::at(at + DVec3::Y)
                 .range(4.0 + 3.0 * size, FALL_M)
                 .gain_db(3.0)
@@ -493,7 +582,15 @@ mod tests {
     #[test]
     fn a_crash_is_loud_then_settles_and_a_dry_tree_thrashes_less() {
         let render = |dry| {
-            let mut f = crash_sound(48_000.0, 5, 1.0, 22.0, dry);
+            let mut f = crash_sound(
+                48_000.0,
+                5,
+                1.0,
+                22.0,
+                dry,
+                &mut Recordings::default(),
+                false,
+            );
             let mut buf = vec![0.0f32; 48_000 * 4];
             let n = f.fill(&mut buf);
             assert!(n < buf.len());

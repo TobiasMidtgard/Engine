@@ -21,8 +21,10 @@ use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::{NoiseEvent, StoryEvent, WorldImpulse};
 
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
 /// A Felt swing's noise radius over its impulse's reach (the game: `bend_m × 2` over
@@ -164,10 +166,31 @@ fn ring(f: &mut Foley, at: f32, len: f32, low_hz: f32, whump: f32, hush: f32) {
 }
 
 /// One blow on the ground, heard.
-pub(crate) fn blow_sound(fs: f32, seed: u64, blow: Blow) -> Foley {
+/// A recorded heavy thud into earth goes under an Awakened or Ascendant blow where there is a
+/// take (`falls.json`, `earth_thud`).
+pub(crate) fn blow_sound(
+    fs: f32,
+    seed: u64,
+    blow: Blow,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x4d49_4748));
     let mut rng = Noise::new(seed | 1);
     let k = blow.size();
+    let thud = match blow.tier {
+        Tier::Felt => 0.0,
+        Tier::Awakened => 0.1 * k.sqrt(),
+        Tier::Ascendant => 0.16 * k.sqrt(),
+    };
+    if thud > 0.0 {
+        let mut rec = Rec {
+            recordings,
+            wait,
+            rng: Noise::new(seed ^ 0x5448_5544),
+        };
+        rec.take(&mut f, "earth_thud", 0.0, thud, 1.0);
+    }
     match blow.tier {
         Tier::Felt => {
             // Air pushed down, then the grass hushing flat as it runs out.
@@ -287,6 +310,7 @@ pub(crate) fn mighty_sounds(
     mut impulses: MessageReader<WorldImpulse>,
     mut noises: MessageReader<NoiseEvent>,
     mut stories: MessageReader<StoryEvent>,
+    mut recordings: ResMut<Recordings>,
     mut state: ResMut<Mighty>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -304,6 +328,7 @@ pub(crate) fn mighty_sounds(
     let noises: Vec<NoiseEvent> = noises.read().copied().collect();
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     for i in impulses.read() {
         let Some(who) = i.source else { continue };
         let blow = if let Some(&(_, tier, energy_j)) = seen.iter().find(|s| s.0 == who) {
@@ -335,7 +360,7 @@ pub(crate) fn mighty_sounds(
             Tier::Ascendant => (4.0 + 0.3 * blow.reach_m, 4.0),
         };
         let id = audio.play(
-            blow_sound(fs, state.played ^ 0x504f_5745, blow),
+            blow_sound(fs, state.played ^ 0x504f_5745, blow, &mut recordings, wait),
             PlayOptions::at(at)
                 .range(near, heard * 2.0)
                 .gain_db(gain)
@@ -397,6 +422,8 @@ mod tests {
                 air_mps: 3.0,
                 reach_m: 2.0,
             },
+            &mut Recordings::default(),
+            false,
         ));
         let awakened = render(blow_sound(
             48_000.0,
@@ -407,6 +434,8 @@ mod tests {
                 air_mps: 10.0,
                 reach_m: 5.0,
             },
+            &mut Recordings::default(),
+            false,
         ));
         let ascendant = render(blow_sound(
             48_000.0,
@@ -417,6 +446,8 @@ mod tests {
                 air_mps: 22.0,
                 reach_m: 9.0,
             },
+            &mut Recordings::default(),
+            false,
         ));
         assert!(felt.len() < awakened.len() && awakened.len() < ascendant.len());
         let r: Vec<f32> = [&felt, &awakened, &ascendant]

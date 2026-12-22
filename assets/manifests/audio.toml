@@ -7964,3 +7964,165 @@ sha256 = "0f40569f8a4e177f37d901caefab26a3da1d85290a0f1f397fa07ca38439aea1"
 license = "CC0-1.0"
 source = "https://freesound.org/people/monsterthing/sounds/663651/"
 author = "monsterthing"
+
+# Trees, collapses and heavy blows: tree falls, cracking wood, branches, rubble, thuds
+# Falls (tree_fall): A big conifer creaks and groans, then crashes to the ground.
+[[file]]
+path = "audio/foley/falls/kinoton_tree_fall_494071.ogg"
+url = "https://cdn.freesound.org/previews/494/494071_2247456-hq.ogg"
+sha256 = "29223f960142cc246f2b70ebcb8eb595ba69c8624b5a58d002e99823845fabf9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/494071/"
+author = "Kinoton"
+# Falls (tree_fall): A dead lodgepole pine: dry cracks, then a loud crash on the forest floor.
+[[file]]
+path = "audio/foley/falls/ozymandias37_tree_fall_867699.ogg"
+url = "https://cdn.freesound.org/previews/867/867699_11162537-hq.ogg"
+sha256 = "5eafa2ad38cf0551b859e87ad8154658abf07bc8e6604452b0f003f3cd3b791c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ozymandias37/sounds/867699/"
+author = "ozymandias37"
+# Falls (tree_fall): A tall dead pine felled: splintering and cracking, then a heavy crash.
+[[file]]
+path = "audio/foley/falls/ozymandias37_tree_fall_869103.ogg"
+url = "https://cdn.freesound.org/previews/869/869103_11162537-hq.ogg"
+sha256 = "16df6766a327cd50eac0703c0a364f75b41fef4718cb4af361471c68ad145e45"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ozymandias37/sounds/869103/"
+author = "ozymandias37"
+# Falls (tree_fall): A dead pine cracking and crashing onto the forest floor, take 2.
+[[file]]
+path = "audio/foley/falls/ozymandias37_tree_fall_867720.ogg"
+url = "https://cdn.freesound.org/previews/867/867720_11162537-hq.ogg"
+sha256 = "f17720c63da78afae61d5ebdf6e7b6efa17b41617d8e71fad187d7c58b7d53fd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ozymandias37/sounds/867720/"
+author = "ozymandias37"
+# Falls (tree_fall): A big tree cut down on a farm, falling and crashing.
+[[file]]
+path = "audio/foley/falls/ecfike_tree_fall_139952.ogg"
+url = "https://cdn.freesound.org/previews/139/139952_2337290-hq.ogg"
+sha256 = "df659b9d3d0f00c4ed491c1076d2fca8f3bbddadf0943fc79cf3ac3f9bf351da"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ecfike/sounds/139952/"
+author = "ecfike"
+# Falls (tree_fall): A pine cut down, falling and crashing through other trees.
+[[file]]
+path = "audio/foley/falls/cosmicembers_tree_fall_165551.ogg"
+url = "https://cdn.freesound.org/previews/165/165551_2895542-hq.ogg"
+sha256 = "039ecad222a87466d56c069139ec49ef185eff384d631ce5f731d18866fc242f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CosmicEmbers/sounds/165551/"
+author = "CosmicEmbers"
+# Falls (wood_crack): Wood cracking (a tree).
+[[file]]
+path = "audio/foley/falls/utsuru_wood_crack_183452.ogg"
+url = "https://cdn.freesound.org/previews/183/183452_418644-hq.ogg"
+sha256 = "5b03c03739bae2aff09709d07adc686e0a567c47112fce7e0587962b5bd7d189"
+license = "CC0-1.0"
+source = "https://freesound.org/people/utsuru/sounds/183452/"
+author = "utsuru"
+# Falls (wood_crack): Wood cracking (a tree), short.
+[[file]]
+path = "audio/foley/falls/utsuru_wood_crack_183453.ogg"
+url = "https://cdn.freesound.org/previews/183/183453_418644-hq.ogg"
+sha256 = "a4f78d407ddc09da4d3e185189c5736f65e8231e29bf088066d956e86275ff56"
+license = "CC0-1.0"
+source = "https://freesound.org/people/utsuru/sounds/183453/"
+author = "utsuru"
+# Falls (wood_crack): A tree branch breaking: cracks and sticks.
+[[file]]
+path = "audio/foley/falls/speedygonzo_wood_crack_257652.ogg"
+url = "https://cdn.freesound.org/previews/257/257652_3865966-hq.ogg"
+sha256 = "155eb20fecd18fe97c4e61bbfe4f4b59a3ceb0ed9427026691d38d4a7a418018"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/speedygonzo/sounds/257652/"
+author = "speedygonzo"
+# Falls (wood_crack): Wood cracking.
+[[file]]
+path = "audio/foley/falls/diramus_wood_crack_351422.ogg"
+url = "https://cdn.freesound.org/previews/351/351422_5690194-hq.ogg"
+sha256 = "759c18a838682ab107cbc17782d4138c749c6af314ebfca0879036f68f876f1e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Diramus/sounds/351422/"
+author = "Diramus"
+# Falls (branch_snap): Dry branches, small to arm-thick, breaking and cracking.
+[[file]]
+path = "audio/foley/falls/herbertboland_branch_snap_33206.ogg"
+url = "https://cdn.freesound.org/previews/33/33206_129090-hq.ogg"
+sha256 = "8694b3bed28adeca7735e220fbff9f7f9f2cb00204266d4d25f5b08496859a73"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/HerbertBoland/sounds/33206/"
+author = "HerbertBoland"
+# Falls (branch_snap): A branch breaking in a forest.
+[[file]]
+path = "audio/foley/falls/kyles_branch_snap_452570.ogg"
+url = "https://cdn.freesound.org/previews/452/452570_612689-hq.ogg"
+sha256 = "baf6eda6dad76f9edb05f51cc26495b014049d2ac59d2c08d3eb41a247c5b8e0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/452570/"
+author = "kyles"
+# Falls (branch_snap): A tree branch snapped.
+[[file]]
+path = "audio/foley/falls/ceberation_branch_snap_235508.ogg"
+url = "https://cdn.freesound.org/previews/235/235508_3770095-hq.ogg"
+sha256 = "e6c63494afbd5954c43a3b12f579058e68e67b016a90ff334a937119f0e23136"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/ceberation/sounds/235508/"
+author = "ceberation"
+# Falls (rubble_collapse): A load of clay bricks falling, like a brick wall collapsing.
+[[file]]
+path = "audio/foley/falls/benboncan_rubble_collapse_77074.ogg"
+url = "https://cdn.freesound.org/previews/77/77074_634166-hq.ogg"
+sha256 = "656bcf63328c797a3c106fadac09a22aaa17668eacdce1dc81d83939461c41ea"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77074/"
+author = "Benboncan"
+# Falls (rubble_collapse): A rockfall and slide of spoil in an abandoned lead mine.
+[[file]]
+path = "audio/foley/falls/benboncan_rubble_collapse_60085.ogg"
+url = "https://cdn.freesound.org/previews/60/60085_634166-hq.ogg"
+sha256 = "0a3d799b93cd2a4681add838a644bbfb3f4bba81f4d5024bc37d66074ee9b1bd"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/60085/"
+author = "Benboncan"
+# Falls (rubble_collapse): Small boulders crashing and rolling down a slope.
+[[file]]
+path = "audio/foley/falls/alancat_rubble_collapse_381645.ogg"
+url = "https://cdn.freesound.org/previews/381/381645_5486695-hq.ogg"
+sha256 = "218ca6aed51bef2d58e9bf7455e8e1a509ae7b9db4c811860a5190fd397d9a92"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AlanCat/sounds/381645/"
+author = "AlanCat"
+# Falls (earth_thud): A very heavy body falling on dirt.
+[[file]]
+path = "audio/foley/falls/leonelmail_earth_thud_504626.ogg"
+url = "https://cdn.freesound.org/previews/504/504626_4437257-hq.ogg"
+sha256 = "7d50922d1789c5470ef0abcd755f4f85bf9949af097b027d21636ba31381b9ec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/leonelmail/sounds/504626/"
+author = "leonelmail"
+# Falls (earth_thud): A log thrown onto forest ground: a heavy thump and crunch.
+[[file]]
+path = "audio/foley/falls/kev_durr_earth_thud_396509.ogg"
+url = "https://cdn.freesound.org/previews/396/396509_5415774-hq.ogg"
+sha256 = "b1f8ca9d8458abb950967b9ef1bec756dcfef7f8073801627022c2a7548ee993"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kev_durr/sounds/396509/"
+author = "kev_durr"
+# Falls (earth_thud): A heavy metal object hitting dirt: a deep thud.
+[[file]]
+path = "audio/foley/falls/7of9designs_earth_thud_640204.ogg"
+url = "https://cdn.freesound.org/previews/640/640204_12131847-hq.ogg"
+sha256 = "eb29896b9676177d32ba0957cc1ed0956fc7fe04801a2bbfefbd96bb2c636e44"
+license = "CC0-1.0"
+source = "https://freesound.org/people/7of9Designs/sounds/640204/"
+author = "7of9Designs"
+# Falls (earth_thud): A body fall on hard dirt: a deep heavy thud.
+[[file]]
+path = "audio/foley/falls/jjhouse4_earth_thud_203039.ogg"
+url = "https://cdn.freesound.org/previews/203/203039_3685042-hq.ogg"
+sha256 = "5738f90e6b85fb5b166ec864efd228045240f706345ee80dcd063ec8b36ecfd6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jjhouse4/sounds/203039/"
+author = "jjhouse4"
