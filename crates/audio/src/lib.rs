@@ -114,6 +114,7 @@ pub mod snowday;
 pub mod soaked;
 pub mod speech;
 pub mod spells;
+pub mod stealthy;
 pub mod stream;
 mod systems;
 pub mod table;
@@ -273,6 +274,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<booms::Booms>()
             .init_resource::<rushing::Rushes>()
             .init_resource::<drenched::Drenched>()
+            .init_resource::<stealthy::Stealthy>()
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<pour::Pours>()
@@ -383,6 +385,7 @@ impl Plugin for AudioPlugin {
                         shouldered::shouldered_sounds,
                         rushing::rushing_sounds,
                         drenched::drenched_sounds,
+                        stealthy::stealthy_sounds,
                         (
                             happenings::happening_sounds,
                             interface::interface_sounds,
@@ -898,6 +901,9 @@ pub struct AudioSettings {
     /// Caught in the rain: the crowd running for the doorways with a hand over the head, some
     /// gasping, groaning, laughing or calling to each other (`drenched.rs`).
     pub caught_in_rain: bool,
+    /// The thief's small sounds: a pebble thrown landing on its floor, a candle, lantern or
+    /// torch put out, a lamp lit again (`stealthy.rs`).
+    pub stealthy: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1055,6 +1061,7 @@ impl Default for AudioSettings {
             sonic_booms: true,
             rushing_air: true,
             caught_in_rain: true,
+            stealthy: true,
             battening: true,
             shouldered: true,
             smithy: true,

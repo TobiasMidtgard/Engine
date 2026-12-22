@@ -7790,3 +7790,54 @@ fn covering_heads_in_the_rain_cries_out_a_few_times_but_not_for_those_already_co
     // Twenty caught at once: some cry out, at most a handful in a few seconds.
     assert!((1..=5).contains(&cries), "{cries}");
 }
+
+#[test]
+fn a_pebble_lands_where_its_noise_is_and_a_far_lamp_goes_out_unheard() {
+    use engine_world::{NoiseEvent, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(1.0, 1.0, -1.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(60.0, 1.0, 0.0)).id();
+    let landed = |app: &mut App, radius: f32| {
+        app.world.write_message(StoryEvent {
+            kind: "stone_landed".into(),
+            item: "hard".into(),
+            amount: f64::from(radius),
+            ..Default::default()
+        });
+    };
+    app.world.write_message(NoiseEvent {
+        position: DVec3::new(-5.0, 0.0, -8.0),
+        radius: 18.0,
+        source: None,
+    });
+    landed(&mut app, 18.0);
+    // A story with no noise of its radius: nowhere to put it.
+    landed(&mut app, 12.0);
+    for (lamp, kind) in [
+        (near, "lamp_doused"),
+        (far, "lamp_doused"),
+        (near, "lamp_lit"),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            target: Some(lamp),
+            item: "candle".into(),
+            ..Default::default()
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..10 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("stealth."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["stealth.doused", "stealth.lit", "stealth.stone"]);
+}
