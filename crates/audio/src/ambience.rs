@@ -593,7 +593,91 @@ pub struct FireSound {
     snap_rate: f32,
     big: f32,
     beam_rate: f32,
+    /// Recorded fires of each size under the modelled one, once takes have loaded.
+    beds: Option<Box<FireBeds>>,
 }
+
+/// Recorded fires: a campfire, a bonfire, a burning building, a forest fire.
+#[derive(Clone, Default)]
+pub struct FireTakes {
+    pub camp: Held,
+    pub bonfire: Held,
+    pub building: Held,
+    pub forest: Held,
+}
+
+impl FireTakes {
+    pub(crate) fn gather(recordings: &mut Recordings, wait: bool) -> Self {
+        Self {
+            camp: Held::gather(recordings, wait, "fire_camp"),
+            bonfire: Held::gather(recordings, wait, "fire_bonfire"),
+            building: Held::gather(recordings, wait, "fire_building"),
+            forest: Held::gather(recordings, wait, "fire_forest"),
+        }
+    }
+
+    /// Whether every size of fire has its takes.
+    pub fn is_complete(&self) -> bool {
+        !(self.camp.is_empty()
+            || self.bonfire.is_empty()
+            || self.building.is_empty()
+            || self.forest.is_empty())
+    }
+}
+
+struct FireBeds {
+    /// camp, bonfire, building, forest.
+    beds: [Bed; 4],
+    scratch: Vec<f32>,
+}
+
+/// Recorded takes (`assets/audio/fires.json`): `fire_camp`, `fire_bonfire`, `fire_building`,
+/// `fire_forest`.
+pub fn fire_takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/fires.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/fires.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// The sizes, m², at which each recorded fire plays alone: a campfire, a bonfire, a burning
+/// house, a forest front.
+const FIRE_SIZES: [f32; 4] = [1.5, 15.0, 150.0, 1_200.0];
+
+/// How much of each recorded fire plays under a fire of `size` m² (their squares sum to 1):
+/// the two whose sizes it lies between, by the logarithm of its size.
+pub fn fire_shares(size: f32) -> [f32; 4] {
+    let x = size.clamp(FIRE_SIZES[0], FIRE_SIZES[3]).ln();
+    let mut w = [0.0f32; 4];
+    for k in 0..3 {
+        let (a, b) = (FIRE_SIZES[k].ln(), FIRE_SIZES[k + 1].ln());
+        if x <= b {
+            let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+            w[k] = (1.0 - t).sqrt();
+            w[k + 1] = t.sqrt();
+            return w;
+        }
+    }
+    w[3] = 1.0;
+    w
+}
+
+/// The recorded fire's RMS for the modelled fire's level.
+const FIRE_GAIN: f32 = 0.15;
+/// Each recorded size against the others: the crackling small fires are levelled by their
+/// pops (a pop stays within 26 dB of the bed), so they sit a little low by RMS.
+const FIRE_BED_LEVEL: [f32; 4] = [1.4, 1.5, 1.0, 1.0];
+/// The modelled fire under the recorded one.
+const FIRE_UNDER_RECORDED: f32 = 0.5;
 
 /// A beam or rafter cracking in a big fire: a splintering burst and the timber's low ring.
 struct Beam {
@@ -644,7 +728,38 @@ impl FireSound {
             snap_rate: 0.0,
             big: 0.0,
             beam_rate: 0.0,
+            beds: None,
         }
+    }
+
+    /// Recorded fire under the modelled one, by its size, where there are takes (a size with
+    /// none of its own borrows the nearest's).
+    pub fn with_takes(mut self, takes: FireTakes, seed: u64) -> Self {
+        let all = [takes.camp, takes.bonfire, takes.building, takes.forest];
+        if all.iter().all(|h| h.is_empty()) {
+            return self;
+        }
+        let pick = |k: usize| {
+            let mut order: Vec<usize> = (0..4).collect();
+            order.sort_by_key(|&j| (j as i32 - k as i32).abs());
+            order
+                .into_iter()
+                .map(|j| all[j].clone())
+                .find(|h| !h.is_empty())
+                .unwrap_or_default()
+        };
+        let fs = self.fs;
+        let bed = |k: usize| Bed::new(fs, pick(k), 2.0, seed ^ (0x4649_5245 + k as u64));
+        self.beds = Some(Box::new(FireBeds {
+            beds: [bed(0), bed(1), bed(2), bed(3)],
+            scratch: Vec::new(),
+        }));
+        self
+    }
+
+    /// Whether recorded fire plays under the modelled one.
+    pub fn is_recorded(&self) -> bool {
+        self.beds.is_some()
     }
 
     /// How much of a big fire's character `size` m² has: 0 below a large bonfire, 1 for a
@@ -786,6 +901,21 @@ impl Sound for FireSound {
                 b.burst > 1e-4 || b.splinters > 0 || !b.modes[0].quiet() || !b.modes[1].quiet()
             });
             *o = roar + hiss + crackle * level * 1.6 + big + beams * level * 0.9;
+        }
+        if let Some(b) = &mut self.beds {
+            for o in out.iter_mut() {
+                *o *= FIRE_UNDER_RECORDED;
+            }
+            let level = FIRE_GAIN * Self::level(self.size);
+            b.scratch.clear();
+            b.scratch.resize(out.len(), 0.0);
+            let shares = fire_shares(self.size);
+            for ((bed, share), bed_level) in b.beds.iter_mut().zip(shares).zip(FIRE_BED_LEVEL) {
+                bed.fill(&mut b.scratch, level * share * bed_level);
+            }
+            for (o, v) in out.iter_mut().zip(&b.scratch) {
+                *o += v;
+            }
         }
         out.len()
     }
@@ -1407,6 +1537,33 @@ mod tests {
         w.set_param("speed", 12.0);
         w.set_param("wind", 12.0);
         assert!(rms_of(&mut w, 2.0) > 1e-3);
+    }
+
+    #[test]
+    fn fires_have_recordings_for_every_size_and_burn_without_them() {
+        for species in ["fire_camp", "fire_bonfire", "fire_building", "fire_forest"] {
+            let cuts: Vec<_> = fire_takes()
+                .iter()
+                .filter(|t| t.species == species)
+                .flat_map(|t| t.cuts.iter())
+                .collect();
+            assert!(cuts.len() >= 12, "{species}: {} cuts", cuts.len());
+            assert!(cuts.iter().all(|c| c.end - c.start > 7.0), "{species}");
+        }
+        assert!(fire_takes().iter().all(|t| t.file.starts_with("audio/")));
+        // The shares hand over from campfire to forest fire with equal power.
+        for size in [0.5, 1.5, 5.0, 40.0, 300.0, 1_200.0, 9_000.0] {
+            let p: f32 = fire_shares(size).iter().map(|s| s * s).sum();
+            assert!((p - 1.0).abs() < 1e-4, "{size}: {p}");
+        }
+        assert_eq!(fire_shares(1.0)[0], 1.0);
+        assert_eq!(fire_shares(5_000.0)[3], 1.0);
+        // With nothing loaded the fire is its modelled self.
+        let mut recordings = Recordings::default();
+        let mut f = FireSound::new(FS, 4).with_takes(FireTakes::gather(&mut recordings, false), 4);
+        assert!(!f.is_recorded());
+        f.set_param("size", 15.0);
+        assert!(rms_of_mono(&mut f, 2.0) > 1e-4);
     }
 
     fn render(sound: &mut dyn Sound, secs: f32) -> Vec<f32> {

@@ -1,0 +1,671 @@
+{
+ "_about": "Fire beds (engine_audio::ambience::FireSound): fire_camp, fire_bonfire, fire_building, fire_forest, handed over by the fire's size. 12 s cuts at the file's steady level (99.9th percentile under 12x RMS; crackling windows store rms >= peak/20 so a pop stays within 26 dB of the bed). Cut by scratchpad r129/cut.py.",
+ "files": [
+  {
+   "species": "fire_camp",
+   "calls": [
+    "fire_camp"
+   ],
+   "file": "audio/ambience/fires/bockelsound_fire_camp_488627.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03754,
+     "crest": 44.2
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.01618,
+     "crest": 16.6
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.04144,
+     "crest": 48.5
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03103,
+     "crest": 35.8
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.04311,
+     "crest": 42.1
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.04766,
+     "crest": 41.3
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.03706,
+     "crest": 35.2
+    },
+    {
+     "start": 84.5,
+     "end": 93.87,
+     "rms": 0.04708,
+     "crest": 45.3
+    }
+   ]
+  },
+  {
+   "species": "fire_building",
+   "calls": [
+    "fire_building"
+   ],
+   "file": "audio/ambience/fires/craigsmith_fire_building_483312.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.04679,
+     "crest": 5.8
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.04141,
+     "crest": 6.3
+    },
+    {
+     "start": 24.5,
+     "end": 39.7,
+     "rms": 0.04053,
+     "crest": 5.7
+    }
+   ]
+  },
+  {
+   "species": "fire_building",
+   "calls": [
+    "fire_building"
+   ],
+   "file": "audio/ambience/fires/craigsmith_fire_building_483313.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03848,
+     "crest": 5.9
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.04017,
+     "crest": 6.1
+    },
+    {
+     "start": 24.5,
+     "end": 42.41,
+     "rms": 0.04034,
+     "crest": 5.7
+    }
+   ]
+  },
+  {
+   "species": "fire_building",
+   "calls": [
+    "fire_building"
+   ],
+   "file": "audio/ambience/fires/craigsmith_fire_building_483317.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.04505,
+     "crest": 17.9
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03999,
+     "crest": 14.2
+    },
+    {
+     "start": 24.5,
+     "end": 32.72,
+     "rms": 0.03389,
+     "crest": 14.5
+    }
+   ]
+  },
+  {
+   "species": "fire_building",
+   "calls": [
+    "fire_building"
+   ],
+   "file": "audio/ambience/fires/craigsmith_fire_building_483323.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03611,
+     "crest": 5.4
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.04817,
+     "crest": 4.3
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03573,
+     "crest": 4.7
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03638,
+     "crest": 6.3
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.06099,
+     "crest": 4.2
+    },
+    {
+     "start": 60.5,
+     "end": 73.03,
+     "rms": 0.05124,
+     "crest": 4.3
+    }
+   ]
+  },
+  {
+   "species": "fire_camp",
+   "calls": [
+    "fire_camp"
+   ],
+   "file": "audio/ambience/fires/dobroide_fire_camp_65748.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03177,
+     "crest": 60.8
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.04541,
+     "crest": 88.3
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.05112,
+     "crest": 92.7
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.02983,
+     "crest": 59.1
+    }
+   ]
+  },
+  {
+   "species": "fire_forest",
+   "calls": [
+    "fire_forest"
+   ],
+   "file": "audio/ambience/fires/goochiano_fire_forest_755367.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 5,
+     "end": 17.0,
+     "rms": 0.05221,
+     "crest": 19.2
+    },
+    {
+     "start": 17.0,
+     "end": 29.0,
+     "rms": 0.05107,
+     "crest": 19.3
+    },
+    {
+     "start": 29.0,
+     "end": 41.0,
+     "rms": 0.0516,
+     "crest": 19.7
+    },
+    {
+     "start": 41.0,
+     "end": 50.37,
+     "rms": 0.04921,
+     "crest": 25.7
+    }
+   ]
+  },
+  {
+   "species": "fire_bonfire",
+   "calls": [
+    "fire_bonfire"
+   ],
+   "file": "audio/ambience/fires/juskiddink_fire_bonfire_65795.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.04893,
+     "crest": 83.7
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.06338,
+     "crest": 88.7
+    },
+    {
+     "start": 72.5,
+     "end": 81.6,
+     "rms": 0.02687,
+     "crest": 66.0
+    }
+   ]
+  },
+  {
+   "species": "fire_camp",
+   "calls": [
+    "fire_camp"
+   ],
+   "file": "audio/ambience/fires/matucha_fire_camp_170247.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.0536,
+     "crest": 44.7
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.02285,
+     "crest": 16.4
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.05875,
+     "crest": 48.6
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.04451,
+     "crest": 36.3
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.06087,
+     "crest": 42.0
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.05289,
+     "crest": 35.6
+    }
+   ]
+  },
+  {
+   "species": "fire_forest",
+   "calls": [
+    "fire_forest"
+   ],
+   "file": "audio/ambience/fires/nivatius_fire_forest_519520.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.05264,
+     "crest": 5.3
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.05244,
+     "crest": 4.9
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.04952,
+     "crest": 30.9
+    },
+    {
+     "start": 48.5,
+     "end": 59.74,
+     "rms": 0.02928,
+     "crest": 21.1
+    }
+   ]
+  },
+  {
+   "species": "fire_bonfire",
+   "calls": [
+    "fire_bonfire"
+   ],
+   "file": "audio/ambience/fires/rachelcatallo_fire_bonfire_187922.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.00704,
+     "crest": 76.1
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.00569,
+     "crest": 61.9
+    }
+   ]
+  },
+  {
+   "species": "fire_bonfire",
+   "calls": [
+    "fire_bonfire"
+   ],
+   "file": "audio/ambience/fires/samararaine_fire_bonfire_186316.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.0372,
+     "crest": 104.1
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.0262,
+     "crest": 74.3
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03216,
+     "crest": 73.2
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03937,
+     "crest": 95.0
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.05599,
+     "crest": 144.1
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.03981,
+     "crest": 111.6
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.02187,
+     "crest": 68.3
+    },
+    {
+     "start": 84.5,
+     "end": 101.07,
+     "rms": 0.03439,
+     "crest": 124.3
+    }
+   ]
+  },
+  {
+   "species": "fire_camp",
+   "calls": [
+    "fire_camp"
+   ],
+   "file": "audio/ambience/fires/sauron974_fire_camp_204348.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.03979,
+     "crest": 79.7
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.06239,
+     "crest": 73.5
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.05198,
+     "crest": 77.0
+    },
+    {
+     "start": 60.5,
+     "end": 72.5,
+     "rms": 0.0537,
+     "crest": 81.5
+    },
+    {
+     "start": 72.5,
+     "end": 84.5,
+     "rms": 0.05877,
+     "crest": 87.2
+    }
+   ]
+  },
+  {
+   "species": "fire_building",
+   "calls": [
+    "fire_building"
+   ],
+   "file": "audio/ambience/fires/suonho_fire_building_17725.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.06766,
+     "crest": 13.7
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.06792,
+     "crest": 13.9
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.07024,
+     "crest": 17.5
+    },
+    {
+     "start": 36.5,
+     "end": 47.7,
+     "rms": 0.06872,
+     "crest": 16.0
+    }
+   ]
+  },
+  {
+   "species": "fire_building",
+   "calls": [
+    "fire_building"
+   ],
+   "file": "audio/ambience/fire/craigsmith_large_fire_483318.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.04088,
+     "crest": 8.9
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.04655,
+     "crest": 7.8
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.0391,
+     "crest": 10.2
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.04643,
+     "crest": 8.5
+    },
+    {
+     "start": 48.5,
+     "end": 59.27,
+     "rms": 0.03934,
+     "crest": 10.3
+    }
+   ]
+  },
+  {
+   "species": "fire_forest",
+   "calls": [
+    "fire_forest"
+   ],
+   "file": "audio/ambience/fire/craigsmith_large_fire_483318.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.04088,
+     "crest": 8.9
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.04655,
+     "crest": 7.8
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.0391,
+     "crest": 10.2
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.04643,
+     "crest": 8.5
+    },
+    {
+     "start": 48.5,
+     "end": 59.27,
+     "rms": 0.03934,
+     "crest": 10.3
+    }
+   ]
+  },
+  {
+   "species": "fire_forest",
+   "calls": [
+    "fire_forest"
+   ],
+   "file": "audio/ambience/fires/rachelcatallo_fire_bonfire_187922.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.00704,
+     "crest": 76.1
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.00569,
+     "crest": 61.9
+    }
+   ]
+  },
+  {
+   "species": "fire_forest",
+   "calls": [
+    "fire_forest"
+   ],
+   "file": "audio/ambience/fires/craigsmith_fire_building_483323.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 12.5,
+     "rms": 0.03611,
+     "crest": 5.4
+    },
+    {
+     "start": 12.5,
+     "end": 24.5,
+     "rms": 0.04817,
+     "crest": 4.3
+    },
+    {
+     "start": 24.5,
+     "end": 36.5,
+     "rms": 0.03573,
+     "crest": 4.7
+    },
+    {
+     "start": 36.5,
+     "end": 48.5,
+     "rms": 0.03638,
+     "crest": 6.3
+    },
+    {
+     "start": 48.5,
+     "end": 60.5,
+     "rms": 0.06099,
+     "crest": 4.2
+    },
+    {
+     "start": 60.5,
+     "end": 73.03,
+     "rms": 0.05124,
+     "crest": 4.3
+    }
+   ]
+  }
+ ]
+}

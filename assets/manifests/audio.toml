@@ -10428,3 +10428,117 @@ sha256 = "3356e4d45178db59902d2e221cfc264caddf6d9245f69f8d2dc0a5cf9515f635"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/kevp888/sounds/464043/"
 author = "kevp888"
+
+# Fires: a campfire, a bonfire, a burning building, a forest fire
+# Fires (fire_camp): A close, intense campfire, wood crackling.
+[[file]]
+path = "audio/ambience/fires/matucha_fire_camp_170247.ogg"
+url = "https://cdn.freesound.org/previews/170/170247_739478-hq.ogg"
+sha256 = "c8190b3e01a61244e133def25b4fbd4058f5309be693045aca60f6f604477d24"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/matucha/sounds/170247/"
+author = "matucha"
+# Fires (fire_camp): A small backyard fire, close.
+[[file]]
+path = "audio/ambience/fires/sauron974_fire_camp_204348.ogg"
+url = "https://cdn.freesound.org/previews/204/204348_152878-hq.ogg"
+sha256 = "eab8019ef44c17c4305b95cba427c638be25560aaa559bc30635a6946b853f68"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sauron974/sounds/204348/"
+author = "Sauron974"
+# Fires (fire_camp): A campfire.
+[[file]]
+path = "audio/ambience/fires/bockelsound_fire_camp_488627.ogg"
+url = "https://cdn.freesound.org/previews/488/488627_4177184-hq.ogg"
+sha256 = "789e77801719fd4fc858298db3e428a02938907e9fc6f210e3eecd69530b8d37"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/BockelSound/sounds/488627/"
+author = "BockelSound"
+# Fires (fire_camp): A crackling fire outdoors.
+[[file]]
+path = "audio/ambience/fires/dobroide_fire_camp_65748.ogg"
+url = "https://cdn.freesound.org/previews/65/65748_8043-hq.ogg"
+sha256 = "65ab86978f3297dd73d279bf2ff9e230c0c5c76014190722b92283af72c970d0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/65748/"
+author = "dobroide"
+# Fires (fire_bonfire): A pine-wood bonfire spitting and crackling at night.
+[[file]]
+path = "audio/ambience/fires/samararaine_fire_bonfire_186316.ogg"
+url = "https://cdn.freesound.org/previews/186/186316_2421128-hq.ogg"
+sha256 = "c06d9b7b8d29ff729f4c1990b9877be1497870b402b73f87c8b6c34ad06b9568"
+license = "CC0-1.0"
+source = "https://freesound.org/people/samararaine/sounds/186316/"
+author = "samararaine"
+# Fires (fire_bonfire): A vivid, rather large fire.
+[[file]]
+path = "audio/ambience/fires/rachelcatallo_fire_bonfire_187922.ogg"
+url = "https://cdn.freesound.org/previews/187/187922_3285916-hq.ogg"
+sha256 = "506e7bbb50d492f1480d45535560dbb3bca5ee7aeec166feade4d81ad4a0ea87"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/rachelcatallo/sounds/187922/"
+author = "rachelcatallo"
+# Fires (fire_bonfire): A garden bonfire of branches and leaves.
+[[file]]
+path = "audio/ambience/fires/juskiddink_fire_bonfire_65795.ogg"
+url = "https://cdn.freesound.org/previews/65/65795_649468-hq.ogg"
+sha256 = "a413fb56f7d15cabfe853420392e6a982f61a62a681b96d659a93635d0fec11a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/65795/"
+author = "juskiddink"
+# Fires (fire_building): A building on fire: huge roaring flames.
+[[file]]
+path = "audio/ambience/fires/craigsmith_fire_building_483313.ogg"
+url = "https://cdn.freesound.org/previews/483/483313_2524442-hq.ogg"
+sha256 = "212ff60f0a9059ac13bbd168db888355b43234e6173c8baf21afaf47f20f5ddc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483313/"
+author = "craigsmith"
+# Fires (fire_building): A building on fire, slightly muffled, steady crackle.
+[[file]]
+path = "audio/ambience/fires/craigsmith_fire_building_483312.ogg"
+url = "https://cdn.freesound.org/previews/483/483312_2524442-hq.ogg"
+sha256 = "a2f361570248a9dadab5d2a958b30b939c66c7455f7fbe271b6058ca9fadc1fd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483312/"
+author = "craigsmith"
+# Fires (fire_building): A large roaring fire with wood and metal crackling.
+[[file]]
+path = "audio/ambience/fires/craigsmith_fire_building_483323.ogg"
+url = "https://cdn.freesound.org/previews/483/483323_2524442-hq.ogg"
+sha256 = "5ddc90215c1807bdaf9ae5203ad4b1464a6931615dc44749811f8030ed4a4ab5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483323/"
+author = "craigsmith"
+# Fires (fire_building): A steady fire roar with wood cracks, close.
+[[file]]
+path = "audio/ambience/fires/craigsmith_fire_building_483317.ogg"
+url = "https://cdn.freesound.org/previews/483/483317_2524442-hq.ogg"
+sha256 = "f30f8371e601512458648828a993788ac8cceb60192324a91d90376ea1f6a818"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483317/"
+author = "craigsmith"
+# Fires (fire_building): A room going up in fire: paper, old chairs.
+[[file]]
+path = "audio/ambience/fires/suonho_fire_building_17725.ogg"
+url = "https://cdn.freesound.org/previews/17/17725_308-hq.ogg"
+sha256 = "fd65e103f148dffcca2e0d383ba24e32e989738910488c6bbd163084c9548f0e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/suonho/sounds/17725/"
+author = "suonho"
+# Fires (fire_forest): A real wildfire: lodgepole pines burning, a clump of trees bursting into flame.
+[[file]]
+path = "audio/ambience/fires/nivatius_fire_forest_519520.ogg"
+url = "https://cdn.freesound.org/previews/519/519520_7143328-hq.ogg"
+sha256 = "d62b2af1bc9b95e78452c8bffcd38887b0060f1e68c9c15aa2f3235c9d5833c9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nivatius/sounds/519520/"
+author = "Nivatius"
+# Fires (fire_forest): Pine boughs and brush burning hot and fast.
+[[file]]
+path = "audio/ambience/fires/goochiano_fire_forest_755367.ogg"
+url = "https://cdn.freesound.org/previews/755/755367_1185437-hq.ogg"
+sha256 = "728efba1dfba751e05738084596721840df3766099aefe46b7a5fded1ccc5101"
+license = "CC0-1.0"
+source = "https://freesound.org/people/goochiano/sounds/755367/"
+author = "goochiano"

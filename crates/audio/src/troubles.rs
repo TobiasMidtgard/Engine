@@ -384,8 +384,9 @@ pub(crate) fn trouble_sounds(
             let bed: Option<(Box<dyn Sound>, f32, f32, f32)> = match t.what {
                 TroubleKind::Fire => {
                     let rec = load(&mut recordings, FIRE_BED, wait);
+                    let takes = crate::ambience::FireTakes::gather(&mut recordings, wait);
                     Some((
-                        fire_sound(fs, fire_size(t.level), seed, rec.as_ref()),
+                        fire_sound(fs, fire_size(t.level), seed, rec.as_ref(), takes),
                         20.0,
                         t.what.reach_m() as f32,
                         2.0,

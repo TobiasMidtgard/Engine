@@ -657,7 +657,10 @@ fn render_roof_and_layer_clips() {
         ("roofs", roofs().out),
         (
             "fire_300m2_layered",
-            alone(fire_sound(FS, 300.0, 21, fire.as_ref()), 20.0),
+            alone(
+                fire_sound(FS, 300.0, 21, fire.as_ref(), Default::default()),
+                20.0,
+            ),
         ),
         (
             "collapse_400kg_layered",

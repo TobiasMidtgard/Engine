@@ -9,7 +9,7 @@ use engine_core::math::{DVec3, IVec2, Vec3};
 use engine_core::prelude::*;
 use engine_world::{BurnState, Combustible, Env};
 
-use crate::ambience::{CollapseSound, FireSound};
+use crate::ambience::{CollapseSound, FireSound, FireTakes};
 use crate::layers::{Layer, Layered};
 use crate::recordings::{Recording, Recordings};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
@@ -28,10 +28,20 @@ fn fire_bed_curve(size: f32) -> f32 {
     FireSound::level(size) * x * x * (3.0 - 2.0 * x)
 }
 
-/// A fire of `size` m²: the synthesis, with the recording under it when it is loaded.
-pub(crate) fn fire_sound(fs: f32, size: f32, seed: u64, bed: Option<&Recording>) -> Box<dyn Sound> {
-    let mut fire = FireSound::new(fs, seed);
+/// A fire of `size` m²: the synthesis over recorded fires of its size (`takes`), or, where
+/// those haven't loaded, with the one recorded big fire under it when that is loaded.
+pub(crate) fn fire_sound(
+    fs: f32,
+    size: f32,
+    seed: u64,
+    bed: Option<&Recording>,
+    takes: FireTakes,
+) -> Box<dyn Sound> {
+    let mut fire = FireSound::new(fs, seed).with_takes(takes, seed);
     fire.set_param("size", size);
+    if fire.is_recorded() {
+        return Box::new(fire);
+    }
     let Some(rec) = bed else {
         return Box::new(fire);
     };
@@ -228,7 +238,9 @@ pub(crate) fn fire_ambience(
             continue;
         }
         let seed = audio.next_seed();
-        let sound = fire_sound(fs, f.size, seed, recordings.loaded(FIRE_BED).as_ref());
+        let takes = FireTakes::gather(&mut recordings, audio.is_offline());
+        let bed = recordings.loaded(FIRE_BED);
+        let sound = fire_sound(fs, f.size, seed, bed.as_ref(), takes);
         let id = audio.play_boxed(
             sound,
             PlayOptions::at(f.position)
