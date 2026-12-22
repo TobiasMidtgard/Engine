@@ -8410,3 +8410,181 @@ sha256 = "c97558cac6bf7bc18401864592938b0fdb71bc085907774e16aec1f0e9324178"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Christopherderp/sounds/342453/"
 author = "Christopherderp"
+
+# Building and harbour: hammers, mallets, beams, gravel, stones, steam whistles, big splashes
+# Building (hammer_wood): Hammering a nail into a small board, repeated blows.
+[[file]]
+path = "audio/foley/building/capslok_hammer_wood_204946.ogg"
+url = "https://cdn.freesound.org/previews/204/204946_850742-hq.ogg"
+sha256 = "40f228b8440c50baa028d0d0a2632c20efdbc91ccb4a00ebcd0dac6e13ca055f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CapsLok/sounds/204946/"
+author = "CapsLok"
+# Building (hammer_wood): Driving nails into a board with a hammer.
+[[file]]
+path = "audio/foley/building/blukotek_hammer_wood_337814.ogg"
+url = "https://cdn.freesound.org/previews/337/337814_4451798-hq.ogg"
+sha256 = "695b0d11b827f474ee99d79c2138675b31a2d97345fe4bf3d59309fca98f2470"
+license = "CC0-1.0"
+source = "https://freesound.org/people/blukotek/sounds/337814/"
+author = "blukotek"
+# Building (hammer_wood): A hammer pounding a nail into wood.
+[[file]]
+path = "audio/foley/building/ryujin95_hammer_wood_394891.ogg"
+url = "https://cdn.freesound.org/previews/394/394891_7480625-hq.ogg"
+sha256 = "3f02c3938a2d07bb0b8f16616e1a7d7472a2868249b3303b13fb8fb1e17ce693"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ryujin95/sounds/394891/"
+author = "Ryujin95"
+# Building (hammer_wood): Hammering nails into a board, a short burst of blows.
+[[file]]
+path = "audio/foley/building/dvideoguy_hammer_wood_207782.ogg"
+url = "https://cdn.freesound.org/previews/207/207782_2046066-hq.ogg"
+sha256 = "adba1df04251a1dc86ebdf1d8a654a939107207115bcd356ef27ea8ce1a8f10d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Dvideoguy/sounds/207782/"
+author = "Dvideoguy"
+# Building (mallet_timber): Wood struck repeatedly with a hard object, solid knocks.
+[[file]]
+path = "audio/foley/building/altfuture_mallet_timber_174633.ogg"
+url = "https://cdn.freesound.org/previews/174/174633_3015949-hq.ogg"
+sha256 = "6b0182d644e2a16720f70411ce734819a01cb4d4a2788d32d4a3e6fadf366f1a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/altfuture/sounds/174633/"
+author = "altfuture"
+# Building (mallet_timber): A piece of wood being hit, thumping knocks.
+[[file]]
+path = "audio/foley/building/j1987_mallet_timber_79391.ogg"
+url = "https://cdn.freesound.org/previews/79/79391_367313-hq.ogg"
+sha256 = "29e3e22aec8009afcda042ff8117efbfa1e3de2fd79093b8b5f3c7469c82805e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/j1987/sounds/79391/"
+author = "j1987"
+# Building (beam_drop): Wooden fence panels dropped onto a pile of wood.
+[[file]]
+path = "audio/foley/building/inspectorj_beam_drop_352119.ogg"
+url = "https://cdn.freesound.org/previews/352/352119_5121236-hq.ogg"
+sha256 = "cfab1e2e93fa9afdaab0f0e5853e35c258841e4118ba4e44e8ec472789575777"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/352119/"
+author = "InspectorJ"
+# Building (beam_drop): A bunch of wood falling onto a pile on a stone floor.
+[[file]]
+path = "audio/foley/building/ericssoundschmiede_beam_drop_669461.ogg"
+url = "https://cdn.freesound.org/previews/669/669461_1106446-hq.ogg"
+sha256 = "9c2398764a7ccb9e6f0c5337f39878ed1235a4905fe193d045a0d252360b6bfd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EricsSoundschmiede/sounds/669461/"
+author = "EricsSoundschmiede"
+# Building (beam_drop): A small pile of logs set down with a wooden clatter.
+[[file]]
+path = "audio/foley/building/michorvath_beam_drop_269717.ogg"
+url = "https://cdn.freesound.org/previews/269/269717_3094998-hq.ogg"
+sha256 = "8a8eacba68fd3336ec8b2d212f6d3e96d7e9cb7d5de41806460aa5f6d50836b5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/michorvath/sounds/269717/"
+author = "michorvath"
+# Building (beam_drop): A wooden batten dropped on a driveway, several drops.
+[[file]]
+path = "audio/foley/building/manim8_beam_drop_577453.ogg"
+url = "https://cdn.freesound.org/previews/577/577453_4996003-hq.ogg"
+sha256 = "f03a630930a4c67fcce36f2a7530919087c14a22d0486c68fa392eef16fb9264"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Manim8/sounds/577453/"
+author = "Manim8"
+# Building (shovel_gravel): Shovelling small stones into a bucket, scoops and tips.
+[[file]]
+path = "audio/foley/building/monotraum_shovel_gravel_212039.ogg"
+url = "https://cdn.freesound.org/previews/212/212039_1756543-hq.ogg"
+sha256 = "a4b16432899d7a9bcc48e1a9314dcf77785ebbc52047fe9fcc27095fae4aca1b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/monotraum/sounds/212039/"
+author = "monotraum"
+# Building (shovel_gravel): A big gravel pile hit and pushed, gravel trickling down.
+[[file]]
+path = "audio/foley/building/lolamadeus_shovel_gravel_179341.ogg"
+url = "https://cdn.freesound.org/previews/179/179341_544580-hq.ogg"
+sha256 = "ab12f78a09983cad95d242c474fec3734ad5106bd9ddb1a1836edb66afc2ca0f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lolamadeus/sounds/179341/"
+author = "lolamadeus"
+# Building (shovel_gravel): A partly filled wheelbarrow tipped out.
+[[file]]
+path = "audio/foley/building/benboncan_shovel_gravel_71760.ogg"
+url = "https://cdn.freesound.org/previews/71/71760_634166-hq.ogg"
+sha256 = "c7ffff007407326844995581a55add7f30599d24c0c5efe405bc77475fc607c9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/71760/"
+author = "Benboncan"
+# Building (stone_tamp): Two large cobblestone blocks struck together.
+[[file]]
+path = "audio/foley/building/jobel0092_stone_tamp_268055.ogg"
+url = "https://cdn.freesound.org/previews/268/268055_2795042-hq.ogg"
+sha256 = "15b4c1c02114f6b80caf7e9328489d0fabf4c01498d52331b49deb2d3cc3c599"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jobel0092/sounds/268055/"
+author = "jobel0092"
+# Building (stone_tamp): Concrete blocks knocked together.
+[[file]]
+path = "audio/foley/building/freqman_stone_tamp_25843.ogg"
+url = "https://cdn.freesound.org/previews/25/25843_92661-hq.ogg"
+sha256 = "e80f4e303f1e8e5cb7783a07a0880649bdb5fcde547981ca4154ae4bdb869553"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/25843/"
+author = "FreqMan"
+# Building (steam_whistle): Two steam tugboat whistles at a maritime museum.
+[[file]]
+path = "audio/foley/building/lg_steam_whistle_72805.ogg"
+url = "https://cdn.freesound.org/previews/72/72805_36188-hq.ogg"
+sha256 = "5d471915d170c28406290fd1f86df2935cc06040199bbe906d30f68cec0499be"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LG/sounds/72805/"
+author = "LG"
+# Building (steam_whistle): A traction engine's steam whistle, toots.
+[[file]]
+path = "audio/foley/building/mike_stranks_steam_whistle_407394.ogg"
+url = "https://cdn.freesound.org/previews/407/407394_5385809-hq.ogg"
+sha256 = "a43701cd6a2deb5daf0a3a3f15ee80410ed44c04f393ef2c99e11a844510c782"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mike_stranks/sounds/407394/"
+author = "mike_stranks"
+# Building (steam_whistle): A steam train blowing its whistle.
+[[file]]
+path = "audio/foley/building/eliasheuninck_steam_whistle_170464.ogg"
+url = "https://cdn.freesound.org/previews/170/170464_1407-hq.ogg"
+sha256 = "6f59f2311e8a19bec383c8da63dcf5e1ed2e4326a3620a3472dc1b7fb0998bfe"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/eliasheuninck/sounds/170464/"
+author = "eliasheuninck"
+# Building (splash_big): A person jumping into a lake, a big splash.
+[[file]]
+path = "audio/foley/building/yurkobb_splash_big_280220.ogg"
+url = "https://cdn.freesound.org/previews/280/280220_2023784-hq.ogg"
+sha256 = "6adfe363713fd70e6c2a0e306133ad3a1a58e8b65b6080ea7546e3f8682bcf02"
+license = "CC0-1.0"
+source = "https://freesound.org/people/yurkobb/sounds/280220/"
+author = "yurkobb"
+# Building (splash_big): A large heavy piece of metal thrown into a river.
+[[file]]
+path = "audio/foley/building/benj500_splash_big_545823.ogg"
+url = "https://cdn.freesound.org/previews/545/545823_1384976-hq.ogg"
+sha256 = "fb5f19c20d475a620f2732363cda3eeb45ba7e399d027310aaaa85e0e1538609"
+license = "CC0-1.0"
+source = "https://freesound.org/people/benj500/sounds/545823/"
+author = "benj500"
+# Building (splash_big): A large water splash.
+[[file]]
+path = "audio/foley/building/roboroo_splash_big_436792.ogg"
+url = "https://cdn.freesound.org/previews/436/436792_3206727-hq.ogg"
+sha256 = "14b01bece66c03b139701e2a04a74db715f900fe6a3e46c2b43df86cc9ee962d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/roboroo/sounds/436792/"
+author = "roboroo"
+# Building (splash_big): Objects falling into water, strong splashes.
+[[file]]
+path = "audio/foley/building/atrius1_splash_big_470164.ogg"
+url = "https://cdn.freesound.org/previews/470/470164_9982371-hq.ogg"
+sha256 = "498915f8c039fd1fc331995ff279c3a5351be874958d70f17792fc06af36d610"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Atrius1/sounds/470164/"
+author = "Atrius1"
