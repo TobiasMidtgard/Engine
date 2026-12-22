@@ -125,7 +125,10 @@ pub fn build(world: &mut World) {
         .collect();
     // The stone and timber [`dress`] draws stand round these boxes: they keep their
     // colliders only.
-    const DRESSED: [&str; 7] = [
+    const DRESSED: [&str; 10] = [
+        "mill flour sack",
+        "mill barricade",
+        "mill blanket",
         "mill footing",
         "mill wall",
         "mill gable",
@@ -565,6 +568,7 @@ fn dress(ground: &dyn Fn(f32, f32) -> f32) -> Vec<Dressing> {
         },
     );
     out.push(("mill camp", look(4, 0), camp.finish()));
+    out.push(("mill cellar dressing", look(0, 0), cellar_dressing()));
     out
 }
 
@@ -1151,6 +1155,80 @@ fn cellar(b: &mut Builder) {
             LitHours::always(),
         );
     }
+}
+
+/// The cellar as it is drawn, in the mill's frame: the barricade a curved wall of flour sacks
+/// laid in staggered courses, Sorrel's bed made up on a straw tick in loose straw, sacks by
+/// the crate, a bucket by the gang's table.
+fn cellar_dressing() -> Vec<(showcase::cottage::Part, Mesh)> {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (ix, iz) = ((MX - 0.5) as f32, (MZ - 0.5) as f32);
+    let floor = 0.07f32;
+    let mut k = Kit::new();
+    let mut n = 0u64;
+    let jitter =
+        |n: u64, salt: u64| engine::core::math::hash01(n as i64, salt as i64, 0, 0x5ac1) - 0.5;
+    // The barricade across the east end (the same curve its sacks' bodies follow).
+    let (len, w, h) = (0.78f32, 0.46f32, 0.28f32);
+    for course in 0..3 {
+        let mut z = -2.4 + len * 0.5 + if course % 2 == 1 { len * 0.5 } else { 0.0 };
+        while z <= 2.4 - len * 0.5 + 0.01 {
+            let top = course == 2 && z.abs() > 1.6;
+            if !top {
+                let x = 1.3 + 0.25 * (z / 2.2) * (z / 2.2) + 0.03 * jitter(n, 1);
+                let slope = 0.5 * z / (2.2 * 2.2);
+                let d = Vec2::new(slope, 1.0).normalize();
+                let flip = if n.is_multiple_of(2) { 0.0 } else { PI };
+                let yaw = (-d.y).atan2(d.x) + flip + 0.1 * jitter(n, 2);
+                let y = floor + course as f32 * (h - 0.015);
+                k.place(ob::at(Vec3::new(x, y, z), yaw), |k| {
+                    rk::sack_lying(k, len, w, h, 0x5ac0 + n);
+                });
+            }
+            n += 1;
+            z += len;
+        }
+    }
+    // Sorrel's bed (its frame along X, the head toward the room), made up on a tick.
+    let (bx, bz, frame) = (ix - 1.98, iz - 0.475, 0.4f32);
+    let top = frame + 0.11;
+    k.place(ob::at(Vec3::new(bx, frame, bz), FRAC_PI_2), |k| {
+        rk::straw_tick(k, 0.8, 1.86, 0.11, 0x5011);
+    });
+    k.place(
+        ob::at(Vec3::new(bx + 0.18, top - 0.02, bz), FRAC_PI_2),
+        |k| {
+            rk::bolster(k, 0.7, 0.07);
+        },
+    );
+    k.place(
+        ob::at(Vec3::new(bx + 0.38, top + 0.03, bz), FRAC_PI_2),
+        |k| {
+            rk::blanket(k, 0.82, 1.42, 0.22, WOOLS[3] * 0.7, 0x5012);
+        },
+    );
+    // Loose straw over the floor behind the barricade.
+    k.place(ob::at(Vec3::new(ix - 1.2, floor, iz - 1.4), 0.0), |k| {
+        rk::straw_litter(k, 2.2, 2.4, 1800, 0x5013);
+    });
+    // Sacks standing by the crate and the lantern, a bucket by the gang's table.
+    for (i, (x, z, hh)) in [
+        (ix - 1.62, -iz + 0.38, 0.72f32),
+        (ix - 1.12, -iz + 0.32, 0.6),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        k.place(ob::at(Vec3::new(x, floor, z), i as f32), |k| {
+            rk::sack(k, 0.46, hh, 0x5020 + i as u64)
+        });
+    }
+    k.place(ob::at(Vec3::new(-2.05, floor, 2.35), 0.7), |k| {
+        rk::bucket(k, 0.15, 0.3, 0x5030)
+    });
+    k.finish()
 }
 
 /// The yard: the gang's tents and fire, the old trough, a rack of sticks, a sack heap.

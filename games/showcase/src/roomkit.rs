@@ -666,6 +666,57 @@ pub fn sack(k: &mut Kit, w: f32, h: f32, seed: u64) {
     );
 }
 
+/// A full sack lying on its side on y = 0, along X and centered: `len` long, `w` wide, `h`
+/// high, sagging and lumpy, its tied neck at the +X end. For barricades and stacks.
+pub fn sack_lying(k: &mut Kit, len: f32, w: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x5ac1_0000);
+    let cloth = Vec3::new(0.6, 0.52, 0.39) * rng.range(0.8, 1.05);
+    let r = w * 0.5;
+    let body = len * 0.84;
+    let x0 = -len * 0.5;
+    // A round-ended bolster of sacking squashed to `h`: full in the middle, slumping toward
+    // the tied end.
+    let squash = Mat4::from_translation(Vec3::new(0.0, h * 0.5, 0.0))
+        * Mat4::from_scale(Vec3::new(1.0, h / w, 1.0));
+    let sag = rng.range(0.82, 0.92);
+    let phase = rng.range(0.0, 1.0);
+    k.place(squash, |k| {
+        let m = k.get(Part::Plaster);
+        m.lathe_axis(
+            Vec3::new(x0, 0.0, 0.0),
+            Vec3::X,
+            &[
+                Vec2::new(0.0, 0.0),
+                Vec2::new(r * 0.62, 0.012),
+                Vec2::new(r * 0.9, body * 0.07),
+                Vec2::new(r, body * 0.22),
+                Vec2::new(r * 0.98, body * 0.55),
+                Vec2::new(r * sag, body * 0.82),
+                Vec2::new(r * 0.62, body * 0.96),
+                Vec2::new(r * 0.22, body),
+            ],
+            14,
+            cloth,
+            phase,
+        );
+        // The gathered neck and its ear past the tie.
+        m.lathe_axis(
+            Vec3::new(x0 + body - 0.01, 0.0, 0.0),
+            Vec3::X,
+            &[
+                Vec2::new(r * 0.24, 0.0),
+                Vec2::new(r * 0.12, (len - body) * 0.5),
+                Vec2::new(r * 0.1, (len - body) * 0.55),
+                Vec2::new(r * 0.22, len - body),
+                Vec2::new(0.0, len - body + 0.01),
+            ],
+            8,
+            cloth * 0.92,
+            phase,
+        );
+    });
+}
+
 /// A frying pan hung by its handle from a peg at the origin, flat against the wall (z = 0).
 pub fn pan(k: &mut Kit, r: f32) {
     let m = k.get(Part::Iron);
@@ -1798,6 +1849,7 @@ mod tests {
         crock(&mut k, 0.08, 0.2, Vec3::ONE);
         shelf(&mut k, 1.0, 0.25, 1.5);
         sack(&mut k, 0.45, 0.7, 13);
+        sack_lying(&mut k, 0.8, 0.46, 0.3, 17);
         k.place(Mat4::from_translation(Vec3::Y), |k| {
             for hook in rack(k, 2.0, 0.3) {
                 k.place(Mat4::from_translation(hook), |k| herbs(k, 2));
