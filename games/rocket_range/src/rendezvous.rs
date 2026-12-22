@@ -72,12 +72,12 @@ pub const STATION_ALTITUDE_M: f64 = 420_000.0;
 /// Launch azimuth for the station's 51.6° plane from the Cape, degrees from north.
 pub const AZIMUTH_DEG: f64 = 45.02;
 /// The ascent's reach round the station's plane (against the stars) at insertion, less the
-/// planet's turn under it, degrees: fitted on the flight, so the ship reaches orbit 14.59°
+/// planet's turn under it, degrees: fitted on the flight, so the ship reaches orbit 14.6°
 /// behind the station (it sets where the station is at liftoff).
-pub const INSERTION_ARC_DEG: f64 = 9.32;
+pub const INSERTION_ARC_DEG: f64 = 9.70;
 /// When the crew launcher puts the ship in orbit, s after liftoff (measured on the flight: the
-/// engine cuts off at 6 min 6 s; the Soyuz takes [`ms27::INSERTION_S`]).
-pub const INSERTION_AT_S: f64 = 366.0;
+/// engine cuts off at 5 min 40 s; the Soyuz takes [`ms27::INSERTION_S`]).
+pub const INSERTION_AT_S: f64 = 340.0;
 
 /// How far ahead of the pad (round its orbit, against the stars) the station is at liftoff
 /// for the ship to reach orbit [`ms27::PHASE_DEG`] behind it, degrees.

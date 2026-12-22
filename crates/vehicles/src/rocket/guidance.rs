@@ -441,7 +441,7 @@ pub fn ascent_system(
                     direction: up.as_vec3(),
                     up: roll_ref(n, up),
                 };
-                let climb = f.airspeed_vector().as_dvec3().dot(up);
+                let climb = f.linear.as_dvec3().dot(up);
                 if alt_over_pad > g.tower_clear_m as f64 && climb >= g.kick_speed_ms as f64 {
                     g.phase = AscentPhase::Kick;
                     g.timers.phase_time = 0.0;
@@ -456,8 +456,8 @@ pub fn ascent_system(
                     direction: dir.as_vec3(),
                     up: roll_ref(n, dir),
                 };
-                // Once the airflow has come round to the nose, follow it.
-                let air = f.airspeed_vector().as_dvec3();
+                // Once the path over the ground has come round to the nose, follow it.
+                let air = f.linear.as_dvec3();
                 let flow_angle = air.normalize_or_zero().dot(up).clamp(-1.0, 1.0).acos();
                 if g.timers.phase_time > 4.0
                     && flow_angle >= (g.kick_deg as f64).to_radians() * 0.98
@@ -468,7 +468,12 @@ pub fn ascent_system(
                 }
             }
             AscentPhase::GravityTurn => {
-                // Along the airflow seen in the plane, so the air meets the nose head on.
+                // Along the path over the ground seen in the plane, so the air meets the nose
+                // head on but for the wind. The wind only puts an angle of attack on the
+                // stack (3 m/s is under half a degree by max q): turning with the airflow
+                // instead, the slow first half-minute let a breeze steer the whole flight,
+                // and 2 m/s more or less of it moved Starship's staging from 65 to 57 km
+                // and left Super Heavy short of propellant to come home.
                 // Never back past the kick: the planet turning under a rising rocket
                 // (Coriolis) drifts the flow off the plane, and a turn that followed it back
                 // would fall the wrong way.
@@ -477,7 +482,7 @@ pub fn ascent_system(
                 // straight, and the planet turns under it), so on its own the turn comes out
                 // slower than planned: lean the nose a degree or so off the flow, toward the
                 // planned tilt for this speed, less where the air presses harder.
-                let air = f.airspeed_vector().as_dvec3();
+                let air = f.linear.as_dvec3();
                 let kick = (g.kick_deg as f64).to_radians();
                 let flow = air.dot(downrange_dir).atan2(air.dot(up)).max(kick);
                 let planned =

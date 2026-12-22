@@ -29,7 +29,7 @@
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::shift::{FollowsWorldShift, WorldShift};
-use engine_world::{Gravity, VehicleControls};
+use engine_world::{Gravity, VehicleControls, WindField};
 
 use super::design::SEA_LEVEL_PA;
 use super::flight::{Rocket, Steer, blunt_cd, fin_lift_slope};
@@ -344,7 +344,14 @@ pub struct LandingPlan {
     /// The landing burn is running now.
     pub landing_on: bool,
     pub touchdown_ms: f64,
+    /// The wind, world axes, m/s: the prediction blows it through the lower air (under
+    /// [`WIND_TOP_M`], where the weather has it), so a stage still high up already aims off
+    /// for the drift it will meet coming down.
+    pub wind: DVec3,
 }
+
+/// Height the weather's wind reaches to, m (as `engine_world`'s air has it).
+pub const WIND_TOP_M: f64 = 20_000.0;
 
 /// Where a prediction ends.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -596,10 +603,22 @@ pub fn predict(
             let rl = x.r.length();
             let up = x.r / rl;
             let (rho, _, sound) = air(rl - body.radius);
-            let speed = x.v.length().max(1e-6);
-            let back = -x.v / speed;
-            let a = -up * (body.mu / (rl * rl)) - 2.0 * w.cross(x.v) - w.cross(w.cross(x.r))
-                + back * (drag_accel(model, rho, sound, speed, x.m) + thrust.0 / x.m.max(1.0));
+            // Drag through the air, which the wind moves in the lower part of it; the
+            // engines against the path over the ground (the guidance steers them there: kept
+            // to the airflow, a 3 m/s breeze turned a slow last burn's thrust a sixth sideways
+            // and threw the touchdown 250 m).
+            let flow = if rl - body.radius < WIND_TOP_M {
+                x.v - plan.wind
+            } else {
+                x.v
+            };
+            let speed = flow.length().max(1e-6);
+            let back = -x.v / x.v.length().max(1e-6);
+            let a = -up * (body.mu / (rl * rl))
+                - 2.0 * w.cross(x.v)
+                - w.cross(w.cross(x.r))
+                - flow / speed * drag_accel(model, rho, sound, speed, x.m)
+                + back * (thrust.0 / x.m.max(1.0));
             State {
                 r: x.v,
                 v: a,
@@ -650,6 +669,7 @@ fn flat(v: DVec3, up: DVec3) -> DVec3 {
 /// Flies every dropped stage that has [`LandingGuidance`].
 pub fn landing_system(
     gravity: Res<Gravity>,
+    weather_wind: Option<Res<WindField>>,
     mut q: Query<(
         &mut LandingGuidance,
         &mut Rocket,
@@ -673,6 +693,8 @@ pub fn landing_system(
         let r = f.com - body.center;
         let up = r.normalize();
         let v = f.linear.as_dvec3();
+        // The way the air comes at the stage (the wind blows only low down).
+        let airflow = v - f.air.wind.as_dvec3();
         let speed = v.length();
         let climb = v.dot(up);
         let pad = g.target - body.center;
@@ -739,6 +761,11 @@ pub fn landing_system(
             },
             landing_on: g.phase == LandingPhase::LandingBurn,
             touchdown_ms: g.touchdown_ms,
+            // (The weather's wind where the stage is, as it will meet it lower down.)
+            wind: weather_wind
+                .as_deref()
+                .map_or(f.air.wind, |w| w.sample(f.com))
+                .as_dvec3(),
         };
         // The prediction, as often as the phase needs it.
         g.work.predict -= dt as f32;
@@ -929,7 +956,7 @@ pub fn landing_system(
                 // Lean the body so its lift slides the predicted touchdown onto the pad.
                 // Falling tail first, lift pushes the stage away from the side its nose
                 // leans to, so the nose leans away from where the touchdown must go.
-                let back = -v.normalize_or(-up);
+                let back = -airflow.normalize_or(-up);
                 let lift = lift_area(rocket, rocket.telemetry.mach) * q_pa / mass;
                 let miss = flat(g.work.miss, up);
                 let t_go = g.work.t_go.max(3.0);
@@ -995,7 +1022,7 @@ pub fn landing_system(
                 // the pad and arrive standing straight.
                 let lift = lift_area(rocket, rocket.telemetry.mach) * q_pa;
                 let thrust_now = rocket.telemetry.thrust_n as f64;
-                let back = -v.normalize_or(-up);
+                let back = -airflow.normalize_or(-up);
                 let t_go = if g.work.heavy && height > HEAVY_HAND_M && sink > 0.5 {
                     // Down to the hand-over on the big set, then the slow last of it.
                     // (Over the point by then: the last engines alone turn the stage too
@@ -1060,7 +1087,12 @@ pub fn landing_system(
                                 * (height / 100.0).clamp(0.1, 1.0),
                         )
                     };
-                    (up, off * (6.0 * hold / (t * t)) - vh * (4.0 / t), most)
+                    let across = if catch && g.work.heavy {
+                        catch_approach(off, vh, t_go, per_rad * most)
+                    } else {
+                        off * (6.0 * hold / (t * t)) - vh * (4.0 / t)
+                    };
+                    (up, across, most)
                 } else {
                     // Still mostly on the fins, engines to the airflow: the prediction
                     // knows where that path ends.
@@ -1078,7 +1110,12 @@ pub fn landing_system(
                 };
                 let lean = lean - base * lean.dot(base);
                 let now = g.work.lean.as_dvec3();
-                let step = (lean - now).clamp_length_max(LEAN_RATE_RAD_S * dt);
+                let rate = if catch && g.work.heavy {
+                    CATCH_LEAN_RATE_RAD_S
+                } else {
+                    LEAN_RATE_RAD_S
+                };
+                let step = (lean - now).clamp_length_max(rate * dt);
                 g.work.lean = (now + step).as_vec3();
                 let direction = base + g.work.lean.as_dvec3();
                 point(rocket, direction);
@@ -1161,7 +1198,21 @@ pub fn landing_system(
                     log(g, "legs down", rocket, &f, &body, height);
                 }
                 // (A stage caught on a tower's arms comes to rest only on them.)
-                if height <= 0.25 || (g.catch_pins_y.is_none() && sink <= 0.0 && height < 30.0) {
+                if catch && height <= 0.25 && flat(pad - r, up).length() > CATCH_REACH_M {
+                    // At the arms' height but not between them: nothing holds it up.
+                    controls.throttle = 0.0;
+                    enter(
+                        g,
+                        LandingPhase::Failed,
+                        "missed the arms",
+                        rocket,
+                        &f,
+                        &body,
+                        height,
+                    );
+                } else if height <= 0.25
+                    || (g.catch_pins_y.is_none() && sink <= 0.0 && height < 30.0)
+                {
                     controls.throttle = 0.0;
                     rocket.legs_down = true;
                     let caught = g.catch_pins_y.is_some();
@@ -1253,8 +1304,53 @@ const HEAVY_HAND_MS: f64 = 15.0;
 /// Shortest horizon the big set steers onto the hand-over point over, s: thirteen engines
 /// turn the stage far quicker than one.
 const HEAVY_HORIZON_S: f64 = 3.0;
+/// Farthest the booster's axis may be from the arms' middle for them to close on it, m.
+const CATCH_REACH_M: f64 = 4.0;
 /// Most lean on the last engines of a catch, degrees.
 const CATCH_LAST_LEAN_DEG: f32 = 10.0;
+
+/// How long before the hand-over the big set of a catch means to be over the arms with no
+/// speed across them, s: the last engines can only hold it there, not bring it in.
+const CATCH_EARLY_S: f64 = 2.0;
+/// Share of its sideways push the big set plans its approach to the arms on, keeping the
+/// rest for what the air and its own turning do on the way.
+const CATCH_PLAN_SHARE: f64 = 0.5;
+/// Share of its sideways push it may brake on to be still across the arms by the hand-over.
+const CATCH_LATE_SHARE: f64 = 0.7;
+/// How long the stage takes to swing its lean round from pushing in to braking, s.
+const CATCH_SWING_S: f64 = 1.0;
+/// How fast the big set of a catch may change its lean, rad/s: thirteen gimballing engines
+/// turn the stage about as fast as it is allowed to turn at all (14°/s).
+const CATCH_LEAN_RATE_RAD_S: f64 = 0.22;
+/// How quickly the big set closes on the speed across it plans for, s.
+const CATCH_CLOSE_S: f64 = 0.8;
+
+/// The push across (m/s², flat) that brings a catch's big set over the arms (`off` from the
+/// stage to them, m, flat) with no speed across them (`vh`, m/s) by a little before the
+/// hand-over (`t_go`, s), when it can push sideways at most `push` m/s².
+///
+/// The burn's usual law (6·Δr/t² − 4·v/t, the least push that zeroes both by the end) leaves
+/// its hardest braking for the last moment, and a lean that turns at 8°/s cannot give it
+/// then: in a film it came in 27 m/s too fast across and the last three engines, which lean
+/// only 10° and turn the stage slowly, slid 46 m past the arms stopping it; behind its plan
+/// it even sped up toward the arms (75 m/s across at the hand-over in a 3 m/s wind). Here
+/// the speed it closes at is the least of what reaches the point early at a steady braking,
+/// what it can still stop in from there (allowing for the lean's swing) and what it can
+/// still brake away before the hand-over, so any braking comes early, while thirteen engines
+/// can give it. Caught within 3 m in winds from calm to 12 m/s from any side.
+fn catch_approach(off: DVec3, vh: DVec3, t_go: f64, push: f64) -> DVec3 {
+    let d = off.length();
+    let a = (CATCH_PLAN_SHARE * push).max(0.0);
+    let lag = a * CATCH_SWING_S;
+    let stop = (lag * lag + 2.0 * a * d).sqrt() - lag;
+    // Still able to brake to nothing by the hand-over: sliding across then is what the last
+    // engines cannot mend, where a few metres short they can.
+    let in_time = (CATCH_LATE_SHARE * push).max(0.0) * (t_go - CATCH_SWING_S).max(0.0);
+    let left = (t_go - CATCH_EARLY_S).max(0.5);
+    let speed = stop.min(in_time).min(2.0 * d / left);
+    let want = off.normalize_or(DVec3::ZERO) * speed;
+    (want - vh) / CATCH_CLOSE_S
+}
 
 /// Shortest time the landing burn plans its sideways moves over, s.
 const BURN_HORIZON_S: f64 = 6.0;
@@ -1418,6 +1514,7 @@ mod tests {
             landing_throttle: 0.7,
             landing_on: false,
             touchdown_ms: 1.5,
+            wind: DVec3::ZERO,
         }
     }
 

@@ -472,7 +472,9 @@ pub fn starship_ascent() -> AscentGuidance {
         reserve_kg: BOOSTER_RESERVE_KG,
         max_accel_g: 3.0,
         max_q_pa: 22_000.0,
-        handover_gamma_deg: 25.0,
+        // (Planned for 31.5°, flown at 34°: Super Heavy stages at 67 km, high and steep
+        // enough to fly home on its 430 t.)
+        handover_gamma_deg: 31.5,
         release_twr: 1.2,
         tower_clear_m: 160.0,
         ..AscentGuidance::circular(150_000.0, flight::AZIMUTH_DEG)
@@ -505,7 +507,9 @@ pub fn booster_landing(target: DVec3) -> LandingGuidance {
         landing_heavy_nozzles: 13,
         landing_throttle: 0.75,
         touchdown_ms: 0.6,
-        glide_lean_deg: 10.0,
+        // The grid fins lean it up to 20° through the glide: at 10° they sat at the limit
+        // the whole way down and a breeze threw the touchdown 150 m.
+        glide_lean_deg: 20.0,
         burn_lean_deg: 25.0,
         catch_pins_y: Some(vehicle::PINS_Y),
         ..LandingGuidance::home(target)

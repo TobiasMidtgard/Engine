@@ -62,6 +62,10 @@ fn under(space: &engine_space::SpaceState, p: DVec3) -> (f64, f64, f64) {
 fn starship_flight_5() {
     let mut app = sim_app();
     app.add_plugins(StarshipPlugin);
+    if let Ok(w) = std::env::var("STARSHIP_WIND") {
+        let xz: Vec<f32> = w.split(',').filter_map(|p| p.parse().ok()).collect();
+        app.world.resource_mut::<engine::world::WeatherState>().wind = Vec3::new(xz[0], 0.0, xz[1]);
+    }
     let ship = {
         let mut commands = app.world.commands();
         spawn_tower(&mut commands);
