@@ -19,6 +19,7 @@ pub mod course;
 pub mod crafts;
 pub mod delve;
 pub mod demo;
+pub mod drag;
 pub mod evening;
 pub mod events;
 pub mod face;
@@ -293,6 +294,8 @@ impl Plugin for AnimationPlugin {
                     (traps::play_traps, traps::ease_traps).chain(),
                     // Carrying a body over the shoulder: the carrier's lift, put-down, dump.
                     (carry::play_carry, carry::ease_carry).chain(),
+                    // Dragging a body clear by the armpits: the dragger's grab and let-go.
+                    drag::play_drag,
                     // A pike pole held and heaved (a house raising's bents).
                     (pike::play_pike, pike::ease_pike).chain(),
                     // Searching after a noise: wary, listening, looking round, under, in.

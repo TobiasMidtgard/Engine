@@ -171,6 +171,11 @@
 //!   onto a guard's back and rides him down to pin him, another drops with a dagger. Stills at
 //!   their own moments (`DROPS_ONLY=a,b` for some), or with `DROPS_FILM=1` frames at 30 fps;
 //!   `DROPS_OFF=1` plays what there was before (the knockout from behind from the landing).
+//! * `drags`: two of the fallen pulled clear of a burning street by the armpits, each
+//!   rescuer walking up, squatting at the head, hauling the chest up and walking backward
+//!   bent low with it to the cart, then lowering it. Stills at their own moments
+//!   (`DRAGS_ONLY=a,b` for some), or with `DRAGS_FILM=1` frames at 30 fps; `DRAGS_OFF=1`
+//!   plays what there was before (the body's root slid along after a rescuer backing away).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -664,6 +669,10 @@ fn main() {
     }
     if mode == "drops" {
         drops(&models, &out, width, height);
+        return;
+    }
+    if mode == "drags" {
+        drags(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -14199,6 +14208,374 @@ fn drops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 _ => (
                     c + DVec3::new(1.3, 1.5, 3.2),
                     c + DVec3::new(0.0, 0.55, 0.5),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Two of the fallen pulled clear of a burning street by the armpits: one knocked out, one
+/// dead, both lying on their faces with their heads toward the cart. Each rescuer walks up
+/// to the head, squats, works its hands in under the armpits and hauls the chest up, walks
+/// backward bent low dragging the body to the cart, and lowers it there. `DRAGS_OFF=1` plays
+/// what there was before: the rescuer backs away and the body's root slides after it, lying
+/// as it lay.
+fn drags(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        DRAG_FROM, DRAG_SPEED, DRAG_TURN, DRAGGING_BODY, DROPPED_FROM_DRAG, GRAB_SECS,
+        GRAB_TO_DRAG, GRABBED_TO_DRAG, KNOCKED_OUT_FROM_BEHIND, LET_GO_DRAG, LET_GO_SECS,
+        STABBED_FROM_ABOVE,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("DRAGS_OFF").is_ok();
+    let film = std::env::var("DRAGS_FILM").is_ok();
+    let only = std::env::var("DRAGS_ONLY").ok();
+    let mut s = stage(width, height);
+    // A hazy afternoon sun.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 8_000.0;
+            l.color = [1.0, 0.84, 0.68];
+            *t = Transform::default().looking_at(DVec3::new(0.5, -0.45, -0.7), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(3800 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    // The street: packed earth, house fronts behind, a burning house on the left, the cart
+    // on the right the fallen are pulled to.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 30.0], DVec3::new(0.0, 0.02, -3.0), 0x64594a)],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([6.0, 3.6, 0.5], DVec3::new(-6.4, 1.8, -4.2), 0x3a3029),
+            ([7.0, 3.8, 0.5], DVec3::new(0.4, 1.9, -4.4), 0x8d8170),
+            ([6.0, 3.4, 0.5], DVec3::new(7.0, 1.7, -4.2), 0x968a78),
+            ([1.0, 2.1, 0.08], DVec3::new(1.4, 1.05, -4.12), 0x3e2c1d),
+            ([0.8, 0.7, 0.06], DVec3::new(-1.2, 2.0, -4.12), 0x1d1915),
+            ([7.2, 0.3, 1.0], DVec3::new(0.4, 3.9, -4.1), 0x4c3b2d),
+            // Charred beams fallen across the street by the burning house.
+            ([2.4, 0.16, 0.18], DVec3::new(-4.6, 0.1, -1.6), 0x1e1814),
+            ([0.18, 0.16, 2.0], DVec3::new(-5.6, 0.1, 0.2), 0x241c16),
+        ],
+    );
+    // The burning house: fire showing in its windows and door, embers along the fallen
+    // beams, each with a light.
+    let glow = |s: &mut Stage, size: [f32; 3], at: DVec3, strength: f32, lm: f32| {
+        solid(
+            s,
+            Shape::Cuboid { size },
+            StandardMaterial::hex(0xff7020).with_emissive([1.0, 0.42, 0.1], strength),
+            Transform::from_translation(at),
+        );
+        if lm > 0.0 {
+            let lt = Transform::from_translation(at + DVec3::new(0.0, 0.1, 0.6));
+            s.app.world.spawn((
+                lt,
+                GlobalTransform::from(lt),
+                PointLight {
+                    color: [1.0, 0.5, 0.2],
+                    intensity_lm: lm,
+                    range: 9.0,
+                    radius: 0.3,
+                },
+            ));
+        }
+    };
+    glow(
+        &mut s,
+        [0.8, 0.7, 0.04],
+        DVec3::new(-5.2, 2.2, -3.93),
+        9.0,
+        4000.0,
+    );
+    glow(
+        &mut s,
+        [0.8, 0.7, 0.04],
+        DVec3::new(-7.6, 2.2, -3.93),
+        7.0,
+        2500.0,
+    );
+    glow(
+        &mut s,
+        [1.0, 2.0, 0.04],
+        DVec3::new(-6.4, 1.0, -3.93),
+        10.0,
+        6000.0,
+    );
+    for (x, z, lm) in [
+        (-5.2, -1.6, 900.0),
+        (-4.2, -1.55, 0.0),
+        (-5.6, 0.0, 700.0),
+        (-5.62, 0.8, 0.0),
+    ] {
+        glow(&mut s, [0.22, 0.04, 0.16], DVec3::new(x, 0.19, z), 6.0, lm);
+    }
+    // Soot up the wall above the openings.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([1.2, 1.3, 0.02], DVec3::new(-5.2, 3.0, -3.94), 0x14110f),
+            ([1.6, 1.5, 0.02], DVec3::new(-6.4, 2.6, -3.945), 0x14110f),
+        ],
+    );
+    // The cart: a low bed on two wheels, sacks heaped on it.
+    let cart = DVec3::new(3.3, 0.0, -0.4);
+    boxes(
+        &mut s,
+        cart,
+        0.0,
+        false,
+        &[
+            ([1.2, 0.06, 2.0], DVec3::new(0.0, 0.56, 0.0), 0x6a4c30),
+            ([0.05, 0.22, 2.0], DVec3::new(-0.6, 0.7, 0.0), 0x5c4128),
+            ([0.05, 0.22, 2.0], DVec3::new(0.6, 0.7, 0.0), 0x5c4128),
+            ([0.7, 0.4, 0.6], DVec3::new(0.05, 0.8, -0.5), 0xa08e66),
+            ([0.6, 0.34, 0.5], DVec3::new(-0.1, 0.78, 0.3), 0x988560),
+            ([0.06, 0.05, 1.6], DVec3::new(-0.3, 0.4, 1.7), 0x5c4128),
+            ([0.06, 0.05, 1.6], DVec3::new(0.3, 0.4, 1.7), 0x5c4128),
+        ],
+    );
+    for x in [-0.66f64, 0.66] {
+        let t = Transform::from_translation(cart + DVec3::new(x, 0.42, 0.0))
+            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.42,
+                height: 0.07,
+                segments: 20,
+            },
+            StandardMaterial::hex(0x4a3420).with_roughness(0.9),
+            t,
+        );
+    }
+    for (x, z) in [(5.4, -3.4), (5.95, -3.5), (-2.8, -3.6)] {
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.3,
+                height: 0.85,
+                segments: 18,
+            },
+            StandardMaterial::hex(0x5b3e26).with_roughness(0.8),
+            Transform::from_translation(DVec3::new(x, 0.43, z)),
+        );
+    }
+    // The pairs: (rescuer, body, body root, how it went down, grab at). The bodies lie on
+    // their faces with their heads toward the cart (+X): turned -90 degrees.
+    let pairs = [
+        (
+            6usize,
+            1usize,
+            DVec3::new(-2.3, 0.0, 0.7),
+            KNOCKED_OUT_FROM_BEHIND,
+            4.6f64,
+        ),
+        (8, 3, DVec3::new(-1.6, 0.0, -1.3), STABBED_FROM_ABOVE, 5.4),
+    ];
+    let body_yaw = -std::f32::consts::FRAC_PI_2;
+    let rescuer_yaw = body_yaw + DRAG_TURN.to_radians();
+    // Walking up from the cart side, then the drag.
+    const WALK_SECS: f64 = 1.9;
+    const WALK_LEN: f64 = 2.4;
+    const DRAG_SECS: f64 = 3.0;
+    let mut group = vec![];
+    for &(r, b, root, down, grab) in &pairs {
+        let k = people[r].1 as f64 / 1.8;
+        let turn = Quat::from_rotation_y(body_yaw);
+        let spot = root + (turn * DRAG_FROM).as_dvec3() * k;
+        let body = spawn(&mut s, b, root, body_yaw);
+        let rescuer = spawn(&mut s, r, spot + DVec3::X * WALK_LEN, rescuer_yaw);
+        group.push((rescuer, body, spot, down, grab, k));
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    // Each pair's moments: grab, drag from, let go.
+    let moments = |g: usize| {
+        let grab = pairs[g].4;
+        let drag = grab + GRAB_SECS as f64 - 0.25;
+        (grab, drag, drag + DRAG_SECS + 0.2)
+    };
+    let last = moments(1).2 + LET_GO_SECS as f64 + 1.0;
+    let (a, b) = (pairs[0].4, pairs[1].4);
+    let (_, a_drag, a_let) = moments(0);
+    let (_, b_drag, b_let) = moments(1);
+    let stills: Vec<(&str, f64)> = vec![
+        ("street", 3.2),
+        ("ko_squat", a + 0.45),
+        ("ko_grab", a + 0.62),
+        ("ko_haul", a + 1.15),
+        ("ko_drag", a_drag + 1.2),
+        ("ko_drag_back", a_drag + 2.0),
+        ("ko_lower", a_let + 0.6),
+        ("ko_down", a_let + 2.2),
+        ("dead_grab", b + 0.62),
+        ("dead_haul", b + 1.2),
+        ("dead_drag", b_drag + 1.5),
+        ("dead_drag_side", b_drag + 2.4),
+        ("dead_down", b_let + 2.2),
+        ("street_after", last - 0.2),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 2.4;
+    let mut prev = vec![DVec3::ZERO; group.len()];
+    let mut dragged = vec![0.0f64; group.len()];
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 0 {
+            for &(_, body, _, down, _, _) in &group {
+                trigger(&mut s, body, down);
+            }
+        }
+        for (g, &(rescuer, body, spot, _, grab, k)) in group.iter().enumerate() {
+            let (_, drag, let_go) = moments(g);
+            let walk_at = grab - 0.25 - WALK_SECS;
+            // Walking up to the head; then backing away with the body, easing in and out.
+            let along = WALK_LEN * (1.0 - ease((t - walk_at) / WALK_SECS));
+            let pace = ease((t - drag) / 0.4) * (1.0 - ease((t - drag - DRAG_SECS + 0.4) / 0.4));
+            dragged[g] += DRAG_SPEED as f64 * k * pace * STEP;
+            // Let go, a step back off the head.
+            let back = 0.6 * ease((t - let_go - LET_GO_SECS as f64 + 0.1) / 0.9);
+            let at = spot + DVec3::X * (along + dragged[g] + back);
+            s.app
+                .world
+                .get_mut::<Transform>(rescuer)
+                .unwrap()
+                .translation = at;
+            if now(grab) && !off {
+                set(&mut s, rescuer, DRAGGING_BODY, 1.0);
+                trigger(&mut s, rescuer, GRAB_TO_DRAG);
+                trigger(&mut s, body, GRABBED_TO_DRAG);
+            }
+            if now(let_go) && !off {
+                set(&mut s, rescuer, DRAGGING_BODY, 0.0);
+                trigger(&mut s, rescuer, LET_GO_DRAG);
+                trigger(&mut s, body, DROPPED_FROM_DRAG);
+            }
+            // The body's root keeps its place from the rescuer's while it is dragged.
+            if t >= drag && t < let_go && f > 0 {
+                let d = at - prev[g];
+                s.app.world.get_mut::<Transform>(body).unwrap().translation += d;
+            }
+            prev[g] = at;
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                let c = (s.at(group[0].0) + s.at(group[1].0)) * 0.5;
+                let x = c.x.clamp(-1.0, 2.6);
+                s.shoot(
+                    &out.join(format!(
+                        "drags_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    DVec3::new(x + 1.2, 2.2, 5.2),
+                    DVec3::new(x - 0.6, 0.6, -0.4),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let g = usize::from(name.starts_with("dead"));
+            let r = s.at(group[g].0);
+            let c = DVec3::new(r.x, 0.0, r.z);
+            let (eye, target) = match name {
+                "street" | "street_after" => {
+                    (DVec3::new(-0.4, 3.0, 8.0), DVec3::new(-1.0, 0.8, -1.0))
+                }
+                // From the side, low, where the hands go in.
+                n if n.ends_with("squat") || n.ends_with("grab") || n.ends_with("haul") => (
+                    c + DVec3::new(-0.3, 1.1, 2.4),
+                    c + DVec3::new(-0.5, 0.45, 0.0),
+                ),
+                // From behind the dragger, over the shoulder.
+                "ko_drag_back" => (
+                    c + DVec3::new(1.9, 1.6, 0.9),
+                    c + DVec3::new(-0.8, 0.4, 0.0),
+                ),
+                "dead_drag_side" => (
+                    c + DVec3::new(-0.5, 1.2, -2.6),
+                    c + DVec3::new(-0.5, 0.45, 0.0),
+                ),
+                // From the front, the body coming on behind.
+                n if n.ends_with("drag") => (
+                    c + DVec3::new(-2.6, 1.3, 1.6),
+                    c + DVec3::new(-0.4, 0.55, 0.0),
+                ),
+                // Lowered: from the far side (the other pair stands on the near one).
+                "dead_down" => (
+                    c + DVec3::new(-0.6, 1.4, -2.6),
+                    c + DVec3::new(-0.7, 0.35, 0.0),
+                ),
+                // Lowered: from the side.
+                _ => (
+                    c + DVec3::new(-0.6, 1.4, 2.6),
+                    c + DVec3::new(-0.7, 0.35, 0.0),
                 ),
             };
             if !warmed {

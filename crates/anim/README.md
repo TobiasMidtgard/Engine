@@ -890,6 +890,19 @@ compresses and stretches.
   attacker ends standing `DROP_ENDS_AT` from where its root was (the game moves the root
   there). `generated_shots drops <rocketbox dir>` is a castle yard at sundown (`DROPS_OFF`
   plays the knockout from behind from the landing, `DROPS_ONLY`, `DROPS_FILM`).
+- **Dragging a body clear (`drag.rs`, `build/humanoid/drag.rs`).** By the armpits, for a body
+  lying on its face (`DRAG_LIES`: `out_cold_front`, `dead_face_down`; one on its side is
+  carried). The game stands the dragger `DRAG_FROM` from the body (its frame) turned
+  `DRAG_TURN`, at the head facing along it, and fires `grab_to_drag` on the dragger
+  (`GRAB_SECS`: a deep squat over the head, both hands worked in under the armpits, `grabbed`
+  at `GRABBED_AT`, the chest hauled up) with `grabbed_to_drag` on the body, and sets
+  `dragging_body` to 1: the dragger's `dragging` state holds it bent low with the hands under
+  the armpits, standing or stepping backward by `speed` (`DRAG_SPEED`), while the body lies
+  `dragged` (chest up, head hanging, legs trailing on the ground). The game moves the dragger
+  backward and keeps the body's root at the same place from it. `let_go_drag` (`LET_GO_SECS`,
+  `let_go` at `LET_GO_AT`) with `dropped_from_drag` (and `dragging_body` to 0) lowers it back
+  onto its face where it is. `generated_shots drags <rocketbox dir>` is a burning street
+  (`DRAGS_OFF` slides the lying body after a rescuer backing away, `DRAGS_ONLY`, `DRAGS_FILM`).
 - **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
   (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
   `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back

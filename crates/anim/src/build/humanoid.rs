@@ -35,6 +35,7 @@ mod cast;
 mod chores;
 mod crafts;
 mod delve;
+mod drag;
 mod evening;
 mod fields;
 mod fire;
@@ -111,6 +112,11 @@ pub use delve::{
     PICK_SNAP_CLIP, PICK_SNAP_SECS, PICK_SNAPPED_AT, PICKING_LOCK, PULL_LEVER_CLIP,
     PULL_LEVER_SECS, SEAM_AHEAD, SEAM_HEIGHT, STRIKE, TORCH_CLIP, chest_hinge, chest_lid,
     lever_angle, lever_handle,
+};
+pub use drag::{
+    DRAG_FROM, DRAG_LIES, DRAG_SPEED, DRAG_TURN, DRAGGED, DRAGGING, DRAGGING_BODY,
+    DROPPED_FROM_DRAG, GRAB_SECS, GRAB_TO_DRAG, GRABBED_AT, GRABBED_TO_DRAG, LET_GO_AT,
+    LET_GO_DRAG, LET_GO_SECS,
 };
 pub use evening::{
     CALL_AT, CALL_OUT_CLIP, CALL_OUT_SECS, CARRY_STOOL, CARRYING_STOOL, STOOL_FIST, STOOL_HEIGHT,
@@ -4708,6 +4714,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(takedown::clips(s))
     .chain(missed::clips(s))
     .chain(from_above::clips(s))
+    .chain(drag::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5205,6 +5212,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(takedown::states())
             .chain(missed::states())
             .chain(from_above::states())
+            .chain(drag::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5366,6 +5374,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(missed::transitions())
             .chain(from_above::transitions())
             .chain(carry::transitions())
+            .chain(drag::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),
