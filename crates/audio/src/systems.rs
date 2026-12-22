@@ -420,9 +420,10 @@ pub(crate) fn play_world_events(
     mut traces: MessageReader<ProjectileTrace>,
     mut attacks: MessageReader<AttackEvent>,
     mut contacts: MessageReader<ContactEvent>,
-    (mut stories, mut noises): (
+    (mut stories, mut noises, settings): (
         MessageReader<engine_world::StoryEvent>,
         MessageReader<engine_world::NoiseEvent>,
+        Res<crate::AudioSettings>,
     ),
     transforms: Query<&GlobalTransform>,
     windows: Query<(), With<engine_world::AttackWindow>>,
@@ -460,12 +461,14 @@ pub(crate) fn play_world_events(
     // Explosions and other blasts.
     for i in impulses.read() {
         if i.source
-            .is_some_and(|s| dust.contains(&s) || mighty.contains(&s))
+            .is_some_and(|s| dust.contains(&s) || (settings.power_blows && mighty.contains(&s)))
         {
             continue;
         }
-        // Nor is a Felt swing's push of air.
-        if crate::mighty::is_felt(i, &noises) {
+        // Nor is a Felt swing's push of air, or a tree landing (`felled.rs`).
+        if (settings.power_blows && crate::mighty::is_felt(i, &noises))
+            || (settings.felled_trees && crate::felled::is_tree_landing(i, &noises))
+        {
             continue;
         }
         let energy = i.energy_j.max(i.strength * i.strength * 2_000.0);

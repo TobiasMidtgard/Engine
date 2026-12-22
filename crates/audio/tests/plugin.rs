@@ -7906,3 +7906,65 @@ fn a_blow_of_power_strikes_the_ground_not_a_bomb_and_a_blast_is_still_a_blast() 
     heard.sort();
     assert_eq!(heard, ["explosion", "power.awakened", "power.felt"]);
 }
+
+#[test]
+fn a_felled_tree_is_heard_going_over_and_crashing_but_an_old_burning_log_is_not() {
+    use engine_world::{Combustible, NoiseEvent, WorldImpulse};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let old = app
+        .world
+        .spawn((Transform::from_xyz(5.0, 0.0, 0.0), Combustible::default()))
+        .id();
+    app.update();
+    let tree = app
+        .world
+        .spawn((
+            Transform::from_xyz(-6.0, 0.5, -10.0),
+            Combustible::default(),
+        ))
+        .id();
+    for (who, radius) in [(tree, 62.0), (old, 62.0)] {
+        app.world.write_message(NoiseEvent {
+            position: DVec3::new(-6.0, 0.5, -10.0),
+            radius,
+            source: Some(who),
+        });
+    }
+    let mut heard = Vec::new();
+    let listen = |app: &mut App, heard: &mut Vec<String>| {
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("tree.") || c.name == "explosion")
+                .map(|c| c.name.clone()),
+        );
+    };
+    for i in 0..20 {
+        let angle = 0.02 + 0.07 * i as f32;
+        app.world.get_mut::<Transform>(tree).unwrap().rotation =
+            Quat::from_axis_angle(Vec3::Z, angle);
+        app.update();
+        listen(&mut app, &mut heard);
+    }
+    app.world.write_message(WorldImpulse {
+        center: DVec3::new(-16.0, 0.0, -10.0),
+        radius: 6.0,
+        strength: 3.0 + 5.0 * 0.8,
+        energy_j: 0.0,
+        heat_c: 0.0,
+        source: Some(tree),
+    });
+    app.world.write_message(NoiseEvent {
+        position: DVec3::new(-12.0, 0.0, -10.0),
+        radius: 60.0 + 120.0 * 0.8,
+        source: Some(tree),
+    });
+    for _ in 0..3 {
+        app.update();
+        listen(&mut app, &mut heard);
+    }
+    assert_eq!(heard, ["tree.falling", "tree.crash"]);
+}

@@ -46,6 +46,7 @@ pub mod farming;
 pub mod farmyard;
 pub mod feeding;
 pub mod feints;
+pub mod felled;
 pub mod ferry;
 pub mod fight_voices;
 mod fires;
@@ -277,6 +278,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<drenched::Drenched>()
             .init_resource::<stealthy::Stealthy>()
             .init_resource::<mighty::Mighty>()
+            .init_resource::<felled::Felled>()
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<pour::Pours>()
@@ -389,6 +391,7 @@ impl Plugin for AudioPlugin {
                         drenched::drenched_sounds,
                         stealthy::stealthy_sounds,
                         mighty::mighty_sounds,
+                        felled::felled_sounds,
                         (
                             happenings::happening_sounds,
                             interface::interface_sounds,
@@ -910,6 +913,9 @@ pub struct AudioSettings {
     /// Power you can see: a Felt swing hushing the grass flat, an Awakened blow cracking the
     /// stone, an Ascendant's cratering the land (`mighty.rs`).
     pub power_blows: bool,
+    /// A tree coming down: the hinge tearing and groaning, the crown rushing down, the crash
+    /// of the crown and the trunk's thud (`felled.rs`).
+    pub felled_trees: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1069,6 +1075,7 @@ impl Default for AudioSettings {
             caught_in_rain: true,
             stealthy: true,
             power_blows: true,
+            felled_trees: true,
             battening: true,
             shouldered: true,
             smithy: true,
