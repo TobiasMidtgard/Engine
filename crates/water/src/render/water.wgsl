@@ -4173,7 +4173,9 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         let drift = wind_dir * time_s() * (0.4 + 0.1 * wind);
         let pn = value_noise2(TURN_A * (wp - drift) * PAW_SCALE + vec2<f32>(6.3, 2.8)) * 0.7
             + value_noise2(TURN_C * (wp - drift) * PAW_SCALE * 2.7 + vec2<f32>(1.9, 7.4)) * 0.3;
-        gusty = smoothstep(0.52, 0.72, pn);
+        // (The noise's middle is breeze-touched in this way only where it tops 0.6: from
+        // 0.52 on, the patches ran together across the far water into one pale field.)
+        gusty = smoothstep(0.6, 0.76, pn);
         paw = mix(1.0, PAW_CALM + (PAW_GUST - PAW_CALM) * gusty, swampy);
         rough_cap = mix(1.0, mix(PAW_GLASS_ROUGH, 1.0, gusty), swampy);
     }
