@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 20] = [
+    let sections: [Section; 21] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2818,6 +2818,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         wounds_panel,
         arms_panel,
         offices_panel,
+        curfew_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -11917,6 +11918,277 @@ fn offices_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             }
             if l.accounted && l.presented.is_empty() && l.taster_fine == 0 && s.terms > 0 {
                 ui.label(RichText::new("The office done well.").color(ODDS_GOOD));
+            }
+            // What the watch and the neighbours brought (Round 67).
+            for p in &l.watch {
+                let me = p.who == engine_script::case::PLAYER;
+                ui.label(
+                    RichText::new(format!(
+                        "{} presented {}: {}, {} chit{}{}",
+                        if p.by.is_empty() { "The watch" } else { &p.by },
+                        if me { "you" } else { &p.who },
+                        p.fault,
+                        p.fine,
+                        if p.fine == 1 { "" } else { "s" },
+                        match (me, p.paid) {
+                            (true, true) => ", paid",
+                            (true, false) => ", owed",
+                            _ => "",
+                        }
+                    ))
+                    .size(12.0)
+                    .color(if me { blood } else { ink }),
+                );
+            }
+        });
+    }
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// After the bell (Round 67, curfew.rs): tonight's bell and the tavern, what the watch met
+/// the player doing, the eaves, and what waits for the next view of frankpledge.
+fn curfew_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::curfew::{Curfew, after_bell, defs, met_words, night_of};
+    let Some(s) = world.get_resource::<Curfew>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    let waiting = world
+        .get_resource::<engine_script::offices::Offices>()
+        .map(|o| o.presents.clone())
+        .unwrap_or_default();
+    if d.is_empty()
+        && world
+            .get_resource::<engine_script::curfew::CurfewPlaces>()
+            .is_none()
+    {
+        return;
+    }
+    if s.rung < 0 && s.nights.is_empty() && waiting.is_empty() {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    let tonight = night_of(world, now);
+    let late = after_bell(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "After the bell")).response;
+    if tab.scroll_to.as_deref() == Some("curfew") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let blood = Color32::from_rgb(0xd8, 0x4a, 0x4a);
+    let lamp = Color32::from_rgb(0xe8, 0xb0, 0x5a);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let night_words = |n: i64| match tonight - n {
+        0 => "tonight".to_string(),
+        1 => "last night".to_string(),
+        k => format!("{k} nights ago"),
+    };
+    let bell = engine_script::case::hour_words(d.bell_h());
+    // Tonight.
+    frame(
+        Color32::from_rgb(0x10, 0x12, 0x1a),
+        Color32::from_rgb(0x5a, 0x62, 0x8a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new(if late {
+                format!("The curfew rang at {bell}")
+            } else {
+                format!("The curfew bell rings at {bell}")
+            })
+            .strong()
+            .size(14.0)
+            .color(SPEAKER),
+        );
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            if late {
+                pill(ui, "fires covered, doors barred, the watch out", lamp);
+            } else {
+                pill(ui, "day: the streets are anyone's", theme::TEXT_DIM);
+            }
+            for t in s.told.iter().filter(|t| t.1 == tonight) {
+                pill(
+                    ui,
+                    &format!(
+                        "{} turned you out{}",
+                        t.0,
+                        if t.2 > 1 { ", and again" } else { "" }
+                    ),
+                    WHEN,
+                );
+            }
+            if let Some(k) = s.kept.iter().rev().find(|k| tonight - k.night <= 1) {
+                let (t, c) = if k.found {
+                    (
+                        format!(
+                            "the watch knows {} kept you: they'll answer at the view",
+                            k.who
+                        ),
+                        blood,
+                    )
+                } else if k.quiet {
+                    (
+                        format!("sat on at {}'s, and nobody the wiser", k.who),
+                        ODDS_GOOD,
+                    )
+                } else if k.left {
+                    (
+                        format!(
+                            "out of {}'s after the bell, the shutters closed behind you",
+                            k.who
+                        ),
+                        WHEN,
+                    )
+                } else {
+                    (
+                        format!(
+                            "sitting on at {}'s, the shutters closed (on their head)",
+                            k.who
+                        ),
+                        WHEN,
+                    )
+                };
+                pill(ui, &t, c);
+            }
+        });
+        ui.label(
+            RichText::new(
+                "None abroad after curfew tolled without a light (London, 1285); out of the \
+                 house after the ninth hour, 12d (Earls Colne, 1578).",
+            )
+            .italics()
+            .size(11.5)
+            .color(theme::TEXT_DIM),
+        );
+    });
+    // The watch's book.
+    if !s.nights.is_empty() || !s.eaves.is_empty() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x16, 0x13, 0x0e),
+            Color32::from_rgb(0x8a, 0x6a, 0x3a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("The watch's book")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            for m in s.nights.iter().rev().take(5) {
+                let bad = m.how == "held" || m.how == "evaded" || (m.how == "passed" && m.dark);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{}, {}",
+                            night_words(m.night),
+                            engine_script::case::hour_words(m.h)
+                        ))
+                        .size(12.0)
+                        .color(theme::TEXT_DIM),
+                    );
+                    ui.label(RichText::new(met_words(m)).size(12.0).color(if bad {
+                        blood
+                    } else {
+                        ink
+                    }));
+                });
+                if !m.from.is_empty() {
+                    ui.label(
+                        RichText::new(format!("knew you came out of {}'s", m.from))
+                            .size(11.5)
+                            .color(WHEN),
+                    );
+                }
+            }
+            for e in s.eaves.iter().rev().take(3) {
+                let (t, c) = match e.how.as_str() {
+                    "seen" => (
+                        format!("{} saw you under the eaves of {}", e.who, e.house),
+                        blood,
+                    ),
+                    "gone" => (
+                        format!(
+                            "at the wall of {}: gone before {} looked out",
+                            e.house, e.who
+                        ),
+                        ODDS_GOOD,
+                    ),
+                    _ => (
+                        format!("{} heard someone at the wall of {}", e.who, e.house),
+                        WHEN,
+                    ),
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(night_words(e.night))
+                            .size(12.0)
+                            .color(theme::TEXT_DIM),
+                    );
+                    ui.label(RichText::new(t).size(12.0).color(c));
+                });
+            }
+        });
+    }
+    // For the next view of frankpledge.
+    if !waiting.is_empty() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x1a, 0x10, 0x10),
+            Color32::from_rgb(0x9a, 0x4a, 0x4a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("For the next view of frankpledge")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            for p in &waiting {
+                let me = p.who == engine_script::case::PLAYER;
+                ui.label(
+                    RichText::new(format!(
+                        "{} will present {}: {}, {} chit{}{}",
+                        if p.by.is_empty() { "the watch" } else { &p.by },
+                        if me { "you" } else { &p.who },
+                        p.fault,
+                        p.fine,
+                        if p.fine == 1 { "" } else { "s" },
+                        if p.still { " (doubled: again)" } else { "" }
+                    ))
+                    .size(12.0)
+                    .color(if me { blood } else { ink }),
+                );
             }
         });
     }

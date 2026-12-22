@@ -4310,3 +4310,944 @@ fn offices_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------------ after the bell (round 67)
+
+const CURFEW_YARN: &str = "dialogue/shared/curfew.yarn";
+/// The healer's house (SHOT-ONLY: the yard has no houses): a cottage front on the yard's west
+/// side, its door and a shutter with a light behind it on the east face; Una Vell within.
+const CURFEW_HOUSE: DVec3 = DVec3::new(0.9, 0.0, 5.0);
+const CURFEW_HOUSE_HALF: [f64; 3] = [1.1, 1.15, 1.4];
+const CURFEW_HOUSE_R: f64 = 1.5;
+/// Under the shutter, ear to it.
+const CURFEW_AT_WALL: DVec3 = DVec3::new(2.45, 0.6, 4.4);
+/// Where the watch meets the player in the dark yard, and he comes from.
+const CURFEW_STREET: DVec3 = DVec3::new(7.6, 0.6, 5.4);
+const CURFEW_CORRAN_STREET: DVec3 = DVec3::new(6.5, 0.0, 4.5);
+/// Corran Pike by the cross with the bell, and the player near enough to hear it cried.
+const CURFEW_CORRAN_CROSS: DVec3 = DVec3::new(5.4, 0.0, -0.2);
+const CURFEW_LAMP: u32 = 0xffc070;
+
+/// A hanging lantern (SHOT-ONLY): a lit box and its light.
+fn curfew_lantern(world: &mut World, name: &str, at: DVec3, lm: f32) {
+    if named_entity(world, name).is_some() {
+        return;
+    }
+    world.spawn((
+        Name::new(name.to_string()),
+        Transform::from_translation(at),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [0.15, 0.22, 0.15],
+            },
+            StandardMaterial::hex(CURFEW_LAMP).with_emissive([1.0, 0.66, 0.3], 60.0),
+        ),
+    ));
+    world.spawn((
+        Name::new(format!("{name} light")),
+        Transform::from_translation(at + DVec3::new(0.0, -0.1, 0.15)),
+        engine::render::PointLight {
+            color: [1.0, 0.66, 0.34],
+            intensity_lm: lm,
+            range: 8.0,
+            radius: 0.06,
+        },
+    ));
+}
+
+/// A hand lantern carried by `who` ("player" for the player), in their right hand.
+fn curfew_hand_lantern(world: &mut World, who: &str) {
+    let name = format!("{who}'s hand lantern");
+    if named_entity(world, &name).is_some() {
+        return;
+    }
+    let holder = if who == "player" {
+        engine_script::quest_world::player(world)
+    } else {
+        named_entity(world, who)
+    };
+    let Some(h) = holder else {
+        return;
+    };
+    // The player's origin is about the middle of their body (a lantern hung from their left
+    // hand, clear of the body, to be seen from behind too); a stand-in's at its feet.
+    let hand = if who == "player" {
+        DVec3::new(-0.43, -0.08, -0.05)
+    } else {
+        DVec3::new(0.3, 0.85, -0.22)
+    };
+    world.spawn((
+        Name::new(name.clone()),
+        Transform::from_translation(hand),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [0.13, 0.19, 0.13],
+            },
+            StandardMaterial::hex(CURFEW_LAMP).with_emissive([1.0, 0.66, 0.3], 50.0),
+        ),
+        ChildOf(h),
+    ));
+    world.spawn((
+        Name::new(format!("{name} light")),
+        Transform::from_translation(hand + DVec3::new(0.0, 0.0, -0.12)),
+        engine::render::PointLight {
+            color: [1.0, 0.64, 0.32],
+            intensity_lm: 260.0,
+            range: 9.0,
+            radius: 0.05,
+        },
+        ChildOf(h),
+    ));
+}
+
+/// The healer's house front (SHOT-ONLY): limewashed walls, a thatch, a plank door and a shutter
+/// with lamplight through its cracks.
+fn curfew_house(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The healer's house").is_some() {
+        return;
+    }
+    let c = CURFEW_HOUSE;
+    let [hx, hy, hz] = CURFEW_HOUSE_HALF;
+    let wall = StandardMaterial::preset(MaterialPreset::Plaster).with_triplanar_world();
+    world.spawn((
+        Name::new("The healer's house"),
+        Transform::from_translation(c + DVec3::Y * hy),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [(hx * 2.0) as f32, (hy * 2.0) as f32, (hz * 2.0) as f32],
+            },
+            wall,
+        ),
+    ));
+    let thatch = StandardMaterial::hex(0x9a7a44);
+    for side in [-1.0f64, 1.0] {
+        world.spawn((
+            Name::new("The healer's house thatch"),
+            Transform::from_translation(c + DVec3::new(side * hx * 0.5, hy * 2.0 + 0.42, 0.0))
+                .with_rotation(Quat::from_rotation_z((side * 0.62) as f32)),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [(hx * 1.35) as f32, 0.22, (hz * 2.0 + 0.4) as f32],
+                },
+                thatch,
+            ),
+        ));
+    }
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    world.spawn((
+        Name::new("The healer's house door"),
+        Transform::from_translation(c + DVec3::new(hx + 0.03, 0.95, 0.55)),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [0.06, 1.9, 0.9],
+            },
+            wood,
+        ),
+    ));
+    // The shutter, and lamplight in its cracks.
+    let sh = c + DVec3::new(hx + 0.04, 1.45, -0.6);
+    world.spawn((
+        Name::new("The healer's house shutter"),
+        Transform::from_translation(sh),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [0.05, 0.6, 0.62],
+            },
+            wood,
+        ),
+    ));
+    for dz in [-0.16f64, 0.0, 0.16] {
+        world.spawn((
+            Name::new("The healer's house shutter crack"),
+            Transform::from_translation(sh + DVec3::new(0.03, 0.0, dz)),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [0.01, 0.56, 0.025],
+                },
+                StandardMaterial::hex(CURFEW_LAMP).with_emissive([1.0, 0.62, 0.28], 40.0),
+            ),
+        ));
+    }
+    world.spawn((
+        Name::new("The healer's house shutter light"),
+        Transform::from_translation(sh + DVec3::new(0.35, 0.0, 0.0)),
+        engine::render::PointLight {
+            color: [1.0, 0.62, 0.3],
+            intensity_lm: 90.0,
+            range: 4.0,
+            radius: 0.05,
+        },
+    ));
+}
+
+/// The story's curfew going (or not, by itself), its places the yard's (SHOT-ONLY).
+fn curfew_places(world: &mut World, quiet: bool) {
+    let at = |v: DVec3| json!([v.x, v.y, v.z]);
+    let _ = call_api(
+        world,
+        "story.curfew",
+        json!({"act": "at", "at": at(FAIR_CROSS),
+               "taverns": [{"who": "Maddy Croft", "at": at(ARMS_BAR), "radius": 3.0}],
+               "eaves": [{"house": "the healer's house", "who": "Una Vell",
+                          "at": at(CURFEW_HOUSE), "radius": CURFEW_HOUSE_R}]}),
+    );
+    let _ = call_api(
+        world,
+        "story.curfew",
+        json!({"act": "quiet", "quiet": quiet}),
+    );
+}
+
+/// Halfbell's bar, a quarter to nine (once): Maddy Croft behind it, the player at it, the
+/// lanterns lit; the curfew's story going from now.
+fn curfew_bar(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        wounds_clear(world, &["Maddy Croft", "Corran Pike", "Una Vell"]);
+        stranger_put(world, "Maddy Croft", ARMS_IMKE, ARMS_BY_IMKE);
+        stranger_put(world, "Corran Pike", CURFEW_CORRAN_CROSS, FAIR_CROSS);
+        stranger_put(world, "Una Vell", CURFEW_HOUSE, CURFEW_HOUSE + DVec3::X);
+        offices_keep(world, &["Maddy Croft", "Corran Pike", "Una Vell"]);
+        fence_put_player(world, ARMS_BY_IMKE, ARMS_IMKE + DVec3::Y * 0.6);
+        curfew_lantern(
+            world,
+            "Lantern over Halfbell's bar",
+            ARMS_BAR + DVec3::new(0.0, 2.05, 0.4),
+            420.0,
+        );
+        curfew_lantern(
+            world,
+            "Lantern on the cross",
+            FAIR_CROSS + DVec3::new(0.4, 1.9, 0.3),
+            320.0,
+        );
+        curfew_house(world);
+        curfew_hand_lantern(world, "Corran Pike");
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    static GO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !GO.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        curfew_places(world, false);
+        let file = if case_before(world) {
+            "dialogue/shared/talk.yarn"
+        } else {
+            CURFEW_YARN
+        };
+        crate::story::open(world, file);
+    }
+    case_show(world, None)
+}
+
+fn curfew_bar_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Maddy Croft").unwrap_or(ARMS_IMKE);
+    bones_pair(p, q)
+}
+
+/// Nine o'clock (once): the bell.
+fn curfew_ring(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        purge_pass_to(world, 21.02);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, Some("curfew"))
+}
+
+/// The cross and Corran with the bell, the bar's lantern beyond, from the yard's south-east.
+fn curfew_cross_view(world: &mut World) -> (DVec3, DVec3) {
+    let q = bones_at(world, "Corran Pike").unwrap_or(CURFEW_CORRAN_CROSS);
+    (
+        q + DVec3::new(3.6, 2.4, 4.6),
+        q + DVec3::new(0.6, 1.0, -0.4),
+    )
+}
+
+/// A quarter past (once): still at the bar.
+fn curfew_told(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        purge_pass_to(world, 21.26);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, Some("curfew"))
+}
+
+/// The talk with Maddy at her bar.
+fn curfew_to_maddy(world: &mut World) -> bool {
+    let Some(at) = bones_at(world, "Maddy Croft") else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(world, ARMS_BY_IMKE, at);
+    let file = if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        CURFEW_YARN
+    };
+    fence_talk(world, "Maddy Croft", file);
+    world.resource_mut::<OfficesShot>().with = "Maddy Croft".into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Home through the dark yard (once): half past ten, the player out in the street with no
+/// light, Corran on his round with his lantern; he asks who goes there (NPC AI's challenge,
+/// written by the shot as its watch would).
+fn curfew_street(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 22.45);
+        stranger_put(world, "Corran Pike", CURFEW_CORRAN_STREET, CURFEW_STREET);
+        fence_put_player(world, CURFEW_STREET, CURFEW_CORRAN_STREET + DVec3::Y * 0.6);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    curfew_challenge(world, true);
+    case_show(world, None)
+}
+
+/// NPC AI's watchman asks who goes there (SHOT-ONLY: written by the shot); with `dark`, no
+/// light on them but his (the light the renderer measured on them set so for the question).
+fn curfew_challenge(world: &mut World, dark: bool) {
+    let me = engine_script::quest_world::player(world);
+    let guard = named_entity(world, "Corran Pike");
+    let (Some(me), Some(g)) = (me, guard) else {
+        return;
+    };
+    // (Nothing in the editor measures it: under a lux in the dark, a lamp-lit street's with
+    // a lantern.)
+    let lux = if dark { 0.3 } else { 30.0 };
+    world
+        .entity_mut(me)
+        .insert(engine::world::LightOnBody { lux });
+    world.write_message(engine::world::StoryEvent {
+        kind: "challenge".into(),
+        actor: Some(me),
+        target: Some(g),
+        item: String::new(),
+        place: String::new(),
+        amount: 1.0,
+    });
+    world.resource_mut::<OfficesShot>().with = "Corran Pike".into();
+    crate::story::open(world, "dialogue/shared/law.yarn");
+}
+
+/// The player and the watchman in the dark yard, his lantern between them.
+fn curfew_street_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Corran Pike").unwrap_or(CURFEW_CORRAN_STREET);
+    bones_pair(p, q)
+}
+
+/// At the healer's wall (once): ten past eleven, the player still under her shutter, Una
+/// within.
+fn curfew_eaves(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 23.15);
+        stranger_put(
+            world,
+            "Corran Pike",
+            DVec3::new(70.0, 0.0, 70.0),
+            DVec3::new(70.0, 0.0, 71.0),
+        );
+        stranger_put(world, "Una Vell", CURFEW_HOUSE, CURFEW_HOUSE + DVec3::X);
+        fence_put_player(
+            world,
+            CURFEW_AT_WALL,
+            CURFEW_AT_WALL + DVec3::new(-1.0, 0.0, -0.3),
+        );
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, Some("curfew"))
+}
+
+/// The player at the cottage's shutter, from the yard.
+fn curfew_eaves_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        CURFEW_AT_WALL + DVec3::new(3.4, 1.7, 2.6),
+        CURFEW_AT_WALL + DVec3::new(-0.9, 0.35, -0.25),
+    )
+}
+
+/// The next night (once): twenty to ten, a hand lantern lit, the watch asks again.
+fn curfew_lantern_night(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        let day = (purge_clock(world) / 24.0).floor();
+        purge_pass_until(world, (day + 1.0) * 24.0 + 21.65);
+        stranger_put(world, "Corran Pike", CURFEW_CORRAN_STREET, CURFEW_STREET);
+        fence_put_player(world, CURFEW_STREET, CURFEW_CORRAN_STREET + DVec3::Y * 0.6);
+        curfew_hand_lantern(world, "player");
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    curfew_challenge(world, false);
+    case_show(world, None)
+}
+
+/// The view day (once): the row before the trestle as at round 66's, Corran Pike, Maddy Croft
+/// and Una Vell come to it; the story's view of frankpledge going.
+fn curfew_view_day(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        let _ = call_api(world, "story.stop", json!({}));
+        arms_despawn(world, "player's hand lantern");
+        let day = (purge_clock(world) / 24.0).floor();
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "quiet", "quiet": false}),
+        );
+        let file = if case_before(world) {
+            "dialogue/shared/talk.yarn"
+        } else {
+            OFFICES_YARN
+        };
+        crate::story::open(world, file);
+        purge_pass_until(world, (day + 1.0) * 24.0 + 13.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    offices_row(world);
+    // Those who present (and the one presented) between the row and the trestle.
+    for (who, at) in [
+        ("Corran Pike", ARMS_COURT_WATCH),
+        ("Maddy Croft", ARMS_COURT_HOST),
+        ("Una Vell", DVec3::new(6.3, 0.0, 0.2)),
+    ] {
+        stranger_put(world, who, at, ARMS_REEVE);
+    }
+    offices_keep(world, &["Corran Pike", "Maddy Croft", "Una Vell"]);
+    case_show(world, Some("offices"))
+}
+
+/// The view from behind the reeve's shoulder, north-east of his trestle: those who present
+/// facing him, the row of tithings behind them.
+fn curfew_court_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(8.0, 3.0, -4.4), DVec3::new(5.9, 0.7, 0.5))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script curfew`: round 67, after the
+/// bell, in the law shots' market yard by night (SHOT-ONLY: Halfbell's bar, lanterns on the
+/// bar and the cross and in the watchman's hand, a cottage front for the healer's house, the
+/// watch's question written as NPC AI's watch would, the clock jumped between hours). The
+/// player is of the Valley, sworn into Imke Dunmore's tithing (SHOT-ONLY: as done at an
+/// earlier view). At a quarter to nine Maddy Croft calls the last cups at Halfbell's bar; at
+/// nine Corran Pike cries the curfew at the cross and Maddy turns her drinkers out (London,
+/// 1285: no taverner to keep open after curfew); the player stays, is told again, and pays two
+/// chits to sit on, the shutters closed. Out in the dark at half past ten the watch asks who
+/// goes there, knows they came out of Maddy's, and lets them home, in Imke Dunmore's ten but
+/// without a light ("The view will hear you were out"). At the healer's wall after eleven Una
+/// Vell hears them and sees them: an eavesdropper (Rexheth, 1425; Nevell, 1517). The next
+/// night with a lantern the watch lets them pass, no fault. At the view of frankpledge the
+/// watch presents Maddy for keeping drinkers past the bell and the player for night-walking,
+/// and Una presents the eavesdropper. `curfew_before`: the same yard and steps, the story as
+/// it was.
+pub fn curfew_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 20.78;
+        // Day 31, two nights before the view day (33).
+        let day = 31u64;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 84.0 - day as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        // Received at an earlier court, Imke Dunmore answering for them, and sworn into her
+        // tithing at an earlier view (SHOT-ONLY: R59's reception and R66's oath as done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 21.0 * 24.0 + 16.0,
+                host_h: 23.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 24.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "square": at(FAIR_CROSS), "court": at(WOUNDS_COURT),
+                   "hold": at(WOUNDS_HELD)}),
+        ] {
+            let _ = call_api(world, "story.arms", args);
+        }
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "swear", "pledge": "Imke Dunmore"}),
+        ] {
+            let _ = call_api(world, "story.offices", args);
+        }
+        curfew_places(world, true);
+        fence_put_player(world, ARMS_BY_IMKE, ARMS_IMKE + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        curfew_before_moments()
+    } else {
+        curfew_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(10.6, 3.0, 6.6), DVec3::new(6.2, 0.75, 0.8)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..6400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The curfew shots' moments (round 67).
+fn curfew_moments() -> Vec<LiveMoment> {
+    vec![
+        // A quarter to nine at Halfbell's bar.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && curfew_bar(w),
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Last cups!", "Drink up."]) && case_mark(w))
+                    || case_since(w) > 20.0
+            },
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_00_last_cups",
+            when: |w| case_since(w) > 0.8,
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        // Nine: the bell at the cross, and the bar shut.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && curfew_ring(w),
+            camera: curfew_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| (arms_barked(w, &["Curfew!"]) && case_mark(w)) || case_since(w) > 20.0,
+            camera: curfew_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_01_curfew",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["That's the bell.", "Curfew. Off home"]) && case_mark(w))
+                    || case_since(w) > 20.0
+            },
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_02_out_all_of_you",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        // A quarter past: told again.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && curfew_told(w),
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| (arms_barked(w, &["You too,"]) && case_mark(w)) || case_since(w) > 20.0,
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_03_you_too",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        // Two chits to sit on.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && curfew_to_maddy(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Let me sit a while longer", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_04_on_my_head",
+            when: |w| stranger_said(w, "Quiet, then", 14.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // Home through the dark: the watch.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && curfew_street(w),
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_05_out_of_maddys",
+            when: |w| case_options(w),
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'm of the Valley", None) || case_since(w) > 25.0,
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_06_the_view_will_hear",
+            when: |w| {
+                (stranger_said(w, "In Imke Dunmore's ten", 14.0) && case_since(w) > 1.0)
+                    && case_show(w, Some("curfew"))
+            },
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_07_the_watchs_book",
+            when: |w| case_since(w) > 1.5,
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        // Under the healer's eaves.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && curfew_eaves(w),
+            camera: curfew_eaves_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Who's out there?", "Who's that at my wall?"]) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            camera: curfew_eaves_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_08_whos_out_there",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_eaves_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The newcomer!", "I see you,"]) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            camera: curfew_eaves_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_09_listening_at_my_door",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_eaves_view,
+            layout: story_layout,
+        },
+        // The next night, a lantern in hand.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && curfew_lantern_night(w),
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'm of the Valley", None) || case_since(w) > 30.0,
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_10_with_a_light",
+            when: |w| {
+                (stranger_said(w, "Imke Dunmore's, is it", 14.0) && case_since(w) > 1.0)
+                    && case_show(w, Some("curfew"))
+            },
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        // The view of frankpledge.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && curfew_view_day(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The watch presents Maddy Croft"]) && case_mark(w))
+                    || case_since(w) > 80.0
+            },
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_11_the_watch_presents",
+            when: |w| case_since(w) > 0.8,
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["They begged one more cup", "The shutters were closed"])
+                    && case_mark(w))
+                    || case_since(w) > 20.0
+            },
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_12_it_was_raining",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The watch presents the newcomer"]) && case_mark(w))
+                    || case_since(w) > 30.0
+            },
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_13_abroad_without_a_light",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["I present the newcomer"]) && case_mark(w))
+                    || case_since(w) > 30.0
+            },
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_14_ears_to_my_shutters",
+            when: |w| case_since(w) > 0.6,
+            camera: curfew_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67_15_the_view_heard_it",
+            when: |w| case_since(w) > 6.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// The same hours before this round: no last cups, no bell, the watch's question as it was,
+/// nobody at the shutter, and a view that hears nothing of the night.
+fn curfew_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && curfew_bar(w),
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67b_00_no_last_cups",
+            when: |w| case_since(w) > 10.0,
+            camera: curfew_bar_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && curfew_ring(w),
+            camera: curfew_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67b_01_no_bell",
+            when: |w| case_since(w) > 10.0,
+            camera: curfew_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && curfew_street(w),
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67b_02_the_watch_as_it_was",
+            when: |w| case_options(w),
+            camera: curfew_street_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && curfew_eaves(w),
+            camera: curfew_eaves_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67b_03_nobody_hears",
+            when: |w| case_since(w) > 14.0,
+            camera: curfew_eaves_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && curfew_view_day(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r67b_04_the_view_hears_nothing",
+            when: |w| case_since(w) > 40.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+    ]
+}
