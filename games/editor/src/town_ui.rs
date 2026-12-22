@@ -61,7 +61,7 @@ pub const TABS: [(&str, &str, &[&str]); 8] = [
          the Sifting Basin's mud terraces, sails and pools; Veyrhold's quarry benches, stairs \
          and testing ground; Orath's terraces, stairs and ribs; Keth Veyra's dam terraces, \
          buttresses and spillways; the Second City's rooftop street, bridges, glass arcades and \
-         night-sails",
+         night-sails; Tessara's marble terraces, cascades, colonnades and canopies",
         &[
             engine_kit::catalog::ARENA,
             engine_kit::catalog::BASIN,
@@ -69,6 +69,7 @@ pub const TABS: [(&str, &str, &[&str]); 8] = [
             engine_kit::catalog::ORATH,
             engine_kit::catalog::KETH,
             engine_kit::catalog::SECOND,
+            engine_kit::catalog::TESSARA,
         ],
     ),
     (

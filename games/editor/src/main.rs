@@ -92,6 +92,7 @@ mod shots_ruin;
 mod shots_second_city;
 mod shots_settle;
 mod shots_sifting_basin;
+mod shots_tessara;
 mod shots_vantress;
 mod shots_vantress_city;
 mod shots_veyrhold;
@@ -291,6 +292,7 @@ fn main() {
             Some("orath") => shots_orath::city(dir),
             Some("keth_veyra") => shots_keth_veyra::city(dir),
             Some("second_city") => shots_second_city::city(dir),
+            Some("tessara") => shots_tessara::city(dir),
             Some("vantress_highroad") => {
                 shots_vantress_city::startup(&mut app.world);
                 shots_highroad::highroad(shots_vantress_city::city(dir.clone()), dir)

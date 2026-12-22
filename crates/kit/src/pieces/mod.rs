@@ -22,6 +22,7 @@ pub mod roofs;
 pub mod square;
 pub mod street;
 pub mod sump;
+pub mod tessara;
 pub mod walls;
 pub mod water;
 pub mod yard;
@@ -180,6 +181,16 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "night_sail" => eaves::night_sail(p, b),
         "chimney_stack" => eaves::chimney_stack(p, b),
         "cobbled_ground" => eaves::cobbled_ground(p, b),
+        "marble_terrace" => tessara::marble_terrace(p, b),
+        "river_cascade" => tessara::river_cascade(p, b),
+        "colonnade" => tessara::colonnade(p, b),
+        "sun_canopy" => tessara::sun_canopy(p, b),
+        "tram_track" => tessara::tram_track(p, b),
+        "mosaic_wall" => tessara::mosaic_wall(p, b),
+        "landing_pad" => tessara::landing_pad(p, b),
+        "vine_rows" => tessara::vine_rows(p, b),
+        "pale_ground" => tessara::pale_ground(p, b),
+        "arch_bridge" => tessara::arch_bridge(p, b),
         _ => {}
     }
 }

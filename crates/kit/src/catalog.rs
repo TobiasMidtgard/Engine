@@ -53,11 +53,12 @@ pub const KETH: &str = "Keth Veyra";
 /// The Second City: the rooftop street on its iron arches, bridges, glass arcades and
 /// night-sails.
 pub const SECOND: &str = "The Second City";
+pub const TESSARA: &str = "Tessara";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 16] = [
+pub const GROUPS: [&str; 17] = [
     WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA, BASIN,
-    VEYRHOLD, ORATH, KETH, SECOND,
+    VEYRHOLD, ORATH, KETH, SECOND, TESSARA,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -400,6 +401,26 @@ pub const CATALOG: &[PieceInfo] = &[
         "A stack of sooty brick with a corbelled cap and a row of clay pots (x = width, y = height, z = depth)."),
     p("cobbled_ground", "Cobbled ground", "▓", SECOND, Snap::Free, false, [40.0, 0.4, 40.0],
         "Paving, its top at the piece's height (x = length, y = thickness, z = width). Flag 1: pale flagstones. 2: the dark wet stone of a quay."),
+    p("marble_terrace", "Marble terrace", "📶", TESSARA, Snap::Free, false, [40.0, 7.0, 14.0],
+        "One step of a terraced hillside: a retaining wall of cream stone with pilasters, a cornice and the mosaic bands, paving on top and a balustrade (x = length, y = rise, z = depth; the face looks along +Z). Flag 0x2000: no balustrade. 0x4000: lawn on top. 0x8000: a pool on top. 0x10000: a hedge behind the balustrade. 0x20000: the pool spills down the face."),
+    p("river_cascade", "River cascade", "🌊", TESSARA, Snap::Free, false, [50.0, 8.0, 14.0],
+        "A fall of the river over ledges of pale rock, with white water and a boil at each foot (x = width, y = drop, z = run; the foot is at the origin and the water runs toward +Z)."),
+    p("colonnade", "Colonnade", "🏯", TESSARA, Snap::Free, false, [24.0, 6.0, 5.0],
+        "A stoa: two steps, marble columns front and back, beams and a flat roof (x = length, y = height, z = depth). Flag 1: a louvred roof of timber slats. 2: a strip of warm light under the front beam. 4: a wall with doors along the back."),
+    p("sun_canopy", "Sun canopy", "⛱", TESSARA, Snap::Free, false, [12.0, 7.0, 10.0],
+        "A tilting market sail: four bronze masts, cream canvas and stays (x = length, y = height of the high edge, z = width)."),
+    p("tram_track", "Tram track", "➖", TESSARA, Snap::Free, false, [40.0, 0.2, 3.0],
+        "The bed a tram runs on: pale slabs, two bronze rails and the amber route between them (x = length, y = thickness, z = width)."),
+    p("mosaic_wall", "Mosaic wall", "▓", TESSARA, Snap::Free, false, [20.0, 3.2, 0.5],
+        "A wall of cream stone with a coping, piers and the mosaic bands on both faces (x = length, y = height, z = thickness). Flag 1: the sealed black tile of the Closed Kilns."),
+    p("landing_pad", "Landing pad", "◎", TESSARA, Snap::Free, false, [7.0, 0.3, 7.0],
+        "Where a skiff or a cargo drone sets down: a round plate of white tile with a bronze rim and amber lights (x = diameter, y = height)."),
+    p("vine_rows", "Vine rows", "🌱", TESSARA, Snap::Free, false, [20.0, 1.3, 8.0],
+        "A bed of the Living Terraces: dark soil and rows of vine along its length, with the green band of tile that feeds them (x = length, y = height of the crop, z = width)."),
+    p("arch_bridge", "Arched bridge", "🌉", TESSARA, Snap::Free, false, [44.0, 8.0, 6.0],
+        "A bridge of pale stone on round arches, with parapets and the mosaic bands, that carries a tram over the river (x = span, y = height of the deck over the water, z = width). The origin is the middle of the deck's top."),
+    p("pale_ground", "Pale paving", "⬛", TESSARA, Snap::Free, false, [40.0, 0.4, 40.0],
+        "The city's paving, its top at the piece's height (x = length, y = thickness, z = width). Flag 1: a court of terracotta tile. 0x4000: lawn."),
 ];
 
 pub fn find(key: &str) -> Option<&'static PieceInfo> {
