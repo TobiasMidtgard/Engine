@@ -36,7 +36,7 @@ pub fn sector(degrees: f32) -> u32 {
 }
 
 /// Half a ring piece's angle, radians (8 degrees where its flags give none).
-fn half_angle(p: &KitPiece) -> f32 {
+pub(super) fn half_angle(p: &KitPiece) -> f32 {
     let tenths = p.flags & ANGLE_BITS;
     let degrees = if tenths == 0 {
         8.0
@@ -47,7 +47,7 @@ fn half_angle(p: &KitPiece) -> f32 {
 }
 
 /// A level slab over the convex outline `pts` (x, z), from `y0` up to `y1`.
-fn slab(b: &mut Builder, mat: Mat, pts: &[(f32, f32)], y0: f32, y1: f32) {
+pub(super) fn slab(b: &mut Builder, mat: Mat, pts: &[(f32, f32)], y0: f32, y1: f32) {
     let mut poly: Vec<Vec2> = pts.iter().map(|&(x, z)| Vec2::new(x, -z)).collect();
     let area: f32 = (0..poly.len())
         .map(|i| {
@@ -196,7 +196,7 @@ fn balustrade(b: &mut Builder, x0: f32, x1: f32, y: f32, z: f32) {
 }
 
 /// The colliders of a sector's body: three slices from front to back.
-fn sector_solids(b: &mut Builder, r: f32, d: f32, tan: f32, y0: f32, y1: f32) {
+pub(super) fn sector_solids(b: &mut Builder, r: f32, d: f32, tan: f32, y0: f32, y1: f32) {
     for k in 0..3 {
         let (za, zb) = (-d * k as f32 / 3.0, -d * (k + 1) as f32 / 3.0);
         let w = (r - (za + zb) * 0.5) * tan;

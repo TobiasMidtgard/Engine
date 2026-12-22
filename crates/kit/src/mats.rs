@@ -80,6 +80,16 @@ pub enum Mat {
     Wicker,
     // Added with Arena City: pale dressed limestone, as light as plaster.
     Limestone,
+    // Added with the Sifting Basin: mud plaster, packed earth, desert sand, glazed blue tile
+    // and the pale tile and clear water of a pool.
+    Adobe,
+    Earth,
+    Sand,
+    BlueTile,
+    PoolTile,
+    PoolWater,
+    /// The thin cream cloth of a sifting sail: the sun shows through it.
+    Sailcloth,
 }
 
 impl Mat {
@@ -97,6 +107,7 @@ impl Mat {
                 | Mat::Liquor
                 | Mat::LimeMilk
                 | Mat::Puddle
+                | Mat::PoolWater
         )
     }
 
@@ -108,16 +119,16 @@ impl Mat {
             Beam | Planks | Boards | Roof | Shutter | Bark | Shingle | Lacquer | LacquerRed
             | Deck | Bamboo => "wood",
             Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
-            | Ceramic | Limestone => "rock",
-            Plaster => "concrete",
+            | Ceramic | Limestone | BlueTile | PoolTile => "rock",
+            Plaster | Adobe => "concrete",
             Iron | Brass | Copper | ChainRed | Gold | Lead => "metal",
             Glass | LitWindow => "glass",
-            Linen | Wool | Canvas | Stripe | AwningRed | AwningBlue | AwningGold | AwningGreen
-            | Paper | Banner | Rope => "fabric",
-            Soil | Gravel => "dirt",
+            Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
+            | AwningGreen | Paper | Banner | Rope => "fabric",
+            Soil | Gravel | Earth | Sand => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
-            Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle => "water",
+            Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater => "water",
             Ember | Flame | Apple => "default",
         }
     }
@@ -220,6 +231,22 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_triplanar_world()
             .with_tint_hex(0xe4d9c2)
             .with_roughness(0.82),
+        Mat::Adobe => preset(P::Plaster)
+            .with_triplanar_world()
+            .with_tint_hex(0xdcb49c)
+            .with_roughness(0.92),
+        Mat::Earth => preset(P::Plaster)
+            .with_triplanar_world()
+            .with_tint_hex(0xd9c7a8)
+            .with_roughness(0.96),
+        Mat::Sand => preset(P::Plaster)
+            .with_triplanar_world()
+            .with_tint_hex(0xe6d7ba)
+            .with_roughness(0.97),
+        Mat::BlueTile => hex(0x1f4f9a).with_roughness(0.16),
+        Mat::PoolTile => hex(0x8fd6cc).with_roughness(0.3),
+        Mat::PoolWater => hex(0x3fb8b2).with_roughness(0.03).with_alpha(0.72),
+        Mat::Sailcloth => hex(0xf1e8d2).with_roughness(0.9).with_subsurface(0.85),
         Mat::Ashlar => preset(P::Concrete)
             .with_triplanar_world()
             .with_tint_hex(0xcfc2a8)

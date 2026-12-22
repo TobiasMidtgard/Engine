@@ -52,18 +52,18 @@ const GATE: f64 = 24.0;
 
 /// A direction on the plan: degrees clockwise from north. North is +z and east -x, as the
 /// engine's sun has it (it stands in the south, -z, at noon).
-fn dir(degrees: f64) -> DVec3 {
+pub(crate) fn dir(degrees: f64) -> DVec3 {
     let a = degrees.to_radians();
     DVec3::new(-a.sin(), 0.0, a.cos())
 }
 
 /// The turn that faces a piece's +z toward the centre from the bearing `degrees`.
-fn inward(degrees: f64) -> f64 {
+pub(crate) fn inward(degrees: f64) -> f64 {
     PI - degrees.to_radians()
 }
 
 /// The turn that faces a piece's +z away from the centre.
-fn outward(degrees: f64) -> f64 {
+pub(crate) fn outward(degrees: f64) -> f64 {
     -degrees.to_radians()
 }
 
@@ -91,7 +91,7 @@ fn plot(k: i32, j: i32, i: i32) -> (f64, f64) {
     )
 }
 
-fn hash(a: i32, b: i32, salt: u32) -> u32 {
+pub(crate) fn hash(a: i32, b: i32, salt: u32) -> u32 {
     let mut h = (a as u32).wrapping_mul(0x9e37_79b1)
         ^ (b as u32).wrapping_mul(0x85eb_ca6b)
         ^ salt.wrapping_mul(0xc2b2_ae35);
@@ -102,22 +102,28 @@ fn hash(a: i32, b: i32, salt: u32) -> u32 {
     h ^ (h >> 15)
 }
 
-fn unit(a: i32, b: i32, salt: u32) -> f64 {
+pub(crate) fn unit(a: i32, b: i32, salt: u32) -> f64 {
     (hash(a, b, salt) % 10_000) as f64 / 10_000.0
 }
 
 /// Width, height and depth in metres of every generated model this machine has.
-struct Sizes(HashMap<String, [f64; 3]>, HashSet<String>);
+pub(crate) struct Sizes(HashMap<String, [f64; 3]>, HashSet<String>);
 
 impl Sizes {
     fn load(world: &World) -> Self {
+        Self::load_sets(world, &[PARTS, "fetched/city/vantress"])
+    }
+
+    /// The models of these sets (folders under the assets folder), the first set that has a
+    /// name winning.
+    pub(crate) fn load_sets(world: &World, sets: &[&str]) -> Self {
         let root = world
             .get_resource::<engine::assets::AssetServer>()
             .map(|s| s.root())
             .unwrap_or_default();
         let mut map = HashMap::new();
         let mut files = HashSet::new();
-        for set in [PARTS, "fetched/city/vantress"] {
+        for set in sets {
             let dir = root.join(set).join("parts");
             for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let path = entry.path();
@@ -144,11 +150,11 @@ impl Sizes {
     }
 
     /// Whether this machine has the model at all (small things have no size on record).
-    fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         self.1.contains(name)
     }
 
-    fn get(&self, name: &str) -> Option<[f64; 3]> {
+    pub(crate) fn get(&self, name: &str) -> Option<[f64; 3]> {
         self.0.get(name).copied()
     }
 }
@@ -157,20 +163,42 @@ impl Sizes {
 /// `ARENA_PARTS` names another folder beside `parts` to look in first (a set with smaller
 /// textures, for a machine short of memory).
 fn model(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f64) -> Option<Entity> {
+    model_in(world, &[PARTS], "ARENA_PARTS", name, at, yaw, scale)
+}
+
+/// A generated model from the first of `sets` that has it (else Vantress's), at `at`, turned
+/// `yaw` and scaled. The environment variable `folder_var` names another folder beside
+/// `parts` to look in first.
+pub(crate) fn model_in(
+    world: &mut World,
+    sets: &[&str],
+    folder_var: &str,
+    name: &str,
+    at: DVec3,
+    yaw: f64,
+    scale: f64,
+) -> Option<Entity> {
     let root = world
         .get_resource::<engine::assets::AssetServer>()
         .map(|s| s.root())
         .unwrap_or_default();
-    let mut key = format!("{PARTS}/parts/{name}.glb");
-    if let Ok(folder) = std::env::var("ARENA_PARTS") {
-        let other = format!("{PARTS}/{folder}/{name}.glb");
-        if root.join(&other).exists() {
-            key = other;
+    let mut found = None;
+    for set in sets {
+        let mut key = format!("{set}/parts/{name}.glb");
+        if let Ok(folder) = std::env::var(folder_var) {
+            let other = format!("{set}/{folder}/{name}.glb");
+            if root.join(&other).exists() {
+                key = other;
+            }
+        }
+        if root.join(&key).exists() {
+            found = Some(key);
+            break;
         }
     }
-    if !root.join(&key).exists() {
+    let Some(key) = found else {
         return part_at(world, name, at, yaw, scale as f32);
-    }
+    };
     let t = Transform::from_translation(at)
         .with_rotation(Quat::from_rotation_y(yaw as f32))
         .with_scale(Vec3::splat(scale as f32));
@@ -300,7 +328,7 @@ fn houses_of(d: District) -> &'static [&'static str] {
 const COMMON: &[&str] = &["arcade_block", "arcade_house", "balcony_house"];
 
 /// A lantern's light on the paving and walls round it.
-fn lamp(world: &mut World, at: DVec3, lumens: f32, range: f32) {
+pub(crate) fn lamp(world: &mut World, at: DVec3, lumens: f32, range: f32) {
     let light = PointLight {
         color: [1.0, 0.72, 0.42],
         intensity_lm: lumens,
@@ -337,7 +365,13 @@ fn post(world: &mut World, sizes: &Sizes, at: DVec3, yaw: f64) {
 }
 
 /// A plain mesh with no body: the steppe, the canal's bed.
-fn ground(world: &mut World, name: &str, at: DVec3, size: [f32; 2], material: StandardMaterial) {
+pub(crate) fn ground(
+    world: &mut World,
+    name: &str,
+    at: DVec3,
+    size: [f32; 2],
+    material: StandardMaterial,
+) {
     let mut components = serde_json::Map::new();
     components.insert(
         "Transform".into(),

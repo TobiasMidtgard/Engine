@@ -42,10 +42,12 @@ pub const RAFTS: &str = "Vantress";
 pub const LAYERS: &str = "Layers and lines";
 pub const STREET: &str = "Street life";
 pub const ARENA: &str = "Arena City";
+/// The Sifting Basin's mud terraces, sails and pools.
+pub const BASIN: &str = "Sifting Basin";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 11] = [
-    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA,
+pub const GROUPS: [&str; 12] = [
+    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA, BASIN,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -259,6 +261,22 @@ pub const CATALOG: &[PieceInfo] = &[
         "A run of an arena's outer wall: big dressed courses in tiers of blind arches between piers, a tier about every seven metres (x = length, y = height, z = thickness). Outside is toward +Z."),
     p("arena_banner", "Hanging banner", "⚑", ARENA, Snap::Free, false, [1.2, 3.8, 0.12],
         "A long red banner with gold borders, a gold star and a swallow tail, hung flat against a wall from a brass bar (x = width, y = drop, z = how far it hangs off the wall). The wall is toward -Z; the origin is the middle of the bar."),
+    p("mud_terrace", "Mud terrace", "◗", BASIN, Snap::Free, false, [100.0, 6.0, 16.0],
+        "A sector of a ring terrace in mud plaster, its buttressed face toward the hollow's centre (x = how far its inner edge is from the centre, y = rise, z = depth; the flags' low bits are its angle in tenths of a degree). Flags: 0x1000 no parapet, 0x2000 a dry sifting terrace of sand behind a low mud wall, 0x4000 a plain bank of open desert."),
+    p("sail_baffle", "Sail baffle", "⛵", BASIN, Snap::Free, false, [4.0, 3.2, 1.6],
+        "A canvas sail between two poles that turns the wind and drops its sand (x = width, y = height, z = how far its stays reach). Flag 1: one mast and a three-cornered sail."),
+    p("wind_wall", "Windcatcher wall", "▤", BASIN, Snap::Free, false, [24.0, 16.0, 1.6],
+        "A run of a windcatcher wall: a mud brick foot, tall masts and great canvas sails between them (x = length, y = height, z = thickness of the foot). The wind comes from +Z."),
+    p("tiled_pool", "Tiled pool", "▣", BASIN, Snap::Free, false, [5.0, 0.6, 3.0],
+        "A raised pool of turquoise water in a mud wall coped with blue tiles (x = width, y = height of the wall, z = depth)."),
+    p("shade_cloth", "Shade cloth", "⛱", BASIN, Snap::Free, false, [4.0, 2.8, 3.0],
+        "Canvas stretched over four poles and roped to pegs (x = width, y = height, z = depth). Flag 1: blue and cream stripes."),
+    p("mud_stair", "Mud stair", "◿", BASIN, Snap::Free, false, [100.0, 8.0, 24.0],
+        "A sector of a ring that is a stair in mud: packed-earth steps up to the ring's level, a landing behind them and a plastered wall at either side (x = how far its inner edge is from the centre, y = rise, z = depth; the flags' low bits are its angle in tenths of a degree)."),
+    p("sand_road", "Caravan road", "▥", BASIN, Snap::Free, false, [7.0, 0.35, 60.0],
+        "A caravan road over sand: packed earth between two lines of marker stones (x = width, y = height of the stones, z = length)."),
+    p("dune", "Dune", "◠", BASIN, Snap::Free, false, [90.0, 9.0, 60.0],
+        "A dune of open sand, sunk a hand into the ground (x = length across the wind, y = height, z = width along the wind). The wind comes from +Z: a long gentle back to windward and a short slip face to lee."),
 ];
 
 pub fn find(key: &str) -> Option<&'static PieceInfo> {

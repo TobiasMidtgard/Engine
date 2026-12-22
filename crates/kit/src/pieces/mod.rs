@@ -2,6 +2,7 @@
 //! docs for the grid and each module for its origin).
 
 pub mod arena;
+pub mod basin;
 pub mod castle;
 pub mod crossings;
 pub mod layers;
@@ -79,6 +80,14 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "stone_bridge" => arena::stone_bridge(p, b),
         "bowl_wall" => arena::bowl_wall(p, b),
         "arena_banner" => arena::arena_banner(p, b),
+        "mud_terrace" => basin::mud_terrace(p, b),
+        "sail_baffle" => basin::sail_baffle(p, b),
+        "wind_wall" => basin::wind_wall(p, b),
+        "tiled_pool" => basin::tiled_pool(p, b),
+        "shade_cloth" => basin::shade_cloth(p, b),
+        "dune" => basin::dune(p, b),
+        "sand_road" => basin::sand_road(p, b),
+        "mud_stair" => basin::mud_stair(p, b),
         _ => return false,
     }
     true
