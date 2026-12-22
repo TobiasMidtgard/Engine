@@ -27,8 +27,9 @@ pub const TABS: [(&str, &str, &[&str]); 7] = [
     ),
     (
         "Castle",
-        "Curtain walls, towers, gatehouses and battlements",
-        &[engine_kit::catalog::CASTLE],
+        "Curtain walls, towers, gatehouses and battlements; Arena City's terraces, great \
+         stairs, Ward Wall and outer wall",
+        &[engine_kit::catalog::CASTLE, engine_kit::catalog::ARENA],
     ),
     (
         "Furnish",

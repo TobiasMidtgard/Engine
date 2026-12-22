@@ -78,6 +78,8 @@ pub enum Mat {
     Sedge,
     Puddle,
     Wicker,
+    // Added with Arena City: pale dressed limestone, as light as plaster.
+    Limestone,
 }
 
 impl Mat {
@@ -106,7 +108,7 @@ impl Mat {
             Beam | Planks | Boards | Roof | Shutter | Bark | Shingle | Lacquer | LacquerRed
             | Deck | Bamboo => "wood",
             Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
-            | Ceramic => "rock",
+            | Ceramic | Limestone => "rock",
             Plaster => "concrete",
             Iron | Brass | Copper | ChainRed | Gold | Lead => "metal",
             Glass | LitWindow => "glass",
@@ -214,6 +216,10 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Mortar => preset(P::Concrete)
             .with_triplanar_world()
             .with_tint_hex(0x8d877c),
+        Mat::Limestone => preset(P::Plaster)
+            .with_triplanar_world()
+            .with_tint_hex(0xe4d9c2)
+            .with_roughness(0.82),
         Mat::Ashlar => preset(P::Concrete)
             .with_triplanar_world()
             .with_tint_hex(0xcfc2a8)

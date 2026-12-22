@@ -1,6 +1,7 @@
 //! The detailed pieces. Each builder lays its piece in the piece's own frame (see the crate
 //! docs for the grid and each module for its origin).
 
+pub mod arena;
 pub mod castle;
 pub mod crossings;
 pub mod layers;
@@ -70,6 +71,14 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "net" => layers::net(p, b),
         "pile" => layers::pile(p, b),
         "crane" => layers::crane(p, b),
+        "terrace" => arena::terrace(p, b),
+        "ring_stair" => arena::ring_stair(p, b),
+        "floor_quadrant" => arena::floor_quadrant(p, b),
+        "round_stage" => arena::round_stage(p, b),
+        "ward_wall" => arena::ward_wall(p, b),
+        "stone_bridge" => arena::stone_bridge(p, b),
+        "bowl_wall" => arena::bowl_wall(p, b),
+        "arena_banner" => arena::arena_banner(p, b),
         _ => return false,
     }
     true

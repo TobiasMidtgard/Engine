@@ -41,10 +41,11 @@ pub const WATER: &str = "Water and bridges";
 pub const RAFTS: &str = "Vantress";
 pub const LAYERS: &str = "Layers and lines";
 pub const STREET: &str = "Street life";
+pub const ARENA: &str = "Arena City";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 10] = [
-    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS,
+pub const GROUPS: [&str; 11] = [
+    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -241,6 +242,23 @@ pub const CATALOG: &[PieceInfo] = &[
         "A tarred post standing out of the water with a flat iron cap: a perch. A row of them 4 to 6 m apart is a way across a channel without a bridge."),
     p("crane", "Jib crane", "⚒", LAYERS, Snap::Free, false, [7.0, 9.0, 1.9],
         "A harbour crane: a braced post, a jib wide enough to run along, a counterweight, a red chain and hook, rungs and a winch (x = reach, y = height). Flag 1 hangs a crate on the hook."),
+    // Arena City: a bowl of ring terraces round a floor.
+    p("terrace", "Ring terrace", "◗", ARENA, Snap::Free, false, [70.0, 2.4, 13.0],
+        "A sector of a ring terrace, its dressed face toward the arena's centre (x = how far its inner edge is from the centre, y = rise, z = depth; the flags' low bits are its angle in tenths of a degree). Flags: 0x1000 no balustrade, 0x2000 a quay with mooring rings, 0x4000 a rim parapet at the back."),
+    p("ring_stair", "Great stair", "◿", ARENA, Snap::Free, false, [70.0, 2.4, 13.0],
+        "A sector of a ring that is a stair: a flight up from the ring below, a landing and a cheek wall at either side (sizes and angle as the ring terrace)."),
+    p("floor_quadrant", "Arena floor quarter", "◔", ARENA, Snap::Free, false, [62.0, 1.2, 13.5],
+        "A quarter of a round arena floor, paved in ring courses between two channels that cross at the centre (x = outer radius, y = height, z = inner radius; flags = half the channels' width in tenths of a metre)."),
+    p("round_stage", "Round stage", "◉", ARENA, Snap::Free, false, [10.0, 0.5, 10.0],
+        "A round stone stage with steps all round (x = width across, y = height). Flag 1 makes it the Grand Exchange: a brass rail, trapdoors, a lifting plinth and bidding lanterns."),
+    p("ward_wall", "Ward Wall", "▥", ARENA, Snap::Free, false, [6.0, 3.0, 1.2],
+        "A run of the wall round an arena floor: dressed stone below, an open gallery above with brass ward posts and the ward between its piers (x = length, y = height of the solid wall, z = thickness). The arena is toward -Z."),
+    p("stone_bridge", "Stone bridge", "⌒", ARENA, Snap::Free, false, [6.0, 0.5, 3.0],
+        "A stone footbridge on one low arch with a solid parapet at either side (x = span, y = rise of the deck at its middle, z = width)."),
+    p("bowl_wall", "Bowl wall", "▦", ARENA, Snap::Free, false, [11.5, 22.0, 1.5],
+        "A run of an arena's outer wall: big dressed courses in tiers of blind arches between piers, a tier about every seven metres (x = length, y = height, z = thickness). Outside is toward +Z."),
+    p("arena_banner", "Hanging banner", "⚑", ARENA, Snap::Free, false, [1.2, 3.8, 0.12],
+        "A long red banner with gold borders, a gold star and a swallow tail, hung flat against a wall from a brass bar (x = width, y = drop, z = how far it hangs off the wall). The wall is toward -Z; the origin is the middle of the bar."),
 ];
 
 pub fn find(key: &str) -> Option<&'static PieceInfo> {
@@ -261,6 +279,7 @@ pub fn spans(key: &str) -> bool {
             | "catwalk"
             | "roof_plank"
             | "line"
+            | "stone_bridge"
     )
 }
 
@@ -333,7 +352,7 @@ mod span_tests {
             assert_eq!(size[0], 17.0, "{}", p.key);
             assert!(span_min(p.key) >= 1.5);
         }
-        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 8);
+        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 9);
         // A rope line and a roof plank climb; a bridge lies level whatever it is told.
         assert_eq!(span_size("line", 10.0, 2.5)[2], 2.5);
         assert_eq!(span_size("roof_plank", 4.0, -1.5)[2], -1.5);
