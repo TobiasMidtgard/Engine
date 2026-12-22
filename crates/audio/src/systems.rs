@@ -420,7 +420,10 @@ pub(crate) fn play_world_events(
     mut traces: MessageReader<ProjectileTrace>,
     mut attacks: MessageReader<AttackEvent>,
     mut contacts: MessageReader<ContactEvent>,
-    mut stories: MessageReader<engine_world::StoryEvent>,
+    (mut stories, mut noises): (
+        MessageReader<engine_world::StoryEvent>,
+        MessageReader<engine_world::NoiseEvent>,
+    ),
     transforms: Query<&GlobalTransform>,
     windows: Query<(), With<engine_world::AttackWindow>>,
     colliders: Query<&Collider>,
@@ -442,15 +445,27 @@ pub(crate) fn play_world_events(
     let fs = audio.sample_rate();
     let listener = audio.listener;
 
-    // A flour sack's dust flashing is a fireball's whoomph, not a bang (`blaze.rs`).
-    let dust: Vec<Entity> = stories
-        .read()
-        .filter(|s| s.kind == "flour_flash")
-        .filter_map(|s| s.target)
-        .collect();
+    // A flour sack's dust flashing is a fireball's whoomph, not a bang (`blaze.rs`); a blow of
+    // power is the ground struck, not a bang (`mighty.rs`).
+    let mut dust: Vec<Entity> = Vec::new();
+    let mut mighty: Vec<Entity> = Vec::new();
+    for s in stories.read() {
+        match s.kind.as_str() {
+            "flour_flash" => dust.extend(s.target),
+            "power_seen" => mighty.extend(s.actor),
+            _ => {}
+        }
+    }
+    let noises: Vec<engine_world::NoiseEvent> = noises.read().copied().collect();
     // Explosions and other blasts.
     for i in impulses.read() {
-        if i.source.is_some_and(|s| dust.contains(&s)) {
+        if i.source
+            .is_some_and(|s| dust.contains(&s) || mighty.contains(&s))
+        {
+            continue;
+        }
+        // Nor is a Felt swing's push of air.
+        if crate::mighty::is_felt(i, &noises) {
             continue;
         }
         let energy = i.energy_j.max(i.strength * i.strength * 2_000.0);

@@ -76,6 +76,7 @@ pub mod layers;
 pub mod limewash;
 pub mod market;
 pub mod merry;
+pub mod mighty;
 mod mill;
 pub mod minions;
 pub mod mixer;
@@ -275,6 +276,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<rushing::Rushes>()
             .init_resource::<drenched::Drenched>()
             .init_resource::<stealthy::Stealthy>()
+            .init_resource::<mighty::Mighty>()
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<pour::Pours>()
@@ -386,6 +388,7 @@ impl Plugin for AudioPlugin {
                         rushing::rushing_sounds,
                         drenched::drenched_sounds,
                         stealthy::stealthy_sounds,
+                        mighty::mighty_sounds,
                         (
                             happenings::happening_sounds,
                             interface::interface_sounds,
@@ -904,6 +907,9 @@ pub struct AudioSettings {
     /// The thief's small sounds: a pebble thrown landing on its floor, a candle, lantern or
     /// torch put out, a lamp lit again (`stealthy.rs`).
     pub stealthy: bool,
+    /// Power you can see: a Felt swing hushing the grass flat, an Awakened blow cracking the
+    /// stone, an Ascendant's cratering the land (`mighty.rs`).
+    pub power_blows: bool,
     /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
     /// in the wind and weighed with stones, and taken off after (`battening.rs`).
     pub battening: bool,
@@ -1062,6 +1068,7 @@ impl Default for AudioSettings {
             rushing_air: true,
             caught_in_rain: true,
             stealthy: true,
+            power_blows: true,
             battening: true,
             shouldered: true,
             smithy: true,

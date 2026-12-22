@@ -7841,3 +7841,68 @@ fn a_pebble_lands_where_its_noise_is_and_a_far_lamp_goes_out_unheard() {
     heard.sort();
     assert_eq!(heard, ["stealth.doused", "stealth.lit", "stealth.stone"]);
 }
+
+#[test]
+fn a_blow_of_power_strikes_the_ground_not_a_bomb_and_a_blast_is_still_a_blast() {
+    use engine_world::{NoiseEvent, StoryEvent, WorldImpulse};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let awakened = app.world.spawn(Transform::default()).id();
+    let felt = app.world.spawn(Transform::default()).id();
+    let far = app.world.spawn(Transform::default()).id();
+    let impulse = |center: DVec3, energy_j: f32, source| WorldImpulse {
+        center,
+        radius: 5.0,
+        strength: 10.0,
+        energy_j,
+        heat_c: 0.0,
+        source,
+    };
+    app.world
+        .write_message(impulse(DVec3::new(4.0, 0.3, -4.0), 150e3, Some(awakened)));
+    app.world.write_message(StoryEvent {
+        kind: "power_seen".into(),
+        actor: Some(awakened),
+        item: "awakened".into(),
+        amount: 150e3,
+        ..Default::default()
+    });
+    // A Felt swing: no energy, and the game's noise at its foot.
+    app.world.write_message(WorldImpulse {
+        radius: 2.5,
+        strength: 6.5,
+        ..impulse(DVec3::new(-2.0, 0.3, -2.0), 0.0, Some(felt))
+    });
+    app.world.write_message(NoiseEvent {
+        position: DVec3::new(-2.0, 0.0, -2.0),
+        radius: 4.0,
+        source: Some(felt),
+    });
+    // An Ascendant's blow too far off to hear.
+    app.world
+        .write_message(impulse(DVec3::new(600.0, 0.3, 0.0), 1.0e6, Some(far)));
+    app.world.write_message(StoryEvent {
+        kind: "power_seen".into(),
+        actor: Some(far),
+        item: "ascendant".into(),
+        amount: 1.0e6,
+        ..Default::default()
+    });
+    // A barrel going up: still an explosion.
+    app.world
+        .write_message(impulse(DVec3::new(-30.0, 0.5, -30.0), 250e3, None));
+    let mut heard = Vec::new();
+    for _ in 0..5 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("power.") || c.name == "explosion")
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["explosion", "power.awakened", "power.felt"]);
+}
