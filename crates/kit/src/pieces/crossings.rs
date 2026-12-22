@@ -243,26 +243,52 @@ pub fn pile_walk(p: &KitPiece, b: &mut Builder) {
     }
 }
 
+/// Ferry flag: its two posts alone. The punt and the rope are drawn by whoever runs it
+/// ([`crate::ferry`]).
+pub const FERRY_POSTS: u32 = 1;
+/// How long a ferry's punt is, without the ramps at its ends.
+pub const PUNT_LONG: f32 = 4.4;
+/// How high its deck lies against the landings.
+pub const PUNT_DECK: f32 = -0.3;
+
+/// How far a punt goes from one mooring to the other on a crossing `span` long.
+pub fn ferry_way(span: f32) -> f32 {
+    (span - 6.4).max(0.0)
+}
+
 /// Where a ferry floats along its rope, from the span's middle, for a piece's seed (the
 /// part of it that does not pick a layout: `seed % 25`).
 pub fn ferry_at(span: f32, seed: u32) -> f32 {
     let t = (seed % 25 % 11) as f32 / 10.0 - 0.5;
-    t * (span - 6.4).max(0.0)
+    t * ferry_way(span)
+}
+
+/// The z of the rope of a ferry with a punt `wide`.
+fn rope_side(wide: f32) -> f32 {
+    -(wide * 0.5 - 0.12)
+}
+
+/// A ferry's rope with its punt `x` along the crossing from its middle: from the first post
+/// to the punt's near fork, from fork to fork, and on to the second post, each with its sag.
+pub fn ferry_rope(span: f32, wide: f32, x: f32) -> [(Vec3, Vec3, f32); 3] {
+    let z = rope_side(wide);
+    let [a, b] = [-1.0f32, 1.0].map(|e| Vec3::new(e * (span * 0.5 + 0.4), 1.6, z));
+    let [f, g] = [-1.0f32, 1.0].map(|e| Vec3::new(x + e * 1.5, PUNT_DECK + 1.05, z));
+    let slack = |a: Vec3, e: Vec3| ((a - e).length() * 0.045).min(a.y.min(e.y) + WATER - 0.25);
+    [(a, f, slack(a, f)), (f, g, 0.03), (g, b, slack(g, b))]
 }
 
 /// A rope ferry (`p.size` = [span, -, width]): a flat punt with a plank deck, a rail on one
 /// side and a lantern on a pole, pulled along a rope that runs through two forks on its other
-/// side between a post on each landing. The seed says where on the crossing it floats.
+/// side between a post on each landing. The seed says where on the crossing it floats; with
+/// [`FERRY_POSTS`] there are only the posts.
 pub fn ferry(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let (span, w) = (s.x.max(7.0), s.z.max(1.6));
     let half = span * 0.5;
-    let xf = ferry_at(span, p.seed);
-    let rope_z = -(w * 0.5 - 0.12);
     // A stout post with a red cap and a knee brace on each landing.
-    let mut ends = [Vec3::ZERO; 2];
-    for (k, e) in [-1.0f32, 1.0].into_iter().enumerate() {
-        let foot = Vec3::new(e * (half + 0.4), 0.0, rope_z);
+    for e in [-1.0f32, 1.0] {
+        let foot = Vec3::new(e * (half + 0.4), 0.0, rope_side(w));
         b.plain();
         b.post(Mat::Lacquer, 0.1, 0.085, 1.9, foot, 8);
         b.post(Mat::LacquerRed, 0.1, 0.1, 0.09, foot + Vec3::Y * 1.9, 8);
@@ -279,10 +305,28 @@ pub fn ferry(p: &KitPiece, b: &mut Builder) {
             foot + Vec3::Y * 0.95,
             Quat::IDENTITY,
         );
-        ends[k] = foot + Vec3::Y * 1.6;
     }
-    // The punt: a tarred hull low in the water, planks across it, ramps at both ends.
-    let (hull, deck) = (4.4f32, -0.3f32);
+    if p.flags & FERRY_POSTS != 0 {
+        return;
+    }
+    let x = ferry_at(span, p.seed);
+    punt_at(b, x, w);
+    for (from, to, sag) in ferry_rope(span, w, x) {
+        b.rope(Mat::Rope, from, to, sag, 0.026);
+    }
+}
+
+/// A ferry's punt alone, its middle at the origin, which is level with the landings
+/// (`p.size` = [-, -, width]).
+pub fn punt(p: &KitPiece, b: &mut Builder) {
+    punt_at(b, 0.0, p.size[2].max(1.6));
+}
+
+/// The punt of a ferry, `w` wide, `xf` along its crossing: a tarred hull low in the water,
+/// planks across it, ramps at both ends, a rail, two forks for the rope, a lantern and what
+/// is being carried over.
+fn punt_at(b: &mut Builder, xf: f32, w: f32) {
+    let (hull, deck) = (PUNT_LONG, PUNT_DECK);
     b.bevel(
         Mat::Lacquer,
         Vec3::new(hull, 0.5, w),
@@ -342,8 +386,8 @@ pub fn ferry(p: &KitPiece, b: &mut Builder) {
         Vec3::new(xf, deck + 0.47, rz),
         Quat::IDENTITY,
     );
-    // The rope's two forks, and the rope: slack from each landing, taut between the forks.
-    let forks = [-1.0f32, 1.0].map(|e| Vec3::new(xf + e * 1.5, deck + 1.05, rope_z));
+    // The rope's two forks.
+    let forks = [-1.0f32, 1.0].map(|e| Vec3::new(xf + e * 1.5, deck + 1.05, rope_side(w)));
     for f in forks {
         b.post(
             Mat::Lacquer,
@@ -363,22 +407,6 @@ pub fn ferry(p: &KitPiece, b: &mut Builder) {
             );
         }
     }
-    let slack = |a: Vec3, e: Vec3| ((a - e).length() * 0.045).min(a.y.min(e.y) + WATER - 0.25);
-    b.rope(
-        Mat::Rope,
-        ends[0],
-        forks[0],
-        slack(ends[0], forks[0]),
-        0.026,
-    );
-    b.rope(Mat::Rope, forks[0], forks[1], 0.03, 0.026);
-    b.rope(
-        Mat::Rope,
-        forks[1],
-        ends[1],
-        slack(forks[1], ends[1]),
-        0.026,
-    );
     // A lantern on a pole at one corner, and what is being carried over.
     let pole = Vec3::new(xf + hull * 0.5 - 0.3, deck, rz - 0.05);
     b.post(Mat::Lacquer, 0.035, 0.03, 2.3, pole, 6);

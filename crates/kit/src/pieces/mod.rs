@@ -54,6 +54,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "pile_bridge" => crossings::pile_bridge(p, b),
         "pile_walk" => crossings::pile_walk(p, b),
         "ferry" => crossings::ferry(p, b),
+        "punt" => crossings::punt(p, b),
         "scum" => sump::scum(p, b),
         "outfall" => sump::outfall(p, b),
         "tan_pits" => sump::tan_pits(p, b),

@@ -19,6 +19,7 @@
 
 pub mod build;
 pub mod catalog;
+pub mod ferry;
 mod legacy;
 pub mod mats;
 pub mod pieces;
@@ -313,7 +314,14 @@ impl Plugin for KitPlugin {
             .register_resource::<KitSettings>(
                 "Building kit: new_per_frame (new piece meshes built a frame).",
             )
-            .add_systems(Update, (build_pieces, run_in_the_rain).chain());
+            .add_systems(
+                Update,
+                (build_pieces, run_in_the_rain, ferry::lay_ropes).chain(),
+            )
+            .add_systems(
+                FixedUpdate,
+                (ferry::launch, ferry::haul).chain().in_set(SimSet::Input),
+            );
         app.register_api(
             "kit.pieces",
             "Every building kit piece: key, name, group, how it snaps, default size, what it \
