@@ -68,7 +68,23 @@ pub const HALFBELL_LANE: Road = Road {
     width: 4.0,
 };
 
-pub const ROADS: [Road; 3] = [RIVER_ROAD, BELL_ROAD, HALFBELL_LANE];
+/// The market street past the tavern's steps: the Valley's north-east road runs up to the
+/// market's ground from both sides (world 55, 52 and 94, 88), and the game, which leaves the
+/// market's own ground out, joins the two in front of the tavern.
+pub const MARKET_STREET: Road = Road {
+    name: "the market street",
+    points: &[
+        [-70.0, 87.0],
+        [-57.0, 94.0],
+        [-45.0, 96.5],
+        [-35.0, 103.0],
+        [-31.0, 115.0],
+        [-31.0, 123.0],
+    ],
+    width: 5.0,
+};
+
+pub const ROADS: [Road; 4] = [RIVER_ROAD, BELL_ROAD, HALFBELL_LANE, MARKET_STREET];
 
 /// `road`'s smoothed course in the world (the line the landscape lays and walkers follow).
 pub fn course(site: &Site, road: &Road) -> Vec<DVec2> {
