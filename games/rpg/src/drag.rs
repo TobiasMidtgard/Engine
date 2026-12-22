@@ -5,7 +5,8 @@
 //!
 //! * **Which bodies.** One lying on its face: a knockout's, a kill dropped from above (the
 //!   animation's [`clip::DRAG_LIES`]). E at its head: "Drag Hob" (E at its hips still carries
-//!   it, [`crate::bodies`]). Those on their side wait for the animation's roll onto the face.
+//!   it, [`crate::bodies`]). One on its side is rolled onto its face first: E at its
+//!   shoulder, "Roll Hob over" ([`crate::turn_over`]).
 //! * **The drag.** Stood at [`clip::DRAG_FROM`] of the body, turned to it, the hero's
 //!   `grab_to_drag` and the body's `grabbed_to_drag` on one frame ([`clip::GRAB_SECS`]); then
 //!   the hero walks no faster than [`clip::DRAG_SPEED`], always facing the body, and the body
@@ -88,6 +89,7 @@ enum Act {
     Drag,
     LetGo,
     Hide,
+    Roll,
 }
 
 /// The drag prompt: at a body's head, or (dragging) at the hero.
@@ -155,9 +157,12 @@ pub fn face_down(world: &World, body: Entity) -> bool {
             .active_states()
             .iter()
             .any(|s| clip::DRAG_LIES.contains(&s.as_str())),
-        None => world
-            .get::<crate::takedown::TakenDown>(body)
-            .is_some_and(|t| t.lying && t.how == engine_rpg::takedowns::How::Knockout),
+        None => {
+            world.get::<crate::turn_over::FaceDown>(body).is_some()
+                || world
+                    .get::<crate::takedown::TakenDown>(body)
+                    .is_some_and(|t| t.lying && t.how == engine_rpg::takedowns::How::Knockout)
+        }
     }
 }
 
@@ -168,6 +173,7 @@ fn busy(world: &World) -> bool {
         || crate::takedown::busy(world)
         || crate::above::busy(world)
         || crate::bell::busy(world)
+        || crate::turn_over::rolling(world)
         || crate::strip::stripping(world).is_some()
 }
 
@@ -458,10 +464,26 @@ fn offer(world: &mut World) {
         },
         Some(_) => DragReach::default(),
         None if !clips || busy(world) => DragReach::default(),
-        None => DragReach {
-            body: draggable(world, h),
-            chest: None,
-            act: Act::Drag,
+        None => match draggable(world, h) {
+            Some(b) => DragReach {
+                body: Some(b),
+                chest: None,
+                act: Act::Drag,
+            },
+            // One on its side: rolled onto its face first.
+            None => match world
+                .get_resource::<crate::turn_over::RollClips>()
+                .is_some_and(|c| c.0)
+                .then(|| crate::turn_over::rollable(world, h))
+                .flatten()
+            {
+                Some(b) => DragReach {
+                    body: Some(b),
+                    chest: None,
+                    act: Act::Roll,
+                },
+                None => DragReach::default(),
+            },
         },
     };
     let (re, was) = match reach {
@@ -490,6 +512,7 @@ fn offer(world: &mut World) {
             match (now.act, now.chest) {
                 (Act::Hide, Some(c)) => crate::bodies::hide_verb(world, b, c),
                 (Act::LetGo, _) => format!("Let go of {name}"),
+                (Act::Roll, _) => format!("Roll {name} over"),
                 _ => format!("Drag {name}"),
             }
         });
@@ -508,6 +531,7 @@ fn offer(world: &mut World) {
             .body
             .and_then(|b| frame(world, b))
             .map(|(root, f)| in_frame(root, f, HEAD_AT * k)),
+        Act::Roll => now.body.and_then(|b| crate::turn_over::prompt_at(world, b)),
     };
     if now.body.is_some()
         && let Some(p) = spot
@@ -531,6 +555,9 @@ fn use_drag(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
             (Act::Drag, Some(b)) => grab(world, b),
             (Act::LetGo, Some(_)) => let_go(world, None),
             (Act::Hide, Some(_)) => let_go(world, r.chest),
+            (Act::Roll, Some(b)) => {
+                crate::turn_over::roll(world, b);
+            }
             _ => {}
         }
     }

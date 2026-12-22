@@ -1,8 +1,10 @@
 //! The hurt helped up (the animation's support, its round 78). One the hero choked or knocked
 //! out and a mate shook awake ([`crate::bodies`]) doesn't spring up as if nothing happened:
 //!
-//! * **Dazed.** They get up off the ground ([`RISE_S`]) and sit straight back down where they
-//!   are, slumped, a hand to the head (the animation's `slumped`).
+//! * **Dazed.** Lying out cold in a takedown's pose, they come to sitting where they lie,
+//!   slumped with a hand to the head (the animation's `come_to_sitting`, its round 80, from
+//!   their side or their face); one not lying so gets up off the ground ([`RISE_S`]) and sits
+//!   straight back down (`slumped`).
 //! * **Helped up.** The one who woke them squats at their right side ([`clip::HELPER_AT`],
 //!   facing the same way), draws their arm over his shoulders and gets them up
 //!   (`help_up` and `helped_up` on one frame, [`clip::HELP_UP_SECS`]).
@@ -68,6 +70,15 @@ pub struct Helping {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Helped {
     pub by: Entity,
+}
+
+/// Whether `e`, lying out cold, comes to sitting when they come round (a mate is helping
+/// them, and the animation has the clips): takedown.rs sits them up instead of standing them.
+pub fn sits_up(world: &World, e: Entity) -> bool {
+    world.get::<Helped>(e).is_some()
+        && world
+            .get_resource::<engine_anim::AnimationLibrary>()
+            .is_none_or(|l| l.clip(clip::SIT_UP_CLIPS[0]).is_some())
 }
 
 /// Whether `e` is helping someone or being helped.
@@ -253,7 +264,14 @@ fn help(world: &mut World) {
             HelpPhase::Rising => {
                 hold(world, h.hurt, hurt_at.0);
                 hold(world, helper, help_at.0);
-                if h.t >= RISE_S && crate::bodies::body(world, h.hurt).is_none() {
+                let sat = world
+                    .get::<AnimationParams>(h.hurt)
+                    .is_some_and(|p| p.get(clip::SLUMPED) >= 0.5);
+                if sat && crate::bodies::body(world, h.hurt).is_none() {
+                    // Come to sitting where they lay (takedown.rs): slumped as they sit up.
+                    h.phase = HelpPhase::Sitting;
+                    h.t = SIT_S - clip::SIT_UP_SECS;
+                } else if h.t >= RISE_S && crate::bodies::body(world, h.hurt).is_none() {
                     param(world, h.hurt, clip::SLUMPED, 1.0);
                     h.phase = HelpPhase::Sitting;
                     h.t = 0.0;
@@ -441,6 +459,44 @@ mod tests {
         assert_eq!(*app.world.get::<NpcMotor>(helper).unwrap(), motor);
         assert!(crate::watch::is_watchful(&app.world, hurt));
         assert!(crate::watch::is_watchful(&app.world, helper));
+    }
+
+    /// One knocked out on their face and shaken awake comes to sitting where they lay (no
+    /// getting up first): slumped at once, sat back where the chest was, then helped up.
+    #[test]
+    fn one_out_cold_on_their_face_comes_to_sitting_and_is_helped_up() {
+        let mut app = app();
+        let hurt = fighter(&mut app, "Aldo", DVec3::ZERO, Vec3::NEG_Z);
+        app.world
+            .entity_mut(hurt)
+            .insert(crate::takedown::TakenDown {
+                how: engine_rpg::takedowns::How::Knockout,
+                lying: true,
+                in_bed: false,
+                order: None,
+                cold: true,
+            });
+        let helper = fighter(&mut app, "Brannoc", DVec3::new(0.8, 0.0, 0.4), Vec3::NEG_Z);
+        begin(&mut app.world, helper, hurt);
+        assert!(sits_up(&app.world, hurt));
+        app.update_n(2);
+        assert!(
+            app.world.get::<crate::takedown::TakenDown>(hurt).is_none(),
+            "come to"
+        );
+        assert_eq!(params(&app, hurt, clip::SLUMPED), 1.0, "sat up slumped");
+        assert_eq!(
+            app.world.get::<Helping>(helper).unwrap().phase,
+            HelpPhase::Sitting
+        );
+        let at = app.world.get::<Transform>(hurt).unwrap().translation;
+        let want = in_frame(DVec3::ZERO, Vec3::NEG_Z, clip::SIT_UP_MOVE[1]);
+        assert!(at.distance(want) < 0.01, "{at} not {want}");
+        app.update_n(((clip::SIT_UP_SECS + DAZED_S) / 0.05) as usize + 2);
+        assert_eq!(
+            app.world.get::<Helping>(helper).unwrap().phase,
+            HelpPhase::HelpingUp
+        );
     }
 
     /// Knocked down again on the way, the help ends where they are.

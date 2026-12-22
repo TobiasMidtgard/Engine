@@ -675,7 +675,21 @@ pub(crate) fn come_to(world: &mut World) {
             rouse_from_bed(world, e, td.order);
             continue;
         }
-        if td.lying {
+        if td.lying && crate::helped::sits_up(world, e) {
+            // Shaken awake by a mate (helped.rs): they come to sitting where they lie, slumped
+            // with a hand to the head, the root moved as the clip is made from.
+            use engine_anim::build::humanoid::{COME_TO_SITTING, SIT_UP_MOVE, SLUMPED};
+            let from = usize::from(td.how == How::Knockout);
+            let s = scale(world, e);
+            if let Some(mut t) = world.get_mut::<Transform>(e) {
+                let d = (t.rotation * (SIT_UP_MOVE[from] * s)).with_y(0.0);
+                t.translation += d.as_dvec3();
+            }
+            let mut p = world.get::<AnimationParams>(e).cloned().unwrap_or_default();
+            p.set(SLUMPED, 1.0);
+            world.entity_mut(e).insert(p);
+            trigger(world, e, COME_TO_SITTING);
+        } else if td.lying {
             let up = if td.how == How::Knockout {
                 // Face down with the hips ahead of the feet: the root moved under them first.
                 let s = scale(world, e);

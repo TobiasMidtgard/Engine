@@ -962,6 +962,7 @@ fn offer_hide(world: &mut World) {
     };
     let busy = world.contains_resource::<Hiding>()
         || crate::takedown::busy(world)
+        || crate::turn_over::rolling(world)
         || crate::drag::dragging(world).is_some()
         || crate::strip::stripping(world).is_some();
     let carried = world.get_resource::<Carrying>().map(|c| (c.body, c.phase));
@@ -1096,6 +1097,11 @@ fn feet_of(world: &World, h: Entity) -> Option<(DVec3, Vec3)> {
 /// How `body` lies, as the carry's [`carry_clip::LIES`] counts: on its side (out cold, a
 /// choke's or a sleeper's), face down (a knockout's), or dead on its side.
 fn lies_as(world: &World, body: Entity) -> usize {
+    // On its face (a knockout's, a kill from above, one rolled over or let go after a drag):
+    // lifted as one out cold on its face is, dead or not (the animation's round 80).
+    if crate::drag::face_down(world, body) {
+        return 1;
+    }
     if self::body(world, body) == Some("dead") {
         return 2;
     }
@@ -1144,6 +1150,10 @@ pub fn lift(world: &mut World, body: Entity) {
     }
     trigger(world, h, carry_clip::LIFT_BODY);
     trigger(world, body, carry_clip::LIFTED);
+    // Put down again, it lies on its side.
+    world
+        .entity_mut(body)
+        .remove::<crate::turn_over::FaceDown>();
     // The body's root on the carrier's from the first frame (its clip begins where it lay).
     if let Some(mut t) = world.get_mut::<Transform>(body) {
         t.translation = feet;

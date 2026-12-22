@@ -110,6 +110,7 @@ mod tour;
 mod towns;
 mod traces;
 mod travel;
+mod turn_over;
 mod veins;
 mod view;
 mod village;
@@ -385,6 +386,7 @@ fn main() {
     strip::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
+    turn_over::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
     strikes::register(&mut app);

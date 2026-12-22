@@ -6393,6 +6393,178 @@ fn steps() -> Vec<Step> {
             frames: 160,
             check: None,
         },
+        Step {
+            name: "307_rolled_over",
+            // Round 30, turning the fallen. Half past one at the farm's bell: the night watch
+            // choked from behind lies on his side, where nobody can get him under the arms; the
+            // hero kneels at his back, a hand on his shoulder and one on his hip, and shoves
+            // him over onto his face.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crate::beyond::quiet(w);
+                clear_highwaymen(w);
+                for e in [tour_watch(w).aldo, tour_watch(w).brannoc]
+                    .into_iter()
+                    .flatten()
+                {
+                    w.despawn(e);
+                }
+                w.insert_resource(TourWatch::default());
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 1.5);
+                do_soon(w, 3, |w| {
+                    let Some((post, face, _)) = bell_post(w) else {
+                        return;
+                    };
+                    let look = post + face.as_dvec3() * 10.0 + DVec3::Y * 1.5;
+                    let a = watchman(w, "Aldo Wren", post, look);
+                    w.insert_resource(TourWatch {
+                        aldo: a,
+                        ..tour_watch(w)
+                    });
+                    hero_at(w, post - face.as_dvec3() * 2.2, face, 3.0, -0.1);
+                    crouch_soon(w);
+                });
+                do_soon(w, 30, |w| {
+                    if let Some(a) = tour_watch(w).aldo {
+                        crate::takedown::tour(w, a, engine_rpg::takedowns::How::Choke);
+                    }
+                });
+                do_soon(w, 118, |w| {
+                    crate::takedown::finish_now(w);
+                    if let Some(a) = tour_watch(w).aldo {
+                        let spec = engine_rpg::potions::EffectSpec {
+                            effect: "out_cold".into(),
+                            hours: 10.0,
+                            ..Default::default()
+                        };
+                        engine_rpg::potions::affect(w, a, spec, None, 0.0);
+                    }
+                });
+                do_soon(w, 124, |w| {
+                    crouch(w, false);
+                    let Some(a) = tour_watch(w).aldo else { return };
+                    match crate::turn_over::side_of(w, a) {
+                        Some(s) => tracing::info!("tour: Aldo lies on side {s}"),
+                        None => tracing::warn!("tour: Aldo is not lying on his side"),
+                    }
+                    if !crate::turn_over::roll(w, a) {
+                        tracing::warn!("tour: no roll");
+                    }
+                });
+                do_soon(w, 125, |w| turn_camera(w, 1.35, 2.8, -0.24));
+            },
+            frames: 160,
+            check: None,
+        },
+        Step {
+            name: "308_on_his_face",
+            // Over on his face, as a knockout leaves one: now the hero gets both hands in under
+            // his armpits and drags him off backward toward the dark under the frame.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 30, |w| {
+                    let Some(a) = tour_watch(w).aldo else { return };
+                    if !crate::drag::face_down(w, a) {
+                        tracing::warn!("tour: Aldo is not on his face after the roll");
+                    }
+                    crate::drag::grab(w, a);
+                    if crate::drag::dragging(w).is_none() {
+                        tracing::warn!("tour: no drag after the roll");
+                    }
+                });
+                do_soon(w, 31, |w| turn_camera(w, 1.25, 3.0, -0.2));
+                do_soon(w, 60, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let back = -crate::flow::facing(w, h);
+                    stick_toward(w, back);
+                });
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "309_lifted_from_his_face",
+            // Let go, he lies on his face again; and from there the hero hauls him up over a
+            // shoulder, as from any knockout.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                do_soon(w, 2, |w| crate::drag::let_go(w, None));
+                do_soon(w, 40, |w| {
+                    let Some(a) = tour_watch(w).aldo else { return };
+                    if crate::drag::dragging(w).is_some() {
+                        tracing::warn!("tour: still dragging");
+                    }
+                    crate::bodies::lift(w, a);
+                    if crate::bodies::carrying(w).is_none() {
+                        tracing::warn!("tour: no lift after the drag");
+                    }
+                });
+                do_soon(w, 41, |w| turn_camera(w, 0.9, 3.2, -0.16));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "310_comes_to_sitting",
+            // Put down on his side in the yard, and found: Brannoc shakes him, and Aldo comes
+            // round where he lies, pushes himself up and sits, a hand to his head.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| crate::bodies::put_down(w, None));
+                do_soon(w, 46, |w| {
+                    let (Some(a), Some((_, face, _))) = (tour_watch(w).aldo, bell_post(w)) else {
+                        return;
+                    };
+                    let Some(ap) = w.get::<Transform>(a).map(|t| t.translation) else {
+                        return;
+                    };
+                    let side = face.cross(Vec3::Y).as_dvec3();
+                    let at = ap + side * 0.9 + face.as_dvec3() * 0.4;
+                    let b = watchman(w, "Brannoc Hale", at, ap + DVec3::Y * 0.2);
+                    w.insert_resource(TourWatch {
+                        brannoc: b,
+                        ..tour_watch(w)
+                    });
+                    // The hero a few strides off in the dark, crouched.
+                    hero_at(w, ap - face.as_dvec3() * 5.0 - side * 2.4, face, 3.0, -0.1);
+                    crouch_soon(w);
+                });
+                do_soon(w, 48, |w| {
+                    let (Some(a), Some(b)) = (tour_watch(w).aldo, tour_watch(w).brannoc) else {
+                        return;
+                    };
+                    engine_rpg::potions::rouse(w, a, "out_cold");
+                    crate::helped::begin(w, b, a);
+                    if !crate::helped::sits_up(w, a) {
+                        tracing::warn!("tour: Aldo won't come to sitting");
+                    }
+                });
+                do_soon(w, 49, |w| turn_camera(w, 0.45, 3.0, -0.14));
+            },
+            frames: 112,
+            check: None,
+        },
+        Step {
+            name: "311_helped_to_his_feet",
+            // Sat dazed a moment; then Brannoc squats at his side, gets his arm over his
+            // shoulders and brings him up onto his feet.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 0.8, 3.0, -0.12));
+                do_soon(w, 60, |w| {
+                    let ph = tour_watch(w)
+                        .brannoc
+                        .and_then(|b| w.get::<crate::helped::Helping>(b))
+                        .map(|h| h.phase);
+                    tracing::info!("tour: help at 311/60: {ph:?}");
+                });
+            },
+            frames: 84,
+            check: None,
+        },
     ]
 }
 
