@@ -1,0 +1,90 @@
+{
+  "id": "the_hill_diggers_share",
+  "title": "The Hill-Digger's Share",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The player took half of what the hill-digger would find for saying nothing. Bracton: treasure in the ground is the king's, and hiding it is \"quasi crimen furti\" (research \u00a774). The digger digs a few nights more and goes; word of the share may get round and come to the view of frankpledge (necromancer.rs, Round 68).",
+  "start_on": {
+    "event": "necro_shared"
+  },
+  "roles": [
+    {
+      "id": "digger",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "necro_trove": "necromancer.rs: word of the share (presented, quiet)",
+    "trove_amerced": "offices.rs: how often a view has amerced the player for treasure concealed"
+  },
+  "start": "shared",
+  "stages": [
+    {
+      "id": "shared",
+      "log": "STAND-IN. {digger} paid me in old silver to see nothing on the barrows. A few nights more and they'll be gone.",
+      "objectives": [
+        {
+          "text": "Wait for the digger to be gone",
+          "done_when": "($necro_trove or \"\") != \"\""
+        }
+      ],
+      "next": [
+        {
+          "to": "presented",
+          "when": "$necro_trove == \"presented\""
+        },
+        {
+          "to": "quiet",
+          "when": "$necro_trove == \"quiet\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "presented",
+      "log": "STAND-IN. The digger is gone, and word of my share got round. I'll be presented at the next view of frankpledge for treasure hid.",
+      "objectives": [
+        {
+          "text": "Answer at the next view of frankpledge, at the cross",
+          "at": "village.cross",
+          "done_when": "($trove_amerced or 0) > 0"
+        }
+      ],
+      "next": [
+        {
+          "to": "amerced",
+          "when": "($trove_amerced or 0) > 0"
+        }
+      ],
+      "position": [
+        420,
+        -60
+      ]
+    },
+    {
+      "id": "amerced",
+      "complete": true,
+      "log": "STAND-IN. The view heard it: the share back and a fine. Treasure in the ground is the king's.",
+      "position": [
+        840,
+        -60
+      ]
+    },
+    {
+      "id": "quiet",
+      "complete": true,
+      "log": "STAND-IN. The digger is gone with the head, and nobody knows what I was paid. Nobody but me.",
+      "position": [
+        420,
+        60
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 5
+  },
+  "track": true
+}

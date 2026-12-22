@@ -3864,6 +3864,10 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "curfew" => {
                         crate::curfew::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // The lights on the barrow: the hill-digger hunted (necromancer.rs).
+                    "necromancer" => {
+                        crate::necromancer::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3932,6 +3936,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::arms::step(world);
     crate::offices::step(world);
     crate::curfew::step(world);
+    crate::necromancer::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

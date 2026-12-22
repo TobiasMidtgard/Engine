@@ -1,0 +1,215 @@
+// The lights on the barrow (necromancer.rs, Round 68). John Crok, 1371 (King's Bench): taken in
+// Southwark with a Saracen's head in a bag and a book, to shut a spirit in the head and dig for
+// treasure; no harm done to anyone, so Crok swore never to do the like and went free, and the
+// head and the book were burned at Tothill. The Norfolk hill-diggers of 1465 called a spirit on
+// Nonmetehill with a christened cockerel; Bracton holds treasure hid from the king "quasi
+// crimen furti". William of Newburgh (V.22) has the Buckingham dead laid by a bishop's
+// absolution on the corpse's breast.
+// necro_who(), necro_words(), necro_place(), necro_signs(), necro_heard(key), necro_warrant(),
+// necro_outcome(), necro_bag(), necro_harm(), necro_meetings(), necro_bounty(), necro_share(),
+// necro_digging(), necro_court_when(), necro_court(), necro_keeper(), necro_reeve(),
+// necro_you(), necro_you_cap(); of the speaker necro_can_tell(key), is_necro(),
+// is_necro_reeve(), is_necro_keeper(), necro_can_warrant(), necro_can_bounty(),
+// necro_can_lay(). `<<necro_tell key>>`, `<<necro_warrant>>`, `<<necro_take>>`,
+// `<<necro_share>>`, `<<necro_fight>>`, `<<necro_leave>>`, `<<necro_bounty>>`, `<<necro_lay>>`.
+// STAND-IN LINES.
+#status:stand_in
+
+// ---------------------------------------------------------------------------------- the signs
+
+title: NecroTellLights
+topic: Seen anything odd of a night?
+when: necro_can_tell("lights")
+---
+_: On {necro_place()}, every night this week. A lantern, low down, going about the mound the way a ploughman goes about a field. #line:193f80d0
+_: Grave robbers, I thought. But robbers don't come back to the same hole night after night, and robbers don't sing. #line:90ad449d
+<<necro_tell lights>>
+===
+
+title: NecroTellLodger
+topic: Any strangers lodging here?
+when: necro_can_tell("lodger")
+---
+_: One. {necro_who()}, out of the Tollands. Says they dig wells. #line:73b3017f
+_: Out after the bell every night and back at cockcrow, boots caked in grey clay. Pays in old silver, too: coins with a king on them I never heard of. #line:0afd7133
+<<necro_tell lodger>>
+===
+
+title: NecroGraveCry
+---
+_: Who's been at Simkin's grave? The earth's been turned. God forgive whoever did it! #line:3de166e0
+===
+
+title: NecroTellGrave
+topic: You look troubled, Mother.
+when: necro_can_tell("grave")
+---
+_: Someone opened a grave by the shrine. Old Simkin's, forty winters down, and the earth put back neat as a loaf. #line:20f646c5
+_: But I know my graves. I dug in with my own hands. The bones are all there but one: the skull is gone. #line:30af914f
+<<necro_tell grave>>
+===
+
+title: NecroTellCockerel
+topic: Anything strange at the shrine?
+when: necro_can_tell("cockerel")
+---
+_: A stranger came by with a white cockerel under one arm and asked me to christen it. Christen a bird! Name, water and all. #line:51771cc2
+_: I sent them packing. A christened cock is good for one thing only, and it isn't the pot. In my grandmother's day they called up spirits with them. #line:c3a5217f
+<<necro_tell cockerel>>
+===
+
+title: NecroTellDead
+topic: How are the flocks?
+when: necro_can_tell("dead")
+---
+_: Uneasy. The dog won't go down to the lake flats after dusk, and last night I saw why. #line:cb9ba98b
+_: Folk standing out in the reeds, not moving. Grey as the mist, and when the moon came out there was nothing on them but bone. #line:02db094c
+<<necro_tell dead>>
+===
+
+title: NecroEweCry
+---
+_: My ewe! Torn open on the flats, and bony fingermarks all down the fleece. Who's raising the dead out there? #line:af0b68d1
+===
+
+title: NecroTellEwe
+topic: What happened to the ewe?
+when: necro_can_tell("ewe")
+---
+_: The dead had her, out by the barrows. Nothing living kills like that. Somebody raised them, and now they're hungry. #line:238d9102
+_: Find whoever's doing it, before it's a child out there and not a ewe. #line:a0baa0c4
+<<necro_tell ewe>>
+===
+
+// ------------------------------------------------------------------------------ the warrant
+
+title: NecroWarrant
+topic: Something is wrong out on the barrows.
+when: necro_can_warrant()
+---
+_: Lights on the barrow, a grave opened, the dead on the flats. I've heard it from more than one mouth now. #line:78507a57
+_: The law's plain enough. Whoever digs for treasure by sorcery answers for it, and treasure in the ground is the king's, not a digger's. #line:32365b0c
+_: Here's my warrant. Bring them to the cross in the reeve's name and there's {necro_bounty()} chits in it. If they won't come... bring the bag, at least. #line:176358b4
+<<necro_warrant>>
+===
+
+title: NecroWarrantSoon
+topic: Something is wrong out on the barrows.
+when: is_necro_reeve() and not necro_warrant() and necro_signs() == 1 and necro_outcome() == ""
+---
+_: Lights and talk. I can't hang a warrant on one story. Bring me more than that. #line:a48e6341
+===
+
+title: NecroBounty
+topic: It's done. About the bounty.
+when: necro_can_bounty()
+---
+<<if necro_outcome() == "slain">>
+    _: Dead, then. I'd sooner have had them at the cross, but the Valley will sleep easier. {necro_bounty()} chits, as I said. #line:0babc0a4
+<<else>>
+    _: You brought them in and the court heard it, the way it should be. {necro_bounty()} chits, as I said. #line:6015c3b6
+<<endif>>
+<<necro_bounty>>
+<<if not ok()>>
+    _: {why()} #line:801811e0
+<<endif>>
+===
+
+// -------------------------------------------------------------------------------- the barrow
+
+title: NecroMeets
+---
+<<if necro_meetings() <= 1>>
+    _: Stand where the light's on you. Did the reeve send you, or did my lantern bring you, like a moth? #line:1e3546b3
+<<else>>
+    _: You again. The night's short, and there's a deal of earth to shift. #line:ee18763f
+<<endif>>
+-> In the reeve's name, put down that spade. You're coming to the cross. <<if necro_warrant()>> #check:persuade:9 #line:0d331314
+    <<if passed()>>
+        _: The reeve's name. Hm. I've harmed no living soul, and I'll say so at the cross. Lead on. #line:ccc389a2
+        <<necro_take>>
+    <<else>>
+        _: The reeve can come for me in person. You, I'll bury. #line:38c482b8
+        <<necro_fight>>
+    <<endif>>
+-> What are you digging for? #line:29af32e2
+    _: A barrow king's hoard, under the third stone. The head knows where. It talks in the bag when the moon's down. #line:4a62c1f2
+    _: Half of it's yours if you never saw me. {necro_share()} chits in old silver tonight, and more when I'm through. #line:f5dc9ed0
+    -> Half, then. I never saw you. #line:51d4cdfe
+        <<necro_share>>
+        _: Sensible. Here. Count it at home, not here; the dead have no manners about money. #line:9d65dbbf
+    -> Put the head back where you found it. #line:f8b93aab
+        _: Back in the dirt? It's the only one in this valley who talks sense. No. #line:e51b95f3
+        <<necro_fight>>
+    -> I'll think on it. #line:820ca93a
+        <<necro_leave>>
+        _: Think quickly. A few more nights and I'm gone, hoard and all. #line:ac4812a7
+-> Put the head back in its grave. #line:219ba6d5
+    _: Ah. The old woman at the shrine. Tell her Simkin's better company dead than ever alive. #line:81bff993
+    _: No. #line:86833fb0
+    <<necro_fight>>
+-> Enough talk. #line:66212801
+    _: Up, then, all of you! Up out of the reeds! #line:c8044930
+    <<necro_fight>>
+-> I saw nothing. #line:85390913
+    <<necro_leave>>
+    _: That's right. Nothing at all. #line:4bfd39c0
+===
+
+// --------------------------------------------------------------------------------- the court
+
+title: NecroCourtCalls
+---
+_: Bring the digger forward. The court sits at the cross, where all can hear it. #line:65222cb3
+===
+
+title: NecroCourtCharge
+---
+_: Taken on {necro_place()} by night, with old Simkin's head in a bag and a book of spirits: digging for treasure by sorcery. #line:3013d801
+===
+
+title: NecroCourtSwears
+---
+_: I meant to find gold, not to hurt a soul, and nobody's hurt. I swear on the book I'll never do the like again. #line:028136a3
+===
+
+title: NecroCourtSilent
+---
+_: I never bid them kill anything. The dead do what the dead do. #line:1de2a4bc
+===
+
+title: NecroCourtReleased
+---
+_: No harm done to any, so swear it and go. Out of the Valley by dark. The book and the bag go to the fire. #line:ccf7c5f5
+===
+
+title: NecroCourtHeld
+---
+_: There's harm done: a beast killed by the dead you raised. You're held for the king's justices. The book and the bag go to the fire. #line:82d15fcb
+===
+
+title: NecroCourtBurns
+---
+_: Into the fire with it, spirits and all. #line:814af09b
+===
+
+title: NecroCourtHead
+---
+_: The head's mine to lay. Give it here, and let nobody touch it again. #line:0ed70e32
+===
+
+// ---------------------------------------------------------------------------- the head laid
+
+title: NecroLay
+topic: About the head from the bag.
+when: necro_can_lay()
+---
+<<if necro_bag() == "carried">>
+    _: Give it here. Gently. Simkin, you old fool, what did they want with you? #line:8711fef9
+<<else>>
+    _: Come with me. I'll not do this alone, and you started it. #line:b433b318
+<<endif>>
+_: Back it goes, with an absolution on its breast, the way the bishops laid the restless dead. Let the earth keep it now. #line:cf44e777
+<<necro_lay>>
+_: There. The flats will be quiet tonight. #line:61fe9d5b
+===

@@ -1745,6 +1745,48 @@ local CURFEW_ASKS: { [string]: { string } } = {
 	can_sit_here = { "can_sit_here", "b" },
 }
 
+-- The lights on the barrow (Round 68, necromancer.rs): necro_who(), necro_words(),
+-- necro_place() (where the digger digs), necro_signs() (how many signs the player heard),
+-- necro_heard(key), necro_warrant(), necro_outcome() ("", fight, slain, taken, shared, gone),
+-- necro_bag() ("", carried, keeper, laid, gone), necro_harm() (the dead killed a ewe),
+-- necro_meetings(), necro_bounty(), necro_share(), necro_digging(), necro_court_when() ("at
+-- noon today"), necro_court() (released, held), necro_keeper(), necro_reeve(), necro_you(),
+-- necro_you_cap().
+local NECRO_GLOBAL: { [string]: { string } } = {
+	necro_who = { "necro_who", "t" },
+	necro_words = { "necro_words", "t" },
+	necro_place = { "necro_place", "t" },
+	necro_signs = { "necro_signs", "n" },
+	necro_heard = { "necro_heard", "b" },
+	necro_warrant = { "necro_warrant", "b" },
+	necro_outcome = { "necro_outcome", "t" },
+	necro_bag = { "necro_bag", "t" },
+	necro_harm = { "necro_harm", "b" },
+	necro_meetings = { "necro_meetings", "n" },
+	necro_bounty = { "necro_bounty", "n" },
+	necro_share = { "necro_share", "n" },
+	necro_digging = { "necro_digging", "b" },
+	necro_court_when = { "necro_court_when", "t" },
+	necro_court = { "necro_court", "t" },
+	necro_keeper = { "necro_keeper", "t" },
+	necro_reeve = { "necro_reeve", "t" },
+	necro_you = { "necro_you", "t" },
+	necro_you_cap = { "necro_you_cap", "t" },
+}
+
+-- Of the speaker: necro_can_tell(key) (they saw that sign and can tell it now), is_necro()
+-- (the digger), is_necro_reeve(), is_necro_keeper(), necro_can_warrant(),
+-- necro_can_bounty(), necro_can_lay().
+local NECRO_ASKS: { [string]: { string } } = {
+	necro_can_tell = { "can_tell", "b" },
+	is_necro = { "is_necro", "b" },
+	is_necro_reeve = { "is_necro_reeve", "b" },
+	is_necro_keeper = { "is_necro_keeper", "b" },
+	necro_can_warrant = { "can_warrant", "b" },
+	necro_can_bounty = { "can_bounty", "b" },
+	necro_can_lay = { "can_lay", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1954,6 +1996,19 @@ function Ops:call(name: string, ...: any): any
 		local row = CURFEW_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("curfew", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif NECRO_GLOBAL[name] ~= nil then
+		-- An argument rides after a colon: necro_heard("grave") asks "necro_heard:grave".
+		local row = NECRO_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("necromancer", nil, what), row[2])
+	elseif NECRO_ASKS[name] ~= nil then
+		local row = NECRO_ASKS[name]
+		local o = rawget(self, "owner")
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		local v = if o ~= nil then story_info("necromancer", o, what) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3703,6 +3758,39 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	-- after the curfew bell (ok() false and why() when not).
 	curfew_sit = function(c): any
 		return c:service("story.curfew", { act = "sit", who = c.owner and c.owner.name }, false)
+	end,
+	-- The lights on the barrow (Round 68, necromancer.rs): `<<necro_tell lights>>` the speaker
+	-- tells the player a sign; `<<necro_warrant>>` the reeve's warrant and bounty;
+	-- `<<necro_take>>` the digger taken in the reeve's name; `<<necro_share>>` half for
+	-- silence; `<<necro_fight>>`; `<<necro_leave>>`; `<<necro_bounty>>` the reeve pays it;
+	-- `<<necro_lay>>` the keeper lays the head again (ok() false and why() when not).
+	necro_tell = function(c, key: any): any
+		return c:service(
+			"story.necromancer",
+			{ act = "tell", key = text_of(key), who = c.owner and c.owner.name },
+			false
+		)
+	end,
+	necro_warrant = function(c): any
+		return c:service("story.necromancer", { act = "warrant" }, false)
+	end,
+	necro_take = function(c): any
+		return c:service("story.necromancer", { act = "take" }, false)
+	end,
+	necro_share = function(c): any
+		return c:service("story.necromancer", { act = "share" }, false)
+	end,
+	necro_fight = function(c): any
+		return c:service("story.necromancer", { act = "fight" }, false)
+	end,
+	necro_leave = function(c): any
+		return c:service("story.necromancer", { act = "leave" }, false)
+	end,
+	necro_bounty = function(c): any
+		return c:service("story.necromancer", { act = "bounty" }, false)
+	end,
+	necro_lay = function(c): any
+		return c:service("story.necromancer", { act = "lay" }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

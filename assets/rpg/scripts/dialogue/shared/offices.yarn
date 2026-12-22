@@ -375,6 +375,23 @@ title: LeetNeighbourPresents
 _: I present {leet_who()}, reeve: {leet_fault()}. Ears to my shutters, in the dark. #line:fdd7e8b2
 ===
 
+// Treasure concealed (Round 68, necromancer.rs): Bracton's "quasi crimen furti"; the share
+// given back and a fine.
+title: LeetTrovePresents
+---
+_: I present {leet_who()}, reeve: {leet_fault()}. Seen at the barrow by night with the digger, and spending old silver since. #line:7d2f4a0b
+===
+
+title: LeetTrovePays
+---
+_: Treasure in the ground is the king's. {leet_who_cap()} in mercy: the share given back and the fine, {leet_fine()} chits. Paid. #line:bfb43a38
+===
+
+title: LeetTroveOwes
+---
+_: {leet_who_cap()} in mercy, {leet_fine()} chits, the share and the fine, and not enough in the purse to pay it. Owed to the court. #line:fa58dd22
+===
+
 title: LeetNightPays
 ---
 <<if leet_still()>>

@@ -53,6 +53,10 @@
 // homage names the player ale-taster with Orm Saddler (Cobb Marsh serves if they won't); Wenna
 // Kell brews every third day, Maddy Croft every fourth (and would pass thin ale for a gallon),
 // Gerda Lowe weekly (and sells before the taster comes); the fees and fines in chits.
+// `necromancer` (necromancer.rs Round 68, STAND-IN): Bennet Crane, a hill-digger lodging at
+// Halfbell, digs the Barrows of Ruthven by night (the RPG's marker); who saw what (the signs);
+// Aldous Penn's warrant and bounty, Corran Pike takes the digger and burns the book, Mother
+// Agnet lays the head again; the bounty, the share and the fine for treasure hid, in chits.
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -98,6 +102,8 @@
     { "id": "arena", "name": "the arena", "kind": "arena", "region": "the Valley", "at": [-125, 0, 200], "radius": 30 },
     { "id": "jetty", "name": "the jetty", "kind": "jetty", "region": "the Valley", "at": [228, 0, -160], "radius": 6 },
     { "id": "lake", "name": "the lake", "kind": "lake", "region": "the Valley", "at": [240, 0, -175], "radius": 40 },
+    { "id": "barrows_of_ruthven", "name": "the Barrows of Ruthven", "kind": "barrow", "keywords": ["barrow", "graves", "lights"], "region": "the Valley", "at": "barrows_of_ruthven", "radius": 25 },
+    { "id": "barrow.robbed", "name": "the robbed barrows", "kind": "barrow", "region": "the Valley", "at": "barrow.robbed", "radius": 8 },
     { "id": "river_bank.kiddle", "name": "the kiddle", "kind": "weir", "region": "the Valley", "at": [18, -2, 30], "radius": 3 },
     { "id": "beach", "name": "the beach", "kind": "beach", "region": "the Valley", "at": [255, 0, -150], "radius": 10 },
     { "id": "woodline", "name": "the woodline", "kind": "woods", "keywords": ["wolves"], "region": "the Valley", "at": [-230, 0, -140], "radius": 25 },
@@ -291,6 +297,21 @@
       { "house": "westend.holm", "who": "Garr Holm" },
       { "house": "westend.lowe", "who": "Gerda Lowe" },
       { "house": "westend.saddler", "who": "Orm Saddler" }
+    ]
+  },
+  "necromancer": {
+    "who": "Bennet Crane", "words": "a hill-digger out of the Tollands", "at": "barrows_of_ruthven",
+    "lodges": "halfbell.common", "reeve": "Aldous Penn", "marshal": "Corran Pike",
+    "keeper": "Mother Agnet", "shrine": "westend.shrine", "court": "village.cross",
+    "hold": "halfbell.lockup", "from_day": 0, "dig_from": 23, "dig_to": 3.5, "harm_days": 4,
+    "bounty": 20, "share": 30, "trove_fine": 10, "court_h": 12, "level": 12,
+    "signs": [
+      { "key": "lights", "who": "Corran Pike" },
+      { "key": "lodger", "who": "Imke Dunmore" },
+      { "key": "grave", "who": "Mother Agnet" },
+      { "key": "cockerel", "who": "Mother Agnet" },
+      { "key": "dead", "who": "Joss Arn" },
+      { "key": "ewe", "who": "Joss Arn" }
     ]
   },
   "strangers": {

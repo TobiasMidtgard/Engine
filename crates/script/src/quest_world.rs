@@ -283,6 +283,10 @@ pub struct StoryWorld {
     /// places files' `curfew`, [`crate::curfew`]).
     #[serde(skip)]
     pub curfew: crate::curfew::CurfewDefs,
+    /// The lights on the barrow: the hill-digger, the signs, the warrant, the court (the
+    /// places files' `necromancer`, [`crate::necromancer`]).
+    #[serde(skip)]
+    pub necromancer: crate::necromancer::NecromancerDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -349,6 +353,7 @@ impl StoryWorld {
         self.arms = crate::arms::ArmsDefs::default();
         self.offices = crate::offices::OfficesDefs::default();
         self.curfew = crate::curfew::CurfewDefs::default();
+        self.necromancer = crate::necromancer::NecromancerDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -400,6 +405,8 @@ impl StoryWorld {
                     offices: crate::offices::OfficesDefs,
                     #[serde(default)]
                     curfew: crate::curfew::CurfewDefs,
+                    #[serde(default)]
+                    necromancer: crate::necromancer::NecromancerDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -422,6 +429,7 @@ impl StoryWorld {
                             arms,
                             offices,
                             curfew,
+                            necromancer,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -437,6 +445,7 @@ impl StoryWorld {
                             self.arms.extend(arms);
                             self.offices.extend(offices);
                             self.curfew.extend(curfew);
+                            self.necromancer.extend(necromancer);
                             places
                         }
                     };

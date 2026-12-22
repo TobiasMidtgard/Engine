@@ -15,6 +15,7 @@ use crate::{Script, ScriptActor, ScriptPlugin, ScriptRuntime, ScriptSettings};
 // tests/ (child modules see this file's helpers).
 mod arms;
 mod curfew;
+mod necromancer;
 mod offices;
 
 /// A scripts folder of its own for one test, removed when the test ends.

@@ -1,0 +1,56 @@
+{
+  "id": "the_head_in_the_bag",
+  "title": "The Head in the Bag",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The head the hill-digger took from a grave by the shrine is out of the bag: the player carries it, or the court gave it to the keeper. William of Newburgh (V.22) has the restless dead of Buckingham laid by a bishop's absolution on the corpse's breast (research \u00a774). Mother Agnet lays it in its grave again (necromancer.rs, Round 68).",
+  "start_on": {
+    "event": "necro_bag"
+  },
+  "roles": [
+    {
+      "id": "keeper",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "necro_bag": "necromancer.rs: the head (carried, keeper, laid, gone)"
+  },
+  "start": "bag",
+  "stages": [
+    {
+      "id": "bag",
+      "log": "STAND-IN. Old Simkin's head, out of the digger's bag. It belongs in its grave by the shrine.",
+      "objectives": [
+        {
+          "text": "See the head laid in its grave again, with Mother Agnet at the shrine",
+          "at": "westend.shrine",
+          "done_when": "$necro_bag == \"laid\""
+        }
+      ],
+      "next": [
+        {
+          "to": "laid",
+          "when": "$necro_bag == \"laid\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "laid",
+      "complete": true,
+      "log": "STAND-IN. Mother Agnet laid the head back in the grave with an absolution on its breast. The flats will be quiet tonight.",
+      "position": [
+        420,
+        0
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 5
+  },
+  "track": true
+}

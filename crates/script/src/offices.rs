@@ -392,7 +392,7 @@ pub struct Presentment {
     pub by: String,
     /// Whose fault ([`PLAYER`] for the player).
     pub who: String,
-    /// "dark", "held", "evaded", "eaves", "kept".
+    /// "dark", "held", "evaded", "eaves", "kept"; "trove" (treasure concealed, necromancer.rs).
     pub kind: String,
     /// The words the view reads: "abroad after the bell without a light".
     pub fault: String,
@@ -1255,10 +1255,11 @@ fn watch_presents(world: &mut World) {
         } else {
             p.by.clone()
         };
-        let node = if p.kind == "eaves" {
-            "LeetNeighbourPresents"
-        } else {
-            "LeetWatchPresents"
+        let node = match p.kind.as_str() {
+            "eaves" => "LeetNeighbourPresents",
+            // Treasure concealed (Round 68, necromancer.rs).
+            "trove" => "LeetTrovePresents",
+            _ => "LeetWatchPresents",
         };
         says.push(say_with(&by, node, ctx.clone()));
         if me {
@@ -1269,10 +1270,11 @@ fn watch_presents(world: &mut World) {
             }
             says.push(say_with(
                 &reeve,
-                if p.paid {
-                    "LeetNightPays"
-                } else {
-                    "LeetNightOwes"
+                match (p.kind == "trove", p.paid) {
+                    (true, true) => "LeetTrovePays",
+                    (true, false) => "LeetTroveOwes",
+                    (false, true) => "LeetNightPays",
+                    (false, false) => "LeetNightOwes",
                 },
                 ctx,
             ));
@@ -1297,16 +1299,22 @@ fn watch_presents(world: &mut World) {
     }
     queue(world, says);
     if mine > 0 {
+        let nights = read
+            .iter()
+            .filter(|p| p.who == PLAYER && p.kind != "trove")
+            .count() as u64;
         let before = world
             .get_resource::<crate::story::StoryFacts>()
             .and_then(|f| f.values.get("night_amerced").and_then(Json::as_u64))
             .unwrap_or(0);
-        set_fact(world, "night_amerced", json!(before + u64::from(mine)));
+        if nights > 0 {
+            set_fact(world, "night_amerced", json!(before + nights));
+        }
         for p in read.iter().filter(|p| p.who == PLAYER) {
-            let fact = if p.kind == "eaves" {
-                "eaves_amerced"
-            } else {
-                "walk_amerced"
+            let fact = match p.kind.as_str() {
+                "eaves" => "eaves_amerced",
+                "trove" => "trove_amerced",
+                _ => "walk_amerced",
             };
             let n = world
                 .get_resource::<crate::story::StoryFacts>()
@@ -1315,7 +1323,11 @@ fn watch_presents(world: &mut World) {
             set_fact(world, fact, json!(n + 1));
             quest_event(
                 world,
-                "night_amerced",
+                if p.kind == "trove" {
+                    "trove_amerced"
+                } else {
+                    "night_amerced"
+                },
                 &p.by,
                 json!({"kind": p.kind, "fault": p.fault, "fine": p.fine}),
             );

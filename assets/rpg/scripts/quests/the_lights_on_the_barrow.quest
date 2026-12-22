@@ -1,0 +1,215 @@
+{
+  "id": "the_lights_on_the_barrow",
+  "title": "The Lights on the Barrow",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. A lantern moves on the Barrows of Ruthven by night, a grave by the shrine was opened and its head taken, and the dead stand about on the lake flats. John Crok was taken in 1371 with a Saracen's head in a bag and a book, to dig for treasure by a spirit; no harm done, so Crok swore and went free and the head and the book were burned (research \u00a774). The Valley's signs lead to a hill-digger; the reeve's warrant, then the barrow by night (necromancer.rs, Round 68).",
+  "start_on": {
+    "event": "necro_begun"
+  },
+  "roles": [
+    {
+      "id": "teller",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "necro_signs": "necromancer.rs: how many signs the player has heard",
+    "necro_warrant": "necromancer.rs: the reeve gave a warrant",
+    "necro_outcome": "necromancer.rs: \"\", fight, slain, taken, shared, gone",
+    "necro_court": "necromancer.rs: the court's verdict (released, held)",
+    "necro_bounty_paid": "necromancer.rs: the reeve paid the bounty"
+  },
+  "start": "signs",
+  "stages": [
+    {
+      "id": "signs",
+      "log": "STAND-IN. Something is wrong out on the Barrows of Ruthven. {teller} spoke of it. I should hear what else the Valley has seen.",
+      "objectives": [
+        {
+          "text": "Hear what the Valley has seen of the barrows (2 signs)",
+          "done_when": "($necro_signs or 0) >= 2"
+        }
+      ],
+      "next": [
+        {
+          "to": "slain",
+          "when": "$necro_outcome == \"slain\""
+        },
+        {
+          "to": "taken",
+          "when": "$necro_outcome == \"taken\""
+        },
+        {
+          "to": "shared",
+          "when": "$necro_outcome == \"shared\" or $necro_outcome == \"gone\""
+        },
+        {
+          "to": "warrant",
+          "when": "($necro_signs or 0) >= 2"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "warrant",
+      "log": "STAND-IN. Lights on the barrow, an open grave, the dead on the flats. The reeve should hear it.",
+      "objectives": [
+        {
+          "text": "Tell Aldous Penn, the reeve, what the Valley has seen",
+          "done_when": "$necro_warrant == true"
+        }
+      ],
+      "next": [
+        {
+          "to": "slain",
+          "when": "$necro_outcome == \"slain\""
+        },
+        {
+          "to": "taken",
+          "when": "$necro_outcome == \"taken\""
+        },
+        {
+          "to": "shared",
+          "when": "$necro_outcome == \"shared\" or $necro_outcome == \"gone\""
+        },
+        {
+          "to": "barrow",
+          "when": "$necro_warrant == true"
+        }
+      ],
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "id": "barrow",
+      "log": "STAND-IN. The reeve gave me a warrant and put a bounty on the digger. Whoever it is works the barrows from an hour before midnight.",
+      "objectives": [
+        {
+          "text": "Go to the Barrows of Ruthven by night",
+          "at": "barrows_of_ruthven",
+          "done_when": "$necro_outcome == \"slain\" or $necro_outcome == \"taken\" or $necro_outcome == \"shared\" or $necro_outcome == \"gone\""
+        }
+      ],
+      "next": [
+        {
+          "to": "slain",
+          "when": "$necro_outcome == \"slain\""
+        },
+        {
+          "to": "taken",
+          "when": "$necro_outcome == \"taken\""
+        },
+        {
+          "to": "shared",
+          "when": "$necro_outcome == \"shared\" or $necro_outcome == \"gone\""
+        }
+      ],
+      "position": [
+        840,
+        0
+      ]
+    },
+    {
+      "id": "taken",
+      "log": "STAND-IN. I took the digger in the reeve's name. The court sits at the cross at noon.",
+      "objectives": [
+        {
+          "text": "Hear the court at the cross at noon",
+          "at": "village.cross",
+          "done_when": "($necro_court or \"\") != \"\""
+        }
+      ],
+      "next": [
+        {
+          "to": "bounty",
+          "when": "($necro_court or \"\") != \"\""
+        }
+      ],
+      "position": [
+        1260,
+        -90
+      ]
+    },
+    {
+      "id": "slain",
+      "log": "STAND-IN. The digger is dead, and the bag is mine: a head in it, and a book.",
+      "objectives": [
+        {
+          "text": "Tell the reeve it is done",
+          "done_when": "$necro_bounty_paid == true or $necro_warrant != true"
+        }
+      ],
+      "next": [
+        {
+          "to": "done",
+          "when": "$necro_bounty_paid == true"
+        },
+        {
+          "to": "done_unpaid",
+          "when": "$necro_warrant != true"
+        }
+      ],
+      "position": [
+        1260,
+        0
+      ]
+    },
+    {
+      "id": "bounty",
+      "log": "STAND-IN. The court heard it. The book went into the fire and the head went back to Mother Agnet. The reeve owes me the bounty.",
+      "objectives": [
+        {
+          "text": "Ask Aldous Penn for the bounty",
+          "done_when": "$necro_bounty_paid == true"
+        }
+      ],
+      "next": [
+        {
+          "to": "done",
+          "when": "$necro_bounty_paid == true"
+        }
+      ],
+      "position": [
+        1680,
+        -90
+      ]
+    },
+    {
+      "id": "shared",
+      "complete": true,
+      "log": "STAND-IN. I took a share of the digger's silver and saw nothing. Treasure in the ground is the king's; I hope nobody saw me seeing nothing.",
+      "position": [
+        1260,
+        90
+      ]
+    },
+    {
+      "id": "done",
+      "complete": true,
+      "log": "STAND-IN. The reeve paid the bounty. No more lights on the barrow.",
+      "position": [
+        2100,
+        0
+      ]
+    },
+    {
+      "id": "done_unpaid",
+      "complete": true,
+      "log": "STAND-IN. I had no warrant, so there's no bounty. But there are no more lights on the barrow.",
+      "position": [
+        1680,
+        90
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

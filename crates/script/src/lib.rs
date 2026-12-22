@@ -375,6 +375,7 @@ pub mod live;
 pub mod loose_ends;
 mod math;
 pub mod mods;
+pub mod necromancer;
 pub mod offices;
 mod profiler;
 pub mod props;
@@ -756,6 +757,7 @@ impl Plugin for ScriptPlugin {
         arms::register(app);
         offices::register(app);
         curfew::register(app);
+        necromancer::register(app);
         standing::register(app);
     }
 }
