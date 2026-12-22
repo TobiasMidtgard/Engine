@@ -90,6 +90,25 @@ pub enum Mat {
     PoolWater,
     /// The thin cream cloth of a sifting sail: the sun shows through it.
     Sailcloth,
+    // Added with Veyrhold: the quarry's dark hushstone, cut long ago or fresh, the dust
+    // trodden on its benches, the pale seam magic leaves in it, spent stone on the heaps,
+    // upland heath, rock fused to coloured glass, and ward light.
+    Hushstone,
+    HushFresh,
+    HushPaving,
+    Seam,
+    Tailings,
+    Heath,
+    /// Wet flagstones of the quarry floor: dark and shining.
+    HushWet,
+    /// The flame of a ledge lantern: bright enough to show as a point of light by day.
+    HushLantern,
+    FusedViolet,
+    FusedCyan,
+    FusedAmber,
+    FusedGreen,
+    WardCyan,
+    WardViolet,
 }
 
 impl Mat {
@@ -108,6 +127,9 @@ impl Mat {
                 | Mat::LimeMilk
                 | Mat::Puddle
                 | Mat::PoolWater
+                | Mat::WardCyan
+                | Mat::WardViolet
+                | Mat::HushLantern
         )
     }
 
@@ -119,17 +141,18 @@ impl Mat {
             Beam | Planks | Boards | Roof | Shutter | Bark | Shingle | Lacquer | LacquerRed
             | Deck | Bamboo => "wood",
             Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
-            | Ceramic | Limestone | BlueTile | PoolTile => "rock",
+            | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushPaving
+            | HushWet | Seam => "rock",
             Plaster | Adobe => "concrete",
             Iron | Brass | Copper | ChainRed | Gold | Lead => "metal",
-            Glass | LitWindow => "glass",
+            Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
             Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
             | AwningGreen | Paper | Banner | Rope => "fabric",
-            Soil | Gravel | Earth | Sand => "dirt",
+            Soil | Gravel | Earth | Sand | Tailings | Heath => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
             Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle | PoolWater => "water",
-            Ember | Flame | Apple => "default",
+            Ember | Flame | Apple | WardCyan | WardViolet | HushLantern => "default",
         }
     }
 }
@@ -247,6 +270,48 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::PoolTile => hex(0x8fd6cc).with_roughness(0.3),
         Mat::PoolWater => hex(0x3fb8b2).with_roughness(0.03).with_alpha(0.72),
         Mat::Sailcloth => hex(0xf1e8d2).with_roughness(0.9).with_subsurface(0.85),
+        Mat::Hushstone => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0x4c566f)
+            .with_roughness(0.88),
+        Mat::HushFresh => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0x8494b6)
+            .with_roughness(0.78),
+        Mat::HushWet => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0x3e4350)
+            .with_roughness(0.36),
+        Mat::HushPaving => preset(P::Gravel)
+            .with_triplanar_world()
+            .with_tint_hex(0x626c86)
+            .with_roughness(0.93),
+        Mat::HushLantern => hex(0xffd08a).with_emissive([1.0, 0.66, 0.28], 70.0),
+        Mat::Seam => hex(0xe9eef6)
+            .with_roughness(0.5)
+            .with_emissive([0.75, 0.86, 1.0], 0.35),
+        Mat::Tailings => preset(P::Gravel)
+            .with_triplanar_world()
+            .with_tint_hex(0x6c758c)
+            .with_roughness(0.95),
+        Mat::Heath => preset(P::Gravel)
+            .with_triplanar_world()
+            .with_tint_hex(0x8d9a5c)
+            .with_roughness(0.96),
+        Mat::FusedViolet => hex(0x221a30)
+            .with_roughness(0.08)
+            .with_emissive([0.6, 0.3, 1.0], 0.06),
+        Mat::FusedCyan => hex(0x162c34)
+            .with_roughness(0.08)
+            .with_emissive([0.2, 0.85, 1.0], 0.04),
+        Mat::FusedAmber => hex(0x33250f)
+            .with_roughness(0.08)
+            .with_emissive([1.0, 0.62, 0.18], 0.04),
+        Mat::FusedGreen => hex(0x16291f)
+            .with_roughness(0.08)
+            .with_emissive([0.25, 1.0, 0.55], 0.03),
+        Mat::WardCyan => hex(0xbff4ff).with_emissive([0.25, 0.9, 1.0], 16.0),
+        Mat::WardViolet => hex(0xe2c8ff).with_emissive([0.66, 0.36, 1.0], 16.0),
         Mat::Ashlar => preset(P::Concrete)
             .with_triplanar_world()
             .with_tint_hex(0xcfc2a8)

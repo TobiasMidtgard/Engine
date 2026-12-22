@@ -28,11 +28,13 @@ pub const TABS: [(&str, &str, &[&str]); 7] = [
     (
         "Castle",
         "Curtain walls, towers, gatehouses and battlements; Arena City's terraces, great \
-         stairs, Ward Wall and outer wall; the Sifting Basin's mud terraces, sails and pools",
+         stairs, Ward Wall and outer wall; the Sifting Basin's mud terraces, sails and pools; \
+         Veyrhold's quarry benches, stairs and testing ground",
         &[
             engine_kit::catalog::CASTLE,
             engine_kit::catalog::ARENA,
             engine_kit::catalog::BASIN,
+            engine_kit::catalog::VEYRHOLD,
         ],
     ),
     (

@@ -7,6 +7,7 @@ pub mod castle;
 pub mod crossings;
 pub mod layers;
 pub mod props;
+pub mod quarry;
 pub mod roofs;
 pub mod street;
 pub mod sump;
@@ -88,6 +89,11 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "dune" => basin::dune(p, b),
         "sand_road" => basin::sand_road(p, b),
         "mud_stair" => basin::mud_stair(p, b),
+        "quarry_bench" => quarry::quarry_bench(p, b),
+        "quarry_stair" => quarry::quarry_stair(p, b),
+        "spoil_heap" => quarry::spoil_heap(p, b),
+        "proving_floor" => quarry::proving_floor(p, b),
+        "ward_arc" => quarry::ward_arc(p, b),
         _ => return false,
     }
     true

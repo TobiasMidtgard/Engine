@@ -85,6 +85,7 @@ mod shots_kit;
 mod shots_sifting_basin;
 mod shots_vantress;
 mod shots_vantress_city;
+mod shots_veyrhold;
 mod show;
 mod skills_ui;
 mod snap;
@@ -254,6 +255,7 @@ fn main() {
             Some("arena_city") => shots_arena_city::city(dir),
             Some("arena_models") => shots_arena_city::models(dir),
             Some("sifting_basin") => shots_sifting_basin::city(dir),
+            Some("veyrhold") => shots_veyrhold::city(dir),
             Some("vantress_highroad") => {
                 shots_vantress_city::startup(&mut app.world);
                 shots_highroad::highroad(shots_vantress_city::city(dir.clone()), dir)

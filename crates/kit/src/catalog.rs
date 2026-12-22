@@ -44,10 +44,13 @@ pub const STREET: &str = "Street life";
 pub const ARENA: &str = "Arena City";
 /// The Sifting Basin's mud terraces, sails and pools.
 pub const BASIN: &str = "Sifting Basin";
+/// Veyrhold's quarry benches, stairs, spoil heaps and testing ground.
+pub const VEYRHOLD: &str = "Veyrhold";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 12] = [
+pub const GROUPS: [&str; 13] = [
     WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA, BASIN,
+    VEYRHOLD,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -277,6 +280,16 @@ pub const CATALOG: &[PieceInfo] = &[
         "A caravan road over sand: packed earth between two lines of marker stones (x = width, y = height of the stones, z = length)."),
     p("dune", "Dune", "◠", BASIN, Snap::Free, false, [90.0, 9.0, 60.0],
         "A dune of open sand, sunk a hand into the ground (x = length across the wind, y = height, z = width along the wind). The wind comes from +Z: a long gentle back to windward and a short slip face to lee."),
+    p("quarry_bench", "Quarry bench", "◗", VEYRHOLD, Snap::Free, false, [90.0, 15.0, 20.0],
+        "A piece of a quarry terrace in dark hushstone: a sheer face cut in lifts, a dusty top and a parapet of spare blocks, its face toward +Z (x = how far its inner edge is from the centre, y = rise, z = depth; the flags' low bits are its angle in tenths of a degree). Flags: 0x1000 no parapet, 0x2000 a straight run with x its length, 0x4000 a working face with cutting ledges, scaffolds and ropes, 0x8000 a plain block with no face or parapet, 0x10000 heath on top."),
+    p("quarry_stair", "Quarry stair", "◿", VEYRHOLD, Snap::Free, false, [26.0, 15.0, 3.0],
+        "A stair cut along a quarry face, solid stone under every step and a timber rail on the open side (x = length along the face, y = rise, z = width). The face stands behind it at -Z and the flight rises toward +X. Flag 1: it rises toward -X."),
+    p("spoil_heap", "Spoil heap", "◠", VEYRHOLD, Snap::Free, false, [60.0, 9.0, 40.0],
+        "A long lumpy heap of pale spent stone, sunk a hand into the ground (x = length, y = height, z = width). Flag 1: a grassed hill."),
+    p("proving_floor", "Proving floor", "◎", VEYRHOLD, Snap::Free, false, [18.0, 0.1, 18.0],
+        "The floor of a testing ground: rock fused to glass in overlapping rings of violet, cyan, amber and green, a long scar across them and two iron rails round it (x = radius)."),
+    p("ward_arc", "Ward arc", "〰", VEYRHOLD, Snap::Free, false, [12.0, 1.5, 0.0],
+        "An arc of ward light between two points, along X (x = length, y = how low it hangs in the middle, z = how much higher its far end is). Flag 1: violet instead of cyan."),
 ];
 
 pub fn find(key: &str) -> Option<&'static PieceInfo> {
