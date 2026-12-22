@@ -1929,7 +1929,9 @@ fn rise_layer(p: vec2<f32>, cell_m: f32, share: f32, period0: f32, period_span: 
             out.z = max(out.z, (1.0 - smoothstep(lambda * 0.3, lambda * 0.6, r)) * (1.0 - smoothstep(0.0, 0.12, u)) * seen);
             // (Past the pixel: the train's mean square slope, smeared over the pixel it falls in.)
             let wpx = max(w, pixel);
-            let band = exp(-(x0 * x0) / (wpx * wpx)) * w / wpx;
+            // (Only once the ring has outrun its own width: before that the band is a blurred
+            // disc, not a ring.)
+            let band = exp(-(x0 * x0) / (wpx * wpx)) * w / wpx * smoothstep(0.5 * w, 2.0 * w, front);
             out.w += 0.5 * (a * k) * (a * k) * band * (1.0 - seen);
         }
     }
