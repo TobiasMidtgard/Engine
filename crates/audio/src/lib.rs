@@ -98,6 +98,7 @@ pub mod punts;
 pub mod quay;
 pub mod raising;
 pub mod recordings;
+pub mod rescue;
 pub mod riding;
 pub mod road;
 pub mod rocket;
@@ -288,6 +289,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<arrows::Arrows>()
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
+            .init_resource::<rescue::Rescuing>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -393,7 +395,7 @@ impl Plugin for AudioPlugin {
                         merry::merry_sounds,
                         traffic::traffic_sounds,
                         battening::batten_sounds,
-                        shouldered::shouldered_sounds,
+                        (shouldered::shouldered_sounds, rescue::rescue_sounds),
                         rushing::rushing_sounds,
                         drenched::drenched_sounds,
                         stealthy::stealthy_sounds,
@@ -950,6 +952,9 @@ pub struct AudioSettings {
     /// A body carried over the shoulder: lifted with a heave, carried with laboured breath,
     /// put down or dumped in a heap (`shouldered.rs`).
     pub shouldered: bool,
+    /// The hurt tended: a body dragged clear by the armpits, turned over, helped up and walked
+    /// on, carried on a stretcher (`rescue.rs`).
+    pub rescue: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).
     pub smithy: bool,
@@ -1111,6 +1116,7 @@ impl Default for AudioSettings {
             ice: true,
             battening: true,
             shouldered: true,
+            rescue: true,
             smithy: true,
             snowday: true,
             brigade: true,

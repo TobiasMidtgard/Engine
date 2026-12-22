@@ -10872,3 +10872,29 @@ sha256 = "268834c54cb79cce76a3ae780a81ddc1d64c2fc23943b9828678911f4f083ea2"
 license = "CC0-1.0"
 source = "https://freesound.org/people/cognito%20perceptu/sounds/163688/"
 author = "cognito perceptu"
+
+# Rescue: a body dragged over the ground
+# Rescue (body_drag): A body dragged over a concrete floor.
+[[file]]
+path = "audio/foley/rescue/postproddog_body_drag_578493.ogg"
+url = "https://cdn.freesound.org/previews/578/578493_6911631-hq.ogg"
+sha256 = "0259bcbb93d400f9ba4435f8065c19eb209258f4f5ba3004ca8661b710c22316"
+license = "CC0-1.0"
+source = "https://freesound.org/people/PostProdDog/sounds/578493/"
+author = "PostProdDog"
+# Rescue (body_drag): A heavy bag of coal dragged over gravel.
+[[file]]
+path = "audio/foley/rescue/caoimhe_s1_body_drag_268909.ogg"
+url = "https://cdn.freesound.org/previews/268/268909_4759916-hq.ogg"
+sha256 = "7e1c166733362f5197bdd9d8aedc52fe9d3605ed6ae39fa3b608de6d250255c1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/caoimhe_s1/sounds/268909/"
+author = "caoimhe_s1"
+# Rescue (body_drag): A body dragged into grass.
+[[file]]
+path = "audio/foley/rescue/designerschoice_body_drag_841660.ogg"
+url = "https://cdn.freesound.org/previews/841/841660_6951162-hq.ogg"
+sha256 = "e389f37542afcce7513ddcf381481a3365d5d863d385a089e55e9d8992ee7e83"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/designerschoice/sounds/841660/"
+author = "designerschoice"
