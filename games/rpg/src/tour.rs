@@ -6565,6 +6565,103 @@ fn steps() -> Vec<Step> {
             frames: 84,
             check: None,
         },
+        Step {
+            name: "312_rooks_on_the_green",
+            // Round 31, birds that give you away. Three in the afternoon on the West End's
+            // green: rooks feeding in the grass, and the hero crouched a dozen strides off, out
+            // of the distance they'd go up at for one creeping.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crate::beyond::quiet(w);
+                clear_highwaymen(w);
+                for e in [tour_watch(w).aldo, tour_watch(w).brannoc]
+                    .into_iter()
+                    .flatten()
+                {
+                    w.despawn(e);
+                }
+                w.insert_resource(TourWatch::default());
+                to_hour(w, 15.0);
+                do_soon(w, 40, |w| {
+                    let Some(rooks) = rook_flock(w) else {
+                        tracing::warn!("tour: no rooks on the green");
+                        return;
+                    };
+                    let (along, across) = lane_axes();
+                    // West of them along the lane's frame, a little toward the lane.
+                    let feet = rooks - along * 12.0 - across * 3.0;
+                    let face = (rooks - feet).as_vec3().with_y(0.0).normalize_or(Vec3::X);
+                    hero_at(w, feet, face, 3.2, -0.12);
+                    crouch(w, true);
+                });
+                do_soon(w, 42, |w| turn_camera(w, 0.35, 3.2, -0.12));
+                do_soon(w, 150, |w| {
+                    let up = flying_rooks(w);
+                    tracing::info!("tour: rooks in the air before: {up}");
+                });
+            },
+            frames: 160,
+            check: None,
+        },
+        Step {
+            name: "313_rooks_up",
+            // The hero stands and walks on at them: at a couple of dozen strides from one
+            // upright they go up all together in a clatter of wings, cawing.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(rooks)) = (hero(w), rook_flock(w)) else {
+                        return;
+                    };
+                    let Some(me) = w.get::<Transform>(h).map(|t| t.translation) else {
+                        return;
+                    };
+                    stick_at(w, (rooks - me).as_vec3(), 0.42);
+                });
+                do_soon(w, 30, |w| {
+                    stick_off(w);
+                    let up = flying_rooks(w);
+                    tracing::info!("tour: rooks in the air: {up}");
+                });
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "314_heads_turn",
+            // Everyone awake within a hundred metres knows something is moving there: the near
+            // come to look ("Who's there?"), the rest stop and stare that way.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.6, 4.4, -0.16));
+                do_soon(w, 60, |w| {
+                    let (curious, looking) = w
+                        .get_resource::<engine_npc::notice::Notices>()
+                        .map_or((0, 0), |n| {
+                            n.of.iter().fold((0, 0), |(c, l), (_, s)| match s.stage {
+                                engine_npc::notice::Stage::Curious => (c + 1, l),
+                                engine_npc::notice::Stage::Search => (c, l + 1),
+                                _ => (c, l),
+                            })
+                        });
+                    tracing::info!("tour: after the rooks: {curious} staring, {looking} coming");
+                });
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "315_who_is_there",
+            // One come over from the lane to where the birds went up, looking about.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 0.2, 4.0, -0.14));
+            },
+            frames: 150,
+            check: None,
+        },
     ]
 }
 
@@ -6737,6 +6834,27 @@ fn lane_axes() -> (DVec3, DVec3) {
         (crate::village::lane(1.0, 0.0) - o).normalize_or(DVec3::X),
         (crate::village::lane(0.0, 1.0) - o).normalize_or(DVec3::Z),
     )
+}
+
+/// The middle of the rooks on the green (round 31), if they are there.
+fn rook_flock(w: &mut World) -> Option<DVec3> {
+    let mut q = w.query::<(&crate::flocks::VillageBird, &Transform)>();
+    let at: Vec<DVec3> = q
+        .iter(w)
+        .filter(|(b, _)| b.0 == crate::flocks::FLOCKS[0].0)
+        .map(|(_, t)| t.translation)
+        .collect();
+    (!at.is_empty()).then(|| at.iter().copied().sum::<DVec3>() / at.len() as f64)
+}
+
+/// How many of the green's rooks are in the air.
+fn flying_rooks(w: &mut World) -> usize {
+    let mut q = w.query::<(&crate::flocks::VillageBird, &engine_npc::AnimalMind)>();
+    q.iter(w)
+        .filter(|(b, m)| {
+            b.0 == crate::flocks::FLOCKS[0].0 && m.state == engine_npc::AnimalState::Flying
+        })
+        .count()
 }
 
 /// The hired night beat walking the West End (round 26), if he is out.

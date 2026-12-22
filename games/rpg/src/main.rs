@@ -59,6 +59,7 @@ mod enchanter;
 mod farmer;
 mod film;
 mod fishing;
+mod flocks;
 mod flow;
 mod foes;
 mod footing;
@@ -387,6 +388,7 @@ fn main() {
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);
+    flocks::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
     strikes::register(&mut app);
