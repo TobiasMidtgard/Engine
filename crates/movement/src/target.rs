@@ -39,15 +39,22 @@ pub const BELOW: f32 = 12.0;
 pub const ABOVE: f32 = 3.0;
 /// The lowest an arc up to something peaks over it, m (see [`extra_for`] for the usual).
 const LOW_EXTRA: f32 = 0.12;
+/// A line to walk is jumped up onto from this much lower than a jump tops, m: up to where
+/// there is room to hang under it, from where it is caught by the hands instead.
+const LINE_KIP: f32 = 0.33;
 /// Fastest the stick may build a launch above what the body has, as a multiple.
 pub(crate) const SPEED_SLACK: f32 = 1.15;
 /// Launch speed a perch, bar, pole or line adds to a standstill, m/s.
 const SPRING: f32 = 2.5;
 /// Largest in-flight correction, m/s² (horizontal; half that vertical).
 pub const CORRECT: f32 = 6.0;
+/// For every so much the flight's speed across is off what brings it there, m/s, it is
+/// corrected as fast again (up to four times).
+const OFF_WAY: f32 = 1.5;
 /// The last part of the flight warped onto the catch point, s.
 pub const WARP_SECS: f32 = 0.12;
-/// Farther than this off the target when the warp starts, the leap is given up, m.
+/// Farther than this off where the flight would bring it when the warp starts, the leap is
+/// given up, m.
 pub const WARP_GAP: f32 = 0.5;
 /// The target chosen last time scores this much more (hysteresis).
 const KEEP_BONUS: f32 = 0.15;
@@ -364,6 +371,9 @@ pub(crate) fn pick(
     let g_down = b.g * p.fall_gravity;
     let vmax = speed.max(p.run_speed) * SPEED_SLACK + if want.sprung { SPRING } else { 0.0 };
     let vy_max = p.held_jump_speed(p.jump_height * 1.35, b.g);
+    // A line to walk is jumped up onto from a little lower still (hands on it, feet after).
+    let vy_line = (vy_max * vy_max + 2.0 * g_up * LINE_KIP).sqrt();
+    let line_top = vy_line * vy_line / (2.0 * g_up) - LOW_EXTRA;
     let mut best: Option<(f32, Leap)> = None;
     let mut at_hand = false;
     // (Out to the reach across and the deepest drop below: the precise limits are below.)
@@ -371,9 +381,20 @@ pub(crate) fn pick(
         if Some(e.entity) == want.from || Some(e.entity) == m.elem_last {
             continue;
         }
-        let Some((aim, to)) = catch_point(&e, b, dir) else {
+        let Some((mut aim, mut to)) = catch_point(&e, b, dir) else {
             continue;
         };
+        // A line to walk that is over the head, higher than a jump lands on: caught by the
+        // hands, where there is room to hang under it, and gone up onto from there (`bar`).
+        if let Aim::Line { s } = aim
+            && (to - b.pos).as_vec3().dot(up) > line_top
+        {
+            let under = b.height * (0.5 + crate::zipline::GRIP_ABOVE);
+            let hang = to - (up * under).as_dvec3();
+            if probe.hang_room(hang, up, b.height) {
+                (aim, to) = (Aim::Bar { s }, hang);
+            }
+        }
         let d = (to - b.pos).as_vec3();
         let dy = d.dot(up);
         let dh = d - up * dy;
@@ -408,15 +429,20 @@ pub(crate) fn pick(
             clear_arc(probe, b.pos, to, up, g_up, g_down, extra_for(dist, dy));
         // Something a full jump only just reaches (a rope at the head over a crow's nest's
         // floor): a flatter arc that only just tops it.
-        if dy > 0.0 && arc.v0.dot(up) > vy_max {
+        let vy_top = if matches!(aim, Aim::Line { .. }) {
+            vy_line
+        } else {
+            vy_max
+        };
+        if dy > 0.0 && arc.v0.dot(up) > vy_top {
             let low = solve(b.pos, to, up, g_up, g_down, LOW_EXTRA);
-            if low.v0.dot(up) <= vy_max {
+            if low.v0.dot(up) <= vy_top {
                 (extra, arc) = (LOW_EXTRA, low);
             }
         }
         let vy = arc.v0.dot(up);
         let need = flat(arc.v0, up).length();
-        if need > vmax || vy > vy_max || !open(probe, b.pos, arc, up, g_up, g_down) {
+        if need > vmax || vy > vy_top || !open(probe, b.pos, arc, up, g_up, g_down) {
             continue;
         }
         let cam = look.map_or(0.0, |l| to_dir.dot(l));
@@ -543,9 +569,9 @@ pub(crate) fn fly(
     m.leap = Some(l);
     m.set_mode(LocomotionMode::Air);
     if left < WARP_SECS {
-        if gap.length() > WARP_GAP {
-            // Held up on the way (snagged on something): no teleport, fall as a normal
-            // flight.
+        if (gap - v * left).length() > WARP_GAP {
+            // Held up on the way (snagged on something, behind where the flight would be
+            // by now): no teleport, fall as a normal flight.
             m.leap = None;
             return None;
         }
@@ -557,7 +583,11 @@ pub(crate) fn fly(
     let gh = gap - up * gap.dot(up);
     let want_h = gh / left;
     let vh = flat(v, up);
-    let vh = vh + (want_h - vh).clamp_length_max(CORRECT * dt);
+    // (Knocked off its way by something thin it brushed past, a post by a crow's nest: back
+    // on it the sooner the farther off, or the catch is missed.)
+    let off = (want_h - vh).length();
+    let rate = CORRECT * (1.0 + (off / OFF_WAY).min(3.0));
+    let vh = vh + (want_h - vh).clamp_length_max(rate * dt);
     let vy = v.dot(up);
     let g = if vy > 0.0 { l.g_up } else { l.g_down };
     let mut vy = vy - g * dt;

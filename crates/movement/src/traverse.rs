@@ -247,6 +247,8 @@ pub(crate) struct Input {
     /// Where the camera (or the brain) looks.
     pub look: Option<Vec3>,
     pub jump_pressed: bool,
+    /// The jump is held down.
+    pub jump: bool,
     pub crouch: bool,
     pub crouch_pressed: bool,
     pub sprint: bool,

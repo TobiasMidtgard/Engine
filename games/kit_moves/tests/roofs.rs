@@ -1479,10 +1479,6 @@ fn sprint(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64) -> (DVec3, f64, u
     (end, highest, log.matches("JUMP").count(), log)
 }
 
-/// Lines the town has strung through something on their way (a house, another mast's
-/// nest, low over a roof): the ride ends there, short of the line's end.
-const STRUNG_THROUGH: [usize; 8] = [0, 5, 7, 12, 13, 17, 34, 42];
-
 #[test]
 fn every_zip_line_of_the_town_is_taken_at_its_high_end_and_sets_its_rider_down() {
     let Some(slice) = slice() else {
@@ -1495,16 +1491,12 @@ fn every_zip_line_of_the_town_is_taken_at_its_high_end_and_sets_its_rider_down()
     let mut bad = Vec::new();
     for k in 0..slice.ziplines.len() {
         let r = ride(k);
-        let reached = STRUNG_THROUGH.contains(&k) || r.short < 6.0;
-        if !(r.caught && r.meant && reached && r.up > 2.3 && r.held != "air") {
+        if !(r.caught && r.meant && r.short < 6.0 && r.up > 2.3 && r.held != "air") {
             bad.push(format!("zip {k}: {}", r.line));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
-
-/// Ropes the town has strung through a house on their way: the walk ends on that house.
-const ROPES_STRUNG_THROUGH: [usize; 1] = [2394];
 
 #[test]
 fn every_rope_of_the_town_is_walked_from_end_to_end_both_ways() {
@@ -1517,9 +1509,7 @@ fn every_rope_of_the_town_is_walked_from_end_to_end_both_ways() {
     // the low ropes over the decks.
     let mut bad = Vec::new();
     for (k, e) in slice.elements.iter().enumerate() {
-        if e.mark.kind != engine_movement::ElementKind::Tightrope
-            || ROPES_STRUNG_THROUGH.contains(&k)
-        {
+        if e.mark.kind != engine_movement::ElementKind::Tightrope {
             continue;
         }
         for back in [false, true] {
@@ -1536,10 +1526,6 @@ fn every_rope_of_the_town_is_walked_from_end_to_end_both_ways() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Rope bridges whose landing has a raft's mooring posts standing in the middle of it (the
-/// raft between two bridges in a row, come to from the south): the runner is stopped by them.
-const POSTS_IN_THE_LANDING: [usize; 2] = [746, 763];
-
 #[test]
 fn every_catwalk_and_bridge_of_the_town_is_run_over_from_each_end() {
     let Some(slice) = slice() else {
@@ -1555,9 +1541,6 @@ fn every_catwalk_and_bridge_of_the_town_is_run_over_from_each_end() {
             continue;
         }
         for back in [false, true] {
-            if !back && POSTS_IN_THE_LANDING.contains(&k) {
-                continue;
-            }
             let c = cross(k, back);
             if !c.over {
                 bad.push(format!(

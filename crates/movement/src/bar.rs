@@ -10,7 +10,8 @@
 //! - **Jump** lets go with the swing's speed and a boost along it ([`RELEASE_BOOST`]); let
 //!   go just past the bottom on the way up and it throws you farthest (a "perfect" with a kick
 //!   of the view). A target in the cone bends the release onto it. Under a line to walk, jump
-//!   without the stick climbs back up onto it.
+//!   without the stick across it climbs up onto it, and so does a jump that stays held
+//!   ([`KIP_SECS`]): a rope over the head is leapt at, caught and gone up onto in one hold.
 //! - **Crouch** drops.
 
 use engine_core::math::{DVec3, Vec3};
@@ -23,6 +24,8 @@ use crate::mover::{Mover, flat};
 use crate::profile::MovementProfile;
 use crate::traverse::{Element, ElementKind, Input, follow, nearest_on_segment};
 
+/// A jump held this long in the hang under a line to walk goes up onto it, s.
+pub const KIP_SECS: f32 = 0.3;
 /// Hands this close to the bar catch it, m.
 pub const GRAB_REACH: f32 = 0.4;
 /// From the bar to the body's center of mass, m (the pendulum).
@@ -191,13 +194,16 @@ pub(crate) fn step(
         out.trigger(b.entity, "bar_release");
         return swing_v;
     }
+    // Under a line to walk: a jump with the stick idle or along the line goes up onto it, and
+    // so does the jump still held from the leap that caught it (a rope over the head).
+    let across = input.wish.dot(h.forward).abs() > 0.5;
+    let kip = (input.jump_pressed && !across) || (input.jump && h.secs > KIP_SECS);
+    if kip && e.kind.is_walkable_line() && h.angle.abs() < 0.3 {
+        out.trigger(b.entity, "mantle");
+        let s = h.s;
+        return crate::balance::land(m, b, &e, s, up * 2.0, out);
+    }
     if input.jump_pressed {
-        // Under a line to walk with the stick idle: climb back up onto it.
-        if e.kind.is_walkable_line() && input.wish.length() < 0.3 && h.angle.abs() < 0.3 {
-            out.trigger(b.entity, "mantle");
-            let s = h.s;
-            return crate::balance::land(m, b, &e, s, up * 2.0, out);
-        }
         // Just past the bottom on the way up throws farthest.
         let perfect = h.rate > 1.0 && (0.2..0.8).contains(&h.angle);
         let release = swing_v + tangent * h.rate.signum() * RELEASE_BOOST + up * 1.2;

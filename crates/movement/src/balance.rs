@@ -336,8 +336,15 @@ pub(crate) fn step(
         // Off an end: onto ground there, else stop at the end.
         let end = if w.s < 0.0 { e.a } else { e.b };
         let beyond = end + (dir * w.speed.signum() * 0.4).as_dvec3();
-        let ground = probe.ray(beyond + (up * 0.5).as_dvec3(), -up, 1.0);
-        if ground.is_some_and(|h| h.normal.dot(up) > 0.7) {
+        // (A step past the end, or right behind it: the short board a rope is made fast
+        // over, with a roof too steep to stand on behind it.)
+        let ground = [0.4, 0.15].into_iter().any(|d| {
+            let at = end + (dir * w.speed.signum() * d + up * 0.5).as_dvec3();
+            probe
+                .ray(at, -up, 1.0)
+                .is_some_and(|h| h.normal.dot(up) > 0.7)
+        });
+        if ground {
             crate::traverse::let_go(m, Some(w.element), 0.6);
             m.set_mode(LocomotionMode::Walk);
             return moving;

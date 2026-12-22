@@ -131,9 +131,11 @@ pub(crate) fn step(
     if holding || (grounded && m.free_wait <= 0.0) {
         m.free_fly = false;
         m.free_wall = false;
+        m.free_into = None;
     }
     if !held {
         m.free_wall = false;
+        m.free_into = None;
     }
     if !held || busy || !(grounded || holding) {
         m.free_from = b.pos;
@@ -147,12 +149,13 @@ pub(crate) fn step(
     let mut free = Free::default();
     if grounded && !holding {
         match edge(m, p, b, probe, intent, v, wish) {
-            Some(Edge::Leap(_, o, d, _)) if m.free_wait > 0.0 || reeling => {
+            Some(Edge::Leap(_, o, d, _, _)) if m.free_wait > 0.0 || reeling => {
                 free.stop = Some((o, d));
                 return free;
             }
-            Some(Edge::Leap(leap, _, _, wall)) => {
+            Some(Edge::Leap(leap, _, _, wall, into)) => {
                 m.free_wall = wall;
+                m.free_into = into;
                 free.press = true;
                 free.leap = leap;
                 m.free_press = true;
@@ -267,7 +270,7 @@ enum Edge {
     /// Something to land on: jump (a leap flown to a floor or a wall's face, else a jump as
     /// pressed: at an element), and the way out over the edge and how far off it is.
     /// Whether the leap is at a wall to run along.
-    Leap(Option<Leap>, Vec3, f32, bool),
+    Leap(Option<Leap>, Vec3, f32, bool, Option<Vec3>),
     /// Nothing: stop short (the way out over the edge, how far off it is).
     Stop(Vec3, f32),
 }
@@ -366,7 +369,7 @@ fn edge(
     if target::pick(m, p, b, probe, v, target::Want::ground(wish, intent))
         .is_some_and(|l| takes(b, &l))
     {
-        return near.then_some(Edge::Leap(None, dir, d, false));
+        return near.then_some(Edge::Leap(None, dir, d, false, None));
     }
     let half = upd * (b.height as f64 * 0.5);
     let from = if near {
@@ -386,6 +389,7 @@ fn edge(
             landing(p, b, probe, from, lip, to, speed).map(|(off, l)| (off + deg.abs() * SIDE, l))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
+    let at_wall = floor.is_none();
     let leap = match floor {
         Some((_, l)) => Some(Some(l)),
         None => falls(p, b, probe, from - half, pace, full, true).map(|(at, wall)| {
@@ -405,12 +409,12 @@ fn edge(
         }),
     };
     if let Some(leap) = leap {
-        return near.then_some(Edge::Leap(leap, dir, d, false));
+        return near.then_some(Edge::Leap(leap, dir, d, false, at_wall.then_some(dir)));
     }
     // A wall beside the way that goes on over the gap to a floor: a leap at it, and along
     // it (Titanfall's way over a street).
     if let Some(leap) = wall_way(p, b, probe, from, lip, dir, speed) {
-        return near.then_some(Edge::Leap(Some(leap), dir, d, true));
+        return near.then_some(Edge::Leap(Some(leap), dir, d, true, None));
     }
     Some(Edge::Stop(dir, d))
 }
@@ -552,6 +556,12 @@ fn wall_way(
             let Some((_, extra, arc)) = arc_to(p, b, probe, from, to, speed, past) else {
                 continue;
             };
+            // (Fast enough along it where the flight meets it, from where the body is: a
+            // way tried to one side meets the wall more squarely than the stick's own.)
+            let vh = flat(arc.v0, up);
+            if (vh - n * vh.dot(n)).length() < p.wallrun_min_speed {
+                continue;
+            }
             if !runs_to_a_floor(p, b, probe, to, along, n, speed) {
                 continue;
             }

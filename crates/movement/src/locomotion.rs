@@ -1282,6 +1282,7 @@ fn step_one(
         wish,
         look: intent.look,
         jump_pressed,
+        jump: intent.jump,
         crouch: intent.crouch,
         crouch_pressed,
         sprint: intent.sprint,
@@ -1303,8 +1304,11 @@ fn step_one(
         return face::step(m, p, b, probe, &tin, v, grounded, dt, out);
     }
     // ---- a targeted leap in flight (a double jump or the ground ends it)
-    if m.leap.is_some() {
-        if grounded || (jump_pressed && m.air_jumps_left > 0) {
+    if let Some(l) = m.leap {
+        // (Not the floor it rises off, brushed again in its first strides: a board's end,
+        // the tie of the rope it is for.)
+        let landed = grounded && (l.secs > 0.2 || v.dot(up) <= 0.0);
+        if landed || (jump_pressed && m.air_jumps_left > 0) {
             m.leap = None;
         } else {
             let blocked = state
@@ -1810,7 +1814,8 @@ fn step_one(
     if ledge.is_none()
         && !vault_ahead
         && !down
-        && let Some(v) = crate::wallclimb::capture(m, p, b, probe, v, wish, out)
+        && let Some(v) =
+            crate::wallclimb::capture(m, p, b, probe, v, m.free_into.unwrap_or(wish), out)
     {
         return v;
     }

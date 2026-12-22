@@ -51,6 +51,9 @@ const GRAB_BELOW: f32 = 0.6;
 const AIR_GRAB_BELOW: f32 = 0.9;
 /// Grabbing from the top: the feet within this of the top rung's height, m.
 const TOP_GRAB: f32 = 0.35;
+/// From its top a ladder is got onto at more than a run with the stick this much along the
+/// way down it (the cosine: within 40 degrees; at a walk or a run within 60).
+const TOP_TOWARD: f32 = 0.77;
 /// How fast the climbing speed changes, m/s².
 const ACCEL: f32 = 14.0;
 /// Sliding down: fastest speed, m/s, and how fast it gets there, m/s².
@@ -201,8 +204,15 @@ fn grab(
         // From the top: on the floor by the exit, walking back to the ladder.
         let top = (feet - line.top).as_vec3();
         let exit = (line.exit - line.top).as_vec3().dot(f.facing).max(0.6);
+        // (Walking at it, not sprinting past its top across it: a roof ladder askew under
+        // a ridge that is run along.)
+        let toward_top = if flat(v, up).length() > p.run_speed {
+            TOP_TOWARD
+        } else {
+            0.5
+        };
         let from_top = grounded
-            && wish.dot(-f.facing) > 0.5
+            && wish.dot(-f.facing) > toward_top
             && top.dot(f.right).abs() <= reach_side
             && (-0.1..=exit + 0.2).contains(&top.dot(f.facing))
             && top.dot(up).abs() <= TOP_GRAB

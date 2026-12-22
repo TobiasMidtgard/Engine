@@ -145,6 +145,9 @@ struct Plan {
     crouch: bool,
     /// A jump at the start (into a zip line); else a jump wherever stopped.
     jump: bool,
+    /// That jump is held this long, s (longer at a rope over the head: caught by the hands
+    /// and gone up onto with the jump still held), or till the feet are on a line.
+    hop: f32,
     /// Jump held all the way from a jump on the spot (the free run): no jump of the
     /// script's own.
     held: bool,
@@ -885,7 +888,7 @@ fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
             Pad {
                 stick: r.facing,
                 jump: if plan.jump {
-                    p.secs < 0.2
+                    p.secs < plan.hop && m.line.is_none()
                 } else {
                     plan.held || p.hold > 0.0
                 },
@@ -1043,6 +1046,7 @@ const CLIPS: &[Clip] = &[
                 sprint: true,
                 crouch: false,
                 jump: false,
+                hop: 0.2,
                 held: true,
                 far: 80.0,
                 secs: 12.0,
@@ -1053,6 +1057,30 @@ const CLIPS: &[Clip] = &[
         camera: |r, _| Cam {
             along: Some(r.facing),
             ..cam(7.5, 3.6, 2.8, 0.5)
+        },
+    },
+    // A rope over the head: from the roof or the nest under its end (the place and way of
+    // `HIGHROAD_ROOF`), a jump held along it, and the walk over.
+    Clip {
+        name: "rope_on",
+        secs: 9.0,
+        route: |world, pick| {
+            let mut route = roof_route(world, pick)?;
+            route.plan = Some(Plan {
+                sprint: false,
+                crouch: false,
+                jump: true,
+                hop: 1.2,
+                held: false,
+                far: 40.0,
+                secs: 8.5,
+            });
+            Some(route)
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            ..cam(5.2, 2.4, 1.6, 0.35)
         },
     },
     // A zip line made fast to a roof at the feet, down to a lower roof (zip 14 of the town).
@@ -1067,6 +1095,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: false,
                     jump: true,
+                    hop: 0.2,
                     held: false,
                     far: 60.0,
                     secs: 6.0,
@@ -1091,6 +1120,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: false,
                     jump: false,
+                    hop: 0.2,
                     held: false,
                     far: 15.3,
                     secs: 10.0,
@@ -1115,6 +1145,7 @@ const CLIPS: &[Clip] = &[
                     sprint: true,
                     crouch: false,
                     jump: false,
+                    hop: 0.2,
                     held: false,
                     far: 7.5,
                     secs: 6.0,
@@ -1140,6 +1171,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: true,
                     jump: false,
+                    hop: 0.2,
                     held: false,
                     far: 12.0,
                     secs: 7.0,
@@ -1165,6 +1197,7 @@ const CLIPS: &[Clip] = &[
                     sprint: false,
                     crouch: true,
                     jump: false,
+                    hop: 0.2,
                     held: false,
                     far: 12.0,
                     secs: 7.5,
@@ -1191,6 +1224,7 @@ const CLIPS: &[Clip] = &[
                     sprint: true,
                     crouch: false,
                     jump: false,
+                    hop: 0.2,
                     held: false,
                     far: 36.0,
                     secs: 8.0,

@@ -1403,6 +1403,115 @@ fn a_rope_at_the_head_over_a_crow_s_nest_is_leapt_onto_and_walked_to_the_next_ne
     assert_eq!(triggered(&app, c, "step_down"), 1);
 }
 
+/// A roof's flat top at 10 m with a rope `over` m over it, made fast at the head over a
+/// mast's nest 12 m on.
+fn rope_over_a_roof(app: &mut App, over: f32) -> (Entity, Entity) {
+    block(app, DVec3::new(0.0, 9.95, 0.0), Vec3::new(4.0, 0.1, 4.0));
+    let h = 10.0 + over;
+    mast(app, 12.0, 0.0, h as f64 + 0.8);
+    let rope = rope_between(app, Vec3::new(0.0, h, 0.0), Vec3::new(12.0, h, 0.0));
+    let c = character(app, DVec3::new(0.5, 10.91, 0.5), MovementProfile::pilot());
+    run(app, 0.3);
+    intent(app, c, |i| {
+        i.direction = Vec3::X;
+        i.jump = true;
+    });
+    (rope, c)
+}
+
+#[test]
+fn a_rope_well_over_the_head_is_caught_by_the_hands_and_gone_up_onto_in_one_hold() {
+    let mut app = app();
+    // Higher than a jump lands on: the hands catch it, and the jump still held goes up
+    // onto it.
+    let (rope, c) = rope_over_a_roof(&mut app, 2.6);
+    let secs = run_until(&mut app, 1.5, |w| w.get::<Mover>(c).unwrap().bar.is_some());
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert_eq!(
+        m.bar.map(|h| h.element),
+        Some(rope),
+        "hanging under the rope after {secs:.2} s: {at:.2?} {:?}",
+        m.mode
+    );
+    run_until(&mut app, 1.0, |w| on_a_line(w, c).is_some());
+    let at = pos(&app, c);
+    assert_eq!(
+        on_a_line(&app.world, c),
+        Some(rope),
+        "up on the rope: {at:.2?}"
+    );
+    assert_eq!(triggered(&app, c, "bar_grab"), 1);
+    // And walked on with the stick, to the far nest.
+    intent(&mut app, c, |i| i.jump = false);
+    run_until(&mut app, 9.0, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        m.grounded && (at.x - 12.0).abs() < 0.9 && at.y > 11.5,
+        "in the far nest: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
+#[test]
+fn a_rope_a_hand_over_the_head_is_jumped_up_onto() {
+    let mut app = app();
+    // Too low to hang under with the roof there, a little higher than a jump tops: onto it.
+    let (rope, c) = rope_over_a_roof(&mut app, 1.85);
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    let at = pos(&app, c);
+    assert_eq!(
+        on_a_line(&app.world, c),
+        Some(rope),
+        "on the rope: {at:.2?}"
+    );
+    assert_eq!(triggered(&app, c, "bar_grab"), 0);
+}
+
+#[test]
+fn a_rope_made_fast_over_a_short_board_is_stepped_off_onto_the_board() {
+    let mut app = app();
+    // From a roof's flat top along a rope at its level to a board a foot deep behind its
+    // far end (less than a step: nothing a step past the end).
+    block(
+        &mut app,
+        DVec3::new(-2.0, 9.95, 0.0),
+        Vec3::new(4.0, 0.1, 4.0),
+    );
+    block(
+        &mut app,
+        DVec3::new(10.17, 9.95, 0.0),
+        Vec3::new(0.3, 0.1, 1.2),
+    );
+    let rope = rope_between(
+        &mut app,
+        Vec3::new(0.0, 10.0, 0.0),
+        Vec3::new(10.0, 10.0, 0.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(-1.5, 10.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    tap_jump(&mut app, c);
+    run_until(&mut app, 2.0, |w| on_a_line(w, c).is_some());
+    assert_eq!(on_a_line(&app.world, c), Some(rope));
+    run_until(&mut app, 9.0, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        m.line.is_none() && m.grounded && at.x > 9.8 && (at.y - 10.9).abs() < 0.15,
+        "on the board: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
 #[test]
 fn stepping_down_where_two_ropes_meet_does_not_put_the_walker_on_the_other() {
     let mut app = app();
@@ -1769,6 +1878,37 @@ fn walk_onto_the_ladder(app: &mut App) -> Entity {
     intent(app, c, |i| i.direction = Vec3::NEG_Z);
     run_until(app, 3.0, |w| w.get::<Mover>(c).unwrap().ladder.is_some());
     c
+}
+
+#[test]
+fn a_sprint_across_a_ladder_s_top_runs_past_it_and_a_walk_there_gets_onto_it() {
+    // Over the roof to its edge by the ladder's top, 55 degrees off the way down it.
+    let way = Vec3::new(0.82, 0.0, 0.57);
+    for sprint in [true, false] {
+        let mut app = app();
+        ladder_wall(&mut app);
+        let c = character(
+            &mut app,
+            DVec3::new(-2.8, 6.9, -2.16),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.2);
+        intent(&mut app, c, |i| {
+            i.direction = way;
+            i.sprint = sprint;
+        });
+        run_until(&mut app, 3.0, |w| {
+            let m = w.get::<Mover>(c).unwrap();
+            m.ladder.is_some() || !m.grounded
+        });
+        let (m, at) = (mover(&app, c), pos(&app, c));
+        assert_eq!(
+            m.ladder.is_some(),
+            !sprint,
+            "sprint {sprint}: {at:.2?} {:?}",
+            m.mode
+        );
+    }
 }
 
 #[test]

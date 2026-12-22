@@ -439,6 +439,10 @@ pub struct Mover {
     /// off the wall where there is a floor to land on.
     #[serde(skip)]
     pub(crate) free_wall: bool,
+    /// That jump is a leap at a wall met this way, for the hands to catch: caught though
+    /// the stick points along it (a run carried down a steep roof at a wall across a lane).
+    #[serde(skip)]
+    pub(crate) free_into: Option<Vec3>,
     /// No grapple shots until this runs out, s.
     pub(crate) grapple_cooldown: f32,
     /// No catching a zip line until this runs out, s.
@@ -599,6 +603,7 @@ impl Default for Mover {
             free_press: false,
             free_fly: false,
             free_wall: false,
+            free_into: None,
             grapple_cooldown: 0.0,
             zip_cooldown: 0.0,
             zip_last: None,
