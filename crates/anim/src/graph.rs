@@ -1498,13 +1498,15 @@ fn blend1d_weights(points: &[(f32, usize)], x: f32) -> Vec<(usize, f32)> {
     if n == 0 {
         return Vec::new();
     }
-    if x <= points[0].0 || n == 1 {
+    // A parameter gone NaN (a body's speed from a broken transform) holds the first child
+    // rather than ending the game.
+    if x.is_nan() || x <= points[0].0 || n == 1 {
         return vec![(points[0].1, 1.0)];
     }
     if x >= points[n - 1].0 {
         return vec![(points[n - 1].1, 1.0)];
     }
-    let hi = points.partition_point(|p| p.0 <= x).min(n - 1);
+    let hi = points.partition_point(|p| p.0 <= x).clamp(1, n - 1);
     let lo = hi - 1;
     let span = (points[hi].0 - points[lo].0).max(1e-6);
     let w = ((x - points[lo].0) / span).clamp(0.0, 1.0);
@@ -1513,6 +1515,12 @@ fn blend1d_weights(points: &[(f32, usize)], x: f32) -> Vec<(usize, f32)> {
 
 /// Inverse-distance weights of a 2D blend at `p` (exact at sample points).
 fn blend2d_weights(points: &[(Vec2, usize)], p: Vec2) -> Vec<f32> {
+    // A parameter gone NaN or infinite holds the first child.
+    if !p.is_finite() && !points.is_empty() {
+        let mut w = vec![0.0; points.len()];
+        w[0] = 1.0;
+        return w;
+    }
     if let Some(i) = points
         .iter()
         .position(|(q, _)| q.distance_squared(p) < 1e-8)
@@ -1533,6 +1541,26 @@ fn blend2d_weights(points: &[(Vec2, usize)], p: Vec2) -> Vec<f32> {
 mod tests {
     use super::*;
     use crate::clip::{BoneTrack, Track};
+
+    #[test]
+    fn a_nan_parameter_holds_the_first_child() {
+        let points = [(0.0, 3), (1.5, 4), (4.0, 5)];
+        assert_eq!(blend1d_weights(&points, f32::NAN), vec![(3, 1.0)]);
+        assert_eq!(blend1d_weights(&points, f32::INFINITY), vec![(5, 1.0)]);
+        assert_eq!(blend1d_weights(&points, f32::NEG_INFINITY), vec![(3, 1.0)]);
+        let w = blend1d_weights(&points, 2.75);
+        assert_eq!((w[0].0, w[1].0), (4, 5));
+        assert!((w[1].1 - 0.5).abs() < 1e-5);
+        let points2 = [(Vec2::ZERO, 0), (Vec2::X, 1)];
+        assert_eq!(
+            blend2d_weights(&points2, Vec2::new(f32::NAN, 0.0)),
+            vec![1.0, 0.0]
+        );
+        assert_eq!(
+            blend2d_weights(&points2, Vec2::new(0.0, f32::INFINITY)),
+            vec![1.0, 0.0]
+        );
+    }
     use crate::skeleton::BoneDef;
     use engine_core::math::Quat;
     use std::collections::HashMap;

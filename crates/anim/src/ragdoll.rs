@@ -53,6 +53,28 @@ use crate::xform::{Xf, rotation_between};
 /// The fastest an animated part's drive target may move (m/s) and turn (rad/s).
 const MAX_TARGET_SPEED: f32 = 25.0;
 const MAX_TARGET_SPIN: f32 = 60.0;
+/// The most a single push may set a part moving (m/s): a blow's push on a light part (a hand)
+/// is capped by its mass, so damage ticking every frame can't spin it until physics breaks.
+const MAX_PUSH_SPEED: f32 = 3.0;
+
+/// A push on part `def` (its body at `at`, the ragdoll at `scale`) at `point`: the impulse
+/// capped by the part's mass, and the lever no longer than the part reaches from its middle.
+/// `None` for a push that isn't finite.
+fn capped_push(
+    def: &PartDef,
+    scale: f32,
+    at: DVec3,
+    (point, impulse): (DVec3, Vec3),
+) -> Option<(Vec3, Vec3)> {
+    if !point.is_finite() || !impulse.is_finite() || !at.is_finite() {
+        return None;
+    }
+    let mass = def.mass_kg * scale.powi(3);
+    let impulse = impulse.clamp_length_max(mass * MAX_PUSH_SPEED);
+    let reach = ((def.segment[1] - def.segment[0]).length() * 0.5 + def.radius) * scale;
+    let lever = (point - at).as_vec3().clamp_length_max(reach);
+    Some((impulse, lever))
+}
 
 /// Collision layer of ragdoll parts (a bit of `CollisionLayers::member`). Parts collide with
 /// everything except other parts.
@@ -1680,10 +1702,13 @@ fn follow_parts(
                 .distance_squared(point)
                 .total_cmp(&pos[b].distance_squared(point))
         });
-        if let Some(i) = nearest {
+        if let Some(i) = nearest
+            && let Some((impulse, lever)) =
+                capped_push(&def.parts[i], scale, pos[i], (point, impulse))
+        {
             let f = impulse / dt.max(1e-4);
             force[i] += f;
-            torque[i] += (point - pos[i]).as_vec3().cross(f);
+            torque[i] += lever.cross(f);
         }
     }
     for (i, &e) in rig.parts.iter().enumerate() {
@@ -1790,6 +1815,51 @@ pub(crate) fn ragdoll_impacts(
 mod tests {
     use super::*;
     use crate::build::humanoid;
+
+    #[test]
+    fn a_push_on_a_light_part_is_capped_by_its_mass_and_reach() {
+        let hand = PartDef {
+            bone: "hand_r".into(),
+            segment: [Vec3::ZERO, Vec3::new(0.0, -0.18, 0.0)],
+            radius: 0.04,
+            mass_kg: 0.5,
+            parent: None,
+            joint: JointDef::Ball {
+                limits: [[0.0; 2]; 3],
+            },
+        };
+        // A damage tick's push of 30 N s from a metre off.
+        let (impulse, lever) = capped_push(
+            &hand,
+            1.0,
+            DVec3::ZERO,
+            (DVec3::new(1.0, 0.0, 0.0), Vec3::new(-30.0, 0.0, 0.0)),
+        )
+        .unwrap();
+        assert!(
+            (impulse.length() - 0.5 * MAX_PUSH_SPEED).abs() < 1e-4,
+            "{impulse}"
+        );
+        assert!((lever.length() - 0.13).abs() < 1e-4, "{lever}");
+        // A small push is untouched; a NaN one is dropped.
+        let (small, _) = capped_push(
+            &hand,
+            1.0,
+            DVec3::ZERO,
+            (DVec3::new(0.05, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.4)),
+        )
+        .unwrap();
+        assert_eq!(small, Vec3::new(0.0, 0.0, 0.4));
+        assert!(
+            capped_push(
+                &hand,
+                1.0,
+                DVec3::ZERO,
+                (DVec3::ZERO, Vec3::new(f32::NAN, 0.0, 0.0))
+            )
+            .is_none()
+        );
+    }
 
     fn first_frame(s: &Skeleton, name: &str) -> Vec<Xf> {
         let clip = humanoid::clips(s)

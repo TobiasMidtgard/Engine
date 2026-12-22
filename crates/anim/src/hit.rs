@@ -327,9 +327,18 @@ pub(crate) fn take_hits(
         let world_push = gt.rotation() * push;
         let hips = pelvis.y * gt.scale().y;
         if down.is_some() {
-            // Down already: the blow only pushes the limp body.
+            // Down already: the blow only pushes the limp body. Burning, freezing or a spell
+            // with no push given (damage over time, every tick) doesn't move it at all.
+            let strikes = !matches!(
+                hit.kind,
+                engine_world::DamageKind::Fire
+                    | engine_world::DamageKind::Cold
+                    | engine_world::DamageKind::Magic
+            );
             if let Some(mut p) = physical
                 && rig.is_some_and(|r| r.is_physical())
+                && (strikes || hit.impulse.length_squared() > 1e-6)
+                && world_push.is_finite()
             {
                 p.pushes.push((hit.point, world_push * 0.5));
             }
