@@ -16,7 +16,9 @@
 //! A heal that lands is also a treatment of the body's wounds, which the rules keep until
 //! they are treated (`engine_rpg::wounds`, `rpg.treat`): an Adept of Vitalism mends every
 //! wound at once and leaves no scar, a lesser healer closes the worst of them to a scratch
-//! ([`treatment`]). Cut-off limbs stay: no spell regrows them yet.
+//! ([`treatment`]), and a Master's heal gives a cut-off limb back (the rules' `regrow`, as
+//! their master healer does). A graft of bone stays the rules' own to offer: it corrupts, and
+//! nobody should get one by being healed.
 
 use std::collections::{HashMap, HashSet};
 
@@ -79,20 +81,27 @@ pub fn given_back(lost: f32, harm_scale: f32) -> f32 {
 }
 
 /// How a heal by a healer of this mastery in Vitalism treats wounds (the `how` of the rules'
-/// `rpg.treat`): an Adept mends them all, a lesser hand (or no hand: a shrine, a crystal)
-/// closes the worst to a scratch, as a strong potion does.
-pub fn treatment(mastery: Option<Mastery>) -> &'static str {
+/// `rpg.treat`): a Master gives a cut-off limb back (and mends the rest), an Adept mends
+/// every wound, a lesser hand (or no hand: a shrine, a crystal) closes the worst to a
+/// scratch, as a strong potion does.
+pub fn treatment(mastery: Option<Mastery>, severed: bool) -> &'static str {
     match mastery {
+        Some(m) if m >= Mastery::Master && severed => "regrow",
         Some(m) if m >= Mastery::Adept => "mend",
         _ => "potion",
     }
 }
 
-/// Whether a body has a wound a heal could close (a cut-off limb is not one).
+/// Whether a body has a wound a heal could close (a cut-off limb is not one: see [`lost`]).
 pub fn wounded(inj: &BodyInjuries) -> bool {
     inj.zones
         .iter()
         .any(|z| !z.severed && (z.wound > 0.005 || z.bleeding > 0.0 || z.joint_locked))
+}
+
+/// Whether a body has lost a limb (only a Master's heal gives it back).
+pub fn lost(inj: &BodyInjuries) -> bool {
+    inj.zones.iter().any(|z| z.severed)
 }
 
 /// What [`count_deeds`] remembers between frames.
@@ -132,20 +141,27 @@ pub fn count_deeds(world: &mut World, mut seen: Local<Seen>) {
         if m.given <= 0.0 && m.offered <= 0.0 {
             continue;
         }
-        if seen
-            .treated
-            .get(&m.target)
-            .is_some_and(|t| now - t < TREAT_EVERY_S)
-            || !world.get::<BodyInjuries>(m.target).is_some_and(wounded)
-        {
-            continue;
-        }
-        seen.treated.insert(m.target, now);
         let mastery = m
             .caster
             .and_then(|c| world.get::<MagicCaster>(c))
             .map(|c| c.mastery(Subclass::Vitalism));
-        treat.push((m.target, treatment(mastery)));
+        let Some((hurt, limb)) = world
+            .get::<BodyInjuries>(m.target)
+            .map(|i| (wounded(i), lost(i)))
+        else {
+            continue;
+        };
+        let how = treatment(mastery, limb);
+        if seen
+            .treated
+            .get(&m.target)
+            .is_some_and(|t| now - t < TREAT_EVERY_S)
+            || !(hurt || how == "regrow")
+        {
+            continue;
+        }
+        seen.treated.insert(m.target, now);
+        treat.push((m.target, how));
     }
     seen.treated.retain(|_, t| now - *t < 60.0);
     for (who, how) in treat {
@@ -260,15 +276,20 @@ mod tests {
 
     #[test]
     fn an_adept_mends_every_wound_and_a_lesser_healer_the_worst() {
-        assert_eq!(treatment(Some(Mastery::Master)), "mend");
-        assert_eq!(treatment(Some(Mastery::Adept)), "mend");
-        assert_eq!(treatment(Some(Mastery::Apprentice)), "potion");
-        assert_eq!(treatment(None), "potion");
+        assert_eq!(treatment(Some(Mastery::Master), false), "mend");
+        assert_eq!(treatment(Some(Mastery::Adept), false), "mend");
+        assert_eq!(treatment(Some(Mastery::Apprentice), false), "potion");
+        assert_eq!(treatment(None, false), "potion");
+        // A limb comes back under a Master's hand, and under no other.
+        assert_eq!(treatment(Some(Mastery::Master), true), "regrow");
+        assert_eq!(treatment(Some(Mastery::Expert), true), "mend");
+        assert_eq!(treatment(None, true), "potion");
         let mut inj = BodyInjuries::default();
-        assert!(!wounded(&inj));
+        assert!(!wounded(&inj) && !lost(&inj));
         inj.zones[3].severed = true;
         inj.zones[3].wound = 1.0;
-        assert!(!wounded(&inj), "no spell regrows a limb yet");
+        assert!(!wounded(&inj), "a stump is no wound a lesser heal closes");
+        assert!(lost(&inj));
         inj.zones[5].bleeding = 0.2;
         assert!(wounded(&inj));
     }

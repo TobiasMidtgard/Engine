@@ -33,7 +33,7 @@ use engine_world::physics::{
 };
 use engine_world::{Factions, Gravity, Statuses, WorldShift};
 
-use crate::caster::{MagicCaster, Vitality};
+use crate::caster::{Living, MagicCaster, Vitality, fares};
 use crate::compile::{CastContext, Spell, compile};
 use crate::design::{CastType, SpellDesign, TargetFilter};
 use crate::effects::ForceDir;
@@ -1205,7 +1205,17 @@ pub fn run_minions(
         Option<&crate::blades::Imbued>,
         Option<&mut crate::dragon::Dragon>,
     )>,
-    bodies: Query<(Entity, &GlobalTransform, &Vitality, Allegiance)>,
+    // (Bodies whose health magic keeps, and bodies whose keeper reports it: `Living`.)
+    bodies: Query<
+        (
+            Entity,
+            &GlobalTransform,
+            Option<&Vitality>,
+            Option<&Living>,
+            Allegiance,
+        ),
+        Or<(With<Vitality>, With<Living>)>,
+    >,
     creatures: Query<
         (),
         Or<(
@@ -1313,20 +1323,16 @@ pub fn run_minions(
             m.look_in = 0.5;
             let near = |p: DVec3, r: f32| p.distance(m.pos) <= r as f64;
             let leash = |p: DVec3| owner.is_none_or(|(o, _)| o.distance(p) <= LEASH_M as f64);
-            let seen = bodies
-                .iter()
-                .filter(|b| b.0 != e)
-                .map(|(b, g, v, al)| Seen {
+            let seen = bodies.iter().filter(|b| b.0 != e).map(|(b, g, v, l, al)| {
+                let (down, hurt) = fares(v, l);
+                Seen {
                     e: b,
                     at: g.translation(),
-                    hurt: if v.down() {
-                        -1.0
-                    } else {
-                        1.0 - v.health / v.max.max(1e-3)
-                    },
+                    hurt: if down { -1.0 } else { hurt },
                     friend: m.cast.friend(b, al.caster, al.faction, factions.as_deref()),
                     creature: creatures.contains(b),
-                });
+                }
+            });
             m.target = match m.kind {
                 // The most hurt ally; with none hurt, it keeps over the nearest of its side's
                 // creatures (a wisp keeps its golem and treant), else by its summoner.
@@ -1371,7 +1377,7 @@ pub fn run_minions(
         let target = m
             .target
             .and_then(|t| bodies.get(t).ok())
-            .filter(|b| !b.2.down() || m.kind == MinionKind::Wisp)
+            .filter(|b| !fares(b.2, b.3).0 || m.kind == MinionKind::Wisp)
             .map(|b| (b.0, b.1.translation()));
         if m.target.is_some() && target.is_none() {
             m.target = None;
@@ -1476,10 +1482,10 @@ pub fn run_minions(
                                 });
                             }
                             if let Some(slam) = m.slam.clone() {
-                                for (b, bg, bv, al) in &bodies {
+                                for (b, bg, bv, bl, al) in &bodies {
                                     let p = bg.translation();
                                     if b == e
-                                        || bv.down()
+                                        || fares(bv, bl).0
                                         || flat_distance(p, at) > (SLAM_M * k) as f64
                                         || m.cast.friend(
                                             b,
@@ -1694,7 +1700,7 @@ pub fn run_minions(
                 let step = (m.vel * dt).as_dvec3() + shove * (6.0 * dt).min(1.0) as f64;
                 if step.length_squared() > 1e-10 {
                     let next = m.pos + step;
-                    m.pos = ground_below(&queries, next + DVec3::Y * 0.5, exclude);
+                    m.pos = crate::runtime::footing(&queries, next, 0.5, exclude);
                 }
                 m.act = act;
                 // Feet, then the body over them.
@@ -1907,9 +1913,9 @@ pub fn run_minions(
                 let reach = (crate::dragon::CIRCLE_M * 2.5) as f64;
                 let foes: Vec<(Entity, DVec3)> = bodies
                     .iter()
-                    .filter(|(b, g, v, al)| {
+                    .filter(|(b, g, v, l, al)| {
                         *b != e
-                            && !v.down()
+                            && !fares(*v, *l).0
                             && flat_distance(g.translation(), m.pos) <= reach
                             && !m
                                 .cast
@@ -1955,7 +1961,7 @@ pub fn run_minions(
                     .as_vec3()
                     .clamp_length_max(6.0 * dt);
                 m.pos += mv.as_dvec3();
-                let hurt = |t: Entity| bodies.get(t).is_ok_and(|b| b.2.health < b.2.max - 1e-3);
+                let hurt = |t: Entity| bodies.get(t).is_ok_and(|b| fares(b.2, b.3).1 > 1e-5);
                 if let Some((te, tp)) = target
                     && m.cooldown <= 0.0
                     && hurt(te)
@@ -2198,6 +2204,19 @@ fn fall(
                 } + r(6),
             },
         ));
+    }
+    if m.kind.skeletal() {
+        // A knitter's skeleton lies as a pile that gets up again (undead.rs).
+        let new = NewMinion {
+            kind: m.kind,
+            cast: m.cast.clone(),
+            at: m.pos,
+            facing: Vec3::new(-m.yaw.sin(), 0.0, -m.yaw.cos()),
+            on: None,
+        };
+        let left = m.life - m.age;
+        let lying: Vec<Entity> = pieces.iter().map(|p| p.1).collect();
+        commands.queue(move |world: &mut World| crate::undead::pile(world, e, new, left, lying));
     }
     if revivable {
         commands.spawn((

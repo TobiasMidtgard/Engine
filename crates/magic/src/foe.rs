@@ -13,11 +13,12 @@
 //! a ward; Pillars of Eternity's enemy casters felt weak because any hit broke their casts and
 //! their own blasts hit their friends; a tell must be honest.
 
+use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::caster::MagicCaster;
-use crate::design::{CastType, Modifier, SpellDesign};
+use crate::design::{CastType, Modifier, SpellDesign, TargetFilter};
 use crate::schools::{Element, Mastery, Status};
 use crate::status::Afflictions;
 
@@ -209,14 +210,22 @@ pub struct FoeCaster {
     pub seed: u32,
     /// Spells chosen so far.
     pub chosen: u32,
+    /// Which list it throws ([`choose_for`]).
+    pub calling: Vocation,
 }
 
 impl FoeCaster {
+    /// A hexer (round 21's caster of elements).
     pub fn new(rank: Rank, seed: u32) -> Self {
+        Self::of(Vocation::Hexer, rank, seed)
+    }
+
+    pub fn of(calling: Vocation, rank: Rank, seed: u32) -> Self {
         Self {
             rank,
             seed,
             chosen: 0,
+            calling,
         }
     }
 
@@ -254,6 +263,20 @@ pub struct Sight {
     pub target: TargetState,
     /// One of its own stands within a blast of the target.
     pub friend_near: bool,
+    /// The share of its own health it has lost, 0..1.
+    pub hurt: f32,
+    /// The dead it keeps standing, with its fallen that lie waiting to knit.
+    pub dead: u32,
+    /// A fallen body lies where a raise would reach it.
+    pub corpse_near: bool,
+    /// Open sky over the fight and a weather that answers: a storm can be called.
+    pub open_sky: bool,
+    /// How much of a storm is overhead now, 0..1.
+    pub storm: f32,
+    /// Its target is soaked through.
+    pub soaked: bool,
+    /// There is clear ground behind it to blink to, and it has not blinked lately.
+    pub can_blink: bool,
 }
 
 /// The spell a foe of `rank` throws at what it sees. `roll` (0..1) breaks ties.
@@ -331,6 +354,197 @@ pub fn nerve(rank: Rank, health: f32) -> (f32, f32) {
         (PANIC_FIZZLE, PANIC_SPILL)
     } else {
         (0.0, 0.0)
+    }
+}
+
+// ------------------------------------------------------------------------------- callings
+
+/// A foe caster's calling: which list it throws (round-26-plan.md). Its [`Rank`] says how
+/// well. (Named `Vocation` because [`crate::sky::Calling`] is what a spell calls from the
+/// sky.)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Vocation {
+    /// Elements, picked by what the target carries (round 21).
+    #[default]
+    Hexer,
+    /// Raises the dead and stands behind them; its fallen dead knit and stand again while
+    /// it lives, and all of them fall when it does.
+    Necromancer,
+    /// Calls the storm over the fight, then throws lightning at whoever it has soaked.
+    Stormcaller,
+}
+
+/// Inside this range a hurt necromancer drinks its foe's life, m.
+pub const DRAIN_M: f32 = 7.0;
+/// ... once it has lost this share of its own.
+pub const DRAIN_HURT: f32 = 0.35;
+/// A raise is put this share of the way from the necromancer to its foe: its dead stand
+/// between the two.
+pub const RAISE_AT: f32 = 0.4;
+/// A trained caster's blink carries it this far from a foe that crowds it, m.
+pub const BLINK_M: f32 = 7.0;
+/// A storm this strong overhead is a storm already: a stormcaller does not call another.
+pub const STORM_UP: f32 = 0.3;
+
+impl Vocation {
+    pub const ALL: [Vocation; 3] = [
+        Vocation::Hexer,
+        Vocation::Necromancer,
+        Vocation::Stormcaller,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Vocation::Hexer => "hexer",
+            Vocation::Necromancer => "necromancer",
+            Vocation::Stormcaller => "stormcaller",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.key() == key)
+    }
+
+    /// How many dead a necromancer of `rank` keeps standing: fewer than its mastery could
+    /// (a Master's six would be a wall, not a fight), and none for the other callings.
+    pub fn keeps(self, rank: Rank) -> u32 {
+        match (self, rank) {
+            (Vocation::Necromancer, Rank::Hedge) => 2,
+            (Vocation::Necromancer, Rank::Journeyman) => 3,
+            (Vocation::Necromancer, Rank::Master) => 4,
+            _ => 0,
+        }
+    }
+
+    /// Its gathers against its rank's ([`Rank::gather_secs`]): raising the dead is slow,
+    /// heavy work, and the long tell is the chance to break it.
+    pub fn gather_k(self) -> f32 {
+        match self {
+            Vocation::Necromancer => 1.35,
+            _ => 1.0,
+        }
+    }
+
+    /// Its fallen dead knit and stand again while it lives ([`crate::undead::Knitter`]).
+    pub fn knits(self) -> bool {
+        self == Vocation::Necromancer
+    }
+}
+
+/// Where a foe's spell is put.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Put {
+    /// At its target.
+    Target,
+    /// On the ground between itself and its target, [`RAISE_AT`] of the way.
+    Between,
+    /// On the fallen body near it.
+    Corpse,
+    /// On clear ground [`BLINK_M`] behind itself, away from its target.
+    Away,
+    /// Up into the sky over its target.
+    Sky,
+}
+
+/// What a foe casts next, and where.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Choice {
+    pub design: SpellDesign,
+    pub put: Put,
+}
+
+impl Choice {
+    fn at(design: SpellDesign, put: Put) -> Self {
+        Self { design, put }
+    }
+}
+
+/// The spell a foe of `calling` and `rank` casts at what it sees. `roll` (0..1) breaks ties.
+///
+/// * Anyone trained (not a hedge caster) who is crowded and has room blinks back and
+///   gathers there, in place of the cone that makes room.
+/// * A **hexer** is [`choose`].
+/// * A **necromancer**: crowded, it frightens its foe off (a hedge one only shoves). While it
+///   keeps fewer dead than [`Vocation::keeps`] it raises one: the fallen body near it if there
+///   is one, else bones out of the ground between itself and its foe. Hurt, with its foe
+///   inside [`DRAIN_M`], it drinks the foe's life. Otherwise it throws a spear of bone.
+/// * A **stormcaller** under open sky calls the storm first; in it, lightning (a chain from a
+///   journeyman up, unless a friend would be caught), and frost on a soaked foe now and then,
+///   since a soaked body freezes in half the hits. Under a roof it is a storm hexer.
+pub fn choose_for(calling: Vocation, rank: Rank, sight: &Sight, roll: f32) -> Choice {
+    let crowded = sight.range_m < CROWDED_M && !sight.target.frozen;
+    if crowded && rank != Rank::Hedge && sight.can_blink {
+        return Choice::at(d(&["blink"], CastType::OnSelf), Put::Away);
+    }
+    match calling {
+        Vocation::Hexer => Choice::at(choose(rank, sight, roll), Put::Target),
+        Vocation::Necromancer => {
+            if crowded {
+                let design = match rank {
+                    Rank::Hedge => d(&["push"], CastType::Cone),
+                    _ => d(&["fear"], CastType::Cone),
+                };
+                return Choice::at(design, Put::Target);
+            }
+            if sight.dead < calling.keeps(rank) {
+                let put = if sight.corpse_near {
+                    Put::Corpse
+                } else {
+                    Put::Between
+                };
+                return Choice::at(d(&["raise"], CastType::Summon), put);
+            }
+            if sight.hurt >= DRAIN_HURT && sight.range_m <= DRAIN_M {
+                return Choice::at(d(&["drain"], CastType::Tether), Put::Target);
+            }
+            // (Thrown past its own dead, which stand between it and its foe.)
+            let spear = d(&["bone"], CastType::Bolt).with(Modifier::Filter {
+                who: TargetFilter::Enemies,
+            });
+            let design = if rank == Rank::Master && !sight.friend_near {
+                spear.with(Modifier::Split { count: 3 })
+            } else {
+                spear
+            };
+            Choice::at(design, Put::Target)
+        }
+        Vocation::Stormcaller => {
+            if crowded {
+                let design = match rank {
+                    Rank::Hedge => d(&["push"], CastType::Cone),
+                    _ => d(&["storm"], CastType::Cone),
+                };
+                return Choice::at(design, Put::Target);
+            }
+            if sight.open_sky && sight.storm < STORM_UP {
+                return Choice::at(d(&["storm"], CastType::Rain), Put::Sky);
+            }
+            if sight.soaked && roll >= 0.7 {
+                return Choice::at(d(&["frost"], CastType::Bolt), Put::Target);
+            }
+            let design = if rank != Rank::Hedge && !sight.friend_near {
+                d(&["storm"], CastType::Chain)
+            } else {
+                d(&["storm"], CastType::Bolt)
+            };
+            Choice::at(design, Put::Target)
+        }
+    }
+}
+
+/// Where a [`Put`] is in the world, for a foe at `me` whose target is at `target` (feet):
+/// `None` for [`Put::Target`] and [`Put::Corpse`], which follow a body.
+pub fn put_at(put: Put, me: DVec3, target: DVec3) -> Option<DVec3> {
+    let flat = |v: DVec3| DVec3::new(v.x, 0.0, v.z);
+    match put {
+        Put::Target | Put::Corpse => None,
+        Put::Between => Some(me.lerp(target, f64::from(RAISE_AT))),
+        Put::Away => {
+            let away = flat(me - target).try_normalize().unwrap_or(DVec3::Z);
+            Some(me + away * f64::from(BLINK_M))
+        }
+        Put::Sky => Some(target),
     }
 }
 
@@ -472,6 +686,201 @@ mod tests {
                 let spell = c.compile(&design, 0.0);
                 assert!(spell.is_ok(), "{rank:?} {design:?}: {:?}", spell.err());
                 assert!(spell.unwrap().cost.mana <= c.max_mana);
+            }
+        }
+    }
+
+    #[test]
+    fn a_necromancer_raises_until_it_has_its_dead_then_throws_bone() {
+        let far = Sight {
+            range_m: 14.0,
+            ..Default::default()
+        };
+        for (rank, keeps) in [(Rank::Hedge, 2), (Rank::Journeyman, 3), (Rank::Master, 4)] {
+            assert_eq!(Vocation::Necromancer.keeps(rank), keeps);
+            for dead in 0..keeps {
+                let c = choose_for(Vocation::Necromancer, rank, &Sight { dead, ..far }, 0.5);
+                assert!(c.design.has_effect("raise") && c.design.cast == CastType::Summon);
+                assert_eq!(c.put, Put::Between, "its dead stand between it and its foe");
+            }
+            let full = Sight { dead: keeps, ..far };
+            let spear = choose_for(Vocation::Necromancer, rank, &full, 0.5);
+            assert!(spear.design.has_effect("bone") && spear.design.cast == CastType::Bolt);
+            assert_eq!(spear.put, Put::Target);
+        }
+        // A body lying near is raised where it lies.
+        let corpse = Sight {
+            corpse_near: true,
+            ..far
+        };
+        assert_eq!(
+            choose_for(Vocation::Necromancer, Rank::Hedge, &corpse, 0.5).put,
+            Put::Corpse
+        );
+        // The others keep no dead and never raise.
+        for calling in [Vocation::Hexer, Vocation::Stormcaller] {
+            assert_eq!(calling.keeps(Rank::Master), 0);
+            assert!(!calling.knits());
+            for roll in [0.1, 0.5, 0.9] {
+                assert!(
+                    !choose_for(calling, Rank::Master, &far, roll)
+                        .design
+                        .has_effect("raise")
+                );
+            }
+        }
+        assert!(Vocation::Necromancer.knits());
+        assert!(Vocation::Necromancer.gather_k() > 1.0);
+    }
+
+    #[test]
+    fn a_hurt_necromancer_drinks_a_near_foe_and_a_crowded_one_frightens_it_off() {
+        let full = |range_m: f32, hurt: f32| Sight {
+            range_m,
+            hurt,
+            dead: 4,
+            ..Default::default()
+        };
+        let drain = choose_for(
+            Vocation::Necromancer,
+            Rank::Journeyman,
+            &full(6.0, 0.5),
+            0.5,
+        );
+        assert!(drain.design.has_effect("drain") && drain.design.cast == CastType::Tether);
+        // Unhurt, or too far, it is the spear.
+        for sight in [full(6.0, 0.1), full(12.0, 0.5)] {
+            let c = choose_for(Vocation::Necromancer, Rank::Journeyman, &sight, 0.5);
+            assert!(c.design.has_effect("bone"));
+        }
+        let fear = choose_for(
+            Vocation::Necromancer,
+            Rank::Journeyman,
+            &full(2.5, 0.0),
+            0.5,
+        );
+        assert!(fear.design.has_effect("fear") && fear.design.cast == CastType::Cone);
+        let shove = choose_for(Vocation::Necromancer, Rank::Hedge, &full(2.5, 0.0), 0.5);
+        assert!(shove.design.has_effect("push"));
+    }
+
+    #[test]
+    fn a_stormcaller_calls_the_storm_first_and_only_under_open_sky() {
+        let open = Sight {
+            range_m: 14.0,
+            open_sky: true,
+            ..Default::default()
+        };
+        let call = choose_for(Vocation::Stormcaller, Rank::Journeyman, &open, 0.5);
+        assert!(call.design.has_effect("storm") && call.design.cast == CastType::Rain);
+        assert_eq!(call.put, Put::Sky);
+        // With the storm up it throws lightning: a chain when trained and no friend is near.
+        let up = Sight { storm: 0.8, ..open };
+        let chain = choose_for(Vocation::Stormcaller, Rank::Journeyman, &up, 0.5);
+        assert_eq!(chain.design.cast, CastType::Chain);
+        let held = Sight {
+            friend_near: true,
+            ..up
+        };
+        assert_eq!(
+            choose_for(Vocation::Stormcaller, Rank::Journeyman, &held, 0.5)
+                .design
+                .cast,
+            CastType::Bolt
+        );
+        assert_eq!(
+            choose_for(Vocation::Stormcaller, Rank::Hedge, &up, 0.5)
+                .design
+                .cast,
+            CastType::Bolt
+        );
+        // A soaked foe freezes in half the hits: frost now and then.
+        let soaked = Sight { soaked: true, ..up };
+        assert!(
+            choose_for(Vocation::Stormcaller, Rank::Journeyman, &soaked, 0.9)
+                .design
+                .has_effect("frost")
+        );
+        // Under a roof it never calls.
+        let roof = Sight {
+            open_sky: false,
+            ..open
+        };
+        for roll in [0.1, 0.5, 0.9] {
+            let c = choose_for(Vocation::Stormcaller, Rank::Master, &roof, roll);
+            assert_ne!(c.design.cast, CastType::Rain);
+        }
+    }
+
+    #[test]
+    fn the_trained_blink_out_of_a_crowd_and_a_hedge_caster_cannot() {
+        let crowded = Sight {
+            range_m: 2.5,
+            can_blink: true,
+            dead: 4,
+            ..Default::default()
+        };
+        for calling in Vocation::ALL {
+            for rank in [Rank::Journeyman, Rank::Master] {
+                let c = choose_for(calling, rank, &crowded, 0.5);
+                assert!(c.design.has_effect("blink"), "{calling:?} {rank:?}");
+                assert_eq!(c.put, Put::Away);
+                // No room, no blink: the cone that makes room.
+                let boxed = Sight {
+                    can_blink: false,
+                    ..crowded
+                };
+                let cone = choose_for(calling, rank, &boxed, 0.5);
+                assert_eq!(cone.design.cast, CastType::Cone);
+            }
+            let hedge = choose_for(calling, Rank::Hedge, &crowded, 0.5);
+            assert!(hedge.design.has_effect("push"));
+        }
+        // Away is straight back from the foe, on the flat.
+        let me = DVec3::new(0.0, 1.0, 0.0);
+        let foe = DVec3::new(0.0, 0.0, -3.0);
+        let to = put_at(Put::Away, me, foe).unwrap();
+        assert!((to - DVec3::new(0.0, 1.0, f64::from(BLINK_M))).length() < 1e-6);
+        let between = put_at(Put::Between, DVec3::ZERO, DVec3::new(10.0, 0.0, 0.0)).unwrap();
+        assert!((between.x - 10.0 * f64::from(RAISE_AT)).abs() < 1e-6);
+        assert_eq!(put_at(Put::Target, me, foe), None);
+    }
+
+    #[test]
+    fn every_calling_can_cast_its_whole_list_at_every_rank() {
+        for calling in Vocation::ALL {
+            assert_eq!(Vocation::from_key(calling.key()), Some(calling));
+            for (rank, level) in [(Rank::Hedge, 4), (Rank::Journeyman, 20), (Rank::Master, 60)] {
+                let c = FoeCaster::of(calling, rank, 7).caster(level, 3);
+                let sights = [2.0f32, 6.0, 14.0].into_iter().flat_map(|range_m| {
+                    [0u32, 9].into_iter().flat_map(move |dead| {
+                        [false, true].into_iter().flat_map(move |open| {
+                            [0.0f32, 0.9].into_iter().map(move |storm| Sight {
+                                range_m,
+                                dead,
+                                hurt: 0.6,
+                                open_sky: open,
+                                storm,
+                                soaked: storm > 0.5,
+                                can_blink: open,
+                                ..Default::default()
+                            })
+                        })
+                    })
+                });
+                for sight in sights {
+                    for roll in [0.1, 0.5, 0.9] {
+                        let choice = choose_for(calling, rank, &sight, roll);
+                        let spell = c.compile(&choice.design, 0.0);
+                        assert!(
+                            spell.is_ok(),
+                            "{calling:?} {rank:?} {:?}: {:?}",
+                            choice.design,
+                            spell.err()
+                        );
+                        assert!(spell.unwrap().cost.mana <= c.max_mana);
+                    }
+                }
             }
         }
     }

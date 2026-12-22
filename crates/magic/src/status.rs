@@ -540,6 +540,7 @@ pub fn tick_afflictions(
         &mut Afflictions,
         &GlobalTransform,
         Option<&mut Statuses>,
+        Option<&crate::sky::Soaked>,
     )>,
     mut queue: ResMut<MagicQueue>,
     mut damage: MessageWriter<DamageEvent>,
@@ -548,7 +549,7 @@ pub fn tick_afflictions(
     if dt <= 0.0 {
         return;
     }
-    for (e, mut a, gt, shown_to_others) in &mut bodies {
+    for (e, mut a, gt, shown_to_others, soaked) in &mut bodies {
         let p = gt.translation();
         if let Some(last) = a.last_pos {
             let d = p - last;
@@ -601,7 +602,11 @@ pub fn tick_afflictions(
                 a.shown &= !bit(s);
             }
         }
-        let now = a.statuses();
+        // (How wet it is comes from the sky's soaking, not from an affliction.)
+        let now = Statuses {
+            wet: crate::sky::shown_wet(soaked),
+            ..a.statuses()
+        };
         match shown_to_others {
             Some(mut st) => {
                 st.set_if_neq(now);

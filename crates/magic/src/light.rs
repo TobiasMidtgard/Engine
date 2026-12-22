@@ -595,6 +595,9 @@ pub fn spawn_lights(
                 });
                 let reach = cast.spell.carrier.radius * DAYBREAK_SPREAD;
                 let burn = p.light_burn;
+                if burn > 0.0 {
+                    queue.daylights.push((center, reach));
+                }
                 let shy = only(&cast, |pl| pl.fear_secs = SHY_SECS);
                 let turn = only(&cast, |pl| pl.fear_secs = TURN_SECS);
                 let sear = only(&cast, |pl| {

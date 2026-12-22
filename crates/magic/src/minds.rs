@@ -473,7 +473,7 @@ pub fn run_phantasms(
                     at + to / left * step
                 };
                 let floor =
-                    ground_below(&queries, next + DVec3::Y * 0.6, &QueryFilter::excluding(e)).y;
+                    crate::runtime::footing(&queries, next, 0.6, &QueryFilter::excluding(e)).y;
                 next.y = if (floor - at.y).abs() > 0.8 {
                     floor
                 } else {

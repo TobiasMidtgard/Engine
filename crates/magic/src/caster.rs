@@ -327,6 +327,38 @@ impl Vitality {
     }
 }
 
+/// A living body whose health another module keeps (a game's rules, an NPC module): what
+/// magic's creatures need to know of it to fight it or to stand by it. Whoever keeps the
+/// health keeps this; magic only reads it, and harms such a body through `DamageEvent` as it
+/// always did. A body with [`Vitality`] needs none. Without either, a raised skeleton does
+/// not see the body at all (round 26: a necromancer's dead walked past the hero).
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Living {
+    /// Its health as a share of its full health, 0 to 1.
+    pub health: f32,
+    /// It is down (dead, out cold): nobody's foe.
+    pub down: bool,
+}
+
+impl Living {
+    pub fn new(health: f32, down: bool) -> Self {
+        Self {
+            health: health.clamp(0.0, 1.0),
+            down,
+        }
+    }
+}
+
+/// How a body fares, from whichever of the two it has: (it is down, the share of its health
+/// it has lost). A body with neither is taken for down.
+pub fn fares(vitality: Option<&Vitality>, living: Option<&Living>) -> (bool, f32) {
+    match (vitality, living) {
+        (Some(v), _) => (v.down(), 1.0 - v.health / v.max.max(1e-3)),
+        (None, Some(l)) => (l.down, 1.0 - l.health.clamp(0.0, 1.0)),
+        (None, None) => (true, 0.0),
+    }
+}
+
 /// Where a cast is aimed.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

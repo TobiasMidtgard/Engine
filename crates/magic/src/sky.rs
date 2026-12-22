@@ -90,8 +90,10 @@ pub const BOLT_GAP_SECS: f32 = 0.45;
 /// A rain's bolts wait this long for the storm to be overhead, seconds; then they are lost.
 pub const BOLT_WAIT_SECS: f32 = 14.0;
 /// A rain's bolt finds a foe of its caster's standing on the rain's ground or within this
-/// far of its edge, meters.
-pub const BOLT_SEEK_M: f32 = 8.0;
+/// far of its edge, meters. (It was 8: on film a pack still running in stood 13 to 16 m from
+/// the middle of the storm called in its path, and all four bolts fell on the one wolf that
+/// was ahead of the rest.)
+pub const BOLT_SEEK_M: f32 = 14.0;
 /// A called bolt's channel is drawn from this high over where it lands, meters, and within
 /// this far to the side.
 pub const BOLT_TOP_M: f64 = 260.0;
@@ -482,6 +484,45 @@ pub fn soak(
                 });
             }
             None => {}
+        }
+    }
+}
+
+/// How wet a body says it is to other modules (`engine_world::Statuses::wet`): its soaking in
+/// steps of a twentieth, so readers are not woken every step a body dries a hair.
+pub fn shown_wet(soaked: Option<&Soaked>) -> f32 {
+    soaked.map_or(0.0, |s| (s.wet.clamp(0.0, 1.0) * 20.0).round() / 20.0)
+}
+
+/// Bodies magic keeps no afflictions on still say how wet they are: sound (squelching steps,
+/// drips), the HUD, a shiver and those who seek shelter read `Statuses::wet`. (A body with
+/// afflictions has it written with its other statuses, in `status::tick_afflictions`.)
+#[allow(clippy::type_complexity)]
+pub fn tell_wet(
+    mut commands: Commands,
+    mut wet: Query<(Entity, &Soaked, Option<&mut engine_world::Statuses>), Without<Afflictions>>,
+    mut dry: Query<&mut engine_world::Statuses, (Without<Soaked>, Without<Afflictions>)>,
+) {
+    for (e, s, shown) in &mut wet {
+        let w = shown_wet(Some(s));
+        match shown {
+            Some(mut st) => {
+                if st.wet != w {
+                    st.wet = w;
+                }
+            }
+            None if w > 0.0 => {
+                commands.entity(e).try_insert(engine_world::Statuses {
+                    wet: w,
+                    ..Default::default()
+                });
+            }
+            None => {}
+        }
+    }
+    for mut st in &mut dry {
+        if st.wet != 0.0 {
+            st.wet = 0.0;
         }
     }
 }

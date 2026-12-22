@@ -238,6 +238,17 @@ fn prepare(world: &mut World, run: &mut WeaveFilm) {
         json!({"caster": h.to_bits(), "effects": ["fire", "frost", "storm", "heal", "light"]}),
     );
     film::arrange_bar(world, h, &BAR);
+    // The farm's dog brings the flock in at this hour, past the stones and through the steam.
+    // The film is about the weaving: the dog is elsewhere this evening.
+    let dogs: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| n.as_str() == "Farm dog")
+        .map(|(e, _)| e)
+        .collect();
+    for e in dogs {
+        world.despawn(e);
+    }
     cut(world, run);
     run.prepared = true;
 }

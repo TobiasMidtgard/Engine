@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="64"><stop offset="0" stop-color="#fff0c8"/><stop offset="0.45" stop-color="#ecd29a"/><stop offset="1" stop-color="#c29d5e"/></linearGradient>
+</defs>
+<path d="M53.92 10.08 L51.94 17.15 L28.18 40.91 L23.09 35.82 L46.85 12.06 Z M18.14 30.87 L33.13 45.86 L30.3 48.69 L15.31 33.7 Z M21.18 39.57 L24.43 42.82 L17.08 50.17 L13.83 46.92 Z M9.69 50.81 A3.5 3.5 0 1 0 16.69 50.81 A3.5 3.5 0 1 0 9.69 50.81 Z" fill="url(#g)"/><path d="M46.85 17.15 L28.46 35.54" fill="none" stroke="#1a1408" stroke-opacity="0.62" fill-opacity="0.62" stroke-width="1.8" stroke-linecap="round"/><path d="M19.32 18.6 C26.21 24.48 25.7 31.37 21 32.21 C16.3 31.37 15.79 24.48 19.32 18.6 Z M29.86 6.8 C37.35 13.52 36.78 21.39 31.4 22.35 C26.02 21.39 25.45 13.52 29.86 6.8 Z M41.08 2 C46.49 6.62 46.1 12.03 42.4 12.69 C38.7 12.03 38.31 6.62 41.08 2 Z" fill="url(#g)"/><path d="M30.98 14.8 C34 17.74 33.75 21.18 31.4 21.6 C29.05 21.18 28.8 17.74 30.98 14.8 Z" fill="#1a1408" stroke-opacity="0.62" fill-opacity="0.62"/><path d="M9.2 15 A1.8 1.8 0 1 0 12.8 15 A1.8 1.8 0 1 0 9.2 15 Z M19.5 6.4 A1.5 1.5 0 1 0 22.5 6.4 A1.5 1.5 0 1 0 19.5 6.4 Z" fill="url(#g)"/>
+</svg>

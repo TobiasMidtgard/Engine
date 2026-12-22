@@ -16,7 +16,7 @@ use std::f32::consts::PI;
 
 use engine_core::math::{DVec3, Quat, Vec3};
 use engine_core::prelude::*;
-use engine_render::{MaterialRef, MeshRef, MeshRenderer, Shape, StandardMaterial};
+use engine_render::{MaterialRef, MeshRef, MeshRenderer, PointLight, Shape, StandardMaterial};
 use engine_world::animation::{Ragdoll, SkeletonPose};
 use engine_world::physics::{BodyKind, Collider, ColliderShape, RigidBody};
 use engine_world::{Faction, Factions};
@@ -26,7 +26,9 @@ use crate::design::{CastType, SpellDesign};
 use crate::looks::{LookCmd, Role};
 use crate::runtime::{Allegiance, CastInfo, MagicQueue};
 use crate::schools::Mastery;
-use crate::summon::{Act, Gait, Minion, MinionKind, Rubble, Stance, two_bone};
+use crate::schools::Status;
+use crate::status::Afflictions;
+use crate::summon::{Act, Gait, Minion, MinionKind, NewMinion, Rubble, Stance, two_bone};
 
 // ------------------------------------------------------------------------------- numbers
 
@@ -810,6 +812,455 @@ fn collapse(e: Entity, at: DVec3, queue: &mut MagicQueue, commands: &mut Command
         },
     ));
     commands.entity(e).despawn();
+}
+
+// ------------------------------------------------------------------------------- knitting
+
+/// A knitter's fallen skeleton lies this long before the thread reaches it, s ...
+pub const KNIT_AFTER: f32 = 5.0;
+/// ... and the knitting takes this long: its bones draw together, then it climbs up.
+pub const KNIT_SECS: f32 = 2.0;
+/// A hit this near a pile scatters it for good, m ...
+pub const SCATTER_M: f64 = 1.2;
+/// ... once it has lain this long, s: the blow that felled it, and the blast it fell in, are
+/// not the blow that breaks its bones.
+pub const SCATTER_GRACE: f32 = 0.6;
+/// A knitter's thread reaches this far, m.
+pub const KNIT_REACH_M: f64 = 30.0;
+/// How often one skeleton gets up again.
+pub const KNIT_TIMES: u32 = 3;
+/// A knit skeleton stands at this share of its health.
+pub const KNIT_HEALTH: f32 = 0.6;
+/// The thread is drawn this often while it knits, s.
+const THREAD_EVERY: f32 = 0.25;
+/// A pile's grave light as it lies, and at its brightest as the bones draw together, lumens:
+/// a pile that will get up is plain to see in the dusk (Elden Ring's piles glow).
+const PILE_GLOW_LM: (f32, f32) = (60.0, 520.0);
+
+/// A raiser whose fallen skeletons knit and stand again while it lives, and whose dead all
+/// fall for good when it does (round-26-plan.md: a necromancer). Elden Ring's skeletons get
+/// up unless they are struck again as they lie; Diablo's shaman raises what you kill until
+/// you kill the shaman. Put it beside the raiser's [`MagicCaster`].
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Knitter {
+    /// How many times one skeleton gets up again.
+    pub times: u32,
+    /// Its body lives. Magic sees a [`Vitality`] fall and a body go by itself; a game whose
+    /// bodies keep their own health says so here.
+    pub alive: bool,
+}
+
+impl Default for Knitter {
+    fn default() -> Self {
+        Self {
+            times: KNIT_TIMES,
+            alive: true,
+        }
+    }
+}
+
+/// On a knitter's skeleton or thrall: bound to its raiser's life.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Knits {
+    /// The times it may still get up.
+    pub left: u32,
+    /// Just knit: the seconds of its summons it stands for, set once it has a body.
+    pub stand: Option<f32>,
+}
+
+/// A knitter's fallen skeleton: its bones lie until the thread reaches them and it stands
+/// again, unless they are scattered first (a hit on the pile, daylight) or the knitter falls.
+#[derive(Component, Debug, Clone)]
+pub struct Pile {
+    pub master: Entity,
+    /// How to make it again.
+    pub new: NewMinion,
+    /// Seconds of its summons left when it fell.
+    pub left: f32,
+    pub age: f32,
+    /// The times it may still get up, this one counted.
+    pub knits: u32,
+    pub pieces: Vec<Entity>,
+    /// The thread has reached it: its bones are drawing together.
+    pub knitting: bool,
+    /// Seconds to the thread's next drawing.
+    thread: f32,
+}
+
+impl Pile {
+    /// Seconds until it stands, if nothing scatters it.
+    pub fn stands_in(&self) -> f32 {
+        (KNIT_AFTER + KNIT_SECS - self.age).max(0.0)
+    }
+}
+
+/// A knitter's skeleton fell (`summon::fall`, before the skeleton is gone): its bones lie as
+/// a [`Pile`] if its raiser lives and knits, it has a rising left, its summons would outlast
+/// the knitting, and it was not burning (ash does not knit).
+pub fn pile(world: &mut World, was: Entity, new: NewMinion, left: f32, pieces: Vec<Entity>) {
+    let Some(master) = new.cast.caster else {
+        return;
+    };
+    let Some(k) = world.get::<Knitter>(master).copied().filter(|k| k.alive) else {
+        return;
+    };
+    if world.get::<Vitality>(master).is_some_and(|v| v.down()) {
+        return;
+    }
+    let knits = world.get::<Knits>(was).map_or(k.times, |k| k.left);
+    let burning = world
+        .get::<Afflictions>(was)
+        .is_some_and(|a| a.has(Status::Burning));
+    if knits == 0 || burning || left < KNIT_AFTER + KNIT_SECS + 1.0 || pieces.is_empty() {
+        return;
+    }
+    for &p in &pieces {
+        if let Some(mut r) = world.get_mut::<Rubble>(p) {
+            // (They lie until it stands; `knit_piles` takes them from there.)
+            r.life = r.life.max(KNIT_AFTER + KNIT_SECS + 1.0);
+        }
+    }
+    let at = new.at;
+    world.spawn((
+        Name::new("Bone pile"),
+        Transform::from_translation(at + DVec3::Y * 0.35),
+        GlobalTransform::from(Transform::from_translation(at + DVec3::Y * 0.35)),
+        PointLight {
+            color: GRAVE_LIGHT,
+            intensity_lm: 0.0,
+            range: 5.0,
+            radius: 0.2,
+        },
+        Pile {
+            master,
+            new,
+            left,
+            age: 0.0,
+            knits,
+            pieces,
+            knitting: false,
+            thread: 0.0,
+        },
+    ));
+}
+
+/// A pile is scattered for good: its bones sink away as any fallen skeleton's do.
+fn scatter_pile(
+    pile: &Pile,
+    hit: bool,
+    rubble: &mut Query<(&mut Rubble, &mut Transform), Without<Pile>>,
+    queue: &mut MagicQueue,
+) {
+    for &p in &pile.pieces {
+        if let Ok((mut r, _)) = rubble.get_mut(p) {
+            r.life = r.age + 0.4;
+        }
+    }
+    if hit {
+        queue.looks.push(LookCmd::Burst {
+            at: pile.new.at,
+            up: Vec3::Y,
+            look: "bones".into(),
+            role: Role::Impact,
+            scale: 0.7,
+            color: GRAVE_DUST,
+        });
+    }
+}
+
+/// A knitter's dead (`FixedUpdate`, after the minions and thralls have run):
+///
+/// * its new skeletons and thralls are bound to it ([`Knits`]);
+/// * when it falls (its [`Vitality`] is down, it says so in [`Knitter::alive`], it died or is
+///   gone) every one of them falls with it and its piles lie still;
+/// * its piles wait [`KNIT_AFTER`], then a thread from its hand draws the bones together and
+///   the skeleton climbs up again at [`KNIT_HEALTH`]; a spell that lands on the ground or
+///   in the bones within [`SCATTER_M`] of a pile (not its own side's, and not in the pile's
+///   first [`SCATTER_GRACE`]) or daylight on it scatters it for good. A spell that lands on
+///   a body standing by the bones does not: a fight over a pile is not aimed at it.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn knit_piles(
+    time: Res<Time>,
+    mut piles: Query<(Entity, &mut Pile, Option<&mut PointLight>)>,
+    masters: Query<
+        (
+            &GlobalTransform,
+            &Knitter,
+            Option<&Vitality>,
+            Option<&MagicCaster>,
+        ),
+        (Without<Minion>, Without<Thrall>),
+    >,
+    mut rubble: Query<(&mut Rubble, &mut Transform), Without<Pile>>,
+    mut minions: Query<
+        (
+            Entity,
+            &mut Minion,
+            Option<&mut Vitality>,
+            Option<&mut Knits>,
+        ),
+        Without<Thrall>,
+    >,
+    mut thralls: Query<(Entity, &mut Thrall, Has<Knits>), Without<Minion>>,
+    mut spells: MessageReader<crate::hits::SpellHit>,
+    standing: Query<(), crate::runtime::CreatureFilter>,
+    mut died: MessageReader<engine_world::Died>,
+    mut queue: ResMut<MagicQueue>,
+    mut commands: Commands,
+) {
+    let dt = time.delta_secs();
+    let died: Vec<Entity> = died.read().map(|d| d.entity).collect();
+    let lives = |master: Entity| {
+        !died.contains(&master)
+            && masters
+                .get(master)
+                .is_ok_and(|(_, k, v, _)| k.alive && !v.is_some_and(|v| v.down()))
+    };
+    // Bound to their raiser, and down with it.
+    for (e, mut m, vitality, knits) in &mut minions {
+        let Some(master) = m.cast.caster else {
+            continue;
+        };
+        match knits {
+            None => {
+                if m.kind.skeletal()
+                    && let Ok((_, k, ..)) = masters.get(master)
+                {
+                    commands.entity(e).try_insert(Knits {
+                        left: k.times,
+                        stand: None,
+                    });
+                }
+            }
+            Some(mut k) => {
+                if let (Some(secs), Some(mut v)) = (k.stand, vitality) {
+                    // Just knit: weaker each time it gets up, for what was left of its summons.
+                    v.health = v.max * KNIT_HEALTH;
+                    m.life = m.age + secs.max(1.0);
+                    k.stand = None;
+                }
+                if !lives(master) && m.age < m.life {
+                    m.life = m.age;
+                }
+            }
+        }
+    }
+    for (e, mut t, bound) in &mut thralls {
+        let Some(master) = t.cast.caster else {
+            continue;
+        };
+        if !bound {
+            if masters.contains(master) {
+                commands.entity(e).try_insert(Knits {
+                    left: 0,
+                    stand: None,
+                });
+            }
+        } else if !lives(master) && t.age < t.life {
+            t.life = t.age;
+        }
+    }
+    // What landed this step, and by whom (a pile's own side does not scatter it).
+    let landed: Vec<(DVec3, Option<Entity>)> = spells
+        .read()
+        .filter(|h| h.spell.payload.heal <= 0.0)
+        // (On the ground, a wall or the bones themselves: not on a body standing there.)
+        .filter(|h| {
+            h.target
+                .is_none_or(|t| !standing.contains(t) || rubble.contains(t))
+        })
+        .map(|h| (h.point, h.caster))
+        .collect();
+    let daylights = std::mem::take(&mut queue.daylights);
+    for (pe, mut pile, light) in &mut piles {
+        pile.age += dt;
+        if let Some(mut light) = light {
+            // It breathes as it lies, and swells as the thread takes it.
+            let (lies, knits) = PILE_GLOW_LM;
+            let breath = 0.75 + 0.25 * (pile.age * 2.4).sin();
+            let taken = ((pile.age - KNIT_AFTER) / KNIT_SECS).clamp(0.0, 1.0);
+            let come = (pile.age / 0.8).min(1.0);
+            light.intensity_lm = come * (lies * breath + (knits - lies) * taken);
+        }
+        let at = pile.new.at;
+        let master = pile.master;
+        let own = |by: Option<Entity>| {
+            by == Some(master)
+                || by.is_some_and(|b| {
+                    minions
+                        .get(b)
+                        .is_ok_and(|(_, m, ..)| m.cast.caster == Some(master))
+                })
+        };
+        let struck = pile.age >= SCATTER_GRACE
+            && landed
+                .iter()
+                .any(|(p, by)| p.distance(at) <= SCATTER_M && !own(*by));
+        let lit = daylights
+            .iter()
+            .any(|(c, reach)| c.distance(at) <= f64::from(*reach));
+        let hand = masters
+            .get(master)
+            .ok()
+            .filter(|_| lives(master))
+            .map(|(g, _, _, c)| {
+                c.map_or(g.translation() + DVec3::Y * 1.3, |c| {
+                    crate::runtime::hand_of(g, c)
+                })
+            })
+            .filter(|h| h.distance(at) <= KNIT_REACH_M);
+        let Some(hand) = hand.filter(|_| !struck && !lit) else {
+            scatter_pile(&pile, struck || lit, &mut rubble, &mut queue);
+            if lit {
+                // Gold fire off the bones, as daylight burns the standing dead.
+                queue.looks.push(LookCmd::Burst {
+                    at: at + DVec3::Y * 0.3,
+                    up: Vec3::Y,
+                    look: "radiance".into(),
+                    role: Role::Impact,
+                    scale: 0.7,
+                    color: crate::life::LIFE,
+                });
+            }
+            commands.entity(pe).despawn();
+            continue;
+        };
+        if pile.age < KNIT_AFTER {
+            continue;
+        }
+        if !pile.knitting {
+            pile.knitting = true;
+            for &p in &pile.pieces {
+                // They are drawn in by hand from here: no longer loose bodies.
+                commands.entity(p).try_remove::<(
+                    engine_world::physics::Collider,
+                    engine_world::physics::RigidBody,
+                    engine_world::physics::Velocity,
+                )>();
+            }
+            queue.looks.push(LookCmd::Burst {
+                at,
+                up: Vec3::Y,
+                look: "raise".into(),
+                role: Role::Impact,
+                scale: 0.8,
+                color: GRAVE_LIGHT,
+            });
+        }
+        pile.thread -= dt;
+        if pile.thread <= 0.0 {
+            pile.thread = THREAD_EVERY;
+            queue.looks.push(LookCmd::Beam {
+                from: hand,
+                to: at + DVec3::Y * 0.3,
+                look: "shadow".into(),
+                color: GRAVE_LIGHT,
+                width: 0.05,
+                secs: THREAD_EVERY + 0.1,
+            });
+        }
+        // The bones draw together over the grave they will climb out of.
+        let left = pile.stands_in();
+        let pull = f64::from((dt / left.max(dt).max(1e-3)).clamp(0.0, 1.0));
+        for &p in &pile.pieces {
+            if let Ok((_, mut t)) = rubble.get_mut(p) {
+                let to = DVec3::new(at.x, t.translation.y.min(at.y + 0.25), at.z);
+                t.translation = t.translation.lerp(to, pull);
+            }
+        }
+        if left <= 0.0 {
+            for &p in &pile.pieces {
+                commands.entity(p).try_despawn();
+            }
+            let mut looks = Vec::new();
+            let id = crate::summon::spawn_minion(&mut commands, pile.new.clone(), &mut looks);
+            queue.looks.extend(looks);
+            commands.entity(id).insert(Knits {
+                left: pile.knits.saturating_sub(1),
+                stand: Some(pile.left - pile.age),
+            });
+            commands.entity(pe).despawn();
+        }
+    }
+}
+
+/// Scatters the piles within `reach` of `at` for good (a blow on the bones: a game's melee
+/// says so, since a pile is no body its rules can strike). Answers how many.
+pub fn scatter(world: &mut World, at: DVec3, reach: f64) -> usize {
+    let mut q = world.query::<(Entity, &Pile)>();
+    let hit: Vec<(Entity, Vec<Entity>, DVec3)> = q
+        .iter(world)
+        .filter(|(_, p)| p.new.at.distance(at) <= reach)
+        .map(|(e, p)| (e, p.pieces.clone(), p.new.at))
+        .collect();
+    for (e, pieces, place) in &hit {
+        for &p in pieces {
+            if let Some(mut r) = world.get_mut::<Rubble>(p) {
+                r.life = r.age + 0.4;
+            }
+        }
+        if let Some(mut queue) = world.get_resource_mut::<MagicQueue>() {
+            queue.looks.push(LookCmd::Burst {
+                at: *place,
+                up: Vec3::Y,
+                look: "bones".into(),
+                role: Role::Impact,
+                scale: 0.7,
+                color: GRAVE_DUST,
+            });
+        }
+        world.despawn(*e);
+    }
+    hit.len()
+}
+
+/// `magic.piles` and `magic.scatter`.
+pub fn register(app: &mut App) {
+    use serde_json::{Value, json};
+    app.register_api(
+        "magic.piles",
+        "A knitter's fallen skeletons that lie waiting to get up again: where, whose, the \
+         seconds until each stands, and the times it may still rise. A spell that lands \
+         within 1.2 m of one, daylight, magic.scatter or its raiser's fall ends it for good.",
+        "{}",
+        |world, _| {
+            let mut q = world.query::<(Entity, &Pile)>();
+            let piles: Vec<Value> = q
+                .iter(world)
+                .map(|(e, p)| {
+                    json!({
+                        "id": e.to_bits(), "at": [p.new.at.x, p.new.at.y, p.new.at.z],
+                        "master": p.master.to_bits(), "stands_in_s": p.stands_in(),
+                        "knitting": p.knitting, "knits_left": p.knits,
+                    })
+                })
+                .collect();
+            Ok(json!({ "piles": piles }))
+        },
+    )
+    .register_api(
+        "magic.scatter",
+        "A blow on the bones: scatters the piles within `reach` m (1.2) of `at` for good. For \
+         a game's melee, since a pile is no body its rules can strike.",
+        r#"{"at": [0.0, 0.0, 0.0], "reach": 1.2}"#,
+        |world, args| {
+            let a = args
+                .get("at")
+                .and_then(Value::as_array)
+                .filter(|a| a.len() == 3)
+                .ok_or("at: [x, y, z]")?;
+            let at = DVec3::new(
+                a[0].as_f64().unwrap_or(0.0),
+                a[1].as_f64().unwrap_or(0.0),
+                a[2].as_f64().unwrap_or(0.0),
+            );
+            let reach = args
+                .get("reach")
+                .and_then(Value::as_f64)
+                .unwrap_or(SCATTER_M);
+            Ok(json!({ "scattered": scatter(world, at, reach) }))
+        },
+    );
 }
 
 #[cfg(test)]

@@ -39,13 +39,18 @@
 //! and spills lived through are counted, and a Lightbringer's, a Stormcaller's and a
 //! Spill-walker's powers honoured.
 //!
+//! Enchanted blades ([`blades`], round 25): Flame, Frost and Storm blade put an element on
+//! the sword in the hand, drawn along the blade itself; an enchanted weapon wears its
+//! enchantment's element the same way.
+//!
 //! `game.spells {}` says what the hero knows; `game.learn {effects}` teaches (quests);
 //! `game.cast {slot | spell, at}` casts for a script or a film. `--spells <dir>` films an
 //! evening in the farm yard with the pack at the fold ([`film`]); `--spells-dark` the night
-//! shots ([`dark`]); `--spells-weave` a spell woven at the stones ([`weave_film`]);
+//! shots ([`dark`], `--spells-shot blades` for the sword); `--spells-weave` a spell woven at the stones ([`weave_film`]);
 //! `--spells-preview` the weave screen and the Spells page alone, in seconds ([`preview`]).
 
 pub mod bar;
+pub mod blades;
 pub mod dark;
 pub mod deeds;
 pub mod film;
@@ -608,6 +613,7 @@ pub fn register(app: &mut App) {
         quiet_in_menus.after(engine_magic::player::read_spell_keys),
     );
     bar::register(app);
+    blades::register(app);
     foes::register(app);
     gesture::register(app);
     app.register_api(

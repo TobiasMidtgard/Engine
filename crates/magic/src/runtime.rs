@@ -338,6 +338,9 @@ pub struct MagicQueue {
     pub gate_pulses: Vec<Entity>,
     /// Blinks and recalls to start (space.rs).
     pub travels: Vec<crate::space::Travel>,
+    /// Daybreaks that flashed: where and how far, for what burns in daylight and is no
+    /// creature (a knitter's bone piles, undead.rs).
+    pub daylights: Vec<(DVec3, f32)>,
     /// Grips to start (kinesis.rs).
     pub grips: Vec<crate::kinesis::Grip>,
     /// Meteors to drop and fault lines to open (cataclysm.rs).
@@ -386,9 +389,11 @@ pub struct MagicQueue {
     pub soft: crate::soft::SoftBodies,
 }
 
-/// Bodies spells look for: anything with health, a skeleton or a character controller.
+/// Bodies spells look for: anything with health (magic's own, or another module's that it
+/// reports: [`crate::caster::Living`]), a skeleton or a character controller.
 pub type CreatureFilter = Or<(
     With<Vitality>,
+    With<crate::caster::Living>,
     With<SkeletonPose>,
     With<CharacterController>,
 )>;
@@ -1637,6 +1642,16 @@ pub fn field(info: &CastInfo, kind: FieldKind, radius: f32, duration: f32) -> Fi
 pub fn ground_below(queries: &PhysicsQueries, p: DVec3, filter: &QueryFilter) -> DVec3 {
     queries
         .raycast(p + DVec3::Y * 2.0, Vec3::NEG_Y, 30.0, filter)
+        .map(|h| h.point)
+        .unwrap_or(p)
+}
+
+/// The ground a walker stepping to `p` stands on: looked for from `lift` above the step, so a
+/// rise in the ground is climbed. Where nothing lies below (a void, or ground whose physics is
+/// not built yet) the walker keeps `p` itself; it must not climb by the lift on every step.
+pub fn footing(queries: &PhysicsQueries, p: DVec3, lift: f64, filter: &QueryFilter) -> DVec3 {
+    queries
+        .raycast(p + DVec3::Y * (2.0 + lift), Vec3::NEG_Y, 30.0, filter)
         .map(|h| h.point)
         .unwrap_or(p)
 }

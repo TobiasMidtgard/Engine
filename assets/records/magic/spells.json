@@ -66,6 +66,18 @@
    "words": "A jet of flame for as long as it is held and the mana lasts."
   },
   {
+   "id": "flame_blade",
+   "name": "Flame blade",
+   "effects": [
+    "fire"
+   ],
+   "cast": "imbue",
+   "icon": "gilt_spell_fire",
+   "level": 20,
+   "order": 52,
+   "words": "Fire along the weapon in your hand for as long as the spell holds. Its blows burn what they cut."
+  },
+  {
    "id": "frost_wall",
    "name": "Frost wall",
    "effects": [
@@ -90,6 +102,18 @@
    "words": "Hail where you point, and snow over the land for two minutes. Frost bites harder in it."
   },
   {
+   "id": "frost_blade",
+   "name": "Frost blade",
+   "effects": [
+    "frost"
+   ],
+   "cast": "imbue",
+   "icon": "gilt_spell_frost",
+   "level": 20,
+   "order": 64,
+   "words": "Rime along the weapon in your hand. Its blows chill, and enough of them freeze a body where it stands."
+  },
+  {
    "id": "chain_lightning",
    "name": "Chain lightning",
    "effects": [
@@ -112,6 +136,18 @@
    "level": 40,
    "order": 72,
    "words": "Call the storm down where you point: its bolts first, then the rain. Under open sky the weather is yours for two minutes."
+  },
+  {
+   "id": "storm_blade",
+   "name": "Storm blade",
+   "effects": [
+    "storm"
+   ],
+   "cast": "imbue",
+   "icon": "gilt_spell_storm",
+   "level": 20,
+   "order": 74,
+   "words": "Lightning along the weapon in your hand. Its blows stun for a moment, and leap on to the wet."
   },
   {
    "id": "mend",

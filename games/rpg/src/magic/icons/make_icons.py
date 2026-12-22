@@ -88,6 +88,43 @@ def flake(cx, cy, r, barbs=True):
     return " ".join(out)
 
 
+
+def turned(points, cx=32.0, cy=32.0, deg=45.0):
+    """Points of a shape drawn upright about (0, 0), turned clockwise and moved to a centre."""
+    a = math.radians(deg)
+    c, s = math.cos(a), math.sin(a)
+    return [(cx + x * c - y * s, cy + x * s + y * c) for x, y in points]
+
+
+def poly(points):
+    return "M" + " L".join(f"{n(x)} {n(y)}" for x, y in points) + " Z"
+
+
+def sword():
+    """A sword from the lower left to the upper right: blade, guard, grip and pommel, with a
+    dark fuller down the blade."""
+    blade = turned([(0, -31), (3.6, -24.6), (3.6, 9), (-3.6, 9), (-3.6, -24.6)])
+    guard = turned([(-10.6, 9), (10.6, 9), (10.6, 13), (-10.6, 13)])
+    grip = turned([(-2.3, 13), (2.3, 13), (2.3, 23.4), (-2.3, 23.4)])
+    (px, py), = turned([(0, 26.6)])
+    fuller = turned([(0, -21), (0, 5)])
+    return (
+        f'<path d="{poly(blade)} {poly(guard)} {poly(grip)} {ell(px, py, 3.5, 3.5)}" fill="G"/>'
+        f'<path d="M{n(fuller[0][0])} {n(fuller[0][1])} L{n(fuller[1][0])} {n(fuller[1][1])}" '
+        'fill="none" stroke="K" stroke-width="1.8" stroke-linecap="round"/>'
+    )
+
+
+def tongue(cx, cy, s, lean=0.0):
+    """A tongue of flame, its point up, `s` high from its middle; `lean` tips the point."""
+    t = cx + lean * s
+    return (
+        f"M{n(t)} {n(cy - s)} C{n(cx + 0.62 * s)} {n(cy - 0.3 * s)} {n(cx + 0.56 * s)} "
+        f"{n(cy + 0.52 * s)} {n(cx)} {n(cy + 0.62 * s)} C{n(cx - 0.56 * s)} {n(cy + 0.52 * s)} "
+        f"{n(cx - 0.62 * s)} {n(cy - 0.3 * s)} {n(t)} {n(cy - s)} Z"
+    )
+
+
 SHIELD = "M32 4 L54.4 11.4 V30 C54.4 44.4 45.4 54.4 32 60.4 C18.6 54.4 9.6 44.4 9.6 30 V11.4 Z"
 CLOUD = (
     "M14 30 C8 30 4 26 4 21 C4 16 8 12.4 13 12.4 C14.6 7 19.6 3 26 3 C32 3 37 6.4 39.4 11.4 "
@@ -95,6 +132,30 @@ CLOUD = (
 )
 
 PICTURES = {
+    # Flame blade: a sword with fire along it.
+    "flame_blade": (
+        sword()
+        + f'<path d="{tongue(21, 27, 8.4, -0.2)} {tongue(31.4, 16.4, 9.6, -0.16)} '
+        f'{tongue(42.4, 8.6, 6.6, -0.2)}" fill="G"/>'
+        f'<path d="{tongue(31.4, 19, 4.2, -0.1)}" fill="K"/>'
+        f'<path d="{ell(11, 15, 1.8, 1.8)} {ell(21, 6.4, 1.5, 1.5)}" fill="G"/>'
+    ),
+    # Frost blade: a sword with rime on it.
+    "frost_blade": (
+        sword()
+        + f'<path d="{flake(19, 19, 12.4)}" fill="none" stroke="G" stroke-width="2.8" '
+        'stroke-linecap="round"/>'
+        '<path d="M50 40 L56.6 52 L47 47.6 Z M39 50 L42.6 60 L35 55.4 Z" fill="G"/>'
+    ),
+    # Storm blade: a sword with lightning running off it.
+    "storm_blade": (
+        sword()
+        + '<path d="M25.6 3 L10 22.6 H19.6 L14 38 L33 16.6 H23.6 L30 3 Z" fill="G"/>'
+        '<path d="M24 7.6 L15.6 19.6 H22" fill="none" stroke="K" stroke-width="1.5" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M46 42 L52 46 L49 51 L57 56 M38 52 L42 58" fill="none" stroke="G" '
+        'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
     # Quicken: an arrowhead with the wind behind it.
     "quicken": (
         '<path d="M35 9 L61 32 L35 55 L40.6 39.6 H24 L28 24.4 H40.6 Z" fill="G"/>'

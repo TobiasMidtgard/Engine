@@ -58,6 +58,7 @@ pub mod demons;
 pub mod design;
 pub mod dials;
 pub mod dragon;
+pub mod edge;
 pub mod effects;
 pub mod foe;
 pub mod growth;
@@ -92,8 +93,8 @@ use engine_core::prelude::*;
 use engine_world::WorldShiftSet;
 
 pub use caster::{
-    Aim, BreakCast, CastOutcome, CastRequest, Casting, KnownSpell, MagicCaster, MasteryGained,
-    SpellCast, SpellChoice, Vitality,
+    Aim, BreakCast, CastOutcome, CastRequest, Casting, KnownSpell, Living, MagicCaster,
+    MasteryGained, SpellCast, SpellChoice, Vitality,
 };
 pub use combine::{Recipe, Weave, weave};
 pub use compile::{CastContext, Spell, compile};
@@ -226,6 +227,7 @@ impl Plugin for MagicPlugin {
                         blades::run_blades,
                         blades::ride_blades,
                         blades::strike_imbued,
+                        edge::strike_edges,
                     )
                         .chain(),
                     kinesis::guard_rings,
@@ -237,8 +239,7 @@ impl Plugin for MagicPlugin {
                         demons::ride_meteors,
                     )
                         .chain(),
-                    summon::run_minions,
-                    undead::run_thralls,
+                    (summon::run_minions, undead::run_thralls, undead::knit_piles).chain(),
                     (
                         chains::spawn_pacts,
                         chains::run_pacts,
@@ -277,6 +278,7 @@ impl Plugin for MagicPlugin {
                     runtime::break_casts,
                     hits::recover,
                     status::tick_afflictions,
+                    sky::tell_wet,
                     wards::tend_wards,
                     space::tend_gates,
                     runtime::follow_looks,
@@ -286,6 +288,7 @@ impl Plugin for MagicPlugin {
                     summon::settle_rubble,
                     cataclysm::tend_cataclysm,
                     blades::tend_imbued,
+                    edge::tend_edges,
                 )
                     .chain()
                     .in_set(MagicSet::Hits),
@@ -315,6 +318,10 @@ impl Plugin for MagicPlugin {
                 )
                     .in_set(WorldShiftSet::Apply)
                     .before(runtime::sync_transforms),
+            )
+            .add_systems(
+                PostUpdate,
+                edge::ride_edges.in_set(UpdateSet::AfterPropagate),
             );
         api::register(app);
         spellbook::register(app);
@@ -325,6 +332,8 @@ impl Plugin for MagicPlugin {
         cataclysm::register(app);
         minds::register(app);
         blades::register(app);
+        edge::register(app);
+        undead::register(app);
         chains::register(app);
         demons::register(app);
         wilds::register(app);

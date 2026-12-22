@@ -1474,7 +1474,7 @@ pub const IMBUE_GLOW: f32 = 12_000.0;
 /// Imbued weapons glow: a creature's blade or fists take the element's colour and wear its
 /// look, a spirit blade takes its colour, a body's hand carries a light and the look; when the
 /// imbue ends they go back.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn tend_imbued(
     time: Res<Time>,
     mut commands: Commands,
@@ -1482,6 +1482,7 @@ pub fn tend_imbued(
     mut pieces: Query<&mut MeshRenderer>,
     parts: Query<&MinionPart>,
     glows: Query<(Entity, &HandGlow)>,
+    weapons: Query<&engine_world::combat::WeaponPiece>,
     mut queue: ResMut<MagicQueue>,
 ) {
     let dt = time.delta_secs();
@@ -1544,6 +1545,12 @@ pub fn tend_imbued(
                     MaterialRef::Inline(ward_material(color, crate::wards::glow_step(BLADE_GLOW)));
             }
             on.push(e);
+        } else if weapons.iter().any(|w| w.holder == e) {
+            // A body with a marked weapon in its hand: the element is drawn along the weapon
+            // itself (`edge`), for as long as the spell rides it.
+            let mut edge = crate::edge::Edge::new(&key, color, im.left());
+            edge.of_imbue = true;
+            commands.entity(e).insert(edge);
         } else {
             // A body: its hand glows (posed on the hand in `hold_blades`).
             let h = commands

@@ -7950,6 +7950,53 @@ fn the_clouds_bolts_wait_for_the_storm_and_find_the_casters_foes() {
 }
 
 #[test]
+fn a_called_storm_spreads_its_bolts_over_a_pack_that_is_still_running_in() {
+    let mut app = app();
+    weather(&mut app, engine_world::WeatherState::default());
+    app.world.resource_mut::<ToldSky>().slow = true;
+    let me = sky_mage(&mut app, Mastery::Expert);
+    let aim = DVec3::new(0.0, 0.0, -12.0);
+    let design = SpellDesign::new(&["storm"], CastType::Rain);
+    let spell = app
+        .world
+        .get::<MagicCaster>(me)
+        .unwrap()
+        .compile(&design, 0.0)
+        .unwrap();
+    let edge = f64::from(spell.carrier.radius);
+    // One foe on the rain's ground, one a dozen meters off its edge, one far outside.
+    let near = mage(&mut app, aim + DVec3::new(2.0, 0.0, 0.0), Mastery::Novice);
+    let coming = mage(
+        &mut app,
+        aim + DVec3::new(-(edge + 12.0), 0.0, 0.0),
+        Mastery::Novice,
+    );
+    let far = mage(
+        &mut app,
+        aim + DVec3::new(0.0, 0.0, -(edge + 30.0)),
+        Mastery::Novice,
+    );
+    for e in [near, coming, far] {
+        app.world.get_mut::<MagicCaster>(e).unwrap().side = 7;
+    }
+    run(&mut app, 0.1);
+    cast(&mut app, me, design, Aim::Point(aim));
+    run(
+        &mut app,
+        spell.cast_secs + spell.carrier.delay + spell.carrier.duration + 1.0,
+    );
+    overhead(&mut app.world, "storm");
+    run(&mut app, sky::BOLT_GAP_SECS * 2.0 + 0.3);
+    assert!(!hits_on(&app, near).is_empty(), "the one on its ground");
+    assert!(
+        !hits_on(&app, coming).is_empty(),
+        "the one still running in, before the first is struck twice"
+    );
+    run(&mut app, sky::BOLT_GAP_SECS * 8.0);
+    assert!(hits_on(&app, far).is_empty(), "nobody far outside it");
+}
+
+#[test]
 fn bolts_whose_storm_never_comes_are_lost() {
     let mut app = app();
     weather(&mut app, engine_world::WeatherState::default());
@@ -8128,4 +8175,584 @@ fn a_chain_leaps_further_to_the_soaked() {
             "a chain reaches 1.3 times its length only through the wet (rain: {rain})"
         );
     }
+}
+
+// ------------------------------------------------------------------------------ round 25
+
+/// A sword as the animation module hangs one in a hand: a blade, its point and a crossguard,
+/// each a piece marked as `holder`'s weapon. It points away from the holder along -Z, its
+/// guard `at`.
+fn sword(app: &mut App, holder: Entity, at: DVec3) -> [Entity; 3] {
+    use engine_render::{MeshRenderer, Shape, StandardMaterial};
+    use engine_world::combat::WeaponPiece;
+    let mut piece = |z: f64, size: [f32; 3], metal: f32| {
+        let t = Transform::from_translation(at + DVec3::new(0.0, 0.0, z));
+        app.world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(
+                    Shape::Cuboid { size },
+                    StandardMaterial::default().with_metallic(metal),
+                ),
+                WeaponPiece { holder },
+            ))
+            .id()
+    };
+    [
+        piece(-0.4, [0.045, 0.007, 0.72], 0.9),
+        piece(-0.8, [0.02, 0.006, 0.08], 0.9),
+        piece(0.0, [0.2, 0.03, 0.024], 0.5),
+    ]
+}
+
+/// A weapon piece is moved (as a hand moves it).
+fn put(app: &mut App, piece: Entity, at: DVec3) {
+    let t = Transform::from_translation(at);
+    app.world
+        .entity_mut(piece)
+        .insert((t, GlobalTransform::from(t)));
+}
+
+#[test]
+fn an_element_is_drawn_along_a_marked_sword_and_taken_off_again() {
+    use engine_magic::edge::{EDGE_LIGHT_LM, Edge, EdgeRider, EdgeWorn, Rides};
+    use engine_render::{MaterialRef, MeshRenderer, PointLight};
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    let [blade, point, guard] = sword(&mut app, me, DVec3::new(0.3, 1.1, -0.5));
+    let was = app
+        .world
+        .get::<MeshRenderer>(blade)
+        .unwrap()
+        .material
+        .clone();
+    run(&mut app, 0.05);
+    let said = call_api(
+        &mut app.world,
+        "magic.imbue",
+        json!({"holder": me.to_bits(), "look": "frost"}),
+    )
+    .unwrap();
+    assert_eq!(said["pieces"], 3);
+    assert_eq!(said["at_hand"], false);
+    run(&mut app, 0.1);
+    let edge = app.world.get::<Edge>(me).expect("an edge").clone();
+    // The weapon was measured from its pieces: the blade is the line, hilt end to point.
+    let (piece, base, tip) = edge.blade().expect("measured");
+    assert_eq!(piece, blade);
+    assert!(
+        (base.z - 0.36).abs() < 1.0e-3 && (tip.z + 0.44).abs() < 1.0e-3,
+        "{base} {tip}"
+    );
+    // The steel glows, the guard keeps its own look.
+    let mut steel = edge.steel().to_vec();
+    steel.sort();
+    let mut want = vec![blade, point];
+    want.sort();
+    assert_eq!(steel, want);
+    for p in [blade, point] {
+        let MaterialRef::Inline(m) = &app.world.get::<MeshRenderer>(p).unwrap().material else {
+            panic!("the steel has a look of its own");
+        };
+        assert!(m.emissive_strength > 1000.0);
+        assert_eq!(app.world.get::<EdgeWorn>(p).unwrap().holder, me);
+    }
+    assert!(app.world.get::<EdgeWorn>(guard).is_none());
+    // Three motes carry the look along the blade, a light rides it, a ribbon waits for a swing.
+    let riders = edge.riders().to_vec();
+    assert_eq!(riders.len(), 5);
+    let auras = looks_with(&mut app, SpellRole::Aura);
+    let mut motes = 0;
+    for &r in &riders {
+        let rider = *app.world.get::<EdgeRider>(r).unwrap();
+        let at = app.world.get::<Transform>(r).unwrap().translation;
+        match rider.rides {
+            Rides::Mote(k) => {
+                motes += 1;
+                let want = 0.04 + 0.8 * f64::from(k);
+                assert!((at.z - (-0.5 - want)).abs() < 1.0e-3, "{at} {k}");
+                assert!(
+                    auras.iter().any(|(e, l)| *e == r && l.look == "frost"),
+                    "a mote wears the look"
+                );
+            }
+            Rides::Light => {
+                assert_eq!(
+                    app.world.get::<PointLight>(r).unwrap().intensity_lm,
+                    EDGE_LIGHT_LM
+                );
+            }
+            Rides::Trail => {}
+        }
+    }
+    assert_eq!(motes, 3);
+    let seen = call_api(&mut app.world, "magic.imbued", json!({"who": me.to_bits()})).unwrap();
+    assert_eq!(seen["edge"]["look"], "frost");
+    assert!(seen["spell"].is_null());
+    // A sheathed blade shows nothing; drawn again it shows again.
+    for p in [blade, point, guard] {
+        app.world.get_mut::<MeshRenderer>(p).unwrap().visible = false;
+    }
+    run(&mut app, 0.1);
+    let light = |app: &App| {
+        riders
+            .iter()
+            .find_map(|&r| app.world.get::<PointLight>(r))
+            .unwrap()
+            .intensity_lm
+    };
+    assert_eq!(light(&app), 0.0);
+    for p in [blade, point, guard] {
+        app.world.get_mut::<MeshRenderer>(p).unwrap().visible = true;
+    }
+    run(&mut app, 0.1);
+    assert_eq!(light(&app), EDGE_LIGHT_LM);
+    // Taken off: the steel is as it was and nothing rides it.
+    call_api(
+        &mut app.world,
+        "magic.imbue",
+        json!({"holder": me.to_bits(), "off": true}),
+    )
+    .unwrap();
+    run(&mut app, 0.1);
+    assert!(app.world.get::<Edge>(me).is_none());
+    assert_eq!(app.world.get::<MeshRenderer>(blade).unwrap().material, was);
+    assert!(app.world.get::<EdgeWorn>(blade).is_none());
+    assert!(riders.iter().all(|&r| app.world.get_entity(r).is_err()));
+    // A body with no marked weapon wears it at the hand.
+    let other = mage(&mut app, DVec3::new(9.0, 0.0, 0.0), Mastery::Adept);
+    engine_magic::edge::imbue(&mut app.world, other, "fire", None, 0.0);
+    run(&mut app, 0.1);
+    assert!(app.world.get::<Edge>(other).unwrap().at_hand());
+}
+
+#[test]
+fn a_flame_blade_burns_what_it_is_swung_through() {
+    use engine_magic::blades::Imbued;
+    use engine_magic::edge::Edge;
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    let [blade, _, _] = sword(&mut app, me, DVec3::new(1.2, 1.0, -0.5));
+    let ahead = dummy(&mut app, DVec3::new(0.0, 0.0, -1.0));
+    let aside = dummy(&mut app, DVec3::new(-4.0, 0.0, -1.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Imbue),
+        Aim::Point(DVec3::new(0.0, 1.0, -5.0)),
+    );
+    run(&mut app, 1.5);
+    assert!(
+        app.world.get::<Imbued>(me).is_some(),
+        "the spell rides the weapon"
+    );
+    let edge = app.world.get::<Edge>(me).expect("and is drawn on it");
+    assert!(edge.of_imbue && !edge.at_hand());
+    assert_eq!(edge.look, "fire");
+    assert!(hits_on(&app, ahead).is_empty());
+    // Carried past at a walk: nothing.
+    for i in 0..40 {
+        put(
+            &mut app,
+            blade,
+            DVec3::new(1.2 - 0.01 * f64::from(i), 1.0, -0.9),
+        );
+        app.update();
+    }
+    assert!(
+        hits_on(&app, ahead).is_empty(),
+        "a carried blade burns nobody"
+    );
+    // A cut across the body in front, at twelve meters a second.
+    for i in 0..10 {
+        put(
+            &mut app,
+            blade,
+            DVec3::new(0.8 - 0.2 * f64::from(i), 1.0, -0.9),
+        );
+        app.update();
+    }
+    run(&mut app, 0.2);
+    let hits = hits_on(&app, ahead);
+    assert_eq!(hits.len(), 1, "one touch a swing: {hits:?}");
+    assert_eq!(hits[0].caster, Some(me));
+    assert!(hits[0].damage > 0.0);
+    let a = app.world.get::<Afflictions>(ahead).expect("afflicted");
+    assert!(a.has(Status::Burning) || a.has_aura(Element::Fire));
+    assert!(
+        hits_on(&app, aside).is_empty(),
+        "nobody out of the blade's path"
+    );
+    // When the spell is gone the edge goes with it.
+    app.world.entity_mut(me).remove::<Imbued>();
+    run(&mut app, 0.1);
+    assert!(app.world.get::<Edge>(me).is_none());
+}
+
+#[test]
+fn an_edges_blows_land_its_element_and_a_strike_lands_by_name() {
+    use engine_world::{DamageEvent, DamageKind};
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    let d = dummy(&mut app, DVec3::new(0.0, 0.0, -1.5));
+    run(&mut app, 0.05);
+    // An enchanted weapon by another module's rules: magic draws frost on it and lands the
+    // chill of each blow, for show.
+    call_api(
+        &mut app.world,
+        "magic.imbue",
+        json!({"holder": me.to_bits(), "look": "frost", "blows": "frost"}),
+    )
+    .unwrap();
+    assert!(
+        call_api(
+            &mut app.world,
+            "magic.imbue",
+            json!({"holder": me.to_bits(), "blows": "no_such_effect"}),
+        )
+        .is_err()
+    );
+    run(&mut app, 0.05);
+    let blow = |app: &mut App| {
+        app.world.write_message(DamageEvent {
+            target: d,
+            amount: 5.0,
+            kind: DamageKind::Slash,
+            point: DVec3::new(0.0, 1.0, -1.5),
+            impulse: Vec3::NEG_Z,
+            source: Some(me),
+        });
+    };
+    blow(&mut app);
+    run(&mut app, 0.1);
+    let hits = hits_on(&app, d);
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].damage, 0.0, "the rules dealt the blow's harm");
+    let a = app.world.get::<Afflictions>(d).expect("afflicted");
+    assert!(a.has(Status::Chilled) || a.has_aura(Element::Frost));
+    // Not twice in one swing.
+    blow(&mut app);
+    run(&mut app, 0.1);
+    assert_eq!(hits_on(&app, d).len(), 1);
+    run(&mut app, 0.5);
+    blow(&mut app);
+    run(&mut app, 0.1);
+    assert_eq!(hits_on(&app, d).len(), 2);
+    // By name: a fire strike that does its own harm, on the chilled body.
+    let said = call_api(
+        &mut app.world,
+        "magic.strike",
+        json!({"source": me.to_bits(), "target": d.to_bits(), "effect": "fire", "power": 1.0}),
+    )
+    .unwrap();
+    assert!(said["harm"].as_f64().unwrap() > 0.0);
+    run(&mut app, 0.1);
+    let hits = hits_on(&app, d);
+    assert!(hits.len() >= 3, "{hits:?}");
+    assert!(hits[2..].iter().any(|h| h.damage > 0.0));
+}
+
+#[test]
+fn a_soaked_body_says_how_wet_it_is() {
+    use engine_world::Statuses;
+    let mut app = app();
+    let d = dummy(&mut app, DVec3::new(0.0, 0.0, -3.0));
+    run(&mut app, 0.05);
+    assert!(app.world.get::<Statuses>(d).is_none_or(|s| s.wet == 0.0));
+    app.world.entity_mut(d).insert(Soaked { wet: 0.83 });
+    run(&mut app, 0.05);
+    let wet = app.world.get::<Statuses>(d).expect("statuses").wet;
+    assert!((wet - 0.85).abs() < 0.051, "{wet}");
+    app.world.entity_mut(d).remove::<Soaked>();
+    run(&mut app, 0.05);
+    assert_eq!(app.world.get::<Statuses>(d).unwrap().wet, 0.0);
+}
+
+// ------------------------------------------------------------------------------- round 26
+
+fn piles(app: &mut App) -> Vec<(Entity, undead::Pile)> {
+    let mut q = app.world.query::<(Entity, &undead::Pile)>();
+    q.iter(&app.world).map(|(e, p)| (e, p.clone())).collect()
+}
+
+/// A knitter with one skeleton standing at the origin: the knitter and its skeleton.
+fn knitter_with_a_skeleton(app: &mut App) -> (Entity, Entity) {
+    let me = mage(app, DVec3::new(0.0, 0.0, 6.0), Mastery::Adept);
+    app.world.entity_mut(me).insert(undead::Knitter::default());
+    run(app, 0.1);
+    cast(
+        app,
+        me,
+        SpellDesign::new(&["raise"], CastType::Summon),
+        Aim::Point(DVec3::ZERO),
+    );
+    run(app, 3.0);
+    let found = minions(app);
+    assert_eq!(found.len(), 1, "one skeleton climbed out");
+    (me, found[0].0)
+}
+
+fn fell(app: &mut App, body: Entity) {
+    app.world.get_mut::<Vitality>(body).expect("a body").health = 0.0;
+}
+
+#[test]
+fn a_knitters_skeleton_gets_up_again_and_falls_for_good_with_its_raiser() {
+    let mut app = app();
+    let (me, first) = knitter_with_a_skeleton(&mut app);
+    let bound = app.world.get::<undead::Knits>(first).expect("bound");
+    assert_eq!(bound.left, undead::KNIT_TIMES);
+    // Cut down, it lies as a pile of its own bones.
+    fell(&mut app, first);
+    run(&mut app, 0.3);
+    assert!(minions(&mut app).is_empty());
+    let lying = piles(&mut app);
+    assert_eq!(lying.len(), 1);
+    assert_eq!(lying[0].1.master, me);
+    assert!(lying[0].1.pieces.len() >= 20, "{}", lying[0].1.pieces.len());
+    assert!(!lying[0].1.knitting);
+    let said = call_api(&mut app.world, "magic.piles", json!({})).unwrap();
+    assert_eq!(said["piles"].as_array().unwrap().len(), 1);
+    // The bones stay while it waits (a plain skeleton's sink after three seconds).
+    run(&mut app, undead::KNIT_AFTER - 0.8);
+    assert!(rubble(&mut app) >= 20, "{}", rubble(&mut app));
+    // The thread reaches it, the bones draw together, and it climbs up again.
+    run(&mut app, 1.2);
+    assert!(piles(&mut app)[0].1.knitting);
+    run(&mut app, undead::KNIT_SECS + 0.2);
+    assert!(piles(&mut app).is_empty());
+    assert_eq!(rubble(&mut app), 0, "its bones went into it");
+    let again = minions(&mut app);
+    assert_eq!(again.len(), 1);
+    let second = again[0].0;
+    assert_ne!(second, first);
+    run(&mut app, 0.2);
+    let k = *app.world.get::<undead::Knits>(second).expect("bound again");
+    assert_eq!(k.left, undead::KNIT_TIMES - 1);
+    assert_eq!(k.stand, None);
+    let v = app.world.get::<Vitality>(second).unwrap();
+    assert!(
+        (v.health - v.max * undead::KNIT_HEALTH).abs() < 0.5,
+        "{} of {}",
+        v.health,
+        v.max
+    );
+    // Its raiser falls: it falls with it, and nothing lies waiting.
+    fell(&mut app, me);
+    run(&mut app, 0.3);
+    assert!(minions(&mut app).is_empty());
+    assert!(piles(&mut app).is_empty());
+    run(&mut app, undead::KNIT_AFTER + undead::KNIT_SECS + 1.0);
+    assert!(minions(&mut app).is_empty(), "the dead stay dead");
+}
+
+#[test]
+fn a_pile_is_scattered_by_a_blow_a_spell_or_daylight_and_then_stays_down() {
+    // A spell that lands in the bones.
+    let mut app = app();
+    let (_, sk) = knitter_with_a_skeleton(&mut app);
+    let foe = app
+        .world
+        .spawn((
+            Name::new("Foe"),
+            Transform::from_translation(DVec3::new(6.0, 0.0, 0.0)),
+            MagicCaster {
+                side: 7,
+                ..MagicCaster::new(40.0, Mastery::Adept)
+            },
+            Vitality::new(100.0),
+        ))
+        .id();
+    fell(&mut app, sk);
+    run(&mut app, 0.5);
+    let lying = piles(&mut app);
+    assert_eq!(lying.len(), 1);
+    let bones = lying[0].1.new.at;
+    cast(
+        &mut app,
+        foe,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Point(bones),
+    );
+    run(&mut app, 2.0);
+    assert!(
+        piles(&mut app).is_empty(),
+        "the bolt scattered the bones at {bones}"
+    );
+    run(&mut app, undead::KNIT_AFTER + undead::KNIT_SECS);
+    assert!(minions(&mut app).is_empty());
+
+    // A blow on the bones, said by name (a game's melee).
+    let mut app = self::app();
+    let (_, sk) = knitter_with_a_skeleton(&mut app);
+    fell(&mut app, sk);
+    run(&mut app, 0.5);
+    let bones = piles(&mut app)[0].1.new.at;
+    let far = call_api(
+        &mut app.world,
+        "magic.scatter",
+        json!({"at": [bones.x + 9.0, bones.y, bones.z + 9.0]}),
+    )
+    .unwrap();
+    assert_eq!(far["scattered"], 0);
+    let near = call_api(
+        &mut app.world,
+        "magic.scatter",
+        json!({"at": [bones.x + 0.5, bones.y, bones.z + 0.3]}),
+    )
+    .unwrap();
+    assert_eq!(near["scattered"], 1);
+    run(&mut app, undead::KNIT_AFTER + undead::KNIT_SECS + 0.5);
+    assert!(minions(&mut app).is_empty());
+
+    // Daylight on the bones.
+    let mut app = self::app();
+    let (_, sk) = knitter_with_a_skeleton(&mut app);
+    fell(&mut app, sk);
+    run(&mut app, 0.5);
+    let bones = piles(&mut app)[0].1.new.at;
+    app.world
+        .resource_mut::<engine_magic::runtime::MagicQueue>()
+        .daylights
+        .push((bones + DVec3::new(2.0, 2.0, 0.0), 6.0));
+    run(&mut app, 0.1);
+    assert!(piles(&mut app).is_empty(), "daylight burned it");
+}
+
+#[test]
+fn the_blast_a_skeleton_falls_in_does_not_scatter_its_bones() {
+    let mut app = app();
+    let (_, sk) = knitter_with_a_skeleton(&mut app);
+    let foe = app
+        .world
+        .spawn((
+            Name::new("Foe"),
+            Transform::from_translation(DVec3::new(7.0, 0.0, 0.0)),
+            MagicCaster {
+                side: 7,
+                ..MagicCaster::new(40.0, Mastery::Master)
+            },
+            Vitality::new(100.0),
+        ))
+        .id();
+    // A burst of lightning at its feet, and it on its last legs: it falls in the blast. (Not
+    // fire: what falls burning is ash, and ash does not knit.)
+    app.world.get_mut::<Vitality>(sk).unwrap().health = 1.0;
+    let feet = minions(&mut app)[0].1.pos;
+    cast(
+        &mut app,
+        foe,
+        SpellDesign::new(&["storm"], CastType::Bolt).with(Modifier::Blast { radius_m: 2.5 }),
+        Aim::Point(feet),
+    );
+    run(&mut app, 2.0);
+    assert!(minions(&mut app).is_empty(), "it fell");
+    let landed = app
+        .world
+        .resource::<Seen>()
+        .hits
+        .iter()
+        .any(|h| h.point.distance(feet) < undead::SCATTER_M);
+    assert!(landed, "the blast landed where it stood");
+    assert_eq!(piles(&mut app).len(), 1, "and its bones lie whole");
+    // So it gets up again, as any pile left alone does.
+    run(&mut app, undead::KNIT_AFTER + undead::KNIT_SECS);
+    assert_eq!(minions(&mut app).len(), 1);
+    // Fire is the answer: what falls burning does not lie waiting.
+    let again = minions(&mut app)[0].0;
+    app.world.get_mut::<Vitality>(again).unwrap().health = 1.0;
+    let feet = minions(&mut app)[0].1.pos;
+    cast(
+        &mut app,
+        foe,
+        SpellDesign::new(&["fire"], CastType::Bolt).with(Modifier::Blast { radius_m: 2.5 }),
+        Aim::Point(feet),
+    );
+    run(&mut app, 2.0);
+    assert!(minions(&mut app).is_empty());
+    assert!(piles(&mut app).is_empty(), "ash does not knit");
+}
+
+#[test]
+fn a_raised_skeleton_fights_a_body_whose_health_another_module_keeps() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::new(0.0, 0.0, 6.0), Mastery::Adept);
+    // A body of another side with no health of magic's: its keeper says how it fares.
+    let foe = app
+        .world
+        .spawn((
+            Name::new("Bandit"),
+            Transform::from_translation(DVec3::new(5.0, 0.0, 0.0)),
+            MagicCaster {
+                side: 7,
+                ..MagicCaster::new(40.0, Mastery::Novice)
+            },
+            Living::new(1.0, false),
+            Body(0.5),
+        ))
+        .id();
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["raise"], CastType::Summon),
+        Aim::Point(DVec3::ZERO),
+    );
+    run(&mut app, 3.0);
+    assert_eq!(minions(&mut app)[0].1.target, Some(foe), "it has seen it");
+    run(&mut app, 6.0);
+    let blows = |app: &App| {
+        app.world
+            .resource::<Seen>()
+            .damage
+            .iter()
+            .filter(|d| d.target == foe)
+            .count()
+    };
+    assert!(blows(&app) >= 1, "it walked up to it and struck");
+    // Down, the body is nobody's foe: the skeleton turns from it.
+    app.world.get_mut::<Living>(foe).unwrap().down = true;
+    run(&mut app, 1.5);
+    let before = blows(&app);
+    run(&mut app, 4.0);
+    assert_eq!(blows(&app), before);
+    assert_eq!(minions(&mut app)[0].1.target, None);
+}
+
+#[test]
+fn only_a_knitters_dead_get_up_and_only_so_many_times() {
+    // A plain raiser's skeleton is bones and stays bones.
+    let mut app = app();
+    let me = mage(&mut app, DVec3::new(0.0, 0.0, 6.0), Mastery::Adept);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["raise"], CastType::Summon),
+        Aim::Point(DVec3::ZERO),
+    );
+    run(&mut app, 3.0);
+    let sk = minions(&mut app)[0].0;
+    assert!(app.world.get::<undead::Knits>(sk).is_none());
+    fell(&mut app, sk);
+    run(&mut app, 0.3);
+    assert!(piles(&mut app).is_empty());
+
+    // A knitter's gets up KNIT_TIMES times, each time counted down.
+    let mut app = self::app();
+    let (_, mut sk) = knitter_with_a_skeleton(&mut app);
+    for left in (0..undead::KNIT_TIMES).rev() {
+        fell(&mut app, sk);
+        run(&mut app, undead::KNIT_AFTER + undead::KNIT_SECS + 0.6);
+        let up = minions(&mut app);
+        assert_eq!(up.len(), 1, "it stood again with {left} left");
+        sk = up[0].0;
+        run(&mut app, 0.2);
+        assert_eq!(app.world.get::<undead::Knits>(sk).unwrap().left, left);
+    }
+    fell(&mut app, sk);
+    run(&mut app, 0.3);
+    assert!(piles(&mut app).is_empty(), "it has no rising left");
 }

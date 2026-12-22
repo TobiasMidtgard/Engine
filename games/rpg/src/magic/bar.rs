@@ -32,7 +32,7 @@ const FLASH_SECS: f64 = 1.4;
 /// Every spell's own picture, so two spells of one effect don't share one on the bar or the
 /// Spells page. Each is kept as `spell_<name>`; a spell without one (a later record, a mod's)
 /// shows its record's icon. Drawn by `icons/make_icons.py`, the first seven by hand.
-const PICTURES: [(&str, &str); 36] = [
+const PICTURES: [(&str, &str); 39] = [
     ("spell_spark", include_str!("icons/spark.svg")),
     ("spell_rime", include_str!("icons/rime.svg")),
     ("spell_jolt", include_str!("icons/jolt.svg")),
@@ -75,6 +75,9 @@ const PICTURES: [(&str, &str); 36] = [
     ("spell_mire", include_str!("icons/mire.svg")),
     ("spell_dread", include_str!("icons/dread.svg")),
     ("spell_goad", include_str!("icons/goad.svg")),
+    ("spell_flame_blade", include_str!("icons/flame_blade.svg")),
+    ("spell_frost_blade", include_str!("icons/frost_blade.svg")),
+    ("spell_storm_blade", include_str!("icons/storm_blade.svg")),
 ];
 
 /// The picture name a spell would have: "Flame jet" is `spell_flame_jet`.

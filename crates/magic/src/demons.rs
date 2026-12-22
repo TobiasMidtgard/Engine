@@ -1580,7 +1580,7 @@ pub fn live_hound(
                 m.yaw = yaw_of(d.normalize());
             }
             if u >= 1.0 {
-                m.pos = ground_below(life.queries, m.pos + DVec3::Y * 0.6, life.exclude);
+                m.pos = crate::runtime::footing(life.queries, m.pos, 0.6, life.exclude);
                 if let Some((te, tp)) = life.target
                     && crate::summon::flat_distance(tp, m.pos) <= (bite_reach + 0.5) as f64
                 {
@@ -1702,7 +1702,7 @@ pub fn live_hound(
         }
         let step = (m.vel * dt).as_dvec3() + shove * (6.0 * dt).min(1.0) as f64;
         if step.length_squared() > 1e-10 {
-            m.pos = ground_below(life.queries, m.pos + step + DVec3::Y * 0.5, life.exclude);
+            m.pos = crate::runtime::footing(life.queries, m.pos + step, 0.5, life.exclude);
         }
     }
     m.act = act;
