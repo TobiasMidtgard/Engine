@@ -23,6 +23,8 @@ const POLE: Vec3 = Vec3::new(0.36, 0.28, 0.2);
 const HAFT: Vec3 = Vec3::new(0.58, 0.46, 0.32);
 /// Old iron on a tool.
 const IRON: Vec3 = Vec3::new(0.5, 0.48, 0.45);
+/// Cut turf, grass side up.
+const TURF: Vec3 = Vec3::new(0.16, 0.24, 0.08);
 /// Hemp cord.
 const CORD: Vec3 = Vec3::new(0.55, 0.47, 0.33);
 
@@ -278,18 +280,18 @@ pub fn pick(k: &mut Kit, seed: u64) {
     );
 }
 
-/// A heap of dug earth on y = 0, `w` across and `h` high, lumpy, a few stones in it.
+/// A heap of dug earth on y = 0, `w` across and `h` high, lumpy, sods of turf thrown on it.
 pub fn spoil_heap(k: &mut Kit, w: f32, h: f32, seed: u64) {
     let mut rng = Rng::new(seed ^ 0x5011_0000);
-    let earth = Vec3::new(0.36, 0.29, 0.21);
-    let m = k.get(Part::Stone);
+    let earth = Vec3::new(0.2, 0.15, 0.1);
+    let m = k.get(Part::Plaster);
     let start = m.mesh.vertices.len();
     let lumps = 7;
     for i in 0..lumps {
         let a = rng.range(0.0, TAU);
         let d = rng.range(0.0, w * 0.3);
-        let s = rng.range(0.5, 0.8);
-        let hy = h * s * (1.0 - d / w);
+        let s = rng.range(0.6, 0.85);
+        let hy = h * (0.75 + 0.25 * s) * (1.0 - d / w);
         let c = Vec3::new(a.cos() * d, -hy * 0.3, a.sin() * d);
         m.blob(
             c,
@@ -298,14 +300,17 @@ pub fn spoil_heap(k: &mut Kit, w: f32, h: f32, seed: u64) {
             seed.wrapping_add(i * 13),
         );
     }
-    for i in 0..4 {
+    // Sods of turf cut off the top, thrown on grass side up or down.
+    for i in 0..4u64 {
         let a = rng.range(0.0, TAU);
-        let c = Vec3::new(a.cos() * w * 0.4, 0.04, a.sin() * w * 0.4);
+        let d = rng.range(0.1, w * 0.35);
+        let c = Vec3::new(a.cos() * d, h * 0.55 * (1.0 - d / w), a.sin() * d);
+        let col = if i % 2 == 0 { TURF } else { earth * 0.8 };
         m.blob(
             c,
-            Vec3::splat(rng.range(0.05, 0.09)),
-            STONE * rng.range(0.8, 1.05),
-            seed.wrapping_add(100 + i),
+            Vec3::new(0.16, 0.05, 0.12) * rng.range(0.8, 1.2),
+            col * rng.range(0.9, 1.05),
+            seed.wrapping_add(50 + i),
         );
     }
     // Flat underneath, where it sits on the ground.

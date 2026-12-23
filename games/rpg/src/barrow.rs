@@ -135,10 +135,6 @@ fn sarsen() -> StandardMaterial {
     mat(MaterialPreset::Rock, [0.66, 0.64, 0.58])
 }
 
-fn earth() -> StandardMaterial {
-    mat(MaterialPreset::ForestSoil, [0.52, 0.44, 0.34])
-}
-
 fn bone() -> StandardMaterial {
     StandardMaterial::hex(0xcfc4a8).with_roughness(0.85)
 }
@@ -1590,34 +1586,26 @@ fn forecourt(b: &mut Builder) {
         4421,
         slab(),
     );
-    for (x, z, size, seed) in [
-        (2.9, 22.4, [2.4f32, 0.75, 1.7], 4430u32),
-        (-4.0, 23.2, [1.9, 0.6, 1.5], 4431),
-        (0.9, 24.6, [1.2, 0.35, 0.9], 4432),
+    // What the robbers dug out of the passage, and a spade left in it.
+    let mut k = showcase::outbuilding::Kit::new();
+    for (x, z, w, h, yaw, seed) in [
+        (2.9f32, 22.4f32, 2.4f32, 0.75f32, 0.3f32, 4430u64),
+        (-4.0, 23.2, 1.9, 0.6, 1.2, 4431),
+        (0.9, 24.6, 1.2, 0.35, 2.0, 4432),
     ] {
-        prop(
-            b.c,
-            "barrow robbers' spoil",
-            Transform::from_translation(b.p(x, f64::from(size[1]) * 0.3, z)),
-            Shape::Rock {
-                size,
-                seed,
-                detail: 3,
-            },
-            earth(),
-        );
+        k.place(showcase::outbuilding::at(Vec3::new(x, 0.0, z), yaw), |k| {
+            showcase::campkit::spoil_heap(k, w, h, seed)
+        });
     }
-    // A spade left in the spoil.
-    prop(
-        b.c,
-        "barrow spade",
-        Transform::from_translation(b.p(3.4, 0.7, 22.0))
-            .with_rotation(b.turn() * Quat::from_rotation_z(0.35)),
-        Shape::Cuboid {
-            size: [0.04, 1.3, 0.04],
-        },
-        crate::builder::timber(),
+    k.place(
+        showcase::outbuilding::at(Vec3::new(3.4, 0.25, 22.0), -std::f32::consts::FRAC_PI_2),
+        |k| showcase::campkit::spade(k, 0.35, 4433),
     );
+    b.c.spawn((
+        Name::new("barrow robbers' spoil"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        crate::cave::DenKit(Some(k)),
+    ));
 }
 
 /// The grave robbers' camp west of the forecourt: a cold fire ring, their tent, their pack;
