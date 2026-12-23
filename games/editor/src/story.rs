@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 23] = [
+    let sections: [Section; 24] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2821,6 +2821,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         curfew_panel,
         necro_panel,
         rev_panel,
+        con_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -5517,9 +5518,9 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                 .color(WHEN),
             );
             let how = match (a.passed, a.dark) {
-                (true, _) => "  answered: he lets them pass",
+                (true, _) => "  answered: the watch lets them pass",
                 (false, true) => {
-                    "  out in the dark with no light but his lantern: harder to talk round"
+                    "  out in the dark with no light but the watch's lantern: harder to talk round"
                 }
                 (false, false) => "  a lodging here, a good word or a few chits lets them pass",
             };
@@ -12719,6 +12720,304 @@ fn rev_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             "William of Newburgh, Historia V.22: the Buckingham dead came by night to the bed and \
              lay on the sleeper; Bishop Hugh had a charter of absolution laid on the corpse's \
              breast, and it walked no more.",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// The constable's staff (Round 70): the office, the watch nights and who kept them, the
+/// pennies for the stocks house by house, the hue as it went, and what waits for the next
+/// view (presented, kept quiet, or known to the jurors anyway).
+fn con_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::constable::{Constable, defs, night_words};
+    let Some(s) = world.get_resource::<Constable>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || s.office.is_empty() {
+        return;
+    }
+    let office = engine_script::constable::office_words(world);
+    let stocks = engine_script::constable::stocks_words(world);
+    let hue = engine_script::constable::hue_words(world);
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "The constable's staff"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("constable") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let ash = Color32::from_rgb(0xc8, 0xa8, 0x78);
+    let lamp = Color32::from_rgb(0xe8, 0xb0, 0x5a);
+    let green = Color32::from_rgb(0x9a, 0xb8, 0xa0);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    // A row: a mark, a name, what of them.
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    // The office.
+    frame(
+        Color32::from_rgb(0x14, 0x11, 0x0c),
+        Color32::from_rgb(0x8a, 0x6e, 0x46),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("You").strong().size(14.0).color(SPEAKER));
+            ui.label(RichText::new(&office).size(12.5).color(ink));
+        });
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            let col = match s.office.as_str() {
+                "serving" => ash,
+                "done" => green,
+                "chosen" => WHEN,
+                _ => theme::TEXT_DIM,
+            };
+            pill(
+                ui,
+                &format!("named at the view of day {}, by {}", s.term_day, d.reeve),
+                col,
+            );
+            ui.label(
+                RichText::new(format!("The stocks: {stocks}."))
+                    .size(12.0)
+                    .color(ink),
+            );
+            ui.label(
+                RichText::new(format!("{hue}."))
+                    .size(12.0)
+                    .color(if s.hue.open() { ODDS_BAD } else { ink }),
+            );
+        });
+    });
+    // The watch.
+    if !s.nights.is_empty() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x0e, 0x10, 0x16),
+            Color32::from_rgb(0x4a, 0x58, 0x78),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("The watch at the cross")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            for n in &s.nights {
+                ui.label(
+                    RichText::new(night_words(n.night - s.term_day))
+                        .size(12.0)
+                        .italics()
+                        .color(lamp),
+                );
+                for w in &n.on {
+                    let told = n.told.contains(w);
+                    let (mark, col, words) = if n.defaulted.contains(w) {
+                        ("×", ODDS_BAD, "told, and never came")
+                    } else if n.kept.contains(w) {
+                        ("✔", ODDS_GOOD, "kept the watch with a lantern")
+                    } else if told {
+                        ("·", ODDS_GOOD, "told; at the cross at the bell")
+                    } else if n.judged {
+                        ("×", ODDS_BAD, "never told: your neglect")
+                    } else {
+                        ("·", theme::TEXT_DIM, "not told yet")
+                    };
+                    row(ui, mark, col, w, words);
+                }
+            }
+        });
+    }
+    // The stocks.
+    if !s.stocks.is_empty() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x12, 0x10, 0x0c),
+            Color32::from_rgb(0x6a, 0x5a, 0x3a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("A penny a house for the stocks")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            for h in &d.houses {
+                let (mark, col, words) = if s.refused.contains(h) {
+                    ("×", ODDS_BAD, "would not pay")
+                } else if s.asked.contains(h) {
+                    ("✔", ODDS_GOOD, "paid a penny")
+                } else {
+                    ("·", theme::TEXT_DIM, "not asked")
+                };
+                row(ui, mark, col, h, words);
+            }
+            let (mark, col) = match s.stocks.as_str() {
+                "mended" => ("✔", ODDS_GOOD),
+                "kept" => ("×", ODDS_BAD),
+                _ => ("·", theme::TEXT_DIM),
+            };
+            row(
+                ui,
+                mark,
+                col,
+                &d.wright,
+                &format!("makes new stocks for {} chits", d.cost()),
+            );
+        });
+    }
+    // The hue.
+    if s.hue.raised() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x16, 0x0e, 0x0e),
+            Color32::from_rgb(0x88, 0x4a, 0x44),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("Hue and cry")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            let h = &d.hue;
+            let step = |ui: &mut egui::Ui, done: bool, who: &str, words: &str| {
+                row(
+                    ui,
+                    if done { "✔" } else { "·" },
+                    if done { ODDS_GOOD } else { theme::TEXT_DIM },
+                    who,
+                    words,
+                );
+            };
+            step(
+                ui,
+                true,
+                &h.by,
+                &format!("raised it on {}: {} gone", h.on, h.what),
+            );
+            step(ui, s.hue.heard, "", "you heard it");
+            step(ui, s.hue.came, "", "you came");
+            if !s.hue.asked.is_empty() {
+                step(
+                    ui,
+                    true,
+                    "",
+                    &format!("you asked {}", s.hue.asked.join(", ")),
+                );
+            }
+            step(ui, s.hue.found, "", &format!("{} found", h.what));
+            let word = match (s.hue.word.as_str(), s.hue.right) {
+                ("justly" | "unjustly", Some(true)) => {
+                    format!("your word: raised {}; the truth", s.hue.word)
+                }
+                ("justly" | "unjustly", _) => format!("your word: raised {}; wrong", s.hue.word),
+                ("cold", _) => "it went cold; you never came".to_string(),
+                _ => "your word to the reeve: justly or unjustly?".to_string(),
+            };
+            let col = match s.hue.right {
+                Some(true) => ODDS_GOOD,
+                Some(false) => ODDS_BAD,
+                None => theme::TEXT_DIM,
+            };
+            row(ui, "»", col, "", &word);
+            if !h.idle.is_empty() {
+                row(ui, "×", ODDS_BAD, &h.idle, "heard it and stayed at work");
+            }
+        });
+    }
+    // For the next view.
+    if !s.faults.is_empty() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x10, 0x12, 0x10),
+            Color32::from_rgb(0x5a, 0x6a, 0x5a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(if s.presented {
+                    "What the view heard"
+                } else {
+                    "For the next view"
+                })
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+            );
+            for f in &s.faults {
+                let mine = f.who == engine_script::case::PLAYER;
+                ui.horizontal_wrapped(|ui| {
+                    let (t, c) = match f.state.as_str() {
+                        "presented" if mine => ("the jurors presented you", ODDS_BAD),
+                        "presented" => ("presented", ash),
+                        "kept" => ("kept quiet", green),
+                        "known" => ("kept quiet; the jurors knew", ODDS_BAD),
+                        _ if mine => ("your own", ODDS_BAD),
+                        _ => ("yours to present", theme::TEXT_DIM),
+                    };
+                    pill(ui, t, c);
+                    ui.label(
+                        RichText::new(if mine { "you" } else { f.who.as_str() })
+                            .size(12.0)
+                            .strong()
+                            .color(SPEAKER),
+                    );
+                });
+                ui.label(
+                    RichText::new(format!("{}; in mercy {}", f.fault, f.fine))
+                        .size(12.0)
+                        .color(ink),
+                );
+            }
+        });
+    }
+    ui.label(
+        RichText::new(
+            "Statute of Winchester (1285): the watch kept in every town, the hue followed by all \
+             who hear it. Downham court rolls: three men presented for not keeping the watch \
+             after the constable's summons (1363); two constables amerced for gathering money \
+             for stocks and keeping it (1412).",
         )
         .italics()
         .size(11.5)

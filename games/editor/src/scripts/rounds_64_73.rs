@@ -187,7 +187,7 @@ fn wounds_stand_in_rpg(world: &mut World) {
     });
 }
 
-/// Ewan Dray, the carter (talker, stand-in body), and the cudgel he comes at the player with.
+/// Ewan Dray, the carter (talker, stand-in body), and the cudgel they come at the player with.
 fn wounds_folk(world: &mut World, editor: &mut Editor) {
     let feet = WOUNDS_EWAN;
     let d = DVec3::new(WOUNDS_ME.x - feet.x, 0.0, WOUNDS_ME.z - feet.z);
@@ -281,7 +281,7 @@ fn wounds_clear(world: &mut World, keep: &[&str]) {
     }
 }
 
-/// Everyone at their morning: the healer at her table, the reeve by the cross, the carter where
+/// Everyone at their morning: the healer at their table, the reeve by the cross, the carter where
 /// the fray will be.
 fn wounds_places(world: &mut World) {
     stranger_put(world, "Una Vell", SICK_UNA, SICK_TABLE + DVec3::Z);
@@ -420,7 +420,7 @@ fn wounds_linen(world: &mut World, on: bool) -> bool {
     true
 }
 
-/// The fray over: Ewan puts the cudgel away and goes off toward the gate, about his day.
+/// The fray over: Ewan puts the cudgel away and goes off toward the gate, about their day.
 fn wounds_fray_over(world: &mut World) -> bool {
     let gone: Vec<Entity> = world
         .query::<(Entity, &Name)>()
@@ -582,7 +582,7 @@ fn wounds_held(world: &mut World) -> bool {
     case_show(world, None)
 }
 
-/// To the healer at her table, the rest of the noon.
+/// To the healer at their table, the rest of the noon.
 fn wounds_back_to_una(world: &mut World) -> bool {
     stranger_put(world, "Una Vell", SICK_UNA, SICK_TABLE + DVec3::Z);
     wounds_talk(world, "Una Vell", SICK_SEAT)
@@ -776,11 +776,11 @@ fn wounds_cell_view(_: &mut World) -> (DVec3, DVec3) {
 /// player with a cudgel south of the cross and cuts their forearm and smashes their knee; the
 /// player gives back a bruise (SHOT-ONLY: the blows written as the RPG's combat writes them,
 /// the wounds as the RPG's sheet would have them), and Ewan, having started it, lets it lie. At
-/// Una Vell's the player says "I'm hurt": she names each wound and whose work it was, binds the
+/// Una Vell's the player says "I'm hurt": they name each wound and whose work it was, binds the
 /// bleeding for three chits, and the panel shows the body. The player takes it to the reeve;
 /// at noon by the cross Una swears to the wounds for no fee, the reeve has Ewan pay the bot,
-/// the healer and the days lost, in mercy for the blood (Brightwaltham, 1293), and holds him at
-/// the lockup until Una swears the player out of danger, which she does the next noon once the
+/// the healer and the days lost, in mercy for the blood (Brightwaltham, 1293), and holds Ewan at
+/// the lockup until Una swears the player out of danger, which they do the next noon once the
 /// wounds are closed. Then the player's sword snaps passing the smithy (SHOT-ONLY: the RPG's
 /// gear_broke written): Garr Holm hails them, names what's worn and mends it for a tenth of
 /// its worth. `wounds_before`: the same yard and steps, the story as it was.
@@ -1274,8 +1274,8 @@ fn wounds_before_moments() -> Vec<LiveMoment> {
 /// The arms shots' SHOT-ONLY spots in the law shots' market yard: where the player stands
 /// armed south of the cross on the first market morning and Ewan Dray passes them, where the
 /// watch comes from (the yard's south-west), the reeve's trestle east of the cross the taken
-/// arms are laid on and the reeve behind it, where Imke Dunmore keeps out of the way that morning, her spot at
-/// Halfbell's door the next, where the player stands before her, and her bar behind her.
+/// arms are laid on and the reeve behind it, where Imke Dunmore keeps out of the way that morning, their spot at
+/// Halfbell's door the next, where the player stands before them, and their bar behind them.
 const ARMS_ME: DVec3 = DVec3::new(4.0, 0.6, 2.4);
 const ARMS_EWAN: DVec3 = DVec3::new(6.4, 0.0, 2.9);
 const ARMS_CORRAN_FROM: DVec3 = DVec3::new(0.4, 0.0, 5.4);
@@ -1291,9 +1291,9 @@ const ARMS_IMKE: DVec3 = DVec3::new(11.0, 0.0, 3.4);
 const ARMS_BY_IMKE: DVec3 = DVec3::new(9.5, 0.6, 3.0);
 const ARMS_BAR: DVec3 = DVec3::new(11.9, 0.0, 2.5);
 const ARMS_BAR_TOP: f64 = 0.95;
-/// The view: the constable before the cross and the reeve at his trestle, facing the
+/// The view: the constable before the cross and the reeve at their trestle, facing the
 /// households' row south of them (the player at its east end, nearest the yard); that evening
-/// Wenna Kell in the open yard with the player before her, the reeve back at his trestle out of
+/// Wenna Kell in the open yard with the player before them, the reeve back at their trestle out of
 /// earshot.
 const ARMS_CONSTABLE: DVec3 = DVec3::new(3.7, 0.0, 0.1);
 const ARMS_VIEW_REEVE: DVec3 = ARMS_REEVE;
@@ -1441,7 +1441,7 @@ fn arms_stand_in_rpg(world: &mut World) {
     });
 }
 
-/// Wenna Kell's wool cloak, off her peg, on the player's back (SHOT-ONLY: the evening's stack).
+/// Wenna Kell's wool cloak, off their peg, on the player's back (SHOT-ONLY: the evening's stack).
 fn arms_put_on_cloak(world: &mut World) {
     if let Some(mut s) = world.get_resource_mut::<ArmsStandIn>()
         && let Some(st) = s.0["stacks"].as_array_mut()
@@ -2251,7 +2251,7 @@ fn arms_handed_back(world: &mut World) -> bool {
 }
 
 /// The next morning (once): the clock to half past seven, a night at Halfbell counted; Imke at
-/// her door with her bar behind her, the player setting out past her, armed.
+/// their door with their bar behind them, the player setting out past them, armed.
 fn arms_host_morning(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -2302,7 +2302,7 @@ fn arms_talk_view(world: &mut World) -> (DVec3, DVec3) {
     bones_pair(p, q)
 }
 
-/// The player and Imke at her door, side on, her bar behind her.
+/// The player and Imke at their door, side on, their bar behind them.
 fn arms_host_view(world: &mut World) -> (DVec3, DVec3) {
     let p = fence_player_at(world);
     let q = bones_at(world, "Imke Dunmore").unwrap_or(ARMS_IMKE);
@@ -2417,8 +2417,8 @@ fn arms_view_me(world: &mut World) -> (DVec3, DVec3) {
 }
 
 /// The evening (once): half past four, the market closed; the view's folk gone home, their
-/// arms put away, the reeve back at his trestle; the player, in a wool cloak off Wenna Kell's
-/// peg, stops before her in the open yard.
+/// arms put away, the reeve back at their trestle; the player, in a wool cloak off Wenna Kell's
+/// peg, stops before them in the open yard.
 fn arms_evening(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -2457,7 +2457,7 @@ fn arms_wenna_view(world: &mut World) -> (DVec3, DVec3) {
 }
 
 /// The cloak taken back (it left the stand-in's stacks with Wenna's cry; drawn a moment later,
-/// so her cry is filmed with it still on the player's back): off the player, folded over
+/// so their cry is filmed with it still on the player's back): off the player, folded over
 /// Wenna's forearm on the side towards the player and the camera.
 fn arms_cloak_back(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -2500,14 +2500,14 @@ fn arms_cloak_back(world: &mut World) -> bool {
 /// the RPG's belongings as a stand-in): Ewan Dray, passing, tells them to put it away, and the
 /// watch comes from the gate and warns them once; a quarter hour on, still armed, the watch
 /// has the arms off them to the reeve. At the noon court the reeve asks Imke, whose roof they
-/// slept under, whether she told them to leave their arms with her; she didn't, and is in
+/// slept under, whether Imke told them to leave their arms at the bar; Imke didn't, and is in
 /// mercy two chits; the player pays a fifth of what the arms are worth and has them back
 /// (Northampton, 1328; London, 1353). The next morning Imke warns them as they set out and
-/// keeps the arms behind her bar. The day after, the player takes them back for the view of
+/// keeps the arms behind their bar. The day after, the player takes them back for the view of
 /// arms (Winchester, 1285): the constable calls the households to the cross and views what
 /// each keeps (Orm Saddler's spear rusted through, a default), then the player's by their
 /// worth, and the battered mail is a default. That evening, in a wool cloak taken off Wenna
-/// Kell's peg, the player stops before her: she knows it, takes it back and lays the charge. `arms_before`: the same yard
+/// Kell's peg, the player stops before Wenna: Wenna knows it, takes it back and lays the charge. `arms_before`: the same yard
 /// and steps, the story as it was.
 pub fn arms_shots(dir: String, before: bool) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
@@ -2924,7 +2924,7 @@ fn arms_moments() -> Vec<LiveMoment> {
 
 /// Before this round: the same mornings, noon, view day and evening, the story as it was
 /// (nobody remarks on the sword, no watch, no court, Imke says nothing of arms, no view, Wenna
-/// doesn't know her cloak).
+/// doesn't know their cloak).
 fn arms_before_moments() -> Vec<LiveMoment> {
     vec![
         LiveMoment {
@@ -3012,7 +3012,7 @@ fn arms_before_moments() -> Vec<LiveMoment> {
 
 const OFFICES_YARN: &str = "dialogue/shared/offices.yarn";
 /// The view of frankpledge before the reeve's trestle: the chief pledges in a front row facing
-/// him, their households behind them, the player at the front row's east end.
+/// them, their households behind them, the player at the front row's east end.
 const OFFICES_FRONT_Z: f64 = 1.05;
 const OFFICES_BACK_Z: f64 = 2.2;
 const OFFICES_FRONT: [(&str, f64); 3] =
@@ -3024,13 +3024,13 @@ const OFFICES_BACK: [(&str, f64); 4] = [
     ("Wenna Kell", 7.4),
 ];
 const OFFICES_ME_X: f64 = 8.1;
-/// Wenna Kell before her door with her ale-stake out (SHOT-ONLY: the yard has no tavern), her
-/// barrel and quart beside her.
+/// Wenna Kell before their door with their ale-stake out (SHOT-ONLY: the yard has no tavern), their
+/// barrel and quart beside them.
 const OFFICES_WENNA: DVec3 = DVec3::new(2.75, 0.0, 3.45);
 const OFFICES_WENNA_BARREL: DVec3 = DVec3::new(2.1, 0.0, 3.0);
 const OFFICES_WENNA_STAKE: DVec3 = DVec3::new(1.55, 0.0, 2.5);
 const OFFICES_BY_WENNA: DVec3 = DVec3::new(3.85, 0.6, 4.2);
-/// Gerda Lowe at her own door across the yard, her ale-wisp out.
+/// Gerda Lowe at their own door across the yard, their ale-wisp out.
 const OFFICES_GERDA: DVec3 = DVec3::new(7.7, 0.0, 4.55);
 const OFFICES_GERDA_BARREL: DVec3 = DVec3::new(8.35, 0.0, 4.2);
 const OFFICES_GERDA_STAKE: DVec3 = DVec3::new(8.85, 0.0, 3.7);
@@ -3360,8 +3360,8 @@ fn offices_tithings(world: &mut World) -> bool {
     case_mark(world)
 }
 
-/// The view from the yard's south-east: the reeve behind his trestle, the chief pledges in a
-/// row before him and their households behind, the player at the end.
+/// The view from the yard's south-east: the reeve behind their trestle, the chief pledges in a
+/// row before them and their households behind, the player at the end.
 fn offices_view_view(_: &mut World) -> (DVec3, DVec3) {
     (DVec3::new(10.6, 3.0, 6.6), DVec3::new(6.2, 0.75, 0.8))
 }
@@ -3393,7 +3393,7 @@ fn offices_oath_view(world: &mut World) -> (DVec3, DVec3) {
     )
 }
 
-/// The reeve's talk at the trestle: the player before him.
+/// The reeve's talk at the trestle: the player before them.
 fn offices_to_reeve(world: &mut World) -> bool {
     let me = DVec3::new(6.5, 0.6, 0.35);
     offices_talk(world, "Aldous Penn", me)
@@ -3452,8 +3452,8 @@ fn offices_view_over(world: &mut World) {
 }
 
 /// Wenna's brew day (once): the view over, three days on at a quarter past nine; Wenna before
-/// her door with the ale-stake out, the player coming across the yard. Her ale is up (SHOT-ONLY:
-/// thin, the quart not sealed, as the story's roll could have it).
+/// their door with the ale-stake out, the player coming across the yard. Their ale is up
+/// (SHOT-ONLY: thin, the quart not sealed, as the story's roll could have it).
 fn offices_wenna_morning(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -3487,7 +3487,7 @@ fn offices_wenna_morning(world: &mut World) -> bool {
     if !stranger_settled(world) {
         return false;
     }
-    // The clock landed: her ale goes up now.
+    // The clock landed: their ale goes up now.
     static UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !UP.swap(true, std::sync::atomic::Ordering::SeqCst) {
         let _ = call_api(
@@ -3504,7 +3504,7 @@ fn offices_wenna_morning(world: &mut World) -> bool {
     case_show(world, None)
 }
 
-/// Wenna, her stake and barrel, and the player coming, from the yard's south.
+/// Wenna, their stake and barrel, and the player coming, from the yard's south.
 fn offices_wenna_view(world: &mut World) -> (DVec3, DVec3) {
     let p = fence_player_at(world);
     let q = bones_at(world, "Wenna Kell").unwrap_or(OFFICES_WENNA);
@@ -3516,7 +3516,7 @@ fn offices_wenna_view(world: &mut World) -> (DVec3, DVec3) {
 }
 
 /// Maddy Croft's (once): the next day at nine, behind Halfbell's bar with a thin brew and a
-/// gallon to offer; the player before her.
+/// gallon to offer; the player before them.
 fn offices_maddy_morning(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -3548,8 +3548,8 @@ fn offices_maddy_morning(world: &mut World) -> bool {
     offices_talk(world, "Maddy Croft", ARMS_BY_IMKE)
 }
 
-/// Gerda Lowe's (once): three days on at eleven, her ale-wisp out and half her brew sold
-/// already; she cries for the taster as they come.
+/// Gerda Lowe's (once): three days on at eleven, their ale-wisp out and half their brew sold
+/// already; they cry for the taster as the player comes.
 fn offices_gerda_morning(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -3671,7 +3671,7 @@ fn offices_next_view(world: &mut World) -> bool {
     case_show(world, None)
 }
 
-/// Gerda answering before the reeve, the player by her.
+/// Gerda answering before the reeve, the player by them.
 fn offices_gerda_answers_view(world: &mut World) -> (DVec3, DVec3) {
     offices_speaker_view(world, "Gerda Lowe")
 }
@@ -3685,10 +3685,10 @@ fn offices_gerda_answers_view(world: &mut World) -> (DVec3, DVec3) {
 /// the reception as done); they swear with a hand raised and pay the penny, and are of the
 /// Valley (the Laws of Henry I). The homage names them ale-taster with Orm Saddler; at the
 /// reeve's trestle they say they'll serve (Horstead: pay to be excused, or be amerced).
-/// Three days on Wenna Kell's ale-stake is out and she cries for the taster: thin, and her
+/// Three days on Wenna Kell's ale-stake is out and they cry for the taster: thin, and their
 /// quart not sealed; half the price, and the quart for the court. Maddy Croft offers a gallon
-/// to call her thin ale good; the player won't. Gerda Lowe has sold half her brew before the
-/// taster came, and says she brews as she likes (Wakefield, 1275). Ostrow greets the player
+/// to call their thin ale good; the player won't. Gerda Lowe has sold half their brew before the
+/// taster came, and says they brew as they like (Wakefield, 1275). Ostrow greets the player
 /// as ale-taster. At the next view the player's presentments are read and the brewers amerced
 /// (Earls Colne, 1406), Gerda defiant; the office done well. `offices_before`: the same yard
 /// and steps, the story as it was.
@@ -4321,7 +4321,7 @@ const CURFEW_HOUSE_HALF: [f64; 3] = [1.1, 1.15, 1.4];
 const CURFEW_HOUSE_R: f64 = 1.5;
 /// Under the shutter, ear to it.
 const CURFEW_AT_WALL: DVec3 = DVec3::new(2.45, 0.6, 4.4);
-/// Where the watch meets the player in the dark yard, and he comes from.
+/// Where the watch meets the player in the dark yard, and they come from.
 const CURFEW_STREET: DVec3 = DVec3::new(7.6, 0.6, 5.4);
 const CURFEW_CORRAN_STREET: DVec3 = DVec3::new(6.5, 0.0, 4.5);
 /// Corran Pike by the cross with the bell, and the player near enough to hear it cried.
@@ -4585,7 +4585,7 @@ fn curfew_told(world: &mut World) -> bool {
     case_show(world, Some("curfew"))
 }
 
-/// The talk with Maddy at her bar.
+/// The talk with Maddy at their bar.
 fn curfew_to_maddy(world: &mut World) -> bool {
     let Some(at) = bones_at(world, "Maddy Croft") else {
         return false;
@@ -4606,7 +4606,7 @@ fn curfew_to_maddy(world: &mut World) -> bool {
 }
 
 /// Home through the dark yard (once): half past ten, the player out in the street with no
-/// light, Corran on his round with his lantern; he asks who goes there (NPC AI's challenge,
+/// light, Corran on their round with their lantern; they ask who goes there (NPC AI's challenge,
 /// written by the shot as its watch would).
 fn curfew_street(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -4626,7 +4626,8 @@ fn curfew_street(world: &mut World) -> bool {
 }
 
 /// NPC AI's watchman asks who goes there (SHOT-ONLY: written by the shot); with `dark`, no
-/// light on them but his (the light the renderer measured on them set so for the question).
+/// light on them but the watchman's own (the light the renderer measured on them set so for
+/// the question).
 fn curfew_challenge(world: &mut World, dark: bool) {
     let me = engine_script::quest_world::player(world);
     let guard = named_entity(world, "Corran Pike");
@@ -4651,14 +4652,14 @@ fn curfew_challenge(world: &mut World, dark: bool) {
     crate::story::open(world, "dialogue/shared/law.yarn");
 }
 
-/// The player and the watchman in the dark yard, his lantern between them.
+/// The player and the watchman in the dark yard, the watchman's lantern between them.
 fn curfew_street_view(world: &mut World) -> (DVec3, DVec3) {
     let p = fence_player_at(world);
     let q = bones_at(world, "Corran Pike").unwrap_or(CURFEW_CORRAN_STREET);
     bones_pair(p, q)
 }
 
-/// At the healer's wall (once): ten past eleven, the player still under her shutter, Una
+/// At the healer's wall (once): ten past eleven, the player still under the healer's shutter, Una
 /// within.
 fn curfew_eaves(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -4753,8 +4754,8 @@ fn curfew_view_day(world: &mut World) -> bool {
     case_show(world, Some("offices"))
 }
 
-/// The view from behind the reeve's shoulder, north-east of his trestle: those who present
-/// facing him, the row of tithings behind them.
+/// The view from behind the reeve's shoulder, north-east of their trestle: those who present
+/// facing them, the row of tithings behind them.
 fn curfew_court_view(_: &mut World) -> (DVec3, DVec3) {
     (DVec3::new(8.0, 3.0, -4.4), DVec3::new(5.9, 0.7, 0.5))
 }
@@ -4765,7 +4766,7 @@ fn curfew_court_view(_: &mut World) -> (DVec3, DVec3) {
 /// watch's question written as NPC AI's watch would, the clock jumped between hours). The
 /// player is of the Valley, sworn into Imke Dunmore's tithing (SHOT-ONLY: as done at an
 /// earlier view). At a quarter to nine Maddy Croft calls the last cups at Halfbell's bar; at
-/// nine Corran Pike cries the curfew at the cross and Maddy turns her drinkers out (London,
+/// nine Corran Pike cries the curfew at the cross and Maddy turns their drinkers out (London,
 /// 1285: no taverner to keep open after curfew); the player stays, is told again, and pays two
 /// chits to sit on, the shutters closed. Out in the dark at half past ten the watch asks who
 /// goes there, knows they came out of Maddy's, and lets them home, in Imke Dunmore's ten but
@@ -4824,7 +4825,7 @@ pub fn curfew_shots(dir: String, before: bool) -> ShotScript {
         ] {
             let _ = call_api(world, "story.fair", args);
         }
-        // Received at an earlier court, Imke Dunmore answering for them, and sworn into her
+        // Received at an earlier court, Imke Dunmore answering for them, and sworn into their
         // tithing at an earlier view (SHOT-ONLY: R59's reception and R66's oath as done).
         engine_script::stranger::restore(
             world,
@@ -5898,7 +5899,7 @@ fn necro_to_corran(world: &mut World) -> bool {
     )
 }
 
-/// The reeve behind his trestle.
+/// The reeve behind their trestle.
 fn necro_to_reeve(world: &mut World) -> bool {
     let _ = call_api(world, "story.stop", json!({}));
     offices_hush(world);
@@ -6037,7 +6038,7 @@ fn necro_burn(world: &mut World) -> bool {
     case_mark(world)
 }
 
-/// The afternoon (once): the keeper at Simkin's grave with the head, the player with her.
+/// The afternoon (once): the keeper at Simkin's grave with the head, the player with them.
 fn necro_lay_day(world: &mut World) -> bool {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -6149,7 +6150,7 @@ pub fn necro_shots(dir: String, before: bool) -> ShotScript {
         ] {
             let _ = call_api(world, "story.fair", args);
         }
-        // Received at an earlier court, Imke Dunmore answering for them, and sworn into her
+        // Received at an earlier court, Imke Dunmore answering for them, and sworn into their
         // tithing (SHOT-ONLY: R59's reception and R66's oath as done).
         engine_script::stranger::restore(
             world,
@@ -7313,7 +7314,7 @@ pub fn rev_shots(dir: String, before: bool) -> ShotScript {
         ] {
             let _ = call_api(world, "story.fair", args);
         }
-        // Received at an earlier court, Imke Dunmore answering for them, and sworn into her
+        // Received at an earlier court, Imke Dunmore answering for them, and sworn into their
         // tithing (SHOT-ONLY: R59's reception and R66's oath as done).
         engine_script::stranger::restore(
             world,
@@ -7726,6 +7727,1375 @@ fn rev_before_moments() -> Vec<LiveMoment> {
             name: "r69b_04_noon_nobody",
             when: |w| case_since(w) > 12.0,
             camera: rev_noon_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+// ------------------------------------------------------------------------------------------
+// Round 70: the constable's staff (constable.rs). The view of frankpledge names the player
+// constable after a year at the ale; the watch at the cross with lanterns; a penny a house for
+// new stocks; the hue at the greengrocer's board; the purse in the bean rows; the word to the
+// reeve; the presentments at the next view.
+
+const CON_YARN: &str = "dialogue/shared/constable.yarn";
+/// The watch at the cross by night, the player coming across the yard to them.
+const CON_WATCH_A: DVec3 = DVec3::new(3.85, 0.0, -0.25);
+const CON_WATCH_B: DVec3 = DVec3::new(5.35, 0.0, -0.05);
+const CON_WATCH_ME: DVec3 = DVec3::new(6.9, 0.6, 2.9);
+/// The stocks (SHOT-ONLY), between the cross and the pillory, facing the yard.
+const CON_STOCKS: DVec3 = DVec3::new(5.9, 0.0, -3.2);
+/// Hild Saddler's board of greens (SHOT-ONLY) north-east of the bakery: Hild behind it, Bee
+/// Lowe before it, the player across the yard.
+const CON_BOARD: DVec3 = DVec3::new(4.7, 0.0, 7.0);
+const CON_HILD: DVec3 = DVec3::new(4.75, 0.0, 7.75);
+const CON_BEE: DVec3 = DVec3::new(4.2, 0.0, 6.15);
+const CON_HUE_ME: DVec3 = DVec3::new(7.4, 0.6, 4.3);
+const CON_BY_BEE: DVec3 = DVec3::new(5.2, 0.6, 5.3);
+/// The bean rows (SHOT-ONLY) beyond the board, the purse trodden in at the foot of the first
+/// row, Cobb Marsh hoeing there.
+const CON_BEANS_Z: [f64; 3] = [9.2, 9.95, 10.7];
+const CON_BEANS_X: (f64, f64) = (5.6, 8.8);
+const CON_PURSE: DVec3 = DVec3::new(6.65, 0.03, 8.95);
+const CON_COBB: DVec3 = DVec3::new(8.4, 0.0, 8.35);
+const CON_ASK_ME: DVec3 = DVec3::new(9.5, 0.6, 7.55);
+const CON_FOUND_ME: DVec3 = DVec3::new(5.9, 0.6, 8.3);
+/// Cobb beyond the purse when it is found, clear of the camera's line to it.
+const CON_COBB_FOUND: DVec3 = DVec3::new(8.3, 0.0, 9.1);
+/// Where the neighbours are when the hue goes up (they turn out to the board).
+const CON_FOLLOW: [(&str, DVec3); 4] = [
+    ("Orm Saddler", DVec3::new(9.4, 0.0, 10.6)),
+    ("Brannoc Tull", DVec3::new(10.6, 0.0, 5.6)),
+    ("Corin Wainer", DVec3::new(0.2, 0.0, 9.2)),
+    ("Gerda Lowe", OFFICES_GERDA),
+];
+/// The folk the yard lacks (talkers with stand-in bodies), parked off-shot.
+const CON_FOLK: [(&str, &str, u32); 5] = [
+    ("Brannoc Tull", "potter", 0x7a5a44),
+    ("Corin Wainer", "carpenter", 0x6a5a3a),
+    ("Bee Lowe", "laundress", 0xb8a07a),
+    ("Hild Saddler", "greengrocer", 0x6a7a3a),
+    ("Cobb Marsh", "field hand", 0x5a5a4a),
+];
+const CON_VIEW_DAY: u64 = 33;
+const CON_NEXT_VIEW: u64 = 61;
+const CON_GREEN: u32 = 0x4f7a2e;
+
+fn con_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in CON_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(150.0 + 2.0 * i as f64, 0.0, 70.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// The stocks (SHOT-ONLY): split and leaning before the constable's year (`whole` false), new
+/// oak once the wright has been paid.
+fn con_stocks(world: &mut World, whole: bool) {
+    use engine::render::MaterialPreset;
+    arms_despawn(world, "The stocks");
+    let old = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let new = StandardMaterial::hex(0xb08a5a).with_roughness(0.7);
+    let wood = if whole { new } else { old };
+    let iron = StandardMaterial::hex(0x3a3a3e).with_metallic(0.8);
+    let c = CON_STOCKS;
+    let one = Vec3::ONE;
+    let cuboid = |x: f64, y: f64, z: f64| Shape::Cuboid {
+        size: [x as f32, y as f32, z as f32],
+    };
+    // The sill and the two posts.
+    necro_part(
+        world,
+        "The stocks sill",
+        c + DVec3::new(0.0, 0.08, 0.0),
+        Quat::IDENTITY,
+        one,
+        cuboid(1.9, 0.16, 0.36),
+        wood,
+    );
+    for (k, side) in [-0.85f64, 0.85].into_iter().enumerate() {
+        let lean = if whole || k == 0 {
+            Quat::IDENTITY
+        } else {
+            Quat::from_rotation_z(-0.32)
+        };
+        let dx = if whole || k == 0 { 0.0 } else { 0.14 };
+        necro_part(
+            world,
+            "The stocks post",
+            c + DVec3::new(side + dx, 0.55, 0.0),
+            lean,
+            one,
+            cuboid(0.16, 0.95, 0.2),
+            wood,
+        );
+    }
+    if whole {
+        // The two boards, the ankle holes cut between them (dark), the hasp.
+        necro_part(
+            world,
+            "The stocks lower board",
+            c + DVec3::new(0.0, 0.36, 0.0),
+            Quat::IDENTITY,
+            one,
+            cuboid(1.56, 0.2, 0.09),
+            wood,
+        );
+        necro_part(
+            world,
+            "The stocks upper board",
+            c + DVec3::new(0.0, 0.62, 0.0),
+            Quat::IDENTITY,
+            one,
+            cuboid(1.56, 0.26, 0.09),
+            wood,
+        );
+        for k in 0..4 {
+            necro_part(
+                world,
+                "The stocks hole",
+                c + DVec3::new(-0.6 + k as f64 * 0.4, 0.47, 0.0),
+                Quat::IDENTITY,
+                one,
+                cuboid(0.13, 0.11, 0.1),
+                StandardMaterial::hex(0x1a1410),
+            );
+        }
+        necro_part(
+            world,
+            "The stocks hasp",
+            c + DVec3::new(0.74, 0.52, 0.05),
+            Quat::IDENTITY,
+            one,
+            cuboid(0.05, 0.26, 0.02),
+            iron,
+        );
+    } else {
+        // The board split: one half on the ground, the other hanging.
+        necro_part(
+            world,
+            "The stocks board, split",
+            c + DVec3::new(-0.35, 0.5, 0.0),
+            Quat::from_rotation_z(0.12),
+            one,
+            cuboid(0.8, 0.24, 0.09),
+            wood,
+        );
+        necro_part(
+            world,
+            "The stocks board, fallen",
+            c + DVec3::new(0.45, 0.06, 0.32),
+            Quat::from_rotation_y(0.5) * Quat::from_rotation_x(1.5),
+            one,
+            cuboid(0.75, 0.24, 0.09),
+            wood,
+        );
+    }
+}
+
+/// Hild Saddler's board (SHOT-ONLY): a trestle of greens, onions and a basket of beans.
+fn con_board(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The greengrocer's board").is_some() {
+        return;
+    }
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let c = CON_BOARD;
+    let one = Vec3::ONE;
+    necro_part(
+        world,
+        "The greengrocer's board",
+        c + DVec3::new(0.0, 0.74, 0.0),
+        Quat::IDENTITY,
+        one,
+        Shape::Cuboid {
+            size: [1.6, 0.06, 0.7],
+        },
+        wood,
+    );
+    for (dx, dz) in [(-0.7, -0.28), (0.7, -0.28), (-0.7, 0.28), (0.7, 0.28)] {
+        necro_part(
+            world,
+            "The greengrocer's board leg",
+            c + DVec3::new(dx, 0.36, dz),
+            Quat::IDENTITY,
+            one,
+            Shape::Cuboid {
+                size: [0.06, 0.72, 0.06],
+            },
+            wood,
+        );
+    }
+    let green = StandardMaterial::hex(CON_GREEN).with_roughness(0.9);
+    let onion = StandardMaterial::hex(0xd8c39a).with_roughness(0.6);
+    let leek = StandardMaterial::hex(0x8fb070).with_roughness(0.8);
+    for k in 0..5 {
+        necro_part(
+            world,
+            "A cabbage",
+            c + DVec3::new(-0.6 + k as f64 * 0.12, 0.86, -0.1 + (k % 2) as f64 * 0.16),
+            Quat::IDENTITY,
+            Vec3::splat(0.1),
+            Shape::Sphere {
+                radius: 1.0,
+                segments: 12,
+            },
+            green,
+        );
+    }
+    for k in 0..7 {
+        necro_part(
+            world,
+            "An onion",
+            c + DVec3::new(
+                0.05 + (k % 4) as f64 * 0.09,
+                0.8,
+                -0.12 + (k / 4) as f64 * 0.12,
+            ),
+            Quat::IDENTITY,
+            Vec3::splat(0.045),
+            Shape::Sphere {
+                radius: 1.0,
+                segments: 10,
+            },
+            onion,
+        );
+    }
+    for k in 0..4 {
+        necro_part(
+            world,
+            "A leek",
+            c + DVec3::new(0.52, 0.8, -0.2 + k as f64 * 0.1),
+            Quat::from_rotation_z(1.5),
+            Vec3::ONE,
+            Shape::Capsule {
+                radius: 0.025,
+                height: 0.36,
+                segments: 0,
+            },
+            leek,
+        );
+    }
+}
+
+/// The bean rows (SHOT-ONLY): three rows of hazel poles with the vines up them, earth between.
+fn con_beans(world: &mut World) {
+    if named_entity(world, "The bean rows' earth").is_some() {
+        return;
+    }
+    let earth = StandardMaterial::hex(0x4a3a2a).with_roughness(1.0);
+    let pole = StandardMaterial::hex(0x7a6648).with_roughness(0.9);
+    let leaf = StandardMaterial::hex(0x3f6a26).with_roughness(0.85);
+    let pale = StandardMaterial::hex(0x6a9a3a).with_roughness(0.8);
+    let (x0, x1) = CON_BEANS_X;
+    let mid = DVec3::new((x0 + x1) * 0.5, 0.01, CON_BEANS_Z[1]);
+    necro_part(
+        world,
+        "The bean rows' earth",
+        mid,
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [(x1 - x0 + 0.6) as f32, 0.02, 2.3],
+        },
+        earth,
+    );
+    for z in CON_BEANS_Z {
+        let mut x = x0;
+        let mut k = 0;
+        while x <= x1 + 1e-6 {
+            let lean = Quat::from_rotation_z(if k % 2 == 0 { 0.06 } else { -0.06 });
+            necro_part(
+                world,
+                "A bean pole",
+                DVec3::new(x, 0.85, z),
+                lean,
+                Vec3::ONE,
+                Shape::Cuboid {
+                    size: [0.035, 1.7, 0.035],
+                },
+                pole,
+            );
+            for j in 0..7 {
+                let y = 0.25 + j as f64 * 0.2;
+                let side = if (j + k) % 2 == 0 { 1.0 } else { -1.0 };
+                necro_part(
+                    world,
+                    "Bean leaves",
+                    DVec3::new(
+                        x + side * 0.05,
+                        y,
+                        z + 0.04 * ((j * 3 + k) % 3) as f64 - 0.04,
+                    ),
+                    Quat::from_rotation_y((j * 7 + k) as f32)
+                        * Quat::from_rotation_z(side as f32 * 0.5),
+                    Vec3::new(0.075, 0.035, 0.065),
+                    Shape::Sphere {
+                        radius: 1.0,
+                        segments: 10,
+                    },
+                    if j % 3 == 0 { pale } else { leaf },
+                );
+            }
+            if k % 3 == 1 {
+                // A pod or two hanging.
+                necro_part(
+                    world,
+                    "A bean pod",
+                    DVec3::new(x + 0.07, 0.75, z + 0.05),
+                    Quat::from_rotation_z(0.2),
+                    Vec3::ONE,
+                    Shape::Capsule {
+                        radius: 0.012,
+                        height: 0.14,
+                        segments: 0,
+                    },
+                    pale,
+                );
+            }
+            x += 0.4;
+            k += 1;
+        }
+    }
+}
+
+/// The purse trodden in between the rows (SHOT-ONLY), once found.
+fn con_purse(world: &mut World) {
+    if named_entity(world, "Hild's purse").is_some() {
+        return;
+    }
+    necro_part(
+        world,
+        "Hild's purse",
+        CON_PURSE,
+        Quat::from_rotation_y(0.6),
+        Vec3::new(0.12, 0.06, 0.09),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 12,
+        },
+        StandardMaterial::hex(0x6a3a22).with_roughness(0.7),
+    );
+    necro_part(
+        world,
+        "Hild's purse string",
+        CON_PURSE + DVec3::new(0.0, 0.07, 0.0),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [0.05, 0.03, 0.05],
+        },
+        StandardMaterial::hex(0x3a2a1a),
+    );
+}
+
+fn con_state(world: &mut World) -> Value {
+    call_api(world, "story.constable", json!({})).unwrap_or_default()
+}
+
+/// The story's constable going, its places the yard's (SHOT-ONLY).
+fn con_places(world: &mut World) {
+    let at = |v: DVec3| json!([v.x, v.y, v.z]);
+    let _ = call_api(
+        world,
+        "story.constable",
+        json!({"act": "at", "watch": at(FAIR_CROSS), "hue": at(CON_BOARD),
+               "lies": at(CON_PURSE)}),
+    );
+}
+
+fn con_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        CON_YARN
+    }
+}
+
+/// The shots' talk with `who`, the player put at `me` before them.
+fn con_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, me, at);
+    let file = con_file(world);
+    fence_talk(world, who, file);
+    world.resource_mut::<OfficesShot>().with = who.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The view day: the tithings before the trestle (as the offices shots), the constable's
+/// places given, the story's offices going.
+fn con_view_day(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_row(world);
+        let file = if case_before(world) {
+            OFFICES_YARN
+        } else {
+            CON_YARN
+        };
+        crate::story::open(world, file);
+        con_places(world);
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "quiet", "quiet": false}),
+        );
+        purge_pass_to(world, 13.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    offices_row(world);
+    case_show(world, None)
+}
+
+/// The reeve's talk at the trestle (the reeve put back behind it first).
+fn con_to_reeve(world: &mut World) -> bool {
+    stranger_put(
+        world,
+        "Aldous Penn",
+        ARMS_REEVE,
+        ARMS_TRESTLE + DVec3::Z * 2.0,
+    );
+    offices_keep(world, &["Aldous Penn"]);
+    con_talk(world, "Aldous Penn", DVec3::new(6.5, 0.6, 0.35))
+}
+
+/// The view over (once): the offices kept still till the next view; Cobb Marsh at the bean
+/// rows, the player by them, the afternoon.
+fn con_to_cobb(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        // The view closed (SHOT-ONLY: its farewell skipped with the afternoon jumped to).
+        let _ = call_api(world, "story.offices", json!({"act": "end"}));
+        if let Some(mut o) = world.get_resource_mut::<engine_script::offices::Offices>() {
+            o.queue.clear();
+        }
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        offices_hush(world);
+        purge_pass_until(world, CON_VIEW_DAY as f64 * 24.0 + 15.5);
+        let keep = ["Cobb Marsh", "Hild Saddler", "Aldous Penn"];
+        necro_park(world, &keep);
+        stranger_put(world, "Cobb Marsh", CON_COBB, CON_ASK_ME);
+        stranger_put(world, "Hild Saddler", CON_HILD, CON_BOARD);
+        stranger_put(world, "Aldous Penn", ARMS_REEVE, ARMS_TRESTLE);
+        offices_keep(world, &keep);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    con_talk(world, "Cobb Marsh", CON_ASK_ME)
+}
+
+/// The night (once): twenty past eleven, after the bell; the two told stand at the cross with
+/// lanterns, the player coming across the yard to them (SHOT-ONLY: Brannoc Tull told off-shot
+/// as Cobb was; their walk to the cross skipped). Before this round: the cross empty.
+fn con_night(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static DARK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        let _ = call_api(
+            world,
+            "story.constable",
+            json!({"act": "set_watch", "who": "Brannoc Tull"}),
+        );
+        // Held back across the yard while the eye gets used to the dark.
+        fence_put_player(world, DVec3::new(11.5, 0.6, 9.5), FAIR_CROSS);
+        purge_pass_until(world, CON_VIEW_DAY as f64 * 24.0 + 23.33);
+        word_sky(world, 23.33);
+        let keep = ["Cobb Marsh", "Brannoc Tull"];
+        necro_park(world, &keep);
+        if case_before(world) {
+            necro_park(world, &[]);
+        } else {
+            stranger_put(world, "Cobb Marsh", CON_WATCH_A, CON_WATCH_ME);
+            stranger_put(world, "Brannoc Tull", CON_WATCH_B, CON_WATCH_ME);
+            curfew_hand_lantern(world, "Cobb Marsh");
+            curfew_hand_lantern(world, "Brannoc Tull");
+        }
+        curfew_lantern(
+            world,
+            "The cross lantern",
+            FAIR_CROSS + DVec3::new(0.0, 2.1, 0.25),
+            420.0,
+        );
+        DARK.store(40, std::sync::atomic::Ordering::SeqCst);
+        return false;
+    }
+    let left = DARK.load(std::sync::atomic::Ordering::SeqCst);
+    if left > 0 {
+        DARK.store(left - 1, std::sync::atomic::Ordering::SeqCst);
+        if left == 1 {
+            offices_keep(world, &["Cobb Marsh", "Brannoc Tull"]);
+            if !case_before(world) {
+                stranger_put(world, "Cobb Marsh", CON_WATCH_A, CON_WATCH_ME);
+                stranger_put(world, "Brannoc Tull", CON_WATCH_B, CON_WATCH_ME);
+            }
+            fence_put_player(world, CON_WATCH_ME, FAIR_CROSS + DVec3::Y * 0.6);
+            stranger_settle(world);
+        }
+        return false;
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+/// Across the yard to the cross at night: the two of the watch with their lanterns, the
+/// cross's lantern above, the stocks split behind.
+fn con_night_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(8.9, 1.85, 4.6), DVec3::new(4.8, 0.85, -0.9))
+}
+
+/// The morning (once): the watch home, their lanterns out; Garr Holm at the anvil, the
+/// player before them.
+fn con_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        arms_despawn(world, "Cobb Marsh's hand lantern");
+        arms_despawn(world, "Brannoc Tull's hand lantern");
+        arms_despawn(world, "The cross lantern");
+        purge_pass_until(world, (CON_VIEW_DAY + 1) as f64 * 24.0 + 8.6);
+        word_sky(world, 8.6);
+        let keep = ["Garr Holm", "Gerda Lowe", "Aldous Penn"];
+        necro_park(world, &keep);
+        stranger_put(world, "Garr Holm", WOUNDS_GARR, WOUNDS_AT_ANVIL);
+        stranger_put(world, "Gerda Lowe", OFFICES_GERDA, OFFICES_BY_GERDA);
+        stranger_put(world, "Aldous Penn", ARMS_REEVE, ARMS_TRESTLE);
+        offices_keep(world, &keep);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    con_talk(world, "Garr Holm", WOUNDS_AT_ANVIL)
+}
+
+fn con_to_gerda(world: &mut World) -> bool {
+    con_talk(world, "Gerda Lowe", OFFICES_BY_GERDA)
+}
+
+/// The rest of the pennies (SHOT-ONLY: asked off-shot), the wright paid, Tobb Lowe told for
+/// tonight; the neighbours about their work and the player near the board before ten.
+fn con_before_hue(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        for who in [
+            "Brannoc Tull",
+            "Corin Wainer",
+            "Fenwick Marsh",
+            "Orm Saddler",
+            "Harl Brand",
+        ] {
+            let _ = call_api(
+                world,
+                "story.constable",
+                json!({"act": "penny", "who": who}),
+            );
+        }
+        for args in [
+            json!({"act": "wright"}),
+            json!({"act": "set_watch", "who": "Tobb Lowe"}),
+        ] {
+            let _ = call_api(world, "story.constable", args);
+        }
+        let mut keep = vec!["Hild Saddler", "Bee Lowe", "Cobb Marsh", "Garr Holm"];
+        keep.extend(CON_FOLLOW.iter().map(|f| f.0));
+        necro_park(world, &keep);
+        stranger_put(world, "Hild Saddler", CON_HILD, CON_BEE);
+        stranger_put(world, "Bee Lowe", CON_BEE, CON_HILD);
+        stranger_put(world, "Cobb Marsh", CON_COBB, CON_BOARD);
+        stranger_put(world, "Garr Holm", WOUNDS_GARR, LODGE_ANVIL);
+        for (who, at) in CON_FOLLOW {
+            stranger_put(world, who, at, CON_BOARD);
+        }
+        offices_keep(world, &keep);
+        fence_put_player(world, CON_HUE_ME, CON_BOARD + DVec3::Y * 0.6);
+        purge_pass_until(world, (CON_VIEW_DAY + 1) as f64 * 24.0 + 9.95);
+        word_sky(world, 9.95);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+/// Ten o'clock: the hue (the story raises it at its hour; the clock in the shots stands
+/// still, so it is moved on).
+fn con_ten(world: &mut World) -> bool {
+    purge_pass_until(world, (CON_VIEW_DAY + 1) as f64 * 24.0 + 10.02);
+    case_mark(world)
+}
+
+/// The yard from the south-east toward the board: Hild behind it, Bee before it, the
+/// neighbours coming.
+fn con_hue_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.4, 2.4, 2.6), DVec3::new(4.9, 0.8, 7.2))
+}
+
+fn con_to_bee(world: &mut World) -> bool {
+    con_talk(world, "Bee Lowe", CON_BY_BEE)
+}
+
+fn con_to_cobb_again(world: &mut World) -> bool {
+    stranger_put(world, "Cobb Marsh", CON_COBB, CON_ASK_ME);
+    offices_keep(world, &["Cobb Marsh"]);
+    con_talk(world, "Cobb Marsh", CON_ASK_ME)
+}
+
+/// Into the rows: the purse where Cobb points (the story finds it as the player comes near).
+fn con_into_rows(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    if !case_before(world) {
+        con_purse(world);
+    }
+    stranger_put(world, "Cobb Marsh", CON_COBB_FOUND, CON_PURSE);
+    offices_keep(world, &["Cobb Marsh"]);
+    fence_put_player(world, CON_FOUND_ME, CON_PURSE + DVec3::Y * 0.4);
+    case_mark(world)
+}
+
+/// Low at the foot of the rows: the purse in the dirt, the player beside it, Cobb beyond.
+fn con_rows_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(8.6, 1.45, 6.3), DVec3::new(6.7, 0.25, 9.0))
+}
+
+/// The next morning (once): the wright's new stocks up at eight.
+fn con_stocks_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        purge_pass_until(world, (CON_VIEW_DAY + 2) as f64 * 24.0 + 8.5);
+        word_sky(world, 8.5);
+        let keep = ["Corin Wainer"];
+        necro_park(world, &keep);
+        stranger_put(
+            world,
+            "Corin Wainer",
+            CON_STOCKS + DVec3::new(1.1, 0.0, -0.7),
+            CON_STOCKS,
+        );
+        offices_keep(world, &keep);
+        fence_put_player(
+            world,
+            CON_STOCKS + DVec3::new(-1.2, 0.6, 0.6),
+            CON_STOCKS + DVec3::Y * 0.5,
+        );
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let mended = con_state(world)["stocks"] == "mended";
+    con_stocks(world, mended);
+    case_show(world, Some("constable"))
+}
+
+/// From the east past the trestle's end: the new stocks, the player beside them, the wright
+/// by the pillory.
+fn con_stocks_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        CON_STOCKS + DVec3::new(3.7, 1.9, 3.0),
+        CON_STOCKS + DVec3::new(0.0, 0.45, 0.0),
+    )
+}
+
+/// The next view of frankpledge (once): four weeks on, the tithings before the trestle again;
+/// the story calls on the constable to present.
+fn con_next_view(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        offices_row(world);
+        let _ = call_api(
+            world,
+            "story.offices",
+            json!({"act": "quiet", "quiet": false}),
+        );
+        // One jump: a second one this frame would count from the clock before the first
+        // lands, and overshoot the view's hours.
+        purge_pass_until(world, CON_NEXT_VIEW as f64 * 24.0 + 13.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    offices_row(world);
+    case_show(world, None)
+}
+
+/// The constable's turn at the view: the reeve's talk open (the story starts it), the player
+/// at the end of the row.
+fn con_presents_view(world: &mut World) -> (DVec3, DVec3) {
+    offices_speaker_view(world, "Imke Dunmore")
+}
+
+/// The round's shots (`constable`), and the same places before it (`constable_before`).
+pub fn con_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            con_stocks(world, false);
+            con_board(world);
+            con_beans(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 12.75;
+        let day = CON_VIEW_DAY;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 84.0 - day as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        // Received a year ago, sworn into Imke Dunmore's tithing, and a year's term as
+        // ale-taster served and accounted for (SHOT-ONLY: R59's reception and R66's office as
+        // done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "square": at(FAIR_CROSS), "court": at(WOUNDS_COURT),
+                   "hold": at(WOUNDS_HELD)}),
+        ] {
+            let _ = call_api(world, "story.arms", args);
+        }
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "swear", "pledge": "Imke Dunmore"}),
+        ] {
+            let _ = call_api(world, "story.offices", args);
+        }
+        if let Some(mut o) = world.get_resource_mut::<engine_script::offices::Offices>() {
+            o.terms = 1;
+        }
+        // The dead and the barrow keep to their own rounds' shots.
+        let _ = call_api(
+            world,
+            "story.revenant",
+            json!({"act": "begin", "day": day as i64 + 60}),
+        );
+        let _ = call_api(
+            world,
+            "story.necromancer",
+            json!({"act": "begin", "day": day as i64 + 60}),
+        );
+        con_places(world);
+        fence_put_player(world, DVec3::new(OFFICES_ME_X, 0.6, 3.0), ARMS_REEVE);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        con_before_moments()
+    } else {
+        con_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(10.6, 3.0, 6.6), DVec3::new(6.2, 0.75, 0.8)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The constable's staff shots' moments (round 70).
+fn con_moments() -> Vec<LiveMoment> {
+    vec![
+        // The view: the homage names the player constable.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && con_view_day(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_tithings(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["And the constable for the year."]) && case_mark(w))
+                    || case_since(w) > 60.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_00_the_homage_names_you_constable",
+            when: |w| case_since(w) > 1.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        // The staff, at the reeve's trestle.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && con_to_reeve(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "About the constable's staff", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_01_serve_or_be_excused",
+            when: |w| case_options(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Give me the staff.", None) || case_since(w) > 25.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_02_the_staff",
+            when: |w| {
+                stranger_said(w, "The stocks are broken.", 16.0)
+                    && case_since(w) > 1.0
+                    && case_show(w, Some("constable"))
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // The watch: Cobb told.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && con_to_cobb(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "You're on the watch tonight.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_03_on_the_watch_tonight",
+            when: |w| stranger_said(w, "Tonight? Right.", 16.0) && case_since(w) > 1.2,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // The night: the watch at the cross.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_night(w),
+            camera: con_night_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Evening, constable."]) && case_mark(w)) || case_since(w) > 30.0
+            },
+            camera: con_night_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_04_the_watch_at_the_cross",
+            when: |w| case_since(w) > 0.8,
+            camera: con_night_view,
+            layout: story_layout,
+        },
+        // A penny a house.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && con_morning(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "A penny for the stocks.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_05_a_penny_for_the_stocks",
+            when: |w| stranger_said(w, "There. Mind it goes on oak", 16.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_to_gerda(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "A penny for the stocks.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_06_present_me_if_you_like",
+            when: |w| stranger_said(w, "No. Present me if you like.", 16.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // The hue.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_before_hue(w),
+            camera: con_hue_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && con_ten(w),
+            camera: con_hue_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| (arms_barked(w, &["Thief! Thief!"]) && case_mark(w)) || case_since(w) > 30.0,
+            camera: con_hue_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_07_thief_thief",
+            when: |w| case_since(w) > 2.4,
+            camera: con_hue_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_to_bee(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Did you take it?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_08_i_never_touched_it",
+            when: |w| stranger_said(w, "Search me.", 16.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_to_cobb_again(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Did you see anything this morning?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_09_stopped_in_the_bean_rows",
+            when: |w| stranger_said(w, "Only Hild Saddler", 16.0) && case_since(w) > 1.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_into_rows(w),
+            camera: con_rows_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Here, constable! In the bean rows"]) && case_mark(w))
+                    || case_since(w) > 30.0
+            },
+            camera: con_rows_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_10_in_the_bean_rows",
+            when: |w| case_since(w) > 0.8,
+            camera: con_rows_view,
+            layout: story_layout,
+        },
+        // The word to the reeve.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && con_to_reeve(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "About the hue", None))
+                    || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_options(w) && case_choose(w, "Unjustly.", None)) || case_since(w) > 25.0
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_11_raised_unjustly",
+            when: |w| {
+                stranger_said(w, "Then Hild Saddler is in mercy", 16.0)
+                    && case_since(w) > 1.0
+                    && case_show(w, Some("constable"))
+            },
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        // The new stocks.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && con_stocks_morning(w),
+            camera: con_stocks_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_12_new_stocks",
+            when: |w| case_since(w) > 3.0,
+            camera: con_stocks_view,
+            layout: story_layout,
+        },
+        // The next view: the presentments.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_next_view(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_tithings(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The constable. "]) && case_mark(w)) || case_since(w) > 60.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_13_your_presentments",
+            when: |w| (case_options(w) && case_since(w) > 2.5) || case_since(w) > 90.0,
+            camera: con_presents_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Tobb Lowe", None) || case_since(w) > 25.0,
+            camera: con_presents_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_options(w) && case_choose(w, "Gerda Lowe", None)) || case_since(w) > 25.0
+            },
+            camera: con_presents_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_options(w) && case_choose(w, "Nothing more.", None)) || case_since(w) > 25.0
+            },
+            camera: con_presents_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The jurors present that the constable"]) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_14_the_jurors_present_the_constable",
+            when: |w| case_since(w) > 0.8,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["That's the constable's year."])
+                    && case_show(w, Some("constable")))
+                    || case_since(w) > 40.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70_15_the_constables_year",
+            when: |w| case_since(w) > 1.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// The same places and hours before this round: the view names ale-tasters, Cobb has nothing
+/// to be told, the cross empty at night, a quiet morning at the board, the bean rows.
+fn con_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && con_view_day(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && offices_tithings(w),
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["The homage names the ale-tasters"]) && case_mark(w))
+                    || case_since(w) > 60.0
+            },
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70b_00_the_homage_names_ale_tasters",
+            when: |w| case_since(w) > 1.0,
+            camera: offices_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && con_to_cobb(w),
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70b_01_nothing_to_tell_cobb",
+            when: |w| standing_greeted(w) && case_since(w) > 3.0,
+            camera: offices_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && con_night(w),
+            camera: con_night_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70b_02_the_cross_empty",
+            when: |w| case_since(w) > 10.0,
+            camera: con_night_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && con_before_hue(w),
+            camera: con_hue_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && con_ten(w),
+            camera: con_hue_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70b_03_a_quiet_morning_at_the_board",
+            when: |w| case_since(w) > 12.0,
+            camera: con_hue_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && con_into_rows(w),
+            camera: con_rows_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r70b_04_the_bean_rows",
+            when: |w| case_since(w) > 10.0,
+            camera: con_rows_view,
             layout: story_layout,
         },
     ]
