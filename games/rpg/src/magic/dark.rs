@@ -151,6 +151,9 @@ enum When {
     /// Once no foe stands at all, or this many seconds into the shot at the latest: a shot
     /// ends on its last kill, however long the fight took this time.
     Dead(f32),
+    /// Once a foe's spell is marked on the ground and this far gathered (0 to 1: the hero
+    /// answers the mark they see), or this many seconds into the shot at the latest.
+    Tell(f32, f32),
 }
 
 /// One shot of the film.
@@ -1199,7 +1202,8 @@ fn aim_of(v: &Value) -> Option<Aim> {
 }
 
 /// A script's when: `"at": s`, `"after": s`, `"near": [m, latest]`, `"piles": [n, latest]`,
-/// `"risen": latest`, `"clear": latest`, `"dead": latest` or `"knows": [spell, latest]`.
+/// `"risen": latest`, `"clear": latest`, `"dead": latest`, `"tell": [done, latest]` or
+/// `"knows": [spell, latest]`.
 fn when_of(b: &Value) -> Option<When> {
     if let Some(s) = b.get("at").and_then(num) {
         return Some(When::At(s));
@@ -1221,6 +1225,9 @@ fn when_of(b: &Value) -> Option<When> {
     }
     if let Some(s) = b.get("dead").and_then(num) {
         return Some(When::Dead(s));
+    }
+    if let Some([done, latest]) = b.get("tell").and_then(nums::<2>) {
+        return Some(When::Tell(done, latest));
     }
     let k = b.get("knows")?.as_array()?;
     Some(When::Knows(keep(k.first()?.as_str()?), num(k.get(1)?)?))
@@ -2748,8 +2755,29 @@ fn note(world: &mut World, run: &mut DarkFilm, shot: &Shot, secs: f32) {
     });
     // The winds at work, for a blind run: what each holds, and who is in the air.
     let wind = (run.blind || run.trace).then(|| engine_magic::wind::told(world));
+    // The marks great spells have on the ground while they gather (round 30): where, how
+    // wide, how much of the gathering is over, and whether the cast is gone.
+    let tells: Vec<Value> = {
+        use engine_magic::tells::{Footprint, TellPart, TellRole};
+        let mut q = world.query::<(&TellPart, &Transform)>();
+        q.iter(world)
+            .filter(|(p, _)| p.role == TellRole::Edge)
+            .map(|(p, t)| {
+                let (shape, m) = match p.footprint {
+                    Footprint::Round { radius } => ("round", radius),
+                    Footprint::Line { half } => ("line", half),
+                };
+                json!({
+                    "at": local(world, shot.place, t.translation),
+                    "shape": shape, "m": (m * 10.0).round() / 10.0,
+                    "done": (p.done * 100.0).round() / 100.0,
+                    "going": p.fading.is_some(),
+                })
+            })
+            .collect()
+    };
     run.log.push(json!({
-        "ice": ice, "wind": wind,
+        "ice": ice, "wind": wind, "tells": tells,
         "at": secs, "hero": local(world, shot.place, here - DVec3::Y * FEET_M),
         "health": v.health.round(), "mana": v.mana.round(),
         "gathers": world.get::<Casting>(h).map(|c| c.spell.name.clone()),
@@ -2854,6 +2882,11 @@ fn step(
         *world.resource_mut::<DarkFilm>() = run;
         return;
     }
+    // A title or a breakthrough earned in a film's fight is not shown over it: its card lies
+    // across the middle of the picture for seconds (round 28's high spells film lost its rain
+    // of fire to "Army of One").
+    crate::titles::quiet(world);
+    crate::beyond::quiet(world);
     let n = run.frame.unwrap_or(0);
     let secs = n as f32 / run.fps as f32;
     if n.is_multiple_of(run.fps * 2) && run.shot < run.shots.len() {
@@ -3036,6 +3069,14 @@ fn step(
             When::Dead(latest) => {
                 secs >= latest
                     || (!run.pack.is_empty() && foes(world, shot.place, &run.pack).is_empty())
+            }
+            When::Tell(done, latest) => {
+                secs >= latest || {
+                    use engine_magic::tells::{TellPart, TellRole};
+                    let mut q = world.query::<&TellPart>();
+                    q.iter(world)
+                        .any(|p| p.role == TellRole::Edge && p.fading.is_none() && p.done >= done)
+                }
             }
         };
         if !due {

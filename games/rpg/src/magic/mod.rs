@@ -759,6 +759,9 @@ pub fn register(app: &mut App) {
         FixedUpdate,
         (
             wind::ride_the_wind.before(engine_movement::MovementSet::Act),
+            wind::hold_fast
+                .before(engine_movement::MovementSet::Act)
+                .before(engine_npc::NpcSet::Act),
             wind::hand_over,
         )
             .in_set(engine::core::schedule::SimSet::Gameplay),

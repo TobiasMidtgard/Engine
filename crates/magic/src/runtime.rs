@@ -422,6 +422,49 @@ pub struct MagicQueue {
     /// This step's bodies without colliders (soft.rs): what bolts, touches and beams can hit
     /// besides the physics world. Rewritten each step, never flushed.
     pub soft: crate::soft::SoftBodies,
+    /// This step's bodies with a character controller (soft.rs), rewritten each step.
+    pub walkers: Vec<Walker>,
+}
+
+/// A body with a character controller (the player, as a rule). Its origin is the middle of
+/// its capsule, where every other body stands on its origin; and rays find its capsule, so
+/// it is not to be taken for the ground a spell is put on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Walker {
+    pub entity: Entity,
+    /// Its standing height, m.
+    pub height: f32,
+}
+
+impl MagicQueue {
+    fn walker(&self, e: Entity) -> Option<&Walker> {
+        self.walkers.iter().find(|w| w.entity == e)
+    }
+
+    /// How far over body `e`'s origin its chest is, m: where a spell aimed at it goes. (A
+    /// metre for a body that stands on its origin; a walker's origin is its middle already.)
+    pub fn chest_up(&self, e: Entity) -> f64 {
+        self.walker(e).map_or(1.0, |w| f64::from(w.height) * 0.15)
+    }
+
+    /// How far under body `e`'s origin its feet are, m.
+    pub fn feet_down(&self, e: Entity) -> f64 {
+        self.walker(e).map_or(0.0, |w| f64::from(w.height) * 0.5)
+    }
+
+    /// The ray filter for the ground a spell is put on ([`ground_below`]): its caster, the
+    /// body it is aimed at and every walker are not ground. (Without this a rain or a ring
+    /// aimed at the player came down on their head.)
+    pub fn floor_filter(&self, caster: Option<Entity>, target: Option<Entity>) -> QueryFilter {
+        QueryFilter {
+            exclude: caster
+                .into_iter()
+                .chain(target)
+                .chain(self.walkers.iter().map(|w| w.entity))
+                .collect(),
+            ..QueryFilter::default()
+        }
+    }
 }
 
 /// Bodies spells look for: anything with health (magic's own, or another module's that it
@@ -936,7 +979,7 @@ pub fn advance_casts(
             if let Aim::Entity(target) = casting.aim
                 && let Ok(g) = targets.get(target)
             {
-                casting.seen_at = Some(g.translation() + DVec3::Y * 1.0);
+                casting.seen_at = Some(g.translation() + DVec3::Y * queue.chest_up(target));
             }
             if casting.t < casting.release_at {
                 continue;
@@ -972,7 +1015,7 @@ pub fn advance_casts(
                 .or_else(|| {
                     targets
                         .get(target)
-                        .map(|g| g.translation() + DVec3::Y * 1.0)
+                        .map(|g| g.translation() + DVec3::Y * queue.chest_up(target))
                         .ok()
                 })
                 .or(casting.seen_at)
@@ -1154,6 +1197,8 @@ pub fn release(
     let dir = to_aim.normalize_or(forward);
     let flat = Vec3::new(dir.x, 0.0, dir.z).normalize_or(Vec3::NEG_Z);
     let exclude = info.caster.map(QueryFilter::excluding).unwrap_or_default();
+    // (What is put down where the spell is aimed looks for the ground past any body there.)
+    let floor = queue.floor_filter(info.caster, target);
     // Wind (wind.rs): the cast type makes it a gust, a leap, a rising column, a windride, a
     // wall of air or a cyclone. A gust's cone still flies below: its push is a force like
     // any other.
@@ -1211,7 +1256,7 @@ pub fn release(
         };
         if let Some(shape) = shape {
             let aim = if shape == crate::blades::BladeShape::Fall {
-                ground_below(queries, aim_point, &exclude)
+                ground_below(queries, aim_point, &floor)
             } else {
                 aim_point
             };
@@ -1236,7 +1281,7 @@ pub fn release(
         let spot = crate::summon::place(body, aim_point, c.range);
         queue.hellgates.push(crate::demons::NewHellgate {
             cast: info.clone(),
-            at: ground_below(queries, spot, &exclude),
+            at: ground_below(queries, spot, &floor),
             facing: flat,
             meteor: false,
         });
@@ -1251,7 +1296,7 @@ pub fn release(
         let nm = crate::summon::NewMinion {
             kind,
             cast: info.clone(),
-            at: ground_below(queries, spot, &exclude),
+            at: ground_below(queries, spot, &floor),
             facing: flat,
             on: target,
         };
@@ -1276,7 +1321,7 @@ pub fn release(
         } else {
             aim_point
         };
-        let at = ground_below(queries, under, &exclude);
+        let at = ground_below(queries, under, &floor);
         queue
             .stones
             .push(pillar(spell, at, flat, info.seed as u64, info.scale));
@@ -1327,6 +1372,8 @@ pub fn release(
             } else {
                 crate::space::blink_target(queries, body, aim_point, forward, p.blink_m, &exclude)
             };
+            // (A walker's origin is its middle: it lands on its feet, not sunk to the waist.)
+            let to = to + DVec3::Y * queue.feet_down(me);
             queue.travels.push(crate::space::Travel::Blink {
                 body: me,
                 to,
@@ -1511,7 +1558,7 @@ pub fn release(
             }));
         }
         CastType::Rain => {
-            let center = ground_below(queries, aim_point, &exclude);
+            let center = ground_below(queries, aim_point, &floor);
             // Under an open sky a rain spell works the weather too (sky.rs).
             queue.sky.push(crate::sky::NewSky::Rain {
                 cast: info.clone(),
@@ -1619,7 +1666,7 @@ pub fn release(
             ));
         }
         CastType::Wall => {
-            let at = ground_below(queries, aim_point, &exclude);
+            let at = ground_below(queries, aim_point, &floor);
             let along = Vec3::new(-flat.z, 0.0, flat.x);
             queue.spawns.push(Spawn::Field(
                 Field {
@@ -1630,14 +1677,14 @@ pub fn release(
             ));
         }
         CastType::Rune => {
-            let at = ground_below(queries, aim_point, &exclude);
+            let at = ground_below(queries, aim_point, &floor);
             queue.spawns.push(Spawn::Field(
                 field(info, FieldKind::Rune, c.radius, c.duration),
                 at,
             ));
         }
         CastType::Area | CastType::Summon => {
-            let at = ground_below(queries, aim_point, &exclude);
+            let at = ground_below(queries, aim_point, &floor);
             let kind = if c.duration > 0.0 && spell.cast == CastType::Area {
                 FieldKind::Lasting
             } else {
@@ -1833,7 +1880,8 @@ pub fn fly_missiles(
                             && !v.is_some_and(|v| v.down())
                     })
                     .filter_map(|(o, gt, _, _)| {
-                        let to = (gt.translation() + DVec3::Y - sp.pos).as_vec3();
+                        let chest = gt.translation() + DVec3::Y * queue.chest_up(o);
+                        let to = (chest - sp.pos).as_vec3();
                         let d = to.length();
                         (d < 30.0 && to.normalize_or(fwd).dot(fwd) > 0.5).then_some((o, d))
                     })
@@ -1844,7 +1892,8 @@ pub fn fly_missiles(
             if let Some(t) = pick
                 && let Ok((_, gt, _, _)) = creatures.get(t)
             {
-                let to = (gt.translation() + DVec3::Y * 1.1 - sp.pos).as_vec3();
+                let up = queue.chest_up(t) + 0.1;
+                let to = (gt.translation() + DVec3::Y * up - sp.pos).as_vec3();
                 let speed = m.vel.length().max(0.1);
                 let want = to.normalize_or(m.vel / speed);
                 let have = m.vel / speed;

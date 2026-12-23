@@ -19,6 +19,7 @@
 //! | [`stone`] | Shaping: stone walls, pillars, steps and grips that are physics bodies |
 //! | [`summon`] | summoned golems, elementals and wisps that walk or float, fight and fall |
 //! | [`tether`] | tethers: a link to one body that works each tick and snaps when stretched |
+//! | [`tells`] | where a great spell will land, drawn on the ground while it is gathered |
 //! | [`space`] | portals you see through and pass through, blink to the aim point, recall along your path |
 //! | [`wards`] | wards you can see: shells, domes and ward walls that crack and shatter |
 //! | [`undead`] | raise dead: thralls from fallen bodies, skeleton warriors and mages from the ground |
@@ -84,6 +85,7 @@ pub mod status;
 pub mod stone;
 pub mod study;
 pub mod summon;
+pub mod tells;
 pub mod tether;
 pub mod undead;
 pub mod walls;
@@ -305,6 +307,7 @@ impl Plugin for MagicPlugin {
                     stone::raise_stone,
                     summon::settle_rubble,
                     cataclysm::tend_cataclysm,
+                    tells::tend_tells,
                     blades::tend_imbued,
                     edge::tend_edges,
                 )

@@ -12,6 +12,15 @@
 //! What other games do, and what is taken from each, is in the plan: every Skyrim mage carries
 //! a ward; Pillars of Eternity's enemy casters felt weak because any hit broke their casts and
 //! their own blasts hit their friends; a tell must be honest.
+//!
+//! Round 30 (round-30-plan.md) adds the **magus** ([`Vocation::Magus`]): the calling that uses
+//! the high spells and the wind. It answers what its foe does (a rush with a gust or a wall of
+//! fire, a long gathering with the quickest bolt it has, one who stands still with a prison of
+//! bone, one who keeps far with a meteor), each great spell takes as long to gather as it is
+//! heavy ([`Choice::gather`]) and is shown on the ground while it gathers ([`crate::tells`]),
+//! and of several casters at one target only one throws a great spell at a time ([`Turns`]).
+
+use std::collections::HashMap;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
@@ -277,6 +286,27 @@ pub struct Sight {
     pub soaked: bool,
     /// There is clear ground behind it to blink to, and it has not blinked lately.
     pub can_blink: bool,
+    /// How long its target has been gathering a spell, s (0: it gathers none) ...
+    pub target_gathers: f32,
+    /// ... and how long until that spell leaves its hand, s (the light at the hand says so).
+    pub target_gather_left: f32,
+    /// How long its target has stood where it stands, s.
+    pub target_still: f32,
+    /// How fast its target comes at it, m/s (0 or less: it stands off or backs away).
+    pub closing: f32,
+    /// Its target cannot leave where it stands (held by bone, frozen, thrown down).
+    pub target_held: bool,
+    /// It threw a great spell lately ([`GREAT_AGAIN_SECS`]): bolts until it has its breath.
+    pub spent: bool,
+    /// It threw a gust lately ([`GUST_AGAIN_SECS`]).
+    pub gusted: bool,
+    /// It raised a wall of fire lately ([`WALL_AGAIN_SECS`]).
+    pub walled: bool,
+    /// Its mirror images stand, or it has used them in this fight.
+    pub imaged: bool,
+    /// Another of its side gathers a great spell at the same target, or one has just
+    /// landed: it waits its turn ([`Turns`]).
+    pub waits: bool,
 }
 
 /// The spell a foe of `rank` throws at what it sees. `roll` (0..1) breaks ties.
@@ -373,6 +403,8 @@ pub enum Vocation {
     Necromancer,
     /// Calls the storm over the fight, then throws lightning at whoever it has soaked.
     Stormcaller,
+    /// The high spells and the wind, each in answer to what its foe does ([`choose_for`]).
+    Magus,
 }
 
 /// Inside this range a hurt necromancer drinks its foe's life, m.
@@ -386,12 +418,71 @@ pub const RAISE_AT: f32 = 0.4;
 pub const BLINK_M: f32 = 7.0;
 /// A storm this strong overhead is a storm already: a stormcaller does not call another.
 pub const STORM_UP: f32 = 0.3;
+/// From this far a magus throws what falls from the sky, m.
+pub const FAR_M: f32 = 11.0;
+/// A foe that comes at a magus this fast is closing on it, m/s (a brisk walk): a wall of
+/// fire across its way ...
+pub const RUSH_MPS: f32 = 1.5;
+/// ... no more often than this, s.
+pub const WALL_AGAIN_SECS: f64 = 8.0;
+/// A foe that comes this fast is charging it, m/s: no wall is up in time for a runner, so
+/// a trained magus blows it back at once ([`rushed`]) ...
+pub const CHARGE_MPS: f32 = 3.0;
+/// ... once it is inside a gust's reach, m (the cone's own reach is 7 m; a body at the far
+/// end of it is barely moved).
+pub const GUST_REACH_M: f32 = 5.5;
+/// A foe that has stood this long where it stands is closed in bone, s.
+pub const STILL_SECS: f32 = 1.5;
+/// A gathering this old is one a trained magus has read, s: it breaks it with a jolt ...
+pub const READ_SECS: f32 = 0.35;
+/// ... from no farther than this, m.
+pub const JOLT_M: f32 = 18.0;
+/// A jolt flies about this fast, m/s (the storm bolt's carrier). A spell that leaves its
+/// caster's hand before the jolt would land is not worth the jolt: a magus lets it come.
+pub const JOLT_MPS: f32 = 35.0;
+/// A trained magus that sees a rock fall on it moves this long after, s: a guild-trained
+/// one, and a master (as a fighter reads a swing).
+pub const DODGE_REACT_SECS: [f32; 2] = [0.45, 0.25];
+/// It steps out no more often than this, s (a guild-trained magus, a master): a second rock
+/// inside that time lands. Nor does it step out while it is held (rooted, caged, frozen) or
+/// staggered: whoever wants to drop the sky on a master holds it first.
+pub const DODGE_AGAIN_SECS: [f64; 2] = [6.0, 3.5];
+/// It leaves a falling rock's ring with this much to spare, m ...
+pub const DODGE_SPARE_M: f32 = 1.5;
+/// ... and only when its blink would leave this long before the rock lands, s.
+pub const DODGE_LATE_SECS: f32 = 0.12;
+/// A magus breaks a gathering it has read no more often than this, s.
+pub const READ_AGAIN_SECS: f64 = 4.0;
+/// A master magus that has lost this share of its health steps into its mirror images.
+pub const IMAGE_HURT: f32 = 0.45;
+/// A magus throws one great spell, then bolts for this long, s.
+pub const GREAT_AGAIN_SECS: f64 = 5.0;
+/// ... and gusts no more often than this, s (crowded again sooner, it blinks).
+pub const GUST_AGAIN_SECS: f64 = 6.0;
+/// What a magus throws quickly (the gust, the jolt, its images) takes this share of its
+/// rank's gathering ([`Rank::gather_secs`]): half a second in a master's hands.
+pub const QUICK_K: f32 = 0.6;
+/// How long each great spell is gathered, s, whoever throws it: long enough to read the
+/// ground ([`crate::tells`]) and leave it, or to break the cast. A wall of fire ...
+pub const WALL_SECS: f32 = 1.4;
+/// ... a prison of bone ...
+pub const PRISON_SECS: f32 = 1.6;
+/// ... a cyclone ...
+pub const CYCLONE_SECS: f32 = 1.6;
+/// ... a rain of fire ...
+pub const RAIN_SECS: f32 = 2.0;
+/// ... a meteor.
+pub const METEOR_SECS: f32 = 2.4;
+/// A spell put on the ground under its target ([`Put::Ground`]) follows the target for this
+/// share of its gathering, then stays where it is: whoever walks on is missed.
+pub const GROUND_FOLLOWS: f32 = 0.6;
 
 impl Vocation {
-    pub const ALL: [Vocation; 3] = [
+    pub const ALL: [Vocation; 4] = [
         Vocation::Hexer,
         Vocation::Necromancer,
         Vocation::Stormcaller,
+        Vocation::Magus,
     ];
 
     pub fn key(self) -> &'static str {
@@ -399,6 +490,7 @@ impl Vocation {
             Vocation::Hexer => "hexer",
             Vocation::Necromancer => "necromancer",
             Vocation::Stormcaller => "stormcaller",
+            Vocation::Magus => "magus",
         }
     }
 
@@ -445,6 +537,9 @@ pub enum Put {
     Away,
     /// Up into the sky over its target.
     Sky,
+    /// On the ground under its target: the place follows the target for the first
+    /// [`GROUND_FOLLOWS`] of the gathering, then stays.
+    Ground,
 }
 
 /// What a foe casts next, and where.
@@ -452,11 +547,45 @@ pub enum Put {
 pub struct Choice {
     pub design: SpellDesign,
     pub put: Put,
+    /// How long it gathers this spell, s. `None`: its rank's own time
+    /// ([`Rank::gather_secs`] by [`Vocation::gather_k`]).
+    pub gather: Option<f32>,
+    /// A great spell: gathered long, thrown one at a time among several casters
+    /// ([`Turns`]), and followed by bolts ([`GREAT_AGAIN_SECS`]).
+    pub great: bool,
 }
 
 impl Choice {
     fn at(design: SpellDesign, put: Put) -> Self {
-        Self { design, put }
+        Self {
+            design,
+            put,
+            gather: None,
+            great: false,
+        }
+    }
+
+    /// Thrown fast: [`QUICK_K`] of the rank's gathering.
+    fn quick(design: SpellDesign, put: Put, rank: Rank) -> Self {
+        Self {
+            gather: Some(rank.gather_secs() * QUICK_K),
+            ..Self::at(design, put)
+        }
+    }
+
+    /// A great spell, gathered for `secs`.
+    fn great(design: SpellDesign, put: Put, secs: f32) -> Self {
+        Self {
+            gather: Some(secs),
+            great: true,
+            ..Self::at(design, put)
+        }
+    }
+
+    /// How long a foe of `calling` and `rank` gathers it, s.
+    pub fn gather_secs(&self, calling: Vocation, rank: Rank) -> f32 {
+        self.gather
+            .unwrap_or(rank.gather_secs() * calling.gather_k())
     }
 }
 
@@ -472,8 +601,22 @@ impl Choice {
 /// * A **stormcaller** under open sky calls the storm first; in it, lightning (a chain from a
 ///   journeyman up, unless a friend would be caught), and frost on a soaked foe now and then,
 ///   since a soaked body freezes in half the hits. Under a roof it is a storm hexer.
+/// * A **magus** answers what its foe does, the first of these that holds:
+///   1. crowded, a gust that throws the foe back (and, crowded again within
+///      [`GUST_AGAIN_SECS`], the blink of the trained);
+///   2. its foe gathers a spell and the magus is trained: a jolt, thrown fast, to break it;
+///   3. a master that has lost [`IMAGE_HURT`] of its health: mirror images, once;
+///   4. when it is its turn ([`Sight::waits`]) and it has its breath ([`Sight::spent`]), one
+///      great spell: a meteor on a foe that is held or far (a master), a rain of fire on one
+///      that is far (the trained), a wall of fire across the way of one that rushes it, a
+///      prison of bone round one that stands still (the trained), now and then a cyclone
+///      (a master). None of the blasts where one of its own would be caught;
+///   5. else a hexer's bolt.
 pub fn choose_for(calling: Vocation, rank: Rank, sight: &Sight, roll: f32) -> Choice {
     let crowded = sight.range_m < CROWDED_M && !sight.target.frozen;
+    if calling == Vocation::Magus && crowded && !sight.gusted {
+        return Choice::quick(d(&["wind"], CastType::Cone), Put::Target, rank);
+    }
     if crowded && rank != Rank::Hedge && sight.can_blink {
         return Choice::at(d(&["blink"], CastType::OnSelf), Put::Away);
     }
@@ -530,15 +673,213 @@ pub fn choose_for(calling: Vocation, rank: Rank, sight: &Sight, roll: f32) -> Ch
             };
             Choice::at(design, Put::Target)
         }
+        Vocation::Magus => magus(rank, sight, roll, crowded),
+    }
+}
+
+/// What a trained magus throws at a foe it sees gathering a spell ([`READ_SECS`] into it,
+/// within [`JOLT_M`]): the quickest bolt it has, to break the gathering. Only where the jolt
+/// would land before the spell leaves ([`JOLT_MPS`]): a quick spell it lets come, and
+/// answers otherwise ([`steps_out`], its ward). Whoever runs the magus may throw the jolt at
+/// once, outside its body's attacks, no more often than [`READ_AGAIN_SECS`]: so a long spell
+/// is gathered behind a ward, out of its sight, or after its jolt has been drawn.
+pub fn reads(rank: Rank, sight: &Sight) -> Option<Choice> {
+    let lands_in = rank.gather_secs() * QUICK_K + sight.range_m / JOLT_MPS;
+    (rank != Rank::Hedge
+        && sight.target_gathers >= READ_SECS
+        && sight.range_m <= JOLT_M
+        && sight.target_gather_left >= lands_in)
+        .then(|| Choice::quick(d(&["storm"], CastType::Bolt), Put::Target, rank))
+}
+
+/// What a trained magus does to a foe that charges it ([`CHARGE_MPS`]) or stands on its toes
+/// ([`CROWDED_M`]) inside a gust's reach ([`GUST_REACH_M`]): the gust, quick, to blow it
+/// back. Whoever runs the magus may throw it at once, outside its body's attacks, like
+/// [`reads`]; no more often than [`GUST_AGAIN_SECS`].
+pub fn rushed(rank: Rank, sight: &Sight) -> Option<Choice> {
+    (rank != Rank::Hedge
+        && !sight.gusted
+        && !sight.target.frozen
+        && sight.range_m <= GUST_REACH_M
+        && (sight.closing >= CHARGE_MPS || sight.range_m < CROWDED_M))
+        .then(|| Choice::quick(d(&["wind"], CastType::Cone), Put::Target, rank))
+}
+
+/// Something that falls where a foe stands: where it lands, how wide it harms, how soon.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Falling {
+    pub ground: DVec3,
+    pub radius: f32,
+    pub eta: f32,
+}
+
+/// How long a magus of `rank` looks at a rock that falls on it before it moves, s (`None`:
+/// a hedge magus has not learnt to look up).
+pub fn dodge_react_secs(rank: Rank) -> Option<f32> {
+    match rank {
+        Rank::Hedge => None,
+        Rank::Journeyman => Some(DODGE_REACT_SECS[0]),
+        Rank::Master => Some(DODGE_REACT_SECS[1]),
+    }
+}
+
+/// How long after it stepped out from under a rock a magus of `rank` can do it again, s.
+pub fn dodge_again_secs(rank: Rank) -> f64 {
+    match rank {
+        Rank::Master => DODGE_AGAIN_SECS[1],
+        _ => DODGE_AGAIN_SECS[0],
+    }
+}
+
+/// A trained magus under a falling rock blinks out of its ring: the quick blink and where
+/// to, for one of `rank` at `me` whose foe stands at `foe`. It leaves across the ring's edge
+/// the short way; standing in the middle it goes to the side of its foe that `roll` picks,
+/// and a little back. `None` for a hedge magus, for one that does not stand in the ring,
+/// when the rock would land before the blink left, and when the ring is wider than a blink
+/// carries ([`BLINK_M`]): then it stands and wards.
+pub fn steps_out(
+    rank: Rank,
+    me: DVec3,
+    foe: DVec3,
+    falling: &Falling,
+    roll: f32,
+) -> Option<(Choice, DVec3)> {
+    dodge_react_secs(rank)?;
+    let flat = |v: DVec3| DVec3::new(v.x, 0.0, v.z);
+    let off = flat(me - falling.ground);
+    let from_middle = off.length();
+    let choice = Choice::quick(d(&["blink"], CastType::OnSelf), Put::Away, rank);
+    let secs = choice.gather_secs(Vocation::Magus, rank);
+    if from_middle >= f64::from(falling.radius) || falling.eta < secs + DODGE_LATE_SECS {
+        return None;
+    }
+    let out = if from_middle > 1.0 {
+        off / from_middle
+    } else {
+        let back = flat(me - foe).try_normalize().unwrap_or(DVec3::Z);
+        let side = DVec3::new(-back.z, 0.0, back.x) * if roll < 0.5 { -1.0 } else { 1.0 };
+        (side + back * 0.5).normalize()
+    };
+    // (From the middle the way out is not along `off`: the whole radius, to be sure.)
+    let inside = if from_middle > 1.0 { from_middle } else { 0.0 };
+    let far = f64::from(falling.radius + DODGE_SPARE_M) - inside;
+    (far <= f64::from(BLINK_M)).then(|| (choice, me + out * far.max(3.0)))
+}
+
+/// A magus's choice once it is not making room with its first gust ([`choose_for`]).
+fn magus(rank: Rank, sight: &Sight, roll: f32, crowded: bool) -> Choice {
+    let trained = rank != Rank::Hedge;
+    let master = rank == Rank::Master;
+    if crowded {
+        // (It gusted a moment ago and has no room to blink: the cone again.)
+        return Choice::quick(d(&["wind"], CastType::Cone), Put::Target, rank);
+    }
+    if let Some(jolt) = reads(rank, sight) {
+        return jolt;
+    }
+    if master && sight.hurt >= IMAGE_HURT && !sight.imaged {
+        return Choice::quick(d(&["phantasm"], CastType::OnSelf), Put::Target, rank);
+    }
+    let far = sight.range_m >= FAR_M;
+    // A foe that charges it is too quick for a wall: the gust, begun so that it leaves as
+    // the foe comes into its reach (and thrown at once by whoever runs it when its hands are
+    // free: `rushed`).
+    let charged = sight.closing >= CHARGE_MPS;
+    let quick = rank.gather_secs() * QUICK_K;
+    if trained && charged && !sight.gusted && sight.range_m <= GUST_REACH_M + sight.closing * quick
+    {
+        return Choice::quick(d(&["wind"], CastType::Cone), Put::Target, rank);
+    }
+    // A foe that walks at it: a wall of fire across the way. (It is no sky spell: a magus
+    // that has just thrown one still has this in hand.)
+    let walked_at = sight.closing >= RUSH_MPS && (!charged || !trained);
+    if !sight.waits && !far && walked_at && !sight.walled {
+        return Choice::great(d(&["fire"], CastType::Wall), Put::Between, WALL_SECS);
+    }
+    if !sight.waits && !sight.spent {
+        let clear = !sight.friend_near;
+        let meteor = || {
+            Choice::great(
+                d(&["stone", "fire"], CastType::Rain),
+                Put::Ground,
+                METEOR_SECS,
+            )
+        };
+        // A foe that cannot leave the ring gets the heaviest thing there is.
+        if master && clear && sight.target_held {
+            return meteor();
+        }
+        if far && clear {
+            if master && roll < 0.65 {
+                return meteor();
+            }
+            if trained {
+                return Choice::great(d(&["fire"], CastType::Rain), Put::Ground, RAIN_SECS);
+            }
+        }
+        if trained && clear && sight.target_still >= STILL_SECS && !sight.target_held {
+            return Choice::great(d(&["bone"], CastType::Area), Put::Ground, PRISON_SECS);
+        }
+        if master && !far && clear && roll < 0.3 {
+            return Choice::great(d(&["wind"], CastType::Lob), Put::Target, CYCLONE_SECS);
+        }
+    }
+    Choice::at(choose(rank, sight, roll), Put::Target)
+}
+
+// ------------------------------------------------------------------------------- turns
+
+/// After a great spell has landed, nobody of that side begins another at the same target
+/// for this long, s.
+pub const TURN_GAP_SECS: f64 = 1.2;
+
+/// Whose turn it is. Three casters who each drop a meteor on the same foe in the same second
+/// are not a fight anyone can read, so of the casters that share a target only one gathers a
+/// great spell ([`Choice::great`]) at a time, and the next begins [`TURN_GAP_SECS`] after
+/// that one has landed (FromSoftware's and Capcom's groups attack by the same token). The
+/// others throw bolts meanwhile. Whoever runs the casters keeps one of these and one clock.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct Turns {
+    /// By target: who holds the turn, and when its spell will have landed.
+    held: HashMap<Entity, (Entity, f64)>,
+}
+
+impl Turns {
+    /// Must `who` wait before it begins a great spell at `target`?
+    pub fn waits(&self, target: Entity, who: Entity, now: f64) -> bool {
+        self.held
+            .get(&target)
+            .is_some_and(|&(by, until)| by != who && now < until + TURN_GAP_SECS)
+    }
+
+    /// `who` begins a great spell at `target` that will have landed at `lands_at`.
+    pub fn take(&mut self, target: Entity, who: Entity, lands_at: f64) {
+        self.held.insert(target, (who, lands_at));
+    }
+
+    /// `who`'s great spell broke in its hands (or it fell): its turn ends now, so the next
+    /// may begin after the gap.
+    pub fn drop_of(&mut self, who: Entity, now: f64) {
+        for (by, until) in self.held.values_mut() {
+            if *by == who && *until > now {
+                *until = now;
+            }
+        }
+    }
+
+    /// Forget turns long over.
+    pub fn tidy(&mut self, now: f64) {
+        self.held
+            .retain(|_, (_, until)| now < *until + TURN_GAP_SECS);
     }
 }
 
 /// Where a [`Put`] is in the world, for a foe at `me` whose target is at `target` (feet):
-/// `None` for [`Put::Target`] and [`Put::Corpse`], which follow a body.
+/// `None` for [`Put::Target`], [`Put::Corpse`] and [`Put::Ground`], which follow a body.
 pub fn put_at(put: Put, me: DVec3, target: DVec3) -> Option<DVec3> {
     let flat = |v: DVec3| DVec3::new(v.x, 0.0, v.z);
     match put {
-        Put::Target | Put::Corpse => None,
+        Put::Target | Put::Corpse | Put::Ground => None,
         Put::Between => Some(me.lerp(target, f64::from(RAISE_AT))),
         Put::Away => {
             let away = flat(me - target).try_normalize().unwrap_or(DVec3::Z);
@@ -821,6 +1162,11 @@ mod tests {
             ..Default::default()
         };
         for calling in Vocation::ALL {
+            // (A magus gusts first; crowded again, it is as the others.)
+            let crowded = Sight {
+                gusted: calling == Vocation::Magus,
+                ..crowded
+            };
             for rank in [Rank::Journeyman, Rank::Master] {
                 let c = choose_for(calling, rank, &crowded, 0.5);
                 assert!(c.design.has_effect("blink"), "{calling:?} {rank:?}");
@@ -834,7 +1180,12 @@ mod tests {
                 assert_eq!(cone.design.cast, CastType::Cone);
             }
             let hedge = choose_for(calling, Rank::Hedge, &crowded, 0.5);
-            assert!(hedge.design.has_effect("push"));
+            let shove = if calling == Vocation::Magus {
+                "wind"
+            } else {
+                "push"
+            };
+            assert!(hedge.design.has_effect(shove), "{calling:?}");
         }
         // Away is straight back from the foe, on the flat.
         let me = DVec3::new(0.0, 1.0, 0.0);
@@ -868,6 +1219,35 @@ mod tests {
                         })
                     })
                 });
+                // What a magus answers: a rush, a long gathering, a foe that stands or is
+                // held, its own gust and images behind it.
+                let sights = sights.flat_map(|s| {
+                    [
+                        s,
+                        Sight { closing: 4.0, ..s },
+                        Sight {
+                            target_gathers: 1.0,
+                            target_gather_left: 2.0,
+                            ..s
+                        },
+                        Sight {
+                            target_still: 3.0,
+                            hurt: 0.1,
+                            ..s
+                        },
+                        Sight {
+                            target_held: true,
+                            imaged: true,
+                            gusted: true,
+                            ..s
+                        },
+                        Sight {
+                            imaged: true,
+                            gusted: true,
+                            ..s
+                        },
+                    ]
+                });
                 for sight in sights {
                     for roll in [0.1, 0.5, 0.9] {
                         let choice = choose_for(calling, rank, &sight, roll);
@@ -883,6 +1263,403 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What a magus at `rank` does about `sight`, by the spell's effects and cast.
+    fn magus_does(rank: Rank, sight: &Sight, roll: f32) -> Choice {
+        choose_for(Vocation::Magus, rank, sight, roll)
+    }
+
+    #[test]
+    fn a_magus_answers_what_its_foe_does() {
+        let mid = Sight {
+            range_m: 8.0,
+            ..Default::default()
+        };
+        let far = Sight {
+            range_m: 15.0,
+            ..Default::default()
+        };
+        // One who walks at it: a wall of fire across the way, between the two. (A hedge
+        // magus has nothing better for one who runs either.)
+        for (rank, closing) in [
+            (Rank::Hedge, 2.0),
+            (Rank::Hedge, 4.0),
+            (Rank::Journeyman, 2.0),
+            (Rank::Master, 2.0),
+        ] {
+            let c = magus_does(rank, &Sight { closing, ..mid }, 0.9);
+            assert!(c.design.has_effect("fire") && c.design.cast == CastType::Wall);
+            assert_eq!(
+                (c.put, c.gather, c.great),
+                (Put::Between, Some(WALL_SECS), true)
+            );
+        }
+        // One who stands still: closed in bone, by the trained.
+        let still = Sight {
+            target_still: 2.0,
+            ..mid
+        };
+        for rank in [Rank::Journeyman, Rank::Master] {
+            let c = magus_does(rank, &still, 0.9);
+            assert!(c.design.has_effect("bone") && c.design.cast == CastType::Area);
+            assert_eq!((c.put, c.gather), (Put::Ground, Some(PRISON_SECS)));
+        }
+        assert!(!magus_does(Rank::Hedge, &still, 0.9).great);
+        // One who is held gets a master's meteor, and is not closed in twice.
+        let held = Sight {
+            target_held: true,
+            ..still
+        };
+        let c = magus_does(Rank::Master, &held, 0.9);
+        assert!(c.design.has_effect("stone") && c.design.cast == CastType::Rain);
+        assert_eq!((c.put, c.gather), (Put::Ground, Some(METEOR_SECS)));
+        assert!(
+            !magus_does(Rank::Journeyman, &held, 0.9)
+                .design
+                .has_effect("bone")
+        );
+        // One who keeps far: a master's meteor most times, else (and from a journeyman) a
+        // rain of fire. A hedge magus has only its bolts for that.
+        let c = magus_does(Rank::Master, &far, 0.2);
+        assert!(c.design.has_effect("stone") && c.design.cast == CastType::Rain);
+        for (rank, roll) in [(Rank::Master, 0.9), (Rank::Journeyman, 0.2)] {
+            let c = magus_does(rank, &far, roll);
+            assert!(!c.design.has_effect("stone") && c.design.cast == CastType::Rain);
+            assert_eq!(
+                (c.put, c.gather, c.great),
+                (Put::Ground, Some(RAIN_SECS), true)
+            );
+        }
+        let c = magus_does(Rank::Hedge, &far, 0.2);
+        assert_eq!(
+            (c.design.cast, c.great, c.gather),
+            (CastType::Bolt, false, None)
+        );
+        // Now and then a master sends a cyclone at one who stands off in the middle.
+        let c = magus_does(Rank::Master, &mid, 0.1);
+        assert!(c.design.has_effect("wind") && c.design.cast == CastType::Lob);
+        assert_eq!((c.gather, c.great), (Some(CYCLONE_SECS), true));
+        assert!(!magus_does(Rank::Master, &mid, 0.5).great);
+    }
+
+    #[test]
+    fn a_trained_magus_blows_back_a_foe_that_charges_it() {
+        let charge = Sight {
+            range_m: 5.0,
+            closing: 4.5,
+            ..Default::default()
+        };
+        for rank in [Rank::Journeyman, Rank::Master] {
+            let c = rushed(rank, &charge).expect("a gust");
+            assert!(c.design.has_effect("wind") && c.design.cast == CastType::Cone);
+            assert!(!c.great && c.gather_secs(Vocation::Magus, rank) < rank.gather_secs());
+        }
+        // Not from beyond the cone, not at a walk (that is a wall's work), not twice in a
+        // breath, not by a hedge magus; and one that stands on its toes is blown back too.
+        assert_eq!(
+            rushed(
+                Rank::Master,
+                &Sight {
+                    range_m: 7.0,
+                    ..charge
+                }
+            ),
+            None
+        );
+        let walks = Sight {
+            closing: 1.8,
+            ..charge
+        };
+        assert_eq!(rushed(Rank::Master, &walks), None);
+        assert_eq!(
+            magus_does(Rank::Master, &walks, 0.5).design.cast,
+            CastType::Wall
+        );
+        assert_eq!(
+            rushed(
+                Rank::Master,
+                &Sight {
+                    gusted: true,
+                    ..charge
+                }
+            ),
+            None
+        );
+        assert_eq!(rushed(Rank::Hedge, &charge), None);
+        let close = Sight {
+            range_m: 3.0,
+            ..Default::default()
+        };
+        assert!(rushed(Rank::Journeyman, &close).is_some());
+        // Its body begins the same gust when the runner is still a little out: the gust
+        // leaves as the runner comes into reach. No wall is begun against a runner.
+        let coming = Sight {
+            range_m: 7.0,
+            ..charge
+        };
+        let c = magus_does(Rank::Master, &coming, 0.5);
+        assert!(c.design.has_effect("wind") && c.design.cast == CastType::Cone && !c.great);
+        let out = Sight {
+            range_m: 9.5,
+            ..charge
+        };
+        assert!(!magus_does(Rank::Master, &out, 0.9).great);
+        // A wall is in hand right after a sky spell, and not again while one burns.
+        let after = Sight {
+            range_m: 8.0,
+            spent: true,
+            ..walks
+        };
+        assert_eq!(
+            magus_does(Rank::Master, &after, 0.5).design.cast,
+            CastType::Wall
+        );
+        let burning = Sight {
+            walled: true,
+            ..after
+        };
+        assert!(!magus_does(Rank::Master, &burning, 0.5).great);
+    }
+
+    #[test]
+    fn a_trained_magus_steps_out_from_under_a_falling_rock() {
+        let me = DVec3::new(0.0, 0.0, 0.0);
+        let foe = DVec3::new(0.0, 0.0, -12.0);
+        let rock = Falling {
+            ground: me,
+            radius: 3.9,
+            eta: 1.2,
+        };
+        // In the middle of the ring: out to one side of its foe and a little back, past the
+        // edge with room to spare, on a quick blink.
+        for (roll, side) in [(0.2, 1.0), (0.8, -1.0)] {
+            let (c, to) = steps_out(Rank::Master, me, foe, &rock, roll).expect("it goes");
+            assert!(c.design.has_effect("blink") && c.put == Put::Away && !c.great);
+            assert!(c.gather_secs(Vocation::Magus, Rank::Master) < 0.6);
+            let out = to.distance(rock.ground) as f32;
+            assert!(
+                out >= rock.radius + DODGE_SPARE_M - 1e-3 && out <= BLINK_M,
+                "{out}"
+            );
+            assert!(to.x * side > 3.0 && to.z > 1.0, "{to}");
+        }
+        // Near the edge: the short way out, straight across it.
+        let near_edge = DVec3::new(3.0, 0.0, 0.0);
+        let (_, to) = steps_out(Rank::Master, near_edge, foe, &rock, 0.2).unwrap();
+        assert!(to.x > f64::from(rock.radius + DODGE_SPARE_M) - 1e-3 && to.z.abs() < 1e-6);
+        // Not in the ring, a hedge magus, a rock about to land, a ring too wide to leave.
+        let outside = DVec3::new(4.5, 0.0, 0.0);
+        assert_eq!(steps_out(Rank::Master, outside, foe, &rock, 0.2), None);
+        assert_eq!(steps_out(Rank::Hedge, me, foe, &rock, 0.2), None);
+        let late = Falling { eta: 0.5, ..rock };
+        assert_eq!(steps_out(Rank::Master, me, foe, &late, 0.2), None);
+        // (A guild-trained magus gathers its blink for 0.72 s: the same rock, seen 0.4 s
+        // later, is too late for it and not for a master.)
+        let later = Falling { eta: 0.8, ..rock };
+        assert!(steps_out(Rank::Master, me, foe, &later, 0.2).is_some());
+        assert_eq!(steps_out(Rank::Journeyman, me, foe, &later, 0.2), None);
+        let wide = Falling {
+            radius: 7.0,
+            ..rock
+        };
+        assert_eq!(steps_out(Rank::Master, me, foe, &wide, 0.2), None);
+        assert_eq!(dodge_react_secs(Rank::Hedge), None);
+        assert!(dodge_again_secs(Rank::Master) < dodge_again_secs(Rank::Journeyman));
+        assert!(dodge_react_secs(Rank::Master) < dodge_react_secs(Rank::Journeyman));
+    }
+
+    #[test]
+    fn a_magus_reads_a_gathering_and_breaks_it_fast() {
+        let gathers = Sight {
+            range_m: 9.0,
+            target_gathers: 0.6,
+            target_gather_left: 1.4,
+            closing: 2.0,
+            ..Default::default()
+        };
+        for rank in [Rank::Journeyman, Rank::Master] {
+            let c = magus_does(rank, &gathers, 0.5);
+            assert!(c.design.has_effect("storm") && c.design.cast == CastType::Bolt);
+            // Faster than its own bolts, and a master's in about half a second.
+            let secs = c.gather_secs(Vocation::Magus, rank);
+            assert!(secs < rank.gather_secs() && !c.great);
+            if rank == Rank::Master {
+                assert!((0.4..=0.6).contains(&secs), "{secs}");
+            }
+        }
+        // A gathering it has had no time to read, one too far off, and a hedge magus: no.
+        let fresh = Sight {
+            target_gathers: 0.1,
+            ..gathers
+        };
+        assert_eq!(
+            magus_does(Rank::Master, &fresh, 0.5).design.cast,
+            CastType::Wall
+        );
+        let c = magus_does(Rank::Hedge, &gathers, 0.5);
+        assert_eq!(c.design.cast, CastType::Wall);
+        // A spell that leaves before the jolt would land is let come: no jolt is wasted on
+        // it (a master's lands 0.51 + 9 / 35 s after it is thrown).
+        let quick = Sight {
+            target_gather_left: 0.6,
+            ..gathers
+        };
+        assert_eq!(reads(Rank::Master, &quick), None);
+        assert!(
+            reads(
+                Rank::Master,
+                &Sight {
+                    target_gather_left: 0.8,
+                    ..gathers
+                }
+            )
+            .is_some()
+        );
+        assert_eq!(
+            reads(
+                Rank::Journeyman,
+                &Sight {
+                    target_gather_left: 0.8,
+                    ..gathers
+                }
+            ),
+            None
+        );
+        // A plain choice is gathered for the rank's own time.
+        let bolt = magus_does(
+            Rank::Master,
+            &Sight {
+                range_m: 8.0,
+                ..Default::default()
+            },
+            0.9,
+        );
+        assert_eq!(
+            bolt.gather_secs(Vocation::Magus, Rank::Master),
+            Rank::Master.gather_secs()
+        );
+    }
+
+    #[test]
+    fn a_magus_gusts_whoever_crowds_it_then_leaves() {
+        let crowded = Sight {
+            range_m: 2.5,
+            can_blink: true,
+            ..Default::default()
+        };
+        for rank in [Rank::Hedge, Rank::Journeyman, Rank::Master] {
+            let c = magus_does(rank, &crowded, 0.5);
+            assert!(c.design.has_effect("wind") && c.design.cast == CastType::Cone);
+            assert!(c.gather.is_some_and(|g| g < rank.gather_secs()) && !c.great);
+        }
+        let again = Sight {
+            gusted: true,
+            ..crowded
+        };
+        assert!(
+            magus_does(Rank::Master, &again, 0.5)
+                .design
+                .has_effect("blink")
+        );
+        assert!(
+            magus_does(Rank::Hedge, &again, 0.5)
+                .design
+                .has_effect("wind")
+        );
+    }
+
+    #[test]
+    fn a_hurt_master_steps_into_its_images_once() {
+        let hurt = Sight {
+            range_m: 9.0,
+            hurt: 0.5,
+            ..Default::default()
+        };
+        let c = magus_does(Rank::Master, &hurt, 0.5);
+        assert!(c.design.has_effect("phantasm") && c.design.cast == CastType::OnSelf);
+        let after = Sight {
+            imaged: true,
+            ..hurt
+        };
+        assert!(
+            !magus_does(Rank::Master, &after, 0.5)
+                .design
+                .has_effect("phantasm")
+        );
+        assert!(
+            !magus_does(Rank::Journeyman, &hurt, 0.5)
+                .design
+                .has_effect("phantasm")
+        );
+    }
+
+    #[test]
+    fn a_magus_throws_one_great_spell_then_bolts_and_never_a_blast_on_its_own() {
+        let far = Sight {
+            range_m: 15.0,
+            target_still: 3.0,
+            closing: 0.0,
+            ..Default::default()
+        };
+        for (spent, waits) in [(true, false), (false, true), (true, true)] {
+            for roll in [0.1, 0.5, 0.9] {
+                let c = magus_does(
+                    Rank::Master,
+                    &Sight {
+                        spent,
+                        waits,
+                        ..far
+                    },
+                    roll,
+                );
+                assert!(!c.great && c.gather.is_none(), "{spent} {waits} {roll}");
+            }
+        }
+        // One of its own by the target: no meteor, no rain, no prison there.
+        let own = Sight {
+            friend_near: true,
+            ..far
+        };
+        for roll in [0.1, 0.5, 0.9] {
+            assert!(!magus_does(Rank::Master, &own, roll).great);
+        }
+        // (A wall across a rush stands between the two, away from whoever is at the foe.)
+        let rush = Sight {
+            range_m: 8.0,
+            closing: 2.5,
+            friend_near: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            magus_does(Rank::Master, &rush, 0.5).design.cast,
+            CastType::Wall
+        );
+    }
+
+    #[test]
+    fn casters_at_one_target_take_turns_with_their_great_spells() {
+        let [hero, friend, a, b] = [1, 2, 3, 4].map(|i| Entity::from_raw_u32(i).unwrap());
+        let mut turns = Turns::default();
+        assert!(!turns.waits(hero, a, 0.0));
+        // A begins a meteor that lands at 3.6: B waits until the gap after it is over.
+        turns.take(hero, a, 3.6);
+        assert!(!turns.waits(hero, a, 1.0), "its own turn does not hold it");
+        assert!(turns.waits(hero, b, 1.0));
+        assert!(turns.waits(hero, b, 3.6 + TURN_GAP_SECS - 0.01));
+        assert!(!turns.waits(hero, b, 3.6 + TURN_GAP_SECS));
+        // Another target is another turn.
+        assert!(!turns.waits(friend, b, 1.0));
+        // A's cast breaks at 1.5: B may begin a gap after that, not after 3.6.
+        turns.drop_of(a, 1.5);
+        assert!(turns.waits(hero, b, 1.5 + TURN_GAP_SECS - 0.01));
+        assert!(!turns.waits(hero, b, 1.5 + TURN_GAP_SECS));
+        // A turn already over is not made longer by dropping it.
+        turns.take(friend, b, 2.0);
+        turns.drop_of(b, 5.0);
+        assert!(!turns.waits(friend, a, 2.0 + TURN_GAP_SECS));
+        turns.tidy(100.0);
+        assert!(turns.held.is_empty());
     }
 
     #[test]

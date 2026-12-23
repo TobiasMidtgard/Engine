@@ -183,6 +183,10 @@ fn bit(s: Status) -> u8 {
     1 << (s as u8)
 }
 
+/// A grip and the winds mark a body they carry as rooted for this long, each step they carry
+/// it, s (so its mind does not walk it): no hold on the ground, [`Afflictions::held_fast`].
+pub const CARRIED_SECS: f32 = 0.2;
+
 impl Afflictions {
     /// Whether an element from this hit applies now (the internal cooldown for multi-hit
     /// carriers; single hits always apply).
@@ -509,6 +513,20 @@ fn dot_level(d: &Dot) -> f32 {
 }
 
 impl Afflictions {
+    /// Not its own to move: held to the ground ([`Self::held_fast`]) or carried by magic (a
+    /// grip and the winds mark what they carry as rooted, [`CARRIED_SECS`] at a time). What
+    /// other modules read as `Statuses::rooted`.
+    pub fn held(&self) -> bool {
+        self.rooted > 0.0 || self.bound > 0.0 || self.tangled > 0.0 || self.caged > 0.0
+    }
+
+    /// Held to the ground where it stands: a stone grip, pact chains, roots or thorns, a
+    /// cage of ribs. Its game keeps it from walking off, and no wind takes it up, while this
+    /// holds. (A body magic carries is not held fast: magic moves it.)
+    pub fn held_fast(&self) -> bool {
+        self.rooted > CARRIED_SECS || self.bound > 0.0 || self.tangled > 0.0 || self.caged > 0.0
+    }
+
     /// What other modules see of this body's afflictions (`engine_world::Statuses`).
     pub fn statuses(&self) -> Statuses {
         Statuses {
@@ -520,7 +538,7 @@ impl Afflictions {
             rot: dot_level(&self.rot),
             // Three seconds of terror is full fright.
             dread: (self.dread / 3.0).clamp(0.0, 1.0),
-            rooted: self.rooted > 0.0 || self.bound > 0.0 || self.tangled > 0.0 || self.caged > 0.0,
+            rooted: self.held(),
             staggered: self.staggered > 0.0,
             shielding: self.shielding > 0.0,
             veil: self.veil_shown,
@@ -625,6 +643,38 @@ pub fn tick_afflictions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roots_hold_fast_and_a_carried_body_is_only_held() {
+        let free = Afflictions::default();
+        assert!(!free.held() && !free.held_fast() && !free.statuses().rooted);
+        for a in [
+            Afflictions {
+                tangled: 1.0,
+                ..Default::default()
+            },
+            Afflictions {
+                bound: 1.0,
+                ..Default::default()
+            },
+            Afflictions {
+                caged: 1.0,
+                ..Default::default()
+            },
+            Afflictions {
+                rooted: 2.0,
+                ..Default::default()
+            },
+        ] {
+            assert!(a.held() && a.held_fast() && a.statuses().rooted);
+        }
+        // What a grip or the wind carries: rooted for other modules, and magic's to move.
+        let carried = Afflictions {
+            rooted: CARRIED_SECS,
+            ..Default::default()
+        };
+        assert!(carried.held() && !carried.held_fast() && carried.statuses().rooted);
+    }
 
     #[test]
     fn auras_sit_and_fade() {

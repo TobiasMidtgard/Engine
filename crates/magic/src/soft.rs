@@ -18,7 +18,7 @@ use engine_world::physical::SurfaceId;
 use engine_world::physics::{CharacterController, Collider, Hit, QueryFilter, RigidBody};
 
 use crate::caster::{Casting, Vitality};
-use crate::runtime::{BeamCast, MagicQueue, Missile, SpellPos};
+use crate::runtime::{BeamCast, MagicQueue, Missile, SpellPos, Walker};
 
 /// Bodies farther than this from every caster, missile and beam are left out of the snapshot,
 /// m (the longest bolt's reach and a body's own size).
@@ -215,10 +215,18 @@ pub fn snapshot(
     >,
     casters: Query<&GlobalTransform, Or<(With<Casting>, With<crate::player::SpellBar>)>>,
     carriers: Query<&SpellPos, Or<(With<Missile>, With<BeamCast>)>>,
+    walkers: Query<(Entity, &CharacterController)>,
 ) {
     fallen.extend(died.read().map(|d| d.entity));
     fallen.retain(|e| bodies.contains(*e));
     queue.soft.bodies.clear();
+    queue.walkers.clear();
+    queue
+        .walkers
+        .extend(walkers.iter().map(|(entity, c)| Walker {
+            entity,
+            height: c.height,
+        }));
     let near: Vec<DVec3> = casters
         .iter()
         .map(|g| g.translation())

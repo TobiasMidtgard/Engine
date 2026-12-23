@@ -18,12 +18,19 @@
 //! While magic carries such a body (the wind's [`Aloft`], a grip, a throw) it is handed over
 //! ([`hand_over`]): marked as moving itself, which that mover leaves alone, and given back
 //! when magic lets go.
+//!
+//! Held fast ([`hold_fast`], magic round 30): roots, pact chains, a stone grip and a cage of
+//! ribs said that they hold a body (`Statuses::rooted`), and nothing kept it from walking
+//! off: a magus the hero had entangled strolled out of the roots. Whoever is held loses its
+//! wish to move before the movers read it, the hero and every NPC alike, and no wind takes
+//! it up. Casting, striking and a Blink are still theirs.
 
 use engine::core::math::Vec3;
 use engine::core::prelude::*;
-use engine::world::locomotion::{LocomotionMode, LocomotionState};
+use engine::world::locomotion::{LocomotionMode, LocomotionState, MoveIntent};
 use engine_magic::kinesis::{Gripped, Hurled};
 use engine_magic::player::ScriptedInput;
+use engine_magic::status::Afflictions;
 use engine_magic::wind::{Aloft, Lofted, WindRider, Windborne};
 use engine_movement::Mover;
 use engine_movement::camera::PilotCamera;
@@ -177,6 +184,7 @@ pub fn ride_the_wind(
         Has<ScriptedInput>,
         Has<PlayerControlled>,
     )>,
+    held: Query<&Afflictions>,
     views: Query<&PilotCamera>,
 ) {
     let dt = time.delta_secs();
@@ -184,7 +192,8 @@ pub fn ride_the_wind(
         let Ok((_, mut m, ..)) = movers.get_mut(l.who) else {
             continue;
         };
-        if !free(&m) {
+        // (What holds it holds it against a throw and its own leap too.)
+        if !free(&m) || held.get(l.who).is_ok_and(Afflictions::held_fast) {
             continue;
         }
         // A leap replaces a fall: what the body was falling at is not taken off the launch.
@@ -221,6 +230,37 @@ pub fn ride_the_wind(
             .unwrap_or(m.facing);
         let (v, up) = (m.velocity, m.up);
         m.velocity = borne_velocity(v, up, look, b, dt);
+    }
+}
+
+/// Whoever is held fast does not walk off (`FixedUpdate`, before the movers act): its wish
+/// to move, run, jump or dash is taken away for the step, and a mover on the ground loses
+/// the run it had.
+pub fn hold_fast(mut bodies: Query<(&Afflictions, &mut MoveIntent, Option<&mut Mover>)>) {
+    for (a, mut intent, mover) in &mut bodies {
+        if !a.held_fast() {
+            continue;
+        }
+        if intent.direction != Vec3::ZERO
+            || intent.jump
+            || intent.sprint
+            || intent.dash_to.is_some()
+        {
+            intent.direction = Vec3::ZERO;
+            intent.jump = false;
+            intent.sprint = false;
+            intent.dash_to = None;
+        }
+        if let Some(mut m) = mover
+            && m.grounded
+            && free(&m)
+        {
+            let up = m.up;
+            let rise = m.velocity.dot(up);
+            if (m.velocity - up * rise).length_squared() > 1.0e-4 {
+                m.velocity = up * rise;
+            }
+        }
     }
 }
 
@@ -262,6 +302,41 @@ mod tests {
             .find(|e| e.name == "spell.windwall.wall")
             .unwrap();
         assert!(wall.emitters.iter().all(|e| e.acceleration[1] > 0.0));
+    }
+
+    #[test]
+    fn whoever_is_held_fast_loses_its_wish_to_walk_off() {
+        use engine::core::math::DVec3;
+        let mut app = App::new();
+        app.add_systems(Update, hold_fast);
+        let wish = MoveIntent {
+            direction: Vec3::X,
+            jump: true,
+            sprint: true,
+            dash_to: Some(DVec3::X),
+            ..Default::default()
+        };
+        let with = |app: &mut App, set: fn(&mut Afflictions)| {
+            let mut a = Afflictions::default();
+            set(&mut a);
+            app.world.spawn((a, wish)).id()
+        };
+        let rooted = with(&mut app, |a| a.tangled = 2.0);
+        let caged = with(&mut app, |a| a.caged = 3.0);
+        // A body magic carries is magic's to move, and its wish is left alone; so is a free one.
+        let carried = with(&mut app, |a| a.rooted = engine_magic::status::CARRIED_SECS);
+        let free = with(&mut app, |_| ());
+        app.update();
+        for e in [rooted, caged] {
+            let i = app.world.get::<MoveIntent>(e).unwrap();
+            assert_eq!(i.direction, Vec3::ZERO);
+            assert!(!i.jump && !i.sprint && i.dash_to.is_none());
+        }
+        for e in [carried, free] {
+            let i = app.world.get::<MoveIntent>(e).unwrap();
+            assert_eq!(i.direction, Vec3::X);
+            assert!(i.jump && i.dash_to.is_some());
+        }
     }
 
     #[test]

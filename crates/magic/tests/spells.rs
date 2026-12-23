@@ -9867,3 +9867,163 @@ fn a_gust_sends_a_steam_cloud_downwind_and_it_is_the_gusts_from_then_on() {
         .any(|c| matches!(c, SpellCue::Cone { look, .. } if look == wind_art::LOOK));
     assert!(cone);
 }
+
+// ------------------------------------------------------------------- tells (round 30)
+
+/// The marks a caster's cast has on the ground: which, where, and whether they are going.
+fn tell_parts(app: &mut App, caster: Entity) -> Vec<(tells::TellRole, Transform, bool)> {
+    let mut q = app.world.query::<(&tells::TellPart, &Transform)>();
+    q.iter(&app.world)
+        .filter(|(p, _)| p.caster == caster)
+        .map(|(p, t)| (p.role, *t, p.fading.is_some()))
+        .collect()
+}
+
+#[test]
+fn a_great_spell_is_marked_on_the_ground_while_it_gathers() {
+    use tells::{ShowsTells, TellRole};
+    let mut app = app();
+    let magus = mage(&mut app, DVec3::ZERO, Mastery::Master);
+    app.world.entity_mut(magus).insert(ShowsTells);
+    let foe = dummy(&mut app, DVec3::new(0.0, 0.0, -12.0));
+    run(&mut app, 0.1);
+    let meteor = SpellDesign::new(&["stone", "fire"], CastType::Rain);
+    cast(&mut app, magus, meteor, Aim::Entity(foe));
+    run(&mut app, 0.1);
+    // (A long gathering, as a foe's body gives it: time to look.)
+    app.world
+        .get_mut::<Casting>(magus)
+        .expect("it gathers")
+        .release_at = 2.0;
+    run(&mut app, 0.3);
+    let parts = tell_parts(&mut app, magus);
+    assert_eq!(
+        parts.len(),
+        4,
+        "an edge, a count, the wash and the curtain: {parts:?}"
+    );
+    let under = |parts: &[(TellRole, Transform, bool)], x: f64| {
+        parts.iter().all(|(_, t, going)| {
+            !going
+                && (t.translation.x - x).abs() < 1e-6
+                && (t.translation.z + 12.0).abs() < 1e-6
+                && t.translation.y > 0.0
+                && t.translation.y < 0.3
+        })
+    };
+    assert!(
+        under(&parts, 0.0),
+        "under the body it is aimed at: {parts:?}"
+    );
+    let count = |app: &mut App| {
+        tell_parts(app, magus)
+            .into_iter()
+            .find(|p| p.0 == TellRole::Count)
+            .expect("a count")
+            .1
+            .scale
+            .x
+    };
+    let early = count(&mut app);
+    // The body walks: the marks go with it, and the count has grown.
+    app.world.get_mut::<Transform>(foe).unwrap().translation.x = 3.0;
+    run(&mut app, 0.5);
+    let parts = tell_parts(&mut app, magus);
+    assert!(under(&parts, 3.0), "they follow: {parts:?}");
+    let later = count(&mut app);
+    assert!(early < later && later < 1.0, "{early} then {later}");
+    // Aimed at the ground, they stay where they are whoever walks on.
+    app.world.get_mut::<Casting>(magus).unwrap().aim = Aim::Point(DVec3::new(3.0, 0.0, -12.0));
+    app.world.get_mut::<Transform>(foe).unwrap().translation.x = 9.0;
+    run(&mut app, 0.3);
+    assert!(under(&tell_parts(&mut app, magus), 3.0));
+    // The spell leaves: the marks flash and are gone.
+    for _ in 0..120 {
+        if app.world.get::<Casting>(magus).is_none() {
+            break;
+        }
+        app.update();
+    }
+    assert!(app.world.get::<Casting>(magus).is_none(), "it left");
+    run(&mut app, 0.05);
+    let parts = tell_parts(&mut app, magus);
+    assert!(
+        !parts.is_empty() && parts.iter().all(|p| p.2),
+        "flashing out: {parts:?}"
+    );
+    run(&mut app, tells::FLASH_SECS + 0.1);
+    assert!(tell_parts(&mut app, magus).is_empty());
+}
+
+#[test]
+fn a_broken_cast_takes_its_marks_with_it_and_only_those_who_show_tells_have_any() {
+    use tells::ShowsTells;
+    let mut app = app();
+    let magus = mage(&mut app, DVec3::ZERO, Mastery::Master);
+    app.world.entity_mut(magus).insert(ShowsTells);
+    let plain = mage(&mut app, DVec3::new(20.0, 0.0, 0.0), Mastery::Master);
+    run(&mut app, 0.1);
+    let wall = SpellDesign::new(&["fire"], CastType::Wall);
+    cast(
+        &mut app,
+        magus,
+        wall.clone(),
+        Aim::Point(DVec3::new(0.0, 0.0, -6.0)),
+    );
+    cast(
+        &mut app,
+        plain,
+        wall,
+        Aim::Point(DVec3::new(20.0, 0.0, -6.0)),
+    );
+    run(&mut app, 0.1);
+    for e in [magus, plain] {
+        app.world
+            .get_mut::<Casting>(e)
+            .expect("it gathers")
+            .release_at = 2.0;
+    }
+    run(&mut app, 0.4);
+    let parts = tell_parts(&mut app, magus);
+    assert_eq!(
+        parts.len(),
+        3,
+        "a wall's bar, its count and its curtain: {parts:?}"
+    );
+    // The bar lies across the aim (the caster looks down -Z: along X).
+    for (_, t, _) in &parts {
+        let along = t.rotation * Vec3::X;
+        assert!(along.x.abs() > 0.99, "{along:?}");
+        assert!((t.translation.z + 6.0).abs() < 1e-6);
+    }
+    assert!(
+        tell_parts(&mut app, plain).is_empty(),
+        "no marks for one who does not show them"
+    );
+    // A bolt is told at the hand, not on the ground.
+    app.world.write_message(BreakCast {
+        caster: plain,
+        let_go: true,
+    });
+    run(&mut app, 0.1);
+    app.world.entity_mut(plain).insert(ShowsTells);
+    let bolt = SpellDesign::new(&["fire"], CastType::Bolt);
+    cast(
+        &mut app,
+        plain,
+        bolt,
+        Aim::Point(DVec3::new(20.0, 1.0, -6.0)),
+    );
+    run(&mut app, 0.1);
+    assert!(tell_parts(&mut app, plain).is_empty());
+    // Broken in its hands: the marks thin out at once.
+    app.world.write_message(BreakCast {
+        caster: magus,
+        let_go: false,
+    });
+    run(&mut app, 0.1);
+    assert!(app.world.get::<Casting>(magus).is_none());
+    assert!(tell_parts(&mut app, magus).iter().all(|p| p.2));
+    run(&mut app, tells::BROKEN_SECS + 0.1);
+    assert!(tell_parts(&mut app, magus).is_empty());
+}

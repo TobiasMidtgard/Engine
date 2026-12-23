@@ -170,7 +170,8 @@ pub struct NewWind {
 // ----------------------------------------------------------------------- what games read
 
 /// This body's mover is its game's, and listens to magic's wind: [`Lofted`] and
-/// [`Windborne`]. Magic never moves a body that carries it.
+/// [`Windborne`]. Magic never moves a body that carries it: a gust or a wall of wind that
+/// throws it says so with a [`Lofted`].
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WindRider;
 
@@ -838,8 +839,11 @@ pub fn carry_bodies(
         CreatureFilter,
     >,
     loose: Query<(Entity, &GlobalTransform, &RigidBody), Without<CharacterController>>,
-    mut impulses: MessageWriter<ApplyImpulse>,
-    mut damage: MessageWriter<DamageEvent>,
+    (mut impulses, mut damage, mut lofted): (
+        MessageWriter<ApplyImpulse>,
+        MessageWriter<DamageEvent>,
+        MessageWriter<Lofted>,
+    ),
     mut queue: ResMut<MagicQueue>,
     mut commands: Commands,
 ) {
@@ -1137,15 +1141,16 @@ pub fn carry_bodies(
         w.thrown.retain(|t| t.1 > 0.0);
         let n = w.normal();
         for (e, tf, side, vit, rider, _, tossed) in &mut creatures {
-            if rider
-                || tossed.is_some()
+            if tossed.is_some()
                 || down(vit)
                 || w.thrown.iter().any(|t| t.0 == e)
                 || w.cast.friend(e, side.caster, side.faction, factions)
             {
                 continue;
             }
-            let (s, within) = w.against(tf.translation + DVec3::Y * 0.9);
+            // (A rider's origin is its middle already.)
+            let chest = if rider { 0.0 } else { 0.9 };
+            let (s, within) = w.against(tf.translation + DVec3::Y * chest);
             if !within || s.abs() > WALL_THICK {
                 continue;
             }
@@ -1159,12 +1164,21 @@ pub fn carry_bodies(
                 impulse: Vec3::ZERO,
                 source: w.cast.caster,
             });
-            commands.entity(e).insert(Tossed {
-                vel: level(back).normalize_or_zero() * WALL_THROW * hard + Vec3::Y * WALL_THROW_UP,
-                age: 0.0,
-                by: w.cast.caster,
-                soft: false,
-            });
+            let vel = level(back).normalize_or_zero() * WALL_THROW * hard + Vec3::Y * WALL_THROW_UP;
+            if rider {
+                // Its game moves it: told the throw.
+                lofted.write(Lofted {
+                    who: e,
+                    velocity: vel,
+                });
+            } else {
+                commands.entity(e).insert(Tossed {
+                    vel,
+                    age: 0.0,
+                    by: w.cast.caster,
+                    soft: false,
+                });
+            }
             w.thrown.push((e, WALL_AGAIN));
         }
     }
@@ -1181,23 +1195,32 @@ pub fn carry_bodies(
         let way = level(g.dir).normalize_or_zero();
         let hard = hardness(g.speed);
         for (e, tf, side, vit, rider, _, tossed) in &mut creatures {
-            if rider
-                || tossed.is_some()
+            if tossed.is_some()
                 || down(vit)
                 || held.contains(&e)
                 || g.cast.friend(e, side.caster, side.faction, factions)
             {
                 continue;
             }
-            let p = tf.translation + DVec3::Y * 0.9;
+            // (A rider's origin is its middle already.)
+            let p = tf.translation + DVec3::Y * if rider { 0.0 } else { 0.9 };
             if !in_gust(g.from, g.dir, g.reach, p, 0.4) {
                 continue;
             }
             // Hardest at the hand, softer toward the cone's end.
             let along = ((p - g.from).as_vec3().dot(g.dir) / g.reach.max(0.1)).clamp(0.0, 1.0);
             let near = 1.0 - 0.4 * along;
+            let vel = way * GUST_THROW * hard * near + Vec3::Y * GUST_THROW_UP * near.max(0.7);
+            if rider {
+                // Its game moves it: told the throw, as a leap is.
+                lofted.write(Lofted {
+                    who: e,
+                    velocity: vel,
+                });
+                continue;
+            }
             commands.entity(e).insert(Tossed {
-                vel: way * GUST_THROW * hard * near + Vec3::Y * GUST_THROW_UP * near.max(0.7),
+                vel,
                 age: 0.0,
                 by: g.cast.caster,
                 soft: false,
@@ -1249,10 +1272,10 @@ fn near_axis(u: &Updraft, p: DVec3) -> bool {
 /// Held by magic: it cannot walk off (as a grip holds a creature).
 fn root(e: Entity, aff: Option<Mut<Afflictions>>, queue: &mut MagicQueue) {
     match aff {
-        Some(mut a) => a.rooted = a.rooted.max(0.2),
+        Some(mut a) => a.rooted = a.rooted.max(crate::status::CARRIED_SECS),
         None => {
             let mut a = Afflictions::default();
-            a.rooted = 0.2;
+            a.rooted = crate::status::CARRIED_SECS;
             queue.afflict.push((e, a));
         }
     }

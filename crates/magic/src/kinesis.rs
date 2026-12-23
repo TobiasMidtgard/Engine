@@ -843,10 +843,10 @@ pub fn grip(
                     t.transform.translation += step.as_dvec3();
                     // Helpless: it can't move off while held.
                     match afflictions.get_mut(h.entity) {
-                        Ok(mut a) => a.rooted = a.rooted.max(0.2),
+                        Ok(mut a) => a.rooted = a.rooted.max(crate::status::CARRIED_SECS),
                         Err(_) => {
                             let mut a = Afflictions::default();
-                            a.rooted = 0.2;
+                            a.rooted = crate::status::CARRIED_SECS;
                             queue.afflict.push((h.entity, a));
                         }
                     }
