@@ -1224,6 +1224,134 @@ pub fn float(d: &mut Drawn, p: &Params, paint: Paint) {
 
 /// The custom part: its shape in its function's finish (a tank in panels, a habitat in
 /// blanket white, a battery dark, a float orange), with end rings on round shapes.
+/// A capsule's profile up its Y axis: a barrel from −`body` to `body` of radius `r` + `lift`
+/// with hemispherical ends, `n` stations a dome.
+fn capsule_profile(body: f32, r: f32, lift: f32, n: usize) -> Vec<(f32, f32)> {
+    let rr = r + lift;
+    let mut st = Vec::new();
+    for k in 0..=n {
+        let a = FRAC_PI_2 * (k as f32 / n as f32);
+        st.push((
+            -body - rr * a.cos(),
+            (rr * a.sin()).max(if k == 0 { 0.0 } else { 0.005 }),
+        ));
+    }
+    for k in 0..=n {
+        let a = FRAC_PI_2 * (k as f32 / n as f32);
+        st.push((
+            body + rr * a.sin(),
+            (rr * a.cos()).max(if k == n { 0.0 } else { 0.005 }),
+        ));
+    }
+    st
+}
+
+/// The metal cradle a levium crystal hull is set in, like a gem in a ring: spun gunmetal
+/// caps over both domes with gold lips and a gold finial on the nose (+Y), eight straps
+/// running between them, gold-edged hoops round the barrel and a keel rail underneath (−Z,
+/// where the gondola hangs).
+fn levium_cradle(d: &mut Drawn, body: f32, r: f32, seg: usize) {
+    let lift = (r * 0.012).max(0.012);
+    let rr = r + lift;
+    let gold = Mat::Gold;
+    // How far down each dome its cap reaches, as the angle from the dome's rim.
+    let (nose_a, tail_a) = (1.0_f32, 1.08_f32);
+    let dome = |a: f32, sign: f32, rad: f32| (sign * (body + rad * a.sin()), rad * a.cos());
+    let n = 20;
+    // Nose cap, rim to tip, its edge turned in onto the crystal.
+    let mut cap = vec![dome(nose_a, 1.0, r - 0.01)];
+    cap.extend((0..=n).map(|k| {
+        let a = nose_a + (FRAC_PI_2 - nose_a) * k as f32 / n as f32;
+        let (y, x) = dome(a, 1.0, rr);
+        (y, if k == n { 0.0 } else { x.max(0.004) })
+    }));
+    add(d, Mat::Gunmetal, revolve(&cap, seg, 0.0, 40.0));
+    // Tail cap, tip to rim.
+    let mut cap: Vec<(f32, f32)> = (0..=n)
+        .map(|k| {
+            let a = FRAC_PI_2 - (FRAC_PI_2 - tail_a) * k as f32 / n as f32;
+            let (y, x) = dome(a, -1.0, rr);
+            (y, if k == 0 { 0.0 } else { x.max(0.004) })
+        })
+        .collect();
+    cap.push(dome(tail_a, -1.0, r - 0.01));
+    add(d, Mat::Gunmetal, revolve(&cap, seg, 0.0, 40.0));
+    // Gold lips at the caps' rims.
+    for (a, sign) in [(nose_a, 1.0), (tail_a, -1.0)] {
+        let (y, x) = dome(a, sign, rr);
+        add(d, gold, ring(y, x, r * 0.035, r * 0.018, seg));
+    }
+    // Finial on the nose: a gold knob and spike.
+    let tip = body + rr;
+    add(
+        d,
+        gold,
+        revolve(
+            &[
+                (tip - 0.02, 0.0),
+                (tip - 0.02, r * 0.09),
+                (tip + r * 0.05, r * 0.08),
+                (tip + r * 0.1, r * 0.035),
+                (tip + r * 0.32, 0.004),
+                (tip + r * 0.33, 0.0),
+            ],
+            24,
+            0.0,
+            40.0,
+        ),
+    );
+    // Straps from rim to rim, clear of the propellers (sides) and keel (bottom).
+    let strap = (r * 0.022).max(0.02);
+    let ra = rr + strap * 0.4;
+    for k in 0..8 {
+        let phi = (22.5 + 45.0 * k as f32).to_radians();
+        let at = |y: f32, rad: f32| Vec3::new(rad * phi.cos(), y, -rad * phi.sin());
+        let mut path = Vec::new();
+        for j in 0..=8 {
+            let a = tail_a * (1.0 - j as f32 / 8.0);
+            let (y, x) = dome(a, -1.0, ra);
+            path.push(at(y, x));
+        }
+        for j in 0..=8 {
+            let a = nose_a * j as f32 / 8.0;
+            let (y, x) = dome(a, 1.0, ra);
+            path.push(at(y, x));
+        }
+        add(d, Mat::Gunmetal, pipe(&path, strap, 6));
+    }
+    // Hoops round the barrel with gold edging, about every two diameters.
+    let hoops = ((2.0 * body) / (r * 2.0)).round().max(1.0) as usize;
+    for k in 0..=hoops {
+        let y = -body + 2.0 * body * k as f32 / hoops as f32;
+        add(d, Mat::Gunmetal, ring(y, r, r * 0.07, r * 0.03, seg));
+        for side in [-1.0, 1.0] {
+            add(
+                d,
+                gold,
+                ring(y + side * r * 0.045, r, r * 0.012, r * 0.022, seg),
+            );
+        }
+    }
+    // Keel rail along the bottom, from cap to cap.
+    let (y0, x0) = dome(tail_a * 0.6, -1.0, rr);
+    let (y1, x1) = dome(nose_a * 0.6, 1.0, rr);
+    let keel = r * 0.05;
+    add(
+        d,
+        Mat::Gunmetal,
+        pipe(
+            &[
+                Vec3::new(0.0, y0, -(x0 + keel * 0.5)),
+                Vec3::new(0.0, -body, -(rr + keel * 0.6)),
+                Vec3::new(0.0, body, -(rr + keel * 0.6)),
+                Vec3::new(0.0, y1, -(x1 + keel * 0.5)),
+            ],
+            keel,
+            8,
+        ),
+    );
+}
+
 pub fn custom(d: &mut Drawn, p: &Params, paint: Paint) {
     let mat = match p.choice("function") {
         1 => Mat::Panels(paint.own),
@@ -1238,9 +1366,24 @@ pub fn custom(d: &mut Drawn, p: &Params, paint: Paint) {
         Form::Lathe { stations, .. } => {
             let r = stations.iter().map(|s| s.1).fold(0.0, f32::max);
             let seg = seg_for(r);
-            add(d, mat, revolve(&stations, seg, 0.0, 30.0));
             let shape = p.choice("shape");
-            if shape == 3 && r > 0.4 {
+            let floats = p
+                .material
+                .as_ref()
+                .is_some_and(|m| m.traits.antigravity > 0.0);
+            if shape == 3 && floats && r > 0.4 {
+                // A levium crystal hull: drawn with round domes and set in a metal cradle.
+                let body = (l - 2.0 * r).max(0.0) * 0.5;
+                add(
+                    d,
+                    mat,
+                    revolve(&capsule_profile(body, r, 0.0, 24), seg.max(64), 0.0, 30.0),
+                );
+                levium_cradle(d, body, r, seg.max(64));
+            } else {
+                add(d, mat, revolve(&stations, seg, 0.0, 30.0));
+            }
+            if shape == 3 && r > 0.4 && !floats {
                 // A capsule held in hoops: one at each end of the straight barrel and
                 // more between, about every two diameters.
                 let straight: Vec<f32> = stations
