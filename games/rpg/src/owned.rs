@@ -10,10 +10,11 @@
 //!   indoors, leaves a gap ([`Missing`], a trace of [`crate::traces`]). Only the household
 //!   knows what should be there: one of them who comes within
 //!   [`crate::traces::MISSING_SCALE`] of the bodies' reach of it and sees it notices
-//!   ("Someone's been at our chest!"), goes to look, and the house knows it was robbed. Story event `theft_found` (actor the finder, target the
-//!   chest, item the owner, amount what it was worth); the household watchful, the house locked
-//!   up at night for a while ([`crate::watch::burgle`]), the place roused, and word of what was
-//!   taken goes round the watch ([`Word`]) for [`WORD_H`] game hours.
+//!   ("Someone's been at our chest!"), goes to look, and the house knows it was robbed. Story
+//!   event `theft_found` (actor the finder, target the chest, item the owner, amount what it
+//!   was worth); the household watchful, the house locked up at night for a while
+//!   ([`crate::watch::burgle`]), the place roused, and word of what was taken goes round the
+//!   watch ([`StolenWord`], kept in saves) for [`WORD_H`] game hours.
 //! * **Known on you.** A household knows its own things. One of them awake who sees the hero
 //!   wearing or holding something stolen from them, within [`KNOW_M`] ([`HELD_M`] for a thing
 //!   in the hand) and for [`KNOW_S`], says so ("That's our one good coat! Thief!") and takes it
@@ -82,13 +83,14 @@ pub struct Missing {
     pub chest: bool,
 }
 
-/// Word going round the watch of things taken: (item, owner, until game hours).
-#[derive(Resource, Debug, Clone, Default, PartialEq)]
-pub struct Word {
+/// Word going round the watch of things taken: (item, owner, until game hours). Kept in saves.
+#[derive(Resource, Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct StolenWord {
     pub goods: Vec<(String, String, f64)>,
 }
 
-impl Word {
+impl StolenWord {
     pub fn about(&self, item: &str, owner: &str, now_h: f64) -> bool {
         self.goods
             .iter()
@@ -448,7 +450,7 @@ pub(crate) fn missed(world: &mut World, finder: Entity, trace: Entity, t: Trace)
     });
     let now_h = hours(world);
     {
-        let mut word = world.get_resource_or_insert_with(Word::default);
+        let mut word = world.get_resource_or_insert_with(StolenWord::default);
         word.goods.retain(|(_, _, until)| *until >= now_h);
         for (i, _) in &m.what {
             word.goods
@@ -542,7 +544,10 @@ fn known_on_you(world: &mut World) {
         d + s + l
     });
     let now_h = hours(world);
-    let word = world.get_resource::<Word>().cloned().unwrap_or_default();
+    let word = world
+        .get_resource::<StolenWord>()
+        .cloned()
+        .unwrap_or_default();
     let folk: Vec<(Entity, DVec3)> = world
         .query::<(Entity, &Transform, &ResidentState)>()
         .iter(world)
@@ -660,8 +665,10 @@ fn known(world: &mut World, who: Entity, h: Entity, item: &str, owner: &str, own
 }
 
 pub fn register(app: &mut App) {
+    use engine::world::SaveAppExt;
     app.init_resource::<Owned>()
-        .init_resource::<Word>()
+        .init_resource::<StolenWord>()
+        .save_resource::<StolenWord>()
         .add_systems(Update, (adopt, watch_hands, known_on_you).chain());
 }
 
@@ -931,7 +938,7 @@ mod tests {
         let now_h = hours(&app.world);
         assert!(
             app.world
-                .resource::<Word>()
+                .resource::<StolenWord>()
                 .about("good_coat", "household.marsh", now_h)
         );
     }
@@ -1043,7 +1050,7 @@ mod tests {
                 .any(|e| e.kind == "goods_known")
         );
         let now_h = hours(&app.world);
-        app.world.resource_mut::<Word>().goods.push((
+        app.world.resource_mut::<StolenWord>().goods.push((
             "good_coat".into(),
             "household.marsh".into(),
             now_h + WORD_H,

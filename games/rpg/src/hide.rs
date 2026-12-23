@@ -60,6 +60,10 @@ const DUCK_M: f64 = 1.25;
 /// Lifted from inside: the lid starts this far into its heave (it is up [`LID_UP_S`] later).
 const LID_FROM_INSIDE: f32 = LID_LIFT_FROM - 0.05;
 const LID_UP_S: f32 = LID_LET_GO + 0.3 - LID_FROM_INSIDE;
+/// Hidden, the camera's pivot is kept this far over the place's top, m, and moves there at this
+/// rate, 1/s.
+const OVER_M: f64 = 0.6;
+const CAMERA_RATE: f32 = 5.0;
 /// Crawling into the hay and back out, m/s (the prone crawl's clip is 0.45).
 const CRAWL: f32 = 0.6;
 const BACK: f32 = 0.5;
@@ -119,6 +123,8 @@ pub struct Hiding {
     /// The box's rim (world y), and the floor under the place.
     rim: f64,
     floor: f64,
+    /// The top of the place, its lid or the heap's crown (world y): the camera looks over it.
+    top: f64,
     /// Climbing in from here (feet), once the lid is up.
     from: Option<DVec3>,
 }
@@ -541,7 +547,14 @@ pub fn begin(world: &mut World, place: Entity, kind: HideKind) -> bool {
             };
             let floor = c.y - f64::from(size.y * 0.5);
             let rim = floor + f64::from(size.y);
-            (me, DVec3::new(c.x, rim - DUCK_M, c.z), along, rim, floor)
+            (
+                me,
+                DVec3::new(c.x, rim - DUCK_M, c.z),
+                along,
+                rim,
+                floor,
+                rim,
+            )
         }
         HideKind::Hay => {
             let Some((c, rot, r)) = hay_of(world, place) else {
@@ -553,10 +566,10 @@ pub fn begin(world: &mut World, place: Entity, kind: HideKind) -> bool {
             // Lying down with the head at the edge, then in till the body is in the middle.
             let outside = mid - dir * (edge + HEAD_AHEAD - 0.1);
             let inside = mid + dir * ((FEET_BEHIND - HEAD_AHEAD) * 0.5);
-            (outside, inside, dir, me.y, me.y)
+            (outside, inside, dir, me.y, me.y, c.y + f64::from(r.y))
         }
     };
-    let (outside, inside, face, rim, floor) = plan;
+    let (outside, inside, face, rim, floor, top) = plan;
     let controller = freeze(world, h);
     let outside = match kind {
         HideKind::Box => {
@@ -582,6 +595,7 @@ pub fn begin(world: &mut World, place: Entity, kind: HideKind) -> bool {
         face: face.as_vec3(),
         rim,
         floor,
+        top,
         from: None,
     });
     true
@@ -968,9 +982,37 @@ fn keep_unseen(world: &mut World) {
     world.insert_resource(hd);
 }
 
+/// While the hero hides, the camera's pivot rises over the place ([`OVER_M`] above its lid or
+/// the heap's crown), so it looks down on it from outside rather than from among the straw or
+/// against the lid's underside; out again, it settles back.
+fn lift_camera(world: &mut World, mut base: Local<Option<f32>>) {
+    let k = (world.resource::<Time>().delta_secs() * CAMERA_RATE).min(1.0);
+    let top = world.get_resource::<Hiding>().map(|hd| hd.top);
+    let h = hero(world);
+    let lift = top
+        .zip(h.and_then(|h| world.get::<Transform>(h)))
+        .map(|(top, t)| (top + OVER_M - t.translation.y) as f32);
+    if lift.is_none() && base.is_none() {
+        return;
+    }
+    let mut q = world.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(world) {
+        let b = *base.get_or_insert(c.height);
+        let to = lift.map_or(b, |l| b.max(l));
+        c.height += (to - c.height) * k;
+        if lift.is_none() && (c.height - b).abs() < 0.01 {
+            c.height = b;
+            *base = None;
+        }
+    }
+}
+
 pub fn register(app: &mut App) {
     app.init_resource::<Muted>();
-    app.add_systems(Update, (keep_focus, offer, use_spot, step).chain());
+    app.add_systems(
+        Update,
+        (keep_focus, offer, use_spot, step, lift_camera).chain(),
+    );
     app.add_systems(PostUpdate, keep_unseen);
 }
 
@@ -1261,6 +1303,17 @@ mod tests {
             .id();
         app.world.get_mut::<Transform>(h).unwrap().translation = DVec3::new(0.0, 0.95, -1.9);
         app.world.get_mut::<MoveIntent>(h).unwrap().crouch = true;
+        let camera = app
+            .world
+            .spawn(engine_movement::camera::PilotCamera::default())
+            .id();
+        let height = |app: &App| {
+            app.world
+                .get::<engine_movement::camera::PilotCamera>(camera)
+                .unwrap()
+                .height
+        };
+        let base = height(&app);
         app.update();
         let (e, s, i) = spot(&mut app);
         assert_eq!(s.offer, Some((hay, false)));
@@ -1278,6 +1331,9 @@ mod tests {
         );
         let me = app.world.get::<Transform>(h).unwrap().translation;
         assert!(me.z > -0.2 && me.z < 0.8, "in the middle: {me}");
+        // The camera looks down on the heap from over its crown, not from among the straw.
+        let pivot = me.y + f64::from(height(&app));
+        assert!(pivot > 0.45 + 0.8 + 0.4, "pivot {pivot}");
         let finder = app
             .world
             .spawn((
@@ -1310,6 +1366,11 @@ mod tests {
             }
         }
         assert!(!hiding(&app.world), "the fork found them");
+        app.update_n(40);
+        assert!(
+            (height(&app) - base).abs() < 0.02,
+            "the camera settles back"
+        );
         assert_eq!(
             app.world.get::<AnimationParams>(h).unwrap().get(PRONED),
             0.0,

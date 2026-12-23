@@ -165,11 +165,13 @@ pub fn hanging(world: &World, board: &str) -> Vec<(Notice, Hanging)> {
             })
         })
         .collect();
-    // Rewards to collect first, then jobs and bounties, then the rest; each as it was put up.
+    // Rewards to collect first, then wanted posters ([`crate::wanted`]), then jobs and
+    // bounties, then the rest; each as it was put up.
     out.sort_by_key(|(n, h)| match h {
         Hanging::Collect(_) => 0,
-        Hanging::Up if n.can_take() => 1,
-        Hanging::Up => 2,
+        Hanging::Up if n.sort == "wanted" => 1,
+        Hanging::Up if n.can_take() => 2,
+        Hanging::Up => 3,
     });
     out
 }
@@ -479,12 +481,14 @@ const INK_GREEN: u32 = 0x3d5a26;
 /// top; a wanted poster is printed, work and news are written in a hand.
 fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
     let (label, label_ink) = match n.sort.as_str() {
-        "bounty" => ("WANTED", INK_RED),
+        "bounty" | "wanted" => ("WANTED", INK_RED),
         "job" => ("WORK", INK_GREEN),
         "news" => ("NEWS", INK_DIM),
         _ => ("NOTICE", INK_DIM),
     };
-    let printed = n.sort == "bounty" || n.from.contains("order") || n.from.contains("Seal");
+    let printed = matches!(n.sort.as_str(), "bounty" | "wanted")
+        || n.from.contains("order")
+        || n.from.contains("Seal");
     // Each sheet hangs a little askew, never the same way twice in a row.
     let tilt = [-2.2_f32, 1.6, -0.8, 2.4, -1.5, 0.9][i % 6];
     // Paper a shade apart from its neighbours, as sheets put up at different times are.

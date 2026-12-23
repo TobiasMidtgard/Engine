@@ -120,6 +120,7 @@ mod uneasy;
 mod veins;
 mod view;
 mod village;
+mod wanted;
 mod watch;
 mod wounds;
 
@@ -416,6 +417,7 @@ fn main() {
     hearing::register(&mut app);
     traces::register(&mut app);
     owned::register(&mut app);
+    wanted::register(&mut app);
     strikes::register(&mut app);
     power::register(&mut app);
     archery::register(&mut app);

@@ -7449,9 +7449,11 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "342_in_the_chest",
-            // The lid down over them: nobody to be seen, and E to climb out.
+            // The lid down over them: nobody to be seen, and E to climb out (the camera up
+            // over the chest, clear of its lid).
             enter: |w| {
                 close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 2.0, 3.6, -0.55));
                 do_soon(w, 30, |w| {
                     let unseen = hero(w).is_some_and(|h| crate::hide::unseen(w, h));
                     tracing::info!("tour: in the chest, unseen: {unseen}");
@@ -7525,9 +7527,10 @@ fn steps() -> Vec<Step> {
                     let ok = crate::hide::begin(w, hay, crate::hide::HideKind::Hay);
                     tracing::info!("tour: burrowing into the hay: {ok}");
                 });
-                do_soon(w, 9, |w| turn_camera(w, 0.55, 3.3, -0.24));
+                // From the aisle behind and above, clear of the wall and the heap, half way in.
+                do_soon(w, 9, |w| turn_camera(w, 0.0, 3.0, -0.5));
             },
-            frames: 70,
+            frames: 44,
             check: None,
         },
         Step {
@@ -7536,7 +7539,6 @@ fn steps() -> Vec<Step> {
             // a hand into the hay and finds them: "Out of there!"
             enter: |w| {
                 close_menus(w);
-                call(w, "game.people", json!({"spawn": "pim"}));
                 do_soon(w, 40, |w| {
                     let Some(hay) = hay_heap(w) else { return };
                     let Some(p) = w.get::<Transform>(hay).map(|t| t.translation) else {
@@ -7544,7 +7546,10 @@ fn steps() -> Vec<Step> {
                     };
                     let site = *w.resource::<stage::Site>();
                     let at = site.at(crate::halfbell::HALFBELL + DVec3::new(-10.55, 0.0, 7.0));
-                    let pim = named(w, "Pim Hale").or_else(|| watchman(w, "Pim Hale", at, p));
+                    // Pim up and about (the groom of the people records is abed by now).
+                    let pim = named(w, "Pim Hale")
+                        .filter(|&e| !crate::takedown::asleep_in_bed(w, e))
+                        .or_else(|| watchman(w, "Pim Hale", at, p));
                     let Some(pim) = pim else { return };
                     if let Some(mut t) = w.get_mut::<Transform>(pim) {
                         t.translation = at;
@@ -7681,7 +7686,159 @@ fn steps() -> Vec<Step> {
             frames: 88,
             check: None,
         },
+        Step {
+            name: "349_wanted_poster",
+            // The next morning at Halfbell's notice board: Lark Marsh told the watch what she
+            // saw of the thief, and it hangs printed before the jobs, "A stranger in a dark
+            // blue coat, with a hatchet. Wanted for theft in the Valley, by the word of Lark
+            // Marsh.", the bounty the reward (round 39).
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                to_hour(w, 8.5);
+                settle_the_law(w);
+                in_the_coat(w);
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-17.6, 0.0, 4.9],
+                    [1.0, 0.0, 0.45],
+                    2.4,
+                );
+                do_soon(w, 2, seen_by_lark);
+                do_soon(w, 5, |w| {
+                    crate::wanted::post_now(w);
+                    log_wanted(w, "349");
+                });
+                do_soon(w, 6, |w| {
+                    engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                    if let Err(e) = crate::notices::open(w, crate::halfbell::HALFBELL_NAME) {
+                        tracing::warn!("tour: notice board: {e}");
+                    }
+                });
+                do_soon(w, 36, |w| log_wanted(w, "349"));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "350_wanted_passes_in_a_hood",
+            // Before Halfbell's lockup, Corran Pike of the watch at the door, who never saw
+            // the theft: the hero in work clothes with a hood up doesn't fit the poster, and
+            // he looks them over and lets them be.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                to_hour(w, 9.0);
+                for item in ["work_clothes", "plain_hood"] {
+                    wear_for_tour(w, item);
+                }
+                before_the_lockup(w);
+                do_soon(w, 76, |w| log_wanted(w, "350"));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "351_wanted_known_by_it",
+            // The same, back in the dark blue coat with the hood down: Corran knows them by the
+            // poster ("A dark blue coat and a hatchet. You'll do. Hold there!") and the watch
+            // of his post knows the face from then on.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                call(w, "rpg.unequip", json!({"item": "plain_hood"}));
+                in_the_coat(w);
+                before_the_lockup(w);
+                do_soon(w, 76, |w| log_wanted(w, "351"));
+            },
+            frames: 80,
+            check: None,
+        },
     ]
+}
+
+/// Pardons every region the law holds a bounty in (round 39's shots start clean).
+fn settle_the_law(w: &mut World) {
+    let Ok(law) = engine::core::registry::call_api(w, "story.law", json!({})) else {
+        return;
+    };
+    let owed: Vec<String> = law["regions"]
+        .as_object()
+        .map(|r| {
+            r.iter()
+                .filter(|(_, x)| x["bounty"].as_u64().unwrap_or(0) > 0)
+                .map(|(k, _)| k.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    for region in owed {
+        call(w, "story.law", json!({"act": "pardon", "region": region}));
+    }
+}
+
+/// Gives the hero `item` if they have none, and puts it on.
+fn wear_for_tour(w: &mut World, item: &str) {
+    let has = hero(w)
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .is_some_and(|b| b.count(item) > 0);
+    if !has {
+        call(w, "rpg.give", json!({"item": item, "count": 1}));
+    }
+    call(w, "rpg.equip", json!({"item": item}));
+}
+
+/// The Marshes' good coat on and a hatchet in hand (round 39).
+fn in_the_coat(w: &mut World) {
+    for item in ["good_coat", "hatchet"] {
+        wear_for_tour(w, item);
+    }
+}
+
+/// Lark Marsh tells the watch she saw the hero take from her home (as NPC AI's witness says
+/// it).
+fn seen_by_lark(w: &mut World) {
+    if named(w, "Lark Marsh").is_none() {
+        let p = marsh_point(w, 28.0, 9.0);
+        call(
+            w,
+            "game.people",
+            json!({"spawn": "lark", "at": [p.x, p.y, p.z]}),
+        );
+    }
+    let lark = named(w, "Lark Marsh");
+    let Some(h) = hero(w) else { return };
+    w.write_message(engine::world::StoryEvent {
+        kind: "witnessed".into(),
+        actor: Some(h),
+        target: lark,
+        item: "theft".into(),
+        place: "westend.marsh".into(),
+        ..Default::default()
+    });
+}
+
+/// What the watch goes by (round 39).
+fn log_wanted(w: &mut World, tag: &str) {
+    let likes = engine::core::registry::call_api(w, "game.wanted", json!({})).unwrap_or_default();
+    let posters: Vec<String> = w
+        .get_resource::<crate::notices::Notices>()
+        .map(|n| {
+            n.pinned
+                .iter()
+                .filter(|p| p.sort == "wanted")
+                .map(|p| format!("{}: {}", p.title, p.text))
+                .collect()
+        })
+        .unwrap_or_default();
+    let corran = named(w, "Corran Pike");
+    let knows = match (corran, hero(w)) {
+        (Some(c), Some(h)) => w
+            .get_resource::<engine_npc::word::Word>()
+            .is_some_and(|x| x.knows(c, h).is_some()),
+        _ => false,
+    };
+    tracing::info!("tour {tag}: wanted {likes}; posters {posters:?}; Corran knows: {knows}");
 }
 
 /// The Marshes' chest (round 38).
@@ -7745,7 +7902,7 @@ fn log_owned(w: &mut World, tag: &str) {
         .map(|(t, _)| t.found)
         .collect();
     let word = w
-        .get_resource::<crate::owned::Word>()
+        .get_resource::<crate::owned::StolenWord>()
         .map_or(0, |x| x.goods.len());
     tracing::info!(
         "tour {tag}: Marsh chest {owner:?}; coat {coat:?}; gaps found {gaps:?}; word {word}"

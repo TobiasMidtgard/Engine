@@ -228,7 +228,7 @@ fn keeps_watch(world: &World, e: Entity) -> bool {
 }
 
 /// `e` is watchful till their watch ends (`why`: `searched`, `found`, `roused`, `trace`,
-/// `alarm`, `told`, `taken`, `robbed`, `goods`).
+/// `alarm`, `told`, `taken`, `robbed`, `goods`, `poster`).
 pub fn watchful(world: &mut World, e: Entity, why: &'static str) {
     if !keeps_watch(world, e) || world.get_entity(e).is_err() {
         return;
