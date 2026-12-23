@@ -9,7 +9,7 @@
 use std::f64::consts::PI;
 
 use engine::prelude::*;
-use engine_kit::{KitPiece, Style};
+use engine_kit::{KitPiece, Style, house};
 
 use crate::shots_arena_city::{hash, unit};
 use crate::shots_kit::kit;
@@ -531,4 +531,150 @@ pub(crate) fn strung(
         yaw,
     );
     3
+}
+
+/// Whether this machine has the part set of the look `look` (`engine_kit::house`), from which
+/// a city's common houses are merged. `CITY_HOUSES=models` says no for every look: the
+/// cities are then built of whole models, as they were.
+pub(crate) fn has_look(look: &str) -> bool {
+    static THERE: std::sync::Mutex<Vec<(String, bool)>> = std::sync::Mutex::new(Vec::new());
+    let mut there = THERE.lock().unwrap();
+    if let Some((_, has)) = there.iter().find(|(l, _)| l == look) {
+        return *has;
+    }
+    let has = std::env::var("CITY_HOUSES").as_deref() != Ok("models")
+        && std::path::Path::new(&format!("assets/fetched/city/house/{look}.glb")).is_file();
+    there.push((look.to_string(), has));
+    has
+}
+
+/// The different houses of parts built so far, of every look: look, bays, floors, depth,
+/// seed, flags.
+static DESIGNS: std::sync::Mutex<std::collections::BTreeSet<(String, [u32; 5])>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// How many different houses of parts the look `look` has been asked for.
+pub(crate) fn designs(look: &str) -> usize {
+    DESIGNS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(l, _)| l == look)
+        .count()
+}
+
+/// A house of parts of the look `look` for a plot `wide` across and `deepest` deep at most,
+/// `floors` high, with `flags` of `engine_kit::house` laid on it (a shop, party walls, a flat
+/// roof); `n` is the plot's own number. The piece, and its width, height to the ridge and
+/// depth as it stands; `None` on a plot too shallow, or where the parts are not.
+///
+/// Every house that differs in anything is a mesh of its own, and a city has room for about
+/// a hundred of those: so there are few sizes, and of each a shop, one with a balcony, a
+/// hipped one and a plain one at most, in two cuts of the commoner sizes.
+pub(crate) fn house_of_parts(
+    look: &str,
+    wide: f64,
+    deepest: f64,
+    floors: u32,
+    flags: u32,
+    n: i32,
+) -> Option<(KitPiece, [f64; 3])> {
+    if deepest < 5.0 || !has_look(look) {
+        return None;
+    }
+    let bays = ((wide / 2.0).round() as u32).clamp(2, 5);
+    let depth: u32 = if deepest >= 8.0 && (bays + floors).is_multiple_of(2) {
+        8
+    } else if deepest >= 7.0 && bays > 3 {
+        7
+    } else if deepest >= 6.0 {
+        6
+    } else {
+        5
+    };
+    let roll = hash(n, bays as i32, 91) % 100;
+    let mut flags = flags;
+    let kind = if flags & house::SHOP != 0 {
+        0
+    } else if flags & house::FLAT != 0 {
+        4
+    } else if floors > 1 && roll < 30 {
+        flags |= house::BALCONY;
+        1
+    } else if bays > 2 && roll > 84 {
+        flags |= house::HIPPED;
+        3
+    } else {
+        2
+    };
+    let twin = if floors > 3 || depth == 5 || bays == 2 {
+        0
+    } else {
+        hash(n, 0, 92) % 2
+    };
+    let seed = 1 + kind + bays * 5 + floors * 23 + depth * 7 + twin * 61;
+    DESIGNS
+        .lock()
+        .unwrap()
+        .insert((look.to_string(), [bays, floors, depth, seed, flags]));
+    let piece = KitPiece::new("house", Style::Stone)
+        .look(look)
+        .sized([bays as f32 * 2.0, floors as f32 * 3.0, depth as f32])
+        .seed(seed)
+        .flags(flags);
+    let ridge = house::plan(&piece, &house::traits(&piece.look)).ridge as f64;
+    Some((piece, [bays as f64 * 2.0, ridge, depth as f64]))
+}
+
+/// Houses of parts of the look `look` side by side along `length` metres, wall to wall, with
+/// party walls between them: each one's piece, how far along the middle of its front is,
+/// and its size. `choose` gives a house its floors and flags from its bays and a roll of a
+/// hundred; `mirrored` says the row runs toward the houses' right hands (-X), not their
+/// left. None where there is no room for a house, or the parts are not there.
+pub(crate) fn row_of_parts(
+    look: &str,
+    length: f64,
+    deepest: f64,
+    n: i32,
+    mirrored: bool,
+    choose: &dyn Fn(u32, u32) -> (u32, u32),
+) -> Vec<(KitPiece, f64, [f64; 3])> {
+    let mut left = (length / 2.0).floor().max(0.0) as u32;
+    if left < 2 || !has_look(look) {
+        return Vec::new();
+    }
+    let mut bays = Vec::new();
+    while left > 0 {
+        let mut b = (2 + hash(n, bays.len() as i32, 71) % 4).min(left);
+        if left - b == 1 {
+            b = if b < 5 { b + 1 } else { b - 1 };
+        }
+        bays.push(b);
+        left -= b;
+    }
+    let total: u32 = bays.iter().sum();
+    let mut along = (length - total as f64 * 2.0) * 0.5;
+    let (next, before) = if mirrored {
+        (house::PARTY_RIGHT, house::PARTY_LEFT)
+    } else {
+        (house::PARTY_LEFT, house::PARTY_RIGHT)
+    };
+    let mut row = Vec::new();
+    for (i, &b) in bays.iter().enumerate() {
+        let m = n.wrapping_mul(7).wrapping_add(i as i32);
+        let (floors, mut flags) = choose(b, hash(m, 0, 72) % 100);
+        if i + 1 < bays.len() {
+            flags |= next;
+        }
+        if i > 0 {
+            flags |= before;
+        }
+        let Some((piece, size)) = house_of_parts(look, b as f64 * 2.0, deepest, floors, flags, m)
+        else {
+            return Vec::new();
+        };
+        row.push((piece, along + b as f64, size));
+        along += b as f64 * 2.0;
+    }
+    row
 }

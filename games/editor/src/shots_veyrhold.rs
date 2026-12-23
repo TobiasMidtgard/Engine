@@ -488,6 +488,23 @@ fn landmark(
     Some((s - half, s + half))
 }
 
+/// The house of parts (`engine_kit::house`, look "oak": dark timber under steep slates) that
+/// stands where the common house `name` stood on a plot `wide` across and `deepest` deep at
+/// most, its ridge no higher than `high`; `None` for anything else, which keeps its model.
+fn parted(name: &str, wide: f64, deepest: f64, high: f64, n: i32) -> Option<(KitPiece, [f64; 3])> {
+    let (floors, shop) = match name {
+        "rim_house" => (2 + u32::from(hash(n, 0, 94).is_multiple_of(3)), false),
+        "rim_shop" => (2, wide > 5.0),
+        "crew_row" | "rest_house" => (2, false),
+        _ => return None,
+    };
+    let flags = if shop { engine_kit::house::SHOP } else { 0 };
+    (1..=floors).rev().find_map(|floors| {
+        city_fill::house_of_parts("oak", wide, deepest.min(7.0), floors, flags, n)
+            .filter(|(_, size)| size[1] <= high + 0.5)
+    })
+}
+
 /// A row of buildings with their backs on the outline `r`, from `from` to `to` along it,
 /// facing the pit. `pick` names the kinds to try at a bearing; `skip` are stretches to leave
 /// free.
@@ -528,8 +545,16 @@ fn row(
         let scale =
             (high / mh).min(deep / md).min(1.12) * (0.94 + 0.1 * unit(i, ledge, 32)).min(1.0);
         let (wide, depth) = (mw * scale, md * scale);
+        // A common house is merged out of parts, wall to wall with the next on a straight.
+        let made = parted(name, wide, deep, high, i + ledge * 131);
+        let fitted = made.as_ref().map(|(_, size)| *size);
+        let (wide, depth) = fitted.map_or((wide, depth), |size| (size[0], size[2]));
         let spread = if round { r / (r - depth) } else { 1.0 };
-        let need = wide * spread + 0.5 + 1.6 * unit(i, ledge, 33);
+        let need = if made.is_some() {
+            wide * spread + 0.04
+        } else {
+            wide * spread + 0.5 + 1.6 * unit(i, ledge, 33)
+        };
         // No room before the next free stretch: start again after it.
         if let Some(&(_, end)) = skip.iter().find(|(a, e)| s + need > *a && s < *e) {
             s = end;
@@ -540,13 +565,22 @@ fn row(
         }
         let (p, normal, _) = edge(r, s + need * 0.5, depth * 0.5);
         let at = p + DVec3::Y * y;
-        model(world, name, at, inward(normal), scale);
+        let tall = match made {
+            Some((piece, size)) => {
+                kit(world, piece, at, inward(normal));
+                size[1]
+            }
+            None => {
+                model(world, name, at, inward(normal), scale);
+                mh * scale
+            }
+        };
         out.push(House {
             name,
             at,
             normal,
             ledge,
-            size: [wide, mh * scale, depth],
+            size: [wide, tall, depth],
         });
         s += need;
     }
@@ -1130,6 +1164,10 @@ fn build(world: &mut World) {
     crate::city_people::veyrhold::people(world, &houses);
     let town = houses.iter().filter(|h| h.ledge == FACES - 1).count();
     engine::core::log::info!(
+        "veyrhold: {} different houses of parts",
+        city_fill::designs("oak")
+    );
+    engine::core::log::info!(
         "veyrhold: {} buildings in the pit, {} on the rim",
         houses.len() - town,
         town
@@ -1278,6 +1316,14 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
             v(0.0, top + 6.0, -(rim_r() + 40.0)),
             wait,
             "the_tailings",
+        ),
+        // Along the lane behind Sunledge's first row, the second row's fronts beside it.
+        (
+            58.0,
+            on(rim, Where::North(50.0), 28.5, 1.8),
+            on(rim, Where::North(-40.0), 30.0, 4.0),
+            wait,
+            "the_lane_behind_sunledge",
         ),
     ];
     for (pass, hour, compensation) in [(0u32, day, day_ev), (1, dusk, dusk_ev)] {

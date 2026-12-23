@@ -219,6 +219,20 @@ fn stand(name: &str, size: [f64; 3]) -> (f64, [f64; 3]) {
     }
 }
 
+/// The house of parts (`engine_kit::house`, look "second") that stands where the common house
+/// `name` stood, `wide` across, `deepest` deep at most and about `high`; `None` for anything
+/// else, which keeps its model.
+fn parted(name: &str, wide: f64, deepest: f64, high: f64, n: i32) -> Option<(KitPiece, [f64; 3])> {
+    // Only the lawful city's ordinary houses: the Eaves keep their own crooked roof houses.
+    if !matches!(name, "town_house" | "tall_house") {
+        return None;
+    }
+    let floors = (((high - 2.5) / 3.0).round() as u32).clamp(1, 4);
+    let shop = wide > 5.0 && hash(n, 0, 95).is_multiple_of(4);
+    let flags = if shop { engine_kit::house::SHOP } else { 0 };
+    city_fill::house_of_parts("second", wide, deepest, floors, flags, n)
+}
+
 /// A row of buildings from `from` along `dir` (a unit step in the ground plane) for `len`
 /// metres, their fronts on that line and facing `yaw`. `deep` is the deepest a building may
 /// be (a deeper one is made smaller) and `pick` names each plot's building.
@@ -250,6 +264,26 @@ fn row(
         let (turn, size) = stand(name, size);
         let scale = (deep / size[2]).clamp(0.72, 1.0);
         let wide = size[0] * scale;
+        // A common house is merged out of parts, its front on the line, wall to wall with
+        // the next.
+        let room = (len + 0.5 - t).min(wide);
+        if let Some((piece, size)) = parted(name, room, size[2] * scale, size[1] * scale, plot) {
+            if t + size[0] > len + 0.5 {
+                misses += 1;
+                continue;
+            }
+            let at = from + dir * (t + size[0] * 0.5) - out * (size[2] * 0.5);
+            kit(world, piece, at, yaw);
+            houses.push(House {
+                name,
+                at,
+                yaw,
+                size,
+                up,
+            });
+            t += size[0] + 0.04;
+            continue;
+        }
         if t + wide > len + 0.5 {
             misses += 1;
             continue;
@@ -1598,6 +1632,10 @@ fn build(world: &mut World, spread: bool) {
     crate::city_people::second::people(world, &houses);
     let up = houses.iter().filter(|h| h.up).count();
     engine::core::log::info!(
+        "second city: {} different houses of parts",
+        city_fill::designs("second")
+    );
+    engine::core::log::info!(
         "second city: {} buildings, {} of them on the roofs, {} things in the streets",
         houses.len(),
         up,
@@ -1755,6 +1793,14 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
             v(52.0, G + 22.0, BACK + 62.0),
             wait,
             "the_courts_and_the_quiet_bell",
+        ),
+        // Down a terrace street of Lampward at a walker's height, its houses either side.
+        (
+            58.0,
+            v(90.0, G + 1.8, -135.0),
+            v(20.0, G + 4.5, -133.5),
+            wait,
+            "a_terrace_street_of_lampward",
         ),
     ];
     for (pass, hour, compensation) in [(0u32, night, night_ev), (1, day, day_ev)] {

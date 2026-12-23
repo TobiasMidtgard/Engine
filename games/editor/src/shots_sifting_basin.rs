@@ -364,6 +364,21 @@ struct Gap {
     square: bool,
 }
 
+/// The floors and flags of a house of parts (`engine_kit::house`, look "basin") that stands
+/// for the common house `name`: mud brick under a flat roof, a shop in some of the broader.
+fn parted(name: &'static str) -> impl Fn(u32, u32) -> (u32, u32) {
+    move |bays, roll| {
+        let floors = match name {
+            "tall_house" => 2 + u32::from(roll.is_multiple_of(3)),
+            "court_house" => 1,
+            _ => 1 + roll % 2,
+        };
+        let shop = bays > 2 && roll % 5 == 1;
+        let flags = engine_kit::house::FLAT | if shop { engine_kit::house::SHOP } else { 0 };
+        (floors, flags)
+    }
+}
+
 /// The kinds of building in a district's front row on ring `k`; none where the ground
 /// before the back row stays open.
 fn fronts_of(d: District, k: i32) -> &'static [&'static str] {
@@ -449,9 +464,49 @@ fn town(world: &mut World, sizes: &Sizes) -> (Vec<House>, Vec<Gap>) {
             let spare = (to - from - used) / row.len() as f64;
             let mut at_angle = from;
             let mut square: Option<(f64, f64)> = None;
-            for (name, s, size, angle) in row {
+            for (i, (name, s, size, angle)) in row.into_iter().enumerate() {
                 let a = at_angle + (angle + spare) * 0.5;
+                // A common house is a row of houses of parts, wall to wall, backs to the
+                // wall of the ring above.
+                let made: Vec<(KitPiece, f64, [f64; 3])> = if COMMON.contains(&name) {
+                    let line = r + DEPTH - 0.25 - 5.0;
+                    city_fill::row_of_parts(
+                        "basin",
+                        (angle + spare).to_radians() * line - 0.3,
+                        deep.min(8.0),
+                        i as i32 + j as i32 * 53 + k * 211,
+                        false,
+                        &parted(name),
+                    )
+                    .into_iter()
+                    .map(|(piece, along, size)| {
+                        let at_a = at_angle
+                            + (angle + spare) * 0.5
+                            + ((along - (angle + spare).to_radians() * line * 0.5 + 0.15) / line)
+                                .to_degrees();
+                        (piece, at_a, size)
+                    })
+                    .collect()
+                } else {
+                    Vec::new()
+                };
                 at_angle += angle + spare;
+                if !made.is_empty() {
+                    for (piece, a, size) in made {
+                        let back = r + DEPTH - 0.25 - size[2] * 0.5;
+                        let at = dir(a) * back + DVec3::Y * ring_y(k);
+                        kit(world, piece, at, inward(a));
+                        houses.push(House {
+                            name,
+                            at,
+                            bearing: a,
+                            ring: k,
+                            size,
+                            front: false,
+                        });
+                    }
+                    continue;
+                }
                 let back = r + DEPTH - 0.25 - size[2] * 0.5;
                 let at = dir(a) * back + DVec3::Y * ring_y(k);
                 model(world, name, at, inward(a), s);
@@ -524,6 +579,38 @@ fn town(world: &mut World, sizes: &Sizes) -> (Vec<House>, Vec<Gap>) {
                     continue;
                 }
                 let a = a0 + angle * 0.5;
+                // The same in the front row, backs to the terrace's edge.
+                let made = if COMMON.contains(&name) {
+                    let line = edge + 5.0;
+                    city_fill::row_of_parts(
+                        "basin",
+                        angle.to_radians() * line - 0.3,
+                        size[2].clamp(5.0, 7.0),
+                        n + j as i32 * 59 + k * 223,
+                        true,
+                        &parted(name),
+                    )
+                } else {
+                    Vec::new()
+                };
+                if !made.is_empty() {
+                    let line = edge + 5.0;
+                    for (piece, along, size) in made {
+                        let a = a0 + ((along + 0.15) / line).to_degrees();
+                        let at = dir(a) * (edge + size[2] * 0.5) + DVec3::Y * ring_y(k);
+                        kit(world, piece, at, outward(a));
+                        houses.push(House {
+                            name,
+                            at,
+                            bearing: a,
+                            ring: k,
+                            size,
+                            front: true,
+                        });
+                    }
+                    a0 += angle;
+                    continue;
+                }
                 let at = dir(a) * (edge + size[2] * 0.5) + DVec3::Y * ring_y(k);
                 model(world, name, at, outward(a), s);
                 houses.push(House {
@@ -1175,6 +1262,10 @@ fn build(world: &mut World) {
     houses.extend(floor(world, &sizes));
     dress(world, &sizes, &houses, &gaps);
     let life = street_life(world, &houses);
+    engine::core::log::info!(
+        "sifting basin: {} different houses of parts",
+        city_fill::designs("basin")
+    );
     engine::core::log::info!(
         "sifting basin: {} buildings, {} open plots, {} things in the lanes",
         houses.len(),

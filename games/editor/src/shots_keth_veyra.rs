@@ -325,6 +325,21 @@ pub(crate) struct House {
     pub size: [f64; 3],
 }
 
+/// The house of parts (`engine_kit::house`, look "keth") that stands where the common house
+/// `name` stood on a plot `wide` across and `deepest` deep at most; `None` for anything
+/// else, which keeps its model.
+fn parted(name: &str, wide: f64, deepest: f64, n: i32) -> Option<(KitPiece, [f64; 3])> {
+    let floors = match name {
+        "terrace_house" => 2 + u32::from(hash(n, 0, 94).is_multiple_of(3)),
+        "buttress_house" => 2,
+        "low_row" => 1 + hash(n, 0, 93) % 2,
+        _ => return None,
+    };
+    let shop = wide > 5.0 && hash(n, 0, 95).is_multiple_of(5);
+    let flags = if shop { engine_kit::house::SHOP } else { 0 };
+    city_fill::house_of_parts("keth", wide, deepest, floors, flags, n)
+}
+
 /// A row of buildings along the dam (north to south) from `z0` to `z1`, their backs at
 /// `back` and their fronts to the west; `pick` names each plot's building.
 #[allow(clippy::too_many_arguments)]
@@ -355,6 +370,24 @@ fn row_west(
         }
         let scale = (deepest / size[2]).clamp(0.6, 1.35);
         let wide = size[0] * scale;
+        // A common house is merged out of parts, its back to the terrace's wall, wall to
+        // wall with the next.
+        if let Some((piece, size)) = parted(name, wide.min(z1 - z), deepest, plot) {
+            if z + size[0] > z1 {
+                misses += 1;
+                continue;
+            }
+            let at = DVec3::new(back + size[2] * 0.5, y, z + size[0] * 0.5);
+            kit(world, piece, at, WEST);
+            houses.push(House {
+                name,
+                at,
+                yaw: WEST,
+                size,
+            });
+            z += size[0] + 0.04;
+            continue;
+        }
         // Too wide for what is left of the row: try the next few plots' buildings.
         if z + wide > z1 {
             misses += 1;
@@ -400,6 +433,22 @@ fn row_along(
         let turned = size[2] > size[0] * 1.25;
         if turned {
             size.swap(0, 2);
+        }
+        if let Some((piece, size)) = parted(name, size[0].min(x1 - x), size[2], plot) {
+            if x + size[0] > x1 {
+                misses += 1;
+                continue;
+            }
+            let at = DVec3::new(x + size[0] * 0.5, y, z);
+            kit(world, piece, at, yaw);
+            houses.push(House {
+                name,
+                at,
+                yaw,
+                size,
+            });
+            x += size[0] + 0.04;
+            continue;
         }
         if x + size[0] > x1 {
             misses += 1;
@@ -1180,8 +1229,9 @@ fn build(world: &mut World) {
     crate::city_people::keth::people(world, &houses);
     let life = street_life(world, &houses);
     engine::core::log::info!(
-        "keth veyra: {} buildings, {} things in the streets",
+        "keth veyra: {} buildings ({} different houses of parts), {} things in the streets",
         houses.len(),
+        city_fill::designs("keth"),
         life
     );
 }

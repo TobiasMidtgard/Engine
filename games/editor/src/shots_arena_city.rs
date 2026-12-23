@@ -17,6 +17,7 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::path::PathBuf;
 
 use engine::prelude::*;
+use engine_kit::house;
 use engine_kit::pieces::arena;
 use engine_kit::{KitPiece, Style};
 
@@ -608,6 +609,90 @@ fn tallest(name: &str) -> f64 {
     }
 }
 
+/// Whether the common houses on the rings are merged out of parts (`engine_kit::house`, look
+/// "arena"). `ARENA_HOUSES=models` builds them of whole models, as they were; so does a
+/// machine that has not got the parts.
+fn parted() -> bool {
+    static THERE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *THERE.get_or_init(|| {
+        std::env::var("ARENA_HOUSES").as_deref() != Ok("models")
+            && std::path::Path::new("assets/fetched/city/house/arena.glb").is_file()
+    })
+}
+
+/// The different houses of parts the city has been built of: bays, floors, seed, flags.
+static DESIGNS: std::sync::Mutex<std::collections::BTreeSet<[u32; 4]>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// How deep a house of parts stands on its terrace.
+const PARTED_DEEP: f64 = 7.0;
+
+/// The houses of parts that fill a common building's share of ring `k`, `slot` degrees from
+/// the bearing `from`, wall to wall: each one's piece, bearing and size as it stands. None
+/// where the share is too narrow, or the parts are not there.
+///
+/// Every house that differs in anything is a mesh of its own, and a city has room for about
+/// a hundred of those: so they differ in width, in what the kind they stand for asks (a
+/// shop under an arcade house, a balcony on a balcony house) and in their party walls only.
+fn parted_row(name: &str, k: i32, from: f64, slot: f64, n: i32) -> Vec<(KitPiece, f64, [f64; 3])> {
+    // Their fronts touch a little inside the wall line, so that the backs do not gape.
+    let line = ring_r(k) + DEPTH - 0.25 - PARTED_DEEP * 0.7;
+    let length = slot.to_radians() * line - 0.3;
+    let mut left = (length / 2.0).floor().max(0.0) as u32;
+    if !parted() || left < 2 {
+        return Vec::new();
+    }
+    let mut bays = Vec::new();
+    while left > 0 {
+        let mut b = (2 + hash(n, bays.len() as i32, 71) % 4).min(left);
+        if left - b == 1 {
+            b = if b < 5 { b + 1 } else { b - 1 };
+        }
+        bays.push(b);
+        left -= b;
+    }
+    let total: u32 = bays.iter().sum();
+    let mut along = (slot.to_radians() * line - total as f64 * 2.0) * 0.5;
+    let mut row = Vec::new();
+    for (i, &b) in bays.iter().enumerate() {
+        let wide = b as f64 * 2.0;
+        let a = from + ((along + wide * 0.5) / line).to_degrees();
+        along += wide;
+        let roll = hash(n, i as i32, 72) % 100;
+        let tall = name == "arcade_house" && roll.is_multiple_of(3);
+        let (kind, mut flags) = if tall {
+            (4, house::FLAT)
+        } else if name != "balcony_house" && b > 2 && roll < 45 {
+            (0, house::SHOP)
+        } else if name == "balcony_house" || roll < 65 {
+            (1, house::BALCONY)
+        } else if b > 2 && roll > 84 {
+            (3, house::HIPPED)
+        } else {
+            (2, 0)
+        };
+        if i + 1 < bays.len() {
+            flags |= house::PARTY_LEFT;
+        }
+        if i > 0 {
+            flags |= house::PARTY_RIGHT;
+        }
+        let floors: u32 = if tall { 3 } else { 2 };
+        // Of the broader ones there are two that differ in their windows and doors.
+        let twin = if b > 2 { hash(n, i as i32, 73) % 2 } else { 0 };
+        let seed = 1 + kind + b * 5 + floors * 23 + twin * 61;
+        DESIGNS.lock().unwrap().insert([b, floors, seed, flags]);
+        let piece = KitPiece::new("house", Style::Stone)
+            .look("arena")
+            .sized([wide as f32, floors as f32 * 3.0, PARTED_DEEP as f32])
+            .seed(seed)
+            .flags(flags);
+        let ridge = house::plan(&piece, &house::traits(&piece.look)).ridge as f64;
+        row.push((piece, a, [wide, ridge, PARTED_DEEP]));
+    }
+    row
+}
+
 /// The buildings on the rings: a district's own kinds side by side along the back of every
 /// terrace, against the wall of the ring above, with the promenade before them; a tower at
 /// either end of every sector on the fourth ring and the rim.
@@ -670,9 +755,35 @@ fn town(world: &mut World, sizes: &Sizes) -> Vec<House> {
             // What is left of the arc is shared out between them.
             let spare = (to - from - used) / row.len().max(1) as f64;
             let mut at_angle = from;
-            for (name, s, size, angle) in row {
+            for (i, (name, s, size, angle)) in row.into_iter().enumerate() {
                 let a = at_angle + (angle + spare) * 0.5;
+                let made = if COMMON.contains(&name) {
+                    parted_row(
+                        name,
+                        k,
+                        at_angle,
+                        angle + spare,
+                        i as i32 + j * 53 + k * 211,
+                    )
+                } else {
+                    Vec::new()
+                };
                 at_angle += angle + spare;
+                if !made.is_empty() {
+                    for (piece, a, size) in made {
+                        let back = r + DEPTH - 0.25 - size[2] * 0.5;
+                        let at = dir(a) * back + DVec3::Y * ring_y(k);
+                        kit(world, piece, at, inward(a));
+                        houses.push(House {
+                            name,
+                            at,
+                            bearing: a,
+                            ring: k,
+                            size,
+                        });
+                    }
+                    continue;
+                }
                 let back = r + DEPTH - 0.25 - size[2] * 0.5;
                 let at = dir(a) * back + DVec3::Y * ring_y(k);
                 model(world, name, at, inward(a), s);
@@ -1174,7 +1285,13 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
             let a = turn(e * (wide * 0.5 - 0.6));
             let from = dir(a) * (front - 0.3) + y;
             let to = dir(a) * (edge + 0.45) + y;
-            if !clear(from) && !clear(to) {
+            // Where the two close views stand (612, 613) no lantern hangs before the lens.
+            let stands = [(100.0, 1), (296.0, 5)];
+            let near = stands.iter().any(|&(b, k)| {
+                h.ring == k
+                    && (dir(b) * (ring_r(k) + 1.0) - dir(a) * (ring_r(k) + 1.0)).length() < 7.0
+            });
+            if !near && !clear(from) && !clear(to) {
                 placed += city_fill::strung(world, Style::Stone, from, to, false, n as u32);
             }
         }
@@ -1238,6 +1355,10 @@ fn build(world: &mut World) -> Vec<House> {
     let mut list: Vec<_> = kinds.into_iter().collect();
     list.sort();
     engine::core::log::info!("arena: {} buildings: {list:?}", houses.len());
+    engine::core::log::info!(
+        "arena: {} different houses of parts",
+        DESIGNS.lock().unwrap().len()
+    );
     if let Some(h) = houses.iter().max_by(|a, b| a.size[1].total_cmp(&b.size[1])) {
         engine::core::log::info!(
             "arena: the tallest is a {} on ring {} at bearing {:.0}, {:.1} m to its top at {:.1} m",
