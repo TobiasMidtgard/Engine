@@ -2,15 +2,17 @@
 //! At 1 s a man kneels by a body lying on its side 4 m off and turns it onto its face; at
 //! 4.5 s gets his hands under its armpits and drags it clear, backing away past you, and lets
 //! it down at 12.5 s. At 15 s a woman helps a man sitting slumped against the wall to his feet
-//! and walks him off, his arm over her shoulders, till they stop at 24 s. At 24.5 s two bearers lift a stretcher, carry
-//! it across in front of you and set it down at 33 s.
+//! and walks him off, his arm over her shoulders, till they stop at 24 s. At 24.5 s two
+//! bearers kneel by a body lying beside their stretcher, lift it together and lay it on; at
+//! 30.5 s they lift the stretcher, carry it across in front of you and set it down at 39 s.
 //!
 //! ```text
 //! cargo run -p engine_audio --release --example tend_hurt -- [out.wav] [--before]
 //! ```
 //!
 //! The moments are Animation's rescue triggers (`roll_over`, `grab_to_drag`, `let_go_drag`,
-//! `help_up` / `helped_up`, `lift_stretcher`, `set_down_stretcher`) and params
+//! `help_up` / `helped_up`, `load_stretcher` / `laid_on_stretcher`, `lift_stretcher`,
+//! `set_down_stretcher`) and params
 //! (`dragging_body`, `supporting` / `supported`, `carrying_stretcher`, `stretcher_end`).
 //! `--before` is as it was: nothing of it heard.
 
@@ -74,6 +76,7 @@ fn main() {
     let hurt = person(&mut app, DVec3::new(3.2, 0.0, -2.3), 1.0);
     let front = person(&mut app, DVec3::new(-6.0, 0.0, -3.0), 1.0);
     let back = person(&mut app, DVec3::new(-8.2, 0.0, -3.0), 1.0);
+    let laid = person(&mut app, DVec3::new(-7.1, 0.0, -3.4), 1.0);
     app.world
         .get_mut::<AnimationParams>(back)
         .unwrap()
@@ -83,7 +86,7 @@ fn main() {
         Transform::from_translation(DVec3::new(0.0, 1.7, 0.0))
             .looking_at(DVec3::new(0.0, 1.5, -10.0), Vec3::Y),
     ));
-    let secs = 36.0;
+    let secs = 42.0;
     app.update();
     app.world
         .resource_mut::<Audio>()
@@ -150,14 +153,20 @@ fn main() {
         }
         if at(24.5) {
             for e in [front, back] {
+                play(&mut app, e, "load_stretcher");
+            }
+            play(&mut app, laid, "laid_on_stretcher");
+        }
+        if at(30.5) {
+            for e in [front, back] {
                 play(&mut app, e, "lift_stretcher");
                 set(&mut app, e, "carrying_stretcher", true);
             }
         }
-        if (26.5..32.7).contains(&t) {
-            walk(&mut app, &[front, back], DVec3::new(1.2, 0.0, 0.0));
+        if (32.5..38.7).contains(&t) {
+            walk(&mut app, &[front, back, laid], DVec3::new(1.2, 0.0, 0.0));
         }
-        if at(33.0) {
+        if at(39.0) {
             for e in [front, back] {
                 play(&mut app, e, "set_down_stretcher");
                 set(&mut app, e, "carrying_stretcher", false);

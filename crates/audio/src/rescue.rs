@@ -19,6 +19,10 @@
 //!   [`STRETCHER_UP_AT`]. While the front bearer is `carrying_stretcher`, the poles creak in
 //!   their hands every [`CREAK_EVERY_S`]. `set_down_stretcher` ([`SET_DOWN_S`]) puts it down:
 //!   the poles' feet knocking on the ground at [`STRETCHER_DOWN_AT`].
+//! * **Laid on it** (bearers' `load_stretcher` and the body's `laid_on_stretcher`,
+//!   [`LOAD_S`]): each bearer down on a knee, hands worked in under the body, a grunt as they
+//!   lift it together at [`LOAD_LIFT_AT`] and breath after; the body's clothes as it comes up,
+//!   and its weight let down on the canvas at [`LAID_DOWN_AT`] with a creak of the poles.
 //!
 //! Who is heard: within [`RESCUE_M`]; the nearest [`MOST_GOING`] draggers, supported and
 //! stretchers for what goes on.
@@ -53,11 +57,22 @@ pub const LIFT_STRETCHER_S: f32 = 1.9;
 pub const STRETCHER_UP_AT: f32 = 1.45;
 pub const SET_DOWN_S: f32 = 1.7;
 pub const STRETCHER_DOWN_AT: f32 = 0.95;
+/// Laying a body on a stretcher (`build/humanoid/loading.rs`): the bearers' `load_stretcher`
+/// and the body's `laid_on_stretcher`, [`LOAD_S`] long; hands under it at [`HANDS_UNDER_AT`],
+/// up off the ground at [`LOAD_LIFT_AT`], at the bearers' waists at [`LOAD_UP_AT`], down on
+/// the stretcher's bed at [`LAID_DOWN_AT`].
+pub const LOAD_S: f32 = 5.6;
+pub const HANDS_UNDER_AT: f32 = 0.9;
+pub const LOAD_LIFT_AT: f32 = 1.5;
+pub const LOAD_UP_AT: f32 = 2.5;
+pub const LAID_DOWN_AT: f32 = 4.1;
 
 // Each event inside its clip (copied from `anim::build::humanoid`: audio can't depend on anim).
 const _: () = assert!(GRABBED_AT < GRAB_S && LET_GO_AT < LET_GO_S && ROLLED_AT < ROLL_OVER_S);
 const _: () = assert!(ON_FEET_AT < HELP_UP_S && STRETCHER_UP_AT < LIFT_STRETCHER_S);
 const _: () = assert!(STRETCHER_DOWN_AT < SET_DOWN_S);
+const _: () = assert!(HANDS_UNDER_AT < LOAD_LIFT_AT && LOAD_UP_AT < LAID_DOWN_AT);
+const _: () = assert!(LAID_DOWN_AT < LOAD_S);
 
 /// A hitch of a drag (about a backward step at Animation's 0.7 m/s), s.
 pub const DRAG_EVERY_S: f64 = 1.05;
@@ -102,6 +117,12 @@ pub enum Rescue {
     SetDownStretcher {
         front: bool,
     },
+    /// A bearer laying a body on a stretcher; `front`: the one at the knees.
+    LoadStretcher {
+        front: bool,
+    },
+    /// The body laid on a stretcher.
+    LaidOnStretcher,
 }
 
 impl Rescue {
@@ -113,6 +134,8 @@ impl Rescue {
             Rescue::RollOver => "rescue.roll_over",
             Rescue::HelpUp => "rescue.help_up",
             Rescue::HelpedUp => "rescue.helped_up",
+            Rescue::LoadStretcher { .. } => "rescue.load_stretcher",
+            Rescue::LaidOnStretcher => "rescue.laid_on_stretcher",
             Rescue::Supported => "rescue.supported",
             Rescue::LiftStretcher { .. } => "rescue.lift_stretcher",
             Rescue::Creak => "rescue.carrying_stretcher",
@@ -422,6 +445,32 @@ pub(crate) fn rescue_sound(
             breath(&mut m, LIFT_STRETCHER_S, 0.018);
             LIFT_STRETCHER_S + 0.6
         }
+        Rescue::LoadStretcher { front } => {
+            // Down on a knee beside the body; the hands worked in under it.
+            rec.take(&mut m.foley, "cloth", 0.4, CLOTH_RMS * 0.8, 0.4);
+            rec.take(&mut m.foley, "cloth", HANDS_UNDER_AT, CLOTH_RMS, 0.5);
+            // Up together on a count: the back bearer, at the shoulders, takes more of it.
+            let loud = if front { 0.4 } else { 0.55 };
+            grunt(&mut m, &mut rec, LOAD_LIFT_AT, 0.5, loud);
+            breath(&mut m, LOAD_UP_AT + 0.6, 0.02);
+            breath(&mut m, LAID_DOWN_AT + 0.35, 0.016);
+            LOAD_S + 0.4
+        }
+        Rescue::LaidOnStretcher => {
+            // Lifted off the ground in its clothes, then let down onto the canvas, which takes
+            // it with a creak of its poles.
+            rec.take(&mut m.foley, "cloth", LOAD_LIFT_AT, CLOTH_RMS, 0.5);
+            rec.take(
+                &mut m.foley,
+                "cloth",
+                LOAD_UP_AT + 0.7,
+                CLOTH_RMS * 0.7,
+                0.4,
+            );
+            body_down(&mut m.foley, &mut rec, &mut rng, LAID_DOWN_AT, 0.45);
+            poles_creak(&mut m.foley, &mut rec, &mut rng, LAID_DOWN_AT + 0.06, 0.8);
+            LOAD_S
+        }
         Rescue::Creak => {
             let amp = rng.range(0.6, 1.0);
             poles_creak(&mut m.foley, &mut rec, &mut rng, 0.0, amp);
@@ -499,6 +548,8 @@ pub(crate) fn rescue_sounds(
             "helped_up" => Rescue::HelpedUp,
             "lift_stretcher" => Rescue::LiftStretcher { front },
             "set_down_stretcher" => Rescue::SetDownStretcher { front },
+            "load_stretcher" => Rescue::LoadStretcher { front },
+            "laid_on_stretcher" => Rescue::LaidOnStretcher,
             _ => continue,
         };
         // What goes on starts a while after the clip that begins it.
@@ -624,6 +675,9 @@ mod tests {
             (Rescue::HelpedUp, HELP_UP_S),
             (Rescue::LiftStretcher { front: true }, LIFT_STRETCHER_S),
             (Rescue::SetDownStretcher { front: true }, SET_DOWN_S),
+            (Rescue::LoadStretcher { front: true }, LOAD_S),
+            (Rescue::LoadStretcher { front: false }, LOAD_S),
+            (Rescue::LaidOnStretcher, LOAD_S),
         ] {
             let (r, len) = rms(what);
             assert!(r > 1e-4, "{what:?} silent");
