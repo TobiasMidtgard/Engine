@@ -164,8 +164,14 @@ pub(crate) fn gesture_sound(
     } else {
         rng.range(100.0, 125.0)
     };
-    // Not every nod or shrug is voiced.
-    let voiced = rng.range(0.0, 1.0) < 0.65;
+    // Not every nod or shrug is voiced: a listener's nods come every turn or two of the talk
+    // (NPC AI's chat), so only some get an "mm-hm" over the speaker.
+    let chance = match what {
+        Gesture::Nod | Gesture::HeadShake => 0.35,
+        Gesture::Scratch => 0.5,
+        _ => 0.6,
+    };
+    let voiced = rng.range(0.0, 1.0) < chance;
     // A closed-mouth syllable: (pitch, bent to, start, length).
     let hum = |m: &mut MomentSound, hz: f32, to: f32, at: f32, len: f32, loud: f32| {
         m.voice(
