@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 27] = [
+    let sections: [Section; 28] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2825,6 +2825,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         sa_panel,
         bd_panel,
         hv_panel,
+        mc_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -13605,6 +13606,371 @@ fn hv_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              tenth sheaf was marked with a green bough for the tithe; the last handful was cut \
              and cried; and the stubble was gleaned only by those who could not earn a penny a \
              day (Elton 1298; Broughton 1291; Islip 1407; Herrick 1648).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// Michaelmas (Round 74): the court's stations as a track, the reeve's roll against the
+/// hayward's tally (the boon bread notched on stock and foil), the reeve taken for the year,
+/// and the hiring on the green with the servants' tokens and ribbons.
+fn mc_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::michaelmas::{Michaelmas, asking, defs, loaves};
+    let Some(s) = world.get_resource::<Michaelmas>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.asked && !s.began && !s.ended && !asking(world)) {
+        return;
+    }
+    let (charged, foil) = loaves(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Michaelmas")).response;
+    if tab.scroll_to.as_deref() == Some("michaelmas") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let hazel = Color32::from_rgb(0xc8, 0xa0, 0x6a);
+    let ribbon = Color32::from_rgb(0xd8, 0x6a, 0x5a);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    let reader = engine_script::michaelmas::reader(world);
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x8a, 0x6a, 0x3e),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("The Michaelmas court")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new("the year's account, a reeve for the next, the year hired")
+                    .size(12.5)
+                    .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            let (t, c) = match s.account.as_str() {
+                "true" => (format!("{} quit: the tallies fit", d.reeve), ODDS_GOOD),
+                "found" => (
+                    format!("roll disallowed: {} loaves short", s.owed),
+                    ODDS_GOOD,
+                ),
+                "vouched" => ("you swore to a false roll".to_string(), ODDS_BAD),
+                "quiet" => ("a false roll stood, and you knew".to_string(), ODDS_BAD),
+                "passed" => ("the roll read without you".to_string(), theme::TEXT_DIM),
+                _ if s.began => ("the court is sitting".to_string(), WHEN),
+                _ if s.asked => ("you said you'd keep suit".to_string(), hazel),
+                _ => ("the reeve is asking".to_string(), theme::TEXT_DIM),
+            };
+            pill(ui, &t, c);
+            if !s.reeve.is_empty() {
+                pill(ui, &format!("reeve for the year: {}", s.reeve), hazel);
+            }
+            if s.vill_paid {
+                pill(ui, "the vill paid a penny a house", theme::TEXT_DIM);
+            }
+        });
+        ui.label(
+            RichText::new(format!(
+                "Day {}, the court at {} under the oak; {} reads the roll, {} renders it, {} \
+                 holds the foil; the homage's foreman {}.",
+                d.day,
+                engine_script::case::hour_words(d.h("account", 9.0)),
+                reader,
+                d.reeve,
+                d.hayward,
+                d.foreman
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        // The tally: the reeve's stock above, the hayward's foil below, a notch a loaf. Laid
+        // together, a notch on one that isn't on the other shows.
+        if charged > 0 {
+            ui.add_space(6.0);
+            let laid = matches!(s.account.as_str(), "true" | "found");
+            let w = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 46.0), egui::Sense::hover());
+            let p = ui.painter();
+            let stick = |y: f32, h: f32| {
+                egui::Rect::from_min_size(
+                    egui::pos2(rect.left() + 4.0, y),
+                    egui::vec2(rect.width() - 8.0, h),
+                )
+            };
+            let stock = stick(rect.top() + 4.0, 16.0);
+            let foil_r = stick(rect.top() + 24.0, 16.0);
+            p.rect_filled(stock, 3.0, Color32::from_rgb(0x6a, 0x52, 0x34));
+            p.rect_filled(foil_r, 3.0, Color32::from_rgb(0x7a, 0x60, 0x3e));
+            let n = charged.max(foil) as f32;
+            let x_of = |i: u64| stock.left() + 18.0 + (stock.width() - 36.0) * i as f32 / n;
+            for i in 0..charged {
+                let x = x_of(i);
+                let odd = i >= foil;
+                let col = if odd && laid {
+                    ODDS_BAD
+                } else {
+                    Color32::from_rgb(0x2a, 0x1e, 0x12)
+                };
+                p.line_segment(
+                    [
+                        egui::pos2(x - 3.0, stock.bottom()),
+                        egui::pos2(x, stock.top() + 5.0),
+                    ],
+                    egui::Stroke::new(2.0, col),
+                );
+                p.line_segment(
+                    [
+                        egui::pos2(x + 3.0, stock.bottom()),
+                        egui::pos2(x, stock.top() + 5.0),
+                    ],
+                    egui::Stroke::new(2.0, col),
+                );
+            }
+            for i in 0..foil {
+                let x = x_of(i);
+                p.line_segment(
+                    [
+                        egui::pos2(x - 3.0, foil_r.top()),
+                        egui::pos2(x, foil_r.bottom() - 5.0),
+                    ],
+                    egui::Stroke::new(2.0, Color32::from_rgb(0x2a, 0x1e, 0x12)),
+                );
+                p.line_segment(
+                    [
+                        egui::pos2(x + 3.0, foil_r.top()),
+                        egui::pos2(x, foil_r.bottom() - 5.0),
+                    ],
+                    egui::Stroke::new(2.0, Color32::from_rgb(0x2a, 0x1e, 0x12)),
+                );
+            }
+            ui.label(
+                RichText::new(format!(
+                    "The boon bread: {charged} loaves on {}'s stock, {foil} on {}'s foil{}.",
+                    d.reeve,
+                    d.hayward,
+                    if charged == foil {
+                        ": they fit, notch for notch".to_string()
+                    } else if laid {
+                        format!(": {} notches with no match", charged - foil)
+                    } else {
+                        String::new()
+                    }
+                ))
+                .size(11.5)
+                .color(theme::TEXT_DIM),
+            );
+        }
+        // The stations as a track.
+        ui.add_space(6.0);
+        let n = d.stations.len().max(1);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        let p = ui.painter();
+        let x_of = |i: usize| {
+            rect.left() + 11.0 + (rect.width() - 22.0) * i as f32 / (n.max(2) - 1) as f32
+        };
+        let y = rect.center().y;
+        p.line_segment(
+            [egui::pos2(x_of(0), y), egui::pos2(x_of(n - 1), y)],
+            egui::Stroke::new(2.0, Color32::from_rgb(0x4a, 0x40, 0x26)),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let c = egui::pos2(x_of(i), y);
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            if reached {
+                if i > 0 {
+                    p.line_segment(
+                        [egui::pos2(x_of(i - 1), y), c],
+                        egui::Stroke::new(2.0, hazel.gamma_multiply(0.7)),
+                    );
+                }
+                p.circle_filled(
+                    c,
+                    7.0,
+                    if kept {
+                        hazel
+                    } else {
+                        Color32::from_rgb(0x5a, 0x52, 0x40)
+                    },
+                );
+            } else {
+                p.circle_filled(c, 7.0, Color32::from_rgb(0x1a, 0x18, 0x12));
+                let next = i == s.next;
+                p.circle_stroke(
+                    c,
+                    7.0,
+                    egui::Stroke::new(
+                        if next { 2.0 } else { 1.0 },
+                        if next { WHEN } else { theme::TEXT_DIM },
+                    ),
+                );
+            }
+        }
+    });
+    // Station by station.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x6a, 0x5c, 0x40),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Station by station")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            let hour = engine_script::case::hour_words(st.h);
+            let l = &d.lure;
+            let what: String = match st.kind.as_str() {
+                "account" => match s.account.as_str() {
+                    "true" => format!("{}'s roll true to the tally: quit", d.reeve),
+                    "found" => format!(
+                        "{} loaves disallowed; {} can't pay, the vill answers",
+                        s.owed, d.reeve
+                    ),
+                    "vouched" => "you swore to the roll; it stood".into(),
+                    "quiet" => "you held your tongue; the roll stood".into(),
+                    "passed" => "the roll stood".into(),
+                    _ => "the reeve's roll read against the tallies".into(),
+                },
+                "choose" => {
+                    let named = if s.named.is_empty() {
+                        "the homage names three".to_string()
+                    } else {
+                        format!("named {}", s.named.join(", "))
+                    };
+                    let how = match s.chose.as_str() {
+                        "again" => "taken again, a clean roll",
+                        "better" => "the better taken: the most land",
+                        "holder" => "taken on your word",
+                        "poor" => "taken on your word; the vill answers",
+                        "struck" => "the richest struck for the shrine's sheaves",
+                        _ => "",
+                    };
+                    if s.reeve.is_empty() {
+                        named
+                    } else {
+                        format!("{named}: {} {how}", s.reeve)
+                    }
+                }
+                "fair" => match s.lure.as_str() {
+                    "statute" | "constable" => format!(
+                        "{} offered {} {} shillings; held to the statute's {}",
+                        l.by, l.who, l.offer, l.statute
+                    ),
+                    "sold" => format!(
+                        "{} went to {} for {} shillings, twice the statute",
+                        l.who, l.by, l.offer
+                    ),
+                    "seen" => format!(
+                        "{} bids {} shillings for {}'s carter",
+                        l.by, l.offer, l.from
+                    ),
+                    "passed" => format!("{} went to {}", l.who, l.by),
+                    _ => "the hiring: the statute's wages cried".into(),
+                },
+                "ribbons" => match s.ash.as_str() {
+                    "you" => format!("you fastened {}", d.seeker),
+                    "corin" => format!("{} went to {} as their carter", d.seeker, l.from),
+                    "orm" => format!("{} fastened {}", d.hires_seeker, d.seeker),
+                    "unhired" | "passed" => format!("{} stood all day unhired", d.seeker),
+                    _ => "the hired in ribbons, the year bound".into(),
+                },
+                _ => String::new(),
+            };
+            let (mark, col) = if kept {
+                ("✔", ODDS_GOOD)
+            } else if reached {
+                ("×", theme::TEXT_DIM)
+            } else if i == s.next && s.began {
+                ("»", WHEN)
+            } else {
+                ("·", theme::TEXT_DIM)
+            };
+            let name = if reached || kept {
+                st.name.clone()
+            } else {
+                format!("{} ({hour})", st.name)
+            };
+            row(ui, mark, col, &name, &what);
+        }
+        // The servants at the hiring, by their tokens; ribbons on the hired.
+        if s.reached
+            .iter()
+            .any(|r| d.station("fair").is_some_and(|f| &f.id == r))
+        {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                for sv in &d.servants {
+                    let hired = s.hired.contains(&sv.who);
+                    let t = format!("{} · {} ({})", sv.who, sv.token, sv.trade);
+                    pill(ui, &t, if hired { ribbon } else { theme::TEXT_DIM });
+                }
+                if !d.seeker.is_empty() {
+                    let hired = s.hired.contains(&d.seeker);
+                    let t = format!("{} · mop head (no trade)", d.seeker);
+                    pill(ui, &t, if hired { ribbon } else { theme::TEXT_DIM });
+                }
+            });
+        }
+    });
+    ui.label(
+        RichText::new(
+            "At Michaelmas the reeve rendered the year's account against the tallies (nothing \
+             to pass \"unless by tally and good witness\"); the vill answered for the reeve it \
+             chose; the homage named two or three and the lord took the better; and servants \
+             stood at the hiring with the tokens of their trades, bound for a year by the \
+             fasten-penny (the Seneschaucy; Redgrave 1260; Coltishall 1309; the Statute of \
+             Labourers 1351).",
         )
         .italics()
         .size(11.5)

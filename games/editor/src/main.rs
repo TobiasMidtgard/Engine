@@ -405,6 +405,8 @@ fn main() {
             Some("bounds_before") => scripts::bd_shots(dir, true),
             Some("harvest") => scripts::hv_shots(dir, false),
             Some("harvest_before") => scripts::hv_shots(dir, true),
+            Some("michaelmas") => scripts::mc_shots(dir, false),
+            Some("michaelmas_before") => scripts::mc_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),

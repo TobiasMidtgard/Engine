@@ -188,7 +188,7 @@ fn wounds_stand_in_rpg(world: &mut World) {
 }
 
 /// Ewan Dray, the carter (talker, stand-in body), and the cudgel they come at the player with.
-fn wounds_folk(world: &mut World, editor: &mut Editor) {
+pub(super) fn wounds_folk(world: &mut World, editor: &mut Editor) {
     let feet = WOUNDS_EWAN;
     let d = DVec3::new(WOUNDS_ME.x - feet.x, 0.0, WOUNDS_ME.z - feet.z);
     let e = editor::spawn_with(
@@ -283,7 +283,7 @@ fn wounds_clear(world: &mut World, keep: &[&str]) {
 
 /// Everyone at their morning: the healer at their table, the reeve by the cross, the carter where
 /// the fray will be.
-fn wounds_places(world: &mut World) {
+pub(super) fn wounds_places(world: &mut World) {
     stranger_put(world, "Una Vell", SICK_UNA, SICK_TABLE + DVec3::Z);
     stranger_put(world, "Aldous Penn", WOUNDS_REEVE, FAIR_CROSS);
 }
@@ -1331,9 +1331,9 @@ const ARMS_ROW: [&str; 7] = [
 /// `rpg.confiscate`, `rpg.pay`, `rpg.give`, `rpg.wounds`, `rpg.titles`, `rpg.jail` as the RPG
 /// answers them.
 #[derive(Resource, Clone)]
-struct ArmsStandIn(Value);
+pub(super) struct ArmsStandIn(pub(super) Value);
 
-fn arms_stand_in_rpg(world: &mut World) {
+pub(super) fn arms_stand_in_rpg(world: &mut World) {
     world.insert_resource(ArmsStandIn(json!({
         "chits": 45, "with": {}, "confiscated": [],
         "stacks": [
@@ -1456,7 +1456,7 @@ fn arms_put_on_cloak(world: &mut World) {
 }
 
 /// The view's households the yard lacks (talkers with stand-in bodies), parked off-shot.
-fn arms_folk(world: &mut World, editor: &mut Editor) {
+pub(super) fn arms_folk(world: &mut World, editor: &mut Editor) {
     for (i, (name, tag, hex)) in ARMS_HOUSEHOLDS.iter().enumerate() {
         let feet = DVec3::new(90.0 + 2.0 * i as f64, 0.0, 70.0);
         let e = editor::spawn_with(
@@ -1508,7 +1508,7 @@ fn arms_part(
     }
 }
 
-fn arms_despawn(world: &mut World, prefix: &str) {
+pub(super) fn arms_despawn(world: &mut World, prefix: &str) {
     let gone: Vec<Entity> = world
         .query::<(Entity, &Name)>()
         .iter(world)
@@ -1964,7 +1964,7 @@ fn arms_laid(world: &mut World, at: Option<DVec3>) -> bool {
 }
 
 /// The reeve's trestle by the cross and Imke's bar at Halfbell's door (SHOT-ONLY).
-fn arms_tables(world: &mut World) {
+pub(super) fn arms_tables(world: &mut World) {
     let t = ARMS_TRESTLE;
     for (what, at, size, hex) in [
         (
@@ -3046,12 +3046,12 @@ const OFFICES_FOLK: [(&str, &str, u32); 1] = [("Maddy Croft", "cook", 0xb07a4a)]
 
 /// Who the player is talking with in the offices shots (for the camera).
 #[derive(Resource, Default)]
-struct OfficesShot {
-    with: String,
+pub(super) struct OfficesShot {
+    pub(super) with: String,
 }
 
 /// The brewers the yard lacks (talkers with stand-in bodies), parked off-shot.
-fn offices_folk(world: &mut World, editor: &mut Editor) {
+pub(super) fn offices_folk(world: &mut World, editor: &mut Editor) {
     for (i, (name, tag, hex)) in OFFICES_FOLK.iter().enumerate() {
         let feet = DVec3::new(110.0 + 2.0 * i as f64, 0.0, 70.0);
         let e = editor::spawn_with(
@@ -3290,7 +3290,7 @@ fn offices_talk(world: &mut World, who: &str, me: DVec3) -> bool {
 }
 
 /// Barks said over heads gone (a jump's old lines).
-fn offices_hush(world: &mut World) {
+pub(super) fn offices_hush(world: &mut World) {
     if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
         for l in &mut barks.lines {
             l.age = l.secs;
@@ -3419,7 +3419,7 @@ fn offices_talk_view(world: &mut World) -> (DVec3, DVec3) {
 }
 
 /// `who` kept where put (their errands off).
-fn offices_keep(world: &mut World, who: &[&str]) {
+pub(super) fn offices_keep(world: &mut World, who: &[&str]) {
     for w in who {
         if let Some(e) = named_entity(world, w) {
             let _ = call_api(
@@ -4402,7 +4402,7 @@ fn curfew_hand_lantern(world: &mut World, who: &str) {
 
 /// The healer's house front (SHOT-ONLY): limewashed walls, a thatch, a plank door and a shutter
 /// with lamplight through its cracks.
-fn curfew_house(world: &mut World) {
+pub(super) fn curfew_house(world: &mut World) {
     use engine::render::MaterialPreset;
     if named_entity(world, "The healer's house").is_some() {
         return;
@@ -5323,7 +5323,7 @@ fn necro_folk(world: &mut World, editor: &mut Editor) {
 
 /// Everyone with a talk but `keep` parked far below the yard (out of every camera, their
 /// markers too: the barrow's cameras look out over where `wounds_clear` parks them).
-fn necro_park(world: &mut World, keep: &[&str]) {
+pub(super) fn necro_park(world: &mut World, keep: &[&str]) {
     let names: Vec<String> = world
         .query::<(&Name, &engine_script::quest_world::Talk)>()
         .iter(world)
@@ -5340,7 +5340,7 @@ fn necro_park(world: &mut World, keep: &[&str]) {
 }
 
 /// A loose prop piece (SHOT-ONLY).
-fn necro_part(
+pub(super) fn necro_part(
     world: &mut World,
     name: &str,
     at: DVec3,
@@ -6696,7 +6696,7 @@ fn rev_folk(world: &mut World, editor: &mut Editor, before: bool) {
 
 /// The bakery's sign of life (SHOT-ONLY): loaves on a bench by the door, and the ladder still
 /// against the wall Hob fell from.
-fn rev_bakery_props(world: &mut World) {
+pub(super) fn rev_bakery_props(world: &mut World) {
     use engine::render::MaterialPreset;
     if named_entity(world, "The bakery bench").is_some() {
         return;
@@ -7781,7 +7781,7 @@ const CON_VIEW_DAY: u64 = 33;
 const CON_NEXT_VIEW: u64 = 61;
 const CON_GREEN: u32 = 0x4f7a2e;
 
-fn con_folk(world: &mut World, editor: &mut Editor) {
+pub(super) fn con_folk(world: &mut World, editor: &mut Editor) {
     for (i, (name, tag, hex)) in CON_FOLK.iter().enumerate() {
         if named_entity(world, name).is_some() {
             continue;
@@ -9175,7 +9175,7 @@ const SA_FOLK: [(&str, &str, u32); 14] = [
     ("Brannoc Tull", "potter", 0x7a5a44),
 ];
 
-fn sa_folk(world: &mut World, editor: &mut Editor) {
+pub(super) fn sa_folk(world: &mut World, editor: &mut Editor) {
     for (i, (name, tag, hex)) in SA_FOLK.iter().enumerate() {
         if named_entity(world, name).is_some() {
             continue;
@@ -9205,7 +9205,14 @@ fn sa_folk(world: &mut World, editor: &mut Editor) {
 }
 
 /// A rod from `a` to `b` (SHOT-ONLY): a post, a rope, a ribbon, an arrow.
-fn sa_rod(world: &mut World, name: &str, a: DVec3, b: DVec3, r: f32, m: StandardMaterial) {
+pub(super) fn sa_rod(
+    world: &mut World,
+    name: &str,
+    a: DVec3,
+    b: DVec3,
+    r: f32,
+    m: StandardMaterial,
+) {
     let d = b - a;
     let len = d.length().max(1e-3);
     necro_part(
@@ -9230,7 +9237,7 @@ fn sa_leaf(i: usize) -> StandardMaterial {
 
 /// The green and the shrine (SHOT-ONLY), there before the ale: grass over the yard's corner, a
 /// stone shrine with a cross under a little gabled thatch, a hole torn in its south side.
-fn sa_props_base(world: &mut World) {
+pub(super) fn sa_props_base(world: &mut World) {
     use engine::render::MaterialPreset;
     if named_entity(world, "The ale's green").is_some() {
         return;
@@ -9963,7 +9970,7 @@ fn sa_crowd(world: &mut World, only: &[&str]) -> bool {
 }
 
 /// Whether a bark with `needle` anywhere in it is in the air.
-fn sa_barked(world: &mut World, needle: &str) -> bool {
+pub(super) fn sa_barked(world: &mut World, needle: &str) -> bool {
     call_api(world, "story.state", json!({}))
         .ok()
         .and_then(|s| s["barks"].as_array().cloned())
@@ -11000,7 +11007,7 @@ const BD_FOLK: [(&str, &str, u32); 5] = [
     ("Merrit Penn", "shepherd", 0x6a6a4a),
 ];
 
-fn bd_folk(world: &mut World, editor: &mut Editor) {
+pub(super) fn bd_folk(world: &mut World, editor: &mut Editor) {
     for (i, (name, tag, hex)) in BD_FOLK.iter().enumerate() {
         if named_entity(world, name).is_some() {
             continue;
@@ -11218,7 +11225,7 @@ fn bd_thorn(world: &mut World) {
 /// grass in three pieces round the stream, tracks to the oak, along the barley's head and
 /// down the old way to the ford, the barley strips, the oak, the thorn, the stream with its
 /// banks and the ford's gravel, trees along the water and woods round about.
-fn bd_props_base(world: &mut World) {
+pub(super) fn bd_props_base(world: &mut World) {
     use engine::render::MaterialPreset;
     if named_entity(world, "Bd land meadow 1").is_some() {
         return;
@@ -12800,7 +12807,7 @@ const HV_FOLK: [(&str, &str, u32); 11] = [
     ("Bee Lowe", "field_hand", 0x7a5a4a),
 ];
 
-fn hv_folk(world: &mut World, editor: &mut Editor) {
+pub(super) fn hv_folk(world: &mut World, editor: &mut Editor) {
     for (i, (name, tag, hex)) in HV_FOLK.iter().enumerate() {
         if named_entity(world, name).is_some() {
             continue;
@@ -13200,7 +13207,7 @@ fn hv_handful(world: &mut World) {
 /// The acre's ground and the long field's other strips (SHOT-ONLY), the corn ripe: R72's
 /// young barley taken up, the headland run on along the acre, the merestone back by the thorn
 /// (R72's walk as done).
-fn hv_props_base(world: &mut World) {
+pub(super) fn hv_props_base(world: &mut World) {
     use engine::render::MaterialPreset;
     if named_entity(world, "Hv land acre bed").is_some() {
         return;
@@ -14207,7 +14214,7 @@ fn hv_file(world: &mut World) -> &'static str {
 }
 
 /// The sky at `hour` of the boon's week (Lammas, early August, an English latitude as in R71).
-fn hv_sky(world: &mut World, day_of_year: f64, hour: f64) {
+pub(super) fn hv_sky(world: &mut World, day_of_year: f64, hour: f64) {
     let climate = world
         .resource::<TypeRegistry>()
         .resource("Climate")
