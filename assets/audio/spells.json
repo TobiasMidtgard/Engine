@@ -1249,6 +1249,441 @@
      "rms": 0.015679
     }
    ]
+  },
+  {
+   "species": "air",
+   "calls": [
+    "air"
+   ],
+   "file": "audio/foley/spells/craigsmith_air_481905.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.49,
+     "end": 1.17,
+     "rms": 0.101423
+    },
+    {
+     "start": 1.97,
+     "end": 2.94,
+     "rms": 0.048807
+    },
+    {
+     "start": 4.84,
+     "end": 5.44,
+     "rms": 0.083835
+    },
+    {
+     "start": 5.99,
+     "end": 6.61,
+     "rms": 0.064625
+    },
+    {
+     "start": 7.17,
+     "end": 7.82,
+     "rms": 0.05967
+    },
+    {
+     "start": 7.75,
+     "end": 8.4,
+     "rms": 0.080614
+    },
+    {
+     "start": 8.99,
+     "end": 9.55,
+     "rms": 0.042174
+    },
+    {
+     "start": 11.4,
+     "end": 12.06,
+     "rms": 0.04619
+    },
+    {
+     "start": 13.49,
+     "end": 14.17,
+     "rms": 0.07221
+    },
+    {
+     "start": 14.16,
+     "end": 14.74,
+     "rms": 0.038858
+    },
+    {
+     "start": 18.97,
+     "end": 20.12,
+     "rms": 0.058912
+    },
+    {
+     "start": 25.68,
+     "end": 26.39,
+     "rms": 0.15572
+    }
+   ]
+  },
+  {
+   "species": "air",
+   "calls": [
+    "air"
+   ],
+   "file": "audio/foley/laundry/benboncan_flap_80079.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 8.49,
+     "end": 9.24,
+     "rms": 0.031472
+    },
+    {
+     "start": 10.55,
+     "end": 11.42,
+     "rms": 0.026254
+    },
+    {
+     "start": 11.58,
+     "end": 12.73,
+     "rms": 0.021631
+    },
+    {
+     "start": 16.77,
+     "end": 17.44,
+     "rms": 0.039783
+    },
+    {
+     "start": 22.49,
+     "end": 23.29,
+     "rms": 0.028791
+    },
+    {
+     "start": 23.62,
+     "end": 24.57,
+     "rms": 0.026173
+    }
+   ]
+  },
+  {
+   "species": "air",
+   "calls": [
+    "air"
+   ],
+   "file": "audio/foley/spells/craigsmith_air_479299.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.8,
+     "rms": 0.035827
+    },
+    {
+     "start": 8.9,
+     "end": 10.4,
+     "rms": 0.030527
+    }
+   ]
+  },
+  {
+   "species": "air_long",
+   "calls": [
+    "air_long"
+   ],
+   "file": "audio/foley/spells/craigsmith_air_479299.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2,
+     "end": 5,
+     "rms": 0.047428
+    },
+    {
+     "start": 9.5,
+     "end": 12.5,
+     "rms": 0.035671
+    }
+   ]
+  },
+  {
+   "species": "air_long",
+   "calls": [
+    "air_long"
+   ],
+   "file": "audio/foley/spells/craigsmith_air_479300.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2,
+     "end": 5,
+     "rms": 0.039977
+    },
+    {
+     "start": 8,
+     "end": 11,
+     "rms": 0.029247
+    },
+    {
+     "start": 13,
+     "end": 16,
+     "rms": 0.041715
+    }
+   ]
+  },
+  {
+   "species": "air_long",
+   "calls": [
+    "air_long"
+   ],
+   "file": "audio/foley/spells/craigsmith_air_long_676008.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 5,
+     "end": 8,
+     "rms": 0.018205
+    },
+    {
+     "start": 12,
+     "end": 15,
+     "rms": 0.025208
+    },
+    {
+     "start": 20,
+     "end": 23,
+     "rms": 0.035494
+    },
+    {
+     "start": 28,
+     "end": 31,
+     "rms": 0.033249
+    }
+   ]
+  },
+  {
+   "species": "air_long",
+   "calls": [
+    "air_long"
+   ],
+   "file": "audio/foley/spells/craigsmith_air_long_438873.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 3,
+     "end": 6,
+     "rms": 0.027556
+    },
+    {
+     "start": 20,
+     "end": 23,
+     "rms": 0.043739
+    },
+    {
+     "start": 40,
+     "end": 43,
+     "rms": 0.042698
+    },
+    {
+     "start": 60,
+     "end": 63,
+     "rms": 0.040011
+    }
+   ]
+  },
+  {
+   "species": "shadow",
+   "calls": [
+    "shadow"
+   ],
+   "file": "audio/foley/spells/lozkaye_shadow_640786.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 10,
+     "end": 11.5,
+     "rms": 0.064022
+    },
+    {
+     "start": 30,
+     "end": 31.5,
+     "rms": 0.012065
+    },
+    {
+     "start": 60,
+     "end": 61.5,
+     "rms": 0.009585
+    },
+    {
+     "start": 100,
+     "end": 101.5,
+     "rms": 0.007416
+    },
+    {
+     "start": 150,
+     "end": 151.5,
+     "rms": 0.008347
+    },
+    {
+     "start": 200,
+     "end": 201.5,
+     "rms": 0.020343
+    }
+   ]
+  },
+  {
+   "species": "shadow",
+   "calls": [
+    "shadow"
+   ],
+   "file": "audio/foley/spells/geoneo0_shadow_193809.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.4,
+     "end": 2.9,
+     "rms": 0.005807
+    },
+    {
+     "start": 4,
+     "end": 5.5,
+     "rms": 0.012074
+    },
+    {
+     "start": 8.2,
+     "end": 9.7,
+     "rms": 0.009349
+    },
+    {
+     "start": 10.5,
+     "end": 12,
+     "rms": 0.014375
+    }
+   ]
+  },
+  {
+   "species": "shadow",
+   "calls": [
+    "shadow"
+   ],
+   "file": "audio/foley/spells/benboncan_shadow_77938.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.95,
+     "rms": 0.080299
+    }
+   ]
+  },
+  {
+   "species": "shadow_long",
+   "calls": [
+    "shadow_long"
+   ],
+   "file": "audio/foley/spells/lozkaye_shadow_640786.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 40,
+     "end": 43.5,
+     "rms": 0.007689
+    },
+    {
+     "start": 120,
+     "end": 123.5,
+     "rms": 0.012886
+    },
+    {
+     "start": 180,
+     "end": 183.5,
+     "rms": 0.035932
+    }
+   ]
+  },
+  {
+   "species": "arcane",
+   "calls": [
+    "arcane"
+   ],
+   "file": "audio/foley/spells/cmorris035_arcane_254350.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.3,
+     "end": 3.6,
+     "rms": 0.052702
+    },
+    {
+     "start": 26.2,
+     "end": 27.5,
+     "rms": 0.031319
+    },
+    {
+     "start": 50.8,
+     "end": 52.1,
+     "rms": 0.068211
+    },
+    {
+     "start": 72.6,
+     "end": 73.9,
+     "rms": 0.046534
+    }
+   ]
+  },
+  {
+   "species": "arcane",
+   "calls": [
+    "arcane"
+   ],
+   "file": "audio/foley/spells/dheming_arcane_190644.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 2.15,
+     "end": 3.65,
+     "rms": 0.058445
+    },
+    {
+     "start": 10.75,
+     "end": 12.25,
+     "rms": 0.072091
+    },
+    {
+     "start": 16.35,
+     "end": 17.85,
+     "rms": 0.118205
+    },
+    {
+     "start": 26.35,
+     "end": 27.85,
+     "rms": 0.123974
+    }
+   ]
+  },
+  {
+   "species": "arcane",
+   "calls": [
+    "arcane"
+   ],
+   "file": "audio/foley/trapping/craigsmith_tarp_flap_481896.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.02,
+     "end": 1.2,
+     "rms": 0.035628
+    },
+    {
+     "start": 4.4,
+     "end": 5.5,
+     "rms": 0.056191
+    },
+    {
+     "start": 8.3,
+     "end": 9.2,
+     "rms": 0.053338
+    },
+    {
+     "start": 12.8,
+     "end": 13.8,
+     "rms": 0.059524
+    }
+   ]
   }
  ]
 }

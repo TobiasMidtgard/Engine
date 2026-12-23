@@ -459,6 +459,51 @@
      "rms": 0.03647
     }
    ]
+  },
+  {
+   "species": "splash_big",
+   "calls": [
+    "splash_big"
+   ],
+   "file": "audio/foley/happenings/inspectorj_splash_big_352098.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.9,
+     "rms": 0.123472
+    }
+   ]
+  },
+  {
+   "species": "splash_big",
+   "calls": [
+    "splash_big"
+   ],
+   "file": "audio/foley/happenings/inspectorj_splash_big_352105.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 2.3,
+     "rms": 0.105057
+    }
+   ]
+  },
+  {
+   "species": "splash_big",
+   "calls": [
+    "splash_big"
+   ],
+   "file": "audio/foley/happenings/felix_blume_splash_big_434978.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.6,
+     "rms": 0.133332
+    }
+   ]
   }
  ]
 }

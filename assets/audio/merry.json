@@ -929,6 +929,61 @@
      "rms": 0.028709
     }
    ]
+  },
+  {
+   "species": "toast_cheer",
+   "calls": [
+    "toast_cheer"
+   ],
+   "file": "audio/foley/merry/thorvandahl_toast_cheer_77020.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1,
+     "end": 3,
+     "rms": 0.051904
+    },
+    {
+     "start": 4,
+     "end": 6,
+     "rms": 0.037624
+    },
+    {
+     "start": 6.5,
+     "end": 8.5,
+     "rms": 0.044684
+    },
+    {
+     "start": 11,
+     "end": 13,
+     "rms": 0.042028
+    },
+    {
+     "start": 14.8,
+     "end": 16.8,
+     "rms": 0.039371
+    },
+    {
+     "start": 22.7,
+     "end": 24.7,
+     "rms": 0.053203
+    }
+   ]
+  },
+  {
+   "species": "toast_cheer",
+   "calls": [
+    "toast_cheer"
+   ],
+   "file": "audio/foley/crier/vesperia94_cheer_403057.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.4,
+     "rms": 0.189308
+    }
+   ]
   }
  ],
  "_about": "Merry room takes (engine_audio::merry): toast_clink, toast_cheer, fight_crowd (a bed), fight_ooh, fight_roar, punch_body, bodyfall_wood, small_applause. Cut by scratchpad r122/cut.py; transient species (clinks, punches, falls) store rms = peak/10."

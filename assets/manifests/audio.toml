@@ -12610,3 +12610,158 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/Iceofdoom/sounds/575723/"
 author = "Iceofdoom"
 
+
+# More takes for air, shadow and arcane spells, alarm shouts, toasts, war cries and big splashes
+# Variety (air): Huge separate bursts of air, several blasts.
+[[file]]
+path = "audio/foley/spells/craigsmith_air_479299.ogg"
+url = "https://cdn.freesound.org/previews/479/479299_2524442-hq.ogg"
+sha256 = "96b1936f1b377ee0b1c651b0940d87989af3683304ba2e1593bf5bc9957f45d2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479299/"
+author = "craigsmith"
+# Variety (air): Big air blasts with hiss, several bursts.
+[[file]]
+path = "audio/foley/spells/craigsmith_air_479300.ogg"
+url = "https://cdn.freesound.org/previews/479/479300_2524442-hq.ogg"
+sha256 = "1468443052660f969144fa71b98ead254042fd0d14d039c6b6c8cf1bae135365"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479300/"
+author = "craigsmith"
+# Variety (air): Heavy canvas shaken at various speeds, many whooshes and snaps.
+[[file]]
+path = "audio/foley/spells/craigsmith_air_481905.ogg"
+url = "https://cdn.freesound.org/previews/481/481905_2524442-hq.ogg"
+sha256 = "eb78e3e5ac6599e444ba762f461cafafe3fcf97c5c308e6f26103d25006a999a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481905/"
+author = "craigsmith"
+# Variety (air_long): An air nozzle spraying this way and that.
+[[file]]
+path = "audio/foley/spells/craigsmith_air_long_676008.ogg"
+url = "https://cdn.freesound.org/previews/676/676008_2524442-hq.ogg"
+sha256 = "60ea5f07466970dc5359710bf60700a0ef2c2a2ac429e6b145a373f5ec5333d4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/676008/"
+author = "craigsmith"
+# Variety (air_long): Steady hurricane wind with high whistling.
+[[file]]
+path = "audio/foley/spells/craigsmith_air_long_438873.ogg"
+url = "https://cdn.freesound.org/previews/438/438873_2524442-hq.ogg"
+sha256 = "ee9e912cbc7b5f7f21b3788813db67d64bcc75511efe70dede9b188609c8d2d7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438873/"
+author = "craigsmith"
+# Variety (shadow): Many real whispered voices mixed into a river of whispers.
+[[file]]
+path = "audio/foley/spells/lozkaye_shadow_640786.ogg"
+url = "https://cdn.freesound.org/previews/640/640786_469745-hq.ogg"
+sha256 = "e4c64e512d3c2b328791b2d7501529f09874142f143d9a961ec8c2c5ef601497"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LozKaye/sounds/640786/"
+author = "LozKaye"
+# Variety (shadow): One person's whisper layered four times.
+[[file]]
+path = "audio/foley/spells/geoneo0_shadow_193809.ogg"
+url = "https://cdn.freesound.org/previews/193/193809_2000738-hq.ogg"
+sha256 = "0b745e0653998c38ee1f66e5632465dd53cf6212a782d94f17bb775fa1f06974"
+license = "CC0-1.0"
+source = "https://freesound.org/people/geoneo0/sounds/193809/"
+author = "geoneo0"
+# Variety (shadow): A low, breathy swoosh of a swung climbing rope.
+[[file]]
+path = "audio/foley/spells/benboncan_shadow_77938.ogg"
+url = "https://cdn.freesound.org/previews/77/77938_634166-hq.ogg"
+sha256 = "22e0cbe79b8cfbb7370e29be3549f6185c6c831267da250a7da7f3f8d1bc21b9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77938/"
+author = "Benboncan"
+# Variety (arcane): A ride cymbal bowed close up, deep resonant swells.
+[[file]]
+path = "audio/foley/spells/cmorris035_arcane_254350.ogg"
+url = "https://cdn.freesound.org/previews/254/254350_2727906-hq.ogg"
+sha256 = "ba0258f607247ee17810a1ed37190210081fb9608ea7695cc9b23ba105a3522d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cmorris035/sounds/254350/"
+author = "cmorris035"
+# Variety (arcane): A 40-inch gong struck slowly, swelling low blooms.
+[[file]]
+path = "audio/foley/spells/dheming_arcane_190644.ogg"
+url = "https://cdn.freesound.org/previews/190/190644_2035780-hq.ogg"
+sha256 = "47d35532199142ee4cedcfadb29e6189e9193a78ada8b1c73aa0c14b2de0d02f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dheming/sounds/190644/"
+author = "dheming"
+# Variety (alarm_shout): One man shouting long and short words outdoors.
+[[file]]
+path = "audio/foley/alarm/craigsmith_alarm_shout_482801.ogg"
+url = "https://cdn.freesound.org/previews/482/482801_2524442-hq.ogg"
+sha256 = "1228b61dc4b256df33623177626beeb58dafd96207e6b088a8ab299a8dd00279"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/482801/"
+author = "craigsmith"
+# Variety (alarm_shout): A group of men shouting worriedly.
+[[file]]
+path = "audio/foley/alarm/craigsmith_alarm_shout_480802.ogg"
+url = "https://cdn.freesound.org/previews/480/480802_2524442-hq.ogg"
+sha256 = "964b376852ac92c8e220517f1c89807d55a54097c97aa73719befd30a6773c4f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480802/"
+author = "craigsmith"
+# Variety (toast_cheer): A group crying out in approval and joy, many cheers.
+[[file]]
+path = "audio/foley/merry/thorvandahl_toast_cheer_77020.ogg"
+url = "https://cdn.freesound.org/previews/77/77020_289999-hq.ogg"
+sha256 = "aa5457688d6db23b735b2df5eecff57478e8553cb68f9ecf32df4b7a748b18a8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/thorvandahl/sounds/77020/"
+author = "thorvandahl"
+# Variety (war_cry): A battle cry from ten men.
+[[file]]
+path = "audio/foley/alarm/chripei_war_cry_165492.ogg"
+url = "https://cdn.freesound.org/previews/165/165492_1617412-hq.ogg"
+sha256 = "51643384445861227027c1b9e4342c014453096d70ac17966d34c37f6bc921a9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/chripei/sounds/165492/"
+author = "chripei"
+# Variety (war_cry): Men shouting while advancing in a charge.
+[[file]]
+path = "audio/foley/alarm/craigsmith_war_cry_480809.ogg"
+url = "https://cdn.freesound.org/previews/480/480809_2524442-hq.ogg"
+sha256 = "4b2eda31f137bb142edb9242478907b4ec40254f2dd2ae287722e43cd36a5328"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480809/"
+author = "craigsmith"
+# Variety (war_cry): A group of men yelling for a fight scene.
+[[file]]
+path = "audio/foley/alarm/craigsmith_war_cry_486193.ogg"
+url = "https://cdn.freesound.org/previews/486/486193_2524442-hq.ogg"
+sha256 = "3d95767a75444da04ab4f09a685e0e489f320b38c8560fec8b6a59c36c4787cb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/486193/"
+author = "craigsmith"
+# Variety (splash_big): A person jumping into a swimming pool.
+[[file]]
+path = "audio/foley/happenings/inspectorj_splash_big_352098.ogg"
+url = "https://cdn.freesound.org/previews/352/352098_5121236-hq.ogg"
+sha256 = "eea59d1128c22694cb68c91e7402af2c076301490788b108db276675c4937ac9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/352098/"
+author = "InspectorJ"
+# Variety (splash_big): Another person jumping into a pool.
+[[file]]
+path = "audio/foley/happenings/inspectorj_splash_big_352105.ogg"
+url = "https://cdn.freesound.org/previews/352/352105_5121236-hq.ogg"
+sha256 = "688c531f8fdfaaafc12c90f655f1cb62777c40e49813757e50fd6edcb6698e97"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/352105/"
+author = "InspectorJ"
+# Variety (splash_big): A very close recording of a dive into a pool.
+[[file]]
+path = "audio/foley/happenings/felix_blume_splash_big_434978.ogg"
+url = "https://cdn.freesound.org/previews/434/434978_1661766-hq.ogg"
+sha256 = "d0a8cca511e57a5220976abe5e2fde291d5bbb7f3a6aa39c781ad654c3636aad"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/434978/"
+author = "felix.blume"
+
