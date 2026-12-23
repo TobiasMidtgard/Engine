@@ -646,6 +646,33 @@ ORDERS = {
 }
 
 
+# The minimap's places, each set in a round gilt badge by the painter.
+POI = {
+    # Trade: a stack of coins, one standing beside it.
+    "trade": '<ellipse cx="25" cy="52" rx="17" ry="6.6" fill="G"/><path d="M8 52 A17 6.6 0 0 0 42 52" fill="none" stroke="K" stroke-width="1.7"/><ellipse cx="25" cy="44.5" rx="17" ry="6.6" fill="G"/><path d="M8 44.5 A17 6.6 0 0 0 42 44.5" fill="none" stroke="K" stroke-width="1.7"/><ellipse cx="25" cy="37" rx="17" ry="6.6" fill="G"/><path d="M8 37 A17 6.6 0 0 0 42 37" fill="none" stroke="K" stroke-width="1.7"/>'
+    '<circle cx="46" cy="25" r="13" fill="G"/><circle cx="46" cy="25" r="8.6" fill="none" stroke="K" stroke-width="1.9"/>'
+    '<path d="M46 19.6 V30.4" stroke="K" stroke-width="2" stroke-linecap="round"/>',
+    # The smith: an anvil on its foot, a hammer resting on its face.
+    "smith": '<path d="M4 22 H44 C51 22 57 24 61 28 C55 29 50.6 31 47.4 34 C45.4 36 44.4 38.4 44.2 41 H36.6 L40.6 49 H48 V57 H16 V49 H23.4 L27.4 41 H24 C16.4 41 10.4 37 8.4 30.4 H4 Z" fill="G"/>'
+    '<path d="M10 22 L36 7" stroke="G" stroke-width="4.2" stroke-linecap="round"/>'
+    '<path d="M31 4 L41.4 2.4 L44 11 L34 13.6 Z" fill="G"/>'
+    '<path d="M8.4 30.4 H44" stroke="K" stroke-width="1.6"/>',
+    # The inn: a tankard with its foam and handle, two hoops round it.
+    "inn": '<path d="M13 19 H43 V54 C43 57.4 40.6 60 37.2 60 H18.8 C15.4 60 13 57.4 13 54 Z" fill="G"/>'
+    '<path d="M43 27 H50 C54.4 27 57 30 57 34.4 V41.6 C57 46 54.4 49 50 49 H43" fill="none" stroke="G" stroke-width="5"/>'
+    '<path d="M11 19 C10 11 16.4 8 21 11.4 C23 5.6 31.6 4.4 34.6 9.8 C39 7 46.4 9.4 45 19 Z" fill="G"/>'
+    '<path d="M13 30 H43 M13 47 H43" stroke="K" stroke-width="2"/>'
+    '<path d="M21 34.6 V43" stroke="K" stroke-width="1.6" stroke-linecap="round"/>',
+    # A notice board: a sheet pinned up askew, lines of writing on it.
+    "notice": '<g transform="rotate(-6 32 32)"><path d="M13 8 H51 V58 H13 Z" fill="G"/>'
+    '<path d="M19 22 H45 M19 29.6 H45 M19 37.2 H45 M19 44.8 H36" stroke="K" stroke-width="2.4" stroke-linecap="round"/>'
+    '<path d="M37 47 L45 55" stroke="K" stroke-width="1.6"/>'
+    '<circle cx="32" cy="9" r="5.2" fill="K"/><circle cx="32" cy="9" r="2.6" fill="G"/></g>',
+    # A trainer: two swords crossed.
+    "train": ORDERS["attack"],
+}
+
+
 def glyph(shape, metal):
     defs = gold(64, "g") if metal == "line" else gold_flat(64, "g")
     body = (
@@ -1046,6 +1073,8 @@ def main():
         write(root, f"icons/gilt_spell_{name}.svg", glyph(shape, "flat"))
     for name, shape in ORDERS.items():
         write(root, f"icons/gilt_order_{name}.svg", glyph(shape, "flat"))
+    for name, shape in POI.items():
+        write(root, f"icons/gilt_poi_{name}.svg", glyph(shape, "flat"))
     for name, make in FRAMES.items():
         write(root, f"frames/{name}.svg", make())
     write(root, "icons/gilt_gem_fill.svg", gem_fill())

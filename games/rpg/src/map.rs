@@ -628,11 +628,17 @@ fn refresh(world: &mut World) {
             .find(|(n, _)| n.as_str() == crate::farmer::FARMER)
             .map(|(_, t)| t.translation())
     };
-    let posts = waystation_places(world);
+    let mut posts = waystation_places(world);
+    if let Some(at) = player {
+        posts.extend(trades_near(world, at));
+    }
     let mut map = world.resource_mut::<LocalMap>();
     map.features = features;
-    map.places
-        .retain(|p| p.name != crate::farmer::FARMER && !posts.iter().any(|q| q.name == p.name));
+    map.places.retain(|p| {
+        p.name != crate::farmer::FARMER
+            && !p.icon.starts_with("gilt_poi_")
+            && !posts.iter().any(|q| q.name == p.name)
+    });
     map.places.extend(posts);
     if let Some(p) = farmer {
         map.places.push(MapPlace {
@@ -642,6 +648,67 @@ fn refresh(world: &mut World) {
             discovered: true,
         });
     }
+}
+
+/// How near a trader, trainer or notice board must be to go on the maps, m.
+const TRADES_WITHIN: f64 = 140.0;
+
+/// The traders (by their trade: the smith's anvil, the inn's tankard, coins for the rest),
+/// trainers and notice boards round the player, each with its gilt picture for the
+/// minimap's badges and its name for the map sheet. A fence keeps their trade quiet; two of
+/// a kind within a few metres show as one.
+fn trades_near(world: &mut World, at: DVec3) -> Vec<MapPlace> {
+    let near = |p: DVec3| {
+        let d = p - at;
+        (d.x * d.x + d.z * d.z).sqrt() < TRADES_WITHIN
+    };
+    let mut found: Vec<(String, &'static str, DVec3)> = Vec::new();
+    let mut q = world.query::<(
+        &Name,
+        &GlobalTransform,
+        Option<&engine_rpg::Merchant>,
+        Option<&engine_rpg::Trainer>,
+    )>();
+    for (name, t, merchant, trainer) in q.iter(world) {
+        let p = t.translation();
+        if !near(p) {
+            continue;
+        }
+        let icon = match (merchant, trainer) {
+            (Some(m), _) if !m.fence => match m.kind.as_str() {
+                "smith" | "blacksmith" | "armourer" | "farrier" => "gilt_poi_smith",
+                "innkeeper" | "barkeep" | "tavern" => "gilt_poi_inn",
+                "trainer" => "gilt_poi_train",
+                _ => "gilt_poi_trade",
+            },
+            (_, Some(_)) => "gilt_poi_train",
+            _ => continue,
+        };
+        found.push((name.as_str().to_string(), icon, p));
+    }
+    let mut q = world.query::<(&crate::notices::NoticeBoard, &GlobalTransform)>();
+    for (_, t) in q.iter(world) {
+        let p = t.translation();
+        if near(p) {
+            found.push(("Notice board".into(), "gilt_poi_notice", p));
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut out: Vec<MapPlace> = Vec::new();
+    for (name, icon, p) in found {
+        let close = out
+            .iter()
+            .any(|o| o.icon == icon && (o.at[0] - p.x).powi(2) + (o.at[1] - p.z).powi(2) < 64.0);
+        if !close && !out.iter().any(|o| o.name == name) {
+            out.push(MapPlace {
+                name,
+                icon: icon.into(),
+                at: [p.x, p.z],
+                discovered: true,
+            });
+        }
+    }
+    out
 }
 
 /// A mark for each signpost the player has found, with its record's icon (the local map and

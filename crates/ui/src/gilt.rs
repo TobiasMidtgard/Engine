@@ -1380,16 +1380,13 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             );
         }
     }
-    // Places inside, as small icons.
+    // Places inside, each in a round gilt badge as the picture has them: a dark disc in a
+    // gold ring, the place's gilt picture (or its plain icon in ivory) in it.
     for p in map.places.iter().filter(|p| p.discovered) {
         let q = at(p.at[0], p.at[1]);
-        if (q - c).length() < inner - 12.0 * px {
-            let s = 18.0 * px;
-            ctx.icon(
-                &p.icon,
-                Rect::new(q.x - s * 0.5, q.y - s * 0.5, s, s),
-                ivory().with_alpha(0.9),
-            );
+        let rad = 12.5 * px;
+        if (q - c).length() < inner - rad - 2.0 * px {
+            place_badge(ctx, q, rad, &p.icon);
         }
     }
     // The ring over the map's edge (its shade falls on the map like a lens's), N on it.
@@ -1462,6 +1459,39 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             0.0,
         );
     }
+}
+
+/// A place on the minimap: a dark disc of radius `rad` at `c` in a gold ring with a fine
+/// dark line inside it, a soft shade under it, and the place's picture in the middle.
+pub fn place_badge(ctx: &mut DrawCtx, c: Vec2, rad: f32, icon: &str) {
+    let px = ctx.px;
+    ctx.glow(c, rad * 1.5, Color::hexa(0x000000b0), 1.2);
+    let r = Rect::new(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0);
+    ctx.rect_fill(
+        r,
+        crate::style::Fill::Radial {
+            inner: Color::hex(0x2a2116),
+            outer: Color::hex(0x0b0906),
+        },
+        [rad; 4],
+        1.3 * px,
+        gold(),
+    );
+    let k = rad - 2.6 * px;
+    ctx.rect(
+        Rect::new(c.x - k, c.y - k, k * 2.0, k * 2.0),
+        Color::TRANSPARENT,
+        k,
+        0.8 * px,
+        gold_dark().with_alpha(0.8),
+    );
+    let s = rad * 1.25;
+    let tint = if icon.starts_with("gilt_") {
+        Color::WHITE
+    } else {
+        ivory().with_alpha(0.92)
+    };
+    ctx.icon(icon, Rect::new(c.x - s * 0.5, c.y - s * 0.5, s, s), tint);
 }
 
 // ----------------------------------------------------------------------------------- row
