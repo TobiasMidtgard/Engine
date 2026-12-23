@@ -6911,6 +6911,194 @@ fn steps() -> Vec<Step> {
             frames: 100,
             check: None,
         },
+        Step {
+            name: "324_horse_uneasy",
+            // Twenty past eight at night in Halfbell's yard, walking up to the stable: Hazel,
+            // tied in her stall facing out, doesn't know the stranger, snorts and paws the
+            // straw (round 33).
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                crouch(w, false);
+                to_hour(w, 20.3);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-7.4, 0.0, 3.3],
+                    [-0.2, 0.0, 1.0],
+                    3.6,
+                    -0.14,
+                );
+                do_soon(w, 2, gate_guards);
+                do_soon(w, 4, |w| {
+                    for who in ["Vessa Thorn", "Hob Garrow"] {
+                        if let Some(e) = named(w, who) {
+                            engine_rpg::potions::end(w, e, "out_cold");
+                        }
+                    }
+                });
+                do_soon(w, 6, |w| stick_soft(w, Vec3::new(-0.2, 0.0, 1.0), 0.35));
+                do_soon(w, 26, stick_off);
+                do_soon(w, 30, |w| {
+                    if let (Some(x), Some(h)) = (named(w, "Hazel"), hero(w))
+                        && !crate::uneasy::stirred(w, x, 3.0)
+                    {
+                        tracing::warn!("tour: Hazel took no notice");
+                        crate::uneasy::paw(w, x, h);
+                    }
+                });
+                do_soon(w, 28, |w| turn_camera(w, 0.75, 3.8, -0.16));
+            },
+            frames: 62,
+            check: None,
+        },
+        Step {
+            name: "325_horse_rears",
+            // On up to her head: she goes up on her hind legs whinnying, and the horses either
+            // side take it up ("Hazel is whinnying").
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| stick_soft(w, Vec3::new(-0.2, 0.0, 1.0), 0.35));
+                do_soon(w, 28, stick_off);
+                do_soon(w, 34, |w| {
+                    if let (Some(x), Some(h)) = (named(w, "Hazel"), hero(w))
+                        && !crate::uneasy::stirred(w, x, 2.0)
+                    {
+                        tracing::warn!("tour: Hazel did not go up");
+                        crate::uneasy::alarm(w, x, h);
+                    }
+                });
+                do_soon(w, 30, |w| turn_camera(w, 1.1, 5.0, -0.12));
+            },
+            frames: 66,
+            check: None,
+        },
+        Step {
+            name: "326_guards_come",
+            // The gate guards heard it: from the stable, looking back across the yard, the two
+            // of them leaving their posts to see what upset the horses.
+            enter: |w| {
+                close_menus(w);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-7.6, 0.0, 6.2],
+                    [-0.66, 0.0, -0.75],
+                    4.4,
+                    -0.1,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.25, 4.4, -0.1));
+            },
+            frames: 150,
+            check: None,
+        },
+        Step {
+            name: "327_feed_prompt",
+            // At Tuva's stall with an apple in the pack: she snorts at the stranger, and the
+            // prompt offers her the apple ("Give Tuva the apple").
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "apple", "count": 1}));
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-0.1, 0.0, 6.5],
+                    [-0.17, 0.0, 1.0],
+                    2.8,
+                    -0.12,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.55, 2.9, -0.14));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "328_fed",
+            // E: the apple from the hand, a soft nicker, and she knows the hero now ("Tuva
+            // took the apple"); she won't mind them about at night for three days.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| {
+                    let (Some(h), Some(r)) = (hero(w), named(w, "by the horse")) else {
+                        tracing::warn!("tour: no horse to feed");
+                        return;
+                    };
+                    w.write_message(engine::world::Interact {
+                        actor: h,
+                        target: r,
+                        from: DVec3::ZERO,
+                    });
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.7, 2.6, -0.12));
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "329_bracken",
+            // Eleven at night at the farm, Ostrow abed: one who isn't his hand (a stranger's
+            // origin, for the shot) runs up the yard past his cob, and Bracken goes up
+            // whinnying, loud enough to wake the house.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                to_hour(w, 23.0);
+                // Out in the yard while he goes to bed, as Bracken's own.
+                at_place(
+                    w,
+                    crate::farmer::WALL_SPOT,
+                    [0.0, 0.0, 3.0],
+                    [-1.0, 0.0, -0.4],
+                    2.4,
+                );
+                do_soon(w, 236, |w| set_origin(w, "lamplighter"));
+                do_soon(w, 240, |w| {
+                    at_place(w, DVec3::ZERO, [7.0, 0.0, -0.6], [-0.94, 0.0, -0.33], 3.4);
+                });
+                do_soon(w, 242, |w| stick_soft(w, Vec3::new(-0.94, 0.0, -0.33), 1.0));
+                do_soon(w, 258, stick_off);
+                do_soon(w, 264, |w| {
+                    if let Some(o) = named(w, "Ostrow")
+                        && !crate::takedown::asleep_in_bed(w, o)
+                    {
+                        tracing::warn!("tour: Ostrow is not asleep in his bed");
+                    }
+                    if let (Some(x), Some(h)) = (named(w, "Bracken"), hero(w))
+                        && !crate::uneasy::stirred(w, x, 3.0)
+                    {
+                        tracing::warn!("tour: Bracken did not go up");
+                        crate::uneasy::alarm(w, x, h);
+                    }
+                });
+                do_soon(w, 258, |w| turn_camera(w, 1.25, 5.6, -0.14));
+            },
+            frames: 290,
+            check: None,
+        },
+        Step {
+            name: "330_ostrow_roused",
+            // The cob woke him: from the yard, the farmhouse door, and Ostrow come to it in his
+            // nightshirt with a light, peering out ("Who's there?").
+            enter: |w| {
+                close_menus(w);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [-3.6, 0.0, -2.2],
+                    [-0.84, 0.0, -0.55],
+                    3.8,
+                    -0.08,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.2, 3.8, -0.08));
+                do_soon(w, 218, |w| set_origin(w, "valley_hand"));
+            },
+            frames: 220,
+            check: None,
+        },
     ]
 }
 
@@ -9592,4 +9780,23 @@ fn knows_tonights_word(w: &mut World) {
     let night = crate::gates::night_of(engine_rpg::reputation::game_hours(w));
     w.get_resource_or_insert_with(crate::gates::NightWords::default)
         .learn(night);
+}
+
+/// The stick pushed `mag` (0..1: under about half walks) toward world direction `dir` as the
+/// camera sees it (round 33's horses).
+fn stick_soft(w: &mut World, dir: Vec3, mag: f32) {
+    stick_toward(w, dir);
+    if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
+        let v = a.axis("move");
+        a.set_axis("move", v * mag.clamp(0.0, 1.0), None);
+    }
+}
+
+/// The hero's origin, for a shot that needs a stranger (the horses know their own).
+fn set_origin(w: &mut World, origin: &str) {
+    if let Some(h) = hero(w)
+        && let Some(mut p) = w.get_mut::<engine_rpg::Progress>(h)
+    {
+        p.origin = origin.to_string();
+    }
 }

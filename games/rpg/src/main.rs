@@ -113,6 +113,7 @@ mod towns;
 mod traces;
 mod travel;
 mod turn_over;
+mod uneasy;
 mod veins;
 mod view;
 mod village;
@@ -391,6 +392,7 @@ fn main() {
     turn_over::register(&mut app);
     flocks::register(&mut app);
     gates::register(&mut app);
+    uneasy::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
     strikes::register(&mut app);

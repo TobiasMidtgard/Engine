@@ -118,28 +118,23 @@ fn cares(world: &World, e: Entity, h: Entity) -> bool {
         && crate::bodies::body(world, e).is_none()
 }
 
-/// The flock went up at `at`, startled by the hero: everyone awake near knows.
-pub fn put_up(world: &mut World, h: Entity, at: DVec3, breed: &str) {
-    // Near: a racket, heard and gone to look at (the NPC module's hearing).
-    world.write_message(NoiseEvent {
-        position: at + DVec3::Y * 1.5,
-        radius: RACKET_M,
-        source: None,
-    });
-    // Further, to the hundred metres: they stop and look that way; the watchful go.
+/// Something the hero set off at `at`: everyone awake within `heard_m` (who isn't down)
+/// knows. Those within `go_look_m`, and the watchful, come to look; the rest look that way
+/// (the NPC module's notice, as heard).
+pub fn heads_turn(world: &mut World, h: Entity, at: DVec3, heard_m: f64, go_look_m: f64) {
     let now = world.resource::<Time>().elapsed_secs_f64();
     let near: Vec<(Entity, f64)> = world
         .query::<(Entity, &Transform)>()
         .iter(world)
         .map(|(e, t)| (e, t.translation.distance(at)))
-        .filter(|&(_, d)| d <= HEARD_M)
+        .filter(|&(_, d)| d <= heard_m)
         .collect();
     let mut cued = Vec::new();
     for (e, d) in near {
         if !cares(world, e, h) {
             continue;
         }
-        let to = if d <= GO_LOOK_M || crate::watch::is_watchful(world, e) {
+        let to = if d <= go_look_m || crate::watch::is_watchful(world, e) {
             SEARCH
         } else {
             CURIOUS
@@ -183,6 +178,18 @@ pub fn put_up(world: &mut World, h: Entity, at: DVec3, breed: &str) {
             }
         }
     }
+}
+
+/// The flock went up at `at`, startled by the hero: everyone awake near knows.
+pub fn put_up(world: &mut World, h: Entity, at: DVec3, breed: &str) {
+    // Near: a racket, heard and gone to look at (the NPC module's hearing).
+    world.write_message(NoiseEvent {
+        position: at + DVec3::Y * 1.5,
+        radius: RACKET_M,
+        source: None,
+    });
+    // Further, to the hundred metres: they stop and look that way; the watchful go.
+    heads_turn(world, h, at, HEARD_M, GO_LOOK_M);
     world.write_message(StoryEvent {
         kind: "birds_up".into(),
         actor: Some(h),
