@@ -13,8 +13,8 @@
 //!
 //! The moments are what NPC AI's crafts send: story events `craft_out` and `craft_made`, the
 //! craft's param while it works (`hammer`, `scrape`, `mend`, `throw_pot`, `spin`, `plane`,
-//! `saw`, `twist_rope`) and the triggers `lay_out` and `set_aside`. `--before` is as it was:
-//! only the cooper heard, and as if at an anvil.
+//! `saw`, `twist_rope`) and the trigger `set_aside` (the last go out set down is heard at
+//! `craft_out`). `--before` is as it was: only the cooper heard, and as if at an anvil.
 
 use std::path::PathBuf;
 
@@ -123,12 +123,6 @@ fn main() {
                     ..Default::default()
                 });
             }
-        }
-        if at(0.3) {
-            app.world.write_message(AnimationTrigger {
-                entity: find("spinner"),
-                name: "lay_out".into(),
-            });
         }
         for (when, who) in sets {
             if at(when) {

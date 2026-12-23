@@ -10,13 +10,14 @@
 //!   boatwright's plane hissing down a strake; the joiner's saw going in strokes, push and
 //!   pull; the ropemaker's wheel creaking round at the door while the yarn hisses, paying out
 //!   as it walks backward down the street (`twist_rope`).
-//! * **A piece done** (trigger `set_aside`): set by the wall as it is: a cask rolled and
+//! * **A piece done** (trigger `set_aside` or `set_aside_left`): set by the wall as it is: a cask rolled and
 //!   stood with a hollow boom, a hide slapped over the frame, a net bundled down, a pot set
 //!   soft on the drying plank, a spindle of yarn dropped in the basket, a planed board laid on
 //!   the pile, a coil of rope thumped down.
-//! * **Out and in** (triggers `lay_out` and `take_in`, with story events `craft_out` and
+//! * **Out and in** (triggers `set_out` and `pack_in`, with story events `craft_out` and
 //!   `craft_in`): the work carried out and set up, trestles and stool knocked down on the
-//!   cobbles, and carried back in at the day's end.
+//!   cobbles, and carried back in at the day's end. The first day a worker is heard its goes
+//!   out come before anything names its craft, so only its goes in are heard.
 //!
 //! The craft is from the story events (`craft_out`, `craft_made`, `craft_in` name it). The
 //! cooper's `hammer` is its own here, not an anvil's (`work.rs` leaves it); a craftsperson's
@@ -539,6 +540,10 @@ pub(crate) fn trade_sound(
     (f, len)
 }
 
+/// A go carried out this recently stands for the `craft_out` that follows it, s (NPC AI's
+/// `SET_S` is well under this).
+pub const CARRIED_S: f64 = 8.0;
+
 /// A worker out at its craft.
 struct Worker {
     trade: Trade,
@@ -548,6 +553,8 @@ struct Worker {
     next: f64,
     /// The rope walk's wheel, while twisting.
     wheel: Option<(DVec3, f64)>,
+    /// When its work was last heard carried out or in.
+    carried: f64,
 }
 
 /// The craftspeople out of doors, by worker.
@@ -588,6 +595,12 @@ pub(crate) fn trade_sounds(
     // What is heard, and the worker whose stretch of work it is.
     let mut moments: Vec<(DVec3, Craftwork, Option<Entity>)> = Vec::new();
     let mut gone_in: Vec<Entity> = Vec::new();
+    // The work before the worker, at its hands.
+    let place = |t: &GlobalTransform, trade: Trade| -> DVec3 {
+        let f = t.forward().as_dvec3();
+        let up = if trade.seated() { 0.5 } else { 0.85 };
+        t.translation() + DVec3::new(f.x, 0.0, f.z) * 0.7 + DVec3::Y * up
+    };
     for s in stories.read() {
         // A fisher's net hung on the rack (NPC AI's `catch.rs`) is mended there under the
         // net maker's param: heard as the net maker's work, not out before a door.
@@ -599,6 +612,7 @@ pub(crate) fn trade_sounds(
                 out: false,
                 next: now + 1.0,
                 wheel: None,
+                carried: f64::NEG_INFINITY,
             });
             continue;
         }
@@ -613,28 +627,41 @@ pub(crate) fn trade_sounds(
             out: false,
             next: now + 1.0,
             wheel: None,
+            carried: f64::NEG_INFINITY,
         });
         w.trade = trade;
         match s.kind.as_str() {
             "craft_in" => gone_in.push(who),
-            _ => w.out = true,
+            kind => {
+                // The last go out set down: heard here when its goes were not (a worker's
+                // first day out, before anything named its craft).
+                if kind == "craft_out"
+                    && !w.out
+                    && now - w.carried > CARRIED_S
+                    && let Ok((_, at, _)) = bodies.get(who)
+                {
+                    w.carried = now;
+                    moments.push((place(at, trade), Craftwork::Carry(trade), None));
+                }
+                w.out = true;
+            }
         }
     }
-    // The work before the worker, at its hands.
-    let place = |t: &GlobalTransform, trade: Trade| -> DVec3 {
-        let f = t.forward().as_dvec3();
-        let up = if trade.seated() { 0.5 } else { 0.85 };
-        t.translation() + DVec3::new(f.x, 0.0, f.z) * 0.7 + DVec3::Y * up
-    };
     for t in triggers.read() {
-        let Some(w) = st.workers.get(&t.entity) else {
+        let Some(w) = st.workers.get_mut(&t.entity) else {
             continue;
         };
         let what = match t.name.as_str() {
-            "set_aside" => Craftwork::SetAside(w.trade),
-            "lay_out" | "take_in" if w.out => Craftwork::Carry(w.trade),
+            "set_aside" | "set_aside_left" => Craftwork::SetAside(w.trade),
+            // NPC AI's goes carrying the work out (`set_out`, before its `craft_out`: a worker
+            // known from an earlier day) and back in (`pack_in`, before its `craft_in`).
+            "set_out" => Craftwork::Carry(w.trade),
+            "pack_in" | "lay_out" | "take_in" if w.out => Craftwork::Carry(w.trade),
             _ => continue,
         };
+        if matches!(what, Craftwork::Carry(_)) {
+            w.carried = now;
+        }
         if let Ok((_, at, _)) = bodies.get(t.entity) {
             moments.push((place(at, w.trade), what, None));
         }

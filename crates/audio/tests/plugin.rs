@@ -9802,6 +9802,76 @@ fn a_lift_felt_is_a_hand_at_the_belt_and_the_hurt_tended_flat_are_heard() {
 }
 
 #[test]
+fn a_crafts_goes_out_and_in_are_heard_by_npc_ais_names_and_not_as_battening() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let potter = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(2.0, 0.0, -3.0),
+        ))
+        .id();
+    app.update();
+    let story = |app: &mut App, kind: &str| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(potter),
+            item: "potter".into(),
+            ..Default::default()
+        });
+    };
+    let trigger = |app: &mut App, name: &str| {
+        app.world.write_message(AnimationTrigger {
+            entity: potter,
+            name: name.into(),
+        });
+    };
+    let heard = |app: &mut App| -> Vec<String> {
+        let mut out = Vec::new();
+        for _ in 0..3 {
+            app.update();
+            out.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("trade.") || c.name.starts_with("batten"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        out
+    };
+    // The first day: its goes out unheard (nothing yet names the craft), the last set down.
+    trigger(&mut app, "set_out");
+    assert!(heard(&mut app).is_empty());
+    story(&mut app, "craft_out");
+    assert_eq!(heard(&mut app), ["trade.carry.potter"]);
+    trigger(&mut app, "set_aside_left");
+    assert_eq!(heard(&mut app), ["trade.set_aside.potter"]);
+    // A storm brews and it carries its work in: its work's, not a woodpile sheeted.
+    app.world.write_message(StoryEvent {
+        kind: "storm_coming".into(),
+        amount: 3.0,
+        ..Default::default()
+    });
+    trigger(&mut app, "pack_in");
+    assert_eq!(heard(&mut app), ["trade.carry.potter"]);
+    story(&mut app, "craft_in");
+    heard(&mut app);
+    // Another day: each go out heard, and the craft_out after them not again.
+    for _ in 0..100 {
+        app.update();
+    }
+    trigger(&mut app, "set_out");
+    assert_eq!(heard(&mut app), ["trade.carry.potter"]);
+    story(&mut app, "craft_out");
+    assert!(heard(&mut app).is_empty());
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;

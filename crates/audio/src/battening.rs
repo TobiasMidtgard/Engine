@@ -217,6 +217,7 @@ pub(crate) fn batten_sounds(
     bodies: Query<&GlobalTransform>,
     looks: Looks,
     mut state: ResMut<Battening>,
+    trades: Res<crate::trades::TradesOut>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -240,7 +241,8 @@ pub(crate) fn batten_sounds(
         .is_some_and(|t| (UNCOVER_FROM_S..UNCOVER_TO_S).contains(&(now - t)));
     let mut moments: Vec<(Entity, bool, DVec3)> = Vec::new();
     for t in triggers.read() {
-        if t.name != "pack_in" || !(st.brewing || after) {
+        // A craftsperson carrying its work in out of the weather is `trades.rs`'s.
+        if t.name != "pack_in" || !(st.brewing || after) || trades.is_out(t.entity) {
             continue;
         }
         if let Ok(at) = bodies.get(t.entity) {
