@@ -36,6 +36,12 @@
 //!   `strip.rs`): down on a knee, the shoulder lifted, an arm drawn out of its sleeve, the
 //!   body rolled away and the cloak tugged out from under it, laid back, the other sleeve,
 //!   and up with the cloak bundled ([`CLOAK_TAKEN_AT`]).
+//! * **Patted down and the purse taken** (`pat_down`, [`PAT_DOWN_S`]; anim's `frisk.rs`):
+//!   down on a knee, both hands patting down the chest in turn ([`CHEST_PATS`]), a hand in
+//!   under the coat, the hips patted ([`HIP_PATS`]) and a muffled chink at the far one, the
+//!   belt held while the purse is tugged off it at [`PURSE_TAKEN_AT`] (its thong giving, the
+//!   coins inside), weighed in the hand with a chink or two, and up. The body's own
+//!   `patted_down` makes no sound.
 //!
 //! Who is heard: within [`RESCUE_M`]; the nearest [`MOST_GOING`] draggers, supported and
 //! stretchers for what goes on.
@@ -107,6 +113,20 @@ pub const SLEEVE_AT: f32 = 2.9;
 pub const ROLLED_AWAY_AT: f32 = 4.7;
 pub const LAID_BACK_AT: f32 = 6.1;
 pub const CLOAK_TAKEN_AT: f32 = 7.3;
+/// Patting down a body on its back (`build/humanoid/frisk.rs`), [`PAT_DOWN_S`] long: the
+/// two hands land in turn every 0.2 s (five pats a second between them) on the chest
+/// through [`CHEST_PATS`] and on the hips through [`HIP_PATS`], in under the coat at
+/// [`UNDER_COAT_AT`], on the purse and belt from [`AT_PURSE`], the purse off at
+/// [`PURSE_TAKEN_AT`], weighed at [`WEIGHED_AT`], up from [`FRISK_UP_AT`].
+pub const PAT_DOWN_S: f32 = 7.6;
+pub const PAT_EVERY_S: f32 = 0.2;
+pub const CHEST_PATS: (f32, f32) = (1.4, 2.4);
+pub const UNDER_COAT_AT: f32 = 2.6;
+pub const HIP_PATS: (f32, f32) = (3.6, 4.2);
+pub const AT_PURSE: f32 = 4.5;
+pub const PURSE_TAKEN_AT: f32 = 5.4;
+pub const WEIGHED_AT: f32 = 6.0;
+pub const FRISK_UP_AT: f32 = 6.5;
 
 // Each event inside its clip (copied from `anim::build::humanoid`: audio can't depend on anim).
 const _: () = assert!(GRABBED_AT < GRAB_S && LET_GO_AT < LET_GO_S && ROLLED_AT < ROLL_OVER_S);
@@ -119,6 +139,10 @@ const _: () = assert!(PRESSED_AT < WIND_FROM && WIND_TO < BOUND_AT && BOUND_AT <
 const _: () = assert!(HEAD_UP_AT < DRANK_AT && DRANK_AT < HEAD_DOWN_AT && HEAD_DOWN_AT < DRINK_S);
 const _: () = assert!(SLEEVE_AT < ROLLED_AWAY_AT && LAID_BACK_AT < CLOAK_TAKEN_AT);
 const _: () = assert!(CLOAK_TAKEN_AT < STRIP_S);
+const _: () = assert!(CHEST_PATS.1 < UNDER_COAT_AT && UNDER_COAT_AT < HIP_PATS.0);
+const _: () = assert!(HIP_PATS.1 < AT_PURSE && AT_PURSE < PURSE_TAKEN_AT);
+const _: () = assert!(PURSE_TAKEN_AT < WEIGHED_AT && WEIGHED_AT < FRISK_UP_AT);
+const _: () = assert!(FRISK_UP_AT < PAT_DOWN_S);
 
 /// A hitch of a drag (about a backward step at Animation's 0.7 m/s), s.
 pub const DRAG_EVERY_S: f64 = 1.05;
@@ -181,6 +205,8 @@ pub enum Rescue {
     DrinkGiven,
     /// Taking the cloak off a body on its back.
     StripCloak,
+    /// Patting a body on its back down and taking its purse.
+    PatDown,
 }
 
 impl Rescue {
@@ -200,6 +226,7 @@ impl Rescue {
             Rescue::GiveDrink => "rescue.give_drink",
             Rescue::DrinkGiven => "rescue.drink_given",
             Rescue::StripCloak => "rescue.strip_cloak",
+            Rescue::PatDown => "rescue.pat_down",
             Rescue::Supported => "rescue.supported",
             Rescue::LiftStretcher { .. } => "rescue.lift_stretcher",
             Rescue::Creak => "rescue.carrying_stretcher",
@@ -341,6 +368,64 @@ fn tug(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
         0.02,
     );
     b.grains = 0.6;
+}
+
+/// Hands patting clothes on a body, the two in turn every [`PAT_EVERY_S`] from `span.0` to
+/// `span.1`: each a dull thump through the cloth and a brush of the weave.
+fn pats(f: &mut Foley, rng: &mut Noise, span: (f32, f32), amp: f32) {
+    let fs = f.fs;
+    let n = ((span.1 - span.0) / PAT_EVERY_S).round() as usize;
+    for k in 0..=n {
+        let at = span.0 + k as f32 * PAT_EVERY_S + rng.range(-0.012, 0.012);
+        let a = amp * rng.range(0.75, 1.1) * if k % 2 == 0 { 1.0 } else { 0.85 };
+        f.burst(
+            at,
+            0.045,
+            Biquad::lowpass(fs, rng.range(260.0, 380.0), 0.9),
+            0.5 * a,
+            0.04,
+        );
+        let b = f.burst(
+            at,
+            0.07,
+            Biquad::bandpass(fs, rng.range(1_600.0, 2_400.0), 0.8),
+            0.05 * a,
+            0.08,
+        );
+        b.grains = 0.5;
+    }
+}
+
+/// Coins in a leather purse knocking together, `n` of them, `amp` of a clear chink (low for
+/// one felt through a coat).
+fn coins(f: &mut Foley, rng: &mut Noise, at: f32, n: usize, amp: f32) {
+    let fs = f.fs;
+    for k in 0..n {
+        let t = at + 0.035 * k as f32 + rng.range(0.0, 0.03);
+        f.strike(
+            t,
+            0.002,
+            rng.range(0.2, 0.32) * amp,
+            modes(
+                fs,
+                rng.range(2_500.0, 3_500.0),
+                &[(1.0, 0.03, 1.0), (2.76, 0.014, 0.4)],
+            ),
+        );
+    }
+}
+
+/// A leather thong or belt strained: a short low creak.
+fn leather(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+    let fs = f.fs;
+    let b = f.burst(
+        at,
+        0.14,
+        Biquad::bandpass(fs, rng.range(420.0, 600.0), 2.5),
+        0.1 * amp,
+        0.3,
+    );
+    b.grains = 0.8;
 }
 
 /// An arm drawn out of a sleeve: a long slither of cloth.
@@ -534,7 +619,7 @@ pub(crate) fn rescue_sound(
             breath(&mut m, SIT_UP_S - 0.4, 0.016);
             SIT_UP_S + 0.6
         }
-        Rescue::BindLeg | Rescue::GiveDrink | Rescue::StripCloak => {
+        Rescue::BindLeg | Rescue::GiveDrink | Rescue::StripCloak | Rescue::PatDown => {
             // Down on a knee.
             scuff(&mut m.foley, &mut rec, 0.4, 0.6);
             kneel(&mut m.foley, &mut rec, &mut rng, 0.8);
@@ -583,6 +668,37 @@ pub(crate) fn rescue_sound(
                     }
                     rec.take(&mut m.foley, "cloth", HEAD_DOWN_AT, CLOTH_RMS * 0.7, 0.4);
                     (DRINK_S, 5.6)
+                }
+                Rescue::PatDown => {
+                    // Both hands patting down the chest in turn.
+                    pats(&mut m.foley, &mut rng, CHEST_PATS, 1.0);
+                    // A hand slipped in under the coat.
+                    if !rec.take(&mut m.foley, "cloth", UNDER_COAT_AT, CLOTH_RMS * 0.9, 0.5) {
+                        sleeve(&mut m.foley, &mut rec, UNDER_COAT_AT);
+                    }
+                    // The hips; at the far one, the purse's coins under the hand.
+                    pats(&mut m.foley, &mut rng, HIP_PATS, 0.9);
+                    coins(&mut m.foley, &mut rng, HIP_PATS.1 + 0.02, 2, 0.4);
+                    // The belt held, the purse worked at and tugged free: its thong giving.
+                    rec.take(&mut m.foley, "cloth", AT_PURSE, CLOTH_RMS * 0.7, 0.3);
+                    coins(&mut m.foley, &mut rng, AT_PURSE + 0.25, 2, 0.45);
+                    leather(&mut m.foley, &mut rng, PURSE_TAKEN_AT - 0.35, 0.8);
+                    grunt(&mut m, &mut rec, PURSE_TAKEN_AT - 0.2, 0.25, 0.2);
+                    leather(&mut m.foley, &mut rng, PURSE_TAKEN_AT - 0.08, 1.2);
+                    m.foley.strike(
+                        PURSE_TAKEN_AT,
+                        0.002,
+                        0.25,
+                        modes(fs, rng.range(1_400.0, 1_900.0), &[(1.0, 0.012, 1.0)]),
+                    );
+                    coins(&mut m.foley, &mut rng, PURSE_TAKEN_AT + 0.04, 4, 0.8);
+                    // Weighed in the hand: tossed an inch and caught, twice.
+                    for at in [WEIGHED_AT, WEIGHED_AT + 0.32] {
+                        m.foley
+                            .burst(at, 0.03, Biquad::lowpass(fs, 500.0, 0.8), 0.08, 0.1);
+                        coins(&mut m.foley, &mut rng, at, 3, 1.0);
+                    }
+                    (PAT_DOWN_S, FRISK_UP_AT)
                 }
                 _ => {
                     // The shoulder lifted, the right arm drawn out of its sleeve.
@@ -818,6 +934,7 @@ pub(crate) fn rescue_sounds(
             "give_drink" => Rescue::GiveDrink,
             "drink_given" => Rescue::DrinkGiven,
             "strip_cloak" => Rescue::StripCloak,
+            "pat_down" => Rescue::PatDown,
             _ => continue,
         };
         // What goes on starts a while after the clip that begins it.
@@ -952,6 +1069,7 @@ mod tests {
             (Rescue::GiveDrink, DRINK_S),
             (Rescue::DrinkGiven, DRINK_S),
             (Rescue::StripCloak, STRIP_S),
+            (Rescue::PatDown, PAT_DOWN_S),
         ] {
             let (r, len) = rms(what);
             assert!(r > 1e-4, "{what:?} silent");

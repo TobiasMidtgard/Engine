@@ -8412,3 +8412,31 @@ fn magic_wind_is_heard_as_air_a_gust_by_its_breath_and_a_wall_as_one_voice() {
     assert_eq!(spells(&mut app), vec!["spell.air.gust".to_string()]);
     assert!(spells(&mut app).is_empty());
 }
+
+#[test]
+fn a_body_patted_down_for_its_purse_is_heard_from_the_thief_only() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = app.world.spawn(Transform::from_xyz(0.5, 0.0, -2.5)).id();
+    let thief = app.world.spawn(Transform::from_xyz(1.0, 0.0, -2.4)).id();
+    for (who, name) in [(thief, "pat_down"), (body, "patted_down")] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("rescue"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, vec!["rescue.pat_down".to_string()]);
+}
