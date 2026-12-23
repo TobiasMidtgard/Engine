@@ -23,6 +23,8 @@
 //!   [`LOAD_S`]): each bearer down on a knee, hands worked in under the body, a grunt as they
 //!   lift it together at [`LOAD_LIFT_AT`] and breath after; the body's clothes as it comes up,
 //!   and its weight let down on the canvas at [`LAID_DOWN_AT`] with a creak of the poles.
+//! * **Coming round** (`come_to_sitting`, [`SIT_UP_S`]): one out cold, shaken awake, stirs
+//!   with a moan, pushes up off the ground and sits, a hand to the head, a long dazed breath.
 //!
 //! Who is heard: within [`RESCUE_M`]; the nearest [`MOST_GOING`] draggers, supported and
 //! stretchers for what goes on.
@@ -62,6 +64,12 @@ pub const STRETCHER_DOWN_AT: f32 = 0.95;
 /// up off the ground at [`LOAD_LIFT_AT`], at the bearers' waists at [`LOAD_UP_AT`], down on
 /// the stretcher's bed at [`LAID_DOWN_AT`].
 pub const LOAD_S: f32 = 5.6;
+/// One out cold coming round where they lie (`come_to_sitting`, anim's `fallen.rs`):
+/// [`SIT_UP_S`] long, pushing up off the ground from [`PUSH_UP_AT`], sitting at [`SAT_AT`],
+/// a hand to the head after.
+pub const SIT_UP_S: f32 = 3.6;
+pub const PUSH_UP_AT: f32 = 0.6;
+pub const SAT_AT: f32 = 1.8;
 pub const HANDS_UNDER_AT: f32 = 0.9;
 pub const LOAD_LIFT_AT: f32 = 1.5;
 pub const LOAD_UP_AT: f32 = 2.5;
@@ -73,6 +81,7 @@ const _: () = assert!(ON_FEET_AT < HELP_UP_S && STRETCHER_UP_AT < LIFT_STRETCHER
 const _: () = assert!(STRETCHER_DOWN_AT < SET_DOWN_S);
 const _: () = assert!(HANDS_UNDER_AT < LOAD_LIFT_AT && LOAD_UP_AT < LAID_DOWN_AT);
 const _: () = assert!(LAID_DOWN_AT < LOAD_S);
+const _: () = assert!(PUSH_UP_AT < SAT_AT && SAT_AT < SIT_UP_S);
 
 /// A hitch of a drag (about a backward step at Animation's 0.7 m/s), s.
 pub const DRAG_EVERY_S: f64 = 1.05;
@@ -123,6 +132,8 @@ pub enum Rescue {
     },
     /// The body laid on a stretcher.
     LaidOnStretcher,
+    /// One out cold coming round, up to sitting with a hand to the head.
+    ComeToSitting,
 }
 
 impl Rescue {
@@ -136,6 +147,7 @@ impl Rescue {
             Rescue::HelpedUp => "rescue.helped_up",
             Rescue::LoadStretcher { .. } => "rescue.load_stretcher",
             Rescue::LaidOnStretcher => "rescue.laid_on_stretcher",
+            Rescue::ComeToSitting => "rescue.come_to_sitting",
             Rescue::Supported => "rescue.supported",
             Rescue::LiftStretcher { .. } => "rescue.lift_stretcher",
             Rescue::Creak => "rescue.carrying_stretcher",
@@ -408,6 +420,21 @@ pub(crate) fn rescue_sound(
             breath(&mut m, 2.5, 0.022);
             HELP_UP_S + 0.4
         }
+        Rescue::ComeToSitting => {
+            // Stirring: a low moan, then the hands pushing up off the ground.
+            groan(&mut m, &mut rec, 0.15, 0.6);
+            scuff(&mut m.foley, &mut rec, PUSH_UP_AT, 0.6);
+            rec.take(&mut m.foley, "cloth", PUSH_UP_AT + 0.1, CLOTH_RMS, 0.6);
+            scuff(&mut m.foley, &mut rec, PUSH_UP_AT + 0.55, 0.5);
+            // Sat up, the weight settling.
+            body_down(&mut m.foley, &mut rec, &mut rng, SAT_AT, 0.15);
+            rec.take(&mut m.foley, "cloth", SAT_AT + 0.05, CLOTH_RMS * 0.7, 0.4);
+            // A hand to the head, and a long dazed breath out.
+            rec.take(&mut m.foley, "cloth", SAT_AT + 0.6, CLOTH_RMS * 0.5, 0.3);
+            groan(&mut m, &mut rec, SAT_AT + 0.9, 0.45);
+            breath(&mut m, SIT_UP_S - 0.4, 0.016);
+            SIT_UP_S + 0.6
+        }
         Rescue::HelpedUp => {
             // Coming up hurts.
             groan(&mut m, &mut rec, 1.15, 1.0);
@@ -550,6 +577,7 @@ pub(crate) fn rescue_sounds(
             "set_down_stretcher" => Rescue::SetDownStretcher { front },
             "load_stretcher" => Rescue::LoadStretcher { front },
             "laid_on_stretcher" => Rescue::LaidOnStretcher,
+            "come_to_sitting" => Rescue::ComeToSitting,
             _ => continue,
         };
         // What goes on starts a while after the clip that begins it.
@@ -678,6 +706,7 @@ mod tests {
             (Rescue::LoadStretcher { front: true }, LOAD_S),
             (Rescue::LoadStretcher { front: false }, LOAD_S),
             (Rescue::LaidOnStretcher, LOAD_S),
+            (Rescue::ComeToSitting, SIT_UP_S),
         ] {
             let (r, len) = rms(what);
             assert!(r > 1e-4, "{what:?} silent");

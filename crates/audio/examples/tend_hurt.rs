@@ -1,7 +1,8 @@
 //! The hurt tended (sound only): a street after a fight, of a grey morning, you by a wall.
 //! At 1 s a man kneels by a body lying on its side 4 m off and turns it onto its face; at
 //! 4.5 s gets his hands under its armpits and drags it clear, backing away past you, and lets
-//! it down at 12.5 s. At 15 s a woman helps a man sitting slumped against the wall to his feet
+//! it down at 12.5 s. At 11 s a man lying out cold by the wall comes round and sits up, a hand
+//! to his head; at 15 s a woman helps him to his feet
 //! and walks him off, his arm over her shoulders, till they stop at 24 s. At 24.5 s two
 //! bearers kneel by a body lying beside their stretcher, lift it together and lay it on; at
 //! 30.5 s they lift the stretcher, carry it across in front of you and set it down at 39 s.
@@ -11,7 +12,7 @@
 //! ```
 //!
 //! The moments are Animation's rescue triggers (`roll_over`, `grab_to_drag`, `let_go_drag`,
-//! `help_up` / `helped_up`, `load_stretcher` / `laid_on_stretcher`, `lift_stretcher`,
+//! `come_to_sitting`, `help_up` / `helped_up`, `load_stretcher` / `laid_on_stretcher`, `lift_stretcher`,
 //! `set_down_stretcher`) and params
 //! (`dragging_body`, `supporting` / `supported`, `carrying_stretcher`, `stretcher_end`).
 //! `--before` is as it was: nothing of it heard.
@@ -137,6 +138,9 @@ fn main() {
             play(&mut app, rescuer, "let_go_drag");
             play(&mut app, body, "dropped_from_drag");
             set(&mut app, rescuer, "dragging_body", false);
+        }
+        if at(11.0) {
+            play(&mut app, hurt, "come_to_sitting");
         }
         if at(15.0) {
             play(&mut app, helper, "help_up");
