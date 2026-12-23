@@ -76,6 +76,7 @@ mod snow;
 mod stretcher;
 mod strip;
 mod support;
+mod swim;
 mod takedown;
 mod talk;
 mod tend;
@@ -338,6 +339,10 @@ pub use strip::{
 pub use support::{
     HELP_UP, HELP_UP_SECS, HELPED_UP, HELPER_AT, HOLDING_UP, LEANING_ON, ON_FEET_AT, SUPPORT_SPEED,
     SUPPORTED, SUPPORTED_AT, SUPPORTING,
+};
+pub use swim::{
+    BREASTSTROKE, BREASTSTROKE_FROM, BREASTSTROKE_SECS, CRAWL_FROM, FLOAT_DEPTH, FRONT_CRAWL,
+    FRONT_CRAWL_SECS, SWIM, SWIMMING, TREAD_WATER, TREAD_WATER_SECS, WATERLINE,
 };
 pub use takedown::{
     CHOKE_DOWN_AT, CHOKE_LIMP_AT, CHOKE_SECS, CHOKED, DAGGER_BLADE, DAGGER_SHEATHED_AT,
@@ -4826,6 +4831,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         dining::clips(s),
         idles::clips(s),
         camp::clips(s),
+        swim::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5350,6 +5356,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(prone::states())
             .chain(chores::states())
             .chain(camp::states())
+            .chain(swim::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5498,6 +5505,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(alarm::transitions())
             .chain(chores::transitions())
             .chain(camp::transitions())
+            .chain(swim::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())

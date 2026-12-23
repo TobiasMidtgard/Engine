@@ -1050,6 +1050,18 @@ compresses and stretches.
   `brush_sleeve` or the hunter's `yawn` (upper body only, over the standing idle). Any of
   them can also be fired as a trigger. `generated_shots fidgets <rocketbox dir>` is a village
   green (`FIDGETS_OFF` leaves everyone standing still, `FIDGETS_ONLY`, `FIDGETS_FILM`).
+- **Swimming (`swim.rs`, `build/humanoid/swim.rs`).** A person whose `LocomotionState` says
+  `Swim` (the movement module's deep water) gets `swim` raised, and the graph goes to
+  `swimming` from whatever it was doing: by `speed` it treads water (upright, sat back as in a
+  chair, the shins circling and the hands sculling, the shoulders at the surface), swims
+  breaststroke from `BREASTSTROKE_FROM` (glide, the hands sweep out and in as the head comes
+  up to breathe, the frog kick) or the crawl from `CRAWL_FROM` (each arm reaching in ahead and
+  pulling under, recovering over the water elbow high, the body rolling, a flutter kick, a
+  breath to the right). The root is where the movement module floats it (`WATERLINE` below
+  the surface for a 1.8 m body); the clips carry the `floor` curve so the feet don't reach for
+  the bed. A body the game moves itself is put in the water by raising `swim`.
+  `generated_shots swim <rocketbox dir>` is a lake (`SWIM_OFF` walks them upright through the
+  water as before, `SWIM_ONLY`, `SWIM_FILM`).
 - **Sitting round a fire (`camp.rs`, `build/humanoid/camp.rs`).** Raise `sit_ground` and the
   body sits down on the spot (`sit_to_ground`: crouch, a hand back to the ground, down) and
   sits on in `on_ground`, posed by `ground_pose` (0 cross-legged, 1 knees up with the arms

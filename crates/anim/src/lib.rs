@@ -84,6 +84,7 @@ pub mod stretcher;
 pub mod strip;
 pub mod stunt;
 pub mod support;
+pub mod swim;
 pub mod takedown;
 pub mod talk;
 pub mod tend;
@@ -250,7 +251,7 @@ impl Plugin for AnimationPlugin {
                         (model::spawn_rig_models, model::despawn_orphan_parts),
                         body::drive_bodies,
                         talk::talk_system,
-                        parkour::sense_parkour,
+                        (parkour::sense_parkour, swim::sense_swim),
                         actions::run_animal_actions,
                         body::hide_drawn_bodies,
                     )

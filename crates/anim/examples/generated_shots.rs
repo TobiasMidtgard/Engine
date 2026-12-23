@@ -814,6 +814,10 @@ fn main() {
         camp(&models, &out, width, height);
         return;
     }
+    if mode == "swim" {
+        swim(&models, &out, width, height);
+        return;
+    }
     if mode == "aid_downed" {
         aid_downed(&models, &out, width, height);
         return;
@@ -18664,6 +18668,301 @@ fn fidgets(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
                 (
                     p + DVec3::new(dx, 1.5, -2.1),
                     p + DVec3::new(0.0, 1.25, 0.0),
+                )
+            };
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A lake below a wooded bank of a summer afternoon: one treads water by the jetty, two swim
+/// breaststroke across, one the crawl down the middle; a fifth treads water, sets off in
+/// breaststroke and then sprints in the crawl. `SWIM_OFF=1` plays what there was before:
+/// the same bodies walking upright through the water.
+fn swim(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{FLOAT_DEPTH, SWIM};
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("SWIM_OFF").is_ok();
+    let film = std::env::var("SWIM_FILM").is_ok();
+    let only = std::env::var("SWIM_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 9_000.0;
+            l.color = [1.0, 0.95, 0.85];
+            *t = Transform::default().looking_at(DVec3::new(0.5, -0.55, 0.65), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    // The surface, the bed under it, the bank behind with its trees, a jetty, reeds.
+    // The stage's ground is the lake's bed, the surface well above it.
+    let surface = 3.0;
+    let solid = |s: &mut Stage, shape: Shape, m: StandardMaterial, at: DVec3, r: Quat| {
+        let t = Transform::from_translation(at).with_rotation(r);
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    solid(
+        &mut s,
+        Shape::Cuboid {
+            size: [60.0, 0.02, 60.0],
+        },
+        StandardMaterial::hex(0x2a5f68)
+            .with_roughness(0.04)
+            .with_metallic(0.1)
+            .with_alpha(0.82),
+        DVec3::new(0.0, surface - 0.01, 0.0),
+        Quat::IDENTITY,
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            // The bank: a slope up out of the water and the grass on top.
+            (
+                [40.0, surface as f32 + 0.4, 6.0],
+                DVec3::new(0.0, (surface + 0.4) * 0.5, 12.5),
+                0x7a6e4e,
+            ),
+            (
+                [40.0, 0.4, 8.0],
+                DVec3::new(0.0, surface + 0.5, 16.0),
+                0x4f6a35,
+            ),
+            // The jetty's planks and posts.
+            (
+                [1.4, 0.08, 6.0],
+                DVec3::new(-4.2, surface + 0.45, 7.5),
+                0x8a6a46,
+            ),
+            (
+                [0.12, 3.6, 0.12],
+                DVec3::new(-4.8, surface - 1.3, 5.0),
+                0x5a4128,
+            ),
+            (
+                [0.12, 3.6, 0.12],
+                DVec3::new(-3.6, surface - 1.3, 5.0),
+                0x5a4128,
+            ),
+            (
+                [0.12, 3.6, 0.12],
+                DVec3::new(-4.8, surface - 1.3, 7.8),
+                0x5a4128,
+            ),
+            (
+                [0.12, 3.6, 0.12],
+                DVec3::new(-3.6, surface - 1.3, 7.8),
+                0x5a4128,
+            ),
+        ],
+    );
+    let mut trees = Vec::new();
+    for (i, x) in [-14.0, -9.5, -5.0, 0.5, 4.5, 9.0, 13.5]
+        .into_iter()
+        .enumerate()
+    {
+        let h = 6.0 + (i % 3) as f64;
+        let z = 17.5 + (i % 2) as f64 * 1.5;
+        trees.push((
+            [0.45, h as f32, 0.45],
+            DVec3::new(x, surface + 0.7 + h * 0.5, z),
+            0x4a3424,
+        ));
+        trees.push((
+            [3.0, 3.4, 3.0],
+            DVec3::new(x, surface + h - 0.2, z),
+            0x35562d,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &trees);
+    for i in 0..22 {
+        let x = 4.5 + (i as f64 * 0.37) % 3.0;
+        let z = 9.4 + ((i * 7) % 5) as f64 * 0.25;
+        let h = 0.9 + (i % 4) as f32 * 0.2;
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.012,
+                height: h,
+                segments: 6,
+            },
+            StandardMaterial::hex(0x6a7a3a).with_roughness(0.8),
+            DVec3::new(x, surface + h as f64 * 0.5 - 0.2, z),
+            Quat::from_rotation_z(0.06 * ((i % 5) as f32 - 2.0)),
+        );
+    }
+    // (who, start, heading (yaw), when it sets off and its speed, when it sprints).
+    struct Swimmer {
+        who: usize,
+        at: DVec3,
+        yaw: f32,
+        go: f64,
+        speed: f64,
+        sprint: f64,
+    }
+    let cast = [
+        Swimmer {
+            who: 0,
+            at: DVec3::new(-2.6, 0.0, 5.0),
+            yaw: 0.4,
+            go: 99.0,
+            speed: 0.0,
+            sprint: 99.0,
+        },
+        Swimmer {
+            who: 1,
+            at: DVec3::new(-6.0, 0.0, 2.0),
+            yaw: -1.57,
+            go: 0.0,
+            speed: 1.1,
+            sprint: 99.0,
+        },
+        Swimmer {
+            who: 7,
+            at: DVec3::new(5.5, 0.0, 6.0),
+            yaw: 0.9,
+            go: 0.0,
+            speed: 0.9,
+            sprint: 99.0,
+        },
+        Swimmer {
+            who: 6,
+            at: DVec3::new(-9.0, 0.0, -1.5),
+            yaw: -1.57,
+            go: 0.0,
+            speed: 2.8,
+            sprint: 99.0,
+        },
+        Swimmer {
+            who: 3,
+            at: DVec3::new(-2.0, 0.0, 3.0),
+            yaw: -1.2,
+            go: 5.0,
+            speed: 1.2,
+            sprint: 10.0,
+        },
+    ];
+    let heading = |yaw: f32| DVec3::new(-(yaw as f64).sin(), 0.0, -(yaw as f64).cos());
+    let mut cast_e = Vec::new();
+    let mut place = Vec::new();
+    for (n, c) in cast.iter().enumerate() {
+        let (path, h) = &people[c.who];
+        // Floated as the movement module floats it: its middle a share of its height under.
+        let root = surface - (0.5 + FLOAT_DEPTH as f64) * *h as f64;
+        let p = DVec3::new(c.at.x, root, c.at.z);
+        let e = s.person(
+            p,
+            BodyRequest::human(6900 + n as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(c.yaw);
+        cast_e.push(e);
+        place.push(p);
+    }
+    s.ready();
+    s.once = true;
+    let last = 15.0;
+    let stills: Vec<(&str, f64, usize)> = vec![
+        ("lake", 3.0, 99),
+        ("tread", 4.2, 0),
+        ("breath", 6.25, 1),
+        ("glide", 7.05, 1),
+        ("crawl", 5.4, 3),
+        ("crawl_breath", 6.0, 3),
+        ("her", 8.6, 2),
+        ("start", 6.4, 4),
+        ("sprint", 12.6, 4),
+        ("tread_under", 4.6, 100),
+        ("breast_under", 6.6, 101),
+        ("crawl_under", 5.8, 103),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 1.0;
+    let mut speeds = vec![0.0f64; cast.len()];
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for (n, c) in cast.iter().enumerate() {
+            let want = if t < c.go {
+                0.0
+            } else if t < c.sprint {
+                c.speed
+            } else {
+                2.8
+            };
+            // Speeding up and slowing as the water lets it.
+            speeds[n] += (want - speeds[n]) * (1.0 - (-STEP / 0.8).exp());
+            place[n] += heading(c.yaw) * speeds[n] * STEP;
+            let e = cast_e[n];
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = place[n];
+            let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+            p.set(SWIM, if before { 0.0 } else { 1.0 });
+            p.set("speed", speeds[n] as f32);
+        }
+        if f == 0 {
+            for _ in 0..120 {
+                s.app.update();
+            }
+        }
+        s.app.update();
+        let wide = (
+            DVec3::new(1.0, surface + 2.6, -7.5),
+            DVec3::new(-1.0, surface - 0.2, 3.5),
+        );
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "swim_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    wide.0,
+                    wide.1,
+                );
+            }
+            continue;
+        }
+        for &(name, when, who) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = if who == 99 {
+                wide
+            } else if who >= 100 {
+                // From under the water, beside it.
+                let who = who - 100;
+                let p = place[who];
+                let ahead = heading(cast[who].yaw);
+                let side = DVec3::new(-ahead.z, 0.0, ahead.x);
+                let mid = DVec3::new(p.x, surface, p.z) - ahead * 0.3;
+                (
+                    mid + side * 2.6 + ahead * 0.5 - DVec3::Y * 0.75,
+                    mid - DVec3::Y * 0.45,
+                )
+            } else {
+                // From ahead and to its right, a little above the water.
+                let p = place[who];
+                let ahead = heading(cast[who].yaw);
+                let side = DVec3::new(-ahead.z, 0.0, ahead.x);
+                let mid = DVec3::new(p.x, surface, p.z) - ahead * 0.2;
+                (
+                    mid + ahead * 1.9 + side * 1.3 + DVec3::Y * 0.75,
+                    mid + DVec3::Y * 0.02,
                 )
             };
             s.shoot(&out.join(format!("{name}.png")), eye, target);
