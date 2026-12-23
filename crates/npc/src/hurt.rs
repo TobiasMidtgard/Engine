@@ -364,6 +364,9 @@ pub struct Folk {
     pub asleep: bool,
     /// Far from every focus (its day runs on the clock).
     pub resting: bool,
+    /// Held still by the game or a spell ([`crate::minds::Sleepers`]: put to sleep, fainted
+    /// in the game's own care): not taken up as hurt, nor a helper.
+    pub held: bool,
 }
 
 /// Where the mover holds someone this step.
@@ -558,7 +561,9 @@ impl Hurt {
             new.push((who, How::Flat, None));
         }
         for (who, how, by) in new {
-            let Some(me) = of(who) else { continue };
+            let Some(me) = of(who).filter(|f| !f.held) else {
+                continue;
+            };
             if self.start(me, how, now, hours, clear) {
                 events.push(StoryEvent {
                     kind: "fell_hurt".into(),
@@ -589,7 +594,7 @@ impl Hurt {
                 self.cases[k].door = d.1;
             }
             let helper = self.cases[k].helper().and_then(of);
-            let helper_ok = helper.is_some_and(|h| h.calm && !h.resting);
+            let helper_ok = helper.is_some_and(|h| h.calm && !h.resting && !h.held);
             // Down, it calls till someone is by it.
             if self.cases[k].down() && now >= self.cases[k].next_call {
                 let c = &mut self.cases[k];
@@ -615,6 +620,7 @@ impl Hurt {
                     let able = |f: &&Folk| {
                         f.who != c.who
                             && f.calm
+                            && !f.held
                             && !f.child
                             && !f.frail
                             && !f.asleep

@@ -6110,6 +6110,7 @@ pub(crate) fn live_days(
                             && law.taverns.brawl_of(i.0).is_none(),
                         asleep: i.2.activity == Activity::Sleep && i.2.phase == Phase::Using,
                         resting: i.8,
+                        held: law.sleepers.holds(i.0),
                     })
                     .collect()
             };

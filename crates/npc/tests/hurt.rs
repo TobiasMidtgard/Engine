@@ -321,3 +321,37 @@ fn knocked_flat_with_her_back_to_a_wall_she_falls_away_from_it() {
     let f = app.world.get::<Transform>(wife).unwrap().rotation * Vec3::NEG_Z;
     assert!(f.as_dvec3().dot(-back) > 0.9, "{f:?}");
 }
+
+#[test]
+fn one_the_game_holds_still_is_left_to_the_game() {
+    // Put to sleep (or fainted in the game's own care): hurt then is the game's business.
+    let (mut app, _, wife) = market_with("wife", MARKET);
+    // (The test town's folk carry no mind for spells till given one.)
+    if app
+        .world
+        .get::<engine_npc::minds::Spellbound>(wife)
+        .is_none()
+    {
+        app.world.entity_mut(wife).insert((
+            engine_npc::minds::Spellbound::default(),
+            engine_npc::NpcClock::default(),
+        ));
+    }
+    app.world.write_message(engine_world::MindEffect {
+        target: wife,
+        kind: engine_world::MindKind::Sleep,
+        secs: 30.0,
+        source: None,
+    });
+    seconds(&mut app, 1.0);
+    // (A blow wakes a sleeper: the game's own word for the hurt does not.)
+    app.world.write_message(engine_world::StoryEvent {
+        kind: "hurt".into(),
+        target: Some(wife),
+        amount: 0.8,
+        ..Default::default()
+    });
+    seconds(&mut app, 2.0);
+    assert!(told(&app, "fell_hurt").is_empty());
+    assert!(app.world.resource::<Hurt>().case_of(wife).is_none());
+}
