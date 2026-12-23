@@ -1050,6 +1050,71 @@ fn warhead(d: &mut Drawn, p: &Params, paint: Paint) {
 
 /// A missile's raceway: the half-round fairing down its back (+X) over the wiring from the
 /// guidance section to the fins' actuators, from `y0` to `y1` on a body of radius `r`.
+/// A big strap-on motor's fittings (a barrel `l` long, radius `r`, about +Y): attach rings
+/// where the struts to the core take hold, a systems tunnel down one side, and clusters of
+/// small separation motors under the nose and round the aft skirt that push it clear.
+fn big_booster_details(d: &mut Drawn, l: f32, r: f32, seg: usize, paint: Paint) {
+    let yb = -l * 0.5;
+    for y in [yb + l * 0.13, l * 0.5 - l * 0.1] {
+        d.add(Mat::Gunmetal, ring(y, r, r * 0.16, r * 0.025, seg));
+        d.add(Mat::Satin(paint.trim), ring(y, r, r * 0.06, r * 0.035, seg));
+    }
+    // Systems tunnel: a low half-round cover from skirt to nose.
+    let (w, h) = ((r * 0.1).min(0.14), (r * 0.06).min(0.09));
+    let prof: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let a = k as f32 / 8.0 * PI;
+            (-a.cos() * w, r - 0.004 + a.sin() * h)
+        })
+        .collect();
+    let (y0, y1) = (yb + r * 0.75, l * 0.5 - r * 0.15);
+    let rows: Vec<Vec<Vec3>> = [y0, y0 + h * 2.0, y1 - h * 2.0, y1]
+        .iter()
+        .enumerate()
+        .map(|(i, &y)| {
+            let k = if i == 0 || i == 3 { 0.1 } else { 1.0 };
+            prof.iter()
+                .map(|&(z, x)| Vec3::new(r + (x - r) * k, y, z))
+                .collect()
+        })
+        .collect();
+    let mut tunnel = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(j as f32 / 8.0, i as f32)
+    });
+    orient(&mut tunnel, |p| Vec3::new(p.x, 0.0, p.z));
+    d.add(Mat::Satin(paint.own), tunnel);
+    // Separation motors: four little canted boxes with dark nozzles, at the head and the
+    // skirt, between the tunnel and the side facing the core.
+    let sep = |y: f32, down: f32, rr: f32, d: &mut Drawn| {
+        for k in 0..4 {
+            let a = (45.0 + 90.0 * k as f32).to_radians();
+            let out = Vec3::new(a.cos(), 0.0, -a.sin());
+            let c = out * (rr + r * 0.06) + Vec3::Y * y;
+            let q = Quat::from_rotation_arc(Vec3::Y, (Vec3::Y * -down + out * 0.6).normalize());
+            d.add(
+                Mat::Satin(0x3a3d42),
+                rbox_rot(c, Vec3::new(r * 0.07, r * 0.22, r * 0.06), r * 0.02, q),
+            );
+            let tip = c + q * Vec3::new(0.0, r * 0.22, 0.0);
+            d.add(
+                Mat::Gunmetal,
+                rod(tip, tip + q * Vec3::new(0.0, r * 0.06, 0.0), r * 0.04, 8),
+            );
+        }
+    };
+    sep(l * 0.5 - r * 0.5, -1.0, r, d);
+    sep(yb + r * 0.4, 1.0, r * 1.08, d);
+    // Hold-down posts under the skirt.
+    for k in 0..4 {
+        let a = (90.0 * k as f32).to_radians();
+        let c = Vec3::new(a.cos(), 0.0, -a.sin()) * r * 0.95 + Vec3::Y * (yb + 0.08);
+        d.add(
+            Mat::Gunmetal,
+            rbox(c, Vec3::new(r * 0.08, 0.1, r * 0.08), 0.01),
+        );
+    }
+}
+
 fn raceway(d: &mut Drawn, r: f32, y0: f32, y1: f32, paint: u32) {
     let (w, h) = (r * 0.24, r * 0.15);
     let prof: Vec<(f32, f32)> = (0..=8)
@@ -1137,14 +1202,19 @@ fn booster(d: &mut Drawn, p: &Params, paint: Paint) {
             );
         }
     }
-    // Aft skirt flaring to the base, then the nozzle.
+    let big = r >= 0.6 && l > r * 8.0;
+    if big {
+        big_booster_details(d, l, r, seg, paint);
+    }
+    // Aft skirt flaring to the base (wider on a big strap-on), then the nozzle.
+    let flare = if big { 1.16 } else { 1.06 };
     d.add(
         Mat::Satin(paint.trim),
         revolve(
             &[
-                (yb, r * 1.06),
-                (yb + r * 0.12, r * 1.05),
-                (yb + r * 0.35, r),
+                (yb, r * flare),
+                (yb + r * 0.12, r * (flare - 0.01)),
+                (yb + r * if big { 0.7 } else { 0.35 }, r),
             ],
             seg,
             0.0,
@@ -1153,7 +1223,7 @@ fn booster(d: &mut Drawn, p: &Params, paint: Paint) {
     );
     d.add(
         Mat::Gunmetal,
-        annulus(yb, n.exit_radius * 0.75, r * 1.06, seg, true),
+        annulus(yb, n.exit_radius * 0.75, r * flare, seg, true),
     );
     let throat = n.exit_radius * 0.42;
     let outside = [

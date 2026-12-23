@@ -1685,7 +1685,8 @@ pub fn heavy_launcher() -> CraftDesign {
                     PartKind::Booster,
                     &[("length", 26.0), ("radius", 1.2), ("thrust_kn", 4200.0)],
                 ),
-                Attach::node("side").with_offset(Vec3::new(0.0, 6.0, 0.0)),
+                // Low enough that its nozzle ends about level with the core's engines.
+                Attach::node("side").with_offset(Vec3::new(0.0, 2.4, 0.0)),
             ),
             1,
         ),
