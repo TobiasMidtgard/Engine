@@ -812,6 +812,9 @@ fn a_look_round_the_town() {
             .collect();
         // (`ROOF_RUN_ALL`: a line of every run, not only of those that fell or stood.)
         let all = std::env::var_os("ROOF_RUN_ALL").is_some();
+        let show: Option<f64> = std::env::var("ROOF_RUN_SHOW")
+            .ok()
+            .and_then(|v| v.parse().ok());
         let (mut runs, mut made, mut still, mut far, mut hard) = (0, Vec::new(), 0.0, 0, 0);
         for i in -k..=k {
             for j in -k..=k {
@@ -832,6 +835,13 @@ fn a_look_round_the_town() {
                     hard += (f.fall > FALL_OK) as usize;
                     if f.fall > ROLL_OK || f.still > secs * 0.5 || all {
                         println!("{x:7.2} {z:7.2} going {dx:2} {dz:2}: {}", f.line);
+                    }
+                    // (`ROOF_RUN_SHOW` secs: the log of each that stood longer, as it
+                    // went in its turn; alone it can go another way.)
+                    if show.is_some_and(|s| f.still > s) {
+                        for l in f.log.lines().step_by(every) {
+                            println!("{l}");
+                        }
                     }
                 }
             }

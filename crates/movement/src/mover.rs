@@ -454,6 +454,9 @@ pub struct Mover {
     /// eave's corner, a jetty, a beam across an alley): kept up while still under it.
     #[serde(skip)]
     pub(crate) duck: f32,
+    /// Seconds held up on the ground with nothing in the way to be seen.
+    #[serde(skip)]
+    pub(crate) snag: f32,
     /// That jump is at a wall to run along over a gap: the wall run is its own, and a leap
     /// off the wall where there is a floor to land on.
     #[serde(skip)]
@@ -626,6 +629,7 @@ impl Default for Mover {
             free_fly: false,
             drop_held: 0.0,
             duck: 0.0,
+            snag: 0.0,
             free_wall: false,
             free_into: None,
             free_spot: 0.0,

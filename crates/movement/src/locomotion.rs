@@ -1712,6 +1712,14 @@ fn step_one(
             out.noise(b.entity, b.feet(), 6.0);
             return on_ground(v, up, ground_normal);
         }
+        // ---- held up with nothing in the way to be seen (a crack between two slabs, a
+        // lip the step does not take, the foot of a leaning post): a skip over it
+        if !intent.crouch && m.duck <= 0.0 && snagged(m, b, probe, v, wish, state.velocity, dt) {
+            m.coyote = 0.0;
+            m.set_mode(LocomotionMode::Air);
+            out.trigger(b.entity, "skip");
+            return flat(v, up) + up * p.held_jump_speed(SNAG_HOP, b.g);
+        }
         return ground_move(m, p, intent, b, v, wish, ground_normal, dt);
     }
 
@@ -3404,6 +3412,44 @@ fn crawl_gap(p: &MovementProfile, b: &Body, probe: &Probe, wish: Vec3) -> bool {
     low_roof && open_below && roofed
 }
 
+/// A body that means to go faster than the first of these and goes slower than the second,
+/// m/s, for this long, s, is held up; with nothing to be seen this far ahead of it, m, it
+/// skips this high, m.
+const SNAG_PACE: f32 = 1.0;
+const SNAG_HELD: f32 = 0.3;
+const SNAG_SECS: f32 = 0.25;
+const SNAG_AHEAD: f32 = 0.6;
+const SNAG_HOP: f32 = 0.2;
+
+/// Held up on the ground by what cannot be seen ahead at the shins, the hips or the chest:
+/// time to skip over it.
+fn snagged(
+    m: &mut Mover,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    wish: Vec3,
+    pace: Vec3,
+    dt: f32,
+) -> bool {
+    let up = b.up;
+    let dir = wish.normalize_or_zero();
+    let held = wish.length() > 0.3
+        && flat(v, up).dot(dir) > SNAG_PACE
+        && flat(pace, up).length() < SNAG_HELD;
+    m.snag = if held { m.snag + dt } else { 0.0 };
+    if m.snag < SNAG_SECS {
+        return false;
+    }
+    m.snag = 0.0;
+    let feet = b.feet();
+    [0.3, 0.9, m.stand_height - 0.3].into_iter().all(|h| {
+        probe
+            .ray(feet + (up * h).as_dvec3(), dir, b.radius + SNAG_AHEAD)
+            .is_none()
+    })
+}
+
 /// How long a duck is kept up once nothing is at the head any more, s; how far ahead of the
 /// body and of its speed what is at the head is seen, m and s; the room looked for under it
 /// past that, m; and the pace under it, of a run's.
@@ -3411,6 +3457,8 @@ const DUCK_SECS: f32 = 0.25;
 const DUCK_AHEAD: f32 = 0.3;
 const DUCK_LEAD_SECS: f32 = 0.12;
 const DUCK_ROOM: f32 = 0.6;
+/// The same past what is only felt, m.
+const DUCK_THROUGH: f32 = 1.6;
 const DUCK_PACE: f32 = 0.75;
 /// What is ducked under is no lower than this under the crown, m.
 const DUCK_DEEP: f32 = 0.5;
@@ -3466,18 +3514,20 @@ fn duck_gap(
                     meets(top - 0.15, off, near) && !meets(low - 0.05, off, near + DUCK_ROOM)
                 }))
     };
-    if !(seen || felt()) {
+    // (What is only felt, a wall may stand under: a jetty's front is run up, not ducked
+    // under into the nook beneath it.)
+    let room = if seen {
+        DUCK_ROOM
+    } else if felt() {
+        DUCK_THROUGH
+    } else {
         return false;
-    }
+    };
     // Nothing at the chest (a bar there is slid under or gone over, not ducked under), and
     // room for a crouched body on the way: at its head and its hips.
     [top - DUCK_DEEP, low - 0.05, low * 0.5]
         .into_iter()
-        .all(|h| {
-            probe
-                .ray(at(h, Vec3::ZERO), dir, lead + DUCK_ROOM)
-                .is_none()
-        })
+        .all(|h| probe.ray(at(h, Vec3::ZERO), dir, lead + room).is_none())
 }
 
 /// A wall the body flies head-on into just after a wall kick: run up it too, a little less
