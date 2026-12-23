@@ -1558,18 +1558,25 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         for p in map.places.iter().filter(|p| p.discovered) {
             let c = fr.at(p.at[0], p.at[1]);
             let rad = 15.0 * px;
-            disc(ctx, c, rad, Colors::paper_top(), 1.6 * px, ink::line());
-            let s = rad * 1.4;
-            ctx.icon(
-                &p.icon,
-                Rect::new(c.x - s * 0.5, c.y - s * 0.5, s, s),
-                Color::WHITE,
-            );
+            // A trade or a board (a gilt picture) sits in the minimap's own gilt badge, its
+            // keeper's name smaller under it; other places in an inked disc on the paper.
+            let gilt = p.icon.starts_with("gilt_");
+            if gilt {
+                crate::gilt::place_badge(ctx, c, rad * 0.9, &p.icon);
+            } else {
+                disc(ctx, c, rad, Colors::paper_top(), 1.6 * px, ink::line());
+                let s = rad * 1.4;
+                ctx.icon(
+                    &p.icon,
+                    Rect::new(c.x - s * 0.5, c.y - s * 0.5, s, s),
+                    Color::WHITE,
+                );
+            }
             words(
                 ctx,
                 &p.name,
-                17.0,
-                700,
+                if gilt { 14.0 } else { 17.0 },
+                if gilt { 600 } else { 700 },
                 Colors::ink(),
                 Some(DISPLAY_FONT),
                 false,

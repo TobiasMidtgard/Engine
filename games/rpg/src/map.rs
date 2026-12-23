@@ -916,6 +916,56 @@ fn icon_row(icon: &str, kind: &str) -> El {
         )
 }
 
+/// A legend row for a place on the minimap and the sheet: its picture in the same round
+/// badge, a dark disc in a gold ring.
+fn badge_row(icon: &str, kind: &str) -> El {
+    El::new()
+        .class("row")
+        .with_style(|s| s.gap(8.0).align_items(Align::Center).height(30.0))
+        .child(
+            El::new()
+                .with_style(|s| {
+                    s.size(26.0, 26.0)
+                        .center()
+                        .radius(engine_ui::style::Corners::all(13.0))
+                        .background(engine_ui::style::Fill::Radial {
+                            inner: engine_ui::color::Color::hex(0x2a2116),
+                            outer: engine_ui::color::Color::hex(0x0b0906),
+                        })
+                        .border(1.3, engine_ui::gilt::gold())
+                })
+                .pick_ignore()
+                .child(
+                    El::icon(icon)
+                        .with_style(|s| s.size(16.0, 16.0))
+                        .pick_ignore(),
+                ),
+        )
+        .child(
+            El::text(kind)
+                .with_style(|s| s.font_size(15.0).color(Colors::ink()))
+                .pick_ignore(),
+        )
+}
+
+/// The places' kinds on the map now, in the legend's order, with their words.
+fn place_kinds(world: &World) -> Vec<(&'static str, &'static str)> {
+    let have: Vec<String> = world
+        .get_resource::<LocalMap>()
+        .map(|m| m.places.iter().map(|p| p.icon.clone()).collect())
+        .unwrap_or_default();
+    [
+        ("gilt_poi_trade", "Trader"),
+        ("gilt_poi_smith", "Smith"),
+        ("gilt_poi_inn", "Inn"),
+        ("gilt_poi_train", "Trainer"),
+        ("gilt_poi_notice", "Notice board"),
+    ]
+    .into_iter()
+    .filter(|(i, _)| have.iter().any(|h| h == i))
+    .collect()
+}
+
 fn caps(t: &str) -> El {
     El::text(t)
         .text_style(|t| t.semibold().nowrap())
@@ -1020,7 +1070,7 @@ fn content(world: &mut World) -> El {
             .child(icon_row("marker_quest", "Quest target"))
             .child(icon_row("map_arrow", "You"))
     } else {
-        El::new()
+        let l = El::new()
             .class("col")
             .with_style(|s| s.gap(2.0))
             .child(caps("LEGEND"))
@@ -1035,8 +1085,12 @@ fn content(world: &mut World) -> El {
                 swatch(0x3b2814, false, 0x3b2814).with_style(|s| s.height(3.0)),
             ))
             .child(legend_row("Tree", swatch(0x6c8446, true, 0x34462a)))
-            .child(legend_row("Well", swatch(0x928b7c, true, 0x3b2814)))
-            .child(icon_row("marker_quest", "Quest target"))
+            .child(legend_row("Well", swatch(0x928b7c, true, 0x3b2814)));
+        let mut l = l;
+        for (icon, words) in place_kinds(world) {
+            l = l.child(badge_row(icon, words));
+        }
+        l.child(icon_row("marker_quest", "Quest target"))
             .child(icon_row("map_arrow", "You"))
     };
     let mut side = meridian::folio()
