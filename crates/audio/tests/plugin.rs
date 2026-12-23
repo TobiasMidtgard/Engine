@@ -8620,6 +8620,50 @@ fn a_creek_the_terrain_reports_is_heard_beside_it_and_not_from_afar() {
 }
 
 #[test]
+fn a_towns_firework_show_is_heard_while_it_burns_and_one_far_off_is_not() {
+    let mut app = app();
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(0.0, 60.0, 150.0),
+    ));
+    app.update();
+    let show = app
+        .world
+        .spawn((Name::new("fireworks"), Transform::from_xyz(0.0, 2.0, 0.0)))
+        .id();
+    app.world.spawn((
+        Name::new("fireworks"),
+        Transform::from_xyz(5_000.0, 2.0, 0.0),
+    ));
+    let mut cues = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        cues.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("fireworks"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(cues, vec!["fireworks.show".to_string()]);
+    assert_eq!(
+        app.world
+            .resource::<engine_audio::fireworks::Shows>()
+            .heard(),
+        1
+    );
+    app.world.despawn(show);
+    app.update();
+    assert_eq!(
+        app.world
+            .resource::<engine_audio::fireworks::Shows>()
+            .heard(),
+        0
+    );
+}
+
+#[test]
 fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
     use engine_world::animation::{AnimationParams, BodyRequest};
     let mut app = app();

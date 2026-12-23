@@ -55,6 +55,7 @@ pub mod felled;
 pub mod ferry;
 pub mod fight_voices;
 mod fires;
+pub mod fireworks;
 pub mod floes;
 pub mod floored;
 pub mod fog;
@@ -312,6 +313,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<hiding::Hiding>()
             .init_resource::<spell_tells::Tells>()
             .init_resource::<creeks::CreekVoices>()
+            .init_resource::<fireworks::Shows>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -506,6 +508,7 @@ impl Plugin for AudioPlugin {
                             hiding::hide_sounds,
                             spell_tells::tell_sounds,
                             creeks::creek_sounds,
+                            fireworks::show_sounds,
                                     ),
                                 ),
                             ),
@@ -692,7 +695,8 @@ pub struct AudioSettings {
     /// steam engines and paddles, propellers (`traffic.rs`).
     pub traffic: bool,
     /// A city builder's moments, sent as [`Happening`]: building, paving, demolishing, ships
-    /// mooring, casting off and launched (`happenings.rs`).
+    /// mooring, casting off and launched (`happenings.rs`); a town's firework show, an entity
+    /// named `fireworks` (`fireworks.rs`).
     pub happenings: bool,
     /// The menus' clicks, page turns, chimes and coins, sent as [`UiSound`] (`interface.rs`).
     pub interface: bool,
