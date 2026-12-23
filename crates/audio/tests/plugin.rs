@@ -8664,6 +8664,32 @@ fn a_towns_firework_show_is_heard_while_it_burns_and_one_far_off_is_not() {
 }
 
 #[test]
+fn the_sky_carriers_escort_biplanes_are_heard_as_aircraft() {
+    let mut app = app();
+    let wing = app
+        .world
+        .spawn((
+            Name::new("Escort fighter"),
+            Transform::from_xyz(0.0, 200.0, 0.0),
+        ))
+        .id();
+    let other = app
+        .world
+        .spawn((Name::new("Trade line: Fish"), Transform::default()))
+        .id();
+    app.update();
+    app.update();
+    assert_eq!(
+        app.world.get::<engine_audio::Traffic>(wing).copied(),
+        Some(engine_audio::Traffic::Prop {
+            engines: 1,
+            span_m: 9.0
+        })
+    );
+    assert!(app.world.get::<engine_audio::Traffic>(other).is_none());
+}
+
+#[test]
 fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
     use engine_world::animation::{AnimationParams, BodyRequest};
     let mut app = app();

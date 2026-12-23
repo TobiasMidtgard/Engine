@@ -12,6 +12,9 @@
 //! * **Aircraft**: radial engines (the piston engine synthesis) and the propellers' blade buzz;
 //!   several engines beat against each other. **Airships** drone slow and low.
 //!
+//! Craft a game spawns without marking them are marked here by name ([`UNMARKED`]): the two
+//! escort biplanes circling Brightsund's sky carrier (`flagships.rs`, "Escort fighter").
+//!
 //! Where the recordings have loaded (`traffic.json`), a cart rolls with a real horse and cart
 //! under its modelled hooves and wheels (`horse_cart`, by its speed), and a wooden ship under
 //! sail creaks with real timbers and rigging (`ship_creak`) and hisses with a real bow wave
@@ -781,6 +784,30 @@ pub(crate) struct TrafficState {
 }
 
 /// The nearest carts, ships and aircraft heard where they are and as fast as they go.
+/// Craft that a game spawns by name without [`Traffic`], and what they are heard as.
+pub const UNMARKED: [(&str, Traffic); 1] = [(
+    "Escort fighter",
+    Traffic::Prop {
+        engines: 1,
+        span_m: 9.0,
+    },
+)];
+
+/// Marks the craft named in [`UNMARKED`] when they appear.
+pub(crate) fn mark_unmarked(
+    mut commands: Commands,
+    named: Query<(Entity, &Name, Has<Traffic>), Added<Name>>,
+) {
+    for (e, name, marked) in &named {
+        if marked {
+            continue;
+        }
+        if let Some((_, t)) = UNMARKED.iter().find(|(n, _)| *n == name.as_str()) {
+            commands.entity(e).insert(*t);
+        }
+    }
+}
+
 pub(crate) fn traffic_sounds(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,

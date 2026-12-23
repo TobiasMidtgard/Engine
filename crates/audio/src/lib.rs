@@ -422,7 +422,7 @@ impl Plugin for AudioPlugin {
                         aftermath::aftermath_sounds,
                         town::town_sounds,
                         merry::merry_sounds,
-                        traffic::traffic_sounds,
+                        (traffic::mark_unmarked, traffic::traffic_sounds).chain(),
                         battening::batten_sounds,
                         (shouldered::shouldered_sounds, rescue::rescue_sounds),
                         rushing::rushing_sounds,
