@@ -23,6 +23,11 @@
 //!   [`BOLT_S`], wrists still tied behind, running at [`LOOSE_PACE`] of their stride
 //!   ([`Loose`]): catch them up ("Grab Old Sorrel") or knock them down, and they are still
 //!   tied when they come to. Loose [`LOOSE_S`], they work the cord off.
+//! * **Cut free.** By one standing tied and held by nobody, with a blade on you: "Cut Old
+//!   Sorrel free". The hero steps in behind them ([`clip::CUTTER_AT`]), takes the cord at the
+//!   wrists and saws through it with a knife (the animation's `cut_rope` over the hero and
+//!   `cut_free` on them, [`clip::FREE_SECS`]). A purse taken to let them go is paid the same
+//!   way.
 //!
 //! Story events `hauled_up` (actor the captor, target them), `bolted` (actor them, target the
 //! hero) and `took_bribe` (actor the hero, target them, amount the chits). As Red Dead
@@ -81,6 +86,8 @@ pub const RELEASE_M: f64 = 2.4;
 const MARCH_GIVE_UP_S: f32 = 180.0;
 /// How often the slow checks run, s.
 const EVERY_S: f32 = 0.5;
+/// The hero within this of one standing tied (m) can cut them free.
+pub const CUT_M: f64 = 1.8;
 
 /// How far along being marched someone is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,6 +153,16 @@ pub struct HeroEscort {
     profile: Option<MovementProfile>,
 }
 
+/// The hero behind one standing tied, cutting the cord (the animation's `cut_rope` over the
+/// hero and `cut_free` on them).
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct HeroCut {
+    pub captive: Entity,
+    pub t: f32,
+    /// Paid to let them go (their purse taken).
+    bribed: bool,
+}
+
 /// One let go standing tied, how long since.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct LetGo {
@@ -168,6 +185,8 @@ enum Act {
     Up,
     LetGo,
     Bribe,
+    /// Cut the cord of one standing tied.
+    Cut,
 }
 
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
@@ -179,6 +198,11 @@ struct EscortPrompt {
 /// Whom the hero is marching (or hauling up).
 pub fn escorting(world: &World) -> Option<Entity> {
     world.get_resource::<HeroEscort>().map(|e| e.captive)
+}
+
+/// Whose cord the hero is cutting.
+pub fn cutting(world: &World) -> Option<Entity> {
+    world.get_resource::<HeroCut>().map(|c| c.captive)
 }
 
 /// Whom the hero has by the arm, walking.
@@ -299,7 +323,9 @@ fn hold(world: &mut World, e: Entity, at: DVec3, face: Vec3) {
 /// What would stop the hero taking hold of one now.
 fn busy(world: &World) -> bool {
     escorting(world).is_some()
+        || cutting(world).is_some()
         || crate::tend::tending(world).is_some()
+        || crate::threaten::menacing(world).is_some()
         || crate::bound::tying(world).is_some()
         || crate::frisk::frisking(world).is_some()
         || crate::strip::stripping(world).is_some()
@@ -648,12 +674,82 @@ fn remark(outlaw: bool, by_watch: bool, name: &str, them: &str, n: usize) -> Opt
     }
 }
 
+/// Whether the hero could cut `c`'s cord: they stand tied, held by nobody and not running, and
+/// the hero has a blade.
+fn cuttable(world: &World, h: Entity, c: Entity) -> bool {
+    crate::bound::standing(world, c)
+        && !marched(world, c)
+        && !loose(world, c)
+        && crate::threaten::blade_on(world, h)
+}
+
+/// The hero steps behind `captive` (standing tied, held by nobody) and cuts the cord: the
+/// animation's `cut_rope` over the hero and `cut_free` on them, the cord parting at
+/// [`clip::CUT_THROUGH_AT`] and the rope off them at [`clip::FREE_SECS`]. False if they can't.
+pub fn cut_loose(world: &mut World, h: Entity, captive: Entity) -> bool {
+    if cutting(world).is_some() || !cuttable(world, h, captive) {
+        return false;
+    }
+    let Some(t) = world.get::<Transform>(captive).copied() else {
+        return false;
+    };
+    let f = (t.rotation * Vec3::NEG_Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_Z);
+    let k = crate::takedown::scale(world, captive);
+    put(world, h, in_frame(t.translation, f, clip::CUTTER_AT * k), f);
+    world.entity_mut(captive).remove::<LetGo>();
+    if let Some(mut b) = world.get_mut::<NpcBrain>(captive) {
+        b.order = Some(NpcOrder::Hold { at: t.translation });
+    }
+    trigger(world, h, clip::CUT_ROPE);
+    trigger(world, captive, clip::CUT_FREE);
+    world.insert_resource(HeroCut {
+        captive,
+        t: 0.0,
+        bribed: false,
+    });
+    true
+}
+
+/// The hero's knife at the cord: off at [`clip::FREE_SECS`] (`Update`).
+fn cut_on(world: &mut World) {
+    let Some(mut c) = world.get_resource::<HeroCut>().copied() else {
+        return;
+    };
+    c.t += world.resource::<Time>().delta_secs();
+    let Some(h) = hero(world) else {
+        world.remove_resource::<HeroCut>();
+        return;
+    };
+    if !crate::bound::bound(world, c.captive) {
+        world.remove_resource::<HeroCut>();
+        return;
+    }
+    if c.t < clip::FREE_SECS {
+        world.insert_resource(c);
+        return;
+    }
+    world.remove_resource::<HeroCut>();
+    crate::bound::cut_free(world, Some(h), c.captive);
+    if c.bribed {
+        return;
+    }
+    let line = if crate::bound::outlaw(world, c.captive) {
+        "Much obliged. You won't see me again."
+    } else {
+        "Thank you. I won't forget it."
+    };
+    say(world, c.captive, Some(h), "", line);
+}
+
 /// The chits one marched could offer: their purse.
 fn purse(world: &World, e: Entity) -> u64 {
     world.get::<Belongings>(e).map_or(0, |b| b.chits)
 }
 
-/// Takes the purse offered and lets them go: theirs the hero's, the cord cut.
+/// Takes the purse offered and lets them go: theirs the hero's, the cord cut (with a knife,
+/// [`cut_loose`]; else at once).
 pub fn take_bribe(world: &mut World, captive: Entity) -> bool {
     let Some(h) = hero(world) else { return false };
     let Some((offer, _)) = world.get::<Marched>(captive).and_then(|m| m.offered) else {
@@ -669,7 +765,13 @@ pub fn take_bribe(world: &mut World, captive: Entity) -> bool {
         b.dirty = true;
     }
     let_go(world, captive, false);
-    crate::bound::cut_free(world, Some(h), captive);
+    if cut_loose(world, h, captive) {
+        if let Some(mut c) = world.get_resource_mut::<HeroCut>() {
+            c.bribed = true;
+        }
+    } else {
+        crate::bound::cut_free(world, Some(h), captive);
+    }
     say(world, captive, Some(h), "", "Pleasure doing business.");
     world.write_message(StoryEvent {
         kind: "took_bribe".into(),
@@ -1002,13 +1104,18 @@ fn onlookers(
 /// Marching, the hero walks and does nothing else; hauling, they stand (`FixedUpdate`,
 /// between the movement's intent and its acting).
 fn steer(world: &mut World) {
-    let Some(e) = world.get_resource::<HeroEscort>().copied() else {
+    let held = world
+        .get_resource::<HeroEscort>()
+        .map(|e| e.captive)
+        .or_else(|| cutting(world));
+    let Some(captive) = held else {
         return;
     };
     let Some(h) = hero(world) else { return };
-    let walking = world
-        .get::<Marched>(e.captive)
-        .is_some_and(|m| m.phase == Phase::Walking);
+    let walking = cutting(world).is_none()
+        && world
+            .get::<Marched>(captive)
+            .is_some_and(|m| m.phase == Phase::Walking);
     if let Some(mut i) = world.get_mut::<MoveIntent>(h) {
         if !walking {
             i.direction = Vec3::ZERO;
@@ -1095,6 +1202,42 @@ fn offer(world: &mut World) {
         bribe_verb,
         bribe_spot,
     );
+    // Behind one standing tied, at their wrists: "Cut X free".
+    let cut = cut_reachable(world, h);
+    let cut_verb = cut.map(|c| format!("Cut {} free", name_of(world, c)));
+    let cut_spot = cut.and_then(|c| {
+        let t = world.get::<Transform>(c)?;
+        let f = (t.rotation * Vec3::NEG_Z)
+            .with_y(0.0)
+            .normalize_or(Vec3::NEG_Z);
+        Some(t.translation - (f * 0.25).as_dvec3() + DVec3::Y * 1.0)
+    });
+    prompt(
+        world,
+        EscortPrompt {
+            act: Act::Cut,
+            captive: cut,
+        },
+        cut_verb,
+        cut_spot,
+    );
+}
+
+/// The one standing tied whose cord the hero could cut now, within [`CUT_M`].
+fn cut_reachable(world: &mut World, h: Entity) -> Option<Entity> {
+    if busy(world) {
+        return None;
+    }
+    let me = world.get::<Transform>(h)?.translation - DVec3::Y * 0.95;
+    let all: Vec<(Entity, DVec3)> = world
+        .query_filtered::<(Entity, &Transform), With<crate::bound::Bound>>()
+        .iter(world)
+        .map(|(e, t)| (e, t.translation))
+        .collect();
+    all.into_iter()
+        .filter(|(e, p)| (*p - me).with_y(0.0).length() <= CUT_M && cuttable(world, h, *e))
+        .min_by(|a, b| a.1.distance(me).total_cmp(&b.1.distance(me)))
+        .map(|(e, _)| e)
 }
 
 /// Keeps one prompt where it should be, saying what it should.
@@ -1109,6 +1252,7 @@ fn prompt(world: &mut World, now: EscortPrompt, verb: Option<String>, spot: Opti
         Act::Up => "take hold",
         Act::LetGo => "let go",
         Act::Bribe => "take the purse",
+        Act::Cut => "cut free",
     };
     let blank = EscortPrompt {
         act: now.act,
@@ -1173,6 +1317,9 @@ fn use_prompts(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
             Act::Bribe => {
                 take_bribe(world, c);
             }
+            Act::Cut => {
+                cut_loose(world, h, c);
+            }
         }
     }
 }
@@ -1223,7 +1370,7 @@ pub fn summary(world: &mut World) -> String {
 pub fn register(app: &mut App) {
     app.add_systems(
         Update,
-        (offer, use_prompts, march, left_and_loose, onlookers).chain(),
+        (offer, use_prompts, march, cut_on, left_and_loose, onlookers).chain(),
     )
     .add_systems(
         FixedUpdate,
@@ -1270,6 +1417,7 @@ mod tests {
     fn hero_at(app: &mut App, feet: DVec3) -> Entity {
         let mut b = Belongings::default();
         b.stacks.push(Stack::new(CORD, 2));
+        b.stacks.push(Stack::new("dirk", 1));
         app.world
             .spawn((
                 Name::new("Wren"),
@@ -1391,6 +1539,51 @@ mod tests {
 
     /// Let go, an outlaw bolts with her wrists still tied, slowed; caught, she is held again;
     /// knocked down running, she is tied when she comes to.
+    /// Let go standing tied, an honest soul pleads; the hero steps in behind her and cuts the
+    /// cord with a knife (the animation's cut_rope and cut_free), and she thanks them.
+    #[test]
+    fn one_let_go_standing_tied_is_cut_free_from_behind() {
+        let mut app = app();
+        let v = tied(&mut app, "Wenna Kell", "innkeeper", DVec3::ZERO, 0);
+        let h = hero_at(&mut app, DVec3::new(1.0, 0.0, -1.3));
+        app.update_n(2);
+        assert!(haul_up(&mut app.world, h, v));
+        app.update_n((clip::HAUL_SECS / 0.05) as usize + 2);
+        let_go(&mut app.world, v, true);
+        app.update_n(2);
+        assert!(standing(&app.world, v));
+        let verb = {
+            let mut q = app.world.query::<(&EscortPrompt, &Interactable)>();
+            q.iter(&app.world)
+                .find(|(p, i)| p.act == Act::Cut && i.enabled)
+                .map(|(_, i)| i.verb.clone())
+        };
+        assert_eq!(verb.as_deref(), Some("Cut Wenna Kell free"));
+        assert!(cut_loose(&mut app.world, h, v));
+        assert_eq!(cutting(&app.world), Some(v));
+        // Behind her, facing the way she faces.
+        let t = *app.world.get::<Transform>(v).unwrap();
+        let f = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize();
+        let k = crate::takedown::scale(&app.world, v);
+        let want = in_frame(t.translation, f, clip::CUTTER_AT * k);
+        assert!(hero_feet(&app, h).distance(want) < 0.05);
+        let mut heard = MessageCursor::<SpokenLine>::default();
+        spoken(&app, &mut heard);
+        let mut lines = Vec::new();
+        for _ in 0..((clip::FREE_SECS / 0.05) as usize - 4) {
+            app.update();
+            lines.extend(spoken(&app, &mut heard));
+        }
+        assert!(bound(&app.world, v), "the cord not through yet");
+        for _ in 0..8 {
+            app.update();
+            lines.extend(spoken(&app, &mut heard));
+        }
+        assert!(!bound(&app.world, v));
+        assert_eq!(cutting(&app.world), None);
+        assert!(lines.iter().any(|l| l.contains("Thank you")), "{lines:?}");
+    }
+
     #[test]
     fn an_outlaw_let_go_bolts_tied_and_is_caught_again() {
         let mut app = app();
@@ -1535,6 +1728,11 @@ mod tests {
         assert!(take_bribe(&mut app.world, v));
         assert_eq!(app.world.get::<Belongings>(h).unwrap().chits, 40);
         assert_eq!(app.world.get::<Belongings>(v).unwrap().chits, 0);
+        // The hero behind her with the knife at the cord, then it parts.
+        assert_eq!(cutting(&app.world), Some(v));
+        assert!(bound(&app.world, v));
+        app.update_n((clip::FREE_SECS / 0.05) as usize + 2);
+        assert_eq!(cutting(&app.world), None);
         assert!(!bound(&app.world, v));
         assert_eq!(escorting(&app.world), None);
         app.update_n(4);

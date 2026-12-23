@@ -529,6 +529,8 @@ fn seen_to(world: &mut World, e: Entity) -> bool {
 /// What would stop the hero kneeling now.
 fn busy(world: &World) -> bool {
     tending(world).is_some()
+        || crate::threaten::menacing(world).is_some()
+        || crate::escort::cutting(world).is_some()
         || crate::bound::tying(world).is_some()
         || crate::escort::escorting(world).is_some()
         || crate::frisk::frisking(world).is_some()
@@ -1070,7 +1072,38 @@ pub fn summary(world: &mut World) -> String {
     out.join("; ")
 }
 
+/// The game's held bodies stay where it holds them: the fainted, the tied and the cowed are
+/// told to the residents' days as the NPC module's sleepers are (held where they lie, no walk
+/// of their day), once the NPC module has made its list for the step (`FixedUpdate`, after
+/// `NpcSet::Prepare`). Without it a resident whose fighter mind the game puts to rest
+/// (`Npc::active` off) is walked off on their day where they lie.
+pub(crate) fn keep_still(world: &mut World) {
+    let mut held: Vec<(Entity, bool)> = world
+        .query_filtered::<Entity, With<Fainted>>()
+        .iter(world)
+        .map(|e| (e, true))
+        .collect();
+    held.extend(
+        world
+            .query_filtered::<Entity, Or<(With<crate::bound::Bound>, With<crate::threaten::Cowed>)>>()
+            .iter(world)
+            .map(|e| (e, false)),
+    );
+    if held.is_empty() {
+        return;
+    }
+    let Some(mut sleepers) = world.get_resource_mut::<engine_npc::minds::Sleepers>() else {
+        return;
+    };
+    for (e, asleep) in held {
+        if !sleepers.holds(e) {
+            sleepers.out.push((e, asleep));
+        }
+    }
+}
+
 pub fn register(app: &mut App) {
+    app.add_systems(FixedUpdate, keep_still.after(engine_npc::NpcSet::Prepare));
     app.add_systems(
         Update,
         (
@@ -1163,6 +1196,22 @@ mod tests {
         app.world
             .get::<AnimationParams>(e)
             .map_or(0.0, |p| p.get(ANIM_DOWNED))
+    }
+
+    /// The fainted (and the tied, and the cowed) are held where they lie by the residents'
+    /// days, as the NPC module's sleepers are.
+    #[test]
+    fn the_fainted_are_held_from_their_day() {
+        let mut app = app();
+        app.world
+            .insert_resource(engine_npc::minds::Sleepers::default());
+        let v = bitten(&mut app, "Tobb Lowe", "tobb", DVec3::ZERO);
+        let w = bitten(&mut app, "Lark Marsh", "lark", DVec3::X * 4.0);
+        faint(&mut app.world, v);
+        keep_still(&mut app.world);
+        let s = app.world.resource::<engine_npc::minds::Sleepers>();
+        assert!(s.asleep(v));
+        assert!(!s.holds(w));
     }
 
     /// Runs `n` frames, and what the story was told meanwhile.

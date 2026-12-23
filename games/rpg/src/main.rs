@@ -114,6 +114,7 @@ mod takedown;
 mod tavern;
 mod tend;
 mod thief;
+mod threaten;
 mod tinker;
 mod titles;
 mod torch;
@@ -417,6 +418,7 @@ fn main() {
     bound::register(&mut app);
     escort::register(&mut app);
     tend::register(&mut app);
+    threaten::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);

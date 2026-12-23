@@ -85,6 +85,8 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     // Kneeling by one fainted: the wound bound, a drink given (tend.rs).
     (clips::BIND_LEG, clips::BIND_LEG, 0.2, 0.3),
     (clips::GIVE_DRINK, clips::GIVE_DRINK, 0.2, 0.3),
+    // Behind one standing tied, sawing through the cord (escort.rs).
+    (clips::CUT_ROPE, clips::CUT_ROPE, 0.25, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
@@ -117,6 +119,8 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::CHILL, clips::SHIVERING, true),
     // A captive's arm and the cord at their wrists, marching them (escort.rs).
     (clips::ESCORTING, clips::ESCORT_HOLD, true),
+    // The knife held out low at someone (threaten.rs).
+    (clips::MENACE, clips::MENACING, true),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[

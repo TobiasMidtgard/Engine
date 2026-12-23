@@ -329,6 +329,8 @@ fn busy(world: &World) -> bool {
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()
         || crate::tend::tending(world).is_some()
+        || crate::threaten::menacing(world).is_some()
+        || crate::escort::cutting(world).is_some()
         || crate::turn_over::rolling(world)
         || crate::takedown::busy(world)
         || crate::above::busy(world)
@@ -878,10 +880,44 @@ fn stop_freeing(world: &mut World, f: Entity, fr: Freeing) {
             "npc.errand",
             json!({"who": f.to_bits(), "off": true}),
         );
-    } else if let Some(mut b) = world.get_mut::<NpcBrain>(f)
-        && matches!(b.order, Some(NpcOrder::MoveTo { .. }))
+    }
+    if let Some(mut b) = world.get_mut::<NpcBrain>(f)
+        && matches!(
+            b.order,
+            Some(NpcOrder::MoveTo { .. } | NpcOrder::Hold { .. })
+        )
     {
         b.order = None;
+    }
+}
+
+/// `f` steps in behind `captive` standing tied, facing the way they face, and saws through the
+/// cord at their wrists (the animation's `cut_rope` on `f`, `cut_free` on them).
+fn behind_to_cut(world: &mut World, f: Entity, captive: Entity) {
+    let Some(t) = world.get::<Transform>(captive).copied() else {
+        return;
+    };
+    let ahead = (t.rotation * Vec3::NEG_Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_Z);
+    let right = ahead.cross(Vec3::Y);
+    let k = crate::takedown::scale(world, captive);
+    let c = clip::CUTTER_AT * k;
+    let spot = t.translation + (right * c.x + Vec3::Y * c.y - ahead * c.z).as_dvec3();
+    let _ = call_api(
+        world,
+        "npc.errand",
+        json!({"who": f.to_bits(), "off": true}),
+    );
+    if let Some(mut ft) = world.get_mut::<Transform>(f) {
+        ft.translation = spot;
+        ft.rotation = t.rotation;
+    }
+    if let Some(mut b) = world.get_mut::<NpcBrain>(f) {
+        b.order = Some(NpcOrder::Hold { at: spot });
+    }
+    for (e, name) in [(f, clip::CUT_ROPE), (captive, clip::CUT_FREE)] {
+        trigger(world, e, name);
     }
 }
 
@@ -907,13 +943,18 @@ fn freeing(world: &mut World) {
             stop_freeing(world, f, fr);
             continue;
         };
+        let up = standing(world, fr.captive);
         if (fp - cp).with_y(0.0).length() < 1.3 {
-            if fr.beside == 0.0 && !standing(world, fr.captive) {
-                kneel(world, f, true);
+            if fr.beside == 0.0 {
+                if up {
+                    behind_to_cut(world, f, fr.captive);
+                } else {
+                    kneel(world, f, true);
+                }
             }
             fr.beside += dt;
         }
-        if fr.beside >= FREE_S {
+        if fr.beside >= if up { clip::FREE_SECS } else { FREE_S } {
             let c = fr.captive;
             stop_freeing(world, f, fr);
             cut_free(world, Some(f), c);

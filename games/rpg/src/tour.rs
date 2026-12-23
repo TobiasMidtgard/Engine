@@ -9069,7 +9069,379 @@ fn steps() -> Vec<Step> {
             frames: 125,
             check: None,
         },
+        Step {
+            name: "400_purse_or_your_life",
+            // Round 46, your purse or your life. Merrit Penn the cloth merchant comes down the
+            // West End lane in the afternoon with a fat purse on his belt; the hero steps into
+            // his way with a dirk out: "Threaten Merrit Penn".
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                to_hour(w, 15.5);
+                plain_for_tour(w);
+                arm(w, "dirk");
+                for id in ["merrit", "corin", "ama", "hild", "harl"] {
+                    call(w, "game.people", json!({"remove": id}));
+                }
+                let at = lane_at(w, MERRIT_AT.0, MERRIT_AT.1);
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "merrit", "at": [at.x, at.y, at.z]}),
+                );
+                let me = lane_at(w, MERRIT_AT.0 - 1.7, MERRIT_AT.1 - 0.2);
+                hero_at(w, me, (at - me).as_vec3(), 3.0, -0.14);
+                call(w, "rpg.arms", json!({"out": true}));
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, MERRIT) else {
+                        tracing::warn!("tour: no {MERRIT}");
+                        return;
+                    };
+                    let at = lane_at(w, MERRIT_AT.0, MERRIT_AT.1);
+                    let me = lane_at(w, MERRIT_AT.0 - 1.7, MERRIT_AT.1 - 0.2);
+                    stand(w, v, at, me - at);
+                    w.entity_mut(v).remove::<engine_npc::errands::Errand>();
+                    if let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(v) {
+                        b.chits = b.chits.max(64);
+                        b.dirty = true;
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.55, 3.0, -0.14));
+                do_soon(w, 46, |w| log_threat(w, "400"));
+            },
+            frames: 48,
+            check: None,
+        },
+        Step {
+            name: "401_on_his_knees",
+            // The hero leans in with the knife held out low at his belly (the animation's
+            // menace); his nerve goes, and he drops to his knees with his hands up: "Please!
+            // Don't hurt me! Take what you want!"
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(v) = named(w, MERRIT) else { return };
+                    if !crate::threaten::threaten(w, v, Some(true)) {
+                        tracing::warn!("tour: Merrit not threatened");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.25, 3.1, -0.2));
+                do_soon(w, 66, |w| log_threat(w, "401"));
+            },
+            frames: 68,
+            check: None,
+        },
+        Step {
+            name: "402_his_purse",
+            // "Take Merrit Penn's purse": "Take it! Just take it!" His purse is off his belt and
+            // his chits are the hero's.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 8, |w| {
+                    let Some(v) = named(w, MERRIT) else { return };
+                    if crate::threaten::take_purse(w, v) == 0 {
+                        tracing::warn!("tour: nothing in Merrit's purse");
+                    }
+                });
+                do_soon(w, 10, |w| turn_camera(w, -0.7, 2.7, -0.24));
+                do_soon(w, 46, |w| log_threat(w, "402"));
+            },
+            frames: 48,
+            check: None,
+        },
+        Step {
+            name: "403_not_a_word",
+            // "Warn Merrit Penn to keep quiet": "Not a word. Not to anyone, I swear it." Let go,
+            // he gets up and hurries off, and keeps his mouth shut.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| {
+                    let Some(v) = named(w, MERRIT) else { return };
+                    if crate::threaten::warn(w, v, Some(true)).is_none() {
+                        tracing::warn!("tour: Merrit not warned");
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.9, 3.0, -0.18));
+                do_soon(w, 50, crate::threaten::put_away);
+                do_soon(w, 76, |w| log_threat(w, "403"));
+            },
+            frames: 78,
+            check: None,
+        },
+        Step {
+            name: "404_corin_wont_kneel",
+            // Further up the lane Corin Wainer the carpenter is a harder man: with the knife at
+            // him he backs off with his hands up, "Easy, friend... there's no need for that."
+            enter: |w| {
+                close_menus(w);
+                if let Some(v) = named(w, MERRIT) {
+                    w.entity_mut(v).remove::<crate::threaten::Shaken>();
+                }
+                call(w, "game.people", json!({"remove": "merrit"}));
+                let at = lane_at(w, CORIN_AT.0, CORIN_AT.1);
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "corin", "at": [at.x, at.y, at.z]}),
+                );
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, CORIN) else {
+                        tracing::warn!("tour: no {CORIN}");
+                        return;
+                    };
+                    let at = lane_at(w, CORIN_AT.0, CORIN_AT.1);
+                    let me = lane_at(w, CORIN_AT.0 - 1.6, CORIN_AT.1 + 0.3);
+                    stand(w, v, at, me - at);
+                    w.entity_mut(v).remove::<engine_npc::errands::Errand>();
+                    hero_at(w, me, (at - me).as_vec3(), 3.4, -0.12);
+                    call(w, "rpg.arms", json!({"out": true}));
+                });
+                do_soon(w, 8, |w| {
+                    let Some(v) = named(w, CORIN) else { return };
+                    if !crate::threaten::threaten(w, v, Some(false)) {
+                        tracing::warn!("tour: Corin not threatened");
+                    }
+                });
+                do_soon(w, 10, |w| turn_camera(w, 0.7, 4.2, -0.14));
+                do_soon(w, 42, |w| log_threat(w, "404"));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "405_help_watch",
+            // Out of reach he turns and runs: "Help! Watch! They've got a knife!"
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 30, |w| turn_camera(w, 0.2, 5.0, -0.1));
+                do_soon(w, 58, |w| log_threat(w, "405"));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "406_ama_and_hild",
+            // Down by the green Ama Brisk the baker goes down on her knees before the knife;
+            // Hild Saddler sees it from along the lane: "Leave Ama be! Watch! Watch!"
+            enter: |w| {
+                close_menus(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "game.people", json!({"remove": "corin"}));
+                for (id, (x, z)) in [("ama", AMA_AT), ("hild", HILD_AT)] {
+                    let at = lane_at(w, x, z);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": id, "at": [at.x, at.y, at.z]}),
+                    );
+                }
+                do_soon(w, 3, |w| {
+                    let (Some(v), Some(hild)) = (named(w, AMA), named(w, HILD)) else {
+                        tracing::warn!("tour: no {AMA} or {HILD}");
+                        return;
+                    };
+                    let at = lane_at(w, AMA_AT.0, AMA_AT.1);
+                    let me = lane_at(w, AMA_AT.0 + 1.6, AMA_AT.1 - 0.3);
+                    stand(w, v, at, me - at);
+                    let hp = lane_at(w, HILD_AT.0, HILD_AT.1);
+                    stand(w, hild, hp, at - hp);
+                    for e in [v, hild] {
+                        w.entity_mut(e).remove::<engine_npc::errands::Errand>();
+                    }
+                    hero_at(w, me, (at - me).as_vec3(), 3.0, -0.12);
+                    call(w, "rpg.arms", json!({"out": true}));
+                });
+                do_soon(w, 8, |w| {
+                    let Some(v) = named(w, AMA) else { return };
+                    if !crate::threaten::threaten(w, v, Some(true)) {
+                        tracing::warn!("tour: Ama not threatened");
+                    }
+                });
+                do_soon(w, 10, |w| turn_camera(w, -2.2, 4.6, -0.14));
+                do_soon(w, 66, |w| log_threat(w, "406"));
+            },
+            frames: 68,
+            check: None,
+        },
+        Step {
+            name: "407_harl_wont_be_cowed",
+            // Harl Brand of the watch won't kneel to anyone's knife: "Put that away! You're
+            // under arrest!"
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                for id in ["ama", "hild"] {
+                    if let Some(e) = named(w, if id == "ama" { AMA } else { HILD }) {
+                        w.entity_mut(e).remove::<crate::threaten::Shaken>();
+                    }
+                    call(w, "game.people", json!({"remove": id}));
+                }
+                settle_the_law(w);
+                quiet_the_hue(w);
+                let at = lane_at(w, HARL_AT.0, HARL_AT.1);
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "harl", "at": [at.x, at.y, at.z]}),
+                );
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, HARL) else {
+                        tracing::warn!("tour: no {HARL}");
+                        return;
+                    };
+                    let at = lane_at(w, HARL_AT.0, HARL_AT.1);
+                    let me = lane_at(w, HARL_AT.0 - 1.7, HARL_AT.1);
+                    stand(w, v, at, me - at);
+                    w.entity_mut(v).remove::<engine_npc::errands::Errand>();
+                    hero_at(w, me, (at - me).as_vec3(), 3.2, -0.12);
+                    call(w, "rpg.arms", json!({"out": true}));
+                });
+                do_soon(w, 10, |w| {
+                    let Some(v) = named(w, HARL) else { return };
+                    if !crate::threaten::threaten(w, v, None) {
+                        tracing::warn!("tour: Harl not threatened");
+                    }
+                });
+                do_soon(w, 12, |w| turn_camera(w, 0.8, 3.4, -0.12));
+                do_soon(w, 40, |w| log_threat(w, "407"));
+            },
+            frames: 42,
+            check: None,
+        },
+        Step {
+            name: "408_left_tied",
+            // Round 46 too, cut free (the animation's cut_rope and cut_free, round 88). Tobb Lowe
+            // stands tied in the lane where the robbers left him, wrists bound behind: "Please,
+            // untie me!" The hero comes up behind him with a dirk: "Cut Tobb Lowe free".
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                if let Some(e) = named(w, HARL) {
+                    w.entity_mut(e).remove::<crate::threaten::Shaken>();
+                }
+                for id in ["harl", "tobb"] {
+                    call(w, "game.people", json!({"remove": id}));
+                }
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                let at = lane_at(w, TIED_AT.0, TIED_AT.1);
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "tobb", "at": [at.x, at.y, at.z]}),
+                );
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, TOBB) else {
+                        tracing::warn!("tour: no {TOBB}");
+                        return;
+                    };
+                    let at = lane_at(w, TIED_AT.0, TIED_AT.1);
+                    let up = lane_at(w, TIED_AT.0 + 10.0, TIED_AT.1) - at;
+                    w.entity_mut(v).remove::<engine_npc::errands::Errand>();
+                    stand(w, v, at, up);
+                    crate::bound::tie(w, None, v);
+                    crate::bound::came_to(w, v);
+                    crate::bound::stand(w, v);
+                    if let Some(mut b) = w.get_mut::<engine_npc::NpcBrain>(v) {
+                        b.order = Some(engine_npc::NpcOrder::Hold { at });
+                    }
+                    let f = up.with_y(0.0).normalize_or(DVec3::X);
+                    let me = at - f * 1.4 + DVec3::new(-f.z, 0.0, f.x) * 0.5;
+                    hero_at(w, me, (at - me).as_vec3(), 3.0, -0.16);
+                });
+                do_soon(w, 6, |w| turn_camera(w, -0.6, 3.0, -0.16));
+                do_soon(w, 36, |w| log_threat(w, "408"));
+            },
+            frames: 38,
+            check: None,
+        },
+        Step {
+            name: "409_the_knife_at_the_cord",
+            // Behind him, the cord in one fist and the dirk sawing at it.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(v)) = (hero(w), named(w, TOBB)) else {
+                        return;
+                    };
+                    if !crate::escort::cut_loose(w, h, v) {
+                        tracing::warn!("tour: Tobb's cord not cut");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 2.4, 2.3, -0.2));
+                do_soon(w, 62, |w| log_threat(w, "409"));
+            },
+            frames: 64,
+            check: None,
+        },
+        Step {
+            name: "410_free_and_thankful",
+            // Through: the cord drops, he brings his hands round rubbing his wrists, "Thank
+            // you. I won't forget it."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 6, |w| turn_camera(w, 1.9, 3.0, -0.14));
+                do_soon(w, 86, |w| log_threat(w, "410"));
+            },
+            frames: 88,
+            check: None,
+        },
     ]
+}
+
+/// Round 46's threatened, and where they stand in the West End lane (along, across).
+const MERRIT: &str = "Merrit Penn";
+const CORIN: &str = "Corin Wainer";
+const AMA: &str = "Ama Brisk";
+const HILD: &str = "Hild Saddler";
+const HARL: &str = "Harl Brand";
+const MERRIT_AT: (f64, f64) = (14.0, 0.5);
+const CORIN_AT: (f64, f64) = (22.0, -0.6);
+const AMA_AT: (f64, f64) = (-20.0, 0.8);
+const HILD_AT: (f64, f64) = (-27.0, -1.4);
+const HARL_AT: (f64, f64) = (6.0, -0.8);
+/// Where Tobb Lowe stands tied (round 46's cut free).
+const TIED_AT: (f64, f64) = (10.0, 1.0);
+
+/// Who has the knife at them and how they took it (round 46).
+fn log_threat(w: &mut World, tag: &str) {
+    let h = hero(w);
+    let reach = h.and_then(|h| crate::threaten::reachable(w, h));
+    let chits = h
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map(|b| b.chits);
+    let menace = h
+        .and_then(|h| w.get::<engine::world::animation::AnimationParams>(h))
+        .map(|p| p.get(engine_anim::build::humanoid::MENACE));
+    let mut them = Vec::new();
+    for name in [MERRIT, CORIN, AMA, HILD, HARL, TOBB] {
+        if let Some(e) = named(w, name) {
+            let p = w.get::<Transform>(e).map(|t| t.translation);
+            let a = w
+                .get::<engine::world::animation::AnimationParams>(e)
+                .map(|p| {
+                    (
+                        p.get("surrender"),
+                        p.get(engine_anim::build::humanoid::PLACATE),
+                    )
+                });
+            let tied = crate::bound::standing(w, e);
+            them.push(format!(
+                "{name} at {p:?} (surrender, placate) {a:?} standing tied {tied}"
+            ));
+        }
+    }
+    tracing::info!(
+        "tour {tag}: threat reach {reach:?}, menace {menace:?}, hero chits {chits:?}, \
+         cutting {:?}; {}; {}",
+        crate::escort::cutting(w),
+        crate::threaten::summary(w),
+        them.join("; ")
+    );
 }
 
 /// Round 45's wounded and the one who sees to Lark.

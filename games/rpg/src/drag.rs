@@ -177,6 +177,8 @@ fn busy(world: &World) -> bool {
         || crate::strip::stripping(world).is_some()
         || crate::escort::escorting(world).is_some()
         || crate::tend::tending(world).is_some()
+        || crate::threaten::menacing(world).is_some()
+        || crate::escort::cutting(world).is_some()
 }
 
 /// The nearest body lying on its face whose head the hero is by.

@@ -118,6 +118,7 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
             clips::GIVE_DRINK => (FLASK_HELD.0..FLASK_HELD.1)
                 .contains(&t)
                 .then_some(Kit::Flask),
+            clips::CUT_ROPE => (t < clips::KNIFE_AWAY_AT).then_some(Kit::Dagger),
             _ => None,
         };
         if kit.is_some() {
@@ -132,6 +133,8 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
         Some(Kit::Lockpicks)
     } else if layer(clips::SKINNING) > KNIFE_LAYER {
         Some(Kit::SkinKnife)
+    } else if layer(clips::MENACING) > TOOL_LAYER {
+        Some(Kit::Dagger)
     } else {
         None
     }
