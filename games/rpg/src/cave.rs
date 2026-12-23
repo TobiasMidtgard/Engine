@@ -3211,9 +3211,57 @@ impl engine::world::GroundQuery for CaveGround {
 #[derive(Resource, Clone)]
 struct CaveGroundOn(std::sync::Arc<dyn engine::world::GroundQuery>, usize);
 
+/// Points where the caves' ground answers otherwise than the land under it: in each cave's
+/// first chamber, and on top of each mound.
+fn probes(floors: &[Floor], hills: &[Hill]) -> Vec<DVec3> {
+    let mut out = Vec::new();
+    for f in floors {
+        if let Some(&Piece::Egg { c, h, .. }) = f
+            .carving
+            .pieces
+            .iter()
+            .find(|p| matches!(p, Piece::Egg { .. }))
+        {
+            out.push(f.at + (f.rot * (c + Vec3::Y * (h * 0.4))).as_dvec3());
+        }
+    }
+    for hl in hills {
+        let r = hl.reach as f32;
+        for (x, z) in [(0.0, 0.0), (0.4 * r, 0.0), (0.0, 0.4 * r), (-0.4 * r, 0.0)] {
+            if let Some(y) = (hl.height)(x, z) {
+                out.push(hl.at + DVec3::new(f64::from(x), f64::from(y) + 0.5, f64::from(z)));
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Whether `now` answers as `ours` does at a probe where ours is not the land: ours, under a
+/// wrapper someone put over it since.
+fn still_ours(
+    now: &dyn engine::world::GroundQuery,
+    ours: &dyn engine::world::GroundQuery,
+    land: &dyn engine::world::GroundQuery,
+    probes: &[DVec3],
+) -> bool {
+    probes
+        .iter()
+        .any(|&p| match (now.height(p), ours.height(p), land.height(p)) {
+            (Some(n), Some(o), l) => l.is_none_or(|l| (o - l).abs() > 0.3) && (n - o).abs() < 0.05,
+            _ => false,
+        })
+}
+
 /// Keeps the caves' floors and the mounds' turf in the world's ground: wraps whatever ground
 /// the terrain put in once a cave or a mound is seated, and again whenever it puts in a new one
 /// (`Update`).
+///
+/// The showcase's tile cache wraps every ground put in, this one too, in `PostUpdate`; so the
+/// ground found here is often the cache over ours. That one still has our floors in it
+/// ([`still_ours`]), and is wrapped from the same land again: before, it was wrapped as if it
+/// were new land, and the wrappers piled up two a frame, every ground sample walking down
+/// through all of them (Water's report: sampling slowing from 0.8 s to 3 s over a run).
 pub fn ground_knows_caves(world: &mut World) {
     let floors = world
         .get_resource::<CaveFloors>()
@@ -3233,17 +3281,25 @@ pub fn ground_knows_caves(world: &mut World) {
     else {
         return;
     };
-    if world
+    let on = world
         .get_resource::<CaveGroundOn>()
-        .is_some_and(|on| std::sync::Arc::ptr_eq(&on.0, &now) && on.1 == known)
+        .map(|on| (on.0.clone(), on.1));
+    if on
+        .as_ref()
+        .is_some_and(|(ours, k)| std::sync::Arc::ptr_eq(ours, &now) && *k == known)
     {
         return;
     }
-    // A new ground from the terrain, or ours with fewer caves in it: wrap the land under it.
-    let inner = match world.remove_resource::<CaveGroundOn>() {
-        Some(on) if std::sync::Arc::ptr_eq(&on.0, &now) => world
-            .get_resource::<CaveLand>()
-            .map_or(now.clone(), |l| l.0.clone()),
+    // Ours (with a cave more or fewer), or ours under the cache: the land we wrapped. Else a
+    // new ground from the terrain (perhaps under the cache): wrap it.
+    let land = world.get_resource::<CaveLand>().map(|l| l.0.clone());
+    let inner = match (on, land) {
+        (Some((ours, _)), Some(land))
+            if std::sync::Arc::ptr_eq(&ours, &now)
+                || still_ours(&*now, &*ours, &*land, &probes(&floors, &hills)) =>
+        {
+            land
+        }
         _ => now.clone(),
     };
     world.insert_resource(CaveLand(inner.clone()));
@@ -3672,6 +3728,72 @@ mod tests {
                 surface: engine::world::SurfaceId::DEFAULT,
             })
         }
+    }
+
+    /// A stand-in for the showcase's tile cache: wraps whatever ground it finds that isn't its
+    /// own (`PostUpdate`), answering through it.
+    struct Cache(std::sync::Arc<dyn engine::world::GroundQuery>);
+    impl engine::world::GroundQuery for Cache {
+        fn sample(&self, p: DVec3) -> Option<engine::world::GroundSample> {
+            self.0.sample(p)
+        }
+    }
+
+    fn cache(
+        mut ground: ResMut<engine::world::Ground>,
+        mut mine: Local<Option<std::sync::Arc<dyn engine::world::GroundQuery>>>,
+    ) {
+        if mine.as_ref().is_some_and(|m| {
+            std::ptr::addr_eq(std::sync::Arc::as_ptr(m), std::sync::Arc::as_ptr(&ground.0))
+        }) {
+            return;
+        }
+        let fresh: std::sync::Arc<dyn engine::world::GroundQuery> =
+            std::sync::Arc::new(Cache(ground.0.clone()));
+        *mine = Some(fresh.clone());
+        ground.0 = fresh;
+    }
+
+    /// A mound seated under a cache that wraps every new ground: the land under ours stays
+    /// the land the terrain put in, frame after frame (the wrappers don't pile up), and the
+    /// mound is still in the ground; a new land put in is wrapped.
+    #[test]
+    fn the_caves_ground_under_a_cache_does_not_pile_up_wrappers() {
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.add_plugins(engine::world::WorldPlugin);
+        let land: std::sync::Arc<dyn engine::world::GroundQuery> = std::sync::Arc::new(Land);
+        app.insert_resource(engine::world::Ground(land.clone()));
+        let hill = Hill {
+            id: "test_mound",
+            at: DVec3::new(10.0, 0.25, 10.0),
+            reach: 6.0,
+            height: |x, z| {
+                let d = (x * x + z * z).sqrt();
+                (d < 6.0).then(|| 2.0 * (1.0 - d / 6.0))
+            },
+        };
+        app.insert_resource(GroundHills(std::sync::Arc::new(vec![hill])));
+        app.add_systems(Update, ground_knows_caves);
+        app.add_systems(PostUpdate, cache);
+        app.update_n(40);
+        let under = app.world.resource::<CaveLand>().0.clone();
+        assert!(
+            std::sync::Arc::ptr_eq(&under, &land),
+            "the land under the caves' ground is the terrain's"
+        );
+        let g = app.world.resource::<engine::world::Ground>().0.clone();
+        let top = g.height(DVec3::new(10.0, 5.0, 10.0)).unwrap();
+        assert!((top - 2.25).abs() < 1e-6, "the mound's top: {top}");
+        // The terrain puts in new land: that is what is wrapped from then on.
+        let new_land: std::sync::Arc<dyn engine::world::GroundQuery> = std::sync::Arc::new(Land);
+        app.insert_resource(engine::world::Ground(new_land.clone()));
+        app.update_n(10);
+        let under = app.world.resource::<CaveLand>().0.clone();
+        assert!(
+            std::sync::Arc::ptr_eq(&under, &new_land),
+            "the new land is wrapped, not the old"
+        );
     }
 
     #[test]
