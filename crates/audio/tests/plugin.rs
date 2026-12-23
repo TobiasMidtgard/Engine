@@ -9270,3 +9270,73 @@ fn a_great_spells_tell_is_heard_growing_and_stops_when_its_marks_are_gone() {
     app.update();
     assert!(app.world.resource::<Tells>().heard().is_empty());
 }
+
+#[test]
+fn a_faint_and_a_sleepers_drop_are_heard_and_a_knockout_and_a_slumped_sleeper_are_not() {
+    use engine_audio::collapse::{Collapse, Collapses};
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    use engine_world::{Appearance, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let person = |app: &mut App, x: f64| {
+        app.world
+            .spawn((
+                Appearance::default(),
+                AnimationParams::default(),
+                Transform::from_xyz(x, 0.0, -4.0),
+            ))
+            .id()
+    };
+    let fainting = person(&mut app, 2.0);
+    let sleeping = person(&mut app, -2.0);
+    let knocked = person(&mut app, 0.0);
+    let draught = person(&mut app, 1.0);
+    let far = person(&mut app, 0.0);
+    app.world.get_mut::<Transform>(far).unwrap().translation.z = -60.0;
+    app.update();
+    let set = |app: &mut App, e: Entity, name: &str, v: f32| {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    // All go down at once: the knocked-out one by a punch, the slumped one from a draught.
+    set(&mut app, knocked, "knocked_out", 1.0);
+    for e in [fainting, sleeping, knocked, draught, far] {
+        set(&mut app, e, "downed", 1.0);
+    }
+    for (e, kind) in [(fainting, "fainted"), (draught, "fell_asleep")] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(e),
+            ..Default::default()
+        });
+    }
+    for _ in 0..30 {
+        app.update();
+    }
+    assert_eq!(
+        app.world.resource::<Collapses>().heard(),
+        &[
+            Collapse::Down { faint: true },
+            Collapse::Down { faint: false }
+        ]
+    );
+    // Both up again: the sleeper's get-up is heard; the fainted one's comes by its trigger
+    // (`feints.rs`), so it is not heard twice.
+    set(&mut app, sleeping, "downed", 0.0);
+    set(&mut app, fainting, "downed", 0.0);
+    app.world.write_message(AnimationTrigger {
+        entity: fainting,
+        name: "get_up_back".into(),
+    });
+    for _ in 0..30 {
+        app.update();
+    }
+    assert_eq!(
+        app.world.resource::<Collapses>().heard().last(),
+        Some(&Collapse::Up)
+    );
+    assert_eq!(app.world.resource::<Collapses>().heard().len(), 3);
+}

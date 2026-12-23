@@ -27,6 +27,7 @@ pub mod carried;
 pub mod chores;
 #[cfg(test)]
 mod clips;
+pub mod collapse;
 pub mod collapsing;
 pub mod combat;
 pub mod companions;
@@ -318,6 +319,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<fireworks::Shows>()
             .init_resource::<door_hands::DoorHands>()
             .init_resource::<canisters::Canisters>()
+            .init_resource::<collapse::Collapses>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -515,6 +517,7 @@ impl Plugin for AudioPlugin {
                             fireworks::show_sounds,
                             door_hands::door_hand_sounds,
                             canisters::canister_sounds,
+                            collapse::collapse_sounds,
                                     ),
                                 ),
                             ),
@@ -951,7 +954,8 @@ pub struct AudioSettings {
     /// smashing and their clouds hissing, lock acid fizzing, sleep and waking (`brews.rs`).
     pub brews: bool,
     /// Bodies knocked down (their ragdoll going limp): the fall, the landing and getting up
-    /// (`floored.rs`).
+    /// (`floored.rs`); and bodies that collapse, fainting or put to sleep where they stand
+    /// (`collapse.rs`).
     pub floored: bool,
     /// Fighters' voices: grunts as they swing, cries when hurt, a last cry when killed
     /// (`fight_voices.rs`).
