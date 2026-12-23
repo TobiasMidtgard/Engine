@@ -12,6 +12,12 @@
 //! * **Coming down** (`fly` falling): a few braking beats, and on water (or `swim` rising)
 //!   the skid and splash of the landing.
 //!
+//! * **Cawing** (rooks, crows, jackdaws, ravens, magpies: two or more going up together): a
+//!   flock put up goes up in a racket, each of a few birds cawing once to three times over the
+//!   first seconds, raucous and overlapping, heard [`CAW_M`] off (the RPG's rooks that give the
+//!   hero away "tell everyone within a hundred metres"). From the birdsong's crow recordings,
+//!   else a synthesized harsh nasal "kraa".
+//!
 //! Which bird it is: its body's kind (`BodyRequest`: the breed, gull, heron, eagle), a small
 //! flocking bird when it has none. From recordings where the takes are in
 //! (`assets/audio/wings.json`: `flush_game`, `duck_takeoff`, `flock_takeoff`, `big_wings`,
@@ -29,7 +35,7 @@ use engine_world::animation::{AnimationParams, BodyRequest};
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
-use crate::foley::Foley;
+use crate::foley::{Foley, modes};
 use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
@@ -42,6 +48,66 @@ const STRAGGLE_S: f64 = 1.5;
 const STRETCH_S: f64 = 0.9;
 /// Birds in flight heard beating at once.
 const MAX_FLYING: usize = 4;
+/// A corvid flock going up is heard cawing within this, m.
+pub const CAW_M: f32 = 90.0;
+/// At most this many of a flock heard cawing.
+const MOST_CALLERS: usize = 6;
+
+/// Whether a bird whose body is `kind` caws as it goes up with others (the corvids).
+pub fn caws(kind: Option<&str>) -> bool {
+    matches!(
+        kind,
+        Some("rook" | "crow" | "carrion_crow" | "hooded_crow" | "jackdaw" | "raven" | "magpie")
+    )
+}
+
+/// One harsh nasal caw, synthesized: a rasp of pulses through the beak's resonances.
+fn caw(f: &mut Foley, rng: &mut Noise, at: f32) {
+    let fs = f.fs;
+    let len = rng.range(0.22, 0.36);
+    let rate = rng.range(150.0, 220.0);
+    f.squeal(
+        at,
+        (len * rate) as u32,
+        rate,
+        0.05,
+        modes(
+            fs,
+            rng.range(1_050.0, 1_400.0),
+            &[(1.0, 0.02, 1.0), (1.9, 0.015, 0.6), (2.8, 0.01, 0.3)],
+        ),
+    );
+}
+
+/// A corvid flock of `n` put up: a few of them cawing once to three times each over the first
+/// seconds, overlapping.
+pub(crate) fn caw_sound(
+    fs: f32,
+    n: usize,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x4341_5753));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x524f_4f4b),
+    };
+    for _ in 0..n.clamp(2, MOST_CALLERS) {
+        let mut at = rng.range(0.15, 1.4);
+        for _ in 0..rng.range(1.0, 3.99) as usize {
+            let rms = rng.range(0.035, 0.055);
+            if !rec.take(&mut f, "bird_crow", at, rms, 0.9) {
+                caw(&mut f, &mut rng, at);
+            }
+            at += rng.range(0.45, 0.85);
+        }
+    }
+    f.last(4.5);
+    f
+}
 
 /// Recorded takes: `flush_game` (a pheasant or grouse bursting up), `duck_takeoff` (ducks
 /// running off the water), `flock_takeoff` (a flock of small birds going up), `big_wings`
@@ -370,6 +436,8 @@ struct Rising {
     since: f64,
     n: usize,
     water: bool,
+    /// Corvids, cawing as they go.
+    cawing: bool,
 }
 
 /// The birds heard.
@@ -440,6 +508,7 @@ pub(crate) fn wing_sounds(
                 {
                     r.n += 1;
                     r.water |= water;
+                    r.cawing |= caws(body.map(|b| b.kind.as_str()));
                 } else if !st
                     .gone_up
                     .iter()
@@ -451,6 +520,7 @@ pub(crate) fn wing_sounds(
                         since: now,
                         n: 1,
                         water,
+                        cawing: caws(body.map(|b| b.kind.as_str())),
                     });
                 }
             } else if !fly && was.flying {
@@ -490,6 +560,7 @@ pub(crate) fn wing_sounds(
     }
     // Flocks heard once the rest have gone up with them.
     st.gone_up.retain(|g| now < g.2);
+    let mut cawing: Vec<(DVec3, usize)> = Vec::new();
     let mut i = 0;
     while i < st.rising.len() {
         let wait_for = match st.rising[i].wing {
@@ -499,6 +570,9 @@ pub(crate) fn wing_sounds(
         if now - st.rising[i].since >= wait_for {
             let r = st.rising.swap_remove(i);
             st.gone_up.push((r.wing, r.at, now + STRAGGLE_S));
+            if r.cawing && r.n >= 2 && r.at.distance(ears) < f64::from(CAW_M) {
+                cawing.push((r.at, r.n));
+            }
             if r.at.distance(ears) < f64::from(r.wing.reach()) {
                 moments.push((
                     r.at,
@@ -514,6 +588,24 @@ pub(crate) fn wing_sounds(
         }
     }
 
+    for (at, n) in cawing {
+        st.played += 1;
+        let seed = 0x4341_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let f = caw_sound(fs, n, seed, &mut recordings, wait);
+        let at = at + DVec3::Y * 2.0;
+        let id = audio.play_boxed(
+            Box::new(f),
+            PlayOptions::at(at).range(3.0, CAW_M).reverb(0.2).outdoors(),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: "wings.cawing".into(),
+                loudness: 0.15,
+            });
+        }
+    }
     for (at, flight) in moments {
         st.played += 1;
         let seed = 0x5749_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
@@ -559,6 +651,18 @@ mod tests {
         assert_eq!(Wing::of(Some("rook")), Some(Wing::Clapper));
         assert_eq!(Wing::of(Some("gull")), Some(Wing::Clapper));
         assert_eq!(Wing::of(Some("owl")), None);
+        assert!(caws(Some("rook")) && caws(Some("jackdaw")));
+        assert!(!caws(Some("gull")) && !caws(None) && !caws(Some("pigeon")));
+    }
+
+    #[test]
+    fn a_rook_flock_put_up_caws_without_clipping() {
+        let mut rec = Recordings::default();
+        let mut f = caw_sound(FS, 5, 3, &mut rec, false);
+        let mut buf = vec![0.0f32; (4.5 * FS) as usize];
+        let n = f.fill(&mut buf);
+        let peak = buf[..n].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 0.01 && peak < 0.99, "{peak}");
     }
 
     #[test]
