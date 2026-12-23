@@ -242,6 +242,11 @@
 //!   takes her key from her belt and unlocks it, pushes the door open and goes in. Stills at
 //!   their own moments (`DOORS_ONLY=a,b` for some), or with `DOORS_FILM=1` frames at 30 fps;
 //!   `DOORS_OFF=1` plays what there was before (the door swings open by itself).
+//! * `aid_downed`: a village lane at noon; a carter faints in the road, a woman binds his
+//!   thigh and gives him water where he lies, and he gets up. Stills at their own moments
+//!   (`DOWNED_AID_ONLY=a,b` for some), or with `DOWNED_AID_FILM=1` frames at 30 fps;
+//!   `DOWNED_AID_OFF=1` plays what there was before (the body slides into the flat-lying
+//!   place first and back after).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -783,6 +788,10 @@ fn main() {
     }
     if mode == "cut_free" {
         cut_free(&models, &out, width, height);
+        return;
+    }
+    if mode == "aid_downed" {
+        aid_downed(&models, &out, width, height);
         return;
     }
     if mode == "doors" {
@@ -17571,6 +17580,249 @@ fn doors(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 _ => (
                     at + DVec3::new(0.9, 1.6, 3.2),
                     at + DVec3::new(0.0, 1.2, -2.0),
+                ),
+            };
+            // Twice: a prop just taken up shows only from the second view on.
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A village lane at noon: a carter faints in the road and drops on his back; a woman
+/// runs out, kneels and binds his bleeding thigh where he lies, moves up to his head and
+/// gives him water, and he gets up. `DOWNED_AID_OFF=1` plays what there was before: first aid
+/// only fitted a body laid out flat, so the body slides along the road into that place
+/// first, and back again before he gets up.
+fn aid_downed(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        AID_TURN, BIND_LEG, BIND_LEG_SECS, BINDER_AT_DOWNED, BOUND_AT, DOWNED_AID_SHIFT, DRANK_AT,
+        DRINK_GIVEN, DRINK_GIVEN_DOWNED, DRINK_SECS, GIVE_DRINK, LEG_BOUND, LEG_BOUND_DOWNED,
+        WATERER_AT_DOWNED,
+    };
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("DOWNED_AID_OFF").is_ok();
+    let film = std::env::var("DOWNED_AID_FILM").is_ok();
+    let only = std::env::var("DOWNED_AID_ONLY").ok();
+    let mut s = stage(width, height);
+    // A high noon sun, white and warm.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 8_000.0;
+            l.color = [1.0, 0.96, 0.88];
+            *t = Transform::default().looking_at(DVec3::new(0.3, -0.85, 0.35), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(5700 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The lane: packed earth between grass verges, cottages behind, a well and a cart.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            // The ground's top at 0: a body lying flat sinks into nothing.
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, -0.025, 0.0), 0x5f6b44),
+            ([40.0, 0.01, 4.0], DVec3::new(0.0, -0.004, 0.0), 0x8a7a5c),
+        ],
+    );
+    let mut parts = vec![
+        // Cottages behind (-Z): whitewash, dark doors, thatch stepped.
+        ([5.0, 2.6, 4.0], DVec3::new(-4.5, 1.3, -6.0), 0xe2dccb),
+        ([5.4, 0.5, 4.4], DVec3::new(-4.5, 2.85, -6.0), 0x9c8248),
+        ([4.4, 0.5, 3.4], DVec3::new(-4.5, 3.3, -6.0), 0x94793f),
+        ([1.0, 1.9, 0.08], DVec3::new(-3.6, 0.95, -3.98), 0x3a2a1c),
+        ([4.2, 2.4, 4.0], DVec3::new(2.6, 1.2, -6.4), 0xd8d0bc),
+        ([4.6, 0.5, 4.4], DVec3::new(2.6, 2.65, -6.4), 0x9c8248),
+        ([3.6, 0.5, 3.4], DVec3::new(2.6, 3.1, -6.4), 0x94793f),
+        ([0.9, 1.8, 0.08], DVec3::new(1.4, 0.9, -4.38), 0x3a2a1c),
+        ([0.8, 0.7, 0.06], DVec3::new(3.4, 1.4, -4.38), 0x22282c),
+        // A low stone wall along the verge with a gap.
+        ([5.0, 0.6, 0.4], DVec3::new(-5.0, 0.3, -2.6), 0x8a8478),
+        ([6.0, 0.6, 0.4], DVec3::new(4.6, 0.3, -2.6), 0x8a8478),
+        // The well across the lane, its roof on two posts.
+        ([1.2, 0.8, 1.2], DVec3::new(-2.6, 0.4, 3.6), 0x8e887c),
+        ([0.1, 1.6, 0.1], DVec3::new(-3.15, 1.6, 3.6), 0x5c4128),
+        ([0.1, 1.6, 0.1], DVec3::new(-2.05, 1.6, 3.6), 0x5c4128),
+        ([1.5, 0.1, 1.0], DVec3::new(-2.6, 2.45, 3.6), 0x6a4c30),
+        // The carter's cart, stood in the road behind him, a sack fallen off.
+        ([1.6, 0.12, 2.6], DVec3::new(5.6, 0.75, 0.4), 0x6a4c30),
+        ([1.6, 0.4, 0.08], DVec3::new(5.6, 1.0, 1.7), 0x5c4128),
+        ([0.1, 0.9, 0.9], DVec3::new(4.75, 0.45, 0.0), 0x4a3424),
+        ([0.1, 0.9, 0.9], DVec3::new(6.45, 0.45, 0.0), 0x4a3424),
+        ([0.7, 0.5, 0.5], DVec3::new(5.5, 1.06, 0.6), 0xc8b88a),
+        ([0.6, 0.35, 0.45], DVec3::new(4.2, 0.2, 0.9), 0xc2b284),
+    ];
+    for i in 0..6 {
+        parts.push((
+            [0.5, 0.45, 0.5],
+            DVec3::new(-7.0 + i as f64 * 2.8, 0.22, 2.6 + (i % 2) as f64 * 0.4),
+            0x4f6a38,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // He walks down the lane toward -X and drops where he is: on his back, his head toward
+    // +X. She comes out of the right-hand cottage.
+    let (man_i, her_i) = (3usize, 7usize);
+    let body_yaw = FRAC_PI_2;
+    let r = Quat::from_rotation_y(body_yaw);
+    let in_body = |v: Vec3| (r * v).as_dvec3();
+    let body_at = DVec3::new(0.0, 0.0, 0.0);
+    let walk_from = DVec3::new(3.4, 0.0, 0.0);
+    let spots = [
+        body_at + in_body(BINDER_AT_DOWNED) * k(her_i),
+        body_at + in_body(WATERER_AT_DOWNED) * k(her_i),
+    ];
+    let her_yaw = body_yaw + AID_TURN.to_radians();
+    let door = DVec3::new(1.4, 0.0, -4.0);
+    let man = spawn(&mut s, man_i, walk_from, body_yaw);
+    let her = spawn(&mut s, her_i, door, her_yaw);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK: f64 = 3.0;
+    const FAINT_AT: f64 = 3.1;
+    const RUN_FROM: f64 = 4.0;
+    const RUN: f64 = 2.6;
+    let aid_at = RUN_FROM + RUN + 0.4;
+    let move_at = aid_at + BIND_LEG_SECS as f64 + 0.2;
+    const MOVE: f64 = 1.4;
+    let drink_at = move_at + MOVE + 0.3;
+    let up_at = drink_at + DRINK_SECS as f64 + 0.5;
+    let last = up_at + 3.4;
+    // Before: the body's root moved toward the head to where first aid wants it.
+    let shift = in_body(Vec3::new(0.0, 0.0, DOWNED_AID_SHIFT)) * k(man_i);
+    let stills: Vec<(&str, f64)> = vec![
+        ("lane", 1.4),
+        ("fallen", aid_at - 0.6),
+        ("start", aid_at + 0.12),
+        ("wind", aid_at + 3.7),
+        ("tied", aid_at + BOUND_AT as f64 + 0.1),
+        ("drink", drink_at + DRANK_AT as f64),
+        ("done", drink_at + DRINK_SECS as f64 - 0.2),
+        ("rise", up_at + 1.0),
+        ("up", last - 0.3),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    let mut root = walk_from;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // Down the lane, then down where he stands.
+        if t <= FAINT_AT {
+            root = walk_from.lerp(body_at, (t / WALK).min(1.0));
+        }
+        if now(FAINT_AT) {
+            set(&mut s, man, "downed", 1.0);
+        }
+        // Out of her door and round to his right thigh; up and along to his head.
+        let u = ease((t - RUN_FROM) / RUN);
+        let w = ease((t - move_at) / MOVE);
+        let mid = DVec3::new(spots[0].x - 0.4, 0.0, spots[0].z - 0.9);
+        let pos = door
+            .lerp(mid, (u / 0.6).min(1.0))
+            .lerp(spots[0], ((u - 0.6) / 0.4).max(0.0))
+            .lerp(spots[1], w);
+        {
+            let mut tr = s.app.world.get_mut::<Transform>(her).unwrap();
+            tr.translation = pos;
+        }
+        if now(aid_at) {
+            trigger(&mut s, her, BIND_LEG);
+            if before {
+                root = body_at + shift;
+                trigger(&mut s, man, LEG_BOUND);
+            } else {
+                trigger(&mut s, man, LEG_BOUND_DOWNED);
+            }
+        }
+        if now(drink_at) {
+            trigger(&mut s, her, GIVE_DRINK);
+            trigger(
+                &mut s,
+                man,
+                if before {
+                    DRINK_GIVEN
+                } else {
+                    DRINK_GIVEN_DOWNED
+                },
+            );
+        }
+        if now(up_at) {
+            if before {
+                root = body_at;
+                trigger(&mut s, man, "get_up_back");
+            }
+            set(&mut s, man, "downed", 0.0);
+        }
+        s.app.world.get_mut::<Transform>(man).unwrap().translation = root;
+        s.app.update();
+        let c = body_at + DVec3::new(0.65, 0.0, 0.0);
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "downed_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    c + DVec3::new(0.6, 2.2, 4.2),
+                    c + DVec3::new(0.0, 0.5, -0.6),
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "lane" | "up" => (
+                    c + DVec3::new(1.0, 2.0, 6.4),
+                    c + DVec3::new(0.0, 0.9, -1.0),
+                ),
+                // Across him from the far verge, the whole body and her.
+                _ => (
+                    c + DVec3::new(0.3, 1.7, 3.0),
+                    c + DVec3::new(0.0, 0.3, -0.5),
                 ),
             };
             // Twice: a prop just taken up shows only from the second view on.

@@ -12,6 +12,11 @@
 //!   under the head and raises it and the shoulders, the right brings a flask to the lips and
 //!   tips it (event `drank` at [`DRANK_AT`]), the head is laid down and the helper stands.
 //! * The body's root stays where it is; it lies on in `on_stretcher` (on its back).
+//! * **Where it fell.** On a body lying in `downed_back` (after a collapse or a knockout),
+//!   fire `leg_bound_downed` or `drink_given_downed` on the body instead, with the helper at
+//!   [`BINDER_AT_DOWNED`] or [`WATERER_AT_DOWNED`] (the same helper clips): the root stays put
+//!   (no slide), the arms come in from where they lay to the sides and go back out after,
+//!   and the body lies on in `downed_back`, ready for `get_up_back`.
 //!   Character frame, a 1.8 m body.
 
 use super::takedown::{Grip, Hand, Pair, kneeling, on, pair_clips_rerooted, turned};
@@ -37,6 +42,17 @@ pub const THIGH_BOUND: &str = "thigh_bound";
 pub const BINDER_AT: Vec3 = Vec3::new(0.5, 0.0, -0.36);
 pub const WATERER_AT: Vec3 = Vec3::new(0.56, 0.0, 0.5);
 pub const AID_TURN: f32 = 90.0;
+/// The same on a body lying where it fell (`downed_back`, hips [`DOWNED_AID_SHIFT`] further
+/// back from its root than `on_stretcher`'s).
+pub const LEG_BOUND_DOWNED: &str = "leg_bound_downed";
+pub const DRINK_GIVEN_DOWNED: &str = "drink_given_downed";
+pub const DOWNED_AID_SHIFT: f32 = GET_UP_BACK_HIPS.z - FLAT_HIPS_Z;
+pub const BINDER_AT_DOWNED: Vec3 = Vec3::new(BINDER_AT.x, 0.0, BINDER_AT.z + DOWNED_AID_SHIFT);
+pub const WATERER_AT_DOWNED: Vec3 = Vec3::new(WATERER_AT.x, 0.0, WATERER_AT.z + DOWNED_AID_SHIFT);
+/// `on_stretcher`'s hips, back from the root (m).
+const FLAT_HIPS_Z: f32 = -0.1;
+/// How long the arms take to come in from where they lay, and to go back out (s).
+const ARMS_IN: f32 = 0.8;
 
 /// The lying body's root in the helper's frame.
 fn body_from(at: Vec3) -> (f32, Vec3) {
@@ -346,6 +362,40 @@ fn give() -> Pair {
     }
 }
 
+/// `keys` (on `on_stretcher`'s root) begun and ended with the arms as they lie in
+/// `downed_back`, brought in to the sides over [`ARMS_IN`] and back out at the end.
+fn from_downed(keys: Vec<Key>, secs: f32) -> Vec<Key> {
+    let [down, ..] = get_up_back_keys();
+    let back = Vec3::new(0.0, 0.0, DOWNED_AID_SHIFT);
+    let out = |k: Key, at: f32| Key {
+        at,
+        arm: down.arm,
+        elbow: down.elbow,
+        plant: [
+            down.plant[0].map(|p| p - back),
+            down.plant[1].map(|p| p - back),
+            None,
+            None,
+        ],
+        ..k
+    };
+    let (first, last) = (keys[0], keys[keys.len() - 1]);
+    let (a, b) = (ARMS_IN / secs, 1.0 - ARMS_IN / secs);
+    let mut v = vec![out(first, 0.0), Key { at: a, ..first }];
+    v.extend(keys.into_iter().filter(|k| k.at > a && k.at < b));
+    v.extend([Key { at: b, ..last }, out(last, 1.0)]);
+    v
+}
+
+/// A pair's body clip on a body lying where it fell: the keys from [`from_downed`], the root
+/// where `downed_back` has it.
+fn downed_pair(p: Pair) -> Pair {
+    Pair {
+        victim: from_downed(p.victim, p.secs),
+        ..p
+    }
+}
+
 /// A curve 1 from `on` to `off` (s) of a clip `secs` long.
 pub(super) fn window(
     c: AnimationClip,
@@ -364,7 +414,24 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     let [binder, bound] = pair_clips_rerooted(s, &bind(), BIND_LEG, LEG_BOUND, (0.0, Vec3::ZERO));
     let [waterer, given] =
         pair_clips_rerooted(s, &give(), GIVE_DRINK, DRINK_GIVEN, (0.0, Vec3::ZERO));
+    let down = (0.0, Vec3::new(0.0, 0.0, -DOWNED_AID_SHIFT));
+    let [_, bound_down] =
+        pair_clips_rerooted(s, &downed_pair(bind()), BIND_LEG, LEG_BOUND_DOWNED, down);
+    let [_, given_down] = pair_clips_rerooted(
+        s,
+        &downed_pair(give()),
+        GIVE_DRINK,
+        DRINK_GIVEN_DOWNED,
+        down,
+    );
     vec![
+        window(
+            bound_down,
+            THIGH_BOUND,
+            BIND_LEG_SECS,
+            (BOUND_AT, BIND_LEG_SECS + 1.0),
+        ),
+        given_down,
         window(binder, BANDAGE_ROLL, BIND_LEG_SECS, (2.6, BOUND_AT)),
         window(
             bound,
@@ -378,7 +445,7 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
 }
 
 pub(super) fn states() -> Vec<StateDef> {
-    [LEG_BOUND, DRINK_GIVEN]
+    [LEG_BOUND, DRINK_GIVEN, LEG_BOUND_DOWNED, DRINK_GIVEN_DOWNED]
         .into_iter()
         .map(|name| StateDef {
             name: name.into(),
@@ -390,15 +457,20 @@ pub(super) fn states() -> Vec<StateDef> {
 }
 
 pub(super) fn transitions() -> Vec<TransitionDef> {
-    [LEG_BOUND, DRINK_GIVEN]
-        .into_iter()
-        .flat_map(|name| {
-            [
-                TransitionDef::new("*", name, Condition::trigger(name), 0.25),
-                TransitionDef::new(name, ON_STRETCHER, Condition::Finished, 0.0),
-            ]
-        })
-        .collect()
+    [
+        (LEG_BOUND, ON_STRETCHER),
+        (DRINK_GIVEN, ON_STRETCHER),
+        (LEG_BOUND_DOWNED, DOWNED),
+        (DRINK_GIVEN_DOWNED, DOWNED),
+    ]
+    .into_iter()
+    .flat_map(|(name, then)| {
+        [
+            TransitionDef::new("*", name, Condition::trigger(name), 0.25),
+            TransitionDef::new(name, then, Condition::Finished, 0.0),
+        ]
+    })
+    .collect()
 }
 
 #[cfg(test)]
@@ -438,8 +510,13 @@ mod tests {
     /// The hands on their marks at `times`, the body flat at both ends, nothing in the ground.
     fn check(helper: &str, body: &str, secs: f32, at: Vec3, grips: [Grip; 2], times: &[f32]) {
         let s = super::super::skeleton();
+        let rest = if body.ends_with("_downed") {
+            DOWNED
+        } else {
+            ON_STRETCHER
+        };
         let (helper, body) = (clip(&s, helper), clip(&s, body));
-        let flat = posed(&s, &clip(&s, ON_STRETCHER), 0.0);
+        let flat = posed(&s, &clip(&s, rest), 0.0);
         for t in [0.0, secs] {
             let m = posed(&s, &body, t);
             for b in ["hips", "head", "foot_r", "hand_r"] {
@@ -493,6 +570,27 @@ mod tests {
             WATERER_AT,
             [under_head, at_lips],
             &[2.8, 3.2, DRANK_AT, 4.0],
+        );
+    }
+
+    #[test]
+    fn where_it_fell_the_root_stays_and_the_arms_come_in_and_go_back_out() {
+        assert_eq!(super::super::stretcher::flat_on_back().hips.z, FLAT_HIPS_Z);
+        check(
+            BIND_LEG,
+            LEG_BOUND_DOWNED,
+            BIND_LEG_SECS,
+            BINDER_AT_DOWNED,
+            [binder_left, binder_right],
+            &[1.6, 2.2, 3.2, 4.0, BOUND_AT],
+        );
+        check(
+            GIVE_DRINK,
+            DRINK_GIVEN_DOWNED,
+            DRINK_SECS,
+            WATERER_AT_DOWNED,
+            [under_head, at_lips],
+            &[2.8, DRANK_AT, 4.0],
         );
     }
 

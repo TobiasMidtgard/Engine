@@ -1013,6 +1013,15 @@ compresses and stretches.
   `KNIFE_AWAY_AT`), the captive's arms spring apart, it brings them round, rubs its right
   wrist, shakes its hands out and stands free. `generated_shots cut_free <rocketbox dir>`
   is the stable yard at dusk (`FREE_OFF` makes the rope vanish, `FREE_ONLY`, `FREE_FILM`).
+- **First aid where the body fell (`build/humanoid/first_aid.rs`).** On a body lying in
+  `downed_back` (after `collapse_back` or a knockout), fire `leg_bound_downed` or
+  `drink_given_downed` on the body with the helper's usual `bind_leg` or `give_drink`, the
+  helper at `BINDER_AT_DOWNED` or `WATERER_AT_DOWNED`: the root stays where it fell (no
+  slide to `on_stretcher`'s place, `DOWNED_AID_SHIFT` behind), the arms come in from where
+  they lay and go back out, and the body lies on in `downed_back`, ready for `downed` 0 and
+  `get_up_back`. `generated_shots aid_downed <rocketbox dir>` is a village lane at noon
+  (`DOWNED_AID_OFF` slides the body into place and back, `DOWNED_AID_ONLY`,
+  `DOWNED_AID_FILM`).
 - **At a door (`doors.rs`, `build/humanoid/doors.rs`).** Stand the person square to a shut
   door `DOOR_AHEAD` from its face (× height / 1.8), the hinge on its left (`DOOR_HINGE`),
   and fire `knock_door` (`KNOCK_SECS`: three knocks, a `knock` event at each of `KNOCKS`,
