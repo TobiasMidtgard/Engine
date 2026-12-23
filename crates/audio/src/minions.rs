@@ -81,6 +81,9 @@ pub enum Kind {
     Hellgate,
     /// A torch's bowl of fire on its pillar.
     Torch,
+    /// One of the RPG barrow's dead, up from the bones in its alcove ("Barrow soldier …"):
+    /// heard as a skeleton, but rising out of a heap of bones on stone, not out of the earth.
+    BarrowDead,
 }
 
 impl Kind {
@@ -98,6 +101,7 @@ impl Kind {
             "Bone dragon" => Kind::BoneDragon,
             "Hellgate" => Kind::Hellgate,
             "Torch bowl" => Kind::Torch,
+            n if n.starts_with("Barrow soldier") => Kind::BarrowDead,
             _ => return None,
         })
     }
@@ -115,7 +119,7 @@ impl Kind {
     fn stride(self) -> Option<f64> {
         match self {
             Kind::Golem | Kind::BoneGolem | Kind::Treant => Some(0.75),
-            Kind::Skeleton => Some(0.6),
+            Kind::Skeleton | Kind::BarrowDead => Some(0.6),
             Kind::Hellhound => Some(0.85),
             _ => None,
         }
@@ -141,6 +145,7 @@ impl Kind {
             Kind::BoneDragon => "bone_dragon",
             Kind::Hellgate => "hellgate",
             Kind::Torch => "torch",
+            Kind::BarrowDead => "barrow_dead",
         }
     }
 }
@@ -267,6 +272,19 @@ pub(crate) fn moment_sound(
             thud(&mut f, secs, if kind.big() { 55.0 } else { 110.0 }, 0.8);
             secs + 0.6
         }
+        (Kind::BarrowDead, Moment::Rise) => {
+            // The heap of bones in the alcove stirring, rattling together as it stands, a
+            // blade and a shield dragged up off the stone, and its feet set down.
+            bones(&mut f, &mut rec, 0.0, 6, &mut rng, 0.5);
+            bones(&mut f, &mut rec, 0.45, 12, &mut rng, 0.8);
+            let s = f.burst(0.6, 0.35, Biquad::bandpass(fs, 2_800.0, 1.5), 0.025, 0.08);
+            s.glide = Some((2_200.0, 3_600.0, 1.5));
+            rock(&mut f, 0.95, rng.range(380.0, 520.0), 0.25);
+            bones(&mut f, &mut rec, 1.1, 5, &mut rng, 0.4);
+            thud(&mut f, 1.3, 120.0, 0.5);
+            thud(&mut f, 1.55, 110.0, 0.4);
+            2.1
+        }
         (Kind::Hellgate, Moment::Rise) => {
             // The horned stones heave up out of the ground and the fire catches round the rim.
             if !rec.take(&mut f, "stone_grind", 0.0, 0.06, 1.6) {
@@ -306,7 +324,7 @@ pub(crate) fn moment_sound(
             }
             0.9
         }
-        (Kind::Skeleton, Moment::Step) => {
+        (Kind::Skeleton | Kind::BarrowDead, Moment::Step) => {
             // A foot bone clicking down, and the rest of it shaking with the step.
             f.strike(
                 0.0,
@@ -366,8 +384,8 @@ pub(crate) fn moment_sound(
             }
             2.6
         }
-        (Kind::BoneGolem | Kind::Skeleton | Kind::BoneDragon, Moment::Death) => {
-            let big = kind != Kind::Skeleton;
+        (Kind::BoneGolem | Kind::Skeleton | Kind::BarrowDead | Kind::BoneDragon, Moment::Death) => {
+            let big = !matches!(kind, Kind::Skeleton | Kind::BarrowDead);
             if big {
                 thud(&mut f, 0.0, 50.0, 1.0);
             }
@@ -721,7 +739,10 @@ pub(crate) fn minion_sounds(
             t.last = Some(p);
             let floor = p.y + t.kind.rises().unwrap_or(0.0);
             t.ground_y = Some(floor);
-            if t.kind.rises().is_some() || t.kind == Kind::Hellgate {
+            if t.kind == Kind::BarrowDead {
+                // Spawned standing (its root at the hips): up from the bones under it.
+                moments.push((e, t.kind, Moment::Rise, p - DVec3::Y * 0.6));
+            } else if t.kind.rises().is_some() || t.kind == Kind::Hellgate {
                 moments.push((e, t.kind, Moment::Rise, DVec3::new(p.x, floor, p.z)));
             }
             continue;
@@ -849,6 +870,10 @@ pub(crate) fn minion_sounds(
         let seed = st.seed();
         let f = moment_sound(fs, kind, moment, seed, &mut recordings, wait);
         let gain = match (moment, kind.big()) {
+            // The barrow's dead walk on their own boots too (the NPC module's footfalls): the
+            // bones are only the clatter over them, and a whole hall of them rises at once.
+            (Moment::Step, _) if kind == Kind::BarrowDead => -12.0,
+            (Moment::Rise, _) if kind == Kind::BarrowDead => -8.0,
             (Moment::Step, true) => -2.0,
             (Moment::Step, false) => 0.0,
             (Moment::Flap, _) => 3.0,
@@ -893,6 +918,8 @@ mod tests {
         assert_eq!(Kind::of_name("Imp"), Some(Kind::Imp));
         assert_eq!(Kind::of_name("Minion piece"), None);
         assert_eq!(Kind::of_name("Fallen"), None);
+        assert_eq!(Kind::of_name("Barrow soldier 7"), Some(Kind::BarrowDead));
+        assert_eq!(Kind::of_name("Barrow back door"), None);
         assert!(Kind::Golem.rises().is_some() && Kind::Imp.rises().is_none());
         assert!(Kind::Hellhound.stride().is_some() && Kind::Wisp.stride().is_none());
     }
@@ -912,13 +939,14 @@ mod tests {
             Kind::BoneDragon,
             Kind::Hellgate,
             Kind::Torch,
+            Kind::BarrowDead,
         ];
         for k in kinds {
             let mut ms = vec![Moment::Death];
             if k == Kind::BoneDragon {
                 ms.push(Moment::Flap);
             }
-            if k.rises().is_some() || k == Kind::Hellgate {
+            if k.rises().is_some() || matches!(k, Kind::Hellgate | Kind::BarrowDead) {
                 ms.push(Moment::Rise);
             }
             if k.stride().is_some() {

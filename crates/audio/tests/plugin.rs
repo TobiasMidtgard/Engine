@@ -8868,3 +8868,34 @@ fn hiding_in_a_chest_muffles_the_world_until_the_hero_climbs_out_and_a_guard_clo
     assert_eq!(app.world.resource::<Hiding>().muffle(), 0.0);
     assert_eq!(heard, vec!["hide.out_of_box"]);
 }
+
+#[test]
+fn the_barrows_dead_are_heard_rising_from_their_bones() {
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    app.update();
+    for (n, x) in [(1, -2.15), (2, 2.15)] {
+        app.world.spawn((
+            Name::new(format!("Barrow soldier {n}")),
+            Transform::from_xyz(x, 0.95, -3.0),
+        ));
+    }
+    // Not one of them.
+    app.world.spawn((
+        Name::new("Barrow back door"),
+        Transform::from_xyz(0.0, 1.0, -8.0),
+    ));
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("minion"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, vec!["minion.barrow_dead.rise"; 2]);
+}
