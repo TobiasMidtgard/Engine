@@ -6227,8 +6227,9 @@ fn timber(seed: u64) -> Vec3 {
     Vec3::new(0.33, 0.26, 0.18).lerp(Vec3::new(0.27, 0.26, 0.21), grey) * rng.range(0.75, 1.1)
 }
 
-/// How far a floating plank's top stands clear of the water, m.
-const PLANK_CLEAR: f32 = 0.012;
+/// How far a floating plank's top stands clear of the water, m (before the lift every piece
+/// gets, `crate::flotsam::LIFT_M`).
+const PLANK_CLEAR: f32 = 0.002;
 
 /// A loose board or a broken plank, one end snapped off ragged, riding low.
 pub fn plank(seed: u64) -> Vec<Part> {
@@ -6236,9 +6237,8 @@ pub fn plank(seed: u64) -> Vec<Part> {
     let len = rng.range(0.8, 1.7);
     let wide = rng.range(0.12, 0.24);
     let th = rng.range(0.022, 0.04);
-    // Waterlogged, low in the water, but its top a centimeter clear: with only millimeters
-    // clear the ripples covered it, and it was seen through a film of the water, as pale as
-    // the water's glow whatever its own colour (from a boat, pale dry boards laid on the water).
+    // Waterlogged, low in the water: its top just at the waterline (`crate::flotsam` lifts
+    // every piece clear of the drawn water's ripples).
     let y = PLANK_CLEAR - th * 0.5;
     let mut m = Mesh::default();
     // Split along its width into strips of a little different length: a splintered end.
@@ -6424,7 +6424,7 @@ pub fn sack(seed: u64) -> Vec<Part> {
         let crease = 0.012
             * (1.0 - (p.x * 9.0 + 2.5 * fbm3(p * 1.5, lump ^ 7, 2)).sin().abs() * 2.0)
             + 0.008 * fbm3(p * Vec3::new(9.0, 1.0, 12.0), lump ^ 11, 2);
-        let y = p.y * 0.05 + (humps + crease) * top + 0.03 * ear * top - 0.012;
+        let y = p.y * 0.05 + (humps + crease) * top + 0.03 * ear * top - 0.022;
         v.position = Vec3::new(p.x * sx * k, y, p.z * sz * k).into();
     }
     m.compute_normals();

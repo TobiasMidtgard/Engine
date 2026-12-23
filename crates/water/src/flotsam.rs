@@ -42,8 +42,21 @@ pub const CELL_M: f64 = 2.0;
 pub const REACH_M: f64 = 48.0;
 /// Pieces in a cell where the drift heaps the skin the most, at full litter (a share: 0..1).
 pub const HEAPED: f32 = 1.0;
-/// ... and over open water.
-pub const OPEN: f32 = 0.25;
+/// ... and over open water (at a quarter, from a boat a canal looked swept).
+pub const OPEN: f32 = 0.5;
+/// Small pieces drifting along with each piece, at full litter: this many on open water...
+pub const CROWD_OPEN: f32 = 1.0;
+/// ... more from this heap (`heaped`) on, packing into rafts of rubbish...
+pub const CROWD_FROM: f32 = 0.2;
+/// ... up to this many where it heaps the most.
+pub const CROWD_MAX: usize = 5;
+/// The small kinds that crowd round (indices into `KINDS`): stave, bottle, dead fish,
+/// refuse, straw.
+const CROWD_KINDS: [usize; 6] = [1, 4, 4, 7, 8, 9];
+/// How far every piece is lifted over the water as sampled, meters: the drawn water's ripples
+/// stand over it here and there, and a piece riding at the sampled height, its top a few
+/// millimeters out, was seen through a film of the water (a sodden sack read as a pale stone).
+pub const LIFT_M: f64 = 0.01;
 /// How far a piece wanders round its spot, meters.
 pub const WANDER_M: f32 = 0.35;
 /// How many looks of each kind.
@@ -141,6 +154,13 @@ static OFF: LazyLock<bool> =
     LazyLock::new(|| std::env::var_os("ENGINE_WATER_NO_FLOTSAM").is_some());
 /// How many of the [`KINDS`] drift, from the first: `ENGINE_WATER_FLOTSAM_KINDS=n` keeps only
 /// the first n (to compare a picture with and without the kinds added last).
+/// [`LIFT_M`], or `ENGINE_WATER_FLOTSAM_LIFT` (meters) to see what a piece hides under.
+static LIFT: LazyLock<f64> = LazyLock::new(|| {
+    std::env::var("ENGINE_WATER_FLOTSAM_LIFT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(LIFT_M)
+});
 static KINDS_USED: LazyLock<usize> = LazyLock::new(|| {
     std::env::var("ENGINE_WATER_FLOTSAM_KINDS")
         .ok()
@@ -408,7 +428,8 @@ pub fn flotsam_system(
             } else {
                 WANDER_M
             };
-            let share = (0.1 + 1.5 * litter).min(1.0) * (OPEN + (HEAPED - OPEN) * heaped(tex));
+            let heap = heaped(tex);
+            let share = (0.1 + 1.5 * litter).min(1.0) * (OPEN + (HEAPED - OPEN) * heap);
             if hash01(cell, 3) >= share {
                 why[2] += 1;
                 continue;
@@ -444,11 +465,91 @@ pub fn flotsam_system(
                     MeshRenderer::new(*mesh, *material),
                 ));
             }
+            // Rubbish drifts in company: out on the water a board has a bottle or a fish by it,
+            // and where the drift heaps it, it packs into rafts against the quays and in the
+            // corners, bottles, straw, cabbages and fish jammed round the timber, riding
+            // together. (One piece to a cell, from a boat the sump looked swept: a board here
+            // and there.) They ride with the piece, so they cost no more sampling of the water.
+            let crowd = (CROWD_OPEN
+                + smooth(CROWD_FROM, 0.8, heap) * (CROWD_MAX as f32 - CROWD_OPEN))
+                * (0.1 + 1.5 * litter).min(1.0);
+            let n = (crowd + hash01(cell, 9)).floor() as usize;
+            // (Out on the open water what drifts together lies looser.)
+            let loose = 1.0 + (1.0 - smooth(CROWD_FROM, 0.8, heap)) * 0.8;
+            let reach_z = if along {
+                (free - 0.2).clamp(0.0, 0.45)
+            } else {
+                0.45 * loose
+            };
+            for k in 0..n.min(CROWD_MAX) {
+                let salt = 10 + 4 * k as u64;
+                let small = CROWD_KINDS
+                    [(hash01(cell, salt) * CROWD_KINDS.len() as f32) as usize % CROWD_KINDS.len()];
+                if small >= *KINDS_USED {
+                    continue;
+                }
+                let v = (hash01(cell, salt + 1) * VARIANTS as f32) as usize % VARIANTS;
+                let side = if hash01(cell, salt + 2) < 0.5 {
+                    -1.0
+                } else {
+                    1.0
+                };
+                let off = DVec3::new(
+                    ((hash01(cell, salt + 3) - 0.5) * 2.0 * (half_len + 0.2) * loose) as f64,
+                    0.0,
+                    (side * (0.12 + reach_z * hash01(cell, salt + 102))) as f64,
+                );
+                let c = commands
+                    .spawn((
+                        Name::new("Flotsam crowd"),
+                        Transform::from_translation(off).with_rotation(Quat::from_rotation_y(
+                            hash01(cell, salt + 5) * std::f32::consts::TAU,
+                        )),
+                        ChildOf(e),
+                    ))
+                    .id();
+                for (mesh, material) in &look.looks[small * VARIANTS + v] {
+                    commands.spawn((
+                        Name::new("Flotsam part"),
+                        Transform::default(),
+                        ChildOf(c),
+                        MeshRenderer::new(*mesh, *material),
+                    ));
+                }
+            }
             flotsam.pieces.insert(cell, e);
         }
     }
     if flotsam.logged != flotsam.pieces.len() {
         flotsam.logged = flotsam.pieces.len();
+        if tracing::enabled!(tracing::Level::TRACE) {
+            let mut near: Vec<_> = flotsam
+                .pieces
+                .iter()
+                .filter_map(|(cell, e)| {
+                    let (p, tf) = pieces.get(*e).ok()?;
+                    Some((
+                        p.spot.distance(eye2),
+                        p.spot,
+                        tf.translation.y,
+                        pick(hash01(*cell, 4)),
+                    ))
+                })
+                .collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (d, s, y, kind) in near.iter().take(16) {
+                let h = water
+                    .sample(DVec3::new(s.x, eye.y, s.y))
+                    .map(|w| w.surface_height);
+                tracing::trace!(
+                    "flotsam near: {d:.1} m at {:.1} {:.1}: kind {kind}, rides {y:.3}, water {h:?}, field level {:.3}, eye {:.2}",
+                    s.x,
+                    s.y,
+                    field.level,
+                    eye.y
+                );
+            }
+        }
         tracing::debug!(
             "flotsam: {} pieces in reach (litter {litter:.2}) round {:.1} {:.1}; cells off the field {}, solid or at a wall {}, by chance {}",
             flotsam.pieces.len(),
@@ -487,7 +588,7 @@ pub fn flotsam_system(
         let side = DVec2::new(-dir.y, dir.x) * 0.15;
         let roll =
             ((h(at + side).unwrap_or(y) - h(at - side).unwrap_or(y)) / 0.3).atan() as f32 * 0.5;
-        tf.translation = DVec3::new(at.x, (y + (front + back) * 0.5) * 0.5, at.y);
+        tf.translation = DVec3::new(at.x, (y + (front + back) * 0.5) * 0.5 + *LIFT, at.y);
         tf.rotation = Quat::from_rotation_y(yaw)
             * Quat::from_rotation_z(pitch)
             * Quat::from_rotation_x(-roll);
