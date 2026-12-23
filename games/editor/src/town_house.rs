@@ -20,7 +20,7 @@ use crate::{theme, vantress_houses};
 
 /// The width of a bay and the height of a storey, meters.
 const BAY: f32 = 2.0;
-const STOREY: f32 = 2.8;
+pub const STOREY: f32 = 2.8;
 /// How near its place beside another house one has to point, meters.
 const REACH: f32 = 2.5;
 

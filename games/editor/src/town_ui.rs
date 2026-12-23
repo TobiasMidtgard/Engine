@@ -592,11 +592,26 @@ fn place(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             tool.drop_pick();
             tool.settle.kind = kind;
         }
-        if tool.settle.kind == Some(crate::town_settle::Kind::Quarter) {
-            if crate::town_house::parts(ui, &root, &mut tool.house) {
-                tool.settle.roll = tool.settle.roll.wrapping_add(1);
+        if let Some(kind) = tool.settle.kind.filter(|k| k.has_homes()) {
+            // (A quarter's closed rows are only made of parts.)
+            if kind != crate::town_settle::Kind::Quarter {
+                ui.horizontal(|ui| {
+                    ui.label(theme::dim("Homes"));
+                    ui.selectable_value(&mut tool.settle.rooms, false, "Out of parts")
+                        .on_hover_text(
+                            "Put together from modelled walls, windows, doors and roofs, no two \
+                             alike. The Parts brush on the Finish page changes them",
+                        );
+                    ui.selectable_value(&mut tool.settle.rooms, true, "With rooms")
+                        .on_hover_text("Built wall by wall, with furnished rooms to walk into");
+                });
             }
-            tool.settle.parts = tool.house.look.clone();
+            if kind == crate::town_settle::Kind::Quarter || !tool.settle.rooms {
+                if crate::town_house::parts(ui, &root, &mut tool.house) {
+                    tool.settle.roll = tool.settle.roll.wrapping_add(1);
+                }
+                tool.settle.parts = tool.house.look.clone();
+            }
         }
         if crate::town_keep::row(ui, &root, &mut tool.keep, &mut icons) {
             tool.drop_pick();

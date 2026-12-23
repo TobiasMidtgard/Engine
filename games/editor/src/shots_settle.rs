@@ -549,7 +549,8 @@ fn draw_roads(world: &mut World) {
 /// their places; `SETTLE_WAIT` is the frames before each; `SETTLE_HOUR` the hour. `SETTLE_ROLL`
 /// throws other dice for every place, `SETTLE_RUIN` lets them fall to ruin, `SETTLE_FOLK` is
 /// for how many seconds the village's people live there first (712, 713 look at them).
-/// `SETTLE_EVENING=off` keeps the windows dark, `SETTLE_WILD=off` the meadow bare;
+/// `SETTLE_PARTS` ("orath") names whose parts the homes are made of, `SETTLE_ROOMS=1` builds them
+/// wall by wall with rooms. `SETTLE_EVENING=off` keeps the windows dark, `SETTLE_WILD=off` the meadow bare;
 /// `SETTLE_TRY` ("site bearing out up bearing out up lens; ...") takes trial views from 730 on.
 pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
     let mut views = vec![
@@ -933,6 +934,10 @@ fn settle(dir: impl Into<PathBuf>, places: Sites, mut views: Vec<(usize, View)>)
             editor.build.settle.kind = Some(kind);
             editor.build.settle.size = size;
             editor.build.settle.roll = roll;
+            editor.build.settle.rooms = std::env::var("SETTLE_ROOMS").is_ok();
+            if let Ok(look) = std::env::var("SETTLE_PARTS") {
+                editor.build.settle.parts = look;
+            }
             editor.build.turns = turns;
             let from = view(k, [30.0, 150.0, 70.0], [0.0, 0.0, 0.0], 42.0, "");
             look(world, editor, &from);

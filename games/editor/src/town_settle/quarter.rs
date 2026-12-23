@@ -154,7 +154,7 @@ impl Site<'_> {
 
     /// Rows of houses wall to wall down one side of a street, an alley between one row and the
     /// next.
-    fn terraces(&mut self, way: &[DVec2], width: f64, side: f64, made: &HouseMade) {
+    pub(super) fn terraces(&mut self, way: &[DVec2], width: f64, side: f64, made: &HouseMade) {
         let len = length(way);
         let mut s = self.rng.range(0.6, 3.0);
         while s + 6.0 < len {
@@ -245,7 +245,7 @@ impl Site<'_> {
     }
 
     /// What stands at a house's front wall, off its door and out of the street.
-    fn goods(&mut self, piece: &KitPiece, rect: &Rect) {
+    pub(super) fn goods(&mut self, piece: &KitPiece, rect: &Rect) {
         let plan = engine_kit::house::plan(piece, &engine_kit::house::traits(&piece.look));
         let doors: Vec<f64> = plan
             .parts
@@ -271,7 +271,9 @@ impl Site<'_> {
                 half: DVec2::new(wide, deep) * 0.5,
                 yaw: rect.yaw,
             };
-            if self.plan.taken.iter().any(|t| t.meets(&spot, 0.05)) {
+            if self.plan.taken.iter().any(|t| t.meets(&spot, 0.05))
+                || self.kind != Kind::Quarter && self.plan.ways.iter().any(|w| w.meets(&spot, 0.0))
+            {
                 continue;
             }
             let turn = if name == "crate" {
@@ -290,7 +292,7 @@ impl Site<'_> {
 }
 
 /// How wide a road of a kind is, meters.
-fn width(kind: &str) -> f64 {
+pub(super) fn width(kind: &str) -> f64 {
     crate::town_lines::find(kind).map_or(3.0, |k| k.width as f64)
 }
 

@@ -76,10 +76,10 @@ fn lay_out(world: &mut World, look: &Look) {
     for (full, row) in rows {
         z -= row.iter().map(|r| r.1.size[1] as f64).fold(0.0, f64::max) + 0.35;
         for (x, part, mesh) in row {
-            // (On its back, whatever of it is behind the wall's face.)
+            // (On its back on the cobbles, whatever of it is behind the wall's face.)
             let back = mesh.vertices.iter().map(|v| v.position[2]);
             let up = -back.fold(0.0, f32::min) as f64;
-            let at = LAID_OUT + DVec3::new(-(x + (WIDE - full) * 0.5), up + 0.03, z);
+            let at = LAID_OUT + DVec3::new(-(x + (WIDE - full) * 0.5), up + 0.11, z);
             let mesh = world.resource_mut::<Assets<Mesh>>().add((**mesh).clone());
             world.spawn((
                 Name::new(part.name),
@@ -290,8 +290,8 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             978,
             "apart_and_merged",
             hour,
-            (APART + MERGED) * 0.5 + v(1.0, 3.2, -15.5),
-            (APART + MERGED) * 0.5 + v(0.6, 6.3, 0.0),
+            (APART + MERGED) * 0.5 + v(-1.2, 3.8, -21.0),
+            (APART + MERGED) * 0.5 + v(-1.2, 6.6, 0.0),
         ),
     ];
     let tries = std::env::var("HOUSE_TRY").unwrap_or_default();

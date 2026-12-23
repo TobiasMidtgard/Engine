@@ -32,6 +32,7 @@ use crate::town_dress::{self, Drawn};
 use crate::town_icons;
 use crate::undo::Command;
 
+mod made;
 mod places;
 mod quarter;
 
@@ -182,8 +183,10 @@ pub struct Settle {
     pub grass: bool,
     /// Nobody has lived there for a long time.
     pub fallen: bool,
-    /// Whose parts a quarter's houses are made of (`engine_kit::house::look`).
+    /// Whose parts its homes are made of (`engine_kit::house::look`).
     pub parts: String,
+    /// Homes built wall by wall, with rooms to walk into, instead of out of parts.
+    pub rooms: bool,
     pub hover: Option<DVec3>,
     plan: Option<(String, Plan)>,
     /// The ground felt so far, on a lattice of [`FEEL`] (`None`: water, or something built).
@@ -199,6 +202,7 @@ impl Default for Settle {
             grass: true,
             fallen: false,
             parts: "oak".into(),
+            rooms: false,
             hover: None,
             plan: None,
             felt: HashMap::new(),
@@ -221,6 +225,10 @@ pub struct Lot {
     /// How far its footing goes down (0: the floor's own does), and the steps' rise.
     pub footing: f64,
     pub steps: f64,
+    /// How far its door is from the middle of its front (`None`: it has none).
+    pub door: Option<f64>,
+    /// The house out of parts that stands here instead of the blueprint's.
+    pub made: Option<KitPiece>,
 }
 
 impl Lot {
@@ -336,7 +344,9 @@ struct Site<'a> {
 }
 
 /// Lays `kind` out about `middle`, its main street (or its gate) toward `yaw`, `roll`ed.
-/// `parts` names the look of houses made of parts. `ground` tells how high the ground lies at a point, `None` where nothing can stand.
+/// `parts` names the look its homes are made of parts of; empty for homes built wall by wall
+/// (a city quarter has none of those). `ground` tells how high the ground lies at a point,
+/// `None` where nothing can stand.
 pub fn lay_out(
     kind: Kind,
     size: usize,
@@ -359,11 +369,18 @@ pub fn lay_out(
             _ => [Cover::Slate, Cover::Clay, Cover::Shingle],
         };
     }
-    let look = Look {
+    let mut look = Look {
         parts: parts.into(),
         stone: [25, 40, 60][rng.below(3) as usize],
         roofs,
     };
+    if !parts.is_empty() {
+        // (The inn and the chapel go with the homes.)
+        (look.stone, look.roofs) = match parts {
+            "orath" => (100, [Cover::Clay; 3]),
+            _ => (20, [Cover::Slate, Cover::Slate, Cover::Shingle]),
+        };
+    }
     let mut site = Site {
         ground,
         rng,
@@ -389,6 +406,7 @@ pub fn lay_out(
         Kind::Abbey => site.abbey(size, middle, yaw),
         Kind::Camp => site.camp(size, middle, yaw),
     }
+    site.leavings();
     site.plan
 }
 
@@ -425,9 +443,18 @@ pub fn seat(
     size: [i32; 3],
     rect: &Rect,
 ) -> Option<Seat> {
+    sits(ground, door_of(key, size), rect)
+}
+
+/// The same for anything on `rect` with its door `door` from the middle of its front.
+fn sits(
+    ground: &mut dyn FnMut(DVec2) -> Option<f64>,
+    door: Option<f64>,
+    rect: &Rect,
+) -> Option<Seat> {
     let (low, high) = lie(ground, rect)?;
     let mut steps = 0.0;
-    if let Some(x) = door_of(key, size) {
+    if let Some(x) = door {
         let front = rect.point(x / rect.half.x, 1.0);
         let up = high + 0.12 - ground(front + facing(rect.yaw) * 1.4)?;
         if up > DOORSTEP {
@@ -468,6 +495,8 @@ impl Seat {
                 0.0
             },
             steps: self.steps,
+            door: door_of(key, size),
+            made: None,
         }
     }
 }
@@ -626,9 +655,20 @@ impl Site<'_> {
     /// ground and out of the road.
     fn house(&mut self, house: House, mid: DVec2, yaw: f64, gap: f64, slope: f64) -> bool {
         let (key, size, style, cover, hip) = house;
-        let Some(wide) = footprint(key, size) else {
+        let Some(mut wide) = footprint(key, size) else {
             return false;
         };
+        let of_parts = self.of_parts(key);
+        let mut mid = mid;
+        if of_parts {
+            // (No deeper than a roof spans well, its front where it was; some a bay narrower.)
+            let deep = wide.y.min(8.0);
+            mid += facing(yaw) * (wide.y - deep) * 0.5;
+            wide.y = deep;
+            if self.rng.chance(40) {
+                wide.x -= 2.0;
+            }
+        }
         let rect = Rect {
             mid,
             half: wide * 0.5,
@@ -637,14 +677,19 @@ impl Site<'_> {
         if !self.free(&rect, gap) {
             return false;
         }
-        let Some(seat) = seat(self.ground, key, size, &rect) else {
+        let made = of_parts.then(|| self.made(key, size, hip, wide));
+        let door = match &made {
+            Some(made) => made::door(made),
+            None => door_of(key, size),
+        };
+        let Some(seat) = sits(self.ground, door, &rect) else {
             return false;
         };
         if seat.high - seat.low > slope || seat.steps > 2.2 {
             return false;
         }
         if seat.steps > 0.0 {
-            let x = door_of(key, size).unwrap_or(0.0);
+            let x = door.unwrap_or(0.0);
             let front = rect.point(x / rect.half.x, 1.0);
             let reach = footing::steps_reach(seat.steps as f32) as f64 + 0.2;
             let flight = Rect {
@@ -658,7 +703,7 @@ impl Site<'_> {
             self.plan.taken.push(flight);
         }
         let lot = seat.lot(key, size, (style, cover, hip), &rect);
-        self.plan.lots.push(lot);
+        self.plan.lots.push(Lot { door, made, ..lot });
         self.plan.taken.push(rect);
         true
     }
@@ -794,7 +839,7 @@ impl Site<'_> {
             ) {
                 continue;
             }
-            let Some(door) = door_of(lot.key, lot.size) else {
+            let Some(door) = lot.door else {
                 continue;
             };
             let (yaw, wide) = (lot_yaw(&lot), lot.wide);
@@ -1617,11 +1662,15 @@ impl Site<'_> {
         let far = |q: DVec2| q.distance(middle) / r;
         let inside = main.clone();
         let first = self.plan.lots.len();
-        self.rows(&inside, 4.6, first + most * 3 / 5, &far);
-        for way in &ways {
-            let share = (most - most * 3 / 5) / ways.len().max(1) + 2;
-            let so_far = self.plan.lots.len();
-            self.rows(way, 1.6, so_far + share, &far);
+        if self.look.parts.is_empty() {
+            self.rows(&inside, 4.6, first + most * 3 / 5, &far);
+            for way in &ways {
+                let share = (most - most * 3 / 5) / ways.len().max(1) + 2;
+                let so_far = self.plan.lots.len();
+                self.rows(way, 1.6, so_far + share, &far);
+            }
+        } else {
+            self.closed_rows(&main, &ways, middle, r);
         }
         self.lamps(&main, 4.6, 13.0);
         let within = self.plan.lots.len();
@@ -1864,19 +1913,24 @@ pub fn plan_at<'a>(
     let kind = tool.kind?;
     let at = snapped(hit);
     let key = format!(
-        "settle:{kind:?}:{}:{}:{}:{turns}:{}:{}",
-        tool.size, tool.roll, tool.parts, at.x, at.z
+        "settle:{kind:?}:{}:{}:{}:{}:{turns}:{}:{}",
+        tool.size, tool.roll, tool.parts, tool.rooms, at.x, at.z
     );
     if tool.plan.as_ref().is_none_or(|(k, _)| *k != key) {
         let mut ground = felt_ground(world, &mut tool.felt, at.y);
         let yaw = turns as f64 * FRAC_PI_2;
+        let parts = if tool.rooms && kind != Kind::Quarter {
+            ""
+        } else {
+            &tool.parts
+        };
         let plan = lay_out(
             kind,
             tool.size,
             flat(at),
             yaw,
             tool.roll,
-            &tool.parts,
+            parts,
             &mut ground,
         );
         tool.plan = Some((key, plan));
@@ -1941,7 +1995,10 @@ pub fn ghost(tool: &Settle) -> Option<(Vec<(KitPiece, Transform)>, String)> {
         let storeys = blueprints::find(lot.key).map_or(lot.size[2], |b| {
             if b.sized { lot.size[2] } else { b.size[2] }
         });
-        let top = storeys as f64 * LEVEL;
+        let top = match &lot.made {
+            Some(made) => made.size().y as f64,
+            None => storeys as f64 * LEVEL,
+        };
         add(
             KitPiece::new("footing", Style::Stone).sized([w - 0.4, top as f32, d - 0.4]),
             mid + DVec3::Y * top,
@@ -2118,11 +2175,27 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
     let fallen = editor.build.settle.fallen;
     let (mut houses, mut roots) = (Vec::new(), Vec::new());
     let mut brush = Rng::new(editor.build.settle.roll.wrapping_mul(97) + 5);
+    let mut made = 0;
+    let plain = plan.loose.iter().all(|(p, _)| p.piece != "house")
+        && plan.lots.iter().all(|l| l.made.is_none());
     for lot in &plan.lots {
+        if let Some(piece) = &lot.made {
+            let f = (lot.at.translation, lot.at.rotation.as_dquat());
+            let mid = DVec3::new(lot.wide.x * 0.5, 0.0, lot.wide.y * 0.5);
+            let (e, cmd) = town::spawn_kit(world, piece, town::to_world(f, turned(mid, 0.0)), None);
+            commands.push(cmd);
+            roots.push(e);
+            for (piece, at) in under(lot) {
+                commands.push(town::spawn_kit(world, &piece, town::to_world(f, at), None).1);
+            }
+            made += 1;
+            continue;
+        }
         let mut bp = blueprints::plan(lot.key, lot.size, lot.style, lot.cover, lot.hip);
         // Half the homes were painted since they were built, in colours that keep the peace.
         let quiet = engine_kit::paint::quiet(lot.style);
-        let home = matches!(lot.key, "cottage" | "house" | "inn") && !quiet.is_empty();
+        // (Beside houses of weathered boards none of that.)
+        let home = matches!(lot.key, "cottage" | "house" | "inn") && !quiet.is_empty() && plain;
         if home && brush.chance(50) {
             let scheme =
                 engine_kit::paint::SCHEMES[quiet[brush.below(quiet.len() as u32) as usize]];
@@ -2151,7 +2224,11 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
         }
     }
     for (piece, at) in &plan.loose {
-        commands.push(town::spawn_kit(world, piece, *at, None).1);
+        let (e, cmd) = town::spawn_kit(world, piece, *at, None);
+        commands.push(cmd);
+        if piece.piece == "house" {
+            roots.push(e);
+        }
     }
     // What people leave about their houses, off the neighbours' plots and the roads.
     let clear = |p: DVec3| {
@@ -2177,7 +2254,7 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
     for (species, at, size) in &plan.trees {
         commands.extend(plant(world, species, *at, *size));
     }
-    let n = houses.len() + plan.homes() - plan.lots.len();
+    let n = houses.len() + made + plan.homes() - plan.lots.len();
     let t = editor::now(world);
     let label = kind.label().to_lowercase();
     editor.history.record(
@@ -2212,7 +2289,7 @@ pub fn under(lot: &Lot) -> Vec<(KitPiece, Transform)> {
         ));
     }
     if lot.steps > 0.0
-        && let Some(x) = door_of(lot.key, lot.size)
+        && let Some(x) = lot.door
     {
         let size = [FLIGHT as f32, lot.steps as f32, 0.0];
         let rail = if lot.steps > 0.75 {
@@ -2275,7 +2352,8 @@ fn plant(world: &mut World, species: &str, at: DVec3, size: f32) -> Option<Comma
 pub fn picture(kind: Kind) -> Vec<(KitPiece, Transform)> {
     // (A camp without its stakes looks like nothing much.)
     let size = usize::from(kind == Kind::Camp);
-    let plan = lay_out(kind, size, DVec2::ZERO, 0.0, 1, "oak", &mut |_| Some(0.0));
+    let parts = if kind == Kind::Quarter { "oak" } else { "" };
+    let plan = lay_out(kind, size, DVec2::ZERO, 0.0, 1, parts, &mut |_| Some(0.0));
     let mut out = Vec::new();
     for lot in &plan.lots {
         let f = (lot.at.translation, lot.at.rotation.as_dquat());
