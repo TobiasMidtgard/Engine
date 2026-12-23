@@ -91,6 +91,10 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     (clips::KNOCK_DOOR, clips::KNOCK_DOOR, 0.2, 0.3),
     (clips::UNLOCK_DOOR, clips::UNLOCK_DOOR, 0.2, 0.3),
     (clips::OPEN_DOOR, clips::OPEN_DOOR, 0.15, 0.3),
+    // Sat at a table: spoonfuls of stew, a pull at the ale, a toast across it (dining.rs).
+    (clips::EAT, clips::EAT, 0.3, 0.35),
+    (clips::DRINK_SEATED, clips::DRINK_SEATED, 0.3, 0.35),
+    (clips::TOAST_SEATED, clips::TOAST_SEATED, 0.3, 0.35),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
@@ -125,6 +129,8 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::ESCORTING, clips::ESCORT_HOLD, true),
     // The knife held out low at someone (threaten.rs).
     (clips::MENACE, clips::MENACING, true),
+    // Sat at a table, the forearms on it (dining.rs).
+    (clips::AT_TABLE, clips::DINING, false),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[
@@ -278,6 +284,13 @@ fn params_of(
         any = true;
         legs = true;
     }
+    // Sat (a bench, a chair): the graph sits down, stays sat, gets up again.
+    let sit = get(clips::SIT).clamp(0.0, 1.0);
+    mine.set(clips::SIT, sit);
+    if sit > 0.5 {
+        any = true;
+        legs = true;
+    }
     mine.set(clips::CROUCHED, crouched);
     (any, legs)
 }
@@ -386,6 +399,12 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         / crate::takedown::scale(world, h).max(0.1);
     // Lying, the crawl at the hero's pace (the game holds the hero and moves it).
     let lying = acts.params.get(clips::PRONED) > 0.01;
+    // Sat, sitting down or getting up: held where the game put the hero, the whole body.
+    let sat = acts.params.get(clips::SIT) > 0.5
+        || acts
+            .states
+            .iter()
+            .any(|s| s == clips::SIT_DOWN || s == clips::SEATED || s == clips::SIT_UP);
     acts.params
         .set(SPEED, if dragging || lying { pace } else { 0.0 });
     // A drop from above comes in at once: its first frame carries on the fall, the hips still
@@ -446,6 +465,7 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         .is_some_and(|(n, _)| n.starts_with(TRIGGER_PREFIX));
     let free = taking
         || lying
+        || sat
         || (loco.grounded
             && matches!(
                 loco.mode,
@@ -460,7 +480,7 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         acts.weight = 1.0;
     }
     let moving = Vec2::new(loco.velocity.x, loco.velocity.z).length() > MOVING;
-    acts.upper = !dragging && !lying && (moving || !(whole || legs));
+    acts.upper = !dragging && !lying && !sat && (moving || !(whole || legs));
     if acts.weight > 0.0
         && let Some(mut pose) = world.get::<SkeletonPose>(h).cloned()
     {

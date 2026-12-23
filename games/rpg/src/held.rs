@@ -61,6 +61,10 @@ pub enum Kit {
     Flask,
     /// A door key, turned in the lock.
     Key,
+    /// A wooden spoon, eating at a table (dining.rs).
+    Spoon,
+    /// The tankard off the table, drunk from or raised (dining.rs).
+    Tankard,
 }
 
 /// The coil is in the fist from here until the knot is pulled tight (the animation's tie, s).
@@ -124,6 +128,15 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
             clips::UNLOCK_DOOR => (clips::KEY_TAKEN_AT..clips::KEY_STOWED_AT)
                 .contains(&t)
                 .then_some(Kit::Key),
+            clips::EAT => (clips::SPOON_TAKEN_AT..clips::SPOON_LAID_AT)
+                .contains(&t)
+                .then_some(Kit::Spoon),
+            clips::DRINK_SEATED => (clips::TANKARD_TAKEN_AT..clips::DRINK_SET_DOWN_AT)
+                .contains(&t)
+                .then_some(Kit::Tankard),
+            clips::TOAST_SEATED => (clips::TANKARD_TAKEN_AT..clips::TOAST_SET_DOWN_AT)
+                .contains(&t)
+                .then_some(Kit::Tankard),
             _ => None,
         };
         if kit.is_some() {
@@ -156,6 +169,8 @@ pub fn tool(kit: Kit) -> Option<Tool> {
         Kit::Whet => Tool::Whet,
         Kit::Dagger => Tool::Dagger,
         Kit::Key => Tool::DoorKey,
+        Kit::Spoon => Tool::Spoon,
+        Kit::Tankard => Tool::Cup,
         Kit::Purse | Kit::Cloak | Kit::Rope | Kit::Roll | Kit::Flask => return None,
     })
 }
@@ -555,5 +570,36 @@ mod tests {
         hold_kit(&mut w);
         assert_eq!(count(&mut w), 0);
         assert_eq!(w.resource::<Held>().kit, None);
+    }
+
+    /// At a table: the spoon in the fist through the spoonfuls, the tankard while it is off
+    /// the table (drunk from, or raised to someone across it).
+    #[test]
+    fn at_table_the_spoon_and_the_tankard_are_in_hand_while_held() {
+        let none = |_: &str| 0.0;
+        assert_eq!(kit_for(none, Some((clips::EAT, 0.1))), None);
+        assert_eq!(kit_for(none, Some((clips::EAT, 2.0))), Some(Kit::Spoon));
+        assert_eq!(
+            kit_for(none, Some((clips::EAT, clips::EAT_SECS - 0.1))),
+            None
+        );
+        assert_eq!(
+            kit_for(none, Some((clips::DRINK_SEATED, 2.0))),
+            Some(Kit::Tankard)
+        );
+        assert_eq!(
+            kit_for(
+                none,
+                Some((clips::DRINK_SEATED, clips::DRINK_SEATED_SECS - 0.1))
+            ),
+            None
+        );
+        assert_eq!(
+            kit_for(none, Some((clips::TOAST_SEATED, clips::CLINK_AT))),
+            Some(Kit::Tankard)
+        );
+        assert!(matches!(tool(Kit::Spoon), Some(Tool::Spoon)));
+        assert!(matches!(tool(Kit::Tankard), Some(Tool::Cup)));
+        assert!(!parts(Kit::Spoon).is_empty());
     }
 }

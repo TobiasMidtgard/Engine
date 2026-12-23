@@ -883,7 +883,10 @@ fn common_room(b: &mut Builder, flue: DVec3) {
         flue.to_array(),
     );
     // Three tables with benches either side; a chair spot at each bench place. A lantern
-    // hangs over each from the ceiling on its chain, a candle burns on it.
+    // hangs over each from the ceiling on its chain, a candle burns on it. The tables are the
+    // animation module's for a meal (`TABLE_HEIGHT` high, their edges `TABLE_NEAR` ahead of
+    // the places, a bowl and a tankard at each, dining.rs): 0.6 m across, the two places
+    // facing over it 0.75 m apart.
     for (k, (tx, tz)) in [(-4.2, -2.2), (-1.4, -2.2), (-1.8, 1.0)]
         .into_iter()
         .enumerate()
@@ -896,23 +899,24 @@ fn common_room(b: &mut Builder, flue: DVec3) {
             1.15,
             LitHours::always(),
         );
-        let (cx, cz) = if k == 2 { (0.3, 0.15) } else { (-0.35, 0.1) };
+        // Between the places, clear of the bowls, the tankards and the dice tray.
+        let (cx, cz) = [(0.0, -0.05), (-0.2, 0.0), (0.0, 0.0)][k];
         b.lamp(
             "tavern table candle",
             candle(13.0),
-            [tx + cx, y + 0.76, tz + cz],
+            [tx + cx, y + 0.74, tz + cz],
             0.85,
             LitHours::always(),
         );
         b.furniture(
             "tavern table",
-            [tx - 0.8, y, tz - 0.42],
-            [tx + 0.8, y + 0.76, tz + 0.42],
+            [tx - 0.8, y, tz - 0.3],
+            [tx + 0.8, y + 0.74, tz + 0.3],
             30.0,
             true,
         );
         for side in [-1.0f64, 1.0] {
-            let bz = tz + side * 0.72;
+            let bz = tz + side * 0.755;
             b.furniture(
                 "tavern bench",
                 [tx - 0.75, y, bz - 0.15],
@@ -941,7 +945,7 @@ fn common_room(b: &mut Builder, flue: DVec3) {
         }
     }
     // A dice tray on the hearth table, east of its candle: Bones with whoever's in.
-    crate::dice::board(b, COMMON, [-3.82, y + 0.76, -2.2], 0.0, 1.25, 0.76);
+    crate::dice::board(b, COMMON, [-3.82, y + 0.74, -2.2], 0.0, 1.25, 0.74);
     // The bar along the partition: the counter, barrels behind it, the innkeeper's place.
     b.furniture(
         "tavern bar",
@@ -1022,20 +1026,20 @@ fn common_room(b: &mut Builder, flue: DVec3) {
         timber(),
     );
     // On the tables: a jug, bread.
-    b.item("tavern table jug", "ale", 1, [-1.2, y + 0.78, -2.1], 0.0);
+    b.item("tavern table jug", "ale", 1, [-1.2, y + 0.76, -2.1], 0.0);
     // A tale someone left on the back table.
     b.item(
         "tavern table book",
         "the_crownless_king_and_the_well",
         1,
-        [-2.3, y + 0.785, 0.85],
+        [-2.3, y + 0.765, 0.85],
         25.0,
     );
     b.item(
         "tavern table bread",
         "festival_bread",
         1,
-        [-4.0, y + 0.8, -2.3],
+        [-1.45, y + 0.78, 1.12],
         0.0,
     );
     common_dressing(b);
@@ -1206,15 +1210,15 @@ fn common_dressing(b: &mut Builder) {
             });
         }
     });
-    // On the tables: tankards and bowls.
-    let table = y + 0.76;
+    // On the tables: tankards and bowls, left where nobody sits to eat (the places' own are
+    // set down when they do, dining.rs).
+    let table = y + 0.74;
     for (x, z, bowl) in [
-        (-4.6f32, -2.0f32, false),
-        (-4.45, -2.45, true),
-        (-1.0, -2.35, false),
-        (-0.8, -1.95, false),
-        (-1.15, 0.8, false),
-        (-0.95, 1.2, true),
+        (-4.93f32, -2.2f32, false),
+        (-1.85, -2.2, false),
+        (-2.05, -2.2, true),
+        (-1.35, 0.9, false),
+        (-2.2, 1.15, true),
     ] {
         k.place(ob::at(Vec3::new(x, table, z), x * 3.0), |k| {
             if bowl {

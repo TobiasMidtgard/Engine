@@ -53,6 +53,7 @@ mod cave;
 mod craft;
 mod delve;
 mod dice;
+mod dining;
 mod dogs;
 mod doors;
 mod down;
@@ -398,6 +399,7 @@ fn main() {
     veins::register(&mut app);
     fishing::register(&mut app);
     dice::register(&mut app);
+    dining::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

@@ -9817,6 +9817,183 @@ fn steps() -> Vec<Step> {
             frames: 100,
             check: None,
         },
+        Step {
+            name: "429_supper_at_the_inn",
+            // Round 50, a meal at the inn. Evening in the tavern's common room: the fire lit,
+            // Wenna Kell behind the bar, Joss Arn and Perrin Dace over their ale at the middle
+            // table; the hero at the hearth table's bench, Vessa Thorn by the fire, "Sit at the
+            // table".
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 19.2);
+                for id in ["tobb", "innkeeper", "shepherd", "fisherman"] {
+                    call(w, "game.people", json!({"remove": id}));
+                }
+                call(w, "rpg.give", json!({"item": "chit", "count": 40}));
+                let me = inn(w, -4.6, -1.0);
+                hero_at(w, me, Vec3::NEG_Z, 3.4, -0.14);
+                for (id, at) in [
+                    ("innkeeper", inn(w, 1.35, -0.6)),
+                    ("shepherd", inn(w, -1.0, -2.575)),
+                    ("fisherman", inn(w, -1.0, -1.825)),
+                ] {
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": id, "at": [at.x, at.y, at.z]}),
+                    );
+                }
+                vessa_along(w);
+                do_soon(w, 3, |w| {
+                    if let Some(v) = named(w, WENNA) {
+                        let at = inn(w, 1.35, -0.6);
+                        stand(w, v, at, DVec3::NEG_X);
+                    }
+                    for (who, seat) in [(JOSS, "tavern seat 5"), (PERRIN, "tavern seat 7")] {
+                        let (Some(e), Some(s)) = (named(w, who), named(w, seat)) else {
+                            tracing::warn!("tour: no {who} or {seat}");
+                            continue;
+                        };
+                        if !crate::dining::sit(w, e, s) {
+                            tracing::warn!("tour: {who} not sat at {seat}");
+                        }
+                    }
+                    if let Some(v) = named(w, VESSA) {
+                        heal_arm(w, v);
+                        let at = inn(w, -5.55, -1.45);
+                        let mut t = Transform::from_translation(at);
+                        if let Some(q) = crate::alarm::facing_turn(Vec3::X) {
+                            t.rotation = q;
+                        }
+                        w.entity_mut(v).insert((t, GlobalTransform::from(t)));
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, -0.3, 3.4, -0.14));
+                do_soon(w, 42, |w| log_meal(w, "429"));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "430_sit_at_the_table",
+            // E: the hero sits down on the bench, forearms on the table; Vessa comes round the
+            // table's end and sits across from them. Seen from the room, the fire beyond.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(seat)) = (hero(w), named(w, "tavern seat 2")) else {
+                        return;
+                    };
+                    if !crate::dining::sit(w, h, seat) {
+                        tracing::warn!("tour: the hero not sat");
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 1.45, 2.6, -0.12));
+                do_soon(w, 40, crate::dining::hurry_joining);
+                do_soon(w, 62, |w| log_meal(w, "430"));
+            },
+            frames: 64,
+            check: None,
+        },
+        Step {
+            name: "431_stew_and_ale",
+            // "Order stew and ale (24 chits)": Wenna comes over from the bar and sets a bowl and
+            // a tankard in front of each from the table's head, "Two stews, two ales. Mind the
+            // bowls, they're hot."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    if !crate::dining::order(w) {
+                        tracing::warn!("tour: no meal ordered");
+                    }
+                });
+                do_soon(w, 8, |w| turn_camera(w, 1.5, 3.2, -0.1));
+                do_soon(w, 198, |w| log_meal(w, "431"));
+            },
+            frames: 200,
+            check: None,
+        },
+        Step {
+            name: "432_spoonfuls",
+            // "Eat the stew": spoonfuls from the bowl, the left hand steadying it; Vessa eats
+            // too.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(h) = hero(w) else { return };
+                    if !crate::dining::eat(w, h) {
+                        tracing::warn!("tour: the stew not eaten");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.9, 2.1, -0.1));
+                do_soon(w, 62, |w| log_meal(w, "432"));
+            },
+            frames: 64,
+            check: None,
+        },
+        Step {
+            name: "433_to_the_road",
+            // "Drink to Vessa Thorn": both raise their tankards and clink them over the middle of
+            // the table, "To the road, and to whatever's at the end of it!"
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 64, |w| {
+                    let (Some(h), Some(v)) = (hero(w), named(w, VESSA)) else {
+                        return;
+                    };
+                    if !crate::dining::toast(w, h, v) {
+                        tracing::warn!("tour: no toast");
+                    }
+                });
+                do_soon(w, 66, |w| turn_camera(w, 1.57, 2.4, -0.05));
+                do_soon(w, 92, |w| log_meal(w, "433"));
+            },
+            frames: 94,
+            check: None,
+        },
+        Step {
+            name: "434_a_long_draught",
+            // A long pull at the ale, the tankard up; Vessa takes hers after.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 82, |w| {
+                    let Some(h) = hero(w) else { return };
+                    if !crate::dining::drink(w, h) {
+                        tracing::warn!("tour: no drink");
+                    }
+                });
+                do_soon(w, 96, |w| {
+                    if let Some(v) = named(w, VESSA) {
+                        crate::dining::drink(w, v);
+                    }
+                });
+                do_soon(w, 84, |w| turn_camera(w, 2.0, 2.4, -0.1));
+                do_soon(w, 116, |w| log_meal(w, "434"));
+            },
+            frames: 118,
+            check: None,
+        },
+        Step {
+            name: "435_up_from_the_table",
+            // The move keys: up off the bench and a step back, Vessa up with them; the bowls and
+            // tankards left on the table.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 52, |w| {
+                    let Some(h) = hero(w) else { return };
+                    crate::dining::get_up(w, h);
+                });
+                do_soon(w, 54, |w| turn_camera(w, 1.75, 3.0, -0.14));
+                do_soon(w, 88, |w| log_meal(w, "435"));
+            },
+            frames: 90,
+            check: None,
+        },
     ]
 }
 
@@ -9839,6 +10016,40 @@ fn log_welcome(w: &mut World, tag: &str) {
     tracing::info!(
         "tour {tag}: {door} welcomed {welcomed:?}; Tobb at {tobb:?} opinion {opinion:?}; \
          tending {tending:?}; Vessa {vessa:?}; {hurt}"
+    );
+}
+
+/// Round 50's drinkers at the inn.
+const JOSS: &str = "Joss Arn";
+const PERRIN: &str = "Perrin Dace";
+
+/// A point on the tavern's common room floor, in its own frame (x along the room, z across).
+fn inn(w: &World, x: f64, z: f64) -> DVec3 {
+    w.resource::<stage::Site>()
+        .at(crate::tavern::TAVERN + DVec3::new(x, 2.5, z))
+}
+
+/// Vessa's arm better: no sling, no hand clutched to it.
+fn heal_arm(w: &mut World, v: Entity) {
+    w.entity_mut(v).remove::<crate::wounded::Wounded>();
+    if let Some(mut p) = w.get_mut::<engine::world::animation::AnimationParams>(v) {
+        for name in ["sling_l", "sling_r", "clutch"] {
+            p.set(name, 0.0);
+        }
+    }
+}
+
+/// Who sits where, what is on the table, the meal on its way (round 50).
+fn log_meal(w: &mut World, tag: &str) {
+    let wenna = named(w, WENNA).and_then(|e| w.get::<Transform>(e).map(|t| t.translation));
+    let vessa = named(w, VESSA).and_then(|e| w.get::<Transform>(e).map(|t| t.translation));
+    let chits = hero(w)
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map(|b| (b.chits, b.count("hunters_stew"), b.count("ale")));
+    let table = crate::dining::summary(w);
+    tracing::info!(
+        "tour {tag}: {table}; Wenna at {wenna:?}; Vessa at {vessa:?}; hero chits, stew, ale \
+         {chits:?}"
     );
 }
 
