@@ -126,6 +126,8 @@ pub fn nearest_on(reach: &CreekReach, p: DVec3) -> Option<(DVec3, f32, f32, f32,
 struct Slot {
     id: VoiceId,
     position: DVec3,
+    /// Whether it plays the water recordings.
+    recorded: bool,
 }
 
 /// The creeks being heard, by reach id.
@@ -133,6 +135,8 @@ struct Slot {
 pub struct CreekVoices {
     slots: HashMap<u64, Slot>,
     next_scan: f64,
+    /// When modelled creeks next look for the recordings, s.
+    next_takes: f64,
     reaches: Vec<CreekReach>,
 }
 
@@ -205,9 +209,23 @@ pub(crate) fn creek_sounds(
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
     let mut takes: Option<WaterTakes> = None;
+    let look = now >= st.next_takes;
+    if look {
+        st.next_takes = now + 2.0;
+    }
     for (_, id, at, w, d, q, slope) in near {
         let (flow, spray, gain) = creek_voice(w, d, q, slope);
         let slot = st.slots.entry(id).or_default();
+        // A creek that started before the recordings loaded hands over to recorded water.
+        let mut handover = false;
+        if audio.is_playing(slot.id) && !slot.recorded && look {
+            let t = takes.get_or_insert_with(|| WaterTakes::gather(&mut recordings, wait));
+            if !t.is_empty() {
+                audio.stop(slot.id, 3.0);
+                slot.id = VoiceId::NONE;
+                handover = true;
+            }
+        }
         if audio.is_playing(slot.id) {
             // Glide along the bank, so walking beside it doesn't make the water jump.
             let p = if slot.position.distance(at) < 15.0 {
@@ -223,12 +241,13 @@ pub(crate) fn creek_sounds(
             let t = takes
                 .get_or_insert_with(|| WaterTakes::gather(&mut recordings, wait))
                 .clone();
+            slot.recorded = !t.is_empty();
             slot.id = audio.play(
                 WaterSound::new(fs, seed).with_takes(t, seed),
                 PlayOptions::at(at)
                     .range(1.5 + w * 0.5, heard_m(w) as f32)
                     .gain_db(gain)
-                    .fade_in(2.0),
+                    .fade_in(if handover { 3.0 } else { 2.0 }),
             );
             slot.position = at;
         }
