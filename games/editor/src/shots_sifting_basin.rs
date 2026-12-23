@@ -18,6 +18,7 @@ use engine::prelude::*;
 use engine_kit::pieces::{arena, basin};
 use engine_kit::{KitPiece, Style};
 
+use crate::city_fill::{self, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, dir, ground, hash, inward, lamp, model_in, outward, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1127,6 +1128,45 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House], gaps: &[Gap]) {
 }
 
 /// The whole city.
+/// What the households and shops leave in the lanes before their doors, the yard walls
+/// between neighbours and the washing over the lanes. `BASIN_BARE` leaves them as they were.
+fn street_life(world: &mut World, houses: &[House]) -> usize {
+    if std::env::var("BASIN_BARE").is_ok() {
+        return 0;
+    }
+    let plots: Vec<Plot> = houses
+        .iter()
+        .map(|h| Plot {
+            at: h.at,
+            yaw: if h.front {
+                outward(h.bearing)
+            } else {
+                inward(h.bearing)
+            },
+            size: h.size,
+        })
+        .collect();
+    // Nothing on the stairs down the hollow or on the Glass Road's ramp.
+    let clear = |p: DVec3| {
+        let r = p.x.hypot(p.z);
+        let bearing = (-p.x).atan2(p.z).to_degrees().rem_euclid(360.0);
+        r > FLOOR_R - 2.0
+            && STAIRS
+                .iter()
+                .any(|&(a, wide)| (bearing - a).abs() < wide * 0.5 + (1.5 / r).to_degrees())
+    };
+    let street = Street {
+        style: Style::Stone,
+        shops: 4,
+        lines: 2,
+        lane: LANE_WIDE + 2.5,
+        clear: &clear,
+    };
+    city_fill::fronts(world, &plots, &street)
+        + city_fill::gaps(world, &plots, &street)
+        + city_fill::lines(world, &plots, &street)
+}
+
 fn build(world: &mut World) {
     let sizes = Sizes::load_sets(world, &[SETS[0], SETS[1], "fetched/city/vantress"]);
     hollow(world);
@@ -1134,10 +1174,12 @@ fn build(world: &mut World) {
     windward(world, &sizes);
     houses.extend(floor(world, &sizes));
     dress(world, &sizes, &houses, &gaps);
+    let life = street_life(world, &houses);
     engine::core::log::info!(
-        "sifting basin: {} buildings, {} open plots",
+        "sifting basin: {} buildings, {} open plots, {} things in the lanes",
         houses.len(),
-        gaps.len()
+        gaps.len(),
+        life
     );
     // `BASIN_PEOPLE` (homes in a hundred lived in): its townsfolk.
     crate::city_people::basin::people(world, &houses);

@@ -20,6 +20,7 @@ use engine::prelude::*;
 use engine_kit::pieces::arena;
 use engine_kit::{KitPiece, Style};
 
+use crate::city_fill::{self, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{hold_hour, kit, part_at, viewport_only};
 
@@ -1097,6 +1098,90 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House]) {
 }
 
 /// The whole city.
+/// What the households and shops leave on the promenades before their doors, and the yard
+/// walls between neighbours. `ARENA_BARE` leaves the terraces as empty as they were.
+fn street_life(world: &mut World, houses: &[House]) -> usize {
+    if std::env::var("ARENA_BARE").is_ok() {
+        return 0;
+    }
+    let plots: Vec<Plot> = houses
+        .iter()
+        .filter(|h| h.name != "banner_tower")
+        .map(|h| Plot {
+            at: h.at,
+            yaw: inward(h.bearing),
+            size: h.size,
+        })
+        .collect();
+    // Nothing on the eight great stairs.
+    let clear = |p: DVec3| {
+        let bearing = (-p.x).atan2(p.z).to_degrees().rem_euclid(45.0);
+        let r = p.x.hypot(p.z).max(1.0);
+        bearing.min(45.0 - bearing) < STAIR * 0.5 + (1.6 / r).to_degrees()
+    };
+    let street = Street {
+        style: Style::Stone,
+        shops: 3,
+        lines: 1,
+        lane: 0.0,
+        clear: &clear,
+    };
+    let mut placed =
+        city_fill::fronts(world, &plots, &street) + city_fill::gaps(world, &plots, &street);
+    // Along every promenade: benches against the balustrade, their backs to the view, about
+    // one to nine metres of house front, and a string of lanterns across at the corner of
+    // every second house (at both corners of a broad one).
+    for (n, h) in houses.iter().enumerate() {
+        if h.name == "banner_tower" {
+            continue;
+        }
+        let n = n as i32;
+        let front = DVec3::new(h.at.x, 0.0, h.at.z).length() - h.size[2] * 0.5;
+        let edge = ring_r(h.ring);
+        if front - edge < 3.2 {
+            continue;
+        }
+        let y = DVec3::Y * ring_y(h.ring);
+        let turn = |along: f64| h.bearing + (along / front).to_degrees();
+        let wide = h.size[0];
+        let seats = ((wide / 9.0).round() as i32).max(1);
+        for k in 0..seats {
+            if h.ring == 0 || unit(n * 8 + k, h.ring, 71) > 0.65 {
+                continue;
+            }
+            // (Between the planters, which stand a fifth to two fifths of the way out.)
+            let along = wide * ((k as f64 + 0.5) / seats as f64 - 0.5) * 0.9;
+            let a = turn(if seats == 1 { 0.0 } else { along });
+            let at = dir(a) * (edge + 0.85) + y;
+            if !clear(at) {
+                placed += city_fill::thing(
+                    world,
+                    Style::Stone,
+                    "bench",
+                    [1.6, 0.5, 0.4],
+                    0,
+                    at,
+                    outward(a),
+                    n as u32,
+                );
+            }
+        }
+        let ends: &[f64] = if wide > 14.0 { &[-1.0, 1.0] } else { &[-1.0] };
+        for e in ends {
+            if wide <= 14.0 && !hash(n, h.ring, 72).is_multiple_of(2) {
+                continue;
+            }
+            let a = turn(e * (wide * 0.5 - 0.6));
+            let from = dir(a) * (front - 0.3) + y;
+            let to = dir(a) * (edge + 0.45) + y;
+            if !clear(from) && !clear(to) {
+                placed += city_fill::strung(world, Style::Stone, from, to, false, n as u32);
+            }
+        }
+    }
+    placed
+}
+
 fn build(world: &mut World) -> Vec<House> {
     let v = DVec3::new;
     let sizes = Sizes::load(world);
@@ -1144,6 +1229,8 @@ fn build(world: &mut World) -> Vec<House> {
     ring_lamps(world, &sizes);
     gates(world, &sizes);
     dress(world, &sizes, &houses);
+    let life = street_life(world, &houses);
+    engine::core::log::info!("arena: {life} things on the promenades");
     let mut kinds: HashMap<&str, u32> = HashMap::new();
     for h in &houses {
         *kinds.entry(h.name).or_default() += 1;
@@ -1313,6 +1400,22 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
             dir(68.0) * (ring_r(8) + 2.2) + v(0.0, rim_y + 2.6, 0.0),
             wait,
             "the_high_rim",
+        ),
+        // Along a promenade of the first ring, at a walker's height.
+        (
+            52.0,
+            dir(100.0) * (ring_r(1) + 1.3) + v(0.0, ring_y(1) + 1.7, 0.0),
+            dir(117.0) * (ring_r(1) + 3.2) + v(0.0, ring_y(1) + 1.7, 0.0),
+            wait,
+            "along_a_promenade_of_the_first_ring",
+        ),
+        // House fronts on the fifth ring, from its parapet.
+        (
+            50.0,
+            dir(296.0) * (ring_r(5) + 0.8) + v(0.0, ring_y(5) + 1.75, 0.0),
+            dir(305.0) * (ring_r(5) + 5.0) + v(0.0, ring_y(5) + 2.4, 0.0),
+            wait,
+            "house_fronts_on_the_fifth_ring",
         ),
     ];
     // Close looks at the kit's pieces, for checking them (`ARENA_ONLY=640,...`).

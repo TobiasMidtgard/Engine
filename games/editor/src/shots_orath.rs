@@ -18,9 +18,11 @@ use std::f64::consts::PI;
 use std::path::PathBuf;
 
 use engine::prelude::*;
+use engine_kit::house;
 use engine_kit::pieces::{arena, crown};
 use engine_kit::{KitPiece, Style};
 
+use crate::city_fill::{self, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, dir, hash, inward, lamp, model_in, outward, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -430,6 +432,83 @@ fn precinct(degrees: f64) -> usize {
     }
 }
 
+/// Whether Orath's common houses are merged out of parts (`engine_kit::house`, look "orath").
+/// `ORATH_HOUSES=models` builds them of whole models, as they were; so does a machine that
+/// has not got the parts.
+fn parted() -> bool {
+    static THERE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *THERE.get_or_init(|| {
+        std::env::var("ORATH_HOUSES").as_deref() != Ok("models")
+            && std::path::Path::new("assets/fetched/city/house/orath.glb").is_file()
+    })
+}
+
+/// The house of parts that stands where the common house `name` stood on a plot `wide` across
+/// and `deepest` deep at most; `None` for a landmark, which keeps its model.
+///
+/// Every house that differs in anything is a mesh of its own, and a city has room for about
+/// a hundred of those: so there are few sizes, and of each a shop, one with a balcony, a
+/// hipped one and a plain one at most.
+fn parted_house(name: &str, wide: f64, deepest: f64, n: i32) -> Option<KitPiece> {
+    if !parted() || deepest < 5.0 {
+        return None;
+    }
+    let floors: u32 = match name {
+        "tall_house_o" => 3 + u32::from(hash(n, 0, 94).is_multiple_of(4)),
+        "stone_house" | "stair_house" => 2 + u32::from(hash(n, 0, 94).is_multiple_of(5)),
+        "shop_house_o" => 2,
+        "court_house_o" => 1 + hash(n, 0, 93) % 2,
+        _ => return None,
+    };
+    let bays = ((wide / 2.0).round() as u32).clamp(2, 5);
+    let depth: u32 = if deepest >= 8.0 && (bays + floors).is_multiple_of(2) {
+        8
+    } else if deepest >= 7.0 && bays > 3 {
+        7
+    } else if deepest >= 6.0 {
+        6
+    } else {
+        5
+    };
+    let roll = hash(n, bays as i32, 91) % 100;
+    let (kind, flags) = if name == "shop_house_o" && bays > 2 {
+        (0, house::SHOP)
+    } else if floors > 1 && roll < 30 {
+        (1, house::BALCONY)
+    } else if bays > 2 && roll > 84 {
+        (3, house::HIPPED)
+    } else if floors < 3 && (60..72).contains(&roll) {
+        (4, house::FLAT)
+    } else {
+        (2, 0)
+    };
+    // (Of the commonest sizes there are three of each, of the rest two; the tall ones and
+    // the shallow ones are one of a kind.)
+    let twin = if floors > 3 || depth == 5 {
+        0
+    } else if floors == 2 && bays < 5 {
+        hash(n, 0, 92) % 3
+    } else {
+        hash(n, 0, 92) % 2
+    };
+    let seed = 1 + kind + bays * 5 + floors * 23 + depth * 7 + twin * 61;
+    DESIGNS
+        .lock()
+        .unwrap()
+        .insert([bays, floors, depth, seed, flags]);
+    Some(
+        KitPiece::new("house", Style::Stone)
+            .look("orath")
+            .sized([bays as f32 * 2.0, floors as f32 * 3.0, depth as f32])
+            .seed(seed)
+            .flags(flags),
+    )
+}
+
+/// The different houses of parts asked for so far: bays, floors, depth, seed and flags.
+static DESIGNS: std::sync::Mutex<std::collections::BTreeSet<[u32; 5]>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
 /// A row of buildings along the circle `r` from `from` to `to` degrees, standing on `y` and
 /// facing the centre or away from it; `pick` names the building of each plot.
 #[allow(clippy::too_many_arguments)]
@@ -459,8 +538,22 @@ fn row(
             size.swap(0, 2);
         }
         // No deeper than the row has room for.
-        let scale = (deepest / size[2]).clamp(0.7, 1.0);
-        let half = (size[0] * scale * 0.5 + 0.25) / r * 180.0 / PI;
+        let mut scale = (deepest / size[2]).clamp(0.7, 1.0);
+        // A common house is merged out of parts where the parts are there: as wide as its
+        // model was to the nearest bay, its front on the same line, wall to wall with the next.
+        let made = parted_house(name, size[0] * scale, deepest, plot + r as i32);
+        let mut set_back = 0.0;
+        let mut gap = 0.25;
+        if let Some(piece) = &made {
+            let plan = house::plan(piece, &house::traits(&piece.look));
+            let [w, _, d] = piece.size;
+            set_back = (size[2] * scale - d as f64) * 0.5;
+            size = [w as f64, plan.ridge as f64, d as f64];
+            scale = 1.0;
+            gap = 0.04;
+        }
+        let turned = turned && made.is_none();
+        let half = (size[0] * scale * 0.5 + gap) / r * 180.0 / PI;
         let centre = at + half;
         let blocked = |a: f64| off_avenue(a) < AVENUE + 0.4 || off_water(a) < WATER + 0.5;
         if blocked(centre - half) || blocked(centre + half) || blocked(centre) {
@@ -474,9 +567,18 @@ fn row(
             inward(centre)
         } else {
             outward(centre)
-        } + if turned { PI * 0.5 } else { 0.0 };
-        let p = dir(centre) * r + DVec3::Y * y;
-        if model(world, name, p, front, scale).is_some() {
+        };
+        let turn = if turned { PI * 0.5 } else { 0.0 };
+        let mut p = dir(centre) * r + DVec3::Y * y;
+        let stands = match made {
+            Some(piece) => {
+                p += DVec3::new(front.sin(), 0.0, front.cos()) * set_back;
+                kit(world, piece, p, front);
+                true
+            }
+            None => model(world, name, p, front + turn, scale).is_some(),
+        };
+        if stands {
             houses.push(House {
                 name,
                 at: p,
@@ -884,6 +986,125 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House]) {
     let _ = houses.iter().map(|h| h.bearing).sum::<f64>();
 }
 
+/// What the households and shops leave in the lanes, the yard walls between neighbours and
+/// the washing strung across. `ORATH_BARE` leaves the streets as empty as they were.
+fn street_life(world: &mut World, houses: &[House]) -> usize {
+    if std::env::var("ORATH_BARE").is_ok() {
+        return 0;
+    }
+    let plots: Vec<Plot> = houses
+        .iter()
+        .map(|h| Plot {
+            at: h.at,
+            yaw: h.front,
+            size: h.size,
+        })
+        .collect();
+    // Nothing on the avenues' steps or in the Four Waters.
+    let clear = |p: DVec3| {
+        let bearing = (-p.x).atan2(p.z).to_degrees();
+        off_avenue(bearing) < AVENUE + 0.6 || off_water(bearing) < WATER + 0.7
+    };
+    let street = Street {
+        style: Style::Stone,
+        shops: 5,
+        lines: 3,
+        lane: 10.0,
+        clear: &clear,
+    };
+    city_fill::fronts(world, &plots, &street)
+        + city_fill::gaps(world, &plots, &street)
+        + city_fill::lines(world, &plots, &street)
+        + the_round(world)
+}
+
+/// The Outer Round between the town's foot and the Pilgrim Wall: the Lamp Market's goods
+/// and its strings of lanterns over the road, and round the rest of it what carters,
+/// pilgrims and the wall's watch leave standing.
+fn the_round(world: &mut World) -> usize {
+    let style = Style::Stone;
+    let ground = |at: f64, r: f64| dir(at) * r + DVec3::Y * ROUND_Y;
+    let mut placed = 0;
+    // The Lamp Market: goods beside every stall, and lanterns strung over the road between
+    // the rows.
+    for i in 0..5 {
+        let r = 208.0 + 7.5 * i as f64;
+        for k in 0..4 {
+            for side in [-1.0, 1.0] {
+                if hash(i, k, 51 + (side > 0.0) as u32).is_multiple_of(3) {
+                    continue;
+                }
+                let at = 90.0 + side * (2.4 + 2.2 * k as f64);
+                placed += city_fill::clutter(
+                    world,
+                    style,
+                    ground(at + side * 0.1, r + 3.7),
+                    outward(at) + PI * 0.5 * side,
+                    hash(i, k, 53 + (side > 0.0) as u32),
+                );
+            }
+        }
+        placed += city_fill::strung(
+            world,
+            style,
+            ground(90.0 - 1.55, r + 3.6),
+            ground(90.0 + 1.55, r + 3.6),
+            false,
+            i as u32,
+        );
+    }
+    // Round the Round: along the foot of the town and along the wall, a knot of gear every
+    // dozen metres or so, thicker by the gates.
+    for (j, r) in [(0, 192.5), (1, 245.5)] {
+        let step = 11.0 / r * 180.0 / PI;
+        let mut at = 0.0;
+        let mut i = 0;
+        while at < 360.0 {
+            let jitter = (unit(i, j, 57) - 0.5) * step * 0.5;
+            let a = at + jitter;
+            let by_gate = GATES.iter().any(|g| (g - a).abs() < 6.0);
+            if off_avenue(a) > AVENUE + 1.6
+                && off_water(a) > WATER + 1.6
+                && (by_gate || !hash(i, j, 58).is_multiple_of(3))
+                && !GATES.iter().any(|g| (g - a).abs() < 1.9)
+            {
+                let facing = if j == 0 { outward(a) } else { inward(a) };
+                placed += city_fill::clutter(world, style, ground(a, r), facing, hash(i, j, 59));
+            }
+            at += step;
+            i += 1;
+        }
+    }
+    // A watch fire and a signpost inside every gate.
+    for (i, g) in GATES.iter().enumerate() {
+        for side in [-1.0, 1.0] {
+            let a = g + side * 1.5;
+            kit(
+                world,
+                piece_in(style, "brazier", i as u32),
+                ground(a, WALL_R - 4.0),
+                inward(a),
+            );
+            placed += 1;
+        }
+        kit(
+            world,
+            piece_in(style, "signpost", i as u32),
+            ground(g + 2.0, WALL_R - 8.0),
+            inward(*g) + 0.5,
+        );
+        placed += 1;
+    }
+    placed
+}
+
+/// A kit piece at its catalogue size in another style than the Crown's.
+fn piece_in(style: Style, key: &str, seed: u32) -> KitPiece {
+    let mut p = KitPiece::new(key, style);
+    p.seed = seed % 8;
+    p
+}
+
 fn build(world: &mut World) {
     let sizes = Sizes::load_sets(world, SETS);
     hill(world, &sizes);
@@ -892,7 +1113,13 @@ fn build(world: &mut World) {
     grounds(world, &sizes);
     dress(world, &sizes, &houses);
     crate::city_people::orath::people(world, &houses);
-    engine::core::log::info!("orath: {} buildings", houses.len());
+    let life = street_life(world, &houses);
+    engine::core::log::info!(
+        "orath: {} buildings ({} different houses of parts), {} things in the streets",
+        houses.len(),
+        DESIGNS.lock().unwrap().len(),
+        life
+    );
 }
 
 /// `--script orath`: the city by day (views 900 on) and at dusk (920 on). `ORATH_ONLY` picks

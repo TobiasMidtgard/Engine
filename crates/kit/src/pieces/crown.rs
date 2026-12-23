@@ -264,7 +264,7 @@ fn block_face(b: &mut Builder, mat: Mat, x0: f32, x1: f32, y0: f32, y1: f32, var
 /// of the Hollow Crown: an arcade of round arches down its face, a cornice, flagstones on top
 /// and a balustrade along the edge ([`BANNERS`] hangs banners in the arcade, [`DARK`] makes
 /// it black foundation stone with no arches, [`INNER`] turns it to face the centre). With
-/// [`HILL`] it is a street of the town: an ochre retaining wall, paving and a low parapet;
+/// [`HILL`] it is a street of the town: an ochre retaining wall, cobbles and a low parapet;
 /// with [`WATER`] one of the Four Waters runs across it and falls down its face; with
 /// [`EARTH`] it is the dry ground of the basin.
 pub fn crown_tier(p: &KitPiece, b: &mut Builder) {
@@ -309,14 +309,9 @@ pub fn crown_tier(p: &KitPiece, b: &mut Builder) {
     }
     if hill {
         slab(b, Mat::Mortar, &outline(0.0, -d, &half), -FOOT, rise - 0.1);
-        b.tinted(Vec3::new(0.88, 0.82, 0.72));
-        slab(
-            b,
-            Mat::Limestone,
-            &outline(0.0, -d, &half),
-            rise - 0.1,
-            rise,
-        );
+        // Sun-bleached cobbles underfoot.
+        b.tinted(Vec3::new(1.5, 1.36, 1.12));
+        slab(b, Mat::Cobbles, &outline(0.0, -d, &half), rise - 0.1, rise);
         b.plain();
         solids(b, Mat::Mortar, d, -FOOT, rise, &half);
         b.tinted(Vec3::new(1.0, 0.93, 0.8));

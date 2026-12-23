@@ -27,6 +27,7 @@ use engine::prelude::*;
 use engine_kit::pieces::dam;
 use engine_kit::{KitPiece, Style};
 
+use crate::city_fill::{self, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, hash, lamp, model_in, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1139,6 +1140,34 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House]) {
     }
 }
 
+/// What the households and shops leave on the dam's steps and in the valley's streets
+/// before their doors, the yard walls between neighbours and the washing over the lanes.
+/// `KETH_BARE` leaves them as they were.
+fn street_life(world: &mut World, houses: &[House]) -> usize {
+    if std::env::var("KETH_BARE").is_ok() {
+        return 0;
+    }
+    let plots: Vec<Plot> = houses
+        .iter()
+        .map(|h| Plot {
+            at: h.at,
+            yaw: h.yaw,
+            size: h.size,
+        })
+        .collect();
+    let clear = |_: DVec3| false;
+    let street = Street {
+        style: Style::Stone,
+        shops: 4,
+        lines: 3,
+        lane: 9.0,
+        clear: &clear,
+    };
+    city_fill::fronts(world, &plots, &street)
+        + city_fill::gaps(world, &plots, &street)
+        + city_fill::lines(world, &plots, &street)
+}
+
 fn build(world: &mut World) {
     let sizes = Sizes::load_sets(world, SETS);
     let mut houses = Vec::new();
@@ -1149,7 +1178,12 @@ fn build(world: &mut World) {
     the_valley(world, &sizes, &mut houses);
     dress(world, &sizes, &houses);
     crate::city_people::keth::people(world, &houses);
-    engine::core::log::info!("keth veyra: {} buildings", houses.len());
+    let life = street_life(world, &houses);
+    engine::core::log::info!(
+        "keth veyra: {} buildings, {} things in the streets",
+        houses.len(),
+        life
+    );
 }
 
 /// `--script keth_veyra`: the city by day (views 1000 on) and at dusk (1020 on). `KETH_ONLY`

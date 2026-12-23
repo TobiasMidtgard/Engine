@@ -27,6 +27,7 @@ use engine::prelude::*;
 use engine_kit::pieces::{dam, eaves};
 use engine_kit::{KitPiece, Style};
 
+use crate::city_fill::{self, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, hash, model_in, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1546,6 +1547,36 @@ fn dress(world: &mut World, houses: &[House]) {
     }
 }
 
+/// What the households and shops leave in the streets before their doors, the yard walls
+/// between neighbours and the lines over the lanes; the Eaves keep their decks clear.
+/// `SECOND_BARE` leaves the streets as they were.
+fn street_life(world: &mut World, houses: &[House]) -> usize {
+    if std::env::var("SECOND_BARE").is_ok() {
+        return 0;
+    }
+    let plots: Vec<Plot> = houses
+        .iter()
+        .filter(|h| !h.up)
+        .map(|h| Plot {
+            at: h.at,
+            yaw: h.yaw,
+            size: h.size,
+        })
+        .collect();
+    // Nothing in the boulevard's carriageway or off the quay.
+    let clear = |p: DVec3| p.z.abs() < BLVD - 2.6 || p.x > QUAY_X - 1.0;
+    let street = Street {
+        style: Style::Stone,
+        shops: 3,
+        lines: 3,
+        lane: 9.0,
+        clear: &clear,
+    };
+    city_fill::fronts(world, &plots, &street)
+        + city_fill::gaps(world, &plots, &street)
+        + city_fill::lines(world, &plots, &street)
+}
+
 fn build(world: &mut World, spread: bool) {
     let sizes = Sizes::load_sets(world, SETS);
     let mut houses = Vec::new();
@@ -1559,11 +1590,13 @@ fn build(world: &mut World, spread: bool) {
     wallside(world, &sizes, &mut houses);
     the_harbour(world, &sizes, &mut houses);
     dress(world, &houses);
+    let life = street_life(world, &houses);
     let up = houses.iter().filter(|h| h.up).count();
     engine::core::log::info!(
-        "second city: {} buildings, {} of them on the roofs",
+        "second city: {} buildings, {} of them on the roofs, {} things in the streets",
         houses.len(),
-        up
+        up,
+        life
     );
 }
 

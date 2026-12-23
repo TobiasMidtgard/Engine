@@ -20,6 +20,7 @@ use engine::prelude::*;
 use engine_kit::pieces::{arena, quarry};
 use engine_kit::{KitPiece, Style};
 
+use crate::city_fill::{self, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, dir, hash, inward, lamp, model_in, outward, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1091,6 +1092,31 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House]) {
     }
 }
 
+/// What the households and shops leave on the ledges and the rim before their doors, and
+/// the yard walls between neighbours. `VEYRHOLD_BARE` leaves them as they were.
+fn street_life(world: &mut World, houses: &[House]) -> usize {
+    if std::env::var("VEYRHOLD_BARE").is_ok() {
+        return 0;
+    }
+    let plots: Vec<Plot> = houses
+        .iter()
+        .map(|h| Plot {
+            at: h.at,
+            yaw: inward(h.normal),
+            size: h.size,
+        })
+        .collect();
+    let clear = |_: DVec3| false;
+    let street = Street {
+        style: Style::Timber,
+        shops: 4,
+        lines: 1,
+        lane: 0.0,
+        clear: &clear,
+    };
+    city_fill::fronts(world, &plots, &street) + city_fill::gaps(world, &plots, &street)
+}
+
 fn build(world: &mut World) {
     let sizes = Sizes::load_sets(world, &[SETS[0], SETS[1], SETS[2], "fetched/city/vantress"]);
     pit(world);
@@ -1099,6 +1125,8 @@ fn build(world: &mut World) {
     floor_yard(world, &sizes);
     houses.extend(rim(world, &sizes));
     dress(world, &sizes, &houses);
+    let life = street_life(world, &houses);
+    engine::core::log::info!("veyrhold: {life} things on the ledges and the rim");
     crate::city_people::veyrhold::people(world, &houses);
     let town = houses.iter().filter(|h| h.ledge == FACES - 1).count();
     engine::core::log::info!(
