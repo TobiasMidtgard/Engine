@@ -967,6 +967,25 @@ pub(super) unsafe fn run_worker(ctx: &SharedCtx, worker_id: usize) {
                 let solver_vels = &vs.solver_bodies.vels[rb.ids.active_set_id as usize];
                 let solver_poses = &vs.solver_bodies.poses[rb.ids.active_set_id as usize];
 
+                // A kinematic body's motion is its owner's: constraints only read it, and all
+                // they add to its solver velocity is their impulse times its zero inverse
+                // mass. In an island that went non-finite that product is NaN (0 x NaN), and
+                // the quarantine switched the body off one step after its neighbours (a
+                // character standing beside a ragdoll; PATCHES.md, patch 5). Its own velocity
+                // stands instead, and carries it.
+                if rb.is_kinematic()
+                    && !(solver_vels.linear.is_finite() && solver_vels.angular.is_finite())
+                {
+                    if rb.body_type != RigidBodyType::KinematicPositionBased {
+                        rb.pos.next_position = rb.vels.integrate(
+                            base_params.dt,
+                            &rb.pos.position,
+                            &rb.mprops.local_mprops.local_com,
+                        );
+                    }
+                    continue;
+                }
+
                 let mut new_vels = RigidBodyVelocity {
                     linvel: solver_vels.linear,
                     angvel: solver_vels.angular,

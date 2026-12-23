@@ -111,3 +111,26 @@ folder and the `exclude` line, and run `cargo update -p rapier3d`.
 - **Cost**: none.
 - **Test**: `crates/physics/tests/quarantine.rs` (both tests panic without the patch).
 - **Drop it when**: upstream checks `is_enabled` in the joint selection.
+
+## 5. A kinematic body keeps its own velocity in an island that went non-finite (`src/dynamics/solver/staged_island_solver/worker.rs`)
+
+- **What**: the solver's write back leaves a kinematic body alone when its solver velocity is
+  non-finite: its velocity stays the one its owner gave it, and a velocity-based one moves by
+  that velocity.
+- **Why**: a kinematic body in contact range of dynamic bodies shares their island and has a
+  solver body with zero inverse mass. Each constraint adds its impulse times that inverse mass
+  to it, which is nothing, unless the impulse is NaN: 0 x NaN is NaN. So when one neighbour
+  went non-finite, the kinematic body's velocity was written back as NaN, and the quarantine
+  switched it off at the start of the next step, its collider with it, for good. In the RPG a
+  burning bandit's ragdoll went non-finite when the hero cut it, and one step later the hero's
+  own character body was switched off ("14 bodies went non-finite", then "1 bodies", the hero;
+  2026-12-22): rays, sweeps and blows passed through the hero from then on.
+- **Gain**: a character, a lift or a door beside something that blows up goes on as it was.
+  Dynamic neighbours in the same island are still switched off with it (their state really is
+  non-finite after that solve).
+- **Cost**: two `is_finite` tests per kinematic body in a solved island.
+- **Test**: `crates/physics/tests/quarantine.rs`
+  (`a_kinematic_body_beside_a_ragdoll_that_goes_non_finite_stays_on`, both kinds of kinematic
+  body; fails without the patch), and `crates/physics/tests/non_finite.rs` through the engine.
+- **Drop it when**: upstream keeps kinematic bodies out of the solver's velocity write back,
+  or its quarantine tells a kinematic body's own non-finite state from its neighbours'.

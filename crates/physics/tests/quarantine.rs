@@ -175,3 +175,66 @@ fn joints_between_switched_off_bodies_stay_out_of_the_solver() {
     let gap = (w.bodies[parts[1]].translation() - w.bodies[parts[0]].translation()).length();
     assert!((gap - 0.3).abs() < 0.05, "joint holds again: {gap}");
 }
+
+/// A kinematic capsule (a character) standing a centimetre from the chain: in contact range, so
+/// it shares the chain's island.
+fn bystander(w: &mut World, kind: RigidBodyBuilder) -> RigidBodyHandle {
+    let h = w.bodies.insert(
+        kind.translation(Vector::new(0.3, 1.0, 0.46))
+            .can_sleep(false),
+    );
+    w.colliders.insert_with_parent(
+        ColliderBuilder::capsule_y(0.55, 0.35).density(0.0),
+        h,
+        &mut w.bodies,
+    );
+    h
+}
+
+#[test]
+fn a_kinematic_body_beside_a_ragdoll_that_goes_non_finite_stays_on() {
+    for velocity_based in [false, true] {
+        let mut w = World::new();
+        let parts = chain(&mut w);
+        let lift = Vector::new(0.0, 0.5, 0.0);
+        let hero = if velocity_based {
+            bystander(
+                &mut w,
+                RigidBodyBuilder::kinematic_velocity_based().linvel(lift),
+            )
+        } else {
+            bystander(&mut w, RigidBodyBuilder::kinematic_position_based())
+        };
+        for _ in 0..3 {
+            w.step();
+        }
+        let before = w.bodies[hero].translation();
+        w.bodies[parts[1]].add_force(Vector::new(f32::NAN, 0.0, 0.0), true);
+        for _ in 0..4 {
+            w.step();
+            // Its owner goes on placing it each step, as a character controller does.
+            if !velocity_based {
+                let rb = &mut w.bodies[hero];
+                let at = *rb.position();
+                rb.set_next_kinematic_position(at);
+            }
+        }
+        for h in parts {
+            assert!(!w.bodies[h].is_enabled(), "the ragdoll is quarantined");
+        }
+        let rb = &w.bodies[hero];
+        assert!(
+            rb.is_enabled(),
+            "velocity based {velocity_based}: the bystander was switched off too"
+        );
+        assert!(rb.translation().is_finite() && rb.linvel().is_finite());
+        // It went on as its owner moves it: still, or up at its own speed.
+        let moved = rb.translation() - before;
+        let want = if velocity_based {
+            lift * (4.0 / 60.0)
+        } else {
+            Vector::ZERO
+        };
+        assert!((moved - want).length() < 1.0e-4, "moved {moved:?}");
+    }
+}
