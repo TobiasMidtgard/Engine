@@ -264,6 +264,8 @@ struct Heard {
     /// The brightest its light has been, lm.
     brightest: f32,
     last_swing: f64,
+    /// Whether it burns with the recordings.
+    recorded: bool,
 }
 
 #[derive(Default)]
@@ -271,6 +273,8 @@ pub(crate) struct Torches {
     heard: HashMap<Entity, Heard>,
     /// Every torch light lately seen: lit, when.
     lit: HashMap<Entity, (bool, f64)>,
+    /// When torches burning modelled next look for the recordings, s.
+    next_takes: f64,
 }
 
 /// Burning torches heard (`PostUpdate`).
@@ -365,6 +369,18 @@ pub(crate) fn torch_sounds(
     near.truncate(MAX_HEARD);
     near.retain(|x| !named_brazier(x.1));
 
+    // Torches lit before the recordings loaded hand over to recorded ones once they have.
+    if now >= state.next_takes && state.heard.values().any(|h| !h.recorded) {
+        state.next_takes = now + 2.0;
+        if !Held::gather(&mut recordings, wait, "torch_burn").is_empty() {
+            state.heard.retain(|_, h| {
+                if !h.recorded {
+                    audio.stop(h.id, 0.6);
+                }
+                h.recorded
+            });
+        }
+    }
     let mut swings: Vec<(DVec3, f32)> = Vec::new();
     let keep: Vec<Entity> = near.iter().map(|x| x.1).collect();
     // `burn`: the flame's vigor where the lumens are known, else minus the light's lumens.
@@ -374,6 +390,7 @@ pub(crate) fn torch_sounds(
             None => {
                 let seed = audio.next_seed();
                 let takes = Held::gather(&mut recordings, wait, "torch_burn");
+                let recorded = !takes.is_empty();
                 let id = audio.play_boxed(
                     Box::new(TorchSound::new(fs, seed).with_takes(takes, seed)),
                     PlayOptions::at(at)
@@ -396,6 +413,7 @@ pub(crate) fn torch_sounds(
                     last: at,
                     brightest: burn.abs(),
                     last_swing: f64::NEG_INFINITY,
+                    recorded,
                 })
             }
         };

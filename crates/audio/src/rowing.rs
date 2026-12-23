@@ -588,6 +588,9 @@ enum Doing {
 #[derive(Default)]
 pub(crate) struct Boats {
     voices: Vec<(Entity, Doing, VoiceId)>,
+    /// Whether the boat recordings have loaded; frames until they are looked for again.
+    loaded: bool,
+    look_in: u32,
 }
 
 /// The nearest bodies rowing or fishing from a boat are heard, following them; bites and
@@ -633,6 +636,19 @@ pub(crate) fn boat_sounds(
     };
     afloat.sort_by(|a, b| a.3.total_cmp(&b.3));
     afloat.truncate(MOST);
+    // Boats heard before the recordings loaded hand over to recorded ones once they have.
+    if !state.loaded {
+        state.look_in = state.look_in.saturating_sub(1);
+        if state.look_in == 0 {
+            state.look_in = 30;
+            if !BoatTakes::gather(&mut recordings, wait).strokes.is_empty() {
+                state.loaded = true;
+                for (_, _, id) in state.voices.drain(..) {
+                    audio.stop(id, 0.6);
+                }
+            }
+        }
+    }
     state.voices.retain(|(e, doing, id)| {
         let keep = afloat.iter().any(|h| h.0 == *e && h.1 == *doing) && audio.is_playing(*id);
         if !keep {
