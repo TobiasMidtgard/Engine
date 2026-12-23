@@ -951,6 +951,183 @@ pub fn mortar(k: &mut Kit, seed: u64) {
     );
 }
 
+/// Fresh and old straw for hay.
+const HAY_FRESH: Vec3 = Vec3::new(0.74, 0.62, 0.34);
+const HAY_OLD: Vec3 = Vec3::new(0.5, 0.43, 0.29);
+
+/// A haycock on y = 0, `r` round and `h` high: a lumpy dome of hay, its skin bristling with
+/// loose stalks lying every way, a few pulled out round its foot.
+pub fn haycock(k: &mut Kit, r: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x4a7c_0000);
+    let n = 12;
+    let prof: Vec<Vec2> = (0..=n)
+        .map(|i| {
+            let t = i as f32 / n as f32;
+            let a = t * FRAC_PI_2;
+            Vec2::new(
+                r * a.cos() * (1.0 + 0.05 * (t * 9.0).sin()),
+                h * a.sin().powf(0.8),
+            )
+        })
+        .collect();
+    let m = k.get(Part::Plaster);
+    m.lathe(Vec3::new(0.0, -0.02, 0.0), &prof, 18, HAY_OLD * 1.05, 0.0);
+    // Its skin: stalks over the dome, lying mostly down its slope.
+    let count = (r * r * 900.0) as usize;
+    for _ in 0..count {
+        let a = rng.range(0.0, TAU);
+        let t = rng.range(0.0, 1.0f32).powf(0.7);
+        let el = t * FRAC_PI_2;
+        let rr = r * el.cos();
+        let y = h * el.sin().powf(0.8);
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        let normal = (out * (h / r) * el.cos() + Vec3::Y * el.sin()).normalize_or(Vec3::Y);
+        let down = (Vec3::Y - normal * normal.y).normalize_or(out);
+        let side = normal.cross(down).normalize_or(Vec3::X);
+        let turn = rng.range(-1.2, 1.2);
+        let dir = (down * turn.cos() + side * turn.sin()).normalize_or(down);
+        let l = rng.range(0.12, 0.32);
+        let lift = rng.range(0.0, 0.025);
+        let col = HAY_FRESH.lerp(HAY_OLD, rng.range(0.0, 1.0f32).powi(2)) * rng.range(0.82, 1.12);
+        let c = out * rr + Vec3::Y * y + normal * (0.01 + lift);
+        let ax2 = normal.cross(dir).normalize_or(Vec3::X);
+        m.cbox(
+            c,
+            [dir, ax2, dir.cross(ax2)],
+            Vec3::new(l * 0.5, 0.0026, 0.0014),
+            0.0,
+            col,
+            0,
+        );
+    }
+    // Wisps pulled out round its foot.
+    for _ in 0..(r * 60.0) as usize {
+        let a = rng.range(0.0, TAU);
+        let d = r * rng.range(0.95, 1.35);
+        let yaw = rng.range(0.0, PI);
+        let dir = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let l = rng.range(0.1, 0.28);
+        m.cbox(
+            Vec3::new(a.cos() * d, 0.004, a.sin() * d),
+            [dir, Vec3::Y, dir.cross(Vec3::Y)],
+            Vec3::new(l * 0.5, 0.0014, 0.0026),
+            0.0,
+            HAY_FRESH.lerp(HAY_OLD, rng.range(0.0, 1.0)) * rng.range(0.85, 1.1),
+            0,
+        );
+    }
+}
+
+/// A hay rack along X from its middle, against a wall (its face the plane z = 0, the rack
+/// toward +Z): a rail on the wall at `top`, a lower rail 0.4 m out and 0.6 m down, slats
+/// between, and hay stuffed in it with wisps hanging through.
+pub fn hay_rack(k: &mut Kit, len: f32, top: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x4a7d_0000);
+    let hl = len * 0.5;
+    let wall = Vec3::new(0.0, top, 0.06);
+    let low = Vec3::new(0.0, top - 0.6, 0.42);
+    let tm = k.get(Part::Timber);
+    for c in [wall, low] {
+        bar(
+            tm,
+            c - Vec3::X * hl,
+            c + Vec3::X * hl,
+            0.07,
+            0.07,
+            OAK,
+            0.002,
+            seed,
+        );
+    }
+    // Brackets at the ends.
+    for x in [-hl + 0.04, hl - 0.04] {
+        bar(
+            tm,
+            Vec3::new(x, top - 0.62, 0.03),
+            Vec3::new(x, top - 0.62, 0.45),
+            0.06,
+            0.06,
+            OAK * 0.9,
+            0.002,
+            seed ^ 3,
+        );
+    }
+    let n = (len / 0.12).round().max(3.0) as usize;
+    for i in 0..=n {
+        let x = -hl + len * i as f32 / n as f32;
+        rod(
+            tm,
+            Vec3::new(x, low.y, low.z),
+            Vec3::new(x, wall.y, wall.z + 0.03),
+            0.014,
+            OAK * 1.2 * rng.range(0.9, 1.05),
+        );
+    }
+    // The hay in it: stalks heaped in the rack's trough, some hanging out through the slats.
+    let m = k.get(Part::Plaster);
+    for i in 0..(len * 260.0) as usize {
+        let x = rng.range(-hl + 0.05, hl - 0.05);
+        let u = rng.range(0.1, 0.95f32);
+        let p = Vec3::new(
+            x,
+            low.y + (wall.y - low.y) * u,
+            low.z + (wall.z - low.z) * u,
+        );
+        let back = rng.range(0.0, 0.25) * (1.0 - u);
+        let hang = i % 5 == 0;
+        let yaw = rng.range(0.0, PI);
+        let dir = if hang {
+            Vec3::new(rng.range(-0.3, 0.3), -1.0, rng.range(0.1, 0.5)).normalize()
+        } else {
+            Vec3::new(yaw.cos(), rng.range(-0.4, 0.4), -yaw.sin()).normalize()
+        };
+        let side = dir.cross(Vec3::Y).normalize_or(Vec3::Z);
+        let l = rng.range(0.12, 0.3);
+        m.cbox(
+            p + Vec3::new(0.0, 0.03, -back) + dir * (l * 0.5),
+            [dir, side, dir.cross(side)],
+            Vec3::new(l * 0.5, 0.0026, 0.0014),
+            0.0,
+            HAY_FRESH.lerp(HAY_OLD, rng.range(0.0, 1.0f32).powi(2)) * rng.range(0.82, 1.1),
+            0,
+        );
+    }
+}
+
+/// A hay fork leaning back against a wall (the plane z = 0 behind it, toward -Z), `len` long:
+/// an ash haft and three iron tines.
+pub fn pitchfork(k: &mut Kit, len: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0xf0e4_0000);
+    let lean = 0.2f32;
+    let up = Vec3::new(0.0, lean.cos(), -lean.sin());
+    let base = Vec3::new(0.0, 0.0, len * lean.sin() + 0.04);
+    let side = Vec3::X;
+    // Tines down at the foot, the haft rising to the wall.
+    let head = base + up * 0.34;
+    rod(
+        k.get(Part::Timber),
+        head,
+        base + up * len,
+        0.016,
+        OAK * 1.35 * rng.range(0.9, 1.05),
+    );
+    let im = k.get(Part::Iron);
+    im.cbox(
+        head,
+        [side, up, side.cross(up)],
+        Vec3::new(0.1, 0.012, 0.01),
+        0.003,
+        IRON,
+        0,
+    );
+    for i in -1..=1 {
+        let x = i as f32 * 0.085;
+        let a = head + side * x;
+        let b = base + side * (x * 1.1) + up * 0.01 + Vec3::Z * 0.03;
+        rod(im, a, b, 0.006, IRON);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -975,6 +1152,21 @@ mod tests {
                 assert!(p.is_finite(), "{p:?}");
                 assert!(p.y > -0.2 && p.y < 2.6, "{p:?}");
                 assert!(p.x > -1.2 && p.x < 3.4 && p.z.abs() < 1.1, "{p:?}");
+            }
+        }
+    }
+    #[test]
+    fn stable_pieces_stay_in_their_boxes() {
+        let mut k = Kit::new();
+        haycock(&mut k, 1.25, 1.25, 12);
+        hay_rack(&mut k, 1.4, 1.9, 13);
+        pitchfork(&mut k, 1.7, 14);
+        for (_, mesh) in k.finish() {
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite(), "{p:?}");
+                assert!(p.y > -0.1 && p.y < 2.1, "{p:?}");
+                assert!(p.x.abs() < 1.8 && p.z.abs() < 1.8, "{p:?}");
             }
         }
     }

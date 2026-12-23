@@ -997,17 +997,6 @@ fn stable(b: &mut Builder) {
             8.0,
             true,
         );
-        prop(
-            b.c,
-            "halfbell straw",
-            Transform::from_translation(b.p(x, 0.04, (front + back) * 0.5 + 0.4))
-                .with_scale(Vec3::new(1.0, 0.08, 1.2)),
-            Shape::Sphere {
-                radius: 1.0,
-                segments: 0,
-            },
-            straw(),
-        );
     }
     // A hay heap at the west end, big enough to burrow into (hide.rs), and a trough along the
     // front.
@@ -1022,19 +1011,74 @@ fn stable(b: &mut Builder) {
         },
         straw(),
     );
-    b.c.entity(hay).insert(crate::hide::Hay);
-    b.bx(
+    b.c.entity(hay)
+        .insert(crate::hide::Hay)
+        .remove::<MeshRenderer>();
+    let trough = b.bx(
         "halfbell trough",
         [x1 - 6.0, 0.0, front - 0.9],
         [x1 - 3.6, 0.6, front - 0.4],
         timber(),
     );
+    b.c.entity(trough).remove::<MeshRenderer>();
+    stable_dressing(b);
     b.deco(
         "halfbell trough water",
         [x1 - 5.9, 0.5, front - 0.82],
         [x1 - 3.7, 0.52, front - 0.48],
         StandardMaterial::hex(0x18282e).with_roughness(0.05),
     );
+}
+
+/// What a working stable has in it, drawn in the village's materials: straw litter in every
+/// stall, a hay rack over each manger with hay in it, the haycock (the "halfbell hay" solid's
+/// look, at its size), buckets by the partitions, a hay fork against the west end, and the
+/// plank trough along the front (its box stays as the solid).
+fn stable_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit as rk;
+    use showcase::tradekit as tk;
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (x0, x1) = (STABLE_X.0 as f32, STABLE_X.1 as f32);
+    let (front, back) = (STABLE_FRONT as f32, YZ as f32);
+    let n = 6;
+    let w = (x1 - x0) / n as f32;
+    let mut k = Kit::new();
+    for i in 0..n {
+        let x = x0 + w * (i as f32 + 0.5);
+        let seed = 0x4a1f_0100 + i as u64;
+        k.place(
+            ob::at(Vec3::new(x, 0.0, (front + back) * 0.5 + 0.3), 0.0),
+            |k| rk::straw_litter(k, w - 0.25, back - front - 0.9, 420, seed),
+        );
+        k.place(ob::at(Vec3::new(x, 0.0, back - 0.04), PI), |k| {
+            tk::hay_rack(k, w - 0.5, 1.95, seed)
+        });
+        if i % 2 == 0 {
+            k.place(
+                ob::at(Vec3::new(x - w * 0.5 + 0.28, 0.0, front + 1.15), 0.0),
+                |k| rk::bucket(k, 0.15, 0.3, seed),
+            );
+        }
+    }
+    k.place(ob::at(Vec3::new(x0 + 1.35, 0.0, back - 1.6), 0.4), |k| {
+        tk::haycock(k, 1.25, 1.25, 0x4a1f_0110)
+    });
+    k.place(
+        ob::at(Vec3::new(x0 + 0.1, 0.0, front + 0.9), FRAC_PI_2),
+        |k| tk::pitchfork(k, 1.75, 0x4a1f_0111),
+    );
+    k.place(ob::at(Vec3::new(x1 - 4.8, 0.0, front - 0.65), 0.0), |k| {
+        ob::trough(k, 2.4, 0.5, 0.6, 0x4a1f_0112)
+    });
+    b.c.spawn((
+        Name::new("halfbell stable dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook::default(),
+        },
+    ));
 }
 
 /// The hands' bunkhouse against the common house's south end: a lean-to of the yard's stone
@@ -2059,7 +2103,7 @@ fn walls_and_roofs(b: &mut Builder) {
             parts: k.finish(),
             look: CottageLook {
                 plaster: 0,
-                timber: 1,
+                timber: 0,
                 roof: 5,
                 slate: false,
             },
