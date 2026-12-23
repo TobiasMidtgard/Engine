@@ -6059,12 +6059,14 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "294_laid_on",
-            // Down beside the dead man, both down on a knee to him, and he is on it, on his back.
+            // The stretcher down on the dead man's left, round to his right, and both lift him
+            // together, hands under his back and knees, up to the waist and over onto it (the
+            // animation's loading clips, round 36).
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 150, log_bearing);
+                do_soon(w, 202, log_bearing);
             },
-            frames: 156,
+            frames: 208,
             check: None,
         },
         Step {
@@ -6072,9 +6074,9 @@ fn steps() -> Vec<Step> {
             // Up together with him, and back across the green toward the shrine.
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 160, log_bearing);
+                do_soon(w, 252, log_bearing);
             },
-            frames: 166,
+            frames: 258,
             check: None,
         },
         Step {
@@ -7312,6 +7314,101 @@ fn steps() -> Vec<Step> {
             frames: 130,
             check: None,
         },
+        Step {
+            name: "338_yard_dog",
+            // Round 36, Halfbell's yard dog. Half past ten at night in the yard, the gate barred
+            // and its two guards at their posts: Burr lies by the wall inside the gate, and its
+            // head comes up at a stranger walking across the yard toward it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                crouch(w, false);
+                set_origin(w, "valley_hand");
+                w.insert_resource(TourDogName(crate::dogs::YARD_DOG));
+                w.insert_resource(engine::world::WindOverride {
+                    speed_m_s: Some(0.0),
+                });
+                w.insert_resource(crate::dogs::DogFriends::default());
+                to_hour(w, 22.5);
+                if named(w, "Imke Dunmore").is_none() {
+                    call(w, "game.people", json!({"spawn": "imke_dunmore"}));
+                }
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-4.0, 0.0, -1.0],
+                    [-1.0, 0.0, 0.0],
+                    3.6,
+                    -0.14,
+                );
+                do_soon(w, 2, gate_guards);
+                do_soon(w, 4, |w| {
+                    for who in ["Vessa Thorn", "Hob Garrow"] {
+                        if let Some(e) = named(w, who) {
+                            engine_rpg::potions::end(w, e, "out_cold");
+                        }
+                    }
+                });
+                // The kennel puts Burr by the gate within a second of Imke being about.
+                do_soon(w, 30, yard_dog_start);
+                do_soon(w, 31, |w| turn_camera(w, 0.35, 4.0, -0.15));
+                do_soon(w, 33, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let dir = flow::facing(w, h);
+                    stick_at(w, dir, 0.42);
+                });
+                do_soon(w, 66, |w| log_dog(w, "338"));
+            },
+            frames: 68,
+            check: None,
+        },
+        Step {
+            name: "339_yard_dog_bays",
+            // Up and at the stranger, barking: the guards at the gate turn round to it.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 10, |w| {
+                    stick_off(w);
+                    let (Some(h), Some(d)) = (hero(w), village_dog(w)) else {
+                        return;
+                    };
+                    let me = w.get::<Transform>(h).map(|t| t.translation);
+                    let dp = w.get::<Transform>(d).map(|t| t.translation);
+                    if let (Some(me), Some(dp)) = (me, dp) {
+                        flow::face(w, h, (dp - me).as_vec3());
+                    }
+                });
+                do_soon(w, 14, |w| turn_camera(w, 0.5, 4.6, -0.16));
+                do_soon(w, 78, |w| log_dog(w, "339"));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "340_yard_dog_knows_a_groom",
+            // A groom of Halfbell's own stable (the rookery groom's origin) walks the same way an
+            // hour later: Burr comes up wagging instead, to be patted ("Pat Burr").
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                to_hour(w, 23.5);
+                set_origin(w, "rookery_groom");
+                do_soon(w, 3, yard_dog_start);
+                do_soon(w, 4, |w| turn_camera(w, 0.35, 3.8, -0.15));
+                do_soon(w, 6, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let dir = flow::facing(w, h);
+                    stick_at(w, dir, 0.42);
+                });
+                do_soon(w, 40, stick_off);
+                do_soon(w, 96, |w| log_dog(w, "340"));
+                do_soon(w, 98, |w| set_origin(w, "valley_hand"));
+            },
+            frames: 100,
+            check: None,
+        },
     ]
 }
 
@@ -7402,9 +7499,16 @@ fn log_bearing(w: &mut World) {
 
 /// The West End's dog (round 29), if it is in the world.
 fn village_dog(w: &mut World) -> Option<Entity> {
-    let mut q = w.query_filtered::<Entity, With<crate::dogs::VillageDog>>();
-    q.iter(w).next()
+    let name = w
+        .get_resource::<TourDogName>()
+        .map_or(crate::dogs::DOG_NAME, |n| n.0);
+    let mut q = w.query_filtered::<(Entity, &Name), With<crate::dogs::VillageDog>>();
+    q.iter(w).find(|(_, n)| n.as_str() == name).map(|(e, _)| e)
 }
+
+/// Which of the village dogs the dog shots follow (the West End's Cinder unless set).
+#[derive(Resource, Debug, Clone, Copy)]
+struct TourDogName(&'static str);
 
 /// Where the dog lies by the smith's door (world) and the way it looks.
 fn dog_rest(w: &mut World) -> Option<(DVec3, Vec3)> {
@@ -7430,6 +7534,18 @@ fn dog_home(w: &mut World) {
         t.look_to(facing, Vec3::Y);
     }
     w.entity_mut(d).insert(crate::dogs::Nose::default());
+}
+
+/// Burr back by Halfbell's gate, lying, and the hero 10 m off across the yard facing it, the
+/// gate beyond (the yard dog shots start from there).
+fn yard_dog_start(w: &mut World) {
+    dog_home(w);
+    let (Some((rest, _)), Some(g)) = (dog_rest(w), crate::gates::gate(w)) else {
+        tracing::warn!("tour: no yard dog or no gate");
+        return;
+    };
+    let me = rest + g.inward.as_dvec3() * 9.0 + g.along.as_dvec3() * 4.5;
+    hero_at(w, me, (rest - me).as_vec3(), 3.6, -0.14);
 }
 
 /// The way the wind blows over the ground (unit, world; the air's way).

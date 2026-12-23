@@ -1,5 +1,7 @@
-//! The smith's dog: Cinder lies by Garr Holm's door in the West End (the NPC module's town
-//! dog, [`TownDog`]).
+//! The village dogs (the NPC module's town dog, [`TownDog`]): Cinder, the smith's, lies by
+//! Garr Holm's door in the West End, and Burr, Imke Dunmore's, by the gate inside Halfbell's
+//! yard ([`DOGS`]), where it minds the gate at night beside the guards (and knows a groom of
+//! Halfbell's stable as its own).
 //!
 //! * **Its day.** By day it goes its rounds as any town dog does: it begs at the market's
 //!   stalls, trots after the children at their games and goes up to anyone standing about to
@@ -51,12 +53,63 @@ use serde::{Deserialize, Serialize};
 use crate::flow::hero;
 use crate::people::Person;
 
-/// The dog's name, and whose it is: the house it lies at and its master (person record).
+/// The West End's dog's name, and whose it is: the house it lies at and its master (person
+/// record).
 pub const DOG_NAME: &str = "Cinder";
 const HOUSE: &str = "holm";
 const MASTER: &str = "garr";
 /// Its own stream of rolls.
 const SEED: u64 = 0x0b4a_c4e2_d06e_5317;
+/// Halfbell's yard dog.
+pub const YARD_DOG: &str = "Burr";
+
+/// Where a dog lies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kennel {
+    /// Beside the door of a house of the West End (its id in [`crate::village::HOUSES`]).
+    Door(&'static str),
+    /// Inside Halfbell's yard by the gate, to the side the guard doesn't stand, facing it.
+    HalfbellGate,
+}
+
+/// A dog the game keeps.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DogDef {
+    pub name: &'static str,
+    pub kennel: Kennel,
+    /// Its master (person record).
+    pub master: &'static str,
+    /// How far it goes from home (m).
+    pub range: f32,
+    /// Its own stream of rolls.
+    pub seed: u64,
+    /// The origin whose hero it knows as one of its own house.
+    pub own: Option<&'static str>,
+}
+
+/// The dogs the game keeps.
+pub const DOGS: [DogDef; 2] = [
+    DogDef {
+        name: DOG_NAME,
+        kennel: Kennel::Door(HOUSE),
+        master: MASTER,
+        range: 20.0,
+        seed: SEED,
+        own: None,
+    },
+    DogDef {
+        name: YARD_DOG,
+        kennel: Kennel::HalfbellGate,
+        master: "imke_dunmore",
+        range: 14.0,
+        seed: 0x5a1f_be11_d09b_7a2d,
+        own: Some("rookery_groom"),
+    },
+];
+/// The yard dog lies this far in from Halfbell's gate (m) and this far to the side (by the
+/// wall past the first guard's post, out of the gateway), looking at the gateway.
+const GATE_IN: f64 = 1.6;
+const GATE_ASIDE: f64 = 4.2;
 /// It lies this far to the side of its door (m), and this far out from the wall.
 const BESIDE_DOOR: f64 = 1.3;
 const OFF_WALL: f64 = 0.6;
@@ -98,7 +151,7 @@ pub const DOG_FOOD: [&str; 12] = [
     "bread",
 ];
 
-/// The West End's dog (the one the game minds).
+/// One of the village dogs the game minds ([`DOGS`]).
 #[derive(Component, Debug, Clone, Copy)]
 pub struct VillageDog;
 
@@ -313,53 +366,80 @@ type DogItem<'a> = (
     &'a Nose,
 );
 
-/// The smith's dog by his door, once he is in the world (`Update`, now and then).
+/// Where a dog of [`DOGS`] lies (world) and which way it looks, if that place is in the world.
+fn rest(world: &mut World, kennel: Kennel) -> Option<(DVec3, Vec3)> {
+    match kennel {
+        Kennel::Door(id) => {
+            let site = world.get_resource::<crate::stage::Site>().copied()?;
+            let house = crate::village::HOUSES
+                .iter()
+                .find(|h| h.id == id)
+                .copied()?;
+            let (rest, out) = rest_of(&house);
+            Some((site.at(rest), out))
+        }
+        Kennel::HalfbellGate => {
+            let g = crate::gates::gate(world)?;
+            let at = g.middle + g.inward.as_dvec3() * GATE_IN - g.along.as_dvec3() * GATE_ASIDE;
+            let at = at.with_y(g.middle.y);
+            let look = (g.middle - at)
+                .with_y(0.0)
+                .as_vec3()
+                .normalize_or(-g.inward);
+            Some((at, look))
+        }
+    }
+}
+
+/// Each dog by its home once its master is in the world (`Update`, now and then).
 fn kennel(world: &mut World, mut next: Local<f32>) {
     *next -= world.resource::<Time>().delta_secs();
     if *next > 0.0 {
         return;
     }
     *next = 1.0;
-    if world
-        .query_filtered::<(), With<VillageDog>>()
+    let have: Vec<String> = world
+        .query_filtered::<&Name, With<VillageDog>>()
         .iter(world)
-        .next()
-        .is_some()
-    {
-        return;
+        .map(|n| n.as_str().to_string())
+        .collect();
+    for def in DOGS {
+        if have.iter().any(|n| n == def.name) {
+            continue;
+        }
+        let master = world
+            .query::<(Entity, &Person)>()
+            .iter(world)
+            .find(|(_, p)| p.id == def.master)
+            .map(|(e, _)| e);
+        let Some(master) = master else { continue };
+        let Some((rest, out)) = rest(world, def.kennel) else {
+            continue;
+        };
+        let mut at = Transform::from_translation(rest);
+        at.look_to(out, Vec3::Y);
+        world.spawn((
+            Name::new(def.name),
+            at,
+            Animal {
+                home: Some(rest),
+                range: def.range,
+                ..Animal::new(Species::Dog)
+            },
+            TownDog::new(rest, out, Some(master), def.seed),
+            VillageDog,
+            Nose::default(),
+        ));
     }
-    let master = world
-        .query::<(Entity, &Person)>()
-        .iter(world)
-        .find(|(_, p)| p.id == MASTER)
-        .map(|(e, _)| e);
-    let Some(master) = master else { return };
-    let Some(site) = world.get_resource::<crate::stage::Site>().copied() else {
-        return;
-    };
-    let Some(house) = crate::village::HOUSES
-        .iter()
-        .find(|h| h.id == HOUSE)
-        .copied()
-    else {
-        return;
-    };
-    let (rest, out) = rest_of(&house);
-    let rest = site.at(rest);
-    let mut at = Transform::from_translation(rest);
-    at.look_to(out, Vec3::Y);
-    world.spawn((
-        Name::new(DOG_NAME),
-        at,
-        Animal {
-            home: Some(rest),
-            range: 20.0,
-            ..Animal::new(Species::Dog)
-        },
-        TownDog::new(rest, out, Some(master), SEED),
-        VillageDog,
-        Nose::default(),
-    ));
+}
+
+/// Whether the dog named `dog` knows the hero `h` as one of its own house (by their origin).
+pub fn own(world: &World, dog: &str, h: Entity) -> bool {
+    let origin = world
+        .get::<engine_rpg::Progress>(h)
+        .map_or("", |p| p.origin.as_str());
+    DOGS.iter()
+        .any(|d| d.name == dog && d.own.is_some_and(|o| o == origin))
 }
 
 /// Its nose at night: whom it stirs at and bays at, whom it greets (`Update`).
@@ -394,6 +474,7 @@ fn nose(world: &mut World) {
             world.entity_mut(d).insert(Nose::default());
             continue;
         };
+        let friend = friend || own(world, &name, h);
         let (mode, moving) = going(world, h);
         let walled = indoors(world, hp) != indoors(world, dp);
         let r = reach(mode, moving, wind, dp - hp, walled);
@@ -717,6 +798,7 @@ fn offer(world: &mut World) {
         world
             .get_resource::<DogFriends>()
             .is_some_and(|f| f.friend(&name))
+            || own(world, &name, h)
     });
     let now = DogReach {
         dog: dog.filter(|_| food.is_some() || friend),
@@ -1028,6 +1110,38 @@ mod tests {
         );
         let now = hours(&app.world);
         assert!(app.world.resource::<DogFriends>().quiet(DOG_NAME, now));
+    }
+
+    /// Halfbell's yard dog knows a groom of Halfbell's own stable: at night it comes up to them
+    /// wagging instead of stirring at them; a stranger walking the same way it stirs at.
+    #[test]
+    fn the_yard_dog_knows_a_groom_of_its_own_stable() {
+        let mut app = app();
+        app.world.insert_resource(WindField {
+            prevailing: Vec3::ZERO,
+            ..Default::default()
+        });
+        at_hour(&mut app, 23.0);
+        let d = dog(&mut app);
+        app.world.entity_mut(d).insert(Name::new(YARD_DOG));
+        let h = hero_at(&mut app, DVec3::new(4.0, 0.0, 0.0), LocomotionMode::Walk);
+        app.world.entity_mut(h).insert(engine_rpg::Progress {
+            origin: "rookery_groom".into(),
+            ..Default::default()
+        });
+        assert!(own(&app.world, YARD_DOG, h) && !own(&app.world, DOG_NAME, h));
+        app.update();
+        assert_eq!(app.world.get::<Nose>(d).unwrap().sniff, Sniff::Settled);
+        assert!(matches!(
+            app.world.get::<TownDog>(d).unwrap().job,
+            DogJob::Greet { .. }
+        ));
+        // A stranger, the dog lying again.
+        app.world.get_mut::<engine_rpg::Progress>(h).unwrap().origin = "valley_hand".into();
+        app.world.get_mut::<TownDog>(d).unwrap().job = DogJob::Lie;
+        app.world.entity_mut(d).insert(Nose::default());
+        app.update();
+        assert_eq!(app.world.get::<Nose>(d).unwrap().sniff, Sniff::Stirred);
     }
 
     /// By day, or creeping downwind of it, it lies on.

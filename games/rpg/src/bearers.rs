@@ -10,9 +10,13 @@
 //!   [`clip::BEARER_SPAN`] behind, facing the way they will go), lift it together
 //!   (`lift_stretcher`, `carrying_stretcher`) and carry it to the body at a slow walk
 //!   ([`PACE`]), the back one in the front one's steps.
-//! * **Laid on.** They come in alongside the body and set the stretcher down beside it, kneel
-//!   to it ([`LAY_S`]), and it is on the stretcher (`on_stretcher`). Up again, and it is carried
-//!   to the shrine and laid before the altar ([`BIER_AT`]).
+//! * **Laid on.** They come in alongside the body and set the stretcher down on its left, go
+//!   round to its right (the one ahead round its feet to its knees, the one behind round its
+//!   head to its shoulders) and lay it on together, the animation's loading clips
+//!   (`load_stretcher`, [`LAY_S`]): down on their heels, hands slid under its back and knees,
+//!   up with it to the waist, a step in over the poles and down onto the bed
+//!   (`laid_on_stretcher`, then `on_stretcher`). Back round to their ends, up again, and it is
+//!   carried to the shrine and laid before the altar ([`BIER_AT`]).
 //! * **Buried.** Those laid out at the shrine are buried at [`BURY_HOUR`] the next morning
 //!   (gone; the stretcher back by the shrine). A villager of the town is the town's to bury
 //!   (`npc::funeral`, from their home); they are taken from the shrine then.
@@ -39,10 +43,8 @@ pub const AFTER_S: f32 = 45.0;
 pub const CALL_M: f64 = 220.0;
 /// They carry it at this pace (m/s, × height / 1.8).
 pub const PACE: f32 = 1.0;
-/// Kneeling to lay it on the stretcher (s).
-pub const LAY_S: f32 = 2.4;
-/// The stretcher comes down this far (m) to the side of the body.
-pub const BESIDE_M: f64 = 0.8;
+/// Laying it on the stretcher together (s): the animation's loading clips.
+pub const LAY_S: f32 = clip::LOAD_SECS;
 /// The laid-out are buried at this hour the next morning.
 pub const BURY_HOUR: f64 = 10.0;
 /// Where the stretcher is kept, in the shrine's frame (its altar's: the front toward +Z, the
@@ -63,6 +65,14 @@ const LEG_S: f32 = 90.0;
 const RUN_IN_M: f64 = 3.0;
 /// A walk-in snapped onto the spot if this near (m).
 const SNAP_M: f64 = 1.6;
+/// Going round the body, each passes this far beyond its end of the stretcher, and this far
+/// out on the body's right (m, × height / 1.8), so as not to step over it.
+const ROUND_PAST_M: f64 = 0.35;
+const ROUND_OUT_M: f64 = 0.55;
+/// Walking round at this pace (m/s, × height / 1.8); a walk round not done in this long is
+/// ended on its spot (s).
+const ROUND_PACE: f64 = 1.1;
+const ROUND_S: f32 = 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Leg {
@@ -82,7 +92,10 @@ pub enum BearPhase {
     Carrying(Leg, bool),
     /// Setting it down.
     Setting(Leg),
-    /// Kneeling, the body laid on it.
+    /// Walking round the body: to its right side to lay it on (`true`), or back to their ends
+    /// of the stretcher to lift it (`false`).
+    Round(bool),
+    /// Laying it on together.
     Laying,
 }
 
@@ -99,10 +112,10 @@ pub struct Bearing {
     pub lay: (DVec3, Vec3),
     /// The shrine's frame: its altar's ground point and rotation.
     pub shrine: (DVec3, Quat),
-    /// The side of the body the stretcher comes down on (+1 its right, −1 its left).
-    pub side: f64,
     /// The front one's walked way (feet), for the back one to walk in.
     trail: Vec<DVec3>,
+    /// How far along its way round each one is (0 the turn, 1 the spot, 2 there).
+    way: [usize; 2],
     hired: [bool; 2],
     put_by: [PutBy; 2],
     body_put_by: PutBy,
@@ -272,17 +285,77 @@ fn ends(t: &Transform, k: f32) -> (DVec3, DVec3, Vec3) {
     (g + f.as_dvec3() * ahead, g - f.as_dvec3() * behind, f)
 }
 
-/// Where the stretcher comes down for `body` lying at `lay`: alongside it on `side`, its
-/// front toward the body's feet.
-fn beside(lay: (DVec3, Vec3), side: f64) -> Transform {
+/// The frame of a body lying at `lay` that the loading clips are made in: its middle on the
+/// ground (its root at the feet, the head ~1.5 m on) and +Z toward the head, as
+/// `on_stretcher` lays it.
+fn body_frame(lay: (DVec3, Vec3)) -> (DVec3, Quat) {
     let (root, head) = lay;
-    let right = head.cross(Vec3::Y).as_dvec3();
-    // The body's middle (its root at the feet, the head ~1.5 m on).
     let mid = root + head.as_dvec3() * 0.8;
-    let at = mid + right * side * BESIDE_M;
-    let front = -head;
-    Transform::from_translation(at)
-        .with_rotation(engine::core::transform::look_rotation(front, Vec3::Y).unwrap_or_default())
+    let r = engine::core::transform::look_rotation(-head, Vec3::Y).unwrap_or_default();
+    (mid, r)
+}
+
+/// A point in a body's frame (m, × `k`) in the world.
+fn in_body(f: (DVec3, Quat), local: Vec3, k: f32) -> DVec3 {
+    f.0 + (f.1 * (local * k)).as_dvec3()
+}
+
+/// Where the stretcher comes down for `body` lying at `lay`: on its left, where the loading
+/// clips lay it on ([`clip::LOAD_MOVE`]), its front toward the body's feet.
+fn beside(lay: (DVec3, Vec3), k: f32) -> Transform {
+    let f = body_frame(lay);
+    Transform::from_translation(in_body(f, clip::LOAD_MOVE.with_y(0.0), k)).with_rotation(f.1)
+}
+
+/// Where each bearer stands to lay the body on (in end order: the front one at its knees, the
+/// back one at its shoulders, on its right) and the way both face (across it, toward the
+/// stretcher).
+fn loaders(lay: (DVec3, Vec3), k: f32) -> ([DVec3; 2], Vec3) {
+    let f = body_frame(lay);
+    let spots = [0, 1].map(|i| in_body(f, clip::LOADER_AT[i], k));
+    let turn = Quat::from_rotation_y(clip::LOADER_TURN.to_radians());
+    let face = (f.1 * turn * Vec3::NEG_Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_X);
+    (spots, face)
+}
+
+/// Each bearer's way round the body (a turn past its end of the stretcher, out on the body's
+/// right, then the spot): to where they lay it on (`to_side`), or back to their ends.
+fn way_round(b: &Bearing, to_side: bool, k: f32) -> [[DVec3; 2]; 2] {
+    let f = body_frame(b.lay);
+    let (fa, ba, _) = ends(&beside(b.lay, k), k);
+    let (spots, _) = loaders(b.lay, k);
+    let kk = f64::from(k);
+    let out = f64::from(clip::LOADER_AT[0].x.max(clip::LOADER_AT[1].x) * k).max(ROUND_OUT_M * kk);
+    let ends = [fa, ba];
+    [0, 1].map(|i| {
+        let z = f64::from((f.1.inverse() * (ends[i] - f.0).as_vec3()).z);
+        let turn = DVec3::new(out, 0.0, z + z.signum() * ROUND_PAST_M * kk);
+        let turn = f.0 + (f.1 * turn.as_vec3()).as_dvec3();
+        [turn, if to_side { spots[i] } else { ends[i] }]
+    })
+}
+
+/// Walks `e` (its own walking put by) toward `to` at the round pace, facing the way, its legs
+/// walking; whether it is there.
+fn step_round(world: &mut World, e: Entity, to: DVec3, dt: f32, k: f32) -> bool {
+    let Some(p) = feet(world, e) else { return true };
+    let d = to - p;
+    let flat = d.with_y(0.0).length();
+    let step = ROUND_PACE * f64::from(k) * f64::from(dt);
+    if flat <= step.max(1e-3) {
+        let face = facing(world, e);
+        place(world, e, to, face);
+        hold(world, e, to);
+        return true;
+    }
+    let at = p + d * (step / flat);
+    let face = d.with_y(0.0).as_vec3().normalize_or(facing(world, e));
+    place(world, e, at, face);
+    hold(world, e, at);
+    param(world, e, "speed", (ROUND_PACE * f64::from(k)) as f32);
+    false
 }
 
 /// Down, out of it, or gone.
@@ -356,12 +429,6 @@ fn send_with(
         .with_y(0.0)
         .normalize_or(Vec3::NEG_Z);
     let rack = rack(s);
-    let right = head.cross(Vec3::Y).as_dvec3();
-    let side = if (rack.translation - bt.translation).dot(right) >= 0.0 {
-        1.0
-    } else {
-        -1.0
-    };
     let stretcher = spawn_stretcher(world, rack, front, back, None);
     let k = crate::takedown::scale(world, front);
     let (fa, ba, f) = ends(&rack, k);
@@ -384,8 +451,8 @@ fn send_with(
         t: 0.0,
         lay: (bt.translation, head),
         shrine: s,
-        side,
         trail: Vec::new(),
+        way: [0, 0],
         hired,
         put_by,
         body_put_by: PutBy::default(),
@@ -484,17 +551,33 @@ fn both(world: &mut World, b: &Bearing, name: &str, carrying: f32) {
 
 /// The back bearer walks off the front one's own feet: put by while it does.
 fn take_back(world: &mut World, b: &mut Bearing) {
-    let mut e = world.entity_mut(b.back);
-    if b.put_by[1].controller.is_none() {
-        b.put_by[1].controller = e.take::<CharacterController>();
+    take(world, b, 1);
+}
+
+/// A bearer's own walking put by (`i` in end order), while the job moves it.
+fn take(world: &mut World, b: &mut Bearing, i: usize) {
+    let who = [b.front, b.back][i];
+    let mut e = world.entity_mut(who);
+    if b.put_by[i].controller.is_none() {
+        b.put_by[i].controller = e.take::<CharacterController>();
     }
-    if b.put_by[1].active.is_none() {
-        b.put_by[1].active = e.get_mut::<engine_npc::Npc>().map(|mut n| {
+    if b.put_by[i].active.is_none() {
+        b.put_by[i].active = e.get_mut::<engine_npc::Npc>().map(|mut n| {
             let was = n.active;
             n.active = false;
             was
         });
     }
+}
+
+/// The front bearer's own walking given back (it leads the way with the stretcher).
+fn give_front(world: &mut World, b: &mut Bearing) {
+    let mut p = PutBy {
+        controller: b.put_by[0].controller.take(),
+        active: b.put_by[0].active.take(),
+        ..Default::default()
+    };
+    give_back(world, b.front, &mut p, false);
 }
 
 fn give_back(world: &mut World, e: Entity, p: &mut PutBy, order: bool) {
@@ -631,7 +714,7 @@ fn bear(world: &mut World) {
         // A bearer struck down; the body gone, hidden, carried off or moved before it is on.
         let body_lost = world.get_entity(b.body).is_err()
             || (!laden
-                && b.phase != BearPhase::Laying
+                && !matches!(b.phase, BearPhase::Laying | BearPhase::Round(false))
                 && (crate::bodies::hidden(world, b.body)
                     || crate::bodies::carrying(world) == Some(b.body)
                     || crate::drag::dragging(world) == Some(b.body)
@@ -639,7 +722,7 @@ fn bear(world: &mut World) {
         if out_of_it(world, b.front) || out_of_it(world, b.back) || body_lost {
             if !matches!(
                 b.phase,
-                BearPhase::ToEnds | BearPhase::Setting(_) | BearPhase::Laying
+                BearPhase::ToEnds | BearPhase::Setting(_) | BearPhase::Round(_) | BearPhase::Laying
             ) {
                 both(world, &b, clip::SET_DOWN_STRETCHER, 0.0);
             }
@@ -706,7 +789,7 @@ fn bear(world: &mut World) {
                 if b.t >= clip::SET_DOWN_STRETCHER_SECS {
                     // Where it was put down (the animation's fists left it about there).
                     let st = match leg {
-                        Leg::Fetch => beside(b.lay, b.side),
+                        Leg::Fetch => beside(b.lay, k),
                         Leg::Bear => bier(b.shrine),
                     };
                     let placed = Transform {
@@ -723,10 +806,10 @@ fn bear(world: &mut World) {
                     }
                     match leg {
                         Leg::Fetch => {
-                            for e in [b.front, b.back] {
-                                param(world, e, "mourn", 1.0);
-                            }
-                            b.phase = BearPhase::Laying;
+                            // Round the body on foot (the front one's walking put by too).
+                            take(world, &mut b, 0);
+                            b.way = [0, 0];
+                            b.phase = BearPhase::Round(true);
                             b.t = 0.0;
                         }
                         Leg::Bear => {
@@ -737,31 +820,54 @@ fn bear(world: &mut World) {
                     }
                 }
             }
-            BearPhase::Laying => {
-                if b.t >= LAY_S * 0.5
-                    && b.body_put_by.controller.is_none()
-                    && b.body_put_by.active.is_none()
-                {
-                    lay_on(world, &mut b);
+            BearPhase::Round(to_side) => {
+                let ways = way_round(&b, to_side, k);
+                for (i, e) in [b.front, b.back].into_iter().enumerate() {
+                    if b.way[i] < 2 && step_round(world, e, ways[i][b.way[i]], dt, k) {
+                        b.way[i] += 1;
+                    }
                 }
-                if b.t >= LAY_S {
+                if b.way.iter().all(|&w| w >= 2) || b.t > ROUND_S {
                     for e in [b.front, b.back] {
-                        param(world, e, "mourn", 0.0);
+                        param(world, e, "speed", 0.0);
                     }
-                    let (fa, ba, f) = ends(&beside(b.lay, b.side), k);
-                    for (e, at) in [(b.front, fa), (b.back, ba)] {
-                        place(world, e, at, f);
-                        hold(world, e, at);
+                    if to_side {
+                        let (spots, face) = loaders(b.lay, k);
+                        for (e, at) in [(b.front, spots[0]), (b.back, spots[1])] {
+                            place(world, e, at, face);
+                            hold(world, e, at);
+                        }
+                        lay_on(world, &mut b);
+                        b.phase = BearPhase::Laying;
+                    } else {
+                        let (fa, ba, f) = ends(&beside(b.lay, k), k);
+                        for (e, at) in [(b.front, fa), (b.back, ba)] {
+                            place(world, e, at, f);
+                            hold(world, e, at);
+                        }
+                        // The front one walks the way to the shrine on its own feet again.
+                        give_front(world, &mut b);
+                        b.trail = vec![ba, fa];
+                        both(world, &b, clip::LIFT_STRETCHER, 1.0);
+                        world.write_message(StoryEvent {
+                            kind: "carried_off".into(),
+                            actor: Some(b.body),
+                            target: Some(b.front),
+                            ..Default::default()
+                        });
+                        b.phase = BearPhase::Lifting(Leg::Bear);
                     }
-                    b.trail = vec![ba, fa];
-                    both(world, &b, clip::LIFT_STRETCHER, 1.0);
-                    world.write_message(StoryEvent {
-                        kind: "carried_off".into(),
-                        actor: Some(b.body),
-                        target: Some(b.front),
-                        ..Default::default()
-                    });
-                    b.phase = BearPhase::Lifting(Leg::Bear);
+                    b.t = 0.0;
+                }
+            }
+            BearPhase::Laying => {
+                if b.t >= LAY_S {
+                    // On the bed: the stretcher carries it from here.
+                    if let Some(mut s) = world.get_mut::<Stretcher>(b.stretcher) {
+                        s.body = Some(b.body);
+                    }
+                    b.way = [0, 0];
+                    b.phase = BearPhase::Round(false);
                     b.t = 0.0;
                 }
             }
@@ -773,7 +879,7 @@ fn bear(world: &mut World) {
 /// Where the front bearer walks on this leg: the way in, the spot, and the facing there.
 fn target(b: &Bearing, leg: Leg, k: f32) -> (DVec3, DVec3, Vec3) {
     let st = match leg {
-        Leg::Fetch => beside(b.lay, b.side),
+        Leg::Fetch => beside(b.lay, k),
         Leg::Bear => bier(b.shrine),
     };
     let (fa, _, f) = ends(&st, k);
@@ -781,7 +887,8 @@ fn target(b: &Bearing, leg: Leg, k: f32) -> (DVec3, DVec3, Vec3) {
     (wp, fa, f)
 }
 
-/// The body onto the stretcher: lying on its back on its bed, still, its walking put by.
+/// Both lay the body on together: the loading clips on the bearers and the body (its root moved
+/// onto the stretcher's bed the same frame, where its clip is seen from), its walking put by.
 fn lay_on(world: &mut World, b: &mut Bearing) {
     let Some(st) = world.get::<Transform>(b.stretcher).copied() else {
         return;
@@ -804,11 +911,11 @@ fn lay_on(world: &mut World, b: &mut Bearing) {
         t.translation = st.translation;
         t.rotation = st.rotation;
     }
-    if let Some(mut s) = world.get_mut::<Stretcher>(b.stretcher) {
-        s.body = Some(b.body);
-    }
     world.entity_mut(b.body).insert(OnStretcher);
-    trigger(world, b.body, clip::ON_STRETCHER);
+    trigger(world, b.body, clip::LAID_ON_STRETCHER);
+    for e in [b.front, b.back] {
+        trigger(world, e, clip::LOAD_STRETCHER);
+    }
 }
 
 /// The body laid before the altar.
@@ -993,8 +1100,9 @@ mod tests {
     }
 
     /// Two of the watch fetch the stretcher from beside the shrine, carry it to the dead,
-    /// set it down beside it, lay it on, and carry it back to lie before the altar; the back
-    /// one walks in the front one's steps the span behind.
+    /// set it down on its left, go round to its right and lay it on together, and carry it
+    /// back to lie before the altar; the back one walks in the front one's steps the span
+    /// behind.
     #[test]
     fn two_of_the_watch_carry_the_dead_to_the_shrine() {
         let mut app = app();
@@ -1019,7 +1127,9 @@ mod tests {
         let rack_t = app.world.get::<Transform>(b.stretcher).unwrap().translation;
         assert!(rack_t.distance(in_shrine(s, RACK_AT)) < 0.3, "{rack_t}");
         // Walk them (no NPC AI here): to their ends, then along each leg.
-        for _ in 0..4000 {
+        let mut loaded = false;
+        let mut round_back = false;
+        for _ in 0..6000 {
             let Some(b) = app.world.get::<Bearing>(front).cloned() else {
                 break;
             };
@@ -1053,7 +1163,45 @@ mod tests {
                     "span {gap}"
                 );
             }
+            // Laying it on: both on the body's far side from the stretcher, across from it,
+            // the front one by the knees (toward the feet), facing it.
+            if let Some(b) = app.world.get::<Bearing>(front).cloned()
+                && b.phase == BearPhase::Laying
+                && !loaded
+            {
+                loaded = true;
+                let st = app.world.get::<Transform>(b.stretcher).unwrap().translation;
+                let (mid, _) = body_frame(b.lay);
+                for e in [front, back] {
+                    let t = app.world.get::<Transform>(e).unwrap();
+                    let across = (t.translation - mid).with_y(0.0);
+                    assert!(across.dot((st - mid).with_y(0.0)) < 0.0, "on the far side");
+                    let face = (t.rotation * Vec3::NEG_Z).as_dvec3();
+                    assert!(face.dot((st - t.translation).with_y(0.0).normalize()) > 0.7);
+                }
+                let fp = app.world.get::<Transform>(front).unwrap().translation;
+                let bp = app.world.get::<Transform>(back).unwrap().translation;
+                assert!(
+                    (fp - bp).dot(-b.lay.1.as_dvec3()) > 0.5,
+                    "front at the knees"
+                );
+                assert_eq!(app.world.get::<Stretcher>(b.stretcher).unwrap().body, None);
+                assert!(borne(&app.world, body));
+                let bt = app.world.get::<Transform>(body).unwrap().translation;
+                assert!((bt - st).length() < 0.01, "its root on the bed: {bt} {st}");
+            }
+            if let Some(b) = app.world.get::<Bearing>(front).cloned()
+                && b.phase == BearPhase::Round(false)
+                && !round_back
+            {
+                round_back = true;
+                assert_eq!(
+                    app.world.get::<Stretcher>(b.stretcher).unwrap().body,
+                    Some(body)
+                );
+            }
         }
+        assert!(loaded && round_back, "laid on, and round to the ends");
         assert!(app.world.get::<Bearing>(front).is_none(), "done");
         let l = *app.world.get::<LaidOut>(body).expect("laid out");
         let bt = app.world.get::<Transform>(body).unwrap().translation;
