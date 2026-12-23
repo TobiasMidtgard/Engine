@@ -79,6 +79,11 @@ fn speed(app: &App, e: Entity) -> f32 {
 }
 
 fn split_on_the_ground(sink: f32, field: bool, at: DVec3) -> (f32, f32) {
+    split(sink, field, at, 2.35)
+}
+
+/// `top_y`: the kept piece's box middle (2.35 sits on the dropped box; lower, inside it).
+fn split(sink: f32, field: bool, at: DVec3, top_y: f32) -> (f32, f32) {
     let mut app = app();
     ground(&mut app, field, at);
     // The whole lander: pads on the ground, a descent box to 1.6 m, an ascent box over it.
@@ -87,7 +92,7 @@ fn split_on_the_ground(sink: f32, field: bool, at: DVec3) -> (f32, f32) {
         let mut c = legged(half, 0.85, true);
         if let ColliderShape::Compound(s) = &mut c.shape {
             s.push((
-                Vec3::Y * 2.35,
+                Vec3::Y * top_y,
                 Quat::IDENTITY,
                 ColliderShape::Cuboid {
                     half_extents: Vec3::new(1.0, 0.75, 1.0),
@@ -124,7 +129,7 @@ fn split_on_the_ground(sink: f32, field: bool, at: DVec3) -> (f32, f32) {
         let mut e = app.world.entity_mut(lander);
         *e.get_mut::<Collider>().unwrap() = Collider {
             shape: ColliderShape::Compound(vec![(
-                Vec3::Y * 2.35,
+                Vec3::Y * top_y,
                 Quat::IDENTITY,
                 ColliderShape::Cuboid {
                     half_extents: Vec3::new(1.0, 0.75, 1.0),
@@ -134,7 +139,7 @@ fn split_on_the_ground(sink: f32, field: bool, at: DVec3) -> (f32, f32) {
         };
         *e.get_mut::<RigidBody>().unwrap() = RigidBody::dynamic().with_mass_properties(
             4_700.0,
-            Vec3::Y * 2.35,
+            Vec3::Y * top_y,
             Vec3::splat(5_000.0),
         );
     }
@@ -187,6 +192,19 @@ fn a_body_split_on_terrain_far_out_is_not_flung() {
         assert!(
             kept < 1.0 && dropped < 1.0,
             "at {at}: kept {kept} m/s, dropped {dropped} m/s"
+        );
+    }
+}
+
+/// The kept piece's collider reaching deep into the dropped one's (they were one body, its
+/// boxes overlapped): split, the two must ease apart, not fire out.
+#[test]
+fn pieces_split_out_of_one_overlapping_body_ease_apart() {
+    for field in [false, true] {
+        let (kept, dropped) = split(0.01, field, DVec3::ZERO, 1.9);
+        assert!(
+            kept < 3.0 && dropped < 3.0,
+            "kept {kept} m/s, dropped {dropped} m/s"
         );
     }
 }
