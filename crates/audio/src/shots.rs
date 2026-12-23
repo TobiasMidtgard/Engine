@@ -30,7 +30,9 @@ use std::sync::OnceLock;
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::animation::AnimationTrigger;
-use engine_world::{DamageEvent, DamageKind, Ground, ItemClass, Loadout, ProjectileTrace};
+use engine_world::{
+    DamageEvent, DamageKind, Ground, ItemClass, Loadout, ProjectileTrace, StoryEvent,
+};
 
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
@@ -49,6 +51,10 @@ pub const BOW_M: f64 = 60.0;
 pub const HANDS_M: f64 = 30.0;
 /// A shot passing closer than this is heard going by, m (bullets, arrows).
 pub const BY_M: [f64; 2] = [8.0, 4.0];
+/// A shot that stops this near a straw butt the RPG says was struck lately is in it, m (flat),
+/// and how lately, s.
+pub const BUTT_M: f64 = 1.2;
+pub const BUTT_S: f64 = 1.5;
 /// A miss landing heard within this, m (bullets, arrows).
 pub const LANDS_M: [f64; 2] = [80.0, 40.0];
 /// A flight not carried on for this long has landed, s (lobbed arrows send a piece a step).
@@ -517,6 +523,57 @@ pub(crate) fn by_sound(
     f
 }
 
+/// A shot into a straw archery butt: the packed straw taking it with a deep, dull thump and a
+/// crunch of its stalks; an arrow's shaft quivering where it stands, a ball's straw spraying.
+pub(crate) fn butt_sound(
+    fs: f32,
+    seed: u64,
+    arm: Arm,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let (mut f, mut rec, mut rng) = foley(fs, seed, recordings, wait);
+    let gun = matches!(arm, Arm::Gun);
+    f.strike(
+        0.0,
+        0.004,
+        if gun { 0.7 } else { 0.55 },
+        modes(
+            fs,
+            rng.range(85.0, 115.0),
+            &[(1.0, 0.06, 1.0), (1.9, 0.035, 0.45), (3.3, 0.02, 0.2)],
+        ),
+    );
+    f.burst(0.0, 0.06, Biquad::lowpass(fs, 600.0, 0.7), 0.12, 0.03);
+    crate::crawl::straw(
+        &mut f,
+        &mut rec,
+        &mut rng,
+        0.004,
+        if gun { 0.016 } else { 0.01 },
+        if gun { 0.3 } else { 0.18 },
+    );
+    if gun {
+        // Straw and chaff thrown out of the back.
+        let s = f.burst(0.01, 0.35, Biquad::bandpass(fs, 3_200.0, 0.6), 0.05, 0.25);
+        s.grains = 0.9;
+    } else {
+        // The shaft quivering where it stands.
+        f.strike(
+            0.006,
+            0.002,
+            0.12,
+            modes(
+                fs,
+                rng.range(170.0, 220.0),
+                &[(1.0, 0.3, 1.0), (2.76, 0.15, 0.3)],
+            ),
+        );
+    }
+    f.last(0.7);
+    f
+}
+
 /// A miss landing: into earth, or on something hard (wood, stone).
 pub(crate) fn lands_sound(
     fs: f32,
@@ -627,6 +684,8 @@ pub(crate) struct Shots {
     bodies: Vec<(DVec3, f64)>,
     /// Whether each gunner's last shot was black powder (their reload goes by it).
     powder: HashMap<Entity, bool>,
+    /// Straw butts struck lately (the RPG's `butt_struck`): where, when.
+    butts: Vec<(DVec3, f64)>,
 }
 
 /// How close the segment `a`..`b` passes `p`: the distance and the point.
@@ -651,6 +710,7 @@ pub(crate) fn shot_sounds(
     mut traces: MessageReader<ProjectileTrace>,
     mut damage: MessageReader<DamageEvent>,
     mut triggers: MessageReader<AnimationTrigger>,
+    mut stories: MessageReader<StoryEvent>,
     arms: Query<(Option<&Loadout>, &GlobalTransform)>,
     mut state: ResMut<Shots>,
     mut recordings: ResMut<Recordings>,
@@ -678,6 +738,15 @@ pub(crate) fn shot_sounds(
         }
     }
     state.bodies.retain(|b| now - b.1 < 0.4);
+    for s in stories.read() {
+        if s.kind == "butt_struck"
+            && let Some(b) = s.target
+            && let Ok((_, at)) = arms.get(b)
+        {
+            state.butts.push((at.translation(), now));
+        }
+    }
+    state.butts.retain(|b| now - b.1 < BUTT_S);
 
     // The hands: draws, lets down, reloads.
     for t in triggers.read() {
@@ -852,18 +921,31 @@ pub(crate) fn shot_sounds(
         if !running || on_body || d > LANDS_M[f.arm.i()] || f.speed <= 0.0 {
             continue;
         }
+        let in_butt = state.butts.iter().any(|(b, _)| {
+            DVec3::new(f.end.x - b.x, 0.0, f.end.z - b.z).length() < BUTT_M
+                && (f.end.y - b.y).abs() < 2.5
+        });
         let earth = ground
             .as_ref()
             .and_then(|g| g.height(f.end))
             .is_some_and(|h| (f.end.y - h).abs() < 0.35);
-        let sound = lands_sound(fs, audio.next_seed(), f.arm, earth, &mut recordings, wait);
+        let sound = if in_butt {
+            butt_sound(fs, audio.next_seed(), f.arm, &mut recordings, wait)
+        } else {
+            lands_sound(fs, audio.next_seed(), f.arm, earth, &mut recordings, wait)
+        };
         let id = audio.play_boxed(
             Box::new(sound),
             PlayOptions::at(f.end)
                 .range(2.0, LANDS_M[f.arm.i()] as f32)
                 .reverb(0.15),
         );
-        cue(id, f.end, "shot.lands", 0.2);
+        cue(
+            id,
+            f.end,
+            if in_butt { "shot.butt" } else { "shot.lands" },
+            0.2,
+        );
     }
 }
 

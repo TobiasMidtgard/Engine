@@ -8899,3 +8899,62 @@ fn the_barrows_dead_are_heard_rising_from_their_bones() {
     }
     assert_eq!(heard, vec!["minion.barrow_dead.rise"; 2]);
 }
+
+#[test]
+fn an_arrow_into_a_straw_butt_is_heard_in_the_straw_and_a_miss_beside_it_in_the_earth() {
+    use engine_world::{ItemClass, Loadout, ProjectileTrace, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let archer = app
+        .world
+        .spawn((
+            Loadout {
+                main: ItemClass::Bow,
+                ..Default::default()
+            },
+            Transform::from_xyz(0.5, 0.0, 0.0),
+        ))
+        .id();
+    let butt = app.world.spawn(Transform::from_xyz(0.0, 0.0, -15.0)).id();
+    app.update();
+    let shot = |app: &mut App, to: DVec3, struck: bool| -> Vec<String> {
+        app.world.write_message(ProjectileTrace {
+            from: DVec3::new(0.5, 1.5, 0.0),
+            to,
+            radius: 0.05,
+            speed: 55.0,
+            shooter: Some(archer),
+        });
+        if struck {
+            app.world.write_message(StoryEvent {
+                kind: "butt_struck".into(),
+                actor: Some(archer),
+                target: Some(butt),
+                item: "arrow".into(),
+                ..Default::default()
+            });
+        }
+        let mut h = Vec::new();
+        for _ in 0..20 {
+            app.update();
+            h.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name == "shot.butt" || c.name == "shot.lands")
+                    .map(|c| c.name.clone()),
+            );
+        }
+        h
+    };
+    assert_eq!(
+        shot(&mut app, DVec3::new(0.1, 1.2, -14.8), true),
+        vec!["shot.butt"]
+    );
+    // Wide, into the earth 6 m off it.
+    assert_eq!(
+        shot(&mut app, DVec3::new(6.0, 0.0, -16.0), false),
+        vec!["shot.lands"]
+    );
+}
