@@ -135,6 +135,7 @@ impl Plugin for MagicPlugin {
             .add_message::<SpellHit>()
             .add_message::<Mended>()
             .add_message::<SpellsMet>()
+            .add_message::<space::GatePassage>()
             .init_resource::<runtime::HitQueue>()
             .init_resource::<runtime::MagicQueue>()
             .init_resource::<runtime::CastStarts>()

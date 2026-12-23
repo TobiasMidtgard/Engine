@@ -613,6 +613,32 @@ pub fn study_toasts(
     }
 }
 
+/// Through a gate, whoever went turns as the door turned them: a mover's speed and facing,
+/// and the player's view with them, so the hero walks out of the far end the way that end
+/// faces and not sideways along the way it went in. (Magic moves the body and turns it; the
+/// movement module's own heading and the camera's are not magic's to see.)
+fn turn_at_gates(
+    mut passages: MessageReader<engine_magic::space::GatePassage>,
+    mut movers: Query<&mut engine_movement::Mover>,
+    players: Query<(), With<engine_movement::player::PlayerControlled>>,
+    mut views: Query<&mut engine_movement::camera::PilotCamera>,
+) {
+    use std::f32::consts::{PI, TAU};
+    for p in passages.read() {
+        let turn = Quat::from_rotation_y(p.yaw);
+        if let Ok(mut m) = movers.get_mut(p.who) {
+            m.velocity = turn * m.velocity;
+            m.facing = turn * m.facing;
+        }
+        for mut c in &mut views {
+            let theirs = c.target.map_or(players.contains(p.who), |t| t == p.who);
+            if theirs {
+                c.yaw = (c.yaw + p.yaw + PI).rem_euclid(TAU) - PI;
+            }
+        }
+    }
+}
+
 /// Seconds before the hero is told again that a beast's shape casts nothing.
 const SAY_NO_CASTING_SECS: f64 = 12.0;
 
@@ -722,6 +748,10 @@ pub fn register(app: &mut App) {
     .add_systems(
         Update,
         quiet_in_menus.after(engine_magic::player::read_spell_keys),
+    )
+    .add_systems(
+        FixedUpdate,
+        turn_at_gates.after(engine_magic::MagicSet::Cast),
     );
     bar::register(app);
     blades::register(app);

@@ -301,13 +301,23 @@ pub fn icon_of(design: &SpellDesign) -> &'static str {
     }
 }
 
-/// A slot's cooldown, s: a breath for a plain bolt, longer for complex and heavy spells.
+/// What a portal spell's slot waits before its other end can be opened, s (before what its
+/// complexity and cost add).
+pub const PORTAL_COOLDOWN_S: f32 = 0.45;
+
+/// A slot's cooldown, s: a breath for a plain bolt, longer for complex and heavy spells. A
+/// door is opened in two casts, so its second end follows its first in a breath too (it stood
+/// three seconds as a membrane nothing passed, with its caster waiting before it).
 pub fn cooldown_secs(spell: &Spell, hold: Hold) -> f32 {
-    let base = match hold {
-        Hold::Tap => 0.45,
-        Hold::Charge => 0.8,
-        Hold::Channel => 1.5,
-        Hold::Place => 2.5,
+    let base = if spell.payload.portal_secs > 0.0 {
+        PORTAL_COOLDOWN_S
+    } else {
+        match hold {
+            Hold::Tap => 0.45,
+            Hold::Charge => 0.8,
+            Hold::Channel => 1.5,
+            Hold::Place => 2.5,
+        }
     };
     (base + 0.18 * spell.complexity as f32 + 0.004 * spell.cost.mana).clamp(0.3, 12.0)
 }
@@ -864,6 +874,16 @@ mod tests {
             assert!((0.3..=12.0).contains(&cd), "{}: {cd}", d.name);
             assert!(s.cost.mana < c.max_mana, "{} costs {}", d.name, s.cost.mana);
         }
+    }
+
+    #[test]
+    fn a_doors_second_end_follows_its_first_in_a_breath() {
+        let c = MagicCaster::new(60.0, Mastery::Master);
+        let door = SpellDesign::new(&["portal"], CastType::Area);
+        let wall = SpellDesign::new(&["fire"], CastType::Area);
+        let cd = |d: &SpellDesign| cooldown_secs(&c.compile(d, 0.0).unwrap(), Hold::of(d));
+        assert!(cd(&door) < 1.5, "{}", cd(&door));
+        assert!(cd(&wall) > 2.5, "{}", cd(&wall));
     }
 
     #[test]

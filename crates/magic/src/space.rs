@@ -870,6 +870,29 @@ pub fn tend_gates(
 
 // ------------------------------------------------------------------------------- passage
 
+/// A body went through a door this step. Whoever keeps a heading of its own for `who` that
+/// magic cannot see (a player's view, a rider's reins) turns it by `yaw`, or `who` walks out
+/// of the far end still looking the way it went in.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct GatePassage {
+    pub who: Entity,
+    /// The end it went into and the end it came out of.
+    pub entry: Entity,
+    pub exit: Entity,
+    /// Where it came out, and the way out of that end's front.
+    pub at: DVec3,
+    pub out: Vec3,
+    /// How the passage turned every heading, radians about +Y (as `Quat::from_rotation_y`).
+    pub yaw: f32,
+}
+
+/// The turn about +Y that a carry gives a heading.
+pub fn carry_yaw(m: &DAffine3) -> f32 {
+    let v = carry_vector(m, Vec3::NEG_Z);
+    // `from_rotation_y(yaw) * NEG_Z` is (-sin yaw, 0, -cos yaw).
+    (-v.x).atan2(-v.z)
+}
+
 /// Carry bodies through open doors: anything with health, a body or a controller that crosses
 /// a linked end from the front comes out of the other end's front, turned with it, its velocity
 /// too; an end alone stops it. Runs before physics (gameplay), so physics takes the move as a
@@ -895,6 +918,7 @@ pub fn pass_gates(
         ),
     >,
     mut queue: ResMut<MagicQueue>,
+    mut passages: MessageWriter<GatePassage>,
     mut last: Local<HashMap<Entity, (DVec3, f32)>>,
 ) {
     let dt = time.delta_secs();
@@ -953,6 +977,15 @@ pub fn pass_gates(
                     }
                 }
                 passage_looks(&mut queue, &door, if rb.is_some() { 1.0 } else { 1.2 });
+                let (exit_end, _) = door.exit.unwrap();
+                passages.write(GatePassage {
+                    who: e,
+                    entry: door.entity,
+                    exit: exit_end,
+                    at: out,
+                    out: exit.normal(),
+                    yaw: carry_yaw(&m),
+                });
                 last.insert(e, (out, REENTRY_SECS));
             }
             None => {
@@ -1363,6 +1396,18 @@ mod tests {
             at,
             rot: DQuat::from_rotation_y(yaw_deg.to_radians()),
             size: Vec2::new(1.6, 2.6),
+        }
+    }
+
+    #[test]
+    fn a_heading_turns_with_the_door() {
+        let a = gate(DVec3::new(0.0, 1.3, 0.0), 0.0);
+        for deg in [0.0, 90.0, 180.0, -65.0] {
+            let b = gate(DVec3::new(9.0, 1.3, 4.0), deg);
+            let m = carry(&a, &b);
+            // Walking into the first end's front (toward -Z) is walking out of the second's.
+            let out = Quat::from_rotation_y(carry_yaw(&m)) * Vec3::NEG_Z;
+            assert!(out.distance(b.normal()) < 1e-4, "{deg}: {out}");
         }
     }
 

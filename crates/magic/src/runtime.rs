@@ -255,6 +255,39 @@ pub struct ChainArc {
     pub from_reaction: bool,
     /// The body it was aimed at: its first hop goes there when it is in reach.
     pub first: Option<Entity>,
+    /// The way it was thrown, when it was thrown at no body by name (a player's crosshair):
+    /// its first hop goes to the body that look is on ([`first_hop`]).
+    pub look: Option<Vec3>,
+}
+
+/// A thrown chain takes a body within this of the line of the look for the one looked at, m
+/// (and [`CHAIN_LOOK_SPREAD`] more for each metre out: nobody holds a crosshair still).
+pub const CHAIN_LOOK_M: f32 = 1.2;
+pub const CHAIN_LOOK_SPREAD: f32 = 0.1;
+/// Failing that it takes the body nearest the line of those before the caster: within this
+/// cosine of the look (sixty degrees to either side).
+pub const CHAIN_CONE_COS: f32 = 0.5;
+
+/// Where a body at `v` from the hand comes in a chain's first hop, thrown along `dir` (the
+/// least goes first; `None`: it is not before the caster, and comes after all that are).
+/// The body the look is on is first, the nearer of two; then whoever stands nearest the
+/// line. Lightning thrown at a mage across a meadow used to go to whatever stood nearest
+/// its caster, which by a fold is the farm's dog at their heel.
+pub fn first_hop(v: Vec3, dir: Vec3) -> Option<f32> {
+    let d = v.length();
+    if d < 1.0e-3 {
+        return Some(-2.0e4);
+    }
+    let along = v.dot(dir);
+    if along / d < CHAIN_CONE_COS {
+        return None;
+    }
+    let off = (v - dir * along).length();
+    Some(if off <= CHAIN_LOOK_M + CHAIN_LOOK_SPREAD * along {
+        along - 2.0e4
+    } else {
+        off - 1.0e4
+    })
 }
 
 /// A rain of drops over an area.
@@ -1454,6 +1487,7 @@ pub fn release(
                 next_in: c.delay,
                 from_reaction: false,
                 first: target,
+                look: target.is_none().then_some(dir),
             }));
         }
         CastType::Rain => {
@@ -2178,6 +2212,7 @@ pub fn fly_missiles(
                     next_in: 0.1,
                     from_reaction: false,
                     first: None,
+                    look: None,
                 }));
             }
             spend(&mut m, e, &mut queue);
@@ -2751,6 +2786,7 @@ pub fn tick_chains(
         // where the world has sides (a chain thrown at a wolf by the fold leaves the sheep
         // and the shepherd be).
         let aimed = ch.first.filter(|_| ch.hit.is_empty());
+        let look = ch.look.filter(|_| ch.hit.is_empty() && aimed.is_none());
         let next = creatures
             .iter()
             .filter(|(o, _, oc, v, _)| {
@@ -2762,7 +2798,8 @@ pub fn tick_chains(
                         && ch.cast.friend(*o, oc.caster, oc.faction, factions))
             })
             .filter_map(|(o, gt, _, _, aff)| {
-                let d = (gt.translation() + DVec3::Y - ch.at).length() as f32;
+                let v = (gt.translation() + DVec3::Y - ch.at).as_vec3();
+                let d = v.length();
                 // Water carries it: a chain leaps further to a soaked body, and goes to the
                 // soaked before the dry (sky.rs).
                 let wet = soaked.get(o).is_ok_and(|s| s.soaked());
@@ -2774,11 +2811,12 @@ pub fn tick_chains(
                     } else {
                         1.0
                     };
-                (d <= reach).then_some((
-                    o,
-                    d - if primed { 4.0 } else { 0.0 } - first,
-                    gt.translation(),
-                ))
+                // Thrown along a look, the first hop is the body looked at; a body behind
+                // the caster only when nobody stands before them.
+                let order = look
+                    .and_then(|dir| first_hop(v, dir))
+                    .unwrap_or(d - if primed { 4.0 } else { 0.0 } - first);
+                (d <= reach).then_some((o, order, gt.translation()))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         let Some((o, _, p)) = next else {
@@ -3653,6 +3691,25 @@ pub fn follow_world_shift(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chains_first_hop_is_the_body_looked_at() {
+        let look = Vec3::NEG_Z;
+        // On the line, eleven metres out, against one at the caster's side, nearer.
+        let on = first_hop(Vec3::new(0.3, 0.0, -11.0), look);
+        assert!(on.is_some());
+        assert_eq!(first_hop(Vec3::new(6.0, 0.0, 0.5), look), None);
+        // Of two the look is on, the nearer.
+        let nearer = first_hop(Vec3::new(-0.4, 0.2, -6.0), look);
+        assert!(nearer < on);
+        // Off the line but before the caster: after any the look is on, the closer to the
+        // line first.
+        let wide = first_hop(Vec3::new(5.0, 0.0, -9.0), look);
+        let wider = first_hop(Vec3::new(7.0, 0.0, -9.0), look);
+        assert!(on < wide && wide < wider);
+        // A crosshair is not held still: the line widens with the distance.
+        assert!(first_hop(Vec3::new(2.5, 0.0, -18.0), look) < wide);
+    }
 
     #[test]
     fn lobs_land_where_aimed() {

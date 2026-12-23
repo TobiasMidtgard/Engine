@@ -1021,6 +1021,7 @@ pub fn apply_hits(
                     next_in: 0.1,
                     from_reaction: true,
                     first: None,
+                    look: None,
                 }));
             }
         }

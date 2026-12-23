@@ -527,6 +527,39 @@ fn a_chain_hops_to_three_dummies() {
 }
 
 #[test]
+fn a_thrown_chain_goes_to_the_body_looked_at() {
+    // A player's chain is thrown at a point, not at a body by name. It once went to whoever
+    // stood nearest its caster: a dog at their heel, and not the mage across the meadow.
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    let far = dummy(&mut app, DVec3::new(0.4, 0.0, -11.0));
+    let heel = dummy(&mut app, DVec3::new(6.0, 0.0, 0.5));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Chain),
+        Aim::Point(DVec3::new(0.0, 1.0, -11.0)),
+    );
+    run(&mut app, 1.5);
+    assert!(!hits_on(&app, far).is_empty(), "the body looked at");
+    assert!(hits_on(&app, heel).is_empty(), "not the one at their heel");
+    // With nobody before the caster it still finds the one body there is.
+    let mut app = self::app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    let behind = dummy(&mut app, DVec3::new(1.0, 0.0, 5.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Chain),
+        Aim::Point(DVec3::new(0.0, 1.0, -11.0)),
+    );
+    run(&mut app, 1.5);
+    assert!(!hits_on(&app, behind).is_empty());
+}
+
+#[test]
 fn a_rains_drops_burst_on_the_ground_and_splash_round_it() {
     // An Ascended's rain covers 9 to 14 m: its drops once swept as spheres that wide, so they burst high
     // over the dummies and cost a millisecond of physics a step each.
