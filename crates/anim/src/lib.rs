@@ -355,7 +355,9 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 animator::evaluate_animators.in_set(AnimSet::Graph),
                 // After the graph fires the throws, before the balls are placed by them.
-                busk::keep_the_beat.after(AnimSet::Graph),
+                // A cloak spread under a lying body, laid from this frame's pose (its
+                // Transform only: the frame's propagation places it).
+                (busk::keep_the_beat, strip::lay_cloaks).after(AnimSet::Graph),
                 fur_coat::export_fur_coats.after(AnimSet::Graph),
                 // After the graph so the events it fires aren't cleared before they are
                 // published; `downed` takes effect the next frame.
@@ -452,7 +454,7 @@ impl Plugin for AnimationPlugin {
                 // Unordered too: a tool taken up shows from the next frame.
                 tools::take_up_tools.in_set(AnimSet::Output),
                 // And a cloak worn or bundled in the hand.
-                (strip::dress_cloaks, strip::lay_cloaks).in_set(AnimSet::Output),
+                strip::dress_cloaks.in_set(AnimSet::Output),
                 shift::follow_world_shifts.in_set(engine_world::WorldShiftSet::Apply),
             ),
         );

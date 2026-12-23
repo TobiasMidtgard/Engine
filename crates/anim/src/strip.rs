@@ -122,9 +122,9 @@ pub struct CloakSpread {
 /// back, along it from the hips to the neck.
 pub(crate) fn lay_cloaks(
     bodies: Query<(&Animator, &GlobalTransform)>,
-    mut pieces: Query<(&CloakSpread, &mut Transform, &mut GlobalTransform), Without<Animator>>,
+    mut pieces: Query<(&CloakSpread, &mut Transform), Without<Animator>>,
 ) {
-    for (piece, mut t, mut gt) in &mut pieces {
+    for (piece, mut t) in &mut pieces {
         let Ok((animator, body)) = bodies.get(piece.body) else {
             continue;
         };
@@ -143,7 +143,6 @@ pub(crate) fn lay_cloaks(
         let mid = (h + n) * 0.5;
         let ground = DVec3::new(mid.x, body.translation().y, mid.z);
         *t = Transform::from_translation(ground + (r * piece.at).as_dvec3()).with_rotation(r);
-        *gt = GlobalTransform::from(*t);
     }
 }
 
