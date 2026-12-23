@@ -503,6 +503,7 @@ fn busy(world: &World, h: Entity) -> bool {
         || crate::dancing::at_it(world)
         || crate::chapel::at_it(world)
         || crate::wedding::at_it(world)
+        || crate::firepit::at_it(world)
         || crate::bodies::carrying(world).is_some()
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()

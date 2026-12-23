@@ -118,6 +118,13 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
         0.2,
         0.3,
     ),
+    // The hands held out to the fire, sat by it (firepit.rs).
+    (
+        crate::firepit::WARM_TRIGGER,
+        clips::WARM_HANDS_SEATED,
+        0.35,
+        0.4,
+    ),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
@@ -163,6 +170,8 @@ const LAYERS: &[(&str, &str, bool)] = &[
     // Piping and clapping along at the rest day's dance (dancing.rs).
     (clips::PIPE, clips::PIPING, false),
     (clips::CLAP, clips::CLAPPING, false),
+    // Hand in hand in the ring at the dance, over the rig's legs (dancing.rs).
+    (clips::DANCE, clips::DANCING, true),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[
@@ -332,6 +341,23 @@ fn params_of(
         any = true;
         legs = true;
     }
+    // Sat on the ground by a fire (firepit.rs): the graph sits down, stays down, gets up;
+    // how it sits eased toward the game's pose (taken as it is while not down).
+    let ground = get(clips::SIT_GROUND).clamp(0.0, 1.0);
+    let pose = get(clips::GROUND_POSE).clamp(0.0, 2.0);
+    let posing = if mine.get(clips::SIT_GROUND) < 0.5 {
+        pose
+    } else {
+        let now = mine.get(clips::GROUND_POSING);
+        now + (pose - now) * (1.0 - (-dt / LAYER_EASE).exp())
+    };
+    mine.set(clips::GROUND_POSE, pose);
+    mine.set(clips::GROUND_POSING, posing);
+    mine.set(clips::SIT_GROUND, ground);
+    if ground > 0.5 {
+        any = true;
+        legs = true;
+    }
     mine.set(clips::CROUCHED, crouched);
     (any, legs)
 }
@@ -443,6 +469,7 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
     // Sat, sitting down or getting up: held where the game put the hero, the whole body.
     let sat = acts.params.get(clips::SIT) > 0.5
         || acts.params.get(clips::SLEEP) > 0.5
+        || acts.params.get(clips::SIT_GROUND) > 0.5
         || acts.states.iter().any(|s| {
             [
                 clips::SIT_DOWN,
@@ -451,6 +478,9 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
                 clips::LIE_DOWN,
                 clips::ASLEEP,
                 clips::GET_OUT_OF_BED,
+                clips::SIT_TO_GROUND,
+                clips::ON_GROUND,
+                clips::STAND_FROM_GROUND,
             ]
             .contains(&s.as_str())
         });

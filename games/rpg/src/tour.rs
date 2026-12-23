@@ -11509,6 +11509,152 @@ fn steps() -> Vec<Step> {
             frames: 12,
             check: Some(|w| log_wedding(w, "508")),
         },
+        Step {
+            name: "510_fire_on_the_green",
+            // Round 60, evenings round the fire. The wedding day's dusk on the green between
+            // the dancing ground and the churchyard wall: the new fire pit lit, and the West
+            // End's folk with nothing to do come out and sit round it on the ground.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                // The shots run without the villagers (`--no-people`): those out and about of
+                // an evening.
+                for id in [
+                    "hesse", "brannoc", "ilse", "mira", "lark", "ama", "hild", "wat", "merrit",
+                    "gerda", "bee", "una",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                // Everyone near goes over (NPC AI's odds otherwise: some, now and then).
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::cold::Cold>() {
+                    c.warm_in_100 = Some(100);
+                }
+                to_weekday(w, 19.6, REST_DAY);
+                let me = fire_at(w, 2.2, -6.6);
+                let look = fire_at(w, 0.0, 0.0);
+                hero_at(w, me, (look - me).as_vec3(), 3.0, 0.12);
+                hold(w, |w| by_the_fire(w) >= 4, 900, FAST_S);
+            },
+            frames: 24,
+            check: Some(|w| log_fire(w, "510")),
+        },
+        Step {
+            name: "511_round_the_fire",
+            // From the churchyard side across the flames: sat on the ground round the ring of
+            // stones, cross-legged, knees up or leant back, the lit windows of the lane behind.
+            enter: |w| {
+                close_menus(w);
+                let me = fire_at(w, -0.6, 3.4);
+                let look = fire_at(w, 0.0, 0.0);
+                hero_at(w, me, (look - me).as_vec3(), 2.4, 0.18);
+            },
+            frames: 20,
+            check: Some(|w| log_fire(w, "511")),
+        },
+        Step {
+            name: "512_sit_by_the_fire",
+            // "Sit by the fire": the hero lets themself down on the grass a little behind the
+            // ring, between two of the town, and leans back on their hands.
+            enter: |w| {
+                close_menus(w);
+                sit_by_the_fire(w, [0.6, 3.0], 2.2, 0.16);
+                do_soon(w, 68, |w| log_fire(w, "512"));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "513_warm_your_hands",
+            // "Warm your hands": both palms held out to the flames, from the side.
+            enter: |w| {
+                do_soon(w, 1, |w| {
+                    if let Some(h) = hero(w)
+                        && !crate::firepit::warm(w, h)
+                    {
+                        tracing::warn!("tour: couldn't warm the hands at the fire");
+                    }
+                });
+                do_soon(w, 3, |w| turn_camera(w, 1.15, 2.0, 0.06));
+            },
+            frames: 34,
+            check: Some(|w| log_fire(w, "513")),
+        },
+        Step {
+            name: "514_firelight",
+            // From over the fire: the hero leant back among the West End's folk in the
+            // firelight, the churchyard wall and the chapel dark behind.
+            enter: |w| {
+                do_soon(w, 3, |w| turn_camera(w, 2.75, 3.8, 0.32));
+            },
+            frames: 30,
+            check: Some(|w| log_fire(w, "514")),
+        },
+        Step {
+            name: "515_join_the_dance",
+            // The next rest day's afternoon at the dancing ground: "Join the dance", and the
+            // hero is in the ring, NPC AI's guest, on a place by where they stood.
+            enter: |w| {
+                close_menus(w);
+                crate::firepit::up_at_once(w);
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::cold::Cold>() {
+                    c.warm_in_100 = None;
+                }
+                for id in [
+                    "garr", "hesse", "brannoc", "ilse", "corin", "mira", "cobb", "hild", "gerda",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 14.4, REST_DAY);
+                let me = ground_at(w, 3.6, 4.2);
+                let mid = ground_at(w, 0.0, 0.0);
+                hero_at(w, me, (mid - me).as_vec3(), 3.0, 0.05);
+                // Once the ring has formed: up to it and in.
+                hold(
+                    w,
+                    |w| {
+                        let formed = crate::dancing::rings(w)
+                            .first()
+                            .is_some_and(|r| r.dancers >= 6);
+                        if formed {
+                            hero_by_the_ring(w, [0.8, 0.6], 1.6, 2.8, 0.04);
+                            join_the_dance(w, crate::dancing::Doing::Dance);
+                        }
+                        formed
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 60,
+            check: Some(|w| log_dance(w, "515")),
+        },
+        Step {
+            name: "516_hand_in_hand",
+            // From outside the ring: the hero hand in hand with the neighbours either side,
+            // stepping round with the branle.
+            enter: |w| {
+                do_soon(w, 3, |w| turn_camera(w, 1.3, 3.2, 0.1));
+            },
+            frames: 40,
+            check: Some(|w| log_dance(w, "516")),
+        },
     ]
 }
 
@@ -11985,6 +12131,52 @@ fn log_wedding(w: &mut World, tag: &str) {
         .get_resource::<engine::world::GameClock>()
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// A point of the fire pit's frame on the green (its middle at the origin, the lane's axes: +X
+/// along the lane toward the road, +Z out toward the chapel), world (round 60).
+fn fire_at(w: &World, x: f64, z: f64) -> DVec3 {
+    crate::firepit::point(w)
+        + (Quat::from_rotation_y(crate::village::LANE_YAW.to_radians())
+            * Vec3::new(x as f32, 0.0, z as f32))
+        .as_dvec3()
+}
+
+/// How many of the town sit round the fire pit (round 60).
+fn by_the_fire(w: &mut World) -> usize {
+    crate::firepit::pit(w).map_or(0, |(k, _)| crate::firepit::sitters(w, k))
+}
+
+/// The hero on their seat at the fire pit on the side toward `toward` (the fire's frame),
+/// facing the fire, the camera behind them; sat down a moment later.
+fn sit_by_the_fire(w: &mut World, toward: [f64; 2], boom: f32, pitch: f32) {
+    let Some((k, at)) = crate::firepit::pit(w) else {
+        tracing::warn!("tour: no fire pit");
+        return;
+    };
+    let yaw = w
+        .get_resource::<engine_npc::street::Street>()
+        .and_then(|s| s.pieces.get(k).map(|p| p.yaw))
+        .unwrap_or(0.0);
+    let me = fire_at(w, toward[0], toward[1]);
+    let (seat, face) = crate::firepit::seat_for(at, yaw, me);
+    hero_at(w, seat, face.as_vec3(), boom, pitch);
+    do_soon(w, 2, |w| {
+        if let Some(h) = hero(w)
+            && !crate::firepit::sit(w, h)
+        {
+            tracing::warn!("tour: couldn't sit by the fire");
+        }
+    });
+}
+
+/// The fire pit, who sits round it, and the hero by it (round 60).
+fn log_fire(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::firepit::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 

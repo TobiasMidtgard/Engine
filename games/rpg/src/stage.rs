@@ -1458,6 +1458,8 @@ pub fn build(world: &mut World) {
     // The chapel beyond it and its churchyard, for the rest day's service, weddings and
     // funerals (chapel.rs).
     crate::chapel::build(world);
+    // The fire pit on the green between them, lit of a dry evening (firepit.rs).
+    crate::firepit::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

@@ -64,6 +64,7 @@ mod enchanter;
 mod escort;
 mod farmer;
 mod film;
+mod firepit;
 mod fishing;
 mod flocks;
 mod flow;
@@ -417,6 +418,7 @@ fn main() {
     dancing::register(&mut app);
     chapel::register(&mut app);
     wedding::register(&mut app);
+    firepit::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

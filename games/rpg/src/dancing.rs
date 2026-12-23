@@ -17,7 +17,9 @@
 //!   pipe at the lips and the piper's fingering). The move keys, or E on "Stop", stop it
 //!   ([`stop`]); when the dance breaks up it stops by itself. Piped a while, someone of the
 //!   ring presses a chit or two on the hero ([`COIN_EVERY_S`]), and Hob Garrow, who likes a
-//!   merry afternoon, approves.
+//!   merry afternoon, approves. "Join the dance" ([`Doing::Dance`]) takes the hero into the
+//!   ring as NPC AI's guest, on a place by where they stood, hand in hand with the
+//!   neighbours and stepping round with the rest (round 60).
 //!
 //! The holy-day dances of the English village green: the carole and the branle in a ring hand
 //! in hand, a piper or a fiddler in the middle, the churchwardens' ale nearby (Hutton, *The
@@ -32,7 +34,9 @@ use engine::world::{LineKind, MoveIntent, SpokenLine, SpotKind, StoryEvent, UseS
 use engine_anim::build::humanoid as clip;
 use engine_movement::mover::Mover;
 use engine_movement::player::PlayerControlled;
-use engine_npc::merry::{DANCE, Dances, PIPE_OUT_M, PIPER_IN_R, Part, WATCH_GAP_M};
+use engine_npc::merry::{
+    DANCE, Dances, MOST, ON_RING_M, PIPE_OUT_M, PIPER_IN_R, Part, WATCH_GAP_M,
+};
 use engine_rpg::{Belongings, Party};
 use serde_json::json;
 
@@ -69,6 +73,10 @@ const CLAP_PROMPT: &str = "Clap along";
 const PIPE_PROMPT: &str = "Play along on the pipe";
 const STOP_CLAP: &str = "Stop clapping";
 const STOP_PIPE: &str = "Stop playing";
+const DANCE_PROMPT: &str = "Join the dance";
+const STOP_DANCE: &str = "Leave the ring";
+/// Over to a place in the ring that moved (m/s): faster than the ring steps round.
+const STEP_IN_MPS: f64 = 1.6;
 const WELL_PIPED: [&str; 3] = [
     "Well piped! Here, for your trouble.",
     "That's a tune to dance to! Take this.",
@@ -80,6 +88,8 @@ const WELL_PIPED: [&str; 3] = [
 pub enum Doing {
     Clap,
     Pipe,
+    /// In the ring, NPC AI's guest.
+    Dance,
 }
 
 /// A dance going on, as the hero sees it.
@@ -108,7 +118,9 @@ pub struct Merry {
     pub piped_s: f32,
     pub coins: u32,
     pub claps: u32,
-    /// The dances the party has judged the hero's piping at.
+    /// In the ring as NPC AI's guest (s).
+    pub danced_s: f32,
+    /// The dances the party has judged the hero's piping or dancing at.
     judged: Vec<u64>,
 }
 
@@ -119,9 +131,11 @@ enum Pick {
     Stop,
 }
 
-/// The hero's use point at the dance.
+/// The hero's use points at the dance: the clap or the pipe (or stopping), and joining the
+/// ring.
 #[derive(Component, Debug, Clone, Copy, Default)]
 struct Aim {
+    slot: u8,
     pick: Option<Pick>,
 }
 
@@ -322,6 +336,7 @@ fn busy(world: &World, h: Entity) -> bool {
         || crate::street::at_it(world)
         || crate::chapel::at_it(world)
         || crate::wedding::at_it(world)
+        || crate::firepit::at_it(world)
         || crate::bodies::carrying(world).is_some()
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()
@@ -406,8 +421,10 @@ pub fn piping_place(r: &Ring, me: DVec3) -> (DVec3, DVec3) {
     (DVec3::new(at.x, r.at.y, at.z), -out)
 }
 
-/// The hero claps along where they stand, or steps to the ring's edge and pipes. False if
-/// busy, at it, no dance near, or (to pipe) without a pipe.
+/// The hero claps along where they stand, steps to the ring's edge and pipes, or joins the
+/// ring (NPC AI's guest: it gives them a place in the ring by where they stand, and
+/// `in_the_ring` keeps them on it). False if busy, at it, no dance near, (to pipe) without a
+/// pipe, or (to dance) the ring full.
 pub fn start(world: &mut World, h: Entity, doing: Doing) -> bool {
     if at_it(world) || busy(world, h) {
         return false;
@@ -421,16 +438,26 @@ pub fn start(world: &mut World, h: Entity, doing: Doing) -> bool {
     let Some(r) = ring_near(world, me) else {
         return false;
     };
+    if doing == Doing::Dance && r.dancers >= MOST {
+        return false;
+    }
     hold_still(world, h);
-    let (at, facing, name) = match doing {
-        Doing::Clap => (me, -out_toward(&r, me), clip::CLAP),
+    match doing {
+        Doing::Clap => {
+            crate::flow::place_hero(world, h, me, (-out_toward(&r, me)).as_vec3());
+            param(world, h, clip::CLAP, 1.0);
+        }
         Doing::Pipe => {
             let (at, facing) = piping_place(&r, me);
-            (at, facing, clip::PIPE)
+            crate::flow::place_hero(world, h, at, facing.as_vec3());
+            param(world, h, clip::PIPE, 1.0);
         }
-    };
-    crate::flow::place_hero(world, h, at, facing.as_vec3());
-    param(world, h, name, 1.0);
+        Doing::Dance => {
+            if let Some(mut d) = world.get_resource_mut::<Dances>() {
+                d.guest(h, me);
+            }
+        }
+    }
     world.insert_resource(AtDance {
         doing,
         key: r.key,
@@ -443,6 +470,7 @@ pub fn start(world: &mut World, h: Entity, doing: Doing) -> bool {
         kind: match doing {
             Doing::Clap => "clap_along",
             Doing::Pipe => "pipe_along",
+            Doing::Dance => "join_dance",
         }
         .into(),
         actor: Some(h),
@@ -452,6 +480,86 @@ pub fn start(world: &mut World, h: Entity, doing: Doing) -> bool {
         amount: 0.0,
     });
     true
+}
+
+/// The hero where `feet` is, facing `face`, leaving the movement module's own state be (its
+/// placing would have them falling for a step, every step).
+fn set_at(world: &mut World, h: Entity, feet: DVec3, face: Vec3) {
+    if let Some(mut t) = world.get_mut::<Transform>(h) {
+        t.translation = feet + DVec3::Y * 0.95;
+    }
+    crate::flow::face(world, h, face);
+    let Some(t) = world.get::<Transform>(h).copied() else {
+        return;
+    };
+    if let Some(mut g) = world.get_mut::<GlobalTransform>(h) {
+        *g = GlobalTransform::from(t);
+    }
+}
+
+/// The hero in the ring as NPC AI's guest: told where they are each frame, put on their place
+/// once it is given and kept on it as the ring steps round, hand in hand with the neighbours
+/// (the animation's `dance`); over to a place that moved when someone came in or stood out;
+/// in a full ring, clapping with the onlookers.
+fn in_the_ring(world: &mut World, h: Entity, dt: f32) {
+    let Some(me) = feet(world, h) else {
+        return;
+    };
+    let t = now(world);
+    let spot = {
+        let Some(mut d) = world.get_resource_mut::<Dances>() else {
+            return;
+        };
+        d.guest(h, me);
+        d.of(h).and_then(|x| {
+            let part = x.members.iter().find(|m| m.who == h)?.part;
+            Some((x.place_of(h, t)?, part))
+        })
+    };
+    let Some(((place, face), part)) = spot else {
+        return;
+    };
+    let gap = flat(me, place);
+    let step = STEP_IN_MPS * f64::from(dt);
+    let at = if gap <= step || gap > ON_RING_M {
+        place
+    } else {
+        me + (place - me).with_y(0.0) / gap * step
+    };
+    set_at(world, h, DVec3::new(at.x, place.y, at.z), face);
+    let dancing = if part == Part::Dancer { 1.0 } else { 0.0 };
+    param(world, h, clip::DANCE, dancing);
+    param(world, h, clip::CLAP, 1.0 - dancing);
+}
+
+/// Out of the ring: the time danced counted, and the party's say once a dance.
+fn danced(world: &mut World, h: Entity, a: AtDance) {
+    let judge = {
+        let mut m = world.get_resource_or_insert_with(Merry::default);
+        m.danced_s += a.t;
+        let judge = a.t >= PLAYED_S && !m.judged.contains(&a.key);
+        if judge {
+            m.judged.push(a.key);
+        }
+        judge
+    };
+    world.write_message(StoryEvent {
+        kind: "danced".into(),
+        actor: Some(h),
+        target: None,
+        item: GREEN.into(),
+        place: GREEN.into(),
+        amount: f64::from(a.t),
+    });
+    if judge {
+        let members: Vec<Entity> = world
+            .get::<Party>(h)
+            .map(|p| p.members.iter().filter_map(|m| m.who).collect())
+            .unwrap_or_default();
+        for m in members {
+            engine_rpg::party::approve(world, h, m, DEED, None);
+        }
+    }
 }
 
 /// Someone of the dance `key` near `me` to thank the hero: an onlooker, else a dancer.
@@ -483,7 +591,15 @@ pub fn stop(world: &mut World, h: Entity) {
     world.remove_resource::<AtDance>();
     param(world, h, clip::CLAP, 0.0);
     param(world, h, clip::PIPE, 0.0);
+    param(world, h, clip::DANCE, 0.0);
+    if let Some(mut d) = world.get_resource_mut::<Dances>() {
+        d.unguest(h);
+    }
     let_go(world, h);
+    if a.doing == Doing::Dance {
+        danced(world, h, a);
+        return;
+    }
     if a.doing != Doing::Pipe {
         return;
     }
@@ -545,6 +661,9 @@ fn acting(world: &mut World) {
     };
     a.t += dt;
     world.insert_resource(a);
+    if a.doing == Doing::Dance {
+        in_the_ring(world, h, dt);
+    }
     let moving = world
         .get_resource::<engine::input::ActionState>()
         .is_some_and(|s| s.axis("move").length() > 0.5);
@@ -554,46 +673,22 @@ fn acting(world: &mut World) {
     }
 }
 
-/// The use point: "Stop" at the hero while at it, else on the near edge of a dance within
-/// reach (`Update`).
-fn prompts(world: &mut World) {
-    let h = hero(world);
-    let me = h.and_then(|h| feet(world, h));
-    let doing = world.get_resource::<AtDance>().map(|a| a.doing);
-    let free = h.is_some_and(|h| !busy(world, h));
-    let piper = h.is_some_and(|h| has_pipe(world, h));
-    let key = world.get_resource::<AtDance>().map(|a| a.key);
-    let (pick, point) = match (me, doing) {
-        (Some(me), Some(_)) => {
-            // A little in from the hero toward the ring's middle.
-            let inward = rings(world)
-                .iter()
-                .find(|r| Some(r.key) == key)
-                .map_or(DVec3::ZERO, |r| -out_toward(r, me));
-            (Some(Pick::Stop), Some(me + inward * 0.6 + DVec3::Y * 1.1))
-        }
-        (Some(me), None) if free => match ring_near(world, me) {
-            Some(r) => {
-                let edge = r.at + out_toward(&r, me) * (r.radius + 0.6) + DVec3::Y * 1.0;
-                let what = if piper { Doing::Pipe } else { Doing::Clap };
-                (Some(Pick::Start(what)), Some(edge))
-            }
-            None => (None, None),
-        },
-        _ => (None, None),
-    };
-    let aim = world
-        .query_filtered::<Entity, With<Aim>>()
+/// One of the hero's use points at the dance: spawned the first time it is wanted, moved to
+/// `point` and shown with `verb` while `pick` is some.
+fn aim(world: &mut World, slot: u8, pick: Option<Pick>, point: Option<DVec3>, verb: &str) {
+    let found = world
+        .query::<(Entity, &Aim)>()
         .iter(world)
-        .next();
-    let aim = match (aim, pick) {
-        (Some(a), _) => a,
+        .find(|(_, a)| a.slot == slot)
+        .map(|(e, _)| e);
+    let e = match (found, pick) {
+        (Some(e), _) => e,
         (None, Some(_)) => world
             .spawn((
                 Name::new("at the dance"),
                 Transform::IDENTITY,
                 GlobalTransform::IDENTITY,
-                Aim::default(),
+                Aim { slot, pick: None },
                 Interactable {
                     enabled: false,
                     ..Interactable::new(CLAP_PROMPT).reach((WATCH_GAP_M + NEAR_M + 1.0) as f32)
@@ -604,18 +699,12 @@ fn prompts(world: &mut World) {
     };
     if let Some(p) = point {
         let t = Transform::from_translation(p);
-        world.entity_mut(aim).insert((t, GlobalTransform::from(t)));
+        world.entity_mut(e).insert((t, GlobalTransform::from(t)));
     }
-    let verb = match (pick, doing) {
-        (Some(Pick::Stop), Some(Doing::Pipe)) => STOP_PIPE,
-        (Some(Pick::Stop), _) => STOP_CLAP,
-        (Some(Pick::Start(Doing::Pipe)), _) => PIPE_PROMPT,
-        _ => CLAP_PROMPT,
-    };
-    if let Some(mut a) = world.get_mut::<Aim>(aim) {
+    if let Some(mut a) = world.get_mut::<Aim>(e) {
         a.pick = pick;
     }
-    if let Some(mut i) = world.get_mut::<Interactable>(aim) {
+    if let Some(mut i) = world.get_mut::<Interactable>(e) {
         if i.enabled != pick.is_some() {
             i.enabled = pick.is_some();
         }
@@ -623,6 +712,62 @@ fn prompts(world: &mut World) {
             i.verb = verb.to_string();
         }
     }
+}
+
+/// The use points: "Stop" at the hero while at it; else, by a dance within reach, "Clap along"
+/// (or "Play along on the pipe") on the ring's near edge and, while the ring has room, "Join
+/// the dance" a little round from it (`Update`).
+fn prompts(world: &mut World) {
+    let h = hero(world);
+    let me = h.and_then(|h| feet(world, h));
+    let doing = world.get_resource::<AtDance>().map(|a| a.doing);
+    let free = h.is_some_and(|h| !busy(world, h));
+    let piper = h.is_some_and(|h| has_pipe(world, h));
+    let key = world.get_resource::<AtDance>().map(|a| a.key);
+    let mut music = (None, None, CLAP_PROMPT);
+    let mut ring = (None, None, DANCE_PROMPT);
+    match (me, doing) {
+        (Some(me), Some(d)) => {
+            // A little in from the hero toward the ring's middle.
+            let inward = rings(world)
+                .iter()
+                .find(|r| Some(r.key) == key)
+                .map_or(DVec3::ZERO, |r| -out_toward(r, me));
+            let verb = match d {
+                Doing::Clap => STOP_CLAP,
+                Doing::Pipe => STOP_PIPE,
+                Doing::Dance => STOP_DANCE,
+            };
+            music = (
+                Some(Pick::Stop),
+                Some(me + inward * 0.6 + DVec3::Y * 1.1),
+                verb,
+            );
+        }
+        (Some(me), None) if free => {
+            if let Some(r) = ring_near(world, me) {
+                let out = out_toward(&r, me);
+                let edge = r.at + out * (r.radius + 0.6) + DVec3::Y * 1.0;
+                let side = DVec3::new(-out.z, 0.0, out.x) * 0.7;
+                let (what, verb) = if piper {
+                    (Doing::Pipe, PIPE_PROMPT)
+                } else {
+                    (Doing::Clap, CLAP_PROMPT)
+                };
+                music = (Some(Pick::Start(what)), Some(edge + side), verb);
+                if r.dancers < MOST {
+                    ring = (
+                        Some(Pick::Start(Doing::Dance)),
+                        Some(edge - side),
+                        DANCE_PROMPT,
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+    aim(world, 0, music.0, music.1, music.2);
+    aim(world, 1, ring.0, ring.1, ring.2);
 }
 
 /// The use key at the dance (`Update`).
@@ -686,20 +831,22 @@ pub fn summary(world: &mut World) -> String {
         .unwrap_or_default();
     let merry = world.get_resource::<Merry>().cloned().unwrap_or_default();
     let act = world.get_resource::<AtDance>().map(|a| (a.doing, a.t));
-    let prompt = world
+    let mut prompt: Vec<(u8, bool, String)> = world
         .query::<(&Aim, &Interactable)>()
         .iter(world)
-        .next()
-        .map(|(_, i)| (i.enabled, i.verb.clone()));
+        .map(|(a, i)| (a.slot, i.enabled, i.verb.clone()))
+        .collect();
+    prompt.sort_by_key(|p| p.0);
+    let guests = world.get_resource::<Dances>().map_or(0, |d| d.guests.len());
     let spots = world
         .query::<&UseSpot>()
         .iter(world)
         .filter(|s| matches!(&s.kind, SpotKind::Other(k) if k == DANCE))
         .count();
     format!(
-        "dances {dances:?}; hero {act:?} piped {:.0} s coins {} claps {}; prompt {prompt:?}; \
-         dance spots {spots}",
-        merry.piped_s, merry.coins, merry.claps
+        "dances {dances:?}; hero {act:?} piped {:.0} s coins {} claps {} danced {:.0} s, \
+         guests {guests}; prompts {prompt:?}; dance spots {spots}",
+        merry.piped_s, merry.coins, merry.claps, merry.danced_s
     )
 }
 
@@ -875,6 +1022,56 @@ mod tests {
         a_dance(&mut app);
         let other = the_hero(&mut app, DVec3::new(0.0, 0.0, 4.5), false);
         assert!(!start(&mut app.world, other, Doing::Pipe));
+    }
+
+    /// Joining the dance: NPC AI's guest (put in the ring here by hand), set on their place
+    /// and kept on it as the ring steps round, hands joined; out again with the time counted
+    /// and the town told.
+    #[test]
+    fn the_hero_joins_the_ring_and_keeps_their_place() {
+        let mut app = app();
+        let key = a_dance(&mut app);
+        let h = the_hero(&mut app, DVec3::new(-4.5, 0.0, 0.0), false);
+        app.update();
+        assert!(start(&mut app.world, h, Doing::Dance));
+        assert!(!start(&mut app.world, h, Doing::Clap), "once at a time");
+        let guests = |app: &App| app.world.resource::<Dances>().guests.len();
+        assert_eq!(guests(&app), 1);
+        {
+            let mut d = app.world.resource_mut::<Dances>();
+            let x = d.dances.iter_mut().find(|x| x.key == key).unwrap();
+            x.members.insert(
+                0,
+                Member {
+                    who: h,
+                    part: Part::Dancer,
+                    since: 0.0,
+                    stamina: f64::INFINITY,
+                    goal: None,
+                },
+            );
+        }
+        run(&mut app, 3.0);
+        let t = now(&app.world);
+        let (want, _) = app
+            .world
+            .resource::<Dances>()
+            .of(h)
+            .and_then(|x| x.place_of(h, t))
+            .expect("a place in the ring");
+        let at = feet(&app.world, h).unwrap();
+        assert!(flat(at, want) < 0.2, "on their place: {at} {want}");
+        assert_eq!(p(&app, h, clip::DANCE), 1.0);
+        assert_eq!(p(&app, h, clip::CLAP), 0.0);
+        run(&mut app, PLAYED_S);
+        stop(&mut app.world, h);
+        assert_eq!(p(&app, h, clip::DANCE), 0.0);
+        assert_eq!(guests(&app), 0, "out of the ring");
+        assert!(app.world.resource::<Merry>().danced_s > PLAYED_S);
+        assert!(
+            app.world.get::<PlayerControlled>(h).is_some(),
+            "the keys back"
+        );
     }
 
     /// A small ring's piper stands outside it: the hero plays from a little round from them.
