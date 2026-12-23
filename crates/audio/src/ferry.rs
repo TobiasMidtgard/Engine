@@ -223,8 +223,9 @@ impl Sound for FerrySound {
 #[derive(Default)]
 pub(crate) struct Ferries {
     voices: Vec<(Entity, VoiceId)>,
-    /// The boat recordings, once any have loaded.
+    /// The boat recordings, once any have loaded; frames until they are looked for again.
     takes: Option<PuntTakes>,
+    look_in: u32,
 }
 
 /// The nearest bodies hauling a punt are heard, following them.
@@ -259,22 +260,26 @@ pub(crate) fn ferry_sounds(
     });
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
+    // Crossings begun before the recordings loaded hand over to recorded ones once they have.
+    if state.takes.is_none() {
+        state.look_in = state.look_in.saturating_sub(1);
+        if state.look_in == 0 {
+            state.look_in = 30;
+            let t = PuntTakes::gather(&mut recordings, wait);
+            if !t.laps.is_empty() {
+                state.takes = Some(t);
+                for (_, id) in state.voices.drain(..) {
+                    audio.stop(id, 1.0);
+                }
+            }
+        }
+    }
     for (e, at, _) in hauling {
         if state.voices.iter().any(|v| v.0 == e) {
             continue;
         }
         let seed = e.to_bits();
-        // Gathered again until any have loaded (the first crossing may start before them).
-        let takes = match &state.takes {
-            Some(t) => t.clone(),
-            None => {
-                let t = PuntTakes::gather(&mut recordings, wait);
-                if !t.laps.is_empty() {
-                    state.takes = Some(t.clone());
-                }
-                t
-            }
-        };
+        let takes = state.takes.clone().unwrap_or_default();
         let id = audio.play_boxed(
             Box::new(FerrySound::recorded(fs, seed, takes)),
             PlayOptions::at(at)

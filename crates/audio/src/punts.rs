@@ -347,6 +347,9 @@ struct Punt {
 #[derive(Default)]
 pub(crate) struct Punts {
     known: HashMap<Entity, Punt>,
+    /// The recordings, once any have loaded; frames until they are looked for again.
+    takes: Option<PuntTakes>,
+    look_in: u32,
 }
 
 /// Punts near the listener are heard, following them (`Update`).
@@ -402,7 +405,25 @@ pub(crate) fn punt_sounds(
     near.truncate(MOST);
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
-    let mut takes: Option<PuntTakes> = None;
+    // Punts that started before the recordings loaded hand over to recorded ones once they
+    // have.
+    if st.takes.is_none() {
+        st.look_in = st.look_in.saturating_sub(1);
+        if st.look_in == 0 {
+            st.look_in = 30;
+            let t = PuntTakes::gather(&mut recordings, wait);
+            if !t.laps.is_empty() {
+                st.takes = Some(t);
+                for p in st.known.values_mut() {
+                    if !p.voice.is_none() {
+                        audio.stop(p.voice, 1.0);
+                        p.voice = VoiceId::NONE;
+                    }
+                }
+            }
+        }
+    }
+    let takes = st.takes.clone().unwrap_or_default();
     for (&e, p) in st.known.iter_mut() {
         let heard = near.iter().any(|n| n.0 == e);
         if !heard {
@@ -414,9 +435,7 @@ pub(crate) fn punt_sounds(
             continue;
         }
         if p.voice.is_none() || !audio.is_playing(p.voice) {
-            let t = takes
-                .get_or_insert_with(|| PuntTakes::gather(&mut recordings, wait))
-                .clone();
+            let t = takes.clone();
             p.voice = audio.play_boxed(
                 Box::new(PuntSound::new(fs, e.to_bits(), t)),
                 PlayOptions::at(p.at)
