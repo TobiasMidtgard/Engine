@@ -981,6 +981,16 @@ compresses and stretches.
   second goes to 1 (the game clears it). `generated_shots frisk <rocketbox dir>` is a forest
   road by a tipped handcart (`PURSE_OFF` jumps the purse into the hand, `PURSE_ONLY`,
   `PURSE_FILM`).
+- **Tying a captive's wrists (`tie.rs`, `build/humanoid/tie.rs`).** With a body on its face
+  (`out_cold_front`), kneel the captor at `TIER_AT` by its right hip, turned `TIE_TURN`, and
+  fire `tie_wrists` on the captor and `wrists_tied` on the body (`TIE_SECS`; the body's root
+  stays): both wrists are taken and drawn up behind the back, crossed under the left hand,
+  the right winds a rope three times round them (a coil in that hand), both knot it and pull
+  it tight (`bound` at `BOUND_TIGHT_AT`: the body's `wrists_bound` goes to 1 and the rope
+  stays on its wrists until the game clears it), and the captor stands. The body lies on in
+  `tied_face_down`, the wrists crossed on the small of the back. `generated_shots tie
+  <rocketbox dir>` is a stable yard (`TIE_OFF` puts the rope on in a blink, `TIE_ONLY`,
+  `TIE_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires

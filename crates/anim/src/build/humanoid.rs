@@ -71,6 +71,7 @@ mod support;
 mod takedown;
 mod talk;
 mod tend;
+mod tie;
 mod town;
 mod trades;
 mod traps;
@@ -303,6 +304,10 @@ pub use tend::{
     HEALED_AT, LAY_HANDS_CLIP, LAY_HANDS_SECS, PATIENT_AHEAD, SPLINT_CLIPS, SPLINT_SECS,
     SPLINT_SET_AT, SPLINT_TIED_AT, WHET_BLADE, WHET_STONE, WHET_STROKES, WHETSTONE_CLIP,
     WHETSTONE_SECS,
+};
+pub use tie::{
+    BOUND_TIGHT_AT, ROPE_IN_HAND, TIE_SECS, TIE_TURN, TIE_WRISTS, TIED_FACE_DOWN, TIER_AT,
+    WRISTS_ROPED, WRISTS_TIED,
 };
 pub use town::{
     BASKET_AT_FEET, BEAT_CLIP, BEAT_SECS, BELL, BOARD, CARRYING_LAUNDRY, HANG_CLIP, HANG_LINEN,
@@ -4766,6 +4771,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(strip::clips(s))
     .chain(first_aid::clips(s))
     .chain(frisk::clips(s))
+    .chain(tie::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5276,6 +5282,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(strip::states())
             .chain(first_aid::states())
             .chain(frisk::states())
+            .chain(tie::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5446,6 +5453,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(strip::transitions())
             .chain(first_aid::transitions())
             .chain(frisk::transitions())
+            .chain(tie::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

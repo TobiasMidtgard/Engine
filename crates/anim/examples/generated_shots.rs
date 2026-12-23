@@ -222,6 +222,11 @@
 //!   weighs it and goes back into the wood. Stills at their own moments (`PURSE_ONLY=a,b`
 //!   for some), or with `PURSE_FILM=1` frames at 30 fps; `PURSE_OFF=1` plays what there was
 //!   before (the footpad stands over him and the purse jumps into his hand).
+//! * `tie`: in a stable yard of a morning, a horse thief lies knocked down on his face; the
+//!   stable hand comes out, kneels at his hip, draws his wrists up behind his back, winds a
+//!   rope round them and knots it. Stills at their own moments (`TIE_ONLY=a,b` for some), or
+//!   with `TIE_FILM=1` frames at 30 fps; `TIE_OFF=1` plays what there was before (she stands
+//!   over him and the rope appears in a blink).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -751,6 +756,10 @@ fn main() {
     }
     if mode == "frisk" {
         frisk(&models, &out, width, height);
+        return;
+    }
+    if mode == "tie" {
+        tie(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -16359,6 +16368,199 @@ fn frisk(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 _ => (
                     body_at + DVec3::new(0.6, 1.2, -2.2),
                     body_at + DVec3::new(-0.1, 0.4, 0.3),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A stable yard of a morning: a horse thief knocked down on his face; the stable hand kneels
+/// on him, draws his wrists behind his back and ties them. `TIE_OFF=1` plays what there was
+/// before: she stands over him and the rope appears on his wrists in a blink.
+fn tie(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BOUND_TIGHT_AT, KNOCKED_OUT_FROM_BEHIND, TIE_SECS, TIE_TURN, TIE_WRISTS, TIER_AT,
+        WRISTS_TIED,
+    };
+    use engine_anim::tie::WRISTS_BOUND;
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("TIE_OFF").is_ok();
+    let film = std::env::var("TIE_FILM").is_ok();
+    let only = std::env::var("TIE_ONLY").ok();
+    let mut s = stage(width, height);
+    // A clear morning sun from the left, behind the camera.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_000.0;
+            l.color = [1.0, 0.93, 0.82];
+            *t = Transform::default().looking_at(DVec3::new(0.55, -0.6, 0.6), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(5200 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The yard: packed earth and straw, the stable behind with its doors open, a trough, hay
+    // bales and a rail fence.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x7a6a50),
+            ([3.0, 0.045, 2.2], DVec3::new(-1.6, 0.025, 2.6), 0xb09a5c),
+        ],
+    );
+    let parts = vec![
+        // The stable: plank wall, two open doors (dark inside), the roof's eave.
+        ([12.0, 3.4, 0.3], DVec3::new(0.0, 1.7, 4.6), 0x6e5034),
+        ([1.6, 2.4, 0.1], DVec3::new(-1.2, 1.2, 4.42), 0x231a12),
+        ([1.6, 2.4, 0.1], DVec3::new(2.4, 1.2, 4.42), 0x231a12),
+        ([0.1, 2.4, 1.4], DVec3::new(-2.05, 1.2, 3.8), 0x5c4128),
+        ([12.6, 0.25, 1.4], DVec3::new(0.0, 3.5, 4.0), 0x5a3a2a),
+        // A water trough and hay bales.
+        ([1.8, 0.6, 0.6], DVec3::new(4.0, 0.3, 3.4), 0x5c4a38),
+        ([1.7, 0.08, 0.5], DVec3::new(4.0, 0.58, 3.4), 0x3c5a6a),
+        ([1.0, 0.5, 0.6], DVec3::new(-3.6, 0.25, 3.6), 0xc8b070),
+        ([1.0, 0.5, 0.6], DVec3::new(-3.6, 0.75, 3.6), 0xc2aa68),
+        ([1.0, 0.5, 0.6], DVec3::new(-4.7, 0.25, 3.5), 0xbfa762),
+        // The rail fence down the right of the picture, and a dropped saddle.
+        ([0.12, 1.2, 0.12], DVec3::new(-5.0, 0.6, -1.0), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(-5.0, 0.6, 1.4), 0x5c4128),
+        ([0.08, 0.1, 2.6], DVec3::new(-5.0, 1.0, 0.2), 0x6a4c30),
+        ([0.08, 0.1, 2.6], DVec3::new(-5.0, 0.55, 0.2), 0x6a4c30),
+        ([0.6, 0.25, 0.4], DVec3::new(-1.8, 0.13, -0.6), 0x5a3220),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The thief on his face across the yard, head to the left of the picture; the stable hand
+    // comes out of the stable door behind and kneels at his far hip.
+    let (captor_i, thief_i) = (7usize, 6usize);
+    let body_yaw = -FRAC_PI_2;
+    let r = Quat::from_rotation_y(body_yaw);
+    let body_at = DVec3::new(-0.8, 0.0, 0.8);
+    let in_body = |v: Vec3| (r * v).as_dvec3();
+    let hips = body_at + in_body(Vec3::new(0.0, 0.0, -0.8)) * k(thief_i);
+    let spot = body_at + in_body(TIER_AT) * k(captor_i);
+    let captor_yaw = body_yaw + TIE_TURN.to_radians();
+    let door = DVec3::new(-1.2, 0.0, 4.0);
+    let thief = spawn(&mut s, thief_i, body_at, body_yaw);
+    let captor = spawn(&mut s, captor_i, door, captor_yaw);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK_IN: f64 = 2.4;
+    const TIE_AT: f64 = 4.1;
+    let tie_end = TIE_AT + TIE_SECS as f64;
+    let bound = TIE_AT + BOUND_TIGHT_AT as f64;
+    let last = tie_end + 1.2;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 2.3),
+        ("wrists", TIE_AT + 1.7),
+        ("drawn", TIE_AT + 2.6),
+        ("wind", TIE_AT + 3.7),
+        ("knot", bound),
+        ("rope", last - 0.5),
+        ("yard_after", last - 0.2),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 1.8;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            // Knocked down on his face (out of the picture's first moments).
+            trigger(&mut s, thief, KNOCKED_OUT_FROM_BEHIND);
+        }
+        // Out of the door and round behind him to his hip.
+        let u = ease((t - 1.4) / WALK_IN);
+        let mid = DVec3::new(spot.x - 0.5, 0.0, spot.z + 0.8);
+        let pos = door
+            .lerp(mid, (u / 0.6).min(1.0))
+            .lerp(spot, ((u - 0.6) / 0.4).max(0.0));
+        s.app
+            .world
+            .get_mut::<Transform>(captor)
+            .unwrap()
+            .translation = pos;
+        if now(TIE_AT) && !before {
+            trigger(&mut s, captor, TIE_WRISTS);
+            trigger(&mut s, thief, WRISTS_TIED);
+        }
+        if now(bound) && before {
+            // In a blink.
+            s.app
+                .world
+                .get_mut::<AnimationParams>(thief)
+                .unwrap()
+                .set(WRISTS_BOUND, 1.0);
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "tie_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    hips + DVec3::new(-0.6, 1.6, -3.2),
+                    hips + DVec3::new(0.0, 0.5, 0.5),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (
+                    hips + DVec3::new(-0.4, 2.3, -5.2),
+                    hips + DVec3::new(0.0, 0.7, 1.4),
+                ),
+                // The wrists, close and low, from the thief's feet.
+                "rope" | "knot" => (
+                    hips + DVec3::new(-1.2, 0.8, -1.0),
+                    hips + DVec3::new(0.1, 0.25, 0.1),
+                ),
+                // Close, across the thief from her.
+                _ => (
+                    hips + DVec3::new(-0.6, 1.2, -2.2),
+                    hips + DVec3::new(0.0, 0.4, 0.3),
                 ),
             };
             if !warmed {

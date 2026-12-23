@@ -79,6 +79,7 @@ pub mod support;
 pub mod takedown;
 pub mod talk;
 pub mod tend;
+pub mod tie;
 pub mod tools;
 pub mod town;
 pub mod traps;
@@ -329,6 +330,8 @@ impl Plugin for AnimationPlugin {
                     (first_aid::play_first_aid, first_aid::note_bandage).chain(),
                     // Patting down a body on its back; the purse changes hands.
                     (frisk::play_frisk, frisk::note_purse).chain(),
+                    // Tying a captive's wrists; the rope stays knotted.
+                    (tie::play_tie, tie::note_rope).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
@@ -459,11 +462,12 @@ impl Plugin for AnimationPlugin {
                 validate::add_pose_checks.in_set(AnimSet::Output),
                 // Unordered too: a tool taken up shows from the next frame.
                 tools::take_up_tools.in_set(AnimSet::Output),
-                // And a cloak worn or bundled in the hand; a bandage, its roll, a flask; a purse.
+                // And a cloak worn or bundled in the hand; a bandage, its roll, a flask; a purse; rope.
                 (
                     strip::dress_cloaks,
                     first_aid::dress_aid,
                     frisk::dress_purses,
+                    tie::dress_ropes,
                 )
                     .in_set(AnimSet::Output),
                 shift::follow_world_shifts.in_set(engine_world::WorldShiftSet::Apply),

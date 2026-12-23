@@ -413,7 +413,7 @@ pub(super) fn lying_clips(s: &Skeleton) -> [AnimationClip; 3] {
 }
 
 /// Lying still in `key`, breathing slowly unless dead.
-fn lying(s: &Skeleton, name: &str, key: Key, breathing: bool) -> AnimationClip {
+pub(super) fn lying(s: &Skeleton, name: &str, key: Key, breathing: bool) -> AnimationClip {
     const SECS: f32 = 4.0;
     let samples = if breathing { 41 } else { 2 };
     AnimationClip::from_fn(name, SECS, samples, true, |ph| {
