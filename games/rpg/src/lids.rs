@@ -206,6 +206,38 @@ pub fn open(world: &mut World, chest: Entity, h: Entity) -> Option<(DVec3, Vec3)
     Some((DVec3::new(at.x, floor, at.z), -front))
 }
 
+/// `chest`'s lid lifted by `by` from inside it, `from` s into the hands' heave (it rises from
+/// there on the same curve), and left open.
+pub fn lift(world: &mut World, chest: Entity, by: Entity, from: f32) {
+    let Some(l) = world.get::<Lidded>(chest).copied() else {
+        return;
+    };
+    if let Some(mut lid) = world.get_mut::<Lid>(l.hinge) {
+        lid.opening = Some(from.max(0.0));
+        lid.open = false;
+        lid.by = Some(by);
+    }
+    // (The creak is told for a heave from its start only.)
+    world.write_message(StoryEvent {
+        kind: "lid_opened".into(),
+        actor: Some(by),
+        target: Some(chest),
+        amount: 1.0,
+        ..Default::default()
+    });
+}
+
+/// `chest`'s lid dropped shut now (one hiding inside pulls it down over them).
+pub fn shut(world: &mut World, chest: Entity) {
+    let Some(l) = world.get::<Lidded>(chest).copied() else {
+        return;
+    };
+    if let Some(mut lid) = world.get_mut::<Lid>(l.hinge) {
+        lid.opening = None;
+        lid.open = false;
+    }
+}
+
 /// Lids heaved up with the hands, left open, dropped shut when the hero has gone (`Update`).
 fn swing_lids(world: &mut World) {
     let dt = world.resource::<Time>().delta_secs();

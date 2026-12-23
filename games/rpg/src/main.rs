@@ -72,6 +72,7 @@ mod hands;
 mod hearing;
 mod held;
 mod helped;
+mod hide;
 mod homes;
 mod horsethief;
 mod hud;
@@ -303,12 +304,27 @@ fn main() {
         } else {
             showcase::Valley::default()
         };
+        // `RPG_LEANER=1` (headless shots on a machine with less memory still): trees planted
+        // only within 60 m of the walk, and no market square.
+        let leaner = std::env::var("RPG_LEANER").is_ok_and(|v| v == "1");
+        let base = if leaner {
+            showcase::Valley {
+                trees_within: Some(60.0),
+                ..base
+            }
+        } else {
+            base
+        };
         app.add_plugins(showcase::Valley {
             camera: false,
             footprints,
             // The market square (its fountain, maypole and five stalls, whose keepers live in
             // the West End); no module's demo.
-            zones: Some(vec!["plaza".into()]),
+            zones: Some(if leaner {
+                Vec::new()
+            } else {
+                vec!["plaza".into()]
+            }),
             // The river road and the Bell Road, laid into the ground like the Valley's own.
             // The West End's lane and paths, worn into the ground.
             roads: roads::ROADS
@@ -382,6 +398,7 @@ fn main() {
     alarm::register(&mut app);
     bell::register(&mut app);
     searches::register(&mut app);
+    hide::register(&mut app);
     watch::register(&mut app);
     patrols::register(&mut app);
     bodies::register(&mut app);

@@ -1009,18 +1009,20 @@ fn stable(b: &mut Builder) {
             straw(),
         );
     }
-    // A hay heap at the west end and a trough along the front.
-    prop(
+    // A hay heap at the west end, big enough to burrow into (hide.rs), and a trough along the
+    // front.
+    let hay = prop(
         b.c,
         "halfbell hay",
-        Transform::from_translation(b.p(x0 + 1.2, 0.5, back - 1.4))
-            .with_scale(Vec3::new(1.2, 0.7, 1.1)),
+        Transform::from_translation(b.p(x0 + 1.35, 0.45, back - 1.6))
+            .with_scale(Vec3::new(1.25, 0.8, 1.25)),
         Shape::Sphere {
             radius: 1.0,
             segments: 0,
         },
         straw(),
     );
+    b.c.entity(hay).insert(crate::hide::Hay);
     b.bx(
         "halfbell trough",
         [x1 - 6.0, 0.0, front - 0.9],

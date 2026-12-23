@@ -7,10 +7,12 @@
 //!   a search of the hiding places, [`crate::searches`]), one who found a body, blood or a
 //!   trace, one roused from sleep, one who raised the alarm: watchful ([`Watchful`]) until their
 //!   watch ends ([`ends_at`]: dawn for the night, dusk for the day). They see a body further and
-//!   wider ([`FIND_SCALE`], [`FIND_CONE`]), get up for footsteps at any hour (hearing.rs), are
-//!   harder to come up behind ([`AWARE`], thief.rs), and standing they look all round every
-//!   [`LOOK_EVERY_S`] or so (the animation's `look_round`: the trunk wound far round to the
-//!   left and to the right, [`LOOKING_AWARE`] more while it plays: take them between looks).
+//!   wider ([`FIND_SCALE`], [`FIND_CONE`]), and make out the living as far and as wide, looking
+//!   up too (the NPC module's `Wary`, [`WARY_CONE_DEG`]), get up for footsteps at any hour
+//!   (hearing.rs), are harder to come up behind ([`AWARE`], thief.rs), and standing they look
+//!   all round every [`LOOK_EVERY_S`] or so (the animation's `look_round`: the trunk wound far
+//!   round to the left and to the right, [`LOOKING_AWARE`] more while it plays: take them
+//!   between looks).
 //! * **The handover.** At the change of the watch ([`Shift`]: the West End's night watch, Edda
 //!   Brand, to the day watch, Harl Brand, at six at the post at the lane's mouth) the one coming
 //!   on walks to the post and the one going off meets them there. A watchful one tells the next
@@ -57,6 +59,18 @@ pub const DUSK: f64 = 20.0;
 /// ahead; bodies.rs's is 0.35).
 pub const FIND_SCALE: f64 = 1.4;
 pub const FIND_CONE: f32 = -0.1;
+/// The watchful's eye for the living (the NPC module's notice) this much wider either side,
+/// degrees, and [`FIND_SCALE`] as far.
+pub const WARY_CONE_DEG: f32 = 25.0;
+
+/// The NPC module's mark for one on their guard, as the watchful are.
+fn wary() -> engine_npc::notice::Wary {
+    engine_npc::notice::Wary {
+        sight_mul: FIND_SCALE as f32,
+        cone_add_deg: WARY_CONE_DEG,
+        look_up: true,
+    }
+}
 /// How much harder to come up behind (thief.rs's alertness), and more while looking round.
 pub const AWARE: f32 = 0.2;
 pub const LOOKING_AWARE: f32 = 0.6;
@@ -237,7 +251,7 @@ pub fn watchful(world: &mut World, e: Entity, why: &'static str) {
             last: None,
         },
     };
-    world.entity_mut(e).insert(w);
+    world.entity_mut(e).insert((w, wary()));
 }
 
 /// `e` (watchful) looks round at the next chance (the tour's).
@@ -295,8 +309,14 @@ fn look_about(world: &mut World) {
         .collect();
     for (e, mut w, p) in all {
         if t >= w.until {
-            world.entity_mut(e).remove::<Watchful>();
+            world
+                .entity_mut(e)
+                .remove::<(Watchful, engine_npc::notice::Wary)>();
             continue;
+        }
+        // (Kept on through a load, which brings back only the watch.)
+        if world.get::<engine_npc::notice::Wary>(e).is_none() {
+            world.entity_mut(e).insert(wary());
         }
         let speed = w.last.map_or(0.0, |l| {
             (p - l).with_y(0.0).length() / f64::from(dt.max(1e-3))
@@ -650,7 +670,9 @@ fn hand_over(world: &mut World) {
                         }
                     }
                     // Off watch: going home to sleep.
-                    world.entity_mut(s.outgoing).remove::<Watchful>();
+                    world
+                        .entity_mut(s.outgoing)
+                        .remove::<(Watchful, engine_npc::notice::Wary)>();
                     errand_off(world, s.incoming);
                     errand_off(world, s.outgoing);
                     s.state = Handing::Idle;

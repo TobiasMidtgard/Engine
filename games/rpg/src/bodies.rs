@@ -285,7 +285,8 @@ pub fn fits(world: &World, chest: Entity) -> bool {
         .is_some_and(|l| l.locked);
     let full = world
         .iter_entities()
-        .any(|e| e.get::<HiddenIn>().is_some_and(|h| h.chest == chest));
+        .any(|e| e.get::<HiddenIn>().is_some_and(|h| h.chest == chest))
+        || crate::hide::place(world) == Some(chest);
     size.x.max(size.z) >= 0.75 && size.y >= 0.4 && !locked && !full
 }
 
@@ -303,6 +304,10 @@ pub(crate) fn sees(
     let Some(t) = world.get::<Transform>(finder) else {
         return false;
     };
+    // The hero hidden in a chest or the hay is seen by nobody.
+    if crate::hide::unseen(world, body) {
+        return false;
+    }
     let eye = t.translation + DVec3::Y * 1.6;
     let to = p - eye;
     let flat = to.with_y(0.0);
@@ -674,7 +679,8 @@ fn spread(world: &mut World) {
 // ---------------------------------------------------------------- hidden
 
 /// Everything `e` draws, itself and down its children.
-fn drawn_parts(world: &World, e: Entity, out: &mut Vec<Entity>) {
+/// The parts of `e` drawn now (it and its children, down), into `out`.
+pub(crate) fn drawn_parts(world: &World, e: Entity, out: &mut Vec<Entity>) {
     let shown = world.get::<MeshRenderer>(e).is_some_and(|r| r.visible)
         || world
             .get::<SkinnedMeshRenderer>(e)
@@ -690,7 +696,8 @@ fn drawn_parts(world: &World, e: Entity, out: &mut Vec<Entity>) {
     }
 }
 
-fn show(world: &mut World, e: Entity, on: bool) {
+/// Draws `e` (a mesh, a skinned mesh, strands) or not.
+pub(crate) fn show(world: &mut World, e: Entity, on: bool) {
     if let Some(mut r) = world.get_mut::<MeshRenderer>(e)
         && r.visible != on
     {

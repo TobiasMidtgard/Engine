@@ -5,10 +5,12 @@
 //! * **Hiding places.** Someone searching ([`begin`]) goes round the chests and crates near the
 //!   place, nearest first: kneels at each, heaves the lid up (the animation's `open_chest`, the
 //!   lid on its hinges, lids.rs) and looks in; at a bed or a table they get down on their knees
-//!   and look under it (`check_under`). A body hidden in a box is found when the lid is up
-//!   ([`LOOK_IN_AT`]): hauled out onto the floor beside it ([`crate::bodies::haul_out`]) and
-//!   found as any body is (the cry, someone out cold shaken awake, the dead raising the alarm).
-//!   Nothing anywhere: a shrug (`give_up_search`), and they stay watchful ([`crate::watch`]).
+//!   and look under it (`check_under`); at a hay heap they drive a hand into it twice (`prod`).
+//!   The hero hiding in a box or the hay is found there ([`crate::hide`]). A body hidden in a
+//!   box is found when the lid is up ([`LOOK_IN_AT`]): hauled out onto the floor beside it
+//!   ([`crate::bodies::haul_out`]) and found as any body is (the cry, someone out cold shaken
+//!   awake, the dead raising the alarm). Nothing anywhere: a shrug (`give_up_search`), and
+//!   they stay watchful ([`crate::watch`]).
 //! * **Who searches them.** One whose search for a noise or a glimpse came to nothing (NPC AI's
 //!   `gave_up`, a hunt's searchers), by difficulty ([`places_for`]: none on Easy, the nearest
 //!   on Medium, two on Hard, four above), beds and tables among them; and the watch looking
@@ -27,8 +29,8 @@ use engine::world::animation::AnimationTrigger;
 use engine::world::combat::{CombatDifficulty, DifficultyTier};
 use engine::world::{GameClock, SpokenLine};
 use engine_anim::build::humanoid::{
-    CHECK_UNDER_CLIP, CHECK_UNDER_SECS, GIVE_UP_CLIP, GIVE_UP_SECS, OPEN_CHEST_SECS, UNDER_AHEAD,
-    WAKE_SECS,
+    CHECK_UNDER_CLIP, CHECK_UNDER_SECS, GIVE_UP_CLIP, GIVE_UP_SECS, OPEN_CHEST_SECS, PROD_AT,
+    PROD_CLIP, PROD_SECS, PRODS, UNDER_AHEAD, WAKE_SECS,
 };
 use engine_npc::days::Resident;
 use engine_npc::{NpcBrain, NpcOrder};
@@ -60,6 +62,8 @@ pub enum PlaceKind {
     Box,
     /// A bed or a table: looked under.
     Under,
+    /// A hay heap: a hand driven into it (the animation's `prod`).
+    Hay,
 }
 
 /// A hiding place to look in: what, where to stand (feet, world) and which way to face.
@@ -263,8 +267,28 @@ fn under_stand(t: &Transform, size: Vec3, from: DVec3) -> (DVec3, Vec3) {
     (DVec3::new(at.x, floor, at.z), -side)
 }
 
+/// Where one stands to drive a hand into a hay heap (middle `c`, radii `r`), the side nearest
+/// `from`: the fist [`HAY_IN_M`] into it at the `prod`'s height.
+fn hay_stand(t: &Transform, from: DVec3) -> (DVec3, Vec3) {
+    let c = t.translation;
+    let to = (from - c).with_y(0.0);
+    let out = if to.length() > 1e-6 {
+        to.normalize()
+    } else {
+        DVec3::X
+    };
+    let floor = from.y;
+    let edge = crate::hide::hay_edge(t, out, floor + f64::from(PROD_AT.y));
+    let back = edge + f64::from(-PROD_AT.z) - HAY_IN_M;
+    let at = DVec3::new(c.x, floor, c.z) + out * back;
+    (at, (-out).as_vec3())
+}
+
+/// A searcher's fist goes this far into a hay heap, m.
+const HAY_IN_M: f64 = 0.55;
+
 /// The hiding places within `within` of `around`, nearest first: boxes that hold things and,
-/// with `under`, beds and tables. `from` is where the searcher comes from (which side of each
+/// with `under`, beds and tables and hay heaps. `from` is where the searcher comes from (which side of each
 /// they kneel at).
 pub fn places_near(
     world: &mut World,
@@ -274,19 +298,35 @@ pub fn places_near(
     under: bool,
 ) -> Vec<Place> {
     let mut out: Vec<(f64, Place)> = Vec::new();
-    let all: Vec<(Entity, Transform, Option<FurnitureLook>, bool)> = {
+    let all: Vec<(Entity, Transform, Option<FurnitureLook>, bool, bool)> = {
         let mut q = world.query::<(
             Entity,
             &Transform,
             Option<&FurnitureLook>,
             Has<engine_rpg::ItemContainer>,
+            Has<crate::hide::Hay>,
         )>();
         q.iter(world)
             .filter(|(_, t, ..)| t.translation.distance(around) <= within)
-            .map(|(e, t, f, c)| (e, *t, f.cloned(), c))
+            .map(|(e, t, f, c, hay)| (e, *t, f.cloned(), c, hay))
             .collect()
     };
-    for (e, t, look, holds) in all {
+    for (e, t, look, holds, hay) in all {
+        if hay {
+            if under {
+                let (stand, face) = hay_stand(&t, from);
+                out.push((
+                    t.translation.distance(around),
+                    Place {
+                        e,
+                        kind: PlaceKind::Hay,
+                        stand,
+                        face,
+                    },
+                ));
+            }
+            continue;
+        }
         let d = t.translation.distance(around);
         if holds && let Some(size) = crate::bodies::box_size(world, e) {
             // The side toward whoever comes: the lid's clip turns the box to them anyway.
@@ -374,8 +414,13 @@ pub fn begin(
     true
 }
 
-/// Looks into the box at `place`: a body hidden there is hauled out and found.
+/// Looks into the box at `place`: a body hidden there is hauled out and found, and the hero
+/// hiding there is found ([`crate::hide::found`]).
 fn look_in(world: &mut World, who: Entity, place: Place) -> Option<Entity> {
+    if crate::hide::place(world) == Some(place.e) {
+        crate::hide::found(world, who);
+        return crate::flow::hero(world);
+    }
     let body = world
         .query::<(Entity, &crate::bodies::HiddenIn)>()
         .iter(world)
@@ -436,7 +481,7 @@ fn search(world: &mut World) {
                     let (stand, face) = match place.kind {
                         PlaceKind::Box => crate::lids::open(world, place.e, e)
                             .unwrap_or((place.stand, place.face)),
-                        PlaceKind::Under => (place.stand, place.face),
+                        PlaceKind::Under | PlaceKind::Hay => (place.stand, place.face),
                     };
                     snap(world, e, stand, face);
                     hold(world, e, stand);
@@ -450,6 +495,7 @@ fn search(world: &mut World) {
                         match place.kind {
                             PlaceKind::Box => "open_chest",
                             PlaceKind::Under => CHECK_UNDER_CLIP,
+                            PlaceKind::Hay => PROD_CLIP,
                         },
                     );
                     s.step = Step::Looking;
@@ -468,9 +514,20 @@ fn search(world: &mut World) {
                     }
                     hold(world, e, place.stand);
                 }
+                // The second thrust into the hay finds whoever lies in it.
+                if place.kind == PlaceKind::Hay && !s.looked && s.t >= PRODS[1] {
+                    s.looked = true;
+                    if crate::hide::place(world) == Some(place.e) {
+                        let_go(world, e, s.order);
+                        crate::hide::found(world, e);
+                        world.entity_mut(e).remove::<Searching>();
+                        continue;
+                    }
+                }
                 let secs = match place.kind {
                     PlaceKind::Box => OPEN_CHEST_SECS + 0.3,
                     PlaceKind::Under => CHECK_UNDER_SECS,
+                    PlaceKind::Hay => PROD_SECS,
                 };
                 if s.t >= secs {
                     next(world, e, &mut s);

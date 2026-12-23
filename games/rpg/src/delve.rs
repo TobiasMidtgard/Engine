@@ -219,7 +219,8 @@ fn tick(world: &mut World) {
     // Held up in the dark, or with the weapons out, when it is worn in the off hand
     // (`torch`); never with both hands on a weapon or a shield up.
     let wanted = (inside && torch) || crate::torch::wants(world, h);
-    let free = !busy(world) && !crate::torch::hands_full(world, h);
+    // (Put out and away to hide in a chest or the hay.)
+    let free = !busy(world) && !crate::torch::hands_full(world, h) && !crate::hide::hiding(world);
     set_param(
         world,
         h,

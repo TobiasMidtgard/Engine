@@ -274,6 +274,14 @@ pub fn write(world: &mut World, id: &str) -> Result<(), String> {
         }
         return Err(why.into());
     }
+    // Not from a hiding place: a load would stand the hero up inside it.
+    if crate::hide::hiding(world) {
+        let why = "You can't save while hiding";
+        if kind != SaveKind::Auto {
+            toast::notify(world, ToastKind::Warn, "ui_info", why, "", 2.4);
+        }
+        return Err(why.into());
+    }
     if kind != SaveKind::Auto && one_life(world) {
         let why = "One life: the game keeps your save";
         toast::notify(world, ToastKind::Warn, "heart", why, "", 2.4);
@@ -327,8 +335,10 @@ pub fn load(world: &mut World, id: &str) -> Result<(), String> {
         return Err(format!("there is no save \"{id}\""));
     }
     engine_ui::screens::hide_all(world, &[], true);
-    // Off the horse first: the load puts the player where the save has them.
+    // Off the horse and out of hiding first: the load puts the player where the save has
+    // them.
     crate::riding::off_at_once(world);
+    crate::hide::out_at_once(world);
     if hero(world).is_none() {
         let feet = world.resource::<stage::Site>().at(stage::SPAWN);
         flow::spawn_hero(world, feet)?;

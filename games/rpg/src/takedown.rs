@@ -785,8 +785,34 @@ pub fn busy(world: &World) -> bool {
     world.contains_resource::<TakingDown>()
 }
 
+/// How often the out cold are told to the NPC module, s.
+const SENSELESS_EVERY_S: f32 = 0.5;
+
+/// Who the rules keep out cold or asleep (a takedown's, a potion's), or hidden in a chest, carry
+/// the NPC module's `Senseless` while it lasts: no shout or shot rouses them, only a blow
+/// (`Update`, every [`SENSELESS_EVERY_S`]).
+fn keep_senseless(world: &mut World, mut next: Local<f32>) {
+    *next -= world.resource::<Time>().delta_secs();
+    if *next > 0.0 {
+        return;
+    }
+    *next = SENSELESS_EVERY_S;
+    let folk: Vec<(Entity, bool)> = world
+        .query_filtered::<(Entity, Has<engine_npc::minds::Senseless>), With<NpcBrain>>()
+        .iter(world)
+        .collect();
+    for (e, has) in folk {
+        let want = takedowns::senseless(world, e) || crate::bodies::hidden(world, e);
+        if want && !has {
+            world.entity_mut(e).insert(engine_npc::minds::Senseless);
+        } else if !want && has {
+            world.entity_mut(e).remove::<engine_npc::minds::Senseless>();
+        }
+    }
+}
+
 pub fn register(app: &mut App) {
-    app.add_systems(Update, (play, come_to, out_of_bed).chain());
+    app.add_systems(Update, (play, come_to, out_of_bed, keep_senseless).chain());
 }
 
 #[cfg(test)]

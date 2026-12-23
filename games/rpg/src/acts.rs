@@ -106,6 +106,9 @@ const LAYERS: &[(&str, &str, bool)] = &[
 const CHOOSERS: &[&str] = &[clips::LIFT_FROM, SPLINT_SIDE, clips::DRAGGING_BODY];
 /// The graph's speed (its drag steps), the hero's over the ground scaled to the clip's body.
 const SPEED: &str = "speed";
+/// Which way the body crawls against the way it faces, lying (0 ahead, π back; the game's,
+/// with the animation's `proned`: the hero in the hay, hide.rs).
+pub const HEADING: &str = "heading";
 /// Seconds a layer takes to come on (the animation module's craft ease).
 const LAYER_EASE: f32 = 0.35;
 
@@ -233,6 +236,14 @@ fn params_of(
     for &c in CHOOSERS {
         mine.set(c, get(c));
     }
+    // Lying (the hero burrowed into the hay): the prone over everything, the whole body.
+    let proned = get(clips::PRONED).clamp(0.0, 1.0);
+    mine.set(clips::PRONED, proned);
+    if proned > 0.01 {
+        mine.set(HEADING, get(HEADING));
+        any = true;
+        legs = true;
+    }
     mine.set(clips::CROUCHED, crouched);
     (any, legs)
 }
@@ -339,7 +350,10 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         || acts.states.iter().any(|s| s == clips::DRAGGING);
     let pace = Vec2::new(loco.velocity.x, loco.velocity.z).length()
         / crate::takedown::scale(world, h).max(0.1);
-    acts.params.set(SPEED, if dragging { pace } else { 0.0 });
+    // Lying, the crawl at the hero's pace (the game holds the hero and moves it).
+    let lying = acts.params.get(clips::PRONED) > 0.01;
+    acts.params
+        .set(SPEED, if dragging || lying { pace } else { 0.0 });
     // A drop from above comes in at once: its first frame carries on the fall, the hips still
     // high over where the hero was just put down.
     let mut snap = false;
@@ -397,6 +411,7 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         .as_ref()
         .is_some_and(|(n, _)| n.starts_with(TRIGGER_PREFIX));
     let free = taking
+        || lying
         || (loco.grounded
             && matches!(
                 loco.mode,
@@ -411,7 +426,7 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
         acts.weight = 1.0;
     }
     let moving = Vec2::new(loco.velocity.x, loco.velocity.z).length() > MOVING;
-    acts.upper = !dragging && (moving || !(whole || legs));
+    acts.upper = !dragging && !lying && (moving || !(whole || legs));
     if acts.weight > 0.0
         && let Some(mut pose) = world.get::<SkeletonPose>(h).cloned()
     {

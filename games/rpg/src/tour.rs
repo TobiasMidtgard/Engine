@@ -7409,7 +7409,209 @@ fn steps() -> Vec<Step> {
             frames: 100,
             check: None,
         },
+        Step {
+            name: "341_into_the_chest",
+            // One in the night by the farm's bell frame: crouched by the watch's chest, emptied
+            // first, the hero heaves its lid up, steps over the rim and ducks down inside
+            // (round 37).
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crate::hide::out_at_once(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                to_hour(w, 1.0);
+                do_soon(w, 3, |w| {
+                    let Some(c) = watch_chest_emptied(w) else {
+                        tracing::warn!("tour: no watch chest");
+                        return;
+                    };
+                    let Some(t) = w.get::<Transform>(c).copied() else {
+                        return;
+                    };
+                    let front = (t.rotation * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
+                    let floor = t.translation - DVec3::Y * 0.275;
+                    let at = floor + front.as_dvec3() * 1.15;
+                    hero_at(w, at, -front, 3.0, -0.2);
+                    crouch_soon(w);
+                });
+                do_soon(w, 9, |w| {
+                    if let Some(c) = named(w, "watch chest") {
+                        let ok = crate::hide::begin(w, c, crate::hide::HideKind::Box);
+                        tracing::info!("tour: hiding in the watch chest: {ok}");
+                    }
+                });
+                do_soon(w, 11, |w| turn_camera(w, 2.3, 3.2, -0.24));
+            },
+            frames: 66,
+            check: None,
+        },
+        Step {
+            name: "342_in_the_chest",
+            // The lid down over them: nobody to be seen, and E to climb out.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 30, |w| {
+                    let unseen = hero(w).is_some_and(|h| crate::hide::unseen(w, h));
+                    tracing::info!("tour: in the chest, unseen: {unseen}");
+                });
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "343_found_in_the_chest",
+            // The night watch going round the boxes by the post lifts the lid on them: "Got
+            // you!", and the hero is out beside the chest, known.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(c) = named(w, "watch chest") else {
+                        return;
+                    };
+                    let Some(p) = w.get::<Transform>(c).map(|t| t.translation) else {
+                        return;
+                    };
+                    let Some((post, face, _)) = bell_post(w) else {
+                        return;
+                    };
+                    let b = watchman(w, "Brannoc Hale", post, post + face.as_dvec3() * 5.0);
+                    let Some(b) = b else { return };
+                    w.insert_resource(TourHide { searcher: Some(b) });
+                    let floor = DVec3::new(p.x, p.y - 0.275, p.z);
+                    let begun = crate::searches::begin(w, b, floor, 1, None, false);
+                    tracing::info!("tour: the night watch searches: {begun}");
+                });
+                // At the box at once (the walk there left out).
+                do_soon(w, 3, searcher_at_place);
+                do_soon(w, 5, |w| turn_camera(w, 2.0, 3.6, -0.26));
+                do_soon(w, 72, |w| {
+                    let found = !crate::hide::hiding(w);
+                    tracing::info!("tour: found in the chest: {found}");
+                });
+            },
+            frames: 82,
+            check: None,
+        },
+        Step {
+            name: "344_into_the_hay",
+            // Half past eleven in Halfbell's stable (a groom of its own, so the horses keep
+            // still): down at the hay heap's edge and crawling into it head first.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crate::hide::out_at_once(w);
+                if let Some(b) = w.get_resource::<TourHide>().and_then(|t| t.searcher) {
+                    w.despawn(b);
+                }
+                w.insert_resource(TourHide::default());
+                to_hour(w, 23.5);
+                set_origin(w, "rookery_groom");
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-11.15, 0.0, 7.55],
+                    [0.0, 0.0, 1.0],
+                    3.2,
+                    -0.22,
+                );
+                crouch_soon(w);
+                do_soon(w, 7, |w| {
+                    let Some(hay) = hay_heap(w) else {
+                        tracing::warn!("tour: no hay heap");
+                        return;
+                    };
+                    let ok = crate::hide::begin(w, hay, crate::hide::HideKind::Hay);
+                    tracing::info!("tour: burrowing into the hay: {ok}");
+                });
+                do_soon(w, 9, |w| turn_camera(w, 0.55, 3.3, -0.24));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "345_found_in_the_hay",
+            // In; then Pim, going round the stable with a lantern's worth of suspicion, drives
+            // a hand into the hay and finds them: "Out of there!"
+            enter: |w| {
+                close_menus(w);
+                call(w, "game.people", json!({"spawn": "pim"}));
+                do_soon(w, 40, |w| {
+                    let Some(hay) = hay_heap(w) else { return };
+                    let Some(p) = w.get::<Transform>(hay).map(|t| t.translation) else {
+                        return;
+                    };
+                    let site = *w.resource::<stage::Site>();
+                    let at = site.at(crate::halfbell::HALFBELL + DVec3::new(-10.55, 0.0, 7.0));
+                    let pim = named(w, "Pim Hale").or_else(|| watchman(w, "Pim Hale", at, p));
+                    let Some(pim) = pim else { return };
+                    if let Some(mut t) = w.get_mut::<Transform>(pim) {
+                        t.translation = at;
+                    }
+                    w.insert_resource(TourHide {
+                        searcher: Some(pim),
+                    });
+                    let floor = DVec3::new(p.x, at.y, p.z);
+                    let begun = crate::searches::begin(w, pim, floor, 1, None, true);
+                    tracing::info!("tour: Pim searches the hay: {begun}");
+                });
+                do_soon(w, 41, searcher_at_place);
+                do_soon(w, 42, |w| turn_camera(w, 1.6, 3.8, -0.24));
+                do_soon(w, 86, |w| {
+                    let found = !crate::hide::hiding(w);
+                    tracing::info!("tour: found in the hay: {found}");
+                    set_origin(w, "valley_hand");
+                });
+            },
+            frames: 92,
+            check: None,
+        },
     ]
+}
+
+/// The tour's searcher of the hiding places (round 37).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct TourHide {
+    searcher: Option<Entity>,
+}
+
+/// The farm's watch chest, emptied (a hiding place), if it is there.
+fn watch_chest_emptied(w: &mut World) -> Option<Entity> {
+    let c = named(w, "watch chest")?;
+    if let Some(mut box_) = w.get_mut::<engine_rpg::ItemContainer>(c) {
+        box_.stacks.clear();
+        box_.chits = 0;
+        box_.rolled = true;
+    }
+    Some(c)
+}
+
+/// Halfbell's hay heap.
+fn hay_heap(w: &mut World) -> Option<Entity> {
+    let mut q = w.query_filtered::<Entity, With<crate::hide::Hay>>();
+    q.iter(w).next()
+}
+
+/// The tour's searcher put at the first place they look (the walk there left out).
+fn searcher_at_place(w: &mut World) {
+    let Some(b) = w.get_resource::<TourHide>().and_then(|t| t.searcher) else {
+        return;
+    };
+    let stand = w
+        .get::<crate::searches::Searching>(b)
+        .and_then(|s| s.places.get(s.at).map(|p| (p.stand, p.face)));
+    match stand {
+        Some((p, face)) => {
+            if let Some(mut t) = w.get_mut::<Transform>(b) {
+                t.translation = DVec3::new(p.x, t.translation.y.max(p.y), p.z);
+                if let Some(q) = crate::alarm::facing_turn(face) {
+                    t.rotation = q;
+                }
+            }
+        }
+        None => tracing::warn!("tour: the searcher is not searching"),
+    }
 }
 
 /// The stick pushed toward world direction `dir` as the camera sees it (round 27's drag).

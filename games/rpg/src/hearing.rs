@@ -427,8 +427,12 @@ fn step_noise(world: &mut World) {
     let Some(l) = world.get::<Loudness>(h).copied() else {
         return;
     };
-    // Tenths of a metre are as near as anyone hears.
-    let radius_m = (l.reach_m * 10.0).round() / 10.0;
+    // Tenths of a metre are as near as anyone hears; hidden in a chest or the hay, none.
+    let radius_m = if crate::hide::hiding(world) {
+        0.0
+    } else {
+        (l.reach_m * 10.0).round() / 10.0
+    };
     if world.get::<StepNoise>(h).map(|s| s.radius_m) != Some(radius_m) {
         world.entity_mut(h).insert(StepNoise { radius_m });
     }
