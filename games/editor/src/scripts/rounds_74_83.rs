@@ -3676,3 +3676,2514 @@ fn mt_before_moments() -> Vec<LiveMoment> {
         ),
     ]
 }
+
+// -------------------------------------------------------------- round 76: Christmas
+
+/// Christmas Eve, Christmas Day and the day the plough goes out (7 January), story days.
+const CH_EVE: u64 = 278;
+const CH_DAY: u64 = 279;
+const CH_PLOUGH: u64 = 292;
+
+/// The sky at `hour` of story day `day` (its day of the year wrapped into the next year).
+fn ch_sky(world: &mut World, day: u64, hour: f64) {
+    mc_sky(world, (MT_YEAR0 + day as f64 - 1.0) % 365.0 + 1.0, hour);
+}
+
+/// The dead oak limb (SHOT-ONLY) lying on the meadow by R75's chase fence, its butt by the
+/// rails where it came down in the autumn gales; the straight young ash standing by the gate.
+const CH_LIMB_BUTT: DVec3 = DVec3::new(62.6, 0.0, 8.7);
+const CH_LIMB_TIP: DVec3 = DVec3::new(57.2, 0.0, 10.6);
+const CH_ASH: DVec3 = DVec3::new(61.2, 0.0, 14.2);
+/// The lord's hall (SHOT-ONLY), north of the court oak on the open meadow: a timber hall 12 m
+/// by 6.4, its long sides east to west, the door in the east gable, the hearth in the middle,
+/// the high table across the west end and a board down each long side.
+const CH_HALL: DVec3 = DVec3::new(44.0, 0.0, -12.0);
+const CH_HALL_X: (f64, f64) = (38.0, 50.0);
+const CH_HALL_Z: (f64, f64) = (-15.2, -8.8);
+const CH_EAVE: f64 = 2.6;
+const CH_RIDGE: f64 = 5.6;
+const CH_HIGH_X: f64 = 39.3;
+const CH_BOARDS: [f64; 2] = [-9.95, -14.05];
+const CH_BOARD_X: (f64, f64) = (40.6, 48.2);
+const CH_CANDLES: [DVec3; 2] = [DVec3::new(39.3, 0.0, -12.55), DVec3::new(39.3, 0.0, -11.45)];
+/// The plough drawn forth on R71's green by the cross, its beam pointing west.
+const CH_PLOUGH_AT: DVec3 = DVec3::new(15.2, 0.0, 12.6);
+
+/// Anyone Christmas needs whom the yard has no body for (stand-in bodies).
+const CH_FOLK: [(&str, &str, u32); 2] = [
+    ("Edric Holm", "field_hand", 0x4a5a6a),
+    ("Pell Wainer", "field_hand", 0x6a4a3a),
+];
+
+fn ch_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in CH_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(176.0 + 2.0 * i as f64, 0.0, 96.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// Winter (SHOT-ONLY): every shot tree with a trunk loses its leafy crown, and bare limbs and
+/// twigs stand where the crown was.
+fn ch_winter(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Ch winter").is_some() {
+        return;
+    }
+    world.spawn((Name::new("Ch winter"), Transform::default()));
+    let all: Vec<(Entity, String, DVec3)> = world
+        .query::<(Entity, &Name, &Transform)>()
+        .iter(world)
+        .map(|(e, n, t)| (e, n.as_str().to_string(), t.translation))
+        .collect();
+    let trunks: std::collections::BTreeMap<String, DVec3> = all
+        .iter()
+        .filter_map(|(_, n, at)| n.strip_suffix(" trunk").map(|b| (b.to_string(), *at)))
+        .collect();
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    for (e, name, at) in &all {
+        let Some((base, idx)) = name.rsplit_once(" crown ") else {
+            continue;
+        };
+        let Ok(i) = idx.parse::<u32>() else {
+            continue;
+        };
+        let Some(trunk) = trunks.get(base) else {
+            continue;
+        };
+        if let Ok(ent) = world.get_entity_mut(*e) {
+            ent.despawn();
+        }
+        let top = DVec3::new(trunk.x, trunk.y * 2.0, trunk.z);
+        let crown = 0.3 * trunk.y * 2.0 / 0.55;
+        let d = *at - top;
+        let len = d.length().max(0.4);
+        let dir = d / len;
+        let tip = top + dir * (len + crown * 0.5);
+        let r = (0.035 + crown * 0.018) as f32;
+        sa_rod(
+            world,
+            &format!("Ch bare {base} limb {i}"),
+            top - DVec3::Y * (crown * 0.2),
+            tip,
+            r,
+            bark,
+        );
+        for k in 0..4 {
+            let a = k as f64 * 1.7 + i as f64 * 0.9;
+            let from = top + dir * (len * 0.55 + crown * 0.12 * k as f64);
+            let off = DVec3::new(
+                a.cos() * crown * 0.42,
+                crown * (0.22 + 0.08 * k as f64),
+                a.sin() * crown * 0.42,
+            );
+            sa_rod(
+                world,
+                &format!("Ch bare {base} twig {i} {k}"),
+                from,
+                from + off + dir * crown * 0.15,
+                (r * 0.38).max(0.012),
+                bark,
+            );
+        }
+    }
+}
+
+/// A hen (SHOT-ONLY): a brown, white or black body, a head with a red comb and a yellow beak,
+/// a tail cocked up; `face` the way its beak points.
+fn ch_hen(world: &mut World, name: &str, at: DVec3, face: DVec3, colour: u32) {
+    let d = DVec3::new(face.x - at.x, 0.0, face.z - at.z);
+    let rot = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+    let w = |v: Vec3| at + (rot * v).as_dvec3();
+    let plumage = StandardMaterial::hex(colour).with_roughness(0.95);
+    necro_part(
+        world,
+        &format!("{name} body"),
+        w(Vec3::new(0.0, 0.12, 0.0)),
+        rot,
+        Vec3::new(0.78, 0.8, 1.0),
+        Shape::Sphere {
+            radius: 0.12,
+            segments: 0,
+        },
+        plumage,
+    );
+    necro_part(
+        world,
+        &format!("{name} head"),
+        w(Vec3::new(0.0, 0.24, -0.1)),
+        rot,
+        Vec3::ONE,
+        Shape::Sphere {
+            radius: 0.048,
+            segments: 0,
+        },
+        plumage,
+    );
+    necro_part(
+        world,
+        &format!("{name} comb"),
+        w(Vec3::new(0.0, 0.29, -0.1)),
+        rot,
+        Vec3::ONE,
+        mc_cube(0.014, 0.03, 0.05),
+        StandardMaterial::hex(0xa8201a).with_roughness(0.6),
+    );
+    necro_part(
+        world,
+        &format!("{name} beak"),
+        w(Vec3::new(0.0, 0.235, -0.155)),
+        rot * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+        Vec3::ONE,
+        Shape::Cone {
+            radius: 0.014,
+            height: 0.04,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xc89a2a).with_roughness(0.6),
+    );
+    necro_part(
+        world,
+        &format!("{name} tail"),
+        w(Vec3::new(0.0, 0.2, 0.12)),
+        rot * Quat::from_rotation_x(0.6),
+        Vec3::ONE,
+        mc_cube(0.06, 0.12, 0.03),
+        plumage,
+    );
+}
+
+/// A faggot of brushwood (SHOT-ONLY): a bundle of dead sticks bound twice, from `a` to `b`.
+fn ch_faggot(world: &mut World, name: &str, a: DVec3, b: DVec3) {
+    let stick = StandardMaterial::hex(0x5a4630).with_roughness(0.95);
+    let band = StandardMaterial::hex(0x7a6a44).with_roughness(0.9);
+    let d = b - a;
+    let side = d.cross(DVec3::Y).normalize_or_zero();
+    let up = side.cross(d).normalize_or_zero();
+    for k in 0..9 {
+        let ang = k as f64 * 0.7;
+        let off = side * (0.07 * ang.cos()) + up * (0.07 * ang.sin());
+        let wob = (k % 3) as f64 * 0.04;
+        sa_rod(
+            world,
+            &format!("{name} stick {k}"),
+            a + off - d * wob,
+            b + off * 1.3 + d * wob,
+            0.012,
+            stick,
+        );
+    }
+    for (j, t) in [0.3, 0.7].into_iter().enumerate() {
+        let c = a + d * t;
+        let rot = Quat::from_rotation_arc(Vec3::Y, d.normalize_or_zero().as_vec3());
+        necro_part(
+            world,
+            &format!("{name} band {j}"),
+            c,
+            rot,
+            Vec3::ONE,
+            Shape::Torus {
+                radius: 0.09,
+                tube: 0.012,
+                segments: 0,
+            },
+            band,
+        );
+    }
+}
+
+/// The chase in winter (SHOT-ONLY), there from Christmas Eve on: R75's fence, gate and trees,
+/// bare; the dead oak limb on the meadow, its broken branches, the ash standing by the gate.
+fn ch_props_base(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Ch limb 0").is_some() {
+        return;
+    }
+    mt_props_base(world);
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    let grey = StandardMaterial::hex(0x6a6a62).with_roughness(0.85);
+    // The limb in three lengths, thick at the butt.
+    let (a, b) = (CH_LIMB_BUTT, CH_LIMB_TIP);
+    for k in 0..3 {
+        let t0 = k as f64 / 3.0;
+        let t1 = (k + 1) as f64 / 3.0;
+        let r0 = 0.42 - 0.07 * k as f64;
+        sa_rod(
+            world,
+            &format!("Ch limb {k}"),
+            a + (b - a) * t0 + DVec3::Y * r0,
+            a + (b - a) * t1 + DVec3::Y * (r0 - 0.06),
+            r0 as f32,
+            bark,
+        );
+    }
+    // The broken end at the butt, pale where it split.
+    necro_part(
+        world,
+        "Ch limb split",
+        a + DVec3::Y * 0.42 + (a - b).normalize() * 0.02,
+        Quat::from_rotation_arc(Vec3::Y, (a - b).normalize().as_vec3()),
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: 0.4,
+            height: 0.03,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xb8a070).with_roughness(0.9),
+    );
+    // Its branches, dead and grey, crooked up off it.
+    for (k, (t, dx, dy, dz)) in [
+        (0.35, 0.6, 1.4, 1.2),
+        (0.55, -0.4, 1.6, -1.3),
+        (0.72, 0.3, 1.2, 1.5),
+        (0.86, -0.8, 1.0, -0.6),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let from = a + (b - a) * t + DVec3::Y * 0.36;
+        let to = from + DVec3::new(dx, dy, dz);
+        sa_rod(world, &format!("Ch limb branch {k}"), from, to, 0.07, bark);
+        sa_rod(
+            world,
+            &format!("Ch limb twig {k}"),
+            to - DVec3::new(dx, dy, dz) * 0.3,
+            to + DVec3::new(dz * 0.4, 0.5, -dx * 0.4),
+            0.03,
+            grey,
+        );
+    }
+    // The ash: straight, grey, bare.
+    sa_rod(
+        world,
+        "Ch ash trunk",
+        CH_ASH,
+        CH_ASH + DVec3::Y * 7.4,
+        0.16,
+        grey,
+    );
+    for k in 0..7 {
+        let a = k as f64 * 2.4;
+        let y = 3.4 + k as f64 * 0.55;
+        let from = CH_ASH + DVec3::Y * y;
+        let to = from + DVec3::new(a.cos() * 1.5, 1.6, a.sin() * 1.5);
+        sa_rod(world, &format!("Ch ash limb {k}"), from, to, 0.05, grey);
+    }
+}
+
+/// Takes away every shot tree (trunk, crown, and the winter's bare limbs and twigs) whose trunk
+/// stands within `margin` of the `xs` by `zs` rectangle: the meadow's woods grew where the hall
+/// stands.
+fn ch_clear_trees(world: &mut World, xs: (f64, f64), zs: (f64, f64), margin: f64) {
+    let all: Vec<(Entity, String, DVec3)> = world
+        .query::<(Entity, &Name, &Transform)>()
+        .iter(world)
+        .map(|(e, n, t)| (e, n.as_str().to_string(), t.translation))
+        .collect();
+    let inside = |at: DVec3| {
+        at.x > xs.0 - margin && at.x < xs.1 + margin && at.z > zs.0 - margin && at.z < zs.1 + margin
+    };
+    let gone: Vec<String> = all
+        .iter()
+        .filter_map(|(_, n, at)| n.strip_suffix(" trunk").filter(|_| inside(*at)))
+        .map(|b| b.to_string())
+        .collect();
+    for (e, name, _) in &all {
+        let hit = gone.iter().any(|b| {
+            name.strip_prefix(b.as_str())
+                .is_some_and(|r| r.starts_with(' '))
+                || name
+                    .strip_prefix("Ch bare ")
+                    .and_then(|r| r.strip_prefix(b.as_str()))
+                    .is_some_and(|r| r.starts_with(' '))
+        });
+        if hit && let Ok(ent) = world.get_entity_mut(*e) {
+            ent.despawn();
+        }
+    }
+}
+
+/// The lord's hall (SHOT-ONLY): plinth, posts and daub walls with open windows, a thatched
+/// roof, rushes on the floor, the hearth with the Yule log, the high table with its cloth and
+/// two candles, a board down each side set with cloths, trenchers, mugs and the lord's meat,
+/// holly on the posts.
+fn ch_hall(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Ch hall roof 0").is_some() {
+        return;
+    }
+    ch_clear_trees(world, CH_HALL_X, CH_HALL_Z, 1.5);
+    let oak = StandardMaterial::hex(0x3a2c20).with_roughness(0.85);
+    let daub = StandardMaterial::hex(0x9a8c6c).with_roughness(0.95);
+    let stone = StandardMaterial::preset(MaterialPreset::Rock).with_triplanar_world();
+    let thatch = StandardMaterial::hex(0x5a4a2e).with_roughness(0.98);
+    let boards = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let linen = StandardMaterial::hex(0xd8d0bc).with_roughness(0.9);
+    let one = Vec3::ONE;
+    let (x0, x1) = CH_HALL_X;
+    let (z0, z1) = CH_HALL_Z;
+    let (cx, cz) = ((x0 + x1) * 0.5, (z0 + z1) * 0.5);
+    // Rushes strewn on the floor.
+    bd_ground(
+        world,
+        "Ch hall rushes",
+        (x0 + 0.1, x1 - 0.1),
+        (z0 + 0.1, z1 - 0.1),
+        0.045,
+        StandardMaterial::hex(0x6a5c38).with_roughness(0.98),
+    );
+    // Long walls: posts every 2.4 m, daub between, a window in the second and fourth bays.
+    let posts = [38.0, 40.4, 42.8, 45.2, 47.6, 50.0];
+    for (side, z) in [z0, z1].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Ch hall plinth {side}"),
+            DVec3::new(cx, 0.18, z),
+            Quat::IDENTITY,
+            one,
+            mc_cube(x1 - x0 + 0.3, 0.36, 0.32),
+            stone,
+        );
+        for (i, x) in posts.into_iter().enumerate() {
+            necro_part(
+                world,
+                &format!("Ch hall post {side} {i}"),
+                DVec3::new(x, CH_EAVE * 0.5, z),
+                Quat::IDENTITY,
+                one,
+                mc_cube(0.24, CH_EAVE, 0.24),
+                oak,
+            );
+        }
+        for (i, pair) in posts.windows(2).enumerate() {
+            let (a, b) = (pair[0] + 0.12, pair[1] - 0.12);
+            let mid = (a + b) * 0.5;
+            let w = b - a;
+            let window = i == 1 || i == 3;
+            let parts: &[(f64, f64)] = if window {
+                &[(0.36, 1.25), (2.05, CH_EAVE)]
+            } else {
+                &[(0.36, CH_EAVE)]
+            };
+            for (j, (y0, y1)) in parts.iter().enumerate() {
+                necro_part(
+                    world,
+                    &format!("Ch hall wall {side} {i} {j}"),
+                    DVec3::new(mid, (y0 + y1) * 0.5, z),
+                    Quat::IDENTITY,
+                    one,
+                    mc_cube(w, y1 - y0, 0.16),
+                    daub,
+                );
+            }
+            if window {
+                for k in 0..2 {
+                    sa_rod(
+                        world,
+                        &format!("Ch hall mullion {side} {i} {k}"),
+                        DVec3::new(a + w * (k as f64 + 1.0) / 3.0, 1.25, z),
+                        DVec3::new(a + w * (k as f64 + 1.0) / 3.0, 2.05, z),
+                        0.03,
+                        oak,
+                    );
+                }
+            }
+        }
+        // The wall plate along the top.
+        necro_part(
+            world,
+            &format!("Ch hall plate {side}"),
+            DVec3::new(cx, CH_EAVE + 0.1, z),
+            Quat::IDENTITY,
+            one,
+            mc_cube(x1 - x0 + 0.3, 0.2, 0.28),
+            oak,
+        );
+    }
+    // The west gable, solid to the ridge behind the high table.
+    necro_part(
+        world,
+        "Ch hall gable west",
+        DVec3::new(x0, CH_RIDGE * 0.5, cz),
+        Quat::IDENTITY,
+        one,
+        mc_cube(0.18, CH_RIDGE, z1 - z0),
+        daub,
+    );
+    // The east gable: the door in the middle, a lintel over it, the gable above.
+    let door = 1.2;
+    for (k, (a, b)) in [(z0, cz - door), (cz + door, z1)].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Ch hall gable east {k}"),
+            DVec3::new(x1, CH_EAVE * 0.5, (a + b) * 0.5),
+            Quat::IDENTITY,
+            one,
+            mc_cube(0.18, CH_EAVE, b - a),
+            daub,
+        );
+    }
+    necro_part(
+        world,
+        "Ch hall gable east top",
+        DVec3::new(x1, (CH_EAVE + CH_RIDGE) * 0.5 + 0.6, cz),
+        Quat::IDENTITY,
+        one,
+        mc_cube(0.18, CH_RIDGE - CH_EAVE - 1.2 + 1.6, z1 - z0),
+        daub,
+    );
+    necro_part(
+        world,
+        "Ch hall lintel",
+        DVec3::new(x1, 2.15, cz),
+        Quat::IDENTITY,
+        one,
+        mc_cube(0.24, 0.18, 2.0 * door + 0.3),
+        oak,
+    );
+    // The roof: two thatched slopes from the eaves to the ridge, overhanging every side.
+    for (k, s) in [-1.0f64, 1.0].into_iter().enumerate() {
+        let eave = DVec3::new(cx, CH_EAVE - 0.25, cz + s * ((z1 - z0) * 0.5 + 0.55));
+        let ridge = DVec3::new(cx, CH_RIDGE + 0.12, cz);
+        let d = ridge - eave;
+        let len = (d.y * d.y + d.z * d.z).sqrt();
+        let phi = f64::atan2(-d.y, d.z);
+        necro_part(
+            world,
+            &format!("Ch hall roof {k}"),
+            (eave + ridge) * 0.5,
+            Quat::from_rotation_x(phi as f32),
+            one,
+            mc_cube(x1 - x0 + 1.0, 0.3, len + 0.1),
+            thatch,
+        );
+    }
+    sa_rod(
+        world,
+        "Ch hall ridge beam",
+        DVec3::new(x0, CH_RIDGE - 0.15, cz),
+        DVec3::new(x1, CH_RIDGE - 0.15, cz),
+        0.12,
+        oak,
+    );
+    for (i, x) in posts.into_iter().enumerate().skip(1).take(4) {
+        sa_rod(
+            world,
+            &format!("Ch hall tie beam {i}"),
+            DVec3::new(x, CH_EAVE + 0.1, z0),
+            DVec3::new(x, CH_EAVE + 0.1, z1),
+            0.1,
+            oak,
+        );
+        sa_rod(
+            world,
+            &format!("Ch hall king post {i}"),
+            DVec3::new(x, CH_EAVE + 0.1, cz),
+            DVec3::new(x, CH_RIDGE - 0.15, cz),
+            0.08,
+            oak,
+        );
+    }
+    // Holly and ivy on the posts.
+    for (side, z) in [z0 + 0.16, z1 - 0.16].into_iter().enumerate() {
+        for (i, x) in posts.into_iter().enumerate().skip(1).take(4) {
+            for k in 0..5 {
+                let a = k as f64 * 1.26;
+                necro_part(
+                    world,
+                    &format!("Ch hall holly {side} {i} {k}"),
+                    DVec3::new(x + 0.12 * a.cos(), 2.05 + 0.1 * a.sin(), z),
+                    Quat::from_rotation_z(a as f32),
+                    Vec3::new(1.0, 0.45, 0.35),
+                    Shape::Sphere {
+                        radius: 0.09,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x1a3418).with_roughness(0.5),
+                );
+            }
+            for k in 0..3 {
+                necro_part(
+                    world,
+                    &format!("Ch hall berry {side} {i} {k}"),
+                    DVec3::new(x - 0.04 + 0.04 * k as f64, 2.0 - 0.03 * (k % 2) as f64, z),
+                    Quat::IDENTITY,
+                    one,
+                    Shape::Sphere {
+                        radius: 0.022,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0xa01810).with_roughness(0.4),
+                );
+            }
+        }
+    }
+    // The hearth: a ring of stones, the Yule log across it, faggots, embers and flames.
+    let h = CH_HALL;
+    for k in 0..10 {
+        let a = k as f64 * std::f64::consts::TAU / 10.0;
+        necro_part(
+            world,
+            &format!("Ch hall hearth stone {k}"),
+            h + DVec3::new(1.05 * a.cos(), 0.1, 0.8 * a.sin()),
+            Quat::from_rotation_y(a as f32),
+            one,
+            mc_cube(0.34, 0.2, 0.22),
+            stone,
+        );
+    }
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    sa_rod(
+        world,
+        "Ch hall yule log",
+        h + DVec3::new(-1.0, 0.3, 0.05),
+        h + DVec3::new(1.0, 0.3, -0.05),
+        0.28,
+        bark,
+    );
+    for k in 0..12 {
+        let a = k as f64 * 0.53;
+        necro_part(
+            world,
+            &format!("Ch hall ember {k}"),
+            h + DVec3::new(0.7 * a.cos(), 0.06, 0.45 * a.sin()),
+            Quat::from_rotation_y(a as f32),
+            one,
+            mc_cube(0.2, 0.08, 0.09),
+            StandardMaterial::hex(0x3a1a0c).with_emissive([1.0, 0.36, 0.08], 3.0),
+        );
+    }
+    // Kindling leant against the log on both sides, and the fire itself: the fire module's
+    // flames standing on the log and the sticks (SHOT-ONLY: laid by the shot and lit at noon
+    // on Christmas Day through `fire.ignite`, see [`ch_light_yule`]; contained, it never takes
+    // the hall).
+    let mut lines = vec![engine_fire::FlameLine {
+        from: [-1.0, 0.25, 0.05],
+        to: [1.0, 0.25, -0.05],
+        radius: 0.24,
+        up: [0.0, 1.0, 0.0],
+        wedge: 0.0,
+    }];
+    for k in 0..8u32 {
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let x = -0.72 + 0.46 * (k / 2) as f64 + 0.08 * side;
+        let z = 0.05 - 0.05 * x;
+        let foot = DVec3::new(x + 0.06 * side, 0.06, z + side * 0.58);
+        let head = DVec3::new(x - 0.04 * side, 0.46, z + side * 0.12);
+        sa_rod(
+            world,
+            &format!("Ch hall kindling {k}"),
+            h + foot,
+            h + head,
+            0.035,
+            bark,
+        );
+        lines.push(engine_fire::FlameLine {
+            from: (foot - DVec3::Y * 0.05).as_vec3().to_array(),
+            to: (head - DVec3::Y * 0.05).as_vec3().to_array(),
+            radius: 0.03,
+            up: [0.0, 1.0, 0.0],
+            wedge: 0.0,
+        });
+    }
+    world.spawn((
+        Name::new("Ch hall yule fire"),
+        Transform::from_translation(h + DVec3::Y * 0.05),
+        engine::world::Combustible {
+            fuel_kg: 30.0,
+            moisture: 0.05,
+            ignition_c: 250.0,
+            ..Default::default()
+        },
+        engine_fire::FlameShape {
+            radius: 1.05,
+            height: 1.2,
+            offset: [0.0; 3],
+        },
+        engine_fire::FlameLines(lines),
+        engine_fire::ContainedFire { perpetual: true },
+    ));
+    world.spawn((
+        Name::new("Ch hall fire light"),
+        Transform::from_translation(h + DVec3::Y * 0.9),
+        engine::render::PointLight {
+            color: [1.0, 0.6, 0.3],
+            intensity_lm: 4200.0,
+            range: 16.0,
+            radius: 0.4,
+        },
+    ));
+    for k in 0..5 {
+        let a = 2.6 + k as f64 * 0.34;
+        let at = h + DVec3::new(1.4 * a.cos(), 0.0, 1.25 * a.sin());
+        ch_faggot(
+            world,
+            &format!("Ch hall faggot {k}"),
+            at + DVec3::new(0.0, 0.12 + 0.12 * (k / 3) as f64, -0.5),
+            at + DVec3::new(0.0, 0.12 + 0.12 * (k / 3) as f64, 0.5),
+        );
+    }
+    // The high table across the west end, and the side boards.
+    let tables: [(DVec3, f64, f64); 3] = [
+        (DVec3::new(CH_HIGH_X, 0.0, cz), 0.8, 4.2),
+        (
+            DVec3::new((CH_BOARD_X.0 + CH_BOARD_X.1) * 0.5, 0.0, CH_BOARDS[0]),
+            CH_BOARD_X.1 - CH_BOARD_X.0,
+            0.7,
+        ),
+        (
+            DVec3::new((CH_BOARD_X.0 + CH_BOARD_X.1) * 0.5, 0.0, CH_BOARDS[1]),
+            CH_BOARD_X.1 - CH_BOARD_X.0,
+            0.7,
+        ),
+    ];
+    for (n, (t, lx, lz)) in tables.into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Ch hall board {n}"),
+            t + DVec3::Y * 0.72,
+            Quat::IDENTITY,
+            one,
+            mc_cube(lx, 0.05, lz),
+            boards,
+        );
+        let legs: Vec<DVec3> = if lx > lz {
+            [-0.42, 0.0, 0.42]
+                .iter()
+                .map(|f| DVec3::new(f * lx, 0.0, 0.0))
+                .collect()
+        } else {
+            [-0.42, 0.42]
+                .iter()
+                .map(|f| DVec3::new(0.0, 0.0, f * lz))
+                .collect()
+        };
+        for (i, off) in legs.into_iter().enumerate() {
+            for (j, s) in [-1.0f64, 1.0].into_iter().enumerate() {
+                let across = if lx > lz {
+                    DVec3::new(0.0, 0.0, s * lz * 0.38)
+                } else {
+                    DVec3::new(s * lx * 0.38, 0.0, 0.0)
+                };
+                sa_rod(
+                    world,
+                    &format!("Ch hall trestle {n} {i} {j}"),
+                    t + off + across,
+                    t + off + across * 0.3 + DVec3::Y * 0.7,
+                    0.03,
+                    boards,
+                );
+            }
+        }
+    }
+    // The high table's cloth, hanging over the front.
+    necro_part(
+        world,
+        "Ch hall cloth high",
+        DVec3::new(CH_HIGH_X, 0.75, cz),
+        Quat::IDENTITY,
+        one,
+        mc_cube(0.86, 0.012, 4.1),
+        linen,
+    );
+    necro_part(
+        world,
+        "Ch hall cloth high hang",
+        DVec3::new(CH_HIGH_X + 0.43, 0.62, cz),
+        Quat::IDENTITY,
+        one,
+        mc_cube(0.012, 0.26, 4.1),
+        linen,
+    );
+    // The lord's meat on the high table: the beef and bacon, the hens' stew, a cheese.
+    let meat = StandardMaterial::hex(0x5a2e1c).with_roughness(0.7);
+    let bacon = StandardMaterial::hex(0x9a5a48).with_roughness(0.7);
+    let pewter = StandardMaterial::hex(0x8a8a88)
+        .with_metallic(0.6)
+        .with_roughness(0.45);
+    for (k, z) in [-13.4, -10.6].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Ch hall platter {k}"),
+            DVec3::new(CH_HIGH_X, 0.77, z),
+            Quat::IDENTITY,
+            one,
+            Shape::Cylinder {
+                radius: 0.22,
+                height: 0.02,
+                segments: 0,
+            },
+            pewter,
+        );
+        necro_part(
+            world,
+            &format!("Ch hall beef {k}"),
+            DVec3::new(CH_HIGH_X, 0.84, z - 0.05),
+            Quat::from_rotation_y(0.4),
+            one,
+            mc_cube(0.24, 0.12, 0.16),
+            meat,
+        );
+        necro_part(
+            world,
+            &format!("Ch hall bacon {k}"),
+            DVec3::new(CH_HIGH_X + 0.06, 0.8, z + 0.11),
+            Quat::from_rotation_y(-0.3),
+            one,
+            mc_cube(0.2, 0.04, 0.08),
+            bacon,
+        );
+    }
+    necro_part(
+        world,
+        "Ch hall stew pot",
+        DVec3::new(CH_HIGH_X, 0.88, -11.1),
+        Quat::IDENTITY,
+        one,
+        Shape::Cylinder {
+            radius: 0.17,
+            height: 0.24,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x26262a)
+            .with_metallic(0.6)
+            .with_roughness(0.5),
+    );
+    necro_part(
+        world,
+        "Ch hall cheese",
+        DVec3::new(CH_HIGH_X - 0.1, 0.82, -12.95),
+        Quat::IDENTITY,
+        one,
+        Shape::Cylinder {
+            radius: 0.13,
+            height: 0.1,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xc8a040).with_roughness(0.7),
+    );
+    // The candlesticks; their candles and flames as the moment stands (see [`ch_candles`]).
+    for (k, c) in CH_CANDLES.into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Ch hall candlestick {k} foot"),
+            c + DVec3::Y * 0.765,
+            Quat::IDENTITY,
+            one,
+            Shape::Cylinder {
+                radius: 0.07,
+                height: 0.03,
+                segments: 0,
+            },
+            pewter,
+        );
+        sa_rod(
+            world,
+            &format!("Ch hall candlestick {k} stem"),
+            c + DVec3::Y * 0.77,
+            c + DVec3::Y * 0.95,
+            0.016,
+            pewter,
+        );
+    }
+}
+
+/// The side boards as the dinner stands (SHOT-ONLY): a cloth, a trencher and a mug before
+/// every diner but the poor house (no cloth, a mug; `cloth` the player's cloth given them),
+/// bread and broth down the boards.
+fn ch_board_places(world: &mut World, places: &[(DVec3, bool)]) {
+    arms_despawn(world, "Ch place");
+    let linen = StandardMaterial::hex(0xd8d0bc).with_roughness(0.9);
+    let bread = StandardMaterial::hex(0x9a7040).with_roughness(0.9);
+    let mug = StandardMaterial::hex(0x5a4028).with_roughness(0.8);
+    let broth = StandardMaterial::hex(0x6a5a30).with_roughness(0.4);
+    for (k, (at, cloth)) in places.iter().enumerate() {
+        let board = if at.z > CH_HALL.z {
+            CH_BOARDS[0]
+        } else {
+            CH_BOARDS[1]
+        };
+        let toward = if at.z > CH_HALL.z { -1.0 } else { 1.0 };
+        let p = DVec3::new(at.x, 0.0, board - toward * 0.12);
+        if *cloth {
+            necro_part(
+                world,
+                &format!("Ch place {k} cloth"),
+                p + DVec3::Y * 0.752,
+                Quat::IDENTITY,
+                Vec3::ONE,
+                mc_cube(0.62, 0.01, 0.46),
+                linen,
+            );
+            necro_part(
+                world,
+                &format!("Ch place {k} trencher"),
+                p + DVec3::new(0.0, 0.775, 0.0),
+                Quat::IDENTITY,
+                Vec3::ONE,
+                Shape::Cylinder {
+                    radius: 0.12,
+                    height: 0.035,
+                    segments: 0,
+                },
+                bread,
+            );
+            necro_part(
+                world,
+                &format!("Ch place {k} meat"),
+                p + DVec3::new(0.02, 0.81, 0.01),
+                Quat::from_rotation_y(k as f32),
+                Vec3::ONE,
+                mc_cube(0.09, 0.04, 0.06),
+                StandardMaterial::hex(0x5a2e1c).with_roughness(0.7),
+            );
+        }
+        necro_part(
+            world,
+            &format!("Ch place {k} mug"),
+            p + DVec3::new(0.24, 0.81, 0.06),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: 0.045,
+                height: 0.12,
+                segments: 0,
+            },
+            mug,
+        );
+        necro_part(
+            world,
+            &format!("Ch place {k} bowl"),
+            p + DVec3::new(-0.24, 0.79, 0.04),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: 0.08,
+                height: 0.06,
+                segments: 0,
+            },
+            broth,
+        );
+    }
+}
+
+/// The lord's candles as the moment stands (SHOT-ONLY): `n` 1 the first lit (the second
+/// whole), 2 the first burnt down and the second lit.
+fn ch_candles(world: &mut World, n: u8) {
+    static KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+    if KEY.swap(n, std::sync::atomic::Ordering::SeqCst) == n {
+        return;
+    }
+    arms_despawn(world, "Ch candle");
+    if n == 0 {
+        return;
+    }
+    let wax = StandardMaterial::hex(0xd8ccaa).with_roughness(0.6);
+    for (k, c) in CH_CANDLES.into_iter().enumerate() {
+        let burning = (k == 0 && n == 1) || (k == 1 && n >= 2);
+        let h = if k == 0 && n >= 2 { 0.03 } else { 0.3 };
+        necro_part(
+            world,
+            &format!("Ch candle {k} wax"),
+            c + DVec3::Y * (0.95 + h * 0.5),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: 0.032,
+                height: h as f32,
+                segments: 0,
+            },
+            wax,
+        );
+        if !burning {
+            continue;
+        }
+        let tip = c + DVec3::Y * (0.95 + h + 0.04);
+        necro_part(
+            world,
+            &format!("Ch candle {k} flame"),
+            tip,
+            Quat::IDENTITY,
+            Vec3::new(1.0, 1.8, 1.0),
+            Shape::Sphere {
+                radius: 0.018,
+                segments: 0,
+            },
+            StandardMaterial::hex(0xffd080).with_emissive([1.0, 0.75, 0.4], 30.0),
+        );
+        world.spawn((
+            Name::new(format!("Ch candle {k} light")),
+            Transform::from_translation(tip + DVec3::Y * 0.05),
+            engine::render::PointLight {
+                color: [1.0, 0.72, 0.42],
+                intensity_lm: 260.0,
+                range: 5.0,
+                radius: 0.03,
+            },
+        ));
+    }
+}
+
+/// The plough drawn forth (SHOT-ONLY): beam, handles, share and mouldboard, two small wheels
+/// under the beam's head, ribbons and a sprig of holly on the handles.
+fn ch_plough(world: &mut World, on: bool) {
+    static KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+    if KEY.swap(on as u8, std::sync::atomic::Ordering::SeqCst) == on as u8 {
+        return;
+    }
+    arms_despawn(world, "Ch plough");
+    if !on {
+        return;
+    }
+    let ash = StandardMaterial::hex(0x6a543a).with_roughness(0.85);
+    let iron = StandardMaterial::hex(0x3a3a3c)
+        .with_metallic(0.75)
+        .with_roughness(0.45);
+    let p = CH_PLOUGH_AT;
+    // West is the way it's drawn: the beam's head at -x.
+    sa_rod(
+        world,
+        "Ch plough beam",
+        p + DVec3::new(0.9, 0.42, 0.0),
+        p + DVec3::new(-1.5, 0.62, 0.0),
+        0.06,
+        ash,
+    );
+    for (k, s) in [-1.0f64, 1.0].into_iter().enumerate() {
+        sa_rod(
+            world,
+            &format!("Ch plough handle {k}"),
+            p + DVec3::new(0.6, 0.3, 0.0),
+            p + DVec3::new(1.7, 1.0, s * 0.32),
+            0.035,
+            ash,
+        );
+        necro_part(
+            world,
+            &format!("Ch plough wheel {k}"),
+            p + DVec3::new(-1.35, 0.3, s * 0.22),
+            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: 0.3,
+                height: 0.05,
+                segments: 0,
+            },
+            ash,
+        );
+        // Ribbons from the handle's end.
+        let colours = [0xa82a22, 0x2a4a9a, 0xc8a83a];
+        for (j, c) in colours.into_iter().enumerate() {
+            necro_part(
+                world,
+                &format!("Ch plough ribbon {k} {j}"),
+                p + DVec3::new(1.62, 0.8, s * (0.3 + 0.03 * j as f64)),
+                Quat::from_rotation_z(0.15 * j as f32),
+                Vec3::ONE,
+                mc_cube(0.025, 0.4, 0.008),
+                StandardMaterial::hex(c).with_roughness(0.7),
+            );
+        }
+    }
+    sa_rod(
+        world,
+        "Ch plough wheel axle",
+        p + DVec3::new(-1.35, 0.3, -0.25),
+        p + DVec3::new(-1.35, 0.3, 0.25),
+        0.03,
+        iron,
+    );
+    sa_rod(
+        world,
+        "Ch plough coulter",
+        p + DVec3::new(-0.3, 0.55, 0.0),
+        p + DVec3::new(-0.5, 0.02, 0.0),
+        0.025,
+        iron,
+    );
+    necro_part(
+        world,
+        "Ch plough share",
+        p + DVec3::new(0.15, 0.05, 0.03),
+        Quat::from_rotation_y(0.12),
+        Vec3::ONE,
+        mc_cube(0.62, 0.06, 0.16),
+        iron,
+    );
+    necro_part(
+        world,
+        "Ch plough mouldboard",
+        p + DVec3::new(0.45, 0.2, 0.14),
+        Quat::from_rotation_y(0.35) * Quat::from_rotation_x(0.5),
+        Vec3::ONE,
+        mc_cube(0.6, 0.28, 0.03),
+        ash,
+    );
+    for k in 0..4 {
+        let a = k as f64 * 1.5;
+        necro_part(
+            world,
+            &format!("Ch plough holly {k}"),
+            p + DVec3::new(1.4 + 0.05 * a.cos(), 0.86, 0.06 * a.sin()),
+            Quat::from_rotation_z(a as f32),
+            Vec3::new(1.0, 0.45, 0.35),
+            Shape::Sphere {
+                radius: 0.07,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x1a3418).with_roughness(0.5),
+        );
+    }
+}
+
+/// Where Christmas stands at a moment (SHOT-ONLY: their walks between skipped).
+struct ChSpot {
+    folk: &'static [(&'static str, DVec3)],
+    face: DVec3,
+    turned: &'static [(&'static str, DVec3)],
+    /// What's on the court's trestle (see [`mc_court`]): 1 the cloth, the coffer and the roll.
+    table: u8,
+    /// Out of doors in winter: hats on (off in the hall).
+    hats: bool,
+    /// Who holds what (see [`ch_carry`]).
+    carry: &'static [(&'static str, &'static str)],
+    /// The hens in the wicker coop by the trestle.
+    coop: u8,
+    /// The lord's candles (see [`ch_candles`]); the poor house's cloth given (the board).
+    candles: u8,
+    cloth: bool,
+    plough: bool,
+    me: DVec3,
+    me_face: DVec3,
+}
+
+const CH_REEVE: &str = "Corin Wainer";
+const CH_KEEPER: &str = "Mother Agnet";
+
+/// The day before: the keeper under the court oak, the player before them.
+const CH_KEEPER_ASKS: DVec3 = DVec3::new(31.5, 0.0, 13.4);
+const CH_AT_ASKS: DVec3 = DVec3::new(29.4, 0.6, 14.8);
+
+/// Christmas Eve, nine: the foreman across the dead limb, the reeve at its butt, two ropes
+/// from its head to four hands leaning west, Gerda Lowe by the dead branches; the player off
+/// the limb's south-west end, out of the view.
+const CH_AT_YULE: ChSpot = ChSpot {
+    folk: &[
+        ("Garr Holm", DVec3::new(60.2, 0.0, 11.7)),
+        ("Corin Wainer", DVec3::new(62.2, 0.0, 7.1)),
+        ("Cobb Marsh", DVec3::new(55.9, 0.0, 10.1)),
+        ("Orm Saddler", DVec3::new(54.9, 0.0, 9.8)),
+        ("Edric Holm", DVec3::new(55.8, 0.0, 11.3)),
+        ("Kit Fenn", DVec3::new(54.8, 0.0, 11.6)),
+        ("Gerda Lowe", DVec3::new(58.6, 0.0, 12.9)),
+    ],
+    face: DVec3::new(52.0, 0.0, 10.6),
+    turned: &[
+        ("Garr Holm", DVec3::new(58.6, 0.0, 7.6)),
+        ("Corin Wainer", DVec3::new(59.0, 0.0, 9.0)),
+        ("Gerda Lowe", DVec3::new(59.6, 0.0, 11.0)),
+    ],
+    table: 0,
+    hats: true,
+    carry: &[
+        ("Cobb Marsh", "rope0"),
+        ("Orm Saddler", "rope0"),
+        ("Edric Holm", "rope1"),
+        ("Kit Fenn", "rope1"),
+        ("Garr Holm", "hook"),
+    ],
+    coop: 0,
+    candles: 0,
+    cloth: false,
+    plough: false,
+    me: DVec3::new(53.0, 0.6, 6.6),
+    me_face: DVec3::new(57.0, 0.6, 10.0),
+};
+
+/// After the talk: Gerda Lowe with a faggot of the limb's dead wood on their back.
+const CH_AT_FAGGOT: ChSpot = ChSpot {
+    carry: &[
+        ("Cobb Marsh", "rope0"),
+        ("Orm Saddler", "rope0"),
+        ("Edric Holm", "rope1"),
+        ("Kit Fenn", "rope1"),
+        ("Garr Holm", "hook"),
+        ("Gerda Lowe", "faggot"),
+    ],
+    turned: &[
+        ("Garr Holm", DVec3::new(58.6, 0.0, 12.9)),
+        ("Corin Wainer", DVec3::new(59.0, 0.0, 9.0)),
+        ("Gerda Lowe", DVec3::new(57.0, 0.0, 9.9)),
+    ],
+    ..CH_AT_YULE
+};
+
+/// Christmas Eve, three: the reeve behind the trestle under the oak with the roll, the
+/// hayward at the coop, the houses before them with their hens, Orm Saddler with a penny.
+const CH_HENS_FOLK: &[(&str, DVec3)] = &[
+    ("Corin Wainer", DVec3::new(31.6, 0.0, 12.0)),
+    ("Lark Marsh", DVec3::new(33.5, 0.0, 12.9)),
+    ("Gerda Lowe", DVec3::new(31.4, 0.0, 15.0)),
+    ("Orm Saddler", DVec3::new(32.35, 0.0, 15.6)),
+    ("Wenna Kell", DVec3::new(33.3, 0.0, 16.1)),
+    ("Cobb Marsh", DVec3::new(34.2, 0.0, 15.2)),
+    ("Garr Holm", DVec3::new(29.6, 0.0, 14.6)),
+];
+
+const CH_AT_HENS: ChSpot = ChSpot {
+    folk: CH_HENS_FOLK,
+    face: DVec3::new(31.6, 0.0, 12.7),
+    turned: &[
+        ("Corin Wainer", DVec3::new(31.4, 0.0, 15.5)),
+        ("Lark Marsh", DVec3::new(32.0, 0.0, 15.0)),
+    ],
+    table: 1,
+    hats: true,
+    carry: &[
+        ("Gerda Lowe", "hen"),
+        ("Wenna Kell", "hen"),
+        ("Cobb Marsh", "hen"),
+        ("Garr Holm", "hen"),
+        ("Orm Saddler", "penny"),
+        ("Lark Marsh", "foil"),
+    ],
+    coop: 1,
+    candles: 0,
+    cloth: false,
+    plough: false,
+    me: DVec3::new(27.6, 0.6, 15.4),
+    me_face: DVec3::new(31.6, 0.6, 12.7),
+};
+
+/// The hens in the coop, the rent called: everyone turned to Gerda Lowe.
+const CH_AT_DUE: ChSpot = ChSpot {
+    turned: &[
+        ("Corin Wainer", DVec3::new(31.4, 0.0, 15.0)),
+        ("Lark Marsh", DVec3::new(31.4, 0.0, 15.0)),
+        ("Orm Saddler", DVec3::new(31.4, 0.0, 15.0)),
+        ("Wenna Kell", DVec3::new(31.4, 0.0, 15.0)),
+        ("Garr Holm", DVec3::new(31.4, 0.0, 15.0)),
+        ("Gerda Lowe", DVec3::new(31.6, 0.0, 12.0)),
+    ],
+    carry: &[("Gerda Lowe", "hen"), ("Lark Marsh", "foil")],
+    coop: 5,
+    ..CH_AT_HENS
+};
+
+/// Christmas Day, noon, in the hall: the keeper at the high table, the houses at the boards
+/// down either side (the poor house at the south board's door end), the player beside them.
+const CH_DINNER_FOLK: &[(&str, DVec3)] = &[
+    ("Mother Agnet", DVec3::new(38.75, 0.0, -12.0)),
+    ("Corin Wainer", DVec3::new(41.2, 0.0, -9.35)),
+    ("Cobb Marsh", DVec3::new(43.0, 0.0, -9.35)),
+    ("Orm Saddler", DVec3::new(45.0, 0.0, -9.35)),
+    ("Lark Marsh", DVec3::new(46.8, 0.0, -9.35)),
+    ("Wenna Kell", DVec3::new(41.4, 0.0, -14.65)),
+    ("Garr Holm", DVec3::new(43.2, 0.0, -14.65)),
+    ("Gerda Lowe", DVec3::new(47.5, 0.0, -14.65)),
+];
+
+const CH_AT_DINNER: ChSpot = ChSpot {
+    folk: CH_DINNER_FOLK,
+    face: CH_HALL,
+    turned: &[
+        ("Mother Agnet", DVec3::new(44.0, 0.0, -12.0)),
+        ("Corin Wainer", DVec3::new(41.2, 0.0, -12.0)),
+        ("Cobb Marsh", DVec3::new(43.0, 0.0, -12.0)),
+        ("Orm Saddler", DVec3::new(45.0, 0.0, -12.0)),
+        ("Lark Marsh", DVec3::new(46.8, 0.0, -12.0)),
+        ("Wenna Kell", DVec3::new(41.4, 0.0, -12.0)),
+        ("Garr Holm", DVec3::new(44.0, 0.0, -12.0)),
+        ("Gerda Lowe", DVec3::new(47.5, 0.0, -12.0)),
+    ],
+    table: 0,
+    hats: false,
+    carry: &[],
+    coop: 0,
+    candles: 1,
+    cloth: false,
+    plough: false,
+    me: DVec3::new(45.9, 0.6, -14.65),
+    me_face: DVec3::new(45.9, 0.6, -12.0),
+};
+
+/// The poor house turned to the player at the board.
+const CH_AT_CLOTH: ChSpot = ChSpot {
+    turned: &[
+        ("Mother Agnet", DVec3::new(44.0, 0.0, -12.0)),
+        ("Corin Wainer", DVec3::new(41.2, 0.0, -12.0)),
+        ("Cobb Marsh", DVec3::new(43.0, 0.0, -12.0)),
+        ("Orm Saddler", DVec3::new(45.0, 0.0, -12.0)),
+        ("Lark Marsh", DVec3::new(46.8, 0.0, -12.0)),
+        ("Wenna Kell", DVec3::new(41.4, 0.0, -12.0)),
+        ("Garr Holm", DVec3::new(44.0, 0.0, -12.0)),
+        ("Gerda Lowe", DVec3::new(45.9, 0.0, -14.65)),
+    ],
+    me_face: DVec3::new(47.5, 0.6, -14.65),
+    ..CH_AT_DINNER
+};
+
+/// The cloth given: the player's cloth spread before Gerda Lowe and the meat left on it.
+const CH_AT_GIVEN: ChSpot = ChSpot {
+    cloth: true,
+    ..CH_AT_CLOTH
+};
+
+/// The first candle burnt down and the keeper lighting the second.
+const CH_AT_SECOND: ChSpot = ChSpot {
+    candles: 2,
+    cloth: true,
+    turned: &[
+        ("Mother Agnet", DVec3::new(39.3, 0.0, -11.45)),
+        ("Corin Wainer", DVec3::new(39.3, 0.0, -12.0)),
+        ("Cobb Marsh", DVec3::new(39.3, 0.0, -12.0)),
+        ("Wenna Kell", DVec3::new(39.3, 0.0, -12.0)),
+        ("Garr Holm", DVec3::new(44.0, 0.0, -12.0)),
+        ("Gerda Lowe", DVec3::new(47.5, 0.0, -12.0)),
+    ],
+    ..CH_AT_DINNER
+};
+
+/// 7 January, eight, on the green by the cross: the plough with its ribbons, two of the team
+/// on the traces, the hayward behind, the keeper with the ale jug, the reeve and Gerda Lowe;
+/// Kit Fenn with the bowl of plough pennies.
+const CH_AT_PLOUGH: ChSpot = ChSpot {
+    folk: &[
+        ("Edric Holm", DVec3::new(12.7, 0.0, 12.2)),
+        ("Pell Wainer", DVec3::new(12.7, 0.0, 13.1)),
+        ("Kit Fenn", DVec3::new(15.6, 0.0, 14.4)),
+        ("Lark Marsh", DVec3::new(17.4, 0.0, 12.6)),
+        ("Mother Agnet", DVec3::new(15.3, 0.0, 15.2)),
+        ("Corin Wainer", DVec3::new(16.8, 0.0, 14.6)),
+        ("Gerda Lowe", DVec3::new(14.4, 0.0, 15.9)),
+    ],
+    face: DVec3::new(15.6, 0.0, 17.6),
+    turned: &[
+        ("Edric Holm", DVec3::new(9.0, 0.0, 12.2)),
+        ("Pell Wainer", DVec3::new(9.0, 0.0, 13.1)),
+        ("Lark Marsh", DVec3::new(15.2, 0.0, 12.6)),
+    ],
+    table: 0,
+    hats: true,
+    carry: &[
+        ("Edric Holm", "trace"),
+        ("Pell Wainer", "trace"),
+        ("Kit Fenn", "bowl"),
+        ("Mother Agnet", "jug"),
+    ],
+    coop: 0,
+    candles: 0,
+    cloth: false,
+    plough: true,
+    me: DVec3::new(18.6, 0.6, 15.4),
+    me_face: DVec3::new(15.0, 0.6, 13.6),
+};
+
+/// The plough pennies counted: Kit Fenn and Gerda Lowe face to face, the keeper stepped back
+/// with the jug so the team and the plough show between them.
+const CH_AT_PAID: ChSpot = ChSpot {
+    folk: &[
+        ("Edric Holm", DVec3::new(12.7, 0.0, 12.2)),
+        ("Pell Wainer", DVec3::new(12.7, 0.0, 13.1)),
+        ("Kit Fenn", DVec3::new(15.6, 0.0, 14.4)),
+        ("Lark Marsh", DVec3::new(17.4, 0.0, 12.6)),
+        ("Mother Agnet", DVec3::new(13.0, 0.0, 15.8)),
+        ("Corin Wainer", DVec3::new(16.8, 0.0, 14.6)),
+        ("Gerda Lowe", DVec3::new(14.4, 0.0, 15.9)),
+    ],
+    turned: &[
+        ("Edric Holm", DVec3::new(9.0, 0.0, 12.2)),
+        ("Pell Wainer", DVec3::new(9.0, 0.0, 13.1)),
+        ("Lark Marsh", DVec3::new(15.2, 0.0, 12.6)),
+        ("Kit Fenn", DVec3::new(14.4, 0.0, 15.9)),
+        ("Gerda Lowe", DVec3::new(15.6, 0.0, 14.4)),
+        ("Corin Wainer", DVec3::new(14.2, 0.0, 15.1)),
+    ],
+    ..CH_AT_PLOUGH
+};
+
+/// Christmas's stations in order: where each puts everyone, the day and the hour.
+const CH_STATIONS: [(&ChSpot, u64, f64); 4] = [
+    (&CH_AT_YULE, CH_EVE, 9.02),
+    (&CH_AT_HENS, CH_EVE, 15.02),
+    (&CH_AT_DINNER, CH_DAY, 12.02),
+    (&CH_AT_PLOUGH, CH_PLOUGH, 8.02),
+];
+
+fn ch_api(world: &mut World, args: Value) -> Value {
+    call_api(world, "story.christmas", args).unwrap_or(Value::Null)
+}
+
+fn ch_quiet(world: &mut World, quiet: bool) {
+    ch_api(world, json!({"act": "quiet", "quiet": quiet}));
+}
+
+/// Christmas's words not yet said held back (or let go), to be caught one at a time.
+fn ch_hold_words(world: &mut World, hold: bool) {
+    ch_api(world, json!({"act": "hold", "hold": hold}));
+}
+
+fn ch_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        "dialogue/shared/christmas.yarn"
+    }
+}
+
+/// What the folk at `spot` hold (SHOT-ONLY): hats out of doors; `rope0`/`rope1` a rope from
+/// the limb's head; `hook` a billhook; `faggot` a faggot on the back; `hen` a hen held to the
+/// chest; `penny` a penny held out; `foil` the hayward's tally; `trace` a trace to the plough's
+/// beam; `bowl` the plough pennies; `jug` the ale jug.
+fn ch_carry(world: &mut World, spot: &ChSpot) {
+    let mut hats: Vec<(&str, String)> = Vec::new();
+    for (who, _) in spot.folk {
+        let mut what = String::new();
+        if spot.hats {
+            what.push_str("hat");
+        }
+        if spot.carry.iter().any(|(w, c)| w == who && *c == "foil") {
+            what.push_str(" foil");
+        }
+        if !what.trim().is_empty() {
+            hats.push((who, what.trim().to_string()));
+        }
+    }
+    mc_carry(world, &hats);
+    arms_despawn(world, "Ch hand");
+    let rope = StandardMaterial::hex(0x8a7a5a).with_roughness(0.9);
+    let haft = StandardMaterial::hex(0x4a3420).with_roughness(0.8);
+    let steel = StandardMaterial::hex(0x9a9ea2)
+        .with_metallic(0.8)
+        .with_roughness(0.4);
+    let copper = StandardMaterial::hex(0xa8683a)
+        .with_metallic(0.7)
+        .with_roughness(0.4);
+    let hens = [0x7a4a24, 0xd8d0c0, 0x2a2622, 0x9a5a2a];
+    let head = CH_LIMB_TIP + DVec3::Y * 0.3;
+    for (n, (who, what)) in spot.carry.iter().enumerate() {
+        let Some((feet, rot)) = mc_body(world, who) else {
+            continue;
+        };
+        let w = |v: Vec3| feet + (rot * v).as_dvec3();
+        let name = format!("Ch hand {who} {what}");
+        match *what {
+            "rope0" | "rope1" => {
+                // Both hands on the rope, leaning away from the limb.
+                let hand = w(Vec3::new(0.0, 0.85, 0.28));
+                let off = if *what == "rope0" { -0.18 } else { 0.18 };
+                let tie = head + DVec3::new(0.0, 0.0, off);
+                sa_rod(world, &format!("{name} a"), tie, hand, 0.014, rope);
+                sa_rod(
+                    world,
+                    &format!("{name} b"),
+                    hand,
+                    w(Vec3::new(0.0, 0.8, -0.5)),
+                    0.014,
+                    rope,
+                );
+            }
+            "hook" => {
+                let grip = w(Vec3::new(0.32, 0.86, -0.12));
+                sa_rod(
+                    world,
+                    &format!("{name} haft"),
+                    grip - DVec3::Y * 0.1,
+                    grip + DVec3::Y * 0.22,
+                    0.016,
+                    haft,
+                );
+                necro_part(
+                    world,
+                    &format!("{name} blade"),
+                    w(Vec3::new(0.32, 1.14, -0.2)),
+                    rot * Quat::from_rotation_x(0.5),
+                    Vec3::ONE,
+                    mc_cube(0.02, 0.06, 0.2),
+                    steel,
+                );
+            }
+            "faggot" => {
+                ch_faggot(
+                    world,
+                    &name,
+                    w(Vec3::new(-0.46, 0.95, 0.36)),
+                    w(Vec3::new(0.46, 1.15, 0.36)),
+                );
+            }
+            "hen" => {
+                ch_hen(
+                    world,
+                    &name,
+                    w(Vec3::new(0.0, 0.66, -0.4)),
+                    w(Vec3::new(0.6, 0.66, -0.5)),
+                    hens[n % hens.len()],
+                );
+            }
+            "penny" => {
+                necro_part(
+                    world,
+                    &name,
+                    w(Vec3::new(0.12, 0.95, -0.46)),
+                    rot * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                    Vec3::ONE,
+                    Shape::Cylinder {
+                        radius: 0.03,
+                        height: 0.006,
+                        segments: 0,
+                    },
+                    copper,
+                );
+            }
+            "trace" => {
+                let hand = w(Vec3::new(0.0, 0.85, 0.3));
+                let beam = CH_PLOUGH_AT + DVec3::new(-1.5, 0.62, 0.0);
+                sa_rod(world, &name, hand, beam, 0.014, rope);
+            }
+            "bowl" => {
+                let at = w(Vec3::new(0.0, 0.85, -0.38));
+                necro_part(
+                    world,
+                    &format!("{name} wood"),
+                    at,
+                    rot,
+                    Vec3::ONE,
+                    Shape::Cylinder {
+                        radius: 0.13,
+                        height: 0.07,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x7a5a38).with_roughness(0.8),
+                );
+                for k in 0..7 {
+                    let a = k as f64 * 0.9;
+                    necro_part(
+                        world,
+                        &format!("{name} penny {k}"),
+                        at + DVec3::new(0.06 * a.cos(), 0.04 + 0.004 * k as f64, 0.06 * a.sin()),
+                        Quat::from_rotation_z(0.2 * a.sin() as f32),
+                        Vec3::ONE,
+                        Shape::Cylinder {
+                            radius: 0.025,
+                            height: 0.005,
+                            segments: 0,
+                        },
+                        copper,
+                    );
+                }
+            }
+            "jug" => {
+                let at = w(Vec3::new(0.3, 0.86, -0.22));
+                necro_part(
+                    world,
+                    &format!("{name} body"),
+                    at,
+                    rot,
+                    Vec3::new(1.0, 1.3, 1.0),
+                    Shape::Sphere {
+                        radius: 0.1,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x8a5a34).with_roughness(0.6),
+                );
+                necro_part(
+                    world,
+                    &format!("{name} neck"),
+                    at + DVec3::Y * 0.14,
+                    rot,
+                    Vec3::ONE,
+                    Shape::Cylinder {
+                        radius: 0.045,
+                        height: 0.08,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x8a5a34).with_roughness(0.6),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The hens in the wicker coop by the trestle (SHOT-ONLY), `n` of them.
+fn ch_coop(world: &mut World, n: u8) {
+    static KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+    if KEY.swap(n, std::sync::atomic::Ordering::SeqCst) == n {
+        return;
+    }
+    arms_despawn(world, "Ch coop");
+    if n == 0 {
+        return;
+    }
+    let wicker = StandardMaterial::hex(0x8a6a3a).with_roughness(0.95);
+    let c = DVec3::new(33.2, 0.0, 12.0);
+    for k in 0..9 {
+        let x = -0.6 + k as f64 * 0.15;
+        for (j, z) in [-0.32, 0.32].into_iter().enumerate() {
+            sa_rod(
+                world,
+                &format!("Ch coop wand {k} {j}"),
+                c + DVec3::new(x, 0.0, z),
+                c + DVec3::new(x, 0.42, z),
+                0.012,
+                wicker,
+            );
+        }
+    }
+    for (j, y) in [0.06, 0.24, 0.42].into_iter().enumerate() {
+        for (i, z) in [-0.32, 0.32].into_iter().enumerate() {
+            sa_rod(
+                world,
+                &format!("Ch coop band {j} {i}"),
+                c + DVec3::new(-0.62, y, z),
+                c + DVec3::new(0.62, y, z),
+                0.015,
+                wicker,
+            );
+        }
+        for (i, x) in [-0.62, 0.62].into_iter().enumerate() {
+            sa_rod(
+                world,
+                &format!("Ch coop end {j} {i}"),
+                c + DVec3::new(x, y, -0.32),
+                c + DVec3::new(x, y, 0.32),
+                0.015,
+                wicker,
+            );
+        }
+    }
+    let hens = [0x7a4a24, 0xd8d0c0, 0x2a2622, 0x9a5a2a, 0x6a3a1a];
+    for k in 0..n as usize {
+        let at = c + DVec3::new(-0.42 + 0.21 * k as f64, 0.02, 0.08 * (k % 2) as f64 - 0.04);
+        ch_hen(
+            world,
+            &format!("Ch coop hen {k}"),
+            at,
+            at + DVec3::new(0.3, 0.0, 0.5 - (k % 3) as f64 * 0.4),
+            hens[k % hens.len()],
+        );
+    }
+}
+
+/// Everyone put at `spot` (SHOT-ONLY), everyone else parked, the props as the day stands.
+/// Before this round nobody's there but the player, and nothing's set out.
+fn ch_put(world: &mut World, spot: &ChSpot) -> bool {
+    fence_put_player(world, spot.me, spot.me_face);
+    if case_before(world) {
+        necro_park(world, &[]);
+        mc_court(world, 0, (0, 0));
+        mc_stalls(world, false);
+        mc_carry(world, &[]);
+        return true;
+    }
+    mc_court(world, spot.table, (0, 0));
+    mc_stalls(world, false);
+    ch_coop(world, spot.coop);
+    ch_candles(world, spot.candles);
+    ch_plough(world, spot.plough);
+    if spot.candles > 0 {
+        let places: Vec<(DVec3, bool)> = spot
+            .folk
+            .iter()
+            .filter(|(w, _)| *w != CH_KEEPER)
+            .map(|(w, at)| (*at, *w != "Gerda Lowe" || spot.cloth))
+            .chain(std::iter::once((spot.me, true)))
+            .collect();
+        ch_board_places(world, &places);
+    } else {
+        arms_despawn(world, "Ch place");
+    }
+    let keep: Vec<&str> = spot.folk.iter().map(|(n, _)| *n).collect();
+    necro_park(world, &keep);
+    for (who, at) in spot.folk {
+        let face = spot
+            .turned
+            .iter()
+            .find(|(n, _)| n == who)
+            .map_or(spot.face, |(_, f)| *f);
+        stranger_put(world, who, *at, face);
+        mc_hold(world, who, *at, face);
+    }
+    ch_carry(world, spot);
+    true
+}
+
+/// A jump (once per moment) to `hour` of `day`: the story stopped and hushed, Christmas held
+/// till everyone's put, the sky at the hour and the season.
+fn ch_jump(world: &mut World, day: u64, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    ch_quiet(world, true);
+    ch_api(world, json!({"act": "hush"}));
+    ch_hold_words(world, false);
+    purge_pass_until(world, day as f64 * 24.0 + hour);
+    ch_sky(world, day, hour);
+    stranger_settle(world);
+}
+
+/// The day before Christmas Eve (once): the keeper under the oak, the player before them.
+fn ch_asking(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        necro_park(world, &[CH_KEEPER]);
+        stranger_put(world, CH_KEEPER, CH_KEEPER_ASKS, CH_AT_ASKS);
+        offices_keep(world, &[CH_KEEPER]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, CH_AT_ASKS, CH_KEEPER_ASKS + DVec3::Y * 0.6);
+    let file = ch_file(world);
+    fence_talk(world, CH_KEEPER, file);
+    world.resource_mut::<OfficesShot>().with = CH_KEEPER.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Station `i`'s hour (once): the jump, everyone put there, and Christmas let go on to reach
+/// it.
+fn ch_station(world: &mut World, i: usize) -> bool {
+    static AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let (spot, day, hour) = CH_STATIONS[i];
+    if AT.load(std::sync::atomic::Ordering::SeqCst) <= i {
+        AT.store(i + 1, std::sync::atomic::Ordering::SeqCst);
+        ch_jump(world, day, hour);
+        ch_put(world, spot);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    ch_put(world, spot);
+    ch_quiet(world, false);
+    case_show(world, None)
+}
+
+/// Everyone at `spot` once a station's reached and its barks begun: Christmas held unless a
+/// talk is still to come.
+fn ch_at(world: &mut World, spot: &ChSpot, panel: Option<&'static str>) -> bool {
+    let pending = ch_api(world, json!({}))["pending"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if pending.is_empty() {
+        ch_quiet(world, true);
+    }
+    ch_put(world, spot);
+    case_show(world, panel)
+}
+
+/// Whether a station's talk is open at its options (everyone put at `spot`).
+fn ch_talk_open(world: &mut World, spot: &ChSpot) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    offices_hush(world);
+    ch_quiet(world, true);
+    ch_put(world, spot);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The first candle burnt down (once): the clock on to an hour after the dinner began, so the
+/// keeper lights the second.
+fn ch_second_candle(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        ch_api(world, json!({"act": "hush"}));
+        purge_pass_until(world, CH_DAY as f64 * 24.0 + 13.1);
+        ch_sky(world, CH_DAY, 13.1);
+        ch_put(world, &CH_AT_SECOND);
+        ch_quiet(world, false);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    ch_put(world, &CH_AT_SECOND);
+    case_show(world, None)
+}
+
+/// The keeper under the oak from the south-west, at eye height.
+fn ch_ask_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 1.85, 17.2), DVec3::new(31.4, 1.0, 13.5))
+}
+
+/// The limb from the meadow's south-west at eye height: the hands on the ropes, the foreman
+/// across it, the bare chase beyond the rails.
+fn ch_yule_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(53.4, 1.85, 3.6), DVec3::new(58.6, 0.8, 10.2))
+}
+
+/// Across the limb at the foreman, Gerda Lowe by the dead branches behind.
+fn ch_foreman_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(57.6, 1.75, 7.2), DVec3::new(59.8, 1.0, 11.8))
+}
+
+/// Gerda Lowe with the faggot on their back.
+fn ch_faggot_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(55.6, 1.7, 13.2), DVec3::new(58.4, 1.0, 12.2))
+}
+
+/// The court from the houses' side at eye height: the reeve behind the roll, the coop, the
+/// hens in the houses' arms.
+fn ch_hens_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 1.85, 18.0), DVec3::new(31.9, 0.9, 13.2))
+}
+
+/// From behind the trestle by the oak: Gerda Lowe before the reeve, the houses behind.
+fn ch_debtor_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(29.6, 1.75, 9.9), DVec3::new(31.3, 1.0, 14.6))
+}
+
+/// The hall from inside its door: the boards down either side, the hearth with the Yule log,
+/// the high table under the gable.
+/// Light the hall's fire, once: the first time the hall is seen, at noon on Christmas Day.
+fn ch_light_yule(world: &mut World) {
+    static LIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if LIT.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let at = CH_HALL + DVec3::Y * 0.3;
+    let _ = call_api(
+        world,
+        "fire.ignite",
+        json!({"at": [at.x, at.y, at.z], "radius": 1.2, "temperature_c": 900.0}),
+    );
+}
+
+fn ch_hall_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(49.3, 1.9, -12.0), DVec3::new(40.0, 0.85, -12.0))
+}
+
+/// Close on the hearth and the foreman across it.
+fn ch_fire_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(46.4, 1.55, -10.9), DVec3::new(43.6, 0.6, -13.0))
+}
+
+/// The keeper at the high table and the two candles.
+fn ch_candle_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(41.4, 1.9, -13.0), DVec3::new(39.0, 0.95, -12.0))
+}
+
+/// Gerda Lowe and the player at the south board's door end, from across the hall.
+fn ch_cloth_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(48.9, 1.7, -10.4), DVec3::new(46.6, 0.85, -14.4))
+}
+
+/// The green from the south-west at eye height: the team on the traces and the plough with its
+/// ribbons in front, the houses beyond it, the keeper with the jug.
+fn ch_plough_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.6, 1.8, 16.6), DVec3::new(15.6, 0.7, 13.6))
+}
+
+/// Closer on Kit Fenn's bowl and Gerda Lowe.
+fn ch_paid_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(16.2, 1.7, 17.4), DVec3::new(14.0, 1.0, 14.9))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script christmas` (`christmas_before`):
+/// round 76, Christmas, by R75's chase fence, under the court oak, in a hall on the meadow
+/// north of it and on R71's green (SHOT-ONLY), the trees bare for winter. The day before
+/// Christmas Eve the keeper bids the player to the lord's dinner and to carry the Yule log. At
+/// nine on Christmas Eve the houses rope the dead oak limb, and the player wins Gerda Lowe a
+/// faggot off its dead wood, by hook or by crook. At three the hens come to the court oak, a
+/// fowl or a penny from each house, and the rent Martinmas gave Gerda grace for comes due: the
+/// player wins the Twelve Days. At noon on Christmas Day the hall fire burns, the first candle
+/// is lit, and Gerda, with no cloth, takes the player's home with all that is left on it; the
+/// second candle is lit at one. When the plough is drawn forth on 7 January, the plough
+/// pennies pay the rent. Before this round nothing is set out and nobody comes.
+pub fn ch_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            sa_folk(world, editor);
+            bd_folk(world, editor);
+            hv_folk(world, editor);
+            mc_folk(world, editor);
+            mt_folk(world, editor);
+            ch_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            sa_props_base(world);
+            bd_props_base(world);
+            hv_props_base(world);
+            // Winter: the long field's strips bare, R75's chase standing, every tree bare.
+            arms_despawn(world, "Hv land strip");
+            mt_props_base(world);
+            if !before {
+                ch_props_base(world);
+                ch_hall(world);
+            }
+            ch_winter(world);
+        }
+    };
+    let go = move |world: &mut World, ed: &mut Editor| {
+        // The editor's markers off: a dozen people.
+        ed.icons = false;
+        let hour = 10.0;
+        let day = CH_EVE - 1;
+        ch_sky(world, day, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: MT_YEAR0,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        // Michaelmas kept (SHOT-ONLY: R74's court as shot): Corin Wainer taken for reeve.
+        let stations: Vec<String> = ["account", "choose", "fair", "ribbons"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::michaelmas::restore(
+            world,
+            engine_script::michaelmas::Michaelmas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                account: "found".into(),
+                owed: 4,
+                vill_paid: true,
+                reeve: CH_REEVE.into(),
+                chose: "struck".into(),
+                ended: true,
+                ..Default::default()
+            },
+        );
+        // Martinmas kept (SHOT-ONLY): a true tally, Gerda Lowe's pigs to the pinfold, and on
+        // rent day the player won Gerda till Christmas (the other way from R75's shots, where
+        // the pig went).
+        let stations: Vec<String> = ["mt_gate", "mt_rent", "mt_mart"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::martinmas::restore(
+            world,
+            engine_script::martinmas::Martinmas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                home: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                stock: 15,
+                foil: 15,
+                count: "true".into(),
+                rings: "pinfold".into(),
+                debtor: "Gerda Lowe".into(),
+                owed: 4,
+                rent: "grace".into(),
+                share: "poor".into(),
+                ended: true,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+            "story.offices",
+            "story.arms",
+            "story.shrine_ale",
+            "story.constable",
+            "story.bounds",
+            "story.harvest",
+            "story.michaelmas",
+            "story.martinmas",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        for q in ["story.revenant", "story.necromancer"] {
+            let _ = call_api(
+                world,
+                q,
+                json!({"act": "begin", "day": CH_PLOUGH as i64 + 60}),
+            );
+        }
+        if let Some(mut r) = world.get_resource_mut::<engine_script::revenant::Revenant>() {
+            r.confessed_h = (day as f64 - 9.0) * 24.0 + 23.4;
+            r.righted_h = -1.0;
+        }
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        let court = MC_TABLE + DVec3::Z * 1.2;
+        ch_api(
+            world,
+            json!({"act": "at", "stations": {
+                "ch_yule": at((CH_LIMB_BUTT + CH_LIMB_TIP) * 0.5), "ch_hens": at(court),
+                "ch_dinner": at(CH_HALL), "ch_plough": at(CH_PLOUGH_AT)}}),
+        );
+        fence_put_player(world, CH_AT_ASKS, CH_KEEPER_ASKS + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        ch_before_moments()
+    } else {
+        ch_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(28.6, 1.85, 17.2), DVec3::new(31.4, 1.0, 13.5)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The Christmas shots' moments (round 76).
+fn ch_moments() -> Vec<LiveMoment> {
+    vec![
+        // The day before Christmas Eve: the keeper under the oak.
+        mc_moment!("", |w| law_clock(w) > 3.0 && ch_asking(w), ch_ask_view),
+        mc_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "About Christmas", None))
+                    || case_since(w) > 25.0
+            },
+            ch_ask_view
+        ),
+        mc_moment!("r76_00_about_christmas", |w| case_options(w), ch_ask_view),
+        mc_moment!(
+            "",
+            |w| {
+                case_choose(w, "I'll carry the log, and I'll come to the dinner.", None)
+                    || case_since(w) > 25.0
+            },
+            ch_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| stranger_said(w, "Bring a faggot for the fire", 16.0) && case_since(w) > 1.5,
+            ch_ask_view
+        ),
+        // Christmas Eve, nine: the dead oak limb by the chase.
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ch_station(w, 0),
+            ch_yule_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "There she lies, the old oak limb") && ch_at(w, &CH_AT_YULE, None))
+                    || case_since(w) > 40.0
+            },
+            ch_yule_view
+        ),
+        mc_moment!("r76_01_ropes_on_her", |w| case_since(w) > 1.0, ch_yule_view),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Dead wood, or what a hook") && {
+                    ch_quiet(w, true);
+                    ch_at(w, &CH_AT_YULE, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_foreman_view
+        ),
+        mc_moment!(
+            "r76_02_by_hook_or_by_crook",
+            |w| case_since(w) > 1.0,
+            ch_foreman_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_quiet(w, false);
+                (ch_talk_open(w, &CH_AT_YULE) && ch_at(w, &CH_AT_YULE, Some("christmas")))
+                    || case_since(w) > 60.0
+            },
+            ch_foreman_view
+        ),
+        mc_moment!("r76_03_one_more_back", |w| case_options(w), ch_foreman_view),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, true);
+                (case_choose(w, "And Gerda Lowe carries no faggot?", Some(true))
+                    && ch_at(w, &CH_AT_FAGGOT, None))
+                    || case_since(w) > 25.0
+            },
+            ch_faggot_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "A faggot of my own") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_FAGGOT, Some("christmas"))
+                }) || case_since(w) > 25.0
+            },
+            ch_faggot_view
+        ),
+        mc_moment!(
+            "r76_04_a_faggot_of_my_own",
+            |w| case_since(w) > 0.6,
+            ch_faggot_view
+        ),
+        // Christmas Eve, three: the hens under the oak.
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ch_station(w, 1),
+            ch_hens_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "The Christmas rent, and a fowl") && ch_at(w, &CH_AT_HENS, None))
+                    || case_since(w) > 40.0
+            },
+            ch_hens_view
+        ),
+        mc_moment!(
+            "r76_05_a_fowl_from_every_house",
+            |w| case_since(w) > 1.0,
+            ch_hens_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "The fox had my hens") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_HENS, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_hens_view
+        ),
+        mc_moment!(
+            "r76_06_the_fox_had_my_hens",
+            |w| case_since(w) > 0.6,
+            ch_hens_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "And there's the rent written on the roll") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_DUE, Some("christmas"))
+                }) || case_since(w) > 40.0
+            },
+            ch_hens_view
+        ),
+        mc_moment!(
+            "r76_07_its_christmas",
+            |w| case_since(w) > 0.6,
+            ch_hens_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "I haven't got it. Not yet.") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_DUE, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_debtor_view
+        ),
+        mc_moment!(
+            "r76_08_not_at_christmas",
+            |w| case_since(w) > 0.6,
+            ch_debtor_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (ch_talk_open(w, &CH_AT_DUE) && ch_at(w, &CH_AT_DUE, None)) || case_since(w) > 60.0
+            },
+            ch_debtor_view
+        ),
+        mc_moment!(
+            "r76_09_grace_was_till_christmas",
+            |w| case_options(w),
+            ch_debtor_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, true);
+                (case_choose(w, "No works are owed in the Twelve Days.", Some(true))
+                    && ch_at(w, &CH_AT_DUE, None))
+                    || case_since(w) > 25.0
+            },
+            ch_debtor_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "Written on the roll:") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_DUE, Some("christmas"))
+                }) || case_since(w) > 25.0
+            },
+            ch_hens_view
+        ),
+        mc_moment!(
+            "r76_10_till_the_plough_goes_out",
+            |w| case_since(w) > 0.6,
+            ch_hens_view
+        ),
+        // Christmas Day, noon: the lord's dinner in the hall.
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                ch_light_yule(w);
+                case_since(w) > 2.0 && ch_station(w, 2)
+            },
+            ch_hall_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Faggots on the fire") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_DINNER, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_hall_view
+        ),
+        mc_moment!(
+            "r76_11_faggots_on_the_fire",
+            |w| case_since(w) > 0.6,
+            ch_hall_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "Look at the old oak burn.") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_DINNER, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_fire_view
+        ),
+        mc_moment!(
+            "r76_12_look_at_the_old_oak_burn",
+            |w| case_since(w) > 0.6,
+            ch_fire_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "The first candle's lit.") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_DINNER, Some("christmas"))
+                }) || case_since(w) > 40.0
+            },
+            ch_candle_view
+        ),
+        mc_moment!(
+            "r76_13_the_first_candles_lit",
+            |w| case_since(w) > 0.6,
+            ch_candle_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (ch_talk_open(w, &CH_AT_CLOTH) && ch_at(w, &CH_AT_CLOTH, None))
+                    || case_since(w) > 60.0
+            },
+            ch_cloth_view
+        ),
+        mc_moment!("r76_14_ive_no_cloth", |w| case_options(w), ch_cloth_view),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, true);
+                (case_choose(w, "Take my cloth.", None) && ch_at(w, &CH_AT_GIVEN, None))
+                    || case_since(w) > 25.0
+            },
+            ch_cloth_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "All that is left on their own cloth") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_GIVEN, Some("christmas"))
+                }) || case_since(w) > 25.0
+            },
+            ch_cloth_view
+        ),
+        mc_moment!(
+            "r76_15_all_that_is_left_on_their_own_cloth",
+            |w| case_since(w) > 0.6,
+            ch_cloth_view
+        ),
+        // One o'clock: the second candle.
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                case_since(w) > 2.0 && ch_second_candle(w)
+            },
+            ch_candle_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "The first candle's down.") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_SECOND, Some("christmas"))
+                }) || case_since(w) > 40.0
+            },
+            ch_candle_view
+        ),
+        mc_moment!(
+            "r76_16_i_light_the_second",
+            |w| case_since(w) > 0.6,
+            ch_candle_view
+        ),
+        // 7 January, eight: the plough drawn forth on the green.
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                case_since(w) > 2.0 && ch_station(w, 3)
+            },
+            ch_plough_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Forth the plough!") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_PLOUGH, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_plough_view
+        ),
+        mc_moment!(
+            "r76_17_forth_the_plough",
+            |w| case_since(w) > 0.6,
+            ch_plough_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "The plough pennies are counted.") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_PAID, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_paid_view
+        ),
+        mc_moment!(
+            "r76_18_the_plough_pennies",
+            |w| case_since(w) > 0.6,
+            ch_paid_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "Paid off the plough.") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_PAID, None)
+                }) || case_since(w) > 40.0
+            },
+            ch_paid_view
+        ),
+        mc_moment!(
+            "r76_19_paid_off_the_plough",
+            |w| case_since(w) > 0.6,
+            ch_paid_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ch_hold_words(w, false);
+                (sa_barked(w, "The Twelve Days are done.") && {
+                    ch_hold_words(w, true);
+                    ch_at(w, &CH_AT_PLOUGH, Some("christmas"))
+                }) || case_since(w) > 40.0
+            },
+            ch_plough_view
+        ),
+        mc_moment!(
+            "r76_20_the_twelve_days_are_done",
+            |w| case_since(w) > 1.0,
+            ch_plough_view
+        ),
+    ]
+}
+
+/// The same places and hours before this round.
+fn ch_before_moments() -> Vec<LiveMoment> {
+    vec![
+        mc_moment!("", |w| law_clock(w) > 3.0 && ch_asking(w), ch_ask_view),
+        mc_moment!(
+            "r76b_00_nothing_about_christmas",
+            |w| standing_greeted(w) && case_since(w) > 3.0,
+            ch_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ch_station(w, 0),
+            ch_yule_view
+        ),
+        mc_moment!(
+            "r76b_01_the_chase_on_christmas_eve",
+            |w| case_since(w) > 10.0,
+            ch_yule_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ch_station(w, 1),
+            ch_hens_view
+        ),
+        mc_moment!(
+            "r76b_02_the_oak_at_three",
+            |w| case_since(w) > 10.0,
+            ch_hens_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ch_station(w, 2),
+            ch_hall_view
+        ),
+        mc_moment!(
+            "r76b_03_christmas_noon",
+            |w| case_since(w) > 10.0,
+            ch_hall_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ch_station(w, 3),
+            ch_plough_view
+        ),
+        mc_moment!(
+            "r76b_04_the_green_on_the_seventh",
+            |w| case_since(w) > 10.0,
+            ch_plough_view
+        ),
+    ]
+}

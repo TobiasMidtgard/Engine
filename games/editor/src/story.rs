@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 29] = [
+    let sections: [Section; 30] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2827,6 +2827,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         hv_panel,
         mc_panel,
         mt_panel,
+        ch_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -14313,6 +14314,375 @@ fn mt_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              the killing, the beef hung in the chimney and the puddings sent round, and Martin's \
              half cloak at the gate of Amiens (the Yalding custumal; Earls Colne 1453; the \
              Statute of Marlborough 1267; Hone; Sulpicius Severus).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// Christmas (Round 76): the Yule log and the fire it makes, the Christmas hens house by house,
+/// the rent given grace at Martinmas, the lord's two candles burning down, the cloth, and the
+/// stations from Christmas Eve to the plough.
+fn ch_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::christmas::{Christmas, asking, defs, reeve};
+    let Some(s) = world.get_resource::<Christmas>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.asked && !s.began && !s.ended && !asking(world)) {
+        return;
+    }
+    let reeve = reeve(world);
+    let now = engine_script::quest_world::game_hours(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Christmas")).response;
+    if tab.scroll_to.as_deref() == Some("christmas") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let holly = Color32::from_rgb(0x6a, 0xa8, 0x5a);
+    let berry = Color32::from_rgb(0xc8, 0x3a, 0x30);
+    let flame = Color32::from_rgb(0xf0, 0xb0, 0x48);
+    let wax = Color32::from_rgb(0xe8, 0xdc, 0xb8);
+    let hen = Color32::from_rgb(0xa8, 0x70, 0x40);
+    let copper = Color32::from_rgb(0xc8, 0x8a, 0x4a);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    frame(
+        Color32::from_rgb(0x10, 0x12, 0x0e),
+        Color32::from_rgb(0x4a, 0x7a, 0x44),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("The Twelve Days")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new("a fowl or a penny with the rent, and dinner in the lord's hall")
+                    .size(12.5)
+                    .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            let (t, c) = match s.yule.as_str() {
+                "dead" => ("the dead oak, on every back", ODDS_GOOD),
+                "gerda" => ("the dead oak, and a faggot for the poor house", ODDS_GOOD),
+                "green" => ("the standing ash felled", ODDS_BAD),
+                "passed" => ("the reeve felled the ash", ODDS_BAD),
+                "late" => ("the oak came in late", WHEN),
+                "seen" => ("at the chase", WHEN),
+                _ if s.asked => ("you said you'd carry the log", holly),
+                _ => ("the keeper is asking", theme::TEXT_DIM),
+            };
+            pill(ui, t, c);
+            match s.fire() {
+                "bright" => pill(ui, "the hall fire: bright", flame),
+                "smoke" => pill(ui, "the hall fire: green wood smoking", theme::TEXT_DIM),
+                "low" => pill(ui, "the hall fire: low", WHEN),
+                _ => {}
+            }
+            let due = match s.due.as_str() {
+                "paid" => Some(("the rent paid for them", ODDS_GOOD)),
+                "twelve" => Some(("grace for the Twelve Days", WHEN)),
+                "ploughed" => Some(("the plough pennies paid it", ODDS_GOOD)),
+                "pot" | "passed" => Some(("the brass pot taken", ODDS_BAD)),
+                "seen" => Some(("a rent due from Martinmas", WHEN)),
+                _ => None,
+            };
+            if let Some((t, c)) = due {
+                pill(ui, t, c);
+            }
+            pill(ui, &format!("reeve: {reeve}"), holly);
+        });
+        ui.label(
+            RichText::new(format!(
+                "Christmas Eve, day {}: the Yule log out of the chase at {} with {}, the hens \
+                 under the oak at {}. Christmas Day: the lord's dinner at {}, {} serving. The \
+                 plough goes out on day {}.",
+                d.eve,
+                engine_script::case::hour_words(d.h("yule", 9.0)),
+                d.foreman,
+                engine_script::case::hour_words(d.h("hens", 15.0)),
+                engine_script::case::hour_words(d.h("dinner", 12.0)),
+                d.keeper,
+                d.plough_day,
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        // House by house: a hen, or a penny for one; filled once brought.
+        ui.add_space(6.0);
+        let brought = s.hens + s.pennies > 0;
+        for h in &d.houses {
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    egui::vec2(110.0, 16.0),
+                    egui::Label::new(RichText::new(&h.who).size(12.0).color(SPEAKER)),
+                );
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(22.0, 16.0), egui::Sense::hover());
+                let p = ui.painter();
+                let c = rect.center();
+                if h.hen {
+                    let body = egui::Rect::from_center_size(c, egui::vec2(13.0, 9.0));
+                    if brought {
+                        p.rect_filled(body, 4.5, hen);
+                    } else {
+                        p.rect_stroke(
+                            body,
+                            4.5,
+                            egui::Stroke::new(1.2, theme::TEXT_DIM),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    p.circle_filled(egui::pos2(body.right() + 1.5, c.y - 4.0), 2.6, hen);
+                    p.circle_filled(egui::pos2(body.right() + 1.5, c.y - 7.0), 1.6, berry);
+                } else if brought {
+                    p.circle_filled(c, 5.5, copper);
+                } else {
+                    p.circle_stroke(c, 5.5, egui::Stroke::new(1.2, theme::TEXT_DIM));
+                }
+                let mut words = if h.hen {
+                    "a hen".to_string()
+                } else {
+                    "a penny for a hen".to_string()
+                };
+                if h.who == s.debtor {
+                    words.push_str(&match s.due.as_str() {
+                        "paid" => format!("; {} pennies paid by you", s.owed),
+                        "twelve" => format!("; {} pennies at the plough", s.owed),
+                        "ploughed" => "; the plough paid the rent".to_string(),
+                        "pot" | "passed" => "; the brass pot taken".to_string(),
+                        _ => format!("; owes {} from Martinmas", s.owed),
+                    });
+                }
+                if h.who == d.poor && s.faggot {
+                    words.push_str("; a faggot for the fire");
+                }
+                ui.label(RichText::new(words).size(11.5).color(theme::TEXT_DIM));
+            });
+        }
+        // The lord's two candles, burning one after the other.
+        if s.lit > 0.0 {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let ch = d.candle_h();
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(52.0, 44.0), egui::Sense::hover());
+                let p = ui.painter();
+                for k in 0..2 {
+                    let start = s.lit + ch * k as f64;
+                    let left = if s.out {
+                        0.0
+                    } else {
+                        (1.0 - ((now - start) / ch).clamp(0.0, 1.0)) as f32
+                    };
+                    let x = rect.left() + 12.0 + 26.0 * k as f32;
+                    let base = rect.bottom() - 2.0;
+                    let h = 30.0 * left;
+                    let body = egui::Rect::from_min_max(
+                        egui::pos2(x - 4.0, base - h.max(1.0)),
+                        egui::pos2(x + 4.0, base),
+                    );
+                    p.rect_filled(body, 1.0, wax);
+                    let burning = left > 0.0 && now >= start;
+                    if burning {
+                        p.circle_filled(egui::pos2(x, body.top() - 4.0), 3.2, flame);
+                    }
+                }
+                let words = match s.candle(now, ch) {
+                    1 => "the first candle burning: they sit and drink",
+                    2 => "the second candle burning",
+                    3 => "both candles out, and the drinking done",
+                    _ => "",
+                };
+                let cloth = match s.cloth.as_str() {
+                    "cloth" => format!("; your cloth went home with {}", d.poor),
+                    "share" => format!("; you and {} shared a cloth", d.poor),
+                    "none" | "passed" => format!("; {} at the door end", d.poor),
+                    "seen" => format!("; {} has no cloth", d.poor),
+                    _ => String::new(),
+                };
+                ui.label(
+                    RichText::new(format!("{words}{cloth}"))
+                        .size(12.0)
+                        .color(ink),
+                );
+            });
+        }
+        // The stations as a track.
+        ui.add_space(6.0);
+        let n = d.stations.len().max(1);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        let p = ui.painter();
+        let x_of = |i: usize| {
+            rect.left() + 11.0 + (rect.width() - 22.0) * i as f32 / (n.max(2) - 1) as f32
+        };
+        let y = rect.center().y;
+        p.line_segment(
+            [egui::pos2(x_of(0), y), egui::pos2(x_of(n - 1), y)],
+            egui::Stroke::new(2.0, Color32::from_rgb(0x2e, 0x44, 0x2a)),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let c = egui::pos2(x_of(i), y);
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            if reached {
+                if i > 0 {
+                    p.line_segment(
+                        [egui::pos2(x_of(i - 1), y), c],
+                        egui::Stroke::new(2.0, holly.gamma_multiply(0.7)),
+                    );
+                }
+                p.circle_filled(
+                    c,
+                    7.0,
+                    if kept {
+                        holly
+                    } else {
+                        Color32::from_rgb(0x44, 0x50, 0x40)
+                    },
+                );
+                if kept {
+                    p.circle_filled(c + egui::vec2(4.0, -4.0), 2.4, berry);
+                }
+            } else {
+                p.circle_filled(c, 7.0, Color32::from_rgb(0x12, 0x18, 0x12));
+                let next = i == s.next;
+                p.circle_stroke(
+                    c,
+                    7.0,
+                    egui::Stroke::new(
+                        if next { 2.0 } else { 1.0 },
+                        if next { WHEN } else { theme::TEXT_DIM },
+                    ),
+                );
+            }
+        }
+    });
+    // Station by station.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x10, 0x12, 0x0e),
+        Color32::from_rgb(0x44, 0x5a, 0x40),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Station by station")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            let hour = engine_script::case::hour_words(st.h);
+            let what: String = match st.kind.as_str() {
+                "yule" => match s.yule.as_str() {
+                    "dead" => "the dead oak limb carried in by noon".into(),
+                    "gerda" => format!("the dead oak, and a faggot for {}", d.poor),
+                    "green" => "the standing ash felled: the lord's timber".into(),
+                    "passed" => format!("{reeve} had the standing ash down"),
+                    "late" => "the dead oak came in late".into(),
+                    _ => "the Yule log out of the chase".into(),
+                },
+                "hens" => {
+                    let pennies = match s.pennies {
+                        1 => "a penny".to_string(),
+                        n => format!("{n} pennies"),
+                    };
+                    let hens = format!("{} hens and {pennies}", s.hens);
+                    match s.due.as_str() {
+                        "none" => format!("{hens}; nothing owing"),
+                        "paid" => format!("{hens}; you paid {}'s {} pennies", s.debtor, s.owed),
+                        "twelve" | "ploughed" => {
+                            format!("{hens}; {} given the Twelve Days", s.debtor)
+                        }
+                        "pot" | "passed" => format!("{hens}; {}'s pot taken", s.debtor),
+                        "seen" => format!("{hens}; {} owes {} pennies", s.debtor, s.owed),
+                        _ => "a fowl or a penny from every house".into(),
+                    }
+                }
+                "dinner" => match s.cloth.as_str() {
+                    "cloth" => format!("{} took your cloth home, and what was on it", d.poor),
+                    "share" => format!("you and {} ate off one cloth", d.poor),
+                    "none" | "passed" => format!("{} ate at the door end", d.poor),
+                    _ => "faggots on the fire, two candles, two kinds of meat".into(),
+                },
+                "plough" => match s.due.as_str() {
+                    "ploughed" => format!("the plough pennies paid {}'s rent", s.debtor),
+                    _ if s.ploughed => "the plough drawn forth; the works begin".into(),
+                    _ => "the plough drawn forth".into(),
+                },
+                _ => String::new(),
+            };
+            let (mark, col) = if kept {
+                ("✔", ODDS_GOOD)
+            } else if reached {
+                ("×", theme::TEXT_DIM)
+            } else if i == s.next && s.began {
+                ("»", WHEN)
+            } else {
+                ("·", theme::TEXT_DIM)
+            };
+            let name = if reached || kept {
+                st.name.clone()
+            } else {
+                format!("{} ({hour})", st.name)
+            };
+            row(ui, mark, col, &name, &what);
+        }
+    });
+    ui.label(
+        RichText::new(
+            "Christmas was a rent day, with a fowl or a penny from the bond tenants; no works \
+             were owed in the Twelve Days; the tenants carried the Yule log and each brought a \
+             faggot, a dish, a mug and a cloth to the lord's dinner, two candles burned while \
+             they sat and drank, and the poorer took home what was left on their own cloth; \
+             dead wood was taken by hook and crook; then the plough was drawn forth with ale \
+             and food (Acklington; Glastonbury custumals; Bennett; Gies, after Wells; the Bodmin \
+             petition; Bewley and Billingham 1296-7).",
         )
         .italics()
         .size(11.5)
