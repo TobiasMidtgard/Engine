@@ -934,14 +934,14 @@ fn draw_fire(commands: &mut Commands, k: usize, at: DVec3) -> (Entity, Entity) {
                 radius: 0.24,
                 segments: 12,
             },
-            StandardMaterial::hex(0xff7a2a).with_emissive([1.0, 0.4, 0.1], 12.0),
+            StandardMaterial::hex(0xff6a20).with_emissive([1.0, 0.32, 0.06], 5.0),
         ),
         ChildOf(fire),
     ));
     for (n, (r, h, x, z, glow)) in [
-        (0.15, 0.5, 0.0, 0.0, [1.0, 0.62, 0.2]),
-        (0.09, 0.36, 0.08, -0.05, [1.0, 0.75, 0.3]),
-        (0.08, 0.3, -0.07, 0.06, [1.0, 0.5, 0.15]),
+        (0.15, 0.5, 0.0, 0.0, [1.0, 0.42, 0.1]),
+        (0.09, 0.36, 0.08, -0.05, [1.0, 0.55, 0.15]),
+        (0.08, 0.3, -0.07, 0.06, [1.0, 0.35, 0.08]),
     ]
     .into_iter()
     .enumerate()
@@ -958,7 +958,7 @@ fn draw_fire(commands: &mut Commands, k: usize, at: DVec3) -> (Entity, Entity) {
                     height: h as f32,
                     segments: 10,
                 },
-                StandardMaterial::hex(0xffb347).with_emissive(glow, 18.0),
+                StandardMaterial::hex(0xff8a30).with_emissive(glow, 6.0),
             ),
             ChildOf(fire),
         ));
