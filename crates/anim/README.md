@@ -1013,6 +1013,15 @@ compresses and stretches.
   `KNIFE_AWAY_AT`), the captive's arms spring apart, it brings them round, rubs its right
   wrist, shakes its hands out and stands free. `generated_shots cut_free <rocketbox dir>`
   is the stable yard at dusk (`FREE_OFF` makes the rope vanish, `FREE_ONLY`, `FREE_FILM`).
+- **Greetings (`greet.rs`, `build/humanoid/greet.rs`).** Stand two people face to face and
+  fire the same trigger on both in the same frame: `shake_hands` (`HANDSHAKE_SECS`,
+  `SHAKE_APART` root to root × height / 1.8: the right hands clasp halfway, `clasp` at
+  `CLASP_AT`, three pumps together, a nod, let go) or `embrace` (`EMBRACE_SECS`,
+  `EMBRACE_APART`: arms open and close round the other, the right over its left shoulder,
+  the left under its right arm, heads past each other, two pats on the back, `pat` at each
+  of `PATS`). Played over the body, no root motion. `generated_shots meet <rocketbox dir>`
+  is a town square of an afternoon (`MEET_OFF` leaves them standing, `MEET_ONLY`,
+  `MEET_FILM`).
 - **First aid where the body fell (`build/humanoid/first_aid.rs`).** On a body lying in
   `downed_back` (after `collapse_back` or a knockout), fire `leg_bound_downed` or
   `drink_given_downed` on the body with the helper's usual `bind_leg` or `give_drink`, the

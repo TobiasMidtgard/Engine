@@ -47,6 +47,7 @@ mod first_aid;
 mod fright;
 mod frisk;
 mod from_above;
+mod greet;
 mod haul;
 mod hawk;
 mod hound;
@@ -176,6 +177,9 @@ pub use from_above::{
     DEAD_FACE_DOWN, DROP_DOWN_AT, DROP_ENDS_AT, DROP_FROM, DROP_HEIGHT, DROP_HIT_AT,
     DROP_LETHAL_SECS, DROP_SECS, DROP_SHEATHED_AT, DROP_STAB_AT, DROPPED_ON, PAIRS as DROP_PAIRS,
     STABBED_FROM_ABOVE, TAKEDOWN_DROP, TAKEDOWN_DROP_LETHAL,
+};
+pub use greet::{
+    CLASP_AT, EMBRACE, EMBRACE_APART, EMBRACE_SECS, HANDSHAKE_SECS, PATS, SHAKE_APART, SHAKE_HANDS,
 };
 pub use haul::{
     BARREL, BARREL_CARRIED, CARRY_BARREL, CARRY_CRATE, CARRY_KINDS, CARRY_LOAD, CARRY_SACK,
@@ -4792,6 +4796,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(escort::clips(s))
     .chain(cut_free::clips(s))
     .chain(doors::clips(s))
+    .chain(greet::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))

@@ -36,6 +36,7 @@ pub mod freeflow;
 pub mod frisk;
 pub mod fur_coat;
 pub mod graph;
+pub mod greet;
 pub mod grip;
 pub mod haul;
 pub mod hawk;
@@ -341,6 +342,8 @@ impl Plugin for AnimationPlugin {
                     (cut_free::play_cut, cut_free::note_cut).chain(),
                     // At a door: knocking, unlocking, pushing it open; the key in hand.
                     (doors::play_door, doors::show_key).chain(),
+                    // Greetings: a handshake, an embrace.
+                    greet::play_greet,
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.

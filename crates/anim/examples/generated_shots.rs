@@ -247,6 +247,10 @@
 //!   (`DOWNED_AID_ONLY=a,b` for some), or with `DOWNED_AID_FILM=1` frames at 30 fps;
 //!   `DOWNED_AID_OFF=1` plays what there was before (the body slides into the flat-lying
 //!   place first and back after).
+//! * `meet`: a town square of an afternoon; two men meet and shake hands, two women run
+//!   together and embrace. Stills at their own moments (`MEET_ONLY=a,b` for some), or with
+//!   `MEET_FILM=1` frames at 30 fps; `MEET_OFF=1` plays what there was before (they stand
+//!   face to face).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -788,6 +792,10 @@ fn main() {
     }
     if mode == "cut_free" {
         cut_free(&models, &out, width, height);
+        return;
+    }
+    if mode == "meet" {
+        meet(&models, &out, width, height);
         return;
     }
     if mode == "aid_downed" {
@@ -17823,6 +17831,202 @@ fn aid_downed(models: &std::path::Path, out: &std::path::Path, width: u32, heigh
                 _ => (
                     c + DVec3::new(0.3, 1.7, 3.0),
                     c + DVec3::new(0.0, 0.3, -0.5),
+                ),
+            };
+            // Twice: a prop just taken up shows only from the second view on.
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A town square of an afternoon: two men meet and shake hands; two women who haven't seen
+/// each other in a while run together and embrace. `MEET_OFF=1` plays what there was before:
+/// they walk up and stand face to face.
+fn meet(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CLASP_AT, EMBRACE, EMBRACE_APART, PATS, SHAKE_APART, SHAKE_HANDS,
+    };
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("MEET_OFF").is_ok();
+    let film = std::env::var("MEET_FILM").is_ok();
+    let only = std::env::var("MEET_ONLY").ok();
+    let mut s = stage(width, height);
+    // A warm afternoon sun from the left and behind the camera.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_000.0;
+            l.color = [1.0, 0.9, 0.76];
+            *t = Transform::default().looking_at(DVec3::new(0.55, -0.6, 0.6), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(5800 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The square: flagstones, a fountain behind, house fronts round it, market stalls.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, -0.02, 0.0), 0x9a9285)],
+    );
+    let parts = vec![
+        // The fountain: a round-ish basin of stone blocks and a column.
+        ([2.6, 0.5, 2.6], DVec3::new(0.0, 0.25, 4.2), 0x8c867a),
+        ([2.3, 0.06, 2.3], DVec3::new(0.0, 0.47, 4.2), 0x4a6a78),
+        ([0.4, 1.8, 0.4], DVec3::new(0.0, 0.9, 4.2), 0x9a9488),
+        ([0.9, 0.2, 0.9], DVec3::new(0.0, 1.8, 4.2), 0x9a9488),
+        // House fronts behind.
+        ([4.0, 5.0, 0.4], DVec3::new(-5.5, 2.5, 7.0), 0xd8c8a8),
+        ([3.6, 5.6, 0.4], DVec3::new(-1.7, 2.8, 7.4), 0xc8b494),
+        ([3.6, 4.6, 0.4], DVec3::new(2.0, 2.3, 7.2), 0xe0d4ba),
+        ([4.0, 5.2, 0.4], DVec3::new(5.8, 2.6, 7.0), 0xbca88a),
+        ([1.0, 2.0, 0.1], DVec3::new(-5.5, 1.0, 6.78), 0x3a2a1c),
+        ([1.0, 2.0, 0.1], DVec3::new(2.0, 1.0, 6.98), 0x3a2a1c),
+        // A stall to the right: counter, posts, an awning, crates of apples.
+        ([2.0, 0.9, 0.7], DVec3::new(5.0, 0.45, 2.6), 0x7a5a3a),
+        ([0.08, 2.2, 0.08], DVec3::new(4.05, 1.1, 2.3), 0x5c4128),
+        ([0.08, 2.2, 0.08], DVec3::new(5.95, 1.1, 2.3), 0x5c4128),
+        ([2.3, 0.06, 1.2], DVec3::new(5.0, 2.2, 2.6), 0xa83a2a),
+        ([0.5, 0.25, 0.4], DVec3::new(4.6, 1.0, 2.6), 0x8a2a1e),
+        ([0.5, 0.25, 0.4], DVec3::new(5.3, 1.0, 2.6), 0x6a8a2a),
+        // Barrels to the left.
+        ([0.55, 0.8, 0.55], DVec3::new(-4.8, 0.4, 2.4), 0x6a4a2e),
+        ([0.55, 0.8, 0.55], DVec3::new(-4.1, 0.4, 2.7), 0x6a4a2e),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The men on the left, the women on the right, each pair along X.
+    let (stays, comes) = ([1usize, 7usize], [3usize, 0usize]);
+    let apart = [
+        SHAKE_APART as f64 * (k(stays[0]) + k(comes[0])) * 0.5,
+        EMBRACE_APART as f64 * (k(stays[1]) + k(comes[1])) * 0.5,
+    ];
+    let spots = [DVec3::new(-2.2, 0.0, 0.0), DVec3::new(1.2, 0.0, 0.3)];
+    let east = -FRAC_PI_2;
+    let west = FRAC_PI_2;
+    let stay = [
+        spawn(&mut s, stays[0], spots[0], east),
+        spawn(&mut s, stays[1], spots[1], east),
+    ];
+    let to = [
+        spots[0] + DVec3::new(apart[0], 0.0, 0.0),
+        spots[1] + DVec3::new(apart[1], 0.0, 0.0),
+    ];
+    let from = [
+        to[0] + DVec3::new(3.6, 0.0, -1.2),
+        to[1] + DVec3::new(4.4, 0.0, 1.6),
+    ];
+    let come = [
+        spawn(&mut s, comes[0], from[0], west),
+        spawn(&mut s, comes[1], from[1], west),
+    ];
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let walk = [(0.2, 3.0), (2.4, 2.6)];
+    let greet_at = [3.6, 5.4];
+    let last = greet_at[1] + 4.6;
+    let stills: Vec<(&str, f64)> = vec![
+        ("square", 2.0),
+        ("reach", greet_at[0] + 0.55),
+        ("clasp", greet_at[0] + 1.1),
+        ("open", greet_at[1] + 0.6),
+        ("hug", greet_at[1] + 1.5),
+        ("pat", greet_at[1] + PATS[1] as f64),
+        ("part", greet_at[1] + 3.3),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    let _ = CLASP_AT;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for i in 0..2 {
+            let (start, secs) = walk[i];
+            let u = ease((t - start) / secs);
+            let pos = from[i].lerp(to[i], u);
+            let d = to[i] - from[i];
+            let facing = d.x.atan2(-d.z) as f32;
+            let settle = ease((t - start - secs + 0.7) / 0.7) as f32;
+            let yaw = -facing * (1.0 - settle) + west * settle;
+            let mut tr = s.app.world.get_mut::<Transform>(come[i]).unwrap();
+            tr.translation = pos;
+            tr.rotation = Quat::from_rotation_y(yaw);
+        }
+        if !before {
+            for (i, name) in [SHAKE_HANDS, EMBRACE].into_iter().enumerate() {
+                if now(greet_at[i]) {
+                    trigger(&mut s, stay[i], name);
+                    trigger(&mut s, come[i], name);
+                }
+            }
+        }
+        s.app.update();
+        let mid = [(spots[0] + to[0]) * 0.5, (spots[1] + to[1]) * 0.5];
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                let c = (mid[0] + mid[1]) * 0.5;
+                s.shoot(
+                    &out.join(format!(
+                        "meet_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    c + DVec3::new(0.0, 1.9, -5.6),
+                    c + DVec3::new(0.0, 1.0, 0.4),
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "square" => {
+                    let c = (mid[0] + mid[1]) * 0.5;
+                    (
+                        c + DVec3::new(0.0, 2.0, -6.4),
+                        c + DVec3::new(0.0, 1.0, 0.5),
+                    )
+                }
+                // From the side, the hands between them.
+                "reach" | "clasp" => (
+                    mid[0] + DVec3::new(-0.4, 1.45, -2.0),
+                    mid[0] + DVec3::new(0.0, 1.1, 0.0),
+                ),
+                _ => (
+                    mid[1] + DVec3::new(-0.9, 1.6, -2.1),
+                    mid[1] + DVec3::new(0.0, 1.25, 0.0),
                 ),
             };
             // Twice: a prop just taken up shows only from the second view on.
