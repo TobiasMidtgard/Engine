@@ -42,6 +42,7 @@ pub mod daze;
 pub mod delve;
 pub mod demo;
 pub mod dice;
+pub mod disarmed;
 pub mod disguise;
 pub mod doings;
 pub mod door_hands;
@@ -326,6 +327,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<wounded::Woundings>()
             .init_resource::<greet::Greetings>()
             .init_resource::<hobbled::Hobblings>()
+            .init_resource::<disarmed::Drops>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -528,6 +530,7 @@ impl Plugin for AudioPlugin {
                                 wounded::wounded_sounds,
                                 greet::greet_sounds,
                                 hobbled::hobbled_sounds,
+                                disarmed::dropped_sounds,
                             ),
                                     ),
                                 ),
@@ -1047,7 +1050,7 @@ pub struct AudioSettings {
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step; a squad's smoke canisters landing and
     /// hissing (`canisters.rs`); a leg cut out from under a fighter and the knee
-    /// dragged on (`hobbled.rs`).
+    /// dragged on (`hobbled.rs`); a weapon let fall from a ruined arm (`disarmed.rs`).
     pub combat: bool,
     /// Wind in the vegetation around the listener: leaves, conifers, grass, creaking trunks.
     pub woods: bool,

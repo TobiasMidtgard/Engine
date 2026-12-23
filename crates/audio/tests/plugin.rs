@@ -9471,3 +9471,43 @@ fn a_hamstrung_fighter_drops_to_the_knee_and_drags_on_and_a_limp_body_does_not()
     assert_eq!(hitches, 3, "{heard:?}");
     assert_eq!(heard.len(), 4);
 }
+
+#[test]
+fn a_sword_falls_from_a_cut_arm_and_one_sheathed_does_not() {
+    use engine_audio::disarmed::{Drops, Fell};
+    use engine_world::combat::{BodyInjuries, BodyZone, ItemClass, Loadout};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let armed = |app: &mut App, x: f64| {
+        app.world
+            .spawn((
+                BodyInjuries::default(),
+                Loadout {
+                    main: ItemClass::OneHandedBlade,
+                    off: ItemClass::None,
+                    two_handed: false,
+                },
+                Transform::from_xyz(x, 0.0, -4.0),
+            ))
+            .id()
+    };
+    let cut = armed(&mut app, 1.0);
+    let sheathing = armed(&mut app, -1.0);
+    app.update();
+    app.world
+        .get_mut::<BodyInjuries>(cut)
+        .unwrap()
+        .get_mut(BodyZone::HandR)
+        .wound = 0.7;
+    for e in [cut, sheathing] {
+        app.world.get_mut::<Loadout>(e).unwrap().main = ItemClass::None;
+    }
+    for _ in 0..3 {
+        app.update();
+    }
+    assert_eq!(
+        app.world.resource::<Drops>().heard(),
+        &[Fell::Steel { heavy: false }]
+    );
+}
