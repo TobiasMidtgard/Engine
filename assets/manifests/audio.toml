@@ -11161,3 +11161,68 @@ sha256 = "a186393de4a6cbc327381e4e7309c8f98453cca1280f5502f2965617ee2fb4f9"
 license = "CC0-1.0"
 source = "https://freesound.org/people/craigsmith/sounds/438877/"
 author = "craigsmith"
+# Fireworks: shells going up and bursting (fireworks.rs)
+# Fireworks: Fireworks bursting with a long crackle (raw).
+[[file]]
+path = "audio/foley/fireworks/inspectorj_fireworks_328864.ogg"
+url = "https://cdn.freesound.org/previews/328/328864_5121236-hq.ogg"
+sha256 = "2112071e6c2ee0d33a94d2782c795775320ab37afc64ab353a5960115052e43e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/328864/"
+author = "InspectorJ"
+# Fireworks: Whistling fireworks, often a crackle after (raw).
+[[file]]
+path = "audio/foley/fireworks/inspectorj_fireworks_328863.ogg"
+url = "https://cdn.freesound.org/previews/328/328863_5121236-hq.ogg"
+sha256 = "78938b723021260c95675e721ea31aa21cf6112773d1367283e7bd9044206b90"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/328863/"
+author = "InspectorJ"
+# Fireworks: Fireworks bursting, some whistling (raw).
+[[file]]
+path = "audio/foley/fireworks/inspectorj_fireworks_328861.ogg"
+url = "https://cdn.freesound.org/previews/328/328861_5121236-hq.ogg"
+sha256 = "f7c0bd45f0739eaab973f3e215b16123e7386cd88b3d7cccfeaca0d772d60e14"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/328861/"
+author = "InspectorJ"
+# Fireworks: A firework over a lake in a small valley: boom and crackle.
+[[file]]
+path = "audio/foley/fireworks/bmlake_fireworks_251619.ogg"
+url = "https://cdn.freesound.org/previews/251/251619_4040997-hq.ogg"
+sha256 = "7adc4054f3cd745f1adc4c94e237507895f4ab990899569c2fafbddc0f105943"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/bmlake/sounds/251619/"
+author = "bmlake"
+# Fireworks: Fireworks exploding close by.
+[[file]]
+path = "audio/foley/fireworks/soundmary_fireworks_117616.ogg"
+url = "https://cdn.freesound.org/previews/117/117616_1160789-hq.ogg"
+sha256 = "270621a975996f8a0c1e2b3411383ffac272882ab20fa0bc5048008b0c738fc5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/soundmary/sounds/117616/"
+author = "soundmary"
+# Fireworks: Three fireworks launched and bursting, with sizzle.
+[[file]]
+path = "audio/foley/fireworks/atomwrath_fireworks_56579.ogg"
+url = "https://cdn.freesound.org/previews/56/56579_30817-hq.ogg"
+sha256 = "857b706035fd854c2c2e1b437416c9787368145745e22cca5a9eefc084cbb10b"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/atomwrath/sounds/56579/"
+author = "atomwrath"
+# Fireworks: A small whistling rocket.
+[[file]]
+path = "audio/foley/fireworks/j1987_fireworks_140725.ogg"
+url = "https://cdn.freesound.org/previews/140/140725_367313-hq.ogg"
+sha256 = "f5b8c8acbe250259368f60205d0fb3a6b9f901efa899947b00eff356c8d4d401"
+license = "CC0-1.0"
+source = "https://freesound.org/people/j1987/sounds/140725/"
+author = "j1987"
+# Fireworks: A rocket's whistle.
+[[file]]
+path = "audio/foley/fireworks/readeonly_fireworks_186933.ogg"
+url = "https://cdn.freesound.org/previews/186/186933_545448-hq.ogg"
+sha256 = "11f8350c75906ad80bd6b40ff3578fc0738623e87fdfbb564228048a185c7b69"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ReadeOnly/sounds/186933/"
+author = "ReadeOnly"
