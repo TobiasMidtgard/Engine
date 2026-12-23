@@ -11,7 +11,7 @@ use engine_render::mesh::{cylinder, torus, uv_sphere};
 use super::home::{
     bowl, candle, cask_body, cushion, fire_sheet, grain, jug, lathe, loaf, plank_top, round_fruit,
 };
-use super::landmarks::{cloth, strokes};
+use super::landmarks::{cloth, outside, strokes};
 use super::props::sack;
 use crate::KitPiece;
 use crate::build::Builder;
@@ -150,7 +150,7 @@ fn fish(b: &mut Builder, at: Vec3, len: f32, turn: f32) {
         b.plain();
         b.add(
             Mat::Ceramic,
-            &cloth(10, 9, &round, &skin),
+            &outside(cloth(10, 9, &round, &skin)),
             Vec3::ZERO,
             Quat::IDENTITY,
         );

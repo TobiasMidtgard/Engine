@@ -232,6 +232,24 @@ fn every_house_has_one_door_a_roof_and_a_chimney() {
     }
 }
 
+/// The roofs of a street are not of one age: black, brown, bleached, some of them mossy.
+#[test]
+fn roofs_age_each_in_its_own_way() {
+    let ages: Vec<plan::Aged> = (0..60)
+        .map(|seed| laid(&house(seed, [6.0, 5.6, 8.0], 0)).aged)
+        .collect();
+    let dark = |a: &&plan::Aged| a.tint.element_sum() < 2.0;
+    let brown = |a: &&plan::Aged| a.tint.x > a.tint.z * 1.3;
+    let mossy = |a: &&plan::Aged| a.moss > 0.5;
+    for (what, n) in [
+        ("dark", ages.iter().filter(dark).count()),
+        ("brown", ages.iter().filter(brown).count()),
+        ("mossy", ages.iter().filter(mossy).count()),
+    ] {
+        assert!((5..40).contains(&n), "{n} {what} roofs of 60");
+    }
+}
+
 /// A dry stone town has flat roofs among its tiled ones, walled round so that one can sit there.
 #[test]
 fn some_of_a_stone_towns_roofs_are_flat() {

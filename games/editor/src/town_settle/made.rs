@@ -15,7 +15,12 @@ impl Kind {
     pub fn has_homes(self) -> bool {
         matches!(
             self,
-            Kind::Hamlet | Kind::Village | Kind::Town | Kind::Quarter | Kind::Farmstead
+            Kind::Hamlet
+                | Kind::Village
+                | Kind::Harbour
+                | Kind::Town
+                | Kind::Quarter
+                | Kind::Farmstead
         )
     }
 }
@@ -248,11 +253,22 @@ mod tests {
     fn all() -> Vec<(String, Plan)> {
         let mut out = Vec::new();
         let hill = |p: DVec2| Some(p.x * 0.05 + (p.y * 0.05).sin() * 1.5);
-        for kind in [Kind::Hamlet, Kind::Village, Kind::Town, Kind::Farmstead] {
+        let bay = |p: DVec2| hill(p).filter(|_| harbour::on_a_bay(p));
+        for kind in [
+            Kind::Hamlet,
+            Kind::Village,
+            Kind::Town,
+            Kind::Farmstead,
+            Kind::Harbour,
+        ] {
             for size in 0..3 {
                 for roll in 0..5 {
                     let at = DVec2::new(20.0, -12.0);
-                    let plan = lay_out(kind, size, at, 0.4, roll, "oak", &mut { hill });
+                    let ground: &mut dyn FnMut(DVec2) -> Option<f64> = match kind {
+                        Kind::Harbour => &mut { bay },
+                        _ => &mut { hill },
+                    };
+                    let plan = lay_out(kind, size, at, 0.4, roll, "oak", ground);
                     out.push((format!("{kind:?} {size} {roll}"), plan));
                 }
             }

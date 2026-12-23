@@ -32,9 +32,13 @@ use crate::town_dress::{self, Drawn};
 use crate::town_icons;
 use crate::undo::Command;
 
+mod harbour;
+mod infill;
 mod made;
 mod places;
 mod quarter;
+
+pub use harbour::STEP_BACK;
 
 /// The steepest ground a house is put on, meters from its lowest corner to its highest.
 const SLOPE: f64 = 1.7;
@@ -58,6 +62,7 @@ pub enum Kind {
     Village,
     Town,
     Quarter,
+    Harbour,
     Castle,
     Farmstead,
     Abbey,
@@ -65,10 +70,11 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Farmstead,
         Kind::Hamlet,
         Kind::Village,
+        Kind::Harbour,
         Kind::Town,
         Kind::Quarter,
         Kind::Castle,
@@ -82,6 +88,7 @@ impl Kind {
             Kind::Village => "Village",
             Kind::Town => "Walled town",
             Kind::Quarter => "City quarter",
+            Kind::Harbour => "Fishing village",
             Kind::Castle => "Castle",
             Kind::Farmstead => "Farmstead",
             Kind::Abbey => "Abbey",
@@ -95,6 +102,7 @@ impl Kind {
             Kind::Village => "🏠",
             Kind::Town => "♜",
             Kind::Quarter => "🏢",
+            Kind::Harbour => "⚓",
             Kind::Castle => "🏰",
             Kind::Farmstead => "🌾",
             Kind::Abbey => "⛪",
@@ -120,6 +128,11 @@ impl Kind {
                 "Streets of a city: closed rows of tall houses out of ready-made parts, wall to \
                  wall and no two alike, a market where the street bends, cobbled lanes behind. \
                  Put several side by side for a whole city."
+            }
+            Kind::Harbour => {
+                "A street along the water, piers with boats tied up on both sides, nets and \
+                 boats on the strand, an inn that looks at the sea, a chapel and a lighthouse. \
+                 On dry land the click lets the sea in, as high as the cursor is."
             }
             Kind::Castle => {
                 "A ring of towers and curtain walls on the lie of the land, a gatehouse, a keep \
@@ -150,6 +163,7 @@ impl Kind {
             Kind::Village => [14, 22, 32][k],
             Kind::Town => [26, 38, 52][k],
             Kind::Quarter => [32, 74, 100][k],
+            Kind::Harbour => [10, 16, 24][k],
             Kind::Castle => 6,
             Kind::Farmstead => [5, 8, 11][k],
             Kind::Abbey => [5, 7, 9][k],
@@ -165,6 +179,7 @@ impl Kind {
             Kind::Village => [56.0, 72.0, 90.0][k],
             Kind::Town => [52.0, 64.0, 78.0][k],
             Kind::Quarter => [34.0, 44.0, 56.0][k],
+            Kind::Harbour => [50.0, 62.0, 76.0][k],
             Kind::Castle => [27.0, 34.0, 42.0][k],
             Kind::Farmstead => [34.0, 42.0, 52.0][k],
             Kind::Abbey => [44.0, 52.0, 60.0][k],
@@ -257,6 +272,14 @@ pub struct Plan {
     /// Which of those are beds and hedges: grass grows up to them.
     pub planted: Vec<usize>,
     pub ways: Vec<Rect>,
+    /// The strand between the last street and the water, where little grows.
+    pub strand: Vec<Rect>,
+    /// What stands in the water or lies on it, from the water up ([`Plan::launch`] puts it
+    /// with the rest), and whether the place has a shore at all.
+    pub afloat: Vec<(KitPiece, Transform)>,
+    pub sea: bool,
+    /// How high the water has to come up for that, where there is none yet.
+    pub flood: Option<f64>,
 }
 
 /// A box on the ground: its middle (x, z), half its size, and its turn about y.
@@ -401,6 +424,7 @@ pub fn lay_out(
         Kind::Hamlet | Kind::Village => site.village(size, middle, yaw),
         Kind::Town => site.town(size, middle, yaw),
         Kind::Quarter => site.quarter(size, middle, yaw),
+        Kind::Harbour => site.harbour(size, middle),
         Kind::Castle => site.castle(size, middle, yaw),
         Kind::Farmstead => site.farmstead(size, middle, yaw),
         Kind::Abbey => site.abbey(size, middle, yaw),
@@ -745,6 +769,13 @@ impl Site<'_> {
                 60..80 => ("house", [2, 3, 2]),
                 _ => ("house", [3, 2, 2]),
             },
+            (Kind::Harbour, f) if f < 0.7 => match r {
+                0..30 => ("townhouse", [2, 3, 3]),
+                30..60 => ("house", [2, 2, 2]),
+                60..74 => ("house", [2, 3, 2]),
+                74..84 => ("shop", [2, 2, 2]),
+                _ => ("cottage", [2, 2, 1]),
+            },
             (Kind::Village, f) if f < 0.4 => match r {
                 0..22 => ("shop", [2, 2, 2]),
                 22..46 => ("townhouse", [2, 3, 3]),
@@ -790,7 +821,12 @@ impl Site<'_> {
             let out = DVec2::new(-d.y, d.x) * side;
             let f = far(p).clamp(0.0, 1.0);
             // A gap here and there where nobody built, more of them further out.
-            if self.rng.chance((f * 30.0) as u32) && self.kind != Kind::Town {
+            let gaps = if self.kind == Kind::Harbour {
+                14.0
+            } else {
+                30.0
+            };
+            if self.rng.chance((f * gaps) as u32) && self.kind != Kind::Town {
                 continue;
             }
             let house = self.dwelling(f);
@@ -798,6 +834,12 @@ impl Site<'_> {
                 continue;
             };
             let (near, gap, askew) = match self.kind {
+                // (Close together: the wind comes off the water.)
+                Kind::Harbour => (
+                    0.9 + self.rng.range(0.0, 0.7 + 1.5 * f),
+                    0.5 + 1.6 * f,
+                    0.04 + 0.05 * f,
+                ),
                 Kind::Town => (0.7 + self.rng.range(0.0, 0.8), 0.35, 0.02),
                 _ => (
                     1.3 + self.rng.range(0.0, 1.0 + 4.0 * f),
@@ -1027,11 +1069,11 @@ impl Site<'_> {
             let cells: Vec<(i32, i32)> = (0..w).flat_map(|x| (0..d).map(move |z| (x, z))).collect();
             for &(x, z) in &cells {
                 let local = DVec2::new((x as f64 + 0.5) * CELL, (z as f64 + 0.5) * CELL);
-                self.stand(
-                    KitPiece::new("plot", Style::Timber),
-                    corner + turn(yaw, local),
-                    yaw,
-                );
+                let half = CELL * 0.5 - 0.2;
+                if let Some(at) = self.lying(corner + turn(yaw, local), yaw, half) {
+                    let plot = KitPiece::new("plot", Style::Timber).seed(self.rng.below(97));
+                    self.plan.loose.push((plot, at));
+                }
             }
             let fence = if self.rng.chance(self.look.stone) {
                 Style::Stone
@@ -1674,11 +1716,12 @@ impl Site<'_> {
             self.closed_rows(&main, &ways, middle, r);
         }
         self.lamps(&main, 4.6, 13.0);
+        self.yards(first, 12);
+        self.infill(&ring, middle, r);
         let within = self.plan.lots.len();
         // Outside the walls: a few farms.
         self.kind = Kind::Hamlet;
         self.barns(middle, r * 1.55, 2);
-        self.yards(first, 12);
         self.yards(within, 90);
         self.trees(10, middle, 6.0, r * 0.85);
         self.trees(70, middle, r + 10.0, r * 1.75);
@@ -1918,14 +1961,18 @@ pub fn plan_at<'a>(
         tool.size, tool.roll, tool.parts, tool.rooms, at.x, at.z
     );
     if tool.plan.as_ref().is_none_or(|(k, _)| *k != key) {
-        let mut ground = felt_ground(world, &mut tool.felt, at.y);
+        // (A fishing village where there is no water brings its own.)
+        let flood = (kind == Kind::Harbour && town::water_level(world, at).is_none())
+            .then_some(at.y - STEP_BACK);
+        let mut felt = felt_ground(world, &mut tool.felt, at.y);
+        let mut ground = |p: DVec2| felt(p).filter(|y| flood.is_none_or(|w| *y > w + 0.2));
         let yaw = turns as f64 * FRAC_PI_2;
         let parts = if tool.rooms && kind != Kind::Quarter {
             ""
         } else {
             &tool.parts
         };
-        let plan = lay_out(
+        let mut plan = lay_out(
             kind,
             tool.size,
             flat(at),
@@ -1934,6 +1981,12 @@ pub fn plan_at<'a>(
             parts,
             &mut ground,
         );
+        drop(ground);
+        drop(felt);
+        if let Some(level) = flood.or_else(|| town::water_level(world, at)) {
+            plan.launch(level);
+        }
+        plan.flood = flood;
         tool.plan = Some((key, plan));
     }
     tool.hover = Some(at);
@@ -1941,6 +1994,14 @@ pub fn plan_at<'a>(
 }
 
 impl Plan {
+    /// Puts what is on the water with the rest, the water `level` high.
+    fn launch(&mut self, level: f64) {
+        for (piece, mut at) in self.afloat.drain(..) {
+            at.translation.y += level;
+            self.loose.push((piece, at));
+        }
+    }
+
     /// Whether the ground has room for the place at all: some of its houses, and what it is
     /// nothing without.
     fn fits(&self, kind: Kind, size: usize) -> bool {
@@ -1951,6 +2012,7 @@ impl Plan {
             Kind::Farmstead => lot("house") && lot("barn"),
             Kind::Abbey => lot("church") && loose("cloister") > 0,
             Kind::Camp => loose("campfire") > 0 && loose("tent") > 2,
+            Kind::Harbour => self.sea,
             _ => true,
         };
         heart && self.homes() * 4 >= kind.houses(size)
@@ -1959,7 +2021,9 @@ impl Plan {
     /// What the ground does to the place, when it is steep or wet enough to matter.
     pub fn told(&self, kind: Kind, size: usize) -> Option<String> {
         let (n, of) = (self.homes(), kind.houses(size));
-        if !self.fits(kind, size) {
+        if kind == Kind::Harbour && !self.sea {
+            Some("No shore near here: hold it where land runs down to open water".into())
+        } else if !self.fits(kind, size) {
             let label = kind.label().to_lowercase();
             Some(format!(
                 "Too steep or wet here for a {label}: try flatter ground or a smaller one"
@@ -1968,6 +2032,8 @@ impl Plan {
             Some(format!(
                 "Room for {n} of {of} houses here: flatter ground holds more"
             ))
+        } else if self.flood.is_some() {
+            Some("There is no water here: the click lets the sea in, up to this shore".into())
         } else {
             None
         }
@@ -2046,11 +2112,22 @@ pub fn ghost(tool: &Settle) -> Option<(Vec<(KitPiece, Transform)>, String)> {
                 | "tent"
                 | "pavilion"
                 | "watch_tower"
+                | "pile_walk"
+                | "fishing_boat"
+                | "barge"
+                | "houseboat"
         ) {
             out.push((piece.clone(), *at));
         }
     }
     out.extend(roads(plan));
+    if let Some(level) = plan.flood {
+        // (How far the sea will come in: a sheet as wide as the bay in view, and the land
+        // itself hides what of it stays dry.)
+        let sheet = KitPiece::new("garden_bed", Style::Timber).sized([260.0, 0.25, 260.0]);
+        let at = DVec3::new(plan.middle.x, level - 0.2, plan.middle.y);
+        out.push((sheet, Transform::from_translation(at)));
+    }
     Some((out, key.clone()))
 }
 
@@ -2122,7 +2199,12 @@ pub fn meadow(
             // Thin where feet go, and out to nothing toward the edge of the place.
             let worn = ((bare - 0.5) / 2.2).clamp(0.0, 1.0);
             let edge = ((half - p.distance(plan.middle)) / 9.0).clamp(0.0, 1.0);
-            let lush = if bare < 0.5 || near(&beds) < 0.1 {
+            // (On the strand it stops where the sand begins, half way down to the water.)
+            let sand = plan
+                .strand
+                .iter()
+                .any(|r| r.holds(p, 0.0) && (p - r.mid).dot(facing(r.yaw)) > -1.0);
+            let lush = if bare < 0.5 || near(&beds) < 0.1 || sand {
                 0.0
             } else {
                 0.35 + 0.65 * worn
@@ -2159,12 +2241,16 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
         return 0;
     }
     let mut commands = Vec::new();
+    if let Some(level) = plan.flood {
+        commands.push(sea(world, DVec3::new(plan.middle.x, level, plan.middle.y)));
+    }
     if editor.build.settle.grass {
         let mid = editor.build.settle.hover.unwrap_or_default();
         let mid = DVec3::new(plan.middle.x, mid.y, plan.middle.y);
         let field = {
-            let mut ground = felt_ground(world, &mut editor.build.settle.felt, mid.y);
-            meadow(&plan, mid, &mut ground)
+            let mut felt = felt_ground(world, &mut editor.build.settle.felt, mid.y);
+            let dry = |y: &f64| plan.flood.is_none_or(|w| *y > w + 0.2);
+            meadow(&plan, mid, &mut |p| felt(p).filter(dry))
         };
         commands.push(grass(world, field, mid));
     }
@@ -2317,6 +2403,32 @@ pub fn under(lot: &Lot) -> Vec<(KitPiece, Transform)> {
     out
 }
 
+/// The sea at `at`, everywhere the land is lower, as a scene entity of its own.
+fn sea(world: &mut World, at: DVec3) -> Command {
+    let mut components = serde_json::Map::new();
+    // (Grey-blue and a little cloudy, as a cold sea is near its shore: over a drowned meadow
+    // a clear one looks like a lagoon, and one full of algae like an emerald.)
+    let optics = engine_water::WaterOptics::from_constituents(engine_water::WaterConstituents {
+        chlorophyll: 0.6,
+        cdom_440: 0.08,
+        sediment: 1.0,
+        sediment_color: [0.55, 0.66, 0.78],
+    });
+    let body = engine_water::WaterBody::ocean()
+        .with_waves(engine_water::WaveSettings::lake(harbour::FETCH))
+        .with_optics(optics);
+    for (name, value) in [
+        (
+            "Transform",
+            serde_json::to_value(Transform::from_translation(at)),
+        ),
+        ("WaterBody", serde_json::to_value(&body)),
+    ] {
+        components.insert(name.into(), value.unwrap_or_default());
+    }
+    spawned(world, "Sea", components)
+}
+
 /// The place's grass as a scene entity of its own.
 fn grass(world: &mut World, field: GrassField, at: DVec3) -> Command {
     let mut components = serde_json::Map::new();
@@ -2326,8 +2438,17 @@ fn grass(world: &mut World, field: GrassField, at: DVec3) -> Command {
         value(serde_json::to_value(Transform::from_translation(at))),
     );
     components.insert("GrassField".into(), value(serde_json::to_value(&field)));
+    spawned(world, "Meadow", components)
+}
+
+/// A new root of the scene made of `components`, and what undoes it.
+fn spawned(
+    world: &mut World,
+    name: &str,
+    components: serde_json::Map<String, serde_json::Value>,
+) -> Command {
     let doc = engine::core::scene::EntityDoc {
-        name: Some("Meadow".into()),
+        name: Some(name.into()),
         components,
         children: Vec::new(),
     };
@@ -2362,7 +2483,9 @@ pub fn picture(kind: Kind) -> Vec<(KitPiece, Transform)> {
     // (A camp without its stakes looks like nothing much.)
     let size = usize::from(kind == Kind::Camp);
     let parts = if kind == Kind::Quarter { "oak" } else { "" };
-    let plan = lay_out(kind, size, DVec2::ZERO, 0.0, 1, parts, &mut |_| Some(0.0));
+    let shore = |p: DVec2| (kind != Kind::Harbour || p.y < 16.0).then_some(0.0);
+    let mut plan = lay_out(kind, size, DVec2::ZERO, 0.0, 1, parts, &mut { shore });
+    plan.launch(-STEP_BACK);
     let mut out = Vec::new();
     for lot in &plan.lots {
         let f = (lot.at.translation, lot.at.rotation.as_dquat());
@@ -2466,7 +2589,10 @@ mod tests {
             for size in 0..3 {
                 for roll in 0..6 {
                     let at = DVec2::new(20.0, -12.0);
-                    let plan = lay_out(kind, size, at, 0.4, roll, "", &mut { ground });
+                    // (A fishing village gets a shore.)
+                    let dry = |p: &DVec2| kind != Kind::Harbour || harbour::on_a_bay(*p);
+                    let mut land = |p: DVec2| ground(p).filter(|_| dry(&p));
+                    let plan = lay_out(kind, size, at, 0.4, roll, "", &mut land);
                     out.push((kind, size, roll, plan));
                 }
             }
@@ -2507,6 +2633,11 @@ mod tests {
                     Kind::Town => assert!(has("inn") && has("keep"), "{what}"),
                     Kind::Quarter => assert!(has("market"), "{what}"),
                     Kind::Castle => assert!(has("keep") && has("barn"), "{what}"),
+                    Kind::Harbour => {
+                        assert!(plan.sea && has("lighthouse"), "{what}");
+                        // (Sixteen meters of inn want a level spot.)
+                        assert!(has("inn") || share < 0.75, "{what}");
+                    }
                 }
                 let gates = plan
                     .loose

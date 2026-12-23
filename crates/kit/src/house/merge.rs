@@ -136,6 +136,30 @@ fn waves(p: Vec3) -> f32 {
     ((p.x * 1.3 + p.z * 0.7).sin() + (p.z * 1.9 - p.x * 0.5 + p.y * 0.8).sin()) * 0.5
 }
 
+/// What age does to a point of the roof: moss along the eaves and in patches further up, soot
+/// about the chimneys, slates bleached in streaks, and here and there a row that was new when
+/// the others were old.
+fn age(at: Vec3, p: &Placed, plan: &Plan) -> Vec3 {
+    // (A house of its own has patches of its own.)
+    let off = Vec3::new(plan.lean[0], plan.sag, plan.lean[1]) * 90.0;
+    let patches = waves(at * 1.1 + off) * 0.6 + waves(at * 2.7 - off) * 0.4;
+    let up = ((at.y - plan.eaves) / (plan.ridge - plan.eaves).max(0.5)).clamp(0.0, 1.0);
+    let moss = ((patches + 0.55 - up * 0.9) * 1.6).clamp(0.0, 1.0) * plan.aged.moss;
+    let streaks = 1.0 + 0.1 * waves(Vec3::new(at.x * 3.4, 0.0, at.z * 3.4) + off);
+    let soot = plan
+        .flues
+        .iter()
+        .map(|f| 1.0 - ((f.x - at.x).hypot(f.z - at.z) - 0.4).clamp(0.0, 1.5) / 1.5)
+        .fold(0.0, f32::max);
+    let mended = match (p.variant >> 9) % 100 {
+        0..5 => Vec3::new(1.2, 1.1, 0.95),
+        5..10 => Vec3::splat(0.82),
+        _ => Vec3::ONE,
+    };
+    let green = Vec3::new(0.98, 1.0, 0.42);
+    plan.aged.tint * mended * streaks * (1.0 - 0.4 * soot) * Vec3::ONE.lerp(green, moss)
+}
+
 /// Tints a point of a part and lays the street's dirt on it: dark and a little green along the
 /// ground, streaked, gone at the height of a man.
 fn wear(v: &mut Vertex, p: &Placed, plan: &Plan) {
@@ -146,7 +170,12 @@ fn wear(v: &mut Vertex, p: &Placed, plan: &Plan) {
     // (And a wall is paler under its eaves, where no rain falls.)
     let dry = ((at.y - plan.eaves + 1.0) / 1.0).clamp(0.0, 1.0);
     let dry = if at.y < plan.eaves { dry * 0.06 } else { 0.0 };
-    let tint = p.tint * mud.lerp(Vec3::ONE, clean) * (1.0 + dry + waves(at * 0.6) * 0.04);
+    let mut tint = p.tint * mud.lerp(Vec3::ONE, clean) * (1.0 + dry + waves(at * 0.6) * 0.04);
+    // (A dormer is one part, walls and roof: its roof is what slopes.)
+    let slopes = (0.25..0.97).contains(&v.normal[1]);
+    if matches!(p.part, "roof" | "ridge") || (p.part == "dormer" && slopes) {
+        tint *= age(at, p, plan);
+    }
     for (c, t) in v.color.iter_mut().zip(tint.to_array()) {
         *c *= t;
     }

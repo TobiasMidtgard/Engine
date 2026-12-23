@@ -267,16 +267,23 @@ pub(super) fn net(b: &mut Builder, half: f32) {
     }
 }
 
-/// A thin cord of radius `r` along `points`, which lie flat along a wall: three-sided and open
-/// at its ends, for nobody sees more of it.
-fn cord(b: &mut Builder, points: &[Vec3], r: f32) {
+/// A thin cord of radius `r` along `points`: three-sided and open at its ends, for nobody sees
+/// more of it.
+pub(super) fn cord(b: &mut Builder, points: &[Vec3], r: f32) {
     let mut mesh = Mesh::default();
+    // What its way is not: along a wall, out from it.
+    let whole = points[points.len() - 1] - points[0];
+    let off = if whole.z.abs() > whole.length() * 0.8 {
+        Vec3::X
+    } else {
+        Vec3::Z
+    };
     for (i, &p) in points.iter().enumerate() {
         let way = (points[(i + 1).min(points.len() - 1)] - points[i.saturating_sub(1)]).normalize();
-        let side = way.cross(Vec3::Z).normalize_or_zero();
+        let side = way.cross(off).normalize_or_zero();
         for k in 0..3 {
             let (sin, cos) = (k as f32 * TAU / 3.0).sin_cos();
-            let n = side * cos + Vec3::Z * sin;
+            let n = side * cos + off * sin;
             mesh.vertices.push(Vertex::new(
                 p + n * r,
                 n,

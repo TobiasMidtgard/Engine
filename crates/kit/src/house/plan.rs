@@ -120,7 +120,46 @@ pub struct Traits {
     pub tones: &'static [[f32; 3]],
     /// The same for what is painted another colour on some of them (the floors above).
     pub upper: &'static [[f32; 3]],
+    /// How their roofs have aged, one of these to a house.
+    pub roofs: &'static [Aged],
 }
+
+/// How a roof has aged.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Aged {
+    /// What its covering's colour is multiplied by.
+    pub tint: Vec3,
+    /// How much of it is under moss, most along the eaves where it stays wet.
+    pub moss: f32,
+}
+
+impl Default for Aged {
+    fn default() -> Self {
+        aged([1.0, 1.0, 1.0], 0.15)
+    }
+}
+
+const fn aged(tint: [f32; 3], moss: f32) -> Aged {
+    let tint = Vec3::new(tint[0], tint[1], tint[2]);
+    Aged { tint, moss }
+}
+
+const PLAIN_ROOFS: [Aged; 3] = [
+    aged([1.0, 1.0, 1.0], 0.15),
+    aged([0.84, 0.82, 0.8], 0.3),
+    aged([1.12, 1.06, 0.98], 0.05),
+];
+
+/// Blue slates, wet black ones, brown shingles, a mossy one, bleached ones, and one so old that
+/// nobody can say.
+const OAK_ROOFS: [Aged; 6] = [
+    aged([1.0, 1.0, 1.0], 0.2),
+    aged([0.58, 0.58, 0.6], 0.25),
+    aged([1.12, 0.88, 0.66], 0.15),
+    aged([0.82, 0.86, 0.74], 0.8),
+    aged([1.3, 1.24, 1.14], 0.05),
+    aged([0.78, 0.68, 0.58], 0.55),
+];
 
 impl Default for Traits {
     fn default() -> Self {
@@ -140,6 +179,7 @@ impl Default for Traits {
             crooked: 0.15,
             tones: &[[1.0, 1.0, 1.0], [0.88, 0.87, 0.86], [1.06, 1.0, 0.92]],
             upper: &[],
+            roofs: &PLAIN_ROOFS,
         }
     }
 }
@@ -170,6 +210,7 @@ pub fn traits(look: &str) -> Traits {
                 [0.72, 0.78, 0.72],
             ],
             upper: &[[0.95, 0.62, 0.5], [0.62, 0.74, 0.66], [1.25, 1.15, 0.98]],
+            roofs: &OAK_ROOFS,
             ..Traits::default()
         },
         // Orath: pale stone on a dry hill, small windows, low tiled roofs and as many flat ones
@@ -254,6 +295,7 @@ pub struct Plan {
     pub eaves: f32,
     pub ridge: f32,
     pub half: [f32; 2],
+    pub aged: Aged,
 }
 
 impl Plan {
@@ -350,6 +392,10 @@ pub fn plan(p: &KitPiece, t: &Traits) -> Plan {
     lay.out.sag = r.f() * 0.22 * crooked;
     lay.out.eaves = size.y;
     lay.out.half = [size.x * 0.5, size.z * 0.5];
+    // (Its own dice, so that nothing else about the house changes with it.)
+    let dice = Rng::new(p.seed.wrapping_mul(40_503) ^ 0x0a6e_d001);
+    lay.out.aged = t.roofs[dice.pick(t.roofs.len())];
+    lay.out.aged.tint *= dice.range(0.9, 1.08);
     for swap in &p.swaps {
         lay.swap(swap);
     }

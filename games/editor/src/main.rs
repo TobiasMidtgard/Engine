@@ -83,6 +83,7 @@ mod shops_ui;
 mod shots;
 mod shots_arena_city;
 mod shots_draw;
+mod shots_harbour;
 mod shots_highroad;
 mod shots_home;
 mod shots_house;
@@ -285,6 +286,7 @@ fn main() {
             Some("kit_ruin") => shots_ruin::kit_ruin(dir),
             Some("kit_settle") => shots_settle::kit_settle(dir),
             Some("kit_places") => shots_settle::kit_places(dir),
+            Some("kit_harbour") => shots_harbour::kit_harbour(dir),
             Some("kit_quarter") => shots_settle::kit_quarter(dir),
             Some("kit_start") => shots_settle::kit_start(dir),
             Some("kit_landmarks") => shots_kit::kit_landmarks(dir),

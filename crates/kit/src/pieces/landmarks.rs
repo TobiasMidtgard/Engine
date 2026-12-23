@@ -115,6 +115,32 @@ pub(crate) fn cloth(
     mesh
 }
 
+/// A [`cloth`] of which nobody sees the inside (a roll, a fish, a cover over something): the
+/// half of it that looks out from its middle.
+pub(crate) fn outside(mut mesh: Mesh) -> Mesh {
+    let (v, i) = (mesh.vertices.len() / 2, mesh.indices.len() / 2);
+    let mid = mesh.vertices[..v]
+        .iter()
+        .map(|p| Vec3::from(p.position))
+        .sum::<Vec3>()
+        / v as f32;
+    let out: f32 = mesh.vertices[..v]
+        .iter()
+        .map(|p| (Vec3::from(p.position) - mid).dot(Vec3::from(p.normal)))
+        .sum();
+    if out > 0.0 {
+        mesh.vertices.truncate(v);
+        mesh.indices.truncate(i);
+    } else {
+        mesh.vertices.drain(..v);
+        mesh.indices.drain(..i);
+        for k in &mut mesh.indices {
+            *k -= v as u32;
+        }
+    }
+    mesh
+}
+
 /// A smooth unevenness from -1 to 1 along a cloth.
 fn sway(u: f32, v: f32, k: f32) -> f32 {
     ((u * 5.1 + k).sin() + (v * 3.7 + k * 1.7).sin() + (u * 9.3 - v * 6.1 + k * 0.6).sin()) / 3.0

@@ -36,6 +36,7 @@ use crate::vantress_houses::{self as parted, Made};
 use crate::vantress_roofs::{CELLS, ROOFS};
 
 mod galleries;
+mod waterfront;
 
 use galleries::rope_line;
 
@@ -5706,6 +5707,7 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
     high_road(world, &sizes, &houses, &masts, &[]);
     galleries::dress_fronts(world, &houses, &Quays::default());
     rainwork(world, &houses, &Quays::default());
+    waterfront::waterfront(world, &cells, &Quays::default());
     WARD.with(|w| *w.borrow_mut() = None);
     Some(houses.len())
 }
@@ -6259,6 +6261,10 @@ fn build(world: &mut World) {
         "vantress: {chains} rain chains, {barrels} of them into barrels, {gutters} gutters, \
          {umbrellas} paper umbrellas"
     );
+    let [piers, moored, way] = waterfront::waterfront(world, &cells, &quays);
+    engine::core::log::info!(
+        "vantress: {piers} long piers, {moored} boats of parts tied up, {way} under way"
+    );
     let share = peopled();
     if share > 0 {
         people(world, &sizes, &houses, &ways, share);
@@ -6287,7 +6293,9 @@ fn build(world: &mut World) {
             let i = (at.x / PITCH.0).round() as i32 + MID.0;
             let j = (at.z / PITCH.1).round() as i32 + MID.1;
             let decks = (-1..=1).any(|a| (-1..=1).any(|b| present(i + a, j + b)));
-            if decks {
+            // (Nor in a boat or on a pier.)
+            let moored = SET.with(|s| s.borrow().iter().any(|s| s.off(at) < 2.2));
+            if decks || moored {
                 continue;
             }
             let s = 0.42 + 0.46 * unit(k, m, 99);

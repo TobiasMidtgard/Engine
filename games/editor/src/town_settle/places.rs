@@ -28,7 +28,14 @@ impl Frame {
 
 impl Site<'_> {
     /// A loose piece with room of its own `wide` meters across and deep; whether there was any.
-    fn put(&mut self, piece: KitPiece, p: DVec2, yaw: f64, wide: DVec2, gap: f64) -> bool {
+    pub(super) fn put(
+        &mut self,
+        piece: KitPiece,
+        p: DVec2,
+        yaw: f64,
+        wide: DVec2,
+        gap: f64,
+    ) -> bool {
         let room = Rect {
             mid: p,
             half: wide * 0.5,
@@ -43,7 +50,7 @@ impl Site<'_> {
     }
 
     /// Ground that nothing is built on and grass grows over: a churchyard, a garth, an orchard.
-    fn green(&mut self, r: Rect) {
+    pub(super) fn green(&mut self, r: Rect) {
         self.plan.planted.push(self.plan.taken.len());
         self.plan.taken.push(r);
     }

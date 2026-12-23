@@ -253,6 +253,8 @@ pub const CATALOG: &[PieceInfo] = &[
         "A heap of loose hay, chest high, with a fork left in it."),
     p("woodpile", "Woodpile", "🌲", YARD, Snap::Free, false, [2.0, 1.2, 0.8],
         "Split logs stacked under a little roof."),
+    p("lean_to", "Lean-to shed", "🐎", YARD, Snap::Free, false, [5.2, 3.0, 2.4],
+        "A roof on posts against a wall behind it (-z), boarded at its ends, with what has to stay dry under it: hay, firewood, casks, a cart or a workbench. R rolls which (x = length, y = height at the wall, z = depth). Flag 1 leaves it empty."),
     // A camp.
     p("tent", "Tent", "⛺", CAMP, Snap::Free, false, [2.4, 1.9, 3.4],
         "A ridge tent of patched canvas for two (x = width, y = height, z = length), its door toward you. Open: the flaps tied back, a bed of straw and a blanket inside."),
@@ -290,6 +292,16 @@ pub const CATALOG: &[PieceInfo] = &[
         "Planks on posts reaching 4 m out over a pond or a river bank, with a mooring post."),
     p("skiff", "Skiff", "🚣", WATER, Snap::Free, false, [5.0, 0.8, 1.5],
         "A flat-bottomed boat moored on the water, with oars and a crate."),
+    p("fishing_boat", "Fishing boat", "🎣", WATER, Snap::Free, false, [8.4, 1.0, 2.6],
+        "A fishing boat of lapped strakes: a wheelhouse with lit windows, a mast with a tanned sail furled on its boom, a net drying, baskets of fish (x = length, y = how high the quay is it is tied to, z = breadth). R rolls her colours and what is on her. Flag 1 takes the mast down, 2 / 4 tie her to a quay on her left / right, 8 leaves the lantern off."),
+    p("barge", "Cargo barge", "📦", WATER, Snap::Free, false, [11.6, 1.0, 3.3],
+        "A broad barge with a low cabin and a hold full of casks, logs, sacks, hay or chests under a tarpaulin: R rolls which. Flags as for the fishing boat."),
+    p("houseboat", "Houseboat", "🏡", WATER, Snap::Free, false, [11.0, 1.0, 3.8],
+        "A home on a flat hull: shutters and flower boxes, a porch under a striped cloth, a stove, a garden, firewood and the washing on its roof. R rolls the next one."),
+    p("market_boat", "Market boat", "🍉", WATER, Snap::Free, false, [6.4, 1.0, 1.7],
+        "A slim open boat that sells from the water: fruit, fish, cheese or bread on boards across her, a striped cloth on hoops over them. R rolls the trade."),
+    p("rowing_boat", "Rowing boat", "🚣", WATER, Snap::Free, false, [4.6, 1.0, 1.5],
+        "An open boat of lapped strakes with her oars laid along the seats, and a net, baskets of fish, a cask or a chest in her. R rolls her colours. Flags 2 / 4 tie her to a quay on her left / right."),
     p("boat_lamp", "Boat lantern", "🏮", WATER, Snap::Free, false, [0.7, 2.1, 0.3],
         "A boat's evening light: a pole lashed at the gunwale that leans out over the water, with a paper lantern or a storm lantern under its crook. Size sets the pole's height."),
     // Vantress.
@@ -558,6 +570,7 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
         "umbrella" => &[("Drying", 0), ("Up", 1), ("Shut, in a jar", 2)],
         "timber_stack" => &[("Stack", 0), ("With a sawhorse", 1)],
         "boat_lamp" => &[("Paper lantern", 0), ("Storm lantern", 1)],
+        "fishing_boat" | "barge" => &[("With her mast up", 0), ("Mast down", 1)],
         "roof_plank" => &[
             ("Plank", 0),
             ("With a hand rope", 1),

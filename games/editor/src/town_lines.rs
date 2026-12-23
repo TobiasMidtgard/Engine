@@ -70,6 +70,14 @@ pub const LINES: &[LineKind] = &[
         tip: "A cobbled lane 2.8 m wide, for the back rows of a town.",
     },
     LineKind {
+        key: "strand",
+        label: "Strand",
+        icon: "🌊",
+        width: 10.0,
+        tip: "Sand and pebbles, weed and driftwood 10 m wide. Draw it along the water's edge: \
+              half of it lies under the water.",
+    },
+    LineKind {
         key: "stream",
         label: "Stream",
         icon: "🌊",
@@ -410,7 +418,9 @@ fn ground_hit(
     skip: &HashSet<Entity>,
 ) -> Option<DVec3> {
     let (origin, dir) = view.ray(pos);
-    crate::picking::surface_and_normal(world, origin, dir, &|e| skip.contains(&e))
+    let grass = crate::town::growth(world);
+    let skips = |e: Entity| skip.contains(&e) || grass.contains(&e);
+    crate::picking::surface_and_normal(world, origin, dir, &skips)
         .map(|(p, _)| p)
         .or_else(|| {
             (dir.y < -1e-3).then(|| {
@@ -499,7 +509,7 @@ pub fn brush(
     if ctrl {
         clear_ghost(world, &mut editor.build.lines);
         let (origin, dir) = view.ray(pos);
-        let picked = crate::picking::pick_mesh(world, origin, dir)
+        let picked = crate::town::pick(world, origin, dir)
             .and_then(|(e, _)| crate::town::piece_of(world, e));
         editor.build.doomed = picked;
         if let Some(e) = picked

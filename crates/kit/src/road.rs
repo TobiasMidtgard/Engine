@@ -1,6 +1,7 @@
 //! Roads that lie on the land. A [`KitRoad`] is a line across the country with the lie of the
 //! ground on either side of it: a cobbled street between kerb stones, a cart track with grass
-//! between its ruts, a trodden path or a stream between its banks. The [`crate::KitPlugin`]
+//! between its ruts, a trodden path, a stream between its banks or a strand along the water's
+//! edge. The [`crate::KitPlugin`]
 //! builds its meshes and collider, as it does a piece's: crowned and sagging, following every
 //! rise, its edges breaking up into the grass. Where two roads meet, the lesser one runs in
 //! under the greater and the kerbs of both open for the way through.
@@ -17,7 +18,7 @@ use engine_world::physics::{Collider, ColliderShape, RigidBody};
 use serde::{Deserialize, Serialize};
 
 use crate::build::{Builder, Rng};
-use crate::mats::{Mat, material};
+use crate::mats::{Mat, Wood, material};
 use crate::pieces::landmarks::cloth;
 use crate::pieces::yard::boulder;
 use crate::{KitGhost, KitPart};
@@ -38,8 +39,8 @@ pub type Row = [f32; 2 + ACROSS];
 #[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KitRoad {
-    /// "street", "lane" (a narrow street), "track", "path", "garden" (a narrow path to a door)
-    /// or "stream".
+    /// "street", "lane" (a narrow street), "track", "path", "garden" (a narrow path to a door),
+    /// "stream" or "strand" (sand and pebbles on both sides of the water's edge).
     pub kind: String,
     /// Across, meters.
     pub width: f32,
@@ -52,6 +53,7 @@ pub struct KitRoad {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Sort {
+    Strand,
     Stream,
     Path,
     Track,
@@ -101,6 +103,7 @@ impl KitRoad {
             "track" => Sort::Track,
             "path" | "garden" => Sort::Path,
             "stream" => Sort::Stream,
+            "strand" => Sort::Strand,
             _ => return None,
         })
     }
@@ -336,6 +339,7 @@ impl Way<'_> {
             Sort::Track => 0.08,
             Sort::Path => 0.2,
             Sort::Stream => 0.1,
+            Sort::Strand => 0.16,
         };
         self.half * (1.0 + wander * swell(s.along * 0.8, self.k + side * 2.1))
     }
@@ -380,7 +384,7 @@ impl Way<'_> {
                 let earth = Vec3::new(0.66, 0.59, 0.48) * (1.0 + 0.18 * patch(across, a * 0.6, k));
                 (y, earth.lerp(Vec3::new(0.4, 0.45, 0.22), fall))
             }
-            Sort::Stream => (0.0, Vec3::ONE),
+            Sort::Stream | Sort::Strand => (0.0, Vec3::ONE),
         }
     }
 
@@ -803,11 +807,225 @@ impl Way<'_> {
     }
 }
 
+impl Way<'_> {
+    /// Which side of a strand the water is on (-1 left, 1 right): the lower one.
+    fn seaward(&self) -> f32 {
+        let fall: f32 = self
+            .st
+            .iter()
+            .map(|s| s.ground[0] - s.ground[ACROSS - 1])
+            .sum();
+        if fall < 0.0 { -1.0 } else { 1.0 }
+    }
+
+    /// A strand `off` its middle toward the water: how high it lies, and its shade.
+    fn strand(&self, s: &Station, off: f32, sea: f32) -> (Vec3, Vec3) {
+        let (a, k) = (s.along, self.k);
+        let across = off * sea;
+        let g = self.ground(s, across);
+        let edge = self.edge(s, -sea);
+        // It runs out under the grass on one side and under the water on the other.
+        let fall = smoothstep(-edge + 0.9, -edge - 0.5, off).max(smoothstep(
+            self.half - 0.6,
+            self.half + 0.6,
+            off,
+        ));
+        let ridge = 0.03 * bell(off + 2.1 + 0.5 * swell(a * 0.3, k), 0.5);
+        let y = 0.1 + ridge + 0.016 * patch(off * 0.9, a * 0.8, k) - 0.24 * fall;
+        let y = if s.out { g - 0.12 } else { g + y };
+        // Wet where the last wave ran up, shingle in bands above that, dry sand by the grass.
+        let run = 0.5 * swell(a * 0.45, k + 1.0);
+        let wet = smoothstep(-1.7, -0.7, off + run);
+        let stony = smoothstep(0.1, 0.7, patch(off * 0.8, a * 0.23, k + 2.0));
+        let sand = Vec3::new(1.0, 0.93, 0.78).lerp(Vec3::new(0.74, 0.72, 0.68), 0.7 * stony);
+        let tone = 1.0 + 0.07 * patch(off * 1.7, a * 1.1, k + 5.0);
+        let turf = smoothstep(-edge + 0.9, -edge, off);
+        // (Damp, and full of crumbs of it, where the weed lies.)
+        let line = bell(off + 2.1 + 0.5 * swell(a * 0.3, k), 0.3) * patch(a * 1.3, off, k + 3.0);
+        let sand = sand * (1.0 - 0.35 * line.max(0.0));
+        let shade = (sand * tone * (1.0 - 0.45 * wet)).lerp(Vec3::new(0.5, 0.5, 0.28), turf);
+        (Self::put(s, across, y), shade)
+    }
+}
+
+/// A handful of weed the tide left: brown ribbons, limp on the sand and over each other.
+fn wrack(b: &mut Builder, at: Vec3) {
+    // (Bladder wrack is olive while it is wet, and nearly black when it has dried.)
+    let dry = b.rng.f();
+    let dye = Vec3::new(0.09, 0.075, 0.022).lerp(Vec3::new(0.035, 0.024, 0.014), dry);
+    let first = b.rng.range(0.0, TAU);
+    for i in 0..4 + b.rng.pick(3) {
+        let to = Vec2::from_angle(first + i as f32 * 2.4 + b.rng.s() * 0.5);
+        let from = to * b.rng.range(-0.16, 0.05);
+        let (long, wide) = (b.rng.range(0.12, 0.4), b.rng.range(0.014, 0.034));
+        let (k, bend) = (b.rng.range(0.0, TAU), b.rng.s() * 0.5);
+        let lift = 0.006 + 0.004 * i as f32;
+        let ribbon = |u: f32, v: f32| {
+            let sway = 0.035 * (v * 7.0 + k).sin() + bend * long * v * v;
+            let half = (u - 0.5) * wide * (1.0 - (v * 2.0 - 1.0).powi(4) * 0.7);
+            let on = from + to * (long * v) + to.perp() * (sway + half);
+            let up = lift + 0.007 * (v * 9.0 + k * 2.0).sin() + 0.3 * half;
+            at + Vec3::new(on.x, up, on.y)
+        };
+        b.tinted(dye * b.rng.range(0.7, 1.35));
+        let weed = cloth(1, 5, &ribbon, &|_, _| Vec3::ONE);
+        b.add(Mat::Linen, &weed, Vec3::ZERO, Quat::IDENTITY);
+    }
+    b.plain();
+}
+
+/// A tree the sea has had for years, lying `along` the strand at `at`: bent, thicker at its
+/// foot, its branches broken off short, bleached to silver.
+fn driftwood(b: &mut Builder, at: Vec3, along: Vec3) {
+    let (half, r) = (b.rng.range(0.4, 1.4), b.rng.range(0.045, 0.11));
+    let across = Vec3::new(along.z, 0.0, -along.x);
+    let (k, bend) = (b.rng.range(0.0, TAU), b.rng.range(0.03, 0.12) * half);
+    let trunk = |u: f32| {
+        at + along * (half * u)
+            + across * (bend * (u * 2.3 + k).sin() + bend * 0.35 * (u * 6.1 + k).sin())
+            + Vec3::Y * (r * 0.62 + 0.02 * (u * 3.0 + k).cos().max(0.0))
+    };
+    // (The boards' own brown is dark: this is what makes a pale grey of it.)
+    let silver = Vec3::new(5.2, 10.4, 20.5) * b.rng.range(0.8, 1.1);
+    let thick = |u: f32| r * (1.0 - 0.28 * u + 0.09 * (u * 11.0 + k).sin());
+    b.tinted(silver);
+    limb(b, &trunk, &thick, 12, 8);
+    for i in 0..1 + b.rng.pick(3) {
+        let u = b.rng.range(-0.55, 0.75);
+        let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let foot = trunk(u);
+        let way = (along * b.rng.range(0.3, 1.0)
+            + across * side * b.rng.range(0.5, 1.0)
+            + Vec3::Y * b.rng.range(0.1, 0.8))
+        .normalize();
+        let long = half * b.rng.range(0.16, 0.42);
+        let twig = |v: f32| {
+            let v = v * 0.5 + 0.5;
+            foot + way * (long * v) + along * (0.18 * long * v * v)
+        };
+        let thin = thick(u) * b.rng.range(0.35, 0.55);
+        b.tinted(silver * b.rng.range(0.75, 1.05));
+        limb(b, &twig, &|v| thin * (0.8 - 0.35 * v), 4, 6);
+    }
+    b.plain();
+}
+
+/// Round wood along `line`, as thick as `thick` says, from -1 to 1, its ends worn round.
+fn limb(
+    b: &mut Builder,
+    line: &dyn Fn(f32) -> Vec3,
+    thick: &dyn Fn(f32) -> f32,
+    n: usize,
+    sides: u32,
+) {
+    let mut mesh = Mesh::default();
+    let mut run = 0.0;
+    let mut last = line(-1.0);
+    // (Two rings more at each end, where it closes.)
+    let rings: Vec<(f32, f32)> = [(-1.0, 0.0), (-0.995, 0.62)]
+        .into_iter()
+        .chain((1..n).map(|i| (i as f32 / n as f32 * 2.0 - 1.0, 1.0)))
+        .chain([(0.995, 0.62), (1.0, 0.0)])
+        .collect();
+    for (j, &(u, share)) in rings.iter().enumerate() {
+        let p = line(u);
+        run += p.distance(last);
+        last = p;
+        let way = (line((u + 0.05).min(1.0)) - line((u - 0.05).max(-1.0))).normalize_or(Vec3::X);
+        let side = way.cross(Vec3::Y).normalize_or(Vec3::Z);
+        let up = side.cross(way);
+        let (r, end) = (thick(u), (1.0 - share) * u.signum());
+        for i in 0..=sides {
+            let (sin, cos) = (TAU * i as f32 / sides as f32).sin_cos();
+            // (Not quite round, and no two rings alike.)
+            let knot = 1.0 + 0.09 * (3.0 * cos + 2.0 * sin + u * 9.0).sin();
+            let out = side * cos + up * sin;
+            let normal = (out * share + way * end).normalize_or(out);
+            let uv = Vec2::new(i as f32 / sides as f32 * TAU * r, run) / crate::grain::LENGTH;
+            let mut v = Vertex::new(p + out * (r * share * knot), normal, uv);
+            let dark = 0.72 + 0.28 * knot * (0.5 + 0.5 * sin).max(0.3);
+            v.color = [dark, dark, dark, 1.0];
+            mesh.vertices.push(v);
+        }
+        if j > 0 {
+            let row = sides + 1;
+            let at = j as u32 * row;
+            for i in 0..sides {
+                let (a, c) = (at + i, at + i + 1);
+                mesh.indices.extend([a - row, a, c - row, a, c, c - row]);
+            }
+        }
+    }
+    b.add(Mat::Sawn(Wood::Boards), &mesh, Vec3::ZERO, Quat::IDENTITY);
+}
+
+/// What the sea leaves on a strand: pebbles in bands, a line of weed as far as the last tide
+/// came, a grey log here and there, and the first grass above.
+fn strand_goods(way: &Way, b: &mut Builder, from: f32, to: f32) {
+    let sea = way.seaward();
+    let mut a = from;
+    while a < to {
+        a += b.rng.range(0.14, 0.4);
+        let s = way.at(a);
+        let stones = 1 + b.rng.pick(3);
+        for _ in 0..stones {
+            let off = b.rng.range(-0.86, 0.3) * way.half;
+            let stony = patch(off * 0.8, s.along * 0.23, way.k + 2.0);
+            if stony < 0.1 && b.rng.f() < 0.8 {
+                continue;
+            }
+            let p = way.strand(&s, off, sea).0;
+            if way.open(p, 0.05) {
+                continue;
+            }
+            let large = b.rng.f() < 0.05;
+            let r = b.rng.range(0.03, 0.085) * if large { 3.0 } else { 1.0 };
+            let (turn, k) = (b.rng.range(0.0, TAU), b.rng.range(0.0, 9.0));
+            b.vary(0.25);
+            let size = Vec3::new(r * 1.6, r * 0.8, r * 1.2);
+            boulder(b, p + Vec3::Y * r * 0.1, size, turn, k, 6);
+        }
+        // Weed, thrown up in a line that wanders.
+        if b.rng.f() < 0.75 {
+            let off = -2.1 - 0.5 * swell(s.along * 0.3, way.k) + b.rng.s() * b.rng.f() * 0.5;
+            let p = way.strand(&s, off, sea).0;
+            if !way.open(p, 0.1) {
+                wrack(b, p);
+            }
+        }
+        // The first grass, in tufts.
+        if b.rng.f() < 0.8 {
+            let off = -way.edge(&s, -sea) + b.rng.range(-0.3, 0.9);
+            let p = way.strand(&s, off, sea).0;
+            if !way.open(p, 0.1) {
+                let tall = b.rng.range(0.12, 0.42);
+                tuft(b, p - Vec3::Y * 0.012, tall);
+            }
+        }
+    }
+    // Driftwood.
+    let mut a = from + b.rng.range(0.0, 14.0);
+    while a < to {
+        let s = way.at(a);
+        a += b.rng.range(9.0, 22.0);
+        let off = b.rng.range(-0.75, -0.35) * way.half;
+        let p = way.strand(&s, off, sea).0;
+        if way.open(p, 1.2) {
+            continue;
+        }
+        let along = Vec3::new(s.side.y, 0.0, -s.side.x);
+        let turn = Quat::from_rotation_y(b.rng.s() * 0.6);
+        driftwood(b, p, turn * along);
+    }
+    b.plain();
+}
+
 /// The grass of a stretch of road: turf leaning in over both its edges, and between the ruts
 /// of a track. It thins out into whatever grows beyond.
 fn verge(way: &Way, from: usize, to: usize) -> (Vec3, GrassField) {
     const CELL_M: f32 = 0.34;
     let wide = way.half + 1.9;
+    let sea = way.seaward();
     let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
     for s in &way.st[from..=to] {
         (lo, hi) = (lo.min(s.mid - wide), hi.max(s.mid + wide));
@@ -822,6 +1040,7 @@ fn verge(way: &Way, from: usize, to: usize) -> (Vec3, GrassField) {
             Sort::Path => 0.17,
             Sort::Track => 0.2,
             Sort::Stream => 0.34,
+            Sort::Strand => 0.3,
         },
         width: 0.009,
         clump_height: 0.45,
@@ -883,6 +1102,12 @@ fn verge(way: &Way, from: usize, to: usize) -> (Vec3, GrassField) {
                     let grown = smoothstep(way.half + 0.1, way.half + 0.5, off);
                     let out = 1.0 - smoothstep(way.half + 1.0, way.half + 1.8, off);
                     (way.bank(&s, off).0.max(g), 0.9 * grown * out)
+                }
+                Sort::Strand if side == sea => (g, 0.0),
+                Sort::Strand => {
+                    let grown = smoothstep(edge - 0.8, edge + 0.4, off);
+                    let out = 1.0 - smoothstep(edge + 0.8, edge + 1.7, off);
+                    (way.strand(&s, -off, sea).0.y.max(g), 0.8 * grown * out)
                 }
             };
             let point = Vec3::new(p.x, top, p.y);
@@ -963,6 +1188,14 @@ pub fn raise(road: &KitRoad, others: &[Crossing], plain: bool) -> Vec<Stretch> {
                 way.top(s, off * side)
             }));
         }
+        Sort::Strand => {
+            const N: usize = 17;
+            let sea = way.seaward();
+            sheets.push(Sheet::new(&way, Mat::Sand, N, &|s, i| {
+                let across = (i as f32 / (N - 1) as f32 * 2.0 - 1.0) * (half + 0.6);
+                way.strand(s, across * sea, sea)
+            }));
+        }
         Sort::Stream => {
             let bank = |s: &Station, off: f32, side: f32| {
                 let (y, shade) = way.bank(s, off);
@@ -1037,6 +1270,7 @@ pub fn raise(road: &KitRoad, others: &[Crossing], plain: bool) -> Vec<Stretch> {
                 Sort::Track => track_goods(&way, &mut b, a, z),
                 Sort::Path => path_goods(&way, &mut b, a, z),
                 Sort::Stream => stream_goods(&way, &mut b, a, z),
+                Sort::Strand => strand_goods(&way, &mut b, a, z),
             }
             meshes.extend(b.meshes.into_iter().map(|(mat, _, m)| (mat, m)));
         }
@@ -1227,7 +1461,8 @@ pub fn lay_roads(
 mod tests {
     use super::*;
 
-    const KINDS: [(&str, f32); 5] = [
+    const KINDS: [(&str, f32); 6] = [
+        ("strand", 10.0),
         ("street", 4.6),
         ("track", 3.4),
         ("path", 1.6),
@@ -1253,7 +1488,9 @@ mod tests {
     #[test]
     fn no_ground_shows_through_a_road_across_a_slope() {
         for (kind, width) in KINDS {
-            let r = road(kind, width, &BEND);
+            // (What is wider takes its bends wider.)
+            let bend = BEND.map(|p| p * (width / 4.6).max(1.0));
+            let r = road(kind, width, &bend);
             let stretches = raise(&r, &[], false);
             assert!(
                 stretches.len() >= 2,
@@ -1270,8 +1507,10 @@ mod tests {
                     let ends = p
                         .xz()
                         .distance(line[0].xz())
-                        .min(p.xz().distance(BEND[3].xz()));
-                    if near.fold(f32::MAX, f32::min) < width * 0.36 && ends > 2.5 {
+                        .min(p.xz().distance(bend[3].xz()));
+                    if near.fold(f32::MAX, f32::min) < width * 0.36
+                        && ends > (width * 0.42).max(2.5)
+                    {
                         seen += 1;
                         buried += (p.y < hills(p) + 0.004) as u32;
                     }

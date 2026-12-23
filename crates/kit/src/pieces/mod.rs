@@ -3,6 +3,7 @@
 
 pub mod arena;
 pub mod basin;
+pub mod boats;
 pub mod camp;
 pub mod castle;
 pub mod church;
@@ -23,6 +24,7 @@ pub mod props;
 pub mod quarry;
 pub mod rain;
 pub mod roofs;
+pub mod shed;
 pub mod square;
 pub mod street;
 pub mod sump;
@@ -94,6 +96,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "pond" => yard::pond(p, b),
         "bridge" => yard::bridge(p, b),
         "woodpile" => props::woodpile(p, b),
+        "lean_to" => shed::lean_to(p, b),
         "plinth" => props::plinth(p, b),
         "raft" => water::raft(p, b),
         "rope_bridge" => water::rope_bridge(p, b),
@@ -105,6 +108,11 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "lantern" => water::lantern(p, b),
         "boat_lamp" => water::boat_lamp(p, b),
         "skiff" => water::skiff(p, b),
+        "fishing_boat" => boats::fishing_boat(p, b),
+        "barge" => boats::barge(p, b),
+        "houseboat" => boats::houseboat(p, b),
+        "market_boat" => boats::market_boat(p, b),
+        "rowing_boat" => boats::rowing_boat(p, b),
         "pile_bridge" => crossings::pile_bridge(p, b),
         "pile_walk" => crossings::pile_walk(p, b),
         "quay_piles" => crossings::quay_piles(p, b),

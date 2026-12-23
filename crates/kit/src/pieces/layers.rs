@@ -64,6 +64,10 @@ pub const TIGHTROPE: u32 = 0;
 pub const CLOTHESLINE: u32 = 1;
 pub const LANTERNS: u32 = 2;
 pub const ZIPLINE: u32 = 3;
+/// With a post under both ends, [`LINE_HIGH`] tall: washing in a garden.
+pub const LINE_POSTS: u32 = 4;
+/// How high over the ground a line on posts of its own hangs.
+pub const LINE_HIGH: f32 = 1.95;
 
 /// A rope rail: thin posts with red caps and two ropes between them, along x at `z`.
 pub(crate) fn rope_rail(b: &mut Builder, half: f32, z: f32, y: f32) {
@@ -579,6 +583,16 @@ pub fn line(p: &KitPiece, b: &mut Builder) {
     };
     eye(b, a);
     eye(b, e);
+    if p.flags & LINE_POSTS != 0 {
+        for q in [a, e] {
+            let foot = q - Vec3::Y * LINE_HIGH;
+            b.vary(0.12);
+            b.post(Mat::Beam, 0.055, 0.045, LINE_HIGH + 0.12, foot, 7);
+            let half = Vec3::Y * LINE_HIGH * 0.5;
+            let size = Vec3::new(0.11, LINE_HIGH, 0.11);
+            b.solid(Mat::Beam, size, foot + half, Quat::IDENTITY);
+        }
+    }
     match p.flags & 3 {
         CLOTHESLINE => {
             b.rope(Mat::Rope, a, e, sag, 0.012);

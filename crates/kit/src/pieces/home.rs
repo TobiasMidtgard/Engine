@@ -2223,24 +2223,18 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
         let (t0, t1) = (t - wide * 0.5 / h, t + wide * 0.5 / h);
         let e = 0.004;
         b.vary(0.15);
-        b.add(
-            Mat::Iron,
-            &lathe(
-                &[
-                    [belly(t0), t0 * h],
-                    [belly(t0) + e, t0 * h],
-                    [belly(t1) + e, t1 * h],
-                    [belly(t1), t1 * h],
-                ],
-                if near {
-                    (staves as u32 * 2).max(20)
-                } else {
-                    16
-                },
-            ),
-            Vec3::ZERO,
-            Quat::IDENTITY,
-        );
+        let hoop = [
+            [belly(t0), t0 * h],
+            [belly(t0) + e, t0 * h],
+            [belly(t1) + e, t1 * h],
+            [belly(t1), t1 * h],
+        ];
+        let hoop = if near {
+            lathe(&hoop, (staves as u32 * 2).max(20))
+        } else {
+            lathe(&hoop[1..3], 14)
+        };
+        b.add(Mat::Iron, &hoop, Vec3::ZERO, Quat::IDENTITY);
         if near {
             b.ball(Mat::Iron, 0.008, Vec3::new(belly(t) + e, t * h, 0.0), 6);
         }

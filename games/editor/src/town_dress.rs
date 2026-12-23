@@ -900,8 +900,7 @@ pub fn brush(
         return true;
     };
     let (origin, dir) = view.ray(pos);
-    let Some(b) =
-        crate::picking::pick_mesh(world, origin, dir).and_then(|(e, _)| house_of(world, e))
+    let Some(b) = crate::town::pick(world, origin, dir).and_then(|(e, _)| house_of(world, e))
     else {
         return true;
     };

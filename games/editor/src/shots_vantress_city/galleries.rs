@@ -23,6 +23,11 @@ thread_local! {
     static AIR: std::cell::RefCell<Vec<Strung>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Every line strung so far.
+pub(super) fn strung() -> Vec<Strung> {
+    AIR.with(|a| a.borrow().clone())
+}
+
 pub(super) fn clear_the_air() {
     AIR.with(|a| a.borrow_mut().clear());
 }
@@ -49,7 +54,7 @@ pub(super) fn rope_line(world: &mut World, from: DVec3, to: DVec3, sag: f32, kin
 
 impl Strung {
     /// Whether it goes through `space`.
-    fn crosses(&self, space: &Space) -> bool {
+    pub(super) fn crosses(&self, space: &Space) -> bool {
         let long = self.from.distance(self.to);
         // (Most hang at the other end of the city.)
         let mid = (self.from + self.to) * 0.5;
@@ -68,7 +73,7 @@ impl Strung {
 
 impl Set {
     /// What it takes up; a catwalk with who walks on it.
-    fn space(&self) -> Space {
+    pub(super) fn space(&self) -> Space {
         let head = if self.what == "catwalk" { 0.9 } else { 0.0 };
         Space {
             at: self.at - DVec3::Y * self.tall.1,
@@ -103,7 +108,7 @@ fn homes(houses: &[House]) -> impl Iterator<Item = (usize, &House, &Made, impl F
 /// none in Argent Heights.
 pub(super) fn planned_galleries(houses: &[House], quays: &Quays) -> Vec<(usize, Gallery)> {
     let set = SET.with(|s| s.borrow().clone());
-    let air = AIR.with(|a| a.borrow().clone());
+    let air = strung();
     // (Every house's own box is in the list, and so is each gallery once it is up.)
     let mut stands: Vec<(Option<&Set>, Space)> = set.iter().map(|s| (Some(s), s.space())).collect();
     let mut out = Vec::new();

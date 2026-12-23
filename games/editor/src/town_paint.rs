@@ -381,7 +381,7 @@ pub fn brush(
         return true;
     };
     let (origin, dir) = view.ray(pos);
-    let Some((hit, _)) = crate::picking::pick_mesh(world, origin, dir) else {
+    let Some((hit, _)) = crate::town::pick(world, origin, dir) else {
         return true;
     };
     let house = dress::house_of(world, hit).filter(|_| !keys.alt);
