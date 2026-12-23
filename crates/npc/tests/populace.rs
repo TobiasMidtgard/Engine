@@ -1411,6 +1411,74 @@ fn the_supper_cooked_out_is_eaten_out_at_a_table_before_the_door() {
 }
 
 #[test]
+fn of_an_evening_folk_come_out_to_the_fire_pit_and_sit_round_it_on_the_ground() {
+    use engine_npc::cold::Cold;
+    use engine_npc::populace::{PieceKind, PlanPiece};
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut plan = furnished();
+    let pit = DVec3::new(-30.0, DECK, 5.5);
+    plan.pieces.push(PlanPiece {
+        kind: PieceKind::FirePit,
+        at: pit,
+        yaw: 0.0,
+        half: DVec2::new(0.45, 0.45),
+        tall: 0.2,
+    });
+    // As the west raft goes out to the inn, one stays home.
+    let (mut app, folk) = lagoon_of(plan, 18.4, 1.0, 0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::evening::Evenings>()
+        .in_100 = Some(0);
+    app.world.resource_mut::<Cold>().warm_in_100 = Some(100);
+    let mut cursor = app
+        .world
+        .resource::<Messages<AnimationTrigger>>()
+        .get_cursor();
+    let (mut most, mut lit, mut through) = (0usize, false, None);
+    let mut fired: Vec<String> = Vec::new();
+    for f in 0..(60 * 150) {
+        app.update();
+        fired.extend(
+            cursor
+                .read(app.world.resource::<Messages<AnimationTrigger>>())
+                .map(|t| t.name.clone()),
+        );
+        if f % 15 != 0 {
+            continue;
+        }
+        through = through.or(inside_a_piece(&app, &folk));
+        let sat = folk
+            .iter()
+            .filter(|&&e| {
+                let down = app
+                    .world
+                    .get::<AnimationParams>(e)
+                    .is_some_and(|a| a.get("sit_ground") > 0.5);
+                let r = flat(pos(&app, e), pit);
+                down && (0.7..1.5).contains(&r)
+            })
+            .count();
+        most = most.max(sat);
+        lit |= app
+            .world
+            .query::<&Name>()
+            .iter(&app.world)
+            .any(|n| n.as_str() == "pit fire");
+    }
+    let count = |n: &str| fired.iter().filter(|f| *f == n).count();
+    eprintln!(
+        "sat {most}; poke {}, hands {}",
+        count("poke_fire"),
+        count("warm_hands_seated")
+    );
+    assert!(lit, "the fire lit");
+    assert!(most >= 2, "sat round it: {most}");
+    assert!(count("poke_fire") + count("warm_hands_seated") >= 2);
+    assert_eq!(through, None, "walked through a piece");
+}
+
+#[test]
 fn of_a_fine_evening_a_household_with_a_bench_sits_out_on_it() {
     use engine_npc::evening::Evenings;
     let (mut app, folk) = lagoon_of(furnished(), 18.4, 1.0, 0);

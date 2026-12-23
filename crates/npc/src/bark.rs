@@ -231,6 +231,8 @@ pub enum BarkLine {
     PassingBy,
     /// Round a brazier on a cold day: "Bitter out, isn't it?"
     Bitter,
+    /// Sat round a fire of an evening, beginning a yarn: "Did I ever tell you about...".
+    Yarn,
     /// A fisher at the landing crying the catch: "Fresh fish! Fresh off the boat!"
     FreshFish,
     /// One on the quay throwing a line to a boat coming in: "Line coming!"
@@ -385,6 +387,7 @@ impl BarkLine {
             BarkLine::OldDays => "old_days",
             BarkLine::PassingBy => "passing_by",
             BarkLine::Bitter => "bitter",
+            BarkLine::Yarn => "yarn",
             BarkLine::FreshFish => "fresh_fish",
             BarkLine::Line => "line",
             BarkLine::SnowDay => "snow_day",
@@ -997,6 +1000,13 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Herring! Still kicking, these!",
             "Fish, fresh fish! Come and get them!",
             "Caught this morning! Who'll have fish?",
+        ],
+        Yarn => &[
+            "Did I ever tell you about the winter the bay froze?",
+            "My grandfather swore he saw it, out past the point.",
+            "Now this was before your time...",
+            "So there we were, three days out, and not a fish.",
+            "You'll not believe what the miller told me.",
         ],
         Bitter => &[
             "Bitter out, isn't it?",

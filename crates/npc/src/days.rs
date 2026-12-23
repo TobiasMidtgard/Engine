@@ -2878,6 +2878,33 @@ pub(crate) fn live_days(
                     })
                     .collect()
             };
+            // Those sentenced who are not townsfolk (the hero): by their bodies.
+            let mut folk = folk;
+            if !frames.is_empty() {
+                let outside: Vec<Entity> = law
+                    .stocks
+                    .culprits()
+                    .filter(|&e| !folk.iter().any(|f| f.who == e))
+                    .collect();
+                for who in outside {
+                    let Ok(t) = bodies.get(who) else { continue };
+                    folk.push(crate::stocks::Townsfolk {
+                        who,
+                        pos: t.translation,
+                        id: law
+                            .names
+                            .get(who)
+                            .map_or("stranger".into(), |n| n.as_str().to_string()),
+                        house: String::new(),
+                        child: false,
+                        elder: false,
+                        guard: false,
+                        calm: true,
+                        at_leisure: false,
+                        passing: false,
+                    });
+                }
+            }
             law.stocks
                 .tend(&frames, &folk, now, clock.total_hours(), fair, &mut events);
             for (who, at, line) in std::mem::take(&mut law.stocks.said) {
@@ -4986,13 +5013,25 @@ pub(crate) fn live_days(
                     .pieces
                     .iter()
                     .enumerate()
-                    .filter(|(_, p)| p.kind == crate::street::PieceKind::Brazier)
+                    .filter(|(_, p)| {
+                        matches!(
+                            p.kind,
+                            crate::street::PieceKind::Brazier | crate::street::PieceKind::FirePit
+                        )
+                    })
                     .map(|(k, p)| {
                         // A place in the ring is come to from just outside it (where the
                         // ground is walkable; the place itself is under the basket's rim).
+                        // Round a fire pit, room to sit leant back.
+                        let pit = p.kind == crate::street::PieceKind::FirePit;
+                        let out = if pit {
+                            crate::cold::PIT_M + crate::cold::LEANT_BACK_M + 0.3
+                        } else {
+                            crate::cold::FROM_M
+                        };
                         let ring = crate::cold::Cold::ring(p, |q| {
-                            let from = p.at + (q - p.at).normalize_or_zero() * crate::cold::FROM_M;
-                            ctx.walkable(from) && !street.near(q, 0.25)
+                            let from = p.at + (q - p.at).normalize_or_zero() * out;
+                            ctx.walkable(from) && (!pit || ctx.walkable(q)) && !street.near(q, 0.25)
                         });
                         (k, ring)
                     })
@@ -5069,11 +5108,20 @@ pub(crate) fn live_days(
                         passing,
                         calm,
                         out: indoors.is_none_or(|ind| !ind.sheltered(pos)),
+                        child: crate::play::child(i.1),
                     }
                 })
                 .collect();
-            law.cold
-                .tend(&folk, &law.street, feels, day, hour, now, &mut events);
+            law.cold.tend(
+                &folk,
+                &law.street,
+                feels,
+                raining,
+                day,
+                hour,
+                now,
+                &mut events,
+            );
             law.cold.show(&law.street, &mut commands);
             for (who, at, line) in std::mem::take(&mut law.cold.said) {
                 law.barks.say_quietly(now, who, line, at);

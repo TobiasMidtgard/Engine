@@ -18,6 +18,18 @@
 //!   the coals, the fire before its hands: param `warm_hands`) a while ([`WARM_S`]). Two or
 //!   more talk by turns ([`TURN_S`], `talk_gesture`; the hands come off the fire to talk), the
 //!   cold first ([`BarkLine::Bitter`]).
+//! * **A fire pit of an evening.** A town's fire pits ([`PieceKind::FirePit`]: a ring of
+//!   stones on a green, a beach or a quay) are lit on dry evenings ([`PIT_H`]), cold or not:
+//!   flames, embers and a flickering light drawn here. One with nothing to do (out, or at
+//!   home) within [`SIT_REACH_M`] goes over now and then ([`SIT_IN_100`]), and one passing
+//!   close may stop, and sits down on the ground round it a while ([`SIT_S`]), facing the
+//!   fire ([`PIT_M`] from
+//!   its middle; params `sit_ground`, `ground_pose`): cross-legged, knees up with the arms round
+//!   them (a child mostly), or leant back on its hands a little further out
+//!   ([`LEANT_BACK_M`]). Sitting, each now and then pokes the fire with a stick (one at a time,
+//!   trigger `poke_fire`) or holds its hands out to it (`warm_hands_seated`); they talk by
+//!   turns, a yarn to start ([`BarkLine::Yarn`]), and get up before they walk off
+//!   ([`RISE_S`]).
 //! * **Yawning.** In the last [`YAWN_BEFORE_H`] before its bed, or late ([`YAWN_LATE_H`]), one
 //!   awake and calm yawns now and then (trigger `yawn`, by lot each [`YAWN_EVERY_S`], at most
 //!   once in [`YAWN_GAP_S`]).
@@ -27,7 +39,9 @@
 //! when the Thames froze and fairs were held on the ice (the Frost Fair of 1683–84), and the
 //! ring of men round a fire basket at a street corner in Victorian photographs. In the games:
 //! Kingdom Come: Deliverance's guards warming their hands at braziers on winter nights, and
-//! The Witcher 3's villagers huddled round fires in Velen.
+//! The Witcher 3's villagers huddled round fires in Velen. The open fire of an evening is
+//! older still: the fishers' fire on the strand, the harvesters' and the shepherds' fires,
+//! where the day's news and the old stories went round.
 
 use engine_core::prelude::*;
 use engine_render::{LampFlicker, MeshRenderer, PointLight, Shape, StandardMaterial};
@@ -87,6 +101,41 @@ pub const GOING_MOST_S: f64 = 60.0;
 /// nobody talks.
 pub const TURN_S: [f64; 2] = [2.5, 6.0];
 pub const QUIET_IN_100: u64 = 30;
+/// Fire pits are lit between these hours on a dry day.
+pub const PIT_H: [f64; 2] = [18.0, 23.0];
+/// Round a fire pit, sat on the ground: the spot this far from the fire's middle (the
+/// animation's `FIRE_AT`), one leant back on its hands this much further out; up to this many.
+pub const PIT_M: f64 = 0.85;
+pub const LEANT_BACK_M: f64 = 0.55;
+pub const PIT_MOST: usize = 7;
+/// One with nothing to do this near a lit fire pit (m) goes over and sits: this many in a
+/// hundred each window; one on its way somewhere (to the inn, home) within [`SIT_PASS_M`]
+/// this many. It sits this long (s, by lot),
+/// one passing [`STOP_S`].
+pub const SIT_REACH_M: f64 = 30.0;
+pub const SIT_PASS_M: f64 = 12.0;
+pub const SIT_IN_100: u64 = 60;
+pub const SIT_STOP_IN_100: u64 = 30;
+pub const SIT_S: [f64; 2] = [180.0, 480.0];
+/// It sits down this long after it gets to its place (s, turned to the fire first), and is
+/// down after [`DOWN_S`]; getting up takes this long (s) before it walks off.
+pub const SIT_AFTER_S: f64 = 0.5;
+pub const DOWN_S: f64 = 2.6;
+pub const RISE_S: f64 = 2.6;
+/// How each sits (`ground_pose`), in a hundred: cross-legged, then knees up; the rest leant
+/// back. A child sits knees up but for this many.
+pub const CROSS_IN_100: u64 = 50;
+pub const KNEES_IN_100: u64 = 30;
+pub const CHILD_OTHER_IN_100: u64 = 25;
+/// Sat at a fire pit: a lot drawn each this long (s, by lot): this many in a hundred poke the
+/// fire (one at a time at a fire), this many hold their hands out to it; each takes this long
+/// (s).
+pub const FIRE_TURN_S: [f64; 2] = [7.0, 18.0];
+pub const POKE_IN_100: u64 = 30;
+pub const HANDS_IN_100: u64 = 40;
+pub const POKE_S: f64 = 4.4;
+pub const HANDS_S: f64 = 4.0;
+
 /// Yawning: in the last this long before its bed (hours), or after this hour; a lot drawn each
 /// this long (s), this many in a hundred; never twice in this long (s).
 pub const YAWN_BEFORE_H: f64 = 1.2;
@@ -105,6 +154,15 @@ fn between(h: u64, [lo, hi]: [f64; 2]) -> f64 {
 
 fn flat(a: DVec3, b: DVec3) -> f64 {
     DVec2::new(a.x - b.x, a.z - b.z).length()
+}
+
+/// How far out from a fire's middle those round it are warmed (m).
+fn reach_of(b: &crate::street::Piece) -> f64 {
+    if b.kind == PieceKind::FirePit {
+        PIT_M + LEANT_BACK_M
+    } else {
+        RING_M
+    }
 }
 
 /// How warm the air feels (°C): `temp_c`, less the chill of `wind_ms` and the wet.
@@ -159,6 +217,7 @@ pub struct Warmfolk {
     pub calm: bool,
     /// Out of doors.
     pub out: bool,
+    pub child: bool,
 }
 
 /// One at a brazier (or on its way).
@@ -174,8 +233,19 @@ pub struct Warmer {
     pub since: f64,
     pub there: Option<f64>,
     pub until: f64,
-    /// Said how cold it is this time.
+    /// Said how cold it is this time (or begun a yarn).
     pub spoke: bool,
+    /// At a fire pit, sat on the ground: how (`ground_pose`), since when, and getting up
+    /// (since when).
+    pub pit: bool,
+    pub pose: u8,
+    pub sat: Option<f64>,
+    pub rise: Option<f64>,
+    /// Its next poke or warm (when), busy with one until, lots drawn so far.
+    pub next: f64,
+    pub busy_until: f64,
+    pub poke_until: f64,
+    pub acts: u32,
 }
 
 /// What one at a brazier does.
@@ -186,6 +256,8 @@ pub struct Goal {
     pub face: Option<DVec3>,
     pub warm: bool,
     pub talk: (f32, u8),
+    /// Sat on the ground, and how (`ground_pose`).
+    pub sit: Option<u8>,
 }
 
 /// The cold: braziers, those round them, and the hunch and yawns on each body.
@@ -214,8 +286,10 @@ pub struct Cold {
     day: u64,
     turns: Vec<(usize, Option<Entity>, f64, u8)>,
     left: Vec<Entity>,
-    /// The coals and light drawn at each lit brazier.
+    /// The coals (or the fire) and light drawn at each lit brazier or fire pit.
     glows: Vec<(usize, Entity, Entity)>,
+    /// Each fire pit's stones and wood, drawn lit or not: (piece, where, root).
+    hearths: Vec<(usize, DVec3, Entity)>,
     /// Each body's hunch now, and its last yawn (when).
     hunch: std::collections::HashMap<Entity, f32>,
     yawned: std::collections::HashMap<Entity, f64>,
@@ -250,7 +324,7 @@ impl Cold {
         self.lit
             .iter()
             .filter_map(|&k| street.pieces.get(k))
-            .any(|b| flat(b.at, p) <= RING_M + 0.6 && (b.at.y - p.y).abs() < 2.0)
+            .any(|b| flat(b.at, p) <= reach_of(b) + 0.6 && (b.at.y - p.y).abs() < 2.0)
     }
 
     /// Are the rings to be worked out again (the street changed, or one has no place and a
@@ -271,23 +345,29 @@ impl Cold {
         b: &crate::street::Piece,
         mut open: impl FnMut(DVec3) -> bool,
     ) -> Vec<(DVec3, DVec3)> {
-        (0..RING_MOST)
+        let (r, most) = if b.kind == PieceKind::FirePit {
+            (PIT_M, PIT_MOST)
+        } else {
+            (RING_M, RING_MOST)
+        };
+        (0..most)
             .map(|k| {
-                let a = f64::from(b.yaw) + k as f64 * std::f64::consts::TAU / RING_MOST as f64;
+                let a = f64::from(b.yaw) + k as f64 * std::f64::consts::TAU / most as f64;
                 let out = DVec3::new(a.sin(), 0.0, a.cos());
-                (b.at + out * RING_M, -out)
+                (b.at + out * r, -out)
             })
             .filter(|(p, _)| open(*p))
             .collect()
     }
 
-    /// One step: braziers lit or out, folk going over, talk round the fire.
+    /// One step: braziers and fire pits lit or out, folk going over, talk round the fire.
     #[allow(clippy::too_many_arguments)]
     pub fn tend(
         &mut self,
         folk: &[Warmfolk],
         street: &Street,
         feels: f32,
+        wet: bool,
         day: u64,
         hour: f64,
         now: f64,
@@ -303,16 +383,19 @@ impl Cold {
         self.at.extend(folk.iter().map(|f| (f.who, f.pos)));
         let lighting =
             !self.quiet && feels < BRAZIER_C && (BRAZIER_H[0]..BRAZIER_H[1]).contains(&hour);
+        let pits = !self.quiet && !wet && (PIT_H[0]..PIT_H[1]).contains(&hour);
         let was = std::mem::take(&mut self.lit);
-        if lighting {
-            self.lit = street
-                .pieces
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| p.kind == PieceKind::Brazier)
-                .map(|(k, _)| k)
-                .collect();
-        }
+        self.lit = street
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| match p.kind {
+                PieceKind::Brazier => lighting,
+                PieceKind::FirePit => pits,
+                _ => false,
+            })
+            .map(|(k, _)| k)
+            .collect();
         for &k in self.lit.iter().filter(|k| !was.contains(k)) {
             events.push(StoryEvent {
                 kind: "brazier_lit".into(),
@@ -323,56 +406,77 @@ impl Cold {
         let find = |who: Entity| folk.iter().find(|f| f.who == who);
         let lit = self.lit.clone();
         let mut gone = Vec::new();
-        self.warmers.retain(|w| {
-            let keep = lit.contains(&w.fire)
+        self.warmers.retain_mut(|w| {
+            let f = find(w.who);
+            let keep = w.rise.is_none()
+                && lit.contains(&w.fire)
                 && now < w.until
-                && find(w.who).is_some_and(|f| f.free && f.calm)
+                && f.is_some_and(|f| f.free && f.calm)
                 && (w.there.is_some() || now - w.since < GOING_MOST_S);
-            if !keep {
-                gone.push(w.who);
+            if keep {
+                return true;
             }
-            keep
+            // Sat on the ground: up first, unless something sends it off at once.
+            if w.sat.is_some() && f.is_some_and(|f| f.calm) {
+                let r = *w.rise.get_or_insert(now);
+                if now - r < RISE_S {
+                    return true;
+                }
+            }
+            gone.push(w.who);
+            false
         });
         self.left.extend(gone);
         for w in &mut self.warmers {
             if w.there.is_none() && find(w.who).is_some_and(|f| flat(f.pos, w.at) < THERE_M) {
                 w.there = Some(now);
             }
+            if w.pit && w.sat.is_none() && w.there.is_some_and(|t| now - t >= SIT_AFTER_S) {
+                w.sat = Some(now);
+                w.next = now + DOWN_S + between(mix((&w.id, day, "first")), [1.0, 6.0]);
+            }
         }
-        if !self.lit.is_empty() && chill_at(feels) >= WARM_WHEN {
+        self.fire_side(day, now);
+        let cold = chill_at(feels) >= WARM_WHEN;
+        if self.lit.iter().any(|&k| {
+            street
+                .pieces
+                .get(k)
+                .is_some_and(|p| cold || p.kind == PieceKind::FirePit)
+        }) {
             let window = (now / WARM_WINDOW_S) as u64;
-            for f in folk
-                .iter()
-                .filter(|f| (f.idle || f.passing) && f.calm && f.out)
-            {
+            for f in folk.iter().filter(|f| (f.idle || f.passing) && f.calm) {
                 if self.busy(f.who) || self.done.contains(&(f.who, window)) {
                     continue;
                 }
-                // One walking by decides as it comes up to a brazier.
-                let reach = if f.idle { WARM_REACH_M } else { PASS_M };
+                // One walking by decides as it comes up to a fire; a brazier only draws
+                // the cold.
+                let reach = |b: &crate::street::Piece| match (f.idle, b.kind) {
+                    (false, PieceKind::FirePit) => SIT_PASS_M,
+                    (false, _) => PASS_M,
+                    (true, PieceKind::FirePit) => SIT_REACH_M,
+                    _ => WARM_REACH_M,
+                };
+                // (Those at home of an evening come out to a fire pit.)
+                let draws = |b: &crate::street::Piece| {
+                    let pit = b.kind == PieceKind::FirePit;
+                    (pit || cold && f.out) && flat(b.at, f.pos) <= reach(b)
+                };
                 let near = self
                     .lit
                     .iter()
                     .filter_map(|&k| street.pieces.get(k))
-                    .any(|b| flat(b.at, f.pos) <= reach);
+                    .any(draws);
                 if !near {
                     continue;
                 }
                 self.done.push((f.who, window));
-                let odds = match (f.idle, self.warm_in_100) {
-                    (_, Some(odds)) => odds,
-                    (true, None) => WARM_IN_100,
-                    (false, None) => STOP_IN_100,
-                };
-                if mix((&f.id, day, window, "warm")) % 100 >= odds {
-                    continue;
-                }
-                // The nearest lit brazier with a place free; the place nearest it.
+                // The nearest lit fire with a place free; the place nearest it.
                 let pick = self
                     .lit
                     .iter()
                     .filter_map(|&k| Some((k, street.pieces.get(k)?)))
-                    .filter(|(_, b)| flat(b.at, f.pos) <= reach)
+                    .filter(|(_, b)| draws(b))
                     .filter_map(|(k, b)| {
                         let taken: Vec<DVec3> = self
                             .warmers
@@ -384,7 +488,13 @@ impl Cold {
                             .rings
                             .get(&k)?
                             .iter()
-                            .filter(|(p, _)| taken.iter().all(|t| flat(*t, *p) > 0.2))
+                            .filter(|(p, _)| {
+                                // (One leant back sits further out on the same bearing.)
+                                taken.iter().all(|t| {
+                                    let (a, c) = ((*t - b.at).with_y(0.0), (*p - b.at).with_y(0.0));
+                                    a.normalize_or_zero().dot(c.normalize_or_zero()) < 0.98
+                                })
+                            })
                             .min_by(|a, b| flat(a.0, f.pos).total_cmp(&flat(b.0, f.pos)))
                             .copied()?;
                         Some((flat(b.at, f.pos), k, place))
@@ -392,6 +502,36 @@ impl Cold {
                     .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
                 let Some((_, fire, (at, face))) = pick else {
                     continue;
+                };
+                let pit = street
+                    .pieces
+                    .get(fire)
+                    .is_some_and(|p| p.kind == PieceKind::FirePit);
+                let odds = match (f.idle, pit, self.warm_in_100) {
+                    (_, _, Some(odds)) => odds,
+                    (true, false, None) => WARM_IN_100,
+                    (false, false, None) => STOP_IN_100,
+                    (true, true, None) => SIT_IN_100,
+                    (false, true, None) => SIT_STOP_IN_100,
+                };
+                if mix((&f.id, day, window, "warm")) % 100 >= odds {
+                    continue;
+                }
+                // How it sits; leant back on its hands, a little further out.
+                let lot = mix((&f.id, "ground_pose")) % 100;
+                let pose = if f.child {
+                    if lot < CHILD_OTHER_IN_100 { 0 } else { 1 }
+                } else if lot < CROSS_IN_100 {
+                    0
+                } else if lot < CROSS_IN_100 + KNEES_IN_100 {
+                    1
+                } else {
+                    2
+                };
+                let at = if pit && pose == 2 {
+                    at - face * LEANT_BACK_M
+                } else {
+                    at
                 };
                 events.push(StoryEvent {
                     kind: "warm_hands".into(),
@@ -409,13 +549,61 @@ impl Cold {
                     until: now
                         + between(
                             mix((&f.id, day, window, "stay")),
-                            if f.idle { WARM_S } else { STOP_S },
+                            match (f.idle, pit) {
+                                (true, true) => SIT_S,
+                                (true, false) => WARM_S,
+                                (false, _) => STOP_S,
+                            },
                         ),
                     spoke: false,
+                    pit,
+                    pose: if pit { pose } else { 0 },
+                    sat: None,
+                    rise: None,
+                    next: 0.0,
+                    busy_until: 0.0,
+                    poke_until: 0.0,
+                    acts: 0,
                 });
             }
         }
         self.talk(day, now);
+    }
+
+    /// Sat round a fire pit: now and then one pokes the fire (one at a time) or holds out its
+    /// hands to it.
+    fn fire_side(&mut self, day: u64, now: f64) {
+        for k in 0..self.warmers.len() {
+            let w = &self.warmers[k];
+            let Some(sat) = w.sat else { continue };
+            if w.rise.is_some() || now < w.next || now < w.busy_until || now - sat < DOWN_S {
+                continue;
+            }
+            let fire = w.fire;
+            let lot = mix((&w.id, day, w.acts, "fire_side"));
+            let poking = self
+                .warmers
+                .iter()
+                .any(|o| o.fire == fire && o.poke_until > now);
+            let roll = lot % 100;
+            let act = if roll < POKE_IN_100 && !poking {
+                Some(("poke_fire", POKE_S))
+            } else if roll < POKE_IN_100 + HANDS_IN_100 {
+                Some(("warm_hands_seated", HANDS_S))
+            } else {
+                None
+            };
+            let w = &mut self.warmers[k];
+            w.acts += 1;
+            if let Some((name, secs)) = act {
+                self.triggers.push((w.who, name));
+                w.busy_until = now + secs;
+                if name == "poke_fire" {
+                    w.poke_until = w.busy_until;
+                }
+            }
+            w.next = now.max(w.busy_until) + between(lot >> 8, FIRE_TURN_S);
+        }
     }
 
     fn talk(&mut self, day: u64, now: f64) {
@@ -466,7 +654,12 @@ impl Cold {
                 && !w.spoke
             {
                 w.spoke = true;
-                self.said.push((t, w.at, BarkLine::Bitter));
+                let line = if w.pit {
+                    BarkLine::Yarn
+                } else {
+                    BarkLine::Bitter
+                };
+                self.said.push((t, w.at, line));
             }
         }
     }
@@ -476,21 +669,28 @@ impl Cold {
         let w = self.warmer(who)?;
         let talker = self.talker(w.fire);
         let talking = w.there.is_some() && talker == Some(who);
-        let fire = w.at + w.face * RING_M;
+        let (fire, head) = if w.pit {
+            let out = if w.pose == 2 { LEANT_BACK_M } else { 0.0 };
+            (w.at + w.face * (PIT_M + out), 0.85)
+        } else {
+            (w.at + w.face * RING_M, 1.5)
+        };
         let look = talker
             .filter(|t| *t != who)
-            .and_then(|t| self.at.get(&t).map(|p| *p + DVec3::Y * 1.5))
-            .or(Some(fire + DVec3::Y * 0.8));
+            .and_then(|t| self.at.get(&t).map(|p| *p + DVec3::Y * head))
+            .or(Some(fire + DVec3::Y * if w.pit { 0.2 } else { 0.8 }));
+        let down = w.sat.is_some() && w.rise.is_none();
         Some(Goal {
             at: w.at,
             look,
             face: w.there.is_some().then_some(w.face),
-            warm: w.there.is_some() && !talking,
-            talk: if talking {
+            warm: !w.pit && w.there.is_some() && !talking,
+            talk: if talking && !w.pit {
                 (0.7, self.gesture(w.fire))
             } else {
                 (0.0, 0)
             },
+            sit: down.then_some(w.pose),
         })
     }
 
@@ -551,18 +751,43 @@ impl Cold {
         }
     }
 
-    /// The lit braziers' rings (middle, places).
+    /// The lit braziers' rings (middle, places); not the fire pits, sat round.
     pub fn lit_rings<'a>(
         &'a self,
         street: &'a Street,
     ) -> impl Iterator<Item = (DVec3, &'a [(DVec3, DVec3)])> + 'a {
-        self.lit
-            .iter()
-            .filter_map(move |k| Some((street.pieces.get(*k)?.at, self.rings.get(k)?.as_slice())))
+        self.lit.iter().filter_map(move |k| {
+            let b = street
+                .pieces
+                .get(*k)
+                .filter(|b| b.kind == PieceKind::Brazier)?;
+            Some((b.at, self.rings.get(k)?.as_slice()))
+        })
     }
 
-    /// The coals and the light at each lit brazier.
+    /// The coals and the light at each lit brazier; each fire pit's ring of stones and its
+    /// wood, and its fire while lit.
     pub(crate) fn show(&mut self, street: &Street, commands: &mut Commands) {
+        let pits: Vec<(usize, DVec3)> = street
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.kind == PieceKind::FirePit)
+            .map(|(k, p)| (k, p.at))
+            .collect();
+        self.hearths.retain(|(k, at, e)| {
+            let keep = pits.contains(&(*k, *at));
+            if !keep && let Ok(mut ec) = commands.get_entity(*e) {
+                ec.despawn();
+            }
+            keep
+        });
+        for (k, at) in pits {
+            if self.hearths.iter().any(|h| h.0 == k) {
+                continue;
+            }
+            self.hearths.push((k, at, draw_pit(commands, k, at)));
+        }
         let lit = self.lit.clone();
         self.glows.retain(|(k, a, b)| {
             let keep = lit.contains(k);
@@ -582,6 +807,11 @@ impl Cold {
             let Some(b) = street.pieces.get(k) else {
                 continue;
             };
+            if b.kind == PieceKind::FirePit {
+                let (fire, light) = draw_fire(commands, k, b.at);
+                self.glows.push((k, fire, light));
+                continue;
+            }
             let top = b.at + DVec3::Y * b.tall;
             let coals = commands
                 .spawn((
@@ -621,13 +851,150 @@ impl Cold {
     }
 }
 
-/// Off with the brazier's poses.
-pub(crate) fn calm(mut anim: Option<&mut AnimationParams>) {
-    if let Some(an) = anim.as_deref_mut()
-        && an.values.get("warm_hands").copied().unwrap_or(0.0) != 0.0
-    {
-        an.set("warm_hands", 0.0);
+/// A fire pit's ring of stones, its bed of ash and the wood stood up in it.
+fn draw_pit(commands: &mut Commands, k: usize, at: DVec3) -> Entity {
+    let root = commands
+        .spawn((Name::new("fire pit"), Transform::from_translation(at)))
+        .id();
+    let stone = StandardMaterial::hex(0x77736c).with_roughness(0.95);
+    let ash = StandardMaterial::hex(0x3a3633).with_roughness(1.0);
+    let wood = StandardMaterial::hex(0x4a3524).with_roughness(0.9);
+    for n in 0..10 {
+        let a = n as f64 * std::f64::consts::TAU / 10.0;
+        let h = mix((k, n, "pit stone"));
+        let size = 0.13 + (h % 50) as f32 / 1000.0;
+        commands.spawn((
+            Transform {
+                translation: DVec3::new(a.sin() * 0.4, 0.0, a.cos() * 0.4),
+                rotation: Quat::from_rotation_y(a as f32 + (h % 7) as f32 * 0.3),
+                ..Default::default()
+            },
+            MeshRenderer::new(
+                Shape::Rock {
+                    size: [size, size * 0.7, size * 0.85],
+                    seed: (h >> 8) as u32,
+                    detail: 2,
+                },
+                stone,
+            ),
+            ChildOf(root),
+        ));
     }
+    commands.spawn((
+        Transform::from_translation(DVec3::Y * 0.01),
+        MeshRenderer::new(
+            Shape::Cylinder {
+                radius: 0.34,
+                height: 0.02,
+                segments: 18,
+            },
+            ash,
+        ),
+        ChildOf(root),
+    ));
+    // Three lengths of wood stood leaning together over the middle.
+    for n in 0..3 {
+        let a = n as f32 * std::f32::consts::TAU / 3.0 + 0.4;
+        let out = Vec3::new(a.sin(), 0.0, a.cos());
+        let tilt = Quat::from_axis_angle(Vec3::Y.cross(out).normalize(), -0.55);
+        let mid = out * 0.11 + Vec3::Y * 0.2;
+        commands.spawn((
+            Transform {
+                translation: mid.as_dvec3(),
+                rotation: tilt,
+                ..Default::default()
+            },
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius: 0.035,
+                    height: 0.48,
+                    segments: 8,
+                },
+                wood,
+            ),
+            ChildOf(root),
+        ));
+    }
+    root
+}
+
+/// A fire pit's fire: embers, flames and the light.
+fn draw_fire(commands: &mut Commands, k: usize, at: DVec3) -> (Entity, Entity) {
+    let fire = commands
+        .spawn((Name::new("pit fire"), Transform::from_translation(at)))
+        .id();
+    commands.spawn((
+        Transform {
+            translation: DVec3::Y * 0.05,
+            scale: Vec3::new(1.0, 0.35, 1.0),
+            ..Default::default()
+        },
+        MeshRenderer::new(
+            Shape::Sphere {
+                radius: 0.24,
+                segments: 12,
+            },
+            StandardMaterial::hex(0xff7a2a).with_emissive([1.0, 0.4, 0.1], 12.0),
+        ),
+        ChildOf(fire),
+    ));
+    for (n, (r, h, x, z, glow)) in [
+        (0.15, 0.5, 0.0, 0.0, [1.0, 0.62, 0.2]),
+        (0.09, 0.36, 0.08, -0.05, [1.0, 0.75, 0.3]),
+        (0.08, 0.3, -0.07, 0.06, [1.0, 0.5, 0.15]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        commands.spawn((
+            Transform {
+                translation: DVec3::new(x, 0.06 + h * 0.5, z),
+                rotation: Quat::from_rotation_y(n as f32),
+                ..Default::default()
+            },
+            MeshRenderer::new(
+                Shape::Cone {
+                    radius: r,
+                    height: h as f32,
+                    segments: 10,
+                },
+                StandardMaterial::hex(0xffb347).with_emissive(glow, 18.0),
+            ),
+            ChildOf(fire),
+        ));
+    }
+    let light = commands
+        .spawn((
+            Name::new("pit fire light"),
+            Transform::from_translation(at + DVec3::Y * 0.7),
+            PointLight {
+                color: [1.0, 0.55, 0.25],
+                intensity_lm: 1800.0,
+                range: 10.0,
+                radius: 0.2,
+            },
+            LampFlicker {
+                seed: mix((k, "pit fire")) as u32,
+                ..LampFlicker::hearth()
+            },
+        ))
+        .id();
+    (fire, light)
+}
+
+/// Set a param only when it changes.
+fn param(anim: Option<&mut AnimationParams>, name: &str, v: f32) {
+    if let Some(an) = anim
+        && an.values.get(name).copied().unwrap_or(0.0) != v
+    {
+        an.set(name, v);
+    }
+}
+
+/// Off with the brazier's poses, and up off the ground.
+pub(crate) fn calm(mut anim: Option<&mut AnimationParams>) {
+    param(anim.as_deref_mut(), "warm_hands", 0.0);
+    param(anim.as_deref_mut(), "sit_ground", 0.0);
     crate::chat::hands(anim, 0.0, 0);
 }
 
@@ -638,12 +1005,19 @@ pub(crate) fn warm_want(
     mut anim: Option<&mut AnimationParams>,
 ) -> Option<Want> {
     let g = c.goal_of(a.me)?;
-    if let Some(an) = anim.as_deref_mut() {
-        let v = if g.warm { 1.0 } else { 0.0 };
-        if an.values.get("warm_hands").copied().unwrap_or(0.0) != v {
-            an.set("warm_hands", v);
-        }
+    param(
+        anim.as_deref_mut(),
+        "warm_hands",
+        if g.warm { 1.0 } else { 0.0 },
+    );
+    if let Some(pose) = g.sit {
+        param(anim.as_deref_mut(), "ground_pose", f32::from(pose));
     }
+    param(
+        anim.as_deref_mut(),
+        "sit_ground",
+        if g.sit.is_some() { 1.0 } else { 0.0 },
+    );
     crate::chat::hands(anim, g.talk.0, g.talk.1);
     Some(Want {
         activity: Activity::Warm,
@@ -707,13 +1081,14 @@ mod tests {
                 passing: false,
                 calm: true,
                 out: true,
+                child: false,
             })
             .collect();
         let mut events = Vec::new();
         let (mut most, mut talkers, mut lines, mut ring_ok) = (0, Vec::new(), Vec::new(), true);
         let mut now = 0.0;
         while now < 200.0 {
-            c.tend(&folk, &st, -2.0, 3, 10.0, now, &mut events);
+            c.tend(&folk, &st, -2.0, false, 3, 10.0, now, &mut events);
             for f in folk.iter_mut() {
                 if let Some(g) = c.goal_of(f.who) {
                     let d = (g.at - f.pos).with_y(0.0);
@@ -740,9 +1115,115 @@ mod tests {
         assert!(lines.contains(&BarkLine::Bitter));
         assert!(events.iter().any(|e| e.kind == "brazier_lit"));
         // A mild day: out, and all home.
-        c.tend(&folk, &st, 14.0, 3, 10.1, now, &mut events);
+        c.tend(&folk, &st, 14.0, false, 3, 10.1, now, &mut events);
         assert!(c.lit.is_empty() && c.warmers.is_empty());
         assert_eq!(c.let_go().len(), 3);
+    }
+
+    #[test]
+    fn of_a_dry_evening_the_fire_pit_is_lit_and_folk_sit_round_it_and_poke_it() {
+        let mut st = Street::default();
+        st.add(Piece::new(
+            &PlanPiece {
+                kind: PieceKind::FirePit,
+                at: DVec3::ZERO,
+                yaw: 0.0,
+                half: DVec2::new(0.45, 0.45),
+                tall: 0.2,
+            },
+            None,
+        ));
+        let mut c = Cold {
+            warm_in_100: Some(100),
+            ..Default::default()
+        };
+        // By day, mild: not lit.
+        c.tend(&[], &st, 14.0, false, 3, 15.0, 0.0, &mut Vec::new());
+        assert!(c.lit.is_empty());
+        c.rings.insert(0, Cold::ring(&st.pieces[0], |_| true));
+        let mut folk: Vec<Warmfolk> = (1..=5)
+            .map(|n| Warmfolk {
+                who: e(n),
+                id: format!("f{n}"),
+                pos: DVec3::new(n as f64 * 3.0 - 9.0, 0.0, 8.0),
+                free: true,
+                idle: true,
+                passing: false,
+                calm: true,
+                out: true,
+                child: n == 5,
+            })
+            .collect();
+        let mut events = Vec::new();
+        let (mut sat, mut poses, mut lines) = (0, Vec::new(), Vec::new());
+        let (mut pokes, mut hands, mut two_poking) = (Vec::new(), 0, false);
+        let mut now = 0.0;
+        while now < 300.0 {
+            c.tend(&folk, &st, 14.0, false, 3, 19.0, now, &mut events);
+            for f in folk.iter_mut() {
+                if let Some(g) = c.goal_of(f.who) {
+                    let d = (g.at - f.pos).with_y(0.0);
+                    f.pos += d.normalize_or_zero() * d.length().min(0.6);
+                    if let Some(p) = g.sit
+                        && !poses.contains(&(f.who, p))
+                    {
+                        poses.push((f.who, p));
+                    }
+                }
+            }
+            for w in &c.warmers {
+                assert!(w.pit);
+                let r = flat(w.at, DVec3::ZERO);
+                let want = if w.pose == 2 {
+                    PIT_M + LEANT_BACK_M
+                } else {
+                    PIT_M
+                };
+                assert!((r - want).abs() < 1e-6, "{r} for pose {}", w.pose);
+            }
+            sat = sat.max(c.warmers.iter().filter(|w| w.sat.is_some()).count());
+            for (who, t) in c.triggers.drain(..) {
+                match t {
+                    "poke_fire" => pokes.push((who, now)),
+                    "warm_hands_seated" => hands += 1,
+                    _ => {}
+                }
+            }
+            two_poking |= c.warmers.iter().filter(|w| w.poke_until > now).count() > 1;
+            lines.extend(c.said.drain(..).map(|s| s.2));
+            now += 0.5;
+        }
+        assert_eq!(c.lit, vec![0], "lit of a dry evening, mild or not");
+        assert_eq!(sat, 5, "all sat down round it");
+        let child = poses.iter().find(|p| p.0 == e(5)).map(|p| p.1);
+        let kinds: std::collections::HashSet<u8> = poses.iter().map(|p| p.1).collect();
+        eprintln!("poses {poses:?}, pokes {}, hands {hands}", pokes.len());
+        assert!(kinds.len() >= 2, "not all the same way: {poses:?}");
+        assert!(child.is_some());
+        assert!(pokes.len() >= 3 && hands >= 3, "poked and warmed");
+        assert!(!two_poking, "one pokes at a time");
+        assert!(lines.contains(&BarkLine::Yarn), "a yarn");
+        // Rain: out; they get up before they go.
+        c.let_go();
+        let there = c.warmers.len();
+        assert!(there >= 3);
+        c.tend(&folk, &st, 14.0, true, 3, 19.1, now, &mut events);
+        assert!(c.lit.is_empty());
+        assert!(c.warmers.iter().all(|w| w.rise.is_some()), "getting up");
+        assert!(c.goal_of(e(1)).is_some_and(|g| g.sit.is_none()));
+        assert!(c.let_go().is_empty());
+        c.tend(
+            &folk,
+            &st,
+            14.0,
+            true,
+            3,
+            19.1,
+            now + RISE_S + 0.1,
+            &mut events,
+        );
+        assert!(c.warmers.is_empty());
+        assert_eq!(c.let_go().len(), there);
     }
 
     #[test]

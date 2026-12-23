@@ -21,6 +21,13 @@
 //!
 //! The pelts in the air are [`Stocks::pelts`], for a game or a renderer to draw.
 //!
+//! Anyone with a body can be sentenced, not only townsfolk: a `punished` event about the hero
+//! (or [`Stocks::sentence`]) sends the nearest guard to fetch them, the crowd gathers and the
+//! pelts fly at them as at anyone. The town can't walk them, so the game moves them on
+//! [`Stocks::heading`] (to wait where they are for the guard, then to the stocks; or sets them
+//! there), seats them and plays the `stocks` pose itself. [`Stocks::release`] lets anyone out
+//! early (a fine paid): story event `freed`, place `early`.
+//!
 //! The stocks stood in every English town by the Statute of Labourers (1351) for petty theft,
 //! drunkenness, vagrancy and the like, set in the market place so the most would see: the
 //! punishment was the shame, and the crowd's eggs, mud and refuse were part of it, while kin
@@ -272,6 +279,8 @@ pub struct Stocks {
     pub quiet: bool,
     /// Sentences heard this step: (who, crime).
     pub(crate) heard: Vec<(Entity, String)>,
+    /// Let out early, at the next step.
+    released: Vec<Entity>,
     sentences: Vec<Sentence>,
     onlookers: Vec<Onlooker>,
     /// (who, sentenced) pairs that have come once.
@@ -337,6 +346,36 @@ impl Stocks {
         &self.pelts
     }
 
+    /// Sentence `who` to the stocks for `crime`, as a `punished` story event does (townsfolk or
+    /// not: a hero, a stranger; anything with a body).
+    pub fn sentence(&mut self, who: Entity, crime: &str) {
+        self.heard.push((who, crime.to_string()));
+    }
+
+    /// Let `who` out early (a fine paid), or call off the walk there.
+    pub fn release(&mut self, who: Entity) {
+        self.released.push(who);
+    }
+
+    /// Where `who` should be on their sentence: where they wait for the guard to fetch them,
+    /// then the stocks (where they sit once locked in, facing [`Sentence::facing`]). For a game
+    /// moving one the town can't walk.
+    pub fn heading(&self, who: Entity) -> Option<DVec3> {
+        let s = self.sentence_of(who)?;
+        Some(match s.stage {
+            Stage::Going { fetched: false, .. } => s.waits,
+            _ => s.at,
+        })
+    }
+
+    /// Those sentenced, or about to be, for the town to find bodies for.
+    pub(crate) fn culprits(&self) -> impl Iterator<Item = Entity> + '_ {
+        self.heard
+            .iter()
+            .map(|h| h.0)
+            .chain(self.sentences.iter().map(|s| s.who))
+    }
+
     /// The step.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn tend(
@@ -351,6 +390,26 @@ impl Stocks {
         self.said.clear();
         self.triggers.clear();
         let heard = std::mem::take(&mut self.heard);
+        // Let out early.
+        for who in std::mem::take(&mut self.released) {
+            let Some(k) = self.sentences.iter().position(|s| s.who == who) else {
+                continue;
+            };
+            let s = self.sentences.remove(k);
+            if s.held() {
+                self.triggers.push((s.who, "unlock"));
+                events.push(StoryEvent {
+                    kind: "freed".into(),
+                    actor: Some(s.who),
+                    target: None,
+                    item: s.crime.clone(),
+                    place: "early".into(),
+                    amount: s.throws as f64,
+                });
+            }
+            self.onlookers.retain(|o| o.at != s.who);
+            self.pelts.retain(|p| p.at != s.who);
+        }
         if self.quiet {
             self.sentences.clear();
             self.onlookers.clear();

@@ -141,6 +141,9 @@ pub enum PieceKind {
     /// A fire basket on a stand in the street: lit on cold days, warmed at
     /// ([`crate::cold`]).
     Brazier,
+    /// A ring of stones for an open fire on a green, a beach or a quay: lit of an evening and
+    /// sat round on the ground ([`crate::cold`]).
+    FirePit,
     /// Anything else in the way.
     #[default]
     Other,

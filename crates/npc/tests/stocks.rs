@@ -1,6 +1,7 @@
 //! The stocks: the court's petty culprit is walked to the stocks by a guard and locked in, the
 //! town stands round, jeers and pelts them, their kin bring water, an elder calls "Enough!",
-//! and after the sentence they are let out (`engine_npc::stocks`).
+//! and after the sentence they are let out (`engine_npc::stocks`). The hero, sentenced, is
+//! fetched and pelted the same, and a fine paid lets them out early.
 
 mod town;
 
@@ -347,4 +348,75 @@ fn a_hanging_crime_or_rain_brings_no_crowd() {
     assert!(st.sentence_of(culprit).is_some());
     assert!(folk.iter().all(|&f| !st.looking_on(f)));
     assert!(told(&app, "pelt").is_empty());
+}
+
+#[test]
+fn the_hero_sentenced_is_fetched_and_pelted_and_a_fine_paid_lets_them_out() {
+    let Square {
+        mut app,
+        guard,
+        folk,
+        ..
+    } = square(1.0);
+    // Not one of the townsfolk: a body the game moves.
+    let hero = app
+        .world
+        .spawn((
+            Name::new("the hero"),
+            Transform::from_translation(DVec3::new(-12.0, 0.0, -1.0)),
+        ))
+        .id();
+    sentence(&mut app, hero, "theft");
+    // The game walks them where the stocks say: they wait for the watchman, then go.
+    let (mut waited, mut beside) = (0, 0);
+    for _ in 0..(60 * 40) {
+        app.update();
+        let st = app.world.resource::<Stocks>();
+        if st.held(hero) {
+            break;
+        }
+        let Some(to) = st.heading(hero) else { continue };
+        let s = st.sentence_of(hero).unwrap();
+        waited += s.waiting() as u32;
+        if st.escorting(guard) && !s.waiting() && flat(pos(&app, guard), pos(&app, hero)) < 2.5 {
+            beside += 1;
+        }
+        let mut t = app.world.get_mut::<Transform>(hero).unwrap();
+        let d = (to - t.translation).with_y(0.0);
+        t.translation += d.clamp_length_max(1.2 / 60.0);
+    }
+    let st = app.world.resource::<Stocks>();
+    assert!(st.held(hero), "locked in");
+    assert!(waited > 60, "waited to be fetched: {waited}");
+    assert!(beside > 60, "walked there with the watchman: {beside}");
+    let locked = told(&app, "stocks");
+    assert_eq!(locked.len(), 1, "{locked:?}");
+    assert_eq!(locked[0].actor, Some(hero));
+    assert_eq!(locked[0].target, Some(guard));
+    // The town comes and pelts them.
+    seconds(&mut app, 60.0);
+    let st = app.world.resource::<Stocks>();
+    assert!(st.crowd(hero) >= 3, "a crowd: {}", st.crowd(hero));
+    assert!(folk.iter().any(|&f| st.looking_on(f)));
+    let pelts = told(&app, "pelt");
+    assert!(pelts.len() >= 3, "pelted: {}", pelts.len());
+    assert!(pelts.iter().all(|p| p.target == Some(hero)));
+    // A fine paid: out at once, and the crowd goes.
+    app.world.resource_mut::<Stocks>().release(hero);
+    seconds(&mut app, 0.5);
+    let st = app.world.resource::<Stocks>();
+    assert!(st.sentence_of(hero).is_none() && st.heading(hero).is_none());
+    assert_eq!(st.crowd(hero), 0);
+    assert!(!folk.iter().any(|&f| st.looking_on(f)));
+    let freed = told(&app, "freed");
+    assert_eq!(freed.len(), 1, "{freed:?}");
+    assert_eq!(freed[0].actor, Some(hero));
+    assert_eq!(freed[0].place, "early");
+    seconds(&mut app, 10.0);
+    for &f in &folk {
+        assert_ne!(
+            app.world.get::<ResidentState>(f).unwrap().activity,
+            Activity::Jeer
+        );
+    }
 }
