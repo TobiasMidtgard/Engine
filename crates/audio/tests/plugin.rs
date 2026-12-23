@@ -8561,6 +8561,65 @@ fn a_noise_heard_and_nothing_found_are_heard_but_not_caught_twice_at_once() {
 }
 
 #[test]
+fn a_creek_the_terrain_reports_is_heard_beside_it_and_not_from_afar() {
+    use engine_core::math::DVec2;
+    use engine_world::terrain::{CreekPoint, CreekQuery, CreekReach, CreekSample, Creeks};
+    struct One(CreekReach);
+    impl CreekQuery for One {
+        fn nearest(&self, _p: DVec3, _within_m: f32) -> Option<CreekSample> {
+            None
+        }
+        fn reaches(&self, lo: DVec2, hi: DVec2, out: &mut Vec<CreekReach>) {
+            if self
+                .0
+                .points
+                .iter()
+                .any(|p| (lo.x..=hi.x).contains(&p.at.x) && (lo.y..=hi.y).contains(&p.at.z))
+            {
+                out.push(self.0.clone());
+            }
+        }
+    }
+    let reach = CreekReach {
+        id: 7,
+        order: 1,
+        points: (0..5)
+            .map(|i| CreekPoint {
+                at: DVec3::new(-20.0 + i as f64 * 10.0, 0.0 - i as f64 * 0.5, -4.0),
+                width_m: 1.1,
+                depth_m: 0.25,
+                flow_m3_s: 0.12,
+            })
+            .collect(),
+    };
+    let mut app = app();
+    app.insert_resource(Creeks(std::sync::Arc::new(One(reach))));
+    let me = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    for _ in 0..30 {
+        app.update();
+    }
+    assert_eq!(
+        app.world
+            .resource::<engine_audio::creeks::CreekVoices>()
+            .heard(),
+        1
+    );
+    *app.world.get_mut::<Transform>(me).unwrap() = Transform::from_xyz(0.0, 1.7, 400.0);
+    for _ in 0..30 {
+        app.update();
+    }
+    assert_eq!(
+        app.world
+            .resource::<engine_audio::creeks::CreekVoices>()
+            .heard(),
+        0
+    );
+}
+
+#[test]
 fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
     use engine_world::animation::{AnimationParams, BodyRequest};
     let mut app = app();

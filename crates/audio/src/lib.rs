@@ -32,6 +32,7 @@ pub mod companions;
 pub mod cover;
 pub mod crafting;
 pub mod crawl;
+pub mod creeks;
 pub mod crier;
 pub mod crowd;
 pub mod cutpurse;
@@ -310,6 +311,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<captives::Captives>()
             .init_resource::<hiding::Hiding>()
             .init_resource::<spell_tells::Tells>()
+            .init_resource::<creeks::CreekVoices>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -503,6 +505,7 @@ impl Plugin for AudioPlugin {
                             captives::captive_sounds,
                             hiding::hide_sounds,
                             spell_tells::tell_sounds,
+                            creeks::creek_sounds,
                                     ),
                                 ),
                             ),
@@ -628,7 +631,8 @@ pub struct AudioSettings {
     /// burning `Combustible`s).
     pub fires: bool,
     /// Play waves lapping at nearby shores and streams babbling (from the water module's
-    /// `WaterQuery`); marsh gas bursting and fish rising in still water (`pondlife.rs`).
+    /// `WaterQuery`) and the terrain's creeks running along their course (`creeks.rs`); marsh
+    /// gas bursting and fish rising in still water (`pondlife.rs`).
     pub water: bool,
     /// Play engines and tyres of vehicles (`EngineState`, `WheelContacts` from the vehicles
     /// module).
