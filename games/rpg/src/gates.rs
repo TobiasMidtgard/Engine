@@ -26,10 +26,18 @@
 //!   and bars them behind ("Barred again"). From inside, a guard lets the hero out the same way.
 //!   With no guard awake near, the bar can be lifted by hand (`gate_unbarred`); a guard who
 //!   finds it off at night puts it back and is watchful till dawn (`gate_found_open`).
+//! * **Shut on the hue.** A hue and cry after the hero at Halfbell or within [`LOCK_M`] of the
+//!   gate (the NPC module's law), or an alarm raised near (a horn, a bell), and whoever of
+//!   Halfbell is up runs to the gate and shuts and bars it, day or night ("Shut the gate!
+//!   Nobody out!"), and stands by it: nobody is let in or out, whatever word they have ("There's
+//!   a hue out"), until [`HUE_LOCK_H`] after the hue is over or [`ALARM_LOCK_H`] after the
+//!   alarm (the wiki's Crime, "Getting caught": "Guards call others, close gates"). Story events
+//!   `gate_shutting`, `gate_shut` (item `hue` or `alarm`) and `gate_open` (`all_clear`).
 //!
 //! As the caravanserais of the old roads, whose gates were shut at nightfall and opened for no
 //! one before dawn without the gatekeeper's leave, and the night watch's watchword, given out at
-//! the setting of the watch and changed every night, so that a word overheard lasts one night.
+//! the setting of the watch and changed every night, so that a word overheard lasts one night;
+//! and the walled town's gates shut on the hue and cry, so the felon could not get out.
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
@@ -105,6 +113,20 @@ const AWAY_M: f64 = 12.0;
 const FOUND_OFF_S: f64 = 4.0;
 /// The gate isn't shut on the hero standing this near its line (m).
 const CLEAR_M: f64 = 1.4;
+/// A hue after the hero, or an alarm raised, this near the gate shuts it, day or night (m).
+pub const LOCK_M: f64 = 60.0;
+/// The gate stays shut this long after an alarm (game hours) ...
+pub const ALARM_LOCK_H: f64 = 1.0;
+/// ... and this long after the hue after the hero is over.
+pub const HUE_LOCK_H: f64 = 0.25;
+/// Who of Halfbell runs to shut it (person ids), the first of them up: the hands, the gate
+/// guards (whom the hue sends after the culprit first), the lockup's keeper.
+pub const SHUTTERS: [&str; 5] = ["pim", "rook", "vessa", "hob", "corran"];
+/// From this far (m) ...
+const SHUTTER_M: f64 = 45.0;
+/// ... and it is shut from this near the gate's answer spot (m), or after this long (s).
+const SHUT_REACH_M: f64 = 1.4;
+const SHUT_S: f32 = 14.0;
 /// The word is said at the barring only in its first hours (a load at two in the morning
 /// bars it without a word).
 const SAY_WORD_FOR_H: f64 = 1.5;
@@ -225,12 +247,34 @@ pub struct GateWatch {
     /// A guard come to put it back.
     fixer: Option<Entity>,
     call: Option<Call>,
+    /// Shut on a hue or an alarm.
+    pub lock: Option<Lockdown>,
+}
+
+/// The gate shut on a hue or an alarm.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lockdown {
+    /// Until when (game hours), and why (`hue` or `alarm`).
+    pub until_h: f64,
+    pub why: &'static str,
+    /// The one sent to shut it and keep it, and when (world s).
+    pub shutter: Option<Entity>,
+    sent_at: f64,
 }
 
 impl GateWatch {
     /// Whether someone is at the gate calling, or being let through.
     pub fn calling(&self) -> bool {
         self.call.is_some()
+    }
+
+    /// Whether it is shut on a hue or an alarm.
+    pub fn locked(&self) -> bool {
+        self.lock.is_some()
+    }
+
+    fn shutter(&self) -> Option<Entity> {
+        self.lock.and_then(|l| l.shutter)
     }
 }
 
@@ -466,11 +510,11 @@ fn overheard(world: &mut World, speaker: Entity, night: i64) {
 /// (`Update`).
 fn keep_hours(world: &mut World) {
     let Some(g) = gate(world) else { return };
-    let (barred, calling, off_at, fixer) = {
+    let (barred, calling, off_at, fixer, locked) = {
         let w = world.resource::<GateWatch>();
-        (w.barred, w.calling(), w.off_at, w.fixer)
+        (w.barred, w.calling(), w.off_at, w.fixer, w.locked())
     };
-    if calling {
+    if calling || locked {
         return;
     }
     if !barred_hours(world) {
@@ -557,9 +601,9 @@ fn offer(world: &mut World) {
     let Some(p) = hero(world).and_then(|h| hero_at(world, h)) else {
         return;
     };
-    let (barred, calling) = {
+    let (barred, calling, shutter) = {
         let w = world.resource::<GateWatch>();
-        (w.barred, w.calling())
+        (w.barred, w.calling(), w.shutter())
     };
     let s = side(&g, p);
     let prompts: Vec<(Entity, GatePrompt)> = world
@@ -570,7 +614,7 @@ fn offer(world: &mut World) {
     for (e, pr) in prompts {
         let (on, verb) = if pr.inside {
             let on = barred && !calling && s > 0.3;
-            let verb = if on && guards(world, &g, None).is_empty() {
+            let verb = if on && guards(world, &g, shutter).is_empty() {
                 "Lift the bar"
             } else {
                 "Ask to be let out"
@@ -614,14 +658,32 @@ fn use_gate(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
 pub fn call(world: &mut World, inside: bool) -> bool {
     let Some(g) = gate(world) else { return false };
     let Some(h) = hero(world) else { return false };
-    {
+    let (shutter, why) = {
         let w = world.resource::<GateWatch>();
         if !w.barred || w.call.is_some() {
             return false;
         }
+        (w.shutter(), w.lock.map(|l| l.why))
+    };
+    let gs = guards(world, &g, shutter);
+    let guard = shutter.or(gs.first().map(|x| x.0));
+    if let (Some(why), Some(a)) = (why, guard) {
+        // Shut on the hue: nobody through, whatever word they have.
+        let (line, mood) = if inside {
+            ("Open up, will you? I'm going out.", "")
+        } else {
+            ("Hallo, the gate!", "shout")
+        };
+        say(world, h, Some(a), line, mood);
+        let no = if why == "hue" {
+            "Nobody through. There's a hue out, and the gate stays shut till the watch says."
+        } else {
+            "Nobody through. The alarm's up, and the gate stays shut till it's down."
+        };
+        say(world, a, Some(h), no, "");
+        story(world, "gate_refused", Some(h), Some(a), why);
+        return true;
     }
-    let gs = guards(world, &g, None);
-    let guard = gs.first().map(|x| x.0);
     if inside && guard.is_none() {
         set_barred(world, false, false);
         world.resource_mut::<GateWatch>().off_at = Some(now_s(world));
@@ -848,6 +910,172 @@ fn run_call(world: &mut World) {
     world.resource_mut::<GateWatch>().call = Some(c);
 }
 
+/// Shuts the gate on a hue after the hero or an alarm near, keeps it, and opens it after
+/// (`Update`, before [`keep_hours`]).
+fn lock_down(world: &mut World, mut seen: Local<MessageCursor<StoryEvent>>) {
+    let evs: Vec<StoryEvent> = match world.get_resource::<Messages<StoryEvent>>() {
+        Some(m) => seen.read(m).cloned().collect(),
+        None => return,
+    };
+    let Some(g) = gate(world) else { return };
+    let now_h = total_h(world);
+    let near_gate = |p: DVec3| DVec2::new(p.x - g.middle.x, p.z - g.middle.z).length() <= LOCK_M;
+    let mut raise: Option<(f64, &'static str)> = None;
+    // An alarm raised near: a horn blown, a bell rung.
+    for ev in &evs {
+        if matches!(ev.kind.as_str(), "alarm_raised" | "bell_rung")
+            && ev
+                .actor
+                .and_then(|a| world.get::<Transform>(a))
+                .is_some_and(|t| near_gate(t.translation))
+        {
+            raise = Some((now_h + ALARM_LOCK_H, "alarm"));
+        }
+    }
+    // A hue after the hero, at Halfbell or near it.
+    let hue = hero(world).is_some_and(|h| {
+        world
+            .get_resource::<engine_npc::law::Crimes>()
+            .and_then(|c| c.hue(h))
+            .is_some_and(|x| {
+                x.place.starts_with(crate::halfbell::HALFBELL_NAME) || near_gate(x.last_seen.0)
+            })
+    });
+    if hue {
+        let until = now_h + HUE_LOCK_H;
+        raise = Some(raise.map_or((until, "hue"), |(u, _)| (u.max(until), "hue")));
+    }
+    let lock = world.resource::<GateWatch>().lock;
+    match (lock, raise) {
+        (None, None) => return,
+        (Some(l), Some((until, why))) => {
+            let why = if l.why == "hue" { "hue" } else { why };
+            world.resource_mut::<GateWatch>().lock = Some(Lockdown {
+                until_h: l.until_h.max(until),
+                why,
+                ..l
+            });
+        }
+        (None, Some((until, why))) => {
+            // A call in hand is over: the gate is the hue's now.
+            if let Some(c) = world.resource::<GateWatch>().call {
+                end_call(world, &c);
+            }
+            world.resource_mut::<GateWatch>().lock = Some(Lockdown {
+                until_h: until,
+                why,
+                shutter: None,
+                sent_at: now_s(world),
+            });
+        }
+        (Some(l), None) if now_h >= l.until_h => {
+            // Over: by day it opens again; at night it stays barred as it would be.
+            let reopen = !barred_hours(world) && world.resource::<GateWatch>().barred;
+            if let Some(s) = l.shutter {
+                errand_off(world, s);
+                if reopen {
+                    say(world, s, None, "All clear. Open her up.", "");
+                }
+            }
+            world.resource_mut::<GateWatch>().lock = None;
+            if reopen {
+                set_barred(world, false, true);
+                story(world, "gate_open", l.shutter, None, "all_clear");
+            }
+            return;
+        }
+        (Some(_), None) => {}
+    }
+    let Some(mut l) = world.resource::<GateWatch>().lock else {
+        return;
+    };
+    let up = l.shutter.is_some_and(|s| {
+        world.get_entity(s).is_ok()
+            && crate::bodies::body(world, s).is_none()
+            && !crate::bodies::hidden(world, s)
+    });
+    if !up {
+        l.shutter = None;
+    }
+    let barred = world.resource::<GateWatch>().barred;
+    let now = now_s(world);
+    match l.shutter {
+        None => {
+            if let Some(s) = shutter_for(world, &g) {
+                let look = g.middle - g.inward.as_dvec3() * 3.0 + DVec3::Y * 1.5;
+                errand_run(world, s, answer_spot(&g), look);
+                if !barred {
+                    let line = if l.why == "hue" {
+                        "Shut the gate! Nobody out!"
+                    } else {
+                        "Shut the gate!"
+                    };
+                    say(world, s, None, line, "shout");
+                    story(world, "gate_shutting", Some(s), None, l.why);
+                }
+                l.shutter = Some(s);
+                l.sent_at = now;
+            }
+        }
+        Some(s) => {
+            let there =
+                near(world, s, answer_spot(&g), SHUT_REACH_M) || (now - l.sent_at) as f32 >= SHUT_S;
+            if !barred && there && clear(world, &g) {
+                set_barred(world, true, false);
+                say(
+                    world,
+                    s,
+                    None,
+                    "Gate's shut. Nobody in or out till the watch says.",
+                    "",
+                );
+                story(world, "gate_shut", Some(s), None, l.why);
+            }
+        }
+    }
+    world.resource_mut::<GateWatch>().lock = Some(l);
+}
+
+/// Who of Halfbell runs to shut the gate: the first of [`SHUTTERS`] up and about near it, else
+/// a guard by it.
+fn shutter_for(world: &mut World, g: &Gate) -> Option<Entity> {
+    let h = hero(world);
+    let folk: Vec<(Entity, String)> = world
+        .query::<(Entity, &Transform, &ResidentState, &crate::people::Person)>()
+        .iter(world)
+        .filter(|(e, t, s, _)| {
+            let d = t.translation - g.middle;
+            Some(*e) != h
+                && s.activity != Activity::Sleep
+                && DVec2::new(d.x, d.z).length() <= SHUTTER_M
+        })
+        .map(|(e, _, _, p)| (e, p.id.clone()))
+        .collect();
+    for id in SHUTTERS {
+        if let Some(&(e, _)) = folk.iter().find(|x| x.1 == id)
+            && crate::bodies::body(world, e).is_none()
+            && !crate::bodies::hidden(world, e)
+        {
+            return Some(e);
+        }
+    }
+    guards(world, g, None).first().map(|x| x.0)
+}
+
+/// [`errand`], running.
+fn errand_run(world: &mut World, e: Entity, at: DVec3, look: DVec3) {
+    let ok = engine::core::registry::call_api(
+        world,
+        "npc.errand",
+        serde_json::json!({"who": e.to_bits(), "task": "go_to", "at": [at.x, at.y, at.z],
+               "facing": [look.x, look.y, look.z], "run": true, "name": "rpg.gate"}),
+    )
+    .is_ok();
+    if !ok && let Some(mut b) = world.get_mut::<NpcBrain>(e) {
+        b.order = Some(engine_npc::NpcOrder::MoveTo { at });
+    }
+}
+
 /// Hangs the gate in Halfbell's west wall: two leaves just inside the piers, hinged at them and
 /// meeting in the middle of the opening (`x`: the leaves' line in the frame, the opening either
 /// side of z 0, the yard toward +x), the bar and its staples, the gate and its prompts. Open,
@@ -990,7 +1218,10 @@ pub fn register(app: &mut App) {
     app.init_resource::<NightWords>()
         .init_resource::<GateWatch>()
         .save_resource::<NightWords>()
-        .add_systems(Update, (keep_hours, offer, use_gate, run_call).chain());
+        .add_systems(
+            Update,
+            (lock_down, keep_hours, offer, use_gate, run_call).chain(),
+        );
 }
 
 #[cfg(test)]
@@ -1087,6 +1318,105 @@ mod tests {
     fn call_through(app: &mut App, inside: bool) {
         assert!(call(&mut app.world, inside), "the call starts");
         app.update_n(((ASK_S + VERDICT_S) * 20.0) as usize + 10);
+    }
+
+    fn hue(h: Entity, at: DVec3) -> engine_npc::law::HueAndCry {
+        engine_npc::law::HueAndCry {
+            culprit: h,
+            crime: engine_npc::law::Crime::Theft,
+            place: crate::halfbell::YARD.into(),
+            began: 0.0,
+            last_seen: (at, 0.0),
+            shouts: Vec::new(),
+            fetching: None,
+            accosted: false,
+            resisted: false,
+            sanctuary: false,
+            search: Vec::new(),
+            rings: 0,
+        }
+    }
+
+    /// A hue after the hero at Halfbell by day: a hand runs to the gate and shuts and bars it,
+    /// nobody is let through whatever word they have, and a quarter hour after the hue is over
+    /// it opens again. An alarm raised near shuts it too; one far off doesn't.
+    #[test]
+    fn the_gate_shuts_on_a_hue_and_cry() {
+        let mut app = app(16.0);
+        app.init_resource::<engine_npc::law::Crimes>();
+        let g = gate(&mut app.world).unwrap();
+        let pim = app
+            .world
+            .spawn((
+                Name::new("Pim Hale"),
+                Transform::from_translation(answer_spot(&g)),
+                {
+                    let mut s = ResidentState::default();
+                    s.activity = Activity::Work;
+                    s
+                },
+                crate::people::Person { id: "pim".into() },
+            ))
+            .id();
+        let h = app.world.spawn((crate::Hero, Transform::default())).id();
+        let inside = g.middle + g.inward.as_dvec3() * 6.0;
+        hero_to(&mut app, h, inside);
+        app.update_n(2);
+        assert!(!barred(&app), "open by day");
+        app.world
+            .resource_mut::<engine_npc::law::Crimes>()
+            .hues
+            .push(hue(h, inside));
+        app.update_n(3);
+        assert_eq!(heard(&app, "gate_shut").as_deref(), Some("hue"));
+        assert!(barred(&app), "the hand shuts and bars it");
+        assert_eq!(open(&mut app), vec![0.0, 0.0]);
+        assert_eq!(
+            app.world
+                .resource::<GateWatch>()
+                .lock
+                .and_then(|l| l.shutter),
+            Some(pim)
+        );
+        // Nobody through, the word or not.
+        app.world
+            .resource_mut::<NightWords>()
+            .learn(night_of(3.0 * 24.0 + 16.0));
+        assert!(call(&mut app.world, true));
+        app.update_n(2);
+        assert!(barred(&app));
+        assert_eq!(heard(&app, "gate_refused").as_deref(), Some("hue"));
+        // The hue over: not at once, but a quarter hour on, open again.
+        app.world
+            .resource_mut::<engine_npc::law::Crimes>()
+            .hues
+            .clear();
+        app.update_n(2);
+        assert!(barred(&app), "not at once");
+        set_hour(&mut app, 3, 16.0 + HUE_LOCK_H + 0.05);
+        app.update_n(2);
+        assert!(!barred(&app));
+        assert_eq!(heard(&app, "gate_open").as_deref(), Some("all_clear"));
+        assert_eq!(open(&mut app), vec![1.0, 1.0]);
+        // A horn blown far off: nothing; near the gate: shut.
+        for (at, shut) in [
+            (DVec3::X * 200.0, false),
+            (g.inward.as_dvec3() * 10.0, true),
+        ] {
+            let blower = app
+                .world
+                .spawn(Transform::from_translation(g.middle + at))
+                .id();
+            app.world.write_message(StoryEvent {
+                kind: "alarm_raised".into(),
+                actor: Some(blower),
+                item: "horn".into(),
+                ..Default::default()
+            });
+            app.update_n(3);
+            assert_eq!(barred(&app), shut);
+        }
+        assert_eq!(heard(&app, "gate_shut").as_deref(), Some("alarm"));
     }
 
     #[test]

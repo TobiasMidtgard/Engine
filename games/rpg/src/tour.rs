@@ -7099,6 +7099,124 @@ fn steps() -> Vec<Step> {
             frames: 220,
             check: None,
         },
+        Step {
+            name: "331_horn",
+            // Half past four in Halfbell's yard, Hob Garrow lying dead by the stable: Vessa
+            // finds him, flings an arm out at him and blows the horn (round 34).
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                to_hour(w, 16.5);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-0.6, 0.0, -1.2],
+                    [-1.0, 0.0, 0.32],
+                    3.6,
+                    -0.12,
+                );
+                do_soon(w, 2, gate_guards);
+                do_soon(w, 3, |w| {
+                    for who in ["Vessa Thorn", "Hob Garrow"] {
+                        if let Some(e) = named(w, who) {
+                            engine_rpg::potions::end(w, e, "out_cold");
+                        }
+                    }
+                    for id in ["pim", "rook"] {
+                        call(w, "game.people", json!({"spawn": id}));
+                    }
+                    crate::gates::set_barred(w, false, true);
+                });
+                do_soon(w, 5, |w| {
+                    let site = *w.resource::<stage::Site>();
+                    let place = |w: &mut World, who: &str, p: DVec3, look: DVec3| {
+                        if let Some(e) = named(w, who) {
+                            let at = site.at(crate::halfbell::HALFBELL + p);
+                            let d = look - p;
+                            let t = Transform::from_translation(at)
+                                .with_rotation(Quat::from_rotation_y((-d.x).atan2(-d.z) as f32));
+                            w.entity_mut(e).insert((t, GlobalTransform::from(t)));
+                        }
+                    };
+                    let hob = DVec3::new(-4.2, 0.0, 3.4);
+                    place(w, "Hob Garrow", hob, DVec3::new(-4.2, 0.0, 0.0));
+                    place(w, "Vessa Thorn", DVec3::new(-7.4, 0.0, 1.2), hob);
+                    if let Some(e) = named(w, "Hob Garrow") {
+                        call(w, "npc.kill", json!({"id": e.to_bits(), "cause": "slash"}));
+                    }
+                });
+                do_soon(w, 24, |w| {
+                    if let (Some(v), Some(b)) = (named(w, "Vessa Thorn"), named(w, "Hob Garrow")) {
+                        crate::bodies::found(w, v, b, "dead");
+                    }
+                });
+                do_soon(w, 30, |w| turn_camera(w, 0.55, 4.2, -0.12));
+                do_soon(w, 108, |w| {
+                    if !w.resource::<crate::gates::GateWatch>().locked() {
+                        tracing::warn!("tour: no horn at Halfbell");
+                        let v = named(w, "Vessa Thorn");
+                        w.write_message(engine::world::StoryEvent {
+                            kind: "alarm_raised".into(),
+                            actor: v,
+                            item: "horn".into(),
+                            ..Default::default()
+                        });
+                    }
+                });
+            },
+            frames: 110,
+            check: None,
+        },
+        Step {
+            name: "332_gate_shutting",
+            // "Shut the gate!": a stable hand runs from the stable to the gate and swings the
+            // leaves shut and drops the bar across them, in broad day.
+            enter: |w| {
+                close_menus(w);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-5.0, 0.0, -2.6],
+                    [-1.0, 0.0, 0.25],
+                    4.6,
+                    -0.1,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.35, 4.6, -0.1));
+                do_soon(w, 76, |w| {
+                    if !w.resource::<crate::gates::GateWatch>().barred {
+                        tracing::warn!("tour: the gate was not shut");
+                    }
+                });
+            },
+            frames: 90,
+            check: None,
+        },
+        Step {
+            name: "333_nobody_through",
+            // At the barred gate, asking to be let out: "Nobody through. The alarm's up, and the
+            // gate stays shut till it's down."
+            enter: |w| {
+                close_menus(w);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-9.2, 0.0, 1.1],
+                    [-1.0, 0.0, -0.3],
+                    3.2,
+                    -0.1,
+                );
+                do_soon(w, 12, |w| {
+                    if !crate::gates::call(w, true) {
+                        tracing::warn!("tour: no call at the shut gate");
+                    }
+                });
+                do_soon(w, 14, |w| turn_camera(w, -0.7, 3.4, -0.1));
+            },
+            frames: 60,
+            check: None,
+        },
     ]
 }
 
