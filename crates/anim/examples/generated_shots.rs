@@ -814,6 +814,10 @@ fn main() {
         camp(&models, &out, width, height);
         return;
     }
+    if mode == "ford" {
+        ford(&models, &out, width, height);
+        return;
+    }
     if mode == "alms" {
         alms(&models, &out, width, height);
         return;
@@ -19283,6 +19287,290 @@ fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                     p + ahead * 0.3 + DVec3::new(0.0, up, 0.0),
                 )
             };
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A ford of an afternoon: four cross a river on foot both ways, slowing as it deepens to
+/// the waist, and a fifth stands knee-deep before wading on. The game's part, as the town's
+/// will be: each frame `wade` is the water's depth at the feet over the height. `FORD_OFF=1`
+/// plays what there was before: the same people walking upright through it.
+fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{WADE, WAIST_DEEP};
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("FORD_OFF").is_ok();
+    let film = std::env::var("FORD_FILM").is_ok();
+    let only = std::env::var("FORD_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 18_000.0;
+            l.color = [1.0, 0.94, 0.84];
+            *t = Transform::default().looking_at(DVec3::new(0.45, -0.6, -0.65), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    // The banks' tops well above the stage's own ground; the river between them runs along
+    // z, its bed sinking to the deepest in the middle, the surface a little under the banks.
+    let top = 3.0;
+    let half = 4.5;
+    let surface = top - 0.04;
+    let bed = |x: f64| {
+        let u = (1.0 - (x / half).powi(2)).max(0.0);
+        top - 0.98 * u.powf(0.7)
+    };
+    let strip = 0.25;
+    let mut ground = vec![
+        (
+            [16.0, top as f32, 40.0],
+            DVec3::new(-half - 8.0, top * 0.5, 0.0),
+            0x6e6a3e,
+        ),
+        (
+            [16.0, top as f32, 40.0],
+            DVec3::new(half + 8.0, top * 0.5, 0.0),
+            0x6e6a3e,
+        ),
+    ];
+    let n = (2.0 * half / strip).round() as usize;
+    for i in 0..n {
+        let x = -half + (i as f64 + 0.5) * strip;
+        let y = bed(x);
+        let shade = 0x686250;
+        ground.push((
+            [strip as f32, y as f32, 40.0],
+            DVec3::new(x, y * 0.5, 0.0),
+            shade,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, true, &ground);
+    let solid = |s: &mut Stage, shape: Shape, m: StandardMaterial, at: DVec3, r: Quat| {
+        let t = Transform::from_translation(at).with_rotation(r);
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    solid(
+        &mut s,
+        Shape::Cuboid {
+            size: [2.0 * half as f32, 0.02, 40.0],
+        },
+        StandardMaterial::hex(0x3a6a62)
+            .with_roughness(0.05)
+            .with_metallic(0.1)
+            .with_alpha(0.7),
+        DVec3::new(0.0, surface - 0.01, 0.0),
+        Quat::IDENTITY,
+    );
+    // Trees and bushes along both banks, stones at the water's edge, reeds.
+    let mut parts = Vec::new();
+    for (i, (x, z)) in [
+        (-9.0, -6.0),
+        (-11.0, 2.0),
+        (-8.0, 9.0),
+        (-13.0, -12.0),
+        (8.5, -7.5),
+        (11.0, 1.0),
+        (9.0, 8.0),
+        (13.0, -14.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let h = 5.0 + (i % 3) as f64 * 1.2;
+        parts.push((
+            [0.45, h as f32, 0.45],
+            DVec3::new(x, top + h * 0.5, z),
+            0x4a3424,
+        ));
+        parts.push(([3.0, 3.0, 3.0], DVec3::new(x, top + h - 0.4, z), 0x3a5a2c));
+    }
+    for i in 0..14 {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let z = -9.0 + i as f64 * 1.4;
+        let s0 = 0.22 + (i % 3) as f32 * 0.08;
+        parts.push((
+            [s0, s0 * 0.6, s0 * 1.2],
+            DVec3::new(side * (half - 0.35), bed(side * (half - 0.35)) + 0.05, z),
+            0x7a766c,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    for i in 0..30 {
+        let side = if i % 3 == 0 { 1.0 } else { -1.0 };
+        let x = side * (half - 0.15 - (i % 4) as f64 * 0.12);
+        let z = 3.5 + (i as f64 * 0.41) % 5.0;
+        let h = 0.9 + (i % 5) as f32 * 0.15;
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.012,
+                height: h,
+                segments: 6,
+            },
+            StandardMaterial::hex(0x6a7a3a).with_roughness(0.8),
+            DVec3::new(x, bed(x) + h as f64 * 0.5, z),
+            Quat::from_rotation_z(0.07 * ((i % 5) as f32 - 2.0)),
+        );
+    }
+    // (who, start x, z, direction along x, sets off, stops at x for a while (or never)).
+    struct Wader {
+        who: usize,
+        x: f64,
+        z: f64,
+        dir: f64,
+        go: f64,
+        pause: Option<(f64, f64)>,
+    }
+    let cast = [
+        Wader {
+            who: 1,
+            x: -8.0,
+            z: 0.0,
+            dir: 1.0,
+            go: 0.3,
+            pause: None,
+        },
+        Wader {
+            who: 0,
+            x: 8.0,
+            z: 1.3,
+            dir: -1.0,
+            go: 1.2,
+            pause: None,
+        },
+        Wader {
+            who: 6,
+            x: -8.6,
+            z: -1.5,
+            dir: 1.0,
+            go: 4.0,
+            pause: None,
+        },
+        Wader {
+            who: 7,
+            x: -3.3,
+            z: 3.0,
+            dir: 1.0,
+            go: 0.0,
+            pause: Some((-3.3, 9.0)),
+        },
+        Wader {
+            who: 3,
+            x: 8.4,
+            z: -3.2,
+            dir: -1.0,
+            go: 6.0,
+            pause: None,
+        },
+    ];
+    let mut cast_e = Vec::new();
+    for (n, w) in cast.iter().enumerate() {
+        let (path, h) = &people[w.who];
+        let e = s.person(
+            DVec3::new(w.x, bed(w.x), w.z),
+            BodyRequest::human(9900 + n as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation =
+            Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 * w.dir as f32);
+        cast_e.push(e);
+    }
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    // Slower the deeper: a stroll on the bank, half a meter a second at the waist (the town
+    // slows its waders the same way).
+    let pace = |wade: f64| 1.35 - (1.35 - 0.5) * (wade / WAIST_DEEP as f64).clamp(0.0, 1.0);
+    let mut xs: Vec<f64> = cast.iter().map(|w| w.x).collect();
+    let last = 21.0;
+    // (still, who, when it gets to x along its way, eye and target offsets in its frame:
+    // ahead, left, up).
+    let stills = [
+        ("knee", 0, -3.0, [2.2, 2.6, 1.3], [0.0, 0.0, 0.5]),
+        ("waist", 0, -0.2, [0.8, 3.4, 1.6], [0.0, 0.0, 1.1]),
+        ("waist_front", 1, 0.4, [2.8, -0.8, 1.5], [0.0, 0.0, 1.0]),
+        ("knee_still", 3, -3.3, [2.4, -1.6, 1.3], [0.0, 0.0, 0.95]),
+        ("third", 2, -1.0, [2.6, 1.6, 1.2], [0.0, 0.0, 0.7]),
+        ("out", 0, 3.6, [1.8, 2.8, 1.2], [0.0, 0.0, 0.7]),
+        ("back", 4, 1.6, [2.6, -2.2, 1.6], [0.0, 0.0, 1.0]),
+    ];
+    let mut shot = [false; 7];
+    let wide = (
+        DVec3::new(-3.0, top + 2.0, 8.0),
+        DVec3::new(0.3, top - 0.2, 0.3),
+    );
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        for (n, w) in cast.iter().enumerate() {
+            let h = people[w.who].1 as f64;
+            let x = xs[n];
+            let wade = ((surface - bed(x)).max(0.0) / h).min(1.0);
+            let held = w.pause.is_some_and(|(_, until)| t < until);
+            if t >= w.go && !held && f > 0 {
+                xs[n] = x + w.dir * pace(wade) * STEP;
+            }
+            let e = cast_e[n];
+            let x = xs[n];
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = DVec3::new(x, bed(x), w.z);
+            if !before {
+                set(&mut s, e, WADE, wade as f32);
+            }
+        }
+        // They are on their marks when the scene opens.
+        if f == 0 {
+            for _ in 0..120 {
+                s.app.update();
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                s.shoot(&out.join(format!("ford_{:03}.png", f / 2)), wide.0, wide.1);
+            }
+            continue;
+        }
+        let mut wanted: Vec<(String, DVec3, DVec3)> = Vec::new();
+        if f == (7.0 / STEP).round() as usize {
+            wanted.push(("ford".into(), wide.0, wide.1));
+        }
+        for (i, &(name, who, at, eye, target)) in stills.iter().enumerate() {
+            let w = &cast[who];
+            let reached = if name == "knee_still" {
+                t >= 4.5
+            } else {
+                (xs[who] - at) * w.dir >= 0.0
+            };
+            if shot[i] || !reached {
+                continue;
+            }
+            shot[i] = true;
+            let p = DVec3::new(xs[who], bed(xs[who]), w.z);
+            // Its frame: ahead along its way, left of that, up.
+            let (ahead, left) = (DVec3::X * w.dir, DVec3::NEG_Z * w.dir);
+            let at = |o: [f64; 3]| p + ahead * o[0] + left * o[1] + DVec3::Y * o[2];
+            wanted.push((name.into(), at(eye), at(target)));
+        }
+        for (name, eye, target) in wanted {
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
             s.shoot(&out.join(format!("{name}.png")), eye, target);
             s.shoot(&out.join(format!("{name}.png")), eye, target);
         }

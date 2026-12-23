@@ -84,6 +84,7 @@ mod tie;
 mod town;
 mod trades;
 mod traps;
+mod wade;
 mod wary;
 mod water;
 mod wounded;
@@ -380,6 +381,10 @@ pub use traps::{
     DEVICE_STOWED_AT, DEVICE_TAKEN_AT, HELD_BY_LEG, IN_CAGE, SET_DEVICE_CLIP, SET_DEVICE_SECS,
     TAKE_DEVICE_CLIP, TAKE_DEVICE_SECS, TRAP_JAWS, WIND_DECOY_CLIP, WIND_DECOY_SECS, WIND_TURNS,
     WRENCH_AT, WRENCH_CLIP, WRENCH_FREE_CLIP, WRENCH_FREE_SECS, WRENCH_SECS,
+};
+pub use wade::{
+    ARMS_FROM, ARMS_UP, KNEE_DEEP, KNEE_WADE_FAST, KNEE_WADE_SPEED, WADE, WADE_ARMS, WADE_FROM,
+    WADING, WAIST_DEEP, WAIST_WADE_FAST, WAIST_WADE_SPEED,
 };
 pub use wary::{
     BACK_AWAY_SPEED, DOUBLE_TAKE, DOUBLE_TAKE_SECS, MENACE, MENACING, PLACATE, PLACATING,
@@ -4833,6 +4838,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         idles::clips(s),
         camp::clips(s),
         swim::clips(s),
+        wade::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5046,6 +5052,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         sync: true,
         match_speed: false,
     };
+    // In water (by [`WADING`]): wading steps, the arms lifted out once it is deep.
+    let locomotion = wade::through_water(locomotion, &motion.idle, by_speed);
     // Holding a bow drawn, aiming, blocking or on guard crouched: the hips and legs crouch
     // (and step) under the upper body.
     let crouched_legs = |node: NodeDef| NodeDef::Layer {

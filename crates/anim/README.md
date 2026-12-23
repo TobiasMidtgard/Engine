@@ -1062,6 +1062,15 @@ compresses and stretches.
   the bed. A body the game moves itself is put in the water by raising `swim`.
   `generated_shots swim <rocketbox dir>` is a lake (`SWIM_OFF` walks them upright through the
   water as before, `SWIM_ONLY`, `SWIM_FILM`).
+- **Wading (`wade.rs`, `build/humanoid/wade.rs`).** Set `wade` each frame to the water's
+  depth at the feet over the body's height (0 dry, `KNEE_DEEP` 0.27, `WAIST_DEEP` 0.5). It is
+  eased into `wading`, which blends the walk into wading steps: shorter, the swing foot lifted
+  high and clear, the trunk leant into the push, deeper and deeper. Past the hips
+  (`ARMS_FROM`..`ARMS_UP`) the arms come up out of the water and are held out for balance
+  (`wade_arms`). Only a walk straight ahead wades; sidesteps and backing away keep their own
+  steps. Slow waders yourself: the steps fit `KNEE_WADE_SPEED`/`KNEE_WADE_FAST` and
+  `WAIST_WADE_SPEED`/`WAIST_WADE_FAST`. `generated_shots ford <rocketbox dir>` is a river
+  crossing (`FORD_OFF` walks them upright through it as before, `FORD_ONLY`, `FORD_FILM`).
 - **Sitting round a fire (`camp.rs`, `build/humanoid/camp.rs`).** Raise `sit_ground` and the
   body sits down on the spot (`sit_to_ground`: crouch, a hand back to the ground, down) and
   sits on in `on_ground`, posed by `ground_pose` (0 cross-legged, 1 knees up with the arms

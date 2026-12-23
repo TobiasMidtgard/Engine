@@ -93,6 +93,7 @@ pub mod tools;
 pub mod town;
 pub mod traps;
 pub mod validate;
+pub mod wade;
 pub mod warp;
 pub mod wary;
 pub mod water;
@@ -348,7 +349,7 @@ impl Plugin for AnimationPlugin {
                     // At a door: knocking, unlocking, pushing it open; the key in hand.
                     (doors::play_door, doors::show_key).chain(),
                     // Greetings and gestures: a handshake, an embrace; pointing, shrugging,
-                    // nodding; arms crossed, hands on hips.
+                    // nodding; arms crossed, hands on hips (and wading after the camp).
                     (
                         greet::play_greet,
                         gestures::play_gestures,
@@ -359,6 +360,7 @@ impl Plugin for AnimationPlugin {
                         idles::fidget,
                         camp::play_camp,
                         camp::camp,
+                        wade::wade,
                     )
                         .chain(),
                 )
