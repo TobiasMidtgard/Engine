@@ -408,6 +408,7 @@ fn busy(world: &World, h: Entity) -> bool {
         || crate::bound::tying(world).is_some()
         || crate::threaten::menacing(world).is_some()
         || world.get::<crate::riding::Mounted>(h).is_some()
+        || crate::reactions::holding(world)
 }
 
 /// The free place to sit nearest the hero, within reach and not behind them.

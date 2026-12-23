@@ -97,6 +97,7 @@ mod party;
 mod patrols;
 mod people;
 mod power;
+mod reactions;
 mod rest;
 mod riding;
 mod roads;
@@ -400,6 +401,7 @@ fn main() {
     fishing::register(&mut app);
     dice::register(&mut app);
     dining::register(&mut app);
+    reactions::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

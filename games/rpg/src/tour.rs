@@ -1445,6 +1445,7 @@ fn steps() -> Vec<Step> {
                     if let Some(v) = named(w, "Vessa Thorn") {
                         call(w, "rpg.recruit", json!({"who": v.to_bits(), "days": 2}));
                     }
+                    crate::reactions::cancel(w);
                     // Joining sends her to follow: keep her standing in the picture.
                     do_soon(w, 3, vessa_waits);
                 });
@@ -9994,6 +9995,232 @@ fn steps() -> Vec<Step> {
             frames: 90,
             check: None,
         },
+        Step {
+            name: "436_hob_in_the_yard",
+            // Round 51, a nod or a look. Late afternoon in Halfbell's yard: Hob Garrow, the
+            // caravan guard, will come along for a wage.
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                part_with_all(w);
+                for id in ["vessa", "hob"] {
+                    call(w, "game.people", json!({"remove": id}));
+                }
+                to_hour(w, 17.2);
+                call(w, "rpg.give", json!({"item": "chit", "count": 60}));
+                let (me, f) = yard_spot(w);
+                hero_at(w, me, f, 3.4, -0.12);
+                let at = me + (f * 2.2).as_dvec3();
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "hob", "at": [at.x, at.y, at.z]}),
+                );
+                do_soon(w, 3, |w| {
+                    let Some(hob) = named(w, HOB) else {
+                        tracing::warn!("tour: no {HOB}");
+                        return;
+                    };
+                    let (me, f) = yard_spot(w);
+                    let at = me + (f * 2.2).as_dvec3();
+                    stand(w, hob, at, -f.as_dvec3());
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.5, 3.4, -0.12));
+                do_soon(w, 38, |w| log_reactions(w, "436"));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "437_shake_on_it",
+            // Hired: he steps up and they shake on it, the right hands clasped between them
+            // and pumped, "Done, then. Lead on."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(hob) = named(w, HOB) else { return };
+                    call(w, "rpg.recruit", json!({"who": hob.to_bits(), "days": 1}));
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.5, 2.6, -0.06));
+                do_soon(w, 60, |w| log_reactions(w, "437"));
+            },
+            frames: 62,
+            check: None,
+        },
+        Step {
+            name: "438_coin_on_the_nail",
+            // A day's wage paid before it falls due: Hob nods, "Coin on the nail. Good."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 30, |w| {
+                    let (Some(h), Some(hob)) = (hero(w), named(w, HOB)) else {
+                        return;
+                    };
+                    // Kept in the picture: told to wait where he stands.
+                    call(
+                        w,
+                        "npc.companion",
+                        json!({"who": hob.to_bits(), "leader": h.to_bits(), "command": "wait"}),
+                    );
+                    call(w, "rpg.pay_wage", json!({"who": hob.to_bits(), "days": 1}));
+                });
+                do_soon(w, 32, |w| turn_camera(w, 0.9, 2.8, -0.08));
+                do_soon(w, 46, |w| log_reactions(w, "438"));
+            },
+            frames: 48,
+            check: None,
+        },
+        Step {
+            name: "439_leave_that_lock_be",
+            // At the Tulls' door in the West End with picks: down at the lock, and Hob, who
+            // minds a picked lock, shakes his head behind: "Leave that lock be."
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 17.6);
+                let Some(door) = named(w, TULL_DOOR) else {
+                    tracing::warn!("tour: no {TULL_DOOR}");
+                    return;
+                };
+                w.entity_mut(door).insert(engine_rpg::Lock {
+                    level: 1,
+                    key: Some("iron_key".into()),
+                    owner: Some("household.tull".into()),
+                    locked: true,
+                });
+                // Shut (round 47's scenes leave it open).
+                if let Some(mut hg) = w.get_mut::<crate::doors::Hinged>(door) {
+                    hg.locked = true;
+                    hg.angle = 0.0;
+                }
+                if let Some(mut p) = w.get_mut::<engine::world::interior::Portal>(door) {
+                    p.open = 0.0;
+                }
+                w.entity_mut(door).remove::<crate::doors::Pushed>();
+                call(w, "rpg.give", json!({"item": "lockpicks", "count": 6}));
+                let me = door_at(w, door, 0.8, 0.0);
+                let at = door_at(w, door, 0.0, 0.0);
+                hero_at(w, me, (at - me).as_vec3(), 3.4, -0.1);
+                let behind = door_at(w, door, 2.2, -0.9);
+                if let Some(hob) = named(w, HOB) {
+                    let mut t = Transform::from_translation(behind);
+                    if let Some(q) = crate::alarm::facing_turn((me - behind).as_vec3()) {
+                        t.rotation = q;
+                    }
+                    w.entity_mut(hob).insert((t, GlobalTransform::from(t)));
+                    if let Some(h) = hero(w) {
+                        call(
+                            w,
+                            "npc.companion",
+                            json!({"who": hob.to_bits(), "leader": h.to_bits(),
+                                   "command": "wait", "at": [behind.x, behind.y, behind.z]}),
+                        );
+                    }
+                }
+                do_soon(w, 3, |w| {
+                    if let Some(door) = named(w, TULL_DOOR)
+                        && let Err(e) = crate::thief::open_lock_screen(w, door)
+                    {
+                        tracing::warn!("tour: lock screen: {e}");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.2, 3.4, -0.1));
+                do_soon(w, 18, |w| log_reactions(w, "439"));
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "440_arms_folded",
+            // The lock gives: Hob folds his arms, "I don't hold with picking locks." (his
+            // approval down for it).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 40, |w| {
+                    let Some(door) = named(w, TULL_DOOR) else {
+                        return;
+                    };
+                    // The last pin set, as the hands at the lock do it: the screen shows the
+                    // plug turn, the rules hear it picked (by the hero, the Tulls' lock), the
+                    // screen closes a second later and the door swings in.
+                    let Some(mut p) = w.get_resource_mut::<crate::thief::Picking>() else {
+                        tracing::warn!("tour: not at the lock");
+                        return;
+                    };
+                    let n = p.session.set.len();
+                    p.session.set = vec![true; n];
+                    p.session.lift = p.session.shear.clone();
+                    p.session.opened = true;
+                    p.glow = 1.0;
+                    p.said = "The plug turns. The lock is open.".into();
+                    p.said_tone = 1;
+                    p.closing = Some(1.0);
+                    call(
+                        w,
+                        "rpg.picked",
+                        json!({"target": door.to_bits(), "opened": true}),
+                    );
+                });
+                do_soon(w, 42, |w| turn_camera(w, 1.05, 3.0, -0.1));
+                do_soon(w, 90, |w| log_reactions(w, "440"));
+            },
+            frames: 92,
+            check: None,
+        },
+        Step {
+            name: "441_back_at_the_yard",
+            // Evening, Halfbell's yard: Hob was told to wait there three hours ago, and (many
+            // roads together since: Loyal) comes to meet the hero as they walk up.
+            enter: |w| {
+                close_menus(w);
+                engine_ui::screens::hide(w, crate::thief::LOCK_SCREEN, true);
+                to_hour(w, 18.6);
+                let (me, f) = yard_spot(w);
+                hero_at(w, me, f, 3.4, -0.12);
+                let Some(hob) = named(w, HOB) else {
+                    tracing::warn!("tour: no {HOB}");
+                    return;
+                };
+                let at = me + (f * 2.8).as_dvec3();
+                let mut t = Transform::from_translation(at);
+                if let Some(q) = crate::alarm::facing_turn(-f) {
+                    t.rotation = q;
+                }
+                w.entity_mut(hob).insert((t, GlobalTransform::from(t)));
+                if let Some(h) = hero(w) {
+                    call(
+                        w,
+                        "npc.companion",
+                        json!({"who": hob.to_bits(), "leader": h.to_bits(),
+                               "command": "wait", "at": [at.x, at.y, at.z]}),
+                    );
+                    if let Some(mut p) = w.get_mut::<engine_rpg::Party>(h)
+                        && let Some(m) = p.members.iter_mut().find(|m| m.who == Some(hob))
+                    {
+                        m.approval = m.approval.max(60);
+                    }
+                }
+                let since = engine_rpg::reputation::game_hours(w) - 3.0;
+                w.entity_mut(hob)
+                    .insert(crate::reactions::Apart { since_h: since });
+                do_soon(w, 4, |w| turn_camera(w, 0.55, 3.6, -0.12));
+                do_soon(w, 30, |w| log_reactions(w, "441"));
+            },
+            frames: 32,
+            check: None,
+        },
+        Step {
+            name: "442_there_you_are",
+            // An embrace, a pat on the back: "There you are! I was starting to think you
+            // weren't coming back."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 1.5, 2.4, -0.06));
+                do_soon(w, 50, |w| log_reactions(w, "442"));
+            },
+            frames: 52,
+            check: None,
+        },
     ]
 }
 
@@ -10051,6 +10278,45 @@ fn log_meal(w: &mut World, tag: &str) {
         "tour {tag}: {table}; Wenna at {wenna:?}; Vessa at {vessa:?}; hero chits, stew, ale \
          {chits:?}"
     );
+}
+
+/// Round 51's caravan guard.
+const HOB: &str = "Hob Garrow";
+
+/// Halfbell's yard a few steps from the bunkhouse wall (as [`in_the_yard`]), and the way
+/// the hero faces there.
+fn yard_spot(w: &World) -> (DVec3, Vec3) {
+    let f = Vec3::new(-0.85, 0.0, -0.53).normalize();
+    let me = w
+        .resource::<stage::Site>()
+        .at(crate::halfbell::HALFBELL + DVec3::new(-4.0, 0.0, 3.6));
+    (me, f)
+}
+
+/// Everyone in the hero's party let go (a scene's fresh start).
+fn part_with_all(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    let members: Vec<Entity> = w
+        .get::<engine_rpg::Party>(h)
+        .map(|p| p.members.iter().filter_map(|m| m.who).collect())
+        .unwrap_or_default();
+    for m in members {
+        call(w, "rpg.dismiss", json!({"who": m.to_bits()}));
+    }
+}
+
+/// What the party answered, its arms, greetings and time apart; Hob's approval (round 51).
+fn log_reactions(w: &mut World, tag: &str) {
+    let held = hero(w).map(|h| {
+        (
+            w.get::<engine_movement::player::PlayerControlled>(h)
+                .is_none(),
+            w.get::<engine::world::animation::AnimationParams>(h)
+                .map(|p| p.get("pick_lock")),
+        )
+    });
+    let party = crate::reactions::summary(w);
+    tracing::info!("tour {tag}: {party}; hero held, pick_lock {held:?}");
 }
 
 /// Round 48's companion.
@@ -12032,6 +12298,7 @@ fn vessa_along(w: &mut World) {
         call(w, "rpg.give", json!({"item": "chit", "count": 40}));
         call(w, "rpg.recruit", json!({"who": v.to_bits(), "days": 2}));
     }
+    crate::reactions::cancel(w);
     crate::party::arm(w, v);
     call(
         w,

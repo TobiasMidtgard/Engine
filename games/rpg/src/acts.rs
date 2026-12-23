@@ -55,6 +55,9 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     ("open_chest", clips::OPEN_CHEST_CLIP, 0.3, 0.4),
     ("pull_lever", clips::PULL_LEVER_CLIP, 0.3, 0.4),
     ("pick_snap", clips::PICK_SNAP_CLIP, 0.12, 0.2),
+    // Face to face with one of the party (reactions.rs).
+    (clips::SHAKE_HANDS, clips::SHAKE_HANDS, 0.3, 0.4),
+    (clips::EMBRACE, clips::EMBRACE, 0.3, 0.4),
     ("quench", clips::QUENCH_CLIP, 0.3, 0.35),
     ("pour_flask", clips::POUR_CLIP, 0.3, 0.35),
     ("put_down_body", clips::PUT_DOWN_BODY, 0.2, 0.35),
