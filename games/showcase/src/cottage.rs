@@ -106,6 +106,15 @@ pub struct Cottage {
     pub look: CottageLook,
 }
 
+/// A game's planted ground (see [`crate::garden::vegetable_rows`]): `earth` drawn in the
+/// village's dug soil and `plants` in its plants material (without shadows), at the entity's
+/// transform once the village materials exist.
+#[derive(Component)]
+pub struct Planting {
+    pub earth: Mesh,
+    pub plants: Mesh,
+}
+
 /// Build houses side by side on worker threads (a game's startup builds its cottages so, to
 /// read their openings before it lays out its rooms).
 pub fn build_all(specs: &[HouseSpec]) -> Vec<HouseMeshes> {
@@ -173,9 +182,20 @@ fn spawn_cottages(
     mut commands: Commands,
     kit: Option<Res<VillageKit>>,
     mut cottages: Query<(Entity, &mut Cottage, &Transform)>,
+    mut plantings: Query<(Entity, &mut Planting, &Transform), Without<Cottage>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let Some(kit) = kit else { return };
+    for (e, mut p, tf) in &mut plantings {
+        let earth = std::mem::take(&mut p.earth);
+        let plants = std::mem::take(&mut p.plants);
+        commands.spawn((*tf, MeshRenderer::new(meshes.add(earth), kit.0.soil)));
+        commands.spawn((
+            *tf,
+            MeshRenderer::new(meshes.add(plants), kit.0.plants).without_shadows(),
+        ));
+        commands.entity(e).remove::<Planting>();
+    }
     for (e, mut c, tf) in &mut cottages {
         let look = c.look;
         for (part, mesh) in std::mem::take(&mut c.parts) {

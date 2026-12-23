@@ -165,78 +165,16 @@ pub fn build(commands: &mut Commands) {
 /// Six ridges of dark soil, the first four planted with cabbages, the last two freshly hoed.
 fn rows(commands: &mut Commands) {
     let ([cx, cz], [hx, hz]) = ROWS;
-    let soil = mat(MaterialPreset::ForestSoil, [0.55, 0.45, 0.38]);
-    prop(
-        commands,
-        "vegetable rows soil",
-        Transform::from_xyz(cx, 0.02, cz),
-        Shape::Cuboid {
-            size: [hx as f32 * 2.0, 0.04, hz as f32 * 2.0],
-        },
-        soil,
-    );
-    // A cabbage: a pale heart in a rosette of blue-green outer leaves.
-    let heart = StandardMaterial::hex(0x87a45c).with_roughness(0.65);
-    let leaves = StandardMaterial::hex(0x3e5e44).with_roughness(0.8);
-    for r in 0..6 {
-        let z = cz - hz + 0.45 + f64::from(r) * 0.66;
-        prop(
-            commands,
-            "vegetable ridge",
-            Transform::from_xyz(cx, 0.07, z),
-            Shape::RoundedCuboid {
-                size: [hx as f32 * 2.0 - 0.4, 0.14, 0.36],
-                radius: 0.05,
-                segments: 0,
-            },
-            soil,
-        );
-        if r >= 4 {
-            continue;
-        }
-        let mut x = cx - hx + 0.5;
-        let mut k = 0u32;
-        while x < cx + hx - 0.4 {
-            let jitter = ((f64::from(r * 31 + k) * 12.9898).sin() * 43_758.545).fract();
-            let size = 0.1 + 0.04 * jitter as f32;
-            let base = 0.14 + f64::from(size) * 0.2;
-            // Five outer leaves round the heart, cupped up and out, each turned a little.
-            for leaf in 0..5 {
-                let a = (leaf as f32 + jitter as f32) * std::f32::consts::TAU / 5.0;
-                let out = Vec3::new(a.cos(), 0.0, a.sin());
-                let reach = f64::from(size) * 0.85;
-                prop(
-                    commands,
-                    "cabbage leaf",
-                    Transform::from_xyz(
-                        x + f64::from(out.x) * reach,
-                        base,
-                        z + f64::from(out.z) * reach,
-                    )
-                    .with_rotation(Quat::from_rotation_y(-a) * Quat::from_rotation_z(0.45))
-                    .with_scale(Vec3::new(1.25, 0.3, 0.85)),
-                    Shape::Sphere {
-                        radius: size,
-                        segments: 0,
-                    },
-                    leaves,
-                );
-            }
-            prop(
-                commands,
-                "cabbage",
-                Transform::from_xyz(x, base + f64::from(size) * 0.55, z)
-                    .with_scale(Vec3::new(0.9, 0.8, 0.9)),
-                Shape::Sphere {
-                    radius: size,
-                    segments: 0,
-                },
-                heart,
-            );
-            x += 0.55;
-            k += 1;
-        }
-    }
+    // Six ridges of dug earth along the rows, the four nearest the house in cabbages and
+    // the last two freshly hoed (the plot's earth and crops as meshes in the village's
+    // soil and plants materials).
+    let (earth, plants) =
+        showcase::garden::vegetable_rows(Vec2::new(hx as f32, hz as f32), 6, 4, 0xfa23);
+    commands.spawn((
+        Name::new("vegetable rows"),
+        Transform::from_xyz(cx, 0.0, cz),
+        showcase::cottage::Planting { earth, plants },
+    ));
     // A low wattle edge on the near side keeps the hens out.
     commands.spawn((
         Name::new("vegetable rows edge"),

@@ -106,15 +106,12 @@ pub struct GardenMeshes {
 
 /// Height of the ground at a local point, relative to the garden's origin.
 struct Ground<'a> {
-    g: &'a Garden,
-    land: &'a Landscape,
-    base: f64,
+    height: &'a dyn Fn(f32, f32) -> f32,
 }
 
 impl Ground<'_> {
     fn y(&self, x: f32, z: f32) -> f32 {
-        let p = self.g.world(x as f64, z as f64);
-        (self.land.height(p.x, p.y) - self.base) as f32
+        (self.height)(x, z)
     }
 }
 
@@ -125,11 +122,12 @@ pub fn base_height(g: &Garden, land: &Landscape) -> f64 {
 
 /// Build the garden's meshes for where it stands.
 pub fn meshes(g: &Garden, land: &Landscape) -> GardenMeshes {
-    let ground = Ground {
-        g,
-        land,
-        base: base_height(g, land),
+    let base = base_height(g, land);
+    let height = |x: f32, z: f32| {
+        let p = g.world(x as f64, z as f64);
+        (land.height(p.x, p.y) - base) as f32
     };
+    let ground = Ground { height: &height };
     let mut rng = Rng::new(g.seed);
     let (hx, hz) = (g.half.x as f32, g.half.y as f32);
     let mut earth = Builder::default();
@@ -164,6 +162,70 @@ pub fn meshes(g: &Garden, land: &Landscape) -> GardenMeshes {
     }
 }
 
+/// A game's own vegetable plot on level ground (y = 0 at its middle), in its local frame:
+/// `ridges` ridges of dug earth running along X with furrows between, over x in ±`half.x`
+/// and z in ±`half.y`, sloping down to the ground at the plot's edges. The first `planted`
+/// ridges (from -Z) grow headed cabbages, the rest are freshly hoed. The earth is drawn in
+/// the village's dug soil, the plants in its plants material.
+pub fn vegetable_rows(half: Vec2, ridges: usize, planted: usize, seed: u64) -> (Mesh, Mesh) {
+    let level = |_: f32, _: f32| 0.0;
+    let ground = Ground { height: &level };
+    let mut rng = Rng::new(seed ^ 0x7e6e_7a00);
+    let (hx, hz) = (half.x, half.y);
+    let n = ridges.max(1);
+    let pitch = 2.0 * hz / n as f32;
+    let rise = 0.2f32;
+    // A ridge's crown over z (0 in the furrows), its ends sloping off near the plot's ends,
+    // the whole plot rounded off at its edges and lumpy with clods.
+    let crown = move |x: f32, z: f32| {
+        let t = ((z + hz) / pitch).fract();
+        let m = (1.0 - (2.0 * t - 1.0).powi(2)).max(0.0).powf(0.7);
+        let ends = engine::core::math::smoothstep(0.0, 0.35, hx - x.abs());
+        m * rise * ends
+    };
+    let clods = move |x: f32, z: f32| {
+        let h =
+            |a: f32, b: f32| engine::core::math::hash01((x * a) as i64, (z * b) as i64, 0, seed);
+        0.012 * (h(17.0, 19.0) - 0.5) + 0.008 * (h(41.0, 37.0) - 0.5)
+    };
+    let mut earth = Builder::default();
+    sheet_fine(
+        &mut earth,
+        &ground,
+        [-hx, hx],
+        [-hz, hz],
+        0.0,
+        [0.12, 0.05],
+        |u, v| {
+            let (x, z) = (-hx + 2.0 * hx * u, -hz + 2.0 * hz * v);
+            let edge = engine::core::math::smoothstep(0.0, 0.2, hz - z.abs())
+                * engine::core::math::smoothstep(0.0, 0.2, hx - x.abs());
+            0.012 + (crown(x, z) + clods(x, z)) * edge
+        },
+        // Damp and dark down in the furrows, the crowns dried paler.
+        |u, v| {
+            let (x, z) = (-hx + 2.0 * hx * u, -hz + 2.0 * hz * v);
+            0.72 + 0.4 * crown(x, z) / rise
+        },
+    );
+    let mut plants = Builder::default();
+    for r in 0..planted.min(n) {
+        let z = -hz + (r as f32 + 0.5) * pitch;
+        let mut x = -hx + 0.45 + rng.range(0.0, 0.1);
+        while x < hx - 0.4 {
+            // A few gaps where one was cut or eaten.
+            if !rng.chance(0.07) {
+                let (px, pz) = (x + rng.range(-0.03, 0.03), z + rng.range(-0.04, 0.04));
+                let at = Vec3::new(px, 0.012 + crown(px, pz) - 0.01, pz);
+                let size = rng.range(0.85, 1.12);
+                cabbage(&mut plants, &mut rng, at, size);
+            }
+            x += rng.range(0.48, 0.56);
+        }
+    }
+    (earth.finish(), plants.finish())
+}
+
 /// A grid over [x0, x1] × [z0, z1] following the ground, `lift` above it plus `bump(u, v)`
 /// (u, v in 0..1 across the grid), with texture coordinates in meters.
 fn sheet(
@@ -174,9 +236,23 @@ fn sheet(
     lift: f32,
     bump: impl Fn(f32, f32) -> f32,
 ) {
-    let cell = 0.3;
-    let nx = ((xs[1] - xs[0]) / cell).ceil().max(1.0) as u32;
-    let nz = ((zs[1] - zs[0]) / cell).ceil().max(1.0) as u32;
+    sheet_fine(b, ground, xs, zs, lift, [0.3, 0.3], bump, |_, _| 1.0);
+}
+
+/// [`sheet`] with its grid `cell` (x, z) apart, each vertex's color scaled by `shade(u, v)`.
+#[allow(clippy::too_many_arguments)]
+fn sheet_fine(
+    b: &mut Builder,
+    ground: &Ground,
+    xs: [f32; 2],
+    zs: [f32; 2],
+    lift: f32,
+    cell: [f32; 2],
+    bump: impl Fn(f32, f32) -> f32,
+    shade: impl Fn(f32, f32) -> f32,
+) {
+    let nx = ((xs[1] - xs[0]) / cell[0]).ceil().max(1.0) as u32;
+    let nz = ((zs[1] - zs[0]) / cell[1]).ceil().max(1.0) as u32;
     let at = |i: u32, j: u32| {
         let (u, v) = (i as f32 / nx as f32, j as f32 / nz as f32);
         let (x, z) = (xs[0] + (xs[1] - xs[0]) * u, zs[0] + (zs[1] - zs[0]) * v);
@@ -190,9 +266,11 @@ fn sheet(
             let dx = at((i + 1).min(nx), j) - at(i.saturating_sub(1), j);
             let dz = at(i, (j + 1).min(nz)) - at(i, j.saturating_sub(1));
             let n = dz.cross(dx).normalize_or(Vec3::Y);
-            b.mesh
-                .vertices
-                .push(engine::render::Vertex::new(p, n, Vec2::new(p.x, p.z)).with_color(Vec4::ONE));
+            let c = shade(i as f32 / nx as f32, j as f32 / nz as f32);
+            b.mesh.vertices.push(
+                engine::render::Vertex::new(p, n, Vec2::new(p.x, p.z))
+                    .with_color(Vec4::new(c, c, c, 1.0)),
+            );
         }
     }
     let row = nx + 1;
@@ -280,6 +358,7 @@ fn board_strip(b: &mut Builder, ground: &Ground, a: Vec2, c: Vec2, t: f32, top: 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Crop {
     Colewort,
+    Cabbage,
     Leeks,
     Onions,
     Lettuce,
@@ -290,7 +369,7 @@ enum Crop {
 /// What the beds grow, picked per bed (the common ones listed more than once).
 const CROPS: [Crop; 9] = [
     Crop::Colewort,
-    Crop::Colewort,
+    Crop::Cabbage,
     Crop::Leeks,
     Crop::Onions,
     Crop::Lettuce,
@@ -304,6 +383,7 @@ const CROPS: [Crop; 9] = [
 fn sow(b: &mut Builder, ground: &Ground, rng: &mut Rng, crop: Crop, xs: [f32; 2], zs: [f32; 2]) {
     let (rows, spacing): (&[f32], f32) = match crop {
         Crop::Colewort => (&[-0.28, 0.28], 0.5),
+        Crop::Cabbage => (&[-0.28, 0.28], 0.5),
         Crop::Leeks => (&[-0.39, -0.13, 0.13, 0.39], 0.2),
         Crop::Onions => (&[-0.4, -0.2, 0.0, 0.2, 0.4], 0.14),
         Crop::Lettuce => (&[-0.35, 0.0, 0.35], 0.32),
@@ -331,6 +411,7 @@ fn sow(b: &mut Builder, ground: &Ground, rng: &mut Rng, crop: Crop, xs: [f32; 2]
             let size = rng.range(0.8, 1.15);
             match crop {
                 Crop::Colewort => colewort(b, rng, at, size),
+                Crop::Cabbage => cabbage(b, rng, at, size),
                 Crop::Leeks => leek(b, rng, at, size),
                 Crop::Onions => onion(b, rng, at, size),
                 Crop::Lettuce => lettuce(b, rng, at, size),
@@ -396,6 +477,52 @@ fn colewort(b: &mut Builder, rng: &mut Rng, at: Vec3, size: f32) {
                 lift * size,
                 0.12 * size,
                 col * rng.range(0.85, 1.15),
+            );
+        }
+    }
+}
+
+/// A headed cabbage: broad blue-green outer leaves spread low round a tight, paler head of
+/// leaves curled in over each other.
+fn cabbage(b: &mut Builder, rng: &mut Rng, at: Vec3, size: f32) {
+    let outer = Vec3::new(0.075, 0.14, 0.07);
+    let head = Vec3::new(0.2, 0.3, 0.13);
+    let turn = rng.range(0.0, TAU);
+    // The outer leaves in two rings, broad and cupped, rising out from the stem and
+    // curling over at their tips, the inner ring standing steeper.
+    for ring in 0..2 {
+        let r = ring as f32;
+        let leaves = 7 + ring;
+        for i in 0..leaves {
+            let h = turn + (i as f32 + r * 0.5) / leaves as f32 * TAU + rng.range(-0.2, 0.2);
+            leaf(
+                b,
+                at + Vec3::Y * (0.03 + 0.03 * r) * size,
+                h,
+                (0.28 - 0.06 * r) * size,
+                (0.26 - 0.04 * r) * size,
+                (0.2 + 0.08 * r) * size,
+                (0.12 + 0.02 * r) * size,
+                outer * (1.0 + 0.15 * r) * rng.range(0.85, 1.15),
+            );
+        }
+    }
+    // The head: rings of short leaves rising steeply and folding in over the middle.
+    for ring in 0..3 {
+        let r = ring as f32;
+        let leaves = 6 - ring;
+        for i in 0..leaves {
+            let h = turn + (i as f32 + r * 0.45) / leaves as f32 * TAU;
+            leaf(
+                b,
+                at + Vec3::new(h.cos(), 0.0, h.sin()) * (0.07 - 0.02 * r) * size
+                    + Vec3::Y * 0.04 * size,
+                h + std::f32::consts::PI * (0.75 - 0.08 * r),
+                (0.13 - 0.02 * r) * size,
+                (0.17 - 0.03 * r) * size,
+                (0.2 - 0.03 * r) * size,
+                (0.08 + 0.02 * r) * size,
+                head * (1.0 + 0.12 * r) * rng.range(0.92, 1.08),
             );
         }
     }
@@ -689,6 +816,20 @@ mod tests {
             let z = q * Vec3::Z;
             assert!((DVec2::new(x.x as f64, x.z as f64) - g.along()).length() < 1e-5);
             assert!((DVec2::new(z.x as f64, z.z as f64) - g.out).length() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn vegetable_rows_stay_in_their_plot() {
+        let (earth, plants) = vegetable_rows(Vec2::new(3.1, 2.1), 6, 4, 3);
+        assert!(!plants.indices.is_empty());
+        for mesh in [&earth, &plants] {
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite());
+                assert!(p.x.abs() < 3.5 && p.z.abs() < 2.5, "{p}");
+                assert!((0.0..0.6).contains(&p.y), "{p}");
+            }
         }
     }
 

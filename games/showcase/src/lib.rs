@@ -45,7 +45,7 @@ pub mod cottage;
 mod film;
 mod forest;
 pub mod furniture;
-mod garden;
+pub mod garden;
 mod ground_cache;
 /// The Valley's ground; the editor's places map reads it (read-only).
 pub mod landscape;
