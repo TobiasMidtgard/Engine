@@ -9480,6 +9480,44 @@ fn a_nod_close_by_and_folded_arms_are_heard_and_a_nod_across_the_square_is_not()
 }
 
 #[test]
+fn a_purse_handed_over_at_knifepoint_is_the_victims_not_you_coming_round_robbed() {
+    use engine_audio::knifepoint::{Knifepoint, Knifepoints};
+    use engine_world::StoryEvent;
+    let mut app = app();
+    let you = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    let him = app.world.spawn(Transform::from_xyz(0.0, 0.0, -1.2)).id();
+    app.update();
+    for (kind, item, amount) in [("threatened", "cowed", 0.0), ("robbed", "purse", 14.0)] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(you),
+            target: Some(him),
+            item: item.into(),
+            amount,
+            ..Default::default()
+        });
+    }
+    let mut names = Vec::new();
+    for _ in 0..30 {
+        app.update();
+        names.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(
+        app.world.resource::<Knifepoints>().heard(),
+        &[Knifepoint::Cowed, Knifepoint::Purse(14)]
+    );
+    assert!(!names.iter().any(|n| n.starts_with("daze")), "{names:?}");
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;

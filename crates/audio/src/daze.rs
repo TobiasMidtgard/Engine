@@ -315,7 +315,8 @@ pub(crate) fn daze_sounds(
     state.ears = Some(ears);
     let running = audio.is_running() && settings.daze;
     for s in stories.read() {
-        if s.kind == "robbed" {
+        // (A purse handed over at knifepoint is the one threatened's, `knifepoint.rs`.)
+        if s.kind == "robbed" && s.item != "purse" {
             // You, robbed while down: heard as you come round (the game wakes you in the dark).
             let you = s
                 .target

@@ -86,6 +86,7 @@ pub mod homes;
 pub mod hunt;
 pub mod interface;
 pub mod justice;
+pub mod knifepoint;
 pub mod knitting;
 pub mod lamps;
 pub mod landing;
@@ -334,6 +335,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<bleeding::Bleedings>()
             .init_resource::<limping::Limps>()
             .init_resource::<gestures::Gestures>()
+            .init_resource::<knifepoint::Knifepoints>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -540,6 +542,7 @@ impl Plugin for AudioPlugin {
                                 bleeding::bleeding_sounds,
                                 limping::limp_sounds,
                                 gestures::gesture_sounds,
+                                knifepoint::knifepoint_sounds,
                             ),
                                     ),
                                 ),
@@ -853,7 +856,8 @@ pub struct AudioSettings {
     pub buskers: bool,
     /// A cutpurse in the street players' crowd: the lift's snips, the ring stirring as the
     /// thief runs, the struggle when it is caught, the robbed finding out (`cutpurse.rs`,
-    /// from NPC AI's `cutpurse.rs`).
+    /// from NPC AI's `cutpurse.rs`); at knifepoint, the one threatened dropping to their knees
+    /// and their purse handed over (`knifepoint.rs`).
     pub cutpurse: bool,
     /// Fog by the sea: the far foghorn and the fairway's bell buoy rung by the swell
     /// (`fog.rs`, from the weather's fog and the water round the listener).
