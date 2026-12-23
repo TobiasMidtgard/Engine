@@ -22,6 +22,7 @@ pub mod booms;
 pub mod brews;
 pub mod brigade;
 pub mod buskers;
+pub mod camp;
 pub mod canisters;
 pub mod captives;
 pub mod carried;
@@ -346,6 +347,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<smoky::Smokes>()
             .init_resource::<dining::Dinings>()
             .init_resource::<prayer::Prayers>()
+            .init_resource::<camp::Camps>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -558,6 +560,7 @@ impl Plugin for AudioPlugin {
                                 smoky::smoky_sounds,
                                 dining::dining_sounds,
                                 prayer::prayer_sounds,
+                                camp::camp_sounds,
                             ),
                                     ),
                                 ),
@@ -704,7 +707,8 @@ pub struct AudioSettings {
     /// the game put no `Crowd` of its own (`crowd::room_crowds`).
     pub room_crowds: bool,
     /// Hear the fires people keep lit (hearths, kitchen fires, braziers, campfires): each
-    /// [`hearths::Hearth`], or an entity named as one (`hearths.rs`).
+    /// [`hearths::Hearth`], or an entity named as one (`hearths.rs`); and the people sitting
+    /// down round a campfire, poking it and warming their hands (`camp.rs`).
     pub hearths: bool,
     /// Ring bells ([`bells::Bell`], or entities named as bells): the hours from towers,
     /// and [`bells::RingBell`].

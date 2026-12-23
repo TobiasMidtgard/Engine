@@ -9917,6 +9917,52 @@ fn fidgets_by_the_count_and_by_trigger_are_heard_but_not_the_yawn() {
 }
 
 #[test]
+fn sitting_down_by_a_fire_poking_it_and_getting_up_are_heard_close_by_only() {
+    use engine_audio::camp::{Camp, Camps};
+    use engine_world::Appearance;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.0, 0.0)));
+    let person = |app: &mut App, z: f64| {
+        app.world
+            .spawn((
+                Appearance::default(),
+                AnimationParams::default(),
+                Transform::from_xyz(0.0, 0.0, z),
+            ))
+            .id()
+    };
+    let near = person(&mut app, -1.5);
+    let far = person(&mut app, -40.0);
+    app.update();
+    let sit = |app: &mut App, v: f32| {
+        for e in [near, far] {
+            app.world
+                .get_mut::<AnimationParams>(e)
+                .unwrap()
+                .set("sit_ground", v);
+        }
+        for _ in 0..5 {
+            app.update();
+        }
+    };
+    sit(&mut app, 1.0);
+    for e in [near, far] {
+        app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: "poke_fire".into(),
+        });
+    }
+    app.update();
+    sit(&mut app, 0.0);
+    assert_eq!(
+        app.world.resource::<Camps>().heard(),
+        &[Camp::SitDown, Camp::PokeFire, Camp::GetUp]
+    );
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
