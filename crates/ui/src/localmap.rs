@@ -1554,14 +1554,17 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         }
         feature_labels(ctx, &map.features, &fr, r, &avoid);
 
-        // Named places.
+        // Named places: badges first, then each name under its badge, pushed down below
+        // any badge or name already set that it would run into (two keepers side by side).
+        // Text lies under the pictures, so a name steps round the other badges too.
+        let mut labels: Vec<Rect> = Vec::new();
         for p in map.places.iter().filter(|p| p.discovered) {
             let c = fr.at(p.at[0], p.at[1]);
             let rad = 15.0 * px;
+            labels.push(Rect::new(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0));
             // A trade or a board (a gilt picture) sits in the minimap's own gilt badge, its
             // keeper's name smaller under it; other places in an inked disc on the paper.
-            let gilt = p.icon.starts_with("gilt_");
-            if gilt {
+            if p.icon.starts_with("gilt_") {
                 crate::gilt::place_badge(ctx, c, rad * 0.9, &p.icon);
             } else {
                 disc(ctx, c, rad, Colors::paper_top(), 1.6 * px, ink::line());
@@ -1572,15 +1575,38 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                     Color::WHITE,
                 );
             }
+        }
+        for p in map.places.iter().filter(|p| p.discovered) {
+            let c = fr.at(p.at[0], p.at[1]);
+            let rad = 15.0 * px;
+            let gilt = p.icon.starts_with("gilt_");
+            let (size, weight) = if gilt { (14.0, 600) } else { (17.0, 700) };
+            let wh = ctx.measure(&TextSpec {
+                text: p.name.clone(),
+                size: size * px,
+                weight,
+                wrap: false,
+                rich: false,
+                family: Some(DISPLAY_FONT.to_string()),
+                ..Default::default()
+            });
+            let mut at = Rect::new(c.x - wh.x * 0.5, c.y + rad + 3.0 * px, wh.x, wh.y);
+            for _ in 0..6 {
+                let Some(hit) = labels.iter().find(|l| overlaps(l, &at)) else {
+                    break;
+                };
+                at.y = hit.y + hit.h + 1.0 * px;
+            }
+            labels.push(at);
             words(
                 ctx,
                 &p.name,
-                if gilt { 14.0 } else { 17.0 },
-                if gilt { 600 } else { 700 },
+                size,
+                weight,
                 Colors::ink(),
                 Some(DISPLAY_FONT),
                 false,
-                Vec2::new(c.x, c.y + rad + 3.0 * px),
+                Vec2::new(c.x, at.y),
                 Vec2::new(0.5, 0.0),
             );
         }
@@ -1937,4 +1963,9 @@ mod tests {
         assert_eq!(f.kind, FeatureKind::Building);
         assert_eq!(f.label, "Farmhouse");
     }
+}
+
+/// Whether two boxes share any area.
+fn overlaps(a: &Rect, b: &Rect) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
