@@ -70,6 +70,7 @@ pub mod funeral;
 pub mod gale;
 pub mod gates;
 pub mod grazing;
+pub mod greet;
 pub mod hail;
 pub mod happenings;
 pub mod haul;
@@ -322,6 +323,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<canisters::Canisters>()
             .init_resource::<collapse::Collapses>()
             .init_resource::<wounded::Woundings>()
+            .init_resource::<greet::Greetings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -522,6 +524,7 @@ impl Plugin for AudioPlugin {
                                 canisters::canister_sounds,
                                 collapse::collapse_sounds,
                                 wounded::wounded_sounds,
+                                greet::greet_sounds,
                             ),
                                     ),
                                 ),
@@ -871,7 +874,8 @@ pub struct AudioSettings {
     /// The RPG's cave works: gates, levers and keys, hidden ways, ore seams, bounties paid
     /// (`gates.rs`).
     pub gates: bool,
-    /// Villagers heard talking by turns (street, table, doorstep) and their stools (`talk.rs`).
+    /// Villagers heard talking by turns (street, table, doorstep) and their stools (`talk.rs`);
+    /// handshakes and embraces (`greet.rs`).
     pub talk: bool,
     /// Animals heard grazing, rooting and drinking, head down (`grazing.rs`).
     pub grazing: bool,

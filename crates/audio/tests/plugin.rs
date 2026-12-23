@@ -9395,3 +9395,31 @@ fn the_badly_hurt_sink_breathe_hard_and_get_up_and_one_helped_up_is_left_to_the_
         &[Wounded::Up]
     );
 }
+
+#[test]
+fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
+    use engine_audio::greet::{Greeting, Greetings};
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let at = |app: &mut App, x: f64, z: f64| app.world.spawn(Transform::from_xyz(x, 0.0, z)).id();
+    let near = [at(&mut app, 0.0, -3.0), at(&mut app, 0.0, -3.95)];
+    let far = [at(&mut app, 0.0, -40.0), at(&mut app, 0.0, -40.36)];
+    app.update();
+    for (pair, name) in [(near, "shake_hands"), (far, "embrace")] {
+        for e in pair {
+            app.world.write_message(AnimationTrigger {
+                entity: e,
+                name: name.into(),
+            });
+        }
+    }
+    for _ in 0..5 {
+        app.update();
+    }
+    assert_eq!(
+        app.world.resource::<Greetings>().heard(),
+        &[Greeting::Handshake]
+    );
+}
