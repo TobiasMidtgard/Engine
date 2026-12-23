@@ -115,7 +115,8 @@ pub(crate) fn limp_sounds(
 ) {
     let mut steps: Vec<(DVec3, bool)> = Vec::new();
     for ev in events.read() {
-        if ev.name != "footstep" {
+        // Animation's `footstep`, or NPC AI's fallback mover's `footstep_left` / `_right`.
+        if !ev.name.starts_with("footstep") {
             continue;
         }
         let side = match ev.bone.as_deref() {

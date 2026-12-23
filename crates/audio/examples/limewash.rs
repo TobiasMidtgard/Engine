@@ -1,16 +1,16 @@
 //! Limewashing the house front (sound only): a quiet lane on a fair evening, you standing
 //! across it from a cottage 5 m away. One of the household carries a bucket of lime out of the
 //! door (0.5 s) to the wall, sets it down (3 s) and works the broad brush up and down the
-//! render from 4.5 s, dipping it at 13 s and 22 s. At 30 s it takes the bucket up and carries
-//! it back in.
+//! render from 4.5 s, dipping it at 13 s and, along the wall with the bucket on its other
+//! hand, at 22 s. At 30 s it takes the bucket up and carries it back in.
 //!
 //! ```text
 //! cargo run -p engine_audio --release --example limewash -- [out.wav] [--before]
 //! ```
 //!
 //! The moments are what NPC AI's limewashing sends: the params `carry_bucket` and `limewash`
-//! and the triggers `set_down_bucket`, `dip_brush` and `take_up_bucket`. `--before` is as it
-//! was: none of it heard.
+//! and the triggers `set_down_bucket`, `dip_brush`, `dip_brush_left` and `take_up_bucket`.
+//! `--before` is as it was: none of it heard.
 
 use std::path::PathBuf;
 
@@ -79,7 +79,7 @@ fn main() {
     let moments = [
         (3.0, "set_down_bucket"),
         (13.0, "dip_brush"),
-        (22.0, "dip_brush"),
+        (22.0, "dip_brush_left"),
         (30.0, "take_up_bucket"),
     ];
     for i in 0..frames {

@@ -5966,6 +5966,14 @@ fn a_neighbour_limewashing_near_is_heard_at_the_bucket_and_the_wall_and_a_far_on
         heard,
         ["limewash.set_down", "limewash.brush", "limewash.dip"]
     );
+    // The bucket on the other hand along the wall.
+    app.world.write_message(AnimationTrigger {
+        entity: near,
+        name: "dip_brush_left".into(),
+    });
+    heard.clear();
+    listen(&mut app, &mut heard, 2);
+    assert_eq!(heard, ["limewash.dip"]);
 }
 
 #[test]
@@ -10057,4 +10065,19 @@ fn only_the_bad_legs_steps_scuff() {
         app.update();
     }
     assert_eq!(app.world.resource::<Limps>().heard(), 3);
+    // NPC AI's own mover names its steps by side.
+    for k in 0..4 {
+        let (name, bone) = if k % 2 == 0 {
+            ("footstep_left", "foot_l")
+        } else {
+            ("footstep_right", "foot_r")
+        };
+        app.world.write_message(AnimationEvent {
+            entity: limper,
+            name: name.into(),
+            bone: Some(bone.into()),
+        });
+        app.update();
+    }
+    assert_eq!(app.world.resource::<Limps>().heard(), 5);
 }

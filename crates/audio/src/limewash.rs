@@ -9,8 +9,9 @@
 //! * **At the wall** (param `limewash`): the broad brush worked up and down the rough render,
 //!   a wet swish each way with the bristles catching, now and then a few quick dabs into a
 //!   crack, and a fleck of lime pattering on the stones below.
-//! * **A dip** (trigger `dip_brush`): the brush plunged into the bucket and worked about,
-//!   wiped twice on the rim, the drips falling back in.
+//! * **A dip** (trigger `dip_brush`, or `dip_brush_left` with the bucket on that hand): the
+//!   brush plunged into the bucket and worked about, wiped twice on the rim, the drips falling
+//!   back in.
 //!
 //! Recorded takes where in (`brush_wall` in `assets/audio/limewash.json`, `bucket_slosh` and
 //! `bucket_down` of the well), synthesized otherwise.
@@ -366,7 +367,7 @@ pub(crate) fn limewash_sounds(
         let what = match t.name.as_str() {
             "set_down_bucket" => Lime::SetDown,
             "take_up_bucket" => Lime::TakeUp,
-            "dip_brush" => Lime::Dip,
+            "dip_brush" | "dip_brush_left" => Lime::Dip,
             _ => continue,
         };
         if let Ok((e, at, _)) = bodies.get(t.entity) {
