@@ -346,6 +346,9 @@ fn catch_point(e: &Element, b: &Body, dir: Vec3) -> Option<(Aim, DVec3)> {
     }
 }
 
+/// A line to walk wider than this is a board, with an edge of its own, m.
+const BOARD: f32 = 0.3;
+
 /// How much each kind is wanted (perches first: lamp post to lamp post).
 fn kind_priority(k: ElementKind) -> f32 {
     match k {
@@ -463,8 +466,13 @@ pub(crate) fn pick(
         if matches!(aim, Aim::Bar { .. }) && !probe.hang_room(to, up, b.height) {
             continue;
         }
-        // Too close to need a jump (and straight up is a climb, not a leap).
-        if dist < 0.6 && dy.abs() < 0.6 {
+        // Too close to need a jump (and straight up is a climb, not a leap). A board to
+        // walk is as near as its edge.
+        let board = match aim {
+            Aim::Line { .. } if e.width > BOARD => e.width * 0.5,
+            _ => 0.0,
+        };
+        if dist - board < 0.6 && dy.abs() < 0.6 {
             // A pole in arm's reach the way the stick points is what the jump is for: a
             // hop catches its shaft, and nothing beyond it is leapt at through it.
             let ahead = dh
@@ -484,6 +492,19 @@ pub(crate) fn pick(
         }
         let (mut extra, mut arc) =
             clear_arc(probe, b.pos, to, up, g_up, g_down, extra_for(dist, dy));
+        // A board's own edge is in the feet's way up onto it: over that.
+        if board > 0.0 && dy > -1.0 && !clears(probe, b.pos, arc, up, g_up, g_down) {
+            let over = [0.3, 0.6, 1.0]
+                .into_iter()
+                .map(|raise| {
+                    let extra = extra + raise;
+                    (extra, solve(b.pos, to, up, g_up, g_down, extra))
+                })
+                .find(|(_, arc)| clears(probe, b.pos, *arc, up, g_up, g_down));
+            if let Some(found) = over {
+                (extra, arc) = found;
+            }
+        }
         // Something a full jump only just reaches (a rope at the head over a crow's nest's
         // floor): a flatter arc that only just tops it.
         let vy_top = if matches!(aim, Aim::Line { .. }) {
@@ -629,7 +650,9 @@ pub(crate) fn fly(
         m.leap = None;
         return Some(arrive(m, p, b, probe, &e?, l.aim, v, out));
     }
-    if blocked && l.secs > 0.1 {
+    // (Still rising beside what it goes up onto, a board's edge at the shins: a moment more.)
+    let rising = gap.dot(up) > 0.0 && v.dot(up) > 1.0 && l.secs < 0.25;
+    if blocked && l.secs > 0.1 && !rising {
         // Something in the way: fall as a normal flight (the ledge catch may still save it).
         m.leap = None;
         return None;

@@ -1147,6 +1147,30 @@ const CLIPS: &[Clip] = &[
             ..cam(7.5, 3.6, 2.8, 0.5)
         },
     },
+    // A sprint alone, from the place and along the way of `HIGHROAD_ROOF` (a jump only where
+    // it is stopped): under what is at the head on the way.
+    Clip {
+        name: "sprint_on",
+        secs: 9.0,
+        route: |world, pick| {
+            let mut route = roof_route(world, pick)?;
+            route.plan = Some(Plan {
+                sprint: true,
+                crouch: false,
+                jump: false,
+                hop: 0.2,
+                held: false,
+                far: 60.0,
+                secs: 8.5,
+            });
+            Some(route)
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            ..cam(6.0, 2.4, 2.0, 0.5)
+        },
+    },
     // A run by points of the town with sprint and jump held (`HIGHROAD_TOUR`; as long as
     // `HIGHROAD_SECS` says).
     Clip {

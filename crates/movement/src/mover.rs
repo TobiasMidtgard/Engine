@@ -450,6 +450,10 @@ pub struct Mover {
     /// turned another way: the stick does not steer the fall past that floor.
     #[serde(skip)]
     pub(crate) drop_held: f32,
+    /// Seconds left of ducking under what is at the head on the way with room under it (an
+    /// eave's corner, a jetty, a beam across an alley): kept up while still under it.
+    #[serde(skip)]
+    pub(crate) duck: f32,
     /// That jump is at a wall to run along over a gap: the wall run is its own, and a leap
     /// off the wall where there is a floor to land on.
     #[serde(skip)]
@@ -621,6 +625,7 @@ impl Default for Mover {
             free_press: false,
             free_fly: false,
             drop_held: 0.0,
+            duck: 0.0,
             free_wall: false,
             free_into: None,
             free_spot: 0.0,

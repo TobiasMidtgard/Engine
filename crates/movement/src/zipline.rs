@@ -75,6 +75,9 @@ const JUMP_GRAB: f32 = 1.0;
 /// A cable is jumped at beside a line to walk when it lies along the stick within this
 /// (of the cosine) as well as the line does.
 const ALIGN_SLACK: f32 = 0.0005;
+/// A cable a leap away is jumped at beside a line to walk in reach of the hands only when it
+/// lies along the stick this much better (of the cosine).
+const LEAP_ALIGN: f32 = 0.02;
 const JUMP_GRAB_SECS: f32 = 0.25;
 /// A line is caught out of the air by a body this long off the ground, s.
 const AIR_BEFORE_CATCH: f32 = 0.05;
@@ -585,10 +588,11 @@ fn hop_arc(
                 let along = cable.tangent(s).normalize_or_zero();
                 let way = downhill(&cable, s, dir.dot(along).signum(), v);
                 // Out along the line, the way it is ridden (and not beside a line to walk
-                // that lies along the stick better).
+                // that lies along the stick as well: that one is at the hands, this one a
+                // leap away).
                 if toward.dot(dir) < HOP_CONE.cos()
                     || flat(along * way, up).normalize_or_zero().dot(toward) < 0.7
-                    || flat(along, up).normalize_or_zero().dot(dir).abs() + ALIGN_SLACK < rival
+                    || flat(along, up).normalize_or_zero().dot(dir).abs() < rival + LEAP_ALIGN
                 {
                     continue;
                 }

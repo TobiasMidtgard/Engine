@@ -1513,6 +1513,194 @@ fn a_rope_made_fast_over_a_short_board_is_stepped_off_onto_the_board() {
 }
 
 #[test]
+fn a_runner_ducks_under_a_beam_at_the_head_and_stands_up_again_past_it() {
+    // A beam across the way with its underside a hand under the crown, and an eave's corner
+    // over one shoulder alone. (Before 2026-12-23 both stopped a sprint dead: a pilot on a
+    // roof in Vantress stood under such a corner for good.)
+    for (z, width) in [(0.0, 4.0), (1.75, 3.0)] {
+        let mut app = app();
+        block(
+            &mut app,
+            DVec3::new(0.0, -0.05, 0.0),
+            Vec3::new(30.0, 0.1, 8.0),
+        );
+        block(
+            &mut app,
+            DVec3::new(2.0, 1.9, z),
+            Vec3::new(0.6, 0.6, width),
+        );
+        let c = character(
+            &mut app,
+            DVec3::new(-4.0, 0.96, 0.0),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.2);
+        let tall = app.world.get::<CharacterController>(c).unwrap().height;
+        intent(&mut app, c, |i| {
+            i.direction = Vec3::X;
+            i.sprint = true;
+        });
+        let mut lowest = tall;
+        run_until(&mut app, 2.0, |w| {
+            lowest = lowest.min(w.get::<CharacterController>(c).unwrap().height);
+            w.get::<Transform>(c).unwrap().translation.x > 5.0
+        });
+        let (at, now) = (
+            pos(&app, c),
+            app.world.get::<CharacterController>(c).unwrap().height,
+        );
+        assert!(
+            at.x > 5.0 && lowest < tall - 0.3 && (now - tall).abs() < 0.01,
+            "beam at z {z}: under it and on: {at:.2?}, lowest {lowest:.2}, now {now:.2}"
+        );
+        assert_eq!(triggered(&app, c, "duck"), 1, "beam at z {z}");
+    }
+}
+
+/// A board on legs over a flat roof, its top `top` m up and 0.67 m deep, a beam to walk
+/// along its length (a rope's step board in Vantress): the runner comes at it across.
+fn board_on_legs(app: &mut App, top: f64) -> Entity {
+    block(app, DVec3::new(0.0, -0.05, 0.0), Vec3::new(20.0, 0.1, 8.0));
+    block(
+        app,
+        DVec3::new(1.035, top - 0.05, 0.0),
+        Vec3::new(0.67, 0.1, 3.0),
+    );
+    for z in [-1.4, 1.4] {
+        block(
+            app,
+            DVec3::new(1.035, (top - 0.1) * 0.5, z),
+            Vec3::new(0.08, top as f32 - 0.1, 0.08),
+        );
+    }
+    app.world
+        .spawn((
+            Transform::default(),
+            TraversalElement::line(
+                ElementKind::Beam,
+                Vec3::new(1.035, top as f32, -1.5),
+                Vec3::new(1.035, top as f32, 1.5),
+                0.67,
+            ),
+        ))
+        .id()
+}
+
+fn board_at_the_chest(app: &mut App) -> Entity {
+    board_on_legs(app, 1.29)
+}
+
+#[test]
+fn a_board_at_the_shins_is_jumped_onto_from_a_stand_before_it_and_from_a_run() {
+    // Higher than a step and lower than a climb. (Before 2026-12-23 the jump was a leap at
+    // the board's middle, flat into its own edge, and ended there: seven presses in
+    // Vantress before one got on.)
+    for from in [0.28, 0.1, -0.3] {
+        let mut app = app();
+        board_on_legs(&mut app, 0.42);
+        let c = character(
+            &mut app,
+            DVec3::new(from, 0.96, 0.2),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.3);
+        intent(&mut app, c, |i| i.direction = Vec3::X);
+        tap_jump(&mut app, c);
+        run_until(&mut app, 1.2, |w| {
+            let at = w.get::<Transform>(c).unwrap().translation;
+            w.get::<Mover>(c).unwrap().grounded && at.x > 0.7
+        });
+        let (m, at) = (mover(&app, c), pos(&app, c));
+        assert!(
+            m.grounded && at.x > 0.7,
+            "from {from}: on the board or over it: {at:.2?} {:?}",
+            m.mode
+        );
+    }
+    for press in [-1.2, -0.8, -0.4] {
+        let mut app = app();
+        board_on_legs(&mut app, 0.42);
+        let c = character(
+            &mut app,
+            DVec3::new(-5.0, 0.96, 0.2),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.2);
+        intent(&mut app, c, |i| {
+            i.direction = Vec3::X;
+            i.sprint = true;
+        });
+        run_until(&mut app, 3.0, |w| {
+            w.get::<Transform>(c).unwrap().translation.x > press
+        });
+        tap_jump(&mut app, c);
+        // (Onto the beam it is, to balance there, or over it.)
+        run_until(&mut app, 0.8, |w| {
+            w.get::<Transform>(c).unwrap().translation.x > 2.2
+        });
+        let (m, at) = (mover(&app, c), pos(&app, c));
+        assert!(
+            at.x > 0.7 && (m.line.is_some() || m.grounded || at.x > 2.2),
+            "pressed at {press}: onto the board or over it: {at:.2?} {:?}",
+            m.mode
+        );
+    }
+}
+
+#[test]
+fn a_board_at_the_chest_is_climbed_onto_by_a_jump_pressed_before_it() {
+    let mut app = app();
+    board_at_the_chest(&mut app);
+    let c = character(
+        &mut app,
+        DVec3::new(-4.0, 0.96, 0.2),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    // Run into it: the board stops the chest. Then the jump.
+    run(&mut app, 1.2);
+    let at = pos(&app, c);
+    assert!(at.x < 0.5, "stopped before it: {at:.2?}");
+    tap_jump(&mut app, c);
+    run_until(&mut app, 1.5, |w| {
+        let at = w.get::<Transform>(c).unwrap().translation;
+        w.get::<Mover>(c).unwrap().grounded && at.y > 2.1
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        at.x > 0.6 && (at.y > 2.1 || at.x > 1.8),
+        "on the board or over it: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
+#[test]
+fn a_held_run_goes_over_a_board_at_the_chest() {
+    let mut app = app();
+    board_at_the_chest(&mut app);
+    let c = character(
+        &mut app,
+        DVec3::new(-4.0, 0.96, 0.2),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+        i.jump = true;
+    });
+    run_until(&mut app, 2.5, |w| {
+        w.get::<Transform>(c).unwrap().translation.x > 2.5
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(at.x > 2.5, "past the board: {at:.2?} {:?}", m.mode);
+}
+
+#[test]
 fn stepping_down_where_two_ropes_meet_does_not_put_the_walker_on_the_other() {
     let mut app = app();
     mast(&mut app, 0.0, 0.0, 12.0);

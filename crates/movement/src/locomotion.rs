@@ -740,10 +740,11 @@ pub(crate) fn step_movers(
             transform.rotation = r;
         }
 
+        let duck = m.duck > 0.0;
         resize_capsule(
             &mut m,
             p,
-            intent.crouch,
+            intent.crouch || duck,
             &mut cc,
             &mut transform,
             &probe,
@@ -1583,6 +1584,20 @@ fn step_one(
             }
             m.crawl = None;
         }
+        // ---- ducking under what is at the head on the way, with room under it
+        if !m.low_ceiling {
+            m.duck = (m.duck - dt).max(0.0);
+        }
+        // (A free run, or a jump on its way, goes up onto what is at the head, and ducks
+        // only where the head is against it already.)
+        let over = crate::freerun::wanted(p, intent) || m.jump_buffer > 0.0;
+        if !intent.crouch && duck_gap(m, p, b, probe, wish, v, state.velocity, state.ceiling, over)
+        {
+            if m.duck <= 0.0 {
+                out.trigger(b.entity, "duck");
+            }
+            m.duck = DUCK_SECS;
+        }
         // ---- getting up from a hard landing: no jump until the knees have taken it
         if m.recover.0 > 0.15 {
             m.jump_buffer = 0.0;
@@ -2122,8 +2137,12 @@ fn ground_move(
     dt: f32,
 ) -> Vec3 {
     let up = b.up;
-    let crouching = intent.crouch || m.low_ceiling;
-    let base = if crouching {
+    let ducking = m.duck > 0.0 && !intent.crouch;
+    let crouching = intent.crouch || m.low_ceiling || ducking;
+    let base = if ducking {
+        // (Under a beam at a run, not at a crouch's creep.)
+        p.run_speed * DUCK_PACE
+    } else if crouching {
         p.crouch_speed
     } else if intent.sprint {
         p.sprint_speed * m.sprint_boost.max(0.1)
@@ -3385,6 +3404,82 @@ fn crawl_gap(p: &MovementProfile, b: &Body, probe: &Probe, wish: Vec3) -> bool {
     low_roof && open_below && roofed
 }
 
+/// How long a duck is kept up once nothing is at the head any more, s; how far ahead of the
+/// body and of its speed what is at the head is seen, m and s; the room looked for under it
+/// past that, m; and the pace under it, of a run's.
+const DUCK_SECS: f32 = 0.25;
+const DUCK_AHEAD: f32 = 0.3;
+const DUCK_LEAD_SECS: f32 = 0.12;
+const DUCK_ROOM: f32 = 0.6;
+const DUCK_PACE: f32 = 0.75;
+/// What is ducked under is no lower than this under the crown, m.
+const DUCK_DEEP: f32 = 0.5;
+/// A body going slower than this is held up, m/s, and a shoulder is at what is this near
+/// ahead of it, m.
+const DUCK_HELD: f32 = 1.0;
+const DUCK_TOUCH: f32 = 0.2;
+
+/// Something at the head on the way with room to go on under it crouched (an eave's corner,
+/// a jetty, a beam across an alley, a sign): the runner ducks under it by itself. Seen ahead
+/// of the crown; or felt, the body held up (`pace`: how fast it really goes) with the head
+/// against it (`ceiling`) or a shoulder at it.
+#[allow(clippy::too_many_arguments)]
+fn duck_gap(
+    m: &Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    wish: Vec3,
+    v: Vec3,
+    pace: Vec3,
+    ceiling: bool,
+    over: bool,
+) -> bool {
+    let Some(dir) = wish.try_normalize().filter(|_| wish.length() > 0.3) else {
+        return false;
+    };
+    let (top, low) = (m.stand_height, p.crouch_height);
+    if low <= 0.0 || low >= top || m.crawl.is_some() || m.roll.is_some() {
+        return false;
+    }
+    let up = b.up;
+    let feet = b.feet();
+    let lead = b.radius + DUCK_AHEAD + flat(v, up).dot(dir).max(0.0) * DUCK_LEAD_SECS;
+    let at = |h: f32, off: Vec3| feet + (up * h + off).as_dvec3();
+    let meets = |h: f32, off: Vec3, reach: f32| {
+        probe
+            .ray(at(h, off), dir, reach)
+            .is_some_and(|hit| hit.normal.dot(up) < 0.5)
+    };
+    // (A free run, or a jump on its way, goes up onto what it sees at the head.)
+    let seen = !over
+        && [top - 0.05, top - 0.3]
+            .into_iter()
+            .any(|h| meets(h, Vec3::ZERO, lead));
+    // (At a shoulder, where the capsule's round top is, with nothing under it there.)
+    let felt = || {
+        let side = dir.cross(up) * b.radius * 0.85;
+        let near = b.radius + DUCK_TOUCH;
+        flat(pace, up).dot(dir) < DUCK_HELD
+            && (ceiling
+                || [side, -side].into_iter().any(|off| {
+                    meets(top - 0.15, off, near) && !meets(low - 0.05, off, near + DUCK_ROOM)
+                }))
+    };
+    if !(seen || felt()) {
+        return false;
+    }
+    // Nothing at the chest (a bar there is slid under or gone over, not ducked under), and
+    // room for a crouched body on the way: at its head and its hips.
+    [top - DUCK_DEEP, low - 0.05, low * 0.5]
+        .into_iter()
+        .all(|h| {
+            probe
+                .ray(at(h, Vec3::ZERO), dir, lead + DUCK_ROOM)
+                .is_none()
+        })
+}
+
 /// A wall the body flies head-on into just after a wall kick: run up it too, a little less
 /// far each time.
 fn chain_run_up(m: &Mover, b: &Body, probe: &Probe, v: Vec3) -> Option<RunUp> {
@@ -3638,11 +3733,32 @@ fn resize_capsule(
         return;
     }
     // Growing only with head room: else as tall as the room allows (crawling → crouching).
+    // (Over the shoulders too: an eave's corner over one of them holds the head down.)
+    let (side, front) = (
+        m.facing.cross(b.up) * b.radius * 0.8,
+        m.facing * b.radius * 0.8,
+    );
     let grow_to = |to: f32| {
         to <= have
-            || probe
-                .ray(b.pos, b.up, have * 0.5 + (to - have) + 0.02)
-                .is_none()
+            || [Vec3::ZERO, side, -side, front, -front]
+                .into_iter()
+                .all(|off| {
+                    // (Off the middle the top is round, and what leans over a shoulder
+                    // there, or what the shoulder is against, is a wall to stand along,
+                    // not a ceiling.)
+                    let (round, wall, at) = if off == Vec3::ZERO {
+                        (0.0, -2.0, -1.0)
+                    } else {
+                        (b.radius * 0.4, -0.5, 0.05)
+                    };
+                    probe
+                        .ray(
+                            b.pos + off.as_dvec3(),
+                            b.up,
+                            have * 0.5 + (to - have) + 0.02 - round,
+                        )
+                        .is_none_or(|hit| hit.normal.dot(b.up) > wall || hit.distance < at)
+                })
     };
     let to = if grow_to(want) {
         want

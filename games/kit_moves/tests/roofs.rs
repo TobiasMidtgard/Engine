@@ -108,6 +108,17 @@ fn reach(shape: &ColliderShape) -> f64 {
 }
 
 /// The town within `radius` of `mid`, standing.
+/// What the movement called out since the log's last line (leap, vault, mantle, duck…).
+#[derive(Resource, Default)]
+struct Said(Vec<String>);
+
+fn said(
+    mut seen: ResMut<Said>,
+    mut events: MessageReader<engine_world::animation::AnimationTrigger>,
+) {
+    seen.0.extend(events.read().map(|t| t.name.clone()));
+}
+
 fn town(mid: DVec3, radius: f64) -> Option<App> {
     let slice = slice()?;
     let mut app = App::new();
@@ -118,6 +129,8 @@ fn town(mid: DVec3, radius: f64) -> Option<App> {
         .resource_mut::<Time>()
         .set_source(TimeSource::Manual { step_secs: DT });
     app.world.resource_mut::<FixedTime>().set_hz(60.0);
+    app.init_resource::<Said>();
+    app.add_systems(Last, said);
     app.world
         .spawn((Transform::from_translation(mid), SimulationFocus::default()));
     for b in &slice.bodies {
@@ -340,6 +353,27 @@ fn play(app: &mut App, e: Entity, legs: &[Leg], every: usize) -> String {
                     m.velocity.length(),
                     m.velocity.y
                 ));
+                let said = std::mem::take(&mut app.world.resource_mut::<Said>().0);
+                if !said.is_empty() {
+                    log.push_str(&format!(" [{}]", said.join(" ")));
+                }
+                if let Some(c) = app.world.get::<engine_world::physics::CharacterState>(e) {
+                    if let Some(n) = c.wall_normal {
+                        log.push_str(&format!(" wall {:.1} {:.1} {:.1}", n.x, n.y, n.z));
+                    }
+                    if c.ceiling {
+                        log.push_str(" ceiling");
+                    }
+                }
+                if let Some(l) = m.leap {
+                    log.push_str(&format!(
+                        " at {:?} {:.2} {:.2} {:.2}",
+                        l.aim,
+                        l.to.x,
+                        l.to.y - 0.95,
+                        l.to.z
+                    ));
+                }
             }
             k += 1;
         }
@@ -572,6 +606,27 @@ fn a_look_round_the_town() {
                 p.z,
                 "#".repeat((h * 4.0).max(0.0) as usize)
             );
+        }
+        return;
+    }
+    // `ROOF_MAP` ("half step"): the height of what stands about the place, a row for each
+    // z and a column for each x.
+    if let Ok(line) = std::env::var("ROOF_MAP") {
+        let n: Vec<f64> = line
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let k = (n[0] / n[1]).round() as i32;
+        let xs: Vec<f64> = (-k..=k).map(|i| at.x + i as f64 * n[1]).collect();
+        let head: String = xs.iter().map(|x| format!("{x:7.2}")).collect();
+        println!("      z\\x{head}");
+        for j in -k..=k {
+            let z = at.z + j as f64 * n[1];
+            let row: String = xs
+                .iter()
+                .map(|x| format!("{:7.2}", top(&app, *x, z)))
+                .collect();
+            println!("{z:9.2}{row}");
         }
         return;
     }
@@ -995,6 +1050,13 @@ fn free_run(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, how: &str, ever
         end.z,
         if walls { ", ran a wall" } else { "" },
     );
+    // (And what it ducked under.)
+    let ducks = all.matches("duck").count();
+    let line = if ducks > 0 {
+        format!("{line}, ducked {ducks}")
+    } else {
+        line
+    };
     Free {
         made,
         fall,
@@ -1420,10 +1482,20 @@ fn walk(k: usize, back: bool) -> Walk {
         (0.8, 0.0),
     ]
     .into_iter()
-    .find_map(|(d, s)| {
+    .filter_map(|(d, s)| {
         let p = from + (way * d + side * s).as_dvec3() + DVec3::Y * 0.6;
         under(&app, p, 4.0).filter(|h| h.distance > 0.3 && h.normal.y > 0.52)
-    });
+    })
+    .collect::<Vec<_>>();
+    // (The first of those within a jump's reach under the rope's end, else the nearest: a
+    // board it is made fast over, not a crate in the street beside the house.)
+    let stand = stand
+        .iter()
+        .find(|h| h.distance < 3.1)
+        .or(stand
+            .iter()
+            .min_by(|a, b| a.distance.total_cmp(&b.distance)))
+        .cloned();
     // A rope made fast in a house (its end in the roof's body or under the eaves): how far
     // along it comes out into the open, and the roof over it a step before that.
     let open = |app: &App, from: DVec3, to: DVec3| {
@@ -1472,6 +1544,11 @@ fn walk(k: usize, back: bool) -> Walk {
         was.z
     );
     let mut step = 0;
+    // (`ROOF_WALK_LOG`: steps between the log's lines, 6 unless said.)
+    let every = std::env::var("ROOF_WALK_LOG")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6);
     let across = loop {
         let hold = Leg {
             jump: jump > 0.0 || (high && !on && t < 1.2),
@@ -1479,7 +1556,7 @@ fn walk(k: usize, back: bool) -> Walk {
         };
         // (play() holds a leg's jump for its first 0.2 s: one step at a time here.)
         let l = play(&mut app, pilot, &[hold], 1);
-        if step % 6 == 0 {
+        if step % every == 0 {
             log.push_str(&l.replace('\n', &format!("\n{t:5.2}+")));
         }
         step += 1;
