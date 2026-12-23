@@ -10,6 +10,8 @@
 //!   every [`BREATH_S`] as the clip has it, now and then a low groan; heard only close.
 //! * **Dying** ([`DYING_S`]): the breaths slowing and growing shallow, one last deep breath
 //!   drawn ([`LAST_BREATH`]), let out with a rattle, and nothing after.
+//! * **Walking hunched over a wound** (`clutch`, Kit Fenn with a bolt in his side): ragged
+//!   breaths every [`CLUTCH_BREATH_S`], quicker and harder than sitting, a groan every few.
 //! * **Getting up alone** ([`SLUMP_UP_S`]): a hiss through the teeth, a palm pushed down, the
 //!   grunt of it, a foot scraping under, a breath out once up. Helped up (`help_up`,
 //!   `helped_up`) is `rescue.rs`'s; come round to sitting (`come_to_sitting`) has no sinking.
@@ -35,6 +37,10 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 /// Animation's parameters (`build/humanoid/wounded.rs`).
 pub const SLUMPED: &str = "slumped";
 pub const DYING: &str = "dying";
+/// Walking hunched with a hand pressed to a wound (0..1).
+pub const CLUTCH: &str = "clutch";
+/// Between ragged breaths while walking hunched (s).
+pub const CLUTCH_BREATH_S: f64 = 1.5;
 /// Animation's clips (s): sinking down and getting up, the dying and its last breath, and the
 /// slumped breathing's cycle (three breaths in its six-second loop).
 pub const SLUMP_DOWN_S: f32 = 1.8;
@@ -62,6 +68,8 @@ const NOT_RISING: [&str; 2] = ["help_up", "helped_up"];
 pub enum Wounded {
     Down,
     Breath,
+    /// A ragged breath walking hunched.
+    Gasp,
     Dying,
     Up,
 }
@@ -71,6 +79,7 @@ impl Wounded {
         match self {
             Self::Down => "wounded.down",
             Self::Breath => "wounded.breath",
+            Self::Gasp => "wounded.gasp",
             Self::Dying => "wounded.dying",
             Self::Up => "wounded.up",
         }
@@ -79,7 +88,7 @@ impl Wounded {
     fn reach(self) -> f32 {
         match self {
             Self::Down | Self::Up => SLUMP_M,
-            Self::Breath => BREATH_M,
+            Self::Breath | Self::Gasp => BREATH_M,
             Self::Dying => DYING_M,
         }
     }
@@ -89,6 +98,7 @@ impl Wounded {
         match self {
             Self::Down | Self::Up => 0.5,
             Self::Breath | Self::Dying => 0.75,
+            Self::Gasp => 1.4,
         }
     }
 }
@@ -239,7 +249,7 @@ pub(crate) fn wounded_sound(
             r.grains = 0.9;
             DYING_S - 0.2
         }
-        Wounded::Breath => 0.1,
+        Wounded::Breath | Wounded::Gasp => 0.1,
     };
     m
 }
@@ -275,6 +285,8 @@ struct Slump {
 pub struct Woundings {
     up: HashMap<Entity, (f32, f32)>,
     slumps: HashMap<Entity, Slump>,
+    /// Walking hunched: the next ragged breath, and how many.
+    clutching: HashMap<Entity, (f64, u32)>,
     triggered: HashMap<Entity, (String, f64)>,
     /// Sinkings and get-ups waiting on a trigger: who, what, from when.
     pending: Vec<(Entity, Wounded, f64)>,
@@ -358,6 +370,16 @@ pub(crate) fn wounded_sounds(
             continue;
         }
         let Some(s) = st.slumps.get_mut(&e) else {
+            if params.get(CLUTCH) > 0.5 {
+                let c = st.clutching.entry(e).or_insert((now + 0.4, 0));
+                if now >= c.0 {
+                    c.0 = (c.0 + CLUTCH_BREATH_S).max(now);
+                    c.1 += 1;
+                    moments.push((e, Wounded::Gasp, 0.0));
+                }
+            } else {
+                st.clutching.remove(&e);
+            }
             continue;
         };
         if v.1 > 0.5 && !s.dying {
@@ -379,6 +401,7 @@ pub(crate) fn wounded_sounds(
     st.running = true;
     st.up.retain(|e, _| seen.contains(e));
     st.slumps.retain(|e, _| seen.contains(e));
+    st.clutching.retain(|e, _| seen.contains(e));
     let mut keep = Vec::new();
     for (e, what, from) in std::mem::take(&mut st.pending) {
         let instead: &[&str] = if what == Wounded::Down {
@@ -427,16 +450,26 @@ pub(crate) fn wounded_sounds(
         let look = look_of(&looks, who);
         let (_, high) = Throat::of_look(seed, look);
         let sound: Box<dyn crate::Sound> = match what {
-            Wounded::Breath => {
-                let n = st.slumps.get(&who).map_or(0, |s| s.breaths);
+            Wounded::Breath | Wounded::Gasp => {
+                let gasp = what == Wounded::Gasp;
+                let n = if gasp {
+                    st.clutching.get(&who).map_or(0, |c| c.1)
+                } else {
+                    st.slumps.get(&who).map_or(0, |s| s.breaths)
+                };
+                let (level, period, every) = if gasp {
+                    (0.7, CLUTCH_BREATH_S as f32, 4)
+                } else {
+                    (0.45, BREATH_S as f32, 5)
+                };
                 let mut rec = Rec {
                     recordings: &mut recordings,
                     wait,
                     rng: Noise::new(seed),
                 };
-                let mut f = breath_sound(fs, seed, rec.recordings, wait, !high, 0.45, 2.0);
+                let mut f = breath_sound(fs, seed, rec.recordings, wait, !high, level, period);
                 // Now and then a low groan on the breath out.
-                if n % 5 == 4 {
+                if n % every == every - 1 {
                     let groan = if high { "groan_f" } else { "groan_m" };
                     rec.take(&mut f, groan, 0.7, 0.01, 1.2);
                     f.last(2.0);
@@ -446,7 +479,11 @@ pub(crate) fn wounded_sounds(
             _ => Box::new(wounded_sound(fs, what, seed, look, &mut recordings, wait)),
         };
         let at = feet + DVec3::Y * what.height();
-        let gain = if what == Wounded::Breath { 0.0 } else { 8.0 };
+        let gain = match what {
+            Wounded::Breath => 0.0,
+            Wounded::Gasp => 2.0,
+            _ => 8.0,
+        };
         let id = audio.play_boxed(
             sound,
             PlayOptions::at(at)

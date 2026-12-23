@@ -1039,8 +1039,9 @@ pub struct AudioSettings {
     pub shouldered: bool,
     /// The hurt tended: a body dragged clear by the armpits, turned over, helped up and walked
     /// on, carried on a stretcher (`rescue.rs`); captives hauled up, marched off and cut free
-    /// (`captives.rs`); the badly hurt sinking down, breathing hard, dying and getting up
-    /// (`wounded.rs`); a bad leg's foot scuffing as it limps (`limping.rs`).
+    /// (`captives.rs`); the badly hurt sinking down, breathing hard, dying and getting up,
+    /// and gasping as they walk hunched over a wound (`wounded.rs`); a bad leg's foot scuffing
+    /// as it limps (`limping.rs`).
     pub rescue: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).

@@ -9397,6 +9397,45 @@ fn the_badly_hurt_sink_breathe_hard_and_get_up_and_one_helped_up_is_left_to_the_
 }
 
 #[test]
+fn one_walking_hunched_over_a_wound_gasps_until_he_straightens() {
+    use engine_audio::wounded::{Wounded, Woundings};
+    use engine_world::Appearance;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let him = app
+        .world
+        .spawn((
+            Appearance::default(),
+            AnimationParams::default(),
+            Transform::from_xyz(1.0, 0.0, -3.0),
+        ))
+        .id();
+    app.update();
+    let set = |app: &mut App, v: f32| {
+        app.world
+            .get_mut::<AnimationParams>(him)
+            .unwrap()
+            .set("clutch", v);
+    };
+    set(&mut app, 1.0);
+    // Four seconds hunched: a ragged breath at 0.4, 1.9 and 3.4 s.
+    for _ in 0..(4 * 30) {
+        app.update();
+    }
+    assert_eq!(
+        app.world.resource::<Woundings>().heard(),
+        &[Wounded::Gasp; 3]
+    );
+    set(&mut app, 0.0);
+    for _ in 0..(4 * 30) {
+        app.update();
+    }
+    assert_eq!(app.world.resource::<Woundings>().heard().len(), 3);
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
