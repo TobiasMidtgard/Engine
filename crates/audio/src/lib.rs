@@ -96,6 +96,7 @@ mod output;
 pub mod play;
 pub mod pondlife;
 pub mod pour;
+pub mod progress;
 pub mod punts;
 pub mod quay;
 pub mod raising;
@@ -298,6 +299,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<pondlife::PondLife>()
             .init_resource::<rats::Rats>()
             .init_resource::<searching::Searches>()
+            .init_resource::<progress::Progressed>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
             .init_resource::<arrows::Arrows>()
@@ -494,6 +496,7 @@ impl Plugin for AudioPlugin {
                                         pondlife::pond_sounds,
                                         rats::rat_sounds,
                                         searching::search_sounds,
+                                        progress::progress_sounds,
                                     ),
                                 ),
                             ),
@@ -887,6 +890,9 @@ pub struct AudioSettings {
     /// Awakening's gong and choir, Ascension, a surge, death cheated, a Sovereignty's horn, a
     /// technique (`beyond.rs`).
     pub beyond: bool,
+    /// The hero getting better: a skill up, something learned, a breakthrough, a level up, on
+    /// the UI bus as their toasts come up (`progress.rs`).
+    pub progress: bool,
     /// A village taking cover from a beast or a fight: bars across the doors, shutters yanked
     /// to, and opened again at the all clear (`cover.rs`).
     pub cover: bool,
@@ -1121,6 +1127,7 @@ impl Default for AudioSettings {
             limewash: true,
             slow_time: true,
             beyond: true,
+            progress: true,
             cover: true,
             blood: true,
             fright: true,

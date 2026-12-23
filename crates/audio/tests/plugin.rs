@@ -8733,3 +8733,39 @@ fn a_guard_searching_is_heard_listening_close_and_prodding_far() {
         ]
     );
 }
+
+#[test]
+fn the_players_level_up_is_heard_once_and_a_companions_is_not() {
+    use engine_world::{Interactor, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let hero = app
+        .world
+        .spawn((Interactor, Transform::from_xyz(0.0, 0.0, -3.0)))
+        .id();
+    let friend = app.world.spawn(Transform::from_xyz(1.0, 0.0, -3.0)).id();
+    let mut heard = Vec::new();
+    for batch in [
+        vec![(hero, "skill_up"), (hero, "level_up")],
+        vec![(friend, "level_up")],
+        vec![(hero, "learn")],
+    ] {
+        for (who, kind) in batch {
+            app.world.write_message(StoryEvent {
+                kind: kind.into(),
+                actor: Some(who),
+                ..Default::default()
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("progress."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, vec!["progress.level_up", "progress.learned"]);
+}
