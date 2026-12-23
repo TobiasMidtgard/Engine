@@ -258,7 +258,7 @@ impl TextSpec {
 
     /// The weight to ask for: a face with only some weights gets the nearest it has, as a
     /// weight it lacks would fall back to another family (Alegreya has 400 and 700, Cinzel
-    /// 500 and 700).
+    /// 500 and 700, Caveat 500).
     fn snap(&self, w: u16) -> u16 {
         match self.family.as_deref() {
             Some(BOOK_FONT) => {
@@ -284,6 +284,8 @@ impl TextSpec {
                 }
             }
             Some(DISPLAY_CAPS_FONT) => 700,
+            // Caveat ships Medium only.
+            Some(HAND_FONT) => 500,
             _ => w.max(100),
         }
     }

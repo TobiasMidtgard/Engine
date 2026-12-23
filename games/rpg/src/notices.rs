@@ -22,8 +22,8 @@ use engine_ui::el::{self, El};
 use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens;
-use engine_ui::style::{Align, Corners, Material, MaterialKind, Pick, Shadow};
-use engine_ui::text::{DISPLAY_FONT, HUMANIST_FONT};
+use engine_ui::style::{Align, Corners, Fill, Material, MaterialKind, Pick, Shadow, Val};
+use engine_ui::text::{BOOK_FONT, DISPLAY_FONT, HAND_FONT, TITLE_FONT};
 use engine_ui::widgets;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -467,91 +467,164 @@ fn board_title(board: &str) -> String {
         .unwrap_or_default()
 }
 
+// The paper's inks: iron-gall brown, a faded brown for asides, red for wanted and money,
+// green for honest work.
+const INK: u32 = 0x2b1d11;
+const INK_DIM: u32 = 0x6e5838;
+const INK_RED: u32 = 0x8e2716;
+const INK_GREEN: u32 = 0x3d5a26;
+
 /// A pinned sheet: its sort, title, text, who put it up, the reward, and Take for a job (or
-/// Collect, for a dungeon bounty done).
+/// Collect, for a dungeon bounty done). Cream paper on the dark board, a brass tack at the
+/// top; a wanted poster is printed, work and news are written in a hand.
 fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
-    let (label, label_color) = match n.sort.as_str() {
-        "bounty" => ("WANTED", Colors::bad_ink()),
-        "job" => ("WORK", Colors::good_ink()),
-        "news" => ("NEWS", Colors::ink_dim()),
-        _ => ("NOTICE", Colors::ink_dim()),
+    let (label, label_ink) = match n.sort.as_str() {
+        "bounty" => ("WANTED", INK_RED),
+        "job" => ("WORK", INK_GREEN),
+        "news" => ("NEWS", INK_DIM),
+        _ => ("NOTICE", INK_DIM),
     };
+    let printed = n.sort == "bounty" || n.from.contains("order") || n.from.contains("Seal");
     // Each sheet hangs a little askew, never the same way twice in a row.
     let tilt = [-2.2_f32, 1.6, -0.8, 2.4, -1.5, 0.9][i % 6];
+    // Paper a shade apart from its neighbours, as sheets put up at different times are.
+    let (top, bottom) = [
+        (0xece0c2, 0xd8c69e),
+        (0xe6d8b4, 0xcfbb8e),
+        (0xefe4c8, 0xdccaa4),
+        (0xe3d3ac, 0xcab48a),
+    ][i % 4];
     let text = n.text.trim_start_matches("STAND-IN. ").to_string();
-    let mut card = meridian::parchment()
+    let mut card = El::new()
         .class("col")
         .id(format!("notice_{}", n.id))
         .with_style(move |s| {
-            s.width(250.0)
-                .padding([16.0, 18.0, 14.0, 18.0])
-                .gap(6.0)
+            s.width(252.0)
+                .padding([12.0, 18.0, 14.0, 18.0])
+                .gap(5.0)
                 .rotate_deg(tilt)
-                .material(Material::new(MaterialKind::Paper).seed(i as f32 * 3.7))
-                .shadow(Shadow::new(Color::hexa(0x00000080), 14.0, 4.0))
+                .radius(Corners::all(1.5))
+                .background(Fill::vertical(Color::hex(top), Color::hex(bottom)))
+                .material(
+                    Material::new(MaterialKind::Paper)
+                        .seed(i as f32 * 3.7)
+                        .strength(1.3),
+                )
+                .border(1.0, Color::hexa(0x3a26124a))
+                .shadow(Shadow::new(Color::hexa(0x000000a8), 16.0, 6.0))
+                .color(Color::hex(INK))
+                .pick(Pick::Block)
         })
-        // The pin.
+        // The tack.
         .child(
             El::new()
                 .with_style(|s| {
-                    s.size(12.0, 12.0)
+                    s.size(14.0, 14.0)
                         .align_self(Align::Center)
-                        .radius(Corners::all(6.0))
-                        .background(Color::hex(0x8a2a1c))
-                        .border(1.0, Color::hexa(0x00000060))
-                        .margin([-8.0, 0.0, 2.0, 0.0])
+                        .radius(Corners::all(7.0))
+                        .background(Fill::Radial {
+                            inner: Color::hex(0xfff0c4),
+                            outer: Color::hex(0x7a5a26),
+                        })
+                        .border(1.0, Color::hexa(0x1a1008d0))
+                        .shadow(Shadow::new(Color::hexa(0x00000090), 4.0, 2.0))
+                        .margin([-4.0, 0.0, 2.0, 0.0])
                 })
                 .pick_ignore(),
         )
         .child(
             El::text(label)
-                .text_style(|t| t.bold().nowrap())
-                .with_style(move |s| s.font_size(12.0).color(label_color))
+                .text_style(|t| t.bold().nowrap().caps(0.22))
+                .with_style(move |s| {
+                    s.font_size(12.0)
+                        .font_family(TITLE_FONT)
+                        .color(Color::hex(label_ink))
+                        .align_self(Align::Center)
+                })
                 .pick_ignore(),
         )
         .child(
             El::text(&n.title)
-                .text_style(|t| t.bold())
+                .text_style(|t| t.bold().center())
                 .with_style(|s| {
                     s.font_size(21.0)
                         .font_family(DISPLAY_FONT)
-                        .color(Colors::ink())
+                        .color(Color::hex(INK))
+                        .align_self(Align::Center)
                 })
                 .pick_ignore(),
         )
+        // A printer's rule under the title.
         .child(
+            El::new()
+                .with_style(|s| {
+                    s.height(1.0)
+                        .width(Val::Percent(70.0))
+                        .align_self(Align::Center)
+                        .background(Color::hexa(0x2b1d1166))
+                        .margin([2.0, 0.0, 4.0, 0.0])
+                })
+                .pick_ignore(),
+        )
+        .child(if printed {
             El::text(text)
                 .with_style(|s| {
                     s.font_size(15.0)
-                        .font_family(HUMANIST_FONT)
-                        .color(Colors::ink())
+                        .font_family(BOOK_FONT)
+                        .color(Color::hex(INK))
                 })
-                .pick_ignore(),
-        );
+                .pick_ignore()
+        } else {
+            El::text(text)
+                .with_style(|s| {
+                    s.font_size(19.0)
+                        .font_family(HAND_FONT)
+                        .color(Color::hex(0x2a2238))
+                })
+                .text_style(|t| t.line_height(1.05))
+                .pick_ignore()
+        });
     if reward > 0 {
         card = card.child(
             El::text(format!(
                 "Reward: {}",
                 engine_rpg::items::money_text(u64::from(reward))
             ))
-            .text_style(|t| t.semibold().nowrap())
-            .with_style(|s| s.font_size(15.0).color(Colors::bad_ink()))
+            .text_style(|t| t.bold().nowrap())
+            .with_style(|s| {
+                s.font_size(16.0)
+                    .font_family(BOOK_FONT)
+                    .color(Color::hex(INK_RED))
+                    .margin([4.0, 0.0, 0.0, 0.0])
+            })
             .pick_ignore(),
         );
     }
     card = card.child(
         El::text(format!("— {}", n.from))
-            .with_style(|s| s.font_size(13.0).color(Colors::ink_dim()))
+            .text_style(|t| t.italic())
+            .with_style(|s| {
+                s.font_size(13.0)
+                    .font_family(BOOK_FONT)
+                    .color(Color::hex(INK_DIM))
+            })
             .pick_ignore(),
     );
     if let Hanging::Collect(amount) = how {
+        // Done: the reeve's red stamp across it.
         card = card.child(
-            El::text("DONE")
-                .text_style(|t| t.bold().nowrap())
+            El::text("PAID ON SIGHT")
+                .text_style(|t| t.bold().nowrap().caps(0.18))
                 .with_style(|s| {
-                    s.font_size(13.0)
-                        .color(Colors::good_ink())
+                    s.font_size(14.0)
+                        .font_family(TITLE_FONT)
+                        .color(Color::hexa(0x9a2a18e0))
                         .align_self(Align::Center)
+                        .padding([3.0, 10.0])
+                        .border(2.0, Color::hexa(0x9a2a18c0))
+                        .radius(Corners::all(3.0))
+                        .rotate_deg(-7.0)
+                        .margin([4.0, 0.0, 2.0, 0.0])
                 })
                 .pick_ignore(),
         );
@@ -589,12 +662,13 @@ fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
     card
 }
 
-/// The board on the screen: a wooden board under a little roof, its sheets pinned on it.
+/// The board on the screen: its name in gilt over a dark oak board in a gilt frame, the
+/// sheets pinned on it.
 pub fn content(world: &World, board: &str) -> El {
     let notices = hanging(world, board);
     let mut sheets = El::new().class("row").with_style(|s| {
         s.wrap(true)
-            .gap(22.0)
+            .gap(24.0)
             .justify(engine_ui::style::Justify::Center)
             .align_items(Align::Start)
             .max_width(1180.0)
@@ -609,37 +683,64 @@ pub fn content(world: &World, board: &str) -> El {
                 .pick_ignore(),
         );
     }
-    let wood = El::new()
+    let jobs = notices.iter().filter(|(n, _)| n.can_take()).count();
+    let note = match jobs {
+        0 => "Nothing to take up today".to_string(),
+        1 => "One to take up".to_string(),
+        n => format!("{n} to take up"),
+    };
+    // The oak: dark boards with the grain running across, a gold hairline inside the frame.
+    let oak = El::new()
         .class("col")
         .with_style(|s| {
-            s.padding([26.0, 30.0, 30.0, 30.0])
-                .gap(18.0)
+            s.padding([30.0, 30.0, 30.0, 30.0])
                 .align_items(Align::Center)
-                .radius(Corners::all(6.0))
-                .background(Color::hex(0x5a3b22))
-                .material(Material::new(MaterialKind::Wood).strength(1.2))
-                .border(6.0, Color::hex(0x3a2414))
-                .shadow(Shadow::new(Color::hexa(0x000000a0), 30.0, 8.0))
+                .radius(Corners::all(2.0))
+                .background(Fill::vertical(Color::hex(0x3a2717), Color::hex(0x24170d)))
+                .material(Material::new(MaterialKind::Wood).strength(1.4))
+                .border(1.0, Color::hexa(0xe8c27a55))
+                .shadow(Shadow::new(Color::hexa(0x00000090), 18.0, 4.0))
         })
-        .child(
-            El::text(format!("{} notice board", board_title(board)))
-                .text_style(|t| t.bold().nowrap().shadow())
-                .with_style(|s| {
-                    s.font_size(32.0)
-                        .font_family(DISPLAY_FONT)
-                        .color(Colors::text())
-                })
-                .pick_ignore(),
-        )
         .child(sheets);
+    let frame = meridian::plate()
+        .class("col")
+        .with_style(|s| s.padding([14.0, 14.0]))
+        .child(oak);
     El::new()
-        .with_style(|s| s.fill_parent().column().center().pick(Pick::Ignore))
-        .child(El::new().with_style(|_| widgets::scrim(0.7)))
-        .child(wood)
+        .with_style(|s| {
+            s.fill_parent()
+                .column()
+                .center()
+                .gap(12.0)
+                .pick(Pick::Ignore)
+        })
+        .child(El::new().with_style(|_| widgets::scrim(0.75)))
         .child(
             El::new()
                 .class("row")
-                .with_style(|s| s.gap(22.0).margin([16.0, 0.0, 0.0, 0.0]))
+                .with_style(|s| s.gap(16.0).align_items(Align::Center))
+                .child(
+                    El::text(format!("{} notice board", board_title(board)))
+                        .text_style(|t| t.nowrap().shadow())
+                        .with_style(|s| {
+                            s.font_size(34.0)
+                                .font_family(TITLE_FONT)
+                                .color(Colors::text())
+                        })
+                        .pick_ignore(),
+                )
+                .child(
+                    El::text(note)
+                        .text_style(|t| t.nowrap().shadow())
+                        .with_style(|s| s.font_size(15.0).color(Colors::text_dim()))
+                        .pick_ignore(),
+                ),
+        )
+        .child(frame)
+        .child(
+            El::new()
+                .class("row")
+                .with_style(|s| s.gap(22.0).margin([6.0, 0.0, 0.0, 0.0]))
                 .child(widgets::key_hint("Esc", "", "Step back")),
         )
 }
