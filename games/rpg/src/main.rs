@@ -112,6 +112,7 @@ mod sounds;
 mod stage;
 mod standing;
 mod stocks;
+mod street;
 mod strikes;
 mod strip;
 mod takedown;
@@ -408,6 +409,7 @@ fn main() {
     woodcut::register(&mut app);
     wells::register(&mut app);
     stocks::register(&mut app);
+    street::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

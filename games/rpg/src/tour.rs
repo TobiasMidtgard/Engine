@@ -10790,6 +10790,169 @@ fn steps() -> Vec<Step> {
             frames: 160,
             check: None,
         },
+        Step {
+            name: "475_milk_at_first_light",
+            // Round 56, street life. A working day at first light: Lark Marsh has brought the
+            // milk round, two pails on a yoke, and sets them down before the potter's door
+            // crying "Milk below, maids!".
+            enter: |w| {
+                close_menus(w);
+                // The shots run without the villagers (`--no-people`): bring in the hawkers, the
+                // buskers and their customers.
+                for id in [
+                    "lark", "rolf", "pell", "wat", "ilse", "brannoc", "ama", "merrit",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 6.6, WORKDAY);
+                at_lane(w, [5.6, -2.3], [-4.1, -1.2], 3.2, -0.12);
+                street_folk_to(w, LARK, [1.5, -3.6], [1.5, -6.0]);
+                do_soon(w, 3, let_the_street_go);
+                do_soon(w, 118, |w| log_street(w, "475"));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "476_a_jug_of_milk",
+            // Whoever is home comes out with a jug-pail and stands before her; she dips the tin
+            // measure and pours.
+            enter: |w| {
+                do_soon(w, 3, |w| turn_camera(w, -0.45, 3.6, -0.1));
+                do_soon(w, 150, |w| log_street(w, "476 half"));
+                do_soon(w, 298, |w| log_street(w, "476"));
+            },
+            frames: 300,
+            check: None,
+        },
+        Step {
+            name: "477_hot_pies",
+            // Before dinner Rolf Brisk carries a crate of his pies round the lane, crying "Hot
+            // pies, hot!" before his own bakery first.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 11.6);
+                at_lane(w, [24.8, 1.6], [-3.8, 2.0], 3.0, -0.12);
+                street_folk_to(w, ROLF, [21.0, 3.6], [21.0, 6.0]);
+                do_soon(w, 3, let_the_street_go);
+                do_soon(w, 118, |w| log_street(w, "477"));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "478_a_hot_pie",
+            // "Buy a hot pie": the hero counts two chits out of the purse while he takes one
+            // from the crate and holds it out on his palm.
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "chit", "count": 10}));
+                let me = lane_at(w, 22.4, 2.2);
+                let rolf = lane_at(w, 21.0, 3.6);
+                hero_at(w, me, (rolf - me).as_vec3(), 2.8, -0.14);
+                do_soon(w, 3, |w| {
+                    let (Some(h), Some(s)) = (hero(w), crate::street::sellers(w).first().copied())
+                    else {
+                        tracing::warn!("tour: nobody crying pies to buy from");
+                        return;
+                    };
+                    if !crate::street::buy(w, h, s) {
+                        tracing::warn!("tour: no pie bought");
+                    }
+                });
+                do_soon(w, 5, |w| turn_camera(w, 1.25, 2.8, -0.12));
+                do_soon(w, 44, |w| log_street(w, "478"));
+            },
+            frames: 46,
+            check: None,
+        },
+        Step {
+            name: "479_there_you_are",
+            // "There you are, hot from the oven": the pie in the pack.
+            enter: |w| {
+                do_soon(w, 38, |w| log_street(w, "479"));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "480_the_puppet_booth",
+            // Half past four: Pell Wainer's striped puppet booth on the verge between the
+            // potter's and the smith's, her hat laid before it, the glove puppets up on the
+            // playboard and whoever is about gathered in the lane to watch.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 16.52);
+                at_lane(w, [7.4, 1.4], [-1.0, -5.9], 3.8, -0.14);
+                street_folk_to(w, PELL, [5.4, -2.6], [6.35, -4.55]);
+                do_soon(w, 3, let_the_street_go);
+                do_soon(w, 150, |w| log_street(w, "480 half"));
+                do_soon(w, 298, |w| log_street(w, "480"));
+            },
+            frames: 300,
+            check: None,
+        },
+        Step {
+            name: "481_a_coin_in_the_hat",
+            // "Toss a coin in the hat": a chit flicked in from where the givers stand; "Thank ye
+            // kindly!"
+            enter: |w| {
+                close_menus(w);
+                let me = lane_at(w, 4.6, -0.9);
+                let hat = lane_at(w, 5.4, -3.3);
+                hero_at(w, me, (hat - me).as_vec3(), 2.6, -0.2);
+                do_soon(w, 3, |w| {
+                    let (Some(h), Some(hat)) = (hero(w), crate::street::hats(w).first().copied())
+                    else {
+                        tracing::warn!("tour: no hat down to toss a coin in");
+                        return;
+                    };
+                    if !crate::street::toss(w, h, hat) {
+                        tracing::warn!("tour: no coin tossed");
+                    }
+                });
+                do_soon(w, 5, |w| turn_camera(w, 1.1, 2.6, -0.2));
+                do_soon(w, 22, |w| log_street(w, "481"));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "482_the_juggler",
+            // A little after, Wat Saddler juggles before his own door across the lane, three
+            // balls in a cascade, the crowd in the lane gasping.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 17.22);
+                at_lane(w, [9.0, -1.6], [1.0, 5.6], 3.4, -0.12);
+                street_folk_to(w, WAT, [10.0, 3.2], [10.0, 0.0]);
+                do_soon(w, 3, let_the_street_go);
+                do_soon(w, 150, |w| log_street(w, "482 half"));
+                do_soon(w, 298, |w| log_street(w, "482"));
+            },
+            frames: 300,
+            check: None,
+        },
+        Step {
+            name: "483_the_cascade",
+            // Closer: the balls in the air over his hands.
+            enter: |w| {
+                do_soon(w, 3, |w| turn_camera(w, 0.35, 2.4, -0.04));
+                do_soon(w, 98, |w| log_street(w, "483"));
+            },
+            frames: 100,
+            check: None,
+        },
     ]
 }
 
@@ -11045,6 +11208,42 @@ fn log_stocks(w: &mut World, tag: &str) {
         .get_resource::<engine::world::GameClock>()
         .map(|c| (c.day(), c.hour()));
     let s = crate::stocks::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// A working day of NPC AI's week, and the West End's street folk (round 56).
+const WORKDAY: u64 = 1;
+const PELL: &str = "Pell Wainer";
+const WAT: &str = "Wat Saddler";
+const ROLF: &str = "Rolf Brisk";
+
+/// `name` stood at `at` in the lane's frame facing `look` (held there until
+/// [`let_the_street_go`]).
+fn street_folk_to(w: &mut World, name: &str, at: [f64; 2], look: [f64; 2]) {
+    let Some(e) = named(w, name) else {
+        tracing::warn!("tour: no {name}");
+        return;
+    };
+    let p = lane_at(w, at[0], at[1]);
+    let to = lane_at(w, look[0], look[1]);
+    stand(w, e, p, to - p);
+}
+
+/// The street's folk let go of the tour's hold, to their rounds and their sets.
+fn let_the_street_go(w: &mut World) {
+    for name in [PELL, WAT, ROLF, LARK] {
+        if let Some(e) = named(w, name) {
+            w.entity_mut(e).remove::<engine_npc::errands::Errand>();
+        }
+    }
+}
+
+/// The players, the hawkers, their buyers, the hero's coins and pies (round 56).
+fn log_street(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::street::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 

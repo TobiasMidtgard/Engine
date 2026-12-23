@@ -1448,6 +1448,8 @@ pub fn build(world: &mut World) {
     crate::village::build(world);
     // The stocks and the market cross on the West End green (stocks.rs).
     crate::stocks::build(world);
+    // The street players' pitches and the hawkers' stops along the lane (street.rs).
+    crate::street::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

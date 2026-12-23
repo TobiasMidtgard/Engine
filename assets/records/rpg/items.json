@@ -2269,6 +2269,20 @@
    "stack": 10
   },
   {
+   "id": "hot_pie",
+   "name": "Hot mutton pie",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 30,
+    "over_s": 45
+   },
+   "weight_kg": 0.4,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
    "id": "mushrooms",
    "name": "Mushrooms",
    "category": "food",

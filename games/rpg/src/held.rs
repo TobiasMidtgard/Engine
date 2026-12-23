@@ -145,6 +145,8 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
             // In the fist until it leaves it; the cup held up while they drink.
             clips::PELT_CLIP => (t < clips::PELT_RELEASE).then_some(Kit::Pelt),
             clips::GIVE_CLIP => (t < clips::GIVE_SECS - 0.2).then_some(Kit::Tankard),
+            // The purse out while the chits are counted (street.rs).
+            clips::PAY_CLIP => (t < clips::PAY_SECS - 0.3).then_some(Kit::Purse),
             _ => None,
         };
         if kit.is_some() {

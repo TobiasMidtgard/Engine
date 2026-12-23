@@ -105,6 +105,10 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     // mouth (stocks.rs).
     ("pelt", clips::PELT_CLIP, 0.15, 0.3),
     ("give_water", clips::GIVE_CLIP, 0.2, 0.3),
+    // A coin flicked into a street player's hat, chits counted out of the purse into a
+    // hawker's hand (street.rs).
+    ("toss_coin", clips::TOSS_COIN_CLIP, 0.15, 0.25),
+    ("pay", clips::PAY_CLIP, 0.2, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.

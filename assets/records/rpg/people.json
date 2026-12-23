@@ -1762,6 +1762,10 @@
      "item": "chit",
      "count": 1
     }
+   ],
+   "groups": [
+    "trade.busker",
+    "busker.puppets"
    ]
   },
   {
@@ -2004,6 +2008,10 @@
      "item": "apple",
      "count": 1
     }
+   ],
+   "groups": [
+    "trade.hawker",
+    "hawker.milk"
    ]
   },
   {
@@ -2236,6 +2244,10 @@
      "item": "chit",
      "count": 18
     }
+   ],
+   "groups": [
+    "trade.hawker",
+    "hawker.pies"
    ]
   },
   {
@@ -2748,6 +2760,10 @@
      "item": "apple",
      "count": 1
     }
+   ],
+   "groups": [
+    "trade.busker",
+    "busker.juggling"
    ]
   },
   {
