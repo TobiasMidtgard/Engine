@@ -839,9 +839,80 @@ fn tank(d: &mut Drawn, p: &Params, paint: Paint) {
                 Mat::Aluminium,
                 ring(l * 0.5 - ch * 2.5, r, ch * 3.0, 0.003, seg),
             );
+            if l > 8.0 && r > 0.8 {
+                foam_tank_lines(d, l, r);
+            }
         }
         _ => {}
     }
+}
+
+/// The outside plumbing of a big foam-insulated tank: an oxidiser feedline down the side on
+/// brackets, foamed over like the tank, with an elbow into the aft dome; a pressurisation
+/// line beside it; and the foam's spray-on bands where its sections were applied.
+fn foam_tank_lines(d: &mut Drawn, l: f32, r: f32) {
+    let a = 0.42f32 + PI;
+    let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+    let side = Vec3::Y.cross(dir).normalize();
+    let fr = (r * 0.065).clamp(0.08, 0.3);
+    let off = r + fr * 1.6;
+    let (y0, y1) = (-l * 0.5 + fr * 3.0, l * 0.5 - r * 0.25);
+    d.add(
+        Mat::Foam,
+        rod(dir * off + Vec3::Y * y0, dir * off + Vec3::Y * y1, fr, 20),
+    );
+    // The elbow into the aft dome and the bellows at the top.
+    d.add(
+        Mat::Foam,
+        rod(
+            dir * off + Vec3::Y * y0,
+            dir * (r * 0.7) + Vec3::Y * (-l * 0.5 + 0.02),
+            fr,
+            20,
+        ),
+    );
+    d.add(
+        Mat::Aluminium,
+        rod(
+            dir * off + Vec3::Y * y1,
+            dir * off + Vec3::Y * (y1 + fr * 1.2),
+            fr * 1.15,
+            20,
+        ),
+    );
+    let pr = fr * 0.35;
+    let poff = dir * (r + pr * 1.8) + side * fr * 2.4;
+    d.add(
+        Mat::Aluminium,
+        rod(
+            poff + Vec3::Y * (y0 + r * 0.3),
+            poff + Vec3::Y * (l * 0.5 - 0.05),
+            pr,
+            10,
+        ),
+    );
+    // Brackets every few metres.
+    let n = ((y1 - y0) / (r * 1.4)).floor().max(2.0) as usize;
+    let mut brackets = Vec::new();
+    for i in 0..=n {
+        let y = y0 + fr * 2.0 + (y1 - y0 - fr * 4.0) * i as f32 / n as f32;
+        brackets.push(rbox_rot(
+            dir * (r + fr * 0.8) + Vec3::Y * y,
+            Vec3::new(fr * 0.85, fr * 0.25, fr * 0.7),
+            fr * 0.1,
+            Quat::from_rotation_y(a),
+        ));
+    }
+    d.add(Mat::Gunmetal, merged(brackets));
+    // Spray bands: faint darker foam where the passes overlapped.
+    let seg = seg_for(r);
+    let bands = (l / (r * 2.2)).round().max(2.0) as usize;
+    let mut rings = Vec::new();
+    for k in 1..bands {
+        let y = -l * 0.5 + l * k as f32 / bands as f32;
+        rings.push(ring(y, r, (r * 0.05).min(0.15), 0.004, seg));
+    }
+    d.add(Mat::Satin(0xa4511f), merged(rings));
 }
 
 fn warhead(d: &mut Drawn, p: &Params, paint: Paint) {

@@ -599,8 +599,9 @@ fn foam_color() -> Image {
     image_fn(N, N, true, |u, v| {
         let n = pfbm(u, v, 6, 21, 4);
         let fine = pfbm(u, v, 64, 23, 2);
-        // Fresh orange, sun-browned in patches.
-        let c = hex(0xd8752a).lerp(hex(0xa9551f), smoothstep(0.35, 0.75, n)) * (0.92 + 0.12 * fine);
+        // Rust-orange foam, sun-browned a little in soft patches.
+        let c = hex(0xbd6a30).lerp(hex(0xa35a28), 0.55 * smoothstep(0.25, 0.85, n))
+            * (0.95 + 0.08 * fine);
         rgba(c, 1.0)
     })
 }

@@ -1631,7 +1631,12 @@ pub fn heavy_launcher() -> CraftDesign {
         on(
             part(
                 PartKind::Tank,
-                &[("length", 34.0), ("radius", 2.6), ("propellant", 0.0)],
+                &[
+                    ("length", 34.0),
+                    ("radius", 2.6),
+                    ("propellant", 0.0),
+                    ("finish", 2.0),
+                ],
             ),
             Attach::node("bottom"),
         ),
@@ -1687,15 +1692,19 @@ pub fn heavy_launcher() -> CraftDesign {
         Some(mount),
     );
     d.add(
-        on(
-            part(
-                PartKind::Nose,
-                &[("length", 4.2), ("radius", 1.2), ("shape", 0.0)],
+        paint(
+            on(
+                part(
+                    PartKind::Nose,
+                    &[("length", 4.2), ("radius", 1.2), ("shape", 0.0)],
+                ),
+                Attach::node("top"),
             ),
-            Attach::node("top"),
+            1,
         ),
         Some(booster),
     );
+    heavy_launcher_marks(&mut d);
     d
 }
 
@@ -2456,6 +2465,33 @@ fn van_marks(d: &mut CraftDesign) {
         Vec3::new(0.0, -0.18, 0.45),
         &Decal::new(5, 0.3, DECAL_ACCENT, GOLD).stretched(1.05),
     );
+}
+
+fn heavy_launcher_marks(d: &mut CraftDesign) {
+    // The name down each booster's outboard face and both flanks of the upper stage, the
+    // made-up Nordlys flag above it.
+    let name = Decal::text("NORDLYS", 1.3, DECAL_SECONDARY).turned(-90.0);
+    let boosters: Vec<u32> = d
+        .parts
+        .iter()
+        .filter(|p| p.part == PartKind::Booster)
+        .map(|p| p.id)
+        .collect();
+    for id in boosters {
+        // On the face away from the core only: a booster is too slim for more than one.
+        let Some(c) = d.middle(id) else {
+            continue;
+        };
+        let out = Vec3::new(c.x, 0.0, c.z).normalize_or(Vec3::X);
+        mark(d, Some(id), Vec3::Y * 2.0, out, Vec3::Y, &name);
+    }
+    let upper = nth(d, PartKind::Tank, 0);
+    let small = Decal::text("NORDLYS", 1.1, DECAL_SECONDARY).turned(-90.0);
+    let flag = Decal::new(7, 1.6, TEAL, GOLD);
+    for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+        mark(d, upper, Vec3::Y * -1.2, side, Vec3::Y, &small);
+        mark(d, upper, Vec3::Y * 4.2, side, Vec3::Y, &flag);
+    }
 }
 
 fn missile_marks(d: &mut CraftDesign) {
