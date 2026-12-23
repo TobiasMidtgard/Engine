@@ -18,6 +18,10 @@
 //!     a counter turns them away ("shun", for the game to refuse trade).
 //! * **Wanted.** The game's `wanted` (a bounty owed where the culprit is) makes every guard of
 //!   that place know them, so the first to see them stops them.
+//! * **A description.** One who only heard of a culprit knows them by what it was told: when
+//!   the game says they no longer fit it (`likeness` 0: another coat, a hood up), only up
+//!   close ([`crate::disguise::FACE_M`] after a look of [`crate::disguise::FACE_S`]), as
+//!   through a disguise. One who saw it done knows the face.
 //! * **Forgetting.** The game settling with the culprit (`settled`) clears what everyone knows
 //!   of them; so does the culprit going from the world.
 //!
@@ -84,6 +88,9 @@ pub struct Word {
     pub(crate) turns: Vec<(u64, u64)>,
     /// Keepers who turned a culprit away (keeper, culprit, when).
     pub(crate) shunned: Vec<(Entity, Entity, f64)>,
+    /// (villager, culprit, since, last): looking close at one who no longer fits what it was
+    /// told of them.
+    pub(crate) peering: Vec<(Entity, Entity, f64, f64)>,
     pub(crate) next_look: f64,
 }
 
@@ -138,6 +145,7 @@ impl Word {
         self.wary.retain(|(_, w)| w.culprit != culprit);
         self.stifled.retain(|&(_, c)| c != culprit);
         self.shunned.retain(|&(_, c, _)| c != culprit);
+        self.peering.retain(|p| p.1 != culprit);
     }
 }
 
@@ -362,6 +370,34 @@ pub(crate) fn tend_word(
             ) || !knows(me, c)
             {
                 continue;
+            }
+            // Only told of them, and they no longer look as told: only a long look up close.
+            if !k.firsthand && crimes.unlike.contains(&c) {
+                let d = DVec2::new(at.x - pos.x, at.z - pos.z).length();
+                let p = word.peering.iter().position(|p| p.0 == me && p.1 == c);
+                if d > crate::disguise::FACE_M {
+                    if let Some(p) = p {
+                        word.peering.swap_remove(p);
+                    }
+                    continue;
+                }
+                let since = match p {
+                    Some(p) => {
+                        let e = &mut word.peering[p];
+                        if now - e.3 > LOOK_S * 2.0 + 1e-6 {
+                            e.2 = now;
+                        }
+                        e.3 = now;
+                        e.2
+                    }
+                    None => {
+                        word.peering.push((me, c, now, now));
+                        now
+                    }
+                };
+                if now - since < crate::disguise::FACE_S - 1e-6 {
+                    continue;
+                }
             }
             // (A trespass known again is only watched; a theft or a blow is called out.)
             let felony = k.crime != Crime::Trespass;

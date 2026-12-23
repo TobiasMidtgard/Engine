@@ -278,6 +278,9 @@ pub struct Crimes {
     /// How well lit those the game measures are (0 dark .. 1 lamp-lit or day), this step
     /// ([`engine_world::LightOnBody`]).
     pub lit: Vec<(Entity, f32)>,
+    /// Culprits the game says no longer fit the description given of them (`likeness` 0:
+    /// another coat, a hood): those who only heard of them know them only up close.
+    pub unlike: Vec<Entity>,
     /// Places to hide (spots the game marks [`crate::hunt::HIDE`]), while a hue is up.
     pub hides: Vec<DVec3>,
 }
@@ -392,6 +395,15 @@ pub(crate) fn hear_crimes(
                 }
             }
             "settled" => crimes.settled.extend(ev.actor.into_iter().chain(ev.target)),
+            // Do they still look as told of them (1) or not (0)?
+            "likeness" => {
+                if let Some(culprit) = ev.actor {
+                    crimes.unlike.retain(|e| *e != culprit);
+                    if ev.amount < 0.5 {
+                        crimes.unlike.push(culprit);
+                    }
+                }
+            }
             // Word of it faded while they kept away: forgotten, as if settled (the game tells
             // again at once of whatever still stands).
             "forgotten" => crimes.settled.extend(ev.actor),

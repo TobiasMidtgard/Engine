@@ -3,7 +3,9 @@
 //! there knows. Seen again, the thief is stopped by a watchman who only heard of it and called
 //! out by one who saw it; one who only heard keeps an eye on them, steps back when they come
 //! near and won't greet them, and the merchant turns them away from the stall. The game
-//! settling with the thief clears it all.
+//! settling with the thief clears it all. A watchman who only heard of the thief knows them
+//! no longer at a distance once they stop fitting what he was told (`likeness` 0), only up
+//! close.
 
 mod town;
 
@@ -272,4 +274,55 @@ fn word_of_a_thief_who_kept_away_is_forgotten_everywhere() {
     });
     seconds(&mut app, 0.5);
     assert!(knows(&app, wife, player).is_none() && knows(&app, priest, player).is_none());
+}
+
+fn likeness(app: &mut App, culprit: Entity, fits: bool) {
+    app.world.write_message(StoryEvent {
+        kind: "likeness".into(),
+        actor: Some(culprit),
+        item: "halfbell".into(),
+        amount: if fits { 1.0 } else { 0.0 },
+        ..Default::default()
+    });
+}
+
+#[test]
+fn a_thief_who_no_longer_fits_the_description_is_known_only_up_close() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let wife = who(&people, "wife");
+    heard(&mut app, wife, player);
+    // In another coat, hood up: 7 m in front of her she takes them for a stranger.
+    likeness(&mut app, player, false);
+    let at = pos(&app, wife);
+    let face = (app.world.get::<Transform>(wife).unwrap().rotation * Vec3::NEG_Z).as_dvec3();
+    put(&mut app, player, at + face * 7.0 + DVec3::Y * 0.05);
+    seconds(&mut app, 5.0);
+    assert!(
+        told(&app, "wary").is_empty(),
+        "known by a description they don't fit"
+    );
+    // Two metres off, a long look: she knows them.
+    put(&mut app, player, at + face * 2.0 + DVec3::Y * 0.05);
+    seconds(&mut app, 1.0);
+    assert!(told(&app, "wary").is_empty(), "known at a glance");
+    seconds(&mut app, 2.5);
+    assert_eq!(told(&app, "wary").len(), 1);
+    let _ = people;
+}
+
+#[test]
+fn a_thief_back_in_the_coat_told_of_is_known_at_a_distance_again() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let watchman = who(&people, "watchman");
+    heard(&mut app, watchman, player);
+    likeness(&mut app, player, false);
+    seconds(&mut app, 0.5);
+    likeness(&mut app, player, true);
+    let at = pos(&app, watchman);
+    let face = (app.world.get::<Transform>(watchman).unwrap().rotation * Vec3::NEG_Z).as_dvec3();
+    for _ in 0..(60 * 4) {
+        put(&mut app, player, at + face * 9.0 + DVec3::Y * 0.05);
+        app.update();
+    }
+    assert_eq!(told(&app, "recognised").len(), 1);
 }
