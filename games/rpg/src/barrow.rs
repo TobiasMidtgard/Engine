@@ -1623,42 +1623,55 @@ fn forecourt(b: &mut Builder) {
 /// The grave robbers' camp west of the forecourt: a cold fire ring, their tent, their pack;
 /// spades by the robbed barrows.
 fn camp(b: &mut Builder) {
+    use showcase::{campkit, outbuilding as ob, roomkit};
     let [cx, cz] = CAMP;
-    for k in 0..8 {
-        let a = f64::from(k) * std::f64::consts::TAU / 8.0;
-        prop(
-            b.c,
-            "barrow fire stone",
-            Transform::from_translation(b.p(cx + 0.6 * a.cos(), 0.08, cz + 0.6 * a.sin())),
-            Shape::Rock {
-                size: [0.25, 0.18, 0.22],
-                seed: 4500 + k,
-                detail: 0,
-            },
-            crate::builder::stone(),
-        );
-    }
-    b.deco(
-        "barrow campfire ash",
-        [cx - 0.4, 0.0, cz - 0.4],
-        [cx + 0.4, 0.03, cz + 0.4],
-        StandardMaterial::hex(0x3a3633).with_roughness(1.0),
-    );
-    // A ridge tent of sacking on two poles.
-    let canvas = mat(MaterialPreset::Plaster, [0.62, 0.55, 0.42]).with_roughness(0.95);
+    let at = |x: f64, z: f64, yaw: f32| ob::at(Vec3::new(x as f32, 0.0, z as f32), yaw);
+    let mut k = ob::Kit::new();
+    // The fire pit, cold ash and charred ends, a pot hung over it from a pole tripod.
+    k.place(at(cx, cz, 0.0), |k| {
+        campkit::fire_pit(k, 0.6, 0x4500);
+        campkit::tripod_pot(k, 1.35, 0.15, 0.8, 0x4501);
+    });
+    // A ridge tent of canvas, their bedrolls by the fire, the loot sacked by the tent.
     let (tx, tz) = (cx - 2.5, cz + 2.6);
-    for s in [-1.0f32, 1.0] {
-        prop(
-            b.c,
-            "barrow tent",
-            Transform::from_translation(b.p(tx + f64::from(s) * 0.55, 0.62, tz))
-                .with_rotation(b.turn() * Quat::from_rotation_z(-s * 0.72)),
-            Shape::Cuboid {
-                size: [0.03, 1.6, 2.2],
-            },
-            canvas,
-        );
+    k.place(at(tx, tz, std::f32::consts::FRAC_PI_2), |k| {
+        ob::ridge_tent(k, 2.3, 2.0, 1.45, 0x4502)
+    });
+    for (n, (x, z, yaw)) in [(-1.6, 0.9, 1.3f32), (1.9, -0.1, 0.2)]
+        .into_iter()
+        .enumerate()
+    {
+        let col = [Vec3::new(0.42, 0.33, 0.26), Vec3::new(0.34, 0.36, 0.3)][n];
+        k.place(at(cx + x, cz + z, yaw), |k| {
+            campkit::bedroll(k, 0.8, 0.13, col, 0x4510 + n as u64)
+        });
     }
+    for (n, (x, z, yaw)) in [(-1.2, 3.0, 0.4f32), (-0.8, 3.4, 1.9), (-1.5, 3.6, 2.8)]
+        .into_iter()
+        .enumerate()
+    {
+        k.place(at(cx + x, cz + z, yaw), |k| {
+            roomkit::sack(k, 0.42, 0.55 - 0.08 * n as f32, 0x4520 + n as u64)
+        });
+    }
+    k.place(at(cx + 2.1, cz + 1.9, 2.3), |k| campkit::pick(k, 0x4530));
+    // At the robbed barrows, their spades stuck in the spoil they threw out.
+    for (n, (x, z, yaw, lean)) in [(-14.2, -12.0, 0.6f32, 0.3f32), (-17.0, 5.6, -0.9, 0.5)]
+        .into_iter()
+        .enumerate()
+    {
+        k.place(at(x + 0.7, z + 0.3, yaw), |k| {
+            campkit::spoil_heap(k, 1.4, 0.45, 0x4540 + n as u64)
+        });
+        k.place(at(x, z, yaw), |k| {
+            campkit::spade(k, lean, 0x4550 + n as u64)
+        });
+    }
+    b.c.spawn((
+        Name::new("barrow robbers' camp"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        crate::cave::DenKit(Some(k)),
+    ));
     urn(
         b,
         "barrow robbers' pack",
@@ -1667,18 +1680,6 @@ fn camp(b: &mut Builder) {
         [cx + 1.2, 0.0, cz + 1.4],
         None,
     );
-    for (k, (x, z)) in [(-14.2, -12.0), (-17.0, 5.6)].into_iter().enumerate() {
-        prop(
-            b.c,
-            "barrow spade",
-            Transform::from_translation(b.p(x, 0.65, z))
-                .with_rotation(b.turn() * Quat::from_rotation_x(0.3 + 0.2 * k as f32)),
-            Shape::Cuboid {
-                size: [0.04, 1.3, 0.04],
-            },
-            crate::builder::timber(),
-        );
-    }
 }
 
 /// The barrow's frame origin in the world, on its seated ground.

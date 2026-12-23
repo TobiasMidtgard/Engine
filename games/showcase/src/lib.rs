@@ -41,6 +41,7 @@
 pub mod bonekit;
 mod build;
 mod camera;
+pub mod campkit;
 mod census;
 pub mod cottage;
 mod film;
