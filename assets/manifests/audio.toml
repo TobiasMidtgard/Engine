@@ -11226,3 +11226,53 @@ sha256 = "11f8350c75906ad80bd6b40ff3578fc0738623e87fdfbb564228048a185c7b69"
 license = "CC0-1.0"
 source = "https://freesound.org/people/ReadeOnly/sounds/186933/"
 author = "ReadeOnly"
+
+# Rats: squeaks, squabbles and gnawing (rats.rs)
+# Rats: A pet rat squeaking, close.
+[[file]]
+path = "audio/animals/rat/zabuhailo_rat_143125.ogg"
+url = "https://cdn.freesound.org/previews/143/143125_2580450-hq.ogg"
+sha256 = "c7a1988fc105603fd7a24e0718fb1e192c8158e6d8c79c7ae611df3ffc5e030a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/143125/"
+author = "Zabuhailo"
+# Rats: Fancy rats squeaking and screaming at each other.
+[[file]]
+path = "audio/animals/rat/sycoraxi_rat_134791.ogg"
+url = "https://cdn.freesound.org/previews/134/134791_2460522-hq.ogg"
+sha256 = "85285294661260d4dae5bcf31a140692ffa5449a3bd4304314a2f2d3784a6b2f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sycoraxi/sounds/134791/"
+author = "Sycoraxi"
+# Rats: A trapped mouse squealing hard.
+[[file]]
+path = "audio/animals/rat/shyguy014_rat_463789.ogg"
+url = "https://cdn.freesound.org/previews/463/463789_7805928-hq.ogg"
+sha256 = "d33ef3566ad21b437c96bc4b63e4320784ffefd71f4c984499dd9bfdf221fa54"
+license = "CC0-1.0"
+source = "https://freesound.org/people/shyguy014/sounds/463789/"
+author = "shyguy014"
+# Rats: A pet rat sniffing and talking at the microphone.
+[[file]]
+path = "audio/animals/rat/peacewaves_rat_317663.ogg"
+url = "https://cdn.freesound.org/previews/317/317663_5393440-hq.ogg"
+sha256 = "4f35e34fffb629ae00a15fdf82efd1974bb9b01bee5750f0b43d9e534173042a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Peacewaves/sounds/317663/"
+author = "Peacewaves"
+# Rats: A pet rat gnawing a rusk, close.
+[[file]]
+path = "audio/animals/rat/zabuhailo_rat_143250.ogg"
+url = "https://cdn.freesound.org/previews/143/143250_2580450-hq.ogg"
+sha256 = "4782a6509ff160b29d5a3098d198afe7b2e1b879b4ec4f7e36d527797ebc805e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/143250/"
+author = "Zabuhailo"
+# Rats: A small rat eating and breathing, close.
+[[file]]
+path = "audio/animals/rat/lucaslara_rat_154477.ogg"
+url = "https://cdn.freesound.org/previews/154/154477_2592491-hq.ogg"
+sha256 = "901c77607247170502e0b95e2471dd967b42384a9998618e9b150ac68e80a525"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lucaslara/sounds/154477/"
+author = "lucaslara"

@@ -1,0 +1,250 @@
+{
+ "_about": "Rat takes (engine_audio::rats): rat_squeak (one squeak, rms = peak/10), rat_squabble (a run of squeals, rms = peak/10), rat_gnaw and rat_sniff (runs, whole-cut rms). Squeaks and squabbles are found as runs of energy above 1.5 kHz; lone ones (0.35 s clear) are squeaks.",
+ "files": [
+  {
+   "species": "rat_squeak",
+   "calls": [
+    "rat_squeak"
+   ],
+   "file": "audio/animals/rat/zabuhailo_rat_143125.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.06,
+     "end": 0.17,
+     "rms": 0.001945
+    },
+    {
+     "start": 0.61,
+     "end": 0.73,
+     "rms": 0.001546
+    },
+    {
+     "start": 3.93,
+     "end": 4.05,
+     "rms": 0.001116
+    },
+    {
+     "start": 5.75,
+     "end": 5.88,
+     "rms": 0.002115
+    },
+    {
+     "start": 6.39,
+     "end": 6.55,
+     "rms": 0.003251
+    },
+    {
+     "start": 6.9,
+     "end": 7.11,
+     "rms": 0.004558
+    },
+    {
+     "start": 7.37,
+     "end": 7.59,
+     "rms": 0.005259
+    },
+    {
+     "start": 7.85,
+     "end": 8.09,
+     "rms": 0.00595
+    },
+    {
+     "start": 8.54,
+     "end": 8.73,
+     "rms": 0.00346
+    },
+    {
+     "start": 9.35,
+     "end": 9.6,
+     "rms": 0.00341
+    },
+    {
+     "start": 9.79,
+     "end": 10.03,
+     "rms": 0.004038
+    }
+   ]
+  },
+  {
+   "species": "rat_squabble",
+   "calls": [
+    "rat_squabble"
+   ],
+   "file": "audio/animals/rat/shyguy014_rat_463789.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 1.41,
+     "end": 2.96,
+     "rms": 0.015545
+    },
+    {
+     "start": 3.31,
+     "end": 4.08,
+     "rms": 0.011828
+    },
+    {
+     "start": 7.56,
+     "end": 8.43,
+     "rms": 0.010136
+    },
+    {
+     "start": 9.04,
+     "end": 10.3,
+     "rms": 0.015231
+    },
+    {
+     "start": 14.1,
+     "end": 15.2,
+     "rms": 0.012711
+    },
+    {
+     "start": 17.14,
+     "end": 18.32,
+     "rms": 0.02061
+    },
+    {
+     "start": 19.15,
+     "end": 19.78,
+     "rms": 0.011397
+    },
+    {
+     "start": 20.35,
+     "end": 21.89,
+     "rms": 0.026157
+    },
+    {
+     "start": 23.46,
+     "end": 24.53,
+     "rms": 0.00782
+    },
+    {
+     "start": 25.73,
+     "end": 26.81,
+     "rms": 0.021052
+    }
+   ]
+  },
+  {
+   "species": "rat_squabble",
+   "calls": [
+    "rat_squabble"
+   ],
+   "file": "audio/animals/rat/sycoraxi_rat_134791.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 3.13,
+     "end": 3.55,
+     "rms": 0.076459
+    },
+    {
+     "start": 4.54,
+     "end": 5.15,
+     "rms": 0.076141
+    }
+   ]
+  },
+  {
+   "species": "rat_gnaw",
+   "calls": [
+    "rat_gnaw"
+   ],
+   "file": "audio/animals/rat/zabuhailo_rat_143250.ogg",
+   "highpass_hz": 800.0,
+   "cuts": [
+    {
+     "start": 1.45,
+     "end": 3.0,
+     "rms": 0.010328
+    },
+    {
+     "start": 3.6,
+     "end": 5.5,
+     "rms": 0.002
+    },
+    {
+     "start": 5.55,
+     "end": 7.2,
+     "rms": 0.006789
+    },
+    {
+     "start": 8.1,
+     "end": 10.0,
+     "rms": 0.006868
+    },
+    {
+     "start": 10.2,
+     "end": 12.4,
+     "rms": 0.00804
+    },
+    {
+     "start": 12.5,
+     "end": 15.8,
+     "rms": 0.009365
+    }
+   ]
+  },
+  {
+   "species": "rat_gnaw",
+   "calls": [
+    "rat_gnaw"
+   ],
+   "file": "audio/animals/rat/lucaslara_rat_154477.ogg",
+   "highpass_hz": 1200.0,
+   "cuts": [
+    {
+     "start": 2.25,
+     "end": 4.7,
+     "rms": 0.003707
+    }
+   ]
+  },
+  {
+   "species": "rat_sniff",
+   "calls": [
+    "rat_sniff"
+   ],
+   "file": "audio/animals/rat/peacewaves_rat_317663.ogg",
+   "highpass_hz": 1500.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.3,
+     "rms": 0.004166
+    },
+    {
+     "start": 1.3,
+     "end": 2.9,
+     "rms": 0.00611
+    },
+    {
+     "start": 3.2,
+     "end": 4.5,
+     "rms": 0.006786
+    },
+    {
+     "start": 4.5,
+     "end": 6.0,
+     "rms": 0.00277
+    },
+    {
+     "start": 8.0,
+     "end": 9.5,
+     "rms": 0.006327
+    },
+    {
+     "start": 12.0,
+     "end": 13.5,
+     "rms": 0.002706
+    },
+    {
+     "start": 16.0,
+     "end": 17.5,
+     "rms": 0.004476
+    }
+   ]
+  }
+ ]
+}

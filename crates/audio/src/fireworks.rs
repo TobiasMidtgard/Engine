@@ -545,7 +545,8 @@ mod tests {
     #[test]
     fn a_show_begun_late_picks_up_the_effects_beat_and_plays_recorded_bangs() {
         let fs = 48_000.0;
-        let mut rec = Recordings::default();
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let mut rec = Recordings::with_root(root);
         let bangs = Held::gather(&mut rec, true, "firework_burst");
         let whistles = Held::gather(&mut rec, true, "firework_whistle");
         let recorded = !bangs.is_empty();

@@ -9,18 +9,27 @@
 //! * **bolting**: one that was still and dashes off gives a sharp squeak (most times) and its
 //!   claws skitter away over the ground.
 //!
+//! Where the rat recordings are fetched (`assets/audio/rats.json`: pet rats and a trapped
+//! mouse, squeaking, squabbling, gnawing and sniffing), each is a real one, the claws and
+//! bumps still modelled under the squabbles and the bolts, and half the times one at ease
+//! would squeak it sniffs about instead; without them, all of it is modelled.
+//!
 //! The nearest [`MOST_HEARD`] within [`RATS_M`]; gnawing only within [`GNAW_M`].
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, BodyRequest};
 
 use crate::animal::AnimalCallSound;
+use crate::animal_takes::TakeFile;
+use crate::belongings::Rec;
 use crate::beyond::MomentSound;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::modes;
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
 /// Rats are heard within this, m, the nearest this many.
@@ -40,6 +49,29 @@ pub const SQUABBLE_EVERY_S: f32 = 12.0;
 pub const STILL_MS: f32 = 0.15;
 pub const BOLT_MS: f32 = 1.0;
 const _: () = assert!(GNAW_M < RATS_M && STILL_MS < BOLT_MS && SQUABBLE_M < 2.0);
+
+/// Recorded takes: `rat_squeak`, `rat_squabble`, `rat_gnaw` and `rat_sniff`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/rats.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/rats.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// How loud the recorded takes play (RMS): a squeak, a squabble, a run of gnawing.
+const SQUEAK_RMS: f32 = 0.014;
+const SQUABBLE_RMS: f32 = 0.025;
+const GNAW_RMS: f32 = 0.006;
+const SNIFF_RMS: f32 = 0.012;
 
 /// Animation's rat bodies (`build/wild.rs`).
 pub fn is_rat(kind: &str) -> bool {
@@ -127,10 +159,25 @@ fn claws(m: &mut MomentSound, rng: &mut Noise, at: f32, len: f32, rate: f32, amp
 }
 
 /// The sound of one moment, and how long it lasts, s.
-pub(crate) fn rat_sound(fs: f32, what: Rat, seed: u64) -> (MomentSound, f32) {
+pub(crate) fn rat_sound(
+    fs: f32,
+    what: Rat,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> (MomentSound, f32) {
     let mut rng = Noise::new(seed | 1);
     let mut m = MomentSound::new(fs, seed);
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5241_5453),
+    };
+    let gnaw_s = rng.range(1.4, 3.2);
     let len = match what {
+        Rat::Gnaw if rec.take(&mut m.foley, "rat_gnaw", 0.02, GNAW_RMS, gnaw_s) => {
+            m.foley.len as f32 / fs
+        }
         Rat::Gnaw => {
             let mut t = 0.02;
             let runs = 1 + usize::from(rng.chance(0.6));
@@ -161,19 +208,27 @@ pub(crate) fn rat_sound(fs: f32, what: Rat, seed: u64) -> (MomentSound, f32) {
             }
             t + 0.1
         }
+        Rat::Squeak
+            if (rng.chance(0.5) && rec.take(&mut m.foley, "rat_sniff", 0.0, SNIFF_RMS, 1.6))
+                || rec.take(&mut m.foley, "rat_squeak", 0.0, SQUEAK_RMS, 0.7) =>
+        {
+            m.foley.len as f32 / fs
+        }
         Rat::Squeak => {
             let call = AnimalCallSound::new(fs, "rat", "squeak", 0.0, 1.0, seed ^ 0x5351);
             m.lay(0.0, 1.0, Box::new(call));
             0.7
         }
         Rat::Squabble => {
-            let a = AnimalCallSound::new(fs, "rat", "chitter", 0.8, 1.0, seed ^ 0x4348);
-            let b = AnimalCallSound::new(fs, "rat", "chitter", 0.9, 0.9, seed ^ 0x4849);
-            let lead = rng.range(0.08, 0.25);
-            m.lay(0.0, 1.0, Box::new(a));
-            m.lay(lead, 0.8, Box::new(b));
-            let s = AnimalCallSound::new(fs, "rat", "squeak", 1.0, 1.0, seed ^ 0x5351);
-            m.lay(rng.range(0.6, 0.9), 1.1, Box::new(s));
+            if !rec.take(&mut m.foley, "rat_squabble", 0.0, SQUABBLE_RMS, 1.5) {
+                let a = AnimalCallSound::new(fs, "rat", "chitter", 0.8, 1.0, seed ^ 0x4348);
+                let b = AnimalCallSound::new(fs, "rat", "chitter", 0.9, 0.9, seed ^ 0x4849);
+                let lead = rng.range(0.08, 0.25);
+                m.lay(0.0, 1.0, Box::new(a));
+                m.lay(lead, 0.8, Box::new(b));
+                let s = AnimalCallSound::new(fs, "rat", "squeak", 1.0, 1.0, seed ^ 0x5351);
+                m.lay(rng.range(0.6, 0.9), 1.1, Box::new(s));
+            }
             let run = rng.range(0.7, 1.1);
             claws(&mut m, &mut rng, 0.05, run, 22.0, 0.035, 0.3);
             // Small bodies bumping and rolling.
@@ -199,7 +254,7 @@ pub(crate) fn rat_sound(fs: f32, what: Rat, seed: u64) -> (MomentSound, f32) {
         }
         Rat::Bolt => {
             let squeaks = rng.chance(0.75);
-            if squeaks {
+            if squeaks && !rec.take(&mut m.foley, "rat_squeak", 0.0, SQUEAK_RMS * 1.3, 0.5) {
                 let s = AnimalCallSound::new(fs, "rat", "squeak", 0.9, 0.95, seed ^ 0x424f);
                 m.lay(0.0, 1.2, Box::new(s));
             }
@@ -208,6 +263,7 @@ pub(crate) fn rat_sound(fs: f32, what: Rat, seed: u64) -> (MomentSound, f32) {
             0.9
         }
     };
+    let len = len.max(m.foley.len as f32 / fs);
     m.len = len;
     m.foley.last(len);
     (m, len)
@@ -243,6 +299,7 @@ pub(crate) fn rat_sounds(
         &BodyRequest,
         Option<&AnimationParams>,
     )>,
+    mut recordings: ResMut<Recordings>,
     mut state: ResMut<Rats>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -334,13 +391,14 @@ pub(crate) fn rat_sounds(
     heard.sort_by(|a, b| a.0.total_cmp(&b.0));
     heard.truncate(MOST_HEARD);
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     for (d, e, at, what) in heard {
         if d > f64::from(what.reach()) {
             continue;
         }
         st.played += 1;
         let seed = 0x5241_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ e.to_bits();
-        let (m, _) = rat_sound(fs, what, seed);
+        let (m, _) = rat_sound(fs, what, seed, &mut recordings, wait);
         let p = at + DVec3::Y * 0.05;
         let id = audio.play(m, PlayOptions::at(p).range(0.5, what.reach()).reverb(0.3));
         if !id.is_none() {
@@ -362,7 +420,8 @@ mod tests {
     const FS: f32 = 48_000.0;
 
     fn peak(what: Rat, seed: u64) -> (f32, f32, f32) {
-        let (mut m, len) = rat_sound(FS, what, seed);
+        let mut rec = Recordings::default();
+        let (mut m, len) = rat_sound(FS, what, seed, &mut rec, false);
         let mut buf = vec![0.0; (5.0 * FS) as usize];
         let n = m.fill(&mut buf);
         let p = buf[..n].iter().fold(0.0f32, |p, v| p.max(v.abs()));
@@ -385,6 +444,37 @@ mod tests {
                 assert!(p > 0.005 && p < 0.6, "{what:?} {seed} peak {p}");
                 assert!(len < 4.0, "{what:?} {len}");
                 assert!(high > 0.5, "{what:?} {seed} high {high}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_recorded_rats_are_short_quiet_and_each_kind_has_takes() {
+        let cuts = |sp: &str| {
+            takes()
+                .iter()
+                .filter(|t| t.species == sp)
+                .map(|t| t.cuts.len())
+                .sum::<usize>()
+        };
+        for (sp, n) in [
+            ("rat_squeak", 8),
+            ("rat_squabble", 8),
+            ("rat_gnaw", 5),
+            ("rat_sniff", 4),
+        ] {
+            assert!(cuts(sp) >= n, "{sp} {}", cuts(sp));
+        }
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let mut rec = Recordings::with_root(root);
+        for what in [Rat::Gnaw, Rat::Squeak, Rat::Squabble, Rat::Bolt] {
+            for seed in 1..5 {
+                let (mut m, len) = rat_sound(FS, what, seed, &mut rec, true);
+                let mut buf = vec![0.0; (5.0 * FS) as usize];
+                let n = m.fill(&mut buf);
+                assert!(n < buf.len() && len < 4.0, "{what:?} {len}");
+                let p = buf[..n].iter().fold(0.0f32, |p, v| p.max(v.abs()));
+                assert!(p > 0.003 && p < 0.6, "{what:?} {seed} peak {p}");
             }
         }
     }
