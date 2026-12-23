@@ -369,6 +369,13 @@ pub struct Riders {
     played: u64,
 }
 
+impl Riders {
+    /// Whether someone sits on `horse` now.
+    pub fn is_ridden(&self, horse: Entity) -> bool {
+        self.up.values().any(|r| r.horse == Some(horse))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn riding_sounds(
     mut audio: ResMut<Audio>,

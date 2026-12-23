@@ -124,6 +124,7 @@ pub mod snowday;
 pub mod soaked;
 pub mod speech;
 pub mod spells;
+pub mod stalled;
 pub mod stealthy;
 pub mod stream;
 mod systems;
@@ -290,6 +291,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<stealthy::Stealthy>()
             .init_resource::<crawl::Crawling>()
             .init_resource::<wary::Wariness>()
+            .init_resource::<stalled::Stalled>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
             .init_resource::<arrows::Arrows>()
@@ -482,6 +484,7 @@ impl Plugin for AudioPlugin {
                                         grazing::fed_from_hand,
                                         crawl::crawl_sounds,
                                         wary::wary_sounds,
+                                        stalled::stalled_sounds,
                                     ),
                                 ),
                             ),
@@ -615,7 +618,8 @@ pub struct AudioSettings {
     /// Play birds singing in the trees around the listener by day, owls and crickets at night
     /// and cicadas on hot afternoons, by time of day, weather and how wild the ground is.
     pub nature: bool,
-    /// Voice animals' calls ([`engine_world::AnimalCall`]): howls, barks, bleats, grunts.
+    /// Voice animals' calls ([`engine_world::AnimalCall`]): howls, barks, bleats, grunts; and
+    /// horses standing never quite still: shifting, stamping, swishing, blowing (`stalled.rs`).
     pub animals: bool,
     /// Play recorded calls (`assets/audio/animals.json`) where a species has them, instead
     /// of the synthesized ones.

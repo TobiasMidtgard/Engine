@@ -8506,3 +8506,46 @@ fn a_double_take_placating_and_a_knife_held_out_are_heard() {
         .set("menace", 0.0);
     assert!(heard(&mut app, 3).is_empty());
 }
+
+#[test]
+fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
+    use engine_world::animation::{AnimationParams, BodyRequest};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let standing = app
+        .world
+        .spawn((
+            Transform::from_xyz(2.0, 0.0, -3.0),
+            BodyRequest::new("cob"),
+            AnimationParams::default(),
+        ))
+        .id();
+    let walking = app
+        .world
+        .spawn((
+            Transform::from_xyz(-2.0, 0.0, -3.0),
+            BodyRequest::new("horse"),
+            AnimationParams::default(),
+        ))
+        .id();
+    let mut from = Vec::new();
+    for _ in 0..(20 * 30) {
+        app.world
+            .get_mut::<Transform>(walking)
+            .unwrap()
+            .translation
+            .x -= 1.5 / 30.0;
+        app.update();
+        from.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("stalled"))
+                .filter_map(|c| c.position),
+        );
+    }
+    let at = app.world.get::<Transform>(standing).unwrap().translation;
+    assert!(from.len() >= 2, "{}", from.len());
+    assert!(from.iter().all(|p| p.distance(at) < 2.0), "{from:?}");
+}
