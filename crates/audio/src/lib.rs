@@ -21,6 +21,7 @@ pub mod booms;
 pub mod brews;
 pub mod brigade;
 pub mod buskers;
+pub mod canisters;
 pub mod captives;
 pub mod carried;
 pub mod chores;
@@ -316,6 +317,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<creeks::CreekVoices>()
             .init_resource::<fireworks::Shows>()
             .init_resource::<door_hands::DoorHands>()
+            .init_resource::<canisters::Canisters>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -512,6 +514,7 @@ impl Plugin for AudioPlugin {
                             creeks::creek_sounds,
                             fireworks::show_sounds,
                             door_hands::door_hand_sounds,
+                            canisters::canister_sounds,
                                     ),
                                 ),
                             ),
@@ -1025,7 +1028,8 @@ pub struct AudioSettings {
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
-    /// by weapon, and mail and scabbards with each step.
+    /// by weapon, and mail and scabbards with each step; a squad's smoke canisters landing and
+    /// hissing (`canisters.rs`).
     pub combat: bool,
     /// Wind in the vegetation around the listener: leaves, conifers, grass, creaking trunks.
     pub woods: bool,

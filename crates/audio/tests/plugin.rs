@@ -8730,6 +8730,52 @@ fn a_knock_and_a_key_at_a_door_are_heard_but_not_from_down_the_street() {
 }
 
 #[test]
+fn a_smoke_canister_is_heard_while_it_burns_and_a_chimney_is_not_one() {
+    use engine_world::SmokeEmission;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    app.update();
+    let gas = |radius: f32, temperature_c: f32| SmokeEmission {
+        position: DVec3::new(2.0, 0.2, -6.0),
+        velocity: Vec3::Y * 0.6,
+        radius,
+        mass_kg: 0.001,
+        temperature_c,
+        darkness: 0.25,
+    };
+    let mut cues = Vec::new();
+    for _ in 0..10 {
+        app.world.write_message(gas(0.6, 60.0));
+        app.world.write_message(gas(0.15, 60.0));
+        app.update();
+        cues.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("smoke"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(cues, vec!["smoke.canister".to_string()]);
+    assert_eq!(
+        app.world
+            .resource::<engine_audio::canisters::Canisters>()
+            .heard(),
+        1
+    );
+    for _ in 0..20 {
+        app.update();
+    }
+    assert_eq!(
+        app.world
+            .resource::<engine_audio::canisters::Canisters>()
+            .heard(),
+        0
+    );
+}
+
+#[test]
 fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
     use engine_world::animation::{AnimationParams, BodyRequest};
     let mut app = app();
