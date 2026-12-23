@@ -63,7 +63,7 @@ fn captive_from() -> (f32, Vec3) {
 
 /// Standing tied: the upper arms back a little and in, the elbows bent, the wrists crossed
 /// on the small of the back (found by a search over the arm's angles).
-const STOOD_TIED_ARM: Arm = Arm {
+pub(super) const STOOD_TIED_ARM: Arm = Arm {
     flex: -15.0,
     abduct: -25.0,
     twist: 100.0,
@@ -72,7 +72,7 @@ const STOOD_TIED_ARM: Arm = Arm {
 };
 
 /// Standing, the wrists tied behind it.
-fn tied_standing(at: f32) -> Key {
+pub(super) fn tied_standing(at: f32) -> Key {
     Key {
         at,
         arm: [STOOD_TIED_ARM; 2],
@@ -253,7 +253,7 @@ fn captor_keys() -> Vec<Key> {
     ]
 }
 
-type Target = (Vec3, Vec3, Vec3);
+pub(super) type Target = (Vec3, Vec3, Vec3);
 
 /// The back of the collar, the fist hooked over it.
 fn collar(s: &Skeleton, m: &[Xf]) -> Target {
@@ -264,7 +264,7 @@ fn collar(s: &Skeleton, m: &[Xf]) -> Target {
 }
 
 /// The rope at the crossed wrists, taken from behind.
-fn rope(s: &Skeleton, m: &[Xf]) -> Target {
+pub(super) fn rope(s: &Skeleton, m: &[Xf]) -> Target {
     let l = on(s, m, HAND[0], Vec3::new(0.0, 0.03, 0.0));
     let r = on(s, m, HAND[1], Vec3::new(0.0, 0.03, 0.0));
     let back = turned(s, m, "hips", Vec3::Z);

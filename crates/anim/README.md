@@ -1004,6 +1004,15 @@ compresses and stretches.
   `wrists_bound` 1 walks and stands with its wrists crossed behind it (`hands_bound`,
   eased). `generated_shots escort <rocketbox dir>` is the stable yard again (`ESCORT_OFF`
   swaps him for one standing free, `ESCORT_ONLY`, `ESCORT_FILM`).
+- **Cutting a captive free (`cut_free.rs`, `build/humanoid/cut_free.rs`).** With a captive
+  standing tied (`wrists_bound` 1), stand the rescuer at `CUTTER_AT` behind it, facing the
+  same way, and fire `cut_rope` on the rescuer and `cut_free` on the captive (`FREE_SECS`,
+  neither root moves): the captive looks round over its shoulder, the rescuer holds the
+  rope at its left wrist and saws through it with the dagger (`cut` at `CUT_THROUGH_AT`: the
+  captive's `wrists_bound` goes to 0 and the rope is gone; the dagger is put away at
+  `KNIFE_AWAY_AT`), the captive's arms spring apart, it brings them round, rubs its right
+  wrist, shakes its hands out and stands free. `generated_shots cut_free <rocketbox dir>`
+  is the stable yard at dusk (`FREE_OFF` makes the rope vanish, `FREE_ONLY`, `FREE_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires

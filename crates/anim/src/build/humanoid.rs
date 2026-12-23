@@ -34,6 +34,7 @@ mod carry;
 mod cast;
 mod chores;
 mod crafts;
+mod cut_free;
 mod delve;
 mod drag;
 mod escort;
@@ -112,6 +113,9 @@ pub use crafts::{
     CRAFT_LAYERS, DISTAFF_AT, FLESHER_WIDTH, HIDE_AT, HULL_AT, MEND, NET_AT, PACK_IN_CLIP, PLANE,
     PLANE_LENGTH, PLANK_AT, POT_AT, POT_TALL, SAW, SAW_LENGTH, SCRAPE, SET_ASIDE_CLIPS,
     SET_ASIDE_SECS, SET_DOWN_AT, SET_OUT_CLIP, SET_OUT_SECS, SPIN, THROW_POT, TWIST_ROPE, YARN_AT,
+};
+pub use cut_free::{
+    CUT_FREE, CUT_ROPE, CUT_THROUGH_AT, CUTTER_AT, FREE_SECS, KNIFE_AWAY_AT, WRISTS_CUT,
 };
 pub use delve::{
     CARRY_TORCH, CARRYING_TORCH, CHEST_AHEAD, CHEST_DEPTH, CHEST_LID, CHEST_RIM, CHEST_WIDTH,
@@ -4778,6 +4782,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(frisk::clips(s))
     .chain(tie::clips(s))
     .chain(escort::clips(s))
+    .chain(cut_free::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5292,6 +5297,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(frisk::states())
             .chain(tie::states())
             .chain(escort::states())
+            .chain(cut_free::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5464,6 +5470,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(frisk::transitions())
             .chain(tie::transitions())
             .chain(escort::transitions())
+            .chain(cut_free::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

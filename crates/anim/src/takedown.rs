@@ -15,12 +15,12 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 
 use crate::animator::{AnimationLibrary, Animator};
 pub use crate::build::humanoid::TAKEDOWN_BEHIND;
+use crate::build::humanoid::{CUT_ROPE, DROP_PAIRS, KNIFE_AWAY_AT, MISSED_PAIRS};
 use crate::build::humanoid::{
     DAGGER_DROPPED_AT, DAGGER_SHEATHED_AT, DROP_SHEATHED_AT, SLEEPER_SHEATHED_AT,
     TAKEDOWN_DROP_LETHAL, TAKEDOWN_KNIFE_TWISTED, TAKEDOWN_LETHAL, TAKEDOWN_SLEEPER_LETHAL,
     Takedown,
 };
-use crate::build::humanoid::{DROP_PAIRS, MISSED_PAIRS};
 
 /// This module's: the dagger in the right fist (0 or 1).
 pub const DAGGER_IN_HAND: &str = "dagger_in_hand";
@@ -74,6 +74,8 @@ pub(crate) fn show_dagger(mut q: Query<(&Animator, &mut AnimationParams)>) {
                     TAKEDOWN_KNIFE_TWISTED => DAGGER_DROPPED_AT,
                     TAKEDOWN_SLEEPER_LETHAL => SLEEPER_SHEATHED_AT,
                     TAKEDOWN_DROP_LETHAL => DROP_SHEATHED_AT,
+                    // Cutting a captive free.
+                    CUT_ROPE => KNIFE_AWAY_AT,
                     _ => return false,
                 };
                 o.time < until

@@ -233,6 +233,11 @@
 //!   for some), or with `ESCORT_FILM=1` frames at 30 fps; `ESCORT_OFF=1` plays what there was
 //!   before (no way to get a tied man up: he is swapped for one standing free, who walks off
 //!   swinging his arms beside her).
+//! * `cut_free`: the stable yard at dusk; the thief stands tied by the stable; his accomplice
+//!   slips up behind him, holds the rope and saws through it with a dagger; his arms spring
+//!   free, he rubs his wrist and the two make off. Stills at their own moments
+//!   (`FREE_ONLY=a,b` for some), or with `FREE_FILM=1` frames at 30 fps; `FREE_OFF=1` plays
+//!   what there was before (the rope vanishes in a blink).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -770,6 +775,10 @@ fn main() {
     }
     if mode == "escort" {
         escort(&models, &out, width, height);
+        return;
+    }
+    if mode == "cut_free" {
+        cut_free(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -16824,6 +16833,227 @@ fn escort(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 _ => (
                     c + DVec3::new(-1.6, 1.3, -2.4),
                     c + DVec3::new(0.0, 0.6, 0.3),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// The stable yard at dusk: the horse thief stands tied by the stable wall; his accomplice
+/// slips up behind him, takes the rope and saws through it with a dagger; his arms spring
+/// free, he rubs his wrist, and the two make off. `FREE_OFF=1` plays what there was before:
+/// the rope vanishes in a blink.
+fn cut_free(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{CUT_FREE, CUT_ROPE, CUT_THROUGH_AT, CUTTER_AT, FREE_SECS};
+    use engine_anim::tie::WRISTS_BOUND;
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("FREE_OFF").is_ok();
+    let film = std::env::var("FREE_FILM").is_ok();
+    let only = std::env::var("FREE_ONLY").ok();
+    let mut s = stage(width, height);
+    // Dusk: a low warm sun from the left, a lamp by the stable door.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 5_000.0;
+            l.color = [1.0, 0.7, 0.46];
+            *t = Transform::default().looking_at(DVec3::new(0.8, -0.3, 0.5), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(5400 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x7a6a50),
+            ([3.0, 0.045, 2.2], DVec3::new(-1.6, 0.025, 2.6), 0xb09a5c),
+        ],
+    );
+    let parts = vec![
+        ([12.0, 3.4, 0.3], DVec3::new(0.0, 1.7, 4.6), 0x6e5034),
+        ([1.6, 2.4, 0.1], DVec3::new(-1.2, 1.2, 4.42), 0x231a12),
+        ([1.6, 2.4, 0.1], DVec3::new(2.4, 1.2, 4.42), 0x231a12),
+        ([0.1, 2.4, 1.4], DVec3::new(-2.05, 1.2, 3.8), 0x5c4128),
+        ([12.6, 0.25, 1.4], DVec3::new(0.0, 3.5, 4.0), 0x5a3a2a),
+        ([1.8, 0.6, 0.6], DVec3::new(4.0, 0.3, 3.4), 0x5c4a38),
+        ([1.7, 0.08, 0.5], DVec3::new(4.0, 0.58, 3.4), 0x3c5a6a),
+        ([1.0, 0.5, 0.6], DVec3::new(-3.6, 0.25, 3.6), 0xc8b070),
+        ([1.0, 0.5, 0.6], DVec3::new(-3.6, 0.75, 3.6), 0xc2aa68),
+        ([1.0, 0.5, 0.6], DVec3::new(-4.7, 0.25, 3.5), 0xbfa762),
+        // A hitching post he stands by.
+        ([0.16, 1.4, 0.16], DVec3::new(1.2, 0.7, 1.7), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(-5.0, 0.6, -1.0), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(-5.0, 0.6, 1.4), 0x5c4128),
+        ([0.08, 0.1, 2.6], DVec3::new(-5.0, 1.0, 0.2), 0x6a4c30),
+        ([0.08, 0.1, 2.6], DVec3::new(-5.0, 0.55, 0.2), 0x6a4c30),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    let lamp_at = DVec3::new(-0.2, 2.4, 4.3);
+    {
+        let t = Transform::from_translation(lamp_at);
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(
+                Shape::Sphere {
+                    radius: 0.08,
+                    segments: 10,
+                },
+                StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.6, 0.25], 9.0),
+            ),
+        ));
+        let lt = Transform::from_translation(lamp_at + DVec3::new(0.0, 0.0, -0.4));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.62, 0.3],
+                intensity_lm: 2800.0,
+                range: 10.0,
+                radius: 0.08,
+            },
+        ));
+    }
+    // The thief stands tied facing the yard (-Z); his friend comes round the stable corner
+    // behind him.
+    let (thief_i, friend_i) = (6usize, 1usize);
+    let at = DVec3::new(0.3, 0.0, 1.6);
+    let thief = spawn(&mut s, thief_i, at, 0.0);
+    let spot = at + CUTTER_AT.as_dvec3() * k(friend_i);
+    let corner = DVec3::new(-3.2, 0.0, 3.6);
+    let friend = spawn(&mut s, friend_i, corner, 0.0);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK_IN: f64 = 2.6;
+    const CUT_AT: f64 = 3.4;
+    const OFF_SECS: f64 = 3.4;
+    let cut = CUT_AT + CUT_THROUGH_AT as f64;
+    let off = CUT_AT + FREE_SECS as f64 + 0.2;
+    let last = off + OFF_SECS + 0.3;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 1.4),
+        ("behind", CUT_AT + 1.0),
+        ("saw", CUT_AT + 2.5),
+        ("cut", cut + 0.3),
+        ("rub", CUT_AT + 4.8),
+        ("free", CUT_AT + 6.3),
+        ("off", off + 1.4),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.8;
+    let mut walked = 0.0f64;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            set(&mut s, thief, WRISTS_BOUND, 1.0);
+        }
+        // Round the corner behind him, then both off to the left of the picture.
+        let u = ease((t - 0.4) / WALK_IN);
+        let turn = ease((t - off) / 0.5) as f32;
+        let pace = ease((t - off - 0.2) / 0.6);
+        walked += 1.3 * pace * STEP;
+        let away = DVec3::new(-walked, 0.0, 0.0);
+        let yaw = Quat::from_rotation_y(FRAC_PI_2 * turn);
+        {
+            let mid = DVec3::new(spot.x - 0.6, 0.0, spot.z + 0.5);
+            let pos = corner
+                .lerp(mid, (u / 0.7).min(1.0))
+                .lerp(spot, ((u - 0.7) / 0.3).max(0.0));
+            let mut tr = s.app.world.get_mut::<Transform>(friend).unwrap();
+            tr.translation = pos + away;
+            tr.rotation = yaw;
+        }
+        {
+            let mut tr = s.app.world.get_mut::<Transform>(thief).unwrap();
+            tr.translation = at + away + DVec3::new(0.0, 0.0, 0.25 * turn as f64);
+            tr.rotation = yaw;
+        }
+        if now(CUT_AT) && !before {
+            trigger(&mut s, friend, CUT_ROPE);
+            trigger(&mut s, thief, CUT_FREE);
+        }
+        if now(cut) && before {
+            set(&mut s, thief, WRISTS_BOUND, 0.0);
+        }
+        s.app.update();
+        let c = (at + away + DVec3::new(0.0, 0.0, 0.2)) * DVec3::new(1.0, 0.0, 1.0);
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "free_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    c + DVec3::new(-1.6, 1.5, -3.3),
+                    c + DVec3::new(0.0, 0.95, 0.3),
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "yard" | "off" => (
+                    c + DVec3::new(-0.6, 2.0, -5.6),
+                    c + DVec3::new(-0.4, 0.9, 0.6),
+                ),
+                // From his left side, the wrists and the dagger between them.
+                "saw" | "cut" => (
+                    c + DVec3::new(-2.4, 1.5, 0.8),
+                    c + DVec3::new(0.0, 1.1, 0.35),
+                ),
+                _ => (
+                    c + DVec3::new(-1.3, 1.4, -2.3),
+                    c + DVec3::new(0.0, 1.0, 0.3),
                 ),
             };
             if !warmed {

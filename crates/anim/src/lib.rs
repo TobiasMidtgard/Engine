@@ -17,6 +17,7 @@ pub mod clip;
 pub mod combat;
 pub mod course;
 pub mod crafts;
+pub mod cut_free;
 pub mod delve;
 pub mod demo;
 pub mod drag;
@@ -335,6 +336,8 @@ impl Plugin for AnimationPlugin {
                     (tie::play_tie, tie::note_rope).chain(),
                     // Hauling a tied captive up and marching it off; tied arms walking.
                     (escort::play_escort, escort::ease_escort).chain(),
+                    // Cutting a captive free: the rescuer's side; the rope comes off.
+                    (cut_free::play_cut, cut_free::note_cut).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
