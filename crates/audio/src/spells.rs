@@ -11,12 +11,21 @@
 //! * shadow drones low with whispering breath, and booms;
 //! * stone grinds, and crunches down in debris;
 //! * water bubbles (steam hisses), and splashes;
+//! * air (magic's wind: a cyclone, an updraft, a wind wall, a windride, a gust) has no voice
+//!   of its own, only what moving air does: a cyclone roars low and howls as it turns, with
+//!   grit rattling round in it; an updraft rushes upward in rising sweeps; a wall of wind is
+//!   a curtain of hiss that flaps like a torn sail; a rider is buffeted, wind whistling past
+//!   the ears; a gust leaves the hands with a push and a whoosh, and lands with a whump;
 //! * anything else (force, portals, the mind, arcane weaves) hums and swirls, and thumps.
 //!
 //! A weave of two (a "black_flame", "steam", "acid_storm") is heard as both. Carriers loop
 //! while they last and follow their entity (a bolt's flight is heard passing); a charge
 //! swells as it gathers; bigger and stronger spells are louder and heard further. The nearest
-//! [`MAX_LOOPS`] carriers play.
+//! [`MAX_LOOPS`] carriers play; the pieces of one wall of wind are a voice or two, not ten.
+//! A gust is a moment magic shows only as a picture, so it is heard from the `Gust` it
+//! spawns (by name: [`gust_sounds`]). A cyclone that takes up a bolt is heard as both: a fire
+//! whirl roars with flame, a lightning whirl crackles, a blizzard tinkles; over water the
+//! spray hisses.
 //!
 //! Recorded sounds (`assets/audio/spells.json`) play under the impacts where they load.
 
@@ -48,6 +57,8 @@ pub enum Family {
     Shadow,
     Stone,
     Water,
+    /// Moving air: magic's wind (`magic::wind`, round 29).
+    Air,
     Arcane,
 }
 
@@ -63,6 +74,12 @@ impl Family {
                 found.push(f);
             }
         };
+        // Air first: a cyclone that took up fire is a whirl that burns, not a fire that turns.
+        if has(&[
+            "wind", "whirl", "updraft", "gust", "cyclone", "tornado", "gale",
+        ]) {
+            add(Family::Air);
+        }
         if has(&[
             "steam", "boil", "mist", "acid", "water", "wave", "tide", "rain",
         ]) {
@@ -123,6 +140,7 @@ impl Family {
             Family::Shadow => "shadow",
             Family::Stone => "stone",
             Family::Water => "water",
+            Family::Air => "air",
             Family::Arcane => "arcane",
         }
     }
@@ -199,6 +217,7 @@ enum Bed {
         swirl: Biquad,
         t: f32,
     },
+    Air(Box<AirBed>),
     /// Bleeding: drops falling from the body.
     Drips {
         drops: Vec<Bubble>,
@@ -218,6 +237,237 @@ struct Fly {
     t: f32,
     rate: f32,
     off: f32,
+}
+
+/// What a work of wind is, to the ear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AirKind {
+    /// A cyclone (a whirl): a low roar that swells as it turns, a howl, grit rattling round.
+    Whirl,
+    /// A rising column: air rushing up in sweeps that climb and climb.
+    Updraft,
+    /// A curtain of wind: a hiss that flaps like a torn sail.
+    Wall,
+    /// The air round a windrider: buffets, and a whistle past the ears.
+    Ride,
+    /// Wind gathering in the hands, or a gust's breath: a swirling whoosh.
+    Gust,
+}
+
+impl AirKind {
+    pub fn of(look: &str, role: SpellRole) -> AirKind {
+        let l = look.to_ascii_lowercase();
+        if l.contains("whirl") || l.contains("cyclone") || l.contains("tornado") {
+            AirKind::Whirl
+        } else if l.contains("updraft") {
+            AirKind::Updraft
+        } else if l.contains("wall") || role == SpellRole::Wall {
+            AirKind::Wall
+        } else if l.contains("ride") {
+            AirKind::Ride
+        } else {
+            AirKind::Gust
+        }
+    }
+}
+
+/// How fast a cyclone turns, rad/s (magic's `CYCLONE_TURN`): its roar swells once a turn.
+const WHIRL_TURN: f32 = 3.4;
+/// How fast an updraft's sweeps climb, octaves/s, and how many octaves one climbs.
+const SWEEP_OCT_S: f32 = 0.9;
+const SWEEP_OCT: f32 = 2.6;
+
+/// A work of wind going on.
+pub struct AirBed {
+    kind: AirKind,
+    /// Spray torn off water (a waterspout, an updraft over the sea).
+    wet: bool,
+    t: f32,
+    /// Bigger works sit lower.
+    low: f32,
+    roar: OnePole,
+    roar2: OnePole,
+    howl: [Biquad; 2],
+    hiss: Biquad,
+    /// The gusting: where it is and where it is going, 0..1.
+    gust: f32,
+    gust_to: f32,
+    /// Updraft sweeps' places in their climb, 0..1.
+    sweeps: [f32; 3],
+    /// A flap of the wall's sail, and a rider's buffet.
+    flap: f32,
+    flap_hz: f32,
+    flap_ph: f32,
+    grit: Foley,
+    next_grit: u32,
+    spray: Biquad,
+}
+
+impl AirBed {
+    fn new(fs: f32, look: &str, role: SpellRole, low: f32, rng: &mut Noise) -> Self {
+        let kind = AirKind::of(look, role);
+        let l = look.to_ascii_lowercase();
+        Self {
+            kind,
+            wet: l.contains("wet") || l.contains("spout") || l.contains("spray"),
+            t: rng.uniform() * 10.0,
+            low,
+            roar: OnePole::new(fs, 180.0 * low),
+            roar2: OnePole::new(fs, 180.0 * low),
+            howl: [
+                Biquad::bandpass(fs, 420.0 * low, 7.0),
+                Biquad::bandpass(fs, 690.0 * low, 9.0),
+            ],
+            hiss: Biquad::highpass(fs, 1_400.0, 0.6),
+            gust: 0.7,
+            gust_to: 0.7,
+            sweeps: [0.0, 0.33, 0.67],
+            flap: 0.0,
+            flap_hz: rng.range(9.0, 13.0),
+            flap_ph: 0.0,
+            grit: Foley::new(fs, Noise::new(rng.next_u32() as u64)),
+            next_grit: (rng.range(0.05, 0.3) * fs) as u32,
+            spray: Biquad::bandpass(fs, 3_200.0, 0.5),
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, fs: f32, rng: &mut Noise) -> f32 {
+        self.t += 1.0 / fs;
+        let t = self.t;
+        let step = ((t * fs) as u32).is_multiple_of(64);
+        // The gusting wanders: a new aim now and then, eased toward.
+        if step {
+            let rate = if self.kind == AirKind::Ride { 2.5 } else { 0.8 };
+            if rng.chance(rate * 64.0 / fs) {
+                self.gust_to = rng.range(0.35, 1.0);
+            }
+            self.gust += (self.gust_to - self.gust) * (64.0 / fs) * 3.0;
+        }
+        let n = rng.white();
+        let mut grit = [0.0f32; 1];
+        let y = match self.kind {
+            AirKind::Whirl => {
+                // A roar swelling as the funnel turns, a howl bending with it, grit rattling.
+                let turn = 0.65 + 0.35 * (WHIRL_TURN * t).sin();
+                if step {
+                    let bend = (1.0 + 0.22 * (TAU * 0.11 * t).sin())
+                        * (1.0 + 0.07 * (WHIRL_TURN * t).sin());
+                    self.howl[0].retune(Biquad::bandpass(fs, 420.0 * self.low * bend, 7.0));
+                    self.howl[1].retune(Biquad::bandpass(fs, 690.0 * self.low * bend, 9.0));
+                }
+                self.grits(fs, rng, 7.0);
+                self.grit.fill(&mut grit);
+                let rumble = self.roar2.process(self.roar.process(n)) * 2.6;
+                rumble * turn * (0.6 + 0.4 * self.gust)
+                    + (self.howl[0].process(n) * 2.0 + self.howl[1].process(n) * 1.1)
+                        * turn
+                        * self.gust
+                    + self.hiss.process(n) * 0.006 * turn
+                    + grit[0]
+            }
+            AirKind::Updraft => {
+                // Three sweeps of rushing air, each climbing two and a half octaves and
+                // fading in and out on the way, so the column always seems to rise.
+                let mut y = 0.0;
+                for k in 0..3 {
+                    self.sweeps[k] += SWEEP_OCT_S / SWEEP_OCT / fs;
+                    self.sweeps[k] -= self.sweeps[k].floor();
+                    let p = self.sweeps[k];
+                    if step {
+                        let f = 220.0 * self.low * 2f32.powf(SWEEP_OCT * p);
+                        if k == 0 {
+                            self.howl[0].retune(Biquad::bandpass(fs, f, 2.2));
+                        } else if k == 1 {
+                            self.howl[1].retune(Biquad::bandpass(fs, f, 2.2));
+                        } else {
+                            self.spray.retune(Biquad::bandpass(fs, f, 2.2));
+                        }
+                    }
+                    let w = (std::f32::consts::PI * p).sin().powi(2);
+                    let band = match k {
+                        0 => self.howl[0].process(n),
+                        1 => self.howl[1].process(rng.white()),
+                        _ => self.spray.process(rng.white()),
+                    };
+                    y += band * w * 1.3;
+                }
+                let rumble = self.roar2.process(self.roar.process(n)) * 1.5;
+                y + rumble * (0.5 + 0.5 * self.gust) + self.hiss.process(n) * 0.004
+            }
+            AirKind::Wall => {
+                // A hiss beaten by flapping, like canvas torn in a gale, over a low push.
+                self.flap_ph += self.flap_hz * rng.range(0.85, 1.15) / fs;
+                if self.flap_ph >= 1.0 {
+                    self.flap_ph -= 1.0;
+                    self.flap = rng.range(0.3, 1.0);
+                }
+                let beat = self.flap * (1.0 - self.flap_ph).powi(3);
+                if step && self.flap_ph < 0.02 {
+                    let f = 380.0 * self.low * rng.range(0.8, 1.25);
+                    self.howl[0].retune(Biquad::bandpass(fs, f, 1.2));
+                }
+                let rumble = self.roar2.process(self.roar.process(n)) * 2.6;
+                self.hiss.process(n) * (0.008 + 0.03 * beat) * (0.6 + 0.4 * self.gust)
+                    + self.howl[0].process(n) * 0.35 * beat
+                    + self.howl[1].process(n) * 0.3 * self.gust
+                    + rumble * (0.5 + 0.5 * self.gust)
+            }
+            AirKind::Ride => {
+                // Buffets at the ears and a whistle that wavers with them.
+                if step {
+                    let f = 900.0 * (0.8 + 0.4 * self.gust);
+                    self.howl[0].retune(Biquad::bandpass(fs, f, 10.0));
+                }
+                let rumble = self.roar2.process(self.roar.process(n)) * 3.0;
+                rumble * self.gust * self.gust
+                    + self.howl[0].process(n) * 1.1 * self.gust
+                    + self.hiss.process(n) * 0.008 * self.gust
+            }
+            AirKind::Gust => {
+                // Air going round in the hands: a band swirling up and down, a low push.
+                if step {
+                    let f = 380.0 * self.low * 2f32.powf(1.3 * (TAU * 1.4 * t).sin());
+                    self.howl[0].retune(Biquad::bandpass(fs, f, 3.0));
+                }
+                let rumble = self.roar2.process(self.roar.process(n)) * 1.2;
+                self.howl[0].process(n) * 0.4 * (0.6 + 0.4 * self.gust)
+                    + rumble * self.gust
+                    + self.hiss.process(n) * 0.004
+            }
+        };
+        // Spray torn off the water: a hiss, and drops pattering back.
+        let spray = if self.wet {
+            let d = if rng.chance(0.004) { 5.0 } else { 0.4 };
+            self.spray.process(rng.white() * d) * 0.04 * (0.5 + 0.5 * self.gust)
+        } else {
+            0.0
+        };
+        y + spray
+    }
+
+    /// Grit and twigs knocked about in a funnel, `rate` a second.
+    fn grits(&mut self, fs: f32, rng: &mut Noise, rate: f32) {
+        if self.next_grit > 0 {
+            self.next_grit -= 1;
+            return;
+        }
+        self.next_grit = (rng.exp_interval(rate) * fs) as u32;
+        if self.grit.t < self.grit.len {
+            return;
+        }
+        self.grit = Foley::new(fs, Noise::new(rng.next_u32() as u64));
+        for i in 0..rng.range(1.0, 4.0) as usize {
+            let f0 = rng.range(1_200.0, 3_800.0);
+            self.grit.strike(
+                i as f32 * rng.range(0.01, 0.04),
+                0.0004,
+                rng.range(0.01, 0.035),
+                modes(fs, f0, &[(1.0, 0.025, 1.0), (1.9, 0.015, 0.4)]),
+            );
+        }
+        self.grit.last(0.15);
+    }
 }
 
 impl Bed {
@@ -302,6 +552,7 @@ impl Bed {
                 hiss: Biquad::highpass(fs, 2_200.0, 0.6),
                 steam: look.contains("steam") || look.contains("boil") || look.contains("mist"),
             },
+            Family::Air => Bed::Air(Box::new(AirBed::new(fs, look, role, low, rng))),
             Family::Arcane => Bed::Arcane {
                 phase: 0.0,
                 hz: rng.range(180.0, 300.0) * low,
@@ -489,6 +740,7 @@ impl Bed {
                 }
                 hum + swirl.process(rng.white()) * 0.05
             }
+            Bed::Air(a) => a.next(fs, rng),
             Bed::Drips { drops, next } => {
                 // A drop every half second or so, heavier now and then, onto the ground.
                 if *next == 0 {
@@ -680,6 +932,23 @@ impl SpellBurst {
                 // The rush of it leaving (faint for a spark).
                 let rush = 0.15 * (secs / 0.4).clamp(0.15, 1.0);
                 f.whoosh(0.0, secs.min(0.6), 300.0 * low, 1_500.0 * low, rush);
+                if a == Family::Air {
+                    // A gust is all rush: the push of it leaving the hands, its roar going
+                    // off down the cone, and what it tore loose flapping after it.
+                    f.burst(0.0, 0.45, Biquad::lowpass(fs, 260.0 * low, 0.7), 0.9, 0.04);
+                    f.whoosh(0.02, 1.1, 250.0 * low, 1_800.0 * low, 0.45);
+                    f.whoosh(0.3, 0.9, 2_200.0, 600.0, 0.12);
+                    for i in 0..5 {
+                        let b = f.burst(
+                            0.2 + i as f32 * rng.range(0.07, 0.12),
+                            0.06,
+                            Biquad::bandpass(fs, rng.range(500.0, 900.0), 1.0),
+                            0.12,
+                            0.2,
+                        );
+                        b.grains = 0.2;
+                    }
+                }
                 f.last(secs + 0.3);
             }
             Moment::Fizzle => {
@@ -913,6 +1182,20 @@ pub(crate) fn impact(f: &mut Foley, fam: Family, low: f32, rng: &mut Noise, k: f
             d.grains = 0.2;
             f.last(0.9);
         }
+        Family::Air => {
+            // A whump of air, no body to it, and the dust it threw pattering down.
+            f.burst(
+                0.0,
+                0.3,
+                Biquad::lowpass(fs, 320.0 * low, 0.7),
+                1.5 * k,
+                0.08,
+            );
+            f.whoosh(0.0, 0.8, 1_100.0 * low, 260.0 * low, 0.35 * k);
+            let d = f.burst(0.15, 0.6, Biquad::bandpass(fs, 2_600.0, 0.6), 0.05 * k, 0.2);
+            d.grains = 0.1;
+            f.last(1.1);
+        }
         Family::Arcane => {
             f.strike(
                 0.0,
@@ -1010,6 +1293,13 @@ const STREAM_JOIN_M: f64 = 2.0;
 /// Carriers of one look and role this close together are heard as one voice (the motes
 /// riding an enchanted blade, a ring of aura pieces), m.
 const CARRIER_JOIN_M: f64 = 1.2;
+/// Pieces of one wall of wind this close are one voice, m.
+const AIR_WALL_JOIN_M: f64 = 6.0;
+/// What magic names a gust while it breathes (`magic::wind`, `GustBreath`).
+pub const GUST_NAME: &str = "Gust";
+/// How far a gust is heard, m, and its size to the ear (a cone 8 m long is 2).
+const GUST_REACH_M: f32 = 60.0;
+const GUST_SCALE: f32 = 2.0;
 /// An aura swung faster than this flares (a blade's swing), m/s; fully at this much more.
 const SWING_FROM_MPS: f32 = 1.5;
 const SWING_FULL_MPS: f32 = 5.0;
@@ -1050,8 +1340,14 @@ pub(crate) fn spell_sounds(
     near.sort_by_key(|n| !state.playing.contains_key(&n.0));
     let mut joined: Vec<(Entity, &SpellLook, DVec3, f64)> = Vec::with_capacity(near.len());
     for n in near {
+        // A wall of wind stands in pieces a metre and a half apart: a voice every few metres.
+        let join = if n.1.role == SpellRole::Wall && Family::of(&n.1.look).0 == Family::Air {
+            AIR_WALL_JOIN_M
+        } else {
+            CARRIER_JOIN_M
+        };
         let same = |k: &(Entity, &SpellLook, DVec3, f64)| {
-            k.1.look == n.1.look && k.1.role == n.1.role && k.2.distance(n.2) < CARRIER_JOIN_M
+            k.1.look == n.1.look && k.1.role == n.1.role && k.2.distance(n.2) < join
         };
         if !joined.iter().any(same) {
             joined.push(n);
@@ -1219,6 +1515,43 @@ pub(crate) fn spell_sounds(
     }
 }
 
+/// A gust: magic shows its breath only as a picture (`wind.gust`), so it is heard from the
+/// `Gust` it spawns at the caster's hands for the breath's moment.
+pub(crate) fn gust_sounds(
+    mut audio: ResMut<Audio>,
+    settings: Res<AudioSettings>,
+    gusts: Query<(&Name, Option<&GlobalTransform>, &Transform), Added<Name>>,
+    mut cues: MessageWriter<AudioCue>,
+) {
+    if !audio.is_running() || !settings.spells {
+        return;
+    }
+    let listener = audio.listener_position();
+    for (name, g, t) in &gusts {
+        if name.as_str() != GUST_NAME {
+            continue;
+        }
+        let at = g.map(|g| g.translation()).unwrap_or(t.translation);
+        if at.distance(listener) > GUST_REACH_M as f64 {
+            continue;
+        }
+        let fs = audio.sample_rate();
+        let sound = SpellBurst::new(fs, "wind", Moment::Cone, GUST_SCALE, 0.0, audio.next_seed());
+        let id = audio.play(
+            sound,
+            PlayOptions::at(at).range(3.0, GUST_REACH_M).reverb(0.4),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: "spell.air.gust".into(),
+                loudness: 0.8,
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1253,6 +1586,70 @@ mod tests {
         assert_eq!(Family::of("heal"), (Family::Light, None));
         // Light alone (magic's light_art: Candle, Firefly, Daybreak) is its own look.
         assert_eq!(Family::of("lumen"), (Family::Light, None));
+        // Magic's wind (wind_art): air, and a cyclone that took up a bolt is both.
+        for l in [
+            "wind",
+            "whirl",
+            "updraft",
+            "windwall",
+            "windride",
+            "whirl_wet",
+        ] {
+            assert_eq!(Family::of(l), (Family::Air, None), "{l}");
+        }
+        assert_eq!(Family::of("whirl_fire"), (Family::Air, Some(Family::Fire)));
+        assert_eq!(
+            Family::of("whirl_storm"),
+            (Family::Air, Some(Family::Storm))
+        );
+        assert_eq!(
+            Family::of("whirl_frost"),
+            (Family::Air, Some(Family::Frost))
+        );
+        assert_eq!(AirKind::of("whirl_fire", SpellRole::Field), AirKind::Whirl);
+        assert_eq!(
+            AirKind::of("updraft_wet", SpellRole::Field),
+            AirKind::Updraft
+        );
+        assert_eq!(AirKind::of("windwall", SpellRole::Wall), AirKind::Wall);
+        assert_eq!(AirKind::of("windride", SpellRole::Field), AirKind::Ride);
+        assert_eq!(AirKind::of("wind", SpellRole::Charge), AirKind::Gust);
+    }
+
+    #[test]
+    fn every_work_of_wind_is_heard_and_none_hums() {
+        for (look, role) in [
+            ("wind", SpellRole::Charge),
+            ("whirl", SpellRole::Field),
+            ("whirl_fire", SpellRole::Field),
+            ("whirl_wet", SpellRole::Field),
+            ("updraft", SpellRole::Field),
+            ("windwall", SpellRole::Wall),
+            ("windride", SpellRole::Field),
+        ] {
+            let l = SpellLook {
+                look: look.into(),
+                role,
+                ..Default::default()
+            };
+            let x = render(&mut SpellSound::new(FS, &l, 3), 4.0);
+            let level = rms(&x[48_000..]);
+            let peak = x.iter().fold(0.0f32, |p, v| p.max(v.abs()));
+            assert!(
+                level > 0.02 && peak < 0.99,
+                "{look} rms {level} peak {peak}"
+            );
+        }
+        // A gust is a push and a rush, gone in a second and a half.
+        let x = render(
+            &mut SpellBurst::new(FS, "wind", Moment::Cone, 2.0, 0.0, 4),
+            4.0,
+        );
+        let peak = x.iter().fold(0.0f32, |p, v| p.max(v.abs()));
+        assert!(
+            x.len() < (2.0 * FS) as usize && peak > 0.2 && peak < 1.0,
+            "{peak}"
+        );
     }
 
     #[test]

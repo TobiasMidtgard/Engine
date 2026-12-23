@@ -8374,3 +8374,41 @@ fn lying_flat_crawling_and_found_in_the_hay_are_heard() {
     }
     assert_eq!(heard, ["crawl.down", "crawl.found_in_hay"], "{heard:?}");
 }
+
+#[test]
+fn magic_wind_is_heard_as_air_a_gust_by_its_breath_and_a_wall_as_one_voice() {
+    use engine_world::magic::{SpellLook, SpellRole};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let spells = |app: &mut App| {
+        let mut n = Vec::new();
+        for _ in 0..2 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("spell"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    // A wall of wind in six pieces 1.5 m apart, 5 m off: one voice, not six, and no hum.
+    for i in 0..6 {
+        app.world.spawn((
+            SpellLook {
+                look: "windwall".into(),
+                role: SpellRole::Wall,
+                ..Default::default()
+            },
+            Transform::from_xyz(-3.75 + 1.5 * i as f64, 0.1, 5.0),
+        ));
+    }
+    assert_eq!(spells(&mut app), vec!["spell.air".to_string()]);
+    // A gust breathed from the hands is heard by the `Gust` magic spawns for it.
+    app.world
+        .spawn((Name::new("Gust"), Transform::from_xyz(-4.0, 1.4, 1.0)));
+    assert_eq!(spells(&mut app), vec!["spell.air.gust".to_string()]);
+    assert!(spells(&mut app).is_empty());
+}

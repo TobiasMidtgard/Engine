@@ -398,7 +398,7 @@ impl Plugin for AudioPlugin {
                         doors::door_sounds,
                         work::work_sounds,
                         traversal::traversal_sounds,
-                        spells::spell_sounds,
+                        (spells::spell_sounds, spells::gust_sounds),
                         aftermath::aftermath_sounds,
                         town::town_sounds,
                         merry::merry_sounds,
