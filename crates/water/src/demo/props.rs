@@ -6220,18 +6220,26 @@ fn soak(m: &mut Mesh, base: Vec3, seed: u64) {
 fn timber(seed: u64) -> Vec3 {
     let mut rng = Rng::new(hash_u64(seed ^ 0xf107));
     let grey = rng.range(0.0, 1.0);
-    // Sodden and grimed: darker than any board on a deck, toward grey-olive.
-    Vec3::new(0.62, 0.55, 0.44).lerp(Vec3::new(0.5, 0.52, 0.45), grey) * rng.range(0.7, 1.1)
+    // Sodden and grimed: darker than any board on a deck, toward grey-olive. Wet through, as
+    // a waterlogged board is with only millimeters of it clear of the water: wet wood is half
+    // as bright as dry (at 0.55 the boards read from a boat as pale dry planks laid on the
+    // water, the brightest things on it).
+    Vec3::new(0.33, 0.26, 0.18).lerp(Vec3::new(0.27, 0.26, 0.21), grey) * rng.range(0.75, 1.1)
 }
 
-/// A loose board or a broken plank, one end snapped off ragged, riding a third out.
+/// How far a floating plank's top stands clear of the water, m.
+const PLANK_CLEAR: f32 = 0.012;
+
+/// A loose board or a broken plank, one end snapped off ragged, riding low.
 pub fn plank(seed: u64) -> Vec<Part> {
     let mut rng = Rng::new(hash_u64(seed ^ 0xb0a4d));
     let len = rng.range(0.8, 1.7);
     let wide = rng.range(0.12, 0.24);
     let th = rng.range(0.022, 0.04);
-    // Waterlogged: only its top few millimeters clear of the water.
-    let y = th * 0.5 - th * 0.88;
+    // Waterlogged, low in the water, but its top a centimeter clear: with only millimeters
+    // clear the ripples covered it, and it was seen through a film of the water, as pale as
+    // the water's glow whatever its own colour (from a boat, pale dry boards laid on the water).
+    let y = PLANK_CLEAR - th * 0.5;
     let mut m = Mesh::default();
     // Split along its width into strips of a little different length: a splintered end.
     let strips = 3;
