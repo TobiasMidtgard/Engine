@@ -15,6 +15,21 @@
 //! * **Arms folded** (`cross_arms` up): the sleeves crossing and rubbing as they fold; let go,
 //!   the sleeves. **Hands on hips** (`hands_on_hips` up): the palms landing on the hips through
 //!   the cloth; let go, the sleeves.
+//!
+//! And the fidgets of people standing about (Animation's `idles.rs`: the game's `fidget` up,
+//! each one counted in `fidget_count` and named by `fidget_last`, or fired as a trigger):
+//!
+//! * **Looking around** (`look_around`): the collar as the head turns one way and the other,
+//!   and now and then the feet shifting.
+//! * **Rolling the shoulders** (`roll_shoulders`): the coat hitched up and back twice; one in
+//!   three a joint clicks, and some let a breath go after.
+//! * **Rubbing the hands** (`rub_hands`): the palms meeting and rubbed six strokes
+//!   ([`RUB_FROM`]), then parting.
+//! * **Shading the eyes** (`shade_eyes`): the sleeve up to the brow and down again.
+//! * **Brushing off a sleeve** (`brush_sleeve`): the arm across, the palm landing and swept
+//!   down the forearm twice ([`BRUSH_AT`]) with a flick off the end.
+//!
+//! The yawn among the fidgets is the hunter's, heard by [`crate::afield`].
 
 use std::collections::HashMap;
 
@@ -60,6 +75,32 @@ const SHAKE_TURNS: [f32; 2] = [0.28, 0.63];
 /// Heard within this, m.
 pub const GESTURE_M: f32 = 10.0;
 
+/// Animation's fidgets (`build/humanoid/idles.rs`), in its `FIDGETS` order, and the params its
+/// `idles.rs` keeps on the body: how many have played and which was last.
+pub const FIDGETS: [&str; 6] = [
+    "look_around",
+    "roll_shoulders",
+    "rub_hands",
+    "shade_eyes",
+    "brush_sleeve",
+    "yawn",
+];
+pub const FIDGET_COUNT: &str = "fidget_count";
+pub const FIDGET_LAST: &str = "fidget_last";
+pub const LOOK_AROUND_SECS: f32 = 4.2;
+pub const ROLL_SHOULDERS_SECS: f32 = 2.8;
+pub const RUB_HANDS_SECS: f32 = 3.0;
+pub const SHADE_EYES_SECS: f32 = 4.0;
+pub const BRUSH_SLEEVE_SECS: f32 = 3.0;
+/// The palms meet, and the first of six rubbing strokes 0.25 s apart.
+pub const PALMS_MEET: f32 = 0.55;
+pub const RUB_FROM: f32 = 0.75;
+/// The two shoulder rolls start; the brushing palm's two sweeps start (it lands 0.1 s on).
+const ROLLS: [f32; 2] = [0.2, 1.2];
+pub const BRUSH_AT: [f32; 2] = [0.6, 1.35];
+/// The head's turns: to its left (held to 1.6 s), to its right, and back.
+const LOOKS: [f32; 3] = [0.35, 1.9, 3.4];
+
 /// A gesture heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesture {
@@ -73,6 +114,11 @@ pub enum Gesture {
     HandsOnHips,
     /// Arms unfolded or hands off the hips.
     LetGo,
+    LookAround,
+    RollShoulders,
+    RubHands,
+    ShadeEyes,
+    BrushSleeve,
 }
 
 impl Gesture {
@@ -84,6 +130,18 @@ impl Gesture {
             NOD_YES => Self::Nod,
             SHAKE_HEAD => Self::HeadShake,
             SCRATCH_HEAD => Self::Scratch,
+            _ => return Self::fidget(name),
+        })
+    }
+
+    /// One of Animation's fidgets (not the yawn, which [`crate::afield`] hears).
+    pub fn fidget(name: &str) -> Option<Self> {
+        Some(match FIDGETS.iter().position(|f| *f == name)? {
+            0 => Self::LookAround,
+            1 => Self::RollShoulders,
+            2 => Self::RubHands,
+            3 => Self::ShadeEyes,
+            4 => Self::BrushSleeve,
             _ => return None,
         })
     }
@@ -99,6 +157,23 @@ impl Gesture {
             Self::ArmsFolded => "gesture.arms_folded",
             Self::HandsOnHips => "gesture.hands_on_hips",
             Self::LetGo => "gesture.let_go",
+            Self::LookAround => "fidget.look_around",
+            Self::RollShoulders => "fidget.roll_shoulders",
+            Self::RubHands => "fidget.rub_hands",
+            Self::ShadeEyes => "fidget.shade_eyes",
+            Self::BrushSleeve => "fidget.brush_sleeve",
+        }
+    }
+
+    /// How loud it plays: a fidget is idler and softer than a gesture made at someone.
+    fn gain_db(self) -> f32 {
+        match self {
+            Self::LookAround
+            | Self::RollShoulders
+            | Self::RubHands
+            | Self::ShadeEyes
+            | Self::BrushSleeve => -1.0,
+            _ => 4.0,
         }
     }
 
@@ -106,7 +181,10 @@ impl Gesture {
     fn height(self) -> f64 {
         match self {
             Self::Nod | Self::HeadShake | Self::Scratch | Self::Shrug => 1.55,
-            Self::HandsOnHips => 1.0,
+            Self::LookAround | Self::ShadeEyes => 1.55,
+            Self::RollShoulders => 1.45,
+            Self::HandsOnHips | Self::RubHands => 1.05,
+            Self::BrushSleeve => 1.15,
             _ => 1.25,
         }
     }
@@ -168,7 +246,7 @@ pub(crate) fn gesture_sound(
     // (NPC AI's chat), so only some get an "mm-hm" over the speaker.
     let chance = match what {
         Gesture::Nod | Gesture::HeadShake => 0.35,
-        Gesture::Scratch => 0.5,
+        Gesture::Scratch | Gesture::RollShoulders => 0.5,
         _ => 0.6,
     };
     let voiced = rng.range(0.0, 1.0) < chance;
@@ -307,6 +385,103 @@ pub(crate) fn gesture_sound(
             sleeve(&mut m.foley, &mut rec, 0.0);
             0.7
         }
+        Gesture::LookAround => {
+            // The collar against the neck as the head turns.
+            for at in LOOKS {
+                rasp(&mut m.foley, at, 0.4, rng.range(1_200.0, 1_600.0), 0.005);
+            }
+            rec.take(&mut m.foley, "cloth", LOOKS[1], 0.006, 0.4);
+            if rng.chance(0.5) {
+                // The weight shifted from foot to foot.
+                crate::rescue::scuff(&mut m.foley, &mut rec, LOOKS[1] + 0.2, 0.35);
+            }
+            LOOK_AROUND_SECS
+        }
+        Gesture::RollShoulders => {
+            for at in ROLLS {
+                rec.take(&mut m.foley, "cloth", at + 0.1, 0.01, 0.7);
+                rasp(
+                    &mut m.foley,
+                    at + 0.2,
+                    0.5,
+                    rng.range(1_300.0, 1_700.0),
+                    0.008,
+                );
+            }
+            if rng.chance(0.34) {
+                // A joint clicking at the top of a roll.
+                let at = ROLLS[(rng.next_u32() % 2) as usize] + 0.55;
+                m.foley.strike(
+                    at,
+                    0.0005,
+                    0.012,
+                    modes(
+                        fs,
+                        rng.range(1_500.0, 2_300.0),
+                        &[(1.0, 0.006, 1.0), (2.7, 0.004, 0.4)],
+                    ),
+                );
+            }
+            if voiced {
+                // The breath let go after.
+                let b = m
+                    .foley
+                    .burst(2.1, 0.45, Biquad::bandpass(fs, 1_100.0, 0.7), 0.01, 0.1);
+                b.glide = Some((1_200.0, 800.0, 0.7));
+            }
+            ROLL_SHOULDERS_SECS
+        }
+        Gesture::RubHands => {
+            palm(&mut m.foley, &mut rng, PALMS_MEET, 0.018);
+            let len = 6.0 * 0.25;
+            if !rec.take(&mut m.foley, "rub_hands", RUB_FROM - 0.03, 0.02, len) {
+                let k = rng.range(0.9, 1.1);
+                for i in 0..6 {
+                    let (a, b) = if i % 2 == 0 {
+                        (2_400.0, 3_200.0)
+                    } else {
+                        (3_100.0, 2_400.0)
+                    };
+                    let w = m.foley.burst(
+                        RUB_FROM + i as f32 * 0.25,
+                        0.22,
+                        Biquad::bandpass(fs, a * k, 0.6),
+                        0.04,
+                        0.35,
+                    );
+                    w.grains = 0.25;
+                    w.glide = Some((a * k, b * k, 0.6));
+                }
+            }
+            rasp(&mut m.foley, 2.35, 0.15, 2_000.0, 0.006);
+            sleeve(&mut m.foley, &mut rec, 2.5);
+            RUB_HANDS_SECS
+        }
+        Gesture::ShadeEyes => {
+            sleeve(&mut m.foley, &mut rec, 0.05);
+            sleeve(&mut m.foley, &mut rec, 3.3);
+            SHADE_EYES_SECS
+        }
+        Gesture::BrushSleeve => {
+            sleeve(&mut m.foley, &mut rec, 0.0);
+            for at in BRUSH_AT {
+                palm(&mut m.foley, &mut rng, at + 0.1, 0.012);
+                // The palm swept down the forearm's cloth...
+                let b = m.foley.burst(
+                    at + 0.1,
+                    0.32,
+                    Biquad::bandpass(fs, 2_000.0, 0.7),
+                    0.022,
+                    0.15,
+                );
+                b.grains = 0.6;
+                b.glide = Some((1_800.0, 3_000.0, 0.7));
+                // ... and flicked off the end.
+                rasp(&mut m.foley, at + 0.48, 0.06, 3_800.0, 0.01);
+            }
+            sleeve(&mut m.foley, &mut rec, 2.2);
+            BRUSH_SLEEVE_SECS
+        }
     } + 0.3;
     m
 }
@@ -314,8 +489,8 @@ pub(crate) fn gesture_sound(
 /// Gestures heard.
 #[derive(Resource, Default)]
 pub struct Gestures {
-    /// Each person's `cross_arms` and `hands_on_hips` last frame.
-    stances: HashMap<Entity, (f32, f32)>,
+    /// Each person's `cross_arms`, `hands_on_hips` and `fidget_count` last frame.
+    stances: HashMap<Entity, (f32, f32, f32)>,
     running: bool,
     played: u64,
     heard: Vec<Gesture>,
@@ -356,10 +531,21 @@ pub(crate) fn gesture_sounds(
     let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, params) in &people {
         seen.insert(e);
-        let v = (params.get(CROSS_ARMS), params.get(HANDS_ON_HIPS));
+        let v = (
+            params.get(CROSS_ARMS),
+            params.get(HANDS_ON_HIPS),
+            params.get(FIDGET_COUNT),
+        );
         let was = st.stances.insert(e, v).unwrap_or(v);
         if !st.running {
             continue;
+        }
+        if v.2 > was.2
+            && let Some(g) = FIDGETS
+                .get(params.get(FIDGET_LAST) as usize)
+                .and_then(|n| Gesture::fidget(n))
+        {
+            found.push((e, g));
         }
         for (a, b, on) in [
             (was.0, v.0, Gesture::ArmsFolded),
@@ -397,7 +583,7 @@ pub(crate) fn gesture_sounds(
             Box::new(m),
             PlayOptions::at(at)
                 .range(1.0, GESTURE_M)
-                .gain_db(4.0)
+                .gain_db(what.gain_db())
                 .reverb(0.12),
         );
         if !id.is_none() {
@@ -428,9 +614,14 @@ mod tests {
             (Gesture::HandsOnHips, 0.42),
             (Gesture::ArmsFolded, 0.2),
             (Gesture::Shrug, 0.1),
+            (Gesture::RubHands, RUB_FROM),
+            (Gesture::BrushSleeve, BRUSH_AT[0] + 0.1),
+            (Gesture::RollShoulders, ROLLS[0] + 0.15),
+            (Gesture::LookAround, LOOKS[0] + 0.1),
+            (Gesture::ShadeEyes, 0.1),
         ] {
             let mut m = gesture_sound(FS, what, 5, Some((0.0, 30.0)), &mut rec, false);
-            let mut buf = vec![0.0f32; (4.0 * FS) as usize];
+            let mut buf = vec![0.0f32; (5.0 * FS) as usize];
             let n = m.fill(&mut buf);
             assert!(n < buf.len(), "{what:?} never ends");
             let peak = |a: f32, b: f32| {

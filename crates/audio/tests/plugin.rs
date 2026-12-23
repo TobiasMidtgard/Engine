@@ -9880,6 +9880,43 @@ fn a_crafts_goes_out_and_in_are_heard_by_npc_ais_names_and_not_as_battening() {
 }
 
 #[test]
+fn fidgets_by_the_count_and_by_trigger_are_heard_but_not_the_yawn() {
+    use engine_audio::gestures::{FIDGET_COUNT, FIDGET_LAST, Gesture, Gestures};
+    use engine_world::Appearance;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let her = app
+        .world
+        .spawn((
+            Appearance::default(),
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -2.0),
+        ))
+        .id();
+    app.update();
+    // Animation's idles count each fidget and name the last: rub hands, then a yawn.
+    for (n, which) in [(1.0, 2.0), (2.0, 5.0)] {
+        let mut p = app.world.get_mut::<AnimationParams>(her).unwrap();
+        p.set(FIDGET_LAST, which);
+        p.set(FIDGET_COUNT, n);
+        for _ in 0..5 {
+            app.update();
+        }
+    }
+    app.world.write_message(AnimationTrigger {
+        entity: her,
+        name: "brush_sleeve".into(),
+    });
+    app.update();
+    assert_eq!(
+        app.world.resource::<Gestures>().heard(),
+        &[Gesture::RubHands, Gesture::BrushSleeve]
+    );
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
