@@ -29,7 +29,9 @@ pub fn merge(plan: &Plan, look: &Look) -> Merged {
             0 => &mut out.body,
             k => &mut out.lamps[(k as usize - 1).min(1)],
         };
-        lay(mesh, p, plan, to);
+        let mut p = p.clone();
+        p.axes.x_axis *= look.stretch(p.part);
+        lay(mesh, &p, plan, to);
     }
     out
 }

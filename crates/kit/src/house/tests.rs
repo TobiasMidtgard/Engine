@@ -443,3 +443,31 @@ fn merged_houses_to_look_at() {
         std::fs::write(format!("{folder}/{i}.bin"), bytes).unwrap();
     }
 }
+
+/// A set may have its shop's front in one kind of wall only, and a window low in the wall of
+/// every kind. The window is half as wide: with it in the front's place half a wall was open.
+#[test]
+fn a_shop_front_fills_its_two_bays_in_any_wall() {
+    let one = |kind| (kind, std::sync::Arc::new(Mesh::default()));
+    let mut look = look::Look::default();
+    look.parts.insert("wall".into(), vec![one(0), one(1)]);
+    let low = vec![one(0), one(1)];
+    look.parts.insert("window_low".into(), low.clone());
+
+    // No front at all: the window, as wide as the front is.
+    let mesh = look.part("shop", 1, 0).unwrap();
+    assert!(std::sync::Arc::ptr_eq(mesh, &low[1].1));
+    assert_eq!(look.stretch("shop"), 2.0);
+
+    let front = one(0);
+    look.parts.insert("shop".into(), vec![front.clone()]);
+    for kind in 0..2 {
+        let mesh = look.part("shop", kind, 0).unwrap();
+        assert!(std::sync::Arc::ptr_eq(mesh, &front.1), "wall {kind}");
+    }
+    assert_eq!(look.stretch("shop"), 1.0);
+    // What is as wide as what it serves for still does, in its own kind of wall.
+    let mesh = look.part("window", 1, 0).unwrap();
+    assert!(std::sync::Arc::ptr_eq(mesh, &low[1].1));
+    assert_eq!(look.stretch("window"), 1.0);
+}

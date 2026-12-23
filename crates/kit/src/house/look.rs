@@ -72,11 +72,26 @@ pub struct Look {
 }
 
 impl Look {
+    /// The part `name`, then those that serve for it. One that is narrower than it serves only
+    /// where the look has no `name` at all: a shop's front in another kind of wall beats a
+    /// window that leaves half the front open.
+    fn names<'a>(&self, name: &'a str) -> impl Iterator<Item = &'a str> + Clone + use<'a> {
+        let has = self.parts.contains_key(name);
+        let fits = move |b: &&str| !has || width(b) == width(name);
+        let others = STAND_IN.iter().filter(move |(a, _)| *a == name);
+        std::iter::once(name).chain(others.map(|(_, b)| *b).filter(fits))
+    }
+
+    /// How much wider than it was made whatever serves as `name` has to be, to fill its place.
+    pub fn stretch(&self, name: &str) -> f32 {
+        let serves = self.names(name).find(|n| self.parts.contains_key(*n));
+        serves.map_or(1.0, |n| width(name) / width(n))
+    }
+
     /// The mesh of a part, one of its variants; `None` if the look has nothing like it. Where
     /// it has a wall in it, that is of the kind `skin` if there is any such.
     pub fn part(&self, name: &str, skin: u32, variant: u32) -> Option<&Arc<Mesh>> {
-        let others = STAND_IN.iter().filter(|(a, _)| *a == name).map(|(_, b)| *b);
-        let mut names = std::iter::once(name).chain(others);
+        let mut names = self.names(name);
         if WALLS.contains(&name) {
             let kinds = self.parts.get("wall").and_then(|w| w.last());
             let skin = skin % kinds.map_or(1, |(last, _)| last + 1);
@@ -96,8 +111,7 @@ impl Look {
     /// Every part that can stand where `name` does, as the kind of wall it is a piece of and
     /// the number it has among those: what to ask [`Self::part`] for.
     pub fn choices(&self, name: &str) -> Vec<(u32, u32)> {
-        let others = STAND_IN.iter().filter(|(a, _)| *a == name).map(|(_, b)| *b);
-        let names: Vec<&str> = std::iter::once(name).chain(others).collect();
+        let names: Vec<&str> = self.names(name).collect();
         let kinds = self.parts.get("wall").and_then(|w| w.last());
         let kinds = kinds.map_or(1, |(last, _)| last + 1);
         let of = |kind: u32| {
@@ -111,6 +125,10 @@ impl Look {
             .flat_map(|kind| (0..of(kind)).map(move |v| (kind, v)))
             .collect()
     }
+}
+
+fn width(part: &str) -> f32 {
+    plan::find(part).map_or(1.0, |p| p.size[0])
 }
 
 enum State {
