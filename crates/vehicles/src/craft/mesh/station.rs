@@ -537,7 +537,7 @@ pub fn habitat(d: &mut Drawn, p: &Params, paint: Paint) {
             add(d, Mat::Glass, annulus(h + 0.005, 0.0, r1 * 0.7, seg, false));
             add(d, Mat::Gunmetal, ring(h, r1 * 0.85, 0.05, 0.02, seg));
         }
-        3 => spin_ring(d, p),
+        3 => spin_ring(d, p, paint),
         _ => {
             add(d, Mat::Satin(BLANKET), revolve(&st, seg, 0.0, 30.0));
             // Debris-shield panels: slightly raised plates in rows round the barrel.
@@ -643,12 +643,43 @@ fn windows(d: &mut Drawn, r: f32, y: f32, n: usize, size: f32) {
     }
 }
 
-/// A spinning habitat ring: a torus of pressurised tube on spokes round a docking hub.
-fn spin_ring(d: &mut Drawn, p: &Params) {
+/// A point on a torus about +Y: `rr` to the tube's centre line, tube radius `t`; `a` round
+/// the ring (from +X toward −Z), `phi` round the tube (0 outboard, π/2 on top).
+fn torus_at(rr: f32, t: f32, a: f32, phi: f32) -> Vec3 {
+    Vec3::new(a.cos(), 0.0, -a.sin()) * (rr + t * phi.cos()) + Vec3::Y * (t * phi.sin())
+}
+
+/// A patch of a torus's skin over `a0..a1` round the ring and `p0..p1` round the tube,
+/// raised `lift` off the tube (shield plates, paint bands).
+fn torus_patch(rr: f32, t: f32, (a0, a1): (f32, f32), (p0, p1): (f32, f32), lift: f32) -> Mesh {
+    let nu = (((a1 - a0).abs() * rr / 0.6).ceil() as usize).clamp(2, 400);
+    let nv = (((p1 - p0).abs() * t / 0.25).ceil() as usize).clamp(1, 64);
+    let rows: Vec<Vec<Vec3>> = (0..=nv)
+        .map(|i| {
+            let phi = p0 + (p1 - p0) * i as f32 / nv as f32;
+            (0..=nu)
+                .map(|j| torus_at(rr, t + lift, a0 + (a1 - a0) * j as f32 / nu as f32, phi))
+                .collect()
+        })
+        .collect();
+    let mut m = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(j as f32 * (a1 - a0).abs() * rr / nu as f32, i as f32 * 0.25)
+    });
+    orient(&mut m, |p| {
+        let a = (-p.z).atan2(p.x);
+        p - Vec3::new(a.cos(), 0.0, -a.sin()) * rr
+    });
+    m
+}
+
+/// A spinning habitat ring: a torus of pressurised modules on spokes round a docking hub,
+/// braced by tension cables like a wheel's.
+fn spin_ring(d: &mut Drawn, p: &Params, paint: Paint) {
     let rr = systems::ring_radius(p);
     let t = systems::ring_tube_radius(p);
     let hub = systems::ring_hub_radius(p);
     let seg = seg_for(rr).max(96);
+    let out = |a: f32| Vec3::new(a.cos(), 0.0, -a.sin());
     let circle: Vec<(f32, f32)> = (0..=24)
         .map(|k| {
             let a = k as f32 / 24.0 * TAU;
@@ -656,55 +687,235 @@ fn spin_ring(d: &mut Drawn, p: &Params) {
         })
         .collect();
     add(d, Mat::Satin(BLANKET), revolve(&circle, seg, 0.0, 80.0));
-    // Window band round the outside rim and stiffening rings between the segments.
+    let nseg = 12usize;
+    let span = TAU / nseg as f32;
+    // Joint collars between the modules sit `jw` either side of each joint.
+    let jw = (t * 0.16).clamp(0.12, 0.4);
+    let hatch_at = |k: usize| k % 3 == 1;
+    // The window band: a dark belt round the outboard rim with a pinstripe either side.
+    let wb = 0.24f32;
+    for k in 0..nseg {
+        let (a0, a1) = (k as f32 * span + jw / rr, (k + 1) as f32 * span - jw / rr);
+        add(
+            d,
+            Mat::Satin(paint.secondary),
+            torus_patch(rr, t, (a0, a1), (-wb, wb), 0.012),
+        );
+        add(
+            d,
+            Mat::Gloss(paint.accent),
+            merged([
+                torus_patch(rr, t, (a0, a1), (-wb - 0.075, -wb - 0.035), 0.012),
+                torus_patch(rr, t, (a0, a1), (wb + 0.035, wb + 0.075), 0.012),
+            ]),
+        );
+        // Shield plates in rows over the top and underside, in two tones.
+        let cols = (((a1 - a0) * rr) / 2.2).round().max(2.0) as usize;
+        let mut light = Vec::new();
+        let mut dark = Vec::new();
+        for (row, (p0, p1)) in [(0.62f32, 1.18f32), (1.22, 1.78), (1.96, 2.52)]
+            .into_iter()
+            .chain([(-1.18f32, -0.62f32), (-1.78, -1.22), (-2.52, -1.96)])
+            .enumerate()
+        {
+            for c in 0..cols {
+                let w = (a1 - a0) / cols as f32;
+                let (b0, b1) = (
+                    a0 + c as f32 * w + 0.05 / rr,
+                    a0 + (c + 1) as f32 * w - 0.05 / rr,
+                );
+                let m = torus_patch(rr, t, (b0, b1), (p0, p1), 0.035);
+                if (row + c + k) % 3 == 0 {
+                    dark.push(m);
+                } else {
+                    light.push(m);
+                }
+            }
+        }
+        add(d, Mat::Satin(0xdedbd2), merged(light));
+        add(d, Mat::Satin(0xcbc6ba), merged(dark));
+        // Yellow handrails along the crown on stand-offs.
+        for phi in [1.08f32, 2.06] {
+            let n = 10;
+            let pts: Vec<Vec3> = (0..=n)
+                .map(|i| {
+                    let a = a0 + 0.4 / rr + (a1 - a0 - 0.8 / rr) * i as f32 / n as f32;
+                    let lift = if i % 2 == 0 { 0.04 } else { 0.13 };
+                    torus_at(rr, t + lift, a, phi)
+                })
+                .collect();
+            add(d, Mat::Satin(0xe2b43a), pipe(&pts, 0.02, 6));
+        }
+        // An airlock on the crown of every third module, with its hazard ring.
+        if hatch_at(k) {
+            let am = (k as f32 + 0.5) * span;
+            let q = Quat::from_rotation_y(am);
+            let c = out(am) * rr + Vec3::Y * (t - 0.12);
+            let hr = (t * 0.42).min(1.0);
+            add(
+                d,
+                Mat::Satin(0xe4e1d8),
+                placed(
+                    revolve(
+                        &[(0.0, hr * 1.08), (0.42, hr * 1.08), (0.5, hr), (0.5, 0.0)],
+                        48,
+                        0.0,
+                        30.0,
+                    ),
+                    q,
+                    c,
+                ),
+            );
+            add(
+                d,
+                Mat::Gunmetal,
+                placed(ring(0.36, hr * 1.08, 0.08, 0.03, 48), q, c),
+            );
+            add(
+                d,
+                Mat::Gunmetal,
+                placed(bolt_ring(0.52, hr * 0.8, 16), q, c),
+            );
+            add(
+                d,
+                Mat::Satin(SIGNAL),
+                placed(annulus(0.505, hr * 0.62, hr * 0.74, 48, false), q, c),
+            );
+            add(
+                d,
+                Mat::Satin(0xcfccc4),
+                placed(band(0.5, 0.53, hr * 0.6, 48), q, c),
+            );
+        }
+    }
+    // Windows in the dark belt, each in a frame; none under the airlocks' modules' joints.
     let nwin = (TAU * rr / 2.0).round() as usize;
     let mut glass = Vec::new();
+    let mut frames = Vec::new();
     for k in 0..nwin {
         let a = (k as f32 + 0.5) / nwin as f32 * TAU;
-        let out = Vec3::new(a.cos(), 0.0, -a.sin());
-        let side = Vec3::new(-a.sin(), 0.0, -a.cos());
-        let c = out * (rr + t + 0.01);
-        let (hw, hh) = (0.35, t * 0.22);
-        glass.push(face(
-            &[
-                c - side * hw - Vec3::Y * hh,
-                c + side * hw - Vec3::Y * hh,
-                c + side * hw + Vec3::Y * hh,
-                c - side * hw + Vec3::Y * hh,
-            ],
-            out,
+        let ma = a.rem_euclid(span);
+        if ma < (jw + 0.5) / rr || ma > span - (jw + 0.5) / rr {
+            continue;
+        }
+        let (hw, hh) = (0.34, (wb * t * 0.62).min(0.42));
+        let da = hw / (rr + t);
+        let dp = hh / t;
+        frames.push(torus_patch(
+            rr,
+            t,
+            (a - da - 0.05 / rr, a + da + 0.05 / rr),
+            (-dp - 0.05 / t, dp + 0.05 / t),
+            0.03,
         ));
+        glass.push(torus_patch(rr, t, (a - da, a + da), (-dp, dp), 0.045));
     }
+    add(d, Mat::Gunmetal, merged(frames));
     add(d, Mat::Glass, merged(glass));
-    let nseg = 12;
+    // Joint collars between the modules, bolted both sides.
     for k in 0..nseg {
-        let a = k as f32 / nseg as f32 * TAU;
-        let ring_m: Vec<(f32, f32)> = (0..=16)
+        let a = k as f32 * span;
+        let profile = [
+            (-jw, t * 0.99),
+            (-jw, t * 1.06),
+            (-jw * 0.7, t * 1.085),
+            (jw * 0.7, t * 1.085),
+            (jw, t * 1.06),
+            (jw, t * 0.99),
+        ];
+        let q = Quat::from_rotation_y(a) * Quat::from_rotation_x(FRAC_PI_2);
+        add(
+            d,
+            Mat::Aluminium,
+            placed(revolve(&profile, 48, 0.0, 40.0), q, out(a) * rr),
+        );
+        add(
+            d,
+            Mat::Gunmetal,
+            placed(
+                merged([
+                    bolt_ring(-jw - 0.02, t * 1.03, 28),
+                    bolt_ring(jw + 0.02, t * 1.03, 28),
+                ]),
+                q,
+                out(a) * rr,
+            ),
+        );
+    }
+    // Conduits round the inboard side of the tube.
+    let mut conduits = Vec::new();
+    for phi in [2.75f32, PI, 3.53] {
+        let r0 = rr + (t + 0.09) * phi.cos();
+        let y0 = (t + 0.09) * phi.sin();
+        let prof: Vec<(f32, f32)> = (0..=10)
             .map(|i| {
-                let b = i as f32 / 16.0 * TAU;
-                (0.08 * b.sin(), t * 1.04 + 0.08 * b.cos())
+                let b = i as f32 / 10.0 * TAU;
+                (y0 + 0.055 * b.sin(), r0 + 0.055 * b.cos())
             })
             .collect();
-        let m = revolve(&ring_m, 24, 0.0, 80.0);
-        let q = Quat::from_rotation_y(a) * Quat::from_rotation_z(FRAC_PI_2);
-        let out = Vec3::new(a.cos(), 0.0, -a.sin());
-        add(d, Mat::Aluminium, placed(m, q, out * rr));
+        conduits.push(revolve(&prof, seg, 0.0, 80.0));
     }
-    // Spokes: pressurised tunnels to the hub.
+    add(d, Mat::Gunmetal, merged(conduits));
+    // Spokes: pressurised tunnels to the hub, ringed, with a cable tray along each.
     let spokes = if rr > 15.0 { 6 } else { 4 };
+    let sr = (t * 0.32).min(1.2);
     for k in 0..spokes {
         let a = (k as f32 + 0.5) / spokes as f32 * TAU;
-        let out = Vec3::new(a.cos(), 0.0, -a.sin());
+        let (i0, i1) = (out(a) * hub, out(a) * (rr - t * 0.9));
+        add(d, Mat::Satin(0xdedbd2), rod(i0, i1, sr, 24));
+        let q = Quat::from_rotation_arc(Vec3::Y, out(a));
+        let n = ((rr - t - hub) / 3.0).round().max(2.0) as usize;
+        let mut rings = Vec::new();
+        for i in 0..=n {
+            let s = hub + 0.4 + (rr - t * 0.9 - hub - 0.8) * i as f32 / n as f32;
+            let w = if i == 0 || i == n { 0.3 } else { 0.12 };
+            rings.push(placed(ring(0.0, sr, w, 0.05, 32), q, out(a) * s));
+        }
+        add(d, Mat::Aluminium, merged(rings));
+        let side = Vec3::Y.cross(out(a)).normalize();
+        for s in [-1.0f32, 1.0] {
+            let off = side * s * (sr + 0.08) + Vec3::Y * sr * 0.4;
+            add(d, Mat::Gunmetal, rod(i0 + off, i1 + off, 0.045, 8));
+        }
+    }
+    // Tension cables from the hub's ends out to the ring's crown and keel, at every joint.
+    let mut cables = Vec::new();
+    for k in 0..nseg {
+        let a = k as f32 * span;
+        for s in [-1.0f32, 1.0] {
+            let h = out(a + span * 0.5) * hub * 0.95 + Vec3::Y * s * t * 0.85;
+            let r = torus_at(rr, t * 1.07, a, s * 2.2);
+            cables.push(rod(h, r, 0.022, 5));
+        }
+    }
+    add(d, Mat::Gunmetal, merged(cables));
+    // The hub, its bearing collars and four thruster quads.
+    add(d, Mat::Aluminium, band(-t, t, hub, 48));
+    for y in [-t, t] {
+        add(d, Mat::Gunmetal, ring(y, hub, 0.3, 0.12, 48));
+        add(
+            d,
+            Mat::Gunmetal,
+            bolt_ring(y + y.signum() * 0.17, hub * 1.02, 24),
+        );
+    }
+    add(d, Mat::Gunmetal, ring(-t * 0.6, hub, 0.1, 0.04, 48));
+    add(d, Mat::Gunmetal, ring(t * 0.6, hub, 0.1, 0.04, 48));
+    for k in 0..4 {
+        let a = k as f32 / 4.0 * TAU;
+        let o = out(a);
+        let side = Vec3::Y.cross(o).normalize();
+        let c = o * (hub + 0.18);
         add(
             d,
             Mat::Satin(0xdedbd2),
-            rod(out * hub, out * (rr - t * 0.9), (t * 0.32).min(1.2), 16),
+            rbox_rot(c, Vec3::new(0.18, 0.3, 0.3), 0.03, Quat::from_rotation_y(a)),
         );
+        for dir in [Vec3::Y, -Vec3::Y, side, -side] {
+            let base = c + o * 0.02 + dir * 0.3;
+            add(d, Mat::Gunmetal, rod(base, base + dir * 0.14, 0.05, 10));
+        }
     }
-    // The hub and its docking faces.
-    add(d, Mat::Aluminium, band(-t, t, hub, 48));
-    add(d, Mat::Gunmetal, ring(-t * 0.6, hub, 0.1, 0.04, 48));
-    add(d, Mat::Gunmetal, ring(t * 0.6, hub, 0.1, 0.04, 48));
 }
 
 pub fn life_support(d: &mut Drawn, p: &Params) {

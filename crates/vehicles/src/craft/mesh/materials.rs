@@ -298,8 +298,10 @@ impl Mat {
                 base_color_texture: tex("solar_c", solar_color),
                 normal_texture: tex("solar_n", solar_normal),
                 texture_scale: SOLAR_TILE,
-                reflectance: 0.8,
-                ..base([1.0; 4], 0.0, 0.18)
+                // Cover glass: glass's own 4% at normal incidence, so the deep blue cells
+                // show through instead of a silver sheet of sky.
+                reflectance: 0.5,
+                ..base([1.0; 4], 0.0, 0.3)
             },
             Mat::Soot => StandardMaterial {
                 detail: 0.3,
