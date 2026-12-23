@@ -305,6 +305,9 @@ struct Look {
     title_font: Option<&'static str>,
     caps: bool,
     radius: f32,
+    /// Drawn in the gilt look: a smoked warm plate in a double gold frame, jewels at its
+    /// corners, the words in the book serif and a gold-edged tail.
+    gilt: bool,
 }
 
 fn look(world: &World) -> (Look, String) {
@@ -313,13 +316,14 @@ fn look(world: &World) -> (Look, String) {
     let body = theme.font_family.clone();
     let l = match crate::kit::active(world) {
         crate::kit::Preset::Meridian => Look {
-            fill: Color::hexa(0x121416e6),
-            edge: Color::hexa(0xece6da38),
-            name: crate::kit::meridian::Colors::accent_light(),
-            text: Color::hex(0xece6da),
+            fill: Color::hexa(0x0d0a07f0),
+            edge: crate::gilt::gold().with_alpha(0.78),
+            name: crate::gilt::gold_light(),
+            text: crate::gilt::ivory(),
             title_font: Some(TITLE_FONT),
             caps: true,
             radius: 3.0,
+            gilt: true,
         },
         crate::kit::Preset::Brass => Look {
             fill: Color::hex(0xefe3c6).with_alpha(0.95),
@@ -329,6 +333,7 @@ fn look(world: &World) -> (Look, String) {
             title_font: Some(crate::text::DISPLAY_FONT),
             caps: false,
             radius: 6.0,
+            gilt: false,
         },
         _ => Look {
             fill: p.panel_top.with_alpha(0.92),
@@ -338,6 +343,7 @@ fn look(world: &World) -> (Look, String) {
             title_font: None,
             caps: false,
             radius: 10.0,
+            gilt: false,
         },
     };
     (l, body)
@@ -364,7 +370,11 @@ fn bubble(
         italic: false,
         color: l.text,
         line_height: 1.3,
-        family: Some(body.to_string()),
+        family: Some(if l.gilt {
+            crate::text::BOOK_FONT.to_string()
+        } else {
+            body.to_string()
+        }),
         ..Default::default()
     };
     if b.shout {
@@ -395,59 +405,157 @@ fn bubble(
         return r;
     }
     ctx.faded(b.alpha, |ctx| {
-        ctx.shadow(r, l.radius * px, 14.0 * px, Color::hexa(0x00000070));
-        ctx.rect(r, l.fill, l.radius * px, 1.0 * px, l.edge);
-        if b.shout {
-            // A shout's bubble rings in the accent.
-            ctx.rect(
-                r.inflate(2.0 * px),
-                Color::TRANSPARENT,
-                (l.radius + 2.0) * px,
-                1.0 * px,
-                l.name.fade(0.7),
-            );
-        }
-        // The tail: a wedge from under the bubble down to the speaker (only when the bubble
-        // still sits over them, not when stacked away or pushed in from the edge).
-        let cx = b.at.x.clamp(r.x + 14.0 * px, r.x + r.w - 14.0 * px);
-        let steps = 7;
-        let reach = tail + lift;
-        if lift >= 1.0 {
-            // Lifted clear of another bubble or a marker: a hairline down to the speaker.
-            let top = Vec2::new(cx, r.y + r.h);
-            ctx.line(top, b.at, 2.6 * px, Color::hexa(0x00000060), 0.0);
-            ctx.line(top, b.at, 1.0 * px, l.edge.with_alpha(0.8), 0.0);
-            ctx.rect(
-                Rect::new(b.at.x - 2.0 * px, b.at.y - 2.0 * px, 4.0 * px, 4.0 * px),
-                l.name,
-                2.0 * px,
-                0.0,
-                Color::TRANSPARENT,
-            );
-        }
-        if lift < 1.0 {
-            for i in 0..steps {
-                let t = i as f32 / steps as f32;
-                let yy = r.y + r.h - 0.5 * px + t * reach;
-                let half = 8.0 * px * (1.0 - t);
-                let lean = (b.at.x - cx) * t;
-                ctx.line(
-                    Vec2::new(cx + lean - half, yy),
-                    Vec2::new(cx + lean + half, yy),
-                    reach / steps as f32 + 0.8 * px,
-                    l.fill,
-                    0.0,
+        if l.gilt {
+            gilt_plate(ctx, r, b, l, tail, lift);
+        } else {
+            ctx.shadow(r, l.radius * px, 14.0 * px, Color::hexa(0x00000070));
+            ctx.rect(r, l.fill, l.radius * px, 1.0 * px, l.edge);
+            if b.shout {
+                // A shout's bubble rings in the accent.
+                ctx.rect(
+                    r.inflate(2.0 * px),
+                    Color::TRANSPARENT,
+                    (l.radius + 2.0) * px,
+                    1.0 * px,
+                    l.name.fade(0.7),
                 );
+            }
+            // The tail: a wedge from under the bubble down to the speaker (only when the bubble
+            // still sits over them, not when stacked away or pushed in from the edge).
+            let cx = b.at.x.clamp(r.x + 14.0 * px, r.x + r.w - 14.0 * px);
+            let steps = 7;
+            let reach = tail + lift;
+            if lift >= 1.0 {
+                // Lifted clear of another bubble or a marker: a hairline down to the speaker.
+                let top = Vec2::new(cx, r.y + r.h);
+                ctx.line(top, b.at, 2.6 * px, Color::hexa(0x00000060), 0.0);
+                ctx.line(top, b.at, 1.0 * px, l.edge.with_alpha(0.8), 0.0);
+                ctx.rect(
+                    Rect::new(b.at.x - 2.0 * px, b.at.y - 2.0 * px, 4.0 * px, 4.0 * px),
+                    l.name,
+                    2.0 * px,
+                    0.0,
+                    Color::TRANSPARENT,
+                );
+            }
+            if lift < 1.0 {
+                for i in 0..steps {
+                    let t = i as f32 / steps as f32;
+                    let yy = r.y + r.h - 0.5 * px + t * reach;
+                    let half = 8.0 * px * (1.0 - t);
+                    let lean = (b.at.x - cx) * t;
+                    ctx.line(
+                        Vec2::new(cx + lean - half, yy),
+                        Vec2::new(cx + lean + half, yy),
+                        reach / steps as f32 + 0.8 * px,
+                        l.fill,
+                        0.0,
+                    );
+                }
             }
         }
         let mut cy = r.y + pad.y;
         if let Some(n) = &name {
             ctx.label(n, Vec2::new(r.x + pad.x, cy));
+            let run = r.w - pad.x * 2.0 - ns.x - 10.0 * px;
+            if l.gilt && run > 12.0 * px {
+                // The speaker's name trails a gold rule to the plate's far side.
+                crate::gilt::rule(
+                    ctx,
+                    Vec2::new(r.x + pad.x + ns.x + 10.0 * px, cy + ns.y * 0.55),
+                    run,
+                    crate::gilt::gold().with_alpha(0.7),
+                );
+            }
             cy += ns.y + gap;
         }
         ctx.paragraph(&text, Vec2::new(r.x + pad.x, cy), width);
     });
     r
+}
+
+/// The gilt bubble's plate and tail (under its words): a smoked warm plate in a gold
+/// frame with a darker inner line, jewels at the four corners and at the middle of the top
+/// edge, and a tail whose two edges run in gold down to the speaker.
+fn gilt_plate(ctx: &mut DrawCtx, r: Rect, b: &Bubble, l: &Look, tail: f32, lift: f32) {
+    use crate::gilt::{gold, gold_dark, gold_light, hairline, jewel};
+    use crate::style::Fill;
+    let px = ctx.px * b.scale;
+    ctx.shadow(r, 4.0 * px, 18.0 * px, Color::hexa(0x00000088));
+    ctx.rect_fill(
+        r,
+        Fill::Linear {
+            from: Color::hexa(0x1d1610f0),
+            to: Color::hexa(0x0d0a07f0),
+            angle_deg: 180.0,
+        },
+        [2.0 * px; 4],
+        1.2 * px,
+        gold().with_alpha(0.78),
+    );
+    // A warm light from the top: the plate is lit like the HUD's pieces.
+    ctx.glow(
+        Vec2::new(r.x + r.w * 0.5, r.y),
+        r.w * 0.45,
+        Color::hexa(0xc9a86a14),
+        2.0,
+    );
+    ctx.rect(
+        r.inflate(-3.5 * px),
+        Color::TRANSPARENT,
+        1.0 * px,
+        1.0 * px,
+        gold_dark().with_alpha(0.75),
+    );
+    if b.shout {
+        // A shout rings twice in bright gold.
+        ctx.rect(
+            r.inflate(3.0 * px),
+            Color::TRANSPARENT,
+            3.0 * px,
+            1.2 * px,
+            gold_light().with_alpha(0.8),
+        );
+    }
+    let cx = b.at.x.clamp(r.x + 16.0 * px, r.x + r.w - 16.0 * px);
+    let foot = r.y + r.h;
+    if lift >= 1.0 {
+        // Lifted clear of another bubble or a marker: a gold hairline down to a jewel over
+        // the speaker.
+        hairline(ctx, Vec2::new(cx, foot), b.at, gold().with_alpha(0.8));
+        jewel(ctx, b.at, 3.0 * px, false);
+    } else {
+        // The tail: the plate's dark carried down in a wedge, its two edges in gold.
+        let reach = tail + 2.0 * px;
+        let half = 8.0 * px;
+        let tip = Vec2::new(b.at.x, foot + reach);
+        let steps = 9;
+        for i in 0..steps {
+            let t = i as f32 / steps as f32;
+            let yy = foot - 1.0 * px + t * reach;
+            let w = half * (1.0 - t);
+            let x = cx + (tip.x - cx) * t;
+            ctx.line(
+                Vec2::new(x - w, yy),
+                Vec2::new(x + w, yy),
+                reach / steps as f32 + 0.8 * px,
+                l.fill,
+                0.0,
+            );
+        }
+        let g = gold().with_alpha(0.85);
+        ctx.line(Vec2::new(cx - half, foot), tip, 1.2 * px, g, 0.0);
+        ctx.line(Vec2::new(cx + half, foot), tip, 1.2 * px, g, 0.0);
+    }
+    for c in [
+        Vec2::new(r.x, r.y),
+        Vec2::new(r.x + r.w, r.y),
+        Vec2::new(r.x, r.y + r.h),
+        Vec2::new(r.x + r.w, r.y + r.h),
+    ] {
+        jewel(ctx, c, 3.2 * px, false);
+    }
+    jewel(ctx, Vec2::new(r.x + r.w * 0.5, r.y), 4.2 * px, true);
 }
 
 /// The bubble layer's painter.

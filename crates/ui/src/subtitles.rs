@@ -81,7 +81,10 @@ fn side(world: &mut World, dir: Vec3) -> i8 {
     }
 }
 
-fn line_el(l: &HeardLine, side: i8, theme: &Theme) -> El {
+fn line_el(l: &HeardLine, side: i8, theme: &Theme, gilt: bool) -> El {
+    if gilt {
+        return line_el_gilt(l, side);
+    }
     let p = &theme.palette;
     let narration = l.kind == LineKind::Narration || l.speaker_name.is_empty();
     let arrow = |icon: &str| {
@@ -117,6 +120,82 @@ fn line_el(l: &HeardLine, side: i8, theme: &Theme) -> El {
                 if italic { t.italic() } else { t }
             })
             .with_style(|s| s.font_size(20.0).color(Color::WHITE).max_width(980.0))
+            .pick_ignore(),
+    );
+    if side > 0 {
+        row = row.child(arrow("ui_arrow_right"));
+    }
+    row
+}
+
+/// A heard line in the gilt look (the RPG's Meridian preset): a soft band of smoke with
+/// no box edge, the speaker in the gilt capitals after a small jewel, the words in the book
+/// serif, and gold arrows toward a voice off to the side.
+fn line_el_gilt(l: &HeardLine, side: i8) -> El {
+    use crate::gilt::{GiltSmoke, gold, gold_light, ivory};
+    use crate::text::{BOOK_FONT, TITLE_FONT};
+    let narration = l.kind == LineKind::Narration || l.speaker_name.is_empty();
+    let arrow = |icon: &str| {
+        El::icon(icon)
+            .with_style(|s| s.size(18.0, 18.0).color(gold()))
+            .pick_ignore()
+    };
+    let mut row = El::new().class("row").with_style(|s| {
+        s.gap(10.0)
+            .padding([6.0, 22.0])
+            .align_items(Align::Center)
+            .max_width(1100.0)
+            .pick(Pick::Ignore)
+    });
+    // The smoke reaches past the words on every side and thins out, so the line reads on
+    // a bright sky without a box round it.
+    row = row.child(
+        El::new()
+            .paint("gilt_smoke")
+            .attach("GiltSmoke", &GiltSmoke::new(0, 0.62, 0))
+            .with_style(|s| {
+                s.position(Position::Absolute)
+                    .left(-70.0)
+                    .right(-70.0)
+                    .top(-16.0)
+                    .bottom(-16.0)
+                    .pick(Pick::Ignore)
+            }),
+    );
+    if side < 0 {
+        row = row.child(arrow("ui_arrow_left"));
+    }
+    if !narration {
+        row = row
+            .child(
+                El::icon("gilt_bullet_diamond")
+                    .with_style(|s| s.size(12.0, 12.0).color(Color::WHITE))
+                    .pick_ignore(),
+            )
+            .child(
+                El::text(l.speaker_name.to_uppercase())
+                    .text_style(|t| t.nowrap().caps(0.12).shadow())
+                    .with_style(|s| {
+                        s.font_size(17.0)
+                            .font_family(TITLE_FONT)
+                            .color(gold_light())
+                    })
+                    .pick_ignore(),
+            );
+    }
+    let italic = narration || l.kind == LineKind::Bark;
+    row = row.child(
+        El::text(l.text.clone())
+            .text_style(move |t| {
+                let t = t.shadow();
+                if italic { t.italic() } else { t }
+            })
+            .with_style(|s| {
+                s.font_size(23.0)
+                    .font_family(BOOK_FONT)
+                    .color(ivory())
+                    .max_width(980.0)
+            })
             .pick_ignore(),
     );
     if side > 0 {
@@ -214,10 +293,11 @@ pub fn subtitles_system(world: &mut World) {
     world.init_resource::<SubtitleState>();
     if world.resource::<SubtitleState>().shown != want {
         let theme = world.resource::<Theme>().clone();
+        let gilt = crate::kit::active(world) == crate::kit::Preset::Meridian;
         let els: Vec<El> = lines
             .iter()
             .zip(&sides)
-            .map(|(l, s)| line_el(l, *s, &theme))
+            .map(|(l, s)| line_el(l, *s, &theme, gilt))
             .collect();
         if el::replace_children(world, list, &els).is_ok() {
             world.resource_mut::<SubtitleState>().shown = want;

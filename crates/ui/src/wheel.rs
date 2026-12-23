@@ -96,6 +96,9 @@ pub struct WheelScreen {
     /// cursor is locked.
     pub aim: Vec2,
     pub last_cursor: Option<Vec2>,
+    /// What picking a slot does, for the key hints and the note (`"verb"`, "Equip" by
+    /// default; an orders wheel says "Order"). Empty: equip, or use for an instant slot.
+    pub verb: String,
 }
 
 // --------------------------------------------------------------------------------- paint
@@ -734,6 +737,16 @@ pub fn build_screen(world: &mut World, args: &Value) -> Result<Entity, String> {
         })?),
         None => None,
     };
+    let verb = args
+        .get("verb")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let shown_verb = if verb.is_empty() {
+        "Equip"
+    } else {
+        verb.as_str()
+    };
     let hints = El::new()
         .class("hud_panel row")
         .with_style(|s| {
@@ -748,10 +761,10 @@ pub fn build_screen(world: &mut World, args: &Value) -> Result<Entity, String> {
             widgets::key_hint(
                 &hold.map(crate::menus::key_label).unwrap_or_default(),
                 &hold_pad.map(pad_label).unwrap_or_default(),
-                "Release to equip",
+                &format!("Release to {}", shown_verb.to_lowercase()),
             )
         } else {
-            widgets::key_hint("LMB", "A", "Equip")
+            widgets::key_hint("LMB", "A", shown_verb)
         })
         .child(widgets::key_hint(
             &format!("1-{}", items.len().min(9)),
@@ -805,6 +818,7 @@ pub fn build_screen(world: &mut World, args: &Value) -> Result<Entity, String> {
         hold_pad,
         aim: Vec2::ZERO,
         last_cursor,
+        verb,
     });
     if let Some(mut d) = world.get_resource_mut::<TimeDilation>() {
         if slow < 0.999 {
@@ -827,6 +841,10 @@ pub fn pick(world: &mut World, root: Entity, i: usize) -> Result<String, String>
         .get::<WheelView>(canvas)
         .and_then(|v| v.items.get(i).cloned())
         .ok_or_else(|| format!("The wheel has no slot {i}."))?;
+    let verb = world
+        .get::<WheelScreen>(root)
+        .map(|w| w.verb.clone())
+        .unwrap_or_default();
     if it.disabled {
         return Err(format!("{} isn't available right now.", it.label));
     }
@@ -846,7 +864,13 @@ pub fn pick(world: &mut World, root: Entity, i: usize) -> Result<String, String>
         world,
         ToastKind::Info,
         &it.icon,
-        if it.instant { "Used" } else { "Equipped" },
+        if !verb.is_empty() {
+            verb.as_str()
+        } else if it.instant {
+            "Used"
+        } else {
+            "Equipped"
+        },
         &format!("[b]{}[/b]", it.label),
         1.8,
     );

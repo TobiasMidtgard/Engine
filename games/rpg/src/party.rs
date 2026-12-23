@@ -326,7 +326,7 @@ pub fn open_wheel(world: &mut World, h: Entity, held: bool) {
         say(world, false, "Nobody travels with you.");
         return;
     }
-    let mut args = json!({"items": wheel_items(world, h)});
+    let mut args = json!({"items": wheel_items(world, h), "verb": "Order"});
     if held {
         args["hold"] = json!("G");
     }
