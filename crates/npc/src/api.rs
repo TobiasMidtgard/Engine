@@ -114,6 +114,33 @@ pub(crate) fn register(app: &mut App) {
         kill,
     )
     .register_api(
+        "npc.hold_down",
+        "Keep a downed NPC down while the game sees to it (the hero binding a fallen \
+         companion's wound): nobody gets it up, not its squad, not the timer, not an essential \
+         companion's getting up after the fight. off: true lets the usual ways back. Returns \
+         {who, held}.",
+        r#"{"who": "Brannoc"}"#,
+        hold_down,
+    )
+    .register_api(
+        "npc.revive",
+        "Get a downed NPC up now where it lies, as a squad mate's revive does: health a share \
+         of its maximum (default 0.5); it keeps what it knows and a companion tells \
+         companion_up. Ends a hold_down. Returns {who, revived}, or an error if it is not down.",
+        r#"{"who": "Brannoc", "health": 0.4}"#,
+        revive,
+    )
+    .register_api(
+        "npc.welcome",
+        "Welcome someone (default the player, the simulation focus) into a home: home a home's \
+         room name (\"westend.penn\"; its rooms are welcome too); for hours game hours, left \
+         out till sent away. Those who live there don't tell them to get out, and one telling \
+         them stops. off: true sends them away (home left out: from everywhere). Returns {who, \
+         home, until} (game hours).",
+        r#"{"who": "player", "home": "westend.penn", "hours": 2}"#,
+        welcome,
+    )
+    .register_api(
         "npc.despawn",
         "Remove an NPC or animal (and its stand-in body).",
         r#"{"id": 4294967301}"#,
@@ -818,4 +845,57 @@ fn despawn(world: &mut World, args: Value) -> Result<Value, String> {
     }
     world.despawn(e);
     Ok(json!({ "despawned": e.to_bits() }))
+}
+
+fn hold_down(world: &mut World, args: Value) -> Result<Value, String> {
+    let who = resolve_entity(world, args.get("who").unwrap_or(&args))?;
+    if world.get::<Npc>(who).is_none() {
+        return Err("not an NPC".into());
+    }
+    let off = args.get("off").and_then(|v| v.as_bool()).unwrap_or(false);
+    let mut e = world.entity_mut(who);
+    if off {
+        e.remove::<crate::combat::HeldDown>();
+    } else {
+        e.insert(crate::combat::HeldDown);
+    }
+    Ok(json!({ "who": who.to_bits(), "held": !off }))
+}
+
+fn revive(world: &mut World, args: Value) -> Result<Value, String> {
+    let who = resolve_entity(world, args.get("who").unwrap_or(&args))?;
+    let health = args.get("health").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+    if !crate::combat::revive_now(world, who, health) {
+        return Err("not a downed NPC".into());
+    }
+    Ok(json!({ "who": who.to_bits(), "revived": true }))
+}
+
+fn welcome(world: &mut World, args: Value) -> Result<Value, String> {
+    let who = match args.get("who") {
+        Some(w) if w.as_str() != Some("player") => resolve_entity(world, w)?,
+        _ => {
+            let mut q = world.query_filtered::<Entity, With<engine_world::SimulationFocus>>();
+            q.iter(world).next().ok_or("no player (simulation focus)")?
+        }
+    };
+    let home = args.get("home").and_then(|v| v.as_str()).unwrap_or("");
+    let off = args.get("off").and_then(|v| v.as_bool()).unwrap_or(false);
+    let hours_now = world
+        .get_resource::<engine_world::GameClock>()
+        .map_or(0.0, |c| c.total_hours());
+    let mut crimes = world.resource_mut::<crate::law::Crimes>();
+    if off {
+        crimes.send_away(who, home);
+        return Ok(json!({ "who": who.to_bits(), "home": home, "until": null }));
+    }
+    if home.is_empty() {
+        return Err("missing home".into());
+    }
+    let until = match args.get("hours").and_then(|v| v.as_f64()) {
+        Some(h) if h > 0.0 => hours_now + h,
+        _ => f64::INFINITY,
+    };
+    crimes.welcome(who, home, until);
+    Ok(json!({ "who": who.to_bits(), "home": home, "until": until.is_finite().then_some(until) }))
 }

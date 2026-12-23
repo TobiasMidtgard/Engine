@@ -370,3 +370,54 @@ fn an_essential_companion_is_knocked_out_not_killed_and_gets_up_after_the_fight(
         .collect();
     assert!(died.contains(&c), "a companion that isn't essential dies");
 }
+
+#[test]
+fn a_fallen_companion_held_down_by_the_game_stays_down_till_it_is_got_up() {
+    let mut app = app();
+    let _p = player(&mut app, DVec3::ZERO);
+    let c = companion(&mut app, [2.0, 0.0, 2.0]);
+    call(
+        &mut app,
+        "npc.companion",
+        json!({"who": "Brannoc", "essential": true}),
+    );
+    app.update_n(30);
+    call(&mut app, "npc.kill", json!({"id": c.to_bits()}));
+    app.update_n(5);
+    assert!(app.world.get::<NpcVitals>(c).unwrap().downed);
+    // The hero kneels by it to bind the wound: no getting up on its own, however long.
+    let r = call(&mut app, "npc.hold_down", json!({"who": "Brannoc"}));
+    assert_eq!(r["held"], true);
+    app.update_n(60 * 30);
+    assert!(
+        app.world.get::<NpcVitals>(c).unwrap().downed,
+        "got up while it was being seen to"
+    );
+    // Bound: up at once with what the game gives it, and the story told.
+    let r = call(
+        &mut app,
+        "npc.revive",
+        json!({"who": "Brannoc", "health": 0.6}),
+    );
+    assert_eq!(r["revived"], true);
+    let v = app.world.get::<NpcVitals>(c).unwrap();
+    assert!(!v.downed);
+    assert!((v.health / v.max_health - 0.6).abs() < 0.01);
+    assert!(app.world.get::<combat::HeldDown>(c).is_none());
+    assert!(app.world.get::<combat::Downed>(c).is_none());
+    let mut said = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        said.extend(
+            app.world
+                .resource_mut::<Messages<StoryEvent>>()
+                .drain()
+                .filter(|e| e.actor == Some(c))
+                .map(|e| e.kind),
+        );
+    }
+    assert!(said.iter().any(|k| k == "companion_up"), "{said:?}");
+    // Up already: nothing to revive.
+    let err = call_api(&mut app.world, "npc.revive", json!({"who": "Brannoc"}));
+    assert!(err.is_err());
+}

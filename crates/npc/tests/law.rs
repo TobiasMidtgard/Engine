@@ -525,3 +525,57 @@ fn a_thief_who_takes_sanctuary_is_waited_for_at_the_church_door() {
     seconds(&mut app, 4.0);
     assert_eq!(told(&app, "accost").len(), 2, "not stopped coming out");
 }
+
+#[test]
+fn one_welcomed_in_is_let_be_till_the_welcome_runs_out() {
+    let (mut app, people, player) = settled_town(0, 12.5, POST);
+    let (smith, wife) = (who(&people, "smith"), who(&people, "wife"));
+    // Asked in for a few minutes (the game's word) and a step into the room.
+    app.world.write_message(StoryEvent {
+        kind: "welcome".into(),
+        target: Some(player),
+        place: "town.ward".into(),
+        amount: 0.05,
+        ..Default::default()
+    });
+    put(&mut app, player, DVec3::new(-20.0, 0.05, 1.5));
+    seconds(&mut app, 6.0);
+    assert!(told(&app, "trespass").is_empty(), "a guest was told to go");
+    for e in [smith, wife] {
+        assert!(hue_of(&app, e).is_none());
+    }
+    // The time gone, the welcome with it.
+    {
+        let mut clock = app.world.resource_mut::<engine_world::GameClock>();
+        clock.seconds += 200.0;
+    }
+    seconds(&mut app, 5.0);
+    assert!(!told(&app, "trespass").is_empty(), "outstayed and not told");
+    // Welcomed again while being told: the telling stops.
+    app.world.write_message(StoryEvent {
+        kind: "welcome".into(),
+        target: Some(player),
+        place: "town.ward".into(),
+        ..Default::default()
+    });
+    seconds(&mut app, 1.0);
+    let n = told(&app, "trespass").len();
+    seconds(&mut app, law::WARN_S * 2.0 + 1.0);
+    assert_eq!(
+        told(&app, "trespass").len(),
+        n,
+        "told again after the welcome"
+    );
+    assert!(told(&app, "hue").is_empty());
+    for e in [smith, wife] {
+        assert!(hue_of(&app, e).is_none(), "still watching a guest");
+    }
+    // Sent away: told again.
+    app.world.write_message(StoryEvent {
+        kind: "unwelcome".into(),
+        target: Some(player),
+        ..Default::default()
+    });
+    seconds(&mut app, 5.0);
+    assert!(told(&app, "trespass").len() > n, "sent away and not told");
+}

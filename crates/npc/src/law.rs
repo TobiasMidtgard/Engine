@@ -32,7 +32,10 @@
 //! an order to attack) and the able-bodied close in to lay hands on them ([`GRAB_M`]) until it
 //! is settled or they get away; `wanted` (actor the culprit, item the crime, place the place
 //! whose guards know them, empty for all): every guard of that place knows them on sight and
-//! stops them as for a fresh crime ([`crate::word`]).
+//! stops them as for a fresh crime ([`crate::word`]); `welcome` (target or actor the guest,
+//! place the home, amount game hours, 0 till sent away): those who live there let the guest
+//! be, and one telling it to go stops ([`Crimes::welcome`]), as a host who asked someone in;
+//! `unwelcome` (place the home, empty for all) ends it.
 //!
 //! This follows the medieval English hue and cry, which the Statute of Winchester (1285) made
 //! everyone's duty: whoever saw a felony raised it, and every able man from fifteen to sixty
@@ -283,9 +286,49 @@ pub struct Crimes {
     pub unlike: Vec<Entity>,
     /// Places to hide (spots the game marks [`crate::hunt::HIDE`]), while a hue is up.
     pub hides: Vec<DVec3>,
+    /// Those the game has welcomed into a home (story word `welcome`): no trespassers there
+    /// while their welcome lasts.
+    pub guests: Vec<Guest>,
+    /// The game's clock (game hours) when the law last heard the story, for guests' times.
+    pub(crate) hours: f64,
+}
+
+/// One welcomed into a home ([`Crimes::welcome`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guest {
+    pub who: Entity,
+    /// The home (or a room of it: its rooms are welcome too, [`in_home`]).
+    pub home: String,
+    /// Welcome till then (game hours, [`engine_world::GameClock::total_hours`]); infinite till sent away.
+    pub until: f64,
 }
 
 impl Crimes {
+    /// Welcome `who` into the home `home` (its rooms too) till `until` (game hours, the
+    /// clock's [`engine_world::GameClock::total_hours`]; `f64::INFINITY` till [`Self::send_away`]): those
+    /// who live there don't tell it to get out, and one telling it to stops.
+    pub fn welcome(&mut self, who: Entity, home: &str, until: f64) {
+        self.guests.retain(|g| !(g.who == who && g.home == home));
+        self.guests.push(Guest {
+            who,
+            home: home.into(),
+            until,
+        });
+    }
+
+    /// Welcome no more: in `home`, or anywhere when it is empty.
+    pub fn send_away(&mut self, who: Entity, home: &str) {
+        self.guests
+            .retain(|g| !(g.who == who && (home.is_empty() || g.home == home)));
+    }
+
+    /// Is `who` welcome in `room` now?
+    pub fn welcome_in(&self, who: Entity, room: &str) -> bool {
+        self.guests
+            .iter()
+            .any(|g| g.who == who && self.hours < g.until && in_home(room, &g.home))
+    }
+
     /// How far (meters) one could make `who` out who could see them `far` off in good light:
     /// less in the dark when the game measures the light on them.
     pub fn seen_far(&self, who: Entity, far: f64) -> f64 {
@@ -353,7 +396,13 @@ pub(crate) fn hear_crimes(
     mut weddings: ResMut<crate::wedding::Weddings>,
     mut criers: ResMut<crate::crier::Criers>,
     mut hurt: ResMut<crate::hurt::Hurt>,
+    clock: Option<Res<engine_world::GameClock>>,
 ) {
+    if let Some(c) = &clock {
+        crimes.hours = c.total_hours();
+    }
+    let hours = crimes.hours;
+    crimes.guests.retain(|g| hours < g.until);
     // The night's noises and answers to the watch, for the villagers' step.
     night.noises.clear();
     night.answered.clear();
@@ -366,6 +415,25 @@ pub(crate) fn hear_crimes(
             "answered" => night.answered.extend(ev.actor),
             "disguise" | "undisguise" | "talked_past" | "seen_through" => disguises.hear(ev),
             "drink" | "round" => taverns.hear(ev),
+            // The game welcomes someone into a home (target or actor; place the home; amount
+            // hours, 0 till sent away), or sends them away (`unwelcome`, place empty: all).
+            "welcome" => {
+                if let Some(g) = ev.target.or(ev.actor)
+                    && !ev.place.is_empty()
+                {
+                    let until = if ev.amount > 0.0 {
+                        crimes.hours + ev.amount
+                    } else {
+                        f64::INFINITY
+                    };
+                    crimes.welcome(g, &ev.place, until);
+                }
+            }
+            "unwelcome" => {
+                if let Some(g) = ev.target.or(ev.actor) {
+                    crimes.send_away(g, &ev.place);
+                }
+            }
             // The game hurts someone (target, amount how badly 0..1).
             "hurt" => hurt.heard.extend(ev.target.map(|t| (t, ev.amount))),
             // The court's sentence: the petty ones sit in the stocks.
@@ -844,7 +912,11 @@ pub(crate) fn raise_hues(
             };
             let at = ft.translation;
             let room = room_name(indoors, at);
-            if room.is_empty() || public_room(&room) || open.contains(&room) {
+            if room.is_empty()
+                || public_room(&room)
+                || open.contains(&room)
+                || c.welcome_in(f, &room)
+            {
                 continue;
             }
             // (One of the household walking in is at home.)
@@ -1089,6 +1161,10 @@ pub(crate) fn hue_want(
             // The owner keeps an eye on them in the house itself (it hears them, too).
             let them = at;
             want.look = Some(them);
+            // Welcomed in after all (the game said so): no more telling.
+            if c.welcome_in(culprit, &room_name(a.indoors, them)) {
+                return None;
+            }
             if !in_home(&room_name(a.indoors, them), &who.home) {
                 let left = *hue.left.get_or_insert_with(|| {
                     events.push(said("left", culprit, Some(a.me), hue.crime, &who.home, 0.0));

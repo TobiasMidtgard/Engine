@@ -279,6 +279,7 @@ pub(crate) fn think_and_act(
         (&SkeletonPose, &crate::intent_body::IntentBody),
         With<engine_world::animation::BodyRequest>,
     >,
+    held: Query<(), With<crate::combat::HeldDown>>,
 ) {
     let s = &mut *scratch;
     s.claims.clear();
@@ -340,6 +341,8 @@ pub(crate) fn think_and_act(
             });
         } else if Wounds::of(injuries, loadout, weapon).dead {
             // Its neck cut through: no one comes to get it up.
+        } else if held.contains(e) {
+            // The game is seeing to it.
         } else if let Some(&squad) = squad {
             let f = t.forward();
             let vary = seeds.get(e).map_or(0.0, |s| s.unit());

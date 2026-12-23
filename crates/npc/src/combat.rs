@@ -854,6 +854,33 @@ pub(crate) fn ray_segment(o: DVec3, d: Vec3, a: DVec3, b: DVec3) -> (f32, f32) {
     (sc as f32, p_ray.distance(p_seg) as f32)
 }
 
+/// Put by the game on a downed NPC it is seeing to itself (the hero binding a fallen
+/// companion's wound): while it is there nobody gets it up, not its squad mates, not the
+/// timer, not an essential companion's getting up after the fight. The game gets it up with
+/// [`revive_now`] (the `npc.revive` API), or takes this off to let the usual ways back.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HeldDown;
+
+/// Get a downed NPC up now where it lies with `health` (a share of its maximum, at least one
+/// point): what a squad mate's revive does (it keeps what it knows, thinks again at once, the
+/// body stands up; a companion tells `companion_up`), and [`HeldDown`] comes off. False if it
+/// is not a downed NPC.
+pub fn revive_now(world: &mut World, who: Entity, health: f32) -> bool {
+    let mut q = world.query::<(&NpcClock, &mut NpcVitals, &mut NpcBrain, &mut NpcCombat)>();
+    let Ok((clock, mut vitals, mut brain, mut combat)) = q.get_mut(world, who) else {
+        return false;
+    };
+    if !vitals.downed {
+        return false;
+    }
+    get_up(clock.now, health, &mut vitals, &mut brain, &mut combat);
+    world
+        .entity_mut(who)
+        .remove::<(Downed, HeldDown)>()
+        .insert(Ragdoll { weight: 0.0 });
+    true
+}
+
 /// Marks a downed NPC (health reached 0): when it went down (NPC clock), and which way the
 /// blow that felled it knocked it, if it did (see [`Lie`]).
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
@@ -1101,6 +1128,7 @@ pub(crate) fn revive(
     factions: Option<Res<engine_world::faction::Factions>>,
     mut revives: ResMut<ReviveClaims>,
     mut q: Query<ReviveItem>,
+    held: Query<(), With<HeldDown>>,
     mut scratch: Local<ReviveScratch>,
 ) {
     let s = &mut *scratch;
@@ -1142,6 +1170,7 @@ pub(crate) fn revive(
         let mut up = false;
         if let Ok((_, _, clock, _, _, mut vitals, mut brain, mut combat, ..)) = q.get_mut(ally)
             && vitals.downed
+            && !held.contains(ally)
         {
             get_up(clock.now, health, &mut vitals, &mut brain, &mut combat);
             commands
@@ -1185,6 +1214,7 @@ pub(crate) fn revive(
         };
         if !essential(c.as_deref())
             || !vitals.downed
+            || held.contains(e)
             || clock.now - downed.since < crate::companion::ESSENTIAL_DOWN_S
             || s.tended.contains(&e)
         {
@@ -1236,6 +1266,7 @@ pub(crate) fn revive(
         // A revive under way holds the timer off (a mate that stops getting closer gives up,
         // so this doesn't last).
         if !vitals.downed
+            || held.contains(e)
             || clock.now - downed.since < settings.revive_secs as f64
             || s.tended.contains(&e)
         {
