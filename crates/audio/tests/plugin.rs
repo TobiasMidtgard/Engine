@@ -8796,3 +8796,75 @@ fn a_captive_hauled_up_and_marched_off_and_one_cut_free_are_heard_but_not_far_of
     assert!((2..=4).contains(&marched), "{names:?}");
     assert!(heard.iter().all(|h| h.1.z > -10.0), "{heard:?}");
 }
+
+#[test]
+fn hiding_in_a_chest_muffles_the_world_until_the_hero_climbs_out_and_a_guard_close_is_heard_in_the_heart()
+ {
+    use engine_audio::hiding::Hiding;
+    use engine_world::animation::AnimationParams;
+    use engine_world::{Interactor, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 1.2)));
+    let chest = app.world.spawn(Transform::from_xyz(0.0, 0.0, 0.0)).id();
+    let hero = app
+        .world
+        .spawn((
+            Interactor,
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.1, 0.0),
+        ))
+        .id();
+    let guard = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(-20.0, 0.0, 0.0),
+        ))
+        .id();
+    let say = |app: &mut App, kind: &str| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(hero),
+            target: Some(chest),
+            item: "chest".into(),
+            ..Default::default()
+        });
+    };
+    let mut heard: Vec<String> = Vec::new();
+    let run = |app: &mut App, frames: usize, heard: &mut Vec<String>| {
+        for _ in 0..frames {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("hide"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    assert_eq!(app.world.resource::<Hiding>().muffle(), 0.0);
+    say(&mut app, "hid");
+    run(&mut app, 6 * 30, &mut heard);
+    assert!(app.world.resource::<Hiding>().muffle() > 0.4);
+    assert_eq!(heard[0], "hide.settle_box", "{heard:?}");
+    assert!(heard.iter().any(|h| h == "hide.breath"), "{heard:?}");
+    assert!(!heard.iter().any(|h| h == "hide.heart"), "{heard:?}");
+    // A guard right by the chest: the breath held, the heart heard.
+    app.world.get_mut::<Transform>(guard).unwrap().translation = DVec3::new(1.5, 0.0, 1.0);
+    heard.clear();
+    run(&mut app, 5 * 30, &mut heard);
+    assert!(
+        heard.iter().filter(|h| *h == "hide.heart").count() >= 5,
+        "{heard:?}"
+    );
+    assert!(!heard.iter().any(|h| h == "hide.breath"), "{heard:?}");
+    // Out over the rim.
+    app.world.get_mut::<Transform>(hero).unwrap().translation = DVec3::new(0.7, 0.0, 0.8);
+    say(&mut app, "came_out");
+    heard.clear();
+    run(&mut app, 30, &mut heard);
+    assert_eq!(app.world.resource::<Hiding>().muffle(), 0.0);
+    assert_eq!(heard, vec!["hide.out_of_box"]);
+}

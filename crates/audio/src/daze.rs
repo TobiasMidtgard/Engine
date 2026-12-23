@@ -168,6 +168,8 @@ pub(crate) struct Daze {
     /// Another muffling of the world asked for this frame (a trip's dark screen, `road.rs`),
     /// 0..1; the deeper of the two is heard.
     pub(crate) veil: f32,
+    /// The world muffled from inside a hiding place (`hiding.rs`), 0..1.
+    pub(crate) hidden: f32,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -422,7 +424,9 @@ pub(crate) fn daze_sounds(
         }
         None => 0.0,
     };
-    let amount = if running { amount } else { 0.0 }.max(state.veil);
+    let amount = if running { amount } else { 0.0 }
+        .max(state.veil)
+        .max(state.hidden);
     if (amount - state.sent).abs() > 0.004 || (amount == 0.0 && state.sent != 0.0) {
         audio.set_daze(amount);
         state.sent = amount;

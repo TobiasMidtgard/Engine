@@ -64,7 +64,7 @@ impl Crawl {
 }
 
 /// Straw shoved about: a recorded take, else a crackling rustle.
-fn straw(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, rms: f32, len: f32) {
+pub(crate) fn straw(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, rms: f32, len: f32) {
     if !rec.take(f, "hay", at, rms, len) && !rec.take(f, "straw", at, rms, len) {
         let fs = f.fs;
         let s = f.burst(

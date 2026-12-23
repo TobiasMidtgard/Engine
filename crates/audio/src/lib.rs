@@ -70,6 +70,7 @@ pub mod happenings;
 pub mod haul;
 pub mod hawkers;
 pub mod hearths;
+pub mod hiding;
 pub mod hollow;
 pub mod homes;
 pub mod hunt;
@@ -306,6 +307,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<rescue::Rescuing>()
             .init_resource::<captives::Captives>()
+            .init_resource::<hiding::Hiding>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -497,6 +499,7 @@ impl Plugin for AudioPlugin {
                                         rats::rat_sounds,
                                         searching::search_sounds,
                             captives::captive_sounds,
+                            hiding::hide_sounds,
                                     ),
                                 ),
                             ),
