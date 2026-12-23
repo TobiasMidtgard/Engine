@@ -3,7 +3,8 @@
 //! is ([`MoveSound`]): the cloth whooshing as a body leaps, a dash's rush of air, hands
 //! slapping onto a ledge or ringing a bar, a rope creaking as it takes the weight, a hard
 //! landing's thud, a roll tumbling over the ground, the grapple's hook flying out and biting
-//! into stone, shoes squeaking up a wall. Efforts (a breath, a grunt) come with the hardest
+//! into stone, shoes squeaking up a wall, a runner ducking under a beam, a leap landed dead
+//! still on a spot. Efforts (a breath, a grunt) come with the hardest
 //! moves. Footsteps, landings' steps and slides' scrapes stay the footstep sounds' (the
 //! movement module sends those as ground contacts).
 //!
@@ -126,6 +127,12 @@ pub enum Move {
     PoleSwing,
     /// A hand or a foot onto a ladder's next rung.
     Rung,
+    /// Ducked under a beam or an eave at the head while running: the body drops, cloth and
+    /// gear rushing down, a breath let out through the nose.
+    Duck,
+    /// A leap at a spot landed dead still: the soles bite and stop, the knees take it, the
+    /// arms check the balance.
+    Stick,
 }
 
 impl Move {
@@ -137,7 +144,9 @@ impl Move {
             "double_jump" => Move::DoubleJump,
             "wall_jump" | "wall_runup" => Move::WallJump,
             "wallrun" => Move::WallRun,
-            "land" | "line_land" | "perch" | "step_onto" => Move::Land,
+            "land" | "line_land" | "perch" | "step_onto" | "step_off" => Move::Land,
+            "land_stick" => Move::Stick,
+            "duck" => Move::Duck,
             "hard_land" => Move::HardLand,
             "roll" => Move::Roll,
             "ledge_grab" | "ledge_corner" | "fall_catch" | "drop_hang" => Move::Grab(Hold::Ledge),
@@ -195,6 +204,8 @@ impl Move {
             Move::Perfect => "move.perfect",
             Move::PoleSwing => "move.swing",
             Move::Rung => "move.rung",
+            Move::Duck => "move.duck",
+            Move::Stick => "move.stick",
         }
     }
 
@@ -204,7 +215,8 @@ impl Move {
             Move::Grab(_) | Move::Zip | Move::GrappleFire | Move::GrappleRelease => 1.9,
             Move::RockHand | Move::IcePick => 2.0,
             Move::PoleSwing | Move::Rung => 1.4,
-            Move::Land | Move::HardLand | Move::Roll | Move::Slide | Move::Hay => 0.3,
+            Move::Land | Move::HardLand | Move::Roll | Move::Slide | Move::Hay | Move::Stick => 0.3,
+            Move::Duck => 1.4,
             Move::RockFoot | Move::Crampon => 0.2,
             Move::LineStep(_) => 0.0,
             _ => 1.0,
@@ -225,6 +237,7 @@ impl Move {
             Move::IcePick => 0.25,
             Move::RockHand => 0.12,
             Move::Perfect => 0.6,
+            Move::Stick => 0.3,
             _ => 0.0,
         }
     }
@@ -455,6 +468,57 @@ impl MoveSound {
                     .grains = 0.1;
                 f.whoosh(scrape, 0.3, 350.0 * cloth, 1_100.0 * cloth, 0.08);
                 0.75
+            }
+            Move::Duck => {
+                // The body dropping under it: cloth and gear rushing down, a strap or a
+                // buckle jostling, a short breath out through the nose.
+                let fs = f.fs;
+                let len = r(&mut f, 0.2, 0.28);
+                f.whoosh(0.0, len, 750.0 * cloth, 320.0 * cloth, 0.1);
+                let ghz = r(&mut f, 2_200.0, 3_200.0);
+                let g = f.burst(0.05, 0.06, Biquad::bandpass(fs, ghz, 1.2), 0.03, 0.1);
+                g.grains = 0.6;
+                let hz = r(&mut f, 1_500.0, 2_400.0);
+                let b = f.burst(0.03, 0.13, Biquad::bandpass(fs, hz, 1.0), 0.035, 0.15);
+                b.glide = Some((hz, hz * 0.75, 1.0));
+                // Coming up past it: the cloth again, softer.
+                f.whoosh(0.35, 0.2, 300.0 * cloth, 650.0 * cloth, 0.05);
+                0.6
+            }
+            Move::Stick => {
+                // The soles biting and stopping dead: rubber grabbing the ground, a firm
+                // plant through the legs.
+                let fs = f.fs;
+                let hz = r(&mut f, 900.0, 1_400.0);
+                let n = r(&mut f, 4.0, 8.0) as u32;
+                let rate = r(&mut f, 260.0, 360.0);
+                f.squeal(
+                    0.0,
+                    n,
+                    rate,
+                    0.04,
+                    modes(fs, hz, &[(1.0, 0.03, 1.0), (2.05, 0.02, 0.4)]),
+                );
+                let f0 = r(&mut f, 75.0, 100.0) / heavy.powf(0.25);
+                f.strike(
+                    0.0,
+                    0.005,
+                    0.35 * heavy.sqrt(),
+                    modes(fs, f0, &[(1.0, 0.06, 1.0), (2.3, 0.03, 0.4)]),
+                );
+                f.burst(0.0, 0.04, Biquad::bandpass(fs, 1_600.0, 0.8), 0.09, 0.05)
+                    .grains = 0.15;
+                // The cloth settling hard, and the arms thrown out to check the balance.
+                f.burst(
+                    0.02,
+                    0.14,
+                    Biquad::bandpass(fs, 900.0 * cloth, 0.7),
+                    0.07,
+                    0.15,
+                )
+                .grains = 0.08;
+                f.whoosh(0.08, 0.22, 450.0 * cloth, 1_100.0 * cloth, 0.05);
+                0.5
             }
             Move::Slide => {
                 // Dropping into the slide: a rush of cloth (the scrape is the ground's).
@@ -761,6 +825,8 @@ impl MoveSound {
                 want.push(("whoosh", 0.0, 0.03))
             }
             Move::Dash => want.push(("whoosh", 0.0, 0.06)),
+            Move::Duck => want.push(("whoosh", 0.0, 0.022)),
+            Move::Stick => want.push(("land", 0.0, 0.06)),
             Move::Grab(Hold::Ledge) | Move::Mantle | Move::Vault => want.push(("grab", 0.0, 0.045)),
             Move::Grab(_) => want.push(("grab", 0.0, 0.04)),
             Move::HardLand | Move::Takedown => want.push(("land", 0.0, 0.12)),
@@ -1337,6 +1403,9 @@ mod tests {
         assert_eq!(Move::of("bar_grab"), Some(Move::Grab(Hold::Bar)));
         assert_eq!(Move::of("hard_land"), Some(Move::HardLand));
         assert_eq!(Move::of("attack_light"), None);
+        assert_eq!(Move::of("duck"), Some(Move::Duck));
+        assert_eq!(Move::of("land_stick"), Some(Move::Stick));
+        assert_eq!(Move::of("step_off"), Some(Move::Land));
     }
 
     #[test]
@@ -1379,6 +1448,9 @@ mod tests {
             "pole_swing",
             "ladder_exit",
             "zip_release",
+            "duck",
+            "land_stick",
+            "step_off",
         ] {
             let mv = Move::of(name).unwrap();
             let x = render(&mut MoveSound::new(FS, mv, 75.0, 3, 9), 3.0);

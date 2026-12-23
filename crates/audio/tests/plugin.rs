@@ -8668,3 +8668,28 @@ fn wrists_tied_behind_the_back_are_heard_from_the_captor_only() {
     let at = heard[0].1.unwrap();
     assert!((at.x - 1.0).abs() < 0.1, "{at:?}");
 }
+
+#[test]
+fn a_runner_ducking_sticking_a_landing_and_stepping_off_a_rope_is_heard() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let runner = app.world.spawn(Transform::from_xyz(0.0, 0.0, -4.0)).id();
+    let mut heard = Vec::new();
+    for name in ["duck", "land_stick", "step_off"] {
+        app.world.write_message(AnimationTrigger {
+            entity: runner,
+            name: name.into(),
+        });
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("move."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, vec!["move.duck", "move.stick", "move.land"]);
+}
