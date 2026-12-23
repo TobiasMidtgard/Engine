@@ -321,6 +321,7 @@ pub fn seat(world: &mut World) {
     });
     world.insert_resource(crate::cave::GroundHills(std::sync::Arc::new(hills)));
     spawn_drawn(world, "barrow facade", at, facade(), drystone());
+    let mut grounds = Vec::new();
     for (i, (c, r, height)) in ROBBED.into_iter().enumerate() {
         // Each on its own ground (the lowest under it, its skirt reaching down).
         let g = [
@@ -334,6 +335,7 @@ pub fn seat(world: &mut World) {
         .filter_map(|(dx, dz)| ground_at(world, o, c[0] + f64::from(dx), c[1] + f64::from(dz)))
         .reduce(f64::min)
         .unwrap_or(h);
+        grounds.push(g);
         let (mesh, points, tris) = robbed_mound(r, height, 0x4255_0000 + i as u64);
         spawn_surface(
             world,
@@ -367,6 +369,73 @@ pub fn seat(world: &mut World) {
             ));
         }
     }
+    world.insert_resource(RobbedGrounds(grounds));
+}
+
+/// The ground each robbed barrow stands on (world y, in [`ROBBED`]'s order), once seated.
+#[derive(Resource, Clone, Debug, Default)]
+struct RobbedGrounds(Vec<f64>);
+
+/// Once the meadow's grass is on the mounds.
+#[derive(Resource)]
+struct Grassed;
+
+/// The robbed barrow's turf over its own ground at (`dx`, `dz`) from its middle (as
+/// [`robbed_mound`] lays it, without the roughness); none in the fallen-in hollow, where the
+/// earth is bare, nor off its edge.
+fn robbed_height(radius: f32, height: f32, seed: u64, dx: f32, dz: f32) -> Option<f32> {
+    let a = dz.atan2(dx).rem_euclid(std::f32::consts::TAU);
+    let wobble = 1.0 + 0.08 * (a * 3.0 + seed as f32).sin();
+    let t = dx.hypot(dz) / (radius * wobble);
+    if !(0.45..1.0).contains(&t) {
+        return None;
+    }
+    let dome = height * (1.0 - t * t).max(0.0).powf(0.8);
+    let hollow = height * 0.75 * (-(t / 0.38) * (t / 0.38)).exp();
+    let y = dome - hollow;
+    (y > 0.04).then_some(y)
+}
+
+/// Grows the Valley's meadow grass over the long mound and the robbed barrows once they are
+/// seated (the meadow was laid on the land, under them), so their turf is grass like the
+/// meadow round them, not bare green. Leaves the cutting of the back way bare.
+fn grow_turf(world: &mut World) {
+    if world.contains_resource::<Grassed>() {
+        return;
+    }
+    let Some(grounds) = world.get_resource::<RobbedGrounds>().cloned() else {
+        return;
+    };
+    let o = origin(world);
+    let mut q = world.query_filtered::<&mut GrassField, With<showcase::Meadow>>();
+    let Some(mut field) = q.iter_mut(world).next() else {
+        return;
+    };
+    let long = |x: f64, z: f64| {
+        let (lx, lz) = (x - o.x, z - o.z);
+        let cutting = lx < -CROWN_R && (lz - CROWN_Z).abs() < 2.6;
+        let h = mound_height(lx as f32, lz as f32);
+        (h > 0.04 && !cutting).then(|| o.y + f64::from(h))
+    };
+    let pad = DVec2::splat(1.5);
+    showcase::grass_over(
+        &mut field,
+        DVec2::new(o.x - f64::from(MOUND_B), o.z + f64::from(MOUND_S)) - pad,
+        DVec2::new(o.x + f64::from(MOUND_B), o.z + f64::from(FACADE_Z)) + pad,
+        long,
+        0.85,
+    );
+    for (i, ((c, r, height), g)) in ROBBED.into_iter().zip(grounds.0).enumerate() {
+        let mid = DVec2::new(o.x + c[0], o.z + c[1]);
+        let seed = 0x4255_0000 + i as u64;
+        let top = |x: f64, z: f64| {
+            robbed_height(r, height, seed, (x - mid.x) as f32, (z - mid.y) as f32)
+                .map(|y| g + f64::from(y))
+        };
+        let reach = DVec2::splat(f64::from(r) * 1.1);
+        showcase::grass_over(&mut field, mid - reach, mid + reach, top, 0.8);
+    }
+    world.insert_resource(Grassed);
 }
 
 /// A drawn surface with its collider (static triangles).
@@ -2325,7 +2394,7 @@ pub fn register(app: &mut App) {
          on his stand, the circlet out, the back door opened.",
     )
     .save_component::<Barrow>();
-    app.add_systems(Update, (seat, run).chain());
+    app.add_systems(Update, (seat, grow_turf, run).chain());
 }
 
 #[cfg(test)]

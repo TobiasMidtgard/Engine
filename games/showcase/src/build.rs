@@ -244,7 +244,7 @@ const STEPS: [Step; 13] = [
         };
         if let Some(mut field) = b.meadow_field.take() {
             scenery::clear_gardens(&mut field, &gardens);
-            commands.spawn((Transform::default(), field));
+            commands.spawn((Transform::default(), field, scenery::Meadow));
         }
         state.apply(world);
         true

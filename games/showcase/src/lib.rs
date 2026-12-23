@@ -82,6 +82,7 @@ mod zones;
 use engine::prelude::*;
 
 pub use camera::ShowcaseCamera;
+pub use scenery::{Meadow, grass_over};
 pub use zones::{Footprint, GameRoad, den_mouth};
 
 /// The Valley as a plugin. See the [crate docs](crate).

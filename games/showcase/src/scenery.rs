@@ -2128,6 +2128,47 @@ pub fn spawn_gardens(
 /// Gardens' fences and plants hide beyond this (m); their earth and beds go on further.
 const GARDEN_HIDE: f32 = 160.0;
 
+/// Marks the Valley's meadow [`GrassField`], for games that raise their own ground under it
+/// ([`grass_over`]).
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Meadow;
+
+/// Grows the Valley's meadow over a game's own raised turf (a barrow, a bank): over the world
+/// rectangle `lo`..`hi`, wherever `top(x, z)` gives a turf height above the land, the blades
+/// stand on it (a little sunk, the grid's straight lines under a curved mound), at least
+/// `density` thick. Returns the grid points it raised.
+pub fn grass_over(
+    field: &mut GrassField,
+    lo: DVec2,
+    hi: DVec2,
+    top: impl Fn(f64, f64) -> Option<f64>,
+    density: f32,
+) -> usize {
+    let [nx, nz] = field.resolution.map(|r| r as usize);
+    if nx < 2 || nz < 2 || field.heights.len() != nx * nz || field.density.len() != nx * nz {
+        return 0;
+    }
+    let [sx, sz] = field.size.map(f64::from);
+    let index = |w: f64, size: f64, n: usize| ((w / size + 0.5) * (n - 1) as f64).round() as i64;
+    let mut raised = 0;
+    for j in index(lo.y, sz, nz).max(0)..=index(hi.y, sz, nz).min(nz as i64 - 1) {
+        for i in index(lo.x, sx, nx).max(0)..=index(hi.x, sx, nx).min(nx as i64 - 1) {
+            let x = (i as f64 / (nx - 1) as f64 - 0.5) * sx;
+            let z = (j as f64 / (nz - 1) as f64 - 0.5) * sz;
+            let k = j as usize * nx + i as usize;
+            if let Some(y) = top(x, z) {
+                let y = y as f32 - 0.06;
+                if y > field.heights[k] {
+                    field.heights[k] = y;
+                    field.density[k] = field.density[k].max(density);
+                    raised += 1;
+                }
+            }
+        }
+    }
+    raised
+}
+
 /// Clear the GPU meadow's grass off the gardens (their earth is bare), a little past the
 /// fences so no blades poke through the boards.
 pub fn clear_gardens(field: &mut GrassField, gardens: &[Garden]) {
