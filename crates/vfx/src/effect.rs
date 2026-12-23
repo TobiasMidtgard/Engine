@@ -396,6 +396,12 @@ pub enum Sprite {
     /// `additive` (so it shows against a bright sky) and a few overlapping short-lived
     /// particles (`local_space`, `steady`) so it never repeats.
     FlameJet,
+    /// A jet of mist from the nozzle out: dense where it leaves, spreading into a cone that
+    /// sways, rolls in billows along its edge and breaks into patches at its end, lit by the
+    /// sun with a bright and a shaded flank (frost breath, steam from a valve, a belch of
+    /// gas). Use with `facing: axis`, `lit`, `size` the jet's reach and `stretch` its width
+    /// over its reach.
+    VaporJet,
 }
 
 impl Sprite {

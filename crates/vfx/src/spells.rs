@@ -6,8 +6,8 @@
 //!   (bolt, field, aura, wall piece, status as `spell.status.<look>`); a `Charge` plays on a
 //!   child at the caster's hand. Changing the look or scale restyles it; removing the component
 //!   (or the entity) lets its particles fade.
-//! - [`SpellCue`]: `Impact` plays `spell.<look>.impact` facing `normal`; `Cone` four gouts of
-//!   `spell.<look>.cone` along `dir`, growing with the range; `Beam` a lightning, energy or
+//! - [`SpellCue`]: `Impact` plays `spell.<look>.impact` facing `normal`; `Cone` one breath of
+//!   `spell.<look>.cone` from the caster along `dir`, 4 m long at scale 1; `Beam` a lightning, energy or
 //!   smoke ribbon colored for the look; `Fizzle` `spell.<look>.fizzle`; `Mark` the mark.
 //! - [`Statuses`] is left to the looks magic writes for it (status entities with role
 //!   `Status`), so a body never burns twice.
@@ -448,16 +448,10 @@ pub fn play_spell_cues(
                 let Some(name) = looks.resolve(&mut library, look, "cone", look_color(look)) else {
                     continue;
                 };
-                // Four gouts along the cone, the first at the caster, growing as they go (one
-                // gout covers ~4 m at 1).
+                // One breath from the caster: the look is drawn 4 m long at scale 1.
                 let dir = dir.normalize_or(Vec3::Z);
-                let range = range_m.max(0.5);
-                for k in 1..=4 {
-                    let f = k as f32 / 4.0;
-                    let p = *at + (dir * range * (f - 0.25) * 0.8).as_dvec3();
-                    let s = (0.35 + 0.45 * f * (range / 4.0).max(1.0)).min(6.0);
-                    spawn_effect_at(&mut commands, &name, p, dir, s);
-                }
+                let s = (range_m / 4.0).clamp(0.3, 6.0);
+                spawn_effect_at(&mut commands, &name, *at, dir, s);
             }
             SpellCue::Beam {
                 from,
@@ -921,9 +915,19 @@ mod tests {
             .iter(&app.world)
             .map(|f| f.effect.clone())
             .collect();
-        assert_eq!(names.len() - before, 1 + 4 + 1, "{names:?}");
+        assert_eq!(names.len() - before, 1 + 1 + 1, "{names:?}");
         assert!(names.iter().any(|n| n == "spell.plasma.impact"));
-        assert_eq!(names.iter().filter(|n| *n == "spell.fire.cone").count(), 4);
+        // One breath from the caster, as long as the cone's range (4 m at scale 1).
+        let breaths: Vec<(DVec3, f32)> = app
+            .world
+            .query::<(&ParticleEffect, &Transform)>()
+            .iter(&app.world)
+            .filter(|(f, _)| f.effect == "spell.fire.cone")
+            .map(|(f, t)| (t.translation, f.scale))
+            .collect();
+        assert_eq!(breaths.len(), 1, "{breaths:?}");
+        assert!(breaths[0].0.distance(at) < 1e-6, "{breaths:?}");
+        assert!((breaths[0].1 - 1.5).abs() < 1e-6, "{breaths:?}");
         assert!(names.iter().any(|n| n == "spell.frost.fizzle"));
         assert_eq!(app.world.query::<&Beam>().iter(&app.world).count(), 1);
         assert_eq!(

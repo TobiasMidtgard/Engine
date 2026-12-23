@@ -785,8 +785,9 @@ fn jag(x: f32, s: f32) -> f32 {
 // Glow of a jagged channel `len` long running along +x from the origin: a thin white-hot core
 // in a wider halo, thinning out toward its end.
 fn channel(p: vec2<f32>, len: f32, s: f32) -> f32 {
-    if (p.x < -0.03 || p.x > len) { return 0.0; }
-    let d = abs(p.y - jag(p.x, s));
+    if (p.x < -0.2 || p.x > len) { return 0.0; }
+    // Behind its root the glow rounds off about the root instead of ending on a straight cut.
+    let d = select(abs(p.y - jag(p.x, s)), length(p), p.x < 0.0);
     let thin = smoothstep(len, len * 0.55, p.x);
     return (exp(-sq(d / 0.012)) + 0.3 * exp(-sq(d / 0.06))) * thin;
 }
@@ -1211,6 +1212,17 @@ fn fs_particle(in: VsOut) -> @location(0) vec4<f32> {
             let f = flame_stream(c.x / w, s, s * aspect * 3.2, time * 13.0, in.seed);
             a = f.y * smoothstep(0.0, 0.03, s);
             rgb = flame_ramp(rgb, f.x);
+        }
+        case 29u: { // vapour jet: mist blown from the nozzle (uv.y 0) out, lit as a volume
+            let s = in.uv.y;
+            let aspect = clamp(length(vec2<f32>(jx.x, jy.x)) / max(length(vec2<f32>(jx.y, jy.y)), 1e-6), 0.5, 40.0);
+            // A cone from the nozzle.
+            let w = 0.12 + 0.88 * s;
+            let time = (frame.time.x % 3600.0) + in.seed * 37.0;
+            let v = vapor_stream(c.x / w, s, s * aspect * 2.2, time * 5.0, in.seed, in.sun.xy);
+            a = v.x * smoothstep(0.0, 0.04, s);
+            // Thick parts a little darker, thin edges brighter, billows lit on their sun side.
+            rgb *= mix(1.3, 1.1, saturate(a)) * v.y;
         }
         default: { // glow: a soft orb with a hot center that keeps its color
             a = exp(-r * r * 4.5) * smoothstep(1.0, 0.85, r);

@@ -611,6 +611,72 @@ fn a_flame_jet_streams_from_its_nozzle_and_leaves_the_air_beside_it_clear() {
 }
 
 #[test]
+fn a_vapor_jet_is_thick_at_its_nozzle_thins_toward_its_end_and_stays_in_its_cone() {
+    // A jet of glowing mist lying along +x from (-2, 1, 0) to (2, 1, 0), 1.6 m wide at its
+    // end. It covers its nozzle's end of the axis, is thinner toward its ragged front, and
+    // leaves the corners of its quad beside the nozzle clear.
+    let mut app = app(DVec3::ZERO, 200.0);
+    let Some(before) = shot(&mut app, "vfx_vapor_jet_before.png") else {
+        return;
+    };
+    let jet = EffectDesc {
+        name: "test.vapor_jet".into(),
+        emitters: vec![EmitterDesc {
+            rate: 12.0,
+            speed: [0.0, 0.0],
+            direction: [1.0, 0.0, 0.0],
+            lifetime: [0.2, 0.2],
+            size: [4.0, 4.0],
+            rotation_deg: [0.0, 0.0],
+            local_space: true,
+            sprite: Sprite::VaporJet,
+            facing: engine_vfx::Facing::Axis,
+            stretch: 0.4,
+            color: Gradient::constant([0.8, 0.9, 1.0, 1.0]),
+            emissive: 500.0,
+            soft: 0.0,
+            wind: 0.0,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    app.world
+        .resource_mut::<EffectLibrary>()
+        .insert(jet)
+        .unwrap();
+    app.world.spawn((
+        Transform::from_xyz(-2.0, 1.0, 0.0),
+        ParticleEffect::new("test.vapor_jet"),
+    ));
+    app.update_n(12);
+    let after = shot(&mut app, "vfx_vapor_jet_after.png").unwrap();
+    let lift = |x: f64, y: f64, r: i32| {
+        let at = project(DVec3::new(x, y, 0.0));
+        luma(&after, at, r) - luma(&before, at, r)
+    };
+    let root = lift(-1.2, 1.0, 2);
+    let middle = lift(0.0, 1.0, 5);
+    let end = lift(1.7, 1.0, 5);
+    eprintln!("vapor jet: root {root}, middle {middle}, end {end}");
+    assert!(
+        root > 20.0,
+        "the jet should be thick near its nozzle: {root}"
+    );
+    assert!(middle > 5.0, "the jet should reach its middle: {middle}");
+    assert!(
+        end < root * 0.8,
+        "the jet should thin toward its front: {root} -> {end}"
+    );
+    for y in [0.4, 1.6] {
+        let side = lift(-1.6, y, 1).abs();
+        assert!(
+            side < 3.0,
+            "no mist should stand outside the cone beside the nozzle (y {y}): {side}"
+        );
+    }
+}
+
+#[test]
 fn a_flying_torch_trails_fire_behind_it_and_none_ahead() {
     // An effect that is only a flame trail, flown along +x at 9 m/s at twice its size: fire
     // streams back from the head for as long as the trail lasts, there is none ahead of it,

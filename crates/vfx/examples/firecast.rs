@@ -13,6 +13,7 @@
 //! and `charge` (all by default); `FIRECAST_LOOK` the look (`fire`); `FIRECAST_ELEV` the sun's
 //! height in degrees (17), `FIRECAST_VIEW` `side` (the default) or `behind` (over the caster's
 //! shoulder), `FIRECAST_EV` a fixed exposure (auto when unset),
+//! `FIRECAST_AT` the seconds into a shot to draw it at (each shot has its own moment),
 //! `FIRECAST_SIZE=1280x720`. Needs a GPU or lavapipe.
 
 use engine_core::math::{DVec3, Vec3};
@@ -147,6 +148,8 @@ fn main() {
                 continue;
             }
         };
+        // `FIRECAST_AT`: seconds into the shot instead of its usual moment.
+        let secs: f64 = var("FIRECAST_AT", secs);
         let frames = (secs / STEP).ceil() as u32;
         // A big picture is slow on a software GPU: play at a quarter of the size and draw the
         // last frames in full, enough of them for the anti-aliasing's history to sharpen.

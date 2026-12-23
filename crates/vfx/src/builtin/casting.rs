@@ -103,23 +103,34 @@ pub(super) fn all(existing: &[EffectDesc]) -> Vec<EffectDesc> {
     v
 }
 
-/// A breath of steam is strands of vapour, not the frost breath's rolling bank of mist: more
-/// and smaller puffs drawn out along their flight, thin enough that the caster and whoever
-/// stands in the cone still show through it.
+/// A breath of steam is thinner than the frost breath it borrows: a fainter cone, strands of
+/// vapour drawn out along their flight, no ice, and fog that rises instead of sinking, thin
+/// enough that the caster and whoever stands in the cone still show through it.
 fn thin_steam_blast(cone: &mut EffectDesc) {
-    for layer in cone.emitters.iter_mut().filter(|l| l.name == "blast") {
-        for b in &mut layer.bursts {
-            b.count = (b.count as f32 * 2.5).round() as u32;
+    cone.emitters.retain(|l| l.name != "shards");
+    for layer in &mut cone.emitters {
+        match layer.name.as_str() {
+            "stream" => {
+                for stop in &mut layer.color.0 {
+                    stop.1[3] *= 0.6;
+                }
+            }
+            "blast" => {
+                for b in &mut layer.bursts {
+                    b.count = (b.count as f32 * 1.3).round() as u32;
+                }
+                layer.size = [0.3, 0.5];
+                layer.stretch = 0.05;
+                layer.emissive = 40.0;
+                layer.color = g(&[
+                    (0.0, [0.9, 0.92, 0.94, 0.0]),
+                    (0.1, [0.9, 0.92, 0.94, 0.26]),
+                    (1.0, [0.9, 0.92, 0.94, 0.0]),
+                ]);
+            }
+            "sink" => layer.acceleration = [0.0, 1.6, 0.0],
+            _ => {}
         }
-        layer.size = [0.3, 0.5];
-        layer.facing = Facing::Velocity;
-        layer.stretch = 0.05;
-        layer.emissive = 40.0;
-        layer.color = g(&[
-            (0.0, [0.9, 0.92, 0.94, 0.0]),
-            (0.1, [0.9, 0.92, 0.94, 0.26]),
-            (1.0, [0.9, 0.92, 0.94, 0.0]),
-        ]);
     }
 }
 
@@ -415,22 +426,56 @@ fn shadow_charge(converge: &EmitterDesc) -> EffectDesc {
 
 // ---------------------------------------------------------------- cones
 
-/// A gout of a cone: particles thrown along +Y in a cone of `angle` degrees.
+/// Part of a breath: particles thrown along +Y in a cone of `angle` degrees.
 fn gout(name: &str, count: u32, angle: f32, speed: [f32; 2]) -> EmitterDesc {
     gout_of(em(name), count, angle, speed)
 }
 
-/// `base` thrown forward as a gout: two bursts in a cone.
+/// `base` breathed forward: three bursts over a fifth of a second, slowing as they go, so
+/// the fast ones reach the breath's end (about 4 m at scale 1) and the slow ones fill it.
 fn gout_of(base: EmitterDesc, count: u32, angle: f32, speed: [f32; 2]) -> EmitterDesc {
+    let third = count.div_ceil(3);
     EmitterDesc {
-        bursts: vec![at(0.0, count.div_ceil(2)), at(0.1, count / 2)],
+        bursts: vec![at(0.0, third), at(0.1, third), at(0.2, count / 3)],
         shape: EmitShape::Cone {
             angle_deg: angle,
-            radius: 0.15,
+            radius: 0.1,
         },
         speed,
-        drag: 2.0,
+        drag: 2.6,
         ..base
+    }
+}
+
+/// A breath's body at scale 1: a cone of mist a little over 4 m long blown from the mouth in
+/// three overlapping puffs of breath, each shooting out to its reach, rolling, and thinning
+/// away in patches. `rgb` is what it is made of (lit by the sun), `alpha` how thick.
+fn breath(rgb: [f32; 3], alpha: f32) -> EmitterDesc {
+    let [r, gr, b] = rgb;
+    EmitterDesc {
+        bursts: vec![at(0.0, 1), at(0.14, 1), at(0.28, 1)],
+        speed: [0.0, 0.0],
+        lifetime: [0.5, 0.62],
+        size: [4.2, 4.6],
+        size_over_life: c(&[(0.0, 0.3), (0.3, 1.0), (1.0, 1.15)]),
+        rotation_deg: [0.0, 0.0],
+        local_space: true,
+        steady: true,
+        sprite: Sprite::VaporJet,
+        facing: Facing::Axis,
+        stretch: 0.42,
+        lit: 1.0,
+        self_shadow: 0.0,
+        color: g(&[
+            (0.0, [r, gr, b, 0.0]),
+            (0.12, [r, gr, b, alpha]),
+            (0.6, [r, gr, b, alpha * 0.7]),
+            (1.0, [r, gr, b, 0.0]),
+        ]),
+        soft: 0.4,
+        erode: 0.5,
+        wind: 0.0,
+        ..em("stream")
     }
 }
 
@@ -453,19 +498,24 @@ fn fire_cone() -> EffectDesc {
          through it, swelling and curling up as they slow, embers and a trail of smoke.",
         light([1.0, 0.55, 0.2], 9000.0, 9.0, 0.4, 0.4),
         vec![
-            // The breath's body: a short, wide stream of fire per gout.
+            // The breath's body: a wide stream of fire from the mouth.
             EmitterDesc {
-                bursts: vec![at(0.0, 1), at(0.12, 1)],
+                bursts: vec![at(0.0, 1), at(0.1, 1), at(0.2, 1), at(0.3, 1)],
                 speed: [0.0, 0.0],
                 lifetime: [0.34, 0.42],
-                size: [3.4, 3.8],
+                // Shorter than the breath: the thrown tongues carry its front, not the stream's
+                // cool end.
+                size: [3.5, 3.9],
+                size_over_life: c(&[(0.0, 0.4), (0.35, 1.0), (1.0, 1.1)]),
                 rotation_deg: [0.0, 0.0],
                 local_space: true,
                 steady: true,
                 sprite: Sprite::FlameJet,
                 facing: Facing::Axis,
-                stretch: 0.55,
-                color: fade([1.0, 0.5, 0.14], 0.9, 0.25, 0.55),
+                stretch: 0.38,
+                // Eaten away at the end of its life instead of fading to a pale ghost.
+                color: fade([1.0, 0.5, 0.14], 0.9, 0.2, 0.8),
+                erode: 0.7,
                 emissive: 7_000.0,
                 additive: 0.15,
                 soft: 0.3,
@@ -482,7 +532,7 @@ fn fire_cone() -> EffectDesc {
                 turbulence_scale: 0.8,
                 ..EmitterDesc {
                     stretch: 0.08,
-                    ..gout_of(flame_tongues("flames"), 22, 14.0, [5.0, 8.0])
+                    ..gout_of(flame_tongues("flames"), 90, 12.0, [6.3, 15.5])
                 }
             },
             EmitterDesc {
@@ -496,7 +546,7 @@ fn fire_cone() -> EffectDesc {
                 additive: 1.0,
                 soft: 0.0,
                 gravity: 0.3,
-                ..gout("embers", 30, 18.0, [5.0, 10.0])
+                ..gout("embers", 75, 16.0, [7.0, 15.4])
             },
             EmitterDesc {
                 lifetime: [0.8, 1.2],
@@ -504,12 +554,12 @@ fn fire_cone() -> EffectDesc {
                 acceleration: [0.0, 0.0, 0.0],
                 color: smoke_colors(0.3, 0.2),
                 ..EmitterDesc {
-                    bursts: vec![at(0.1, 3)],
+                    bursts: vec![at(0.1, 4), at(0.25, 4)],
                     shape: EmitShape::Cone {
-                        angle_deg: 16.0,
+                        angle_deg: 14.0,
                         radius: 0.15,
                     },
-                    speed: [3.0, 5.0],
+                    speed: [3.0, 8.0],
                     ..smoke("smoke", 0.12, 0.3)
                 }
             },
@@ -652,29 +702,49 @@ fn fire_jet() -> EffectDesc {
 }
 
 fn frost_cone() -> EffectDesc {
+    let mist = [0.62, 0.84, 1.0];
+    let puffs = |name: &str, peak: f32| EmitterDesc {
+        color: g(&[
+            (0.0, [mist[0], mist[1], mist[2], 0.0]),
+            (0.15, [mist[0], mist[1], mist[2], peak]),
+            (1.0, [mist[0], mist[1], mist[2], 0.0]),
+        ]),
+        sprite: Sprite::Smoke,
+        lit: 1.0,
+        soft: 0.4,
+        // Torn to wisps as they thin, so none is left hanging as a round disc.
+        erode: 0.75,
+        ..em(name)
+    };
     cone(
         "spell.frost.cone",
-        "A gust of frost breath: a rolling white-blue blast of freezing mist thrown forward, \
-         ice shards and glittering snow inside it.",
+        "A gust of frost breath: a cone of freezing mist blown from the mouth, dense where it \
+         leaves and rolling in billows as it spreads, ice shards and glittering snow thrown \
+         ahead through it, and cold fog sinking out of its end.",
         light([0.55, 0.78, 1.0], 3000.0, 8.0, 0.1, 0.4),
         vec![
             EmitterDesc {
-                lifetime: [0.7, 1.1],
-                size: [0.5, 0.8],
-                size_over_life: c(&[(0.0, 0.5), (0.4, 1.4), (1.0, 2.0)]),
-                color: g(&[
-                    (0.0, [0.85, 0.93, 1.0, 0.0]),
-                    (0.1, [0.85, 0.93, 1.0, 0.55]),
-                    (1.0, [0.85, 0.93, 1.0, 0.0]),
-                ]),
+                emissive: 1500.0,
+                ..breath(mist, 0.8)
+            },
+            // A crowd of small puffs swelling inside the cone: its billows, from any side.
+            EmitterDesc {
+                lifetime: [0.45, 0.85],
+                size: [0.14, 0.26],
+                size_over_life: c(&[(0.0, 0.6), (0.5, 1.6), (1.0, 2.1)]),
+                emissive: 1200.0,
+                turbulence: 0.8,
+                turbulence_scale: 0.8,
+                ..gout_of(puffs("blast", 0.5), 170, 8.0, [5.0, 14.7])
+            },
+            // Cold fog falling out of the breath and spreading as it sinks.
+            EmitterDesc {
+                lifetime: [1.0, 1.7],
+                size: [0.22, 0.36],
+                size_over_life: c(&[(0.0, 0.6), (1.0, 2.6)]),
+                acceleration: [0.0, -1.4, 0.0],
                 emissive: 300.0,
-                ..EmitterDesc {
-                    sprite: Sprite::Smoke,
-                    lit: 1.0,
-                    soft: 0.4,
-                    erode: 0.5,
-                    ..gout("blast", 14, 14.0, [5.0, 7.5])
-                }
+                ..gout_of(puffs("sink", 0.22), 26, 8.0, [6.0, 13.5])
             },
             EmitterDesc {
                 lifetime: [0.35, 0.6],
@@ -688,7 +758,7 @@ fn frost_cone() -> EffectDesc {
                 emissive: 2500.0,
                 soft: 0.0,
                 gravity: 0.4,
-                ..gout("shards", 14, 12.0, [7.0, 11.0])
+                ..gout("shards", 32, 11.0, [8.4, 16.8])
             },
             EmitterDesc {
                 lifetime: [0.6, 1.0],
@@ -699,33 +769,54 @@ fn frost_cone() -> EffectDesc {
                 additive: 1.0,
                 soft: 0.0,
                 turbulence: 1.0,
-                ..gout("glitter", 40, 18.0, [4.0, 8.0])
+                ..gout("glitter", 100, 15.0, [4.9, 14.0])
             },
         ],
     )
 }
 
+/// Lightning forks struck `along` meters down a breath, `delay` seconds in and twice again.
+fn forks(name: &str, along: f32, delay: f32, size: [f32; 2]) -> EmitterDesc {
+    EmitterDesc {
+        bursts: vec![at(delay, 3), at(delay + 0.12, 3), at(delay + 0.24, 2)],
+        shape: EmitShape::Sphere {
+            radius: 0.12 + along * 0.1,
+            surface: false,
+        },
+        offset: [0.0, along, 0.0],
+        speed: [0.0, 0.0],
+        lifetime: [0.07, 0.13],
+        size,
+        rotation_deg: [0.0, 360.0],
+        sprite: Sprite::Arc,
+        color: g(&[(0.0, [0.9, 0.95, 1.0, 1.0]), (1.0, [0.55, 0.65, 1.0, 0.0])]),
+        emissive: 70_000.0,
+        additive: 1.0,
+        soft: 0.0,
+        wind: 0.0,
+        ..em(name)
+    }
+}
+
 fn storm_cone() -> EffectDesc {
     cone(
         "spell.storm.cone",
-        "A spray of lightning: arcs forking forward out of the hand, sparks thrown with them.",
+        "A spray of lightning: forks struck one after another from the hand to the cone's end \
+         and struck again, a haze of charged air lit up round them, sparks thrown with them.",
         light([0.75, 0.85, 1.0], 20_000.0, 10.0, 0.8, 0.2),
         vec![
+            // Forks struck one after another down the cone and struck again, each bigger
+            // than the last: the lightning runs from the hand to the cone's end.
+            forks("forks", 0.6, 0.0, [1.2, 1.6]),
+            forks("forks_mid", 1.9, 0.05, [1.6, 2.1]),
+            forks("forks_far", 3.2, 0.1, [1.9, 2.5]),
+            // A haze of charged air the forks light up.
             EmitterDesc {
-                bursts: vec![at(0.0, 4), at(0.07, 3), at(0.14, 3)],
-                shape: EmitShape::Point,
-                offset: [0.0, 0.7, 0.0],
-                speed: [0.0, 0.0],
-                lifetime: [0.07, 0.12],
-                size: [1.3, 1.8],
-                rotation_deg: [-20.0, 20.0],
-                sprite: Sprite::Arc,
-                color: g(&[(0.0, [0.9, 0.95, 1.0, 1.0]), (1.0, [0.55, 0.65, 1.0, 0.0])]),
-                emissive: 70_000.0,
-                additive: 1.0,
-                soft: 0.0,
-                wind: 0.0,
-                ..em("forks")
+                lit: 0.0,
+                emissive: 2500.0,
+                additive: 0.6,
+                lifetime: [0.3, 0.4],
+                ..breath([0.62, 0.74, 1.0], 0.22)
             },
             EmitterDesc {
                 lifetime: [0.2, 0.45],
@@ -738,7 +829,7 @@ fn storm_cone() -> EffectDesc {
                 additive: 1.0,
                 soft: 0.0,
                 gravity: 0.6,
-                ..gout("sparks", 40, 20.0, [6.0, 12.0])
+                ..gout("sparks", 100, 17.0, [7.0, 16.8])
             },
         ],
     )
@@ -751,6 +842,11 @@ fn blood_cone() -> EffectDesc {
          after them.",
         light([1.0, 0.07, 0.04], 1500.0, 6.0, 0.1, 0.3),
         vec![
+            // A red haze the drops fly through.
+            EmitterDesc {
+                emissive: 40.0,
+                ..breath([0.3, 0.012, 0.01], 0.4)
+            },
             EmitterDesc {
                 lifetime: [0.5, 0.9],
                 size: [0.04, 0.08],
@@ -764,7 +860,7 @@ fn blood_cone() -> EffectDesc {
                 ]),
                 emissive: 200.0,
                 soft: 0.0,
-                ..gout("drops", 50, 16.0, [5.0, 9.0])
+                ..gout("drops", 130, 14.0, [5.6, 14.7])
             },
             EmitterDesc {
                 lifetime: [1.0, 1.6],
@@ -775,7 +871,7 @@ fn blood_cone() -> EffectDesc {
                 ..EmitterDesc {
                     soft: 0.4,
                     lit: 1.0,
-                    ..gout("mist", 8, 16.0, [2.0, 4.0])
+                    ..gout("mist", 16, 14.0, [3.5, 11.2])
                 }
             },
         ],
@@ -789,23 +885,31 @@ fn blight_cone() -> EffectDesc {
          glowing, gobs of ooze flung in it.",
         light([0.38, 1.0, 0.16], 1500.0, 6.0, 0.1, 0.4),
         vec![
+            // The belch's body.
             EmitterDesc {
-                lifetime: [1.0, 1.6],
-                size: [0.5, 0.8],
-                size_over_life: c(&[(0.0, 0.5), (0.4, 1.4), (1.0, 2.2)]),
+                emissive: 30.0,
+                erode: 0.7,
+                erode_glow: 600.0,
+                ..breath([0.2, 0.42, 0.07], 0.7)
+            },
+            EmitterDesc {
+                // A crowd of small puffs swelling inside the cone and hanging on after it.
+                lifetime: [0.7, 1.4],
+                size: [0.16, 0.3],
+                size_over_life: c(&[(0.0, 0.6), (0.4, 1.6), (1.0, 2.4)]),
                 color: g(&[
                     (0.0, [0.26, 0.52, 0.1, 0.0]),
                     (0.1, [0.26, 0.52, 0.1, 0.5]),
                     (1.0, [0.16, 0.26, 0.07, 0.0]),
                 ]),
                 emissive: 30.0,
-                erode: 0.7,
+                erode: 0.75,
                 erode_glow: 600.0,
                 ..EmitterDesc {
                     sprite: Sprite::Smoke,
                     lit: 1.0,
                     soft: 0.4,
-                    ..gout("cloud", 12, 15.0, [4.0, 6.5])
+                    ..gout("cloud", 120, 9.0, [4.9, 14.0])
                 }
             },
             EmitterDesc {
@@ -818,7 +922,7 @@ fn blight_cone() -> EffectDesc {
                 color: g(&[(0.0, [0.17, 0.4, 0.05, 1.0]), (1.0, [0.17, 0.4, 0.05, 1.0])]),
                 emissive: 700.0,
                 soft: 0.0,
-                ..gout("gobs", 16, 14.0, [5.0, 8.0])
+                ..gout("gobs", 40, 13.0, [6.3, 14.0])
             },
         ],
     )
@@ -831,6 +935,13 @@ fn shadow_cone() -> EffectDesc {
          of light snuffed inside them.",
         light([0.55, 0.22, 1.0], 600.0, 5.0, 0.2, 0.4),
         vec![
+            // The breath's body: darkness itself, unlit, eaten away with a violet edge.
+            EmitterDesc {
+                lit: 0.0,
+                emissive: 50.0,
+                erode_glow: 2500.0,
+                ..breath([0.2, 0.08, 0.35], 0.85)
+            },
             EmitterDesc {
                 lifetime: [0.7, 1.1],
                 size: [0.5, 0.9],
@@ -844,7 +955,7 @@ fn shadow_cone() -> EffectDesc {
                 emissive: 2000.0,
                 soft: 0.15,
                 turbulence: 2.0,
-                ..gout("wisps", 16, 15.0, [4.0, 7.0])
+                ..gout("wisps", 50, 11.0, [6.0, 15.5])
             },
             EmitterDesc {
                 lifetime: [0.3, 0.6],
@@ -856,7 +967,7 @@ fn shadow_cone() -> EffectDesc {
                 emissive: 15_000.0,
                 additive: 1.0,
                 soft: 0.0,
-                ..gout("motes", 30, 18.0, [4.0, 8.0])
+                ..gout("motes", 75, 16.0, [5.6, 14.0])
             },
         ],
     )

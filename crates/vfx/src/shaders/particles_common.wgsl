@@ -109,3 +109,44 @@ fn flame_ramp(rgb: vec3<f32>, heat: f32) -> vec3<f32> {
     let hot = mix(rgb, vec3<f32>(1.0, 0.8, 0.42), 0.65) * 1.2;
     return mix(mix(deep, rgb, smoothstep(0.1, 0.5, heat)), hot, smoothstep(0.72, 1.0, heat));
 }
+
+// A stream of mist blown from a nozzle (frost breath, a steam jet, a belch of gas): `x` across
+// it (-1..1 the room it may fill), `s` along it (0 the nozzle, 1 its end), `u` along it
+// measured in widths, `flow` how far it has streamed. Slow eddies sway it, its edge rolls in
+// and out in lumps carried downstream, billows thicken and thin it inside and, with `fine`,
+// streaks are drawn out along the flow; it thins as it spreads and its front is ragged.
+// Returns how much mist there is at the point (cover starts near 0.2).
+fn vapor_density(x: f32, s: f32, u: f32, flow: f32, seed: f32, fine: bool) -> f32 {
+    let q = vec2<f32>(u - flow, x);
+    let k = vec2<f32>(seed * 13.7, seed * 7.1);
+    let sway = fbm2(q * vec2<f32>(0.22, 0.4) + k, 2) - 0.45;
+    let xs = x + sway * (0.1 + 0.7 * s);
+    // Each flank has its own lumps.
+    let lump = fbm2(vec2<f32>(q.x * 0.42 + step(0.0, xs) * 31.7, seed * 3.1) + k, 3);
+    let half = clamp(0.3 + 0.75 * lump, 0.3, 1.0);
+    let across = 1.0 - smoothstep(half * 0.3, half, abs(xs));
+    // Billows: round puffs with creases between them (the folds of a cauliflower).
+    let billow = fbm2(vec2<f32>(q.x * 0.6, xs * 1.3) + k.yx, 4);
+    let puff = saturate(abs(billow * 2.0 - 1.0) * 2.6);
+    var inside = 0.5 + puff * 0.75;
+    if (fine) {
+        inside += (fbm2(vec2<f32>(q.x * 0.18, xs * 3.4) + k + vec2<f32>(9.1, 0.0), 3) - 0.45) * 0.5;
+    }
+    let front = smoothstep(1.0, 0.55, s + (fbm2(vec2<f32>(xs * 1.2, q.x * 0.3) + k, 2) - 0.45) * 0.4);
+    return across * inside * mix(1.15, 0.75, s) * front;
+}
+
+// The stream's cover (x) and how brightly the point is lit (y, about 0.7..1.45): `sun` points
+// toward the sun in the stream's plane (x across, y along; zero when unlit), and a point with
+// less mist on its sun side than it holds itself catches the light, so billows get a bright
+// and a shaded flank.
+fn vapor_stream(x: f32, s: f32, u: f32, flow: f32, seed: f32, sun: vec2<f32>) -> vec2<f32> {
+    let d = vapor_density(x, s, u, flow, seed, true);
+    let a = smoothstep(0.2, 0.55, d);
+    var lit = 1.0;
+    if (dot(sun, sun) > 1e-4 && a > 0.0) {
+        let toward = vapor_density(x + sun.x * 0.3, s, u + sun.y * 0.3, flow, seed, false);
+        lit = clamp(1.05 + (d - toward) * 1.3, 0.6, 1.5);
+    }
+    return vec2<f32>(a, lit);
+}
