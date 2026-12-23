@@ -11351,3 +11351,30 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/Tim_Verberne/sounds/537757/"
 author = "Tim_Verberne"
 
+
+# Still water: marsh gas bubbling up (pondlife.rs)
+# Pond life (bubbles): Gas bubbling and venting through mud and water at a seep field by the Salton Sea.
+[[file]]
+path = "audio/ambience/pond/rtb45_bubbles_415608.ogg"
+url = "https://cdn.freesound.org/previews/415/415608_2409224-hq.ogg"
+sha256 = "7b7103224c0bddd0947fca1937143deb5ae8ac22ef61351abacad6a8bf060413"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RTB45/sounds/415608/"
+author = "RTB45"
+# Pond life (bubbles): Single mud cones at a seep field venting gas, mud and water bubbling.
+[[file]]
+path = "audio/ambience/pond/rtb45_bubbles_415609.ogg"
+url = "https://cdn.freesound.org/previews/415/415609_2409224-hq.ogg"
+sha256 = "a1cec5a9ae5d87ba1e5ab23f265551c5e400d90fe959a4927945753979757d31"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RTB45/sounds/415609/"
+author = "RTB45"
+# Pond life (bubbles): An extreme close-up of a geothermal pool quietly bubbling.
+[[file]]
+path = "audio/ambience/pond/paul368_bubbles_410610.ogg"
+url = "https://cdn.freesound.org/previews/410/410610_2971294-hq.ogg"
+sha256 = "9e00d33e4649448535928ddaf2023715b98a434175dfc5ee38605aa55005c385"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Paul368/sounds/410610/"
+author = "Paul368"
+

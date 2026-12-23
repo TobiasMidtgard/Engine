@@ -16,13 +16,23 @@
 //! ([`GAS_HEARD`], [`RISES_HEARD`]). Rain hides them and a
 //! wind ruffling the water stills them (the rings aren't drawn in the gusts either); ice
 //! stops them.
+//!
+//! Recorded where the takes have loaded: each bubble of marsh gas is one of [`takes`]' single
+//! bubbles (gas venting up through mud and water at a seep field, and a pool bubbling close
+//! to), and a fish turning is `angling.rs`'s plop with the drips falling back after it. A
+//! sip off the surface stays modelled.
+
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::{Env, WeatherState};
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Bubble, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound};
 
 /// Water this shallow or shallower (m), and slower (m/s), is a swamp's or a pond's.
@@ -52,6 +62,28 @@ const WIND_STILLS_MS: f32 = 6.0;
 const LOOK_EVERY_S: f64 = 2.0;
 const LOOK_POINTS: usize = 48;
 
+/// Recorded takes (`assets/audio/pondlife.json`): `marsh_gas`, one bubble of gas coming up
+/// and bursting.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/pondlife.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/pondlife.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// How loud a recorded bubble plays (RMS, a tenth of its peak), and a fish's plop.
+pub const GAS_RMS: f32 = 0.014;
+pub const PLOP_RMS: f32 = 0.025;
+
 /// What comes up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rise {
@@ -79,7 +111,28 @@ pub struct RiseSound {
 }
 
 impl RiseSound {
+    /// Modelled.
     pub fn new(fs: f32, what: Rise, seed: u64) -> Self {
+        Self::make(fs, what, seed, None)
+    }
+
+    /// With recorded bubbles and plops where they have loaded (`wait`: offline, load them now).
+    pub fn recorded(
+        fs: f32,
+        what: Rise,
+        seed: u64,
+        recordings: &mut Recordings,
+        wait: bool,
+    ) -> Self {
+        let mut rec = Rec {
+            recordings,
+            wait,
+            rng: Noise::new(seed ^ 0x6d61_7273),
+        };
+        Self::make(fs, what, seed, Some(&mut rec))
+    }
+
+    fn make(fs: f32, what: Rise, seed: u64, mut rec: Option<&mut Rec>) -> Self {
         let mut rng = Noise::new(seed | 1);
         let mut f = Foley::new(fs, Noise::new(seed ^ 0x504f_4e44));
         let mut bubbles = Vec::new();
@@ -90,6 +143,13 @@ impl RiseSound {
                 let mut at = 0.0;
                 for k in 0..n.max(1) {
                     let r = rng.range(0.004, 0.009) * if k == 0 { 1.0 } else { 0.8 };
+                    let loud = if k == 0 { 1.0 } else { rng.range(0.5, 0.9) };
+                    if let Some(rec) = rec.as_deref_mut()
+                        && rec.take(&mut f, "marsh_gas", at, GAS_RMS * loud, 0.31)
+                    {
+                        at += rng.range(0.08, 0.3);
+                        continue;
+                    }
                     bubbles.push(Bubble::new(fs, r, rng.range(0.12, 0.2), 0.35, at));
                     f.strike(
                         at + 0.01,
@@ -104,9 +164,14 @@ impl RiseSound {
             Rise::Fish { big } => {
                 if big {
                     // A fish turning at the top: a low plop, the splash, drips falling back.
-                    bubbles.push(Bubble::new(fs, rng.range(0.016, 0.026), 0.35, 0.6, 0.0));
-                    let s = f.burst(0.005, 0.18, Biquad::highpass(fs, 1_800.0, 0.7), 0.12, 0.004);
-                    s.grains = 0.8;
+                    let plopped =
+                        rec.is_some_and(|rec| rec.take(&mut f, "plop", 0.0, PLOP_RMS, 0.6));
+                    if !plopped {
+                        bubbles.push(Bubble::new(fs, rng.range(0.016, 0.026), 0.35, 0.6, 0.0));
+                        let s =
+                            f.burst(0.005, 0.18, Biquad::highpass(fs, 1_800.0, 0.7), 0.12, 0.004);
+                        s.grains = 0.8;
+                    }
                     for _ in 0..5 {
                         let at = rng.range(0.12, 0.45);
                         bubbles.push(Bubble::new(fs, rng.range(0.0015, 0.003), 0.06, 0.1, at));
@@ -164,6 +229,7 @@ pub struct PondLife {
 }
 
 /// Bursts and rises at the still water near the listener.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pond_sounds(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
@@ -171,6 +237,7 @@ pub(crate) fn pond_sounds(
     env: Env,
     weather: Option<Res<WeatherState>>,
     mut state: ResMut<PondLife>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     let st = &mut *state;
@@ -250,7 +317,9 @@ pub(crate) fn pond_sounds(
                 0.0,
                 rng.range(-1.0, 1.0) as f64,
             );
-        let sound = RiseSound::new(fs, what, audio.next_seed());
+        let seed = audio.next_seed();
+        let wait = audio.is_offline();
+        let sound = RiseSound::recorded(fs, what, seed, &mut recordings, wait);
         let id = audio.play(
             sound,
             PlayOptions::at(p)
@@ -298,5 +367,27 @@ mod tests {
         let rises = RISES_PER_M2_S * 60.0 * 100.0;
         assert!((3.0..5.0).contains(&gas), "{gas}");
         assert!((2.5..4.0).contains(&rises), "{rises}");
+    }
+
+    #[test]
+    fn recorded_bubbles_are_single_short_and_quiet() {
+        use std::path::PathBuf;
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let mut rec = Recordings::with_root(root);
+        let cuts: Vec<_> = takes().iter().flat_map(|t| t.cuts.iter()).collect();
+        assert!(cuts.len() >= 40, "{}", cuts.len());
+        assert!(cuts.iter().all(|c| c.end - c.start < 0.4));
+        for what in [
+            Rise::Gas { n: 1 },
+            Rise::Gas { n: 4 },
+            Rise::Fish { big: true },
+        ] {
+            let mut s = RiseSound::recorded(FS, what, 7, &mut rec, true);
+            let mut out = vec![0.0; (2.0 * FS) as usize];
+            let n = s.fill(&mut out);
+            assert!(n < (1.6 * FS) as usize, "{what:?} {n}");
+            let peak = out[..n].iter().fold(0.0f32, |p, v| p.max(v.abs()));
+            assert!(peak > 0.005 && peak < 0.9, "{what:?} {peak}");
+        }
     }
 }
