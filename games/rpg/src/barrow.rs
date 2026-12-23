@@ -447,6 +447,32 @@ fn grow_turf(world: &mut World) {
         let reach = DVec2::splat(f64::from(r) * 1.1);
         showcase::grass_over(&mut field, mid - reach, mid + reach, top, 0.8);
     }
+    // The meadow grows back round the barrow, grazed short: its footprint cleared it to bare
+    // ground with the other places'. The passage mouth, the back way's cutting and the
+    // robbers' spoil stay bare.
+    let [nx, nz] = field.resolution.map(|r| r as usize);
+    if nx >= 2 && nz >= 2 && field.density.len() == nx * nz {
+        let [sx, sz] = field.size.map(f64::from);
+        let index =
+            |w: f64, size: f64, n: usize| ((w / size + 0.5) * (n - 1) as f64).round() as i64;
+        let [hx, hz] = BARROW_HALF;
+        let spoil = [(2.9, 22.4, 1.5), (-4.0, 23.2, 1.2), (0.9, 24.6, 0.8)];
+        let facade = f64::from(FACADE_Z);
+        for j in index(o.z - hz, sz, nz).max(0)..=index(o.z + hz, sz, nz).min(nz as i64 - 1) {
+            for i in index(o.x - hx, sx, nx).max(0)..=index(o.x + hx, sx, nx).min(nx as i64 - 1) {
+                let x = (i as f64 / (nx - 1) as f64 - 0.5) * sx - o.x;
+                let z = (j as f64 / (nz - 1) as f64 - 0.5) * sz - o.z;
+                let mouth = x.abs() < 1.8 && z > facade - 1.0 && z < facade + 2.2;
+                let cutting = x < -CROWN_R && (z - CROWN_Z).abs() < 2.8;
+                let dug = spoil.iter().any(|(sx, sz, r)| (x - sx).hypot(z - sz) < *r);
+                if mouth || cutting || dug || mound_height(x as f32, z as f32) > 0.04 {
+                    continue;
+                }
+                let k = j * nx as i64 + i;
+                field.density[k as usize] = field.density[k as usize].max(0.55);
+            }
+        }
+    }
     world.insert_resource(Grassed);
 }
 
