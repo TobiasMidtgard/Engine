@@ -1143,6 +1143,53 @@ pub fn float(d: &mut Drawn, p: &Params, paint: Paint) {
                 Mat::Gunmetal,
                 rbox(Vec3::X * 0.03, Vec3::new(0.03, r * 0.4, r * 0.4), 0.01),
             );
+            // The sleeve from the stowage plate into the bladder.
+            add(
+                d,
+                Mat::Fabric(0xc9601f),
+                placed(
+                    revolve(
+                        &[
+                            (0.05, 0.0),
+                            (0.05, r * 0.36),
+                            (cx - r * 0.6, r * 0.3),
+                            (cx - r * 0.6, 0.0),
+                        ],
+                        24,
+                        0.0,
+                        40.0,
+                    ),
+                    y_to_x(),
+                    Vec3::ZERO,
+                ),
+            );
+            // White webbing: two straps over the crown and a belt round the middle.
+            let at = |u: Vec3, v: Vec3, t: f32| {
+                let k = 1.012;
+                Vec3::X * cx
+                    + (Vec3::X * (r * 0.85 * t.cos()) * u.x
+                        + Vec3::new(0.0, r * t.cos(), r * t.cos()) * Vec3::new(0.0, u.y, u.z)
+                        + Vec3::new(0.0, r * t.sin(), r * t.sin()) * v)
+                        * k
+            };
+            let w = (r * 0.03).max(0.012);
+            let mut straps = Vec::new();
+            for (u, v) in [(Vec3::X, Vec3::Y), (Vec3::X, Vec3::Z), (Vec3::Y, Vec3::Z)] {
+                let pts: Vec<Vec3> = (0..=48).map(|i| at(u, v, i as f32 / 48.0 * TAU)).collect();
+                straps.push(pipe(&pts, w, 6));
+            }
+            add(d, Mat::Satin(0xeeede6), merged(straps));
+            // The relief valve on its crown.
+            add(
+                d,
+                Mat::Gunmetal,
+                rod(
+                    Vec3::X * (cx + r * 0.84),
+                    Vec3::X * (cx + r * 0.84 + r * 0.08),
+                    r * 0.07,
+                    16,
+                ),
+            );
         }
         // A buoy: a round float with a reflective band.
         _ => {

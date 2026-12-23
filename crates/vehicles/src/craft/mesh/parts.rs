@@ -383,21 +383,71 @@ fn capsule(d: &mut Drawn, p: &Params, paint: Paint) {
     let windows = if crew >= 3 { 4 } else { 2 };
     let wy = yb + (top - yb) * 0.42;
     let ww = r * 0.24;
-    for k in 0..windows {
-        let a = (k as f32 - (windows as f32 - 1.0) * 0.5) * 0.55 + FRAC_PI_2;
+    let win_a: Vec<f32> = (0..windows)
+        .map(|k| (k as f32 - (windows as f32 - 1.0) * 0.5) * 0.55 + FRAC_PI_2)
+        .collect();
+    // The back shell's thermal tiles, in rows up the cone in two silvery tones, clear of
+    // the windows and the hatch.
+    let lift = (r * 0.005).max(0.004);
+    let (t0, t1) = (yb + r * 0.07, top - r * 0.03);
+    let rows = ((t1 - t0) / (r * 0.3)).round().max(3.0) as usize;
+    let rh = (t1 - t0) / rows as f32;
+    let (mut light, mut dark) = (Vec::new(), Vec::new());
+    for i in 0..rows {
+        let y = t0 + (i as f32 + 0.5) * rh;
+        let rr = rad(y);
+        let cols = ((TAU * rr) / (r * 0.34)).round().max(8.0) as usize;
+        let cw = TAU / cols as f32;
+        for j in 0..cols {
+            let a = (j as f32 + 0.5) * cw + i as f32 * 0.37;
+            let near = |c: f32, half: f32| {
+                let da = (a - c + PI).rem_euclid(TAU) - PI;
+                da.abs() < half / rr + cw * 0.5 && (y - wy).abs() < half + rh * 0.5
+            };
+            if win_a.iter().any(|&c| near(c, ww * 0.68)) || near(-FRAC_PI_2, r * 0.3) {
+                continue;
+            }
+            // Constant angular width, so the gaps stay even as the cone narrows.
+            let m = lathe_plate(rad, a, y, cw * rr * 0.965, rh * 0.94, 0.08, lift);
+            if (i * 7 + j * 3) % 5 < 2 {
+                dark.push(m);
+            } else {
+                light.push(m);
+            }
+        }
+    }
+    d.add(Mat::Satin(0xd9dcdf), merged(light));
+    d.add(Mat::Satin(0xc3c8cd), merged(dark));
+    for &a in &win_a {
         d.add(
             Mat::Trim,
-            skin_plate(&rad, a, wy, ww * 1.25, ww * 1.15, 0.006, 0.5),
+            skin_plate(&rad, a, wy, ww * 1.25, ww * 1.15, lift + 0.006, 0.5),
         );
         d.add(
             Mat::Glass,
-            skin_plate(&rad, a, wy, ww, ww * 0.9, 0.012, 0.6),
+            skin_plate(&rad, a, wy, ww, ww * 0.9, lift + 0.012, 0.6),
         );
     }
-    // Hatch on the far side.
+    // Hatch on the far side, with its frame and a yellow handle.
+    d.add(
+        Mat::Gunmetal,
+        skin_plate(&rad, -FRAC_PI_2, wy, r * 0.56, r * 0.61, lift + 0.002, 0.7),
+    );
     d.add(
         Mat::Satin(paint.trim),
-        skin_plate(&rad, -FRAC_PI_2, wy, r * 0.5, r * 0.55, 0.004, 0.7),
+        skin_plate(&rad, -FRAC_PI_2, wy, r * 0.5, r * 0.55, lift + 0.006, 0.7),
+    );
+    d.add(
+        Mat::Satin(0xe2b43a),
+        skin_plate(
+            &rad,
+            -FRAC_PI_2,
+            wy - r * 0.12,
+            r * 0.16,
+            r * 0.035,
+            lift + 0.012,
+            0.9,
+        ),
     );
     // RCS thruster pods: four around the shoulder of the cone.
     for k in 0..4 {
