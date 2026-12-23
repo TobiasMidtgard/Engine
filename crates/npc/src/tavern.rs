@@ -136,6 +136,9 @@ pub struct Taverns {
     brawled: Vec<(String, i64)>,
     /// Rounds stood for a room, not yet drunk: (room, ale each).
     rounds: Vec<(String, f32)>,
+    /// Brawl losers still lying on the floor as their brawl ends ([`crate::hurt`] takes
+    /// them up), this step.
+    pub(crate) knocked_out: Vec<Entity>,
 }
 
 impl Taverns {
@@ -411,6 +414,11 @@ pub(crate) fn tend_taverns(
     }
     for k in ended.into_iter().rev() {
         let b = t.brawls.remove(k);
+        if let Some((loser, _)) = b.down
+            && pos_of(b.fighters[loser]).is_some()
+        {
+            t.knocked_out.push(b.fighters[loser]);
+        }
         if b.down.is_none() && !b.parted {
             events.push(StoryEvent {
                 kind: "brawl_over".into(),
@@ -567,8 +575,14 @@ pub(crate) fn brawl_want(
 }
 
 /// The inn's poses for anyone this step: cups up, singing, how drunk; and out of a brawl,
-/// fists down, no cheering, up off the floor.
-pub(crate) fn poses(t: &Taverns, me: Entity, now: f64, anim: Option<&mut AnimationParams>) {
+/// fists down, no cheering, up off the floor (unless `kept_down`: hurt, [`crate::hurt`]).
+pub(crate) fn poses(
+    t: &Taverns,
+    me: Entity,
+    now: f64,
+    kept_down: bool,
+    anim: Option<&mut AnimationParams>,
+) {
     let Some(an) = anim else { return };
     let toast = t.raised.iter().any(|r| r.0 == me && r.1 > now);
     let sing = t.songs.iter().any(|s| s.singers.contains(&me));
@@ -582,7 +596,14 @@ pub(crate) fn poses(t: &Taverns, me: Entity, now: f64, anim: Option<&mut Animati
         ("cheer", 0.0),
         ("knocked_down", 0.0),
     ];
-    for (name, v) in names.into_iter().take(if fighting { 3 } else { 6 }) {
+    let n = if fighting {
+        3
+    } else if kept_down {
+        5
+    } else {
+        6
+    };
+    for (name, v) in names.into_iter().take(n) {
         if an.values.get(name).copied().unwrap_or(0.0) != v {
             an.set(name, v);
         }

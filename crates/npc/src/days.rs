@@ -174,10 +174,14 @@ pub enum Activity {
     /// Making ready as a storm brews: sheeting the woodpile or the stall, calling the
     /// children in, running home, looking at the sky ([`crate::storm`]).
     Storm,
+    /// Hurt: lying or sitting where it fell, helped home, limping there ([`crate::hurt`]).
+    Hurt,
+    /// Seeing to one hurt and walking it home ([`crate::hurt`]).
+    Tend,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 56] = [
+    pub const ALL: [Activity; 58] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -234,6 +238,8 @@ impl Activity {
         Activity::Service,
         Activity::Raising,
         Activity::Storm,
+        Activity::Hurt,
+        Activity::Tend,
     ];
 
     pub fn name(self) -> &'static str {
@@ -294,6 +300,8 @@ impl Activity {
             Activity::Raising => "raising",
             Activity::Storm => "storm",
             Activity::Onlook => "onlook",
+            Activity::Hurt => "hurt",
+            Activity::Tend => "tend",
         }
     }
 
@@ -355,7 +363,9 @@ impl Activity {
             | Activity::Snow
             | Activity::Service
             | Activity::Raising
-            | Activity::Storm => Vec::new(),
+            | Activity::Storm
+            | Activity::Hurt
+            | Activity::Tend => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1144,6 +1154,57 @@ fn mourn_want(
         action: "sit".into(),
         ..Default::default()
     }
+}
+
+/// One laid up ([`crate::hurt`]) keeps to its bed at home instead of its day (or sits by
+/// the hearth, with no bed).
+fn abed_want(
+    who: &Resident,
+    me: Entity,
+    day: Want,
+    hour: f64,
+    today: u64,
+    spots: &[SpotInfo],
+    claimed: &[Entity],
+) -> Want {
+    if day.activity == Activity::Sleep || who.home.is_empty() {
+        return day;
+    }
+    let home = |room: &str| crate::law::in_home(room, &who.home);
+    let mine: Vec<Entity> = day.spot.into_iter().collect();
+    let claimed: Vec<Entity> = claimed
+        .iter()
+        .copied()
+        .filter(|c| !mine.contains(c))
+        .collect();
+    for (activity, action) in [(Activity::Sleep, "sleep"), (Activity::Mourn, "sit")] {
+        if let Some(s) = choose_spot(
+            who,
+            me,
+            &activity.spots(),
+            &home,
+            false,
+            false,
+            hour,
+            today,
+            spots,
+            &claimed,
+        ) {
+            return Want {
+                activity: Activity::Sleep,
+                spot: Some(s.entity),
+                at: Some(s.at),
+                facing: Some(s.facing),
+                action: if s.spot.action.is_empty() {
+                    action.into()
+                } else {
+                    s.spot.action.clone()
+                },
+                ..Default::default()
+            };
+        }
+    }
+    day
 }
 
 /// The middle of a room's first box, world space.
@@ -2127,6 +2188,7 @@ pub(crate) struct LawWorld<'w, 's> {
     waterside: ResMut<'w, crate::waterside::Waterside>,
     markets: ResMut<'w, crate::market::Markets>,
     stocks: ResMut<'w, crate::stocks::Stocks>,
+    hurt: ResMut<'w, crate::hurt::Hurt>,
     funerals: ResMut<'w, crate::funeral::Funerals>,
     weddings: ResMut<'w, crate::wedding::Weddings>,
     laundry: ResMut<'w, crate::laundry::Laundry>,
@@ -2370,6 +2432,7 @@ pub(crate) fn live_days(
         let focus: Vec<Entity> = law.focus.iter().collect();
         // The dead of this step drop out of their day; the revived get up again.
         let died: Vec<engine_world::Died> = law.died.read().copied().collect();
+        law.hurt.died.extend(died.iter().map(|d| d.entity));
         let freed = crate::dead::take_in(
             &mut law.deaths,
             died,
@@ -2538,6 +2601,7 @@ pub(crate) fn live_days(
                                 && i.2.fright.is_none()
                                 && i.2.at_body.is_none()
                                 && !law.stocks.busy(i.0)
+                                && !law.hurt.busy(i.0)
                                 && !law.ferries.busy(i.0)
                                 && !law.boats.busy(i.0)
                                 && !law.taverns.busy(i.0)
@@ -2846,6 +2910,7 @@ pub(crate) fn live_days(
                             && i.2.at_body.is_none()
                             && i.2.mourning.is_none()
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0);
                         let home = i.1.home.clone();
@@ -3018,6 +3083,7 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
@@ -3201,6 +3267,7 @@ pub(crate) fn live_days(
                                 && !law.ferries.busy(i.0)
                                 && !law.boats.busy(i.0)
                                 && !law.stocks.busy(i.0)
+                                && !law.hurt.busy(i.0)
                                 && !law.funerals.busy(i.0)
                                 && !law.weddings.busy(i.0)
                                 && !law.laundry.busy(i.0)
@@ -3342,6 +3409,7 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
@@ -3420,6 +3488,7 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
@@ -3490,6 +3559,7 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
@@ -3618,6 +3688,7 @@ pub(crate) fn live_days(
                         && !law.ferries.busy(i.0)
                         && !law.boats.busy(i.0)
                         && !law.stocks.busy(i.0)
+                        && !law.hurt.busy(i.0)
                         && !law.funerals.busy(i.0)
                         && !law.weddings.busy(i.0)
                         && !law.laundry.busy(i.0)
@@ -3823,6 +3894,7 @@ pub(crate) fn live_days(
                         && !law.ferries.busy(i.0)
                         && !law.boats.busy(i.0)
                         && !law.stocks.busy(i.0)
+                        && !law.hurt.busy(i.0)
                         && !law.funerals.busy(i.0)
                         && !law.weddings.busy(i.0)
                         && !law.laundry.busy(i.0)
@@ -4047,6 +4119,7 @@ pub(crate) fn live_days(
                         && i.2.at_body.is_none()
                         && i.2.mourning.is_none()
                         && !law.stocks.busy(i.0)
+                        && !law.hurt.busy(i.0)
                         && !law.funerals.busy(i.0)
                         && !law.weddings.busy(i.0);
                     let at_home = i.1.block_for(hour, day, wd).is_some_and(|b| {
@@ -4290,6 +4363,7 @@ pub(crate) fn live_days(
                                         && i.2.mourning.is_none()
                                         && i.2.chat.is_none()
                                         && !law.stocks.busy(i.0)
+                                        && !law.hurt.busy(i.0)
                                         && !law.funerals.busy(i.0)
                                         && !law.weddings.busy(i.0),
                                 }
@@ -4416,6 +4490,7 @@ pub(crate) fn live_days(
                                     && i.2.at_body.is_none()
                                     && i.2.mourning.is_none()
                                     && !law.stocks.busy(i.0)
+                                    && !law.hurt.busy(i.0)
                                     && !law.funerals.busy(i.0)
                                     && !law.weddings.busy(i.0),
                             }
@@ -4511,6 +4586,7 @@ pub(crate) fn live_days(
                                 && i.2.at_body.is_none()
                                 && i.2.mourning.is_none()
                                 && !law.stocks.busy(i.0)
+                                && !law.hurt.busy(i.0)
                                 && !law.funerals.busy(i.0)
                                 && !law.weddings.busy(i.0),
                             far: i.8,
@@ -4701,6 +4777,7 @@ pub(crate) fn live_days(
                         && i.2.at_body.is_none()
                         && i.2.mourning.is_none()
                         && !law.stocks.busy(i.0)
+                        && !law.hurt.busy(i.0)
                         && !law.funerals.busy(i.0)
                         && !law.weddings.busy(i.0);
                     // Its free hours at home (not its meal, not its bed), or an evening at the
@@ -4805,6 +4882,7 @@ pub(crate) fn live_days(
                     && i.2.at_body.is_none()
                     && i.2.mourning.is_none()
                     && !law.stocks.busy(i.0)
+                    && !law.hurt.busy(i.0)
                     && !law.funerals.busy(i.0)
                     && !law.weddings.busy(i.0);
                 // Its free hours: at home by the fire, or about (not at the market, the inn).
@@ -4912,6 +4990,7 @@ pub(crate) fn live_days(
                         && i.2.at_body.is_none()
                         && i.2.mourning.is_none()
                         && !law.stocks.busy(i.0)
+                        && !law.hurt.busy(i.0)
                         && !law.funerals.busy(i.0)
                         && !law.weddings.busy(i.0);
                     // Out and about with nothing in hand (its block's standing about).
@@ -4997,6 +5076,7 @@ pub(crate) fn live_days(
                         && i.2.at_body.is_none()
                         && i.2.mourning.is_none()
                         && !law.stocks.busy(i.0)
+                        && !law.hurt.busy(i.0)
                         && !law.funerals.busy(i.0)
                         && !law.weddings.busy(i.0);
                     // Its block keeps it out in the wet (the watch): it stays out.
@@ -5143,6 +5223,7 @@ pub(crate) fn live_days(
                         && !law.ferries.busy(i.0)
                         && !law.boats.busy(i.0)
                         && !law.stocks.busy(i.0)
+                        && !law.hurt.busy(i.0)
                         && !law.funerals.busy(i.0)
                         && !law.weddings.busy(i.0)
                         && !law.laundry.busy(i.0)
@@ -5405,6 +5486,7 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
@@ -5589,6 +5671,7 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
@@ -5719,6 +5802,7 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
+                            && !law.hurt.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
@@ -5968,7 +6052,8 @@ pub(crate) fn live_days(
                             && i.2.hue.is_none()
                             && i.2.fright.is_none()
                             && i.2.at_body.is_none()
-                            && i.2.mourning.is_none(),
+                            && i.2.mourning.is_none()
+                            && !law.hurt.busy(i.0),
                     })
                 })
                 .collect();
@@ -5982,6 +6067,108 @@ pub(crate) fn live_days(
                 &mut events,
                 &mut law.barks,
             );
+        }
+        // The hurt: down where they fell, seen to, walked home, abed.
+        if std::env::var("NOHURT").is_err() {
+            let knocked = std::mem::take(&mut law.taverns.knocked_out);
+            law.hurt.knocked.extend(knocked);
+            let hurt = &law.hurt;
+            let stirring = !hurt.cases().is_empty()
+                || !hurt.blows.is_empty()
+                || !hurt.heard.is_empty()
+                || !hurt.knocked.is_empty();
+            let folk: Vec<crate::hurt::Folk> = if !stirring || hurt.quiet {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .map(|i| crate::hurt::Folk {
+                        who: i.0,
+                        pos: i.3.translation,
+                        facing: (i.3.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or_zero(),
+                        id: i.1.id.clone(),
+                        house: i
+                            .1
+                            .groups
+                            .iter()
+                            .find(|g| g.starts_with("household."))
+                            .cloned()
+                            .unwrap_or_else(|| i.1.home.clone()),
+                        child: crate::play::child(i.1),
+                        frail: crate::errands::frail(&i.1.groups),
+                        calm: i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && !law.night.busy(i.0)
+                            && !law.stocks.busy(i.0)
+                            && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0)
+                            && !law.cutpurses.busy(i.0)
+                            && law.taverns.brawl_of(i.0).is_none(),
+                        asleep: i.2.activity == Activity::Sleep && i.2.phase == Phase::Using,
+                        resting: i.8,
+                    })
+                    .collect()
+            };
+            // Each one hurt: its door (outside its home), else its bed.
+            let doors: Vec<(Entity, Option<DVec3>)> = hurt
+                .cases()
+                .iter()
+                .filter_map(|c| {
+                    let r = residents.get(c.who).ok()?;
+                    let home = r.1.home.as_str();
+                    if home.is_empty() {
+                        return Some((c.who, None));
+                    }
+                    let door = way_out(indoors, &infos, &w.ground, home)
+                        .map(|d| d.0)
+                        .or_else(|| {
+                            infos
+                                .iter()
+                                .filter(|s| {
+                                    matches!(s.spot.kind, SpotKind::Bed | SpotKind::Chair)
+                                        && crate::law::in_home(&s.room, home)
+                                })
+                                .map(|s| s.at)
+                                .next()
+                        });
+                    Some((c.who, door))
+                })
+                .collect();
+            let sees = |f: &crate::hurt::Folk, mark: DVec3| {
+                crate::law::notices(
+                    &sight,
+                    f.pos + DVec3::Y * 1.6,
+                    f.facing,
+                    mark,
+                    crate::hurt::SEE_M,
+                    false,
+                    &[f.who],
+                )
+            };
+            // Bound only when asked: binding the grid early drops stale chunks out of turn.
+            let mut clear = |q: DVec3| w.nav.ctx(&w.world, &w.ground, &w.water).walkable(q);
+            law.hurt.tend(
+                &folk,
+                &doors,
+                &sees,
+                &mut clear,
+                now,
+                clock.total_hours(),
+                &mut events,
+            );
+            for (who, at, line) in std::mem::take(&mut law.hurt.said) {
+                law.barks.say_quietly(now, who, line, at);
+            }
+            for (who, name) in std::mem::take(&mut law.hurt.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
         }
         crate::chat::tend_chats(
             &mut law.chats,
@@ -6002,6 +6189,7 @@ pub(crate) fn live_days(
             // (Nobody stops for a word on the way to their pitch, the well, the lamps.)
             &|e| {
                 law.stocks.busy(e)
+                    || law.hurt.busy(e)
                     || law.funerals.busy(e)
                     || law.weddings.busy(e)
                     || law.laundry.busy(e)
@@ -6213,6 +6401,7 @@ pub(crate) fn live_days(
                     && i.2.at_body.is_none()
                     && i.2.mourning.is_none()
                     && !law.stocks.busy(i.0)
+                    && !law.hurt.busy(i.0)
                     && !law.funerals.busy(i.0)
                     && !law.weddings.busy(i.0);
                 let free = at_home
@@ -6567,7 +6756,17 @@ pub(crate) fn live_days(
             standing: matches!(st.phase, Phase::Idle | Phase::Using),
         };
         // Cups up, singing, how drunk.
-        crate::tavern::poses(&law.taverns, me, now, anim.as_deref_mut());
+        crate::tavern::poses(
+            &law.taverns,
+            me,
+            now,
+            law.hurt.keeps_down(me),
+            anim.as_deref_mut(),
+        );
+        // Down hurt, leaning on a helper, limping; kneeling by one, holding one up.
+        if let Some(an) = anim.as_deref_mut() {
+            law.hurt.pose(me, now, an);
+        }
         let emergency = st.alarm.is_some()
             || errand.is_some()
             || st.fright.is_some()
@@ -6575,6 +6774,8 @@ pub(crate) fn live_days(
             || st.hue.is_some()
             || st.chat.is_some()
             || st.at_body.is_some()
+            || law.hurt.case_of(me).is_some()
+            || law.hurt.helping(me).is_some()
             || law.regards.busy(me)
             || law.notices.busy(me)
             || law.word.wary_of(me).is_some()
@@ -6618,6 +6819,9 @@ pub(crate) fn live_days(
         });
         let wanted = if let Some(wn) = crate::stocks::held_want(&law.stocks, &around) {
             // Locked in the stocks, or walked there: nothing else.
+            wn
+        } else if let Some(wn) = law.hurt.want(&around) {
+            // Hurt and down, helped home; or seeing to one hurt.
             wn
         } else if let Some(mut alarm) = st.alarm {
             let wn = fire_want(
@@ -6968,6 +7172,10 @@ pub(crate) fn live_days(
                     if st.mourning.is_some() {
                         day = mourn_want(who, me, day, clock.hour(), clock.day(), &infos, &claimed);
                     }
+                    // Laid up: abed at home.
+                    if law.hurt.abed(me) {
+                        day = abed_want(who, me, day, clock.hour(), clock.day(), &infos, &claimed);
+                    }
                     // A watch with two posts or more walks them in a ring.
                     let posts: Vec<(DVec3, Vec3)> = match day.block {
                         Some(b) if day.activity == Activity::Guard && !day.sheltering => {
@@ -7238,6 +7446,25 @@ pub(crate) fn live_days(
                     yaw: None,
                     blend: 0.3,
                     walk: false,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // Hurt where it fell, or beside its helper; a helper kneeling by it.
+            let pose_of = |e: Entity| {
+                bodies.get(e).ok().map(|b| {
+                    (
+                        b.translation,
+                        (b.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or_zero(),
+                    )
+                })
+            };
+            if let Some(h) = law.hurt.hold(me, now, &pose_of) {
+                hold = Some(Hold {
+                    at: h.at,
+                    yaw: h.yaw,
+                    blend: h.blend,
+                    walk: h.walk,
                 });
                 *intent = MoveIntent::default();
                 break 'body;
@@ -7871,6 +8098,10 @@ pub(crate) fn live_days(
                         1.0
                     };
                     let mut speed = if st.run { pace } else { walk / run * pace };
+                    // Walking one hurt home, or limping: their pace.
+                    if law.hurt.slow(me) {
+                        speed = speed.min(crate::hurt::SUPPORT_MPS / run);
+                    }
                     // Home from the inn the worse for drink: slower, weaving.
                     let mut dir = dir.normalize_or_zero();
                     let drunk = law.taverns.drunk(me);
@@ -7884,7 +8115,10 @@ pub(crate) fn live_days(
                     // narrow way to whoever is on it or there first.
                     let mut v = dir * speed * run;
                     let mut look = (len > 0.05).then_some(dir);
-                    if !law.passing.quiet {
+                    // (Walking one hurt home on its arm, it keeps its line: the street gives
+                    // way to them, and it doesn't step away from the one on its arm.)
+                    let leading = law.hurt.helping(me).is_some_and(|c| c.led());
+                    if !law.passing.quiet && !leading {
                         let way = if law.passing.needs_scan(me, now) {
                             let mut ctx = w.nav.ctx(&w.world, &w.ground, &w.water);
                             law.passing.scan_for(me, now, pos, &nav.path, &mut ctx)

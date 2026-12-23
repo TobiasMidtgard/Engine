@@ -47,6 +47,7 @@ pub mod habitat;
 pub mod haul;
 pub mod hawker;
 pub mod hunt;
+pub mod hurt;
 pub mod instinct;
 pub mod intent_body;
 pub mod lamp;
@@ -194,6 +195,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<boats::Boats>()
             .init_resource::<market::Markets>()
             .init_resource::<stocks::Stocks>()
+            .init_resource::<hurt::Hurt>()
             .init_resource::<funeral::Funerals>()
             .init_resource::<wedding::Weddings>()
             .init_resource::<laundry::Laundry>()

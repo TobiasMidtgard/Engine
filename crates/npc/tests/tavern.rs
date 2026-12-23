@@ -248,9 +248,19 @@ fn two_who_have_had_far_too_much_brawl_and_the_room_stands_round() {
     }
     // Back to their evening, fists down.
     assert!(app.world.resource::<Taverns>().brawls.is_empty());
+    // One knocked down stays down hurt till someone helps them up (`engine_npc::hurt`).
+    let loser = (over[0].amount > 0.5).then(|| over[0].target.unwrap());
+    let hurt = app.world.resource::<engine_npc::hurt::Hurt>();
     for &d in &[smith, merchant] {
         assert_ne!(state(&app, d).activity, Activity::Brawl);
         assert_eq!(param(&app, d, "brawl"), 0.0);
-        assert_eq!(param(&app, d, "knocked_down"), 0.0);
+        if Some(d) == loser {
+            assert!(
+                hurt.case_of(d).is_some() || hurt.abed(d),
+                "the loser just got up"
+            );
+        } else if !hurt.helping(d).is_some_and(|c| c.tended()) {
+            assert_eq!(param(&app, d, "knocked_down"), 0.0);
+        }
     }
 }

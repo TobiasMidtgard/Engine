@@ -352,6 +352,7 @@ pub(crate) fn hear_crimes(
     mut funerals: ResMut<crate::funeral::Funerals>,
     mut weddings: ResMut<crate::wedding::Weddings>,
     mut criers: ResMut<crate::crier::Criers>,
+    mut hurt: ResMut<crate::hurt::Hurt>,
 ) {
     // The night's noises and answers to the watch, for the villagers' step.
     night.noises.clear();
@@ -365,6 +366,8 @@ pub(crate) fn hear_crimes(
             "answered" => night.answered.extend(ev.actor),
             "disguise" | "undisguise" | "talked_past" | "seen_through" => disguises.hear(ev),
             "drink" | "round" => taverns.hear(ev),
+            // The game hurts someone (target, amount how badly 0..1).
+            "hurt" => hurt.heard.extend(ev.target.map(|t| (t, ev.amount))),
             // The court's sentence: the petty ones sit in the stocks.
             "punished" => stocks.heard.extend(ev.actor.map(|a| (a, ev.item.clone()))),
             // The game buries someone now (item their id; place their household).
@@ -428,6 +431,7 @@ pub(crate) fn hear_crimes(
         if h.kind == DamageKind::Bleed || h.amount <= 0.0 || !residents.contains(h.target) {
             continue;
         }
+        hurt.blows.push((h.target, f64::from(h.amount), h.source));
         let Some(culprit) = h.source.filter(|s| !residents.contains(*s)) else {
             continue;
         };

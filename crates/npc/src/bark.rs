@@ -269,6 +269,14 @@ pub enum BarkLine {
     SomeBlow,
     /// Woken from a drugged or spellbound sleep, getting up: "Wha... what happened?"
     Woken,
+    /// Hurt and down, calling for help: "Help... someone..."
+    HelpMe,
+    /// Kneeling by one knocked flat: "Easy now, I've got you."
+    EasyNow,
+    /// Getting the hurt up: "Up you come. Lean on me."
+    LeanOnMe,
+    /// At the hurt one's door, letting go: "In you go. Rest now."
+    RestNow,
 }
 
 impl BarkLine {
@@ -396,6 +404,10 @@ impl BarkLine {
             BarkLine::InsideNow => "inside_now",
             BarkLine::SomeBlow => "some_blow",
             BarkLine::Woken => "woken",
+            BarkLine::HelpMe => "help_me",
+            BarkLine::EasyNow => "easy_now",
+            BarkLine::LeanOnMe => "lean_on_me",
+            BarkLine::RestNow => "rest_now",
         }
     }
 }
@@ -936,6 +948,30 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Did I... fall asleep?",
             "Ugh. What hit me?",
         ],
+        HelpMe => &[
+            "Help... someone...",
+            "Ohh... my head...",
+            "I can't get up... help me...",
+            "Somebody... please...",
+        ],
+        EasyNow => &[
+            "Easy now, I've got you.",
+            "Can you hear me? Don't try to move yet.",
+            "Lie still a moment. You took a fair knock.",
+            "Shh, shh. You're all right.",
+        ],
+        LeanOnMe => &[
+            "Up you come. Lean on me.",
+            "Arm round my neck. That's it.",
+            "Slowly now. I've got you.",
+            "On three. One, two...",
+        ],
+        RestNow => &[
+            "In you go. Rest now.",
+            "Get yourself to bed. I'll look in later.",
+            "You'll be right in a day or two.",
+            "Mind the step. Off to bed with you.",
+        ],
         AfterChurch => &[
             "A fine sermon today.",
             "Did you hear, the miller's girl is to be wed.",
@@ -1019,7 +1055,7 @@ pub fn kind_of(line: BarkLine) -> LineKind {
 pub fn mood_of(line: BarkLine) -> &'static str {
     use BarkLine::*;
     match line {
-        Run | Murder | FoundDead | Mercy | TheWashing | ComeQuiet => "afraid",
+        Run | Murder | FoundDead | Mercy | TheWashing | ComeQuiet | HelpMe => "afraid",
         HueAndCry | FetchGuard | Halt | GetOut | WatchIt | NotOneOfUs | NoWatchman
         | WhatDidYouSay | AndStayDown | TakeItOutside | Jeer | EyeOnYou | PurseGone => "angry",
         Keen | Prayer => "sad",
