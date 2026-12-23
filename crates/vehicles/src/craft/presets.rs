@@ -1965,7 +1965,7 @@ pub fn crew_launcher() -> CraftDesign {
     d.livery = Livery {
         primary: 0xf1f1ec,
         secondary: 0x17191d,
-        accent: 0xc8452c,
+        accent: TEAL,
         trim: 0x8a8f96,
         ..Livery::default()
     };
@@ -1973,6 +1973,7 @@ pub fn crew_launcher() -> CraftDesign {
     // A shorter upper stage: the crew ship is a fortieth of the satellite stack's mass, and
     // the full one (thrust to weight 0.75 at staging) sagged to 47 km before it gained speed.
     reusable_stages(&mut d, deck, r, 11.0);
+    launcher_marks(&mut d);
     d
 }
 

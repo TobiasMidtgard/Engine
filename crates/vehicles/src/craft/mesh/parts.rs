@@ -873,7 +873,23 @@ fn tank(d: &mut Drawn, p: &Params, paint: Paint) {
     }
     // Painted tanks carry an accent band near the top; foam ones their bare-metal domes.
     match mat {
-        Mat::Panels(_) if l > 1.2 => {
+        Mat::Panels(c) if l > 1.2 => {
+            // Big tanks show the welds between their barrel sections (about 2.4 m rolled
+            // rings) as faint seams, and the bulkhead welds a little in from each end.
+            if r > 1.5 {
+                let n = (l / 2.4).round().max(2.0) as usize;
+                let mut seams = Vec::new();
+                for k in 1..n {
+                    let y = -l * 0.5 + l * k as f32 / n as f32;
+                    seams.push(ring(y, r, 0.035, 0.003, seg));
+                }
+                for y in [-l * 0.5 + r * 0.35, l * 0.5 - r * 0.35] {
+                    seams.push(ring(y, r, 0.06, 0.004, seg));
+                }
+                let k = 0.86;
+                let shade = |sh: u32| (((((c >> sh) & 0xff) as f32) * k) as u32) << sh;
+                d.add(Mat::Satin(shade(16) | shade(8) | shade(0)), merged(seams));
+            }
             let bw = (l * 0.035).clamp(0.12, 1.2);
             d.add(
                 Mat::Satin(paint.accent),
