@@ -55,6 +55,10 @@ pub enum Kit {
     Cloak,
     /// A coil of rope hanging from the right fist (tying wrists).
     Rope,
+    /// A bandage roll, its free end hanging (binding a wound, tend.rs).
+    Roll,
+    /// A stopped leather flask (giving one fainted a drink).
+    Flask,
 }
 
 /// The coil is in the fist from here until the knot is pulled tight (the animation's tie, s).
@@ -63,6 +67,13 @@ const LEATHER: u32 = 0x6a4428;
 const CORD: u32 = 0xc9a35a;
 const WOOL: u32 = 0x5c2328;
 const HEMP: u32 = 0x9a8458;
+/// The roll is in the fist while the linen is wound, the flask while it is held out (the
+/// animation's first aid, s).
+const ROLL_FROM: f32 = 2.6;
+const FLASK_HELD: (f32, f32) = (1.8, 5.2);
+const LINEN: u32 = 0xd8cfbd;
+const FLASK_LEATHER: u32 = 0x5a3a22;
+const CORK: u32 = 0x9a7a52;
 
 /// A part of a tool in the hero's hand.
 #[derive(Component, Debug, Clone, Copy)]
@@ -101,6 +112,12 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
             clips::TIE_WRISTS => (ROPE_FROM..clips::BOUND_TIGHT_AT)
                 .contains(&t)
                 .then_some(Kit::Rope),
+            clips::BIND_LEG => (ROLL_FROM..clips::BOUND_AT)
+                .contains(&t)
+                .then_some(Kit::Roll),
+            clips::GIVE_DRINK => (FLASK_HELD.0..FLASK_HELD.1)
+                .contains(&t)
+                .then_some(Kit::Flask),
             _ => None,
         };
         if kit.is_some() {
@@ -130,7 +147,7 @@ pub fn tool(kit: Kit) -> Option<Tool> {
         Kit::Loot => Tool::Loot,
         Kit::Whet => Tool::Whet,
         Kit::Dagger => Tool::Dagger,
-        Kit::Purse | Kit::Cloak | Kit::Rope => return None,
+        Kit::Purse | Kit::Cloak | Kit::Rope | Kit::Roll | Kit::Flask => return None,
     })
 }
 
@@ -145,13 +162,73 @@ pub fn parts(kit: Kit) -> Vec<Part> {
     }
 }
 
-/// The purse, the cloak and the coil, in the animation module's shapes and colours.
+/// The purse, the cloak, the coil, the roll and the flask, in the animation module's shapes
+/// and colours.
 fn own_parts(kit: Kit) -> Vec<Part> {
     let leather = || StandardMaterial::hex(LEATHER).with_roughness(0.8);
     let cord = || StandardMaterial::hex(CORD).with_roughness(0.9);
     let wool = || StandardMaterial::hex(WOOL).with_roughness(0.97);
     let hemp = || StandardMaterial::hex(HEMP).with_roughness(0.95);
+    let linen = || StandardMaterial::hex(LINEN).with_roughness(0.95);
+    let flask = || StandardMaterial::hex(FLASK_LEATHER).with_roughness(0.75);
     match kit {
+        Kit::Roll => vec![
+            (
+                "hand_r",
+                Shape::Cylinder {
+                    radius: 0.028,
+                    height: 0.075,
+                    segments: 20,
+                },
+                linen(),
+                Vec3::new(0.0, -0.075, -0.02),
+                Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+            ),
+            (
+                "hand_r",
+                Shape::Cuboid {
+                    size: [0.05, 0.16, 0.004],
+                },
+                linen(),
+                Vec3::new(0.0, -0.17, -0.03),
+                Quat::from_rotation_x(0.2),
+            ),
+        ],
+        Kit::Flask => vec![
+            (
+                "hand_r",
+                Shape::RoundedCuboid {
+                    size: [0.06, 0.15, 0.11],
+                    radius: 0.028,
+                    segments: 0,
+                },
+                flask(),
+                Vec3::new(0.0, -0.08, -0.03),
+                Quat::IDENTITY,
+            ),
+            (
+                "hand_r",
+                Shape::Cylinder {
+                    radius: 0.013,
+                    height: 0.05,
+                    segments: 14,
+                },
+                flask(),
+                Vec3::new(0.0, 0.01, -0.06),
+                Quat::IDENTITY,
+            ),
+            (
+                "hand_r",
+                Shape::Cylinder {
+                    radius: 0.011,
+                    height: 0.02,
+                    segments: 12,
+                },
+                StandardMaterial::hex(CORK).with_roughness(0.9),
+                Vec3::new(0.0, 0.04, -0.06),
+                Quat::IDENTITY,
+            ),
+        ],
         Kit::Purse => {
             // In the palm, the neck up past the thumb.
             let at = Vec3::new(0.0, -0.08, -0.03);

@@ -536,6 +536,14 @@
     },
     {
      "level": 1,
+     "item": "waterskin",
+     "count": [
+      1,
+      2
+     ]
+    },
+    {
+     "level": 1,
      "item": "healing_potion",
      "count": [
       1,
@@ -915,6 +923,14 @@
     },
     {
      "level": 1,
+     "item": "waterskin",
+     "count": [
+      1,
+      1
+     ]
+    },
+    {
+     "level": 1,
      "item": "mending_draught",
      "count": [
       1,
@@ -1229,6 +1245,14 @@
      "count": [
       1,
       2
+     ]
+    },
+    {
+     "level": 1,
+     "item": "waterskin",
+     "count": [
+      1,
+      1
      ]
     },
     {

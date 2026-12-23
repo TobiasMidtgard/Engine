@@ -299,6 +299,7 @@ fn hold(world: &mut World, e: Entity, at: DVec3, face: Vec3) {
 /// What would stop the hero taking hold of one now.
 fn busy(world: &World) -> bool {
     escorting(world).is_some()
+        || crate::tend::tending(world).is_some()
         || crate::bound::tying(world).is_some()
         || crate::frisk::frisking(world).is_some()
         || crate::strip::stripping(world).is_some()

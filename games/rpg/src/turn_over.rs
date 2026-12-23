@@ -162,6 +162,7 @@ pub fn roll(world: &mut World, body: Entity) -> bool {
         || crate::bodies::carrying(world).is_some()
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()
+        || crate::tend::tending(world).is_some()
         || crate::takedown::busy(world)
         || crate::bodies::hidden(world, body)
     {

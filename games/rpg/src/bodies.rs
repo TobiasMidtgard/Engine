@@ -991,6 +991,7 @@ fn offer_hide(world: &mut World) {
         || crate::turn_over::rolling(world)
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()
+        || crate::tend::tending(world).is_some()
         || crate::strip::stripping(world).is_some();
     let carried = world.get_resource::<Carrying>().map(|c| (c.body, c.phase));
     let now = match carried {

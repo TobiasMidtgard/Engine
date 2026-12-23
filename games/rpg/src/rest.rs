@@ -23,6 +23,17 @@ pub const SETTLED_M: f64 = 150.0;
 /// Chase is the open woods and meadow east of the farm gate (STAND-IN).
 pub const PRESERVES: [(&str, [f64; 3], f64); 1] = [("reeves_chase", [40.0, 0.0, 40.0], 40.0)];
 
+/// Why no rest is allowed while anyone's fight is with the hero (and what holds the big
+/// cards back, titles.rs and beyond.rs).
+pub const ENEMIES_NEAR: &str = "you can't rest with enemies near";
+
+/// Whether a fight is on round the hero (as of the last look, a quarter second ago).
+pub fn fight_on(world: &World) -> bool {
+    world
+        .get_resource::<RestHere>()
+        .is_some_and(|r| r.blocked.as_deref() == Some(ENEMIES_NEAR))
+}
+
 /// The preserve whose ring holds `p` (world), if any.
 pub fn preserve_at(world: &World, p: DVec3) -> Option<&'static str> {
     let site = world.get_resource::<crate::stage::Site>()?;
@@ -67,7 +78,7 @@ pub fn watch_rest(world: &mut World, mut every: Local<u32>) {
         .get::<LocomotionState>(h)
         .map_or(LocomotionMode::Idle, |l| l.mode);
     let blocked = if fighting || hunted {
-        Some("you can't rest with enemies near".to_string())
+        Some(ENEMIES_NEAR.to_string())
     } else if matches!(mode, LocomotionMode::Air) {
         Some("you can't rest in the air".to_string())
     } else if matches!(mode, LocomotionMode::Swim) {

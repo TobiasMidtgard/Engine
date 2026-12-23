@@ -659,11 +659,15 @@ fn cards(world: &mut World) {
         .is_some_and(|r| r.showing());
     // A card over a sheet (a bench, a table) would cross its rows: it waits until it closes.
     let sheet = screens::sheet_open(world);
+    // Nor in a fight (the middle of the picture is the fight's).
+    let fight = crate::rest::fight_on(world);
     let Some(mut c) = world.get_resource_mut::<Cards>() else {
         return;
     };
     // A sheet opened over a card: the card steps aside and comes back when it closes.
-    if sheet && let Some((card, _)) = c.showing.take() {
+    if (sheet || fight)
+        && let Some((card, _)) = c.showing.take()
+    {
         c.queue.push_front(card);
         if let Some(s) = screens::find_screen(world, CARD) {
             screens::close_screen(world, s, false);
@@ -681,7 +685,7 @@ fn cards(world: &mut World) {
         }
         None => false,
     };
-    let next = if title_up || sheet {
+    let next = if title_up || sheet || fight {
         None
     } else {
         c.queue.pop_front()

@@ -8037,7 +8037,7 @@ fn steps() -> Vec<Step> {
                 to_hour(w, 16.75);
                 plain_for_tour(w);
                 if named(w, WENNA).is_none() {
-                    let p = lane_at(w, -7.0, 8.5);
+                    let p = down_lane(w, -7.0, 8.5);
                     call(
                         w,
                         "game.people",
@@ -8163,7 +8163,7 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 close_menus(w);
                 if named(w, "Tam Kell").is_none() {
-                    let p = lane_at(w, -4.0, 12.0);
+                    let p = down_lane(w, -4.0, 12.0);
                     call(
                         w,
                         "game.people",
@@ -8171,7 +8171,7 @@ fn steps() -> Vec<Step> {
                     );
                 }
                 if named(w, "Hild Saddler").is_none() {
-                    let p = lane_at(w, -4.0, 26.0);
+                    let p = down_lane(w, -4.0, 26.0);
                     call(
                         w,
                         "game.people",
@@ -8184,8 +8184,8 @@ fn steps() -> Vec<Step> {
                         tracing::warn!("tour: no Tam or Hild");
                         return;
                     };
-                    let at = lane_at(w, -4.0, 12.0);
-                    let up = lane_at(w, -4.0, 22.0) - at;
+                    let at = down_lane(w, -4.0, 12.0);
+                    let up = down_lane(w, -4.0, 22.0) - at;
                     if let Some(mut t) = w.get_mut::<Transform>(tam) {
                         t.translation = at;
                         if let Some(q) = crate::alarm::facing_turn(up.as_vec3()) {
@@ -8260,7 +8260,7 @@ fn steps() -> Vec<Step> {
                 cords_for_tour(w);
                 bring(w, "edda", "Edda Brand");
                 if named(w, SORREL).is_none() {
-                    let p = lane_at(w, -6.0, 30.0);
+                    let p = down_lane(w, -6.0, 30.0);
                     call(
                         w,
                         "game.people",
@@ -8382,8 +8382,8 @@ fn steps() -> Vec<Step> {
                     tracing::warn!("tour: no Edda Brand");
                     return;
                 };
-                let post = lane_at(w, -7.0, 16.0);
-                let up = lane_at(w, -7.0, 26.0) - post;
+                let post = down_lane(w, -7.0, 16.0);
+                let up = down_lane(w, -7.0, 26.0) - post;
                 stand(w, edda, post, up);
                 let me = post + up.normalize_or(DVec3::Z) * 2.6;
                 hero_at(w, me, (post - me).as_vec3(), 3.2, -0.14);
@@ -8475,7 +8475,7 @@ fn steps() -> Vec<Step> {
                 settle_the_law(w);
                 quiet_the_hue(w);
                 if named(w, WENNA).is_none() {
-                    let p = lane_at(w, -7.0, 8.5);
+                    let p = down_lane(w, -7.0, 8.5);
                     call(
                         w,
                         "game.people",
@@ -8483,7 +8483,7 @@ fn steps() -> Vec<Step> {
                     );
                 }
                 if named(w, "Hild Saddler").is_none() {
-                    let p = lane_at(w, -4.0, 40.0);
+                    let p = down_lane(w, -4.0, 40.0);
                     call(
                         w,
                         "game.people",
@@ -8493,8 +8493,8 @@ fn steps() -> Vec<Step> {
                 do_soon(w, 3, |w| {
                     // Hild well up the lane, her back to it, till Wenna shouts.
                     if let Some(hild) = named(w, "Hild Saddler") {
-                        let at = lane_at(w, -4.0, 40.0);
-                        let away = lane_at(w, -4.0, 50.0) - at;
+                        let at = down_lane(w, -4.0, 40.0);
+                        let away = down_lane(w, -4.0, 50.0) - at;
                         stand(w, hild, at, away);
                     }
                     wenna_in_the_lane(w);
@@ -8524,7 +8524,7 @@ fn steps() -> Vec<Step> {
                     });
                     crate::bound::tie(w, None, v);
                     let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
-                    let me = lane_at(w, -4.2, 3.5);
+                    let me = down_lane(w, -4.2, 3.5);
                     hero_at(w, me, (at - me).as_vec3(), 3.6, -0.14);
                 });
                 do_soon(w, 200, |w| {
@@ -8533,7 +8533,8 @@ fn steps() -> Vec<Step> {
                     // Hild nearer, facing down the lane toward her, free to come.
                     let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
                     if let Some(hild) = named(w, "Hild Saddler") {
-                        let from = at + (lane_at(w, -4.0, 40.0) - at).normalize_or(DVec3::Z) * 13.0;
+                        let from =
+                            at + (down_lane(w, -4.0, 40.0) - at).normalize_or(DVec3::Z) * 13.0;
                         if let Some(mut t) = w.get_mut::<Transform>(hild) {
                             t.translation = DVec3::new(from.x, t.translation.y, from.z);
                             if let Some(q) = crate::alarm::facing_turn((at - from).as_vec3()) {
@@ -8577,7 +8578,7 @@ fn steps() -> Vec<Step> {
                 fresh_sorrel(w);
                 bring(w, "edda", "Edda Brand");
                 if named(w, "Hild Saddler").is_none() {
-                    let p = lane_at(w, -2.0, 46.0);
+                    let p = down_lane(w, -2.0, 46.0);
                     call(
                         w,
                         "game.people",
@@ -8588,8 +8589,8 @@ fn steps() -> Vec<Step> {
                     sorrel_tied_awake(w);
                     // Hild well off, out of the way till the march comes past.
                     if let Some(hild) = named(w, "Hild Saddler") {
-                        let at = lane_at(w, -2.0, 46.0);
-                        let away = lane_at(w, -2.0, 56.0) - at;
+                        let at = down_lane(w, -2.0, 46.0);
+                        let away = down_lane(w, -2.0, 56.0) - at;
                         stand(w, hild, at, away);
                     }
                 });
@@ -8654,7 +8655,7 @@ fn steps() -> Vec<Step> {
                 // The camera first: the stick is pushed as the camera sees it.
                 do_soon(w, 2, |w| turn_camera(w, 2.0, 3.6, -0.1));
                 do_soon(w, 4, |w| {
-                    let d = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0)).as_vec3();
+                    let d = (down_lane(w, -6.5, 10.0) - down_lane(w, -6.5, 30.0)).as_vec3();
                     stick_at(w, d, 1.0);
                 });
                 do_soon(w, 96, |w| log_march(w, "384"));
@@ -8673,7 +8674,7 @@ fn steps() -> Vec<Step> {
                         return;
                     };
                     let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
-                    let down = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0))
+                    let down = (down_lane(w, -6.5, 10.0) - down_lane(w, -6.5, 30.0))
                         .with_y(0.0)
                         .normalize_or(DVec3::Z);
                     let side = down.cross(DVec3::Y);
@@ -8683,7 +8684,7 @@ fn steps() -> Vec<Step> {
                 });
                 do_soon(w, 4, |w| {
                     turn_camera(w, -2.3, 4.2, -0.12);
-                    let d = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0)).as_vec3();
+                    let d = (down_lane(w, -6.5, 10.0) - down_lane(w, -6.5, 30.0)).as_vec3();
                     stick_at(w, d, 1.0);
                 });
                 do_soon(w, 46, |w| log_march(w, "385"));
@@ -8699,7 +8700,7 @@ fn steps() -> Vec<Step> {
                 close_menus(w);
                 do_soon(w, 2, |w| {
                     turn_camera(w, 2.7, 2.6, -0.1);
-                    let d = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0)).as_vec3();
+                    let d = (down_lane(w, -6.5, 10.0) - down_lane(w, -6.5, 30.0)).as_vec3();
                     stick_at(w, d, 1.0);
                 });
                 do_soon(w, 48, stick_off);
@@ -8739,7 +8740,7 @@ fn steps() -> Vec<Step> {
                     let Some(t) = w.get::<Transform>(v).copied() else {
                         return;
                     };
-                    let edda = lane_at(w, -7.0, 16.0);
+                    let edda = down_lane(w, -7.0, 16.0);
                     let to = (edda - t.translation).with_y(0.0).normalize_or(DVec3::Z);
                     let me = t.translation - to * 0.8;
                     hero_at(w, me, to.as_vec3(), 3.2, -0.12);
@@ -8751,7 +8752,7 @@ fn steps() -> Vec<Step> {
                 do_soon(w, 8, |w| {
                     let Some(v) = named(w, SORREL) else { return };
                     let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
-                    let d = (lane_at(w, -7.0, 16.0) - at).as_vec3();
+                    let d = (down_lane(w, -7.0, 16.0) - at).as_vec3();
                     stick_at(w, d, 1.0);
                 });
                 do_soon(w, 56, |w| log_march(w, "388"));
@@ -8771,8 +8772,8 @@ fn steps() -> Vec<Step> {
                     tracing::warn!("tour: no Edda Brand");
                     return;
                 };
-                let post = lane_at(w, -7.0, 16.0);
-                let up = lane_at(w, -7.0, 26.0) - post;
+                let post = down_lane(w, -7.0, 16.0);
+                let up = down_lane(w, -7.0, 26.0) - post;
                 stand(w, edda, post, up);
                 w.entity_mut(edda).remove::<engine_npc::errands::Errand>();
                 let me = post + up.normalize_or(DVec3::Z) * 2.2;
@@ -8789,8 +8790,8 @@ fn steps() -> Vec<Step> {
                     // The hero steps aside for Edda to come round.
                     let Some(h) = hero(w) else { return };
                     let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
-                    let post = lane_at(w, -7.0, 16.0);
-                    let up = (lane_at(w, -7.0, 26.0) - post).normalize_or(DVec3::Z);
+                    let post = down_lane(w, -7.0, 16.0);
+                    let up = (down_lane(w, -7.0, 26.0) - post).normalize_or(DVec3::Z);
                     let side = up.cross(DVec3::Y);
                     let to = me - DVec3::Y * 0.95 + side * 1.4 + up * 0.6;
                     hero_at(w, to, (post - to).as_vec3(), 3.6, -0.12);
@@ -8813,7 +8814,309 @@ fn steps() -> Vec<Step> {
             frames: 160,
             check: None,
         },
+        Step {
+            name: "391_bled_white",
+            // Round 45, bled white. Tobb Lowe the woodcutter limps up the West End lane with
+            // his own axe's cut in his right thigh, bleeding; a few steps from the hero his legs
+            // give and he goes down on his back: "Tobb Lowe has fainted". The hero has a
+            // bandage and a waterskin: "Bind Tobb Lowe's wound".
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 10.5);
+                plain_for_tour(w);
+                tend_kit(w);
+                let from = down_lane(w, -6.5, 16.0);
+                let to = down_lane(w, -6.5, 10.0);
+                for (id, at) in [("tobb", from), ("cobb", down_lane(w, -2.0, 34.0))] {
+                    call(w, "game.people", json!({"remove": id}));
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": id, "at": [at.x, at.y, at.z]}),
+                    );
+                }
+                hero_at(w, to, (from - to).as_vec3(), 3.2, -0.15);
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, TOBB) else {
+                        tracing::warn!("tour: no {TOBB}");
+                        return;
+                    };
+                    let from = down_lane(w, -6.5, 16.0);
+                    let to = down_lane(w, -6.5, 10.0);
+                    // Bleeding from the thigh with a third of his health: down in a second or
+                    // two (the combat module bleeds him; forced at frame 60 if it doesn't).
+                    crate::tend::wound(w, v, 0.32, 0.7);
+                    stand(w, v, from, to - from);
+                    let errand = engine::core::registry::call_api(
+                        w,
+                        "npc.errand",
+                        json!({"who": v.to_bits(), "task": "go_to", "at": [to.x, to.y, to.z],
+                               "run": false, "name": "tour.limp"}),
+                    );
+                    if errand.is_err() {
+                        tracing::warn!("tour: Tobb has no errand to limp along");
+                    }
+                    // Cobb and Lark Marsh far up the lane, out of sight of it.
+                    if let Some(c) = named(w, COBB) {
+                        let at = down_lane(w, -2.0, 34.0);
+                        stand(w, c, at, down_lane(w, -2.0, 44.0) - at);
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.5, 3.6, -0.12));
+                do_soon(w, 60, |w| {
+                    if let Some(v) = named(w, TOBB)
+                        && !crate::tend::fainted(w, v)
+                    {
+                        tracing::warn!("tour: Tobb not fainted of himself by frame 60");
+                        crate::tend::faint(w, v);
+                    }
+                });
+                // Lying: the hero steps up by his right side, looking down at the thigh.
+                do_soon(w, 100, |w| {
+                    let (Some(h), Some(v)) = (hero(w), named(w, TOBB)) else {
+                        return;
+                    };
+                    let Some((spot, _)) = crate::tend::spot_for(w, h, v, crate::tend::Aid::Bind)
+                    else {
+                        return;
+                    };
+                    let t = w.get::<Transform>(v).copied().unwrap_or_default();
+                    let f = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::Z);
+                    let right = f.cross(Vec3::Y).as_dvec3();
+                    let me = spot + right * 0.9 + f.as_dvec3() * 0.5;
+                    hero_at(w, me, (spot - right * 0.5 - me).as_vec3(), 3.0, -0.32);
+                });
+                do_soon(w, 104, |w| turn_camera(w, 0.85, 3.2, -0.34));
+                do_soon(w, 126, |w| log_tend(w, "391"));
+            },
+            frames: 130,
+            check: None,
+        },
+        Step {
+            name: "392_bind_his_wound",
+            // The hero kneels at his thigh, presses on the wound, lifts the knee and winds the
+            // linen round it (the animation's bind_leg and leg_bound).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(v) = named(w, TOBB) else { return };
+                    if !crate::tend::begin(w, v, crate::tend::Aid::Bind) {
+                        tracing::warn!("tour: Tobb's wound not bound");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.75, 2.5, -0.38));
+                do_soon(w, 80, |w| log_tend(w, "392"));
+            },
+            frames: 82,
+            check: None,
+        },
+        Step {
+            name: "393_bound_tight",
+            // Tied off on top: the bleeding stopped and the bandage left on, blood come
+            // through it. "Tobb Lowe's wound is bound".
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 1.6, 2.6, -0.42));
+                do_soon(w, 60, |w| log_tend(w, "393"));
+            },
+            frames: 62,
+            check: None,
+        },
+        Step {
+            name: "394_a_drink_from_the_skin",
+            // Round at his head: a hand under it, raised, and the waterskin at his lips (the
+            // animation's give_drink and drink_given).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 14, |w| {
+                    let Some(v) = named(w, TOBB) else { return };
+                    if !crate::tend::begin(w, v, crate::tend::Aid::Drink) {
+                        tracing::warn!("tour: Tobb given no drink");
+                    }
+                });
+                do_soon(w, 16, |w| turn_camera(w, -0.9, 2.4, -0.3));
+                do_soon(w, 86, |w| log_tend(w, "394"));
+            },
+            frames: 88,
+            check: None,
+        },
+        Step {
+            name: "395_on_his_feet",
+            // He comes round, gets up off his back with the bandage on: "I'd have bled out
+            // there. I won't forget this."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 66, |w| turn_camera(w, 0.6, 3.6, -0.14));
+                do_soon(w, 122, |w| log_tend(w, "395"));
+            },
+            frames: 125,
+            check: None,
+        },
+        Step {
+            name: "396_lark_goes_down",
+            // Up the lane Lark Marsh, cut by her own sickle, goes down; Cobb sees her and runs:
+            // "Lark! Hold on, I've got you!"
+            enter: |w| {
+                close_menus(w);
+                let at = down_lane(w, -4.0, 26.0);
+                call(w, "game.people", json!({"remove": "lark"}));
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "lark", "at": [at.x, at.y, at.z]}),
+                );
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, LARK) else {
+                        tracing::warn!("tour: no {LARK}");
+                        return;
+                    };
+                    let at = down_lane(w, -4.0, 26.0);
+                    let up = down_lane(w, -4.0, 36.0) - at;
+                    stand(w, v, at, up);
+                    crate::tend::wound(w, v, 0.28, 0.6);
+                    // The hero a few steps down the lane, turned to look.
+                    let me = down_lane(w, -8.0, 21.5);
+                    hero_at(w, me, (at - me).as_vec3(), 4.2, -0.12);
+                    if let Some(c) = named(w, COBB) {
+                        let from = down_lane(w, -1.0, 33.0);
+                        stand(w, c, from, at - from);
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.35, 4.4, -0.12));
+                do_soon(w, 44, |w| {
+                    let (Some(v), Some(c)) = (named(w, LARK), named(w, COBB)) else {
+                        return;
+                    };
+                    if !crate::tend::fainted(w, v) {
+                        tracing::warn!("tour: Lark not fainted of herself");
+                        crate::tend::faint(w, v);
+                    }
+                    w.entity_mut(c).remove::<engine_npc::errands::Errand>();
+                    crate::tend::go_tend(w, c, v);
+                });
+                do_soon(w, 76, |w| log_tend(w, "396"));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "397_cobb_binds_her_leg",
+            // On his knees at her thigh, the roll in his fist, winding.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| {
+                    let (Some(v), Some(c)) = (named(w, LARK), named(w, COBB)) else {
+                        return;
+                    };
+                    // Not there yet (the tour's frames are few): put him by her.
+                    let kneeling = w
+                        .get::<crate::tend::Tender>(c)
+                        .is_some_and(|t| t.aid.is_some());
+                    if !kneeling
+                        && let Some((spot, _)) =
+                            crate::tend::spot_for(w, c, v, crate::tend::Aid::Bind)
+                        && let Some(mut t) = w.get_mut::<Transform>(c)
+                    {
+                        tracing::warn!("tour: Cobb put by Lark");
+                        t.translation = spot;
+                    }
+                });
+                do_soon(w, 4, |w| {
+                    let (Some(v), Some(c)) = (named(w, LARK), named(w, COBB)) else {
+                        return;
+                    };
+                    let Some((spot, _)) = crate::tend::spot_for(w, c, v, crate::tend::Aid::Bind)
+                    else {
+                        return;
+                    };
+                    let t = w.get::<Transform>(v).copied().unwrap_or_default();
+                    let f = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::Z);
+                    let right = f.cross(Vec3::Y).as_dvec3();
+                    // Across her from Cobb, a little off.
+                    let me = spot - right * 2.4 + f.as_dvec3() * 0.8;
+                    hero_at(w, me, (spot - me).as_vec3(), 3.0, -0.3);
+                });
+                do_soon(w, 6, |w| turn_camera(w, -0.5, 2.9, -0.32));
+                do_soon(w, 80, |w| log_tend(w, "397"));
+            },
+            frames: 82,
+            check: None,
+        },
+        Step {
+            name: "398_water_from_cobb",
+            // Round at her head with his flask; her head raised to drink.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 76, |w| turn_camera(w, 0.6, 2.8, -0.3));
+                do_soon(w, 144, |w| log_tend(w, "398"));
+            },
+            frames: 146,
+            check: None,
+        },
+        Step {
+            name: "399_up_and_thanked",
+            // She comes round and gets up: "Easy now. Lean on me if you need to." "Thank you.
+            // I thought I was done for."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 60, |w| turn_camera(w, 0.2, 3.8, -0.12));
+                do_soon(w, 122, |w| log_tend(w, "399"));
+            },
+            frames: 125,
+            check: None,
+        },
     ]
+}
+
+/// Round 45's wounded and the one who sees to Lark.
+const TOBB: &str = "Tobb Lowe";
+const LARK: &str = "Lark Marsh";
+const COBB: &str = "Cobb Marsh";
+
+/// A bandage and a waterskin in the hero's pack (round 45).
+fn tend_kit(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    let records = w.resource::<engine_rpg::RpgRecords>().clone();
+    if let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(h) {
+        for item in [crate::tend::BANDAGE, "waterskin"] {
+            if b.count(item) == 0 {
+                let _ = b.add(&records, item, 1, None);
+            }
+        }
+    }
+}
+
+/// How the fainted lie and who sees to them (round 45).
+fn log_tend(w: &mut World, tag: &str) {
+    let h = hero(w);
+    let reach = h.and_then(|h| crate::tend::reachable(w, h));
+    let kit = h
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map(|b| (b.count(crate::tend::BANDAGE), b.count("waterskin")));
+    let state = |w: &mut World, name: &str| {
+        named(w, name).map(|e| {
+            let p = w.get::<Transform>(e).map(|t| t.translation);
+            let a = w
+                .get::<engine::world::animation::AnimationParams>(e)
+                .map(|p| (p.get("downed"), p.get(engine_anim::first_aid::BANDAGED_LEG)));
+            format!(
+                "{name} at {p:?} health {:.2} bleeding {:.2} (downed, bandaged) {a:?}",
+                crate::tend::share(w, e),
+                crate::tend::bleeding(w, e)
+            )
+        })
+    };
+    let tobb = state(w, TOBB);
+    let lark = state(w, LARK);
+    tracing::info!(
+        "tour {tag}: tend reach {reach:?}, tending {:?}, kit {kit:?}; {}; {tobb:?}; {lark:?}",
+        crate::tend::tending(w),
+        crate::tend::summary(w)
+    );
 }
 
 /// Round 42's innkeeper.
@@ -8826,8 +9129,8 @@ fn wenna_in_the_lane(w: &mut World) {
         tracing::warn!("tour: no {WENNA}");
         return;
     };
-    let post = lane_at(w, -7.0, 8.5);
-    let away = lane_at(w, -7.0, 18.5) - post;
+    let post = down_lane(w, -7.0, 8.5);
+    let away = down_lane(w, -7.0, 18.5) - post;
     let face = away.with_y(0.0).normalize_or(DVec3::Z);
     stand(w, v, post, away);
     if let Some(records) = w.get_resource::<engine_rpg::RpgRecords>().cloned()
@@ -8904,8 +9207,8 @@ fn sorrel_in_the_lane(w: &mut World) {
         secs: 900.0,
         source: None,
     });
-    let post = lane_at(w, -6.0, 30.0);
-    let away = lane_at(w, -6.0, 40.0) - post;
+    let post = down_lane(w, -6.0, 30.0);
+    let away = down_lane(w, -6.0, 40.0) - post;
     let face = away.with_y(0.0).normalize_or(DVec3::Z);
     stand(w, v, post, away);
     hero_at(w, post - face * 1.0, face.as_vec3(), 3.0, -0.1);
@@ -8942,7 +9245,7 @@ fn fresh_sorrel(w: &mut World) {
     if let Some(mut held) = w.get_resource_mut::<crate::blame::Held>() {
         held.held.retain(|(n, _)| n != SORREL);
     }
-    let p = lane_at(w, -6.0, 30.0);
+    let p = down_lane(w, -6.0, 30.0);
     call(
         w,
         "game.people",
@@ -8963,8 +9266,8 @@ fn sorrel_tied_awake(w: &mut World) {
         secs: 900.0,
         source: None,
     });
-    let at = lane_at(w, -6.0, 30.0);
-    let down = (lane_at(w, -6.0, 10.0) - at)
+    let at = down_lane(w, -6.0, 30.0);
+    let down = (down_lane(w, -6.0, 10.0) - at)
         .with_y(0.0)
         .normalize_or(DVec3::Z);
     // Hauled up she turns the haul's way; laid a quarter turn back from it.
@@ -9472,6 +9775,14 @@ struct TourStretch {
 /// the green), world.
 fn lane_at(w: &World, x: f64, z: f64) -> DVec3 {
     w.resource::<stage::Site>().at(crate::village::lane(x, z))
+}
+
+/// A spot in the West End lane as rounds 42 to 45 lay their scenes: `z` runs down the lane
+/// (8.5 to 56 m, the lane's own −15.5 to 32 m along it) and `x` across it (−8 to 4 m, kept
+/// within its cobbles and verges). Those rounds took the lane's frame the wrong way round
+/// and set their scenes inside the south row's cottages.
+fn down_lane(w: &World, x: f64, z: f64) -> DVec3 {
+    lane_at(w, z - 24.0, x * 0.3)
 }
 
 /// Puts `e` in the look of `item` (a uniform's top, colours and accent).

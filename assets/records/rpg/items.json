@@ -5451,6 +5451,17 @@
    "note": "weight and price filled in by from_wiki.py"
   },
   {
+   "id": "waterskin",
+   "name": "Waterskin",
+   "category": "tool",
+   "type": "Tool",
+   "effect": "A day's water in a stopped leather skin: a drink for someone who has fainted brings them round",
+   "weight_kg": 1.2,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
    "id": "hushstone_pouch",
    "name": "Hushstone pouch",
    "category": "tool",

@@ -166,6 +166,7 @@ pub fn busy(world: &World) -> bool {
         || crate::bodies::carrying(world).is_some()
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()
+        || crate::tend::tending(world).is_some()
         || crate::tinker::busy(world)
 }
 

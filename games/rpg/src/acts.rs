@@ -82,6 +82,9 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     (clips::TIE_WRISTS, clips::TIE_WRISTS, 0.2, 0.3),
     // Hauling one tied up off their face to march them in (escort.rs).
     (clips::HAUL_UP, clips::HAUL_UP, 0.25, 0.3),
+    // Kneeling by one fainted: the wound bound, a drink given (tend.rs).
+    (clips::BIND_LEG, clips::BIND_LEG, 0.2, 0.3),
+    (clips::GIVE_DRINK, clips::GIVE_DRINK, 0.2, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.

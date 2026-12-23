@@ -47,6 +47,8 @@ const REACTS: usize = 2;
 pub struct Reveals {
     queue: VecDeque<TitleEarned>,
     showing: Option<(TitleEarned, f32)>,
+    /// The last one the people about spoke of (one put back by a fight isn't said twice).
+    said: Option<String>,
 }
 
 impl Reveals {
@@ -96,9 +98,18 @@ fn reveal(world: &mut World) {
         .get_resource::<crate::beyond::Cards>()
         .is_some_and(|c| c.showing.is_some() || !c.queue.is_empty());
     let sheet = screens::sheet_open(world);
+    // Not across the middle of the picture in a fight: it waits till the fight is over.
+    let fight = crate::rest::fight_on(world);
     let Some(mut r) = world.get_resource_mut::<Reveals>() else {
         return;
     };
+    if fight && let Some((e, _)) = r.showing.take() {
+        r.queue.push_front(e);
+        if let Some(s) = screens::find_screen(world, REVEAL) {
+            screens::close_screen(world, s, false);
+        }
+        return;
+    }
     let closing = match r.showing.as_mut() {
         Some((_, left)) => {
             *left -= dt;
@@ -110,7 +121,7 @@ fn reveal(world: &mut World) {
         }
         None => false,
     };
-    let upcoming = if card_first || sheet {
+    let upcoming = if card_first || sheet || fight {
         None
     } else {
         r.queue.pop_front()
@@ -127,7 +138,15 @@ fn reveal(world: &mut World) {
         {
             tracing::warn!("titles: {err}");
         }
-        react(world, &e);
+        let again = world
+            .get_resource::<Reveals>()
+            .is_some_and(|r| r.said.as_deref() == Some(e.id.as_str()));
+        if !again {
+            react(world, &e);
+            if let Some(mut r) = world.get_resource_mut::<Reveals>() {
+                r.said = Some(e.id.clone());
+            }
+        }
     }
 }
 
@@ -603,6 +622,37 @@ mod tests {
         // Gone after its seconds (real time: a test's frames are a sixtieth each).
         app.update_n((REVEAL_S * 60.0) as usize + 5);
         assert!(app.world.resource::<Reveals>().showing.is_none());
+    }
+
+    /// Earned in a fight, the revelation waits till the fight is over (and one up when a fight
+    /// starts steps aside till then).
+    #[test]
+    fn a_title_earned_in_a_fight_waits_till_it_is_over() {
+        let (mut app, _) = app();
+        let fight = |app: &mut App, on: bool| {
+            app.world.insert_resource(engine_rpg::survival::RestHere {
+                blocked: on.then(|| crate::rest::ENEMIES_NEAR.to_string()),
+                ..Default::default()
+            });
+        };
+        fight(&mut app, true);
+        call_api(
+            &mut app.world,
+            "rpg.title_deed",
+            json!({"deed": "pockets", "n": 100}),
+        )
+        .unwrap();
+        app.update_n(30);
+        assert!(!app.world.resource::<Reveals>().showing());
+        fight(&mut app, false);
+        app.update();
+        assert!(app.world.resource::<Reveals>().showing());
+        fight(&mut app, true);
+        app.update();
+        assert!(!app.world.resource::<Reveals>().showing(), "stepped aside");
+        fight(&mut app, false);
+        app.update();
+        assert!(app.world.resource::<Reveals>().showing(), "and back");
     }
 
     /// Swapping a title wants a rest allowed here; with one, it goes on.

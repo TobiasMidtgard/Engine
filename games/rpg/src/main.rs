@@ -112,6 +112,7 @@ mod strikes;
 mod strip;
 mod takedown;
 mod tavern;
+mod tend;
 mod thief;
 mod tinker;
 mod titles;
@@ -415,6 +416,7 @@ fn main() {
     frisk::register(&mut app);
     bound::register(&mut app);
     escort::register(&mut app);
+    tend::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);

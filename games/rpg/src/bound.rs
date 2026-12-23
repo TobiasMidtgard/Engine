@@ -328,6 +328,7 @@ fn busy(world: &World) -> bool {
         || crate::bodies::putting_away(world)
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()
+        || crate::tend::tending(world).is_some()
         || crate::turn_over::rolling(world)
         || crate::takedown::busy(world)
         || crate::above::busy(world)
