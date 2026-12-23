@@ -11037,7 +11037,7 @@ pub(super) fn bd_folk(world: &mut World, editor: &mut Editor) {
 }
 
 /// A flat piece of ground (SHOT-ONLY) from `x0`..`x1` by `z0`..`z1`, at `y`.
-fn bd_ground(
+pub(super) fn bd_ground(
     world: &mut World,
     name: &str,
     x: (f64, f64),
@@ -11061,7 +11061,7 @@ fn bd_ground(
 
 /// A tree (SHOT-ONLY) `h` meters high: a trunk and a crown of leafy balls, turned by its
 /// name; `water` a willow or alder by the stream (paler, drooping).
-fn bd_tree(world: &mut World, name: &str, at: DVec3, h: f64, water: bool) {
+pub(super) fn bd_tree(world: &mut World, name: &str, at: DVec3, h: f64, water: bool) {
     use engine::render::MaterialPreset;
     let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
     let trunk_h = h * 0.55;

@@ -2044,3 +2044,1635 @@ fn mc_before_moments() -> Vec<LiveMoment> {
         ),
     ]
 }
+
+// -------------------------------------------------------------- round 75: Martinmas
+
+/// The pannage (1 October) and Martinmas (11 November), story days; the year's first day.
+const MT_PANNAGE: u64 = 194;
+const MT_DAY: u64 = 235;
+const MT_YEAR0: f64 = 80.0;
+
+/// The chase gate (SHOT-ONLY) in a post-and-rail fence along the wood's west edge, north-east
+/// of R72's oak: the gap between two gateposts, the five-bar gate swung back into the wood.
+const MT_GATE: DVec3 = DVec3::new(63.5, 0.0, 2.5);
+const MT_FENCE_X: f64 = 63.5;
+const MT_GAP: (f64, f64) = (1.0, 4.0);
+/// The pinfold (SHOT-ONLY): a square stone pound west of the gate, its gate on the south side.
+const MT_PINFOLD: DVec3 = DVec3::new(56.0, 0.0, -4.5);
+const MT_PIN_HALF: f64 = 2.2;
+/// The killing on R71's green (SHOT-ONLY): the beef hung from a gallows of two posts, the
+/// pig on straw by the scalding tub, the puddings on a trestle, the pot on its tripod.
+const MT_GALLOWS: (f64, f64, f64) = (10.2, 12.0, 11.0);
+const MT_KILLED: DVec3 = DVec3::new(14.3, 0.0, 11.8);
+const MT_TUB: DVec3 = DVec3::new(15.9, 0.0, 11.2);
+const MT_PUDDINGS: DVec3 = DVec3::new(13.2, 0.0, 14.5);
+const MT_POT: DVec3 = DVec3::new(9.4, 0.0, 13.9);
+
+/// Anyone Martinmas needs whom the yard has no body for (stand-in bodies).
+const MT_FOLK: [(&str, &str, u32); 3] = [
+    ("Gerda Lowe", "field_hand", 0x6a5a48),
+    ("Kit Fenn", "field_hand", 0x5a6a3e),
+    ("Wenna Kell", "innkeeper", 0x7a4a3a),
+];
+
+fn mt_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in MT_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(170.0 + 2.0 * i as f64, 0.0, 96.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// The gate, the wood beyond it and the pinfold (SHOT-ONLY), there from the pannage on.
+fn mt_props_base(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Mt gate post 0").is_some() {
+        return;
+    }
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    let wood = StandardMaterial::hex(0x5e4a34).with_roughness(0.92);
+    let grey = StandardMaterial::hex(0x6e6658).with_roughness(0.95);
+    let one = Vec3::ONE;
+    // The wood's floor beyond the fence, leaf-strewn under the oaks and beeches.
+    bd_ground(
+        world,
+        "Mt land wood floor",
+        (MT_FENCE_X + 0.1, 82.0),
+        (-11.0, 17.0),
+        0.034,
+        preset(MaterialPreset::ForestSoil),
+    );
+    let leaves = [0x6a3e1a, 0x7a4c20, 0x5a3416, 0x84562a];
+    for k in 0..34 {
+        let a = k as f64 * 2.399;
+        let r = 1.2 + (k % 7) as f64 * 1.6;
+        let at = DVec3::new(
+            MT_FENCE_X + 2.4 + r * a.cos().abs(),
+            0.038,
+            2.5 + r * a.sin() * 1.3,
+        );
+        necro_part(
+            world,
+            &format!("Mt land leaves {k}"),
+            at,
+            Quat::IDENTITY,
+            Vec3::new(1.0, 1.0, 0.7 + (k % 3) as f32 * 0.2),
+            Shape::Cylinder {
+                radius: 0.35 + (k % 4) as f32 * 0.12,
+                height: 0.006,
+                segments: 0,
+            },
+            StandardMaterial::hex(leaves[k % leaves.len()]).with_roughness(0.95),
+        );
+    }
+    // Mast trees: oaks and beeches standing close beyond the gate.
+    for (i, (x, z, h)) in [
+        (66.6, -7.0, 9.5),
+        (68.8, -3.6, 10.5),
+        (66.4, 8.2, 9.0),
+        (68.6, 11.0, 11.0),
+        (70.4, 0.6, 12.0),
+        (71.6, 7.0, 10.0),
+        (73.6, -5.2, 11.5),
+        (74.4, 3.0, 12.5),
+        (70.2, 14.6, 10.0),
+        (76.6, 9.6, 11.0),
+        (77.2, -1.2, 12.0),
+        (78.6, 13.2, 10.5),
+        (80.2, 4.4, 11.5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        bd_tree(
+            world,
+            &format!("Mt land mast tree {}", i + 1),
+            DVec3::new(x, 0.0, z),
+            h,
+            false,
+        );
+    }
+    // The fence: posts down the wood's edge, two rails between, a gap for the gate.
+    let posts = [
+        -9.0, -6.6, -4.2, -1.8, MT_GAP.0, MT_GAP.1, 6.4, 8.8, 11.2, 13.6,
+    ];
+    for (i, z) in posts.into_iter().enumerate() {
+        let gate = z == MT_GAP.0 || z == MT_GAP.1;
+        let (w, h) = if gate { (0.2, 1.4) } else { (0.12, 1.15) };
+        necro_part(
+            world,
+            &format!("Mt gate post {i}"),
+            DVec3::new(MT_FENCE_X, h * 0.5, z),
+            Quat::IDENTITY,
+            one,
+            mc_cube(w, h, w),
+            wood,
+        );
+    }
+    for (i, pair) in posts.windows(2).enumerate() {
+        let (z0, z1) = (pair[0], pair[1]);
+        if z0 == MT_GAP.0 {
+            continue;
+        }
+        for (j, y) in [0.45, 0.9].into_iter().enumerate() {
+            necro_part(
+                world,
+                &format!("Mt gate rail {i} {j}"),
+                DVec3::new(MT_FENCE_X, y, (z0 + z1) * 0.5),
+                Quat::IDENTITY,
+                one,
+                mc_cube(0.06, 0.09, z1 - z0),
+                wood,
+            );
+        }
+    }
+    // The five-bar gate swung back into the wood, hung from the north post.
+    let (gx0, gx1, gz) = (MT_FENCE_X + 0.15, MT_FENCE_X + 2.95, MT_GAP.0 + 0.12);
+    for (k, y) in [0.22, 0.44, 0.66, 0.88, 1.1].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Mt gate bar {k}"),
+            DVec3::new((gx0 + gx1) * 0.5, y, gz),
+            Quat::IDENTITY,
+            one,
+            mc_cube(gx1 - gx0, 0.07, 0.045),
+            wood,
+        );
+    }
+    for (k, x) in [gx0, gx1].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Mt gate stile {k}"),
+            DVec3::new(x, 0.66, gz),
+            Quat::IDENTITY,
+            one,
+            mc_cube(0.09, 1.0, 0.06),
+            wood,
+        );
+    }
+    sa_rod(
+        world,
+        "Mt gate brace",
+        DVec3::new(gx0 + 0.05, 0.24, gz),
+        DVec3::new(gx1 - 0.05, 1.08, gz),
+        0.03,
+        wood,
+    );
+    // The pinfold: dry-stone walls a little over a metre high, coped, a mud floor, a gate.
+    let p = MT_PINFOLD;
+    let (hw, wall_h, thick) = (MT_PIN_HALF, 1.15, 0.45);
+    let stone = preset(MaterialPreset::Rock);
+    bd_ground(
+        world,
+        "Mt pinfold floor",
+        (p.x - hw, p.x + hw),
+        (p.z - hw, p.z + hw),
+        0.036,
+        preset(MaterialPreset::ForestSoil),
+    );
+    let gap = 0.7;
+    let walls: [(&str, DVec3, (f64, f64)); 5] = [
+        (
+            "north",
+            p + DVec3::new(0.0, 0.0, -hw),
+            (2.0 * hw + thick, thick),
+        ),
+        ("east", p + DVec3::new(hw, 0.0, 0.0), (thick, 2.0 * hw)),
+        ("west", p + DVec3::new(-hw, 0.0, 0.0), (thick, 2.0 * hw)),
+        (
+            "south west",
+            p + DVec3::new(-(hw + gap) * 0.5, 0.0, hw),
+            (hw - gap + thick, thick),
+        ),
+        (
+            "south east",
+            p + DVec3::new((hw + gap) * 0.5, 0.0, hw),
+            (hw - gap + thick, thick),
+        ),
+    ];
+    for (name, at, (lx, lz)) in walls {
+        necro_part(
+            world,
+            &format!("Mt pinfold wall {name}"),
+            at + DVec3::Y * (wall_h * 0.5),
+            Quat::IDENTITY,
+            one,
+            mc_cube(lx, wall_h, lz),
+            stone,
+        );
+        necro_part(
+            world,
+            &format!("Mt pinfold coping {name}"),
+            at + DVec3::Y * (wall_h + 0.05),
+            Quat::IDENTITY,
+            one,
+            mc_cube(lx + 0.08, 0.1, lz + 0.08),
+            grey,
+        );
+    }
+    // Its gate, shut: a hurdle of three bars between the south wall's ends.
+    for (k, y) in [0.3, 0.6, 0.9].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Mt pinfold gate bar {k}"),
+            DVec3::new(p.x, y, p.z + hw),
+            Quat::IDENTITY,
+            one,
+            mc_cube(2.0 * gap - 0.1, 0.07, 0.05),
+            wood,
+        );
+    }
+}
+
+/// The killing on the green (SHOT-ONLY), on Martinmas afternoon only: the mart cow's two
+/// sides hung from the gallows, straw and the scalding tub by the pig, the puddings coiled on
+/// a trestle, the pot on its tripod over the fire.
+fn mt_killing(world: &mut World, on: bool) {
+    static KEY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+    if KEY.swap(on as u8, std::sync::atomic::Ordering::SeqCst) == on as u8 {
+        return;
+    }
+    use engine::render::MaterialPreset;
+    arms_despawn(world, "Mt kill");
+    if !on {
+        return;
+    }
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let pole = StandardMaterial::hex(0x5a4632).with_roughness(0.9);
+    let one = Vec3::ONE;
+    let (x0, x1, z) = MT_GALLOWS;
+    for (k, x) in [x0, x1].into_iter().enumerate() {
+        sa_rod(
+            world,
+            &format!("Mt kill gallows post {k}"),
+            DVec3::new(x, 0.0, z),
+            DVec3::new(x, 2.55, z),
+            0.07,
+            pole,
+        );
+    }
+    sa_rod(
+        world,
+        "Mt kill gallows bar",
+        DVec3::new(x0 - 0.15, 2.45, z),
+        DVec3::new(x1 + 0.15, 2.45, z),
+        0.055,
+        pole,
+    );
+    // The beef: two sides, dark red, the fat white along the back, a rope to each hook.
+    let beef = StandardMaterial::hex(0x6e2620).with_roughness(0.6);
+    let fat = StandardMaterial::hex(0xd8c8a8).with_roughness(0.7);
+    let rope = StandardMaterial::hex(0x8a7a5a).with_roughness(0.9);
+    for (k, x) in [x0 + 0.6, x1 - 0.6].into_iter().enumerate() {
+        let top = 2.0;
+        sa_rod(
+            world,
+            &format!("Mt kill beef rope {k}"),
+            DVec3::new(x, 2.45, z),
+            DVec3::new(x, top + 0.05, z),
+            0.012,
+            rope,
+        );
+        necro_part(
+            world,
+            &format!("Mt kill beef side {k}"),
+            DVec3::new(x, top - 0.62, z),
+            Quat::from_rotation_y(0.25 - k as f32 * 0.5),
+            one,
+            mc_cube(0.46, 1.24, 0.17),
+            beef,
+        );
+        necro_part(
+            world,
+            &format!("Mt kill beef fat {k}"),
+            DVec3::new(x + if k == 0 { -0.21 } else { 0.21 }, top - 0.62, z),
+            Quat::from_rotation_y(0.25 - k as f32 * 0.5),
+            one,
+            mc_cube(0.06, 1.2, 0.18),
+            fat,
+        );
+    }
+    // Straw under the pig, the tub it was scalded in.
+    necro_part(
+        world,
+        "Mt kill straw",
+        MT_KILLED + DVec3::Y * 0.04,
+        Quat::from_rotation_y(0.2),
+        one,
+        mc_cube(1.9, 0.07, 1.2),
+        StandardMaterial::hex(0xa88c4c).with_roughness(0.95),
+    );
+    necro_part(
+        world,
+        "Mt kill tub",
+        MT_TUB + DVec3::Y * 0.32,
+        Quat::IDENTITY,
+        one,
+        Shape::Cylinder {
+            radius: 0.46,
+            height: 0.64,
+            segments: 0,
+        },
+        wood,
+    );
+    necro_part(
+        world,
+        "Mt kill tub water",
+        MT_TUB + DVec3::Y * 0.6,
+        Quat::IDENTITY,
+        one,
+        Shape::Cylinder {
+            radius: 0.42,
+            height: 0.02,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x4a4036).with_roughness(0.2),
+    );
+    for (k, y) in [0.12, 0.52].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Mt kill tub hoop {k}"),
+            MT_TUB + DVec3::Y * y,
+            Quat::IDENTITY,
+            one,
+            Shape::Torus {
+                radius: 0.465,
+                tube: 0.014,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x3a3634).with_metallic(0.6),
+        );
+    }
+    // The puddings' trestle: a board on two trestles, the puddings coiled on it, a bowl.
+    let t = MT_PUDDINGS;
+    necro_part(
+        world,
+        "Mt kill trestle board",
+        t + DVec3::Y * 0.74,
+        Quat::IDENTITY,
+        one,
+        mc_cube(1.6, 0.05, 0.62),
+        wood,
+    );
+    for (i, s) in [-1.0f64, 1.0].into_iter().enumerate() {
+        for (j, lean) in [-1.0f64, 1.0].into_iter().enumerate() {
+            sa_rod(
+                world,
+                &format!("Mt kill trestle leg {i}{j}"),
+                t + DVec3::new(s * 0.6, 0.0, lean * 0.26),
+                t + DVec3::new(s * 0.6, 0.71, lean * 0.06),
+                0.03,
+                wood,
+            );
+        }
+    }
+    let pudding = StandardMaterial::hex(0x2a1612).with_roughness(0.55);
+    for k in 0..6 {
+        let at = t + DVec3::new(-0.6 + k as f64 * 0.22, 0.79, -0.1 + (k % 2) as f64 * 0.2);
+        necro_part(
+            world,
+            &format!("Mt kill pudding {k}"),
+            at,
+            Quat::IDENTITY,
+            one,
+            Shape::Torus {
+                radius: 0.075,
+                tube: 0.024,
+                segments: 0,
+            },
+            pudding,
+        );
+    }
+    necro_part(
+        world,
+        "Mt kill bowl",
+        t + DVec3::new(0.55, 0.82, 0.1),
+        Quat::IDENTITY,
+        one,
+        Shape::Cylinder {
+            radius: 0.15,
+            height: 0.08,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x8a6a44).with_roughness(0.8),
+    );
+    // The pot on its tripod over the embers.
+    for k in 0..3 {
+        let a = k as f64 * std::f64::consts::TAU / 3.0;
+        sa_rod(
+            world,
+            &format!("Mt kill tripod {k}"),
+            MT_POT + DVec3::new(0.55 * a.cos(), 0.0, 0.55 * a.sin()),
+            MT_POT + DVec3::Y * 1.3,
+            0.025,
+            pole,
+        );
+    }
+    sa_rod(
+        world,
+        "Mt kill pot chain",
+        MT_POT + DVec3::Y * 1.3,
+        MT_POT + DVec3::Y * 0.72,
+        0.008,
+        StandardMaterial::hex(0x2a2a2a).with_metallic(0.8),
+    );
+    necro_part(
+        world,
+        "Mt kill pot",
+        MT_POT + DVec3::Y * 0.52,
+        Quat::IDENTITY,
+        one,
+        Shape::Cylinder {
+            radius: 0.26,
+            height: 0.36,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x26262a)
+            .with_metallic(0.7)
+            .with_roughness(0.5),
+    );
+    for k in 0..7 {
+        let a = k as f64 * 0.9;
+        necro_part(
+            world,
+            &format!("Mt kill ember {k}"),
+            MT_POT + DVec3::new(0.18 * a.cos(), 0.05, 0.18 * a.sin()),
+            Quat::from_rotation_y(a as f32),
+            one,
+            mc_cube(0.16, 0.06, 0.07),
+            StandardMaterial::hex(0x3a1a0c).with_emissive([1.0, 0.36, 0.08], 2.5),
+        );
+    }
+}
+
+/// The houses' swine (SHOT-ONLY): NPC AI's boars stand in for them (the pigs of the time
+/// were lean, bristled and boar-like), made tame (no flight from anyone) and kept where each
+/// moment puts them; off over the hill when not wanted. 0-4 Cobb Marsh's, 5-6 Gerda Lowe's,
+/// 7-9 the other houses', through the gate first.
+const MT_PIGS: usize = 10;
+
+fn mt_pig(world: &mut World, k: usize) -> Option<Entity> {
+    let name = format!("Mt pig {k}");
+    if let Some(e) = named_entity(world, &name) {
+        return Some(e);
+    }
+    let park = DVec3::new(200.0 + 3.0 * k as f64, 0.0, 230.0);
+    call_api(
+        world,
+        "npc.spawn_animal",
+        json!({"species": "boar", "position": [park.x, 0.0, park.z], "male": false,
+               "range": 0.3, "name": name}),
+    )
+    .ok()?;
+    named_entity(world, &name)
+}
+
+/// Pig `k` at `at`, its snout toward `face` (None: parked far off).
+fn mt_pig_put(world: &mut World, k: usize, at: Option<(DVec3, DVec3)>) {
+    let Some(e) = mt_pig(world, k) else {
+        return;
+    };
+    let (at, face) =
+        at.unwrap_or_else(|| (DVec3::new(200.0 + 3.0 * k as f64, 0.0, 230.0), DVec3::X));
+    let d = DVec3::new(face.x - at.x, 0.0, face.z - at.z);
+    if let Some(mut t) = world.get_mut::<Transform>(e) {
+        t.translation = DVec3::new(at.x, 0.0, at.z);
+        t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+    }
+    if let Some(mut a) = world.get_mut::<engine_npc::wildlife::Animal>(e) {
+        a.home = Some(DVec3::new(at.x, 0.0, at.z));
+        a.range = 0.3;
+        a.skittishness = 0.0;
+    }
+}
+
+/// The pig killed for Martinmas (SHOT-ONLY): one more of NPC AI's boars, killed where it
+/// lies on the straw.
+fn mt_pig_killed(world: &mut World) {
+    if named_entity(world, "Mt pig killed").is_some() || case_before(world) {
+        return;
+    }
+    let p = MT_KILLED;
+    let id = call_api(
+        world,
+        "npc.spawn_animal",
+        json!({"species": "boar", "position": [p.x, 0.0, p.z], "male": false,
+               "range": 0.3, "name": "Mt pig killed"}),
+    )
+    .ok()
+    .and_then(|v| v["id"].as_u64());
+    if let Some(id) = id {
+        let _ = call_api(world, "npc.kill", json!({"id": id, "cause": "pierce"}));
+    }
+}
+
+/// Where Martinmas stands at a moment (SHOT-ONLY: their walks between skipped).
+struct MtSpot {
+    folk: &'static [(&'static str, DVec3)],
+    face: DVec3,
+    turned: &'static [(&'static str, DVec3)],
+    /// The pigs by number, where and toward what (the rest parked).
+    pigs: &'static [(usize, DVec3, DVec3)],
+    /// What's on the court's trestle (see [`mc_court`]): 3 the rent counted out.
+    table: u8,
+    /// Out of doors in November: hats on (off at the court).
+    hats: bool,
+    /// The tally's stock in the reeve's hand (at the gate).
+    stock: bool,
+    killing: bool,
+    /// Pig 5 led off on a rope by the constable (distrained).
+    led: bool,
+    me: DVec3,
+    me_face: DVec3,
+}
+
+const MT_REEVE: &str = "Corin Wainer";
+
+/// The day before: the reeve under the oak, the player before them.
+const MT_REEVE_ASKS: DVec3 = DVec3::new(31.5, 0.0, 13.4);
+const MT_AT_ASKS: DVec3 = DVec3::new(29.4, 0.6, 14.8);
+
+/// Eight, the gate: the reeve at the north post with the stock, the player at the south with
+/// the foil, Kit Fenn beyond with the horn, Cobb Marsh behind five pigs coming on, Gerda Lowe's
+/// two held back by the hayward, the other houses waiting; three pigs through already.
+const MT_GATE_FOLK: &[(&str, DVec3)] = &[
+    ("Corin Wainer", DVec3::new(62.7, 0.0, 1.15)),
+    ("Kit Fenn", DVec3::new(65.7, 0.0, 2.3)),
+    ("Lark Marsh", DVec3::new(61.7, 0.0, -1.7)),
+    ("Cobb Marsh", DVec3::new(58.7, 0.0, 2.5)),
+    ("Gerda Lowe", DVec3::new(59.8, 0.0, -3.1)),
+    ("Orm Saddler", DVec3::new(57.6, 0.0, 7.6)),
+    ("Wenna Kell", DVec3::new(56.4, 0.0, 6.6)),
+    ("Garr Holm", DVec3::new(56.2, 0.0, 4.8)),
+];
+const MT_ME_GATE: DVec3 = DVec3::new(62.75, 0.6, 3.95);
+const MT_PIGS_THROUGH: [(usize, DVec3, DVec3); 3] = [
+    (7, DVec3::new(66.9, 0.0, 1.1), DVec3::new(68.0, 0.0, 0.0)),
+    (8, DVec3::new(67.7, 0.0, 3.5), DVec3::new(69.0, 0.0, 4.5)),
+    (9, DVec3::new(66.3, 0.0, 4.7), DVec3::new(66.8, 0.0, 6.5)),
+];
+
+const MT_AT_GATE: MtSpot = MtSpot {
+    folk: MT_GATE_FOLK,
+    face: MT_GATE,
+    turned: &[
+        ("Corin Wainer", DVec3::new(60.5, 0.0, 2.6)),
+        ("Kit Fenn", DVec3::new(63.0, 0.0, 2.5)),
+        ("Lark Marsh", DVec3::new(60.6, 0.0, -2.8)),
+        ("Gerda Lowe", DVec3::new(60.8, 0.0, -2.6)),
+    ],
+    pigs: &[
+        (0, DVec3::new(60.1, 0.0, 2.0), DVec3::new(64.0, 0.0, 2.2)),
+        (1, DVec3::new(60.7, 0.0, 3.1), DVec3::new(64.0, 0.0, 2.9)),
+        (2, DVec3::new(61.3, 0.0, 2.2), DVec3::new(64.0, 0.0, 2.4)),
+        (3, DVec3::new(59.6, 0.0, 3.3), DVec3::new(63.5, 0.0, 3.0)),
+        (4, DVec3::new(61.9, 0.0, 2.75), DVec3::new(64.5, 0.0, 2.6)),
+        (5, DVec3::new(60.4, 0.0, -2.4), DVec3::new(62.0, 0.0, -1.6)),
+        (6, DVec3::new(61.1, 0.0, -3.2), DVec3::new(62.6, 0.0, -2.8)),
+        MT_PIGS_THROUGH[0],
+        MT_PIGS_THROUGH[1],
+        MT_PIGS_THROUGH[2],
+    ],
+    table: 0,
+    hats: true,
+    stock: true,
+    killing: false,
+    led: false,
+    me: MT_ME_GATE,
+    me_face: DVec3::new(60.5, 0.6, 2.6),
+};
+
+/// The count settled: Cobb's five through the gate into the wood, Cobb paying the reeve; the
+/// hayward turned to the player over Gerda Lowe's unringed two.
+const MT_AT_RINGS: MtSpot = MtSpot {
+    folk: &[
+        ("Corin Wainer", DVec3::new(62.7, 0.0, 1.15)),
+        ("Kit Fenn", DVec3::new(66.4, 0.0, 0.4)),
+        ("Lark Marsh", DVec3::new(61.7, 0.0, -1.7)),
+        ("Cobb Marsh", DVec3::new(61.5, 0.0, 0.6)),
+        ("Gerda Lowe", DVec3::new(59.8, 0.0, -3.1)),
+        ("Orm Saddler", DVec3::new(57.6, 0.0, 7.6)),
+        ("Wenna Kell", DVec3::new(56.4, 0.0, 6.6)),
+        ("Garr Holm", DVec3::new(56.2, 0.0, 4.8)),
+    ],
+    turned: &[
+        ("Corin Wainer", DVec3::new(61.5, 0.0, 0.6)),
+        ("Cobb Marsh", DVec3::new(62.7, 0.0, 1.15)),
+        ("Kit Fenn", DVec3::new(68.0, 0.0, 2.0)),
+        ("Lark Marsh", DVec3::new(62.4, 0.0, -0.4)),
+        ("Gerda Lowe", DVec3::new(61.7, 0.0, -1.7)),
+    ],
+    pigs: &[
+        (0, DVec3::new(65.4, 0.0, 0.9), DVec3::new(67.0, 0.0, 0.2)),
+        (1, DVec3::new(66.1, 0.0, 2.5), DVec3::new(68.0, 0.0, 2.0)),
+        (2, DVec3::new(65.6, 0.0, 3.9), DVec3::new(67.4, 0.0, 4.6)),
+        (3, DVec3::new(67.4, 0.0, 1.8), DVec3::new(69.0, 0.0, 1.0)),
+        (4, DVec3::new(66.7, 0.0, 5.5), DVec3::new(67.6, 0.0, 7.0)),
+        (5, DVec3::new(60.4, 0.0, -2.4), DVec3::new(62.0, 0.0, -1.6)),
+        (6, DVec3::new(61.1, 0.0, -3.2), DVec3::new(62.6, 0.0, -2.8)),
+        MT_PIGS_THROUGH[0],
+        MT_PIGS_THROUGH[1],
+        MT_PIGS_THROUGH[2],
+    ],
+    me: DVec3::new(62.4, 0.6, -0.4),
+    me_face: DVec3::new(61.7, 0.6, -1.7),
+    ..MT_AT_GATE
+};
+
+/// Gerda Lowe's two in the pinfold, the hayward at its gate, Gerda come after them.
+const MT_AT_PINFOLD: MtSpot = MtSpot {
+    folk: &[
+        ("Corin Wainer", DVec3::new(62.7, 0.0, 1.15)),
+        ("Kit Fenn", DVec3::new(66.4, 0.0, 0.4)),
+        ("Lark Marsh", DVec3::new(56.1, 0.0, -1.55)),
+        ("Cobb Marsh", DVec3::new(61.5, 0.0, 0.6)),
+        ("Gerda Lowe", DVec3::new(54.5, 0.0, -1.1)),
+        ("Orm Saddler", DVec3::new(57.6, 0.0, 7.6)),
+        ("Wenna Kell", DVec3::new(56.4, 0.0, 6.6)),
+        ("Garr Holm", DVec3::new(56.2, 0.0, 4.8)),
+    ],
+    turned: &[
+        ("Lark Marsh", DVec3::new(54.5, 0.0, -1.1)),
+        ("Gerda Lowe", DVec3::new(55.6, 0.0, -4.4)),
+        ("Corin Wainer", DVec3::new(61.5, 0.0, 0.6)),
+        ("Cobb Marsh", DVec3::new(62.7, 0.0, 1.15)),
+    ],
+    pigs: &[
+        (0, DVec3::new(65.4, 0.0, 0.9), DVec3::new(67.0, 0.0, 0.2)),
+        (1, DVec3::new(66.1, 0.0, 2.5), DVec3::new(68.0, 0.0, 2.0)),
+        (2, DVec3::new(65.6, 0.0, 3.9), DVec3::new(67.4, 0.0, 4.6)),
+        (3, DVec3::new(67.4, 0.0, 1.8), DVec3::new(69.0, 0.0, 1.0)),
+        (4, DVec3::new(66.7, 0.0, 5.5), DVec3::new(67.6, 0.0, 7.0)),
+        (5, DVec3::new(55.2, 0.0, -5.2), DVec3::new(54.4, 0.0, -6.0)),
+        (6, DVec3::new(56.9, 0.0, -4.1), DVec3::new(57.6, 0.0, -5.4)),
+        MT_PIGS_THROUGH[0],
+        MT_PIGS_THROUGH[1],
+        MT_PIGS_THROUGH[2],
+    ],
+    // The player off to the east, out of the line from the camera into the pound.
+    me: DVec3::new(60.8, 0.6, -1.6),
+    me_face: DVec3::new(56.0, 0.6, -4.5),
+    ..MT_AT_GATE
+};
+
+/// Martinmas, nine: the reeve behind the court's trestle where the auditor sat, the rent
+/// counted out on the cloth, the keeper by them, the houses before it, Gerda Lowe at the front.
+const MT_RENT_FOLK: &[(&str, DVec3)] = &[
+    ("Corin Wainer", DVec3::new(31.6, 0.0, 12.0)),
+    ("Mother Agnet", DVec3::new(32.75, 0.0, 11.85)),
+    ("Lark Marsh", DVec3::new(33.6, 0.0, 13.4)),
+    ("Brannoc Tull", DVec3::new(34.8, 0.0, 13.6)),
+    ("Gerda Lowe", DVec3::new(31.4, 0.0, 15.0)),
+    ("Orm Saddler", DVec3::new(32.35, 0.0, 15.6)),
+    ("Wenna Kell", DVec3::new(33.3, 0.0, 16.1)),
+    ("Cobb Marsh", DVec3::new(34.2, 0.0, 16.7)),
+    ("Garr Holm", DVec3::new(29.6, 0.0, 14.6)),
+];
+
+const MT_AT_RENT: MtSpot = MtSpot {
+    folk: MT_RENT_FOLK,
+    face: DVec3::new(31.6, 0.0, 12.7),
+    turned: &[
+        ("Corin Wainer", DVec3::new(31.4, 0.0, 15.5)),
+        ("Mother Agnet", DVec3::new(31.0, 0.0, 15.0)),
+        ("Lark Marsh", DVec3::new(31.6, 0.0, 15.0)),
+    ],
+    pigs: &[],
+    table: 3,
+    hats: false,
+    stock: false,
+    killing: false,
+    led: false,
+    me: DVec3::new(28.9, 0.6, 15.0),
+    me_face: DVec3::new(31.6, 0.6, 12.7),
+};
+
+/// The distress taken: the constable leading Gerda Lowe's pig off on a rope, Gerda turned
+/// after it.
+const MT_AT_LED: MtSpot = MtSpot {
+    folk: &[
+        ("Corin Wainer", DVec3::new(31.6, 0.0, 12.0)),
+        ("Mother Agnet", DVec3::new(32.75, 0.0, 11.85)),
+        ("Lark Marsh", DVec3::new(33.6, 0.0, 13.4)),
+        ("Brannoc Tull", DVec3::new(29.2, 0.0, 14.3)),
+        ("Gerda Lowe", DVec3::new(31.4, 0.0, 15.0)),
+        ("Orm Saddler", DVec3::new(32.35, 0.0, 15.6)),
+        ("Wenna Kell", DVec3::new(33.3, 0.0, 16.1)),
+        ("Cobb Marsh", DVec3::new(34.2, 0.0, 16.7)),
+        ("Garr Holm", DVec3::new(28.4, 0.0, 13.4)),
+    ],
+    turned: &[
+        ("Corin Wainer", DVec3::new(30.4, 0.0, 14.6)),
+        ("Mother Agnet", DVec3::new(30.4, 0.0, 14.6)),
+        ("Brannoc Tull", DVec3::new(26.0, 0.0, 13.6)),
+        ("Gerda Lowe", DVec3::new(30.3, 0.0, 14.6)),
+        ("Orm Saddler", DVec3::new(30.3, 0.0, 14.6)),
+    ],
+    pigs: &[(5, DVec3::new(30.3, 0.0, 14.6), DVec3::new(27.0, 0.0, 13.8))],
+    led: true,
+    me: DVec3::new(33.0, 0.6, 16.6),
+    me_face: DVec3::new(30.3, 0.6, 14.6),
+    ..MT_AT_RENT
+};
+
+/// One o'clock on the green: the foreman by the hung beef with the cleaver, the keeper behind
+/// the puddings, the mart's houses about, Gerda Lowe at the edge; the player before the
+/// trestle.
+const MT_AT_KILL: MtSpot = MtSpot {
+    folk: &[
+        ("Mother Agnet", DVec3::new(13.2, 0.0, 13.8)),
+        ("Garr Holm", DVec3::new(11.1, 0.0, 11.9)),
+        ("Corin Wainer", DVec3::new(16.4, 0.0, 12.3)),
+        ("Orm Saddler", DVec3::new(9.8, 0.0, 12.5)),
+        ("Wenna Kell", DVec3::new(12.0, 0.0, 13.3)),
+        ("Gerda Lowe", DVec3::new(15.6, 0.0, 14.7)),
+    ],
+    face: DVec3::new(13.2, 0.0, 14.5),
+    turned: &[
+        ("Mother Agnet", DVec3::new(13.6, 0.0, 16.4)),
+        ("Garr Holm", DVec3::new(12.8, 0.0, 14.6)),
+        ("Orm Saddler", DVec3::new(11.0, 0.0, 11.2)),
+        ("Gerda Lowe", DVec3::new(13.4, 0.0, 14.2)),
+    ],
+    pigs: &[],
+    table: 0,
+    hats: true,
+    stock: false,
+    killing: true,
+    led: false,
+    // The player at the west edge, out of the foreground of the green's view.
+    me: DVec3::new(8.8, 0.6, 15.4),
+    me_face: DVec3::new(13.2, 0.6, 13.8),
+};
+
+/// Martinmas's stations in order: where each puts everyone, the day and the hour.
+const MT_STATIONS: [(&MtSpot, u64, f64); 3] = [
+    (&MT_AT_GATE, MT_PANNAGE, 8.02),
+    (&MT_AT_RENT, MT_DAY, 9.02),
+    (&MT_AT_KILL, MT_DAY, 13.02),
+];
+
+fn mt_api(world: &mut World, args: Value) -> Value {
+    call_api(world, "story.martinmas", args).unwrap_or(Value::Null)
+}
+
+fn mt_quiet(world: &mut World, quiet: bool) {
+    mt_api(world, json!({"act": "quiet", "quiet": quiet}));
+}
+
+/// Martinmas's words not yet said held back (or let go), to be caught one at a time.
+fn mt_hold_words(world: &mut World, hold: bool) {
+    mt_api(world, json!({"act": "hold", "hold": hold}));
+}
+
+fn mt_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        "dialogue/shared/martinmas.yarn"
+    }
+}
+
+/// What the folk at `spot` have about them (SHOT-ONLY): hats out of doors, the reeve's stock,
+/// the constable's staff; Kit Fenn's horn and the foreman's cleaver; pig 5 led on a rope.
+fn mt_carry(world: &mut World, spot: &MtSpot) {
+    let mut carry: Vec<(&str, String)> = Vec::new();
+    for (who, _) in spot.folk {
+        let mut what = String::new();
+        if spot.hats {
+            what.push_str("hat");
+        }
+        if spot.stock && *who == MT_REEVE {
+            what.push_str(" stock");
+        }
+        if *who == "Brannoc Tull" {
+            what.push_str(" staff");
+        }
+        if !what.trim().is_empty() {
+            carry.push((who, what.trim().to_string()));
+        }
+    }
+    mc_carry(world, &carry);
+    arms_despawn(world, "Mt hand");
+    let horn = StandardMaterial::hex(0xd8c8a0).with_roughness(0.5);
+    let steel = StandardMaterial::hex(0xc8ccd0)
+        .with_metallic(0.85)
+        .with_roughness(0.3);
+    let haft = StandardMaterial::hex(0x4a3420).with_roughness(0.8);
+    let rope = StandardMaterial::hex(0x8a7a5a).with_roughness(0.9);
+    for (who, _) in spot.folk {
+        let Some((feet, rot)) = mc_body(world, who) else {
+            continue;
+        };
+        let w = |v: Vec3| feet + (rot * v).as_dvec3();
+        match *who {
+            // The swineherd's horn, raised to the mouth.
+            "Kit Fenn" if spot.pigs.len() > 2 => {
+                let pts = [
+                    Vec3::new(0.0, 1.16, -0.3),
+                    Vec3::new(0.12, 1.24, -0.48),
+                    Vec3::new(0.2, 1.38, -0.6),
+                    Vec3::new(0.18, 1.52, -0.66),
+                ];
+                for k in 0..3 {
+                    sa_rod(
+                        world,
+                        &format!("Mt hand horn {k}"),
+                        w(pts[k]),
+                        w(pts[k + 1]),
+                        0.018 + k as f32 * 0.012,
+                        horn,
+                    );
+                }
+            }
+            "Garr Holm" if spot.killing => {
+                let grip = w(Vec3::new(0.32, 0.88, -0.12));
+                sa_rod(
+                    world,
+                    "Mt hand cleaver haft",
+                    grip - DVec3::Y * 0.08,
+                    grip + DVec3::Y * 0.1,
+                    0.016,
+                    haft,
+                );
+                necro_part(
+                    world,
+                    "Mt hand cleaver blade",
+                    w(Vec3::new(0.32, 1.08, -0.18)),
+                    rot,
+                    Vec3::ONE,
+                    mc_cube(0.02, 0.12, 0.22),
+                    steel,
+                );
+            }
+            "Brannoc Tull" if spot.led => {
+                let hand = w(Vec3::new(0.3, 0.85, 0.15));
+                let pig = named_entity(world, "Mt pig 5").and_then(|e| {
+                    world
+                        .get::<Transform>(e)
+                        .map(|t| (t.translation, t.rotation))
+                });
+                if let Some((p, r)) = pig {
+                    let neck = p + (r * Vec3::new(0.0, 0.55, -0.42)).as_dvec3();
+                    let sag = (hand + neck) * 0.5 - DVec3::Y * 0.18;
+                    sa_rod(world, "Mt hand rope 0", hand, sag, 0.012, rope);
+                    sa_rod(world, "Mt hand rope 1", sag, neck, 0.012, rope);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Everyone put at `spot` (SHOT-ONLY), everyone else parked and errands off, the pigs placed,
+/// the court's trestle and the killing set out as the day stands. Before this round nobody's
+/// there but the player, and nothing's set out.
+fn mt_put(world: &mut World, spot: &MtSpot) -> bool {
+    fence_put_player(world, spot.me, spot.me_face);
+    if case_before(world) {
+        necro_park(world, &[]);
+        mc_court(world, 0, (0, 0));
+        mc_stalls(world, false);
+        mc_carry(world, &[]);
+        return true;
+    }
+    mc_court(world, spot.table, (0, 0));
+    mc_stalls(world, false);
+    mt_killing(world, spot.killing);
+    if spot.killing {
+        mt_pig_killed(world);
+    }
+    let keep: Vec<&str> = spot.folk.iter().map(|(n, _)| *n).collect();
+    necro_park(world, &keep);
+    for (who, at) in spot.folk {
+        let face = spot
+            .turned
+            .iter()
+            .find(|(n, _)| n == who)
+            .map_or(spot.face, |(_, f)| *f);
+        stranger_put(world, who, *at, face);
+        mc_hold(world, who, *at, face);
+    }
+    for k in 0..MT_PIGS {
+        let at = spot
+            .pigs
+            .iter()
+            .find(|(n, _, _)| *n == k)
+            .map(|(_, at, face)| (*at, *face));
+        mt_pig_put(world, k, at);
+    }
+    mt_carry(world, spot);
+    true
+}
+
+/// A jump (once per moment) to `hour` of `day`: the story stopped and hushed, Martinmas held
+/// till everyone's put, the sky at the hour and the season.
+fn mt_jump(world: &mut World, day: u64, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    mt_quiet(world, true);
+    mt_api(world, json!({"act": "hush"}));
+    mt_hold_words(world, false);
+    purge_pass_until(world, day as f64 * 24.0 + hour);
+    mc_sky(world, MT_YEAR0 + day as f64, hour);
+    stranger_settle(world);
+}
+
+/// The day before the pannage (once): the reeve under the oak, the player before them.
+fn mt_asking(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        necro_park(world, &[MT_REEVE]);
+        stranger_put(world, MT_REEVE, MT_REEVE_ASKS, MT_AT_ASKS);
+        offices_keep(world, &[MT_REEVE]);
+        if !case_before(world) {
+            for k in 0..MT_PIGS {
+                mt_pig_put(world, k, None);
+            }
+        }
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, MT_AT_ASKS, MT_REEVE_ASKS + DVec3::Y * 0.6);
+    let file = mt_file(world);
+    fence_talk(world, MT_REEVE, file);
+    world.resource_mut::<OfficesShot>().with = MT_REEVE.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Station `i`'s hour (once): the jump, everyone put there, and Martinmas let go on to reach
+/// it.
+fn mt_station(world: &mut World, i: usize) -> bool {
+    static AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let (spot, day, hour) = MT_STATIONS[i];
+    if AT.load(std::sync::atomic::Ordering::SeqCst) <= i {
+        AT.store(i + 1, std::sync::atomic::Ordering::SeqCst);
+        mt_jump(world, day, hour);
+        mt_put(world, spot);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    mt_put(world, spot);
+    mt_quiet(world, false);
+    case_show(world, None)
+}
+
+/// Everyone at `spot` once a station's reached and its barks begun: Martinmas held unless a
+/// talk is still to come.
+fn mt_at(world: &mut World, spot: &MtSpot, panel: Option<&'static str>) -> bool {
+    let pending = mt_api(world, json!({}))["pending"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if pending.is_empty() {
+        mt_quiet(world, true);
+    }
+    mt_put(world, spot);
+    case_show(world, panel)
+}
+
+/// Whether a station's talk is open at its options (everyone put at `spot`).
+fn mt_talk_open(world: &mut World, spot: &MtSpot) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    offices_hush(world);
+    mt_quiet(world, true);
+    mt_put(world, spot);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The reeve under the oak from the south-west, at eye height.
+fn mt_ask_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 1.85, 17.2), DVec3::new(31.4, 1.0, 13.5))
+}
+
+/// The gate from the meadow's south-west at eye height: the pigs coming on, the reeve and the
+/// player at the posts, the wood beyond.
+fn mt_gate_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(59.4, 1.85, 10.6), DVec3::new(62.2, 0.7, 1.8))
+}
+
+/// Closer on Cobb Marsh's five and the reeve at the post with the stock.
+fn mt_count_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(60.2, 1.75, 7.6), DVec3::new(61.4, 0.75, 2.0))
+}
+
+/// The hayward over Gerda Lowe's two unringed pigs, from where Cobb's came on.
+fn mt_rings_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(58.0, 1.75, 2.4), DVec3::new(61.0, 0.7, -2.4))
+}
+
+/// Over the pinfold's south-east corner, high enough to see over the coping: the two pigs
+/// inside, the hayward at the gate.
+fn mt_pinfold_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(59.8, 3.3, 1.2), DVec3::new(55.9, 0.3, -4.4))
+}
+
+/// The court from the houses' side at eye height: the reeve behind the rent on the cloth.
+fn mt_rent_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 1.85, 18.0), DVec3::new(31.6, 0.95, 13.0))
+}
+
+/// From behind the trestle by the oak: Gerda Lowe before the reeve, the houses behind.
+fn mt_debtor_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(29.6, 1.75, 9.9), DVec3::new(31.3, 1.0, 14.6))
+}
+
+/// From the south-west: the constable leading the pig off, Gerda turned after it.
+fn mt_led_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.0, 1.75, 18.2), DVec3::new(30.0, 0.7, 14.4))
+}
+
+/// The killing from the green's south at eye height: the beef on the gallows, the pig on the
+/// straw, the puddings, the pot.
+fn mt_kill_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(12.6, 1.85, 19.8), DVec3::new(12.6, 1.05, 12.4))
+}
+
+/// The keeper across the puddings, Gerda Lowe at the trestle's end.
+fn mt_share_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(16.4, 1.75, 17.6), DVec3::new(13.9, 0.95, 14.2))
+}
+
+/// Close on Gerda Lowe.
+fn mt_gerda_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(17.2, 1.7, 16.9), DVec3::new(15.4, 1.0, 14.6))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script martinmas` (`martinmas_before`):
+/// round 75, Martinmas, at a chase gate and a pinfold north-east of R72's oak, under the oak
+/// and on R71's green (SHOT-ONLY). The day before the pannage the reeve Michaelmas chose asks
+/// the player to keep the second tally at the wood gate. At eight on 1 October the houses drive
+/// their pigs into the chase for the mast, a penny a pig: Cobb Marsh drives five and says
+/// three, and the player's foil has five; Gerda Lowe's two have no rings in their snouts, and
+/// the player holds to the custom: the pinfold. On Martinmas the pound loose has taken Gerda's
+/// rent; the reeve takes their pig. At one on the green the mart cow hangs from the gallows and
+/// the puddings go round, and the player sends the last share to Gerda's door. Before this
+/// round nothing is set out and nobody comes.
+pub fn mt_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            sa_folk(world, editor);
+            bd_folk(world, editor);
+            hv_folk(world, editor);
+            mc_folk(world, editor);
+            mt_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            sa_props_base(world);
+            bd_props_base(world);
+            hv_props_base(world);
+            // Autumn: the long field's corn carted, its strips bare for the plough.
+            arms_despawn(world, "Hv land strip");
+            if !before {
+                mt_props_base(world);
+            }
+        }
+    };
+    let go = move |world: &mut World, ed: &mut Editor| {
+        // The editor's markers off: a dozen people and ten pigs.
+        ed.icons = false;
+        let hour = 10.0;
+        let day = MT_PANNAGE - 1;
+        mc_sky(world, MT_YEAR0 + day as f64, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: MT_YEAR0,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        // Michaelmas kept (SHOT-ONLY: R74's court as shot): the old reeve's roll found four
+        // loaves short and the vill paid a penny a house; Ostrow struck for the shrine's
+        // sheaves and Corin Wainer taken for reeve.
+        let stations: Vec<String> = ["account", "choose", "fair", "ribbons"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::michaelmas::restore(
+            world,
+            engine_script::michaelmas::Michaelmas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                account: "found".into(),
+                owed: 4,
+                vill_paid: true,
+                reeve: MT_REEVE.into(),
+                chose: "struck".into(),
+                ended: true,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+            "story.offices",
+            "story.arms",
+            "story.shrine_ale",
+            "story.constable",
+            "story.bounds",
+            "story.harvest",
+            "story.michaelmas",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        for q in ["story.revenant", "story.necromancer"] {
+            let _ = call_api(world, q, json!({"act": "begin", "day": MT_DAY as i64 + 60}));
+        }
+        if let Some(mut r) = world.get_resource_mut::<engine_script::revenant::Revenant>() {
+            r.confessed_h = (day as f64 - 9.0) * 24.0 + 23.4;
+            r.righted_h = -1.0;
+        }
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        let court = MC_TABLE + DVec3::Z * 1.2;
+        mt_api(
+            world,
+            json!({"act": "at", "stations": {
+                "mt_gate": at(MT_GATE + DVec3::new(-1.0, 0.0, 0.0)), "mt_rent": at(court),
+                "mt_mart": at(MT_PUDDINGS)}}),
+        );
+        fence_put_player(world, MT_AT_ASKS, MT_REEVE_ASKS + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        mt_before_moments()
+    } else {
+        mt_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(28.6, 1.85, 17.2), DVec3::new(31.4, 1.0, 13.5)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The Martinmas shots' moments (round 75).
+fn mt_moments() -> Vec<LiveMoment> {
+    vec![
+        // The day before: the reeve under the oak.
+        mc_moment!("", |w| law_clock(w) > 3.0 && mt_asking(w), mt_ask_view),
+        mc_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "About the pannage", None))
+                    || case_since(w) > 25.0
+            },
+            mt_ask_view
+        ),
+        mc_moment!("r75_00_about_the_pannage", |w| case_options(w), mt_ask_view),
+        mc_moment!(
+            "",
+            |w| case_choose(w, "I'll keep it.", None) || case_since(w) > 25.0,
+            mt_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| stranger_said(w, "Good. A notch on your foil", 16.0) && case_since(w) > 1.5,
+            mt_ask_view
+        ),
+        // 1 October, eight: the chase gate.
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && mt_station(w, 0),
+            mt_gate_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Open the gate!") && mt_at(w, &MT_AT_GATE, None))
+                    || case_since(w) > 40.0
+            },
+            mt_gate_view
+        ),
+        mc_moment!(
+            "r75_01_open_the_gate",
+            |w| case_since(w) > 1.0,
+            mt_gate_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                // The talk held back till Cobb's word is shot (it opens once the barks are out).
+                (sa_barked(w, "from me, reeve") && {
+                    mt_quiet(w, true);
+                    mt_at(w, &MT_AT_GATE, None)
+                }) || case_since(w) > 40.0
+            },
+            mt_count_view
+        ),
+        mc_moment!(
+            "r75_02_three_from_me",
+            |w| case_since(w) > 1.0,
+            mt_count_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_quiet(w, false);
+                (mt_talk_open(w, &MT_AT_GATE) && mt_at(w, &MT_AT_GATE, Some("martinmas")))
+                    || case_since(w) > 60.0
+            },
+            mt_count_view
+        ),
+        mc_moment!(
+            "r75_03_what_has_your_foil",
+            |w| case_options(w),
+            mt_count_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, true);
+                (case_choose(w, "5. I counted every snout", None) && mt_at(w, &MT_AT_RINGS, None))
+                    || case_since(w) > 25.0
+            },
+            mt_count_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                // Cobb's word caught in the air, and the rings talk held back till it's shot.
+                mt_hold_words(w, false);
+                (sa_barked(w, "5, then! A newcomer") && {
+                    mt_quiet(w, true);
+                    mt_at(w, &MT_AT_RINGS, Some("martinmas"))
+                }) || case_since(w) > 25.0
+            },
+            mt_count_view
+        ),
+        mc_moment!("r75_04_five_then", |w| case_since(w) > 0.6, mt_count_view),
+        mc_moment!(
+            "",
+            |w| {
+                mt_quiet(w, false);
+                (mt_talk_open(w, &MT_AT_RINGS) && mt_at(w, &MT_AT_RINGS, None))
+                    || case_since(w) > 60.0
+            },
+            mt_rings_view
+        ),
+        mc_moment!(
+            "r75_05_no_iron_in_their_snouts",
+            |w| case_options(w),
+            mt_rings_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, true);
+                (case_choose(w, "The custom's the custom.", None) && mt_at(w, &MT_AT_PINFOLD, None))
+                    || case_since(w) > 25.0
+            },
+            mt_pinfold_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, false);
+                (sa_barked(w, "Into the pinfold with them") && {
+                    mt_hold_words(w, true);
+                    mt_at(w, &MT_AT_PINFOLD, Some("martinmas"))
+                }) || case_since(w) > 25.0
+            },
+            mt_pinfold_view
+        ),
+        mc_moment!(
+            "r75_06_into_the_pinfold",
+            |w| case_since(w) > 0.6,
+            mt_pinfold_view
+        ),
+        // Martinmas, nine: the rent under the oak.
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && mt_station(w, 1),
+            mt_rent_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Martinmas, and the rent's due.") && mt_at(w, &MT_AT_RENT, None))
+                    || case_since(w) > 40.0
+            },
+            mt_rent_view
+        ),
+        mc_moment!(
+            "r75_07_the_rents_due",
+            |w| case_since(w) > 1.0,
+            mt_rent_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "I haven't got it, reeve.") && {
+                    mt_hold_words(w, true);
+                    mt_at(w, &MT_AT_RENT, None)
+                }) || case_since(w) > 40.0
+            },
+            mt_debtor_view
+        ),
+        mc_moment!(
+            "r75_08_i_havent_got_it",
+            |w| case_since(w) > 0.6,
+            mt_debtor_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, false);
+                (mt_talk_open(w, &MT_AT_RENT) && mt_at(w, &MT_AT_RENT, None))
+                    || case_since(w) > 60.0
+            },
+            mt_debtor_view
+        ),
+        mc_moment!(
+            "r75_09_the_pig_will_do",
+            |w| case_options(w),
+            mt_debtor_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (case_choose(w, "It's your office.", None) && mt_at(w, &MT_AT_LED, None))
+                    || case_since(w) > 25.0
+            },
+            mt_led_view
+        ),
+        mc_moment!(
+            "",
+            |w| stranger_said(w, "It is.", 16.0) && mt_at(w, &MT_AT_LED, Some("martinmas")),
+            mt_led_view
+        ),
+        mc_moment!(
+            "r75_10_to_the_pinfold_till_its_paid",
+            |w| case_since(w) > 1.0,
+            mt_led_view
+        ),
+        // One o'clock: the killing on the green.
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && mt_station(w, 2),
+            mt_kill_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "The mart cow's down.") && mt_at(w, &MT_AT_KILL, None))
+                    || case_since(w) > 40.0
+            },
+            mt_kill_view
+        ),
+        mc_moment!(
+            "r75_11_the_mart_cows_down",
+            |w| case_since(w) > 1.0,
+            mt_kill_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Puddings to every door") && {
+                    mt_quiet(w, true);
+                    mt_at(w, &MT_AT_KILL, None)
+                }) || case_since(w) > 40.0
+            },
+            mt_share_view
+        ),
+        mc_moment!(
+            "r75_12_puddings_to_every_door",
+            |w| case_since(w) > 1.0,
+            mt_share_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_quiet(w, false);
+                (mt_talk_open(w, &MT_AT_KILL) && mt_at(w, &MT_AT_KILL, None))
+                    || case_since(w) > 60.0
+            },
+            mt_share_view
+        ),
+        mc_moment!("r75_13_one_share_left", |w| case_options(w), mt_share_view),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, true);
+                (case_choose(w, "To Gerda Lowe's door.", None) && mt_at(w, &MT_AT_KILL, None))
+                    || case_since(w) > 25.0
+            },
+            mt_share_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, false);
+                (sa_barked(w, "Martin cut his cloak") && {
+                    mt_hold_words(w, true);
+                    mt_at(w, &MT_AT_KILL, None)
+                }) || case_since(w) > 25.0
+            },
+            mt_share_view
+        ),
+        mc_moment!(
+            "r75_14_martin_cut_his_cloak",
+            |w| case_since(w) > 0.6,
+            mt_share_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, false);
+                (sa_barked(w, "A pudding and a cut of beef") && {
+                    mt_hold_words(w, true);
+                    mt_at(w, &MT_AT_KILL, None)
+                }) || case_since(w) > 25.0
+            },
+            mt_gerda_view
+        ),
+        mc_moment!(
+            "r75_15_meat_in_my_pot_till_advent",
+            |w| case_since(w) > 0.6,
+            mt_gerda_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                mt_hold_words(w, false);
+                (sa_barked(w, "That's Martinmas.") && {
+                    mt_hold_words(w, true);
+                    mt_at(w, &MT_AT_KILL, Some("martinmas"))
+                }) || case_since(w) > 25.0
+            },
+            mt_kill_view
+        ),
+        mc_moment!(
+            "r75_16_thats_martinmas",
+            |w| case_since(w) > 1.0,
+            mt_kill_view
+        ),
+    ]
+}
+
+/// The same places and hours before this round.
+fn mt_before_moments() -> Vec<LiveMoment> {
+    vec![
+        mc_moment!("", |w| law_clock(w) > 3.0 && mt_asking(w), mt_ask_view),
+        mc_moment!(
+            "r75b_00_nothing_about_the_pannage",
+            |w| standing_greeted(w) && case_since(w) > 3.0,
+            mt_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 1.0 && mt_station(w, 0),
+            mt_gate_view
+        ),
+        mc_moment!(
+            "r75b_01_the_wood_edge_at_eight",
+            |w| case_since(w) > 10.0,
+            mt_gate_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 1.0 && mt_station(w, 1),
+            mt_rent_view
+        ),
+        mc_moment!(
+            "r75b_02_the_oak_on_martinmas",
+            |w| case_since(w) > 10.0,
+            mt_rent_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 1.0 && mt_station(w, 2),
+            mt_kill_view
+        ),
+        mc_moment!(
+            "r75b_03_the_green_at_one",
+            |w| case_since(w) > 10.0,
+            mt_kill_view
+        ),
+    ]
+}

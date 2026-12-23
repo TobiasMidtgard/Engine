@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 28] = [
+    let sections: [Section; 29] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2826,6 +2826,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         bd_panel,
         hv_panel,
         mc_panel,
+        mt_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -13971,6 +13972,347 @@ fn mc_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              stood at the hiring with the tokens of their trades, bound for a year by the \
              fasten-penny (the Seneschaucy; Redgrave 1260; Coltishall 1309; the Statute of \
              Labourers 1351).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// Martinmas (Round 75): the pigs counted into the wood house by house (notched on the
+/// reeve's stock and the player's foil, rings in their snouts or not), the stations as a
+/// track, rent day's debtor and the beast distrained, and where the last share went.
+fn mt_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::martinmas::{Martinmas, asking, defs, reeve};
+    let Some(s) = world.get_resource::<Martinmas>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.asked && !s.began && !s.ended && !asking(world)) {
+        return;
+    }
+    let reeve = reeve(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Martinmas")).response;
+    if tab.scroll_to.as_deref() == Some("martinmas") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let hazel = Color32::from_rgb(0xc8, 0xa0, 0x6a);
+    let pork = Color32::from_rgb(0x9a, 0x7a, 0x6a);
+    let iron = Color32::from_rgb(0xa8, 0xb0, 0xb8);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x8a, 0x6a, 0x3e),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("The pannage")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new("a penny a pig for the mast, and iron in every snout")
+                    .size(12.5)
+                    .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            let (t, c) = match s.count.as_str() {
+                "true" => ("a true tally: every snout notched".to_string(), ODDS_GOOD),
+                "let" => ("you notched what they said".to_string(), WHEN),
+                "bribed" => ("a penny in your hand, a short foil".to_string(), ODDS_BAD),
+                "passed" => ("the pigs went in on one tally".to_string(), theme::TEXT_DIM),
+                "seen" => ("the houses at the gate".to_string(), WHEN),
+                _ if s.asked => ("you said you'd keep the second tally".to_string(), hazel),
+                _ => ("the reeve is asking".to_string(), theme::TEXT_DIM),
+            };
+            pill(ui, &t, c);
+            let rings = match s.rings.as_str() {
+                "rung" => Some(("you paid for the rings", ODDS_GOOD)),
+                "pinfold" | "passed" => Some(("unringed: to the pinfold", WHEN)),
+                "unringed" => Some(("let in unringed", ODDS_BAD)),
+                _ => None,
+            };
+            if let Some((t, c)) = rings {
+                pill(ui, t, c);
+            }
+            pill(ui, &format!("reeve for the year: {reeve}"), hazel);
+        });
+        ui.label(
+            RichText::new(format!(
+                "Day {}, the gate at {}; {} counts the pigs in, {} keeps the custom, {} has the \
+                 horn. Martinmas, day {}: the rent at {} under the oak, the killing at {}.",
+                d.pannage_day,
+                engine_script::case::hour_words(d.h("pannage", 8.0)),
+                reeve,
+                d.hayward,
+                d.swineherd,
+                d.day,
+                engine_script::case::hour_words(d.h("rent", 9.0)),
+                engine_script::case::hour_words(d.h("slaughter", 13.0)),
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        // House by house: a pig for every one driven, filled once notched; the pigs driven
+        // but never notched ring red once the count is done; iron in the snout or none.
+        if s.began {
+            ui.add_space(6.0);
+            let settled = !matches!(s.count.as_str(), "" | "seen");
+            for h in &d.houses {
+                let notched = if h.says() < h.pigs && s.count == "true" {
+                    h.pigs
+                } else {
+                    h.says()
+                };
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        egui::vec2(110.0, 16.0),
+                        egui::Label::new(RichText::new(&h.who).size(12.0).color(SPEAKER)),
+                    );
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(18.0 * h.pigs as f32 + 4.0, 16.0),
+                        egui::Sense::hover(),
+                    );
+                    let p = ui.painter();
+                    for k in 0..h.pigs {
+                        let c = egui::pos2(rect.left() + 10.0 + 18.0 * k as f32, rect.center().y);
+                        let body = egui::Rect::from_center_size(c, egui::vec2(14.0, 9.0));
+                        if k < notched {
+                            p.rect_filled(body, 4.5, pork);
+                        } else {
+                            p.rect_stroke(
+                                body,
+                                4.5,
+                                egui::Stroke::new(
+                                    1.5,
+                                    if settled { ODDS_BAD } else { theme::TEXT_DIM },
+                                ),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
+                        // The snout, and its ring.
+                        let snout = egui::pos2(body.right() + 1.0, c.y);
+                        let ringed = !h.unringed || s.rings == "rung";
+                        p.circle_stroke(
+                            snout,
+                            2.2,
+                            egui::Stroke::new(
+                                1.2,
+                                if ringed {
+                                    iron
+                                } else {
+                                    Color32::from_rgb(0x4a, 0x3a, 0x30)
+                                },
+                            ),
+                        );
+                    }
+                    let mut words = format!("drove {}", h.pigs);
+                    if h.says() < h.pigs {
+                        words.push_str(&format!(", says {}", h.says()));
+                    }
+                    if h.unringed {
+                        words.push_str(match s.rings.as_str() {
+                            "rung" => ", rung at the gate",
+                            "pinfold" | "passed" => ", in the pinfold",
+                            "unringed" => ", rooting unringed",
+                            _ => ", no rings",
+                        });
+                    }
+                    ui.label(RichText::new(words).size(11.5).color(theme::TEXT_DIM));
+                });
+            }
+            ui.label(
+                RichText::new(format!(
+                    "{} notches on {}'s stock, {} on your foil: {} pennies to the lord.",
+                    s.stock,
+                    reeve,
+                    s.foil,
+                    s.stock * d.penny()
+                ))
+                .size(11.5)
+                .color(theme::TEXT_DIM),
+            );
+        }
+        // The stations as a track.
+        ui.add_space(6.0);
+        let n = d.stations.len().max(1);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        let p = ui.painter();
+        let x_of = |i: usize| {
+            rect.left() + 11.0 + (rect.width() - 22.0) * i as f32 / (n.max(2) - 1) as f32
+        };
+        let y = rect.center().y;
+        p.line_segment(
+            [egui::pos2(x_of(0), y), egui::pos2(x_of(n - 1), y)],
+            egui::Stroke::new(2.0, Color32::from_rgb(0x4a, 0x40, 0x26)),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let c = egui::pos2(x_of(i), y);
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            if reached {
+                if i > 0 {
+                    p.line_segment(
+                        [egui::pos2(x_of(i - 1), y), c],
+                        egui::Stroke::new(2.0, hazel.gamma_multiply(0.7)),
+                    );
+                }
+                p.circle_filled(
+                    c,
+                    7.0,
+                    if kept {
+                        hazel
+                    } else {
+                        Color32::from_rgb(0x5a, 0x52, 0x40)
+                    },
+                );
+            } else {
+                p.circle_filled(c, 7.0, Color32::from_rgb(0x1a, 0x18, 0x12));
+                let next = i == s.next;
+                p.circle_stroke(
+                    c,
+                    7.0,
+                    egui::Stroke::new(
+                        if next { 2.0 } else { 1.0 },
+                        if next { WHEN } else { theme::TEXT_DIM },
+                    ),
+                );
+            }
+        }
+    });
+    // Station by station.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x6a, 0x5c, 0x40),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Station by station")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        let short = d.short().cloned().unwrap_or_default();
+        let unringed = d.unringed().cloned().unwrap_or_default();
+        for (i, st) in d.stations.iter().enumerate() {
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            let hour = engine_script::case::hour_words(st.h);
+            let what: String = match st.kind.as_str() {
+                "pannage" => {
+                    let count = match s.count.as_str() {
+                        "true" => format!("{} paid for all {}", short.who, short.pigs),
+                        "let" | "bribed" | "passed" => {
+                            format!("{} paid for {} of {}", short.who, short.says(), short.pigs)
+                        }
+                        _ => format!("{} pigs into the chase for the mast", d.pigs()),
+                    };
+                    let rings = match s.rings.as_str() {
+                        "rung" => format!("; {}'s pigs rung at the gate", unringed.who),
+                        "pinfold" | "passed" => {
+                            format!("; {}'s unringed pigs to the pinfold", unringed.who)
+                        }
+                        "unringed" => format!("; {}'s pigs in unringed", unringed.who),
+                        _ => String::new(),
+                    };
+                    format!("{count}{rings}")
+                }
+                "rent" => {
+                    let beast = if s.taken == "ox" {
+                        "the plough ox"
+                    } else {
+                        "the pig"
+                    };
+                    match s.rent.as_str() {
+                        "none" => "every house paid".into(),
+                        "paid" => format!("you paid {}'s {} pennies", s.debtor, s.owed),
+                        "grace" => format!("{} given till Christmas", s.debtor),
+                        "pig" | "ox" | "passed" if !s.taken.is_empty() => {
+                            format!("{} can't pay: {beast} to the pinfold", s.debtor)
+                        }
+                        "seen" => format!("{} can't pay {} pennies", s.debtor, s.owed),
+                        _ => "the rent under the oak".into(),
+                    }
+                }
+                "slaughter" => match s.share.as_str() {
+                    "poor" => format!("the last share to {}'s door", d.poor),
+                    "debtor" => format!("the last share to {}", s.debtor),
+                    "reeve" => format!("the last share to {reeve}'s table"),
+                    "kept" => "you kept the last share".into(),
+                    "passed" => "the last share went where it always goes".into(),
+                    _ => "the mart cow and the pig; puddings round the doors".into(),
+                },
+                _ => String::new(),
+            };
+            let (mark, col) = if kept {
+                ("✔", ODDS_GOOD)
+            } else if reached {
+                ("×", theme::TEXT_DIM)
+            } else if i == s.next && s.began {
+                ("»", WHEN)
+            } else {
+                ("·", theme::TEXT_DIM)
+            };
+            let name = if reached || kept {
+                st.name.clone()
+            } else {
+                format!("{} ({hour})", st.name)
+            };
+            row(ui, mark, col, &name, &what);
+        }
+    });
+    ui.label(
+        RichText::new(
+            "Pigs went into the lord's wood for the mast from Michaelmas to Martinmas, a penny \
+             a pig and iron rings in their noses, and an unringed pig went to the pinfold; \
+             Martinmas was a rent day, and a distress taken for rent had to be reasonable; then \
+             the killing, the beef hung in the chimney and the puddings sent round, and Martin's \
+             half cloak at the gate of Amiens (the Yalding custumal; Earls Colne 1453; the \
+             Statute of Marlborough 1267; Hone; Sulpicius Severus).",
         )
         .italics()
         .size(11.5)
