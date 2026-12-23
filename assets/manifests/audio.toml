@@ -10898,3 +10898,54 @@ sha256 = "e389f37542afcce7513ddcf381481a3365d5d863d385a089e55e9d8992ee7e83"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/designerschoice/sounds/841660/"
 author = "designerschoice"
+
+# Animals: gulls and grouse calling
+# Calls (gull): A gull crying close.
+[[file]]
+path = "audio/animals/gull/nomentero_gull_784947.ogg"
+url = "https://cdn.freesound.org/previews/784/784947_934979-hq.ogg"
+sha256 = "5baecbf7ec8d73ce146ec985ebc96b94acdf9aadb2e0a62de4fd1d9c9b07ec67"
+license = "CC0-1.0"
+source = "https://freesound.org/people/nomentero/sounds/784947/"
+author = "nomentero"
+# Calls (gull): A gull close by, waiting to be fed.
+[[file]]
+path = "audio/animals/gull/vurca_gull_318092.ogg"
+url = "https://cdn.freesound.org/previews/318/318092_3200265-hq.ogg"
+sha256 = "7689922e27abd95d3b14ace0e0fe5cd2a66f2d5e798ef73b53d6eb9962bc40d8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vurca/sounds/318092/"
+author = "Vurca"
+# Calls (gull): Gulls calling at a Norwegian harbour.
+[[file]]
+path = "audio/animals/gull/dobroide_gull_317432.ogg"
+url = "https://cdn.freesound.org/previews/317/317432_8043-hq.ogg"
+sha256 = "42e60cce9090b7a6a391794b538f426d5bcf4d4458e6fb12877322646850a991"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/317432/"
+author = "dobroide"
+# Calls (gull): Gulls nesting on a cliff, screeching.
+[[file]]
+path = "audio/animals/gull/juskiddink_gull_100724.ogg"
+url = "https://cdn.freesound.org/previews/100/100724_649468-hq.ogg"
+sha256 = "e7553dcb8a36753682adc08297f622acc974af687d1d8e853b9899a24b7f0dde"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/100724/"
+author = "juskiddink"
+# Calls (gull): Gulls on a rocky island.
+[[file]]
+path = "audio/animals/gull/plantmonkey_gull_377107.ogg"
+url = "https://cdn.freesound.org/previews/377/377107_182472-hq.ogg"
+sha256 = "a9a431b3824cf6832195d7bb90dd27a1318f4558c75e235038cef498552ec26e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/plantmonkey/sounds/377107/"
+author = "plantmonkey"
+# Calls (grouse): A willow grouse calling on the snow.
+[[file]]
+path = "audio/animals/grouse/ylearkisto_grouse_253083.ogg"
+url = "https://cdn.freesound.org/previews/253/253083_4415905-hq.ogg"
+sha256 = "f90f2e64861f4c8e7bce730bb4738f96ed5b76b60a9e5dfc52d154832521cfa6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/253083/"
+author = "YleArkisto"
+

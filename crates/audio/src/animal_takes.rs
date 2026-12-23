@@ -186,7 +186,8 @@ mod tests {
     fn the_table_reads_and_every_cut_is_sane() {
         assert!(!all().is_empty());
         for f in all() {
-            assert!(f.file.starts_with("audio/animals/"), "{}", f.file);
+            // (The rooks' caws are the birdsong's crows, under audio/nature/birds/.)
+            assert!(f.file.starts_with("audio/"), "{}", f.file);
             assert!(!f.cuts.is_empty(), "{} has no cuts", f.file);
             for c in &f.cuts {
                 assert!(c.end > c.start + 0.1 && c.rms > 0.0, "{}: {c:?}", f.file);
@@ -194,6 +195,22 @@ mod tests {
         }
         assert!(!cuts_for("Wolf", "HOWL").is_empty());
         assert!(cuts_for("wolf", "bleat").is_empty());
+    }
+
+    #[test]
+    fn every_wild_bird_alarm_has_real_calls() {
+        // The NPC module's birds and their alarms (`npc::birds`), and the harbour gulls.
+        for (species, call) in [
+            ("rook", "caw"),
+            ("raven", "kronk"),
+            ("mallard", "quack"),
+            ("gull", "kek"),
+            ("heron", "croak"),
+            ("grouse", "go_back"),
+        ] {
+            let n = cuts_for(species, call).len();
+            assert!(n >= 6, "{species} {call}: {n} cuts");
+        }
     }
 
     /// Starting a recording partway lands on the very sample decoding from the start reaches
