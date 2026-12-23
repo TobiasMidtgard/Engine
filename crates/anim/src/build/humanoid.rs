@@ -47,6 +47,7 @@ mod first_aid;
 mod fright;
 mod frisk;
 mod from_above;
+mod gestures;
 mod greet;
 mod haul;
 mod hawk;
@@ -177,6 +178,11 @@ pub use from_above::{
     DEAD_FACE_DOWN, DROP_DOWN_AT, DROP_ENDS_AT, DROP_FROM, DROP_HEIGHT, DROP_HIT_AT,
     DROP_LETHAL_SECS, DROP_SECS, DROP_SHEATHED_AT, DROP_STAB_AT, DROPPED_ON, PAIRS as DROP_PAIRS,
     STABBED_FROM_ABOVE, TAKEDOWN_DROP, TAKEDOWN_DROP_LETHAL,
+};
+pub use gestures::{
+    AKIMBO, BECKON, BECKON_SECS, CROSS_ARMS, CROSSING_ARMS, GESTURES, HANDS_ON_HIPS, NOD_SECS,
+    NOD_YES, POINT_AT, POINT_AT_SECS, POINTING, SCRATCH_HEAD, SCRATCH_SECS, SHAKE_HEAD,
+    SHAKE_HEAD_SECS, SHRUG, SHRUG_SECS,
 };
 pub use greet::{
     CLASP_AT, EMBRACE, EMBRACE_APART, EMBRACE_SECS, HANDSHAKE_SECS, PATS, SHAKE_APART, SHAKE_HANDS,
@@ -4797,6 +4803,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(cut_free::clips(s))
     .chain(doors::clips(s))
     .chain(greet::clips(s))
+    .chain(gestures::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5200,6 +5207,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = support::layers(leaning);
     // A captive's tied arms; its captor's hold marching it along.
     let leaning = escort::layers(leaning);
+    let leaning = gestures::layers(leaning);
     // The poles of a stretcher in both fists, at either end.
     let leaning = stretcher::layers(leaning);
     let leaning = wary::layers(leaning);

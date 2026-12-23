@@ -1022,6 +1022,16 @@ compresses and stretches.
   of `PATS`). Played over the body, no root motion. `generated_shots meet <rocketbox dir>`
   is a town square of an afternoon (`MEET_OFF` leaves them standing, `MEET_ONLY`,
   `MEET_FILM`).
+- **Gestures (`gestures.rs`, `build/humanoid/gestures.rs`).** Signs a person makes on purpose,
+  apart from the beat gestures of talking (`talk_gesture`). Fire one of `GESTURES` to play it
+  over whatever the body does: `point_at` (`POINT_AT_SECS`, the right arm out along
+  `POINTING`, the forefinger out, a jab, the head looking along it), `beckon` (palm up, the
+  fingers curled in three times), `shrug`, `scratch_head`, and `nod_yes` / `shake_head`, which
+  move only the neck and head and so play over walking or working too. Set `cross_arms` or
+  `hands_on_hips` to 1 to fold the arms or put the hands on the hips while standing or
+  walking (eased into `crossing_arms` / `akimbo`). `generated_shots gestures <rocketbox dir>`
+  is a market lane of eight villagers (`GESTURES_OFF` leaves them standing still,
+  `GESTURES_ONLY`, `GESTURES_FILM`).
 - **First aid where the body fell (`build/humanoid/first_aid.rs`).** On a body lying in
   `downed_back` (after `collapse_back` or a knockout), fire `leg_bound_downed` or
   `drink_given_downed` on the body with the helper's usual `bind_leg` or `give_drink`, the

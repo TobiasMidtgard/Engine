@@ -35,6 +35,7 @@ pub mod footwork;
 pub mod freeflow;
 pub mod frisk;
 pub mod fur_coat;
+pub mod gestures;
 pub mod graph;
 pub mod greet;
 pub mod grip;
@@ -342,8 +343,14 @@ impl Plugin for AnimationPlugin {
                     (cut_free::play_cut, cut_free::note_cut).chain(),
                     // At a door: knocking, unlocking, pushing it open; the key in hand.
                     (doors::play_door, doors::show_key).chain(),
-                    // Greetings: a handshake, an embrace.
-                    greet::play_greet,
+                    // Greetings and gestures: a handshake, an embrace; pointing, shrugging,
+                    // nodding; arms crossed, hands on hips.
+                    (
+                        greet::play_greet,
+                        gestures::play_gestures,
+                        gestures::ease_gestures,
+                    )
+                        .chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.

@@ -798,6 +798,10 @@ fn main() {
         meet(&models, &out, width, height);
         return;
     }
+    if mode == "gestures" {
+        gestures(&models, &out, width, height);
+        return;
+    }
     if mode == "aid_downed" {
         aid_downed(&models, &out, width, height);
         return;
@@ -18030,6 +18034,190 @@ fn meet(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                 ),
             };
             // Twice: a prop just taken up shows only from the second view on.
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A market lane of an afternoon: villagers standing about talking, each with a gesture: one
+/// points down the lane, one beckons, one shrugs, one nods, one shakes her head, one scratches
+/// his head, one stands with her arms folded, the cook with his hands on his hips.
+/// `GESTURES_OFF=1` plays what there was before: all of them standing still.
+fn gestures(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BECKON, CROSS_ARMS, HANDS_ON_HIPS, NOD_YES, POINT_AT, SCRATCH_HEAD, SHAKE_HEAD, SHRUG,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("GESTURES_OFF").is_ok();
+    let film = std::env::var("GESTURES_FILM").is_ok();
+    let only = std::env::var("GESTURES_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_000.0;
+            l.color = [1.0, 0.9, 0.78];
+            *t = Transform::default().looking_at(DVec3::new(-0.5, -0.65, 0.55), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    // The lane: packed earth, house fronts behind, a stall, a cart, barrels.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, -0.02, 0.0), 0x8f826e)],
+    );
+    let parts = vec![
+        ([4.2, 5.0, 0.4], DVec3::new(-6.0, 2.5, 4.6), 0xd6c6a4),
+        ([3.6, 5.8, 0.4], DVec3::new(-2.2, 2.9, 5.0), 0xbfae8e),
+        ([3.8, 4.6, 0.4], DVec3::new(1.6, 2.3, 4.8), 0xe2d6bc),
+        ([4.2, 5.4, 0.4], DVec3::new(5.6, 2.7, 4.6), 0xb8a284),
+        ([1.0, 2.0, 0.1], DVec3::new(-6.0, 1.0, 4.38), 0x3c2c1e),
+        ([1.0, 2.0, 0.1], DVec3::new(1.6, 1.0, 4.58), 0x3c2c1e),
+        ([1.0, 0.9, 0.1], DVec3::new(-2.2, 2.6, 4.78), 0x2a3440),
+        ([1.0, 0.9, 0.1], DVec3::new(5.6, 2.8, 4.38), 0x2a3440),
+        // The stall behind the cook: counter, posts, awning, crates.
+        ([2.2, 0.9, 0.7], DVec3::new(4.6, 0.45, 2.6), 0x7a5a3a),
+        ([0.08, 2.2, 0.08], DVec3::new(3.55, 1.1, 2.3), 0x5c4128),
+        ([0.08, 2.2, 0.08], DVec3::new(5.65, 1.1, 2.3), 0x5c4128),
+        ([2.5, 0.06, 1.2], DVec3::new(4.6, 2.2, 2.6), 0x3a6a8a),
+        ([0.5, 0.25, 0.4], DVec3::new(4.2, 1.0, 2.6), 0x9a6a2a),
+        ([0.5, 0.25, 0.4], DVec3::new(4.9, 1.0, 2.6), 0x6a8a2a),
+        // A hand cart and barrels on the left.
+        ([1.4, 0.5, 0.9], DVec3::new(-4.6, 0.7, 2.2), 0x6e5034),
+        ([0.1, 0.8, 0.8], DVec3::new(-5.3, 0.4, 2.2), 0x4a3422),
+        ([0.55, 0.8, 0.55], DVec3::new(-6.2, 0.4, 1.6), 0x6a4a2e),
+        ([0.55, 0.8, 0.55], DVec3::new(-6.0, 0.4, 2.4), 0x6a4a2e),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // (who, where, facing, what): a loose half ring facing the camera, in talking pairs.
+    let cast: [(usize, DVec3, f32, &str); 8] = [
+        (1, DVec3::new(-3.4, 0.0, 0.2), -0.9, POINT_AT),
+        (0, DVec3::new(-2.3, 0.0, -0.3), -0.5, SHAKE_HEAD),
+        (3, DVec3::new(-1.1, 0.0, 0.4), 0.2, SHRUG),
+        (7, DVec3::new(-0.1, 0.0, 0.1), -0.45, NOD_YES),
+        (6, DVec3::new(1.0, 0.0, 0.5), 0.3, SCRATCH_HEAD),
+        (2, DVec3::new(2.0, 0.0, 0.0), -0.4, CROSS_ARMS),
+        (9, DVec3::new(3.4, 0.0, 0.9), 0.0, HANDS_ON_HIPS),
+        (10, DVec3::new(-4.7, 0.0, 1.0), 0.5, BECKON),
+    ];
+    let mut cast_e = Vec::new();
+    for (n, &(i, p, yaw, _)) in cast.iter().enumerate() {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(6100 + n as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        cast_e.push(e);
+    }
+    s.ready();
+    s.once = true;
+    // When each one-shot starts (the stances come on at 0.4 s).
+    let start = |what: &str| match what {
+        BECKON => 1.0,
+        POINT_AT => 1.3,
+        SCRATCH_HEAD => 1.5,
+        SHAKE_HEAD => 1.6,
+        SHRUG => 2.0,
+        NOD_YES => 2.2,
+        _ => 0.4,
+    };
+    let last = 5.6;
+    let stills: Vec<(&str, f64)> = vec![
+        ("lane", 2.55),
+        ("beckon", start(BECKON) + 0.9),
+        ("point", start(POINT_AT) + 1.2),
+        ("shake", start(SHAKE_HEAD) + 0.3),
+        ("shrug", start(SHRUG) + 0.75),
+        ("nod", start(NOD_YES) + 0.3),
+        ("scratch", start(SCRATCH_HEAD) + 1.05),
+        ("crossed", 3.6),
+        ("hips", 3.6),
+    ];
+    let who = |name: &str| match name {
+        "beckon" => 7,
+        "point" => 0,
+        "shake" => 1,
+        "shrug" => 2,
+        "nod" => 3,
+        "scratch" => 4,
+        "crossed" => 5,
+        _ => 6,
+    };
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if !before {
+            for (n, &(_, _, _, what)) in cast.iter().enumerate() {
+                if !now(start(what)) {
+                    continue;
+                }
+                if what == CROSS_ARMS || what == HANDS_ON_HIPS {
+                    s.app
+                        .world
+                        .get_mut::<AnimationParams>(cast_e[n])
+                        .unwrap()
+                        .set(what, 1.0);
+                } else {
+                    s.app.world.write_message(AnimationTrigger {
+                        entity: cast_e[n],
+                        name: what.into(),
+                    });
+                }
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "gestures_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    DVec3::new(-0.7, 1.75, -8.6),
+                    DVec3::new(-0.7, 1.05, 0.4),
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = if name == "lane" {
+                (DVec3::new(-0.7, 1.75, -8.6), DVec3::new(-0.7, 1.05, 0.4))
+            } else {
+                let (_, p, yaw, _) = cast[who(name)];
+                // In front of them, a little to the side they face.
+                let ahead = DVec3::new(-(yaw as f64).sin(), 0.0, -(yaw as f64).cos());
+                let side = DVec3::new(ahead.z, 0.0, -ahead.x);
+                // The pointer from the side, the arm across the picture.
+                let (along, across) = if name == "point" {
+                    (1.0, 2.4)
+                } else {
+                    (2.3, 0.5)
+                };
+                (
+                    p + ahead * along + side * across + DVec3::new(0.0, 1.5, 0.0),
+                    p + ahead * (along * 0.3) + DVec3::new(0.0, 1.25, 0.0),
+                )
+            };
             s.shoot(&out.join(format!("{name}.png")), eye, target);
             s.shoot(&out.join(format!("{name}.png")), eye, target);
         }
