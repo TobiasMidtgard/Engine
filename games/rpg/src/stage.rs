@@ -63,7 +63,7 @@ impl Default for Site {
 /// vegetable rows, the sheepfold, the tavern, Halfbell, the Burnt Mill, the old paddock's
 /// plot, the Barrows of Ruthven and the caves' knolls. No grass grows through them in the
 /// Valley.
-pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 14] = [
+pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 15] = [
     ([-8.0, -9.0], [4.5, 3.5], 0.0),
     ([9.0, -8.0], [3.2, 2.7], 0.0),
     ([4.0, 0.5], [1.2, 1.2], 0.0),
@@ -106,6 +106,8 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 14] = [
     // The caves' knolls (`cave`).
     cave_over(0),
     cave_over(1),
+    // The West End's chapel and its porch (`chapel`).
+    crate::chapel::FOOTPRINT,
 ];
 
 const fn cave_over(i: usize) -> ([f64; 2], [f64; 2], f64) {
@@ -132,7 +134,7 @@ pub fn built_over() -> Vec<([f64; 2], [f64; 2], f64)> {
 }
 
 /// What each of [`BUILT_OVER`] is, in order: an id, a name for maps, and its kind.
-pub const BUILT_NAMES: [(&str, &str, &str); 14] = [
+pub const BUILT_NAMES: [(&str, &str, &str); 15] = [
     ("farmhouse", "Farmhouse", "building"),
     ("shed", "Shed", "building"),
     ("well", "Well", "well"),
@@ -147,6 +149,7 @@ pub const BUILT_NAMES: [(&str, &str, &str); 14] = [
     ("barrows_of_ruthven", "The Barrows of Ruthven", "mound"),
     ("hollowfang_den", "Hollowfang Den", "cave"),
     ("smugglers_cut", "The Smugglers' Cut", "cave"),
+    ("westend_chapel", "West End chapel", "building"),
 ];
 
 /// The footprints of what the game builds, in the world at `site`, for maps (the editor's
@@ -1452,12 +1455,16 @@ pub fn build(world: &mut World) {
     crate::street::build(world);
     // The dancing ground behind the shrine, for the rest day's dance (dancing.rs).
     crate::dancing::build(world);
+    // The chapel beyond it and its churchyard, for the rest day's service, weddings and
+    // funerals (chapel.rs).
+    crate::chapel::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the
 /// Valley has its own woods. The West End's trees either way.
 pub fn plant_trees(world: &mut World) {
     crate::village::plant_trees(world);
+    crate::chapel::plant_trees(world);
     if world.get_resource::<Site>().is_some_and(|s| s.valley) {
         return;
     }

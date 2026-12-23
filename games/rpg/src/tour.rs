@@ -11060,6 +11060,203 @@ fn steps() -> Vec<Step> {
             frames: 48,
             check: None,
         },
+        Step {
+            name: "490_the_chapel",
+            // Round 58, the West End chapel. A quarter to nine of the next rest day: across the
+            // empty dancing ground the new stone chapel, its bellcote over the porch, the
+            // churchyard wall and the lychgate on the path in.
+            enter: |w| {
+                close_menus(w);
+                // The shots run without the villagers (`--no-people`): Mother Agnet and some of
+                // the West End's churchgoers.
+                for id in [
+                    "agnet", "garr", "hesse", "brannoc", "ilse", "corin", "mira", "orm", "hild",
+                    "cobb",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 8.72, REST_DAY);
+                let me = chapel_at(w, -3.0, 19.5);
+                let look = chapel_at(w, 0.0, 3.0);
+                hero_at(w, me, (look - me).as_vec3(), 5.0, 0.1);
+                do_soon(w, 10, |w| log_chapel(w, "490"));
+            },
+            frames: 12,
+            check: None,
+        },
+        Step {
+            name: "491_the_bell",
+            // The bell rings them in: it swings out through the bellcote with each toll, the
+            // churchgoers come up the path through the lychgate, two leave a grave they were
+            // tending, and Mother Agnet waits at the porch to greet them.
+            enter: |w| {
+                close_menus(w);
+                let door = chapel_at(w, 0.0, 6.0);
+                for (id, x, z) in [
+                    ("garr", 0.3, 11.6),
+                    ("hesse", -0.4, 12.3),
+                    ("brannoc", 1.0, 13.4),
+                    ("ilse", 1.6, 14.0),
+                    ("corin", -0.9, 14.9),
+                    ("mira", -0.2, 15.6),
+                    ("orm", -6.1, 6.0),
+                    ("hild", -5.3, 5.9),
+                    ("cobb", 6.1, 3.2),
+                ] {
+                    let at = chapel_at(w, x, z);
+                    if let Some(e) = person(w, id) {
+                        put(w, e, at, door);
+                    } else {
+                        tracing::warn!("tour: no {id}");
+                    }
+                }
+                if let Some(agnet) = person(w, "agnet") {
+                    let at = chapel_at(w, 0.4, 7.6);
+                    let out = chapel_at(w, 0.4, 12.0);
+                    put(w, agnet, at, out);
+                }
+                clock_to(w, 8.76);
+                let me = chapel_at(w, -2.6, 9.0);
+                let look = chapel_at(w, 0.0, 5.0);
+                hero_at(w, me, (look - me).as_vec3(), 4.2, 0.22);
+                do_soon(w, 60, |w| log_chapel(w, "491 half"));
+                do_soon(w, 108, |w| log_chapel(w, "491"));
+            },
+            frames: 110,
+            check: None,
+        },
+        Step {
+            name: "492_filing_in",
+            // Inside, from beside the altar: the congregation files in from the bright doorway
+            // down the aisle to the pews NPC AI lays out, a household together, the front rows
+            // first; candles either side of the altar, the lanterns lit down the nave.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 9.0);
+                let me = chapel_at(w, 2.9, -3.0);
+                let look = chapel_at(w, 1.7, 5.5);
+                hero_at(w, me, (look - me).as_vec3(), 1.8, -0.05);
+                do_soon(w, 100, |w| log_chapel(w, "492 half"));
+                do_soon(w, 198, |w| log_chapel(w, "492"));
+            },
+            frames: 200,
+            check: None,
+        },
+        Step {
+            name: "493_let_us_sing",
+            // "Let us sing." The hymn: everyone stands in their pew, and the hero, who took the
+            // free seat in the second row ("Take a seat in the pews"), stands with them.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 9.1);
+                seat_them(w);
+                let me = chapel_at(w, 0.0, -0.2);
+                let look = chapel_at(w, 0.0, -4.0);
+                hero_at(w, me, (look - me).as_vec3(), 2.8, -0.06);
+                do_soon(w, 3, take_a_seat);
+                do_soon(w, 6, |w| turn_camera(w, 0.5, 2.8, -0.06));
+                do_soon(w, 118, |w| log_chapel(w, "493"));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "494_let_us_pray",
+            // "Let us pray." The prayer: the congregation kneels in the pews, the hero too.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 9.3);
+                do_soon(w, 3, |w| turn_camera(w, 1.35, 3.0, -0.15));
+                do_soon(w, 78, |w| log_chapel(w, "494"));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "495_the_sermon",
+            // The sermon: they sit, and Mother Agnet preaches from before the altar, her hands
+            // telling it.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 9.45);
+                do_soon(w, 3, |w| turn_camera(w, 0.25, 3.0, -0.08));
+                do_soon(w, 118, |w| log_chapel(w, "495"));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "496_go_in_peace",
+            // The last hymn sung, the blessing: "Go in peace."
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 10.1);
+                do_soon(w, 3, |w| turn_camera(w, -0.6, 3.4, -0.1));
+                do_soon(w, 58, |w| log_chapel(w, "496"));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "497_out_of_the_church",
+            // Out, the back rows first, through the lychgate to stand about outside in knots
+            // and talk, as people do after church.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 10.16);
+                if let Some(h) = hero(w) {
+                    crate::chapel::stand(w, h);
+                }
+                let me = chapel_at(w, -3.5, 15.5);
+                let look = chapel_at(w, 0.5, 9.0);
+                hero_at(w, me, (look - me).as_vec3(), 4.6, 0.05);
+                do_soon(w, 170, |w| log_chapel(w, "497 half"));
+                do_soon(w, 338, |w| log_chapel(w, "497"));
+            },
+            frames: 340,
+            check: None,
+        },
+        Step {
+            name: "498_after_church",
+            // Closer, from the dancing ground's side: a knot of neighbours, one talking at a
+            // time, the chapel behind.
+            enter: |w| {
+                close_menus(w);
+                let me = chapel_at(w, 2.6, 14.6);
+                let look = chapel_at(w, -0.8, 11.4);
+                hero_at(w, me, (look - me).as_vec3(), 3.0, -0.02);
+                do_soon(w, 98, |w| log_chapel(w, "498"));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "499_the_churchyard",
+            // The churchyard from its back corner: the old graves under their headstones and
+            // crosses, the chapel's tall windows, the bellcote at the far end, the junipers.
+            enter: |w| {
+                close_menus(w);
+                let me = chapel_at(w, -6.1, -3.4);
+                let look = chapel_at(w, -3.6, 8.5);
+                hero_at(w, me, (look - me).as_vec3(), 2.4, 0.25);
+                do_soon(w, 10, |w| log_chapel(w, "499"));
+            },
+            frames: 12,
+            check: None,
+        },
     ]
 }
 
@@ -11394,6 +11591,73 @@ fn log_dance(w: &mut World, tag: &str) {
         .map(|b| b.chits);
     let s = crate::dancing::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; chits {chits:?}; {s}");
+}
+
+/// A point of the West End chapel's frame (its middle on the ground, +Z out of its door toward
+/// the lane), world (round 58).
+fn chapel_at(w: &World, x: f64, z: f64) -> DVec3 {
+    crate::chapel::point(w.resource::<stage::Site>(), x, 0.0, z)
+}
+
+/// One of the valley's people by their record's id.
+fn person(w: &mut World, id: &str) -> Option<Entity> {
+    let mut q = w.query::<(Entity, &crate::people::Person)>();
+    q.iter(w).find(|(_, p)| p.id == id).map(|(e, _)| e)
+}
+
+/// `who` set down at `at` (their feet), facing `look`.
+fn put(w: &mut World, who: Entity, at: DVec3, look: DVec3) {
+    let d = (look - at).with_y(0.0);
+    let t = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-d.x).atan2(-d.z) as f32));
+    w.entity_mut(who).insert((t, GlobalTransform::from(t)));
+}
+
+/// The clock on to `hour` today (never back).
+fn clock_to(w: &mut World, hour: f64) {
+    if let Some(mut c) = w.get_resource_mut::<engine::world::GameClock>() {
+        let ahead = hour - c.hour();
+        if ahead > 0.0 {
+            c.seconds += ahead * 3600.0;
+        }
+    }
+}
+
+/// The congregation in the seats the service gave them, facing the altar, and the priest
+/// before it (the shots can't wait for all of them to file in).
+fn seat_them(w: &mut World) {
+    let Some((c, r)) = crate::chapel::service(w) else {
+        tracing::warn!("tour: no service in the chapel");
+        return;
+    };
+    for (who, seat, _) in &r.seated {
+        let at = c.seats[*seat].0;
+        if w.get::<Transform>(*who).is_some() {
+            put(w, *who, at, at + c.ahead);
+        }
+    }
+    if let Some(p) = r.priest
+        && w.get::<Transform>(p).is_some()
+    {
+        put(w, p, c.altar, c.altar - c.ahead);
+    }
+}
+
+/// The hero takes the free seat in the pews nearest them (a warning if they can't).
+fn take_a_seat(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    if !crate::chapel::sit(w, h) {
+        tracing::warn!("tour: couldn't take a seat in the chapel");
+    }
+}
+
+/// The chapel's service, the congregation, the hero's pew and the bell (round 58).
+fn log_chapel(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::chapel::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 
 /// The hero at the well, the bucket, the fire and the bucket line (round 54).

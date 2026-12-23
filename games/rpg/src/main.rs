@@ -50,6 +50,7 @@ mod bound;
 mod brews;
 mod builder;
 mod cave;
+mod chapel;
 mod craft;
 mod dancing;
 mod delve;
@@ -352,6 +353,7 @@ fn main() {
                     village::worn_ways()
                         .into_iter()
                         .chain(halfbell::yard_ways())
+                        .chain(chapel::ways())
                         .map(|(points, width)| showcase::GameRoad {
                             points: points
                                 .iter()
@@ -412,6 +414,7 @@ fn main() {
     stocks::register(&mut app);
     street::register(&mut app);
     dancing::register(&mut app);
+    chapel::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

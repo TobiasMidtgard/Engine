@@ -3064,6 +3064,24 @@
      },
      {
       "from": 7,
+      "to": 9,
+      "activity": "eat",
+      "room": "westend.penn",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 9,
+      "to": 11,
+      "activity": "worship",
+      "room": "westend.green",
+      "days": [
+       6
+      ]
+     },
+     {
+      "from": 7,
       "to": 8,
       "activity": "worship",
       "room": "westend.green"
@@ -3751,6 +3769,9 @@
    "home": "westend.vell",
    "work": "westend.vell",
    "at": "westend.vell",
+   "groups": [
+    "trade.priest"
+   ],
    "faction": "villager",
    "look": {
     "sex": 0.0,

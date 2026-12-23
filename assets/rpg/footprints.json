@@ -199,6 +199,20 @@
     },
     {
       "center": [
+        -52.09,
+        95.135
+      ],
+      "half": [
+        4.0,
+        7.2
+      ],
+      "id": "westend_chapel",
+      "kind": "building",
+      "name": "West End chapel",
+      "yaw_deg": 41.0
+    },
+    {
+      "center": [
         -73.868,
         69.016
       ],
