@@ -9,6 +9,11 @@
 //! * **Menacing** (the param `menace` up past [`ON`]): coming on with a knife held out low,
 //!   breath hissed in through the teeth and let out in a low growl, again every
 //!   [`MENACE_EVERY_S`] while it lasts, heavier the first time.
+//! * **Heard something** (the RPG's story event `heard_noise`, actor the listener: a footstep,
+//!   a creak, a stone): a breath caught short, the shoulders turning, a quiet rising "hm?".
+//!   Once per listener in [`HEARD_AGAIN_S`].
+//! * **Nothing there** (`looked_about`: they went to look and found no one): a breath let out
+//!   through the nose, a low falling "hm", and a foot turning to go back.
 //!
 //! Heard within [`WARY_M`]; the nearest [`MOST_GOING`] placating or menacing.
 
@@ -16,6 +21,7 @@ use std::collections::HashMap;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
+use engine_world::StoryEvent;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
 use crate::babble::{Babble, VoiceProfile};
@@ -46,6 +52,8 @@ pub const OFF: f32 = 0.3;
 /// While placating, "easy" again this often, s; while menacing, a growl this often.
 pub const EASY_EVERY_S: f64 = 3.4;
 pub const MENACE_EVERY_S: f64 = 3.8;
+/// A listener who heard something is heard catching it again only after this, s.
+pub const HEARD_AGAIN_S: f64 = 6.0;
 /// Heard within this, m.
 pub const WARY_M: f32 = 25.0;
 /// The nearest this many placating or menacing are heard.
@@ -65,6 +73,11 @@ pub enum Wary {
     Menace {
         first: bool,
     },
+    /// Something heard (the RPG's `heard_noise`): a breath caught, the head turning, "hm?".
+    Heard,
+    /// Gone to look and found nothing (`looked_about`): a breath out through the nose, a low
+    /// "hmph", and the turn back.
+    NothingThere,
 }
 
 impl Wary {
@@ -73,6 +86,8 @@ impl Wary {
             Wary::DoubleTake => "wary.double_take",
             Wary::Placate { .. } => "wary.placate",
             Wary::Menace { .. } => "wary.menace",
+            Wary::Heard => "wary.heard",
+            Wary::NothingThere => "wary.nothing_there",
         }
     }
 }
@@ -209,6 +224,51 @@ pub(crate) fn wary_sound(
             }
             m.len = 1.8;
         }
+        Wary::Heard => {
+            // Breath caught short through the nose; the head and shoulders turning to it.
+            let b = m
+                .foley
+                .burst(0.0, 0.16, Biquad::bandpass(fs, 1_900.0, 1.1), 0.02, 0.05);
+            b.glide = Some((1_500.0, 2_300.0, 1.1));
+            b.grains = 0.1;
+            rec.take(&mut m.foley, "cloth", 0.12, CLOTH_RMS * 0.7, 0.3);
+            // "Hm?", rising, quieter and slower than a double take's: listening.
+            m.voice(
+                throat,
+                base * 0.95,
+                Some(base * 1.35),
+                "hm",
+                0.28,
+                0.42,
+                0.04,
+                0.72,
+                0.1,
+                0.5,
+            );
+            m.len = 1.1;
+        }
+        Wary::NothingThere => {
+            // Breath let out through the nose, a low "hmph", and a foot turning to go back.
+            let b = m
+                .foley
+                .burst(0.0, 0.55, Biquad::bandpass(fs, 1_100.0, 0.8), 0.018, 0.3);
+            b.glide = Some((1_300.0, 800.0, 0.8));
+            b.grains = 0.1;
+            m.voice(
+                throat,
+                base * 1.05,
+                Some(base * 0.8),
+                "hm",
+                0.3,
+                0.5,
+                0.03,
+                0.7,
+                0.08,
+                0.5,
+            );
+            scuff(&mut m, &mut rng, 1.0);
+            m.len = 1.5;
+        }
     }
     m
 }
@@ -218,6 +278,8 @@ pub(crate) fn wary_sound(
 pub struct Wariness {
     placating: HashMap<Entity, f64>,
     menacing: HashMap<Entity, f64>,
+    /// When each listener last caught a noise.
+    heard: HashMap<Entity, f64>,
     played: u64,
 }
 
@@ -228,6 +290,7 @@ pub(crate) fn wary_sounds(
     settings: Res<AudioSettings>,
     time: Res<Time>,
     mut triggers: MessageReader<AnimationTrigger>,
+    mut stories: MessageReader<StoryEvent>,
     people: Query<(Entity, &GlobalTransform, Option<&AnimationParams>)>,
     looks: Looks,
     mut state: ResMut<Wariness>,
@@ -245,6 +308,25 @@ pub(crate) fn wary_sounds(
         }
         if let Ok((e, at, _)) = people.get(t.entity) {
             moments.push((e, Wary::DoubleTake, at.translation() + DVec3::Y * 1.5));
+        }
+    }
+    // Heard the hero, and gone to look and found nothing.
+    for s in stories.read() {
+        let what = match s.kind.as_str() {
+            "heard_noise" => Wary::Heard,
+            "looked_about" => Wary::NothingThere,
+            _ => continue,
+        };
+        if let Some(e) = s.actor
+            && let Ok((e, at, _)) = people.get(e)
+        {
+            if what == Wary::Heard {
+                if st.heard.get(&e).is_some_and(|t| now - t < HEARD_AGAIN_S) {
+                    continue;
+                }
+                st.heard.insert(e, now);
+            }
+            moments.push((e, what, at.translation() + DVec3::Y * 1.5));
         }
     }
     // The layers: on past ON, off under OFF; heard while on, the nearest few.
@@ -357,6 +439,8 @@ mod tests {
             Wary::Placate { first: false },
             Wary::Menace { first: true },
             Wary::Menace { first: false },
+            Wary::Heard,
+            Wary::NothingThere,
         ] {
             let (rms, peak, len) = render(what);
             assert!(rms > 1e-3 && peak < 0.99, "{what:?}: {rms} {peak}");
@@ -364,6 +448,7 @@ mod tests {
                 Wary::DoubleTake => DOUBLE_TAKE_S + 0.5,
                 Wary::Placate { .. } => EASY_EVERY_S as f32,
                 Wary::Menace { .. } => MENACE_EVERY_S as f32,
+                Wary::Heard | Wary::NothingThere => 2.0,
             };
             assert!(len <= most, "{what:?}: {len}");
         }

@@ -8508,6 +8508,59 @@ fn a_double_take_placating_and_a_knife_held_out_are_heard() {
 }
 
 #[test]
+fn a_noise_heard_and_nothing_found_are_heard_but_not_caught_twice_at_once() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app
+        .world
+        .spawn((
+            Transform::from_xyz(1.0, 0.0, -4.0),
+            AnimationParams::default(),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            Transform::from_xyz(0.0, 0.0, -60.0),
+            AnimationParams::default(),
+        ))
+        .id();
+    let heard = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            n.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("wary"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    let say = |app: &mut App, kind: &str, who: Entity| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(who),
+            item: "footstep".into(),
+            ..Default::default()
+        });
+    };
+    say(&mut app, "heard_noise", near);
+    say(&mut app, "heard_noise", far);
+    assert_eq!(heard(&mut app, 2), vec!["wary.heard".to_string()]);
+    // Caught again at once: not heard twice.
+    say(&mut app, "heard_noise", near);
+    assert!(heard(&mut app, 2).is_empty());
+    say(&mut app, "looked_about", near);
+    assert_eq!(heard(&mut app, 2), vec!["wary.nothing_there".to_string()]);
+}
+
+#[test]
 fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
     use engine_world::animation::{AnimationParams, BodyRequest};
     let mut app = app();
