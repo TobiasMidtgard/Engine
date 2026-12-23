@@ -93,6 +93,9 @@
     { "id": "westend.green", "name": "the West End green", "kind": "green", "region": "the Valley", "at": [-71.1, 0, 75.2], "radius": 6 },
     { "id": "westend.shrine", "name": "the shrine on the green", "kind": "shrine", "region": "the Valley", "at": [-65.0, 0, 78.5], "radius": 3 },
     { "id": "westend.butts", "name": "the butts by the green", "kind": "butts", "region": "the Valley", "at": [-78.4, 0, 70.6], "radius": 3 },
+    { "id": "bounds.long_stone", "name": "the long field's stone", "kind": "merestone", "region": "the Valley", "at": [110, 0, -72], "radius": 3 },
+    { "id": "bounds.hedge", "name": "the old way onto the common", "kind": "way", "region": "the Valley", "at": [82, 0, -128], "radius": 5 },
+    { "id": "bounds.ford", "name": "the ford", "kind": "ford", "region": "the Valley", "at": [50, 0, -182], "radius": 6 },
     { "id": "westend.graves", "name": "the graves by the shrine", "kind": "graves", "region": "the Valley", "at": [-62.6, 0, 82.4], "radius": 4 },
     { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "the Valley", "at": [-62.4, 0, 52.4], "radius": 5, "height": 1.5 },
     { "id": "westend.gardens", "name": "the gardens", "kind": "gardens", "region": "the Valley", "at": [-84.8, 0, 58.7], "radius": 10 },
@@ -379,6 +382,23 @@
     "butts": { "keeper": "Tam Kell", "rival": "Tam Kell", "at": "westend.butts", "h": 14, "fee": 1, "prize": 5 },
     "ring": { "keeper": "Ostrow", "rival": "Brannoc Tull", "at": "westend.green", "h": 15, "fee": 1, "prize": 8 },
     "football": { "who": ["Kit Fenn", "Pell Wainer", "Edric Holm"], "h": 16, "spill": 8, "wait_h": 0.5 }
+  },
+  "bounds": {
+    "keeper": "Mother Agnet", "reeve": "Aldous Penn", "eldest": "Fenwick Marsh",
+    "boys": ["Kit Fenn", "Pell Wainer", "Edric Holm"],
+    "walkers": ["Ostrow", "Garr Holm", "Harl Brand", "Corin Wainer"],
+    "day": 24, "start_h": 8, "pace_h": 1, "ask_days": 2, "bump_pay": 1,
+    "stations": [
+      { "kind": "start", "id": "cross", "at": "village.cross", "name": "the market cross" },
+      { "kind": "gospel", "id": "oak", "at": "reeves_chase.oak", "name": "the woodmote oak" },
+      { "kind": "stone", "id": "long_stone", "at": "bounds.long_stone", "name": "the long field's stone" },
+      { "kind": "hedge", "id": "hedge", "at": "bounds.hedge", "name": "the old way onto the common" },
+      { "kind": "neighbour", "id": "ford", "at": "bounds.ford", "name": "the ford" },
+      { "kind": "drink", "id": "home", "at": "village.cross", "name": "the market cross" }
+    ],
+    "stone": { "by": "Hob Brisk", "wronged": "Ostrow", "feet": 9 },
+    "hedge": { "who": "Merrit Penn" },
+    "neighbour": { "place": "Halfbell", "keeper": "Imke Dunmore", "walkers": ["Pim Hale", "Corran Pike"], "strip": "the ford meadow" }
   },
   "strangers": {
     "locals": ["valley_hand"],

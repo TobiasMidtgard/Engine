@@ -1,0 +1,34 @@
+{
+  "id": "the_hedge_on_the_common",
+  "title": "The Hedge on the Common",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Parishes on their walks threw down hedges set across the old ways and onto the commons (Coleby 1616; Old Buckenham 1617-19, armed with spades and hatchets, singing; research §78). Merrit Penn has hedged the old way onto the common for sheep, and the reeve, their own kin, says leave it (bounds.rs, Round 72).",
+  "start_on": { "event": "bd_hedge_seen" },
+  "roles": [
+    { "id": "hedger", "event": "actor" }
+  ],
+  "from_game": {
+    "bd_hedge": "bounds.rs: \"\", standing, down, left, merrit, taken, kept"
+  },
+  "start": "seen",
+  "stages": [
+    {
+      "id": "seen",
+      "log": "STAND-IN. A new hedge across the old way onto the common: {hedger}'s, for the sheep. The reeve says leave it.",
+      "objectives": [
+        { "text": "Have the hedge off the common", "done_when": "($bd_hedge or \"\") == \"down\" or ($bd_hedge or \"\") == \"taken\"" },
+        { "text": "Speak to {hedger} about the hedge", "optional": true, "at": "@hedger", "done_when": "($bd_hedge or \"\") != \"merrit\" and ($bd_hedge or \"\") != \"standing\"" }
+      ],
+      "next": [
+        { "to": "down", "when": "($bd_hedge or \"\") == \"down\" or ($bd_hedge or \"\") == \"taken\"" },
+        { "to": "left", "when": "($bd_hedge or \"\") == \"left\" or ($bd_hedge or \"\") == \"kept\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "down", "complete": true, "log": "STAND-IN. The old way is open again, and the common is the Valley's.", "position": [420, -60] },
+    { "id": "left", "fail": true, "log": "STAND-IN. The hedge stands. Next Rogation it may go round the whole common.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

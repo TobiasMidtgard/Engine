@@ -342,6 +342,7 @@ pub mod arms;
 mod bind;
 pub mod board;
 pub mod bones;
+pub mod bounds;
 pub mod bounty;
 pub mod bout;
 pub mod camera_fit;
@@ -764,6 +765,7 @@ impl Plugin for ScriptPlugin {
         revenant::register(app);
         constable::register(app);
         shrine_ale::register(app);
+        bounds::register(app);
         standing::register(app);
     }
 }

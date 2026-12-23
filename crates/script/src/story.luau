@@ -1970,6 +1970,48 @@ local SA_ASKS: { [string]: { string } } = {
 	is_sa_young = { "is_sa_young", "b" },
 }
 
+-- Beating the bounds (Round 72, bounds.rs).
+local BD_GLOBAL: { [string]: { string } } = {
+	bd_asking = { "bd_asking", "b" },
+	bd_asked = { "bd_asked", "b" },
+	bd_walk_day = { "bd_walk_day", "b" },
+	bd_walking = { "bd_walking", "b" },
+	bd_ended = { "bd_ended", "b" },
+	bd_keeper = { "bd_keeper", "t" },
+	bd_eldest = { "bd_eldest", "t" },
+	bd_reeve = { "bd_reeve", "t" },
+	bd_boy = { "bd_boy", "t" },
+	bd_you = { "bd_you", "t" },
+	bd_start_h = { "bd_start_h", "n" },
+	bd_first = { "bd_first", "t" },
+	bd_station = { "bd_station", "t" },
+	bd_bumped = { "bd_bumped", "t" },
+	bd_stone = { "bd_stone", "t" },
+	bd_confessed = { "bd_confessed", "b" },
+	bd_stone_by = { "bd_stone_by", "t" },
+	bd_wronged = { "bd_wronged", "t" },
+	bd_feet = { "bd_feet", "n" },
+	bd_hedge = { "bd_hedge", "t" },
+	bd_hedger = { "bd_hedger", "t" },
+	bd_ford = { "bd_ford", "t" },
+	bd_constable = { "bd_constable", "b" },
+	bd_neighbour = { "bd_neighbour", "t" },
+	bd_their_keeper = { "bd_their_keeper", "t" },
+	bd_strip = { "bd_strip", "t" },
+	bd_kept_n = { "bd_kept_n", "n" },
+	bd_stations_n = { "bd_stations_n", "n" },
+	bd_walked = { "bd_walked", "b" },
+	bd_pay = { "bd_pay", "n" },
+}
+
+local BD_ASKS: { [string]: { string } } = {
+	is_bd_keeper = { "is_bd_keeper", "b" },
+	is_bd_eldest = { "is_bd_eldest", "b" },
+	is_bd_hedger = { "is_bd_hedger", "b" },
+	is_bd_neighbour = { "is_bd_neighbour", "b" },
+	is_bd_walker = { "is_bd_walker", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2226,6 +2268,16 @@ function Ops:call(name: string, ...: any): any
 		local row = SA_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("shrine_ale", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif BD_GLOBAL[name] ~= nil then
+		local row = BD_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("bounds", nil, what), row[2])
+	elseif BD_ASKS[name] ~= nil then
+		local row = BD_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("bounds", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4099,6 +4151,33 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	sa_football = function(c, how: any): any
 		return c:service("story.shrine_ale", { act = "football", how = text_of(how) }, false)
+	end,
+	-- Beating the bounds (Round 72, bounds.rs): `<<bd_ask>>` the player said they'd walk;
+	-- `<<bd_bump take>>` (or pay, refuse) at the stone; `<<bd_set_stone tell>>` (or set) the
+	-- crept stone set back; `<<bd_on_hedge down>>` (or leave, merrit); `<<bd_merrit pass>>`
+	-- (or fail) at the hedge's maker; `<<bd_at_ford gospel pass>>` (or fail; eldest,
+	-- constable; push pass or fail). ok() false and why() when not.
+	bd_ask = function(c): any
+		return c:service("story.bounds", { act = "ask" }, false)
+	end,
+	bd_bump = function(c, how: any): any
+		return c:service("story.bounds", { act = "bump", how = text_of(how) }, false)
+	end,
+	bd_set_stone = function(c, how: any): any
+		return c:service("story.bounds", { act = "stone", how = text_of(how) }, false)
+	end,
+	bd_on_hedge = function(c, how: any): any
+		return c:service("story.bounds", { act = "hedge", how = text_of(how) }, false)
+	end,
+	bd_merrit = function(c, how: any): any
+		return c:service("story.bounds", { act = "merrit", pass = text_of(how) == "pass" }, false)
+	end,
+	bd_at_ford = function(c, how: any, pass: any): any
+		return c:service(
+			"story.bounds",
+			{ act = "ford", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

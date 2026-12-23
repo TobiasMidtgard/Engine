@@ -1,0 +1,29 @@
+{
+  "id": "the_moved_stone",
+  "title": "The Moved Stone",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The walk was the parish's evidence of its bounds, with a curse on whoever moves a neighbour's landmark (Deuteronomy 27:17, the 1559 Injunctions; research §78). On the walk the eldest sees the long field's stone has crept into Ostrow's barley: Hob Brisk's wrong (Round 69) (bounds.rs, Round 72).",
+  "start_on": { "event": "bd_stone_wrong" },
+  "roles": [
+    { "id": "eldest", "event": "actor" }
+  ],
+  "from_game": {
+    "bd_stone": "bounds.rs: \"\", true, wrong, set_back"
+  },
+  "start": "wrong",
+  "stages": [
+    {
+      "id": "wrong",
+      "log": "STAND-IN. {eldest} remembers the long field's stone by the thorn. It has crept into Ostrow's barley.",
+      "objectives": [
+        { "text": "Have the stone set back", "at": "bounds.long_stone", "done_when": "($bd_stone or \"\") == \"set_back\"" }
+      ],
+      "next": [ { "to": "set", "when": "($bd_stone or \"\") == \"set_back\"" } ],
+      "position": [0, 0]
+    },
+    { "id": "set", "complete": true, "log": "STAND-IN. Back by the thorn, and the curse said over it.", "position": [420, 0] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

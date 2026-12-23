@@ -1072,6 +1072,19 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "counts the shrine's pence into their own purse",
             ],
         ),
+        "bounds_ford_fight" => (
+            -1,
+            vec![
+                "pushed the next walk back over the water at the bounds for {what}, {when}",
+                "started a fight at the bound with the next place's walk",
+                "{hard}",
+            ],
+            vec![
+                "would fight a neighbour over a ditch",
+                "put a cross in the river and a fist in a face",
+                "beats the bounds with their fists",
+            ],
+        ),
         "owes_bot" => (
             -1,
             vec![

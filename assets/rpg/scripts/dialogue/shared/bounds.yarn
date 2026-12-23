@@ -1,0 +1,207 @@
+// Beating the bounds (bounds.rs, Round 72). In Rogation week the parish walked its bounds
+// behind its cross and bells, stopping at marked trees and stones to read the gospel; the boys
+// were switched or bumped at the marks so they would remember them, the old men said where
+// the bound ran, hedges across the way were thrown down, and where two walks met they lowered
+// their crosses, or fought (Mirk 1483; Yardley 1495; Turnworth 1747; Coleby 1616; Runwell and
+// Rettendon 1578; Deuteronomy 27:17 in the 1559 Injunctions).
+// bd_asking(), bd_asked(), bd_walk_day(), bd_walking(), bd_ended(), bd_keeper(), bd_eldest(),
+// bd_reeve(), bd_boy(), bd_you(), bd_start_h(), bd_first(), bd_station(), bd_bumped(),
+// bd_stone(), bd_confessed(), bd_stone_by(), bd_wronged(), bd_feet(), bd_hedge(),
+// bd_hedger(), bd_ford(), bd_constable(), bd_neighbour(), bd_their_keeper(), bd_strip(),
+// bd_kept_n(), bd_stations_n(), bd_walked(), bd_pay(); of the speaker is_bd_keeper(),
+// is_bd_eldest(), is_bd_hedger(), is_bd_neighbour(), is_bd_walker().
+// `<<bd_ask>>`, `<<bd_bump take>>` (or pay, refuse), `<<bd_set_stone tell>>` (or set),
+// `<<bd_on_hedge down>>` (or leave, merrit), `<<bd_merrit pass>>` (or fail),
+// `<<bd_at_ford gospel pass>>` (or fail; eldest, constable; push pass or fail).
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------- the asking
+
+title: BdAsks
+topic: About Rogation Monday...
+when: is_bd_keeper() and bd_asking()
+---
+_: On Rogation Monday we walk the bounds. Bells first, then the cross, then everybody, all the way round to the ford and back, so the Valley knows where it ends. #line:42814e56
+_: You're new. You should walk it. The Valley will want to know that you know it. #line:bc6c4937
+-> I'll walk with you. #line:38044fa3
+    <<bd_ask>>
+    _: Then be at {bd_first()} at {bd_start_h()} in the morning. And bring your feet. #line:33aede89
+-> Why walk it at all? Everyone knows where the Valley ends. #line:993e4da0
+    _: Everyone alive. The stones don't move by themselves, and the old ones won't live forever. #line:513e761c
+    <<bd_ask>>
+    _: Come and see. {bd_first()}, {bd_start_h()} in the morning. #line:1b8ea2a2
+-> Maybe. #line:6cbd7130
+===
+
+title: BdWhyOak
+topic: Why do we stop at the oak?
+when: is_bd_keeper() and bd_station() == "oak" and bd_walking()
+---
+_: It stands at the uttermost part of the Valley. The gospel's read under it so the crops hear it, and the boys get switched so they remember where. #line:37a49962
+===
+
+// ---------------------------------------------------------------------------- the walk's words
+
+title: BdOrder
+---
+_: Bells first, then the banners, then the cross. Then the rest of you, and keep together! #line:3577095d
+===
+title: BdMind
+---
+_: Mind where we stop, lads. One day somebody'll ask you, and I'll be dead. #line:6e2907f2
+===
+title: BdGospel
+---
+_: He causeth the grass to grow for the cattle, and herb for the service of man. Send the Valley rain in its season. #line:9c4b209f
+===
+title: BdWands
+---
+_: Now, lads. A switch each, so you'll remember the oak. #line:14958ca5
+===
+title: BdOw
+---
+_: Ow! I'll remember it! I'll remember it! #line:3e8074a1
+===
+title: BdHalfpence
+---
+_: There. A halfpenny each, and stop that noise. #line:984433a7
+===
+
+// ------------------------------------------------------------------------------ the stone
+
+title: BdBump
+---
+_: This is the long field's stone, between {bd_wronged()}'s strip and the Brisks'. You're new. New folk get bumped on it like the lads, so you'll know it when you're old as me. #line:794ac1cd
+-> Bump me, then. #line:24cbf9dc
+    <<bd_bump take>>
+    _: Ha! Up you go, and down. There. Now you'll never forget it. #line:66c1e3de
+-> Here's a chit. Let one of the lads take mine. #line:9e846b33
+    <<bd_bump pay>>
+    <<if ok()>>
+        _: {bd_boy()}! Here, earn a chit. Listen to that. You'll remember the noise, anyway. #line:a4bc21b7
+    <<else>>
+        _: {why()} #line:e54bbc28
+    <<endif>>
+-> Not a chance. #line:529b9411
+    <<bd_bump refuse>>
+    _: Then you'll forget it, and somebody'll move it on you. #line:02ff6f67
+<<if bd_stone() == "true">>
+    _: And it stands where it stood when I was bumped on it. Somebody put it right this spring. #line:a03f28c4
+<<elseif bd_stone() == "wrong">>
+    _: Wait. That's wrong. It stood by the thorn when I was a lad. It's crept {bd_feet()} feet into {bd_wronged()}'s barley. #line:e82ac6dc
+    -> {bd_stone_by()} moved it. They told the keeper so, at their grave. <<if bd_confessed()>> #line:b07a1b47
+        <<bd_set_stone tell>>
+        _: {bd_stone_by()}? A foot a spring, and nobody looked. Set it back by the thorn, lads. #line:9b7c321d
+    -> Then set it back where you remember it. #line:335ec5b4
+        <<bd_set_stone set>>
+        _: By the thorn. Heave, lads! #line:0b5cb536
+<<endif>>
+===
+title: BdCurse
+---
+_: Cursed be he that removeth his neighbour's landmark. And all the people shall say... #line:0c4e2748
+===
+title: BdAmen
+---
+_: Amen. #line:d9ea05fb
+===
+title: BdThanks
+---
+_: {bd_feet()} feet of my barley back. I'll not forget who said it. #line:59cce62b
+===
+
+// ------------------------------------------------------------------------------- the hedge
+
+title: BdHedgeSeen
+---
+_: That hedge wasn't here last Rogation. The old way goes straight through it, onto the common. #line:dcc49791
+===
+title: BdHedgeReeve
+---
+_: That's {bd_hedger()}'s, for the sheep. Leave it. I'll have a word. #line:3603e0a0
+===
+title: BdHedge
+---
+_: The reeve says leave it, and the reeve's {bd_hedger()}'s own kin. What do you say? The common's yours as much as mine. #line:6140539f
+-> The way's the way. Throw it down. #line:c41f20f5
+    <<bd_on_hedge down>>
+    _: That's the Valley talking! Lads, the stakes first. #line:6034a459
+-> Leave it. The reeve will speak to them. #line:45fbc185
+    <<bd_on_hedge leave>>
+    _: The reeve'll speak. And next Rogation the hedge'll be round the whole common. #line:d13baa4d
+-> I'll go to {bd_hedger()} myself and have it taken up. #line:d9843361
+    <<bd_on_hedge merrit>>
+    _: You do that. Before the sheep are in it. #line:db37c66d
+===
+title: BdHedgeDown
+---
+_: Down it comes! Mind the thorns! #line:62f71efa
+===
+title: BdMerrit
+topic: The hedge on the common.
+when: is_bd_hedger() and bd_hedge() == "merrit"
+---
+_: My hedge. Twenty sheep on that grass, and the wool to Halfbell. What of it? #line:20767ea3
+-> It's across the bounds' way and on the Valley's common. Take it up yourself, before the boys do it for you. #check:persuasion:9 #line:3c73615b
+    <<if passed()>>
+        <<bd_merrit pass>>
+        _: ...Fine. It'll be up by Rest day. Tell {bd_eldest()} not to bring the boys. #line:32d41505
+    <<else>>
+        <<bd_merrit fail>>
+        _: The reeve's my own kin. It stays. #line:8f09518f
+    <<endif>>
+-> Never mind. #line:40d433a3
+===
+
+// -------------------------------------------------------------------------------- the ford
+
+title: BdTheirs
+---
+_: This side of the water's {bd_neighbour()}'s, {bd_strip()} and all, as it always was! Our cross goes no further. #line:79fef9b5
+===
+title: BdOurs
+---
+_: It's the Valley's to the far bank, and always was! #line:f4338c17
+===
+title: BdFord
+---
+_: Two walks and one meadow. They'll stand there till dark, or till somebody swings. #line:b8ada3b2
+-> Lower the cross. Read the gospel here together, the way the old ones did. #check:persuasion:9 #line:f445cc68
+    <<if passed()>>
+        <<bd_at_ford gospel pass>>
+        _: {bd_their_keeper()}'s lowering theirs. A foot each on the stone, then, and one gospel. #line:d6be3efb
+    <<else>>
+        <<bd_at_ford gospel fail>>
+        _: They won't have it. Here it comes, mind your heads! #line:68f48141
+    <<endif>>
+-> {bd_eldest()} was bumped here sixty years ago. Ask them where the bound ran. #line:245e0e95
+    <<bd_at_ford eldest>>
+    <<if ok()>>
+        _: The willow on the near bank, {bd_eldest()} says. The ford's ours and the meadow's theirs. And {bd_their_keeper()}'s nodding. That's the bound, then. #line:e5fb4675
+    <<else>>
+        _: {why()} #line:6bedd2b9
+    <<endif>>
+-> The constable's here. Nobody lifts a hand. <<if bd_constable()>> #line:112b0362
+    <<bd_at_ford constable>>
+    _: They heard you. The meadow can wait for the next court. #line:81f106ae
+-> It's ours. Push them back over the water. #check:unarmed:9 #line:65fe9a1d
+    <<if passed()>>
+        <<bd_at_ford push pass>>
+        _: Back over the water they go! There'll be talk at {bd_neighbour()} tonight. #line:e608632d
+    <<else>>
+        <<bd_at_ford push fail>>
+        _: That's a bloody nose, and the meadow's theirs. #line:7e775344
+    <<endif>>
+===
+title: BdFootOnStone
+---
+_: A foot each on the stone, and one gospel for both. That's how it was done when I was young. #line:4ca6be79
+===
+
+// ------------------------------------------------------------------------------ the drink
+
+title: BdDrink
+---
+_: Bread and ale, and the bounds are beaten for another year! #line:cc72797e
+===

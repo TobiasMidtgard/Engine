@@ -1,0 +1,50 @@
+{
+  "id": "beating_the_bounds",
+  "title": "Beating the Bounds",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. In Rogation week the parish walked its bounds behind its cross and bells, reading the gospel at marked trees and stones, bumping the boys on the stones so they would remember them (research §78: Mirk's sermon 1483, Yardley 1495, Turnworth 1747). Mother Agnet asks the newcomer to walk the Valley's bounds on Rogation Monday (bounds.rs, Round 72).",
+  "start_on": { "event": "bd_asked" },
+  "roles": [
+    { "id": "keeper", "event": "actor" }
+  ],
+  "from_game": {
+    "bd_began": "bounds.rs: the walk set off",
+    "bd_kept": "bounds.rs: the stations the player was at",
+    "bd_station": "bounds.rs: the last station reached",
+    "bd_ford": "bounds.rs: \"\", shared, settled, peace, ours, theirs, fought",
+    "bd_walked": "bounds.rs: \"\", yes, no"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. {keeper} walks the Valley's bounds on Rogation Monday, from the market cross at eight, and wants the newcomer to walk them too.",
+      "objectives": [
+        { "text": "Be at the market cross on Rogation Monday at eight", "at": "village.cross", "done_when": "($bd_began or false) == true" }
+      ],
+      "next": [ { "to": "walk", "when": "($bd_began or false) == true" } ],
+      "position": [0, 0]
+    },
+    {
+      "id": "walk",
+      "log": "STAND-IN. Bells first, then the banners, then the cross, then everybody. Keep up with the walk from stone to stone, round to the ford and back.",
+      "objectives": [
+        { "text": "Hear the gospel at the woodmote oak", "at": "reeves_chase.oak", "done_when": "($bd_station or \"\") != \"cross\" and ($bd_station or \"\") != \"\"" },
+        { "text": "Walk to the long field's stone", "at": "bounds.long_stone", "done_when": "($bd_stone or \"\") != \"\"" },
+        { "text": "Walk the old way onto the common", "at": "bounds.hedge", "done_when": "($bd_hedge or \"\") != \"\"" },
+        { "text": "Meet Halfbell's walk at the ford", "at": "bounds.ford", "done_when": "($bd_ford or \"\") != \"\"" },
+        { "text": "Bread and ale at the market cross", "at": "village.cross", "done_when": "($bd_walked or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "walked", "when": "($bd_walked or \"\") == \"yes\"" },
+        { "to": "missed", "when": "($bd_walked or \"\") == \"no\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "walked", "complete": true, "log": "STAND-IN. The bounds beaten for another year, and the newcomer knows them as well as the boys.", "position": [840, -60] },
+    { "id": "missed", "fail": true, "log": "STAND-IN. The Valley walked its bounds without the newcomer, or most of the way without. Next Rogation, perhaps.", "position": [840, 60] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}
