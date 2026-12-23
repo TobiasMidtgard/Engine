@@ -9659,7 +9659,187 @@ fn steps() -> Vec<Step> {
             frames: 68,
             check: None,
         },
+        Step {
+            name: "423_tobb_knows_you",
+            // Round 49. Evening at the Lowes' again, and this time Tobb knows the hero (he
+            // was cut free by them): a knock.
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 18.4);
+                call(w, "game.people", json!({"remove": "tobb"}));
+                let Some(door) = named(w, LOWE_DOOR) else {
+                    tracing::warn!("tour: no {LOWE_DOOR}");
+                    return;
+                };
+                if let Some(mut p) = w.get_mut::<engine::world::interior::Portal>(door) {
+                    p.open = 0.0;
+                }
+                let inside = door_at(w, door, -2.2, 0.6);
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "tobb", "at": [inside.x, inside.y, inside.z]}),
+                );
+                let me = door_at(w, door, 1.5, -0.3);
+                let at = door_at(w, door, 0.0, 0.0);
+                hero_at(w, me, (at - me).as_vec3(), 3.0, -0.1);
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, TOBB) else { return };
+                    call(
+                        w,
+                        "rpg.deed",
+                        json!({"kind": "rescue", "weight": 25, "text": "Cut Tobb Lowe free",
+                               "to": "Tobb Lowe", "known_by": [v.to_bits()]}),
+                    );
+                });
+                do_soon(w, 8, |w| {
+                    let Some(door) = named(w, LOWE_DOOR) else {
+                        return;
+                    };
+                    if !crate::knock::knock(w, door) {
+                        tracing::warn!("tour: no knock at the Lowes' (423)");
+                    }
+                });
+                do_soon(w, 10, |w| turn_camera(w, 0.6, 3.0, -0.1));
+                do_soon(w, 12, |w| log_welcome(w, "423"));
+            },
+            frames: 14,
+            check: None,
+        },
+        Step {
+            name: "424_come_in",
+            // He opens up and knows them: "Come in, come in! Mind the step.", a beckon, and he
+            // steps back from the door to let them by.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 60, |w| turn_camera(w, 0.4, 3.2, -0.08));
+                do_soon(w, 158, |w| log_welcome(w, "424"));
+            },
+            frames: 160,
+            check: None,
+        },
+        Step {
+            name: "425_inside",
+            // In over the step: the Lowes' room, the hearth, Tobb waiting. Nobody tells the
+            // hero to get out, and the door stays open behind them.
+            enter: |w| {
+                close_menus(w);
+                let Some(door) = named(w, LOWE_DOOR) else {
+                    return;
+                };
+                let me = door_at(w, door, -0.9, 0.0);
+                let ahead = door_at(w, door, -3.0, 0.4);
+                hero_at(w, me, (ahead - me).as_vec3(), 2.2, -0.08);
+                do_soon(w, 3, |w| turn_camera(w, 0.25, 2.0, -0.06));
+                do_soon(w, 38, |w| log_welcome(w, "425"));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "426_vessa_down_again",
+            // Vessa Thorn falls in the lane again; this time the hero has water.
+            enter: |w| {
+                close_menus(w);
+                call(w, "npc.welcome", json!({"off": true}));
+                to_hour(w, 15.0);
+                let me = lane_at(w, 4.0, -0.4);
+                let her = lane_at(w, 6.6, 0.9);
+                hero_at(w, me, (her - me).as_vec3(), 3.4, -0.12);
+                vessa_along(w);
+                call(w, "rpg.give", json!({"item": "waterskin", "count": 1}));
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, VESSA) else { return };
+                    let at = lane_at(w, 6.6, 0.9);
+                    let me = lane_at(w, 4.0, -0.4);
+                    stand(w, v, at, me - at);
+                    let h = hero(w).map(|h| h.to_bits());
+                    call(
+                        w,
+                        "npc.companion",
+                        json!({"who": v.to_bits(), "leader": h, "command": "wait",
+                               "at": [at.x, at.y, at.z], "essential": true}),
+                    );
+                });
+                do_soon(w, 12, |w| {
+                    let Some(v) = named(w, VESSA) else { return };
+                    let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
+                    let hp = w
+                        .get::<engine_npc::NpcVitals>(v)
+                        .map_or(100.0, |n| n.health);
+                    w.write_message(engine::world::DamageEvent {
+                        target: v,
+                        amount: hp + 1.0,
+                        kind: engine::world::DamageKind::Blunt,
+                        point: at + DVec3::Y * 1.2,
+                        impulse: Vec3::ZERO,
+                        source: None,
+                    });
+                });
+                do_soon(w, 14, |w| turn_camera(w, 0.5, 3.4, -0.16));
+                do_soon(w, 46, |w| log_welcome(w, "426"));
+            },
+            frames: 48,
+            check: None,
+        },
+        Step {
+            name: "427_water_for_vessa",
+            // Down on one knee at her head, a hand under it and the waterskin at her lips
+            // (held down meanwhile, so the fight's end doesn't get her up under the hero).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(v) = named(w, VESSA) else { return };
+                    if !crate::tend::begin(w, v, crate::tend::Aid::Drink) {
+                        tracing::warn!("tour: no water for Vessa");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.0, 2.4, -0.1));
+                do_soon(w, 72, |w| log_welcome(w, "427"));
+            },
+            frames: 74,
+            check: None,
+        },
+        Step {
+            name: "428_up_again",
+            // She comes round and gets up at once: "Ugh... my thanks. I owe you that one.",
+            // the hurt arm carried across her.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 0.45, 3.0, -0.1));
+                do_soon(w, 98, |w| log_welcome(w, "428"));
+            },
+            frames: 100,
+            check: None,
+        },
     ]
+}
+
+/// The door, who answered and whether the hero was asked in; Vessa down or up (round 49).
+fn log_welcome(w: &mut World, tag: &str) {
+    let welcomed = w
+        .get_resource::<crate::knock::Knocking>()
+        .map(|k| k.welcomed);
+    let tobb = named(w, TOBB).and_then(|e| w.get::<Transform>(e).map(|t| t.translation));
+    let opinion = named(w, TOBB).and_then(|e| {
+        engine::core::registry::call_api(w, "rpg.opinion", json!({"of": e.to_bits()})).ok()
+    });
+    let vessa = named(w, VESSA).and_then(|e| {
+        w.get::<engine_npc::NpcVitals>(e)
+            .map(|n| (n.health, n.downed))
+    });
+    let door = crate::knock::summary(w);
+    let tending = crate::tend::tending(w);
+    let hurt = crate::wounded::summary(w);
+    tracing::info!(
+        "tour {tag}: {door} welcomed {welcomed:?}; Tobb at {tobb:?} opinion {opinion:?}; \
+         tending {tending:?}; Vessa {vessa:?}; {hurt}"
+    );
 }
 
 /// Round 48's companion.

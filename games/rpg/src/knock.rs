@@ -4,9 +4,14 @@
 //! from inside, opens it, stands in the doorway on its latch side and answers:
 //!
 //! * by day: "Yes? What is it?" (and they can be talked to there);
-//! * late: "It's late. What do you want?";
-//! * to one the hue is up for, or one they are wary of: they don't open, and say so through
-//!   it ("I know who you are. Get away from my door!").
+//! * late: "It's late. What do you want?", arms folded in the doorway;
+//! * to one who knows the hero and thinks well enough of them (`rpg.opinion`, Known or
+//!   better): "Come in, come in!" with a beckon, a step back to let them by, and the hero
+//!   welcome in the house for [`WELCOME_H`] game hours (NPC AI's `npc.welcome`: nobody there
+//!   tells them to get out); the door stays open while they are inside;
+//! * to one the hue is up for, or one they are wary of or think ill of: they don't open, and
+//!   say so through it with a shake of the head ("I know who you are. Get away from my
+//!   door!").
 //!
 //! Nobody home, or all asleep: no answer ("Nobody comes to the door"), and E opens the door
 //! (or tries its lock) as before. Walk off ([`LEAVE_M`]) or stand there long enough
@@ -18,7 +23,7 @@
 
 use engine::core::registry::call_api;
 use engine::prelude::*;
-use engine::world::animation::AnimationTrigger;
+use engine::world::animation::{AnimationParams, AnimationTrigger};
 use engine::world::interact::Interactable;
 use engine::world::interior::{Indoors, Portal};
 use engine::world::{GameClock, SpokenLine, StoryEvent};
@@ -50,6 +55,10 @@ const LATE_FROM: f64 = 20.5;
 const LATE_TO: f64 = 6.5;
 /// How often the doors near the hero are looked at (s).
 const EVERY_S: f32 = 0.25;
+/// Asked in, the hero is welcome this long (game hours).
+pub const WELCOME_H: f64 = 2.0;
+/// Asking them in, they step this far back from the door (m).
+const BACK_M: f64 = 1.5;
 
 /// On a door: E knocks here (someone of `home` is in and awake).
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -78,6 +87,8 @@ pub struct Knocking {
     pub answer: Option<Entity>,
     /// It was locked: locked again when they shut it.
     relock: bool,
+    /// The hero was asked in.
+    pub welcomed: bool,
 }
 
 /// Whose door the hero is at.
@@ -259,8 +270,51 @@ pub fn knock(world: &mut World, door: Entity) -> bool {
         t: 0.0,
         answer: None,
         relock,
+        welcomed: false,
     });
     true
+}
+
+fn gesture(world: &mut World, e: Entity, name: &str) {
+    world.write_message(AnimationTrigger {
+        entity: e,
+        name: name.into(),
+    });
+}
+
+fn param(world: &mut World, e: Entity, name: &str, v: f32) {
+    let mut p = world.get::<AnimationParams>(e).cloned().unwrap_or_default();
+    if p.get(name) != v {
+        p.set(name, v);
+        world.entity_mut(e).insert(p);
+    }
+}
+
+/// What `who` thinks of the player, as `rpg.opinion`'s tier index (0 doesn't know them, 1
+/// knows them, up to 4 reveres them; −1 distrusts, −2 hates).
+fn regard(world: &mut World, who: Entity) -> i64 {
+    call_api(world, "rpg.opinion", json!({"of": who.to_bits()}))
+        .ok()
+        .and_then(|v| v["index"].as_i64())
+        .unwrap_or(0)
+}
+
+/// What one at the door says on opening, and whether they ask the hero in.
+pub fn answer_line(late: bool, regard: i64) -> (&'static str, bool) {
+    match (late, regard >= 1) {
+        (false, true) => ("Come in, come in! Mind the step.", true),
+        (true, true) => ("At this hour? Well... come in, then.", true),
+        (true, false) => ("It's late. What do you want?", false),
+        (false, false) => ("Yes? What is it?", false),
+    }
+}
+
+/// Whether `p` (feet) is in `home`.
+fn in_house(world: &World, p: DVec3, home: &str) -> bool {
+    world
+        .get_resource::<Indoors>()
+        .and_then(|i| i.room_at(p + DVec3::Y * 0.5))
+        .is_some_and(|r| engine_npc::law::in_home(&r.name, home))
 }
 
 /// Where the one answering stands: inside the door, on its latch side, and which way they face.
@@ -279,12 +333,17 @@ fn answer_spot(world: &World, door: Entity) -> Option<(DVec3, DVec3)> {
     Some((at, look))
 }
 
-/// Whether `who` won't open to the hero: the hue up for them, or wary of strangers.
-fn refuses(world: &World, who: Entity, h: Entity) -> bool {
-    world
+/// What `who` says through the door if they won't open to the hero: the hue up for them, wary
+/// of strangers, or thinking ill of them.
+fn refusal(world: &mut World, who: Entity, h: Entity) -> Option<&'static str> {
+    if world
         .get_resource::<engine_npc::law::Crimes>()
         .is_some_and(|c| c.hue(h).is_some())
         || crate::watch::is_watchful(world, who)
+    {
+        return Some("I know who you are. Get away from my door!");
+    }
+    (regard(world, who) <= -1).then_some("Not you. I've nothing to say to you. Go away.")
 }
 
 /// After the knocks: someone comes, opens and answers, or nobody does (`Update`).
@@ -333,14 +392,10 @@ fn answering(world: &mut World) {
                 );
                 return;
             };
-            if refuses(world, who, h) {
+            if let Some(line) = refusal(world, who, h) {
                 world.remove_resource::<Knocking>();
-                say(
-                    world,
-                    who,
-                    Some(h),
-                    "I know who you are. Get away from my door!",
-                );
+                say(world, who, Some(h), line);
+                gesture(world, who, clip::SHAKE_HEAD);
                 world.write_message(StoryEvent {
                     kind: "answered".into(),
                     actor: Some(who),
@@ -404,17 +459,36 @@ fn answering(world: &mut World) {
                 p.open = 1.0;
             }
             world.entity_mut(k.door).remove::<KnockHere>();
-            let line = if !(LATE_TO..LATE_FROM).contains(&hour(world)) {
-                "It's late. What do you want?"
-            } else {
-                "Yes? What is it?"
-            };
+            let late = !(LATE_TO..LATE_FROM).contains(&hour(world));
+            let thinks = regard(world, who);
+            let (line, welcome) = answer_line(late, thinks);
             say(world, who, Some(h), line);
+            if welcome {
+                let _ = call_api(
+                    world,
+                    "npc.welcome",
+                    json!({"who": h.to_bits(), "home": k.home, "hours": WELCOME_H}),
+                );
+                gesture(world, who, clip::BECKON);
+                // Back from the doorway to let the hero by.
+                let out = home_of(world, k.door).map_or(DVec3::Z, |(_, o)| o);
+                let back = at - out * BACK_M;
+                let _ = call_api(
+                    world,
+                    "npc.errand",
+                    json!({"who": who.to_bits(), "task": "go_to", "at": [back.x, back.y, back.z],
+                           "facing": [out.x, 0.0, out.z], "run": false,
+                           "name": "rpg.answer_door"}),
+                );
+                k.welcomed = true;
+            } else if late {
+                param(world, who, clip::CROSS_ARMS, 1.0);
+            }
             world.write_message(StoryEvent {
                 kind: "answered".into(),
                 actor: Some(who),
                 target: Some(h),
-                item: "open".into(),
+                item: if welcome { "welcome" } else { "open" }.into(),
                 ..Default::default()
             });
             k.phase = Phase::Open;
@@ -427,6 +501,12 @@ fn answering(world: &mut World) {
                 _ => true,
             };
             let shut_by_hero = world.get::<Portal>(k.door).is_some_and(|p| p.open < 0.5);
+            // Asked in and inside: the door stays open behind them.
+            if k.welcomed && feet(world, h).is_some_and(|p| in_house(world, p, &k.home)) {
+                k.t = 0.0;
+                world.insert_resource(k);
+                return;
+            }
             if !gone && !shut_by_hero && k.t < OPEN_S {
                 world.insert_resource(k);
                 return;
@@ -451,6 +531,7 @@ fn shut(world: &mut World, k: &Knocking) {
         }
     }
     if let Some(who) = k.answer {
+        param(world, who, clip::CROSS_ARMS, 0.0);
         let _ = call_api(
             world,
             "npc.errand",
@@ -644,6 +725,16 @@ mod tests {
             app.world.get::<Portal>(door).unwrap().open < 0.5,
             "shut again"
         );
+    }
+
+    /// A stranger by day is asked what they want; one they know is asked in, late or not.
+    #[test]
+    fn friends_are_asked_in() {
+        assert_eq!(answer_line(false, 0), ("Yes? What is it?", false));
+        assert!(!answer_line(true, 0).1);
+        assert!(answer_line(false, 1).1);
+        assert!(answer_line(true, 2).1);
+        assert!(answer_line(false, 1).0.starts_with("Come in"));
     }
 
     /// All asleep, or nobody in: no knock (the door opens, or is tried, as before).

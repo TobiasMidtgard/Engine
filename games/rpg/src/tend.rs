@@ -159,6 +159,41 @@ pub fn fainted(world: &World, e: Entity) -> bool {
     world.get::<Fainted>(e).is_some()
 }
 
+/// A companion down in a fight (NPC AI's essential companions: down, not dead), not fainted:
+/// the hero can give them water where they lie and get them up at once (held down meanwhile,
+/// `npc.hold_down`, then `npc.revive`).
+pub fn fallen(world: &World, e: Entity) -> bool {
+    world.get::<Fainted>(e).is_none()
+        && world.get::<NpcVitals>(e).is_some_and(|v| v.downed)
+        && world
+            .get::<engine_npc::companion::Companion>(e)
+            .is_some_and(|c| c.essential)
+}
+
+/// Fainted, or a companion fallen.
+fn laid_low(world: &World, e: Entity) -> bool {
+    fainted(world, e) || fallen(world, e)
+}
+
+/// One NPC AI's own hurt flow has (knocked flat, being tended or walked home, or the one
+/// tending): left to it.
+fn hurt_busy(world: &World, e: Entity) -> bool {
+    world
+        .get_resource::<engine_npc::hurt::Hurt>()
+        .is_some_and(|h| h.busy(e))
+}
+
+/// Lets a fallen companion's usual ways up back (the hero no longer at them).
+fn release(world: &mut World, e: Entity) {
+    if fallen(world, e) {
+        let _ = call_api(
+            world,
+            "npc.hold_down",
+            json!({"who": e.to_bits(), "off": true}),
+        );
+    }
+}
+
 /// Whom the hero is tending.
 pub fn tending(world: &World) -> Option<Entity> {
     world.get_resource::<Tending>().map(|t| t.patient)
@@ -304,6 +339,7 @@ fn could_faint(world: &World, e: Entity) -> bool {
         && !crate::bound::bound(world, e)
         && !crate::escort::marched(world, e)
         && crate::bodies::carrying(world) != Some(e)
+        && !hurt_busy(world, e)
         && bleeding(world, e) >= BLEEDING
         && {
             let s = share(world, e);
@@ -473,6 +509,13 @@ fn use_one(world: &mut World, h: Entity, item: &str) {
 
 /// What `aid` the one fainted needs next: the wound bound while it bleeds, then a drink.
 pub fn needs(world: &World, e: Entity) -> Option<Aid> {
+    if fallen(world, e) {
+        return Some(if bleeding(world, e) > 0.0 {
+            Aid::Bind
+        } else {
+            Aid::Drink
+        });
+    }
     let f = world.get::<Fainted>(e)?;
     if !f.bound && bleeding(world, e) > 0.0 {
         Some(Aid::Bind)
@@ -511,13 +554,20 @@ pub fn reachable(world: &mut World, h: Entity) -> Option<(Entity, Aid)> {
         return None;
     }
     let me = feet(world, h)?;
-    let all: Vec<Entity> = world
+    let mut all: Vec<Entity> = world
         .query_filtered::<Entity, With<Fainted>>()
         .iter(world)
         .collect();
+    let companions: Vec<Entity> = world
+        .query_filtered::<Entity, With<engine_npc::companion::Companion>>()
+        .iter(world)
+        .collect();
+    all.extend(companions.into_iter().filter(|e| fallen(world, *e)));
     let mut best: Option<(f64, Entity, Aid)> = None;
     for e in all {
-        if crate::bodies::body(world, e) == Some("dead") || seen_to(world, e) {
+        // A companion fallen in a fight lies as the dead do (NPC AI's `downed`), but isn't.
+        if (crate::bodies::body(world, e) == Some("dead") && !fallen(world, e)) || seen_to(world, e)
+        {
             continue;
         }
         let Some(aid) = needs(world, e) else { continue };
@@ -542,12 +592,15 @@ pub fn reachable(world: &mut World, h: Entity) -> Option<(Entity, Aid)> {
 /// The hero kneels by `patient` for `aid`. False if they can't.
 pub fn begin(world: &mut World, patient: Entity, aid: Aid) -> bool {
     let Some(h) = hero(world) else { return false };
-    if busy(world) || !fainted(world, patient) {
+    if busy(world) || !laid_low(world, patient) {
         return false;
     }
     let Some((spot, face)) = kneel_spot(world, h, patient, aid) else {
         return false;
     };
+    if fallen(world, patient) {
+        let _ = call_api(world, "npc.hold_down", json!({"who": patient.to_bits()}));
+    }
     crate::flow::place_hero(world, h, spot, face);
     let (mine, theirs) = aid.triggers();
     trigger(world, h, mine);
@@ -572,10 +625,11 @@ fn tending_on(world: &mut World) {
         return;
     };
     let gone = world.get_entity(t.patient).is_err()
-        || !fainted(world, t.patient)
+        || !laid_low(world, t.patient)
         || feet(world, h).is_none_or(|p| (p - t.at).with_y(0.0).length() > LEFT_M);
     if gone && !t.done {
         world.remove_resource::<Tending>();
+        release(world, t.patient);
         return;
     }
     t.t += world.resource::<Time>().delta_secs();
@@ -623,6 +677,24 @@ fn tending_on(world: &mut World) {
                 &format!("{name} is on {} feet", their(world, p)),
                 "They won't forget who saw to them.",
             );
+        } else if fallen(world, t.patient) {
+            let p = t.patient;
+            if t.aid == Aid::Drink {
+                let _ = call_api(
+                    world,
+                    "npc.revive",
+                    json!({"who": p.to_bits(), "health": UP_SHARE}),
+                );
+                say(
+                    world,
+                    p,
+                    Some(h),
+                    "",
+                    "Ugh... my thanks. I owe you that one.",
+                );
+            } else {
+                release(world, p);
+            }
         }
         return;
     }
@@ -692,6 +764,7 @@ fn lying(world: &mut World) {
 /// Whether `helper` would see to `patient`: an outlaw their own, an honest soul anyone honest.
 fn would_tend(world: &World, helper: Entity, patient: Entity) -> bool {
     crate::bound::outlaw(world, helper) == crate::bound::outlaw(world, patient)
+        && !hurt_busy(world, helper)
 }
 
 /// Those awake who see one of their own lying fainted run to them (`Update`, now and then).
@@ -1259,6 +1332,37 @@ mod tests {
             1
         );
         assert!(told(&events, "tended", Some(h), v));
+    }
+
+    /// A companion down in a fight (not fainted, NPC AI's essential one) is given water where
+    /// she lies.
+    #[test]
+    fn a_fallen_companion_is_given_water() {
+        let mut app = app();
+        let v = app
+            .world
+            .spawn((
+                Name::new("Vessa Thorn"),
+                Transform::from_translation(DVec3::ZERO),
+                NpcVitals {
+                    downed: true,
+                    ..Default::default()
+                },
+                engine_npc::companion::Companion {
+                    essential: true,
+                    ..Default::default()
+                },
+            ))
+            .id();
+        let h = hero_at(&mut app, DVec3::new(4.0, 0.0, 0.0), &[("waterskin", 1)]);
+        app.update();
+        assert!(fallen(&app.world, v));
+        assert_eq!(reachable(&mut app.world, h), None, "too far");
+        let (spot, _) = kneel_spot(&app.world, h, v, Aid::Drink).unwrap();
+        app.world.get_mut::<Transform>(h).unwrap().translation = spot + DVec3::Y * 0.95;
+        assert_eq!(reachable(&mut app.world, h), Some((v, Aid::Drink)));
+        assert!(begin(&mut app.world, v, Aid::Drink));
+        assert_eq!(tending(&app.world), Some(v));
     }
 
     /// One of her own sees her down, runs to her, binds the thigh and gives her water.
