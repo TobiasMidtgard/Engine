@@ -6378,7 +6378,7 @@ pub fn bottle(seed: u64) -> Vec<Part> {
 /// A sodden sack or a rag of sailcloth, swollen and nearly under.
 pub fn sack(seed: u64) -> Vec<Part> {
     let mut rng = Rng::new(hash_u64(seed ^ 0x5ac4));
-    let (sx, sz) = (rng.range(0.25, 0.4), rng.range(0.18, 0.28));
+    let (sx, sz) = (rng.range(0.18, 0.3), rng.range(0.14, 0.22));
     let prof: Vec<Vec2> = (0..=16)
         .map(|i| {
             let a = -FRAC_PI_2 + PI * i as f32 / 16.0;
@@ -6396,14 +6396,14 @@ pub fn sack(seed: u64) -> Vec<Part> {
         let k = 1.0 + 0.15 * fbm3(p * 2.0, lump, 2);
         let fold = 0.022 * fbm3(p * Vec3::new(5.0, 1.0, 7.0), lump ^ 7, 3);
         let top = p.y.max(0.0);
-        let q = Vec3::new(p.x * sx * k, p.y * 0.06 + fold * top - 0.034, p.z * sz * k);
+        let q = Vec3::new(p.x * sx * k, p.y * 0.06 + fold * top - 0.044, p.z * sz * k);
         v.position = q.into();
     }
     m.compute_normals();
     let base = [
-        Vec3::new(0.5, 0.42, 0.31),
-        Vec3::new(0.4, 0.38, 0.35),
-        Vec3::new(0.34, 0.27, 0.2),
+        Vec3::new(0.36, 0.3, 0.22),
+        Vec3::new(0.3, 0.29, 0.26),
+        Vec3::new(0.26, 0.2, 0.15),
     ];
     soak(&mut m, base[(seed % 3) as usize], seed);
     vec![Part::new(m, Surface::Fabric)]
