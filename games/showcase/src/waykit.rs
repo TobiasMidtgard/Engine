@@ -163,6 +163,107 @@ fn words(
 /// tail bolted to the post, black letters on both faces.
 pub fn signpost(k: &mut Kit, h: f32, arms: &[Arm], seed: u64) {
     let mut rng = Rng::new(seed ^ 0x5197_0000);
+    post(k, h, &mut rng, seed);
+    fingers(k, arms, &mut rng, seed);
+}
+
+/// A sign by a plot of land on y = 0, the board facing +Z: a fingerpost's footing, post and
+/// cap, `h` high, and a limewashed board `w` wide of two planks nailed across its front from
+/// 1.1 m to 1.6 m, a border and two lines of lettering on it.
+pub fn plot_sign(k: &mut Kit, h: f32, w: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x5197_0000);
+    post(k, h, &mut rng, seed);
+    let t = 0.03;
+    let origin = Vec3::new(0.0, 1.35, 0.07 + t * 0.5 + 0.003);
+    let hw = w * 0.5;
+    for (j, (lo, hi)) in [(-0.25f32, -0.003f32), (0.003, 0.25)]
+        .into_iter()
+        .enumerate()
+    {
+        let outline = [
+            Vec2::new(-hw, lo),
+            Vec2::new(hw, lo),
+            Vec2::new(hw, hi),
+            Vec2::new(-hw, hi),
+        ];
+        slab(
+            k.get(Part::Plaster),
+            origin + Vec3::Y * rng.range(-0.004, 0.004) + Vec3::X * (j as f32 * 0.006),
+            Vec3::X,
+            Vec3::Y,
+            Vec3::Z,
+            &outline,
+            t,
+            FINGER * rng.range(0.86, 1.0),
+        );
+    }
+    let face = origin + Vec3::Z * (t * 0.5 + 0.0015);
+    let m = k.get(Part::Plaster);
+    let inset = 0.03;
+    let ring = [
+        Vec2::new(-hw + inset, -0.25 + inset),
+        Vec2::new(hw - inset, -0.25 + inset),
+        Vec2::new(hw - inset, 0.25 - inset),
+        Vec2::new(-hw + inset, 0.25 - inset),
+    ];
+    for j in 0..4 {
+        stroke(
+            m,
+            face,
+            Vec3::X,
+            Vec3::Y,
+            Vec3::Z,
+            ring[j],
+            ring[(j + 1) % 4],
+            0.009,
+            INK * 1.6,
+        );
+    }
+    let mut r = Rng::new(seed ^ 0x51c1);
+    words(
+        m,
+        &mut r,
+        face,
+        Vec3::X,
+        Vec3::Y,
+        Vec3::Z,
+        (-hw + 0.09, hw - 0.08),
+        0.09,
+        0.11,
+        INK,
+    );
+    words(
+        m,
+        &mut r,
+        face,
+        Vec3::X,
+        Vec3::Y,
+        Vec3::Z,
+        (-hw + 0.16, hw - 0.18),
+        -0.09,
+        0.07,
+        INK,
+    );
+    // Nails at the planks' ends, into the post behind.
+    for (x, y) in [
+        (-0.03f32, 0.12f32),
+        (0.03, 0.12),
+        (-0.03, -0.12),
+        (0.03, -0.12),
+    ] {
+        k.get(Part::Iron).cbox(
+            origin + Vec3::new(x, y, t * 0.5 + 0.003),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::new(0.008, 0.008, 0.004),
+            0.002,
+            IRON,
+            0,
+        );
+    }
+}
+
+/// A waymark's footing of field stones, its post `h` high and the post's cap.
+fn post(k: &mut Kit, h: f32, rng: &mut Rng, seed: u64) {
     // The footing: field stones heaped round the post.
     for i in 0..7 {
         let a = i as f32 / 7.0 * TAU + rng.range(-0.25, 0.25);
@@ -225,7 +326,10 @@ pub fn signpost(k: &mut Kit, h: f32, arms: &[Arm], seed: u64) {
             POST * 0.8,
         );
     }
-    // The fingers.
+}
+
+/// A fingerpost's pointing boards.
+fn fingers(k: &mut Kit, arms: &[Arm], rng: &mut Rng, seed: u64) {
     for (i, arm) in arms.iter().enumerate() {
         let d = toward(arm.heading);
         let side = d.cross(Vec3::Y).normalize_or(Vec3::Z);
@@ -656,6 +760,20 @@ mod tests {
                 assert!(p.x.abs() < 1.3 && p.z.abs() < 1.1, "{p:?}");
                 let n = Vec3::from(v.normal);
                 assert!((n.length() - 1.0).abs() < 1e-3, "{n:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_plot_sign_stays_by_its_post() {
+        let mut k = Kit::new();
+        plot_sign(&mut k, 1.75, 0.96, 3);
+        for (_, mesh) in k.finish() {
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite(), "{p:?}");
+                assert!(p.y > -0.5 && p.y < 2.0, "{p:?}");
+                assert!(p.x.abs() < 0.5 && p.z.abs() < 0.4, "{p:?}");
             }
         }
     }

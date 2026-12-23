@@ -1128,6 +1128,181 @@ pub fn pitchfork(k: &mut Kit, len: f32, seed: u64) {
     }
 }
 
+/// Fresh-sawn oak, pale before the weather greys it (over the grey stain).
+const SAWN: Vec3 = Vec3::new(0.86, 0.72, 0.55);
+/// Cut reed for thatch, dried.
+const REED: Vec3 = Vec3::new(0.66, 0.55, 0.33);
+
+/// A builder's stack of sawn timber from its middle on y = 0, the planks along Z: two bearers
+/// across under it (along X, at z = ±0.7), then `layers` layers of four planks 0.36 wide and
+/// 0.12 thick, `len` long, every other layer shifted 0.1 m, their sawn ends darker.
+pub fn timber_stack(k: &mut Kit, len: f32, layers: usize, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x7b5a_0000);
+    let tm = k.get(Part::Timber);
+    for z in [-0.7f32, 0.7] {
+        bar(
+            tm,
+            Vec3::new(-0.9, 0.05, z),
+            Vec3::new(0.9, 0.05, z),
+            0.1,
+            0.12,
+            OAK * 0.8,
+            0.004,
+            seed ^ 1,
+        );
+    }
+    for layer in 0..layers {
+        let y = 0.1 + layer as f32 * 0.13 + 0.06;
+        for i in 0..4 {
+            let x = -0.66 + i as f32 * 0.44 + if layer % 2 == 1 { 0.1 } else { 0.0 };
+            let col = SAWN * rng.range(0.82, 1.05);
+            let skew = rng.range(-0.04, 0.04);
+            let hl = len * 0.5 + rng.range(-0.06, 0.04);
+            tm.cbox_rough(
+                Vec3::new(x, y, skew),
+                [Vec3::Z, Vec3::Y, Vec3::X],
+                Vec3::new(hl, 0.058, 0.175),
+                0.006,
+                col,
+                0,
+                0.002,
+                seed ^ (layer as u64 * 8 + i as u64 + 2),
+            );
+            // The sawn ends, darker end grain.
+            for s in [-1.0f32, 1.0] {
+                tm.cbox(
+                    Vec3::new(x, y, skew + s * (hl + 0.001)),
+                    [Vec3::X, Vec3::Y, Vec3::Z],
+                    Vec3::new(0.168, 0.052, 0.002),
+                    0.0,
+                    col * 0.72,
+                    0,
+                );
+            }
+        }
+    }
+}
+
+/// A bundle of thatching reed lying along X from its middle on y = 0, `len` long and `r`
+/// round: the butts cut square at -X, the heads tapering to +X, two withy ties, stalks
+/// standing out of its skin and loose at the butt.
+pub fn thatch_bundle(k: &mut Kit, len: f32, r: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x7ac4_0000);
+    let m = k.get(Part::Plaster);
+    let hl = len * 0.5;
+    let base = Vec3::new(-hl, r * 0.92, 0.0);
+    let prof = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(r * 0.96, 0.0),
+        Vec2::new(r, 0.04),
+        Vec2::new(r * 0.95, len * 0.45),
+        Vec2::new(r * 0.82, len * 0.7),
+        Vec2::new(r * 0.5, len * 0.92),
+        Vec2::new(0.0, len),
+    ];
+    m.lathe_axis(base, Vec3::X, &prof, 12, REED * 0.9, rng.range(0.0, 1.0));
+    // The butts: the cut ends, a darker disc of stalk ends.
+    m.lathe_axis(
+        base - Vec3::X * 0.004,
+        Vec3::X,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(r * 0.94, 0.0),
+            Vec2::new(r * 0.94, 0.003),
+        ],
+        12,
+        REED * 0.62,
+        0.0,
+    );
+    // Stalks along its skin, lying with the bundle.
+    for _ in 0..(len * r * 420.0) as usize {
+        let a = rng.range(0.0, TAU);
+        let t = rng.range(0.0, 0.85f32);
+        let rr = r * if t < 0.45 {
+            0.97
+        } else {
+            0.97 - (t - 0.45) * 0.6
+        };
+        let n = Vec3::new(0.0, a.cos(), a.sin());
+        let dir = (Vec3::X + n * rng.range(-0.05, 0.12)).normalize();
+        let l = rng.range(0.25, 0.5);
+        let c = base + Vec3::X * (t * len + l * 0.5) + n * (rr + 0.004);
+        let side = n.cross(dir).normalize_or(Vec3::Z);
+        m.cbox(
+            c,
+            [dir, side, dir.cross(side)],
+            Vec3::new(l * 0.5, 0.0028, 0.0016),
+            0.0,
+            REED * rng.range(0.78, 1.15),
+            0,
+        );
+    }
+    // Two withy ties.
+    for f in [0.3f32, 0.62] {
+        let x = len * f;
+        let rr = r * if f < 0.45 {
+            1.0
+        } else {
+            1.0 - (f - 0.45) * 0.6
+        } + 0.008;
+        m.lathe_axis(
+            base + Vec3::X * (x - 0.02),
+            Vec3::X,
+            &[
+                Vec2::new(rr - 0.01, 0.0),
+                Vec2::new(rr, 0.005),
+                Vec2::new(rr, 0.035),
+                Vec2::new(rr - 0.01, 0.04),
+            ],
+            12,
+            OAK * 0.9,
+            0.0,
+        );
+    }
+}
+
+/// A small staved keg on y = 0 (nails, pitch), `r` round at its belly and `h` high: bellied
+/// staves, three iron hoops and a lid of boards.
+pub fn keg(k: &mut Kit, r: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x6e60_0000);
+    let n = 10;
+    let prof: Vec<Vec2> = (0..=n)
+        .map(|i| {
+            let t = i as f32 / n as f32;
+            let belly = 1.0 - 0.14 * (2.0 * t - 1.0).powi(2);
+            Vec2::new(r * belly, h * t)
+        })
+        .collect();
+    let mut closed = vec![Vec2::new(0.0, 0.0)];
+    closed.extend(prof.iter().copied());
+    closed.push(Vec2::new(r * 0.84, h - 0.015));
+    closed.push(Vec2::new(0.0, h - 0.015));
+    k.get(Part::Timber).lathe(
+        Vec3::ZERO,
+        &closed,
+        16,
+        OAK * rng.range(1.0, 1.2),
+        rng.range(0.0, 1.0),
+    );
+    let im = k.get(Part::Iron);
+    for t in [0.1f32, 0.5, 0.9] {
+        let belly = 1.0 - 0.14 * (2.0 * t - 1.0).powi(2);
+        let rr = r * belly + 0.004;
+        im.lathe(
+            Vec3::new(0.0, h * t - 0.018, 0.0),
+            &[
+                Vec2::new(rr - 0.004, 0.0),
+                Vec2::new(rr, 0.002),
+                Vec2::new(rr, 0.034),
+                Vec2::new(rr - 0.004, 0.036),
+            ],
+            16,
+            IRON,
+            0.0,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1167,6 +1342,21 @@ mod tests {
                 assert!(p.is_finite(), "{p:?}");
                 assert!(p.y > -0.1 && p.y < 2.1, "{p:?}");
                 assert!(p.x.abs() < 1.8 && p.z.abs() < 1.8, "{p:?}");
+            }
+        }
+    }
+    #[test]
+    fn building_site_pieces_stay_in_their_boxes() {
+        let mut k = Kit::new();
+        timber_stack(&mut k, 2.2, 4, 15);
+        thatch_bundle(&mut k, 1.3, 0.2, 16);
+        keg(&mut k, 0.2, 0.5, 17);
+        for (_, mesh) in k.finish() {
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite(), "{p:?}");
+                assert!(p.y > -0.05 && p.y < 0.8, "{p:?}");
+                assert!(p.x.abs() < 1.2 && p.z.abs() < 1.3, "{p:?}");
             }
         }
     }

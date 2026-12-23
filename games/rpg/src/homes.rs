@@ -260,7 +260,10 @@ fn seat(world: &mut World, site: Site, frames: u32) -> Option<PlotSeat> {
 /// pile, the ladder's foot and the garden stand on the ground round it). The house and what
 /// is in it stay on its floor.
 fn settle(world: &mut World, made: &[Entity], o: DVec3, key: &str) {
-    let all = matches!(key, "sign" | "ruin" | "stakes" | "pile" | "ladder");
+    let all = matches!(
+        key,
+        "sign" | "ruin" | "stakes" | "pile" | "ladder" | "sign:look" | "ruin:look" | "pile:look"
+    );
     if !all && !key.starts_with("up:") {
         return;
     }
@@ -322,6 +325,15 @@ pub fn wanted(
     {
         for u in &o.upgrades {
             w.insert(format!("up:{u}"));
+        }
+    }
+    // Once the village's kit is made, the plot's things are drawn in its materials (each look
+    // after its group: "sign" sorts before "sign:look").
+    if kit {
+        for g in ["sign", "ruin", "pile"] {
+            if w.contains(g) {
+                w.insert(format!("{g}:look"));
+            }
         }
     }
     w
@@ -431,6 +443,9 @@ fn put_up(world: &mut World, site: Site, at: PlotSeat, key: &str) {
     {
         spawn_shell(world, o, n);
     }
+    if let Some(g) = key.strip_suffix(":look") {
+        dress(world, o, g);
+    }
     let made: Vec<Entity> = things(world).difference(&existing).copied().collect();
     settle(world, &made, o, key);
     // What a load spawned for these (the chest's contents, the garden's last picking, the
@@ -534,6 +549,233 @@ fn spawn_shell(world: &mut World, o: DVec3, n: usize) {
     }
 }
 
+/// What a group's look draws over, by name: these keep their solids, the sign its use point.
+fn drawn_over(g: &str) -> &'static [&'static str] {
+    match g {
+        "sign" => &[
+            "old paddock sign post",
+            SIGN_NAME,
+            "old paddock sign writing",
+        ],
+        "ruin" => &["old paddock footing stone"],
+        "pile" => &[
+            "old paddock bearer",
+            "old paddock timber",
+            "old paddock stone heap",
+            "old paddock thatch bundle",
+            "old paddock nail keg",
+        ],
+        _ => &[],
+    }
+}
+
+/// Draws group `g`'s things in the village kit's materials, each piece on its own spot (so
+/// [`settle`] lets each down onto the ground under it), and hides the stand-in shapes: the
+/// sign as a fingerpost's post with a lettered board, the old footing in field stones, the
+/// builder's pile as a stack of sawn timber, a heap of rough stone, tied reed bundles and a
+/// keg.
+fn dress(world: &mut World, o: DVec3, g: &str) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::{tradekit as tk, waykit as wk};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let Some(kit) = world.get_resource::<cottage::VillageKit>().cloned() else {
+        return;
+    };
+    let over = drawn_over(g);
+    let base: Vec<Entity> = world
+        .resource::<Raised>()
+        .groups
+        .get(g)
+        .cloned()
+        .unwrap_or_default();
+    for e in base {
+        if world
+            .get::<Name>(e)
+            .is_some_and(|n| over.contains(&n.as_str()))
+        {
+            world.entity_mut(e).remove::<MeshRenderer>();
+        }
+    }
+    let mut pieces: Vec<(Vec3, f32, Kit)> = Vec::new();
+    let mut piece = |at: Vec3, yaw: f32, draw: &dyn Fn(&mut Kit)| {
+        let mut k = Kit::new();
+        draw(&mut k);
+        pieces.push((at, yaw, k));
+    };
+    match g {
+        "sign" => {
+            let [x, z] = SIGN;
+            piece(Vec3::new(x as f32, 0.0, z as f32), 0.0, &|k| {
+                wk::plot_sign(k, 1.75, 0.96, 0x0bad_d0c0)
+            });
+        }
+        "ruin" => {
+            // Dry-stone courses, broken down to a ragged knee height, the old doorway a gap in
+            // the front and the walls fallen in here and there.
+            let (lx, lz) = ((2.0 * HX + 0.4) as f32, (2.0 * HZ - 0.4) as f32);
+            let door = [DOOR[0] as f32, DOOR[1] as f32];
+            let sides: [(Vec3, f32, f32, Vec<[f32; 2]>); 4] = [
+                (
+                    Vec3::new(0.0, 0.0, HZ as f32),
+                    0.0,
+                    lx,
+                    vec![door, [1.4, 2.1]],
+                ),
+                (Vec3::new(0.0, 0.0, -HZ as f32), PI, lx, vec![[-1.8, -1.0]]),
+                (
+                    Vec3::new(-HX as f32, 0.0, 0.0),
+                    FRAC_PI_2,
+                    lz,
+                    vec![[-0.3, 0.4]],
+                ),
+                (Vec3::new(HX as f32, 0.0, 0.0), -FRAC_PI_2, lz, vec![]),
+            ];
+            for (n, (at, yaw, len, gaps)) in sides.into_iter().enumerate() {
+                piece(at, yaw, &|k| {
+                    let mut w = ob::RubbleWall::new(len, 0.4, 0.36, 0x0bad_1000 + n as u64);
+                    w.dry = true;
+                    w.ragged = 0.26;
+                    w.ends = [true, true];
+                    // A yaw turns the wall's +X; gaps are given along the house's x or z.
+                    let flip = if n == 1 || n == 2 { -1.0 } else { 1.0 };
+                    w.holes = gaps
+                        .iter()
+                        .map(|g| {
+                            let (a, b) = (g[0] * flip, g[1] * flip);
+                            [a.min(b), a.max(b), -0.3, 1.0]
+                        })
+                        .collect();
+                    ob::rubble_wall(k, &w);
+                });
+            }
+        }
+        "pile" => {
+            piece(Vec3::new(-5.9, 0.0, 0.8), 0.0, &|k| {
+                tk::timber_stack(k, 2.2, 4, 0x0bad_2000)
+            });
+            piece(Vec3::new(-5.6, 0.0, -2.0), 0.0, &|k| {
+                for (i, (dx, dz, y)) in HEAP.into_iter().enumerate() {
+                    let s = 0.36 + (i as f32 % 3.0) * 0.03;
+                    ob::stone_block(
+                        k,
+                        Vec3::new(dx, y + 0.13, dz),
+                        Vec3::new(s * 0.5, 0.13, s * 0.4),
+                        0x0bad_2100 + i as u64,
+                    );
+                }
+            });
+            for i in 0..5 {
+                let x = -6.4 + i as f32 * 0.42;
+                let yaw = if i % 2 == 0 { FRAC_PI_2 } else { -FRAC_PI_2 };
+                piece(Vec3::new(x, 0.02, 3.3), yaw, &|k| {
+                    tk::thatch_bundle(k, 1.3, 0.2, 0x0bad_2200 + i as u64)
+                });
+            }
+            piece(Vec3::new(-4.6, 0.0, 2.6), 0.4, &|k| {
+                tk::keg(k, 0.2, 0.5, 0x0bad_2300)
+            });
+        }
+        _ => {}
+    }
+    let look = CottageLook {
+        timber: showcase::waykit::WEATHERED,
+        ..CottageLook::default()
+    };
+    for (at, yaw, k) in pieces {
+        let tf = Transform::from_translation(o + at.as_dvec3())
+            .with_rotation(Quat::from_rotation_y(yaw));
+        for (part, mesh) in k.finish() {
+            let handle = world.resource_mut::<Assets<Mesh>>().add(mesh);
+            world.spawn((
+                Name::new(format!("old paddock {g} look")),
+                tf,
+                MeshRenderer::new(handle, look.material(&kit, part)),
+            ));
+        }
+    }
+}
+
+/// The stone heap's stones (x, z off its middle, bottom).
+const HEAP: [(f32, f32, f32); 8] = [
+    (0.0, 0.0, 0.0),
+    (0.42, 0.05, 0.0),
+    (-0.4, 0.1, 0.0),
+    (0.05, 0.42, 0.0),
+    (0.02, -0.4, 0.0),
+    (0.2, 0.15, 0.26),
+    (-0.18, 0.12, 0.26),
+    (0.0, -0.1, 0.52),
+];
+
+/// The old footing's stones: (x, z, along x, length, height), the gaps left out.
+fn ruin_stones() -> Vec<(f64, f64, bool, f64, f64)> {
+    let mut out = Vec::new();
+    let mut n = 0u32;
+    let mut put = |x: f64, z: f64, along_x: bool| {
+        n += 1;
+        let r = ((f64::from(n) * 12.9898).sin() * 43_758.545).fract().abs();
+        if r >= 0.22 {
+            out.push((x, z, along_x, 0.45 + r * 0.3, 0.14 + r * 0.14));
+        }
+    };
+    let mut x = -HX;
+    while x <= HX + 1e-6 {
+        put(x, -HZ, true);
+        put(x, HZ, true);
+        x += 0.8;
+    }
+    let mut z = -HZ + 0.8;
+    while z < HZ - 0.4 {
+        put(-HX, z, false);
+        put(HX, z, false);
+        z += 0.8;
+    }
+    out
+}
+
+/// The Valley's meadow grows back over the plot, grazed short (`Update`, once): it was the
+/// farm's paddock, cleared to bare earth with the other games' footprints. The house's
+/// footing and a strip round it stay bare, so no blade comes up through the floor.
+fn graze(world: &mut World, mut done: Local<bool>) {
+    if *done {
+        return;
+    }
+    let Some(site) = world.get_resource::<Site>().copied() else {
+        return;
+    };
+    if !site.valley {
+        *done = true;
+        return;
+    }
+    let o = site.at(PLOT);
+    let mut q = world.query_filtered::<&mut engine::render::GrassField, With<showcase::Meadow>>();
+    let Some(mut field) = q.iter_mut(world).next() else {
+        return;
+    };
+    *done = true;
+    let [nx, nz] = field.resolution.map(|r| r as usize);
+    if nx < 2 || nz < 2 || field.density.len() != nx * nz {
+        return;
+    }
+    let [sx, sz] = field.size.map(f64::from);
+    let index = |w: f64, size: f64, n: usize| ((w / size + 0.5) * (n - 1) as f64).round() as i64;
+    let [hx, hz] = PLOT_HALF;
+    let edge = 1.5;
+    for j in index(o.z - hz, sz, nz).max(0)..=index(o.z + hz, sz, nz).min(nz as i64 - 1) {
+        for i in index(o.x - hx, sx, nx).max(0)..=index(o.x + hx, sx, nx).min(nx as i64 - 1) {
+            let x = (i as f64 / (nx - 1) as f64 - 0.5) * sx - o.x;
+            let z = (j as f64 / (nz - 1) as f64 - 0.5) * sz - o.z;
+            if x.abs() < HX + 0.9 && z.abs() < HZ + 0.9 {
+                continue;
+            }
+            let to_edge = (hx - x.abs()).min(hz - z.abs()).max(0.0);
+            let t = (1.0 - to_edge / edge).clamp(0.0, 1.0) as f32;
+            let k = j as usize * nx + i as usize;
+            field.density[k] = field.density[k].max(0.3 + 0.3 * t);
+        }
+    }
+}
+
 /// The holes in a wall whose outward normal is `n`: along the wall (x for the front and back,
 /// z for the sides) and up.
 fn holes(openings: &[(bool, Vec3, Vec3, Vec2)], n: Vec3) -> Vec<[f64; 4]> {
@@ -611,15 +853,7 @@ fn sign(b: &mut Builder) {
 
 /// The stones of an old footing in the grass, with gaps, where the house will stand.
 fn ruin(b: &mut Builder) {
-    let mut n = 0u32;
-    let mut put = |b: &mut Builder, x: f64, z: f64, along_x: bool| {
-        n += 1;
-        let r = ((f64::from(n) * 12.9898).sin() * 43_758.545).fract().abs();
-        if r < 0.22 {
-            return;
-        }
-        let len = 0.45 + r * 0.3;
-        let h = 0.14 + r * 0.14;
+    for (x, z, along_x, len, h) in ruin_stones() {
         let (dx, dz) = if along_x { (len, 0.38) } else { (0.38, len) };
         b.deco(
             "old paddock footing stone",
@@ -627,18 +861,6 @@ fn ruin(b: &mut Builder) {
             [x + dx * 0.5, h, z + dz * 0.5],
             mossy(),
         );
-    };
-    let mut x = -HX;
-    while x <= HX + 1e-6 {
-        put(b, x, -HZ, true);
-        put(b, x, HZ, true);
-        x += 0.8;
-    }
-    let mut z = -HZ + 0.8;
-    while z < HZ - 0.4 {
-        put(b, -HX, z, false);
-        put(b, HX, z, false);
-        z += 0.8;
     }
 }
 
@@ -691,19 +913,8 @@ fn pile(b: &mut Builder) {
         }
     }
     let (sx, sz) = (-5.6, -2.0);
-    for (k, (dx, dz, y)) in [
-        (0.0, 0.0, 0.0),
-        (0.42, 0.05, 0.0),
-        (-0.4, 0.1, 0.0),
-        (0.05, 0.42, 0.0),
-        (0.02, -0.4, 0.0),
-        (0.2, 0.15, 0.26),
-        (-0.18, 0.12, 0.26),
-        (0.0, -0.1, 0.52),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (k, (dx, dz, y)) in HEAP.into_iter().enumerate() {
+        let (dx, dz, y) = (f64::from(dx), f64::from(dz), f64::from(y));
         let s = 0.36 + (k as f64 % 3.0) * 0.03;
         b.bx(
             "old paddock stone heap",
@@ -1737,6 +1948,7 @@ pub fn register(app: &mut App) {
         build_screen,
     );
     app.add_systems(Update, (raise, use_sign, keys, bar_the_door).chain());
+    app.add_systems(Update, graze);
     app.register_api(
         "game.home_plans",
         "Opens a home's plans (price and Buy, the stages and Build, what can go in it): \
