@@ -144,6 +144,7 @@ pub mod trifles;
 pub mod troubles;
 pub mod underground;
 pub mod vehicle;
+pub mod wary;
 pub mod watch;
 mod water;
 pub mod wav;
@@ -288,6 +289,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<drenched::Drenched>()
             .init_resource::<stealthy::Stealthy>()
             .init_resource::<crawl::Crawling>()
+            .init_resource::<wary::Wariness>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
             .init_resource::<arrows::Arrows>()
@@ -479,6 +481,7 @@ impl Plugin for AudioPlugin {
                                         gates::gate_bars,
                                         grazing::fed_from_hand,
                                         crawl::crawl_sounds,
+                                        wary::wary_sounds,
                                     ),
                                 ),
                             ),
@@ -939,7 +942,8 @@ pub struct AudioSettings {
     pub caught_in_rain: bool,
     /// The thief's small sounds: a pebble thrown landing on its floor, a candle, lantern or
     /// torch put out, a lamp lit again (`stealthy.rs`); lying flat, crawling on the belly and
-    /// burrowing into hay (`crawl.rs`).
+    /// burrowing into hay (`crawl.rs`); a double take, someone placating with open hands or
+    /// coming on with a knife held out (`wary.rs`).
     pub stealthy: bool,
     /// Power you can see: a Felt swing hushing the grass flat, an Awakened blow cracking the
     /// stone, an Ascendant's cratering the land (`mighty.rs`).

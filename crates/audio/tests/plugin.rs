@@ -8440,3 +8440,69 @@ fn a_body_patted_down_for_its_purse_is_heard_from_the_thief_only() {
     }
     assert_eq!(heard, vec!["rescue.pat_down".to_string()]);
 }
+
+#[test]
+fn a_double_take_placating_and_a_knife_held_out_are_heard() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let a = app
+        .world
+        .spawn((
+            Transform::from_xyz(1.0, 0.0, -3.0),
+            AnimationParams::default(),
+        ))
+        .id();
+    let b = app
+        .world
+        .spawn((
+            Transform::from_xyz(-1.0, 0.0, -6.0),
+            AnimationParams::default(),
+        ))
+        .id();
+    let heard = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            n.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("wary"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    app.world.write_message(AnimationTrigger {
+        entity: a,
+        name: "double_take".into(),
+    });
+    assert_eq!(heard(&mut app, 2), vec!["wary.double_take".to_string()]);
+    app.world
+        .get_mut::<AnimationParams>(a)
+        .unwrap()
+        .set("placate", 1.0);
+    app.world
+        .get_mut::<AnimationParams>(b)
+        .unwrap()
+        .set("menace", 0.8);
+    let mut got = heard(&mut app, 2);
+    got.sort();
+    assert_eq!(
+        got,
+        vec!["wary.menace".to_string(), "wary.placate".to_string()]
+    );
+    // Held, nothing more at once; let go, nothing.
+    assert!(heard(&mut app, 3).is_empty());
+    app.world
+        .get_mut::<AnimationParams>(a)
+        .unwrap()
+        .set("placate", 0.0);
+    app.world
+        .get_mut::<AnimationParams>(b)
+        .unwrap()
+        .set("menace", 0.0);
+    assert!(heard(&mut app, 3).is_empty());
+}
