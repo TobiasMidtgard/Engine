@@ -25,6 +25,17 @@
 //!   and its weight let down on the canvas at [`LAID_DOWN_AT`] with a creak of the poles.
 //! * **Coming round** (`come_to_sitting`, [`SIT_UP_S`]): one out cold, shaken awake, stirs
 //!   with a moan, pushes up off the ground and sits, a hand to the head, a long dazed breath.
+//! * **First aid** (anim's `first_aid.rs`): a thigh bound (`bind_leg` on the helper,
+//!   [`BIND_LEG_S`]): down on a knee, both hands pressing on the wound, the knee lifted, the
+//!   linen wound twice round the thigh ([`WIND_FROM`]) and tied off tight ([`BOUND_AT`]),
+//!   and up; the hurt one (`leg_bound`) groaning as it is pressed and crying out as it is
+//!   pulled tight. Water given (`give_drink`, [`DRINK_S`]): a hand under the head, the flask
+//!   unstoppered and tipped to the lips; the one drinking (`drink_given`) gulping, a cough
+//!   at [`DRANK_AT`] and a breath let out.
+//! * **A cloak taken off a body on its back** (`strip_cloak`, [`STRIP_S`]; anim's
+//!   `strip.rs`): down on a knee, the shoulder lifted, an arm drawn out of its sleeve, the
+//!   body rolled away and the cloak tugged out from under it, laid back, the other sleeve,
+//!   and up with the cloak bundled ([`CLOAK_TAKEN_AT`]).
 //!
 //! Who is heard: within [`RESCUE_M`]; the nearest [`MOST_GOING`] draggers, supported and
 //! stretchers for what goes on.
@@ -75,6 +86,28 @@ pub const LOAD_LIFT_AT: f32 = 1.5;
 pub const LOAD_UP_AT: f32 = 2.5;
 pub const LAID_DOWN_AT: f32 = 4.1;
 
+/// First aid (`build/humanoid/first_aid.rs`): binding a thigh, [`BIND_LEG_S`] long, the
+/// hands on the wound at [`PRESSED_AT`], the bandage wound from [`WIND_FROM`] to
+/// [`WIND_TO`], tied off at [`BOUND_AT`]; giving water, [`DRINK_S`], the head raised at
+/// [`HEAD_UP_AT`], drunk at [`DRANK_AT`], laid down at [`HEAD_DOWN_AT`].
+pub const BIND_LEG_S: f32 = 7.6;
+pub const PRESSED_AT: f32 = 1.3;
+pub const WIND_FROM: f32 = 2.9;
+pub const WIND_TO: f32 = 5.1;
+pub const BOUND_AT: f32 = 5.6;
+pub const DRINK_S: f32 = 6.8;
+pub const HEAD_UP_AT: f32 = 2.2;
+pub const DRANK_AT: f32 = 3.6;
+pub const HEAD_DOWN_AT: f32 = 5.0;
+/// A cloak off a body on its back (`build/humanoid/strip.rs`), [`STRIP_S`] long: the right
+/// sleeve drawn at [`SLEEVE_AT`], rolled away by [`ROLLED_AWAY_AT`], laid back at
+/// [`LAID_BACK_AT`], the cloak off at [`CLOAK_TAKEN_AT`].
+pub const STRIP_S: f32 = 8.6;
+pub const SLEEVE_AT: f32 = 2.9;
+pub const ROLLED_AWAY_AT: f32 = 4.7;
+pub const LAID_BACK_AT: f32 = 6.1;
+pub const CLOAK_TAKEN_AT: f32 = 7.3;
+
 // Each event inside its clip (copied from `anim::build::humanoid`: audio can't depend on anim).
 const _: () = assert!(GRABBED_AT < GRAB_S && LET_GO_AT < LET_GO_S && ROLLED_AT < ROLL_OVER_S);
 const _: () = assert!(ON_FEET_AT < HELP_UP_S && STRETCHER_UP_AT < LIFT_STRETCHER_S);
@@ -82,6 +115,10 @@ const _: () = assert!(STRETCHER_DOWN_AT < SET_DOWN_S);
 const _: () = assert!(HANDS_UNDER_AT < LOAD_LIFT_AT && LOAD_UP_AT < LAID_DOWN_AT);
 const _: () = assert!(LAID_DOWN_AT < LOAD_S);
 const _: () = assert!(PUSH_UP_AT < SAT_AT && SAT_AT < SIT_UP_S);
+const _: () = assert!(PRESSED_AT < WIND_FROM && WIND_TO < BOUND_AT && BOUND_AT < BIND_LEG_S);
+const _: () = assert!(HEAD_UP_AT < DRANK_AT && DRANK_AT < HEAD_DOWN_AT && HEAD_DOWN_AT < DRINK_S);
+const _: () = assert!(SLEEVE_AT < ROLLED_AWAY_AT && LAID_BACK_AT < CLOAK_TAKEN_AT);
+const _: () = assert!(CLOAK_TAKEN_AT < STRIP_S);
 
 /// A hitch of a drag (about a backward step at Animation's 0.7 m/s), s.
 pub const DRAG_EVERY_S: f64 = 1.05;
@@ -134,6 +171,16 @@ pub enum Rescue {
     LaidOnStretcher,
     /// One out cold coming round, up to sitting with a hand to the head.
     ComeToSitting,
+    /// Binding a thigh wound (the helper).
+    BindLeg,
+    /// Having it bound (the hurt one).
+    LegBound,
+    /// Giving water (the helper).
+    GiveDrink,
+    /// Given it (the one lying).
+    DrinkGiven,
+    /// Taking the cloak off a body on its back.
+    StripCloak,
 }
 
 impl Rescue {
@@ -148,6 +195,11 @@ impl Rescue {
             Rescue::LoadStretcher { .. } => "rescue.load_stretcher",
             Rescue::LaidOnStretcher => "rescue.laid_on_stretcher",
             Rescue::ComeToSitting => "rescue.come_to_sitting",
+            Rescue::BindLeg => "rescue.bind_leg",
+            Rescue::LegBound => "rescue.leg_bound",
+            Rescue::GiveDrink => "rescue.give_drink",
+            Rescue::DrinkGiven => "rescue.drink_given",
+            Rescue::StripCloak => "rescue.strip_cloak",
             Rescue::Supported => "rescue.supported",
             Rescue::LiftStretcher { .. } => "rescue.lift_stretcher",
             Rescue::Creak => "rescue.carrying_stretcher",
@@ -254,6 +306,53 @@ fn poles_creak(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, amp: f32)
 }
 
 /// One of the sounds above; `look` is the one heard's (sex, age) where it has one.
+/// A knee put down on the ground: a soft thud, the clothes.
+fn kneel(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32) {
+    if !rec.take(f, "kneel", at, 0.02, 0.4) {
+        body_down(f, rec, rng, at, 0.08);
+    }
+}
+
+/// Linen wound round a limb from `from` to `to`: a turn every half second or so, each a
+/// soft rising rustle (the recorded one where it is loaded, it being a single short turn).
+fn linen(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, from: f32, to: f32) {
+    let fs = f.fs;
+    let mut t = from;
+    while t < to - 0.2 {
+        let d = rng.range(0.4, 0.55);
+        if !rec.take(f, "bandage", t, rng.range(0.013, 0.019), d) {
+            let hz = rng.range(1_500.0, 2_100.0);
+            let b = f.burst(t, d, Biquad::bandpass(fs, hz, 0.7), 0.03, 0.35);
+            b.grains = 0.4;
+            b.glide = Some((hz, hz * 1.3, 0.7));
+        }
+        t += d + 0.05;
+    }
+}
+
+/// Cloth pulled tight or tugged: a short creak of the weave.
+fn tug(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+    let fs = f.fs;
+    let b = f.burst(
+        at,
+        0.12,
+        Biquad::bandpass(fs, rng.range(900.0, 1_300.0), 1.2),
+        0.04 * amp,
+        0.02,
+    );
+    b.grains = 0.6;
+}
+
+/// An arm drawn out of a sleeve: a long slither of cloth.
+fn sleeve(f: &mut Foley, rec: &mut Rec, at: f32) {
+    if !rec.take(f, "cloth", at, CLOTH_RMS * 1.2, 0.6) {
+        let fs = f.fs;
+        let b = f.burst(at, 0.5, Biquad::bandpass(fs, 2_200.0, 0.6), 0.035, 0.15);
+        b.grains = 0.7;
+        b.glide = Some((1_800.0, 2_600.0, 0.6));
+    }
+}
+
 pub(crate) fn rescue_sound(
     fs: f32,
     what: Rescue,
@@ -435,6 +534,142 @@ pub(crate) fn rescue_sound(
             breath(&mut m, SIT_UP_S - 0.4, 0.016);
             SIT_UP_S + 0.6
         }
+        Rescue::BindLeg | Rescue::GiveDrink | Rescue::StripCloak => {
+            // Down on a knee.
+            scuff(&mut m.foley, &mut rec, 0.4, 0.6);
+            kneel(&mut m.foley, &mut rec, &mut rng, 0.8);
+            let (len, up_from) = match what {
+                Rescue::BindLeg => {
+                    // Both hands pressing on the wound.
+                    rec.take(&mut m.foley, "cloth", PRESSED_AT, CLOTH_RMS, 0.5);
+                    rec.take(&mut m.foley, "cloth", 2.75, CLOTH_RMS * 0.7, 0.3);
+                    // The linen wound twice round the thigh, then tied off tight.
+                    linen(&mut m.foley, &mut rec, &mut rng, WIND_FROM, WIND_TO);
+                    for (k, at) in [BOUND_AT - 0.25, BOUND_AT].into_iter().enumerate() {
+                        tug(&mut m.foley, &mut rng, at, 0.8 + 0.4 * k as f32);
+                    }
+                    breath(&mut m, BOUND_AT + 0.2, 0.012);
+                    (BIND_LEG_S, 6.8)
+                }
+                Rescue::GiveDrink => {
+                    // A hand worked in under the head; the flask unstoppered.
+                    rec.take(&mut m.foley, "cloth", 1.4, CLOTH_RMS * 0.8, 0.4);
+                    if !rec.take(&mut m.foley, "cork", 1.75, 0.025, 0.4) {
+                        let b = m.foley.burst(
+                            1.75,
+                            0.12,
+                            Biquad::bandpass(fs, 1_700.0, 4.0),
+                            0.04,
+                            0.6,
+                        );
+                        b.grains = 0.4;
+                        m.foley.strike(
+                            1.88,
+                            0.0006,
+                            0.2,
+                            modes(fs, 620.0, &[(1.0, 0.03, 1.0), (2.1, 0.015, 0.3)]),
+                        );
+                    }
+                    // Tipped to the lips: the water in the flask.
+                    if !rec.take(&mut m.foley, "slosh", HEAD_UP_AT + 0.2, 0.012, 1.0) {
+                        let s = m.foley.burst(
+                            HEAD_UP_AT + 0.2,
+                            0.6,
+                            Biquad::bandpass(fs, 600.0, 1.2),
+                            0.03,
+                            0.2,
+                        );
+                        s.grains = 0.8;
+                    }
+                    rec.take(&mut m.foley, "cloth", HEAD_DOWN_AT, CLOTH_RMS * 0.7, 0.4);
+                    (DRINK_S, 5.6)
+                }
+                _ => {
+                    // The shoulder lifted, the right arm drawn out of its sleeve.
+                    rec.take(&mut m.foley, "cloth", 1.3, CLOTH_RMS, 0.4);
+                    grunt(&mut m, &mut rec, 1.85, 0.3, 0.3);
+                    sleeve(&mut m.foley, &mut rec, SLEEVE_AT - 0.3);
+                    body_down(&mut m.foley, &mut rec, &mut rng, 3.5, 0.08);
+                    // Rolled away, the cloak tugged out from under it.
+                    grunt(&mut m, &mut rec, 4.0, 0.5, 0.5);
+                    body_down(&mut m.foley, &mut rec, &mut rng, ROLLED_AWAY_AT, 0.25);
+                    for at in [ROLLED_AWAY_AT + 0.15, ROLLED_AWAY_AT + 0.6] {
+                        if !rec.take(&mut m.foley, "cloth", at, CLOTH_RMS * 1.4, 0.5) {
+                            tug(&mut m.foley, &mut rng, at, 1.0);
+                        }
+                    }
+                    // Laid back; the other sleeve; the arm let drop.
+                    body_down(&mut m.foley, &mut rec, &mut rng, LAID_BACK_AT, 0.3);
+                    sleeve(&mut m.foley, &mut rec, CLOAK_TAKEN_AT - 0.5);
+                    body_down(&mut m.foley, &mut rec, &mut rng, 7.8, 0.08);
+                    // The cloak bundled in the hand.
+                    if !rec.take(&mut m.foley, "cloth_shake", 8.1, CLOTH_RMS, 0.5) {
+                        rec.take(&mut m.foley, "cloth", 8.1, CLOTH_RMS, 0.5);
+                    }
+                    (STRIP_S, 7.9)
+                }
+            };
+            // Up off the knee.
+            scuff(&mut m.foley, &mut rec, up_from + 0.3, 0.6);
+            len + 0.5
+        }
+        Rescue::LegBound => {
+            // Pressed on: a groan; the knee lifted: breath hissed in; pulled tight: a cry.
+            groan(&mut m, &mut rec, PRESSED_AT + 0.1, 0.7);
+            let h = m.foley.burst(
+                WIND_FROM,
+                0.45,
+                Biquad::bandpass(fs, 3_000.0, 1.0),
+                0.02,
+                0.08,
+            );
+            h.grains = 0.2;
+            m.voice(
+                throat,
+                base * 1.5,
+                Some(base * 1.15),
+                "ah",
+                0.5,
+                BOUND_AT + 0.02,
+                0.02,
+                BOUND_AT + 0.4,
+                0.15,
+                0.6,
+            );
+            breath(&mut m, BOUND_AT + 0.9, 0.016);
+            BIND_LEG_S + 0.5
+        }
+        Rescue::DrinkGiven => {
+            // Gulps, a cough, a breath let out.
+            let mut t = HEAD_UP_AT + 0.5;
+            while t < DRANK_AT - 0.1 {
+                if !rec.take(&mut m.foley, "gulp", t, 0.02, 0.5) {
+                    m.foley.strike(
+                        t + 0.08,
+                        0.01,
+                        0.15,
+                        modes(fs, 180.0, &[(1.0, 0.05, 1.0), (1.7, 0.03, 0.3)]),
+                    );
+                }
+                t += rng.range(0.38, 0.5);
+            }
+            if !rec.take(&mut m.foley, "cough", DRANK_AT + 0.05, 0.03, 0.8) {
+                m.voice(
+                    throat,
+                    base * 1.3,
+                    Some(base),
+                    "eh",
+                    0.4,
+                    DRANK_AT + 0.05,
+                    0.01,
+                    DRANK_AT + 0.18,
+                    0.04,
+                    0.4,
+                );
+            }
+            breath(&mut m, DRANK_AT + 0.7, 0.018);
+            DRINK_S + 0.5
+        }
         Rescue::HelpedUp => {
             // Coming up hurts.
             groan(&mut m, &mut rec, 1.15, 1.0);
@@ -578,6 +813,11 @@ pub(crate) fn rescue_sounds(
             "load_stretcher" => Rescue::LoadStretcher { front },
             "laid_on_stretcher" => Rescue::LaidOnStretcher,
             "come_to_sitting" => Rescue::ComeToSitting,
+            "bind_leg" => Rescue::BindLeg,
+            "leg_bound" => Rescue::LegBound,
+            "give_drink" => Rescue::GiveDrink,
+            "drink_given" => Rescue::DrinkGiven,
+            "strip_cloak" => Rescue::StripCloak,
             _ => continue,
         };
         // What goes on starts a while after the clip that begins it.
@@ -707,6 +947,11 @@ mod tests {
             (Rescue::LoadStretcher { front: false }, LOAD_S),
             (Rescue::LaidOnStretcher, LOAD_S),
             (Rescue::ComeToSitting, SIT_UP_S),
+            (Rescue::BindLeg, BIND_LEG_S),
+            (Rescue::LegBound, BIND_LEG_S),
+            (Rescue::GiveDrink, DRINK_S),
+            (Rescue::DrinkGiven, DRINK_S),
+            (Rescue::StripCloak, STRIP_S),
         ] {
             let (r, len) = rms(what);
             assert!(r > 1e-4, "{what:?} silent");
