@@ -14,7 +14,8 @@
 //!   event `theft_found` (actor the finder, target the chest, item the owner, amount what it
 //!   was worth); the household watchful, the house locked up at night for a while
 //!   ([`crate::watch::burgle`]), the place roused, and word of what was taken goes round the
-//!   watch ([`StolenWord`], kept in saves) for [`WORD_H`] game hours.
+//!   watch ([`StolenWord`], kept in saves) for [`WORD_H`] game hours. The watch is sent for, to
+//!   turn out the pockets of everyone about ([`crate::blame`]).
 //! * **Known on you.** A household knows its own things. One of them awake who sees the hero
 //!   wearing or holding something stolen from them, within [`KNOW_M`] ([`HELD_M`] for a thing
 //!   in the hand) and for [`KNOW_S`], says so ("That's our one good coat! Thief!") and takes it
@@ -458,6 +459,13 @@ pub(crate) fn missed(world: &mut World, finder: Entity, trace: Entity, t: Trace)
         }
     }
     crate::watch::watchful(world, finder, "robbed");
+    // The household sends for the watch, who comes to turn out pockets (blame.rs).
+    let room = room_at(world, t.at).unwrap_or_default();
+    let goods: Vec<String> = m.what.iter().map(|(i, _)| i.clone()).collect();
+    if !goods.is_empty() {
+        let chest = m.chest.then_some(t.of);
+        crate::blame::send_for_the_watch(world, &m.owner, goods, t.at, chest, &room);
+    }
     world
         .get_resource_or_insert_with(crate::bodies::Roused::default)
         .areas
@@ -598,7 +606,7 @@ fn known_on_you(world: &mut World) {
 }
 
 /// `who` knows `item` (stolen from `owner`) on the hero: says so and takes it for the theft.
-fn known(world: &mut World, who: Entity, h: Entity, item: &str, owner: &str, own: bool) {
+pub(crate) fn known(world: &mut World, who: Entity, h: Entity, item: &str, owner: &str, own: bool) {
     let now_h = hours(world);
     {
         let mut o = world.resource_mut::<Owned>();

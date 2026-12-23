@@ -394,3 +394,84 @@ fn a_hand_in_the_pockets_lifts_unfelt_or_is_felt() {
         "a felt hand tells the victim"
     );
 }
+
+#[test]
+fn a_thing_slipped_in_stays_its_owners_and_a_felt_hand_moves_nothing() {
+    let mut app = app();
+    let e = hero(&mut app);
+    let records = app.world.resource::<RpgRecords>().clone();
+    {
+        let mut bag = app.world.get_mut::<Belongings>(e).unwrap();
+        bag.add(&records, "apple", 2, None).unwrap();
+        bag.add(&records, "good_coat", 1, Some("household.marsh"))
+            .unwrap();
+        bag.add(&records, "iron_key", 1, None).unwrap();
+        bag.add(&records, "hatchet", 1, None).unwrap();
+        bag.stacks.last_mut().unwrap().worn = Some(Slot::MainHand);
+    }
+    let orm = app
+        .world
+        .spawn((
+            Name::new("Orm Saddler"),
+            Transform::from_translation(DVec3::new(0.0, 1.0, -0.6)),
+            Belongings::default(),
+        ))
+        .id();
+    let list = call_api(
+        &mut app.world,
+        "rpg.slips",
+        json!({"victim": "Orm Saddler", "light": 0.2}),
+    )
+    .unwrap();
+    let list = list.as_array().unwrap();
+    assert_eq!(list[0]["item"], "good_coat", "the stolen thing first");
+    assert!(
+        list.iter().all(|p| p["item"] != "hatchet"),
+        "nothing worn or held"
+    );
+    let lift = thievery::pockets(&app.world, e, orm, thievery::Moment::default());
+    assert!(lift.is_empty(), "he carried nothing");
+
+    // Felt: nothing moves.
+    let r = call_api(
+        &mut app.world,
+        "rpg.plant",
+        json!({"victim": "Orm Saddler", "item": "good_coat", "roll": 0.99}),
+    )
+    .unwrap();
+    assert_eq!(r["caught"], true);
+    assert_eq!(
+        app.world.get::<Belongings>(e).unwrap().count("good_coat"),
+        1
+    );
+    // Unfelt: his to carry, still the Marshes'.
+    let r = call_api(
+        &mut app.world,
+        "rpg.plant",
+        json!({"victim": "Orm Saddler", "item": "good_coat", "roll": 0.0}),
+    )
+    .unwrap();
+    assert_eq!(
+        (r["planted"].as_bool(), r["stolen_from"].as_str()),
+        (Some(true), Some("household.marsh"))
+    );
+    assert_eq!(
+        app.world.get::<Belongings>(e).unwrap().count("good_coat"),
+        0
+    );
+    let his = app.world.get::<Belongings>(orm).unwrap();
+    assert_eq!(his.count("good_coat"), 1);
+    assert_eq!(
+        his.stacks[0].stolen_from.as_deref(),
+        Some("household.marsh")
+    );
+    // One apple of two.
+    call_api(
+        &mut app.world,
+        "rpg.plant",
+        json!({"victim": "Orm Saddler", "item": "apple", "roll": 0.0}),
+    )
+    .unwrap();
+    assert_eq!(app.world.get::<Belongings>(e).unwrap().count("apple"), 1);
+    assert_eq!(app.world.get::<Belongings>(orm).unwrap().count("apple"), 1);
+}

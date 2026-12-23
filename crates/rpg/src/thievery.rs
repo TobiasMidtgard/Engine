@@ -849,6 +849,168 @@ pub fn pickpocket(
     )
 }
 
+// ------------------------------------------------------------------------------ slipping in
+
+/// How much easier slipping a thing in is than lifting it: nothing has to come out, and nobody
+/// keeps a hand on what they don't know they have.
+pub const PLANT_EASE: f32 = 0.1;
+
+/// What `who` could slip into `victim`'s pockets (what they carry loose: not worn, not money,
+/// not a quest's), each once, with the chance of doing it unfelt in this moment: stolen things
+/// first (the point of it), then by worth. Weight tells as for a lift; worth doesn't.
+pub fn slips(world: &World, who: Entity, victim: Entity, mut m: Moment) -> Vec<InPocket> {
+    if world.get::<Belongings>(victim).is_none() {
+        return Vec::new();
+    }
+    let Some(bag) = world.get::<Belongings>(who) else {
+        return Vec::new();
+    };
+    let records = world.resource::<RpgRecords>();
+    let skills = world.get::<Skills>(who);
+    if let Some(t) = world.get::<crate::titles::Titles>(who) {
+        m.aware *= t.scale("mark_aware_scale");
+    }
+    if crate::potions::has(world, victim, "asleep") {
+        m.asleep = true;
+        m.aware = 0.0;
+    }
+    let mut out: Vec<(bool, InPocket)> = Vec::new();
+    for s in &bag.stacks {
+        let def = records.items.get(&s.item);
+        let category = def.map_or("", |d| d.category.as_str());
+        if s.worn.is_some() || category == "quest" || category == "money" {
+            continue;
+        }
+        let stolen = s.stolen_from.is_some();
+        if let Some(at) = out.iter().position(|(_, p)| p.item == s.item) {
+            // One row a thing: the stolen stack's if any.
+            out[at].0 |= stolen;
+            continue;
+        }
+        let mut t = pocket_try(records, skills, &s.item);
+        t.value_chits = 0;
+        // Slipping a blade in needs no perk; its weight still tells.
+        t.weapon = false;
+        let t = m.on(t);
+        let chance = pocket_chance(&t);
+        out.push((
+            stolen,
+            InPocket {
+                item: s.item.clone(),
+                name: def.map_or(s.item.replace('_', " "), |d| d.name.clone()),
+                count: 1,
+                worn: false,
+                weight_kg: t.weight_kg,
+                value_chits: def.map_or(0, |d| u64::from(d.value_chits)),
+                chance: if chance > 0.0 {
+                    (chance + PLANT_EASE).min(0.95)
+                } else {
+                    0.0
+                },
+            },
+        ));
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.value_chits.cmp(&a.1.value_chits)));
+    out.into_iter().map(|(_, p)| p).collect()
+}
+
+/// Slips one `item` of `who`'s into `victim`'s pockets. Unfelt, it goes as it was: a stolen
+/// thing stays its owner's wherever it is (the stolen stack goes first). Felt, nothing moves
+/// and they know a hand was in their pocket ([`RpgEvent::Caught`], as for a lift). `roll`
+/// (0..1) for tests.
+pub fn plant(
+    world: &mut World,
+    who: Entity,
+    victim: Entity,
+    item: &str,
+    m: Moment,
+    roll: Option<f32>,
+) -> Result<Value, String> {
+    let Some(p) = slips(world, who, victim, m)
+        .into_iter()
+        .find(|p| p.item == item)
+    else {
+        return Ok(fail("you carry none of that loose"));
+    };
+    if p.chance <= 0.0 {
+        return Ok(fail("your hands can't slip that in yet"));
+    }
+    let name = world
+        .get::<Name>(victim)
+        .map_or("someone".to_string(), |n| n.as_str().to_string());
+    let roll = roll.unwrap_or_else(|| {
+        let now = world
+            .get_resource::<Time>()
+            .map_or(0, |t| t.elapsed_secs_f64().to_bits());
+        Rng::new(now ^ who.to_bits().rotate_left(7) ^ victim.to_bits() ^ crate::loot::hash(item))
+            .f32()
+    });
+    if roll >= p.chance {
+        push_events(
+            world,
+            vec![RpgEvent::Caught {
+                who,
+                victim,
+                name,
+                item: item.to_string(),
+            }],
+        );
+        bump(world);
+        return Ok(json!({"ok": true, "planted": false, "caught": true, "chance": p.chance}));
+    }
+    let one = {
+        let mut mine = world
+            .get_mut::<Belongings>(who)
+            .ok_or("you carry nothing")?;
+        let loose = |s: &crate::items::Stack| s.item == item && s.worn.is_none();
+        let at = mine
+            .stacks
+            .iter()
+            .position(|s| loose(s) && s.stolen_from.is_some())
+            .or_else(|| mine.stacks.iter().position(loose))
+            .ok_or("you carry none of that loose")?;
+        let mut one = mine.stacks[at].clone();
+        one.count = 1;
+        if mine.stacks[at].count > 1 {
+            mine.stacks[at].count -= 1;
+        } else {
+            mine.stacks.remove(at);
+        }
+        mine.dirty = true;
+        one
+    };
+    let stolen_from = one.stolen_from.clone();
+    {
+        let mut theirs = world
+            .get_mut::<Belongings>(victim)
+            .ok_or("they have no pockets")?;
+        match theirs.stacks.iter_mut().find(|s| {
+            s.item == one.item
+                && s.worn.is_none()
+                && s.stolen_from == one.stolen_from
+                && s.quality == one.quality
+                && s.enchant.is_none()
+                && one.enchant.is_none()
+        }) {
+            Some(s) => s.count += 1,
+            None => theirs.stacks.push(one),
+        }
+        theirs.dirty = true;
+    }
+    teach(
+        world,
+        who,
+        SkillUse::new(who, "pickpocket", pocket_xp(0) * 0.5)
+            .on(format!("plant:{name}"))
+            .difficulty((1.0 - p.chance) * 100.0),
+    );
+    bump(world);
+    Ok(
+        json!({"ok": true, "planted": true, "caught": false, "chance": p.chance, "item": item,
+              "stolen_from": stolen_from}),
+    )
+}
+
 fn target(world: &mut World, args: &Value, key: &str) -> Result<Entity, String> {
     let sel = args
         .get(key)
@@ -857,7 +1019,7 @@ fn target(world: &mut World, args: &Value, key: &str) -> Result<Entity, String> 
 }
 
 /// The thief's calls: `rpg.lock_info`, `rpg.lock`, `rpg.unlock`, `rpg.pick_lock`, `rpg.picked`,
-/// `rpg.pockets`, `rpg.pickpocket`.
+/// `rpg.pockets`, `rpg.pickpocket`, `rpg.slips`, `rpg.plant`.
 pub fn register(app: &mut App) {
     app.register_api(
         "rpg.lock_info",
@@ -970,6 +1132,33 @@ pub fn register(app: &mut App) {
             let item = arg_str(&args, "item")?.to_string();
             let roll = args.get("roll").and_then(Value::as_f64).map(|r| r as f32);
             pickpocket(world, e, v, &item, Moment::from_args(&args), roll)
+        },
+    )
+    .register_api(
+        "rpg.slips",
+        "What the player (or `who`) could slip into someone's pockets, in this moment: {victim, \
+         aware, asleep, behind, light} -> [{item, name, chance, ...}], stolen things first.",
+        r#"{"victim": "Hob Garrow"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let v = target(world, &args, "victim")?;
+            let m = Moment::from_args(&args);
+            Ok(serde_json::to_value(slips(world, e, v, m)).unwrap_or_default())
+        },
+    )
+    .register_api(
+        "rpg.plant",
+        "Slips one thing the player carries loose into someone's pockets: {victim, item, aware, \
+         asleep, behind, light} -> {ok, planted, caught, chance, stolen_from}. Unfelt, it is \
+         theirs to carry, a stolen thing still its owner's; felt, nothing moves and the victim \
+         raises the hue.",
+        r#"{"victim": "Hob Garrow", "item": "good_coat"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let v = target(world, &args, "victim")?;
+            let item = arg_str(&args, "item")?.to_string();
+            let roll = args.get("roll").and_then(Value::as_f64).map(|r| r as f32);
+            plant(world, e, v, &item, Moment::from_args(&args), roll)
         },
     );
 }

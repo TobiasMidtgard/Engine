@@ -13,7 +13,8 @@
 //! * **Pockets.** Crouched behind someone (or by them asleep), E reaches into their pockets
 //!   (`rpg_pockets`): what they carry, worn things dimmed, each with its chance in this moment
 //!   (behind them, the light on you, how alert they are). Lift takes it; a hand felt takes
-//!   nothing, and they raise the hue.
+//!   nothing, and they raise the hue. Under them, SLIP IN: what you carry loose, stolen things
+//!   first, to leave on them instead ([`crate::blame`]).
 
 use std::collections::HashMap;
 
@@ -900,6 +901,8 @@ pub struct Pocketing {
     pub moment: Moment,
 }
 
+/// How many of the hero's things the pockets screen offers to slip in.
+const SLIPS_SHOWN: usize = 3;
 /// How near, m, and how far round behind them the player must be.
 const POCKET_REACH: f64 = 1.5;
 /// How much further an offered reach holds (m), so it doesn't flicker at its edge.
@@ -1173,7 +1176,29 @@ fn pocket_detail(p: &thievery::InPocket, records: &RpgRecords) -> String {
     }
 }
 
-fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords) -> El {
+/// What a thing of the hero's to slip in is: whose it was, its weight.
+fn slip_detail(world: &World, p: &thievery::InPocket) -> String {
+    let whose = hero_of(world)
+        .and_then(|h| world.get::<Belongings>(h))
+        .and_then(|b| {
+            b.stacks
+                .iter()
+                .filter(|s| s.item == p.item && s.worn.is_none())
+                .find_map(|s| s.stolen_from.clone())
+        });
+    match whose {
+        Some(o) => format!(
+            "stolen from {}  ·  {:.2} kg",
+            engine_rpg::owner_words(&o),
+            p.weight_kg
+        ),
+        None if p.chance <= 0.0 => "your hands can't slip that in yet".into(),
+        None => format!("yours  ·  {:.2} kg", p.weight_kg),
+    }
+}
+
+/// One thing in their pockets to lift, or (`slip`) one of the hero's to slip in.
+fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords, slip: bool) -> El {
     let (color, word) = chance_look(p.chance);
     let icon = if p.item == "chit" {
         "coins"
@@ -1190,7 +1215,11 @@ fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords) -> El
     } else {
         p.name.clone()
     };
-    let detail = pocket_detail(p, records);
+    let detail = if slip {
+        slip_detail(world, p)
+    } else {
+        pocket_detail(p, records)
+    };
     let dim = p.chance <= 0.0;
     let pct = (p.chance * 100.0).round() as u32;
     let mut row = El::new()
@@ -1259,20 +1288,24 @@ fn pocket_row(world: &World, p: &thievery::InPocket, records: &RpgRecords) -> El
                         .pick_ignore(),
                 ),
         );
+        let (id, action, verb) = if slip {
+            ("slip", "rpg.pocket.plant", "Slip in")
+        } else {
+            ("lift", "rpg.pocket.lift", "Lift")
+        };
         row = row.child(
             El::new()
                 .class("m_button_dark")
-                .id(format!("lift_{}", p.item))
-                .on_click(format!("rpg.pocket.lift:{}", p.item))
+                .id(format!("{id}_{}", p.item))
+                .on_click(format!("{action}:{}", p.item))
                 .focusable(true)
                 .child(
-                    El::text("Lift")
+                    El::text(verb)
                         .text_style(|t| t.semibold().nowrap())
                         .pick_ignore(),
                 ),
         );
     }
-    let _ = world;
     row
 }
 
@@ -1405,7 +1438,7 @@ fn pockets_content(world: &World, p: &Pocketing) -> El {
     if has_pockets {
         rows = rows.child(section_label("POCKETS"));
         for item in &list {
-            rows = rows.child(pocket_row(world, item, &records));
+            rows = rows.child(pocket_row(world, item, &records, false));
         }
         if list.is_empty() {
             rows = rows.child(
@@ -1413,6 +1446,14 @@ fn pockets_content(world: &World, p: &Pocketing) -> El {
                     .with_style(|s| s.font_size(17.0).color(Colors::text_dim()))
                     .pick_ignore(),
             );
+        }
+        // What the hero could slip in (blame.rs): stolen things first, a few.
+        let slips = thievery::slips(world, h, p.victim, p.moment);
+        if !slips.is_empty() {
+            rows = rows.child(section_label("SLIP IN"));
+            for item in slips.iter().take(SLIPS_SHOWN) {
+                rows = rows.child(pocket_row(world, item, &records, true));
+            }
         }
     }
     let skill = hero_skill(world, "pickpocket");
@@ -1535,6 +1576,54 @@ pub fn lift(world: &mut World, item: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Slip a thing of the hero's into the pockets on the screen (the screen's
+/// `rpg.pocket.plant:<item>`): unfelt it is theirs to carry (story event `planted`: actor the
+/// hero, target them, item the thing, place whose it was); felt, the screen goes as for a lift.
+pub fn plant(world: &mut World, item: &str) -> Result<(), String> {
+    let p = world
+        .get_resource::<Pocketing>()
+        .cloned()
+        .ok_or("no pockets open")?;
+    let h = hero(world).ok_or("no player")?;
+    let r = thievery::plant(world, h, p.victim, item, p.moment, None)?;
+    after_plant(world, h, &p, item, &r)
+}
+
+/// What a plant's result `r` does to the screen and the story.
+pub fn after_plant(
+    world: &mut World,
+    h: Entity,
+    p: &Pocketing,
+    item: &str,
+    r: &Value,
+) -> Result<(), String> {
+    if r["caught"].as_bool() == Some(true) {
+        world.remove_resource::<Pocketing>();
+        screens::hide(world, POCKETS_SCREEN, false);
+        return Ok(());
+    }
+    if r["ok"].as_bool() == Some(false) {
+        return Err(r["why"].as_str().unwrap_or("can't").to_string());
+    }
+    world.write_message(engine::world::StoryEvent {
+        kind: "planted".into(),
+        actor: Some(h),
+        target: Some(p.victim),
+        item: item.into(),
+        place: r["stolen_from"].as_str().unwrap_or_default().into(),
+        ..Default::default()
+    });
+    if let Some(root) = screens::find_screen(world, POCKETS_SCREEN) {
+        let content = pockets_content(world, p);
+        let _ = engine_ui::el::replace_children(
+            world,
+            root,
+            &[El::new().class("screen").child(content)],
+        );
+    }
+    Ok(())
+}
+
 /// The thief's screens and systems.
 pub fn register(app: &mut App) {
     {
@@ -1547,7 +1636,8 @@ pub fn register(app: &mut App) {
         );
         reg.add(
             POCKETS_SCREEN,
-            "Someone's pockets: what they carry and the chance at each, Lift to take it.",
+            "Someone's pockets: what they carry and the chance at each, Lift to take it; what \
+             you carry, Slip in to leave it on them.",
             "{}",
             build_pockets_screen,
         );

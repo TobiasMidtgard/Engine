@@ -43,6 +43,7 @@ mod bearers;
 mod beds;
 mod bell;
 mod beyond;
+mod blame;
 mod bodies;
 mod body;
 mod brews;
@@ -418,6 +419,7 @@ fn main() {
     hearing::register(&mut app);
     traces::register(&mut app);
     owned::register(&mut app);
+    blame::register(&mut app);
     wanted::register(&mut app);
     strikes::register(&mut app);
     power::register(&mut app);

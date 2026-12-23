@@ -762,6 +762,8 @@ pub fn actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
             crate::notices::collect(world, id).map(|_| ())
         } else if let Some(item) = action.strip_prefix("rpg.pocket.lift:") {
             crate::thief::lift(world, item)
+        } else if let Some(item) = action.strip_prefix("rpg.pocket.plant:") {
+            crate::thief::plant(world, item)
         } else if let Some(how) = action.strip_prefix("rpg.takedown:") {
             crate::takedown::choose(world, how)
         } else if let Some(id) = action.strip_prefix("game.save:") {

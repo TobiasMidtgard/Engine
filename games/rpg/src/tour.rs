@@ -7625,7 +7625,8 @@ fn steps() -> Vec<Step> {
                         from,
                     });
                 });
-                do_soon(w, 10, |w| turn_camera(w, 0.6, 2.2, -0.34));
+                // Swung toward the room's middle, off the corner posts.
+                do_soon(w, 10, |w| turn_camera(w, -0.55, 1.9, -0.32));
                 do_soon(w, 60, |w| log_owned(w, "346"));
             },
             frames: 64,
@@ -7674,12 +7675,12 @@ fn steps() -> Vec<Step> {
                 stick_off(w);
                 to_hour(w, 13.3);
                 call(w, "rpg.equip", json!({"item": "good_coat"}));
+                crouch(w, false);
                 let door = marsh_door(w);
                 let out = marsh_out(w);
                 hero_at(w, door + out * 6.5, -out.as_vec3(), 3.4, -0.12);
-                for k in 0..12 {
-                    do_soon(w, 4 + k * 4, lark_at_the_door);
-                }
+                // Out of the door and kept there facing the hero (an errand outranks her day).
+                do_soon(w, 4, lark_at_the_door);
                 do_soon(w, 6, |w| turn_camera(w, 0.35, 3.4, -0.12));
                 do_soon(w, 84, |w| log_owned(w, "348"));
             },
@@ -7749,6 +7750,10 @@ fn steps() -> Vec<Step> {
                 stick_off(w);
                 call(w, "rpg.unequip", json!({"item": "plain_hood"}));
                 in_the_coat(w);
+                // Only the poster: the coat theirs now and no hue up from before, so Corran
+                // neither knows the coat itself nor runs off to shut the gate.
+                coat_is_theirs(w);
+                quiet_the_hue(w);
                 before_the_lockup(w);
                 do_soon(w, 76, |w| log_wanted(w, "351"));
             },
@@ -7849,7 +7854,253 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
+        Step {
+            name: "356_slip_it_in",
+            // Late morning in the lane by the Marshes' cottage, the Marshes' good coat in the
+            // hero's pack (stolen from their chest): crouched behind Orm Saddler, the pockets
+            // screen offers it to slip in, "stolen from the Marsh household" (round 41).
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                to_hour(w, 10.75);
+                plain_for_tour(w);
+                stolen_coat(w);
+                orm_in_the_lane(w);
+                crouch_soon(w);
+                do_soon(w, 6, |w| turn_camera(w, 0.7, 2.3, -0.3));
+                do_soon(w, 10, |w| {
+                    if let Some(orm) = named(w, ORM)
+                        && let Err(e) = crate::thief::open_pockets(w, orm)
+                    {
+                        tracing::warn!("tour: pockets: {e}");
+                    }
+                });
+                do_soon(w, 30, |w| log_blame(w, "356"));
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "357_slipped_in",
+            // Slip in: the coat is in his pockets now, still the Marshes', and gone from the
+            // hero's list.
+            enter: |w| {
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(orm)) = (hero(w), named(w, ORM)) else {
+                        return;
+                    };
+                    let Some(p) = w.get_resource::<crate::thief::Pocketing>().cloned() else {
+                        tracing::warn!("tour: no pockets open");
+                        return;
+                    };
+                    let r =
+                        engine_rpg::thievery::plant(w, h, orm, "good_coat", p.moment, Some(0.0));
+                    match r {
+                        Ok(r) => {
+                            let _ = crate::thief::after_plant(w, h, &p, "good_coat", &r);
+                        }
+                        Err(e) => tracing::warn!("tour: plant: {e}"),
+                    }
+                });
+                do_soon(w, 20, |w| log_blame(w, "357"));
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "358_the_watch_sent_for",
+            // Inside the Marshes' cottage: the chest found emptied, Edda Brand of the watch
+            // sent for and come in at the door. "Nobody leaves. I'll see what's in your
+            // pockets, all of you."
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crouch(w, false);
+                let inside = marsh_point(w, 1.2, 0.6);
+                hero_at(w, inside, (marsh_door(w) - inside).as_vec3(), 2.0, -0.2);
+                orm_indoors(w);
+                edda_at_the_door(w);
+                do_soon(w, 3, |w| {
+                    let chest = named(w, MARSH_CHEST);
+                    let at = marsh_point(w, -2.0, 1.4);
+                    crate::blame::send_for_the_watch(
+                        w,
+                        "household.marsh",
+                        vec!["good_coat".into()],
+                        at,
+                        chest,
+                        "westend.marsh",
+                    );
+                });
+                do_soon(w, 36, crate::blame::hurry);
+                do_soon(w, 44, |w| {
+                    let (Some(h), Some(orm)) = (hero(w), named(w, ORM)) else {
+                        return;
+                    };
+                    crate::blame::ask_in_order(w, &[h, orm]);
+                });
+                do_soon(w, 50, |w| turn_camera(w, 0.35, 2.0, -0.2));
+                do_soon(w, 66, |w| log_blame(w, "358"));
+            },
+            frames: 72,
+            check: None,
+        },
+        Step {
+            name: "359_searched_clean",
+            // She turns out the hero's pockets: "Nothing on you. Go on."
+            enter: |w| {
+                do_soon(w, 4, crate::blame::hurry);
+                do_soon(w, 86, |w| log_blame(w, "359"));
+            },
+            frames: 90,
+            check: None,
+        },
+        Step {
+            name: "360_found_on_him",
+            // Then Orm's: "What's this? The Marsh household's good coat! You're coming with
+            // me." "That's not mine! I never touched it! Someone's put it there!"
+            enter: |w| {
+                do_soon(w, 4, crate::blame::hurry);
+                do_soon(w, 30, |w| turn_camera(w, -0.3, 2.0, -0.18));
+                do_soon(w, 86, |w| log_blame(w, "360"));
+            },
+            frames: 90,
+            check: None,
+        },
+        Step {
+            name: "361_led_away",
+            // Out in the lane: Orm walked off toward Halfbell's lockup, Edda at his back.
+            enter: |w| {
+                let door = marsh_door(w);
+                let out = marsh_out(w);
+                hero_at(w, door + out * 2.0, out.as_vec3(), 3.2, -0.14);
+                do_soon(w, 6, |w| turn_camera(w, 0.9, 3.4, -0.14));
+                do_soon(w, 116, |w| log_blame(w, "361"));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "362_held_in_the_lockup",
+            // At Halfbell's lockup, in the guard's room: Orm behind the bars, the cell door
+            // locked on him for a day; the Marshes have their coat back.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crate::blame::in_the_cell_now(w);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-0.3, 0.0, -9.4],
+                    [1.0, 0.0, -0.25],
+                    1.6,
+                    -0.12,
+                );
+                do_soon(w, 4, |w| {
+                    // Facing out through the bars.
+                    let Some(orm) = named(w, ORM) else { return };
+                    let Some(h) = hero(w) else { return };
+                    let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+                    if let Some(mut t) = w.get_mut::<Transform>(orm)
+                        && let Some(q) = crate::alarm::facing_turn((me - t.translation).as_vec3())
+                    {
+                        t.rotation = q;
+                    }
+                });
+                do_soon(w, 56, |w| log_blame(w, "362"));
+            },
+            frames: 60,
+            check: None,
+        },
     ]
+}
+
+/// Round 41's mark.
+const ORM: &str = "Orm Saddler";
+
+/// The Marshes' good coat in the hero's pack, stolen from their chest (round 41).
+fn stolen_coat(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    let records = w.resource::<engine_rpg::RpgRecords>().clone();
+    if let Some(mut bag) = w.get_mut::<engine_rpg::Belongings>(h) {
+        let n = bag.count("good_coat");
+        if n > 0 {
+            let _ = bag.remove("good_coat", n);
+        }
+        let _ = bag.add(&records, "good_coat", 1, Some("household.marsh"));
+    }
+}
+
+/// `who` put at `at` facing `facing` and kept standing there (an errand of the tour's).
+fn stand(w: &mut World, who: Entity, at: DVec3, facing: DVec3) {
+    if let Some(mut t) = w.get_mut::<Transform>(who) {
+        t.translation = at;
+        if let Some(q) = crate::alarm::facing_turn(facing.as_vec3()) {
+            t.rotation = q;
+        }
+    }
+    w.entity_mut(who).insert(
+        engine_npc::errands::Errand::new(engine_npc::errands::Task::GoTo {
+            at,
+            facing: Some(facing.with_y(0.0).as_vec3().normalize_or_zero()),
+            action: String::new(),
+        })
+        .named("tour.stand"),
+    );
+}
+
+/// Orm Saddler in the lane outside the Marshes' door, his back to the hero crouched behind
+/// him (round 41).
+fn orm_in_the_lane(w: &mut World) {
+    let Some(orm) = named(w, ORM) else {
+        tracing::warn!("tour: no {ORM}");
+        return;
+    };
+    let out = marsh_out(w);
+    let along = DVec3::new(-out.z, 0.0, out.x);
+    let at = marsh_door(w) + out * 2.6;
+    stand(w, orm, at, along);
+    hero_at(w, at - along * 0.95, along.as_vec3(), 2.3, -0.3);
+}
+
+/// Orm in the Marshes' cottage just in from the door (round 41).
+fn orm_indoors(w: &mut World) {
+    let Some(orm) = named(w, ORM) else { return };
+    let at = marsh_point(w, 0.4, 1.6);
+    let chest = marsh_point(w, -2.7, 1.975);
+    stand(w, orm, at, chest - at);
+}
+
+/// Edda Brand of the watch at the Marshes' door, before she is sent for (round 41).
+fn edda_at_the_door(w: &mut World) {
+    let Some(edda) = named(w, "Edda Brand") else {
+        tracing::warn!("tour: no Edda Brand");
+        return;
+    };
+    w.entity_mut(edda).remove::<engine_npc::errands::Errand>();
+    let at = marsh_door(w) + marsh_out(w) * 2.0;
+    if let Some(mut t) = w.get_mut::<Transform>(edda) {
+        t.translation = at;
+    }
+}
+
+/// What the watch is about (round 41).
+fn log_blame(w: &mut World, tag: &str) {
+    let summary = crate::blame::summary(w);
+    let carried = |w: &mut World, name: &str| {
+        named(w, name)
+            .and_then(|e| w.get::<engine_rpg::Belongings>(e))
+            .map(|b| b.count("good_coat"))
+            .unwrap_or(0)
+    };
+    let (mine, orms) = (
+        hero(w)
+            .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+            .map_or(0, |b| b.count("good_coat")),
+        carried(w, ORM),
+    );
+    tracing::info!("tour: {tag}: blame {summary}; coats: hero {mine}, Orm {orms}");
 }
 
 /// Plain work clothes and nothing over them (round 40).
@@ -7999,6 +8250,28 @@ fn in_the_coat(w: &mut World) {
     }
 }
 
+/// The hero's good coat is no longer marked as stolen (fenced and bought back, say).
+fn coat_is_theirs(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    if let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(h) {
+        for s in b.stacks.iter_mut().filter(|s| s.item == "good_coat") {
+            s.stolen_from = None;
+        }
+    }
+}
+
+/// No hue and cry after the hero, and no lockdown at the gate (whoever shut it is sent
+/// elsewhere by the step).
+fn quiet_the_hue(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    if let Some(mut c) = w.get_resource_mut::<engine_npc::law::Crimes>() {
+        c.hues.retain(|x| x.culprit != h);
+    }
+    if let Some(mut g) = w.get_resource_mut::<crate::gates::GateWatch>() {
+        g.lock = None;
+    }
+}
+
 /// Lark Marsh tells the watch she saw the hero take from her home (as NPC AI's witness says
 /// it).
 fn seen_by_lark(w: &mut World) {
@@ -8076,19 +8349,17 @@ fn marsh_door(w: &World) -> DVec3 {
     w.resource::<stage::Site>().at(h.doorstep())
 }
 
-/// Lark out of the Marshes' door, facing the hero.
+/// Lark out of the Marshes' door, kept there facing the hero.
 fn lark_at_the_door(w: &mut World) {
     let (Some(lark), Some(h)) = (named(w, "Lark Marsh"), hero(w)) else {
         return;
     };
     let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
     let at = marsh_door(w) + marsh_out(w) * 1.2;
-    if let Some(mut t) = w.get_mut::<Transform>(lark) {
-        t.translation = DVec3::new(at.x, t.translation.y.max(at.y), at.z);
-        if let Some(q) = crate::alarm::facing_turn((me - at).as_vec3()) {
-            t.rotation = q;
-        }
-    }
+    let y = w
+        .get::<Transform>(lark)
+        .map_or(at.y, |t| t.translation.y.max(at.y));
+    stand(w, lark, DVec3::new(at.x, y, at.z), me - at);
 }
 
 /// What the tour's theft has come to (round 38).
