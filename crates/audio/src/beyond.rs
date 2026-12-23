@@ -363,6 +363,10 @@ impl MomentSound {
 impl Sound for MomentSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
         out.fill(0.0);
+        // The foley plays as long as the moment, whatever was laid in it: a strike or a burst
+        // doesn't lengthen it by itself, and one past the last recorded take was silent.
+        let len = self.len;
+        self.foley.last(len);
         let got = self.foley.fill(out);
         out[got..].fill(0.0);
         let dt = 1.0 / self.fs;
@@ -796,6 +800,26 @@ pub(crate) fn beyond_sounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moments_strikes_and_bursts_play_without_any_recorded_take() {
+        let fs = 48_000.0;
+        let mut m = MomentSound::new(fs, 3);
+        let b = m.foley.burst(
+            0.5,
+            0.2,
+            crate::dsp::Biquad::lowpass(fs, 900.0, 0.7),
+            0.1,
+            0.01,
+        );
+        b.grains = 0.3;
+        m.len = 1.0;
+        let mut buf = vec![0.0; fs as usize];
+        let n = m.fill(&mut buf);
+        let late = &buf[(0.5 * fs) as usize..n];
+        let peak = late.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+        assert!(peak > 1e-3, "the burst at 0.5 s was silent: {peak}");
+    }
 
     fn render(what: Beyond) -> Vec<f32> {
         let mut s = moment_sound(48_000.0, what, 7, &mut Recordings::default(), false);
