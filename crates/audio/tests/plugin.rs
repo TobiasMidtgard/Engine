@@ -9518,6 +9518,56 @@ fn a_purse_handed_over_at_knifepoint_is_the_victims_not_you_coming_round_robbed(
 }
 
 #[test]
+fn one_cowering_shakes_until_up_and_one_standing_scared_is_not_heard_panting() {
+    use engine_audio::cowering::{Fear, Fears};
+    use engine_world::Appearance;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let person = |app: &mut App, x: f64| {
+        app.world
+            .spawn((
+                Appearance::default(),
+                AnimationParams::default(),
+                Transform::from_xyz(x, 0.0, -3.0),
+            ))
+            .id()
+    };
+    let down = person(&mut app, 1.0);
+    let still = person(&mut app, -1.0);
+    app.update();
+    app.world
+        .get_mut::<AnimationParams>(down)
+        .unwrap()
+        .set("cower", 1.0);
+    // Afraid but standing still: no running breaths.
+    app.world
+        .get_mut::<AnimationParams>(still)
+        .unwrap()
+        .set("afraid", 1.0);
+    // Two seconds down: the duck at once, a shaking breath at 0.9 s and 1.7 s.
+    for _ in 0..(2 * 30) {
+        app.update();
+    }
+    app.world
+        .get_mut::<AnimationParams>(down)
+        .unwrap()
+        .set("cower", 0.0);
+    app.update();
+    let heard = app.world.resource::<Fears>().heard().to_vec();
+    assert_eq!(heard.first(), Some(&Fear::Down), "{heard:?}");
+    assert_eq!(heard.last(), Some(&Fear::Up), "{heard:?}");
+    assert_eq!(heard.len(), 4, "{heard:?}");
+    assert!(
+        heard[1..3]
+            .iter()
+            .all(|f| matches!(f, Fear::Shaking { .. })),
+        "{heard:?}"
+    );
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;

@@ -33,6 +33,7 @@ pub mod collapsing;
 pub mod combat;
 pub mod companions;
 pub mod cover;
+pub mod cowering;
 pub mod crafting;
 pub mod crawl;
 pub mod creeks;
@@ -336,6 +337,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<limping::Limps>()
             .init_resource::<gestures::Gestures>()
             .init_resource::<knifepoint::Knifepoints>()
+            .init_resource::<cowering::Fears>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -543,6 +545,7 @@ impl Plugin for AudioPlugin {
                                 limping::limp_sounds,
                                 gestures::gesture_sounds,
                                 knifepoint::knifepoint_sounds,
+                                cowering::fear_sounds,
                             ),
                                     ),
                                 ),
@@ -949,7 +952,8 @@ pub struct AudioSettings {
     /// feeding, a werewolf's change, cures, corruption (`blood.rs`).
     pub blood: bool,
     /// Cries of fright: a villager gasping or crying out at a beast or a fight, people screaming
-    /// at the werewolf (`fright.rs`).
+    /// at the werewolf (`fright.rs`); cowering with shaking breaths, and running scared,
+    /// panting (`cowering.rs`).
     pub fright: bool,
     /// The role-playing game's enchanting: binding at the table, unmaking, recharging, curses
     /// lifted, scrolls and wands loosed and where their bolts land, enchanted blows' flares
