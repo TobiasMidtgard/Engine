@@ -6,8 +6,13 @@
 //!
 //! * **A skill up**: a quill's flick and two small bells a fourth apart, rising. It comes
 //!   often, so it is the smallest.
+//! * **Standing with a place rising** (`standing`, the tier above the last heard for it): a
+//!   horn's warm fifth rising and a bell; **falling**: a muted low horn falling a minor third
+//!   over a dull drum.
 //! * **Something learned** (a skill or technique taught, the night's watchword, a pattern): a
 //!   page turned and three bells climbing a major chord over a soft hum.
+//! * **A guild rank earned** (`rank`): a drum's double stroke and a brass chord swelling
+//!   with a bell over it.
 //! * **A breakthrough** (a skill past its ceiling): a low gong, the air drawn up past you, two
 //!   bells and a horn's fifth held.
 //! * **A level up**: a timpani roll swelling into a bright brass chord, bells cascading up
@@ -15,6 +20,8 @@
 //!
 //! Several in one moment play only the greatest (a level up comes with the skill up that
 //! brought it).
+
+use std::collections::HashMap;
 
 use engine_core::prelude::*;
 use engine_world::{Interactor, StoryEvent};
@@ -30,10 +37,17 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Progress {
     SkillUp,
+    StandingDown,
+    StandingUp,
     Learned,
+    Rank,
     Breakthrough,
     LevelUp,
 }
+
+/// The reputation tier a place's standing is at before it is first heard
+/// (the RPG's `Tier::Unknown`, its third).
+pub const UNKNOWN_TIER: f64 = 2.0;
 
 impl Progress {
     pub fn of_story(kind: &str) -> Option<Self> {
@@ -41,6 +55,7 @@ impl Progress {
             "skill_up" => Progress::SkillUp,
             "learn" | "word_learned" | "pattern_learned" => Progress::Learned,
             "breakthrough" => Progress::Breakthrough,
+            "rank" => Progress::Rank,
             "level_up" => Progress::LevelUp,
             _ => return None,
         })
@@ -50,6 +65,9 @@ impl Progress {
         match self {
             Progress::SkillUp => "progress.skill_up",
             Progress::Learned => "progress.learned",
+            Progress::StandingUp => "progress.standing_up",
+            Progress::StandingDown => "progress.standing_down",
+            Progress::Rank => "progress.rank",
             Progress::Breakthrough => "progress.breakthrough",
             Progress::LevelUp => "progress.level_up",
         }
@@ -59,6 +77,9 @@ impl Progress {
         match self {
             Progress::SkillUp => -6.0,
             Progress::Learned => -4.0,
+            Progress::StandingUp => -5.0,
+            Progress::StandingDown => -3.0,
+            Progress::Rank => -2.0,
             Progress::Breakthrough => -1.5,
             Progress::LevelUp => 0.0,
         }
@@ -109,6 +130,53 @@ pub(crate) fn progress_sound(
             }
             m.sing(r, "oo", 0.35, 0.4, 0.5, 1.6, 0.9);
             m.sing(r * 1.5, "oo", 0.3, 0.45, 0.5, 1.6, 0.9);
+            2.8
+        }
+        Progress::StandingUp => {
+            m.horn(r, 0.0, 0.08, 0.45, 0.25, 0.05, 0.6);
+            m.horn(r * 1.5, 0.4, 0.06, 1.1, 0.5, 0.055, 0.65);
+            m.horn(r * 0.75, 0.4, 0.15, 1.1, 0.5, 0.03, 0.45);
+            bell(&mut m, 0.42, r * 3.0, 0.1, 1.4);
+            2.0
+        }
+        Progress::StandingDown => {
+            // A dull drum, and a muted horn falling a minor third.
+            m.foley.strike(
+                0.0,
+                0.02,
+                0.35,
+                modes(fs, r / 4.0, &[(1.0, 0.45, 1.0), (1.6, 0.25, 0.3)]),
+            );
+            let lo = r * 0.5;
+            m.horn(lo * 1.2, 0.05, 0.1, 0.55, 0.2, 0.05, 0.3);
+            m.horn(lo, 0.55, 0.08, 1.25, 0.55, 0.055, 0.25);
+            1.9
+        }
+        Progress::Rank => {
+            // A drum's double stroke ...
+            for (at, force) in [(0.0, 0.45), (0.14, 0.7)] {
+                m.foley.strike(
+                    at,
+                    0.015,
+                    force,
+                    modes(
+                        fs,
+                        r / 4.0,
+                        &[(1.0, 1.0, 1.0), (1.5, 0.6, 0.4), (1.98, 0.4, 0.25)],
+                    ),
+                );
+            }
+            // ... and a brass chord swelling, a bell over it.
+            for (step, amp, bright) in [
+                (0.5, 0.045, 0.5),
+                (1.0, 0.06, 0.75),
+                (1.5, 0.055, 0.8),
+                (2.0, 0.045, 0.85),
+            ] {
+                m.horn(r * step, 0.16, 0.35, 1.5, 0.7, amp, bright);
+            }
+            bell(&mut m, 0.5, r * 4.0, 0.13, 1.8);
+            bell(&mut m, 0.75, r * 6.0, 0.1, 1.8);
             2.8
         }
         Progress::Breakthrough => {
@@ -192,6 +260,8 @@ pub(crate) fn progress_sound(
 #[derive(Resource, Default)]
 pub struct Progressed {
     played: u64,
+    /// The last tier heard of each place's standing (`standing.<place>`).
+    standing: HashMap<String, f64>,
 }
 
 pub(crate) fn progress_sounds(
@@ -207,13 +277,30 @@ pub(crate) fn progress_sounds(
         stories.clear();
         return;
     }
-    // The greatest of the player's own this frame.
-    let Some(what) = stories
-        .read()
-        .filter(|ev| ev.actor.is_some_and(|a| players.contains(a)))
-        .filter_map(|ev| Progress::of_story(&ev.kind))
-        .max()
-    else {
+    // The greatest of the player's own this frame; a standing by the way it went.
+    let mut greatest: Option<Progress> = None;
+    for ev in stories.read() {
+        if !ev.actor.is_some_and(|a| players.contains(a)) {
+            continue;
+        }
+        let what = if ev.kind == "standing" {
+            let was = state
+                .standing
+                .insert(ev.item.clone(), ev.amount)
+                .unwrap_or(UNKNOWN_TIER);
+            if ev.amount > was {
+                Some(Progress::StandingUp)
+            } else if ev.amount < was {
+                Some(Progress::StandingDown)
+            } else {
+                None
+            }
+        } else {
+            Progress::of_story(&ev.kind)
+        };
+        greatest = greatest.max(what);
+    }
+    let Some(what) = greatest else {
         return;
     };
     state.played += 1;
@@ -244,7 +331,10 @@ mod tests {
         let mut last = 0.0;
         for what in [
             Progress::SkillUp,
+            Progress::StandingDown,
+            Progress::StandingUp,
             Progress::Learned,
+            Progress::Rank,
             Progress::Breakthrough,
             Progress::LevelUp,
         ] {
