@@ -469,6 +469,21 @@
      "rms": 0.12425
     }
    ]
+  },
+  {
+   "species": "tree_crash",
+   "calls": [
+    "tree_crash"
+   ],
+   "file": "audio/foley/falls/matt_beer_tree_crash_515313.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 5.0,
+     "rms": 0.091885
+    }
+   ]
   }
  ]
 }

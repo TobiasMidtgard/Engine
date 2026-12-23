@@ -361,6 +361,116 @@
      "snr": 44.0
     }
    ]
+  },
+  {
+   "species": "bucket_fill",
+   "calls": [
+    "bucket_fill"
+   ],
+   "file": "audio/foley/well/johnsonbrandediting_bucket_fill_173938.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.85,
+     "rms": 0.080118
+    },
+    {
+     "start": 4.79,
+     "end": 6.38,
+     "rms": 0.044861
+    },
+    {
+     "start": 8.69,
+     "end": 10.37,
+     "rms": 0.042611
+    },
+    {
+     "start": 12.26,
+     "end": 14.35,
+     "rms": 0.038363
+    },
+    {
+     "start": 16.96,
+     "end": 18.16,
+     "rms": 0.04112
+    },
+    {
+     "start": 20.61,
+     "end": 21.85,
+     "rms": 0.038291
+    },
+    {
+     "start": 23.7,
+     "end": 24.97,
+     "rms": 0.035207
+    },
+    {
+     "start": 26.49,
+     "end": 27.7,
+     "rms": 0.062342
+    },
+    {
+     "start": 29.38,
+     "end": 30.53,
+     "rms": 0.065683
+    },
+    {
+     "start": 32.34,
+     "end": 34.53,
+     "rms": 0.089046
+    }
+   ]
+  },
+  {
+   "species": "well_windlass",
+   "calls": [
+    "well_windlass"
+   ],
+   "file": "audio/foley/well/genel_well_windlass_138260.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.0,
+     "rms": 0.118005
+    },
+    {
+     "start": 3.0,
+     "end": 6.0,
+     "rms": 0.097032
+    },
+    {
+     "start": 7.0,
+     "end": 9.9,
+     "rms": 0.047481
+    }
+   ]
+  },
+  {
+   "species": "well_windlass",
+   "calls": [
+    "well_windlass"
+   ],
+   "file": "audio/foley/well/jergonda_well_windlass_254735.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 3.2,
+     "rms": 0.039519
+    },
+    {
+     "start": 3.5,
+     "end": 6.2,
+     "rms": 0.043394
+    },
+    {
+     "start": 6.4,
+     "end": 9.0,
+     "rms": 0.045211
+    }
+   ]
   }
  ]
 }

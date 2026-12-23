@@ -294,6 +294,36 @@
      "rms": 0.09969
     }
    ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torches/mattruthsound_torch_light_561923.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.93,
+     "rms": 0.105999
+    }
+   ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torches/poyekhali_torch_light_241290.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 6.7,
+     "end": 9.6,
+     "rms": 0.111381
+    }
+   ]
   }
  ]
 }

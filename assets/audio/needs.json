@@ -545,6 +545,76 @@
      "rms": 0.121147
     }
    ]
+  },
+  {
+   "species": "relief_f",
+   "calls": [
+    "relief_f"
+   ],
+   "file": "audio/foley/needs/marlene_coetzer_relief_f_594555.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.0,
+     "rms": 0.020381
+    }
+   ]
+  },
+  {
+   "species": "relief_f",
+   "calls": [
+    "relief_f"
+   ],
+   "file": "audio/foley/needs/darknightprincess_relief_f_621773.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 1.1,
+     "rms": 0.007511
+    }
+   ]
+  },
+  {
+   "species": "pant",
+   "calls": [
+    "pant"
+   ],
+   "file": "audio/foley/needs/melvinjaepel_pant_435468.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.5,
+     "rms": 0.014662
+    },
+    {
+     "start": 2.5,
+     "end": 5,
+     "rms": 0.023139
+    },
+    {
+     "start": 5,
+     "end": 7.5,
+     "rms": 0.015751
+    },
+    {
+     "start": 7.5,
+     "end": 10,
+     "rms": 0.028295
+    },
+    {
+     "start": 10,
+     "end": 12.5,
+     "rms": 0.029792
+    },
+    {
+     "start": 12.5,
+     "end": 15,
+     "rms": 0.042121
+    }
+   ]
   }
  ]
 }

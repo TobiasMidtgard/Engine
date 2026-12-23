@@ -644,6 +644,36 @@
      "rms": 0.049748
     }
    ]
+  },
+  {
+   "species": "candle_blow",
+   "calls": [
+    "candle_blow"
+   ],
+   "file": "audio/foley/stealth/jptalty_candle_blow_573035.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 9.0,
+     "end": 9.95,
+     "rms": 0.065103
+    }
+   ]
+  },
+  {
+   "species": "candle_blow",
+   "calls": [
+    "candle_blow"
+   ],
+   "file": "audio/foley/stealth/alessandrosposetti_candle_blow_558946.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.45,
+     "end": 2.2,
+     "rms": 0.007807
+    }
+   ]
   }
  ]
 }

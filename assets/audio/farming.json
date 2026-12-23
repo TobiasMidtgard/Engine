@@ -377,6 +377,41 @@
      "rms": 0.073431
     }
    ]
+  },
+  {
+   "species": "seed_cast",
+   "calls": [
+    "seed_cast"
+   ],
+   "file": "audio/foley/farming/wobesound_seed_cast_488393.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.011543
+    },
+    {
+     "start": 1.0,
+     "end": 1.6,
+     "rms": 0.013309
+    },
+    {
+     "start": 2.0,
+     "end": 2.6,
+     "rms": 0.00833
+    },
+    {
+     "start": 3.0,
+     "end": 3.6,
+     "rms": 0.014858
+    },
+    {
+     "start": 4.0,
+     "end": 4.6,
+     "rms": 0.011056
+    }
+   ]
   }
  ]
 }

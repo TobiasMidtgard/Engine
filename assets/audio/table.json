@@ -476,6 +476,216 @@
      "rms": 0.00388
     }
    ]
+  },
+  {
+   "species": "cup_down",
+   "calls": [
+    "cup_down"
+   ],
+   "file": "audio/foley/table/magnus589_cup_down_372133.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.41,
+     "end": 0.77,
+     "rms": 0.022774
+    },
+    {
+     "start": 2.03,
+     "end": 2.38,
+     "rms": 0.08165
+    },
+    {
+     "start": 4.52,
+     "end": 5.0,
+     "rms": 0.024999
+    },
+    {
+     "start": 5.87,
+     "end": 6.29,
+     "rms": 0.109331
+    },
+    {
+     "start": 6.33,
+     "end": 6.65,
+     "rms": 0.021695
+    },
+    {
+     "start": 9.59,
+     "end": 10.06,
+     "rms": 0.075785
+    },
+    {
+     "start": 12.94,
+     "end": 13.42,
+     "rms": 0.047221
+    },
+    {
+     "start": 15.9,
+     "end": 16.23,
+     "rms": 0.059239
+    },
+    {
+     "start": 16.18,
+     "end": 16.53,
+     "rms": 0.044697
+    },
+    {
+     "start": 19.13,
+     "end": 19.61,
+     "rms": 0.106149
+    }
+   ]
+  },
+  {
+   "species": "cup_down",
+   "calls": [
+    "cup_down"
+   ],
+   "file": "audio/foley/table/aldenroth2_cup_down_272022.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 0.7,
+     "rms": 0.079818
+    }
+   ]
+  },
+  {
+   "species": "cup_down",
+   "calls": [
+    "cup_down"
+   ],
+   "file": "audio/foley/work/atlaslives_cup_on_table_96185.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.45,
+     "rms": 0.09588
+    }
+   ]
+  },
+  {
+   "species": "cup_down",
+   "calls": [
+    "cup_down"
+   ],
+   "file": "audio/foley/work/woodstokk_plate_mug_538378.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 6.62,
+     "end": 7.15,
+     "rms": 0.062779
+    },
+    {
+     "start": 12.62,
+     "end": 13.04,
+     "rms": 0.073178
+    },
+    {
+     "start": 17.03,
+     "end": 17.56,
+     "rms": 0.09909
+    },
+    {
+     "start": 23.8,
+     "end": 24.16,
+     "rms": 0.039079
+    },
+    {
+     "start": 26.63,
+     "end": 27.16,
+     "rms": 0.144497
+    },
+    {
+     "start": 33.47,
+     "end": 33.99,
+     "rms": 0.038845
+    }
+   ]
+  },
+  {
+   "species": "ladle_pot",
+   "calls": [
+    "ladle_pot"
+   ],
+   "file": "audio/foley/table/olyvebone_ladle_pot_486999.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1,
+     "end": 3,
+     "rms": 0.134015
+    },
+    {
+     "start": 4.5,
+     "end": 6.5,
+     "rms": 0.123029
+    },
+    {
+     "start": 8,
+     "end": 10,
+     "rms": 0.055189
+    },
+    {
+     "start": 12,
+     "end": 14,
+     "rms": 0.025239
+    },
+    {
+     "start": 20,
+     "end": 22,
+     "rms": 0.128983
+    },
+    {
+     "start": 30,
+     "end": 32,
+     "rms": 0.120754
+    }
+   ]
+  },
+  {
+   "species": "bread_cut",
+   "calls": [
+    "bread_cut"
+   ],
+   "file": "audio/foley/table/alexarje_bread_cut_863136.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.9,
+     "end": 3.6,
+     "rms": 0.113335
+    },
+    {
+     "start": 3.6,
+     "end": 5.4,
+     "rms": 0.025845
+    }
+   ]
+  },
+  {
+   "species": "bread_cut",
+   "calls": [
+    "bread_cut"
+   ],
+   "file": "audio/foley/table/wilhelmsqueek_bread_cut_347384.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 3.8,
+     "end": 5.8,
+     "rms": 0.126741
+    },
+    {
+     "start": 5.6,
+     "end": 7.4,
+     "rms": 0.049483
+    }
+   ]
   }
  ]
 }

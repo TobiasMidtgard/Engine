@@ -12765,3 +12765,142 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/felix.blume/sounds/434978/"
 author = "felix.blume"
 
+
+# More takes for everyday village sounds: cups, stirring, bread, wells, lighting, candles, sowing, picking, falling trees, sighs
+# Variety (cup_down): A cup lifted from a table and set back down, several times.
+[[file]]
+path = "audio/foley/table/magnus589_cup_down_372133.ogg"
+url = "https://cdn.freesound.org/previews/372/372133_2812229-hq.ogg"
+sha256 = "d6fe9431933b7b084c3904377db3ecc3d4050301ece82de0c47bbf3bc7415018"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/magnus589/sounds/372133/"
+author = "magnus589"
+# Variety (cup_down): A cup of coffee set down.
+[[file]]
+path = "audio/foley/table/aldenroth2_cup_down_272022.ogg"
+url = "https://cdn.freesound.org/previews/272/272022_5165013-hq.ogg"
+sha256 = "0b29e4dee564ac13861255e4a102d871bb4da25ae8279fa273b9ba01ead0ad09"
+license = "CC0-1.0"
+source = "https://freesound.org/people/aldenroth2/sounds/272022/"
+author = "aldenroth2"
+# Variety (ladle_pot): Water stirred in a pot.
+[[file]]
+path = "audio/foley/table/olyvebone_ladle_pot_486999.ogg"
+url = "https://cdn.freesound.org/previews/486/486999_10419126-hq.ogg"
+sha256 = "e69026312c90f470014012b8dfada1a7a99acca2d1e8b0ca53357ce751a2d0a7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OlyveBone/sounds/486999/"
+author = "OlyveBone"
+# Variety (bread_cut): Cutting bread.
+[[file]]
+path = "audio/foley/table/alexarje_bread_cut_863136.ogg"
+url = "https://cdn.freesound.org/previews/863/863136_262-hq.ogg"
+sha256 = "8b4aecbbb5ea3fd0c0c5e69202b47ed3f2f65aa6179f5218c5693d9f1b995713"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/alexarje/sounds/863136/"
+author = "alexarje"
+# Variety (bread_cut): A knife cutting a crunchy croissant.
+[[file]]
+path = "audio/foley/table/wilhelmsqueek_bread_cut_347384.ogg"
+url = "https://cdn.freesound.org/previews/347/347384_6222517-hq.ogg"
+sha256 = "ac797dcb12d7ae4ca0ea83a86a3033691e1a59c00d9844f737e51eedba7c7ce7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wilhelmsqueek/sounds/347384/"
+author = "wilhelmsqueek"
+# Variety (bucket_fill): Water poured and splashing into a metal bucket.
+[[file]]
+path = "audio/foley/well/johnsonbrandediting_bucket_fill_173938.ogg"
+url = "https://cdn.freesound.org/previews/173/173938_3229685-hq.ogg"
+sha256 = "d5211935b736a6b45eb14896a136b54101a5c18c8c3aca073979016782cc758a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JohnsonBrandEditing/sounds/173938/"
+author = "JohnsonBrandEditing"
+# Variety (well_windlass): A creaky crank turning.
+[[file]]
+path = "audio/foley/well/genel_well_windlass_138260.ogg"
+url = "https://cdn.freesound.org/previews/138/138260_1032573-hq.ogg"
+sha256 = "96e6bb3dda3fd8eaacfa507119b5ea857a34f52237a30df06e71ebabe3ead8e1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/genel/sounds/138260/"
+author = "genel"
+# Variety (well_windlass): A thick braided rope creaking under a hanging weight.
+[[file]]
+path = "audio/foley/well/jergonda_well_windlass_254735.ogg"
+url = "https://cdn.freesound.org/previews/254/254735_2307999-hq.ogg"
+sha256 = "e77a870991e84c0ea861b7208246b19fc5a0ca85d46b8c17bf1c15b8bc4babb0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jergonda/sounds/254735/"
+author = "jergonda"
+# Variety (torch_light): A match struck and catching flame.
+[[file]]
+path = "audio/foley/torches/mattruthsound_torch_light_561923.ogg"
+url = "https://cdn.freesound.org/previews/561/561923_7107243-hq.ogg"
+sha256 = "7d02822e9fb7f8b79ea7e9e7b84a4222046aed687ee688781104003bedf0e2de"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/MattRuthSound/sounds/561923/"
+author = "MattRuthSound"
+# Variety (torch_light): A match struck three times before the flame catches.
+[[file]]
+path = "audio/foley/torches/poyekhali_torch_light_241290.ogg"
+url = "https://cdn.freesound.org/previews/241/241290_3146873-hq.ogg"
+sha256 = "9897f1c6b0cdeb1a9286193b4eef3f211370343f9fdce1a8914e836885a25687"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Poyekhali/sounds/241290/"
+author = "Poyekhali"
+# Variety (candle_blow): Blowing out a candle, several puffs.
+[[file]]
+path = "audio/foley/stealth/jptalty_candle_blow_573035.ogg"
+url = "https://cdn.freesound.org/previews/573/573035_6658223-hq.ogg"
+sha256 = "3dc1beb317525820864b5dae50b8e427db1d08c6b95a9e69b9287156344f20ea"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jptalty/sounds/573035/"
+author = "jptalty"
+# Variety (candle_blow): Blowing out a candle.
+[[file]]
+path = "audio/foley/stealth/alessandrosposetti_candle_blow_558946.ogg"
+url = "https://cdn.freesound.org/previews/558/558946_1127888-hq.ogg"
+sha256 = "6c6d70b6867e51d53fba323106be964f41ea2c060e94a923e76f3164be33e0e8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AlessandroSposetti/sounds/558946/"
+author = "AlessandroSposetti"
+# Variety (seed_cast): Several short seed-planting sounds.
+[[file]]
+path = "audio/foley/farming/wobesound_seed_cast_488393.ogg"
+url = "https://cdn.freesound.org/previews/488/488393_10523948-hq.ogg"
+sha256 = "1539283fc53d175d76f498db779e5616d61b638c3f674de8b362453c339ba350"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wobesound/sounds/488393/"
+author = "wobesound"
+# Variety (pick): A flower picked by the stem.
+[[file]]
+path = "audio/foley/crafting/f4ngy_pick_240784.ogg"
+url = "https://cdn.freesound.org/previews/240/240784_4107740-hq.ogg"
+sha256 = "f1977e2dcfc115de027a6e3474e01620f64f23d752a8927259f79b59a32bd157"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/f4ngy/sounds/240784/"
+author = "f4ngy"
+# Variety (tree_crash): A felled tree falling and crashing.
+[[file]]
+path = "audio/foley/falls/matt_beer_tree_crash_515313.ogg"
+url = "https://cdn.freesound.org/previews/515/515313_3205651-hq.ogg"
+sha256 = "cc20f42339bcdb2a4ad02083073ef0dd040523c25ee7c936a9610941975a6a1e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/matt_beer/sounds/515313/"
+author = "matt_beer"
+# Variety (relief_f): A woman sighing in satisfaction.
+[[file]]
+path = "audio/foley/needs/marlene_coetzer_relief_f_594555.ogg"
+url = "https://cdn.freesound.org/previews/594/594555_12589947-hq.ogg"
+sha256 = "27ead7ee394e148b7ee4496a75ad79002813d762ac4edeaf37136d333b5acb5f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Marlene_Coetzer/sounds/594555/"
+author = "Marlene_Coetzer"
+# Variety (relief_f): A woman's sigh.
+[[file]]
+path = "audio/foley/needs/darknightprincess_relief_f_621773.ogg"
+url = "https://cdn.freesound.org/previews/621/621773_13567167-hq.ogg"
+sha256 = "c760e51133c6e37e912d1dc9bd8aa0591fe5793c89fd381e343d548c85950055"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DarkNightPrincess/sounds/621773/"
+author = "DarkNightPrincess"
+

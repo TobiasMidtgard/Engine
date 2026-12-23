@@ -676,6 +676,21 @@
      "rms": 0.070136
     }
    ]
+  },
+  {
+   "species": "pick",
+   "calls": [
+    "pick"
+   ],
+   "file": "audio/foley/crafting/f4ngy_pick_240784.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.39,
+     "rms": 0.074628
+    }
+   ]
   }
  ]
 }
