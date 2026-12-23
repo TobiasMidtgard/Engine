@@ -1325,6 +1325,17 @@ pub(crate) fn move_crowds(
                 was
             };
             let covered = raining && matches!(a.errand, Errand::Shelter { .. }) && afraid == 0.0;
+            // Watching a show (not clapping): arms folded or hands on the hips, by habit.
+            let watching = matches!(a.errand, Errand::Watch { .. })
+                && matches!(a.mood, Mood::Calm)
+                && clap == 0.0
+                && afraid == 0.0;
+            let stance = if watching {
+                crate::chat::habit_by(mix((a.group, a.slot, "stance")))
+            } else {
+                crate::chat::Stance::Down
+            };
+            crate::chat::set_stance(Some(&mut *an), stance);
             for (name, value) in [
                 ("cover_head", if covered { 1.0 } else { 0.0 }),
                 ("afraid", afraid),

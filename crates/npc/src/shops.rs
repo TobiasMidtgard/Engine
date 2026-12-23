@@ -424,6 +424,17 @@ impl Shops {
         self.keeper(who).is_some() || self.buyer(who).is_some()
     }
 
+    /// A keeper stood at its board with nobody there to serve.
+    pub fn idle_keeper(&self, who: Entity) -> bool {
+        self.keeper(who).is_some_and(|s| {
+            s.stage == KeepStage::Tending
+                && !self.buyers.iter().any(|b| {
+                    b.room == s.room
+                        && matches!(b.stage, BuyStage::Waiting { .. } | BuyStage::Served { .. })
+                })
+        })
+    }
+
     pub fn let_go(&mut self) -> Vec<Entity> {
         std::mem::take(&mut self.left)
     }

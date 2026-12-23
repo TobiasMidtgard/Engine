@@ -18,6 +18,26 @@
 //! * **Greeting you.** A resident who passes close to you ([`GREET_M`]) and sees you greets you
 //!   once a day ("Good day", [`BarkLine::Greet`], quietly: a greeting is no alarm), waving a
 //!   hand as they say it.
+//! * **Greeting each other.** Two who stop in the street greet as they come up, both at once,
+//!   face to face ([`Greeting`]): kin of other households (one surname) embrace, other grown
+//!   folk mostly shake hands, and a child (or one of the rest) gets a nod; those of one
+//!   household just talk. Each is held at the greeting's distance on the line between them for
+//!   its length (the animation's `shake_hands` [`SHAKE_APART_M`] apart, `embrace`
+//!   [`EMBRACE_APART_M`]), then steps back to talking distance. One who joins a circle nods to
+//!   it. When a talk is over, they go their ways with a wave.
+//! * **Hands and heads.** Now and then whoever talks shrugs, points off (`point_at`) or
+//!   scratches its head instead of talking with its hands, and those listening nod (`nod_yes`)
+//!   or shake their heads part way into a turn ([`SHRUG_IN_100`] and the rest). Those
+//!   listening in the street fold their arms or put their hands on their hips, by their habit
+//!   ([`stance`]), shifting as the talk goes on; so do those standing about, watching a show
+//!   or hearing the crier, and a shopkeeper at its board with nobody to serve.
+//!
+//! A handshake and an embrace among equals, a nod (or a bow, a doffed hat) to the rest:
+//! Bremmer & Roodenburg (eds.), *A Cultural History of Gesture* (1991), Roodenburg's chapter
+//! on the Dutch Republic in it; the embrace among kin and close friends, the handshake spreading
+//! among equals through the seventeenth century. Listeners nod and shake their heads as
+//! back-channel (Kendon, *Gesture: Visible Action as Utterance*, 2004; McClave 2000, "Linguistic
+//! functions of head movements in the context of speech", J. Pragmatics 32).
 
 use std::hash::Hash;
 
@@ -56,6 +76,205 @@ pub const GREET_S: f64 = 1.3;
 /// How often residents look for someone to meet (seconds).
 pub const LOOK_S: f64 = 0.5;
 
+/// The animation module's greetings, stood this far apart (root to root, m; its
+/// `SHAKE_APART` and `EMBRACE_APART`), and how long each plays (s; its `HANDSHAKE_SECS`,
+/// `EMBRACE_SECS`, `NOD_SECS`).
+pub const SHAKE_APART_M: f64 = 0.95;
+pub const EMBRACE_APART_M: f64 = 0.36;
+pub const SHAKE_S: f64 = 3.0;
+pub const EMBRACE_S: f64 = 3.8;
+pub const NOD_S: f64 = 1.2;
+/// Both this near their places (m) and the greeting begins.
+pub const GREET_THERE_M: f64 = 0.45;
+/// Not both there by this long after they met (s): they talk without it.
+pub const GREET_WAIT_S: f64 = 8.0;
+/// Grown folk not of one blood shake hands, in a hundred (else a nod).
+pub const SHAKE_IN_100: u64 = 70;
+/// In a hundred turns, whoever talks shrugs, points off, or scratches its head instead.
+pub const SHRUG_IN_100: u64 = 12;
+pub const POINT_IN_100: u64 = 9;
+pub const SCRATCH_IN_100: u64 = 6;
+/// In a hundred turns, each listening nods, or shakes its head.
+pub const NOD_IN_100: u64 = 35;
+pub const HEAD_SHAKE_IN_100: u64 = 7;
+/// Of a hundred people, those who fold their arms standing about, and those who put their
+/// hands on their hips; the rest keep them down.
+pub const CROSS_IN_100: u64 = 45;
+pub const HIPS_IN_100: u64 = 30;
+/// Those standing about shift their stance this often (s), dropping it one time in
+/// [`SHIFT_OFF_IN`].
+pub const SHIFT_S: f64 = 40.0;
+pub const SHIFT_OFF_IN: u64 = 4;
+
+/// How two who stop in the street greet each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Greeting {
+    /// A nod each (the animation's `nod_yes`), where they stand.
+    Nod,
+    /// A handshake (`shake_hands`), [`SHAKE_APART_M`] apart.
+    Shake,
+    /// An embrace (`embrace`), [`EMBRACE_APART_M`] apart.
+    Embrace,
+}
+
+impl Greeting {
+    pub fn trigger(self) -> &'static str {
+        match self {
+            Greeting::Nod => "nod_yes",
+            Greeting::Shake => "shake_hands",
+            Greeting::Embrace => "embrace",
+        }
+    }
+
+    /// How long it lasts (s).
+    pub fn secs(self) -> f64 {
+        match self {
+            Greeting::Nod => NOD_S,
+            Greeting::Shake => SHAKE_S,
+            Greeting::Embrace => EMBRACE_S,
+        }
+    }
+
+    /// How far apart the two stand for it (`None`: where they are).
+    pub fn apart(self) -> Option<f64> {
+        match self {
+            Greeting::Nod => None,
+            Greeting::Shake => Some(SHAKE_APART_M),
+            Greeting::Embrace => Some(EMBRACE_APART_M),
+        }
+    }
+}
+
+/// One of two who meet, as the greeting sees it.
+#[derive(Debug, Clone, Copy)]
+pub struct Kin<'a> {
+    pub id: &'a str,
+    /// Its household (else its home).
+    pub house: &'a str,
+    /// Its family name (empty: none known).
+    pub surname: &'a str,
+    pub child: bool,
+}
+
+/// How `a` and `b` greet on `day` (`None`: of one household, they just talk). Kin of other
+/// households embrace; a child gets a nod; other grown folk shake hands, or nod, by the pair
+/// and the day.
+pub fn greeting(a: &Kin, b: &Kin, day: u64) -> Option<Greeting> {
+    if !a.house.is_empty() && a.house == b.house {
+        return None;
+    }
+    if a.child || b.child {
+        return Some(Greeting::Nod);
+    }
+    if !a.surname.is_empty() && a.surname == b.surname {
+        return Some(Greeting::Embrace);
+    }
+    let (x, y) = if a.id < b.id {
+        (a.id, b.id)
+    } else {
+        (b.id, a.id)
+    };
+    Some(if mix((x, y, day, "greet")) % 100 < SHAKE_IN_100 {
+        Greeting::Shake
+    } else {
+        Greeting::Nod
+    })
+}
+
+/// A greeting under way: how, and when it began (`None`: still coming up to it).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Greet {
+    pub how: Greeting,
+    pub began: Option<f64>,
+}
+
+/// How one stands about with its hands free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Stance {
+    #[default]
+    Down,
+    /// Arms folded (the animation's `cross_arms`).
+    Crossed,
+    /// Hands on the hips (`hands_on_hips`).
+    Hips,
+}
+
+/// Its habit standing about: arms folded, hands on hips, or neither (children keep them
+/// down).
+pub fn habit(id: &str, child: bool) -> Stance {
+    if child {
+        return Stance::Down;
+    }
+    habit_by(mix((id, "stance")))
+}
+
+/// A habit standing about from a hash of whoever it is.
+pub(crate) fn habit_by(h: u64) -> Stance {
+    match h % 100 {
+        h if h < CROSS_IN_100 => Stance::Crossed,
+        h if h < CROSS_IN_100 + HIPS_IN_100 => Stance::Hips,
+        _ => Stance::Down,
+    }
+}
+
+/// How one standing about with its hands free stands now: by its habit, shifting every
+/// [`SHIFT_S`] (`beat`: something of its own that moves on, as the turns of its talk).
+pub fn stance(id: &str, child: bool, beat: u64) -> Stance {
+    if mix((id, beat, "shift")).is_multiple_of(SHIFT_OFF_IN) {
+        Stance::Down
+    } else {
+        habit(id, child)
+    }
+}
+
+/// Holding something, or the hands busy with something else (a basket, a lantern, a wave,
+/// talking with them, warming them): no folding of arms.
+pub(crate) fn hands_full(an: &AnimationParams) -> bool {
+    const BUSY: [&str; 16] = [
+        "basket",
+        "lantern",
+        "hold_hands",
+        "jeer",
+        "cheer",
+        "clap",
+        "toast",
+        "warm_hands",
+        "wave",
+        "talk_gesture",
+        "supporting",
+        "cover_head",
+        "afraid",
+        "aghast",
+        "surrender",
+        "cower",
+    ];
+    an.values
+        .iter()
+        .any(|(k, &v)| v > 0.01 && (k.starts_with("carry_") || BUSY.contains(&k.as_str())))
+        || an.values.get("chill").copied().unwrap_or(0.0) > 0.3
+}
+
+/// Sets the stance params (only when they change: setting one allocates).
+pub(crate) fn set_stance(anim: Option<&mut AnimationParams>, s: Stance) {
+    let Some(an) = anim else {
+        return;
+    };
+    let s = if s != Stance::Down && hands_full(an) {
+        Stance::Down
+    } else {
+        s
+    };
+    for (name, on) in [
+        ("cross_arms", s == Stance::Crossed),
+        ("hands_on_hips", s == Stance::Hips),
+    ] {
+        let v = if on { 1.0 } else { 0.0 };
+        if an.values.get(name).copied().unwrap_or(0.0) != v {
+            an.set(name, v);
+        }
+    }
+}
+
 /// A group talking: in the street (standing round `centre`) or at table (seated).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChatGroup {
@@ -72,6 +291,8 @@ pub struct ChatGroup {
     pub turns: u64,
     /// The ring's turn: member 0's place is this way from the middle (radians).
     pub turn: f64,
+    /// The two greeting each other as they come up (street pairs only).
+    pub greet: Option<Greet>,
 }
 
 impl ChatGroup {
@@ -94,6 +315,12 @@ impl ChatGroup {
 pub struct Chats {
     /// No new talks or greetings (a cutscene; a film's "before").
     pub quiet: bool,
+    /// Talk without greeting each other, gestures, nods or stances (a film's "before").
+    pub bare: bool,
+    /// Animation triggers this step: (who, trigger).
+    pub(crate) triggers: Vec<(Entity, &'static str)>,
+    /// Nods and head shakes to come: (who, when, trigger).
+    cues: Vec<(Entity, f64, &'static str)>,
     pub groups: Vec<ChatGroup>,
     /// Pairs (and passers and groups) that have decided today: their hash, the day.
     met: Vec<(u64, u64)>,
@@ -152,6 +379,9 @@ struct Person {
     awake: bool,
     chat: Option<u64>,
     cool: bool,
+    house: String,
+    surname: String,
+    child: bool,
 }
 
 /// The talk before each resident's own step: groups that break up, pairs that meet, passers
@@ -174,8 +404,10 @@ pub(crate) fn tend_chats(
     dances: &crate::merry::Dances,
     taverns: &crate::tavern::Taverns,
     engaged: &dyn Fn(Entity) -> bool,
+    names: &Query<&Name>,
     barks: &mut Barks,
 ) {
+    c.triggers.clear();
     // Who can talk: not fighting, not far, not on an errand, in a fire or a hue, nor keeping
     // an eye on someone.
     macro_rules! busy {
@@ -211,13 +443,25 @@ pub(crate) fn tend_chats(
             ok
         });
     }
+    let mut parting: Vec<Entity> = Vec::new();
     c.groups.retain(|g| {
         let over = g.members.len() < 2 || (!g.seated && now >= g.until);
         if over {
             gone.extend(g.members.iter().map(|&m| (m, g.key)));
+            // Talked out in the street: they go their ways with a wave.
+            if !g.seated && g.members.len() >= 2 {
+                parting.extend(g.members.iter().copied());
+            }
         }
         !over
     });
+    if !c.bare {
+        for m in parting {
+            if !c.hands.iter().any(|&(e, _)| e == m) {
+                c.hands.push((m, now + GREET_S));
+            }
+        }
+    }
     for (m, key) in gone {
         if let Ok(mut item) = residents.get_mut(m)
             && item.2.chat == Some(key)
@@ -259,6 +503,19 @@ pub(crate) fn tend_chats(
                 awake: st.activity != Activity::Sleep && st.phase != Phase::New,
                 chat: st.chat,
                 cool: now < st.chat_cool,
+                house: item
+                    .1
+                    .groups
+                    .iter()
+                    .find_map(|g| g.strip_prefix("household."))
+                    .unwrap_or(&item.1.home)
+                    .to_string(),
+                surname: names
+                    .get(item.0)
+                    .ok()
+                    .and_then(|n| n.as_str().rsplit_once(' ').map(|x| x.1.to_string()))
+                    .unwrap_or_default(),
+                child: item.1.groups.iter().any(|g| g == "trade.child"),
             }
         })
         .collect();
@@ -321,6 +578,18 @@ pub(crate) fn tend_chats(
                 let key = mix((h, day, (now * 10.0) as u64));
                 let len = CHAT_S[0] + (CHAT_S[1] - CHAT_S[0]) * unit(key >> 8);
                 let centre = (a.pos + b.pos) * 0.5;
+                fn kin(p: &Person) -> Kin<'_> {
+                    Kin {
+                        id: &p.id,
+                        house: &p.house,
+                        surname: &p.surname,
+                        child: p.child,
+                    }
+                }
+                let greet = (!c.bare)
+                    .then(|| greeting(&kin(a), &kin(b), day))
+                    .flatten()
+                    .map(|how| Greet { how, began: None });
                 c.groups.push(ChatGroup {
                     key,
                     centre: DVec3::new(centre.x, a.pos.y.min(b.pos.y), centre.z),
@@ -330,9 +599,15 @@ pub(crate) fn tend_chats(
                     began: now,
                     until: now + len,
                     speaker: None,
-                    next_turn: now + 0.8,
+                    // (Greeting each other first.)
+                    next_turn: if greet.is_some() {
+                        f64::INFINITY
+                    } else {
+                        now + 0.8
+                    },
                     turns: 0,
                     turn: 0.0,
+                    greet,
                 });
                 taken.extend([a.e, b.e]);
                 join.extend([(a.e, key), (b.e, key)]);
@@ -388,6 +663,7 @@ pub(crate) fn tend_chats(
                     next_turn: now + 0.5,
                     turns: 0,
                     turn: 0.0,
+                    greet: None,
                 });
                 join.extend(t.iter().map(|&j| (seated[j].e, key)));
             }
@@ -421,6 +697,10 @@ pub(crate) fn tend_chats(
             continue;
         };
         if !g.members.contains(&e) {
+            // One joining a circle already talking nods to it as it comes up.
+            if !g.seated && !g.members.is_empty() && !c.bare {
+                c.cues.push((e, now + 0.6, "nod_yes"));
+            }
             g.members.push(e);
             grown.push(key);
         }
@@ -459,6 +739,60 @@ pub(crate) fn tend_chats(
             });
         g.turn = s.atan2(c2);
         g.speaker = None;
+        // (A third come up before the two greeted: a nod from it, and they talk.)
+        if g.members.len() > 2 && g.greet.is_some_and(|gr| gr.began.is_none()) {
+            g.greet = None;
+            g.next_turn = now + 0.8;
+        }
+    }
+    // Greeting each other: once both are at their places, both at once; done, they talk.
+    for g in c.groups.iter_mut().filter(|g| !g.seated) {
+        let Some(gr) = g.greet else {
+            continue;
+        };
+        match gr.began {
+            Some(t) => {
+                if now >= t + gr.how.secs() {
+                    g.greet = None;
+                }
+            }
+            None => {
+                let there = g.members.len() == 2
+                    && g.members.iter().enumerate().all(|(k, &m)| {
+                        bodies.get(m).is_ok_and(|t| {
+                            let d = t.translation - g.slot(k);
+                            d.x.hypot(d.z) <= GREET_THERE_M
+                        })
+                    });
+                if there {
+                    g.greet = Some(Greet {
+                        how: gr.how,
+                        began: Some(now),
+                    });
+                    g.next_turn = now + gr.how.secs() + 0.4;
+                    for &m in &g.members {
+                        c.triggers.push((m, gr.how.trigger()));
+                    }
+                } else if now - g.began > GREET_WAIT_S || g.members.len() != 2 {
+                    g.greet = None;
+                    g.next_turn = now + 0.5;
+                }
+            }
+        }
+    }
+    // Nods and head shakes falling due, from those still in a talk.
+    let mut due: Vec<(Entity, &'static str)> = Vec::new();
+    c.cues.retain(|&(e, t, name)| {
+        if now < t {
+            return true;
+        }
+        due.push((e, name));
+        false
+    });
+    for (e, name) in due {
+        if residents.get(e).is_ok_and(|item| item.2.chat.is_some()) {
+            c.triggers.push((e, name));
+        }
     }
     // Whose turn it is.
     for g in &mut c.groups {
@@ -478,14 +812,41 @@ pub(crate) fn tend_chats(
             }
             Some(k)
         };
-        g.next_turn = now + TURN_S[0] + (TURN_S[1] - TURN_S[0]) * unit(h >> 24);
+        let len = TURN_S[0] + (TURN_S[1] - TURN_S[0]) * unit(h >> 24);
+        g.next_turn = now + len;
+        // Now and then whoever talks shrugs, points off or scratches its head instead of
+        // talking with its hands (standing: not at table).
+        let one_off = (!c.bare && !g.seated && g.speaker.is_some())
+            .then(|| match mix((h, "gesture")) % 100 {
+                r if r < SHRUG_IN_100 => Some("shrug"),
+                r if r < SHRUG_IN_100 + POINT_IN_100 => Some("point_at"),
+                r if r < SHRUG_IN_100 + POINT_IN_100 + SCRATCH_IN_100 => Some("scratch_head"),
+                _ => None,
+            })
+            .flatten();
         for (k, &m) in g.members.iter().enumerate() {
             if c.hands.iter().any(|&(e, _)| e == m) {
                 continue;
             }
+            let talking = g.speaker == Some(k);
+            if talking && let Some(name) = one_off {
+                c.triggers.push((m, name));
+            }
+            // Those listening nod, or shake their heads, part way into the turn.
+            if !talking && g.speaker.is_some() && !c.bare {
+                let r = mix((h, k, "nod"));
+                let head = match r % 100 {
+                    x if x < NOD_IN_100 => Some("nod_yes"),
+                    x if x < NOD_IN_100 + HEAD_SHAKE_IN_100 => Some("shake_head"),
+                    _ => None,
+                };
+                if let Some(name) = head {
+                    let at = now + len * (0.3 + 0.5 * unit(r >> 16));
+                    c.cues.push((m, at, name));
+                }
+            }
             if let Ok(mut item) = residents.get_mut(m) {
-                let talking = g.speaker == Some(k);
-                let lift = if talking {
+                let lift = if talking && one_off.is_none() {
                     0.6 + 0.4 * unit(h >> 32)
                 } else {
                     0.0
@@ -619,6 +980,50 @@ pub(crate) fn chat_want(
     })
 }
 
+impl Chats {
+    /// Where the mover holds one greeting another (a handshake, an embrace): on the line
+    /// between the two at the greeting's distance, facing the other; drawn in over the first
+    /// moments (stepping in, for an embrace). `y`: its height where it stands. (Where, yaw,
+    /// blend, walking.)
+    pub(crate) fn hold(&self, me: Entity, now: f64, y: f64) -> Option<(DVec3, f32, f32, bool)> {
+        let g = self
+            .groups
+            .iter()
+            .find(|g| !g.seated && g.members.len() == 2 && g.members.contains(&me))?;
+        let gr = g.greet?;
+        let t = gr.began?;
+        let apart = gr.how.apart()?;
+        if now >= t + gr.how.secs() {
+            return None;
+        }
+        let k = g.members.iter().position(|&m| m == me)?;
+        let out = (g.slot(k) - g.centre).with_y(0.0).normalize_or(DVec3::X);
+        let at = g.centre + out * apart * 0.5;
+        let yaw = (out.x as f32).atan2(out.z as f32);
+        let embrace = gr.how == Greeting::Embrace;
+        Some((
+            DVec3::new(at.x, y, at.z),
+            yaw,
+            if embrace { 0.08 } else { 0.15 },
+            embrace && now - t < 0.7,
+        ))
+    }
+
+    /// Whether it stands listening in a talk in the street (not talking, not greeting), and
+    /// the talk's beat (its turns, every other one) for its stance.
+    pub(crate) fn listening(&self, me: Entity) -> Option<u64> {
+        let g = self
+            .groups
+            .iter()
+            .find(|g| !g.seated && g.members.contains(&me))?;
+        if g.greet.is_some() || self.hands.iter().any(|&(e, _)| e == me) {
+            return None;
+        }
+        let k = g.members.iter().position(|&m| m == me)?;
+        (g.speaker != Some(k)).then_some(mix((g.key, g.turns / 2)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -638,6 +1043,7 @@ mod tests {
             next_turn: 0.0,
             turns: 0,
             turn: 0.7,
+            greet: None,
         }
     }
 

@@ -2234,6 +2234,8 @@ pub(crate) struct LawWorld<'w, 's> {
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
     wary: Query<'w, 's, &'static crate::notice::Wary>,
+    /// Names, for the family name two greeting each other share.
+    names: Query<'w, 's, &'static Name>,
 }
 
 /// World resources the planner reads.
@@ -6219,8 +6221,15 @@ pub(crate) fn live_days(
                     || law.ferries.busy(e)
                     || law.boats.busy(e)
             },
+            &law.names,
             &mut law.barks,
         );
+        for (who, name) in std::mem::take(&mut law.chats.triggers) {
+            triggers.push(AnimationTrigger {
+                entity: who,
+                name: name.into(),
+            });
+        }
         crate::word::tend_word(
             &mut law.word,
             &mut law.crimes,
@@ -7233,6 +7242,35 @@ pub(crate) fn live_days(
                 an.set("jeer", j);
             }
         }
+        // Standing about with the hands free (listening in the street, watching a show,
+        // hearing the crier, a keeper with nobody at its board): arms folded or hands on the
+        // hips, by its habit.
+        {
+            use crate::chat::{SHIFT_S, Stance, stance};
+            let child = who.groups.iter().any(|g| g == "trade.child");
+            let standing = matches!(st.phase, Phase::Idle | Phase::Using)
+                && st.action.is_empty()
+                && !st.running();
+            let s = if law.chats.bare {
+                Stance::Down
+            } else if let Some(beat) = law.chats.listening(me) {
+                stance(&who.id, child, beat)
+            } else if standing
+                && wanted.activity == st.activity
+                && matches!(
+                    wanted.activity,
+                    Activity::Wander | Activity::Onlook | Activity::Hearken
+                )
+            {
+                let off = (mix((&who.id, "beat")) % 1000) as f64 / 1000.0;
+                stance(&who.id, child, (now / SHIFT_S + off) as u64)
+            } else if law.shops.idle_keeper(me) {
+                Stance::Hips
+            } else {
+                Stance::Down
+            };
+            crate::chat::set_stance(anim.as_deref_mut(), s);
+        }
         let on_round = law.night.round_of(me).is_some() && wanted.activity == Activity::Guard;
         // After dark a lantern, out of doors on the move or on watch, at the door or asking.
         {
@@ -7466,6 +7504,17 @@ pub(crate) fn live_days(
                     yaw: h.yaw,
                     blend: h.blend,
                     walk: h.walk,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // Shaking hands, embracing: face to face at the greeting's distance.
+            if let Some((at, yaw, blend, walk)) = law.chats.hold(me, now, t.translation.y) {
+                hold = Some(Hold {
+                    at,
+                    yaw: Some(yaw),
+                    blend,
+                    walk,
                 });
                 *intent = MoveIntent::default();
                 break 'body;

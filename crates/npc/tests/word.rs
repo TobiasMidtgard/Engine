@@ -68,6 +68,7 @@ fn talk(app: &mut App, a: Entity, b: Entity, key: u64) {
         next_turn: now,
         turns: 0,
         turn: 0.0,
+        greet: None,
     });
     for e in [a, b] {
         app.world.get_mut::<ResidentState>(e).unwrap().chat = Some(key);
