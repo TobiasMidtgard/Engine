@@ -833,20 +833,32 @@ fn tank(d: &mut Drawn, p: &Params, paint: Paint) {
     let seg = seg_for(r);
     let mat = finish(p, paint.own);
     let ch = (r * 0.03).min(0.06);
-    d.add(
-        mat,
-        revolve(
-            &[
-                (-l * 0.5, r - ch),
-                (-l * 0.5 + ch, r),
-                (l * 0.5 - ch, r),
-                (l * 0.5, r - ch),
-            ],
-            seg,
-            0.0,
-            30.0,
-        ),
-    );
+    if p.choice("wear") == 1 {
+        // A flown tank: soot shaded into the skin through its vertex colours, so the barrel
+        // needs rings all the way up.
+        let n = ((l / 0.5) as usize).clamp(8, 120);
+        let mut prof = vec![(-l * 0.5, r - ch)];
+        prof.extend((0..=n).map(|i| (-l * 0.5 + ch + (l - 2.0 * ch) * i as f32 / n as f32, r)));
+        prof.push((l * 0.5, r - ch));
+        let mut m = revolve(&prof, seg.max(96), 0.0, 30.0);
+        sooted(&mut m, l, r);
+        d.add(mat, m);
+    } else {
+        d.add(
+            mat,
+            revolve(
+                &[
+                    (-l * 0.5, r - ch),
+                    (-l * 0.5 + ch, r),
+                    (l * 0.5 - ch, r),
+                    (l * 0.5, r - ch),
+                ],
+                seg,
+                0.0,
+                30.0,
+            ),
+        );
+    }
     d.add(Mat::Gunmetal, annulus(-l * 0.5, 0.0, r - ch, seg, true));
     d.add(Mat::Gunmetal, annulus(l * 0.5, 0.0, r - ch, seg, false));
     // Raceway: a cable and pressurant line tunnel down one side.
@@ -979,6 +991,41 @@ fn foam_tank_lines(d: &mut Drawn, l: f32, r: f32) {
         rings.push(ring(y, r, (r * 0.05).min(0.15), 0.004, seg));
     }
     d.add(Mat::Satin(0xa4511f), merged(rings));
+}
+
+/// Darken a flown tank's skin (a barrel about +Y, `l` long, radius `r`) the way a
+/// reusable booster comes back: sooty from the base up where its engines' plumes washed over
+/// it on the way down, in streaks that run up the barrel, and a grey band under the top where
+/// the re-entry burn's exhaust curled forward.
+fn sooted(m: &mut Mesh, l: f32, r: f32) {
+    let streak = |a: f32| {
+        let v = (a * 7.0).sin() * 0.5
+            + (a * 17.0 + 1.3).sin() * 0.3
+            + (a * 41.0 + 0.7).sin() * 0.2
+            + (a * 89.0 + 2.1).sin() * 0.12;
+        (v * 0.5 + 0.5).clamp(0.0, 1.0)
+    };
+    let smooth = |e0: f32, e1: f32, x: f32| {
+        let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    for v in &mut m.vertices {
+        let p = Vec3::from(v.position);
+        let s = ((p.y + l * 0.5) / l).clamp(0.0, 1.0);
+        if p.x * p.x + p.z * p.z < (r * 0.9) * (r * 0.9) {
+            continue;
+        }
+        let a = (-p.z).atan2(p.x);
+        let k = streak(a);
+        // How far up the soot reaches varies round the barrel.
+        let fine = streak(a * 3.7 + 0.4);
+        let reach = 0.36 + 0.4 * k;
+        let base = (1.0 - smooth(reach * 0.35, reach, s)) * (0.72 + 0.22 * k);
+        let streaks = (1.0 - smooth(reach, reach + 0.45, s)) * 0.5 * k * fine;
+        let top = smooth(0.7, 0.95, s) * (1.0 - smooth(0.985, 1.0, s)) * (0.25 + 0.35 * fine);
+        let dk = (base + streaks + top).min(0.9);
+        v.color = [1.0 - dk, 1.0 - dk * 1.02, 1.0 - dk * 1.05, 1.0];
+    }
 }
 
 fn warhead(d: &mut Drawn, p: &Params, paint: Paint) {

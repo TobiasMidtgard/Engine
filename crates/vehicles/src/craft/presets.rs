@@ -1909,7 +1909,13 @@ fn reusable_stages(d: &mut CraftDesign, deck: u32, r: f32, upper_m: f32) {
         on(
             part(
                 PartKind::Tank,
-                &[("length", 40.0), ("radius", r), ("propellant", 1.0)],
+                // Flown before: soot from its engines and re-entry burns.
+                &[
+                    ("length", 40.0),
+                    ("radius", r),
+                    ("propellant", 1.0),
+                    ("wear", 1.0),
+                ],
             ),
             Attach::node("bottom"),
         ),

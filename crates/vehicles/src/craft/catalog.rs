@@ -437,7 +437,8 @@ pub static CATALOG: &[PartDef] = &[
             num("radius", "Radius", 0.2, 7.0, 1.8, 0.05, "m"),
             pick("propellant", "Propellant", PROPELLANTS, 0.0),
             num("fill", "Fill", 0.0, 1.0, 1.0, 0.01, ""),
-            pick("finish", "Finish", FINISHES, 0.0)
+            pick("finish", "Finish", FINISHES, 0.0),
+            pick("wear", "Wear", &["new", "flown"], 0.0)
         ]
     ),
     def!(
