@@ -46,6 +46,7 @@ pub mod hit;
 pub mod horse_model;
 pub mod hunt;
 pub mod hurt;
+pub mod idles;
 pub mod ik;
 pub mod import;
 pub mod inn;
@@ -352,6 +353,8 @@ impl Plugin for AnimationPlugin {
                         gestures::ease_gestures,
                         dining::play_meals,
                         dining::dine,
+                        idles::play_fidgets,
+                        idles::fidget,
                     )
                         .chain(),
                 )

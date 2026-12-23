@@ -54,6 +54,7 @@ mod haul;
 mod hawk;
 mod hound;
 mod hunt;
+mod idles;
 mod inn;
 mod lamp;
 mod limewash;
@@ -214,6 +215,10 @@ pub use hunt::{
     SHIVERING, SKIN, SKIN_CLIP, SKIN_SECS, SKINNING, STUDY_TRACK_CLIP, STUDY_TRACK_SECS,
     TAKE_HIDE_CLIP, TAKE_HIDE_SECS, TRACK_AT, TRACK_READ_AT, WARM_HANDS, WARM_HANDS_CLIP,
     WARM_HANDS_SECS, WARMING_HANDS, YAWN_AT, YAWN_CLIP, YAWN_SECS,
+};
+pub use idles::{
+    BRUSH_SLEEVE, BRUSH_SLEEVE_SECS, FIDGETS, LOOK_AROUND, LOOK_AROUND_SECS, ROLL_SHOULDERS,
+    ROLL_SHOULDERS_SECS, RUB_HANDS, RUB_HANDS_SECS, SHADE_EYES, SHADE_EYES_SECS,
 };
 pub use inn::{
     BRAWL, CHEER, CHEERING, DRUNK, DRUNK_WALK, DRUNK_WALK_SPEED, FLINCH_CLIP, HOLDING_CUP, INN,
@@ -4694,7 +4699,7 @@ fn get_up_front(s: &Skeleton) -> AnimationClip {
 
 /// Every clip the humanoid graph uses.
 pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
-    vec![
+    let mut all = vec![
         idle(s),
         walk_slow(s),
         walk(s),
@@ -4756,71 +4761,75 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         evasion(s, Evasion::PullBack),
         approach(s, Approach::Lunge),
         approach(s, Approach::Leap),
-    ]
-    .into_iter()
-    .chain(super::weapons::clips(s))
-    .chain(parkour::clips(s))
-    .chain(prone::clips(s))
-    .chain(chores::clips(s))
-    .chain(talk::clips(s))
-    .chain(cast::clips(s))
-    .chain(acts::clips(s))
-    .chain(trades::clips(s))
-    .chain(fire::clips(s))
-    .chain(fright::clips(s))
-    .chain(merry::clips(s))
-    .chain(inn::clips(s))
-    .chain(water::clips(s))
-    .chain(market::clips(s))
-    .chain(rites::clips(s))
-    .chain(town::clips(s))
-    .chain(fields::clips(s))
-    .chain(haul::clips(s))
-    .chain(lamp::clips(s))
-    .chain(busk::clips(s))
-    .chain(nip::clips(s))
-    .chain(hound::clips(s))
-    .chain(yardwork::clips(s))
-    .chain(hawk::clips(s))
-    .chain(shower::clips(s))
-    .chain(shop::clips(s))
-    .chain(evening::clips(s))
-    .chain(crafts::clips(s))
-    .chain(limewash::clips(s))
-    .chain(hunt::clips(s))
-    .chain(tend::clips(s))
-    .chain(quay::clips(s))
-    .chain(delve::clips(s))
-    .chain(smithy::clips(s))
-    .chain(snow::clips(s))
-    .chain(takedown::clips(s))
-    .chain(missed::clips(s))
-    .chain(from_above::clips(s))
-    .chain(drag::clips(s))
-    .chain(support::clips(s))
-    .chain(stretcher::clips(s))
-    .chain(fallen::clips(s))
-    .chain(wary::clips(s))
-    .chain(loading::clips(s))
-    .chain(strip::clips(s))
-    .chain(first_aid::clips(s))
-    .chain(frisk::clips(s))
-    .chain(tie::clips(s))
-    .chain(escort::clips(s))
-    .chain(cut_free::clips(s))
-    .chain(doors::clips(s))
-    .chain(greet::clips(s))
-    .chain(gestures::clips(s))
-    .chain(dining::clips(s))
-    .chain(traps::clips(s))
-    .chain(carry::clips(s))
-    .chain(pike::clips(s))
-    .chain(search::clips(s))
-    .chain(alarm::clips(s))
-    .chain(brigade::clips(s))
-    .chain(ride::clips(s))
-    .chain(wounded::clips(s))
-    .collect()
+    ];
+    for more in [
+        super::weapons::clips(s),
+        parkour::clips(s),
+        prone::clips(s),
+        chores::clips(s),
+        talk::clips(s),
+        cast::clips(s),
+        acts::clips(s),
+        trades::clips(s),
+        fire::clips(s),
+        fright::clips(s),
+        merry::clips(s),
+        inn::clips(s),
+        water::clips(s),
+        market::clips(s),
+        rites::clips(s),
+        town::clips(s),
+        fields::clips(s),
+        haul::clips(s),
+        lamp::clips(s),
+        busk::clips(s),
+        nip::clips(s),
+        hound::clips(s),
+        yardwork::clips(s),
+        hawk::clips(s),
+        shower::clips(s),
+        shop::clips(s),
+        evening::clips(s),
+        crafts::clips(s),
+        limewash::clips(s),
+        hunt::clips(s),
+        tend::clips(s),
+        quay::clips(s),
+        delve::clips(s),
+        smithy::clips(s),
+        snow::clips(s),
+        takedown::clips(s),
+        missed::clips(s),
+        from_above::clips(s),
+        drag::clips(s),
+        support::clips(s),
+        stretcher::clips(s),
+        fallen::clips(s),
+        wary::clips(s),
+        loading::clips(s),
+        strip::clips(s),
+        first_aid::clips(s),
+        frisk::clips(s),
+        tie::clips(s),
+        escort::clips(s),
+        cut_free::clips(s),
+        doors::clips(s),
+        greet::clips(s),
+        gestures::clips(s),
+        dining::clips(s),
+        idles::clips(s),
+        traps::clips(s),
+        carry::clips(s),
+        pike::clips(s),
+        search::clips(s),
+        alarm::clips(s),
+        brigade::clips(s),
+        ride::clips(s),
+        wounded::clips(s),
+    ] {
+        all.extend(more);
+    }
+    all
 }
 
 /// Locomotion (idle/walk/run by `speed`, leaning by `turn`), plus `heavy_swing` (also on

@@ -1042,6 +1042,13 @@ compresses and stretches.
   the spoon or tankard is in the hand (hide the table's tankard then).
   `generated_shots meal <rocketbox dir>` is an inn's yard (`MEAL_OFF` leaves them sitting
   with their hands on their thighs, `MEAL_ONLY`, `MEAL_FILM`).
+- **Idle fidgets (`idles.rs`, `build/humanoid/idles.rs`).** Raise `fidget` on ambient people
+  and, while they stand about (`move`, `speed` under `STILL_SPEED`, nothing played over
+  them), every `FIDGET_EVERY` seconds or so each plays one of `FIDGETS`, never the same twice
+  running, at their own pace: `look_around`, `roll_shoulders`, `rub_hands`, `shade_eyes`,
+  `brush_sleeve` or the hunter's `yawn` (upper body only, over the standing idle). Any of
+  them can also be fired as a trigger. `generated_shots fidgets <rocketbox dir>` is a village
+  green (`FIDGETS_OFF` leaves everyone standing still, `FIDGETS_ONLY`, `FIDGETS_FILM`).
 - **First aid where the body fell (`build/humanoid/first_aid.rs`).** On a body lying in
   `downed_back` (after `collapse_back` or a knockout), fire `leg_bound_downed` or
   `drink_given_downed` on the body with the helper's usual `bind_leg` or `give_drink`, the

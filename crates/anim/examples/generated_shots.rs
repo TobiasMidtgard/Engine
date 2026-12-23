@@ -806,6 +806,10 @@ fn main() {
         meal(&models, &out, width, height);
         return;
     }
+    if mode == "fidgets" {
+        fidgets(&models, &out, width, height);
+        return;
+    }
     if mode == "aid_downed" {
         aid_downed(&models, &out, width, height);
         return;
@@ -18497,6 +18501,161 @@ fn meal(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                     pair_mid + DVec3::new(-0.1, 1.3, -1.75),
                     pair_mid + DVec3::new(0.0, 0.98, 0.0),
                 ),
+            };
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A village green of a morning: people standing about in twos and threes. Each fidgets in
+/// turn (looking around, rolling the shoulders, rubbing the hands, shading the eyes,
+/// brushing a sleeve, yawning), then all of them are left to `fidget` on their own.
+/// `FIDGETS_OFF=1` plays what there was before: everyone standing still.
+fn fidgets(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BRUSH_SLEEVE, LOOK_AROUND, ROLL_SHOULDERS, RUB_HANDS, SHADE_EYES, YAWN_CLIP,
+    };
+    use engine_anim::idles::FIDGET;
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("FIDGETS_OFF").is_ok();
+    let film = std::env::var("FIDGETS_FILM").is_ok();
+    let only = std::env::var("FIDGETS_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_500.0;
+            l.color = [1.0, 0.95, 0.86];
+            *t = Transform::default().looking_at(DVec3::new(-0.45, -0.6, 0.65), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    // The green: grass, a well, cottages behind, a fence.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, -0.02, 0.0), 0x6d7f45)],
+    );
+    let parts = vec![
+        ([5.0, 3.2, 4.0], DVec3::new(-5.5, 1.6, 7.0), 0xe4dccb),
+        ([5.4, 0.3, 4.4], DVec3::new(-5.5, 3.35, 7.0), 0x7a4a30),
+        ([4.4, 3.0, 4.0], DVec3::new(1.0, 1.5, 7.6), 0xd8cdb6),
+        ([4.8, 0.3, 4.4], DVec3::new(1.0, 3.15, 7.6), 0x6a3f2a),
+        ([4.6, 3.4, 4.0], DVec3::new(7.0, 1.7, 7.0), 0xe0d2b8),
+        ([5.0, 0.3, 4.4], DVec3::new(7.0, 3.55, 7.0), 0x7a4a30),
+        ([1.0, 2.0, 0.1], DVec3::new(1.0, 1.0, 5.58), 0x3c2c1e),
+        ([0.9, 0.8, 0.1], DVec3::new(-5.0, 1.8, 4.98), 0x2a3440),
+        // The well.
+        ([1.3, 0.7, 1.3], DVec3::new(4.2, 0.35, 3.0), 0x8c867a),
+        ([0.1, 1.6, 0.1], DVec3::new(3.6, 1.15, 3.0), 0x5c4128),
+        ([0.1, 1.6, 0.1], DVec3::new(4.8, 1.15, 3.0), 0x5c4128),
+        ([1.6, 0.08, 1.0], DVec3::new(4.2, 2.0, 3.0), 0x6a3f2a),
+        // A fence along the back.
+        ([12.0, 0.08, 0.06], DVec3::new(-1.0, 0.9, 4.4), 0x7a6040),
+        ([12.0, 0.08, 0.06], DVec3::new(-1.0, 0.5, 4.4), 0x7a6040),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // (who, where, facing, what): two pairs and a three, half turned to each other.
+    let cast: [(usize, DVec3, f32, &str); 8] = [
+        (1, DVec3::new(-3.6, 0.0, 0.3), -0.7, LOOK_AROUND),
+        (0, DVec3::new(-2.7, 0.0, 0.6), 0.8, RUB_HANDS),
+        (3, DVec3::new(-1.0, 0.0, 0.0), 0.2, SHADE_EYES),
+        (7, DVec3::new(0.3, 0.0, 0.5), 0.6, ROLL_SHOULDERS),
+        (5, DVec3::new(-1.9, 0.0, 1.4), -0.5, YAWN_CLIP),
+        (6, DVec3::new(1.6, 0.0, 0.4), -0.6, BRUSH_SLEEVE),
+        (2, DVec3::new(2.5, 0.0, 1.0), 0.9, LOOK_AROUND),
+        (9, DVec3::new(3.2, 0.0, -0.2), 0.0, RUB_HANDS),
+    ];
+    let mut cast_e = Vec::new();
+    for (n, &(i, p, yaw, _)) in cast.iter().enumerate() {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(6500 + n as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        cast_e.push(e);
+    }
+    s.ready();
+    s.once = true;
+    // Each in turn, then all left to themselves from `free_at`.
+    let start = |n: usize| 1.0 + n as f64 * 0.7;
+    let free_at = 9.0;
+    let last = 24.0;
+    let stills: Vec<(&str, f64, usize)> = vec![
+        ("green", 3.4, 99),
+        ("look", start(0) + 1.3, 0),
+        ("rub", start(1) + 1.2, 1),
+        ("shade", start(2) + 2.0, 2),
+        ("roll", start(3) + 0.75, 3),
+        ("yawn", start(4) + 1.1, 4),
+        ("brush", start(5) + 1.1, 5),
+        ("later", 17.0, 99),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if !before {
+            for (n, &(_, _, _, what)) in cast.iter().enumerate() {
+                if now(start(n)) {
+                    s.app.world.write_message(AnimationTrigger {
+                        entity: cast_e[n],
+                        name: what.into(),
+                    });
+                }
+                if now(free_at) {
+                    s.app
+                        .world
+                        .get_mut::<AnimationParams>(cast_e[n])
+                        .unwrap()
+                        .set(FIDGET, 1.0);
+                }
+            }
+        }
+        s.app.update();
+        let wide = (DVec3::new(-0.3, 1.8, -7.6), DVec3::new(-0.3, 1.05, 0.6));
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "fidgets_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    wide.0,
+                    wide.1,
+                );
+            }
+            continue;
+        }
+        for &(name, when, who) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = if who == 99 {
+                wide
+            } else {
+                // From the camera's side, clear of those in front.
+                let (_, p, _, _) = cast[who];
+                let dx = [0.4, 0.3, 0.3, 0.5, -0.5, 0.3][who];
+                (
+                    p + DVec3::new(dx, 1.5, -2.1),
+                    p + DVec3::new(0.0, 1.25, 0.0),
+                )
             };
             s.shoot(&out.join(format!("{name}.png")), eye, target);
             s.shoot(&out.join(format!("{name}.png")), eye, target);
