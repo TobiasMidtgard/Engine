@@ -1390,9 +1390,15 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         let half_w = (0.2 + 0.45 * sc.y) * (0.6 + 0.8 * value_noise2(TURN_B * p * 0.07 + vec2<f32>(3.7, 1.2)));
         let edge = max(0.04, pixel * 0.8);
         let line = 1.0 - smoothstep(half_w - edge, half_w + edge, off_m);
-        // Lumpy, broken lines: clots of froth strung along them, gaps between. (Its octaves
-        // turned, so the gaps are not cut square.)
-        let lump = value_noise2(TURN_A * p * 0.9 + vec2<f32>(t * 0.02, 0.0)) * 0.65 + value_noise2(TURN_C * p * 3.7) * 0.35 * fine_seen;
+        // How a row swells and thins along the wind, and where it breaks off (`row_far`).
+        let along = dot(p, wind_dir);
+        let swell = value_noise2(vec2<f32>(along * ROW_SWELL_FREQ, a * 0.08) + vec2<f32>(7.3, 2.9));
+        let gap_n = value_noise2(vec2<f32>(along * ROW_GAP_FREQ, a * 0.2) + vec2<f32>(1.9, 8.4));
+        let lengths = smoothstep(0.22, 0.42, gap_n);
+        // Lumpy, broken lines: clots of froth strung along them, gaps between, the clots drawn
+        // out along the row. (Round clots a meter apart strung on a line of one width read
+        // from a roof as beads on a rope.)
+        let lump = value_noise2(vec2<f32>(along * 0.4, a * 1.5) + vec2<f32>(t * 0.008, 3.3)) * 0.65 + value_noise2(TURN_C * p * 3.7) * 0.35 * fine_seen;
         // (From afar the clots are averaged, the line left thin and streaky, fading in and
         // out along its length: clots and gaps a meter or so long drawn there read from the
         // air as the dashes painted down a road.)
@@ -1403,25 +1409,26 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         // of tan paint, dashed where the clots part.
         let fleck_seen = 1.0 - smoothstep(0.06, 0.35, pixel);
         let fleck_n = value_noise2(TURN_B * p * 2.3 + vec2<f32>(t * 0.03, 1.9)) * 0.7 + value_noise2(TURN_A * p * 6.1) * 0.3;
+        // (Near too it swells and thins, its core gone where it breaks off and only a few
+        // flecks left strewn across the gap.)
+        let half_n = half_w * mix(0.35, 2.4, swell);
+        let lengths_n = smoothstep(0.32, 0.55, gap_n);
         let rag = ((value_noise2(TURN_C * p * 1.3 + vec2<f32>(4.1, 0.6)) - 0.5) * 0.8 * fine_seen
-            + (value_noise2(TURN_B * p * 4.5 + vec2<f32>(2.2, 7.3)) - 0.5) * 0.35 * finer_seen) * half_w;
-        let core = 1.0 - smoothstep(half_w * ROW_CORE - edge, half_w * ROW_CORE + edge, off_m + rag);
-        let band = 1.0 - smoothstep(half_w * ROW_SPREAD - edge, half_w * ROW_SPREAD + edge, off_m + rag);
+            + (value_noise2(TURN_B * p * 4.5 + vec2<f32>(2.2, 7.3)) - 0.5) * 0.35 * finer_seen) * half_n;
+        let core = (1.0 - smoothstep(half_n * ROW_CORE - edge, half_n * ROW_CORE + edge, off_m + rag)) * lengths_n;
+        let band = 1.0 - smoothstep(half_n * ROW_SPREAD - edge, half_n * ROW_SPREAD + edge, off_m + rag);
         // (Strewn thicker near the core, thinning out to the band's edge.)
-        let fl_th = mix(0.6, 0.78, saturate((off_m - ROW_CORE * half_w) / ((ROW_SPREAD - ROW_CORE) * half_w)));
-        let strewn = band * (1.0 - core) * mix(FLECK_COVER * 1.2, smoothstep(fl_th - 0.03, fl_th + 0.03, fleck_n), fleck_seen);
+        let fl_th = mix(0.6, 0.78, saturate((off_m - ROW_CORE * half_n) / ((ROW_SPREAD - ROW_CORE) * half_n)));
+        let strewn = band * (1.0 - core) * mix(FLECK_COVER * 1.2, smoothstep(fl_th - 0.03, fl_th + 0.03, fleck_n), fleck_seen) * mix(0.3, 1.0, lengths_n);
         let row_near = max(core * smoothstep(0.3, 0.55, lump), strewn * smoothstep(0.15, 0.4, lump));
         // From afar a row is not one even thread: it swells into broad soft patches and thins
         // to nothing, broken into lengths with open water between, a faint ragged cast of loose
         // froth either side. (Drawn as one line of the same width the length of a reach, the
         // rows read from the roofs as ropes laid on the water.)
-        let along = dot(p, wind_dir);
-        let swell = value_noise2(vec2<f32>(along * ROW_SWELL_FREQ, a * 0.08) + vec2<f32>(7.3, 2.9));
         let half_far = half_w * mix(0.45, ROW_SWELL_MAX, swell * swell);
         let rag_far = (value_noise2(TURN_C * p * 0.45 + vec2<f32>(6.2, 3.3)) - 0.5) * half_far * 1.6;
         let core_far = 1.0 - smoothstep(half_far * 0.5 - edge, half_far + edge, off_m + 0.4 * rag_far);
         let cast_far = 1.0 - smoothstep(half_far, half_far * ROW_CAST_W + edge, off_m + rag_far);
-        let lengths = smoothstep(0.22, 0.42, value_noise2(vec2<f32>(along * ROW_GAP_FREQ, a * 0.2) + vec2<f32>(1.9, 8.4)));
         let row_far = (core_far * ROW_FAR_COVER * mix(0.55, 1.0, swell) + (cast_far - core_far * cast_far) * ROW_CAST_COVER) * lengths * mix(1.0, streak, 0.4);
         let row = mix(row_far, row_near, lump_seen);
         // The froth catches on a mat's edge, a ragged tan rim.
