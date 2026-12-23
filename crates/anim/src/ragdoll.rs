@@ -40,7 +40,7 @@ use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, Ragdoll, SkeletonPose};
 use engine_world::physics::{
     CharacterController, Collider, ColliderShape, CollisionLayers, ContactEvent, ContactPhase,
-    ExternalForce, Joint, JointKind, PhysicsBackend, RigidBody, Velocity,
+    ExternalForce, Joint, JointKind, PhysicsBackend, RigidBody, SwitchedOff, Velocity,
 };
 use engine_world::{ContactKind, Gravity, Ground, GroundContact, NoiseEvent, SurfaceMaterials};
 
@@ -58,7 +58,8 @@ const MAX_TARGET_SPIN: f32 = 60.0;
 const MAX_PUSH_SPEED: f32 = 3.0;
 /// The fastest a part may move (m/s) and turn (rad/s): faster, it is braked back to it.
 /// Far past these it has been flung by something gone wrong (a contact blown up, a frame
-/// stalled), and the parts are built again from the animated pose ([`BROKEN_SPEED`]).
+/// stalled), and the parts are built again from the animated pose ([`BROKEN_SPEED`]); so too
+/// when the physics switches a part off ([`SwitchedOff`]) after its numbers blew up.
 const MAX_PART_SPEED: f32 = 30.0;
 const MAX_PART_SPIN: f32 = 80.0;
 const BROKEN_SPEED: f32 = 250.0;
@@ -1011,6 +1012,8 @@ type Parts<'w, 's> = Query<
         &'static mut Transform,
         &'static Velocity,
         &'static mut ExternalForce,
+        // The physics switched it off after its numbers blew up (still and finite now).
+        Has<SwitchedOff>,
     ),
     With<RagdollPart>,
 >;
@@ -1592,11 +1595,17 @@ fn follow_parts(
     let mut spin = Vec::with_capacity(n);
     let mut vel = Vec::with_capacity(n);
     for (i, &e) in rig.parts.iter().enumerate() {
-        let Ok((t, v, _)) = parts.get(e) else {
+        let Ok((t, v, _, off)) = parts.get(e) else {
             return Ok(());
         };
-        // A part gone non-finite or flung far too fast poisons the pose and everything it
-        // touches: say so, and the caller builds the parts again.
+        // A part gone non-finite, flung far too fast or switched off by the physics poisons
+        // the pose and everything it touches: say so, and the caller builds the parts again.
+        if off {
+            return Err(format!(
+                "part {} switched off by the physics",
+                def.parts[i].bone
+            ));
+        }
         if !(t.translation.is_finite() && t.rotation.is_finite())
             || !(v.linear.is_finite() && v.angular.is_finite())
             || v.linear.length() > BROKEN_SPEED
@@ -1750,12 +1759,12 @@ fn follow_parts(
     }
     for (i, &e) in rig.parts.iter().enumerate() {
         if kinematic(i)
-            && let Ok((mut t, _, _)) = parts.get_mut(e)
+            && let Ok((mut t, _, _, _)) = parts.get_mut(e)
         {
             (t.translation, t.rotation) = animated[i];
             continue;
         }
-        if let Ok((_, _, mut f)) = parts.get_mut(e) {
+        if let Ok((_, _, mut f, _)) = parts.get_mut(e) {
             let mass = def.parts[i].mass_kg * scale.powi(3);
             let inertia = def.inverse_inertia(i, rot[i], scale).inverse();
             let (force, torque) =

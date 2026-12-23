@@ -265,3 +265,35 @@ fn a_part_gone_non_finite_is_built_again() {
     assert!(!app.world.get::<RagdollRig>(e).unwrap().is_physical());
     assert!(pose_is_finite(&app, e));
 }
+
+#[test]
+fn a_part_the_physics_switched_off_is_built_again() {
+    let (mut app, e) = person(true);
+    punch(&mut app, e, 40.0);
+    for _ in 0..4 {
+        app.update();
+    }
+    let before: Vec<Entity> = parts(&mut app).into_iter().map(|(p, _)| p).collect();
+    assert!(!before.is_empty(), "the blow made the upper body physical");
+    // The physics found a part's numbers blown up and switched it off: still and finite,
+    // where it was, its joints out of the solver.
+    let neck = parts(&mut app)
+        .into_iter()
+        .find(|(_, part)| part.bone == "neck")
+        .unwrap()
+        .0;
+    app.world
+        .entity_mut(neck)
+        .insert(engine_world::physics::SwitchedOff);
+    app.update();
+    let after = parts(&mut app);
+    assert!(
+        after.iter().all(|(p, _)| !before.contains(p)) || after.is_empty(),
+        "the parts are built again"
+    );
+    for _ in 0..3 {
+        app.update();
+        assert!(pose_is_finite(&app, e));
+    }
+    assert!(!parts(&mut app).is_empty(), "back while the blow lasts");
+}
