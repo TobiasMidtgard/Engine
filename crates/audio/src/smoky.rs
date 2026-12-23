@@ -187,12 +187,12 @@ pub(crate) fn smoky_sounds(
         found.push((t.entity, Smoky::Fit { sleeve }, gt.translation()));
     }
     let mut due: Vec<(f64, Entity, DVec3)> = Vec::new();
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, params, gt) in &people {
         if params.get(SMOKE) <= 0.5 {
             continue;
         }
-        seen.push(e);
+        seen.insert(e);
         let p = gt.translation();
         let s = st.sleeves.entry(e).or_insert((p, now + 0.6));
         let moved = (p - s.0).length() / dt;

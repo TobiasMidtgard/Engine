@@ -198,9 +198,9 @@ pub(crate) fn hobbled_sounds(
     let dt = time.delta_secs_f64();
     let st = &mut *state;
     let mut moments: Vec<(DVec3, Hobbled)> = Vec::new();
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, inj, gt, params, ragdoll) in &bodies {
-        seen.push(e);
+        seen.insert(e);
         let out = legs_out(inj);
         let p = gt.translation();
         let limp = ragdoll.is_some_and(|r| r.weight >= 0.5);

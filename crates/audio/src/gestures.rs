@@ -353,9 +353,9 @@ pub(crate) fn gesture_sounds(
         .read()
         .filter_map(|t| Gesture::of(&t.name).map(|g| (t.entity, g)))
         .collect();
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, params) in &people {
-        seen.push(e);
+        seen.insert(e);
         let v = (params.get(CROSS_ARMS), params.get(HANDS_ON_HIPS));
         let was = st.stances.insert(e, v).unwrap_or(v);
         if !st.running {

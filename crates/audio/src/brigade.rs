@@ -112,7 +112,7 @@ pub(crate) fn brigade_sounds(
         }
     }
     let mut carriers: Vec<(f64, Entity, DVec3)> = Vec::new();
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     // Buckets coming into hands: who, where, which way it faced the moment before.
     let mut takes: Vec<(Entity, DVec3, Vec3)> = Vec::new();
     // The hands a bucket can be taken from: held last frame, or fresh from the well.
@@ -124,7 +124,7 @@ pub(crate) fn brigade_sounds(
         let mut ahead = at.forward();
         ahead.y = 0.0;
         let ahead = ahead.normalize_or_zero();
-        seen.push(e);
+        seen.insert(e);
         let (was_carry, was_draw, was_ahead) = st
             .was
             .insert(e, (carry, draw, ahead))

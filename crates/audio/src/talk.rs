@@ -258,13 +258,13 @@ pub(crate) fn talk_sounds(
     }
 
     // Stools set down and sat on.
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, p, t, _) in &bodies {
         let sit = p.get("sit") > 0.5;
         let carry = p.get("carry_stool") > 0.5;
         let was = state.seated.get(&e).copied();
         if sit || carry || was.is_some() {
-            seen.push(e);
+            seen.insert(e);
         }
         let Some((was_sit, was_carry)) = was else {
             if sit || carry {

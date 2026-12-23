@@ -223,7 +223,7 @@ pub(crate) fn boom_sounds(
     let st = &mut *state;
     let ears = audio.listener_position();
     let p_ears = env.air(ears).pressure_pa;
-    let mut seen: Vec<Entity> = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     let mut booms: Vec<(DVec3, f32, f32, f32)> = Vec::new();
     for (e, tf, vel, collider) in &bodies {
         if vel.linear.length() < FASTEST_SUBSONIC {
@@ -240,7 +240,7 @@ pub(crate) fn boom_sounds(
         }
         let v = (vel.linear - air.wind).as_dvec3();
         let c = f64::from(air.speed_of_sound.max(1.0));
-        seen.push(e);
+        seen.insert(e);
         let now_in = in_cone(at, v, c, ears);
         let was_in = st.inside.insert(e, now_in.is_some()).unwrap_or(true);
         if let (Some(tau), false) = (now_in, was_in) {

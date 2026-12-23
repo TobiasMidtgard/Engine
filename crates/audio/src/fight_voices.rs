@@ -336,9 +336,9 @@ pub(crate) fn fight_voices(
         cries.push((h.target, Cry::Guarded));
     }
     // Strikes going in.
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, w) in &windows {
-        seen.push(e);
+        seen.insert(e);
         let Some(phase) = w.phase else {
             st.phases.remove(&e);
             continue;

@@ -262,9 +262,9 @@ pub(crate) fn dropped_sounds(
 ) {
     let st = &mut *state;
     let mut moments: Vec<(DVec3, Fell)> = Vec::new();
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, load, inj, gt) in &bodies {
-        seen.push(e);
+        seen.insert(e);
         let Some(was) = st.held.insert(e, *load) else {
             continue;
         };

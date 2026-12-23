@@ -259,9 +259,9 @@ pub(crate) fn collapse_sounds(
     st.slumped.retain(|_, t| now - *t < STORY_S);
     st.triggered.retain(|_, t| now - *t < STORY_S);
     let mut moments: Vec<(Entity, Collapse)> = Vec::new();
-    let mut seen: Vec<Entity> = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, params, _, ragdoll) in &people {
-        seen.push(e);
+        seen.insert(e);
         let v = params.get(DOWNED);
         let was = st.downed.insert(e, v).unwrap_or(v);
         let other = params.get(KNOCKED_OUT) >= 0.25 || ragdoll.is_some_and(|r| r.weight >= 0.5);

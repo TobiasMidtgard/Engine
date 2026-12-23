@@ -330,9 +330,9 @@ pub(crate) fn floored_sounds(
     }
     st.quiet.retain(|_, t| now - *t < QUIET_S);
     let mut moments: Vec<(DVec3, Floored, Entity, f32)> = Vec::new();
-    let mut seen: Vec<Entity> = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, ragdoll, gt, pose) in &bodies {
-        seen.push(e);
+        seen.insert(e);
         let w = ragdoll.weight;
         // A ragdoll put on limp (the game's `down::limp`) went from standing.
         let was = st

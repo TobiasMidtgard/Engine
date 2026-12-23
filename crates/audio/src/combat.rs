@@ -1453,9 +1453,9 @@ pub(crate) fn melee_sounds(
     }
 
     // Swings, and blades turned aside by a guard.
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, w, load, t) in &windows {
-        seen.push(e);
+        seen.insert(e);
         let Some(phase) = w.phase else {
             state.phases.remove(&e);
             continue;

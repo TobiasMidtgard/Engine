@@ -375,12 +375,12 @@ pub(crate) fn feeding_sounds(
             .is_some_and(|w| w.depth > 0.03 && w.surface_height > p.y - 0.05)
     };
     let mut moments: Vec<(f64, Entity, Feed, DVec3, Feeder)> = Vec::new();
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, p, t, body) in &birds {
         if !p.values.contains_key("fly") || !p.values.contains_key("peck") {
             continue;
         }
-        seen.push(e);
+        seen.insert(e);
         let peck = p.get("peck") > 0.5 && p.get("fly") <= 0.5;
         let was = st.was.insert(e, peck).unwrap_or(false);
         let afloat = p.get("swim") > 0.5;

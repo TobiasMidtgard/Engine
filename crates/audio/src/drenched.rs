@@ -234,10 +234,10 @@ pub(crate) fn drenched_sounds(
     let now = time.real_elapsed_secs_f64();
     let ears = audio.listener_position();
     let rng = st.rng.get_or_insert_with(|| Noise::new(0x4452_454e));
-    let mut seen: Vec<Entity> = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, tf, params) in &bodies {
         let covering = params.get("cover_head") > 0.5;
-        seen.push(e);
+        seen.insert(e);
         let Some(was) = st.covered.insert(e, covering) else {
             // First seen already covering: it was raining before we looked.
             continue;

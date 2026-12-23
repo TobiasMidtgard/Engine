@@ -209,9 +209,9 @@ pub(crate) fn fear_sounds(
     let st = &mut *state;
     let mut found: Vec<(Entity, Fear, DVec3)> = Vec::new();
     let mut panting: Vec<(f64, Entity, DVec3)> = Vec::new();
-    let mut seen = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, params, gt) in &people {
-        seen.push(e);
+        seen.insert(e);
         let p = gt.translation();
         let cower = params.get(COWER);
         let first = !st.people.contains_key(&e);

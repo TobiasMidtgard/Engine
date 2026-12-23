@@ -331,9 +331,9 @@ pub(crate) fn wounded_sounds(
     }
     st.triggered.retain(|_, t| now - t.1 < 3.0);
     let mut moments: Vec<(Entity, Wounded, f32)> = Vec::new();
-    let mut seen: Vec<Entity> = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = Default::default();
     for (e, params, _) in &people {
-        seen.push(e);
+        seen.insert(e);
         let v = (params.get(SLUMPED), params.get(DYING));
         let was = st.up.insert(e, v).unwrap_or(v);
         if !st.running {

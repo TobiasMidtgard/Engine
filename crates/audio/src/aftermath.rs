@@ -588,13 +588,13 @@ pub(crate) fn aftermath_sounds(
         heard.push((d.point, what));
     }
     // Bodies' statuses changing; a body first seen is silent.
-    let mut alive = Vec::new();
+    let mut alive: std::collections::HashSet<Entity> = Default::default();
     for (e, st, t) in &bodies {
         let at = t.translation();
         if at.distance(listener) > STATUS_RANGE_M {
             continue;
         }
-        alive.push(e);
+        alive.insert(e);
         if let Some(was) = state.seen.insert(e, *st) {
             for m in status_moments(&was, st) {
                 heard.push((at, m));
