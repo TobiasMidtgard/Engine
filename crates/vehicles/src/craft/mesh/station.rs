@@ -5,7 +5,7 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use engine_core::math::{Quat, Vec2, Vec3};
+use engine_core::math::{Mat4, Quat, Vec2, Vec3};
 use engine_render::Mesh;
 
 use super::materials::Mat;
@@ -28,10 +28,6 @@ fn y_to_x() -> Quat {
 }
 
 /// +Y turned onto +Z.
-fn y_to_z() -> Quat {
-    Quat::from_rotation_x(FRAC_PI_2)
-}
-
 fn seg_for(r: f32) -> usize {
     ((40.0 + r * 14.0) as usize).clamp(32, 112)
 }
@@ -890,51 +886,8 @@ pub fn float(d: &mut Drawn, p: &Params, paint: Paint) {
     let (l, r) = (p.get("length"), p.get("radius"));
     let strut = systems::float_strut(p);
     match p.choice("kind") {
-        // A seaplane pontoon along Z: rounded bow forward (−Z), a step, a tapering tail.
-        0 => {
-            let cx = strut + r;
-            let h = l * 0.5;
-            let prof = vec![
-                (-h, 0.0),
-                (-h + r * 0.15, r * 0.55),
-                (-h + r * 0.6, r * 0.92),
-                (-h + r * 1.4, r),
-                (h * 0.15, r),
-                (h * 0.15, r * 0.9),
-                (h * 0.85, r * 0.55),
-                (h, r * 0.2),
-                (h, 0.0),
-            ];
-            add(
-                d,
-                Mat::Panels(paint.own),
-                placed(revolve(&prof, 40, 0.35, 35.0), y_to_z(), Vec3::X * cx),
-            );
-            // Two pairs of struts up to the mount.
-            for z in [-l * 0.22, l * 0.18] {
-                for s in [-1.0f32, 1.0] {
-                    add(
-                        d,
-                        Mat::Gunmetal,
-                        rod(
-                            Vec3::new(0.0, s * r * 0.4, z),
-                            Vec3::new(cx - r * 0.9, s * r * 0.25, z),
-                            (r * 0.08).max(0.02),
-                            10,
-                        ),
-                    );
-                }
-            }
-            add(
-                d,
-                Mat::Satin(SIGNAL),
-                placed(
-                    ring(-h + r * 1.4, r, 0.05, 0.005, 40),
-                    y_to_z(),
-                    Vec3::X * cx,
-                ),
-            );
-        }
+        // A seaplane pontoon along Z, bow forward (−Z).
+        0 => pontoon(d, l, r, strut, paint),
         // A stowed airbag: folded flat in a pack on its plate until it is blown up.
         1 if !p.enabled => {
             let s = (r * 0.38).max(0.08);
@@ -1082,6 +1035,242 @@ pub fn custom(d: &mut Drawn, p: &Params, paint: Paint) {
             add(d, mat, rbox(center, half, half.min_element() * 0.08));
         }
         _ => {}
+    }
+}
+
+/// A seaplane float along Z (bow at −Z), hanging along +X from its mount: a chined
+/// V-bottom with a step, a bow that sweeps up, an afterbody rising to the stern, a deck
+/// with a walkway, hatches and cleats, faired struts, a bow bumper and a water rudder.
+fn pontoon(d: &mut Drawn, l: f32, r: f32, strut: f32, paint: Paint) {
+    let cx = strut + r;
+    let h = l * 0.5;
+    const STEP: f32 = 0.56;
+    let b_full = r * 0.92;
+    // Per share s of the length (0 bow): half beam, keel, chine and deck heights (up from
+    // the float's centre line, toward the wing).
+    let section = move |s: f32, aft: bool| -> (f32, f32, f32, f32) {
+        let bow = (1.0 - s / 0.26).max(0.0);
+        let mut b = b_full * (1.0 - bow.powf(1.7) * 0.93);
+        let mut keel = -r + r * 1.25 * bow.powi(2);
+        let mut deck = r * 0.82 - r * 0.32 * bow.powi(2);
+        if aft {
+            let t = ((s - STEP) / (1.0 - STEP)).clamp(0.0, 1.0);
+            keel = -r * 0.86 + r * 1.32 * t.powf(1.15);
+            b *= 1.0 - 0.72 * t.powf(1.4);
+            deck -= r * 0.12 * t * t;
+        }
+        let dead = 0.42 + 0.5 * bow;
+        let chine = (keel + b * 0.9 * dead.tan()).min(deck - r * 0.2);
+        b = b.max(r * 0.05);
+        (b, keel, chine, deck)
+    };
+    // The section outline, starboard half, keel to deck centre: (side, up).
+    let outline = move |s: f32, aft: bool| -> Vec<Vec2> {
+        let (b, k, c, dk) = section(s, aft);
+        vec![
+            Vec2::new(0.0, k),
+            Vec2::new(b * 0.9, c),
+            Vec2::new(b, c + r * 0.06),
+            Vec2::new(b, dk - r * 0.1),
+            Vec2::new(b * 0.86, dk),
+            Vec2::new(0.0, dk + r * 0.04),
+        ]
+    };
+    let to3 = move |q: Vec2, s: f32| Vec3::new(cx - q.y, q.x, -h + l * s);
+    let mirror_y =
+        |m: &Mesh| toolkit::transformed(m.clone(), Mat4::from_scale(Vec3::new(1.0, -1.0, 1.0)));
+    let both = |m: Mesh| merged([mirror_y(&m), m]);
+    // A strip between outline points k0..k1 over shares s0..s1.
+    let strip = |s0: f32, s1: f32, aft: bool, k0: usize, k1: usize| {
+        let n = ((s1 - s0) * 60.0).ceil().max(2.0) as usize;
+        let rows: Vec<Vec<Vec3>> = (0..=n)
+            .map(|i| {
+                let t = i as f32 / n as f32;
+                let s = if aft {
+                    s0 + (s1 - s0) * t
+                } else {
+                    s0 + (s1 - s0) * t.powf(1.5)
+                };
+                let o = outline(s, aft);
+                (k0..=k1).map(|k| to3(o[k], s)).collect()
+            })
+            .collect();
+        let mut m = toolkit::grid(&rows, false, false, |i, j| {
+            Vec2::new(rows[i][j].z, j as f32 * r * 0.5)
+        });
+        orient(&mut m, |q| Vec3::new(q.x - cx, q.y, 0.0));
+        m
+    };
+    let skin = Mat::Panels(paint.own);
+    for (s0, s1, aft) in [(0.0, STEP, false), (STEP, 1.0, true)] {
+        add(d, skin, both(strip(s0, s1, aft, 0, 1)));
+        add(d, skin, both(strip(s0, s1, aft, 1, 3)));
+        add(d, skin, both(strip(s0, s1, aft, 3, 5)));
+    }
+    // The step: the bottom drops back to the afterbody's keel line.
+    let (fo, ao) = (outline(STEP, false), outline(STEP, true));
+    let rows = vec![
+        (0..3).map(|k| to3(fo[k], STEP)).collect::<Vec<_>>(),
+        (0..3).map(|k| to3(ao[k], STEP)).collect::<Vec<_>>(),
+    ];
+    let mut m = toolkit::grid(&rows, false, false, |i, j| Vec2::new(i as f32, j as f32));
+    orient(&mut m, |_| Vec3::Z);
+    add(d, skin, both(m));
+    // Stern cap.
+    let o = outline(1.0, true);
+    let mut ring: Vec<Vec3> = o.iter().map(|&q| to3(q, 1.0)).collect();
+    ring.extend(o.iter().rev().map(|&q| to3(Vec2::new(-q.x, q.y), 1.0)));
+    ring.dedup_by(|a, b| (*a - *b).length() < 1e-4);
+    add(
+        d,
+        skin,
+        toolkit::fan(&ring, Vec3::Z, |q| Vec2::new(q.y, q.x)),
+    );
+    // Chine strakes and a coloured band along each side.
+    let rail: Vec<Vec3> = (0..=40)
+        .map(|i| {
+            let s = 0.04 + 0.9 * i as f32 / 40.0;
+            let aft = s > STEP;
+            let o = outline(s, aft);
+            to3(o[1], s) + Vec3::new(0.0, r * 0.02, 0.0)
+        })
+        .collect();
+    let split = rail
+        .iter()
+        .position(|q| q.z > -h + l * STEP)
+        .unwrap_or(rail.len());
+    for part in [&rail[..split], &rail[split..]] {
+        if part.len() > 2 {
+            add(
+                d,
+                Mat::Satin(0x2a2d31),
+                both(pipe(part, (r * 0.03).max(0.008), 6)),
+            );
+        }
+    }
+    let band = |s: f32, f: f32| {
+        let aft = s > STEP;
+        let o = outline(s, aft);
+        to3(o[2].lerp(o[3], f), s) + Vec3::new(0.0, 0.004, 0.0)
+    };
+    let rows: Vec<Vec<Vec3>> = (0..=40)
+        .map(|i| {
+            let s = 0.06 + 0.88 * i as f32 / 40.0;
+            vec![band(s, 0.55), band(s, 0.75)]
+        })
+        .collect();
+    let mut m = toolkit::grid(&rows, false, false, |i, j| Vec2::new(i as f32, j as f32));
+    orient(&mut m, |_| Vec3::Y);
+    add(d, Mat::Satin(paint.accent), both(m));
+    // A dark non-slip walkway down the deck, hatch caps along it and two cleats.
+    let walk: Vec<Vec<Vec3>> = (0..=30)
+        .map(|i| {
+            let s = 0.22 + 0.6 * i as f32 / 30.0;
+            let (_, _, _, dk) = section(s, s > STEP);
+            let w = section(s, s > STEP).0 * 0.35;
+            vec![
+                Vec3::new(cx - dk - r * 0.04 - 0.004, -w, -h + l * s),
+                Vec3::new(cx - dk - r * 0.04 - 0.004, w, -h + l * s),
+            ]
+        })
+        .collect();
+    let mut m = toolkit::grid(&walk, false, false, |i, j| Vec2::new(i as f32, j as f32));
+    orient(&mut m, |_| Vec3::NEG_X);
+    add(d, Mat::Satin(0x3a3e44), m);
+    for s in [0.12f32, 0.3, 0.48, 0.66, 0.84] {
+        let (b, _, _, dk) = section(s, s > STEP);
+        let y = if s < 0.2 { 0.0 } else { b * 0.6 };
+        let c = Vec3::new(cx - dk - r * 0.03, y, -h + l * s);
+        add(
+            d,
+            Mat::Gunmetal,
+            toolkit::transformed(
+                revolve(
+                    &[
+                        (0.0, 0.0),
+                        (0.0, r * 0.11),
+                        (r * 0.03, r * 0.1),
+                        (r * 0.035, 0.0),
+                    ],
+                    16,
+                    0.0,
+                    40.0,
+                ),
+                Mat4::from_rotation_translation(Quat::from_rotation_z(FRAC_PI_2), c),
+            ),
+        );
+    }
+    for s in [0.05f32, 0.95] {
+        let (_, _, _, dk) = section(s, s > STEP);
+        let c = Vec3::new(cx - dk - r * 0.06, 0.0, -h + l * s);
+        add(
+            d,
+            Mat::Chrome,
+            rbox(c, Vec3::new(r * 0.03, r * 0.025, r * 0.14), r * 0.015),
+        );
+    }
+    // A rubber bumper on the bow and a water rudder folded up behind the stern.
+    let tip = to3(
+        Vec2::new(0.0, (section(0.0, false).1 + section(0.0, false).3) * 0.5),
+        0.0,
+    );
+    add(
+        d,
+        Mat::Trim,
+        moved(
+            scaled(
+                engine_render::mesh::uv_sphere(1.0, 12),
+                Vec3::new(r * 0.18, r * 0.12, r * 0.16),
+            ),
+            tip,
+        ),
+    );
+    let (_, k1, _, _) = section(1.0, true);
+    add(
+        d,
+        Mat::Satin(paint.own),
+        rbox(
+            Vec3::new(cx - k1 + r * 0.25, 0.0, h + r * 0.12),
+            Vec3::new(r * 0.32, r * 0.02, r * 0.14),
+            r * 0.015,
+        ),
+    );
+    add(
+        d,
+        Mat::Gunmetal,
+        rod(
+            Vec3::new(cx - k1 - r * 0.05, 0.0, h - r * 0.02),
+            Vec3::new(cx - k1 + r * 0.02, 0.0, h + r * 0.12),
+            r * 0.025,
+            8,
+        ),
+    );
+    // Faired struts up to the mount: a pair forward and a pair aft, with flying wires.
+    let fair = |a: Vec3, b: Vec3, rad: f32| {
+        let c = (a + b) * 0.5;
+        let m = rod(a - c, b - c, rad, 12);
+        toolkit::transformed(
+            m,
+            Mat4::from_translation(c) * Mat4::from_scale(Vec3::new(1.0, 0.55, 2.4)),
+        )
+    };
+    let sr = (r * 0.07).max(0.02);
+    let mut feet = Vec::new();
+    for z in [-l * 0.2, l * 0.14] {
+        let s = (z + h) / l;
+        let (b, _, _, dk) = section(s, s > STEP);
+        for side in [-1.0f32, 1.0] {
+            let top = Vec3::new(0.0, side * r * 0.35, z - r * 0.15);
+            let foot = Vec3::new(cx - dk, side * b * 0.55, z);
+            add(d, skin, fair(top, foot, sr));
+            feet.push((top, foot));
+        }
+    }
+    for side in 0..2 {
+        let (ft, ff) = feet[side];
+        let (at, af) = feet[side + 2];
+        add(d, Mat::Trim, rod(ft, af, sr * 0.18, 6));
+        add(d, Mat::Trim, rod(at, ff, sr * 0.18, 6));
     }
 }
 
