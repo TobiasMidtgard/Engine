@@ -11461,3 +11461,134 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/altfuture/sounds/174637/"
 author = "altfuture"
 
+
+# More takes for coins, gasps and unlocking (work.json, fright.json, belongings.json)
+# Variety (coins): Dropping a few coins on a table.
+[[file]]
+path = "audio/foley/work/dbs_sounds_coins_613164.ogg"
+url = "https://cdn.freesound.org/previews/613/613164_13589881-hq.ogg"
+sha256 = "3b0d1f13ca7ee170546434245bb6a202e21bf92cfbe21447d0705ca509f5e2b4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DBS_Sounds/sounds/613164/"
+author = "DBS_Sounds"
+# Variety (coins): Coins poured back and forth between two hands.
+[[file]]
+path = "audio/foley/work/anthousai_coins_336570.ogg"
+url = "https://cdn.freesound.org/previews/336/336570_5923045-hq.ogg"
+sha256 = "f63a3dc753c09c458ed8272b85a476d62bc5685cdfdc0c4052f0abd8833b6b0c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/336570/"
+author = "Anthousai"
+# Variety (coins): Coins dropped into a hand.
+[[file]]
+path = "audio/foley/work/keatonmarek_coins_533766.ogg"
+url = "https://cdn.freesound.org/previews/533/533766_11840679-hq.ogg"
+sha256 = "8e31e34ab85e4757cd9abf39e9adf372cc46d1d52b514e5755e04106e2e37b4a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/keatonmarek/sounds/533766/"
+author = "keatonmarek"
+# Variety (coins): Coins dropped into a small bag of coins and tossed on the floor.
+[[file]]
+path = "audio/foley/work/dvdfu_coins_565799.ogg"
+url = "https://cdn.freesound.org/previews/565/565799_11935698-hq.ogg"
+sha256 = "ed5b84115da876056cdd3191868601dd089d647acff052d886861bcac3d46a15"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dvdfu/sounds/565799/"
+author = "dvdfu"
+# Variety (coins): Coins dropped on other coins.
+[[file]]
+path = "audio/foley/work/1histori_coins_412906.ogg"
+url = "https://cdn.freesound.org/previews/412/412906_3767503-hq.ogg"
+sha256 = "a10332915f2d20e93964348840e200eb788299427b69d0971d3a692c6b3d7a7f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/1histori/sounds/412906/"
+author = "1histori"
+# Variety (coins): An assortment of coins dropped.
+[[file]]
+path = "audio/foley/work/thewoodlandnomad_coins_363090.ogg"
+url = "https://cdn.freesound.org/previews/363/363090_6612464-hq.ogg"
+sha256 = "63547224ea799c044b7e9d966c7d946d866ea23a3de66ce5286d8c3d0d714a94"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TheWoodlandNomad/sounds/363090/"
+author = "TheWoodlandNomad"
+# Variety (gasp): A man's surprised gasp, several takes.
+[[file]]
+path = "audio/foley/fright/esperar_gasp_171942.ogg"
+url = "https://cdn.freesound.org/previews/171/171942_377731-hq.ogg"
+sha256 = "7bb9245f07ad78d36a654c19009a3d521e379ef370d7cb1a6c964f237542361c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/esperar/sounds/171942/"
+author = "esperar"
+# Variety (gasp): A short male gasp.
+[[file]]
+path = "audio/foley/fright/jawbutch_gasp_344407.ogg"
+url = "https://cdn.freesound.org/previews/344/344407_4986214-hq.ogg"
+sha256 = "57c77a90fd4136e83fd5a9eeb6681ae7ee9ac34e86f1ae31d97382cbfe4ea5f5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jawbutch/sounds/344407/"
+author = "jawbutch"
+# Variety (gasp): A woman gasping, several takes.
+[[file]]
+path = "audio/foley/fright/drotzruhn_gasp_405203.ogg"
+url = "https://cdn.freesound.org/previews/405/405203_6616150-hq.ogg"
+sha256 = "47b2f9c93b1b2b02ecc394312a21b5c59c275ac70781d0f654dc115ec25e978b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/drotzruhn/sounds/405203/"
+author = "drotzruhn"
+# Variety (gasp): A startled gasp.
+[[file]]
+path = "audio/foley/fright/atomediadesign_gasp_648984.ogg"
+url = "https://cdn.freesound.org/previews/648/648984_3571340-hq.ogg"
+sha256 = "88bc79d06ac86b93344e265370c663ab08c103b4e5f6fb26d01fe00f16b81ecf"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AtoMediaDesign/sounds/648984/"
+author = "AtoMediaDesign"
+# Variety (gasp): A woman gasping when surprised or shocked.
+[[file]]
+path = "audio/foley/fright/floydp_gasp_346213.ogg"
+url = "https://cdn.freesound.org/previews/346/346213_6228432-hq.ogg"
+sha256 = "5e8d0571191e2996ce949cb2ace9acb052641d96b00c07c04bc55b721ce7eeb8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FloydP/sounds/346213/"
+author = "FloydP"
+# Variety (unlock): A key put into a wooden door's lock and turned.
+[[file]]
+path = "audio/foley/pack/mediaman57_unlock_347153.ogg"
+url = "https://cdn.freesound.org/previews/347/347153_5501146-hq.ogg"
+sha256 = "a67c7e5a533adb7bf472ed9cf99b298e478dedb0c0559eb339ee198880618bdb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mediaman57/sounds/347153/"
+author = "Mediaman57"
+# Variety (unlock): An old wooden door's lock clacking open.
+[[file]]
+path = "audio/foley/pack/randbsoundbites_unlock_791845.ogg"
+url = "https://cdn.freesound.org/previews/791/791845_16968183-hq.ogg"
+sha256 = "8855674ed22d32b5a2525efbfc5463f4d39cc5fb0ddb921e3ef0ba92c50afe88"
+license = "CC0-1.0"
+source = "https://freesound.org/people/randbsoundbites/sounds/791845/"
+author = "randbsoundbites"
+# Variety (unlock): Heavy old keys working a door lock.
+[[file]]
+path = "audio/foley/pack/bulbastre_unlock_126914.ogg"
+url = "https://cdn.freesound.org/previews/126/126914_149596-hq.ogg"
+sha256 = "476e84eaf9134e367e367446739c32c81541ac9dacf2fc721ee1d3f75e123c88"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/bulbastre/sounds/126914/"
+author = "bulbastre"
+# Variety (unlock): A key unlocking a door.
+[[file]]
+path = "audio/foley/pack/solar01_unlock_662888.ogg"
+url = "https://cdn.freesound.org/previews/662/662888_14490715-hq.ogg"
+sha256 = "b60633c7e6cf2337ebdbc8bec50f4c88ad3c6b7dcac8d059b6e5935e8d115665"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Solar01/sounds/662888/"
+author = "Solar01"
+# Variety (unlock): A key put in and unlocking.
+[[file]]
+path = "audio/foley/pack/ftpalad_unlock_119918.ogg"
+url = "https://cdn.freesound.org/previews/119/119918_1990698-hq.ogg"
+sha256 = "992fa29cf5911047725dc88a736f8b1214d6d632ff88655b43c7c96f6a3eb4ac"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ftpalad/sounds/119918/"
+author = "ftpalad"
+
