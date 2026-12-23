@@ -10221,6 +10221,106 @@ fn steps() -> Vec<Step> {
             frames: 52,
             check: None,
         },
+        Step {
+            name: "443_beds_by_the_night",
+            // Round 52, a night in bed. Late at Halfbell, the common room's three beds by the
+            // north wall, a lantern lit over them: "Rent a bed", Vessa Thorn along.
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                to_hour(w, 22.6);
+                call(w, "rpg.give", json!({"item": "chit", "count": 40}));
+                let me = bunk_spot(w, 0.0, -1.7);
+                hero_at(w, me, Vec3::Z, 3.2, -0.16);
+                vessa_along(w);
+                if let Some(v) = named(w, VESSA) {
+                    heal_arm(w, v);
+                }
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(v)) = (hero(w), named(w, VESSA)) else {
+                        return;
+                    };
+                    if let Some(mut p) = w.get_mut::<engine_rpg::Party>(h)
+                        && let Some(m) = p.members.iter_mut().find(|m| m.who == Some(v))
+                    {
+                        m.approval = 30;
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.55, 3.2, -0.16));
+                do_soon(w, 28, |w| log_night(w, "443"));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "444_lie_down",
+            // E on the bed: the hero stands at it and lies down; Vessa takes the next one.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(bed)) = (hero(w), bunk_bed(w, "halfbell bed 2")) else {
+                        tracing::warn!("tour: no hero or halfbell bed 2");
+                        return;
+                    };
+                    if !crate::beds::go_to_bed(w, h, bed) {
+                        tracing::warn!("tour: not to bed");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 2.75, 3.6, -0.3));
+                do_soon(w, 50, |w| log_night(w, "444"));
+            },
+            frames: 52,
+            check: None,
+        },
+        Step {
+            name: "445_the_dial",
+            // Lying there, the sleep screen over them: the night's eight hours, paid for.
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, 2.75, 3.6, -0.3));
+                do_soon(w, 22, |w| log_night(w, "445"));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "446_morning",
+            // The hand round: dark, the night gone, and the dark clearing on the hero still
+            // asleep in the morning.
+            enter: |w| {
+                do_soon(w, 2, |w| {
+                    // As Enter on the screen, the sweep run to its end at once (its real
+                    // seconds are not the tour's).
+                    if let Some(mut st) = w.get_resource_mut::<crate::hud::wait::WaitState>() {
+                        st.sweep = Some(1.4);
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 2.6, 3.4, -0.28));
+                do_soon(w, 48, |w| log_night(w, "446"));
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "447_out_of_bed",
+            // Up: out of bed and on their feet at its foot.
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, 2.45, 3.2, -0.24));
+                do_soon(w, 50, |w| log_night(w, "447"));
+            },
+            frames: 52,
+            check: None,
+        },
+        Step {
+            name: "448_good_morning",
+            // Vessa a moment after: up, and "Morning. Ready when you are."
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, 2.9, 3.8, -0.2));
+                do_soon(w, 60, |w| log_night(w, "448"));
+            },
+            frames: 62,
+            check: None,
+        },
     ]
 }
 
@@ -10317,6 +10417,40 @@ fn log_reactions(w: &mut World, tag: &str) {
     });
     let party = crate::reactions::summary(w);
     tracing::info!("tour {tag}: {party}; hero held, pick_lock {held:?}");
+}
+
+/// A point in Halfbell's common room by the middle bed's place (round 52): `across` m east
+/// of it, `along` m toward the beds' heads (+, the north wall) or into the room (−).
+fn bunk_spot(w: &World, across: f64, along: f64) -> DVec3 {
+    w.resource::<stage::Site>()
+        .at(crate::halfbell::HALFBELL + DVec3::new(11.0 + across, 0.0, 3.75 + along))
+}
+
+/// The bed by the `sleep` place named `spot`.
+fn bunk_bed(w: &mut World, spot: &str) -> Option<Entity> {
+    let s = named(w, spot)?;
+    let at = w.get::<Transform>(s)?.translation;
+    let mut q = w.query::<(Entity, &Transform, &crate::beds::Bed)>();
+    q.iter(w)
+        .map(|(e, t, _)| {
+            (
+                e,
+                DVec2::new(t.translation.x - at.x, t.translation.z - at.z).length(),
+            )
+        })
+        .filter(|(_, d)| *d < 1.6)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(e, _)| e)
+}
+
+/// Who is abed and the dark over the night; the clock (round 52).
+fn log_night(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let screen = engine_ui::screens::find_screen(w, crate::hud::wait::SCREEN).is_some();
+    let beds = crate::beds::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}, sleep screen {screen}; {beds}");
 }
 
 /// Round 48's companion.

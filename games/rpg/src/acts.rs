@@ -294,6 +294,13 @@ fn params_of(
         any = true;
         legs = true;
     }
+    // Abed (beds.rs): the graph lies down, sleeps, gets out of bed again.
+    let sleep = get(clips::SLEEP).clamp(0.0, 1.0);
+    mine.set(clips::SLEEP, sleep);
+    if sleep > 0.5 {
+        any = true;
+        legs = true;
+    }
     mine.set(clips::CROUCHED, crouched);
     (any, legs)
 }
@@ -404,10 +411,18 @@ pub fn play(world: &mut World, mut seen: Local<MessageCursor<AnimationTrigger>>)
     let lying = acts.params.get(clips::PRONED) > 0.01;
     // Sat, sitting down or getting up: held where the game put the hero, the whole body.
     let sat = acts.params.get(clips::SIT) > 0.5
-        || acts
-            .states
-            .iter()
-            .any(|s| s == clips::SIT_DOWN || s == clips::SEATED || s == clips::SIT_UP);
+        || acts.params.get(clips::SLEEP) > 0.5
+        || acts.states.iter().any(|s| {
+            [
+                clips::SIT_DOWN,
+                clips::SEATED,
+                clips::SIT_UP,
+                clips::LIE_DOWN,
+                clips::ASLEEP,
+                clips::GET_OUT_OF_BED,
+            ]
+            .contains(&s.as_str())
+        });
     acts.params
         .set(SPEED, if dragging || lying { pace } else { 0.0 });
     // A drop from above comes in at once: its first frame carries on the fall, the hips still
