@@ -784,6 +784,611 @@
      "rms": 0.06287
     }
    ]
+  },
+  {
+   "species": "swish_light",
+   "calls": [
+    "swish_light"
+   ],
+   "file": "audio/foley/combat/kinoton_swish_light_427979.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 0.53,
+     "rms": 0.035898
+    },
+    {
+     "start": 1.29,
+     "end": 1.59,
+     "rms": 0.036848
+    },
+    {
+     "start": 2.3,
+     "end": 2.59,
+     "rms": 0.037462
+    },
+    {
+     "start": 3.43,
+     "end": 3.76,
+     "rms": 0.050549
+    },
+    {
+     "start": 4.67,
+     "end": 4.98,
+     "rms": 0.039102
+    },
+    {
+     "start": 5.77,
+     "end": 6.02,
+     "rms": 0.022225
+    },
+    {
+     "start": 6.83,
+     "end": 7.12,
+     "rms": 0.038831
+    },
+    {
+     "start": 7.98,
+     "end": 8.3,
+     "rms": 0.037197
+    },
+    {
+     "start": 9.16,
+     "end": 9.52,
+     "rms": 0.046025
+    },
+    {
+     "start": 10.24,
+     "end": 10.6,
+     "rms": 0.062366
+    },
+    {
+     "start": 11.41,
+     "end": 11.76,
+     "rms": 0.04563
+    },
+    {
+     "start": 12.45,
+     "end": 12.82,
+     "rms": 0.057576
+    },
+    {
+     "start": 13.55,
+     "end": 13.89,
+     "rms": 0.03932
+    }
+   ]
+  },
+  {
+   "species": "swish_light",
+   "calls": [
+    "swish_light"
+   ],
+   "file": "audio/foley/combat/sonictechtonic_swish_light_243567.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.31,
+     "rms": 0.081618
+    },
+    {
+     "start": 0.48,
+     "end": 0.81,
+     "rms": 0.091301
+    },
+    {
+     "start": 0.98,
+     "end": 1.31,
+     "rms": 0.081856
+    },
+    {
+     "start": 1.51,
+     "end": 1.84,
+     "rms": 0.111181
+    },
+    {
+     "start": 1.98,
+     "end": 2.31,
+     "rms": 0.110745
+    },
+    {
+     "start": 2.5,
+     "end": 2.83,
+     "rms": 0.107126
+    },
+    {
+     "start": 3.04,
+     "end": 3.37,
+     "rms": 0.067766
+    },
+    {
+     "start": 3.52,
+     "end": 3.85,
+     "rms": 0.092075
+    },
+    {
+     "start": 4.11,
+     "end": 4.44,
+     "rms": 0.062247
+    },
+    {
+     "start": 4.54,
+     "end": 4.87,
+     "rms": 0.0883
+    }
+   ]
+  },
+  {
+   "species": "swish_light",
+   "calls": [
+    "swish_light"
+   ],
+   "file": "audio/foley/combat/sonictechtonic_swish_light_243566.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.33,
+     "rms": 0.113735
+    },
+    {
+     "start": 0.5,
+     "end": 0.83,
+     "rms": 0.078201
+    },
+    {
+     "start": 1.03,
+     "end": 1.36,
+     "rms": 0.09585
+    },
+    {
+     "start": 1.55,
+     "end": 1.88,
+     "rms": 0.101188
+    },
+    {
+     "start": 2.04,
+     "end": 2.37,
+     "rms": 0.108812
+    },
+    {
+     "start": 2.55,
+     "end": 2.88,
+     "rms": 0.075293
+    },
+    {
+     "start": 3.04,
+     "end": 3.37,
+     "rms": 0.081674
+    },
+    {
+     "start": 3.52,
+     "end": 3.85,
+     "rms": 0.081588
+    },
+    {
+     "start": 4.01,
+     "end": 4.34,
+     "rms": 0.083743
+    },
+    {
+     "start": 4.52,
+     "end": 4.85,
+     "rms": 0.087415
+    }
+   ]
+  },
+  {
+   "species": "swish_light",
+   "calls": [
+    "swish_light"
+   ],
+   "file": "audio/foley/combat/scotthopkins_swish_light_351724.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.24,
+     "end": 0.55,
+     "rms": 0.043053
+    },
+    {
+     "start": 1.9,
+     "end": 2.19,
+     "rms": 0.03123
+    },
+    {
+     "start": 5.31,
+     "end": 5.58,
+     "rms": 0.006274
+    },
+    {
+     "start": 7.44,
+     "end": 7.73,
+     "rms": 0.019126
+    },
+    {
+     "start": 8.91,
+     "end": 9.19,
+     "rms": 0.012895
+    },
+    {
+     "start": 9.95,
+     "end": 10.22,
+     "rms": 0.011234
+    },
+    {
+     "start": 11.33,
+     "end": 11.6,
+     "rms": 0.011477
+    },
+    {
+     "start": 12.75,
+     "end": 13.02,
+     "rms": 0.00963
+    },
+    {
+     "start": 14.26,
+     "end": 14.51,
+     "rms": 0.00841
+    }
+   ]
+  },
+  {
+   "species": "swish_light",
+   "calls": [
+    "swish_light"
+   ],
+   "file": "audio/foley/combat/alienistcog_swish_light_143296.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.08,
+     "end": 0.29,
+     "rms": 0.01753
+    },
+    {
+     "start": 1.69,
+     "end": 1.96,
+     "rms": 0.034889
+    },
+    {
+     "start": 5.61,
+     "end": 5.82,
+     "rms": 0.019494
+    },
+    {
+     "start": 9.81,
+     "end": 10.02,
+     "rms": 0.021478
+    },
+    {
+     "start": 11.76,
+     "end": 11.96,
+     "rms": 0.028732
+    },
+    {
+     "start": 13.05,
+     "end": 13.25,
+     "rms": 0.022902
+    },
+    {
+     "start": 13.85,
+     "end": 14.06,
+     "rms": 0.017561
+    },
+    {
+     "start": 18.79,
+     "end": 19.02,
+     "rms": 0.016497
+    },
+    {
+     "start": 20.63,
+     "end": 20.85,
+     "rms": 0.03106
+    },
+    {
+     "start": 22.23,
+     "end": 22.44,
+     "rms": 0.034296
+    },
+    {
+     "start": 23.34,
+     "end": 23.54,
+     "rms": 0.027296
+    },
+    {
+     "start": 24.1,
+     "end": 24.31,
+     "rms": 0.024142
+    },
+    {
+     "start": 24.81,
+     "end": 25.16,
+     "rms": 0.026665
+    },
+    {
+     "start": 25.51,
+     "end": 25.73,
+     "rms": 0.023019
+    },
+    {
+     "start": 85.06,
+     "end": 85.27,
+     "rms": 0.018119
+    },
+    {
+     "start": 94.02,
+     "end": 94.26,
+     "rms": 0.020391
+    }
+   ]
+  },
+  {
+   "species": "swish_heavy",
+   "calls": [
+    "swish_heavy"
+   ],
+   "file": "audio/foley/combat/benniknop_swish_heavy_317849.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 5.26,
+     "end": 5.65,
+     "rms": 0.018799
+    },
+    {
+     "start": 6.31,
+     "end": 6.73,
+     "rms": 0.038629
+    },
+    {
+     "start": 7.68,
+     "end": 8.09,
+     "rms": 0.033054
+    },
+    {
+     "start": 8.73,
+     "end": 9.14,
+     "rms": 0.035006
+    },
+    {
+     "start": 10.06,
+     "end": 10.48,
+     "rms": 0.081291
+    },
+    {
+     "start": 11.3,
+     "end": 11.72,
+     "rms": 0.032304
+    },
+    {
+     "start": 12.51,
+     "end": 12.94,
+     "rms": 0.06312
+    },
+    {
+     "start": 13.71,
+     "end": 14.12,
+     "rms": 0.039831
+    },
+    {
+     "start": 15.05,
+     "end": 15.49,
+     "rms": 0.034763
+    },
+    {
+     "start": 16.69,
+     "end": 17.05,
+     "rms": 0.023073
+    },
+    {
+     "start": 17.86,
+     "end": 18.26,
+     "rms": 0.02254
+    },
+    {
+     "start": 19.05,
+     "end": 19.42,
+     "rms": 0.031471
+    },
+    {
+     "start": 20.4,
+     "end": 20.82,
+     "rms": 0.032583
+    },
+    {
+     "start": 21.55,
+     "end": 21.95,
+     "rms": 0.026041
+    },
+    {
+     "start": 22.24,
+     "end": 22.67,
+     "rms": 0.033804
+    },
+    {
+     "start": 23.02,
+     "end": 23.42,
+     "rms": 0.025249
+    }
+   ]
+  },
+  {
+   "species": "swish_heavy",
+   "calls": [
+    "swish_heavy"
+   ],
+   "file": "audio/foley/combat/eminyildirim_swish_heavy_535359.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.36,
+     "end": 1.6,
+     "rms": 0.028636
+    },
+    {
+     "start": 1.77,
+     "end": 2.08,
+     "rms": 0.011673
+    },
+    {
+     "start": 2.14,
+     "end": 2.41,
+     "rms": 0.030759
+    },
+    {
+     "start": 2.58,
+     "end": 2.94,
+     "rms": 0.043714
+    },
+    {
+     "start": 3.15,
+     "end": 3.52,
+     "rms": 0.009798
+    },
+    {
+     "start": 3.66,
+     "end": 3.98,
+     "rms": 0.032028
+    },
+    {
+     "start": 3.97,
+     "end": 4.25,
+     "rms": 0.041866
+    },
+    {
+     "start": 4.29,
+     "end": 4.76,
+     "rms": 0.025058
+    }
+   ]
+  },
+  {
+   "species": "swish_heavy",
+   "calls": [
+    "swish_heavy"
+   ],
+   "file": "audio/foley/combat/securesubset_swish_heavy_784302.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.45,
+     "rms": 0.030707
+    },
+    {
+     "start": 0.9,
+     "end": 1.35,
+     "rms": 0.026971
+    },
+    {
+     "start": 1.83,
+     "end": 2.3,
+     "rms": 0.024904
+    }
+   ]
+  },
+  {
+   "species": "fall",
+   "calls": [
+    "fall"
+   ],
+   "file": "audio/foley/combat/kooust_fall_455536.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.33,
+     "end": 1.25,
+     "rms": 0.099587
+    },
+    {
+     "start": 2.67,
+     "end": 3.74,
+     "rms": 0.088498
+    },
+    {
+     "start": 4.7,
+     "end": 5.51,
+     "rms": 0.116694
+    },
+    {
+     "start": 6.04,
+     "end": 6.88,
+     "rms": 0.095317
+    },
+    {
+     "start": 7.77,
+     "end": 8.64,
+     "rms": 0.110351
+    },
+    {
+     "start": 9.91,
+     "end": 10.79,
+     "rms": 0.103712
+    },
+    {
+     "start": 10.67,
+     "end": 11.64,
+     "rms": 0.089998
+    },
+    {
+     "start": 13.45,
+     "end": 14.37,
+     "rms": 0.093813
+    },
+    {
+     "start": 17.36,
+     "end": 18.27,
+     "rms": 0.11402
+    },
+    {
+     "start": 18.86,
+     "end": 20.01,
+     "rms": 0.088227
+    }
+   ]
+  },
+  {
+   "species": "fall",
+   "calls": [
+    "fall"
+   ],
+   "file": "audio/foley/combat/jmdh_fall_181177.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.05,
+     "end": 2.3,
+     "rms": 0.095484
+    },
+    {
+     "start": 6.6,
+     "end": 7.65,
+     "rms": 0.077859
+    }
+   ]
+  },
+  {
+   "species": "fall",
+   "calls": [
+    "fall"
+   ],
+   "file": "audio/foley/combat/blouhond_fall_440583.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.15,
+     "rms": 0.080315
+    },
+    {
+     "start": 3.2,
+     "end": 4.95,
+     "rms": 0.113533
+    }
+   ]
   }
  ]
 }

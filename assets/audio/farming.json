@@ -347,6 +347,36 @@
      "rms": 0.19333
     }
    ]
+  },
+  {
+   "species": "sheaf_drop",
+   "calls": [
+    "sheaf_drop"
+   ],
+   "file": "audio/foley/farming/duckduckpony_sheaf_drop_204028.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.69,
+     "rms": 0.084985
+    }
+   ]
+  },
+  {
+   "species": "sheaf_drop",
+   "calls": [
+    "sheaf_drop"
+   ],
+   "file": "audio/foley/farming/duckduckpony_sheaf_drop_204031.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.8,
+     "rms": 0.073431
+    }
+   ]
   }
  ]
 }

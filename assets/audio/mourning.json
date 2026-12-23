@@ -219,6 +219,111 @@
      "rms": 0.00183
     }
    ]
+  },
+  {
+   "species": "sniff",
+   "calls": [
+    "sniff"
+   ],
+   "file": "audio/foley/mourning/thunderquads_sniff_467203.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.48,
+     "end": 1.05,
+     "rms": 0.007982
+    },
+    {
+     "start": 1.66,
+     "end": 2.3,
+     "rms": 0.006069
+    },
+    {
+     "start": 3.3,
+     "end": 3.95,
+     "rms": 0.009196
+    },
+    {
+     "start": 4.68,
+     "end": 5.25,
+     "rms": 0.00287
+    },
+    {
+     "start": 5.78,
+     "end": 6.3,
+     "rms": 0.003562
+    }
+   ]
+  },
+  {
+   "species": "sniff",
+   "calls": [
+    "sniff"
+   ],
+   "file": "audio/foley/mourning/reitanna_sniff_241544.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 5.82,
+     "end": 6.24,
+     "rms": 0.077592
+    },
+    {
+     "start": 9.53,
+     "end": 10.04,
+     "rms": 0.091541
+    },
+    {
+     "start": 11.01,
+     "end": 11.39,
+     "rms": 0.027804
+    },
+    {
+     "start": 12.85,
+     "end": 13.31,
+     "rms": 0.047819
+    },
+    {
+     "start": 15.22,
+     "end": 15.52,
+     "rms": 0.096182
+    },
+    {
+     "start": 17.49,
+     "end": 17.92,
+     "rms": 0.034292
+    },
+    {
+     "start": 18.97,
+     "end": 19.49,
+     "rms": 0.051317
+    },
+    {
+     "start": 27.86,
+     "end": 28.21,
+     "rms": 0.060486
+    },
+    {
+     "start": 42.04,
+     "end": 42.56,
+     "rms": 0.083313
+    },
+    {
+     "start": 47.98,
+     "end": 48.4,
+     "rms": 0.044817
+    },
+    {
+     "start": 50.75,
+     "end": 51.04,
+     "rms": 0.091415
+    },
+    {
+     "start": 53.06,
+     "end": 53.36,
+     "rms": 0.072813
+    }
+   ]
   }
  ]
 }

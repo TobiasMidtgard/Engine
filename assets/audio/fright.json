@@ -274,6 +274,91 @@
      "rms": 0.065704
     }
    ]
+  },
+  {
+   "species": "scream_f",
+   "calls": [
+    "scream_f"
+   ],
+   "file": "audio/foley/fright/owly_bee_scream_f_415353.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.75,
+     "rms": 0.1842
+    }
+   ]
+  },
+  {
+   "species": "scream_f",
+   "calls": [
+    "scream_f"
+   ],
+   "file": "audio/foley/fright/the_sound_side_scream_f_319258.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.42,
+     "end": 2.3,
+     "rms": 0.181812
+    },
+    {
+     "start": 2.5,
+     "end": 3.3,
+     "rms": 0.209143
+    },
+    {
+     "start": 3.6,
+     "end": 4.4,
+     "rms": 0.204352
+    },
+    {
+     "start": 5.42,
+     "end": 6.1,
+     "rms": 0.169189
+    },
+    {
+     "start": 7.64,
+     "end": 8.4,
+     "rms": 0.100583
+    }
+   ]
+  },
+  {
+   "species": "scream_f",
+   "calls": [
+    "scream_f"
+   ],
+   "file": "audio/foley/fright/vidrik_scream_f_384213.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.4,
+     "rms": 0.201819
+    },
+    {
+     "start": 1.85,
+     "end": 3.4,
+     "rms": 0.092252
+    },
+    {
+     "start": 3.85,
+     "end": 5.8,
+     "rms": 0.110099
+    },
+    {
+     "start": 10.8,
+     "end": 12.55,
+     "rms": 0.148844
+    },
+    {
+     "start": 25.98,
+     "end": 27.7,
+     "rms": 0.088046
+    }
+   ]
   }
  ]
 }

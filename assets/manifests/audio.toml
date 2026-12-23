@@ -12081,3 +12081,190 @@ license = "CC-BY-3.0"
 source = "https://freesound.org/people/corpocracy/sounds/403355/"
 author = "corpocracy"
 
+
+# More takes for swishes, body falls, tearing cloth, sheaves, sacks, sniffles, groans and screams
+# Variety (swish_light): A bamboo stick swung through the air, 13 separate whooshes.
+[[file]]
+path = "audio/foley/combat/kinoton_swish_light_427979.ogg"
+url = "https://cdn.freesound.org/previews/427/427979_2247456-hq.ogg"
+sha256 = "ca1106a6ea73e4cb19da78df6469f0384dc390faf980dffdd9abbdc29b7c52a6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/427979/"
+author = "Kinoton"
+# Variety (swish_light): Dowel rods swept past the microphone, left to right.
+[[file]]
+path = "audio/foley/combat/sonictechtonic_swish_light_243567.ogg"
+url = "https://cdn.freesound.org/previews/243/243567_4382307-hq.ogg"
+sha256 = "01a3f071569e8b46eeb6c82aaab56499dec22711538ea758d9c6ce81fbe25262"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/sonictechtonic/sounds/243567/"
+author = "sonictechtonic"
+# Variety (swish_light): Dowel rods swept past the microphone, right to left.
+[[file]]
+path = "audio/foley/combat/sonictechtonic_swish_light_243566.ogg"
+url = "https://cdn.freesound.org/previews/243/243566_4382307-hq.ogg"
+sha256 = "79d250e66b5ae8b59d15dde1d70cc5cd575c4db14009560aa92cee36d6a1a9e7"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/sonictechtonic/sounds/243566/"
+author = "sonictechtonic"
+# Variety (swish_light): Thin bamboo reeds swished like sword swings.
+[[file]]
+path = "audio/foley/combat/scotthopkins_swish_light_351724.ogg"
+url = "https://cdn.freesound.org/previews/351/351724_5542629-hq.ogg"
+sha256 = "092514055f02a8656664dfa6af30c390c57411527ae4107f4b59bbb4f7a2074a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/scotthopkins/sounds/351724/"
+author = "scotthopkins"
+# Variety (swish_light): Sticks and branches of various sizes whipped past the microphone.
+[[file]]
+path = "audio/foley/combat/alienistcog_swish_light_143296.ogg"
+url = "https://cdn.freesound.org/previews/143/143296_296888-hq.ogg"
+sha256 = "1d5338b40f20f0149e4b8fb28d31b723200a0049535e98d7ca6dc2d893e6a3dd"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/alienistcog/sounds/143296/"
+author = "alienistcog"
+# Variety (swish_heavy): Sword swipes and whooshes recorded in a studio.
+[[file]]
+path = "audio/foley/combat/benniknop_swish_heavy_317849.ogg"
+url = "https://cdn.freesound.org/previews/317/317849_2821704-hq.ogg"
+sha256 = "371be0938e43b98d66de40c10af4b26548ffde4a5b1a26909c84bd614fe3f465"
+license = "CC0-1.0"
+source = "https://freesound.org/people/benniknop/sounds/317849/"
+author = "benniknop"
+# Variety (swish_heavy): Three weapon swings.
+[[file]]
+path = "audio/foley/combat/securesubset_swish_heavy_784302.ogg"
+url = "https://cdn.freesound.org/previews/784/784302_16752880-hq.ogg"
+sha256 = "02655be8689fd5a3c9a6ad9332be4984f9884f7cee88db144e21c1828fdbdf98"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SecureSubset/sounds/784302/"
+author = "SecureSubset"
+# Variety (swish_heavy): Combat whooshes.
+[[file]]
+path = "audio/foley/combat/eminyildirim_swish_heavy_535359.ogg"
+url = "https://cdn.freesound.org/previews/535/535359_10912485-hq.ogg"
+sha256 = "48484f65927c3184a52b7c4ad899227484203406253077a7895e152bb3486e2f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/535359/"
+author = "EminYILDIRIM"
+# Variety (fall): A body falling on carpet.
+[[file]]
+path = "audio/foley/combat/kooust_fall_455536.ogg"
+url = "https://cdn.freesound.org/previews/455/455536_1842841-hq.ogg"
+sha256 = "4b8fd12908cbfd00f3a4f8e3c1c5e68dee3789f79540336483d30d3efe2d7c05"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kooust/sounds/455536/"
+author = "kooust"
+# Variety (fall): A person falling from standing onto a carpeted floor, two takes.
+[[file]]
+path = "audio/foley/combat/jmdh_fall_181177.ogg"
+url = "https://cdn.freesound.org/previews/181/181177_2417094-hq.ogg"
+sha256 = "0b045ae100252f9b7699b9430b500ca0d342c5df0f44301bbd5eb42db2c7e3c7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jmdh/sounds/181177/"
+author = "jmdh"
+# Variety (fall): A person tripping and falling on a wooden floor, two takes.
+[[file]]
+path = "audio/foley/combat/blouhond_fall_440583.ogg"
+url = "https://cdn.freesound.org/previews/440/440583_2340400-hq.ogg"
+sha256 = "8a2b2449d6df7881887b293230a13f51711e6d97441ce0bcb647803d839c5f21"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/blouhond/sounds/440583/"
+author = "blouhond"
+# Variety (bandage): A bedsheet ripped close to the microphone.
+[[file]]
+path = "audio/foley/tending/valentinpetiteau_bandage_627626.ogg"
+url = "https://cdn.freesound.org/previews/627/627626_10443988-hq.ogg"
+sha256 = "48a56264ecd92d12453d2f813c2a7d5f9476c00d29f88d53552055086abade47"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ValentinPetiteau/sounds/627626/"
+author = "ValentinPetiteau"
+# Variety (bandage): Worn flannel and cotton torn, long and fast rips.
+[[file]]
+path = "audio/foley/tending/christopherjngs_bandage_719003.ogg"
+url = "https://cdn.freesound.org/previews/719/719003_8154783-hq.ogg"
+sha256 = "03e64ed8f66e0c263d2820f8e7cbeaf0c0bed59aafd54d69595b7afc2dca63fb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ChristopherJngs/sounds/719003/"
+author = "ChristopherJngs"
+# Variety (sheaf_drop): A bundle of dry foliage landing.
+[[file]]
+path = "audio/foley/farming/duckduckpony_sheaf_drop_204028.ogg"
+url = "https://cdn.freesound.org/previews/204/204028_1653827-hq.ogg"
+sha256 = "a9be7e616cca611274527b7743504d510061a214aa6d7ca6ac5b8c871bb33270"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/duckduckpony/sounds/204028/"
+author = "duckduckpony"
+# Variety (sheaf_drop): A second bundle of dry foliage landing.
+[[file]]
+path = "audio/foley/farming/duckduckpony_sheaf_drop_204031.ogg"
+url = "https://cdn.freesound.org/previews/204/204031_1653827-hq.ogg"
+sha256 = "6b8f6b8a57e070d686e2d1c5e1c00854f1a71c8d4cb7ea8426a2433c3af6f4ff"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/duckduckpony/sounds/204031/"
+author = "duckduckpony"
+# Variety (sack_lift): Something heavy moved by hand.
+[[file]]
+path = "audio/foley/haul/rutgermuller_sack_lift_51158.ogg"
+url = "https://cdn.freesound.org/previews/51/51158_179538-hq.ogg"
+sha256 = "b514db5efeeef29a2606df29b6176d3a824f4bf739714aac36f946ae9ce6eb2b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RutgerMuller/sounds/51158/"
+author = "RutgerMuller"
+# Variety (sniff): Someone with the sniffles, several sniffs.
+[[file]]
+path = "audio/foley/mourning/thunderquads_sniff_467203.ogg"
+url = "https://cdn.freesound.org/previews/467/467203_9871357-hq.ogg"
+sha256 = "f6f7c5784b1d13f5d33d71fcd52c9d14ca487a15b842d4b4cd1d29e66814a2b5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ThunderQuads/sounds/467203/"
+author = "ThunderQuads"
+# Variety (sniff): A woman crying softly, held back, with sniffles.
+[[file]]
+path = "audio/foley/mourning/reitanna_sniff_241544.ogg"
+url = "https://cdn.freesound.org/previews/241/241544_950925-hq.ogg"
+sha256 = "da3f1f405ddf6f87950a51fd1bfa621b085f15bbafa4306f0166ebe084326ddd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/241544/"
+author = "Reitanna"
+# Variety (groan_f): A woman's pain sounds.
+[[file]]
+path = "audio/foley/stealth/imrius_groan_f_792568.ogg"
+url = "https://cdn.freesound.org/previews/792/792568_17002999-hq.ogg"
+sha256 = "c56e9382015537fd19e10d6c03b8437785972702d13d0b97b8598b5d58a1d1b6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Imrius/sounds/792568/"
+author = "Imrius"
+# Variety (groan_f): A woman panting and groaning in pain.
+[[file]]
+path = "audio/foley/stealth/mvvoiceacting_groan_f_218183.ogg"
+url = "https://cdn.freesound.org/previews/218/218183_3298571-hq.ogg"
+sha256 = "a1be9e17ee2e4dc220139cf69e14b82d57725439548dfa7b4e2e6bfba650d409"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mvVoiceActing/sounds/218183/"
+author = "mvVoiceActing"
+# Variety (scream_f): A young woman screaming, several screams.
+[[file]]
+path = "audio/foley/fright/vidrik_scream_f_384213.ogg"
+url = "https://cdn.freesound.org/previews/384/384213_6528566-hq.ogg"
+sha256 = "0e5aebfda269bdef70e95ff9ab563b085f4afd5c670b42f50d3e72085af9a8b3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vidrik/sounds/384213/"
+author = "Vidrik"
+# Variety (scream_f): A frightened woman screaming while chased.
+[[file]]
+path = "audio/foley/fright/the_sound_side_scream_f_319258.ogg"
+url = "https://cdn.freesound.org/previews/319/319258_989468-hq.ogg"
+sha256 = "627a3a397a3b20f479db5537e1574fa20f44e6bdacf12c87c4998d4ae7f9de7b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/The_Sound_Side/sounds/319258/"
+author = "The_Sound_Side"
+# Variety (scream_f): A single short, high-pitched scream.
+[[file]]
+path = "audio/foley/fright/owly_bee_scream_f_415353.ogg"
+url = "https://cdn.freesound.org/previews/415/415353_6044691-hq.ogg"
+sha256 = "a207f2a9e4576ec583adc00b7e29bf7c68950bb4eacee4442e9095f5c3793b4d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/owly-bee/sounds/415353/"
+author = "owly-bee"
+

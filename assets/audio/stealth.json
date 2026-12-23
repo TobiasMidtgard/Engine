@@ -439,6 +439,96 @@
      "rms": 0.03293
     }
    ]
+  },
+  {
+   "species": "groan_f",
+   "calls": [
+    "groan_f"
+   ],
+   "file": "audio/foley/stealth/mvvoiceacting_groan_f_218183.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.87,
+     "end": 2.72,
+     "rms": 0.00461
+    },
+    {
+     "start": 4.81,
+     "end": 5.97,
+     "rms": 0.005361
+    },
+    {
+     "start": 8.82,
+     "end": 10.02,
+     "rms": 0.006439
+    },
+    {
+     "start": 12.86,
+     "end": 14.25,
+     "rms": 0.003209
+    },
+    {
+     "start": 14.17,
+     "end": 15.78,
+     "rms": 0.00603
+    }
+   ]
+  },
+  {
+   "species": "groan_f",
+   "calls": [
+    "groan_f"
+   ],
+   "file": "audio/foley/stealth/imrius_groan_f_792568.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 5.29,
+     "end": 6.26,
+     "rms": 0.057666
+    },
+    {
+     "start": 9.3,
+     "end": 10.21,
+     "rms": 0.038134
+    },
+    {
+     "start": 16.49,
+     "end": 17.33,
+     "rms": 0.02861
+    },
+    {
+     "start": 18.62,
+     "end": 19.32,
+     "rms": 0.02706
+    },
+    {
+     "start": 26.01,
+     "end": 26.69,
+     "rms": 0.064715
+    },
+    {
+     "start": 31.3,
+     "end": 31.9,
+     "rms": 0.076354
+    },
+    {
+     "start": 33.43,
+     "end": 34.16,
+     "rms": 0.026375
+    },
+    {
+     "start": 34.68,
+     "end": 35.53,
+     "rms": 0.131125
+    },
+    {
+     "start": 37.55,
+     "end": 38.26,
+     "rms": 0.053428
+    }
+   ]
   }
  ]
 }

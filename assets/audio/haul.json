@@ -316,6 +316,26 @@
      "snr": 39.5
     }
    ]
+  },
+  {
+   "species": "sack_lift",
+   "calls": [
+    "sack_lift"
+   ],
+   "file": "audio/foley/haul/rutgermuller_sack_lift_51158.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.97,
+     "rms": 0.121028
+    },
+    {
+     "start": 1.5,
+     "end": 2.4,
+     "rms": 0.127888
+    }
+   ]
   }
  ]
 }
