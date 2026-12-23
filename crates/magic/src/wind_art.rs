@@ -206,10 +206,10 @@ fn funnel(thin: f32) -> Vec<Value> {
         with(
             streak("streaks", 0.55, 0.07),
             json!({
-                "rate": 60.0, "shape": { "kind": "ring", "radius": 1.2, "thickness": 0.9 },
+                "rate": 44.0, "shape": { "kind": "ring", "radius": 1.2, "thickness": 0.9 },
                 "offset": [0.0, 0.4, 0.0], "speed": [0.0, 0.3], "spread_deg": 180.0,
                 "velocity": [0.0, 3.6, 0.0], "orbit_speed": 9.0, "vortex": 4.5, "attract": 46.0,
-                "drag": 0.5, "lifetime": [0.6, 1.1], "size": [0.03, 0.05]
+                "drag": 0.5, "lifetime": [0.4, 0.75], "size": [0.03, 0.05]
             }),
         ),
         with(
@@ -429,11 +429,13 @@ pub fn wind_looks() -> Vec<Value> {
                 }),
             ),
             with(
-                band("dust", 0.24, 0.1),
+                // Seen from behind the caster a gust flies away from the eye, so its
+                // dust shows by how wide it fans and how long it hangs, not by its streaks.
+                band("dust", 0.2, 0.1),
                 json!({
-                    "bursts": [{ "count": 60 }], "shape": { "kind": "cone", "angle_deg": 21.0,
-                    "radius": 0.4 }, "speed": [7.0, 16.0], "drag": 1.7,
-                    "lifetime": [0.5, 0.9], "size": [0.25, 0.45]
+                    "bursts": [{ "count": 90 }], "shape": { "kind": "cone", "angle_deg": 25.0,
+                    "radius": 0.5 }, "speed": [9.0, 22.0], "drag": 2.3,
+                    "lifetime": [0.9, 1.6], "size": [0.28, 0.5]
                 }),
             ),
             with(
@@ -671,25 +673,33 @@ pub fn wind_looks() -> Vec<Value> {
         "name": format!("spell.{WALL}.wall"),
         "description": "A piece of a wind wall (magic, Shaping), lying along the look's up \
             axis: air driven straight up from the ground in a thin sheet twice a man's \
-            height, seen as a pale curtain of the dust it carries, drawn out upward, with a \
-            few fast streaks in it, a haze of dust at its foot and the bend of what stands \
-            behind it.",
+            height, seen as a curtain of long threads of the dust it carries, with a few \
+            fast streaks in it, fine dust at its foot and the bend of what stands behind \
+            it.",
         "prewarm": 0.6,
         "emitters": [
-            with(band("curtain", 0.13, 0.12), json!({
-                "rate": 64.0, "shape": { "kind": "line", "length": 1.6 },
+            // Threads, not puffs: a hand wide and drawn out two to three metres by their
+            // own rise. Half a metre wide they stood as a hedge of cotton wool (third
+            // pictures).
+            with(band("curtain", 0.12, 0.3), json!({
+                "rate": 150.0, "shape": { "kind": "line", "length": 1.6 },
                 "speed": [0.0, 0.0], "acceleration": [0.0, 24.0, 0.0], "drag": 2.2,
-                "lifetime": [0.6, 0.9], "size": [0.5, 0.8]
+                "lifetime": [0.6, 0.9], "size": [0.13, 0.24]
+            })),
+            with(band("wisps", 0.1, 0.18), json!({
+                "rate": 22.0, "shape": { "kind": "line", "length": 1.6 },
+                "speed": [0.0, 0.0], "acceleration": [0.0, 21.0, 0.0], "drag": 2.2,
+                "lifetime": [0.6, 0.9], "size": [0.28, 0.42]
             })),
             with(streak("streaks", 0.62, 0.1), json!({
                 "rate": 22.0, "shape": { "kind": "line", "length": 1.6 },
                 "speed": [0.0, 0.0], "acceleration": [0.0, 26.0, 0.0], "drag": 2.2,
                 "lifetime": [0.5, 0.8], "size": [0.03, 0.05]
             })),
-            with(dust("foot", 0.14), json!({
-                "rate": 30.0, "shape": { "kind": "line", "length": 1.6 },
+            with(dust("foot", 0.12), json!({
+                "rate": 40.0, "shape": { "kind": "line", "length": 1.6 },
                 "speed": [0.2, 1.2], "spread_deg": 180.0, "acceleration": [0.0, 5.0, 0.0],
-                "drag": 2.2, "lifetime": [0.6, 0.95], "size": [0.4, 0.7]
+                "drag": 2.2, "lifetime": [0.6, 0.95], "size": [0.2, 0.36]
             })),
             json!({
                 "name": "bend", "rate": 3.0, "shape": { "kind": "line", "length": 1.2 },
@@ -755,16 +765,16 @@ pub fn wind_looks() -> Vec<Value> {
     // (Low over the ground: half of what spreads downward is under the grass and unseen.)
     let sweep = moment(
         "wind.sweep",
-        "A gust passing over the ground (magic, Shaping): the ground's dust torn off along \
-         the look's up axis and streaming away low, with bits of grass.",
+        "A gust passing over the ground (magic, Shaping): the ground's dust torn off across \
+         the gust's width and rolling away low along the look's up axis, with bits of grass.",
         0.5,
         vec![
             with(
-                band("dust", 0.22, 0.1),
+                band("dust", 0.2, 0.1),
                 json!({
-                    "bursts": [{ "count": 30 }], "shape": { "kind": "line", "length": 2.4 },
-                    "speed": [5.0, 13.0], "spread_deg": 13.0, "drag": 1.6,
-                    "lifetime": [0.5, 0.85], "size": [0.3, 0.5]
+                    "bursts": [{ "count": 48 }], "shape": { "kind": "cone", "angle_deg": 16.0,
+                    "radius": 1.3 }, "speed": [4.0, 11.0], "drag": 2.0,
+                    "lifetime": [1.0, 1.7], "size": [0.3, 0.5]
                 }),
             ),
             with(

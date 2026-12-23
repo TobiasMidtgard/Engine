@@ -56,10 +56,16 @@ pub const SHELL_SECS: f32 = 12.0;
 pub const DOME_POOL: f32 = 3.0;
 /// Seconds a dome stands.
 pub const DOME_SECS: f32 = 10.0;
-/// Share of a dome's lattice that shows to an eye inside it. From within, the whole honeycomb
-/// lies over everything the eye looks at, so there it thins to a faint net, and only the
-/// flares of what strikes it stay bright.
+/// Share of a dome's lattice that shows to an eye inside it or close behind it. From there
+/// the whole honeycomb lies over everything the eye looks at, so it thins to a faint net,
+/// and only the flares of what strikes it stay bright.
 pub const DOME_INSIDE: f32 = 0.25;
+/// An eye nearer a dome's middle than this many radii sees it thinned all the way
+/// ([`DOME_INSIDE`]): a camera a few metres behind someone standing in a small dome looks
+/// through its near wall just as one inside does.
+pub const DOME_NEAR_RADII: f32 = 1.6;
+/// An eye farther than this many radii sees it whole.
+pub const DOME_FAR_RADII: f32 = 3.2;
 /// A ward wall panel's pool against the spell's ward on one body.
 pub const PANEL_POOL: f32 = 1.2;
 /// A ward wall panel, m.
@@ -346,11 +352,12 @@ impl BarrierKind {
     }
 }
 
-/// How much of a dome shows to an eye at `eye`: all of it from outside, [`DOME_INSIDE`] of it
-/// from within, changing over the last tenth of its radius either side of the shell.
+/// How much of a dome shows to an eye at `eye`: all of it from afar, [`DOME_INSIDE`] of it
+/// from within or close by, changing smoothly between [`DOME_NEAR_RADII`] and
+/// [`DOME_FAR_RADII`].
 pub fn dome_shows(at: DVec3, radius: f32, eye: DVec3) -> f32 {
-    let d = (eye - at).length() as f32;
-    let k = ((d - radius * 0.9) / (radius * 0.2).max(1e-3)).clamp(0.0, 1.0);
+    let d = (eye - at).length() as f32 / radius.max(1e-3);
+    let k = ((d - DOME_NEAR_RADII) / (DOME_FAR_RADII - DOME_NEAR_RADII)).clamp(0.0, 1.0);
     let k = k * k * (3.0 - 2.0 * k);
     DOME_INSIDE + (1.0 - DOME_INSIDE) * k
 }
@@ -2293,20 +2300,24 @@ mod tests {
     }
 
     #[test]
-    fn a_dome_is_whole_from_outside_and_a_faint_net_from_within() {
+    fn a_dome_is_whole_from_afar_and_a_faint_net_from_within_or_close_by() {
         let at = DVec3::new(4.0, 0.0, -2.0);
         let eye = |d: f64| at + DVec3::new(d * 0.6, 0.0, d * 0.8);
+        // Inside, and a camera's boom behind someone in a small dome.
         assert_eq!(dome_shows(at, 8.0, eye(0.0)), DOME_INSIDE);
         assert_eq!(dome_shows(at, 8.0, eye(6.0)), DOME_INSIDE);
-        assert_eq!(dome_shows(at, 8.0, eye(9.5)), 1.0);
+        assert_eq!(dome_shows(at, 5.0, eye(6.4)), DOME_INSIDE);
+        // A dome across the field.
+        assert_eq!(dome_shows(at, 5.0, eye(20.0)), 1.0);
         assert_eq!(dome_shows(at, 8.0, eye(40.0)), 1.0);
-        // It changes smoothly through the shell, never at a jump.
-        let mut last = dome_shows(at, 8.0, eye(7.0));
-        for k in 1..=40 {
-            let now = dome_shows(at, 8.0, eye(7.0 + k as f64 * 0.05));
-            assert!(now >= last && now - last < 0.12, "{k}: {last} then {now}");
+        // It changes smoothly on the way out, never at a jump.
+        let mut last = dome_shows(at, 8.0, eye(12.0));
+        for k in 1..=300 {
+            let now = dome_shows(at, 8.0, eye(12.0 + k as f64 * 0.05));
+            assert!(now >= last && now - last < 0.02, "{k}: {last} then {now}");
             last = now;
         }
+        assert_eq!(last, 1.0);
     }
 
     #[test]
