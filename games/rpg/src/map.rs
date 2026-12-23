@@ -977,6 +977,21 @@ fn caps(t: &str) -> El {
         .pick_ignore()
 }
 
+/// The sheet's heading by where you stand, as the minimap names it under its ring: "The
+/// West End" over the farm's country, "The caravanserai yard, Halfbell" as Halfbell over
+/// the caravanserai yard; the farm's own name when nowhere else is named.
+fn sheet_heading(world: &World, title: &str, subtitle: &str) -> (String, String) {
+    let place = world
+        .get_resource::<engine_ui::UiData>()
+        .and_then(|d| d.get_str("rpg.place").map(str::to_string))
+        .unwrap_or_default();
+    match place.rsplit_once(", ") {
+        _ if place.trim().is_empty() => (title.to_string(), subtitle.to_string()),
+        Some((spot, town)) => (upper_first(town), upper_first(spot)),
+        None => (place, subtitle.to_string()),
+    }
+}
+
 fn content(world: &mut World) -> El {
     let on_world = world.resource::<MapState>().world;
     let (title, subtitle) = if on_world {
@@ -985,7 +1000,7 @@ fn content(world: &mut World) -> El {
         (m.title.clone(), format!("You are at {here}"))
     } else {
         let m = world.resource::<LocalMap>();
-        (m.title.clone(), m.subtitle.clone())
+        sheet_heading(world, &m.title, &m.subtitle)
     };
     let sheet = if on_world {
         El::new()
