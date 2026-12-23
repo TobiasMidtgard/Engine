@@ -173,3 +173,115 @@ fn rain_sends_them_away_from_the_water() {
         }
     }
 }
+
+/// A deep lake beyond x 8: its bed 3 m down, its surface 0.3 m under the bank.
+struct Lake;
+
+impl GroundQuery for Lake {
+    fn sample(&self, p: DVec3) -> Option<GroundSample> {
+        Some(GroundSample {
+            height: if p.x >= 8.0 { -3.0 } else { 0.0 },
+            normal: Vec3::Y,
+            surface: Default::default(),
+        })
+    }
+}
+
+impl WaterQuery for Lake {
+    fn sample(&self, p: DVec3) -> Option<WaterSample> {
+        (p.x >= 8.0).then_some(WaterSample {
+            surface_height: -0.3,
+            depth: 2.7,
+            velocity: Vec3::ZERO,
+            normal: Vec3::Y,
+        })
+    }
+}
+
+#[test]
+fn on_a_warm_day_they_jump_in_swim_about_and_climb_out_up_a_ladder_to_dry() {
+    use engine_npc::waterside::Stage;
+    let (mut app, grown, kids) = meadow();
+    app.insert_resource(Ground(Arc::new(Lake)));
+    app.insert_resource(Water(Arc::new(Lake)));
+    {
+        let mut w = app.world.resource_mut::<Waterside>();
+        w.warm = Some(true);
+        w.bathe_in_100 = Some(100);
+        w.bathe_s = Some(45.0);
+    }
+    let all: Vec<Entity> = grown.iter().chain(&kids).copied().collect();
+    let mut in_water: Vec<Entity> = Vec::new();
+    let mut swam: Vec<(Entity, DVec3, f64)> = Vec::new();
+    let (mut climbed, mut dried) = (Vec::new(), Vec::new());
+    let mut floats = true;
+    for _ in 0..(4 * 150) {
+        seconds(&mut app, 0.25);
+        let w = app.world.resource::<Waterside>();
+        for &e in &all {
+            let Some(b) = w.of(e).and_then(|s| s.bath.clone()) else {
+                continue;
+            };
+            let p = pos(&app, e);
+            if p.x > 8.5 && p.y < -0.8 {
+                if !in_water.contains(&e) {
+                    in_water.push(e);
+                }
+                // The shoulders at the surface: floated, not sunk to the bed.
+                let now = app.world.resource::<Time>().elapsed_secs_f64();
+                let settled = b.stage == Stage::Swim && now - b.since > 1.5;
+                if settled && (p.y < -0.3 - 1.3 || p.y > -0.3 - 0.95) {
+                    eprintln!("off the surface: {p:.2}");
+                    floats = false;
+                }
+                match swam.iter_mut().find(|s| s.0 == e) {
+                    Some(s) => s.2 = s.2.max(flat(s.1, p)),
+                    None => swam.push((e, p, 0.0)),
+                }
+            }
+            if b.stage == Stage::Climb && !climbed.contains(&e) {
+                climbed.push(e);
+            }
+            if b.stage == Stage::Dry
+                && p.x < 8.0
+                && p.y > -0.05
+                && param(&app, e, "sit_edge") == 1.0
+                && !dried.contains(&e)
+            {
+                dried.push(e);
+            }
+        }
+    }
+    let far = swam.iter().filter(|s| s.2 > 3.0).count();
+    eprintln!(
+        "in the water {}, swam about {far}, climbed out {}, dried {}",
+        in_water.len(),
+        climbed.len(),
+        dried.len()
+    );
+    assert!(in_water.len() >= 3, "few went in");
+    assert!(
+        in_water.iter().any(|e| kids.contains(e)),
+        "no child went in"
+    );
+    assert!(floats, "a swimmer not at the surface");
+    assert!(far >= 2, "nobody swam about");
+    assert!(climbed.len() >= 2, "nobody climbed out");
+    assert!(dried.len() >= 2, "nobody sat on the edge to dry");
+    assert!(told(&app, "waterside").len() >= 3);
+    let ladders = app
+        .world
+        .query::<&Name>()
+        .iter(&app.world)
+        .filter(|n| n.as_str() == "bathing ladder")
+        .count();
+    assert!(ladders >= 1, "no ladder");
+    // Nobody left in the water: rain brings the rest out.
+    app.world.resource_mut::<Waterside>().warm = Some(false);
+    app.world.resource_mut::<WeatherState>().precipitation_mm_h = 6.0;
+    seconds(&mut app, 60.0);
+    for &e in &all {
+        let p = pos(&app, e);
+        assert!(!(p.x > 8.0 && p.y < -0.5), "left in the water: {p:.1}");
+    }
+}

@@ -2218,6 +2218,8 @@ pub(crate) struct LawWorld<'w, 's> {
     cookouts: ResMut<'w, crate::street::Cookouts>,
     daybench: ResMut<'w, crate::daybench::Daybench>,
     alms: ResMut<'w, crate::alms::Alms>,
+    /// The water disturbed by bathers, for the water module (when it runs).
+    splashes: Option<ResMut<'w, Messages<engine_world::WaterDisturbance>>>,
     cold: ResMut<'w, crate::cold::Cold>,
     catch: ResMut<'w, crate::catch::Catch>,
     snow: ResMut<'w, crate::snow::Snow>,
@@ -5958,10 +5960,29 @@ pub(crate) fn live_days(
                 clock.total_hours(),
                 day,
                 fine,
+                feels >= crate::waterside::BATHE_C,
                 &mut walkable,
                 &deep,
                 &mut events,
             );
+            law.waterside.show(&mut commands, |p| {
+                water.sample(p).map_or(p.y - 0.6, |s| s.surface_height)
+            });
+            for (who, at, line) in std::mem::take(&mut law.waterside.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            let splashes = std::mem::take(&mut law.waterside.splashes);
+            if let Some(m) = law.splashes.as_deref_mut() {
+                for (position, velocity, radius, mass_kg) in splashes {
+                    m.write(engine_world::WaterDisturbance {
+                        position,
+                        velocity,
+                        radius,
+                        mass_kg,
+                        source: None,
+                    });
+                }
+            }
             for (who, name) in std::mem::take(&mut law.waterside.triggers) {
                 triggers.push(AnimationTrigger {
                     entity: who,
@@ -5972,7 +5993,7 @@ pub(crate) fn live_days(
                 if let Ok(mut i) = residents.get_mut(e)
                     && let Some(an) = i.7.as_deref_mut()
                 {
-                    for n in ["fish", "sit_edge", "skip"] {
+                    for n in ["fish", "sit_edge", "skip", "climb"] {
                         if an.values.get(n).copied().unwrap_or(0.0) != 0.0 {
                             an.set(n, 0.0);
                         }
@@ -8074,6 +8095,56 @@ pub(crate) fn live_days(
                     walk: false,
                 });
                 *intent = MoveIntent::default();
+                break 'body;
+            }
+            // Bathing: off the edge into the water, swimming about, up the ladder out.
+            if st.activity == Activity::Waterside
+                && let Some(c) = law.waterside.swim_ctl(
+                    me,
+                    t.translation,
+                    now,
+                    w.water.sample(t.translation).map(|s| s.surface_height),
+                    crate::play::child(who),
+                )
+            {
+                use crate::waterside::SwimCtl;
+                let climbing = matches!(c, SwimCtl::Hold { climb: true, .. });
+                match c {
+                    SwimCtl::Dash(to) => {
+                        *intent = MoveIntent {
+                            dash_to: Some(to),
+                            look: Some(
+                                (to - t.translation)
+                                    .with_y(0.0)
+                                    .normalize_or_zero()
+                                    .as_vec3(),
+                            ),
+                            ..Default::default()
+                        };
+                    }
+                    SwimCtl::Swim { dir, pace, face } => {
+                        *intent = MoveIntent {
+                            direction: dir * pace,
+                            look: (face != Vec3::ZERO).then_some(face),
+                            ..Default::default()
+                        };
+                    }
+                    SwimCtl::Hold { at, yaw, .. } => {
+                        hold = Some(Hold {
+                            at,
+                            yaw: Some(yaw),
+                            blend: 1.0,
+                            walk: false,
+                        });
+                        *intent = MoveIntent::default();
+                    }
+                }
+                if let Some(an) = anim.as_deref_mut() {
+                    let v = if climbing { 1.0 } else { 0.0 };
+                    if an.values.get("climb").copied().unwrap_or(0.0) != v {
+                        an.set("climb", v);
+                    }
+                }
                 break 'body;
             }
             // The beggar sat by the church door, and one at its bowl.

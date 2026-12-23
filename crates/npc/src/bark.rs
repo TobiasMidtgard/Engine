@@ -233,6 +233,8 @@ pub enum BarkLine {
     Bitter,
     /// Sat round a fire of an evening, beginning a yarn: "Did I ever tell you about...".
     Yarn,
+    /// A bather jumping in or in the water, to the rest: "Come on in, it's lovely!"
+    ComeOnIn,
     /// A beggar sat by the church door, to one going by: "Alms, for pity's sake."
     Alms,
     /// A beggar to one who gave: "Bless you, bless you kindly."
@@ -392,6 +394,7 @@ impl BarkLine {
             BarkLine::PassingBy => "passing_by",
             BarkLine::Bitter => "bitter",
             BarkLine::Yarn => "yarn",
+            BarkLine::ComeOnIn => "come_on_in",
             BarkLine::Alms => "alms",
             BarkLine::BlessYou => "bless_you",
             BarkLine::FreshFish => "fresh_fish",
@@ -1006,6 +1009,13 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Herring! Still kicking, these!",
             "Fish, fresh fish! Come and get them!",
             "Caught this morning! Who'll have fish?",
+        ],
+        ComeOnIn => &[
+            "Come on in, it's lovely!",
+            "Last one in's a rotten egg!",
+            "It's not cold once you're in!",
+            "Watch this!",
+            "Race you to the post!",
         ],
         Alms => &[
             "Alms, for pity's sake.",

@@ -38,6 +38,9 @@ pub enum FootKind {
 
 /// A walker never steps off a drop deeper than this (meters): it keeps to the edge.
 pub const LEDGE_M: f64 = 1.2;
+/// A swimmer floats its root this far under the surface for a 1.8 m body (the animation
+/// module's `WATERLINE`: the shoulders at the surface), scaled by its height.
+pub const SWIM_ROOT_BELOW_M: f64 = 0.9 + 0.12 * 1.8;
 
 /// Footstep settings for the fallback mover.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -254,6 +257,11 @@ pub(crate) fn fallback_move(
                 new_pos = d.from.lerp(d.to, ease as f64);
                 new_pos.y = pos.y;
                 dashing = true;
+                // At its end it may be off an edge (a leap into the water): it falls from
+                // there rather than being caught by the careful walker's edge below.
+                if d.t >= 1.0 {
+                    mover.vertical = -0.01;
+                }
                 mover.dash = if d.t >= 1.0 { None } else { Some(d) };
             } else {
                 dashing = false;
@@ -350,12 +358,14 @@ pub(crate) fn fallback_move(
                     mover.vertical = 0.0;
                 }
             }
-            // Float in deep water.
+            // Float in deep water, the shoulders at the surface.
+            let float = SWIM_ROOT_BELOW_M * motor.height as f64 / 1.8;
             if let Some(w) = water.sample(new_pos)
-                && w.surface_height - new_pos.y > motor.height as f64 * 0.75
+                && w.surface_height - new_pos.y > float
             {
-                new_pos.y = w.surface_height - motor.height as f64 * 0.75;
+                new_pos.y = w.surface_height - float;
                 grounded = false;
+                mover.vertical = 0.0;
             }
             // Its own way of moving carries on; the step and the push don't (they are the
             // animation module's, frame by frame).
