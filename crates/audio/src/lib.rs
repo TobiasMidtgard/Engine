@@ -16,6 +16,7 @@ pub mod bells;
 pub mod belongings;
 pub mod beyond;
 pub mod blaze;
+pub mod bleeding;
 pub mod blood;
 pub mod booms;
 pub mod brews;
@@ -328,6 +329,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<greet::Greetings>()
             .init_resource::<hobbled::Hobblings>()
             .init_resource::<disarmed::Drops>()
+            .init_resource::<bleeding::Bleedings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -531,6 +533,7 @@ impl Plugin for AudioPlugin {
                                 greet::greet_sounds,
                                 hobbled::hobbled_sounds,
                                 disarmed::dropped_sounds,
+                                bleeding::bleeding_sounds,
                             ),
                                     ),
                                 ),
@@ -1050,7 +1053,8 @@ pub struct AudioSettings {
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step; a squad's smoke canisters landing and
     /// hissing (`canisters.rs`); a leg cut out from under a fighter and the knee
-    /// dragged on (`hobbled.rs`); a weapon let fall from a ruined arm (`disarmed.rs`).
+    /// dragged on (`hobbled.rs`); a weapon let fall from a ruined arm (`disarmed.rs`);
+    /// open wounds dripping, a stump spurting (`bleeding.rs`).
     pub combat: bool,
     /// Wind in the vegetation around the listener: leaves, conifers, grass, creaking trunks.
     pub woods: bool,

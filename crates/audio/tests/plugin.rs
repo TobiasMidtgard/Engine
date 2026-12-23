@@ -9511,3 +9511,41 @@ fn a_sword_falls_from_a_cut_arm_and_one_sheathed_does_not() {
         &[Fell::Steel { heavy: false }]
     );
 }
+
+#[test]
+fn a_bleeding_body_drips_close_by_until_it_clots_and_one_far_off_is_not_heard() {
+    use engine_audio::bleeding::Bleedings;
+    use engine_world::combat::{BodyInjuries, BodyZone};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = |app: &mut App, z: f64| {
+        app.world
+            .spawn((BodyInjuries::default(), Transform::from_xyz(0.5, 0.0, z)))
+            .id()
+    };
+    let near = body(&mut app, -1.5);
+    let far = body(&mut app, -30.0);
+    app.update();
+    for e in [near, far] {
+        app.world
+            .get_mut::<BodyInjuries>(e)
+            .unwrap()
+            .get_mut(BodyZone::ThighR)
+            .bleeding = 0.8;
+    }
+    for _ in 0..5 {
+        app.update();
+    }
+    assert_eq!(app.world.resource::<Bleedings>().heard(), 1);
+    // Clotted.
+    app.world
+        .get_mut::<BodyInjuries>(near)
+        .unwrap()
+        .get_mut(BodyZone::ThighR)
+        .bleeding = 0.0;
+    for _ in 0..5 {
+        app.update();
+    }
+    assert_eq!(app.world.resource::<Bleedings>().heard(), 0);
+}
