@@ -138,6 +138,35 @@ pub fn radiator(d: &mut Drawn, p: &Params) {
             Mat::Satin(RADIATOR),
             rbox(c, Vec3::new(step * 0.5 - 0.03, t, w * 0.5 - 0.03), 0.006),
         );
+        // Flow tubes across the panel from manifold to manifold, raised on both faces.
+        let tubes = ((step / 0.25).round() as usize).clamp(3, 12);
+        let mut ribs = Vec::new();
+        for j in 0..tubes {
+            let x = c.x - step * 0.5 + 0.06 + (step - 0.12) * (j as f32 + 0.5) / tubes as f32;
+            for side in [-1.0f32, 1.0] {
+                ribs.push(rod(
+                    Vec3::new(x, side * t, -(w * 0.5 - 0.05)),
+                    Vec3::new(x, side * t, w * 0.5 - 0.05),
+                    0.011,
+                    6,
+                ));
+            }
+        }
+        add(d, Mat::Satin(0xd6d7d1), merged(ribs));
+        // Hinge brackets at the joint behind this panel, where the panels fold.
+        if k > 0 {
+            for sz in [-1.0f32, 1.0] {
+                add(
+                    d,
+                    Mat::Gunmetal,
+                    rbox(
+                        Vec3::new(c.x - step * 0.5, 0.0, sz * (w * 0.5 - 0.12)),
+                        Vec3::new(0.05, t * 2.2, 0.06),
+                        0.01,
+                    ),
+                );
+            }
+        }
     }
     // Coolant manifolds along both long edges.
     for s in [-1.0f32, 1.0] {

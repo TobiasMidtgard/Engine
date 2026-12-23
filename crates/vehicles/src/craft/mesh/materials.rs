@@ -298,10 +298,10 @@ impl Mat {
                 base_color_texture: tex("solar_c", solar_color),
                 normal_texture: tex("solar_n", solar_normal),
                 texture_scale: SOLAR_TILE,
-                // Cover glass: glass's own 4% at normal incidence, so the deep blue cells
-                // show through instead of a silver sheet of sky.
-                reflectance: 0.5,
-                ..base([1.0; 4], 0.0, 0.3)
+                // Anti-reflection coated cover glass (about 1.5% at normal incidence), so
+                // the deep blue cells show through instead of a silver sheet of sky.
+                reflectance: 0.3,
+                ..base([1.0; 4], 0.0, 0.38)
             },
             Mat::Soot => StandardMaterial {
                 detail: 0.3,
@@ -770,10 +770,12 @@ fn solar_cell(u: f32, v: f32) -> (f32, f32, f32) {
 fn solar_color() -> Image {
     image_fn(256, 256, true, |u, v| {
         let (cell, bus, finger) = solar_cell(u, v);
-        let c = hex(0x0c1424)
-            .lerp(hex(0x16233f), pfbm(u, v, 4, 81, 2))
-            .lerp(hex(0x9aa0a8), (bus * 0.9 + finger * 0.25).min(1.0));
-        rgba(c.lerp(hex(0xe8e8e8), 1.0 - cell), 1.0)
+        // Deep blue cells, a touch of violet where the coating thins, silver busbars and
+        // fingers, and the gold-brown polyimide backing in the gaps between cells.
+        let c = hex(0x0f1d42)
+            .lerp(hex(0x22336a), pfbm(u, v, 4, 81, 2))
+            .lerp(hex(0x9aa0a8), (bus * 0.8 + finger * 0.18).min(1.0));
+        rgba(c.lerp(hex(0x9c7440), 1.0 - cell), 1.0)
     })
 }
 
