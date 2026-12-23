@@ -9,14 +9,46 @@
 //! * **It burns**: a hard hiss of gas jetting out, sputtering, for as long as the emissions
 //!   come, and dying away when they stop.
 //!
-//! Heard within [`CANISTER_M`]; the nearest [`MOST_CANISTERS`].
+//! Heard within [`CANISTER_M`]; the nearest [`MOST_CANISTERS`]. Recorded where the takes
+//! have loaded ([`takes`]): a tin can dropped on hard ground for the landing, and a canister's
+//! gas jetting out, played end to end, for the hiss; the fuse's pop and the sputter stay
+//! modelled over them.
+
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::SmokeEmission;
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::{Bed, Held};
 use crate::dsp::{Biquad, Noise, decay_coef};
+use crate::foley::Foley;
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
+
+/// Recorded takes (`assets/audio/canisters.json`): `canister_hiss`, gas jetting out of a
+/// small canister, and `can_drop`, a tin can landing on hard ground and bouncing.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/canisters.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/canisters.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// How loud the recorded hiss plays at its full, RMS.
+pub const HISS_RMS: f32 = 0.11;
+/// How loud the recorded landing plays, RMS; and at most how long, s.
+pub const DROP: (f32, f32) = (0.04, 0.9);
 
 /// Heard within this, m.
 pub const CANISTER_M: f32 = 70.0;
@@ -56,6 +88,12 @@ pub struct CanisterSound {
     sputter: f32,
     ending: bool,
     gone: f32,
+    /// Recorded: the landing take, and the hiss played end to end.
+    landing: Option<Foley>,
+    recorded_landing: bool,
+    hissing: Option<Bed>,
+    land_buf: Vec<f32>,
+    hiss_buf: Vec<f32>,
 }
 
 impl CanisterSound {
@@ -85,24 +123,70 @@ impl CanisterSound {
             gone: 1.0,
             t: 0,
             rng,
+            landing: None,
+            recorded_landing: false,
+            hissing: None,
+            land_buf: Vec::new(),
+            hiss_buf: Vec::new(),
         }
+    }
+
+    /// As [`CanisterSound::new`], landing with a `drops` take and hissing with the `hisses`
+    /// played end to end, where there are any.
+    pub fn recorded(fs: f32, seed: u64, drops: &Held, hisses: Held) -> Self {
+        let mut s = Self::new(fs, seed);
+        let mut f = Foley::new(fs, Noise::new(seed ^ 0x9e37));
+        let mut rng = Noise::new(seed ^ 0x51);
+        if drops.play(&mut f, &mut rng, 0.0, DROP.0, DROP.1) {
+            s.landing = Some(f);
+            s.recorded_landing = true;
+        }
+        if !hisses.is_empty() {
+            s.hissing = Some(Bed::new(fs, hisses, 0.4, seed ^ 0x77));
+        }
+        s
+    }
+
+    /// Whether it plays recorded takes.
+    pub fn is_recorded(&self) -> bool {
+        self.recorded_landing || self.hissing.is_some()
     }
 }
 
 impl Sound for CanisterSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
         let fs = self.fs;
+        let len = out.len();
+        // The recorded landing and hiss for this block.
+        self.land_buf.clear();
+        self.land_buf.resize(len, 0.0);
+        if let Some(f) = &mut self.landing {
+            let got = f.fill(&mut self.land_buf);
+            self.land_buf[got..].fill(0.0);
+            if got < len {
+                self.landing = None;
+            }
+        }
+        self.hiss_buf.clear();
+        self.hiss_buf.resize(len, 0.0);
+        let recorded_hiss = self.hissing.is_some();
+        if let Some(bed) = &mut self.hissing {
+            // Its level and sputter are put on below, sample by sample.
+            let lit = self.t + len as u32 >= self.pop_at;
+            bed.fill(&mut self.hiss_buf, if lit { HISS_RMS } else { 0.0 });
+        }
         let mut n = 0;
-        for o in out.iter_mut() {
+        for (i, o) in out.iter_mut().enumerate() {
             if self.gone <= 0.0 {
                 break;
             }
             let t = self.t;
-            let mut x = 0.0;
-            // Clank: an impulse into the can's rings at each hit.
-            for &(at, k) in &self.hits {
-                if t == at {
-                    self.ring_env = self.ring_env.max(k);
+            let mut x = self.land_buf[i];
+            // Clank: an impulse into the can's rings at each hit (modelled, where there's no
+            // recorded landing).
+            for &(at, strength) in &self.hits {
+                if t == at && !self.recorded_landing {
+                    self.ring_env = self.ring_env.max(strength);
                 }
             }
             let kick = if self.hits.iter().any(|&(at, _)| t >= at && t < at + 40) {
@@ -133,10 +217,18 @@ impl Sound for CanisterSound {
                     self.sputter = self.rng.range(0.55, 0.85);
                 }
                 self.sputter += (1.0 - self.sputter) * (1.0 / (0.08 * fs));
-                let w = self.rng.white();
-                let jet = self.hiss.process(w) * 0.8 + self.hiss_low.process(w) * 0.25;
-                x += jet * self.hiss_level * self.sputter * 0.35;
-                if self.ending && self.hiss_level < 1e-3 && self.ring_env < 1e-3 {
+                let jet = if recorded_hiss {
+                    self.hiss_buf[i]
+                } else {
+                    let w = self.rng.white();
+                    (self.hiss.process(w) * 0.8 + self.hiss_low.process(w) * 0.25) * 0.35
+                };
+                x += jet * self.hiss_level * self.sputter;
+                if self.ending
+                    && self.hiss_level < 1e-3
+                    && self.ring_env < 1e-3
+                    && self.landing.is_none()
+                {
                     self.gone = 0.0;
                 }
             }
@@ -164,6 +256,8 @@ struct Burning {
 #[derive(Resource, Default)]
 pub struct Canisters {
     burning: Vec<Burning>,
+    /// Whether the recordings have been asked for.
+    asked: bool,
 }
 
 impl Canisters {
@@ -179,12 +273,20 @@ pub(crate) fn canister_sounds(
     time: Res<Time>,
     mut emissions: MessageReader<SmokeEmission>,
     mut state: ResMut<Canisters>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     let now = time.elapsed_secs_f64();
     let running = audio.is_running() && settings.combat;
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
+    // Start loading the takes before the first canister, so that it is heard recorded.
+    if running && !state.asked && !wait {
+        state.asked = true;
+        Held::gather(&mut recordings, false, "can_drop");
+        Held::gather(&mut recordings, false, "canister_hiss");
+    }
     for e in emissions.read() {
         if !running || !is_canister(e) {
             continue;
@@ -203,8 +305,10 @@ pub(crate) fn canister_sounds(
             continue;
         }
         let seed = audio.next_seed();
+        let drops = Held::gather(&mut recordings, wait, "can_drop");
+        let hisses = Held::gather(&mut recordings, wait, "canister_hiss");
         let voice = audio.play(
-            CanisterSound::new(fs, seed),
+            CanisterSound::recorded(fs, seed, &drops, hisses),
             PlayOptions::at(e.position)
                 .range(2.0, CANISTER_M)
                 .reverb(0.2),
@@ -269,6 +373,39 @@ mod tests {
         let clank = rms(&buf[..(0.1 * fs) as usize]);
         let hiss = rms(&buf[(1.5 * fs) as usize..]);
         assert!(clank > 1e-3 && hiss > 1e-3, "{clank} {hiss}");
+        let peak = buf.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+        assert!(peak < 1.0, "{peak}");
+        s.set_param("end", 1.0);
+        let mut tail = vec![0.0; (fs * 3.0) as usize];
+        assert!(s.fill(&mut tail) < tail.len());
+    }
+
+    #[test]
+    fn a_recorded_canister_lands_with_a_take_and_hisses_until_told_to_end() {
+        use std::path::PathBuf;
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let mut rec = Recordings::with_root(root);
+        let fs = 48_000.0;
+        let drops = Held::gather(&mut rec, true, "can_drop");
+        let hisses = Held::gather(&mut rec, true, "canister_hiss");
+        if drops.is_empty() || hisses.is_empty() {
+            // The fetched recordings aren't here (fetch-assets not run): nothing to hear.
+            return;
+        }
+        let kinds: Vec<&str> = takes().iter().map(|t| t.species.as_str()).collect();
+        assert!(kinds.contains(&"can_drop") && kinds.contains(&"canister_hiss"));
+        let mut s = CanisterSound::recorded(fs, 3, &drops, hisses);
+        assert!(s.is_recorded());
+        // In blocks, as the mixer asks for it.
+        let mut buf = vec![0.0; (fs * 3.0) as usize];
+        for b in buf.chunks_mut(512) {
+            assert_eq!(s.fill(b), b.len());
+        }
+        let rms = |b: &[f32]| (b.iter().map(|x| x * x).sum::<f32>() / b.len() as f32).sqrt();
+        let landing = rms(&buf[..(0.3 * fs) as usize]);
+        let hiss = rms(&buf[(1.5 * fs) as usize..]);
+        assert!(landing > 1e-3, "{landing}");
+        assert!(hiss > 0.02 && hiss < 0.3, "{hiss}");
         let peak = buf.iter().fold(0.0f32, |a, x| a.max(x.abs()));
         assert!(peak < 1.0, "{peak}");
         s.set_param("end", 1.0);

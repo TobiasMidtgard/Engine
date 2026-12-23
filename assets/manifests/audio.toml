@@ -11276,3 +11276,78 @@ sha256 = "901c77607247170502e0b95e2471dd967b42384a9998618e9b150ac68e80a525"
 license = "CC0-1.0"
 source = "https://freesound.org/people/lucaslara/sounds/154477/"
 author = "lucaslara"
+
+# Smoke canisters: the gas hissing out and the tin landing (canisters.rs)
+# Canisters (hiss): A sharp, steady gas hiss from a pipe, like propane.
+[[file]]
+path = "audio/foley/canisters/kyles_hiss_453442.ogg"
+url = "https://cdn.freesound.org/previews/453/453442_612689-hq.ogg"
+sha256 = "229dcc51c7ab69dc3336240a6d483c04f40b2573ea5470b1236e2ea9ff499eb7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/453442/"
+author = "kyles"
+# Canisters (hiss): An air duster can hissing, close in a booth.
+[[file]]
+path = "audio/foley/canisters/mrmccormack_hiss_182359.ogg"
+url = "https://cdn.freesound.org/previews/182/182359_2073257-hq.ogg"
+sha256 = "750b5d810467c2ffd7d10930dc82c973f56f9fbf2b68fa412e687597c6bb09e9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mrmccormack/sounds/182359/"
+author = "mrmccormack"
+# Canisters (hiss): A carbon dioxide fire extinguisher, a long blast.
+[[file]]
+path = "audio/foley/canisters/craigsmith_hiss_676004.ogg"
+url = "https://cdn.freesound.org/previews/676/676004_2524442-hq.ogg"
+sha256 = "1479fa1943eb7705d0de8989667318637cf732a14a2e4ebfe442aa86463a65d4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/676004/"
+author = "craigsmith"
+# Canisters (hiss): A carbon dioxide fire extinguisher burst.
+[[file]]
+path = "audio/foley/canisters/craigsmith_hiss_676003.ogg"
+url = "https://cdn.freesound.org/previews/676/676003_2524442-hq.ogg"
+sha256 = "423d9497571b5a03cc973a30758694a853a7a1bde212f6f92562bb8f7783de3d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/676003/"
+author = "craigsmith"
+# Canisters (hiss): An inflatable surf board let down: air rushing out.
+[[file]]
+path = "audio/foley/canisters/brunoboselli_hiss_457294.ogg"
+url = "https://cdn.freesound.org/previews/457/457294_300738-hq.ogg"
+sha256 = "b75fb4020dddfdcae9d9b833977558c2a4e0312f0ed070700affca803ce7f6ec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/brunoboselli/sounds/457294/"
+author = "brunoboselli"
+# Canisters (can): A small tin dropped, close.
+[[file]]
+path = "audio/foley/canisters/designerschoice_can_835917.ogg"
+url = "https://cdn.freesound.org/previews/835/835917_6951162-hq.ogg"
+sha256 = "ae43ebc4c6b69ee4b85fda2ef3ce2bc9ddb2b807c01bebd32782cc45542a4b4b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/designerschoice/sounds/835917/"
+author = "designerschoice"
+# Canisters (can): Metal objects (poles, cans) dropped on a concrete floor.
+[[file]]
+path = "audio/foley/canisters/ienba_can_545684.ogg"
+url = "https://cdn.freesound.org/previews/545/545684_9616576-hq.ogg"
+sha256 = "850469bba89d256a1ca6f096593279ba95ec606bd3876b7f97974bb23cb9073e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/IENBA/sounds/545684/"
+author = "IENBA"
+# Canisters (can): A grenade tossed onto cement: metal landing and rolling.
+[[file]]
+path = "audio/foley/canisters/cgeffex_can_93839.ogg"
+url = "https://cdn.freesound.org/previews/93/93839_1386366-hq.ogg"
+sha256 = "a697351635fdae635b33e425ee969d338240a36499dd97176d0201dc46ff5c61"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/CGEffex/sounds/93839/"
+author = "CGEffex"
+# Canisters (can): A large tin can handled, dropped and thrown.
+[[file]]
+path = "audio/foley/canisters/tim_verberne_can_537757.ogg"
+url = "https://cdn.freesound.org/previews/537/537757_4838691-hq.ogg"
+sha256 = "ba8c414db14eec0570d1ff5106edabe705282e9d8b519246fb503213dc8ccb55"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Tim_Verberne/sounds/537757/"
+author = "Tim_Verberne"
+

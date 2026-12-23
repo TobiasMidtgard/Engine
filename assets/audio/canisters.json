@@ -1,0 +1,275 @@
+{
+ "_about": "Smoke canisters (canisters.rs): the gas hissing out and the tin landing. Cut by the audio thread from the manifest's audio/foley/canisters files.",
+ "files": [
+  {
+   "species": "canister_hiss",
+   "calls": [
+    "canister_hiss"
+   ],
+   "file": "audio/foley/canisters/kyles_hiss_453442.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 8.5,
+     "rms": 0.02853
+    },
+    {
+     "start": 8.5,
+     "end": 16.5,
+     "rms": 0.028548
+    },
+    {
+     "start": 16.5,
+     "end": 24.5,
+     "rms": 0.029899
+    },
+    {
+     "start": 24.5,
+     "end": 32.8,
+     "rms": 0.031237
+    }
+   ]
+  },
+  {
+   "species": "canister_hiss",
+   "calls": [
+    "canister_hiss"
+   ],
+   "file": "audio/foley/canisters/mrmccormack_hiss_182359.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 6.2,
+     "rms": 0.013429
+    },
+    {
+     "start": 6.6,
+     "end": 13.9,
+     "rms": 0.073344
+    },
+    {
+     "start": 14.2,
+     "end": 18.8,
+     "rms": 0.042139
+    },
+    {
+     "start": 19.2,
+     "end": 23.3,
+     "rms": 0.038313
+    }
+   ]
+  },
+  {
+   "species": "canister_hiss",
+   "calls": [
+    "canister_hiss"
+   ],
+   "file": "audio/foley/canisters/craigsmith_hiss_676004.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 1.4,
+     "end": 4.4,
+     "rms": 0.064279
+    }
+   ]
+  },
+  {
+   "species": "canister_hiss",
+   "calls": [
+    "canister_hiss"
+   ],
+   "file": "audio/foley/canisters/brunoboselli_hiss_457294.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.5,
+     "rms": 0.109679
+    },
+    {
+     "start": 7.0,
+     "end": 14.0,
+     "rms": 0.148006
+    }
+   ]
+  },
+  {
+   "species": "can_drop",
+   "calls": [
+    "can_drop"
+   ],
+   "file": "audio/foley/canisters/designerschoice_can_835917.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.75,
+     "rms": 0.111965
+    },
+    {
+     "start": 1.57,
+     "end": 2.51,
+     "rms": 0.136342
+    },
+    {
+     "start": 4.36,
+     "end": 5.14,
+     "rms": 0.12894
+    },
+    {
+     "start": 6.72,
+     "end": 7.27,
+     "rms": 0.117832
+    },
+    {
+     "start": 8.46,
+     "end": 9.22,
+     "rms": 0.109522
+    },
+    {
+     "start": 10.19,
+     "end": 10.92,
+     "rms": 0.143934
+    },
+    {
+     "start": 12.23,
+     "end": 13.03,
+     "rms": 0.100895
+    },
+    {
+     "start": 14.71,
+     "end": 15.44,
+     "rms": 0.120946
+    },
+    {
+     "start": 16.67,
+     "end": 17.33,
+     "rms": 0.104942
+    }
+   ]
+  },
+  {
+   "species": "can_drop",
+   "calls": [
+    "can_drop"
+   ],
+   "file": "audio/foley/canisters/cgeffex_can_93839.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.73,
+     "end": 1.2,
+     "rms": 0.064733
+    },
+    {
+     "start": 4.75,
+     "end": 5.2,
+     "rms": 0.042133
+    },
+    {
+     "start": 8.48,
+     "end": 8.91,
+     "rms": 0.051449
+    }
+   ]
+  },
+  {
+   "species": "can_drop",
+   "calls": [
+    "can_drop"
+   ],
+   "file": "audio/foley/canisters/ienba_can_545684.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.13,
+     "end": 0.4,
+     "rms": 0.069635
+    },
+    {
+     "start": 2.09,
+     "end": 3.01,
+     "rms": 0.070484
+    },
+    {
+     "start": 4.09,
+     "end": 4.59,
+     "rms": 0.025322
+    },
+    {
+     "start": 6.15,
+     "end": 6.79,
+     "rms": 0.043845
+    },
+    {
+     "start": 8.16,
+     "end": 8.77,
+     "rms": 0.071193
+    },
+    {
+     "start": 10.24,
+     "end": 10.95,
+     "rms": 0.067322
+    }
+   ]
+  },
+  {
+   "species": "can_drop",
+   "calls": [
+    "can_drop"
+   ],
+   "file": "audio/foley/canisters/tim_verberne_can_537757.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.36,
+     "end": 2.28,
+     "rms": 0.072492
+    },
+    {
+     "start": 8.3,
+     "end": 9.22,
+     "rms": 0.059753
+    },
+    {
+     "start": 12.47,
+     "end": 13.39,
+     "rms": 0.049497
+    },
+    {
+     "start": 15.34,
+     "end": 16.26,
+     "rms": 0.038329
+    },
+    {
+     "start": 18.81,
+     "end": 19.73,
+     "rms": 0.058275
+    },
+    {
+     "start": 24.3,
+     "end": 25.22,
+     "rms": 0.054762
+    },
+    {
+     "start": 29.6,
+     "end": 30.52,
+     "rms": 0.065593
+    },
+    {
+     "start": 32.69,
+     "end": 33.61,
+     "rms": 0.049811
+    },
+    {
+     "start": 45.46,
+     "end": 46.38,
+     "rms": 0.046549
+    }
+   ]
+  }
+ ]
+}
