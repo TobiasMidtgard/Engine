@@ -15,6 +15,15 @@
 //! * **Ore struck** (`ore_struck`; the seam is the target): the pick's iron rings on the rock,
 //!   the stone cracks, and the chips patter down round your feet.
 //! * **A bounty paid** (`bounty_paid`, `amount` chits): copper counted into your palm.
+//! * **A barred gate** (a timber bar named "… gate bar", like Halfbell's; whoever moves it):
+//!   raised [`BAR_JUMP_M`] or more, it is dropped across the leaves into its iron staples, a
+//!   heavy wooden thump with the staples clanking at both ends and the leaves shuddering;
+//!   lowered, it knocks up out of its staples, and is laid down where it now lies with a
+//!   thud and a bounce.
+//!
+//! A gate's story events with a person or nobody as the target (Halfbell's watch letting the
+//! hero through, shutting on a hue) are not the cave works: their leaves are doors
+//! ([`crate::doors`]) and their bar is heard as above.
 //!
 //! From recordings where there are takes (a real gate on its cog and chain, anchor and hoist
 //! chains, a ratchet winch, big switches, heavy iron doors slammed, wind through door gaps;
@@ -25,7 +34,8 @@ use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
-use engine_world::StoryEvent;
+use engine_world::animation::AnimationParams;
+use engine_world::{Appearance, StoryEvent};
 
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
@@ -43,6 +53,11 @@ pub const LEVER_M: f32 = 25.0;
 pub const DRAUGHT_M: f32 = 10.0;
 pub const PICK_M: f32 = 35.0;
 pub const PAID_M: f32 = 12.0;
+pub const BAR_M: f32 = 35.0;
+/// A gate bar moved up at least this far is put across, down this far taken off, m.
+pub const BAR_JUMP_M: f64 = 0.5;
+/// How long after it comes off a bar is laid down, s.
+pub const BAR_LAID_AFTER_S: f32 = 1.1;
 
 /// Recorded takes: `gate_grind`, `gate_chain`, `gate_lever`, `gate_slam`, `draught`.
 pub fn takes() -> &'static [TakeFile] {
@@ -78,6 +93,12 @@ pub enum Moment {
     Ore,
     /// Chits paid out.
     Paid(f32),
+    /// A gate's bar dropped across into its staples.
+    Barred,
+    /// A gate's bar lifted out of its staples.
+    Unbarred,
+    /// A gate's bar laid down on the ground.
+    BarLaid,
 }
 
 impl Moment {
@@ -105,6 +126,9 @@ impl Moment {
             Moment::Tumble => "hidden.tumble",
             Moment::Ore => "ore.struck",
             Moment::Paid(_) => "bounty.paid",
+            Moment::Barred => "gate.barred",
+            Moment::Unbarred => "gate.unbarred",
+            Moment::BarLaid => "gate.bar_laid",
         }
     }
 
@@ -115,6 +139,7 @@ impl Moment {
             Moment::Draught => DRAUGHT_M,
             Moment::Ore => PICK_M,
             Moment::Paid(_) => PAID_M,
+            Moment::Barred | Moment::Unbarred | Moment::BarLaid => BAR_M,
         }
     }
 
@@ -126,6 +151,7 @@ impl Moment {
             Moment::Lever(_) | Moment::Unlocked => -3.0,
             Moment::Draught => -4.0,
             Moment::Paid(_) => 0.0,
+            Moment::Barred | Moment::Unbarred | Moment::BarLaid => -3.0,
         }
     }
 
@@ -154,6 +180,28 @@ fn iron(f: &mut Foley, at: f32, hz: f32, force: f32, ring: f32) {
                 (3.9, 0.04 * ring, 0.4),
                 (6.3, 0.025 * ring, 0.25),
             ],
+        ),
+    );
+}
+
+/// Heavy timber knocking: the bar on its staples or the ground, `force` 0..1.
+fn timber(f: &mut Foley, at: f32, force: f32, rng: &mut Noise) {
+    let fs = f.fs;
+    f.burst(
+        at,
+        0.09,
+        Biquad::lowpass(fs, 520.0, 0.7),
+        0.35 * force,
+        0.003,
+    );
+    f.strike(
+        at,
+        0.004,
+        0.7 * force,
+        modes(
+            fs,
+            rng.range(150.0, 210.0),
+            &[(1.0, 0.05, 1.0), (2.6, 0.03, 0.5), (4.3, 0.018, 0.3)],
         ),
     );
 }
@@ -193,6 +241,81 @@ fn chip(f: &mut Foley, at: f32, rng: &mut Noise) {
             &[(1.0, 0.02, 1.0), (2.3, 0.015, 0.4)],
         ),
     );
+}
+
+/// Someone, not a thing: animated or with a look.
+type PersonFilter = Or<(With<AnimationParams>, With<Appearance>)>;
+
+/// Gate bars, found by name ("… gate bar"), heard when they are put across or taken off.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn gate_bars(
+    mut audio: ResMut<Audio>,
+    settings: Res<AudioSettings>,
+    named: Query<(Entity, &Name), Added<Name>>,
+    places: Query<&Transform>,
+    mut recordings: ResMut<Recordings>,
+    mut cues: MessageWriter<AudioCue>,
+    mut bars: Local<Vec<(Entity, DVec3)>>,
+    mut played: Local<u64>,
+) {
+    for (e, n) in &named {
+        if n.as_str().ends_with("gate bar")
+            && let Ok(t) = places.get(e)
+        {
+            bars.push((e, t.translation));
+        }
+    }
+    if bars.is_empty() {
+        return;
+    }
+    let on = audio.is_running() && settings.gates;
+    let ears = audio.listener_position();
+    let fs = audio.sample_rate();
+    let wait = audio.is_offline();
+    bars.retain_mut(|(e, was)| {
+        let Ok(t) = places.get(*e) else {
+            return false;
+        };
+        let now = t.translation;
+        let rise = now.y - was.y;
+        let old = std::mem::replace(was, now);
+        if !on || rise.abs() < BAR_JUMP_M {
+            return true;
+        }
+        let moments: &[(Moment, DVec3, f32)] = if rise > 0.0 {
+            &[(Moment::Barred, now, 0.0)]
+        } else {
+            &[
+                (Moment::Unbarred, old, 0.0),
+                (Moment::BarLaid, now, BAR_LAID_AFTER_S),
+            ]
+        };
+        for &(m, p, delay) in moments {
+            if p.distance(ears) >= m.reach() as f64 {
+                continue;
+            }
+            *played += 1;
+            let seed = 0x4241_0000 ^ played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            let f = sound(fs, m, seed, &mut recordings, wait);
+            let id = audio.play_boxed(
+                Box::new(f),
+                PlayOptions::at(p)
+                    .range(1.5, m.reach())
+                    .reverb(0.45)
+                    .gain_db(m.gain_db())
+                    .delay(delay),
+            );
+            if !id.is_none() {
+                cues.write(AudioCue {
+                    voice: id,
+                    position: Some(p),
+                    name: m.cue().into(),
+                    loudness: 0.3,
+                });
+            }
+        }
+        true
+    });
 }
 
 /// What a cave-works moment sounds like.
@@ -278,6 +401,41 @@ pub(crate) fn sound(
                 t + 2.6
             }
         }
+        Moment::Barred => {
+            // Swung up against the leaves, slid along them, dropped home into both staples.
+            if !rec.take(&mut f, "log_clunk", 0.0, 0.025, 0.6) {
+                timber(&mut f, 0.0, 0.35, &mut rng);
+            }
+            let s = f.burst(0.12, 0.3, Biquad::bandpass(fs, 700.0, 1.2), 0.03, 0.1);
+            s.grains = 0.4;
+            if !rec.take(&mut f, "beam_drop", 0.48, 0.07, 1.2) {
+                timber(&mut f, 0.5, 1.0, &mut rng);
+            }
+            iron(&mut f, 0.5, 380.0, 0.5, 1.2);
+            iron(&mut f, 0.53, 520.0, 0.4, 1.0);
+            // The leaves shudder against it.
+            f.burst(0.52, 0.18, Biquad::lowpass(fs, 160.0, 0.7), 0.25, 0.01);
+            1.9
+        }
+        Moment::Unbarred => {
+            // Knocked up out of the staples, wood on iron, and dragged clear of the leaves.
+            iron(&mut f, 0.0, 520.0, 0.3, 0.8);
+            iron(&mut f, 0.05, 380.0, 0.25, 0.8);
+            if !rec.take(&mut f, "log_clunk", 0.02, 0.02, 0.6) {
+                timber(&mut f, 0.02, 0.3, &mut rng);
+            }
+            let s = f.burst(0.15, 0.35, Biquad::bandpass(fs, 650.0, 1.2), 0.03, 0.1);
+            s.grains = 0.4;
+            1.0
+        }
+        Moment::BarLaid => {
+            // Let down on the ground along the wall: a thud and a bounce.
+            if !rec.take(&mut f, "beam_drop", 0.0, 0.05, 1.2) {
+                timber(&mut f, 0.0, 0.8, &mut rng);
+            }
+            timber(&mut f, 0.13, 0.3, &mut rng);
+            1.4
+        }
         Moment::Draught => {
             if !rec.take(&mut f, "draught", 0.0, 0.025, 3.5) {
                 let w = f.burst(0.0, 3.2, Biquad::bandpass(fs, 1_100.0, 6.0), 0.03, 0.4);
@@ -343,6 +501,7 @@ pub(crate) fn gate_sounds(
     settings: Res<AudioSettings>,
     mut stories: MessageReader<StoryEvent>,
     places: Query<&GlobalTransform>,
+    people: Query<(), PersonFilter>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut played: Local<u64>,
@@ -358,6 +517,11 @@ pub(crate) fn gate_sounds(
         let Some((first, then)) = Moment::of(&s.kind, s.amount) else {
             continue;
         };
+        // A gate opened for a person or shut with no gate named is a town's gate (Halfbell's
+        // watch): doors and a bar, heard as such, not the cave works' bars.
+        if matches!(first, Moment::Lever(_)) && s.target.is_none_or(|t| people.contains(t)) {
+            continue;
+        }
         let at = |e: Option<Entity>| e.and_then(|e| places.get(e).ok()).map(|t| t.translation());
         // A lever is pulled and the chits counted where the player stands; the rest happen
         // at the target (the gate, the stones, the seam).
@@ -468,6 +632,9 @@ mod tests {
             Moment::Tumble,
             Moment::Ore,
             Moment::Paid(30.0),
+            Moment::Barred,
+            Moment::Unbarred,
+            Moment::BarLaid,
         ] {
             let l = level(m);
             assert!(l > draught && l < 0.99, "{m:?} {l} (draught {draught})");

@@ -469,7 +469,12 @@ impl Plugin for AudioPlugin {
                                     raising::raising_sounds,
                                     snared::snared_sounds,
                                     knitting::knitting_sounds,
-                                    (torches::torch_sounds, punts::punt_sounds, floes::floe_sounds),
+                                    (
+                                        torches::torch_sounds,
+                                        punts::punt_sounds,
+                                        floes::floe_sounds,
+                                        gates::gate_bars,
+                                    ),
                                 ),
                             ),
                         ),

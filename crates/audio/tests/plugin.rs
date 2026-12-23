@@ -5070,6 +5070,64 @@ fn a_gate_winds_up_on_its_lever_a_seam_is_struck_and_far_stones_are_not_heard() 
 }
 
 #[test]
+fn a_town_gate_is_heard_barred_and_unbarred_not_as_cave_bars() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let aside = Transform::from_xyz(3.0, 0.08, -6.0);
+    let bar = app
+        .world
+        .spawn((Name::new("halfbell gate bar"), aside))
+        .id();
+    let guard = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(1.0, 0.0, -4.0),
+        ))
+        .id();
+    let hero = app.world.spawn(Transform::from_xyz(0.0, 0.0, -5.0)).id();
+    app.update();
+    let heard = |app: &App| {
+        let mut h: Vec<String> = app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .map(|c| c.name.clone())
+            .filter(|n| n.starts_with("gate"))
+            .collect();
+        h.sort();
+        h
+    };
+    // Nine: the bar goes across.
+    *app.world.get_mut::<Transform>(bar).unwrap() = Transform::from_xyz(0.0, 1.25, -5.0);
+    app.update();
+    assert_eq!(heard(&app), ["gate.barred"]);
+    // The watch lets the hero through, and a hue shuts it: no cave lever or bars.
+    for (kind, target) in [("gate_opened", Some(guard)), ("gate_shut", None)] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(hero),
+            target,
+            item: "word".into(),
+            ..Default::default()
+        });
+    }
+    app.update();
+    assert!(heard(&app).is_empty(), "{:?}", heard(&app));
+    // Dawn: off and laid along the wall.
+    *app.world.get_mut::<Transform>(bar).unwrap() = aside;
+    app.update();
+    assert_eq!(heard(&app), ["gate.bar_laid", "gate.unbarred"]);
+    // Moved along the ground, it is not heard.
+    app.world.get_mut::<Transform>(bar).unwrap().translation.x += 1.0;
+    app.update();
+    assert!(heard(&app).is_empty());
+}
+
+#[test]
 fn villagers_heard_talking_by_turns_nearby_and_a_stool_set_down() {
     use engine_world::animation::AnimationParams;
     let mut app = app();
