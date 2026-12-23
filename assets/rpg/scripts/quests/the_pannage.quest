@@ -1,0 +1,127 @@
+{
+  "id": "the_pannage",
+  "title": "The Pannage",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. From Michaelmas to Martinmas the swine went into the lord's wood for the mast, \"one pence a year for every pig that uses the wood\", and \"all pigs must have iron rings placed in their nose\" (the Yalding custumal); an unringed pig was presented for \"rooting up the grazing\" (Earls Colne 1453) and a stray beast lay in the pinfold till the pound loose was paid (research §81). The reeve asks the player to keep the second tally at the chase gate (martinmas.rs, Round 75).",
+  "start_on": {
+    "event": "mt_asked"
+  },
+  "roles": [
+    {
+      "id": "reeve",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "mt_asked": "martinmas.rs: the player said they'd keep the second tally",
+    "mt_began": "martinmas.rs: the pigs went into the wood",
+    "mt_station": "martinmas.rs: the last station reached",
+    "mt_kept": "martinmas.rs: how many stations the player was at",
+    "mt_count": "martinmas.rs: \"\", seen, true, let, bribed, passed",
+    "mt_rings": "martinmas.rs: \"\", seen, rung, pinfold, unringed, passed, none",
+    "mt_ended": "martinmas.rs: Martinmas is over"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. {reeve} counts the pigs into the chase for the mast, a penny a pig to the lord, and wants a second tally kept at the wood gate.",
+      "objectives": [
+        {
+          "text": "Be at the chase gate when the pigs go in",
+          "at": "martinmas.wood_gate",
+          "done_when": "($mt_began or false) == true"
+        }
+      ],
+      "next": [
+        {
+          "to": "gate",
+          "when": "($mt_began or false) == true"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "gate",
+      "log": "STAND-IN. The houses drive their pigs through the gate, and every snout is a notch on the reeve's stock and on your foil. One house drives more than it says, and one house's pigs have no rings.",
+      "objectives": [
+        {
+          "text": "Keep the second tally",
+          "at": "martinmas.wood_gate",
+          "done_when": "($mt_count or \"\") != \"\" and ($mt_count or \"\") != \"seen\""
+        },
+        {
+          "text": "Settle the unringed pigs",
+          "at": "martinmas.wood_gate",
+          "done_when": "($mt_rings or \"\") != \"\" and ($mt_rings or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "true_tally",
+          "when": "($mt_count or \"\") == \"true\" and ($mt_rings or \"\") != \"\" and ($mt_rings or \"\") != \"seen\""
+        },
+        {
+          "to": "took_word",
+          "when": "($mt_count or \"\") == \"let\" and ($mt_rings or \"\") != \"\" and ($mt_rings or \"\") != \"seen\""
+        },
+        {
+          "to": "bought",
+          "when": "($mt_count or \"\") == \"bribed\" and ($mt_rings or \"\") != \"\" and ($mt_rings or \"\") != \"seen\""
+        },
+        {
+          "to": "missed",
+          "when": "($mt_count or \"\") == \"passed\" and ($mt_rings or \"\") != \"\" and ($mt_rings or \"\") != \"seen\""
+        }
+      ],
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "id": "true_tally",
+      "complete": true,
+      "log": "STAND-IN. Stock and foil agree, every snout notched, and the lord has a penny for every pig in the wood.",
+      "position": [
+        840,
+        -120
+      ]
+    },
+    {
+      "id": "took_word",
+      "complete": true,
+      "log": "STAND-IN. You notched what a neighbour said, not what they drove. The sticks agree with each other, if not with the pigs.",
+      "position": [
+        840,
+        -40
+      ]
+    },
+    {
+      "id": "bought",
+      "fail": true,
+      "log": "STAND-IN. A penny in your hand, and a short notch on your foil.",
+      "position": [
+        840,
+        40
+      ]
+    },
+    {
+      "id": "missed",
+      "fail": true,
+      "log": "STAND-IN. The pigs went into the wood with one tally, and nobody to witness it.",
+      "position": [
+        840,
+        120
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

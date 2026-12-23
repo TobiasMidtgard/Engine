@@ -376,6 +376,7 @@ pub mod hotpatch;
 pub mod lines;
 pub mod live;
 pub mod loose_ends;
+pub mod martinmas;
 mod math;
 pub mod michaelmas;
 pub mod mods;
@@ -770,6 +771,7 @@ impl Plugin for ScriptPlugin {
         bounds::register(app);
         harvest::register(app);
         michaelmas::register(app);
+        martinmas::register(app);
         standing::register(app);
     }
 }

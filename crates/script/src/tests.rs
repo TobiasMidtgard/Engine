@@ -18,6 +18,7 @@ mod bounds;
 mod constable;
 mod curfew;
 mod harvest;
+mod martinmas;
 mod michaelmas;
 mod necromancer;
 mod offices;

@@ -1,0 +1,82 @@
+{
+  "id": "the_last_share",
+  "title": "The Last Share",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. At Martinmas the beasts that couldn't be wintered were killed and salted: \"Martilmass Beefe\" hung in the chimney, a cow bought between neighbours, and the puddings sent \"as gifts, from house to house\" (Hone, after Brand); and St Martin at the gate of Amiens \"divided his cloak into two equal parts, and gave one part to the poor man\" (Sulpicius Severus; research §81). The killing on the green (martinmas.rs, Round 75).",
+  "start_on": {
+    "event": "mt_slaughter"
+  },
+  "roles": [
+    {
+      "id": "poor",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "mt_share": "martinmas.rs: \"\", seen, poor, debtor, reeve, kept, passed"
+  },
+  "start": "killing",
+  "stages": [
+    {
+      "id": "killing",
+      "log": "STAND-IN. The mart cow is down on the green, the puddings go round the doors, and one share is left to send.",
+      "objectives": [
+        {
+          "text": "Send the last share",
+          "at": "westend.green",
+          "done_when": "($mt_share or \"\") != \"\" and ($mt_share or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "given",
+          "when": "($mt_share or \"\") == \"poor\" or ($mt_share or \"\") == \"debtor\""
+        },
+        {
+          "to": "reeve",
+          "when": "($mt_share or \"\") == \"reeve\""
+        },
+        {
+          "to": "kept",
+          "when": "($mt_share or \"\") == \"kept\" or ($mt_share or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "given",
+      "complete": true,
+      "log": "STAND-IN. Half the cloak at the gate of Amiens: the last share went to the house with least.",
+      "position": [
+        420,
+        -80
+      ]
+    },
+    {
+      "id": "reeve",
+      "complete": true,
+      "log": "STAND-IN. The last share went to the reeve's table, which was full already.",
+      "position": [
+        420,
+        0
+      ]
+    },
+    {
+      "id": "kept",
+      "fail": true,
+      "log": "STAND-IN. The last share stayed where it was, and the house with least ate what it had.",
+      "position": [
+        420,
+        80
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 10
+  },
+  "track": true
+}

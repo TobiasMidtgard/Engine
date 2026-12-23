@@ -1,0 +1,268 @@
+// Martinmas (martinmas.rs, Round 75). From Michaelmas to Martinmas the swine went into the
+// lord's wood for the mast, "one pence a year for every pig that uses the wood", and "all pigs
+// must have iron rings placed in their nose" (the Yalding custumal). Unringed pigs were
+// presented for "rooting up the grazing" (Earls Colne 1453), and a stray beast lay in the
+// pinfold till its owner paid the pound loose. Martinmas was the term day "when rent had to be
+// paid", and a distress taken for it had to be reasonable (the Statute of Marlborough 1267,
+// c. 4). Then the killing: "Martilmass Beefe" smoked in the chimney, a mart cow bought between
+// neighbours, and puddings sent "as gifts, from house to house" (Hone, after Brand); and St
+// Martin at the gate of Amiens, who "divided his cloak into two equal parts, and gave one part
+// to the poor man" (Sulpicius Severus).
+// mt_asking(), mt_asked(), mt_pannage_day(), mt_martinmas(), mt_season(), mt_ended(),
+// mt_reeve(), mt_hayward(), mt_keeper(), mt_swineherd(), mt_foreman(), mt_poor(), mt_gate_h(),
+// mt_rent_h(), mt_mart_h(), mt_penny(), mt_pigs(), mt_short_house(), mt_short_drove(),
+// mt_short_says(), mt_unringed_house(), mt_unringed_n(), mt_ring_cost(), mt_pound_loose(),
+// mt_stock(), mt_foil(), mt_count(), mt_rings(), mt_debtor(), mt_debtor_poor(), mt_owed(),
+// mt_rent(), mt_hard_reeve(), mt_distrained(), mt_share(), mt_kept_n(); of the speaker
+// is_mt_reeve(), is_mt_hayward(), is_mt_swineherd(), is_mt_keeper(), is_mt_foreman(),
+// is_mt_poor(), mt_pigs_of().
+// `<<mt_ask>>`, `<<mt_on_count true>>` (or let, bribed), `<<mt_on_rings ring>>` (or pinfold,
+// let), `<<mt_on_distress pay>>` (or grace pass, grace fail, pig, leave), `<<mt_on_share poor>>`
+// (or debtor, reeve, keep).
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------- the asking
+
+title: MtAsks
+topic: About the pannage...
+when: is_mt_reeve() and mt_asking()
+---
+_: The pigs go into the chase for the mast on the first of October. A penny a pig to the lord, and I count them in at the wood gate at {mt_gate_h()} in the morning. #line:6a0c71d4
+_: A count needs two tallies, the reeve's and a witness's. You kept the court at Michaelmas. Keep the second tally at the gate. #line:ad4384d9
+-> I'll keep it. #line:ee3b1e26
+    <<mt_ask>>
+    _: Good. A notch on your foil for every snout through the gate, and we lay the sticks together at the end. #line:da6b8fb5
+-> Why pay for acorns? #line:a33e0d24
+    _: The acorns are the lord's, and the beech mast with them. Six weeks of it, and a pig comes out of the wood fat enough for Martinmas. #line:40aede60
+    <<mt_ask>>
+    _: So the lord has a penny for every pig. Be at the gate. #line:2273d7c2
+-> What happens at Martinmas? #line:21b7df4e
+    _: The eleventh of November. The rent's due under the oak, and then the killing. What can't be fed through the winter is salted, and what's salted is shared. #line:f95711f7
+    <<mt_ask>>
+    _: But first the pigs go in. Be at the gate. #line:dba18cf4
+===
+
+title: MtSwineTalk
+topic: Where do the pigs go?
+when: is_mt_swineherd() and mt_season()
+---
+_: Into the chase with me and my horn. Two days and they know the horn, and they come to it at dusk. #line:88f9c146
+_: Acorns first, while they last, then the beech mast. A pig that's rooted a month under the oaks you can smell before you see. #line:995348ae
+===
+
+title: MtRingTalk
+topic: Why the iron in their noses?
+when: is_mt_hayward() and mt_season()
+---
+_: A pig roots. Let one loose on the common and it'll turn the grazing over like a plough. #line:eb6fb010
+_: So the custom says every pig that goes into the wood has iron rings in its nose. An unringed pig is mine to drive to the pinfold, and its owner pays the pound loose to have it back. #line:4efedb37
+===
+
+title: MtCloakTalk
+topic: Who was Saint Martin?
+when: is_mt_keeper() and mt_season()
+---
+_: A soldier, at the gate of Amiens, in a winter so hard that people died in the street. A beggar sat at the gate with nothing on. #line:11e82134
+_: Martin had nothing but his arms and his cloak, so he cut the cloak in two with his sword and gave the beggar half. That night he dreamed Christ was wearing it. #line:d2e0341a
+_: So at Martinmas the last share of the killing goes to the house with least. #line:6348c644
+===
+
+title: MtMartTalk
+topic: What's a mart?
+when: is_mt_foreman() and mt_season()
+---
+_: A cow bought between houses for the killing. Four of us went in on this one. #line:c03a7ede
+_: Split four ways, salted, and hung up the chimney. Martinmas beef, smoked hard enough to last till Easter. #line:a5c20448
+===
+
+title: MtPoorTalk
+topic: Is your rent ready?
+when: is_mt_poor() and mt_season()
+---
+<<if mt_rings() == "pinfold" or mt_rings() == "passed">>
+    _: The pound loose took my rent pennies. Martinmas is coming, and I've nothing for the reeve. #line:912b5705
+<<elseif mt_rings() == "unringed">>
+    _: My pigs rooted the common, and the hayward will present them at the court. The amercement will have my rent. #line:41e465a6
+<<else>>
+    _: {mt_pigs_of()} pigs in the wood and four pennies in the pot, not one to spare. They'll be fat by Martinmas, at least. #line:441d7fc8
+<<endif>>
+===
+
+// --------------------------------------------------------------------------- the pannage
+
+title: MtGate
+---
+_: Open the gate! A penny a pig for the pannage, and every pig through counted on the stick. #line:8dbd5068
+===
+title: MtHorn
+---
+_: Here, pigs, here! Mast in the chase! Come on through! #line:4e69aab1
+===
+title: MtThree
+---
+_: {mt_short_says()} from me, reeve. {mt_short_says()} pigs, {mt_short_says()} pennies. #line:86baf578
+===
+title: MtCount
+---
+_: {mt_short_house()} says {mt_short_says()}. Every other house said true. #line:6f99a4be
+_: You notched them through the gate. What has your foil? #line:72a3ec4d
+-> {mt_short_drove()}. I counted every snout through the gate. #line:13095dd6
+    <<mt_on_count true>>
+    _: {mt_short_drove()}, then. Notch the stock to the foil, and {mt_short_house()} owes the lord for every one. #line:3075a534
+-> {mt_short_says()}, as they said. #line:c0fafa7b
+    <<mt_on_count let>>
+    _: {mt_short_says()}. The stock has {mt_stock()} notches, and so does your foil. #line:33c5de35
+-> (Close your hand on the penny {mt_short_house()} presses into it.) {mt_short_says()}. #line:346d15f2
+    <<mt_on_count bribed>>
+    _: {mt_short_says()}. Notch it, and on to the next house. #line:03a64608
+===
+title: MtCaught
+---
+_: {mt_short_drove()}, then! A newcomer with a sharp eye, and two pennies out of my purse. #line:a9ad3970
+===
+title: MtRings
+---
+_: {mt_unringed_house()}'s {mt_unringed_n()} pigs have no iron in their snouts. The custom's plain: unringed, they don't go in. They go to the pinfold. #line:f8f0d2bb
+_: Unless somebody pays the smith to ring them here at the gate. {mt_ring_cost()} penny, and it's done. #line:5570a269
+-> I'll pay the smith. #line:98d5d4ff
+    <<mt_on_rings ring>>
+    <<if ok()>>
+        _: Rung, then, and in they go. #line:66348fd5
+    <<else>>
+        _: {why()} #line:56782b25
+        <<mt_on_rings pinfold>>
+        _: Then it's the pinfold. #line:127db7e5
+    <<endif>>
+-> The custom's the custom. The pinfold. #line:4007be1d
+    <<mt_on_rings pinfold>>
+    _: The pinfold. {mt_pound_loose()} penny of pound loose before they come out. #line:c2119f0d
+-> Let them through. Nobody will know. #line:e0ae827a
+    <<mt_on_rings let>>
+    _: The grazing will know. A pig that roots the common is presented at the court, and the court amerces. #line:563ba10a
+===
+title: MtRung
+---
+_: Rings in their noses, and into the wood! I'll not forget it, come the killing. #line:c6755d31
+===
+title: MtToPinfold
+---
+_: Into the pinfold with them. {mt_pound_loose()} penny, {mt_unringed_house()}, and you can have them back. #line:c91efd85
+===
+
+// ------------------------------------------------------------------------------ rent day
+
+title: MtRentOpen
+---
+_: Martinmas, and the rent's due. Every house to the table, and every penny on the cloth. #line:e17f1897
+===
+title: MtPresent
+---
+_: I present {mt_unringed_house()}, whose pigs went unringed into the lord's wood and rooted up the grazing. #line:e5b7c97c
+===
+title: MtAllPaid
+---
+_: Every house has paid. A clean Martinmas. Go and see to the killing. #line:1f5e02ac
+===
+title: MtCantPay
+---
+_: I haven't got it, reeve. What I had went to the pinfold and the court. There's nothing in the pot. #line:d8af5fd3
+===
+title: MtOldReeve
+---
+_: The vill paid my debt at Michaelmas, and I said I'd pay it back by Martinmas. I can't. Not yet. #line:03c43360
+===
+title: MtDistrain
+---
+<<if mt_hard_reeve()>>
+    _: Then I take a distress. The plough ox goes to the pinfold till it's paid. #line:9eb2cc1c
+<<else>>
+    _: Then I take a distress. A beast goes to the pinfold till it's paid. #line:5cc3abdc
+<<endif>>
+===
+title: MtDistress
+---
+_: {mt_debtor()} owes {mt_owed()} pennies and can't pay. The custom lets me take a beast and hold it till they do. #line:6ee84c72
+<<if mt_hard_reeve()>>
+    _: The plough ox will make them find the money quick enough. #line:c35a9043
+<<else>>
+    _: The pig will do. #line:1835d268
+<<endif>>
+-> I'll pay the {mt_owed()} pennies myself. #line:fe9dd53a
+    <<mt_on_distress pay>>
+    <<if ok()>>
+        _: Paid in full. Nothing's taken. #line:51b41b17
+    <<else>>
+        _: {why()} #line:d5626b79
+        <<mt_on_distress leave>>
+        _: Then the beast goes. #line:85d57ecc
+    <<endif>>
+-> Give them till Christmas. They'll pay. #check:persuasion:9 #line:f6e84e27
+    <<if passed()>>
+        <<mt_on_distress grace pass>>
+        _: Christmas, then. Not a day after. #line:5e56d8af
+    <<else>>
+        <<mt_on_distress grace fail>>
+        _: Promises don't fill the lord's box. The beast goes. #line:e436449c
+    <<endif>>
+-> Take the pig, not the plough ox. A distress has to be reasonable. <<if mt_hard_reeve()>> #line:66133a26
+    <<mt_on_distress pig>>
+    _: The statute says so, does it? The pig, then. #line:82927205
+-> It's your office. #line:a6e4e34d
+    <<mt_on_distress leave>>
+    _: It is. #line:ec5e534d
+===
+title: MtPaidFor
+---
+_: You paid it? I'll pay you back by Candlemas, I swear it. #line:ee24a434
+===
+title: MtGrace
+---
+_: Written on the roll: {mt_debtor()}, {mt_owed()} pennies, by Christmas. #line:51fb2c77
+===
+title: MtExcess
+---
+_: A plough ox for {mt_owed()} pennies? That's no distress, that's a seizure. The court amerces a reeve for less. #line:81ddb89a
+===
+
+// --------------------------------------------------------------------------- the slaughter
+
+title: MtMart
+---
+_: The mart cow's down. Four houses went in on her: a quarter each, salted, and up the chimney by dark. #line:5d7c3a5d
+===
+title: MtPuddings
+---
+_: Puddings to every door that killed nothing, the way it's always been done. #line:7b9556f7
+===
+title: MtShare
+---
+_: There's one share left, a pudding and a cut off the mart. You kept the tally, so it's yours to send. #line:06c316ff
+<<if mt_distrained()>>
+    _: And {mt_debtor()} lost a beast to the pinfold this morning. #line:c4c8772d
+<<endif>>
+-> To {mt_poor()}'s door. #line:fe1e32fa
+    <<mt_on_share poor>>
+    _: Martin would have sent it there. #line:3d3f2929
+-> To {mt_debtor()}. They lost a beast today. <<if mt_distrained() and not mt_debtor_poor()>> #line:de15bbad
+    <<mt_on_share debtor>>
+    _: They'll eat tonight, beast or no beast. #line:3cecdbb5
+-> To the reeve's table. #line:e64492ae
+    <<mt_on_share reeve>>
+    _: The reeve's table is full enough. But it's yours to send. #line:55c0538d
+-> I'll keep it for my own fire. #line:fbea8d05
+    <<mt_on_share keep>>
+    _: Keep it, then. #line:b37d06c7
+===
+title: MtCloak
+---
+_: Martin cut his cloak in two at the gate of Amiens and gave the beggar half. The last share goes to the house with least. #line:2e3da975
+===
+title: MtThanks
+---
+_: A pudding and a cut of beef. There'll be meat in my pot till Advent. #line:ef4a5a98
+===
+title: MtEnd
+---
+_: That's Martinmas. The beef's in the chimney, the rent's in the box, and the pigs are home from the wood. #line:e77a96be
+===

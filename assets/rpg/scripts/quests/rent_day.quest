@@ -1,0 +1,97 @@
+{
+  "id": "rent_day",
+  "title": "Rent Day",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Martinmas was a term day \"when rent had to be paid\", and a lord or reeve could distrain a beast for rent unpaid; but a distress had to be reasonable and not too great, and one who took an excessive distress was amerced by the excess (the Statute of Marlborough 1267, c. 4; research §81). Rent under the court oak at Martinmas (martinmas.rs, Round 75).",
+  "start_on": {
+    "event": "mt_rent_day"
+  },
+  "roles": [
+    {
+      "id": "debtor",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "mt_rent": "martinmas.rs: \"\", seen, none, paid, grace, pig, ox, passed",
+    "mt_debtor": "martinmas.rs: who couldn't pay at Martinmas",
+    "mt_taken": "martinmas.rs: the beast distrained, \"\", pig, ox"
+  },
+  "start": "rent",
+  "stages": [
+    {
+      "id": "rent",
+      "log": "STAND-IN. Every house brings its rent to the table under the court oak. Somebody won't have it.",
+      "objectives": [
+        {
+          "text": "See the rent paid under the oak",
+          "at": "michaelmas.court",
+          "done_when": "($mt_rent or \"\") != \"\" and ($mt_rent or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "clean",
+          "when": "($mt_rent or \"\") == \"none\""
+        },
+        {
+          "to": "spared",
+          "when": "($mt_rent or \"\") == \"paid\" or ($mt_rent or \"\") == \"grace\""
+        },
+        {
+          "to": "pig",
+          "when": "($mt_rent or \"\") == \"pig\" or (($mt_rent or \"\") == \"passed\" and ($mt_taken or \"\") == \"pig\")"
+        },
+        {
+          "to": "ox",
+          "when": "($mt_rent or \"\") == \"ox\" or (($mt_rent or \"\") == \"passed\" and ($mt_taken or \"\") == \"ox\")"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "clean",
+      "complete": true,
+      "log": "STAND-IN. Every penny on the cloth. A clean Martinmas.",
+      "position": [
+        420,
+        -120
+      ]
+    },
+    {
+      "id": "spared",
+      "complete": true,
+      "log": "STAND-IN. {debtor} kept their beasts: the rent paid for them, or time to pay it.",
+      "position": [
+        420,
+        -40
+      ]
+    },
+    {
+      "id": "pig",
+      "complete": true,
+      "log": "STAND-IN. The reeve drove {debtor}'s pig to the pinfold till the rent is paid. Hard, but the custom.",
+      "position": [
+        420,
+        40
+      ]
+    },
+    {
+      "id": "ox",
+      "fail": true,
+      "log": "STAND-IN. The reeve took {debtor}'s plough ox for a few pennies of rent. No plough, no crop, and no rent next year either.",
+      "position": [
+        420,
+        120
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

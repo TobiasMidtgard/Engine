@@ -155,6 +155,8 @@
     { "id": "reeves_chase", "name": "the Reeve's Chase", "kind": "woods", "keywords": ["deer", "boar", "poaching"], "region": "the Valley", "at": [165, 0, 5], "radius": 40 },
     { "id": "reeves_chase.stand", "name": "the old stand by the brook", "kind": "stand", "region": "the Valley", "at": [182, 0, 22], "radius": 3 },
     { "id": "reeves_chase.oak", "name": "the woodmote oak", "kind": "court", "region": "the Valley", "at": [132, 0, 12], "radius": 6 },
+    { "id": "martinmas.wood_gate", "name": "the chase gate", "kind": "gate", "region": "the Valley", "at": [126, 0, 6], "radius": 5 },
+    { "id": "martinmas.pinfold", "name": "the pinfold", "kind": "pound", "region": "the Valley", "at": [118, 0, 0], "radius": 4 },
     { "id": "hollowfang_den", "name": "Hollowfang Den", "kind": "cave", "keywords": ["wolves"], "region": "the Valley", "at": [114, 0, -262], "radius": 22 },
     { "id": "hollowfang_den.mouth", "name": "the den's mouth", "kind": "mouth", "region": "the Valley", "at": [114.5, 0, -244.5], "radius": 4 },
     { "id": "smugglers_cut", "name": "the Smugglers' Cut", "kind": "cave", "keywords": ["smugglers"], "region": "the Valley", "at": [168, 0, -260], "radius": 24 },
@@ -443,6 +445,26 @@
     "hirers": ["Ostrow", "Corin Wainer", "Orm Saddler", "Merrit Penn", "Wenna Kell"],
     "lure": { "by": "Ostrow", "who": "Ewan Dray", "from": "Corin Wainer", "offer": 20, "statute": 10 },
     "seeker": "Ash Lowe", "hires_seeker": "Orm Saddler", "fasten": 1
+  },
+  "martinmas": {
+    "reeve": "Aldous Penn", "hayward": "Lark Marsh", "keeper": "Mother Agnet", "constable": "Brannoc Tull",
+    "swineherd": "Kit Fenn", "foreman": "Garr Holm", "pannage_day": 194, "day": 235, "ask_days": 2,
+    "stations": [
+      { "kind": "pannage", "id": "mt_gate", "at": "martinmas.wood_gate", "name": "the chase gate", "h": 8 },
+      { "kind": "rent", "id": "mt_rent", "at": "michaelmas.court", "name": "the rent under the oak", "h": 9 },
+      { "kind": "slaughter", "id": "mt_mart", "at": "westend.green", "name": "the killing on the green", "h": 13 }
+    ],
+    "penny": 1,
+    "houses": [
+      { "who": "Corin Wainer", "pigs": 3 },
+      { "who": "Orm Saddler", "pigs": 2 },
+      { "who": "Cobb Marsh", "pigs": 5, "pays": 3 },
+      { "who": "Wenna Kell", "pigs": 2 },
+      { "who": "Gerda Lowe", "pigs": 2, "unringed": true },
+      { "who": "Garr Holm", "pigs": 1 }
+    ],
+    "ring_cost": 1, "pound_loose": 1, "rent": 4, "debt": 4, "poor": "Gerda Lowe",
+    "mart": ["Corin Wainer", "Orm Saddler", "Wenna Kell", "Garr Holm"]
   },
   "strangers": {
     "locals": ["valley_hand"],

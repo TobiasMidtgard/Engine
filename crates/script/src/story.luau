@@ -2112,6 +2112,57 @@ local MC_ASKS: { [string]: { string } } = {
 	mc_token = { "mc_token", "t" },
 }
 
+-- Martinmas (Round 75, martinmas.rs).
+local MT_GLOBAL: { [string]: { string } } = {
+	mt_asking = { "mt_asking", "b" },
+	mt_asked = { "mt_asked", "b" },
+	mt_pannage_day = { "mt_pannage_day", "b" },
+	mt_martinmas = { "mt_martinmas", "b" },
+	mt_season = { "mt_season", "b" },
+	mt_ended = { "mt_ended", "b" },
+	mt_reeve = { "mt_reeve", "t" },
+	mt_hayward = { "mt_hayward", "t" },
+	mt_keeper = { "mt_keeper", "t" },
+	mt_swineherd = { "mt_swineherd", "t" },
+	mt_foreman = { "mt_foreman", "t" },
+	mt_poor = { "mt_poor", "t" },
+	mt_gate_h = { "mt_gate_h", "n" },
+	mt_rent_h = { "mt_rent_h", "n" },
+	mt_mart_h = { "mt_mart_h", "n" },
+	mt_penny = { "mt_penny", "n" },
+	mt_pigs = { "mt_pigs", "n" },
+	mt_short_house = { "mt_short_house", "t" },
+	mt_short_drove = { "mt_short_drove", "n" },
+	mt_short_says = { "mt_short_says", "n" },
+	mt_unringed_house = { "mt_unringed_house", "t" },
+	mt_unringed_n = { "mt_unringed_n", "n" },
+	mt_ring_cost = { "mt_ring_cost", "n" },
+	mt_pound_loose = { "mt_pound_loose", "n" },
+	mt_stock = { "mt_stock", "n" },
+	mt_foil = { "mt_foil", "n" },
+	mt_count = { "mt_count", "t" },
+	mt_rings = { "mt_rings", "t" },
+	mt_debtor = { "mt_debtor", "t" },
+	mt_debtor_poor = { "mt_debtor_poor", "b" },
+	mt_owed = { "mt_owed", "n" },
+	mt_rent = { "mt_rent", "t" },
+	mt_hard_reeve = { "mt_hard_reeve", "b" },
+	mt_distrained = { "mt_distrained", "b" },
+	mt_taken = { "mt_taken", "t" },
+	mt_share = { "mt_share", "t" },
+	mt_kept_n = { "mt_kept_n", "n" },
+}
+
+local MT_ASKS: { [string]: { string } } = {
+	is_mt_reeve = { "is_mt_reeve", "b" },
+	is_mt_hayward = { "is_mt_hayward", "b" },
+	is_mt_swineherd = { "is_mt_swineherd", "b" },
+	is_mt_keeper = { "is_mt_keeper", "b" },
+	is_mt_foreman = { "is_mt_foreman", "b" },
+	is_mt_poor = { "is_mt_poor", "b" },
+	mt_pigs_of = { "mt_pigs_of", "n" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2398,6 +2449,16 @@ function Ops:call(name: string, ...: any): any
 		local row = MC_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("michaelmas", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif MT_GLOBAL[name] ~= nil then
+		local row = MT_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("martinmas", nil, what), row[2])
+	elseif MT_ASKS[name] ~= nil then
+		local row = MT_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("martinmas", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4351,6 +4412,30 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 			{ act = "ash", how = text_of(how), pass = text_of(pass) == "pass" },
 			false
 		)
+	end,
+	-- Martinmas (Round 75, martinmas.rs): `<<mt_ask>>` the player said they'd keep the second
+	-- tally; `<<mt_on_count true>>` (or let, bribed) at the wood gate; `<<mt_on_rings ring>>`
+	-- (or pinfold, let) for the unringed pigs; `<<mt_on_distress pay>>` (or grace pass, grace
+	-- fail, pig, leave) on rent day; `<<mt_on_share poor>>` (or debtor, reeve, keep) at the
+	-- slaughter. ok() false and why() when not.
+	mt_ask = function(c): any
+		return c:service("story.martinmas", { act = "ask" }, false)
+	end,
+	mt_on_count = function(c, how: any): any
+		return c:service("story.martinmas", { act = "count", how = text_of(how) }, false)
+	end,
+	mt_on_rings = function(c, how: any): any
+		return c:service("story.martinmas", { act = "rings", how = text_of(how) }, false)
+	end,
+	mt_on_distress = function(c, how: any, pass: any): any
+		return c:service(
+			"story.martinmas",
+			{ act = "distress", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	mt_on_share = function(c, how: any): any
+		return c:service("story.martinmas", { act = "share", how = text_of(how) }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).
