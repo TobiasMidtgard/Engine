@@ -15,6 +15,11 @@
 //! * While both bearers' fists hold the poles (the clips' `stretcher_grip` curve)
 //!   the attachment system puts the stretcher between their fists and the body's root on its
 //!   bed; otherwise the stretcher stays where it was put down.
+//! * To lay a body on it first, set the stretcher beside the body
+//!   ([`LOAD_MOVE`](crate::build::humanoid::LOAD_MOVE)), the bearers at
+//!   [`LOADER_AT`](crate::build::humanoid::LOADER_AT), and fire `load_stretcher` on both with
+//!   `laid_on_stretcher` on the body (see [`crate::build::humanoid`]'s loading clips), then
+//!   set the stretcher's `body`.
 
 use engine_core::prelude::*;
 use engine_render::{MeshRenderer, Shape, StandardMaterial};
@@ -23,9 +28,9 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 use crate::animator::{AnimationLibrary, Animator};
 use crate::attach::{BoneAttachment, animator_world};
 use crate::build::humanoid::{
-    CARRYING_STRETCHER, LIFT_STRETCHER, LIFT_STRETCHER_CLIPS, POLE_DOWN, SET_DOWN_STRETCHER,
-    SET_DOWN_STRETCHER_CLIPS, STRETCHER_END, STRETCHER_GAP, STRETCHER_GRIP, STRETCHER_HELD,
-    STRETCHER_LENGTH,
+    CARRYING_STRETCHER, LIFT_STRETCHER, LIFT_STRETCHER_CLIPS, LOAD_STRETCHER, LOAD_STRETCHER_CLIPS,
+    POLE_DOWN, SET_DOWN_STRETCHER, SET_DOWN_STRETCHER_CLIPS, STRETCHER_END, STRETCHER_GAP,
+    STRETCHER_GRIP, STRETCHER_HELD, STRETCHER_LENGTH,
 };
 use crate::build::weapons::GRIP;
 use crate::crafts::eased;
@@ -149,6 +154,7 @@ pub(crate) fn play_stretcher(
         let clips = match t.name.as_str() {
             LIFT_STRETCHER => (LIFT_STRETCHER_CLIPS, (0.2, 0.25)),
             SET_DOWN_STRETCHER => (SET_DOWN_STRETCHER_CLIPS, (0.15, 0.3)),
+            LOAD_STRETCHER => (LOAD_STRETCHER_CLIPS, (0.2, 0.3)),
             _ => continue,
         };
         let Ok((mut animator, params)) = q.get_mut(t.entity) else {

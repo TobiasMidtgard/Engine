@@ -198,6 +198,12 @@
 //!   talks him down, hands open. Stills at their own moments (`WARY_ONLY=a,b` for some), or
 //!   with `WARY_FILM=1` frames at 30 fps; `WARY_OFF=1` plays what there was before (no second
 //!   look; walking backward with the arms hanging).
+//! * `loading`: outside a village gate, a man thrown from an overturned cart lies on his
+//!   back; two bearers squat beside him, slide their hands under his shoulders and knees,
+//!   lift him, step in and lay him on the stretcher, then go round to its ends and carry him
+//!   off. Stills at their own moments (`LOADING_ONLY=a,b` for some), or with
+//!   `LOADING_FILM=1` frames at 30 fps; `LOADING_OFF=1` plays what there was before (the body
+//!   put on the stretcher in a blink).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -711,6 +717,10 @@ fn main() {
     }
     if mode == "wary" {
         wary(&models, &out, width, height);
+        return;
+    }
+    if mode == "loading" {
+        loading(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -15647,6 +15657,278 @@ fn fallen(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                         c + DVec3::new(0.7, 0.4, 0.0),
                     )
                 }
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Outside a village gate of an afternoon: a man thrown from an overturned cart lies on his
+/// back, two bearers lay him on a stretcher and carry him off. `LOADING_OFF=1` plays what
+/// there was before: the body put on the stretcher in a blink.
+fn loading(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CARRYING_STRETCHER, GRIP_Z, LAID_DOWN_AT, LAID_ON_STRETCHER, LIFT_STRETCHER,
+        LIFT_STRETCHER_SECS, LOAD_MOVE, LOAD_SECS, LOAD_STRETCHER, LOADER_AT, LOADER_TURN,
+        ON_STRETCHER, STRETCHER_END, STRETCHER_LENGTH,
+    };
+    use engine_anim::stretcher::{Stretcher, spawn_stretcher};
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("LOADING_OFF").is_ok();
+    let film = std::env::var("LOADING_FILM").is_ok();
+    let only = std::env::var("LOADING_ONLY").ok();
+    let mut s = stage(width, height);
+    // An afternoon sun, warm, from the left and behind the camera.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_000.0;
+            l.color = [1.0, 0.92, 0.8];
+            *t = Transform::default().looking_at(DVec3::new(-0.5, -0.55, 0.65), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(4800 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The road: packed earth, the village wall behind with its gate open, the cart on its side
+    // with a wheel off and sacks spilled, a milestone and a hedge bank.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x6a6050),
+            ([30.0, 0.05, 3.4], DVec3::new(0.0, 0.03, 0.4), 0x7d7058),
+        ],
+    );
+    let parts = vec![
+        // The wall and the gate.
+        ([9.0, 3.6, 0.7], DVec3::new(-6.4, 1.8, 5.6), 0x9a8e78),
+        ([9.0, 3.6, 0.7], DVec3::new(6.6, 1.8, 5.6), 0x948872),
+        ([2.4, 1.0, 0.7], DVec3::new(0.1, 3.6, 5.6), 0x9a8e78),
+        ([1.6, 2.6, 0.08], DVec3::new(-1.0, 1.3, 4.9), 0x4a3524),
+        ([9.4, 0.3, 1.0], DVec3::new(-6.4, 3.75, 5.5), 0x6c5e4c),
+        ([9.4, 0.3, 1.0], DVec3::new(6.6, 3.75, 5.5), 0x6c5e4c),
+        // Roofs over the wall.
+        ([5.0, 1.6, 4.0], DVec3::new(-5.0, 4.6, 8.0), 0x6e4636),
+        ([6.0, 2.0, 4.0], DVec3::new(6.0, 4.8, 8.6), 0x704a38),
+        // The cart on its side: bed, sides, a wheel flat beside it.
+        ([0.1, 1.3, 2.4], DVec3::new(-3.6, 0.65, 1.8), 0x6a4c30),
+        ([0.7, 0.08, 2.4], DVec3::new(-3.95, 0.04, 1.8), 0x5c4128),
+        ([0.7, 0.08, 2.4], DVec3::new(-3.95, 1.26, 1.8), 0x5c4128),
+        ([0.08, 0.08, 1.8], DVec3::new(-2.9, 0.5, 3.4), 0x4a3424),
+        ([1.0, 0.08, 1.0], DVec3::new(-2.4, 0.05, 3.4), 0x4a3420),
+        // Sacks spilled on the road.
+        ([0.6, 0.3, 0.4], DVec3::new(-2.6, 0.15, 1.6), 0xb8a27a),
+        ([0.55, 0.28, 0.42], DVec3::new(-2.2, 0.14, 2.2), 0xae9870),
+        ([0.5, 0.25, 0.4], DVec3::new(-3.0, 0.13, 0.9), 0xb39d75),
+        // A milestone, and a hedge bank down the right.
+        ([0.35, 0.8, 0.25], DVec3::new(3.4, 0.4, -1.6), 0x8c877c),
+        ([1.2, 1.1, 9.0], DVec3::new(-8.4, 0.55, -1.0), 0x3f5a30),
+        ([1.2, 1.1, 9.0], DVec3::new(8.8, 0.55, -1.0), 0x41592f),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The fallen man on his back across the road, his head to the right of the picture; the
+    // bearers come out of the gate behind him; the stretcher lies on his near side.
+    let (front_i, back_i, hurt_i) = (1usize, 5usize, 3usize);
+    let body_yaw = -FRAC_PI_2;
+    let r = Quat::from_rotation_y(body_yaw);
+    let body_at = DVec3::new(0.4, 0.0, 1.2);
+    let in_body = |v: Vec3| (r * v).as_dvec3();
+    let bed = body_at + in_body(Vec3::new(LOAD_MOVE.x, 0.0, LOAD_MOVE.z)) * k(hurt_i);
+    let spots = [
+        body_at + in_body(LOADER_AT[0]) * k(front_i),
+        body_at + in_body(LOADER_AT[1]) * k(back_i),
+    ];
+    let bearer_yaw = body_yaw + LOADER_TURN.to_radians();
+    const IN_LEN: f64 = 3.0;
+    let bearers = [
+        spawn(&mut s, front_i, spots[0] + DVec3::Z * IN_LEN, bearer_yaw),
+        spawn(&mut s, back_i, spots[1] + DVec3::Z * IN_LEN, bearer_yaw),
+    ];
+    for (end, &b) in bearers.iter().enumerate() {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(b)
+            .unwrap()
+            .set(STRETCHER_END, end as f32);
+    }
+    let hurt = spawn(&mut s, hurt_i, body_at, body_yaw);
+    let stretcher = spawn_stretcher(
+        &mut s.app.world,
+        Transform::from_translation(bed).with_rotation(r),
+        bearers[0],
+        bearers[1],
+        None,
+    );
+    // A woman from the village watching by the gate, hands to her face.
+    spawn(&mut s, 0, DVec3::new(-1.6, 0.0, 3.6), 0.4);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    // The stretcher's ends (its front at the feet, to the left of the picture).
+    let half = STRETCHER_LENGTH as f64 * 0.5;
+    let front_dir = in_body(Vec3::NEG_Z);
+    let ends = [
+        bed + front_dir * (half + GRIP_Z[0] as f64 * k(front_i)),
+        bed - front_dir * (half - GRIP_Z[1] as f64 * k(back_i)),
+    ];
+    // Round each end, clear of the stretcher, on the way.
+    let round = [ends[0] + DVec3::Z * 0.9, ends[1] + DVec3::Z * 0.9];
+    const WALK_IN: f64 = 2.6;
+    const LOAD_AT: f64 = 3.2;
+    let load_end = LOAD_AT + LOAD_SECS as f64;
+    const ROUND_SECS: f64 = 3.0;
+    let lift_at = load_end + ROUND_SECS + 0.4;
+    let carry_at = lift_at + LIFT_STRETCHER_SECS as f64 - 0.1;
+    const CARRY_SECS: f64 = 4.4;
+    const CARRY_SPEED: f64 = 0.85;
+    let last = carry_at + CARRY_SECS + 0.6;
+    let stills: Vec<(&str, f64)> = vec![
+        ("road", 1.6),
+        ("squat", LOAD_AT + 1.0),
+        ("hands_under", LOAD_AT + 1.6),
+        ("lifted", LOAD_AT + 2.5),
+        ("step_in", LOAD_AT + 3.2),
+        ("laid", LOAD_AT + LAID_DOWN_AT as f64),
+        ("loaded", load_end + 0.3),
+        ("ends", lift_at - 0.1),
+        ("carried", carry_at + 2.2),
+        ("road_after", last - 0.3),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    let mut walked = 0.0f64;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            trigger(&mut s, hurt, ON_STRETCHER);
+        }
+        // The bearers come out of the gate to his side.
+        let came = IN_LEN * ease((t - 0.3) / WALK_IN);
+        // Round to the ends, then the carry toward the front.
+        let u = ((t - load_end - 0.1) / ROUND_SECS).clamp(0.0, 1.0);
+        let pace =
+            ease((t - carry_at) / 0.6) * (1.0 - ease((t - carry_at - CARRY_SECS + 0.6) / 0.6));
+        walked += CARRY_SPEED * pace * STEP;
+        for end in 0..2 {
+            let mut pos = spots[end] + DVec3::Z * (IN_LEN - came);
+            let mut yaw = bearer_yaw;
+            if u > 0.0 {
+                let a = ease((u / 0.5).min(1.0));
+                let b = ease(((u - 0.5) / 0.5).max(0.0));
+                pos = spots[end].lerp(round[end], a).lerp(ends[end], b);
+                yaw = bearer_yaw + (body_yaw - bearer_yaw) * ease(u) as f32;
+            }
+            pos += front_dir * walked;
+            let mut tr = s.app.world.get_mut::<Transform>(bearers[end]).unwrap();
+            tr.translation = pos;
+            tr.rotation = Quat::from_rotation_y(yaw);
+        }
+        if now(LOAD_AT) {
+            if before {
+                // In a blink.
+                trigger(&mut s, hurt, ON_STRETCHER);
+            } else {
+                for e in bearers {
+                    trigger(&mut s, e, LOAD_STRETCHER);
+                }
+                trigger(&mut s, hurt, LAID_ON_STRETCHER);
+            }
+            let mut tr = s.app.world.get_mut::<Transform>(hurt).unwrap();
+            tr.translation = body_at + in_body(LOAD_MOVE) * k(hurt_i);
+        }
+        if now(load_end) {
+            // On the bed now: it goes with the stretcher.
+            s.app.world.get_mut::<Stretcher>(stretcher).unwrap().body = Some(hurt);
+        }
+        if now(lift_at) {
+            for e in bearers {
+                set(&mut s, e, CARRYING_STRETCHER, 1.0);
+                trigger(&mut s, e, LIFT_STRETCHER);
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "loading_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    DVec3::new(-0.6, 2.4, -5.6),
+                    DVec3::new(0.6, 0.6, 1.2),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let st = s.at(stretcher);
+            let c = DVec3::new(st.x, 0.0, st.z);
+            let (eye, target) = match name {
+                "road" => (DVec3::new(-0.6, 2.4, -5.6), DVec3::new(0.6, 0.6, 1.2)),
+                "road_after" => (
+                    c + DVec3::new(-2.6, 2.0, -4.6),
+                    c + DVec3::new(0.4, 0.7, 0.6),
+                ),
+                // The lift: low from the stretcher's side, the bearers facing in.
+                "squat" | "hands_under" | "lifted" | "step_in" | "laid" | "loaded" => (
+                    body_at + DVec3::new(-1.2, 1.2, -3.0),
+                    body_at + DVec3::new(0.0, 0.45, 0.1),
+                ),
+                "ends" => (
+                    c + DVec3::new(-1.4, 1.5, -3.4),
+                    c + DVec3::new(0.0, 0.5, 0.0),
+                ),
+                _ => (
+                    c + DVec3::new(2.4, 1.6, -3.2),
+                    c + DVec3::new(0.0, 0.8, 0.0),
+                ),
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);

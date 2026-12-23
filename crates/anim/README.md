@@ -932,6 +932,18 @@ compresses and stretches.
   `generated_shots stretchers <rocketbox dir>` is an infirmary courtyard of a grey morning
   (`STRETCHERS_OFF` slides the stretcher between bearers walking as usual,
   `STRETCHERS_ONLY`, `STRETCHERS_FILM`).
+- **Laying a body on a stretcher (`build/humanoid/loading.rs`).** Lay the stretcher beside a
+  body on its back, on its left (the body's root moved by `LOAD_MOVE` is on the bed), and
+  stand the two bearers at `LOADER_AT` on its right turned `LOADER_TURN`, the front one by the
+  knees (`stretcher_end` 0) and the back one by the shoulders (1). Both fire `load_stretcher`
+  (`LOAD_SECS`) and the body `laid_on_stretcher`, its root moved `LOAD_MOVE` the same frame:
+  they squat and lean in, slide their hands under the shoulders and back and under the hips
+  and knees, rise with it to the waist (the body sagging, head back, arms hanging), step in
+  over the poles and lay it down (`body_down` at `LAID_DOWN_AT`), and stand. It ends as
+  `on_stretcher`; set the stretcher's `body` and they go round to its ends to lift it.
+  `generated_shots loading <rocketbox dir>` is a road outside a village gate by an
+  overturned cart (`LOADING_OFF` puts the body on the bed in a blink, `LOADING_ONLY`,
+  `LOADING_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires

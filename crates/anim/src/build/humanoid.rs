@@ -49,6 +49,7 @@ mod hunt;
 mod inn;
 mod lamp;
 mod limewash;
+mod loading;
 mod market;
 mod merry;
 mod missed;
@@ -181,6 +182,10 @@ pub use limewash::{
     BUCKET_UP_AT, CARRY_BUCKET, CARRY_BUCKET_CLIP, CARRYING_BUCKET, DIP_BUCKET_AT, DIP_CLIPS,
     DIP_SECS, DIPPED_AT, LIMEWASH, LIMEWASH_CLIP, LIMEWASH_SECS, LIMEWASHING, SET_DOWN_BUCKET_CLIP,
     SET_DOWN_BUCKET_SECS, TAKE_UP_BUCKET_CLIP, TAKE_UP_BUCKET_SECS, WALL_OUT,
+};
+pub use loading::{
+    LAID_DOWN_AT, LAID_ON_STRETCHER, LOAD_MOVE, LOAD_SECS, LOAD_STRETCHER, LOAD_STRETCHER_CLIPS,
+    LOADER_AT, LOADER_TURN,
 };
 pub use market::{
     BASKET, CARRYING_BASKET, GIVE_CLIP, GIVE_SECS, GIVING_WATER, HAND_OVER_CLIP, HAND_OVER_SECS,
@@ -4742,6 +4747,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(stretcher::clips(s))
     .chain(fallen::clips(s))
     .chain(wary::clips(s))
+    .chain(loading::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5248,6 +5254,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(support::states())
             .chain(stretcher::states())
             .chain(fallen::states())
+            .chain(loading::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5414,6 +5421,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(drag::transitions())
             .chain(stretcher::transitions())
             .chain(fallen::transitions())
+            .chain(loading::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

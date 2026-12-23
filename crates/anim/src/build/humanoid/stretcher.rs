@@ -240,9 +240,21 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
             .with_curve(STRETCHER_GRIP, 2, |_| 1.0),
         );
     }
-    // Lying on its back on the bed, still, the hips over the root.
+    let flat = flat_on_back();
+    out.push(
+        AnimationClip::from_fn(ON_STRETCHER, 4.0, 2, true, move |_| {
+            Key::sample(s, &[flat, Key { at: 1.0, ..flat }], 0.0).1
+        })
+        // On the bed, not on its feet: no foot reaching for the ground.
+        .with_curve("floor", 2, |_| 1.0),
+    );
+    out
+}
+
+/// Lying on its back on the bed, still, the hips over the root.
+pub(super) fn flat_on_back() -> Key {
     let [lying, ..] = get_up_back_keys();
-    let flat = Key {
+    Key {
         at: 0.0,
         hips: Vec3::new(0.0, 0.11, -0.1),
         // The arms laid along the sides.
@@ -253,15 +265,7 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         }; 2],
         plant: [None; 4],
         ..lying
-    };
-    out.push(
-        AnimationClip::from_fn(ON_STRETCHER, 4.0, 2, true, move |_| {
-            Key::sample(s, &[flat, Key { at: 1.0, ..flat }], 0.0).1
-        })
-        // On the bed, not on its feet: no foot reaching for the ground.
-        .with_curve("floor", 2, |_| 1.0),
-    );
-    out
+    }
 }
 
 /// The holding layers over whatever the legs do.
