@@ -15,7 +15,7 @@ use engine_fire::rooms::{FireRoom, Lining};
 
 use showcase::cottage::{self, Cottage, CottageLook, Face, FixedOpening, HouseSpec};
 
-use crate::builder::{Builder, FurnitureLook, MATTRESS, boards, flags, roof_tiles, stone, timber};
+use crate::builder::{Builder, FurnitureLook, MATTRESS, boards, flags, stone, timber};
 use crate::lamps::{GATE_LANTERN_LM, HALL_LANTERN_LM, Hook, LitHours, ROOM_LANTERN_LM, lantern};
 use crate::stage::{Site, mat, prop};
 use showcase::furniture::Kind;
@@ -149,6 +149,24 @@ pub fn build(world: &mut World) {
     queue.apply(world);
 }
 
+/// The yard's floor as the Valley lays it into the ground: packed earth from wall to wall,
+/// in strips along the yard (each strip's rounded ends reach the walls, no further), with the
+/// track out through the gate. Points relative to the site's origin, and widths.
+pub fn yard_ways() -> Vec<(Vec<[f64; 2]>, f64)> {
+    let at = |x: f64, z: f64| [HALFBELL.x + x, HALFBELL.z + z];
+    let w = 4.4;
+    let mut out: Vec<(Vec<[f64; 2]>, f64)> = Vec::new();
+    let mut z = -YZ + w * 0.5;
+    while z < YZ {
+        let z_here = z.min(YZ - w * 0.5);
+        out.push((vec![at(-YX + w * 0.5, z_here), at(YX - w * 0.5, z_here)], w));
+        z += w * 0.8;
+    }
+    // Out through the gate to the lane.
+    out.push((vec![at(-YX + 1.0, 0.0), at(-YX - 6.0, 0.0)], 4.0));
+    out
+}
+
 /// The yard's walls (the gate's gap in the west one, toward the road), its well, carts.
 fn yard(b: &mut Builder) {
     let t = WALL_T;
@@ -194,39 +212,31 @@ fn yard(b: &mut Builder) {
         [HOUSE_X.0, 0.03, 1.8],
         flags(),
     );
-    // The well, its roof on two posts, a bucket.
-    b.bx(
+    // The well: its solids here, drawn as a round stone head under a little ridged roof on
+    // two posts with its windlass (`well_head`).
+    let well = b.bx(
         "halfbell well",
         [-5.0, 0.0, -5.6],
         [-3.4, 0.85, -4.0],
         stone(),
     );
+    b.c.entity(well).remove::<MeshRenderer>();
     b.deco(
         "halfbell well water",
-        [-4.75, 0.6, -5.35],
-        [-3.65, 0.62, -4.25],
+        [-4.6, 0.6, -5.2],
+        [-3.8, 0.62, -4.4],
         StandardMaterial::hex(0x14232a).with_roughness(0.05),
     );
-    for x in [-5.05, -3.35] {
-        b.bx(
+    for x in [-4.92, -3.48] {
+        let post = b.bx(
             "halfbell well post",
             [x - 0.07, 0.85, -4.87],
             [x + 0.07, 2.4, -4.73],
             timber(),
         );
+        b.c.entity(post).remove::<MeshRenderer>();
     }
-    b.deco(
-        "halfbell well roof",
-        [-5.4, 2.4, -5.9],
-        [-3.0, 2.5, -3.7],
-        roof_tiles(),
-    );
-    b.deco(
-        "halfbell well windlass",
-        [-5.0, 1.8, -4.84],
-        [-3.4, 1.9, -4.76],
-        timber(),
-    );
+    well_head(b, Vec3::new(-4.2, 0.0, -4.8));
     // Two carts waiting to be loaded, crates and sacks by them.
     for (x, z, yaw) in [(-8.5, -6.5, 12.0_f32), (-1.0, 5.2, -80.0)] {
         cart(b, x, z, yaw);
@@ -303,6 +313,82 @@ fn yard(b: &mut Builder) {
             },
         );
     }
+}
+
+/// Halfbell's well head at `c`: a round coped stone head, two posts, the beam and the
+/// windlass under a little ridged tiled roof, the bucket on the coping.
+fn well_head(b: &mut Builder, c: Vec3) {
+    use showcase::outbuilding::{self as ob, Kit, LeanRoof, RoofTop, RoundWall};
+    let mut k = Kit::new();
+    k.place(ob::at(c, 0.0), |k| {
+        ob::round_wall(
+            k,
+            &RoundWall {
+                r: 0.8,
+                t: 0.26,
+                bottom: -0.2,
+                top: 0.85,
+                coping: true,
+                seed: 0x4a1f_0500,
+            },
+        );
+        for x in [-0.72f32, 0.72] {
+            ob::log_post(
+                k,
+                Vec3::new(x, 0.0, 0.0),
+                2.4,
+                0.07,
+                0x4a1f_0501 + (x > 0.0) as u64,
+            );
+        }
+        ob::rail(
+            k,
+            Vec3::new(-0.8, 2.38, 0.0),
+            Vec3::new(0.8, 2.38, 0.0),
+            0.1,
+            0.12,
+            0x4a1f_0503,
+        );
+        ob::rail(
+            k,
+            Vec3::new(-0.68, 1.6, 0.0),
+            Vec3::new(0.68, 1.6, 0.0),
+            0.14,
+            0.14,
+            0x4a1f_0504,
+        );
+        for (yaw, top_edge) in [(0.0, RoofTop::Ridge), (std::f32::consts::PI, RoofTop::Open)] {
+            k.place(ob::at(Vec3::ZERO, yaw), |k| {
+                ob::lean_roof(
+                    k,
+                    &LeanRoof {
+                        x: (-1.05, 1.05),
+                        eaves: Vec2::new(0.85, 2.3),
+                        top: Vec2::new(0.0, 2.8),
+                        rafters: true,
+                        top_edge,
+                        seed: 0x4a1f_0505,
+                    },
+                );
+            });
+        }
+        k.place(ob::at(Vec3::new(0.6, 0.85, 0.3), 0.6), |k| {
+            showcase::roomkit::bucket(k, 0.15, 0.3, 0x4a1f_0506);
+        });
+    });
+    b.c.spawn((
+        Name::new("halfbell well head"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 5,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// A two-wheeled cart: its bed, wheels, shafts resting on the ground.
@@ -2114,6 +2200,33 @@ fn walls_and_roofs(b: &mut Builder) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_yard_floor_stays_inside_the_walls_and_covers_the_yard() {
+        let ways = yard_ways();
+        let (gate, strips) = ways.split_last().unwrap();
+        for (pts, w) in strips {
+            for p in pts {
+                let (x, z) = (p[0] - HALFBELL.x, p[1] - HALFBELL.z);
+                assert!(x.abs() + w * 0.5 <= YX + 1e-9, "{x} {w}");
+                assert!(z.abs() + w * 0.5 <= YZ + 1e-9, "{z} {w}");
+            }
+        }
+        // Every row of the yard is under a strip.
+        for i in 0..=44 {
+            let z = -YZ + i as f64 * 0.5;
+            assert!(
+                strips
+                    .iter()
+                    .any(|(pts, w)| (pts[0][1] - HALFBELL.z - z).abs() <= w * 0.5 + 1e-9),
+                "{z}"
+            );
+        }
+        assert!(
+            gate.0[1][0] - HALFBELL.x < -YX,
+            "the track goes out through the gate"
+        );
+    }
     use engine::core::time::TimeSource;
     use engine::world::interior::Indoors;
 

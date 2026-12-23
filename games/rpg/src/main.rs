@@ -337,20 +337,23 @@ fn main() {
                 vec!["plaza".into()]
             }),
             // The river road and the Bell Road, laid into the ground like the Valley's own.
-            // The West End's lane and paths, worn into the ground.
+            // The West End's lane and paths, and Halfbell's yard, worn into the ground.
             roads: roads::ROADS
                 .iter()
                 .map(|r| roads::game_road(&site, r))
-                .chain(village::worn_ways().into_iter().map(|(points, width)| {
-                    showcase::GameRoad {
-                        points: points
-                            .iter()
-                            .map(|p| [p[0] + site.origin.x, p[1] + site.origin.z])
-                            .collect(),
-                        width,
-                        paved: false,
-                    }
-                }))
+                .chain(
+                    village::worn_ways()
+                        .into_iter()
+                        .chain(halfbell::yard_ways())
+                        .map(|(points, width)| showcase::GameRoad {
+                            points: points
+                                .iter()
+                                .map(|p| [p[0] + site.origin.x, p[1] + site.origin.z])
+                                .collect(),
+                            width,
+                            paved: false,
+                        }),
+                )
                 .collect(),
             ..base
         })
