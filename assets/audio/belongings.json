@@ -1171,6 +1171,151 @@
      "rms": 0.107247
     }
    ]
+  },
+  {
+   "species": "book",
+   "calls": [
+    "book"
+   ],
+   "file": "audio/foley/pack/hephaestus_book_232167.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.57,
+     "end": 0.94,
+     "rms": 0.006601
+    },
+    {
+     "start": 1.46,
+     "end": 1.99,
+     "rms": 0.01241
+    },
+    {
+     "start": 7.17,
+     "end": 7.8,
+     "rms": 0.028464
+    },
+    {
+     "start": 8.19,
+     "end": 8.82,
+     "rms": 0.013265
+    },
+    {
+     "start": 11.61,
+     "end": 12.24,
+     "rms": 0.013663
+    },
+    {
+     "start": 13.85,
+     "end": 14.48,
+     "rms": 0.063114
+    },
+    {
+     "start": 17.2,
+     "end": 17.63,
+     "rms": 0.011263
+    },
+    {
+     "start": 18.3,
+     "end": 18.93,
+     "rms": 0.015173
+    },
+    {
+     "start": 20.87,
+     "end": 21.5,
+     "rms": 0.010173
+    },
+    {
+     "start": 21.79,
+     "end": 22.13,
+     "rms": 0.008832
+    },
+    {
+     "start": 23.55,
+     "end": 23.96,
+     "rms": 0.020358
+    },
+    {
+     "start": 24.97,
+     "end": 25.37,
+     "rms": 0.012217
+    }
+   ]
+  },
+  {
+   "species": "book",
+   "calls": [
+    "book"
+   ],
+   "file": "audio/foley/pack/delonow_book_491089.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.84,
+     "end": 1.22,
+     "rms": 0.037118
+    },
+    {
+     "start": 1.75,
+     "end": 2.38,
+     "rms": 0.073936
+    },
+    {
+     "start": 15.1,
+     "end": 15.39,
+     "rms": 0.016354
+    },
+    {
+     "start": 15.4,
+     "end": 15.8,
+     "rms": 0.016552
+    },
+    {
+     "start": 25.35,
+     "end": 25.71,
+     "rms": 0.127234
+    },
+    {
+     "start": 25.87,
+     "end": 26.5,
+     "rms": 0.145513
+    },
+    {
+     "start": 28.79,
+     "end": 29.08,
+     "rms": 0.034298
+    },
+    {
+     "start": 35.47,
+     "end": 35.77,
+     "rms": 0.049607
+    },
+    {
+     "start": 37.22,
+     "end": 37.85,
+     "rms": 0.106363
+    },
+    {
+     "start": 40.64,
+     "end": 41.21,
+     "rms": 0.10481
+    }
+   ]
+  },
+  {
+   "species": "book",
+   "calls": [
+    "book"
+   ],
+   "file": "audio/foley/pack/inspectorj_book_416179.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.75,
+     "rms": 0.099967
+    }
+   ]
   }
  ]
 }

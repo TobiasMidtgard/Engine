@@ -11787,3 +11787,134 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/Dreadman247/sounds/841852/"
 author = "Dreadman247"
 
+
+# More takes for crowd reactions, book pages and breaking glass
+# Variety (crowd_cheer): A street crowd of thirty to fifty cheering and applauding a performer.
+[[file]]
+path = "audio/foley/crier/tomlija_crowd_cheer_99634.ogg"
+url = "https://cdn.freesound.org/previews/99/99634_1163166-hq.ogg"
+sha256 = "446eaf0fff557de803e770c9a28d2db85e7407fa6812e226788f0feda6bc86dd"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/99634/"
+author = "Tomlija"
+# Variety (crowd_cheer): A small crowd applauding, cheering and whistling.
+[[file]]
+path = "audio/foley/crier/craigsmith_crowd_cheer_480735.ogg"
+url = "https://cdn.freesound.org/previews/480/480735_2524442-hq.ogg"
+sha256 = "229a38c4d66cd62a1da2c5f97d9a61f60b36723aae676700124d172ee05c8aea"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480735/"
+author = "craigsmith"
+# Variety (crowd_cheer): A group clapping, whooping and hollering.
+[[file]]
+path = "audio/foley/crier/craigsmith_crowd_cheer_480766.ogg"
+url = "https://cdn.freesound.org/previews/480/480766_2524442-hq.ogg"
+sha256 = "8ea794465c0d0bce92bea3b0eec80a9e771349b01658937013a0aae49df435d5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480766/"
+author = "craigsmith"
+# Variety (crowd_laugh): A large group laughing together.
+[[file]]
+path = "audio/foley/crier/craigsmith_crowd_laugh_480770.ogg"
+url = "https://cdn.freesound.org/previews/480/480770_2524442-hq.ogg"
+sha256 = "f6383d81bd6d001ecdd079ca0a66f1c020f84b5e33faa4dd16efb024b977b153"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480770/"
+author = "craigsmith"
+# Variety (crowd_laugh): A small group of men and women laughing.
+[[file]]
+path = "audio/foley/crier/craigsmith_crowd_laugh_480768.ogg"
+url = "https://cdn.freesound.org/previews/480/480768_2524442-hq.ogg"
+sha256 = "c32a0e1ac461cd8f4dc4ced5fed9403801a64b66a10b56945f3892b1727aa9d0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480768/"
+author = "craigsmith"
+# Variety (crowd_laugh): A small group laughing in a hall.
+[[file]]
+path = "audio/foley/crier/processaurus_crowd_laugh_440114.ogg"
+url = "https://cdn.freesound.org/previews/440/440114_2000259-hq.ogg"
+sha256 = "32d918d262dff47cdadcc7754c6554dba5b8f17d81393a40a8bdbd6876d114a8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Processaurus/sounds/440114/"
+author = "Processaurus"
+# Variety (crowd_gasp): A small crowd gasping in hushed tones, four takes.
+[[file]]
+path = "audio/foley/crier/craigsmith_crowd_gasp_480774.ogg"
+url = "https://cdn.freesound.org/previews/480/480774_2524442-hq.ogg"
+sha256 = "5ca6911cd2b1666f47d94f36d013f6f8c72d7a7ac4d1b66f38c249c0c63ca5ef"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480774/"
+author = "craigsmith"
+# Variety (crowd_grumble): About twenty people booing, cat-calling and hissing.
+[[file]]
+path = "audio/foley/crier/howardv_crowd_grumble_264378.ogg"
+url = "https://cdn.freesound.org/previews/264/264378_1654262-hq.ogg"
+sha256 = "25d537e594295450be3cc2561474f531fdb0999191053794f7d8f3b441c1ab44"
+license = "CC0-1.0"
+source = "https://freesound.org/people/HowardV/sounds/264378/"
+author = "HowardV"
+# Variety (crowd_grumble): Confused and angry muttering in a bar.
+[[file]]
+path = "audio/foley/crier/roivasugo_crowd_grumble_233578.ogg"
+url = "https://cdn.freesound.org/previews/233/233578_1908332-hq.ogg"
+sha256 = "f56252c92c97cfcedf7c47c40c4157a16b8f2be8b601aaab5ac13e5ebd57bbb9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/RoivasUGO/sounds/233578/"
+author = "RoivasUGO"
+# Variety (crowd_grumble): An angry, agitated crowd shouting.
+[[file]]
+path = "audio/foley/crier/craigsmith_crowd_grumble_480775.ogg"
+url = "https://cdn.freesound.org/previews/480/480775_2524442-hq.ogg"
+sha256 = "830e41d06db0b9186de7e77d54eb76e20607125dd9f940b021421da2c7913b0f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/480775/"
+author = "craigsmith"
+# Variety (book): Close page turns and riffles.
+[[file]]
+path = "audio/foley/pack/hephaestus_book_232167.ogg"
+url = "https://cdn.freesound.org/previews/232/232167_3258707-hq.ogg"
+sha256 = "89ab940a0ad100053ca42b58310cd43d09372000f56c5d0687144696ed4c5d91"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Hephaestus/sounds/232167/"
+author = "Hephaestus"
+# Variety (book): Pages of a large book turned in a small room.
+[[file]]
+path = "audio/foley/pack/delonow_book_491089.ogg"
+url = "https://cdn.freesound.org/previews/491/491089_10602522-hq.ogg"
+sha256 = "f8bfba7740d56f45c209d01c9daac1478f5bf41bf9e2b0677be3ae99375265c9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DelonOW/sounds/491089/"
+author = "DelonOW"
+# Variety (book): A quick flip through a book's pages.
+[[file]]
+path = "audio/foley/pack/inspectorj_book_416179.ogg"
+url = "https://cdn.freesound.org/previews/416/416179_5121236-hq.ogg"
+sha256 = "0289ce7c271b496f3b755225d6394cb80d966dcee79023879464344fc79124f5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/416179/"
+author = "InspectorJ"
+# Variety (glass): A glass bottle dropped and smashing on a tiled floor.
+[[file]]
+path = "audio/foley/troubles/inspectorj_glass_344270.ogg"
+url = "https://cdn.freesound.org/previews/344/344270_5121236-hq.ogg"
+sha256 = "2f1eeb8d0e76f8b127ac71efc7a09c4e2b8d0990dfa6d3edfb5c3da1ad3095d5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/344270/"
+author = "InspectorJ"
+# Variety (glass): A glass bottle dropped and smashing on a tiled floor.
+[[file]]
+path = "audio/foley/troubles/inspectorj_glass_344265.ogg"
+url = "https://cdn.freesound.org/previews/344/344265_5121236-hq.ogg"
+sha256 = "e20aa294affa31b31bc4fc4fe462c35c62d8fad98159f7462e706b00e8fd55fc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/344265/"
+author = "InspectorJ"
+# Variety (glass): Window panes of various sizes breaking.
+[[file]]
+path = "audio/foley/troubles/craigsmith_glass_487138.ogg"
+url = "https://cdn.freesound.org/previews/487/487138_2524442-hq.ogg"
+sha256 = "67e40a77f1c460c8a82cda5ebd9b6af29904e31f99eff9064d2c1902b861b808"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/487138/"
+author = "craigsmith"
+

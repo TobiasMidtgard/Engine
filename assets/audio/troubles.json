@@ -257,6 +257,66 @@
      "snr": 67.1
     }
    ]
+  },
+  {
+   "species": "glass",
+   "calls": [
+    "glass"
+   ],
+   "file": "audio/foley/troubles/inspectorj_glass_344265.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.65,
+     "end": 1.75,
+     "rms": 0.174238
+    }
+   ]
+  },
+  {
+   "species": "glass",
+   "calls": [
+    "glass"
+   ],
+   "file": "audio/foley/troubles/inspectorj_glass_344270.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.5,
+     "rms": 0.16109
+    }
+   ]
+  },
+  {
+   "species": "glass",
+   "calls": [
+    "glass"
+   ],
+   "file": "audio/foley/troubles/craigsmith_glass_487138.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.6,
+     "rms": 0.036733
+    },
+    {
+     "start": 3.9,
+     "end": 5.5,
+     "rms": 0.035878
+    },
+    {
+     "start": 7.6,
+     "end": 8.95,
+     "rms": 0.020141
+    },
+    {
+     "start": 9.35,
+     "end": 10.9,
+     "rms": 0.044799
+    }
+   ]
   }
  ]
 }

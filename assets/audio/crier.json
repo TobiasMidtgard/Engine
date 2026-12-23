@@ -335,6 +335,266 @@
      "rms": 0.0701
     }
    ]
+  },
+  {
+   "species": "crowd_cheer",
+   "calls": [
+    "crowd_cheer"
+   ],
+   "file": "audio/foley/crier/tomlija_crowd_cheer_99634.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.6,
+     "rms": 0.13583
+    }
+   ]
+  },
+  {
+   "species": "crowd_cheer",
+   "calls": [
+    "crowd_cheer"
+   ],
+   "file": "audio/foley/crier/craigsmith_crowd_cheer_480735.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 3.8,
+     "rms": 0.040093
+    },
+    {
+     "start": 3.6,
+     "end": 7.1,
+     "rms": 0.039583
+    }
+   ]
+  },
+  {
+   "species": "crowd_cheer",
+   "calls": [
+    "crowd_cheer"
+   ],
+   "file": "audio/foley/crier/craigsmith_crowd_cheer_480766.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.5,
+     "rms": 0.038161
+    },
+    {
+     "start": 3.4,
+     "end": 7.0,
+     "rms": 0.044416
+    },
+    {
+     "start": 6.8,
+     "end": 10.2,
+     "rms": 0.037525
+    }
+   ]
+  },
+  {
+   "species": "crowd_laugh",
+   "calls": [
+    "crowd_laugh"
+   ],
+   "file": "audio/foley/crier/craigsmith_crowd_laugh_480770.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 3.2,
+     "rms": 0.050761
+    },
+    {
+     "start": 3.3,
+     "end": 6.3,
+     "rms": 0.039288
+    },
+    {
+     "start": 6.5,
+     "end": 9.5,
+     "rms": 0.044646
+    }
+   ]
+  },
+  {
+   "species": "crowd_laugh",
+   "calls": [
+    "crowd_laugh"
+   ],
+   "file": "audio/foley/crier/craigsmith_crowd_laugh_480768.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 3.0,
+     "rms": 0.040697
+    },
+    {
+     "start": 3.85,
+     "end": 6.9,
+     "rms": 0.041531
+    },
+    {
+     "start": 7.8,
+     "end": 11.3,
+     "rms": 0.047776
+    }
+   ]
+  },
+  {
+   "species": "crowd_laugh",
+   "calls": [
+    "crowd_laugh"
+   ],
+   "file": "audio/foley/crier/processaurus_crowd_laugh_440114.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.5,
+     "rms": 0.087015
+    },
+    {
+     "start": 3.4,
+     "end": 6.6,
+     "rms": 0.074366
+    }
+   ]
+  },
+  {
+   "species": "crowd_gasp",
+   "calls": [
+    "crowd_gasp"
+   ],
+   "file": "audio/foley/crier/craigsmith_crowd_gasp_480774.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 3.0,
+     "rms": 0.091747
+    },
+    {
+     "start": 3.55,
+     "end": 5.6,
+     "rms": 0.03326
+    },
+    {
+     "start": 14.1,
+     "end": 16.4,
+     "rms": 0.038851
+    },
+    {
+     "start": 23.85,
+     "end": 26.0,
+     "rms": 0.055931
+    },
+    {
+     "start": 37.5,
+     "end": 39.8,
+     "rms": 0.034225
+    }
+   ]
+  },
+  {
+   "species": "crowd_grumble",
+   "calls": [
+    "crowd_grumble"
+   ],
+   "file": "audio/foley/crier/howardv_crowd_grumble_264378.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.5,
+     "rms": 0.265172
+    },
+    {
+     "start": 4,
+     "end": 7,
+     "rms": 0.254008
+    },
+    {
+     "start": 8,
+     "end": 11,
+     "rms": 0.225661
+    },
+    {
+     "start": 12,
+     "end": 15,
+     "rms": 0.227779
+    },
+    {
+     "start": 16,
+     "end": 19,
+     "rms": 0.229042
+    }
+   ]
+  },
+  {
+   "species": "crowd_grumble",
+   "calls": [
+    "crowd_grumble"
+   ],
+   "file": "audio/foley/crier/roivasugo_crowd_grumble_233578.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 3.3,
+     "rms": 0.035806
+    },
+    {
+     "start": 5.3,
+     "end": 8.2,
+     "rms": 0.047695
+    },
+    {
+     "start": 13.8,
+     "end": 17.0,
+     "rms": 0.036988
+    }
+   ]
+  },
+  {
+   "species": "crowd_grumble",
+   "calls": [
+    "crowd_grumble"
+   ],
+   "file": "audio/foley/crier/craigsmith_crowd_grumble_480775.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.5,
+     "rms": 0.037826
+    },
+    {
+     "start": 5,
+     "end": 8,
+     "rms": 0.034985
+    },
+    {
+     "start": 10,
+     "end": 13,
+     "rms": 0.038821
+    },
+    {
+     "start": 16,
+     "end": 19,
+     "rms": 0.046666
+    },
+    {
+     "start": 22,
+     "end": 25,
+     "rms": 0.03937
+    }
+   ]
   }
  ]
 }
