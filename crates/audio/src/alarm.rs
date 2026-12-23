@@ -9,6 +9,9 @@
 //! * `surrender` (the leader the actor): the weapon thrown down clattering, a knee on the
 //!   ground.
 //! * `fight_on` (the leader): the weapon snatched up again with a roar.
+//! * `alarm_raised` with item `horn` (the RPG's guard over a body, at the blast of
+//!   Animation's `blow_horn`, the blower the actor): one long blast of the horn from the belt,
+//!   [`HORN_BLAST_S`], heard far across the village. (Item `bell`: the bell rings itself.)
 //! * `hue` (the witness the target): the hue and cry taken up, shouts from the folk about.
 //!
 //! Where there are recordings (`assets/audio/alarm.json`) the cries, the horn, the gang's
@@ -57,6 +60,8 @@ const HORN_RMS: f32 = 0.22;
 const GANG_RMS: f32 = 0.06;
 const DROP_RMS: f32 = 0.08;
 const CROWD_RMS: f32 = 0.07;
+/// A guard's alarm horn: one blast this long (Animation's `HORN_BLAST`, 0.85 to 2.6 s).
+pub const HORN_BLAST_S: f32 = 1.75;
 
 /// What an alarm event is heard as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +71,8 @@ pub enum Alarm {
     Surrender,
     FightOn,
     Hue,
+    /// One long blast on a horn over a body found.
+    Horn,
 }
 
 impl Alarm {
@@ -80,6 +87,14 @@ impl Alarm {
         }
     }
 
+    /// What a story event is heard as, by its kind and item.
+    pub fn of_event(kind: &str, item: &str) -> Option<Alarm> {
+        match (kind, item) {
+            ("alarm_raised", "horn") => Some(Alarm::Horn),
+            _ => Alarm::of(kind),
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Alarm::Raised => "alarm.raised",
@@ -87,13 +102,14 @@ impl Alarm {
             Alarm::Surrender => "alarm.surrender",
             Alarm::FightOn => "alarm.fight_on",
             Alarm::Hue => "alarm.hue",
+            Alarm::Horn => "alarm.horn",
         }
     }
 
     /// Heard how far, meters.
     fn reach(self) -> f32 {
         match self {
-            Alarm::Raised => 160.0,
+            Alarm::Raised | Alarm::Horn => 160.0,
             Alarm::Ambush => 60.0,
             Alarm::Surrender | Alarm::FightOn => 40.0,
             Alarm::Hue => 90.0,
@@ -117,13 +133,25 @@ struct Horn {
 
 impl Horn {
     fn new(fs: f32, seed: u64, at: f32) -> Self {
+        Self::with_calls(
+            fs,
+            seed,
+            vec![
+                (at, 0.45, 0.8),
+                (at + 0.65, 0.45, 0.8),
+                (at + 1.3, 1.9, 1.0),
+            ],
+        )
+    }
+
+    /// One long blast.
+    fn blast(fs: f32, seed: u64, len: f32) -> Self {
+        Self::with_calls(fs, seed, vec![(0.0, len, 1.0)])
+    }
+
+    fn with_calls(fs: f32, seed: u64, calls: Vec<(f32, f32, f32)>) -> Self {
         let mut rng = Noise::new(seed | 1);
         let hz = rng.range(190.0, 240.0);
-        let calls = vec![
-            (at, 0.45, 0.8),
-            (at + 0.65, 0.45, 0.8),
-            (at + 1.3, 1.9, 1.0),
-        ];
         Self {
             fs,
             hz,
@@ -419,6 +447,15 @@ pub(crate) fn sound_from(
                 f.last(1.6);
             }
         }
+        Alarm::Horn => {
+            if rec.take(&mut f, "war_horn", 0.0, HORN_RMS, HORN_BLAST_S + 0.5) {
+                f.last(HORN_BLAST_S + 0.8);
+            } else {
+                let h = Horn::blast(fs, seed, HORN_BLAST_S);
+                f.last(h.end());
+                horn = Some(h);
+            }
+        }
         Alarm::Hue => {
             // The hue taken up: folk about shout and call it on.
             if rec.take(&mut f, "angry_crowd", 0.3, CROWD_RMS, 3.2) {
@@ -463,7 +500,7 @@ pub(crate) fn alarm_sounds(
     let listener = audio.listener_position();
     let fs = audio.sample_rate();
     for s in stories.read() {
-        let Some(a) = Alarm::of(&s.kind) else {
+        let Some(a) = Alarm::of_event(&s.kind, &s.item) else {
             continue;
         };
         let who = match a {
@@ -518,6 +555,9 @@ mod tests {
         assert_eq!(Alarm::of("fight_on"), Some(Alarm::FightOn));
         assert_eq!(Alarm::of("hue"), Some(Alarm::Hue));
         assert_eq!(Alarm::of("found"), None);
+        assert_eq!(Alarm::of_event("alarm_raised", "horn"), Some(Alarm::Horn));
+        assert_eq!(Alarm::of_event("alarm_raised", "bell"), None);
+        assert_eq!(Alarm::of_event("hue", ""), Some(Alarm::Hue));
     }
 
     #[test]
@@ -529,6 +569,7 @@ mod tests {
             Alarm::Surrender,
             Alarm::FightOn,
             Alarm::Hue,
+            Alarm::Horn,
         ] {
             for seed in [2u64, 11] {
                 let mut s = sound(a, fs, seed);
