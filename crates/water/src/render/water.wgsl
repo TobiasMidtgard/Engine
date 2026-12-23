@@ -260,7 +260,10 @@ fn flood_plume(look: WaterLook, rel: vec3<f32>) -> WaterLook {
 // strands there are across it.
 const PLUME_CURL: f32 = 2.2;
 const PLUME_STRANDS: f32 = 2.6;
-fn outfalls_at(rel: vec3<f32>, wp: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> vec3<f32> {
+// Once a pixel is this share of the finest strands' spacing (a quarter of the strands'), the
+// strands give way to eddies: up to there they read as strands of dye, past it as brush strokes.
+const PLUME_RESOLVE: f32 = 0.6;
+fn outfalls_at(rel: vec3<f32>, wp: vec2<f32>, wind_dir: vec2<f32>, wind: f32, pixel: f32) -> vec3<f32> {
     var out = vec3<f32>(0.0);
     let n = min(u32(water.g.outfall_n.x), 16u);
     if (n == 0u) { return out; }
@@ -303,10 +306,16 @@ fn outfalls_at(rel: vec3<f32>, wp: vec2<f32>, wind_dir: vec2<f32>, wind: f32) ->
                              value_noise2(vec2<f32>(x * 0.22, y * 0.5) + vec2<f32>(7.7, seed))) - 0.5;
         let wq = vec2<f32>(x - t * 0.04, y) + curl * (1.0 + 0.25 * xa) * PLUME_CURL;
         let strand = fbm2(vec2<f32>(wq.x * 0.07, wq.y * PLUME_STRANDS / max(sigma, 0.3)) + vec2<f32>(seed * 1.3, 2.1), 3) / 0.875;
-        c *= mix(0.2, 1.45, smoothstep(0.32, 0.68, strand));
+        // (Only where a pixel is a few times finer than the finest strands: from the air, past
+        // that, the strands came out as thin red brush strokes ten meters long. There it is a cloud of
+        // eddies about as wide as the plume and a few times as long, as a dye plume is seen
+        // from above, its billows shading off into each other.)
+        let resolve = 1.0 - smoothstep(PLUME_RESOLVE * 0.4, PLUME_RESOLVE, pixel * PLUME_STRANDS * 4.0 / max(sigma, 0.3));
+        let billow = fbm2(vec2<f32>(wq.x * 0.6, wq.y * 1.6) / max(sigma, 0.5) + vec2<f32>(seed * 0.7, 5.1), 3) / 0.875;
+        c *= mix(mix(0.2, 1.75, smoothstep(0.3, 0.7, billow)), mix(0.2, 1.45, smoothstep(0.32, 0.68, strand)), resolve);
         // (A little sharper at its edges than a haze, no stronger: a dye at full strength
         // reads as paint.)
-        c = smoothstep(0.1, 0.7, c);
+        c = smoothstep(mix(0.04, 0.1, resolve), 0.7, c);
         // Where it pours in, the water boils.
         let r = length(d);
         let flick = value_noise2(wp * 3.0 + vec2<f32>(t * 1.7, seed));
@@ -4254,7 +4263,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let wp = tiling_pos(in.rel).xz;
     let wind_dir = normalize(water.bodies[bi].wind.xy + vec2<f32>(1e-4, 0.0));
     // What the drains pour in stains the water (`crate::outfall`).
-    let fall = outfalls_at(in.rel, wp, wind_dir, wind);
+    let fall = outfalls_at(in.rel, wp, wind_dir, wind, pixel);
     let look = outfall_stain(sump_murk(look_in, wp, water.bodies[bi].scum), fall);
     // (Only where a drain's waste is in the water: mixed in at a weight of nothing, a NaN
     // from it still turned all the foam black.)
