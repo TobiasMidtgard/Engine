@@ -1052,9 +1052,10 @@ pub(crate) fn rescue_sounds(
             "laid_on_stretcher" => Rescue::LaidOnStretcher,
             "come_to_sitting" => Rescue::ComeToSitting,
             "bind_leg" => Rescue::BindLeg,
-            "leg_bound" => Rescue::LegBound,
+            // Lying flat (NPC AI's hurt, tended where they fell): the same clips rerooted.
+            "leg_bound" | "leg_bound_downed" => Rescue::LegBound,
             "give_drink" => Rescue::GiveDrink,
-            "drink_given" => Rescue::DrinkGiven,
+            "drink_given" | "drink_given_downed" => Rescue::DrinkGiven,
             "strip_cloak" => Rescue::StripCloak,
             "pat_down" => Rescue::PatDown,
             "tie_wrists" => Rescue::TieWrists,

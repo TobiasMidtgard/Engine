@@ -9756,6 +9756,52 @@ fn one_kneeling_at_a_shrine_is_heard_going_down_whispering_and_getting_up() {
 }
 
 #[test]
+fn a_lift_felt_is_a_hand_at_the_belt_and_the_hurt_tended_flat_are_heard() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mark = app.world.spawn(Transform::from_xyz(1.0, 0.0, -2.0)).id();
+    let giver = app.world.spawn(Transform::from_xyz(-1.0, 0.0, -2.0)).id();
+    let hurt = app.world.spawn(Transform::from_xyz(0.0, 0.0, -3.0)).id();
+    app.update();
+    // The mark feels the lift; the giver at the hat finds its purse gone (heard as that).
+    for who in [mark, giver] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: "pat_purse".into(),
+        });
+    }
+    app.world.write_message(StoryEvent {
+        kind: "purse_gone".into(),
+        actor: Some(giver),
+        ..Default::default()
+    });
+    // Water given to one lying where it fell.
+    app.world.write_message(AnimationTrigger {
+        entity: hurt,
+        name: "drink_given_downed".into(),
+    });
+    let mut cues = Vec::new();
+    for _ in 0..20 {
+        app.update();
+        cues.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("cutpurse.") || c.name.starts_with("rescue."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    cues.sort();
+    assert_eq!(
+        cues,
+        ["cutpurse.felt", "cutpurse.gone", "rescue.drink_given"]
+    );
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;

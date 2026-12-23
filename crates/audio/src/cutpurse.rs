@@ -12,6 +12,8 @@
 //!   the two of them panting; the crowd cheers if the catch was made among it.
 //! * **The robbed at the hat** (story `purse_gone`, the giver the actor): two pats at the belt,
 //!   the cut strings felt, a long breath out.
+//! * **A lift felt** (Animation trigger `pat_purse` on the mark with no `purse_gone`): the
+//!   same hand clapped to the belt where the purse was, just after the snips.
 //!
 //! Robert Greene's "nip" and "foist" (1591-92) worked the crowds round plays and fairs; the
 //! sounds here are the small ones of their trade and the noise of its end.
@@ -19,6 +21,7 @@
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::StoryEvent;
+use engine_world::animation::AnimationTrigger;
 
 use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
@@ -42,7 +45,14 @@ const RAN_S: f64 = 120.0;
 pub struct Cutpurses {
     /// Thieves running: (thief, where it broke from the ring, when).
     ran: Vec<(Entity, DVec3, f64)>,
+    /// `pat_purse` waiting [`PAT_WAIT_S`] to see whether it is the hat's `purse_gone` (heard
+    /// with that), and the `purse_gone`s just heard: (who, when).
+    pats: Vec<(Entity, f64)>,
+    gone: Vec<(Entity, f64)>,
 }
+
+/// A `pat_purse` and the `purse_gone` it may go with arrive within this of each other, s.
+pub const PAT_WAIT_S: f64 = 0.3;
 
 fn foley<'a>(
     fs: f32,
@@ -249,6 +259,7 @@ pub(crate) fn cutpurse_sounds(
     settings: Res<AudioSettings>,
     time: Res<Time>,
     mut stories: MessageReader<StoryEvent>,
+    mut triggers: MessageReader<AnimationTrigger>,
     places: Query<&GlobalTransform>,
     mut state: ResMut<Cutpurses>,
     mut recordings: ResMut<Recordings>,
@@ -260,6 +271,12 @@ pub(crate) fn cutpurse_sounds(
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
     state.ran.retain(|r| now - r.2 < RAN_S);
+    state.gone.retain(|g| now - g.1 < 2.0 * PAT_WAIT_S);
+    for t in triggers.read() {
+        if t.name == "pat_purse" && !state.gone.iter().any(|g| g.0 == t.entity) {
+            state.pats.push((t.entity, now));
+        }
+    }
     let at_of = |e: Option<Entity>| e.and_then(|e| places.get(e).ok()).map(|g| g.translation());
     for ev in stories.read() {
         let kind = ev.kind.as_str();
@@ -267,6 +284,12 @@ pub(crate) fn cutpurse_sounds(
             continue;
         }
         let actor = at_of(ev.actor);
+        if kind == "purse_gone"
+            && let Some(who) = ev.actor
+        {
+            state.pats.retain(|p| p.0 != who);
+            state.gone.push((who, now));
+        }
         if kind == "fled"
             && let (Some(who), Some(p)) = (ev.actor, actor)
         {
@@ -361,6 +384,33 @@ pub(crate) fn cutpurse_sounds(
                 position: Some(at),
                 name: name.into(),
                 loudness: loud,
+            });
+        }
+    }
+    // A lift felt: the hand at the belt.
+    let (felt, waiting): (Vec<_>, Vec<_>) =
+        state.pats.iter().partition(|p| now - p.1 >= PAT_WAIT_S);
+    state.pats = waiting;
+    for (who, _) in felt {
+        let Some(p) = at_of(Some(who)) else { continue };
+        let at = p + DVec3::Y * BELT_H;
+        if !running || at.distance(ears) > LIFT_M * 1.5 {
+            continue;
+        }
+        let f = crate::daze::robbed_sound(fs, audio.next_seed(), &mut recordings, wait);
+        let id = audio.play_boxed(
+            Box::new(f),
+            PlayOptions::at(at)
+                .range(1.0, (LIFT_M * 1.5) as f32)
+                .reverb(0.15)
+                .follow(who),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: "cutpurse.felt".into(),
+                loudness: 0.03,
             });
         }
     }
