@@ -8549,3 +8549,38 @@ fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
     assert!(from.len() >= 2, "{}", from.len());
     assert!(from.iter().all(|p| p.distance(at) < 2.0), "{from:?}");
 }
+
+#[test]
+fn still_shallow_water_bubbles_and_fish_rise_but_not_a_river() {
+    use engine_world::{WaterQuery, WaterSample};
+    struct Still(f32);
+    impl WaterQuery for Still {
+        fn sample(&self, _: DVec3) -> Option<WaterSample> {
+            Some(WaterSample {
+                surface_height: 0.0,
+                depth: 1.0,
+                velocity: Vec3::new(self.0, 0.0, 0.0),
+                normal: Vec3::Y,
+            })
+        }
+    }
+    let heard = |flow: f32| {
+        let mut app = app();
+        app.insert_resource(engine_world::Water(std::sync::Arc::new(Still(flow))));
+        app.world
+            .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+        let mut n = 0;
+        for _ in 0..(60 * 30) {
+            app.update();
+            n += app
+                .world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("pond."))
+                .count();
+        }
+        n
+    };
+    assert!(heard(0.0) >= 10, "{}", heard(0.0));
+    assert_eq!(heard(1.2), 0);
+}

@@ -94,6 +94,7 @@ pub mod needs;
 pub mod outcast;
 mod output;
 pub mod play;
+pub mod pondlife;
 pub mod pour;
 pub mod punts;
 pub mod quay;
@@ -292,6 +293,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<crawl::Crawling>()
             .init_resource::<wary::Wariness>()
             .init_resource::<stalled::Stalled>()
+            .init_resource::<pondlife::PondLife>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
             .init_resource::<arrows::Arrows>()
@@ -485,6 +487,7 @@ impl Plugin for AudioPlugin {
                                         crawl::crawl_sounds,
                                         wary::wary_sounds,
                                         stalled::stalled_sounds,
+                                        pondlife::pond_sounds,
                                     ),
                                 ),
                             ),
@@ -610,7 +613,7 @@ pub struct AudioSettings {
     /// burning `Combustible`s).
     pub fires: bool,
     /// Play waves lapping at nearby shores and streams babbling (from the water module's
-    /// `WaterQuery`).
+    /// `WaterQuery`); marsh gas bursting and fish rising in still water (`pondlife.rs`).
     pub water: bool,
     /// Play engines and tyres of vehicles (`EngineState`, `WheelContacts` from the vehicles
     /// module).
