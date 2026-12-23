@@ -111,7 +111,8 @@ const ROLL: (&str, f32, f32) = (clips::ROLL_OVER, 0.25, 0.35);
 /// The side a splint goes on (−1 left, +1 right; the game's).
 const SPLINT_SIDE: &str = "splint_side";
 /// Triggers the graph itself plays (states).
-const STATES: &[&str] = &[clips::BANDAGE];
+/// (The bucket thrown, wells.rs, only with `carry` up.)
+const STATES: &[&str] = &[clips::BANDAGE, clips::THROW];
 /// ... and every takedown's (from behind, gone wrong, on a sleeper).
 const TRIGGER_PREFIX: &str = "takedown_";
 /// The attacker's clips dropped from above, which start without a fade.
@@ -140,6 +141,8 @@ const LAYERS: &[(&str, &str, bool)] = &[
     // The axe in both hands at the block, the split wood in the arms (woodcut.rs).
     (clips::AXE, clips::HOLDING_AXE, false),
     (clips::CARRY_LOGS, clips::CARRYING_LOGS, true),
+    // A bucket in the right hand, over the rig's legs (wells.rs).
+    (clips::CARRY, clips::CARRY, true),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[
@@ -147,6 +150,8 @@ const CHOOSERS: &[&str] = &[
     SPLINT_SIDE,
     clips::DRAGGING_BODY,
     clips::ROLL_FROM_PARAM,
+    // Hauling a bucket up a well hand over hand (wells.rs): the graph's own state.
+    clips::DRAW_WATER,
 ];
 /// The graph's speed (its drag steps), the hero's over the ground scaled to the clip's body.
 const SPEED: &str = "speed";

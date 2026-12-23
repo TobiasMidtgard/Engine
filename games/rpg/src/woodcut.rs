@@ -678,6 +678,7 @@ fn use_wood(
 fn busy(world: &World, h: Entity) -> bool {
     crate::dining::seated(world, h)
         || crate::beds::abed(world, h)
+        || crate::wells::at_it(world)
         || crate::bodies::carrying(world).is_some()
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()

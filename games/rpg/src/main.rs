@@ -132,6 +132,7 @@ mod view;
 mod village;
 mod wanted;
 mod watch;
+mod wells;
 mod woodcut;
 mod wounded;
 mod wounds;
@@ -404,6 +405,7 @@ fn main() {
     dining::register(&mut app);
     reactions::register(&mut app);
     woodcut::register(&mut app);
+    wells::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

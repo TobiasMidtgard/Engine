@@ -10,8 +10,9 @@
 
 use engine::prelude::*;
 use engine::render::MaterialPreset;
-use engine::world::{SpotKind, UseSpot};
+use engine::world::{Combustible, SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Lining};
+use engine_fire::{BurnTime, Charring, FlameShape};
 
 use showcase::cottage::{self, Cottage, CottageLook, Face, FixedOpening, HouseSpec};
 
@@ -60,6 +61,11 @@ pub const WOODPILE_AT: [f64; 3] = [10.7, 0.0, 10.61];
 pub const CHOPPING_BLOCK: [f64; 3] = [10.7, 0.0, 9.4];
 /// Who pays for the wood split at Halfbell.
 const WOOD_PAYER: &str = "Imke Dunmore";
+
+/// Where the hay wain stands in the yard (x, z, the yard's frame), and a bale on it (across the
+/// bed, high, along it, m).
+pub const HAY_WAIN: [f64; 2] = [-8.6, 3.0];
+const BALE: [f32; 3] = [1.15, 0.42, 0.78];
 
 /// The yard wall: inside half sizes, height, thickness.
 const YX: f64 = 14.0;
@@ -248,6 +254,8 @@ fn yard(b: &mut Builder) {
     for (x, z, yaw) in [(-8.5, -6.5, 12.0_f32), (-1.0, 5.2, -80.0)] {
         cart(b, x, z, yaw);
     }
+    // A wain of hay in from the fields by the stable, its bales to go up into the loft.
+    hay_wain(b, HAY_WAIN[0], HAY_WAIN[1]);
     for (k, (x, z)) in [(-10.6, -8.6), (-9.8, -9.2), (-10.2, -8.0), (1.0, 3.6)]
         .into_iter()
         .enumerate()
@@ -434,6 +442,59 @@ fn cart(b: &mut Builder, x: f64, z: f64, yaw: f32) {
             },
             timber(),
         );
+    }
+}
+
+/// A wain loaded with hay bales, its shafts down toward the gate. The bales burn as dry hay
+/// does, fast and high (the fire module; a torch swung at them lights them, and the yard's
+/// buckets come from the well: wells.rs).
+fn hay_wain(b: &mut Builder, x: f64, z: f64) {
+    cart(b, x, z, 90.0);
+    let o = b.p(x, 0.0, z);
+    let turn = b.turn() * Quat::from_rotation_y(90f32.to_radians());
+    let at = |v: Vec3| o + (turn * v).as_dvec3();
+    // The cart's bed top.
+    let bed = 0.85 + 0.175;
+    for (along, layer, twist) in [
+        (-0.82_f32, 0.0_f32, 2.0_f32),
+        (0.0, 0.0, -3.0),
+        (0.82, 0.0, 1.5),
+        (-0.4, 1.0, -4.0),
+        (0.42, 1.0, 3.0),
+    ] {
+        let y = bed + BALE[1] * (0.5 + layer);
+        let t = Transform::from_translation(at(Vec3::new(0.0, y, along)))
+            .with_rotation(turn * Quat::from_rotation_y(twist.to_radians()));
+        let e = prop(
+            b.c,
+            "halfbell hay bale",
+            t,
+            Shape::RoundedCuboid {
+                size: BALE,
+                radius: 0.06,
+                segments: 2,
+            },
+            straw(),
+        );
+        b.c.entity(e).insert((
+            Combustible {
+                fuel_kg: 14.0,
+                moisture: 0.1,
+                ignition_c: 260.0,
+                ..Default::default()
+            },
+            BurnTime(75.0),
+            FlameShape {
+                radius: 0.62,
+                height: 1.9,
+                offset: [0.0, -BALE[1] * 0.5, 0.0],
+            },
+            Charring {
+                shrink: 0.35,
+                char_secs: 30.0,
+                ..Default::default()
+            },
+        ));
     }
 }
 
@@ -1117,8 +1178,8 @@ fn stable(b: &mut Builder) {
     stable_dressing(b);
     b.deco(
         "halfbell trough water",
-        [x1 - 5.9, 0.5, front - 0.82],
-        [x1 - 3.7, 0.52, front - 0.48],
+        [x1 - 5.9, 0.32, front - 0.82],
+        [x1 - 3.7, 0.34, front - 0.48],
         StandardMaterial::hex(0x18282e).with_roughness(0.05),
     );
 }

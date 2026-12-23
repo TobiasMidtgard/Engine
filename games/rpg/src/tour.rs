@@ -10442,6 +10442,168 @@ fn steps() -> Vec<Step> {
             frames: 36,
             check: None,
         },
+        Step {
+            name: "457_the_well",
+            // Round 54, water from the well. Evening at Halfbell: the well's bucket stands on its
+            // rim on its rope from the windlass ("Draw water"), the hay wain by the stable behind
+            // it. Vessa Thorn along.
+            enter: |w| {
+                close_menus(w);
+                // The shots run without the villagers (`--no-people`): bring in Halfbell's
+                // household, for the bucket line.
+                for id in ["imke_dunmore", "bertil", "maddy", "tilde", "pim", "rook"] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                to_hour(w, 19.6);
+                let [x, z] = HB_WELL_AT;
+                let me = hb_at(w, x + 0.35, z - 2.1);
+                hero_at(w, me, Vec3::Z, 3.4, -0.16);
+                vessa_along(w);
+                if let Some(v) = named(w, VESSA) {
+                    heal_arm(w, v);
+                }
+                do_soon(w, 4, |w| turn_camera(w, -0.55, 3.3, -0.16));
+                do_soon(w, 28, |w| log_well(w, "457"));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "458_hauling",
+            // E at the well: stood at its lip between the windlass posts, the bucket over the rim
+            // and down, then hauled up hand over hand, the rope from the axle through the fists to
+            // a coil at the feet; it comes up out of the water a pull at a time, dripping.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(well)) = (hero(w), named(w, HB_WELL)) else {
+                        tracing::warn!("tour: no hero or {HB_WELL}");
+                        return;
+                    };
+                    if !crate::wells::draw(w, h, well) {
+                        tracing::warn!("tour: not drawing at {HB_WELL}");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, -0.95, 2.7, -0.1));
+                do_soon(w, 76, |w| log_well(w, "458"));
+            },
+            frames: 78,
+            check: None,
+        },
+        Step {
+            name: "459_a_full_bucket",
+            // Up, and off the rope into the right hand, full to the brim; the keys back.
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, 0.85, 2.8, -0.12));
+                do_soon(w, 42, |w| log_well(w, "459"));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "460_for_the_horses",
+            // To the horse trough by the stable with it: "Water the horses", and in it goes with
+            // a heave; the house pays a chit a bucket.
+            enter: |w| {
+                close_menus(w);
+                let me = hb_at(w, -3.7, 4.95);
+                let to = hb_at(w, -1.3, 6.15);
+                if let Some(h) = hero(w) {
+                    flow::place_hero(w, h, me, (to - me).as_vec3());
+                    // A full bucket even if the draw came up short.
+                    if w.get_resource::<crate::wells::Pail>()
+                        .is_none_or(|p| !p.full)
+                        && let Some(well) = named(w, HB_WELL)
+                    {
+                        crate::wells::give(w, h, well, true);
+                    }
+                }
+                do_soon(w, 3, |w| {
+                    let (Some(h), Some(t)) = (hero(w), named(w, crate::wells::TROUGH)) else {
+                        tracing::warn!("tour: no hero or trough");
+                        return;
+                    };
+                    if !crate::wells::pour(w, h, t) {
+                        tracing::warn!("tour: nothing poured in the trough");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.25, 3.4, -0.1));
+                do_soon(w, 21, |w| log_well(w, "460"));
+            },
+            frames: 22,
+            check: None,
+        },
+        Step {
+            name: "461_the_hay_alight",
+            // Dusk, and the hay on the wain catches: flames up off the bales and smoke over the
+            // yard, the well in the foreground.
+            enter: |w| {
+                close_menus(w);
+                let [x, z] = HB_WELL_AT;
+                let me = hb_at(w, x - 0.6, z - 2.2);
+                let [fx, fz] = crate::halfbell::HAY_WAIN;
+                let fire = hb_at(w, fx, fz);
+                hero_at(w, me, (fire - me).as_vec3(), 3.6, -0.12);
+                do_soon(w, 2, light_the_hay);
+                do_soon(w, 6, |w| turn_camera(w, -0.2, 3.8, -0.12));
+                do_soon(w, 198, |w| log_well(w, "461"));
+            },
+            frames: 200,
+            check: None,
+        },
+        Step {
+            name: "462_the_bucket_line",
+            // The yard turns out with buckets: to the well, drawing, running with the water and
+            // throwing it on the flames' edge; others stand back and watch, aghast.
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, 0.6, 5.2, -0.2));
+                do_soon(w, 198, |w| log_well(w, "462"));
+            },
+            frames: 200,
+            check: None,
+        },
+        Step {
+            name: "463_throw",
+            // A full bucket at the fire's edge: "Throw the water", and it goes in a stream from the
+            // bucket's mouth onto the burning hay.
+            enter: |w| {
+                close_menus(w);
+                let [x, z] = crate::halfbell::HAY_WAIN;
+                let me = hb_at(w, x + 0.4, z - 4.6);
+                let fire = hb_at(w, x, z);
+                if let Some(h) = hero(w) {
+                    flow::place_hero(w, h, me, (fire - me).as_vec3());
+                    if let Some(well) = named(w, HB_WELL) {
+                        crate::wells::give(w, h, well, true);
+                    }
+                }
+                do_soon(w, 3, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let [x, z] = crate::halfbell::HAY_WAIN;
+                    let fire = hb_at(w, x, z) + DVec3::Y * 1.2;
+                    if !crate::wells::throw(w, h, fire, None) {
+                        tracing::warn!("tour: no water thrown");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.3, 3.8, -0.06));
+                do_soon(w, 21, |w| log_well(w, "463"));
+            },
+            frames: 22,
+            check: None,
+        },
+        Step {
+            name: "464_steam",
+            // It lands on the flames' edge: a burst of steam, the flames knocked down there and the
+            // ground wet; Vessa calls for another.
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, 0.7, 4.2, -0.1));
+                do_soon(w, 34, |w| log_well(w, "464"));
+            },
+            frames: 36,
+            check: None,
+        },
     ]
 }
 
@@ -10572,6 +10734,47 @@ fn log_night(w: &mut World, tag: &str) {
     let screen = engine_ui::screens::find_screen(w, crate::hud::wait::SCREEN).is_some();
     let beds = crate::beds::summary(w);
     tracing::info!("tour {tag}: hour {hour:?}, sleep screen {screen}; {beds}");
+}
+
+/// Halfbell's well (its spot) and where its middle is in Halfbell's frame (round 54).
+const HB_WELL: &str = "halfbell well spot";
+const HB_WELL_AT: [f64; 2] = [-4.2, -4.8];
+
+/// A point on the ground in Halfbell's yard (its own frame, x and z).
+fn hb_at(w: &World, x: f64, z: f64) -> DVec3 {
+    w.resource::<stage::Site>()
+        .at(crate::halfbell::HALFBELL + DVec3::new(x, 0.0, z))
+}
+
+/// The top bales on Halfbell's hay wain set alight.
+fn light_the_hay(w: &mut World) {
+    let mut bales: Vec<DVec3> = w
+        .query::<(&Name, &Transform)>()
+        .iter(w)
+        .filter(|(n, _)| n.as_str() == "halfbell hay bale")
+        .map(|(_, t)| t.translation)
+        .collect();
+    bales.sort_by(|a, b| b.y.total_cmp(&a.y));
+    if bales.is_empty() {
+        tracing::warn!("tour: no hay bales to light");
+    }
+    for p in bales.into_iter().take(2) {
+        w.write_message(engine::world::IgniteRequest {
+            position: p,
+            radius: 0.5,
+            temperature_c: 800.0,
+            source: None,
+        });
+    }
+}
+
+/// The hero at the well, the bucket, the fire and the bucket line (round 54).
+fn log_well(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let water = crate::wells::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {water}");
 }
 
 /// Halfbell's chopping block and woodpile (round 53).
@@ -12991,7 +13194,7 @@ fn beat_down(w: &mut World, by: Option<Entity>) {
         .get::<engine_rpg::Vitals>(h)
         .map_or(100.0, |v| v.max_health);
     let at = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
-    for _ in 0..3 {
+    for _ in 0..6 {
         w.write_message(engine::world::DamageEvent {
             target: h,
             amount: max * 0.45,
@@ -13007,6 +13210,10 @@ fn beat_down(w: &mut World, by: Option<Entity>) {
 fn down_note(w: &mut World) {
     let d = engine::core::registry::call_api(w, "rpg.defeats", json!({}));
     tracing::info!("tour: defeats {d:?}");
+    let vitals = hero(w)
+        .and_then(|h| w.get::<engine_rpg::Vitals>(h))
+        .map(|v| (v.health, v.max_health, v.down, v.owns_health));
+    tracing::info!("tour: the hero's health, most, down, owned {vitals:?}");
     let show = w.resource::<crate::down::DownShow>().clone();
     tracing::info!(
         "tour: down {:?}: {} / {} / {}",
