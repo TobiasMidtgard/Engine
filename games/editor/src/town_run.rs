@@ -9,7 +9,8 @@
 //! ([`wrap`]), every frame, for whatever is in the world and however it got there (the city's
 //! script, a ward stamped with one click, a model placed by hand, a scene put back after
 //! Play): houses and landmarks in convex pieces (V-HACD, so a gable is a gable and a gallery
-//! can be stood on), goods and boats one hull, a cypress its trunk, hanging things nothing.
+//! can be stood on), goods and boats one hull, a cypress its trunk, a lamp post its post (with
+//! its top marked as somewhere to land), hanging things nothing.
 //! Shapes are fitted once per file ([`crate::collision::Fitted`]) and shared. A collider made
 //! here is never saved (a scene keeps the model) and is made again where it is missing.
 //! `VANTRESS_SOLID=off` leaves the models as they were.
@@ -23,8 +24,9 @@ use crate::models::Model;
 use engine::prelude::*;
 use engine::world::physics::{Collider, ColliderShape, RigidBody};
 
-/// Where the generated models of Vantress live, under the asset root.
-const HOME: &str = "fetched/city/vantress/";
+/// Where the generated models of the cities live, under the asset root (Vantress's, and
+/// every city's after it: a roof in Arena City or the Second City is stood on as well).
+const HOME: &str = "fetched/city/";
 
 /// On a model's root: it has been looked at (its collider, if it gets one, is a child).
 #[derive(Component, Debug, Clone, Copy)]
@@ -47,6 +49,8 @@ pub enum Wrap {
     Hull,
     /// A tree: only its trunk is in the way.
     Trunk,
+    /// A lamp post: its post, to its top.
+    Post,
     /// Nothing: cloth, hides on frames, fish.
     Nothing,
 }
@@ -54,15 +58,15 @@ pub enum Wrap {
 /// How the Vantress model `name` (its file's stem) is wrapped.
 pub fn wrap(name: &str) -> Wrap {
     match name {
-        "cypress" => Wrap::Trunk,
+        "cypress" | "plane_tree" | "cypress_planter" => Wrap::Trunk,
+        "gas_lamp" | "lamp_standard" => Wrap::Post,
         "tannery_frame" | "carp_sign" | "bell" | "eels" | "fish" | "greens" | "lotus_roots" => {
             Wrap::Nothing
         }
         "basket" | "cask" | "casks" | "crate_empty" | "lotus_crate" | "planter_box"
         | "garden_planter" | "rice_sack" | "rice_sack_open" | "rain_jar" | "fish_baskets"
-        | "cargo_boat" | "skiff" | "statue" | "laurel_statue" | "handcart" | "tan_vat" => {
-            Wrap::Hull
-        }
+        | "cargo_boat" | "skiff" | "statue" | "laurel_statue" | "handcart" | "tan_vat"
+        | "carriage" => Wrap::Hull,
         _ => Wrap::Pieces,
     }
 }
@@ -103,6 +107,19 @@ fn shape(world: &mut World, root: Entity, key: &str) -> Option<ColliderShape> {
         Wrap::Pieces => {
             crate::collision::fit(world, root, key, "convex parts").or_else(|| hull(world))
         }
+        Wrap::Post => {
+            let (low, high) = corners(&hull(world)?)?;
+            let size = high - low;
+            let mid = (low + high) * 0.5;
+            Some(ColliderShape::Compound(vec![(
+                mid,
+                Quat::IDENTITY,
+                ColliderShape::Cylinder {
+                    radius: (size.x.min(size.z) * 0.12).max(0.06),
+                    half_height: size.y * 0.5,
+                },
+            )]))
+        }
         Wrap::Trunk => {
             // A swamp cypress: a flared foot, a straight bole, and a crown to run through.
             let (low, high) = corners(&hull(world)?)?;
@@ -121,7 +138,7 @@ fn shape(world: &mut World, root: Entity, key: &str) -> Option<ColliderShape> {
     }
 }
 
-/// Give every Vantress model that has none its collider. A file seen for the first time is
+/// Give every city model that has none its collider. A file seen for the first time is
 /// fitted (V-HACD takes a moment), so only one such a frame unless `all` at once is asked for.
 fn solid_models(world: &mut World, all: bool) {
     let mut q = world.query_filtered::<(Entity, &Model), Without<Solid>>();
@@ -144,6 +161,21 @@ fn solid_models(world: &mut World, all: bool) {
             world.resource_mut::<Fitted>().0.insert(key.clone());
         }
         if let Some(shape) = shape(world, e, &key) {
+            // A lamp post's top is somewhere to land and stand (as the kit's lamps are).
+            if wrap(stem(&key)) == Wrap::Post
+                && let ColliderShape::Compound(parts) = &shape
+                && let Some((mid, _, ColliderShape::Cylinder { half_height, .. })) = parts.first()
+            {
+                use engine_movement::markup::{self, Feature, Way};
+                let top = *mid + Vec3::Y * *half_height;
+                let mut queue = engine::core::ecs::world::CommandQueue::default();
+                markup::mark(
+                    &mut Commands::new(&mut queue, world),
+                    e,
+                    [Feature::point(Way::Perch, top, 0.3)],
+                );
+                queue.apply(world);
+            }
             world.spawn((
                 RunPart,
                 Transform::IDENTITY,

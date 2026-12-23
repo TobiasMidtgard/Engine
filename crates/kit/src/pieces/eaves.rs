@@ -70,6 +70,12 @@ fn railing(b: &mut Builder, x0: f32, x1: f32, y: f32, z: f32) {
         Vec3::new(l, 0.07, 0.1),
         Vec3::new(mid, y + 1.12, z),
     );
+    b.solid(
+        Mat::Iron,
+        Vec3::new(l, 1.155, 0.1),
+        Vec3::new(mid, y + 0.5775, z),
+        Quat::IDENTITY,
+    );
     b.cube(
         Mat::Iron,
         Vec3::new(l, 0.05, 0.06),
@@ -100,6 +106,12 @@ fn railing(b: &mut Builder, x0: f32, x1: f32, y: f32, z: f32) {
 fn standard(b: &mut Builder, at: Vec3) {
     b.plain();
     b.post(Mat::Iron, 0.07, 0.05, 2.7, at, 6);
+    b.solid(
+        Mat::Iron,
+        Vec3::new(0.12, 3.1, 0.12),
+        at + Vec3::Y * 1.55,
+        Quat::IDENTITY,
+    );
     let head = at + Vec3::Y * 2.9;
     b.cube(Mat::Iron, Vec3::new(0.36, 0.05, 0.36), at + Vec3::Y * 2.7);
     b.cube(Mat::Glass, Vec3::new(0.3, 0.38, 0.3), head);
@@ -172,10 +184,27 @@ pub fn eaves_deck(p: &KitPiece, b: &mut Builder) {
         );
     }
     b.plain();
+    // (The walk is stood on, and so is everything under it that is big enough to be.)
+    b.solid(
+        if leads { Mat::Lead } else { Mat::Deck },
+        Vec3::new(l, 0.26, w),
+        Vec3::new(0.0, h - 0.13, 0.0),
+        Quat::IDENTITY,
+    );
+    if leads {
+        for side in [-1.0, 1.0] {
+            b.solid(
+                Mat::Slate,
+                Vec3::new(l, 0.34, 0.4),
+                Vec3::new(0.0, h + 0.1, side * (w * 0.5 - 0.2)),
+                Quat::IDENTITY,
+            );
+        }
+    }
     let under = h - 0.26;
     // The girders along both edges.
     for side in [-1.0, 1.0] {
-        b.cube(
+        b.wall(
             Mat::Iron,
             Vec3::new(l, 0.6, 0.24),
             Vec3::new(0.0, under - 0.3, side * (w * 0.5 - 0.14)),
@@ -188,7 +217,7 @@ pub fn eaves_deck(p: &KitPiece, b: &mut Builder) {
         let panel = l / panels as f32;
         for side in [-1.0, 1.0] {
             let z = side * (w * 0.5 - 0.14);
-            b.cube(
+            b.wall(
                 Mat::Iron,
                 Vec3::new(l, 0.26, 0.24),
                 Vec3::new(0.0, under - deep, z),
@@ -240,20 +269,20 @@ pub fn eaves_deck(p: &KitPiece, b: &mut Builder) {
                 let x = -l * 0.5 + bay * (i as f32 + 0.5);
                 // The pier: a plinth, a shaft of sooty stone and a cap the arches spring from.
                 b.tinted(PIER_TINT);
-                b.cube(Mat::Ashlar, Vec3::new(1.7, 0.7, 1.7), Vec3::new(x, 0.35, z));
-                b.cube(
+                b.wall(Mat::Ashlar, Vec3::new(1.7, 0.7, 1.7), Vec3::new(x, 0.35, z));
+                b.wall(
                     Mat::Ashlar,
                     Vec3::new(1.25, spring - 0.7, 1.25),
                     Vec3::new(x, 0.7 + (spring - 0.7) * 0.5, z),
                 );
-                b.cube(
+                b.wall(
                     Mat::Ashlar,
                     Vec3::new(1.6, 0.34, 1.6),
                     Vec3::new(x, spring + 0.17, z),
                 );
                 b.plain();
                 // An iron column on the cap, up to the girder.
-                b.cube(
+                b.wall(
                     Mat::Iron,
                     Vec3::new(0.34, under - spring - 0.3, 0.34),
                     Vec3::new(x, (under + spring + 0.3) * 0.5, z),
@@ -357,23 +386,23 @@ pub fn eaves_pier(p: &KitPiece, b: &mut Builder) {
     let (w, h, d) = (s.x.max(0.6), s.y.max(3.0), s.z.max(0.6));
     let spring = h - (h * 0.2).clamp(2.0, 4.5);
     b.tinted(PIER_TINT);
-    b.cube(
+    b.wall(
         Mat::Ashlar,
         Vec3::new(w + 0.5, 0.7, d + 0.5),
         Vec3::new(0.0, 0.35, 0.0),
     );
-    b.cube(
+    b.wall(
         Mat::Ashlar,
         Vec3::new(w, spring - 0.7, d),
         Vec3::new(0.0, 0.7 + (spring - 0.7) * 0.5, 0.0),
     );
-    b.cube(
+    b.wall(
         Mat::Ashlar,
         Vec3::new(w + 0.36, 0.34, d + 0.36),
         Vec3::new(0.0, spring + 0.17, 0.0),
     );
     b.plain();
-    b.cube(
+    b.wall(
         Mat::Iron,
         Vec3::new(0.36, h - spring - 0.34, 0.36),
         Vec3::new(0.0, (h + spring + 0.34) * 0.5, 0.0),
@@ -407,11 +436,11 @@ pub fn eaves_bridge(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let (l, drop, w) = (s.x.max(3.0), s.y.max(1.0), s.z.max(1.5));
     b.tinted(BOARDS_TINT);
-    b.cube(Mat::Deck, Vec3::new(l, 0.24, w), Vec3::new(0.0, -0.12, 0.0));
+    b.wall(Mat::Deck, Vec3::new(l, 0.24, w), Vec3::new(0.0, -0.12, 0.0));
     b.plain();
     for side in [-1.0, 1.0] {
         let z = side * (w * 0.5 - 0.16);
-        b.cube(Mat::Iron, Vec3::new(l, 0.5, 0.24), Vec3::new(0.0, -0.49, z));
+        b.wall(Mat::Iron, Vec3::new(l, 0.5, 0.24), Vec3::new(0.0, -0.49, z));
         // The arch rib under the girder, and the posts that stand on it.
         let rib = |x: f32| {
             let u = 2.0 * x / l;
@@ -485,13 +514,13 @@ pub fn eaves_bridge(p: &KitPiece, b: &mut Builder) {
         let door = (w * 0.5 - 0.5).clamp(0.6, 1.1);
         for sz in [-1.0, 1.0] {
             let wide = cw * 0.5 - door;
-            b.cube(
+            b.wall(
                 Mat::Boards,
                 Vec3::new(0.14, ch, wide),
                 Vec3::new(sx * half, ch * 0.5, sz * (door + wide * 0.5)),
             );
         }
-        b.cube(
+        b.wall(
             Mat::Boards,
             Vec3::new(0.14, ch - 2.3, door * 2.0),
             Vec3::new(sx * half, 2.3 + (ch - 2.3) * 0.5, 0.0),
@@ -505,6 +534,13 @@ pub fn eaves_bridge(p: &KitPiece, b: &mut Builder) {
             Mat::Boards,
             Vec3::new(half * 2.0, 1.0, 0.14),
             Vec3::new(0.0, 0.5, z),
+        );
+        // (The whole side, its windows too.)
+        b.solid(
+            Mat::Boards,
+            Vec3::new(half * 2.0, ch, 0.14),
+            Vec3::new(0.0, ch * 0.5, z),
+            Quat::IDENTITY,
         );
         b.cube(
             Mat::Boards,
@@ -546,6 +582,16 @@ pub fn eaves_bridge(p: &KitPiece, b: &mut Builder) {
         Vec2::new(0.0, ch + half * 0.62),
     ];
     b.prism(Mat::Slate, &gable, cw + 0.9, Vec3::ZERO, Quat::IDENTITY);
+    // (Its two slopes, to be run over.)
+    let pitch = (half * 0.62).atan2(eave);
+    for sx in [-1.0, 1.0] {
+        b.solid(
+            Mat::Slate,
+            Vec3::new(eave.hypot(half * 0.62), 0.14, cw + 0.9),
+            Vec3::new(sx * eave * 0.5, ch + half * 0.31 - 0.07, 0.0),
+            Quat::from_rotation_z(-sx * pitch),
+        );
+    }
     b.plain();
     b.cube(
         Mat::Iron,
@@ -595,6 +641,12 @@ pub fn glass_arcade(p: &KitPiece, b: &mut Builder) {
                 Vec3::new(0.5, 0.3, 0.5),
                 Vec3::new(x, 0.15, side * w * 0.5),
             );
+            b.solid(
+                Mat::Iron,
+                Vec3::new(0.3, eave, 0.3),
+                Vec3::new(x, eave * 0.5, side * w * 0.5),
+                Quat::IDENTITY,
+            );
         }
         let mut prev = curve(0.0);
         for k in 1..=steps {
@@ -618,7 +670,7 @@ pub fn glass_arcade(p: &KitPiece, b: &mut Builder) {
         }
     }
     for side in [-1.0, 1.0] {
-        b.cube(
+        b.wall(
             Mat::Iron,
             Vec3::new(l, 0.34, 0.22),
             Vec3::new(0.0, eave - 0.1, side * w * 0.5),
@@ -642,6 +694,13 @@ pub fn glass_arcade(p: &KitPiece, b: &mut Builder) {
             Vec3::new(0.0, (prev.0 + next.0) * 0.5 + 0.09, (prev.1 + next.1) * 0.5),
             rot,
         );
+        // (Glass in iron: it bears a runner.)
+        b.solid(
+            pane,
+            Vec3::new(l, 0.12, long + 0.02),
+            Vec3::new(0.0, (prev.0 + next.0) * 0.5 + 0.05, (prev.1 + next.1) * 0.5),
+            rot,
+        );
         if k < steps {
             b.cube(
                 Mat::Iron,
@@ -651,7 +710,7 @@ pub fn glass_arcade(p: &KitPiece, b: &mut Builder) {
         }
         prev = next;
     }
-    b.cube(
+    b.wall(
         Mat::Iron,
         Vec3::new(l, 0.2, 0.6),
         Vec3::new(0.0, h + 0.14, 0.0),
@@ -671,7 +730,7 @@ pub fn glass_arcade(p: &KitPiece, b: &mut Builder) {
     if p.flags & BOARDS != 0 {
         let top = h + 0.75;
         b.tinted(BOARDS_TINT);
-        b.cube(
+        b.wall(
             Mat::Deck,
             Vec3::new(l, 0.16, 4.4),
             Vec3::new(0.0, top - 0.08, 0.0),
@@ -707,8 +766,14 @@ pub fn night_sail(p: &KitPiece, b: &mut Builder) {
         let x = end * l * 0.5;
         b.vary(0.08);
         b.post(Mat::Bark, 0.3, 0.15, h, Vec3::new(x, 0.0, 0.0), 8);
+        b.solid(
+            Mat::Bark,
+            Vec3::new(0.4, h, 0.4),
+            Vec3::new(x, h * 0.5, 0.0),
+            Quat::IDENTITY,
+        );
         b.plain();
-        b.cube(Mat::Iron, Vec3::new(0.9, 0.5, 0.9), Vec3::new(x, 0.25, 0.0));
+        b.wall(Mat::Iron, Vec3::new(0.9, 0.5, 0.9), Vec3::new(x, 0.25, 0.0));
         for y in [h * 0.3, h * 0.55] {
             b.post(Mat::Iron, 0.29, 0.28, 0.12, Vec3::new(x, y, 0.0), 8);
         }
@@ -831,13 +896,13 @@ pub fn chimney_stack(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let (w, h, d) = (s.x.max(0.4), s.y.max(0.6), s.z.max(0.4));
     b.tinted(SOOT);
-    b.cube(Mat::Brick, Vec3::new(w, h, d), Vec3::new(0.0, h * 0.5, 0.0));
+    b.wall(Mat::Brick, Vec3::new(w, h, d), Vec3::new(0.0, h * 0.5, 0.0));
     b.cube(
         Mat::Brick,
         Vec3::new(w + 0.16, 0.22, d + 0.16),
         Vec3::new(0.0, h - 0.36, 0.0),
     );
-    b.cube(
+    b.wall(
         Mat::Brick,
         Vec3::new(w + 0.3, 0.2, d + 0.3),
         Vec3::new(0.0, h - 0.1, 0.0),
@@ -876,6 +941,6 @@ pub fn cobbled_ground(p: &KitPiece, b: &mut Builder) {
         // Worn, sooted flagstones: pale limestone glares under gas light.
         b.tinted(Vec3::new(0.62, 0.59, 0.55));
     }
-    b.cube(mat, Vec3::new(l, t, w), Vec3::new(0.0, -t * 0.5, 0.0));
+    b.wall(mat, Vec3::new(l, t, w), Vec3::new(0.0, -t * 0.5, 0.0));
     b.plain();
 }

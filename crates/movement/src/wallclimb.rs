@@ -49,8 +49,9 @@ const FEET_APART: f32 = 0.4;
 const FEET_BELOW: f32 = 1.05;
 /// What is climbed: too steep for the climber to stand on ([`Body::stands`]: what is flatter
 /// is stood on) and the up part of its normal over [`OVERHANG`] (it hangs over by no more
-/// than 30°).
-pub const OVERHANG: f32 = -0.5;
+/// than 46°: a house fitted in convex pieces has a cornice or a bay as a face that leans
+/// out by 30° to 45°).
+pub const OVERHANG: f32 = -0.72;
 /// A fall this long is caught on a wall like a jump at it.
 const FALL_SECS: f32 = 0.35;
 /// So is a step off an edge with this much air under the feet, m (off a roof at the next
@@ -61,6 +62,9 @@ const OVER_A_DROP: f32 = 1.6;
 const SCRAMBLE_LEAN: f32 = 0.1;
 /// A top up to this far over the feet is taken in the stride of a sprint, m.
 const STRIDE_HIGH: f32 = 1.0;
+/// With the jump held as well (the free run) a top up to this far over the feet is climbed
+/// onto out of the run, m (what is higher than the head is run up).
+const FREE_HIGH: f32 = 1.9;
 /// What stands out over the head this far ahead of the body stops a run-up, m (as far as
 /// the run-up looks for the wall at the head).
 const JETTY_REACH: f32 = 0.6;
@@ -442,7 +446,8 @@ pub(crate) fn capture(
 /// On foot, sprinting at something built that leans back too little to stand on and too
 /// much to run up (a steep roof, a buttress), or at a wall with a jetty over the head: onto
 /// it with hands and feet, without a jump. (Steep ground is not climbed from a run: playtest
-/// #30. An upright wall is run up.)
+/// #30. An upright wall is run up.) `free`: the free run is held as well.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn scramble(
     m: &mut Mover,
     p: &MovementProfile,
@@ -450,6 +455,7 @@ pub(crate) fn scramble(
     probe: &Probe,
     v: Vec3,
     wish: Vec3,
+    free: bool,
     out: &mut Outputs,
 ) -> Option<Vec3> {
     if !p.wall_climb || m.grab_cooldown > 0.0 {
@@ -476,10 +482,13 @@ pub(crate) fn scramble(
     }
     // A step in a roof too steep to walk and too short to climb, a top to stand on over
     // it: up onto that. And any top no higher than the hips that the feet do not take (the
-    // verge of the next roof, a kerb of a wall): in the stride, a hand on it.
+    // verge of the next roof, a kerb of a wall): in the stride, a hand on it. A free run
+    // takes what is no higher than the head the same way (a storey set back on a roof),
+    // with both hands.
+    let high_most = if free { FREE_HIGH } else { STRIDE_HIGH };
     let mt = crate::locomotion::find_ledge(p, b, probe, v, wish).filter(|mt| {
         let high = (mt.top - b.feet()).as_vec3().dot(up);
-        p.mantle && m.mantle_cooldown <= 0.0 && (!found.is_empty() || high < STRIDE_HIGH)
+        p.mantle && m.mantle_cooldown <= 0.0 && (!found.is_empty() || high < high_most)
     })?;
     m.mantle = Some(mt);
     m.set_mode(LocomotionMode::Mantle);

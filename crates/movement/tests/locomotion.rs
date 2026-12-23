@@ -4120,3 +4120,112 @@ fn a_climber_under_an_eave_over_a_ladder_leans_out_round_it() {
     assert!(p.y > 6.5 && p.z < -0.5, "up on the roof: {p:.2?}");
     assert_eq!(triggered(&app, c, "ladder_grab"), 1);
 }
+
+#[test]
+fn sprint_and_jump_held_climbs_onto_a_step_up_to_the_head() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(80.0, 1.0, 60.0),
+    );
+    // A storey set back on a roof: its top 1.5 m up (over the hips, under the head: too
+    // high for the stride, too low to run up), its face at x = 5.
+    block(
+        &mut app,
+        DVec3::new(20.0, 0.75, 0.0),
+        Vec3::new(30.0, 1.5, 10.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 0.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 0.9);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 2.4);
+    let p = pos(&app, c);
+    assert!(p.x > 7.0 && p.y > 2.3, "up and on over it: {p:.2?}");
+    assert_eq!(triggered(&app, c, "mantle"), 1);
+    assert_eq!(triggered(&app, c, "wall_runup"), 0);
+    // A sprint alone stops at it: a jump is what climbs onto it.
+    let d = character(
+        &mut app,
+        DVec3::new(0.0, 0.91, 3.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, d, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 2.0);
+    let p = pos(&app, d);
+    assert!(p.x < 5.0 && p.y < 1.0, "stopped by it: {p:.2?}");
+}
+
+/// A roof 8 m up and, past an alley of a meter, a broad one `drop` m lower; the pilot on
+/// the high one after a jump on the spot, the jump still held.
+fn a_roof_and_a_lower_one(drop: f64) -> (App, Entity) {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(120.0, 1.0, 60.0),
+    );
+    block(
+        &mut app,
+        DVec3::new(0.0, 4.0, 0.0),
+        Vec3::new(12.0, 8.0, 8.0),
+    );
+    let top = 8.0 - drop;
+    block(
+        &mut app,
+        DVec3::new(27.0, top * 0.5, 0.0),
+        Vec3::new(40.0, top as f32, 8.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(-4.0, 8.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.jump = true);
+    run(&mut app, 0.9);
+    (app, c)
+}
+
+#[test]
+fn sprint_and_jump_held_leaps_down_to_a_broad_roof_a_storey_lower() {
+    // (4 m down: more than the legs take out of a run, rolled out of.)
+    let (mut app, c) = a_roof_and_a_lower_one(4.0);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 3.0);
+    let p = pos(&app, c);
+    assert!(
+        p.x > 8.0 && p.y > 4.5 && p.y < 5.5,
+        "on the lower roof: {p:.2?}"
+    );
+    assert_eq!(triggered(&app, c, "leap"), 1);
+}
+
+#[test]
+fn sprint_and_jump_held_does_not_leap_down_two_storeys() {
+    let (mut app, c) = a_roof_and_a_lower_one(6.0);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 3.0);
+    let p = pos(&app, c);
+    assert!(p.y > 8.5 && p.x > 5.0 && p.x < 5.9, "at the edge: {p:.2?}");
+    assert_eq!(triggered(&app, c, "leap"), 0);
+}

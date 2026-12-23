@@ -307,6 +307,14 @@ fn main() {
                 shots_vantress_city::startup(&mut app.world);
                 shots_highroad::highroad(shots_vantress_city::city(dir.clone()), dir)
             }
+            // The same films in the cities after Vantress (`SECOND_ONLY=0` / `ARENA_ONLY=0`
+            // leave the city's own views out).
+            Some("second_highroad") => {
+                shots_highroad::highroad(shots_second_city::city(dir.clone()), dir)
+            }
+            Some("arena_highroad") => {
+                shots_highroad::highroad(shots_arena_city::city(dir.clone()), dir)
+            }
             Some("town_names") => shots::town_names(dir),
             Some("town_crowd") => shots::town_crowd(dir),
             Some("play_stop") => shots::play_stop(dir),

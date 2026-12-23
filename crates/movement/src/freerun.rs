@@ -19,6 +19,11 @@ use engine_world::locomotion::MoveIntent;
 /// A drop the legs take out of a run with no stagger, m (under
 /// [`HARD_LAND`](crate::locomotion::HARD_LAND)).
 const FREE_DROP: f32 = 3.5;
+/// The deepest drop a leap is flown down, m: onto a floor that goes on for [`DEEP_ROOM`],
+/// where the landing is rolled out of (a roof a storey lower along a row is run on to,
+/// not stopped over).
+const DEEP_DROP: f32 = 4.6;
+const DEEP_ROOM: f32 = 3.6;
 /// A floor that ends over a drop at least this deep is an edge to think at, m (less is
 /// stepped down in the stride with the feet on the ground).
 const EDGE_DROP: f32 = 0.4;
@@ -467,14 +472,25 @@ fn landing(
     for i in 0..=((REACH - 0.8) / 0.4) as usize {
         let over = lip + (dir * (0.8 + 0.4 * i as f32)).as_dvec3();
         let Some(h) = probe
-            .ray(over + upd * top as f64, -up, top + FREE_DROP)
+            .ray(
+                over + upd * top as f64,
+                -up,
+                top + if spot { FREE_DROP } else { DEEP_DROP },
+            )
             .filter(|h| h.distance > 0.0 && h.normal.dot(up) >= b.stands())
             // (With room to stand up in.)
             .filter(|h| probe.ray(h.point + upd * 0.1, up, b.height).is_none())
         else {
             continue;
         };
-        if !room(b, probe, h.point, dir, if spot { SPOT_ROOM } else { ROOM }) {
+        // (Deeper than the legs take: a floor broad enough to roll out on.)
+        let deep = (lip - h.point).dot(upd) as f32 > FREE_DROP;
+        let far = match (spot, deep) {
+            (true, _) => SPOT_ROOM,
+            (false, true) => DEEP_ROOM,
+            (false, false) => ROOM,
+        };
+        if !room(b, probe, h.point, dir, far) {
             continue;
         }
         let to = h.point + half;

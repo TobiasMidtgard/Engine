@@ -27,7 +27,8 @@
 //! - `HIGHROAD_TRY` ("9,3,4"): each clip is played on each of these picks in turn (its
 //!   pictures are named `<clip>_<pick>`).
 //! - `HIGHROAD_HOUSE` ("mansion side 1"): the house climbed is one whose name and side say so.
-//! - `HIGHROAD_ROOF` ("x z dx dz"): the roof the roof run starts on, and its way.
+//! - `HIGHROAD_ROOF` ("x z dx dz", or "x z dx dz y" for what is under the height y): the
+//!   roof the roof run starts on, and its way.
 //! - `HIGHROAD_HOUR` (1500): the hour, in hundredths.
 //! - `HIGHROAD_HULLS` ("tavern,tenement"): writes those models' fitted bodies to files.
 //! - `HIGHROAD_SLICE=1`: writes everything solid that stands still, every traversal mark
@@ -789,15 +790,17 @@ fn roof_route(world: &mut World, pick: usize) -> Option<Route> {
         .split_whitespace()
         .filter_map(|v| v.parse().ok())
         .collect();
-    let (x, z, dx, dz) = if n.len() == 4 {
+    let (x, z, dx, dz) = if n.len() >= 4 {
         (n[0], n[1], n[2], n[3])
     } else {
         (-112.7, -11.3 + 0.25 * pick as f64, 1.0, 0.0)
     };
+    // (A fifth number: what is under that height, where a street runs under a roof.)
+    let from = n.get(4).copied().unwrap_or(60.0);
     let top = world.resource::<PhysicsQueries>().0.raycast(
-        DVec3::new(x, 60.0, z),
+        DVec3::new(x, from, z),
         Vec3::NEG_Y,
-        80.0,
+        from as f32 + 20.0,
         &QueryFilter::default(),
     )?;
     let way = Vec3::new(dx as f32, 0.0, dz as f32).normalize_or_zero();
@@ -1823,7 +1826,12 @@ fn dump_slice(world: &mut World, dir: &std::path::Path) {
         "ladders": marks::<Climbable>(world),
         "pieces": marks::<KitPiece>(world),
     });
-    let file = dir.join("vantress.slice.json");
+    // (`HIGHROAD_SLICE=second`: `second.slice.json`, another city's.)
+    let name = std::env::var("HIGHROAD_SLICE")
+        .ok()
+        .filter(|n| n.chars().any(char::is_alphabetic))
+        .unwrap_or_else(|| "vantress".into());
+    let file = dir.join(format!("{name}.slice.json"));
     match std::fs::write(&file, slice.to_string()) {
         Ok(()) => engine::core::log::info!(
             "slice: {} bodies of {} shapes, {} elements, {} zip lines, {} ladders, {} pieces",

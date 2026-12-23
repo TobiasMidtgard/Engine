@@ -1683,7 +1683,16 @@ fn step_one(
         // ---- sprinting at a steep roof: up it on hands and feet
         if intent.sprint
             && !vault_ahead
-            && let Some(v) = crate::wallclimb::scramble(m, p, b, probe, v, wish, out)
+            && let Some(v) = crate::wallclimb::scramble(
+                m,
+                p,
+                b,
+                probe,
+                v,
+                wish,
+                crate::freerun::wanted(p, intent),
+                out,
+            )
         {
             return v;
         }
