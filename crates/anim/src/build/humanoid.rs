@@ -30,6 +30,7 @@ mod acts;
 mod alarm;
 mod brigade;
 mod busk;
+mod camp;
 mod carry;
 mod cast;
 mod chores;
@@ -106,6 +107,12 @@ pub use busk::{
     JUGGLE_INSIDE, JUGGLE_OUTSIDE, JUGGLE_PEAK, JUGGLE_THROWS, JUGGLING, LAUGH_CLIP, LAY_HAT_CLIP,
     LIFT_HAT_CLIP, PUPPET_HANDS, PUPPETEERING, PUPPETS, PUPPETS_EVENT, PUPPETS_EVENT_AT,
     PUPPETS_SECS, TAKE_A_BOW_CLIP, THROW_EVENT_BEAT, TOSS_COIN_CLIP, juggling_fist, puppet_hand,
+};
+pub use camp::{
+    CAMP, CROSS_LEGGED, FIRE_AT, GROUND_HIPS, GROUND_POSE, GROUND_POSING, KNEES_UP, LEANING_BACK,
+    ON_GROUND, POKE_FIRE, POKE_FIRE_SECS, SIT_GROUND, SIT_TO_GROUND, SIT_TO_GROUND_SECS,
+    STAND_FROM_GROUND, STAND_FROM_GROUND_SECS, STICK_LAID_AT, STICK_LENGTH, STICK_TAKEN_AT,
+    WARM_HANDS_SEATED, WARM_HANDS_SEATED_SECS,
 };
 pub use carry::{
     BODY_DOWN_AT, BODY_DUMPED_AT, BODY_ON_SHOULDER, BODY_UP_AT, CARRIED, CARRIED_AT,
@@ -4818,6 +4825,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         gestures::clips(s),
         dining::clips(s),
         idles::clips(s),
+        camp::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5341,6 +5349,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(carry::states())
             .chain(prone::states())
             .chain(chores::states())
+            .chain(camp::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5488,6 +5497,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             // Before the chores': a sleeper woken by a trigger rises by it, not by `sleep`.
             .chain(alarm::transitions())
             .chain(chores::transitions())
+            .chain(camp::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())

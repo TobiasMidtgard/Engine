@@ -43,13 +43,15 @@ use crate::build::humanoid::{
 use crate::build::humanoid::{
     BAR_LENGTH, BAR_LIFT, COIL_LOOPS, COILING, DAGGER_BLADE, HAMMER_FACE, LOCKPICK_LENGTH,
     PESTLE_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, PIKE_LENGTH, PIKE_RIGHT_AT, ROPE_RADIUS,
-    SMITH_HAMMER_REACH, SNOWBALL_RADIUS, SPOON_REACH, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
+    SMITH_HAMMER_REACH, SNOWBALL_RADIUS, SPOON_REACH, STICK_LENGTH, TONGS_LENGTH, WHET_BLADE,
+    WHET_STONE,
 };
 use crate::build::humanoid::{BELL_ROPE_TOP, HORN_HELD, HORN_LENGTH, LANTERN_HELD};
 use crate::build::humanoid::{DECOY_KEY, DECOY_MIDDLE, DECOY_RADIUS, TRAP_JAWS};
 use crate::build::humanoid::{KEY_PINCH, KEY_REACH};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
+use crate::camp::STICK_IN_HAND;
 use crate::delve::{LOCKPICKS_IN_HAND, LOOT_IN_HAND, MINE_PICK_IN_HAND, TORCH_IN_HAND};
 use crate::dining::{SPOON_IN_HAND, TANKARD_IN_HAND};
 use crate::doors::KEY_IN_HAND;
@@ -209,6 +211,8 @@ pub enum Tool {
     DoorKey,
     /// A wooden spoon in the right fist, its bowl out along the thumb.
     Spoon,
+    /// A stick to poke a fire with, along the thumb out of the right fist.
+    Stick,
     /// A smith's tongs in the left fist holding a bar (glowing while `hot`), the hammer in the
     /// right.
     Smithing {
@@ -1365,6 +1369,26 @@ pub fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec
                 ),
             ]
         }
+        Tool::Stick => {
+            // A thin branch along the thumb, its far end charred.
+            let a = HANDLE_AXIS.normalize();
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.011, STICK_LENGTH),
+                    StandardMaterial::hex(0x6e5236).with_roughness(0.9),
+                    GRIP + a * (STICK_LENGTH * 0.5 - 0.1),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    cyl(0.012, 0.1),
+                    StandardMaterial::hex(0x1e1712).with_roughness(0.95),
+                    GRIP + a * (STICK_LENGTH - 0.15),
+                    along(a),
+                ),
+            ]
+        }
         Tool::Spoon => {
             // A wooden spoon along the thumb out of the fist, its bowl flat across the palm.
             let a = HANDLE_AXIS.normalize();
@@ -2163,6 +2187,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::DoorKey)
         } else if params.get(SPOON_IN_HAND) > 0.5 {
             Some(Tool::Spoon)
+        } else if params.get(STICK_IN_HAND) > 0.5 {
+            Some(Tool::Stick)
         } else if params.get(PIKE_IN_HAND) > 0.5 {
             Some(Tool::Pike)
         } else if params.get(HOOK_IN_HAND) > 0.5 {
@@ -2407,6 +2433,7 @@ pub(crate) fn take_up_tools(
                 | Tool::Lockpicks
                 | Tool::DoorKey
                 | Tool::Spoon
+                | Tool::Stick
                 | Tool::Loot
                 | Tool::Smithing { .. }
                 | Tool::Pestle

@@ -810,6 +810,10 @@ fn main() {
         fidgets(&models, &out, width, height);
         return;
     }
+    if mode == "camp" {
+        camp(&models, &out, width, height);
+        return;
+    }
     if mode == "aid_downed" {
         aid_downed(&models, &out, width, height);
         return;
@@ -18655,6 +18659,320 @@ fn fidgets(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
                 (
                     p + DVec3::new(dx, 1.5, -2.1),
                     p + DVec3::new(0.0, 1.25, 0.0),
+                )
+            };
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A camp in a clearing at dusk: three sit round a fire (one cross-legged poking it, one with
+/// his knees up, one leant back on her hands), a fourth walks up, sits down and warms his
+/// hands; at the end the first gets up. `CAMP_OFF=1` plays what there was before: all four
+/// standing round the fire.
+fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        FIRE_AT, GROUND_POSE, POKE_FIRE, SIT_GROUND, STICK_LENGTH, WARM_HANDS_SEATED,
+    };
+    use engine_anim::camp::STICK_IN_HAND;
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("CAMP_OFF").is_ok();
+    let film = std::env::var("CAMP_FILM").is_ok();
+    let only = std::env::var("CAMP_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 650.0;
+            l.color = [0.62, 0.7, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(0.7, -0.22, 0.6), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let fire = DVec3::new(0.0, 0.0, 1.0);
+    // The clearing: earth, trees round about, a fallen log, packs.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, -0.02, 0.0), 0x5a5a3a)],
+    );
+    let mut parts = vec![
+        ([2.6, 0.32, 0.34], DVec3::new(-2.4, 0.16, 3.0), 0x5a4128),
+        ([0.5, 0.4, 0.3], DVec3::new(2.4, 0.2, 2.6), 0x6a5a3a),
+        ([0.4, 0.5, 0.3], DVec3::new(2.0, 0.25, 3.0), 0x4a4a32),
+        ([1.0, 0.02, 2.0], DVec3::new(-2.6, 0.01, 1.4), 0x7a6a50),
+    ];
+    for (i, (x, z)) in [
+        (-4.5, 5.0),
+        (-1.5, 6.5),
+        (2.0, 5.8),
+        (5.0, 4.6),
+        (-6.0, 2.0),
+        (6.2, 1.5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let h = 5.0 + (i % 3) as f64;
+        parts.push(([0.4, h as f32, 0.4], DVec3::new(x, h * 0.5, z), 0x4a3424));
+        parts.push(([2.4, 2.6, 2.4], DVec3::new(x, h - 0.6, z), 0x2f4a2a));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    let solid = |s: &mut Stage, shape: Shape, m: StandardMaterial, at: DVec3, r: Quat| {
+        let t = Transform::from_translation(at).with_rotation(r);
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    let cyl = |r: f32, h: f32| Shape::Cylinder {
+        radius: r,
+        height: h,
+        segments: 16,
+    };
+    // The fire: a ring of stones, crossed logs, embers and flames, and its light.
+    for i in 0..10 {
+        let a = i as f64 / 10.0 * std::f64::consts::TAU;
+        solid(
+            &mut s,
+            Shape::RoundedCuboid {
+                size: [0.16, 0.1, 0.12],
+                radius: 0.03,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x77736a).with_roughness(0.9),
+            fire + DVec3::new(a.cos() * 0.36, 0.05, a.sin() * 0.36),
+            Quat::from_rotation_y(-a as f32),
+        );
+    }
+    for i in 0..4 {
+        let a = i as f32 / 4.0 * std::f32::consts::PI;
+        solid(
+            &mut s,
+            cyl(0.04, 0.55),
+            StandardMaterial::hex(0x3a2a1c).with_roughness(0.9),
+            fire + DVec3::Y * 0.07,
+            Quat::from_rotation_y(a) * Quat::from_rotation_z(1.35),
+        );
+    }
+    solid(
+        &mut s,
+        cyl(0.2, 0.02),
+        StandardMaterial::hex(0xff5a10).with_emissive([1.0, 0.3, 0.05], 6.0),
+        fire + DVec3::Y * 0.02,
+        Quat::IDENTITY,
+    );
+    for (i, (dx, dz, h)) in [(0.0, 0.0, 0.42), (0.07, 0.04, 0.3), (-0.06, -0.03, 0.34)]
+        .into_iter()
+        .enumerate()
+    {
+        solid(
+            &mut s,
+            Shape::Cone {
+                radius: 0.09 - 0.015 * i as f32,
+                height: h,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xff8a2a).with_emissive([1.0, 0.45, 0.1], 10.0),
+            fire + DVec3::new(dx, 0.06 + h as f64 * 0.5, dz),
+            Quat::IDENTITY,
+        );
+    }
+    let t = Transform::from_translation(fire + DVec3::Y * 0.45);
+    s.app.world.spawn((
+        t,
+        GlobalTransform::from(t),
+        PointLight {
+            color: [1.0, 0.55, 0.22],
+            intensity_lm: 2_600.0,
+            range: 9.0,
+            radius: 0.1,
+        },
+    ));
+    // (who, angle round the fire from the camera's side, pose): each sits facing the fire.
+    let cast: [(usize, f64, f32); 4] = [
+        (1, -0.35, 0.0),
+        (5, 1.25, 1.0),
+        (7, -1.6, 2.0),
+        (3, 2.6, 0.0),
+    ];
+    // She sits back on her hands, her legs out: further from the fire.
+    let spot = |a: f64| {
+        let d = FIRE_AT.length() as f64 + if a == cast[2].1 { 0.55 } else { 0.0 };
+        fire + DVec3::new(a.sin() * d, 0.0, a.cos() * d)
+    };
+    let mut cast_e = Vec::new();
+    for (n, &(i, a, _)) in cast.iter().enumerate() {
+        let (path, h) = &people[i];
+        // The walker starts a few steps out and comes in.
+        let p = if n == 3 {
+            spot(a) + DVec3::new(2.4, 0.0, 1.2)
+        } else {
+            spot(a)
+        };
+        let e = s.person(
+            p,
+            BodyRequest::human(6700 + n as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(a as f32);
+        cast_e.push(e);
+    }
+    // The poker's stick lying by his right hip.
+    let (a0, r0) = (cast[0].1, Quat::from_rotation_y(cast[0].1 as f32));
+    let stick_at = spot(a0) + (r0 * Vec3::new(0.36, 0.015, -0.3)).as_dvec3();
+    let stick = solid(
+        &mut s,
+        cyl(0.011, STICK_LENGTH),
+        StandardMaterial::hex(0x6e5236).with_roughness(0.9),
+        stick_at,
+        r0 * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2 + 0.03),
+    );
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let (walk_at, walk_secs) = (2.4, 2.4);
+    let sits_at = walk_at + walk_secs + 0.3;
+    let poke_at = 3.2;
+    let warm_at = sits_at + 3.2;
+    let up_at = 15.6;
+    let last = up_at + 3.4;
+    let stills: Vec<(&str, f64)> = vec![
+        ("camp", 3.0),
+        ("poke", poke_at + 1.7),
+        ("knees", 3.6),
+        ("lean", 9.0),
+        ("down", sits_at + 1.4),
+        ("crossed", sits_at + 2.9),
+        ("warm", warm_at + 1.6),
+        ("up", up_at + 1.3),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 1.0;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The fourth walks in, turning to the fire as he arrives.
+        {
+            let a = cast[3].1;
+            let (from, to) = (spot(a) + DVec3::new(2.4, 0.0, 1.2), spot(a));
+            let u = ease((t - walk_at) / walk_secs);
+            let d = to - from;
+            let heading = (-d.x).atan2(-d.z) as f32;
+            let settle = ease((t - walk_at - walk_secs + 0.6) / 0.6) as f32;
+            let mut tr = s.app.world.get_mut::<Transform>(cast_e[3]).unwrap();
+            tr.translation = from.lerp(to, u);
+            tr.rotation = Quat::from_rotation_y(heading * (1.0 - settle) + a as f32 * settle);
+        }
+        if !before {
+            for (n, &(_, _, pose)) in cast.iter().enumerate() {
+                let e = cast_e[n];
+                set(&mut s, e, GROUND_POSE, pose);
+                let sat = match n {
+                    0 => t < up_at,
+                    3 => t >= sits_at,
+                    _ => true,
+                };
+                set(&mut s, e, SIT_GROUND, if sat { 1.0 } else { 0.0 });
+            }
+            if now(poke_at) {
+                trigger(&mut s, cast_e[0], POKE_FIRE);
+            }
+            if now(warm_at) {
+                trigger(&mut s, cast_e[3], WARM_HANDS_SEATED);
+            }
+        }
+        let held = s
+            .app
+            .world
+            .get::<AnimationParams>(cast_e[0])
+            .unwrap()
+            .get(STICK_IN_HAND)
+            > 0.5;
+        s.app.world.get_mut::<Transform>(stick).unwrap().translation = if held {
+            DVec3::new(0.0, -5.0, 0.0)
+        } else {
+            stick_at
+        };
+        // The sitters are already down when the scene opens.
+        if f == 0 {
+            for _ in 0..240 {
+                s.app.update();
+            }
+        }
+        s.app.update();
+        let wide = (
+            fire + DVec3::new(0.3, 1.7, -4.2),
+            fire + DVec3::new(0.0, 0.45, 0.0),
+        );
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "camp_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    wide.0,
+                    wide.1,
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            // Each from in front of them, past the fire's edge.
+            let who = match name {
+                "poke" | "up" => 0,
+                "knees" => 1,
+                "lean" => 2,
+                "camp" => 9,
+                _ => 3,
+            };
+            let (eye, target) = if who == 9 {
+                wide
+            } else {
+                let a = cast[who].1;
+                let p = spot(a);
+                let ahead = DVec3::new(-a.sin(), 0.0, -a.cos());
+                let side = DVec3::new(ahead.z, 0.0, -ahead.x);
+                let (up, back, by) = if name == "up" {
+                    (0.85, 2.6, -1.3)
+                } else {
+                    (0.55, 2.2, 0.7)
+                };
+                (
+                    p + ahead * back + side * by + DVec3::new(0.0, 1.1 + up * 0.3, 0.0),
+                    p + ahead * 0.3 + DVec3::new(0.0, up, 0.0),
                 )
             };
             s.shoot(&out.join(format!("{name}.png")), eye, target);

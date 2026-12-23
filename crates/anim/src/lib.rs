@@ -11,6 +11,7 @@ pub mod brigade;
 pub mod build;
 pub mod busk;
 pub mod bvh;
+pub mod camp;
 pub mod carry;
 pub mod character;
 pub mod clip;
@@ -355,6 +356,8 @@ impl Plugin for AnimationPlugin {
                         dining::dine,
                         idles::play_fidgets,
                         idles::fidget,
+                        camp::play_camp,
+                        camp::camp,
                     )
                         .chain(),
                 )

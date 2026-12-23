@@ -1049,6 +1049,15 @@ compresses and stretches.
   `brush_sleeve` or the hunter's `yawn` (upper body only, over the standing idle). Any of
   them can also be fired as a trigger. `generated_shots fidgets <rocketbox dir>` is a village
   green (`FIDGETS_OFF` leaves everyone standing still, `FIDGETS_ONLY`, `FIDGETS_FILM`).
+- **Sitting round a fire (`camp.rs`, `build/humanoid/camp.rs`).** Raise `sit_ground` and the
+  body sits down on the spot (`sit_to_ground`: crouch, a hand back to the ground, down) and
+  sits on in `on_ground`, posed by `ground_pose` (0 cross-legged, 1 knees up with the arms
+  round them, 2 leant back on the hands, eased in `ground_posing`); drop it and they get up
+  (`stand_from_ground`). While sitting, fire `poke_fire` (the stick taken from by the right
+  hip, `STICK_TAKEN_AT`..`STICK_LAID_AT`, drawn in the hand while `stick_in_hand` is 1) or
+  `warm_hands_seated`; `FIRE_AT` is where the fire is in the sitter's frame. `generated_shots
+  camp <rocketbox dir>` is a camp at dusk (`CAMP_OFF` leaves everyone standing, `CAMP_ONLY`,
+  `CAMP_FILM`).
 - **First aid where the body fell (`build/humanoid/first_aid.rs`).** On a body lying in
   `downed_back` (after `collapse_back` or a knockout), fire `leg_bound_downed` or
   `drink_given_downed` on the body with the helper's usual `bind_leg` or `give_drink`, the
