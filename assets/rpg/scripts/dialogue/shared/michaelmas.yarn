@@ -1,0 +1,257 @@
+// Michaelmas (michaelmas.rs, Round 74). The manor's year ran Michaelmas to Michaelmas. The reeve
+// rendered the account before the lord's auditor, checked against the tallies, for nothing was
+// to pass "unless by tally and good witness" (the Seneschaucy); the old reeve went out quit or
+// owing, and the vill that chose a reeve answered for what the reeve could not pay (Redgrave
+// 1260). The homage named two or three and the lord took "the better" (Coltishall 1309). Then
+// the hiring: by the whole year and not by the day, in the open and not privy, at the old
+// wages (the Statute of Labourers 1351), the servants standing with the tokens of their trades
+// until a handshake and the fasten-penny bound the year.
+// mc_asking(), mc_asked(), mc_court_day(), mc_ended(), mc_auditor(), mc_old_reeve(),
+// mc_hayward(), mc_keeper(), mc_foreman(), mc_constable(), mc_you(), mc_court_h(), mc_fair_h(),
+// mc_charged(), mc_foil(), mc_short(), mc_honest(), mc_ate_short(), mc_saw_tithe(),
+// mc_account(), mc_named(), mc_reeve(), mc_richest(), mc_holder(), mc_poor(),
+// mc_is_constable(), mc_constable_here(), mc_lurer(), mc_carter(), mc_master(), mc_offer(),
+// mc_statute(), mc_lure(), mc_seeker(), mc_hires_seeker(), mc_sent_off(), mc_ash(),
+// mc_fasten(), mc_kept_n(); of the speaker is_mc_reeve(), is_mc_hayward(), is_mc_servant(),
+// is_mc_seeker(), is_mc_homage(), mc_token().
+// `<<mc_ask>>`, `<<mc_on_account tally>>` (or speak, vouch, quiet), `<<mc_on_choose holder>>`
+// (or poor pass, poor fail, struck, homage), `<<mc_on_lure statute>>` (or constable, sold),
+// `<<mc_on_ash you>>` (or corin, show pass, show fail, leave).
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------- the asking
+
+title: McAsks
+topic: About Michaelmas...
+when: is_mc_reeve() and mc_asking()
+---
+_: Michaelmas is the year's end, and every house owes suit of court. The lord's auditor sits under the court oak at {mc_court_h()} in the morning. #line:dc1729ca
+_: My roll's read against the tallies, the homage names next year's reeve, and after noon there's the hiring on the green. You've a roof here, so you owe suit too. #line:9c51e692
+-> I'll be there. #line:83e960e4
+    <<mc_ask>>
+    _: Good. Stand where the homage can see you. A house that's missing gets amerced. #line:de04cece
+-> What's a tally? #line:1d1598a6
+    _: A hazel stick, notched for every loaf and bushel, then split down the notches. I keep the stock, the hayward keeps the foil. #line:51bbcbc5
+    _: At the account the two halves are laid together. Only the true halves fit. #line:1ee0a0fb
+    <<mc_ask>>
+    _: So you'll be there to see it. #line:cccc33d9
+-> Who chooses the next reeve? #line:4f2291bb
+    _: The homage names three, and the auditor takes the better for the lord. The vill answers for whoever it names, so it names with care. #line:2e8e6bae
+    <<mc_ask>>
+    _: Be there. It's your vill too now. #line:e01b0ac6
+===
+
+title: McTallyTalk
+topic: How does a tally work?
+when: is_mc_hayward() and mc_court_day()
+---
+_: Every loaf the reeve sends out, I cut a notch on the stick while they watch. Then we split it, notch and all. #line:db2f30da
+_: The reeve's half is the stock, mine's the foil. Add a notch to one and it won't match the other, and nobody can whittle a notch back. #line:ef03922b
+===
+
+title: McTokenTalk
+topic: What's that in your hat?
+when: is_mc_servant() and mc_court_day() and mc_token() != ""
+---
+_: My {mc_token()}. It tells a master my trade from across the green, so they needn't ask. #line:3773fb4b
+_: Somebody shakes my hand and gives me the fasten-penny, and I'm theirs till next Michaelmas. Then I put on a ribbon. #line:59f628cb
+===
+
+title: McSeekerTalk
+topic: A mop head?
+when: is_mc_seeker() and mc_court_day()
+---
+_: It's what you wear when you've got no trade to show. Means I'll do anything. #line:1ebf017d
+===
+
+// -------------------------------------------------------------------------------- the account
+
+title: McOpen
+---
+_: Oyez! The lord's court of Michaelmas is sitting. Let the reeve render the year's account. #line:7110ebba
+===
+title: McRoll
+---
+_: Charged: the rents of assize, the mill, the fold. Spent: the ploughs, the wright, and the boon at harvest, {mc_charged()} loaves at the custom. #line:cd3b8a88
+===
+title: McAccount
+---
+_: The boon bread. The roll charges {mc_charged()} loaves to the reeve's acre. {mc_hayward()} has the foil. #line:74eb673e
+_: Before I lay stock to foil: does any house of the Valley speak to this roll? #line:8627da99
+-> I ate at that boon. There were {mc_foil()} loaves, not {mc_charged()}. <<if mc_ate_short()>> #line:ec94342d
+    <<mc_on_account speak>>
+    _: A reaper's word, before the court. Then the foil will say it too. Lay them together. #line:47209e37
+-> Lay the foil to the stock. #line:722cf4b4
+    <<mc_on_account tally>>
+    <<if mc_account() == "true">>
+        _: Notch for notch. The roll is true, and {mc_old_reeve()} steps down quit. #line:2bbd8cdb
+    <<else>>
+        _: Look here. {mc_short()} notches on the reeve's stock that aren't on the hayward's foil. #line:5037df31
+    <<endif>>
+-> I'll swear to the reeve's roll. #line:4777ea44
+    <<mc_on_account vouch>>
+    <<if mc_account() == "true">>
+        _: Sworn, and the tallies agree with you. The roll stands. #line:80b208bd
+    <<else>>
+        _: Sworn. The roll stands as written. #line:9fe6b7c6
+    <<endif>>
+-> Say nothing. #line:00c56ad9
+    <<mc_on_account quiet>>
+    _: Nobody speaks. The roll stands. #line:b07a9e47
+===
+title: McNotches
+---
+_: {mc_short()} loaves disallowed. The reeve owes them to the lord. #line:0b595a64
+===
+title: McCaught
+---
+_: I can't pay before Martinmas. The barns are full and the purse is empty. #line:208fe108
+===
+title: McPenny
+---
+_: The vill chose them, so the vill answers. A penny from every house, and they don't stand again. #line:f23f8b23
+===
+
+// ------------------------------------------------------------------------------- the choosing
+
+title: McNamed
+---
+_: The homage names {mc_named()}. The lord to take the better. #line:d28fa3ad
+===
+title: McNamedNew
+---
+_: After that roll, the homage names {mc_named()}. Not the old reeve. #line:3a74c489
+===
+title: McTakenAgain
+---
+_: {mc_reeve()} again. A clean roll keeps the office. Swear it on the book. #line:703c3425
+===
+title: McChoose
+---
+_: Three named. The lord takes the better, and the better is the one with land to answer from. {mc_richest()} holds the most. #line:27c81a04
+_: Does any house speak before I write a name? #line:f406a5b2
+-> {mc_holder()}. A yardland, and owes nobody a penny. #line:98e4edf8
+    <<mc_on_choose holder>>
+    _: A yardland's enough to answer from. Then it's {mc_reeve()}. #line:6b86fe1e
+-> {mc_poor()} spoke for the reapers at the boon. Take them. #check:persuasion:9 #line:3c28b0ee
+    <<if passed()>>
+        <<mc_on_choose poor pass>>
+        _: A reeve the reapers trust. The vill answers for them, every house. So be it. #line:44eb424c
+    <<else>>
+        <<mc_on_choose poor fail>>
+        _: A cottager can't answer for a reeve's year. I take the better: {mc_reeve()}. #line:41592abd
+    <<endif>>
+-> {mc_richest()} hid the shrine's sheaves in their cart at harvest. I saw it. <<if mc_saw_tithe()>> #line:febcbdfd
+    <<mc_on_choose struck>>
+    _: A reeve who steals from the shrine would steal from the lord. Strike that name. {mc_reeve()}, then. #line:a9f3a863
+-> The homage has named. Take the better. #line:df7bed7e
+    <<mc_on_choose homage>>
+    _: {mc_reeve()}, the better of three. #line:6fdf3481
+===
+title: McTakenBetter
+---
+_: {mc_reeve()}, the better of three: the most land, and a purse to answer from. Swear it. #line:00031572
+===
+title: McTakenHolder
+---
+_: {mc_reeve()}, then. A yardland, and no debts. Swear it on the roll. #line:8d14015e
+===
+title: McTakenPoor
+---
+_: {mc_reeve()}, then, and the vill answers for them. Write it so. #line:fb82e31f
+===
+
+// ------------------------------------------------------------------------------- the hiring
+
+title: McWages
+---
+_: Hear the statute! A carter {mc_statute()} shillings the year, a shepherd the same, a dairymaid six. By the year and not by the day, in the open and not privy. #line:33d1fd7a
+===
+title: McLure
+---
+_: {mc_carter()}! {mc_offer()} shillings the year and a seat by my fire. Shake on it. #line:dc2dc7e5
+===
+title: McTwice
+---
+_: {mc_offer()}? That's twice the statute! {mc_carter()}'s been my carter three years! #line:a9ce5b10
+===
+title: McLureTalk
+---
+_: {mc_lurer()} offers my carter twice the statute, in front of the whole green. I can't match it, and it isn't lawful. #line:ed00b3a7
+_: Without a carter my barley stays in the field. You've seen the Valley's ways. What would you do? #line:28d9839f
+-> I hold the constable's staff. {mc_statute()} shillings, {mc_lurer()}, or the stocks. <<if mc_is_constable()>> #line:911759e0
+    <<mc_on_lure statute>>
+    _: That's the law said out loud. Thank you. #line:0e891cb7
+-> {mc_constable()}! A bargain over the statute, here on the green. <<if mc_constable_here()>> #line:bc7c1c67
+    <<mc_on_lure constable>>
+    _: There's the constable coming. Now we'll see. #line:37958411
+-> It's {mc_carter()}'s year to sell. Let them take it. #line:b744c09d
+    <<mc_on_lure sold>>
+    _: Twice the statute, and the stocks for nobody. Then I'll be hiring again. #line:eb31d33e
+===
+title: McStatute
+---
+_: {mc_statute()}, then. {mc_statute()}, and the stocks can wait for somebody else. #line:55630e93
+===
+title: McConstable
+---
+_: The statute wage or three days in the stocks. Which is it? #line:0afb7f27
+===
+title: McSold
+---
+_: {mc_offer()} shillings! Here's my hand on it. #line:053b7949
+===
+title: McAsh
+---
+<<if mc_sent_off()>>
+    _: The hayward sent me off the stubble at the gleaning, and now every master on this green knows my name for it. #line:04b9ad8b
+<<else>>
+    _: Nobody wants a hand with no trade to show. #line:b0b9d6c5
+<<endif>>
+_: Mop head in my hat since noon, and nobody's looked twice. If I'm not fastened today it's the roads all winter. #line:d848091f
+-> I'll fasten you. A penny, and you're my hand for the year. #line:f46740af
+    <<mc_on_ash you>>
+    <<if ok()>>
+        _: A penny! Then I'm yours till next Michaelmas. #line:effa4804
+    <<else>>
+        _: {why()} #line:1b012572
+    <<endif>>
+-> {mc_master()} just lost their carter. Go and ask them. <<if mc_lure() == "sold">> #line:65566217
+    <<mc_on_ash corin>>
+    _: A carter? I can learn a team. I'll go now. #line:b162cf2f
+-> Show them your hands. You reaped all harvest. Let me speak for you. #check:persuasion:9 #line:911cc2ad
+    <<if passed()>>
+        <<mc_on_ash show pass>>
+        _: {mc_hires_seeker()}'s looking. Come on, then. #line:7e88400d
+    <<else>>
+        <<mc_on_ash show fail>>
+        _: They looked at my hands and walked on. Kind of you to try. #line:b7bb5495
+    <<endif>>
+-> Somebody will. I've a fair to see. #line:6558dadf
+    <<mc_on_ash leave>>
+    _: Somebody will. That's what everybody says. #line:25523439
+===
+title: McFastened
+---
+_: Fastened! Somebody's hand for a year, and bread till Michaelmas. #line:b28718ea
+===
+title: McTakeAsh
+---
+_: Can you hold a team? You'll learn. Here's your penny. You're my carter. #line:2bb5abd8
+===
+title: McOrmTakes
+---
+_: Reaped all harvest, did they? Here, {mc_seeker()}. A penny, and a year's bread. #line:9940db8a
+===
+
+// ------------------------------------------------------------------------------- the ribbons
+
+title: McRibbons
+---
+_: Ribbons in my hat! Fastened for the year, and everybody can see it! #line:2cacfc63
+===
+title: McYear
+---
+_: That's Michaelmas. A reeve for the year, the hands hired, and the rent due at Martinmas. #line:c7b09498
+===

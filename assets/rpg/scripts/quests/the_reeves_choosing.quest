@@ -1,0 +1,36 @@
+{
+  "id": "the_reeves_choosing",
+  "title": "The Reeve's Choosing",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The homage named two or three and the lord took \"the better\" (Worfield 1393, Downham 1378, Coltishall 1309), and the villeins elected \"such a one as they will answer for\" (research §80). After the account, the homage names the reeve for the coming year (michaelmas.rs, Round 74).",
+  "start_on": { "event": "mc_account" },
+  "roles": [
+    { "id": "old_reeve", "event": "actor" }
+  ],
+  "from_game": {
+    "mc_reeve": "michaelmas.rs: the reeve taken for the year",
+    "mc_chose": "michaelmas.rs: \"\", again, better, holder, poor, struck, homage"
+  },
+  "start": "named",
+  "stages": [
+    {
+      "id": "named",
+      "log": "STAND-IN. The homage names three for reeve, and the auditor takes the better for the lord. The vill answers for whoever it names.",
+      "objectives": [
+        { "text": "See the reeve chosen for the year", "at": "michaelmas.court", "done_when": "($mc_chose or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "again", "when": "($mc_chose or \"\") == \"again\"" },
+        { "to": "spoke", "when": "($mc_chose or \"\") == \"holder\" or ($mc_chose or \"\") == \"poor\" or ($mc_chose or \"\") == \"struck\"" },
+        { "to": "better", "when": "($mc_chose or \"\") == \"better\" or ($mc_chose or \"\") == \"homage\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "again", "complete": true, "log": "STAND-IN. {old_reeve} kept the office: a clean roll is the best name a reeve can have.", "position": [420, -80] },
+    { "id": "spoke", "complete": true, "log": "STAND-IN. The newcomer spoke at the choosing, and the auditor wrote the name they gave.", "position": [420, 0] },
+    { "id": "better", "complete": true, "log": "STAND-IN. The auditor took the better, the one with the most land, as the lord always does.", "position": [420, 80] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

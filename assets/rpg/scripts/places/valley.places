@@ -98,6 +98,7 @@
     { "id": "bounds.ford", "name": "the ford", "kind": "ford", "region": "the Valley", "at": [50, 0, -182], "radius": 6 },
     { "id": "harvest.acre", "name": "the reeve's acre", "kind": "field", "region": "the Valley", "at": [120, 0, -64], "radius": 8 },
     { "id": "harvest.ostrow", "name": "Ostrow's strip", "kind": "field", "region": "the Valley", "at": [113, 0, -64], "radius": 6 },
+    { "id": "michaelmas.court", "name": "the court under the oak", "kind": "court", "region": "the Valley", "at": [-68, 0, 82], "radius": 5 },
     { "id": "westend.graves", "name": "the graves by the shrine", "kind": "graves", "region": "the Valley", "at": [-62.6, 0, 82.4], "radius": 4 },
     { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "the Valley", "at": [-62.4, 0, 52.4], "radius": 5, "height": 1.5 },
     { "id": "westend.gardens", "name": "the gardens", "kind": "gardens", "region": "the Valley", "at": [-84.8, 0, 58.7], "radius": 10 },
@@ -421,6 +422,27 @@
     "tithe": { "who": "Ostrow", "hidden": 4 },
     "gleaners": ["Old Bryn Penn", "Una Vell", "Bee Lowe", "Pell Marrow"],
     "able": "Ash Lowe", "fine": 1
+  },
+  "michaelmas": {
+    "auditor": "Master Odo Brent", "reeve": "Aldous Penn", "hayward": "Lark Marsh", "keeper": "Mother Agnet",
+    "foreman": "Garr Holm", "homage": ["Orm Saddler", "Harl Brand", "Fenwick Marsh", "Cobb Marsh"],
+    "constable": "Brannoc Tull", "day": 192, "ask_days": 2,
+    "stations": [
+      { "kind": "account", "id": "account", "at": "michaelmas.court", "name": "the Michaelmas court", "h": 9 },
+      { "kind": "choose", "id": "choose", "at": "michaelmas.court", "name": "the choosing", "h": 11 },
+      { "kind": "fair", "id": "fair", "at": "westend.green", "name": "the hiring fair", "h": 14 },
+      { "kind": "ribbons", "id": "ribbons", "at": "westend.green", "name": "the ribbons", "h": 17 }
+    ],
+    "candidates": ["Corin Wainer", "Garr Holm"], "richest": "Ostrow",
+    "servants": [
+      { "who": "Joss Arn", "token": "crook", "trade": "shepherd" },
+      { "who": "Ewan Dray", "token": "whipcord", "trade": "carter" },
+      { "who": "Bee Lowe", "token": "broom", "trade": "maid" },
+      { "who": "Wat Saddler", "token": "straw", "trade": "cowman" }
+    ],
+    "hirers": ["Ostrow", "Corin Wainer", "Orm Saddler", "Merrit Penn", "Wenna Kell"],
+    "lure": { "by": "Ostrow", "who": "Ewan Dray", "from": "Corin Wainer", "offer": 20, "statute": 10 },
+    "seeker": "Ash Lowe", "hires_seeker": "Orm Saddler", "fasten": 1
   },
   "strangers": {
     "locals": ["valley_hand"],

@@ -377,6 +377,7 @@ pub mod lines;
 pub mod live;
 pub mod loose_ends;
 mod math;
+pub mod michaelmas;
 pub mod mods;
 pub mod necromancer;
 pub mod offices;
@@ -768,6 +769,7 @@ impl Plugin for ScriptPlugin {
         shrine_ale::register(app);
         bounds::register(app);
         harvest::register(app);
+        michaelmas::register(app);
         standing::register(app);
     }
 }

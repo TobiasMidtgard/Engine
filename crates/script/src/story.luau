@@ -2060,6 +2060,58 @@ local HV_ASKS: { [string]: { string } } = {
 	is_hv_tither = { "is_hv_tither", "b" },
 }
 
+-- Michaelmas (Round 74, michaelmas.rs).
+local MC_GLOBAL: { [string]: { string } } = {
+	mc_asking = { "mc_asking", "b" },
+	mc_asked = { "mc_asked", "b" },
+	mc_court_day = { "mc_court_day", "b" },
+	mc_ended = { "mc_ended", "b" },
+	mc_auditor = { "mc_auditor", "t" },
+	mc_old_reeve = { "mc_old_reeve", "t" },
+	mc_hayward = { "mc_hayward", "t" },
+	mc_keeper = { "mc_keeper", "t" },
+	mc_foreman = { "mc_foreman", "t" },
+	mc_constable = { "mc_constable", "t" },
+	mc_you = { "mc_you", "t" },
+	mc_court_h = { "mc_court_h", "n" },
+	mc_fair_h = { "mc_fair_h", "n" },
+	mc_charged = { "mc_charged", "n" },
+	mc_foil = { "mc_foil", "n" },
+	mc_short = { "mc_short", "n" },
+	mc_honest = { "mc_honest", "b" },
+	mc_ate_short = { "mc_ate_short", "b" },
+	mc_saw_tithe = { "mc_saw_tithe", "b" },
+	mc_account = { "mc_account", "t" },
+	mc_named = { "mc_named", "t" },
+	mc_reeve = { "mc_reeve", "t" },
+	mc_richest = { "mc_richest", "t" },
+	mc_holder = { "mc_holder", "t" },
+	mc_poor = { "mc_poor", "t" },
+	mc_is_constable = { "mc_is_constable", "b" },
+	mc_constable_here = { "mc_constable_here", "b" },
+	mc_lurer = { "mc_lurer", "t" },
+	mc_carter = { "mc_carter", "t" },
+	mc_master = { "mc_master", "t" },
+	mc_offer = { "mc_offer", "n" },
+	mc_statute = { "mc_statute", "n" },
+	mc_lure = { "mc_lure", "t" },
+	mc_seeker = { "mc_seeker", "t" },
+	mc_hires_seeker = { "mc_hires_seeker", "t" },
+	mc_sent_off = { "mc_sent_off", "b" },
+	mc_ash = { "mc_ash", "t" },
+	mc_fasten = { "mc_fasten", "n" },
+	mc_kept_n = { "mc_kept_n", "n" },
+}
+
+local MC_ASKS: { [string]: { string } } = {
+	is_mc_reeve = { "is_mc_reeve", "b" },
+	is_mc_hayward = { "is_mc_hayward", "b" },
+	is_mc_servant = { "is_mc_servant", "b" },
+	is_mc_seeker = { "is_mc_seeker", "b" },
+	is_mc_homage = { "is_mc_homage", "b" },
+	mc_token = { "mc_token", "t" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2336,6 +2388,16 @@ function Ops:call(name: string, ...: any): any
 		local row = HV_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("harvest", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif MC_GLOBAL[name] ~= nil then
+		local row = MC_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("michaelmas", nil, what), row[2])
+	elseif MC_ASKS[name] ~= nil then
+		local row = MC_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("michaelmas", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4260,6 +4322,35 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	hv_on_glean = function(c, how: any): any
 		return c:service("story.harvest", { act = "glean", how = text_of(how) }, false)
+	end,
+	-- Michaelmas (Round 74, michaelmas.rs): `<<mc_ask>>` the player said they'd keep the
+	-- court; `<<mc_on_account tally>>` (or speak, vouch, quiet) at the reeve's roll;
+	-- `<<mc_on_choose holder>>` (or poor pass, poor fail, struck, homage) at the choosing;
+	-- `<<mc_on_lure statute>>` (or constable, sold) at the carter's bargain; `<<mc_on_ash you>>`
+	-- (or corin, show pass, show fail, leave) for the gleaner nobody fastens. ok() false and
+	-- why() when not.
+	mc_ask = function(c): any
+		return c:service("story.michaelmas", { act = "ask" }, false)
+	end,
+	mc_on_account = function(c, how: any): any
+		return c:service("story.michaelmas", { act = "account", how = text_of(how) }, false)
+	end,
+	mc_on_choose = function(c, how: any, pass: any): any
+		return c:service(
+			"story.michaelmas",
+			{ act = "choose", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	mc_on_lure = function(c, how: any): any
+		return c:service("story.michaelmas", { act = "lure", how = text_of(how) }, false)
+	end,
+	mc_on_ash = function(c, how: any, pass: any): any
+		return c:service(
+			"story.michaelmas",
+			{ act = "ash", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

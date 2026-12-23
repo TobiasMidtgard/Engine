@@ -1,0 +1,51 @@
+{
+  "id": "the_michaelmas_account",
+  "title": "The Michaelmas Account",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. At Michaelmas the reeve rendered the year's account before the lord's auditor, checked against split tallies, for nothing was to pass \"unless by tally and good witness\" (the Seneschaucy); the vill that chose a reeve answered for what the reeve could not pay (Redgrave 1260; research §80). The reeve tells the player every house owes suit of court (michaelmas.rs, Round 74).",
+  "start_on": { "event": "mc_asked" },
+  "roles": [
+    { "id": "reeve", "event": "actor" }
+  ],
+  "from_game": {
+    "mc_asked": "michaelmas.rs: the player said they'd keep the court",
+    "mc_began": "michaelmas.rs: the court sat",
+    "mc_station": "michaelmas.rs: the last station reached",
+    "mc_kept": "michaelmas.rs: how many stations the player was at",
+    "mc_account": "michaelmas.rs: \"\", true, found, vouched, quiet, passed",
+    "mc_ended": "michaelmas.rs: Michaelmas is over"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. {reeve} says every house owes suit of court at Michaelmas, when the lord's auditor sits under the court oak and the year's roll is read against the tallies.",
+      "objectives": [
+        { "text": "Be at the court under the oak when the auditor sits", "at": "michaelmas.court", "done_when": "($mc_began or false) == true" }
+      ],
+      "next": [ { "to": "account", "when": "($mc_began or false) == true" } ],
+      "position": [0, 0]
+    },
+    {
+      "id": "account",
+      "log": "STAND-IN. The reeve's roll is read: rents, the mill, the ploughs, and the boon bread at harvest. The hayward holds the foil of the tally.",
+      "objectives": [
+        { "text": "Hear the reeve's account", "at": "michaelmas.court", "done_when": "($mc_account or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "quit", "when": "($mc_account or \"\") == \"true\"" },
+        { "to": "found", "when": "($mc_account or \"\") == \"found\"" },
+        { "to": "stood", "when": "($mc_account or \"\") == \"vouched\" or ($mc_account or \"\") == \"quiet\"" },
+        { "to": "missed", "when": "($mc_account or \"\") == \"passed\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "quit", "complete": true, "log": "STAND-IN. Stock and foil fit, notch for notch. The reeve stepped down quit.", "position": [840, -120] },
+    { "id": "found", "complete": true, "log": "STAND-IN. The boon bread on the roll was never baked. The loaves were disallowed, and the vill paid a penny a house for the reeve it chose.", "position": [840, -40] },
+    { "id": "stood", "fail": true, "log": "STAND-IN. A false roll stood before the auditor, and the newcomer knew it.", "position": [840, 40] },
+    { "id": "missed", "fail": true, "log": "STAND-IN. The court sat without the newcomer, and the roll was read to the homage alone.", "position": [840, 120] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}

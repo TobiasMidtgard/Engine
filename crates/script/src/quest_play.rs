@@ -144,6 +144,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::harvest::Harvest>()
         .cloned()
         .unwrap_or_default();
+    let michaelmas = world
+        .get_resource::<crate::michaelmas::Michaelmas>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -173,6 +177,7 @@ pub fn save_state(world: &World) -> Json {
         "shrine_ale": shrine_ale,
         "bounds": bounds,
         "harvest": harvest,
+        "michaelmas": michaelmas,
     })
 }
 
@@ -328,6 +333,9 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let harvest: crate::harvest::Harvest =
         serde_json::from_value(state["harvest"].clone()).unwrap_or_default();
     crate::harvest::restore(world, harvest);
+    let michaelmas: crate::michaelmas::Michaelmas =
+        serde_json::from_value(state["michaelmas"].clone()).unwrap_or_default();
+    crate::michaelmas::restore(world, michaelmas);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

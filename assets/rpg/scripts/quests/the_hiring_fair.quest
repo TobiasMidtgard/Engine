@@ -1,0 +1,35 @@
+{
+  "id": "the_hiring_fair",
+  "title": "The Hiring Fair",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Servants were hired by the whole year and not by the day, in the open and not privy, at the old wages (the Statute of Labourers 1351); at the fairs they stood with the tokens of their trades, a shepherd's crook, a carter's whipcord, a maid's mop, until a handshake and the fasten-penny bound the year (research §80). The hiring on the green after the Michaelmas court (michaelmas.rs, Round 74).",
+  "start_on": { "event": "mc_fair" },
+  "roles": [
+    { "id": "seeker", "event": "actor" }
+  ],
+  "from_game": {
+    "mc_lure": "michaelmas.rs: \"\", seen, statute, constable, sold, passed",
+    "mc_ash": "michaelmas.rs: \"\", seen, you, corin, orm, unhired, passed"
+  },
+  "start": "fair",
+  "stages": [
+    {
+      "id": "fair",
+      "log": "STAND-IN. The servants stand on the green with the tokens of their trades. A householder bids twice the statute for a neighbour's carter, and {seeker} stands with a mop head, which means no trade at all.",
+      "objectives": [
+        { "text": "Settle the bargain over the carter", "at": "westend.green", "done_when": "($mc_lure or \"\") != \"\" and ($mc_lure or \"\") != \"seen\"" },
+        { "text": "See whether anyone fastens {seeker}", "at": "westend.green", "done_when": "($mc_ash or \"\") != \"\" and ($mc_ash or \"\") != \"seen\"" }
+      ],
+      "next": [
+        { "to": "fastened", "when": "($mc_ash or \"\") == \"you\" or ($mc_ash or \"\") == \"corin\" or ($mc_ash or \"\") == \"orm\"" },
+        { "to": "unhired", "when": "($mc_ash or \"\") == \"unhired\" or ($mc_ash or \"\") == \"passed\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "fastened", "complete": true, "log": "STAND-IN. {seeker} wore a ribbon home: fastened for the year.", "position": [420, -60] },
+    { "id": "unhired", "fail": true, "log": "STAND-IN. Nobody fastened {seeker}. The roads, for the winter.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}
