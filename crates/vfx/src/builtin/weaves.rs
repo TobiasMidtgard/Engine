@@ -114,7 +114,7 @@ pub(super) fn all(existing: &[EffectDesc]) -> Vec<EffectDesc> {
 
 // ---------------------------------------------------------------- shared signature layers
 
-/// Billowing white steam: lit, thick, rising and thinning into wisps.
+/// Billowing white steam: lit, rising and thinning into wisps.
 fn steam_cloud(name: &str, albedo: f32, peak: f32) -> EmitterDesc {
     EmitterDesc {
         color: g(&[
@@ -123,10 +123,25 @@ fn steam_cloud(name: &str, albedo: f32, peak: f32) -> EmitterDesc {
             (0.6, [albedo, albedo, albedo * 1.02, peak * 0.6]),
             (1.0, [albedo, albedo, albedo * 1.02, 0.0]),
         ]),
-        emissive: 120.0,
+        // Only enough of its own light to show in the dark: by day and at dusk it is lit.
+        emissive: 40.0,
         erode: 0.6,
         wind: 0.5,
         ..smoke(name, albedo, peak)
+    }
+}
+
+/// Steam drawn out into thin strands along its flight. A cloud is made of many of these
+/// rather than a few big puffs, so what stands inside it still shows (a puff a meter wide
+/// reads as cotton wool and hides a body five meters from the camera).
+fn steam_wisp(name: &str, albedo: f32, peak: f32, stretch: f32) -> EmitterDesc {
+    EmitterDesc {
+        facing: Facing::Velocity,
+        stretch,
+        spin_deg: [0.0, 0.0],
+        turbulence: 0.9,
+        turbulence_scale: 0.9,
+        ..steam_cloud(name, albedo, peak)
     }
 }
 
@@ -292,8 +307,9 @@ fn steam(all: &[EffectDesc]) -> Vec<EffectDesc> {
     let impact = weave(
         all,
         "spell.steam.impact",
-        "A steam bolt bursting: a white flash and a great billow of scalding steam boiling up \
-         and rolling out, hot droplets sprayed round; it leaves the ground wet.",
+        "A steam bolt bursting: a white flash and strands of scalding steam thrown up and out, \
+         thin enough that what stands in them still shows, hot droplets sprayed round; it \
+         leaves the ground wet.",
         STEAM,
         &[part("spell.frost.impact", 0.35, 0.5)],
         vec![
@@ -309,16 +325,28 @@ fn steam(all: &[EffectDesc]) -> Vec<EffectDesc> {
                 soft: 0.0,
                 ..em("flash")
             },
+            // Strands of steam thrown up and out; a few soft puffs give them a body.
             EmitterDesc {
-                bursts: vec![at(0.0, 18), at(0.15, 10)],
-                shape: EmitShape::Hemisphere { radius: 0.5 },
-                speed: [1.2, 3.5],
+                bursts: vec![at(0.0, 110), at(0.12, 50)],
+                shape: EmitShape::Hemisphere { radius: 0.4 },
+                speed: [1.5, 4.5],
                 drag: 2.2,
-                acceleration: [0.0, 1.3, 0.0],
-                lifetime: [2.5, 4.0],
-                size: [1.0, 1.6],
-                size_over_life: c(&[(0.0, 0.5), (0.3, 1.4), (1.0, 2.8)]),
-                ..steam_cloud("billow", 0.92, 0.7)
+                acceleration: [0.0, 1.2, 0.0],
+                lifetime: [1.3, 2.2],
+                size: [0.4, 0.6],
+                size_over_life: c(&[(0.0, 0.6), (0.3, 1.4), (1.0, 2.4)]),
+                ..steam_wisp("burst", 0.92, 0.26, 0.1)
+            },
+            EmitterDesc {
+                bursts: once(7),
+                shape: EmitShape::Hemisphere { radius: 0.4 },
+                speed: [0.5, 1.5],
+                drag: 2.2,
+                acceleration: [0.0, 1.0, 0.0],
+                lifetime: [2.0, 3.0],
+                size: [0.6, 0.9],
+                size_over_life: c(&[(0.0, 0.5), (0.3, 1.2), (1.0, 2.0)]),
+                ..steam_cloud("billow", 0.92, 0.18)
             },
             droplets(
                 "spray",
@@ -331,40 +359,48 @@ fn steam(all: &[EffectDesc]) -> Vec<EffectDesc> {
         ],
         mark(MarkKind::Wet, 1.4, 45.0, 0.0),
     );
-    let field = weave(
+    let mut field = weave(
         all,
         "spell.steam.field",
-        "A steam vent: wet ground hissing with columns of steam boiling up and leaning in the \
-         wind, a warm glow in the vents and a low fog spreading out.",
+        "A steam vent: wet ground hissing with thin strands of steam boiling up and leaning in \
+         the wind, a warm glow in the vents and a low veil creeping out. A body standing in it \
+         still shows.",
         STEAM,
         &[part("spell.frost.field", 0.3, 0.6)],
         vec![
             // The heat under it: a dull orange glow in the vents.
             super::elements::ground_glow([1.0, 0.5, 0.2], 3.6, 0.2, 1500.0),
+            // Thin strands boiling up off the wet ground all over the field.
             EmitterDesc {
-                rate: 24.0,
-                shape: EmitShape::Disc { radius: 1.5 },
-                speed: [0.2, 0.6],
-                acceleration: [0.0, 1.5, 0.0],
-                lifetime: [2.5, 3.5],
-                size: [0.7, 1.1],
-                size_over_life: c(&[(0.0, 0.5), (1.0, 2.6)]),
-                ..steam_cloud("columns", 0.9, 0.5)
+                rate: 100.0,
+                shape: EmitShape::Disc { radius: 1.7 },
+                speed: [0.0, 0.4],
+                velocity: [0.0, 1.0, 0.0],
+                drag: 0.8,
+                acceleration: [0.0, 1.2, 0.0],
+                lifetime: [1.4, 2.2],
+                size: [0.4, 0.6],
+                size_over_life: c(&[(0.0, 0.6), (1.0, 2.2)]),
+                ..steam_wisp("strands", 0.9, 0.19, 0.3)
             },
+            // A thin veil lying low over the ground and creeping out.
             EmitterDesc {
                 rate: 10.0,
                 shape: EmitShape::Disc { radius: 2.0 },
-                offset: [0.0, 0.2, 0.0],
-                speed: [0.3, 0.7],
+                offset: [0.0, 0.15, 0.0],
+                speed: [0.2, 0.5],
                 drag: 1.2,
-                lifetime: [3.0, 4.0],
-                size: [1.2, 1.6],
-                size_over_life: c(&[(0.0, 0.7), (1.0, 1.8)]),
-                ..steam_cloud("fog", 0.88, 0.3)
+                lifetime: [2.2, 3.2],
+                size: [0.5, 0.8],
+                size_over_life: c(&[(0.0, 0.7), (1.0, 1.6)]),
+                ..steam_cloud("veil", 0.88, 0.12)
             },
         ],
         mark(MarkKind::Wet, 2.3, 120.0, 0.0),
     );
+    // The frost field's bank of cold mist would lie in the steam as round blobs: the veil
+    // stands in for it.
+    field.emitters.retain(|l| !l.name.ends_with("_mist"));
     vec![bolt, impact, field]
 }
 

@@ -248,17 +248,63 @@ fn simulate(p: ptr<function, Particle>, e: Emitter, dt: f32) {
 }
 
 // ---------------------------------------------------------------- lighting
+// Share of the sunlight that reaches the puff in `slot` through the other puffs of its layer
+// (1 = nothing in the way; 1 for layers that don't shade themselves, `Emitter::sub_keep.w`).
+// A cloud of smoke, dust or steam is lit on its sun side and shaded on the other, darker the
+// thicker it is: under a low sun it is a lit shape with a dark flank instead of an evenly
+// glowing mass, and under a high one its top is bright over a dim base.
+//
+// Each puff between this one and the sun takes away what its coverage hides (a soft disc of
+// its sprite across the sun's ray), so the light left is the product over them (Beer-Lambert,
+// as the smoke's shadow on the ground, `vs_smoke_shadow`). Small layers count every puff;
+// larger ones every few, a different set each refresh, which `cs_update` averages over time. Light scattered many times keeps the shaded side from going black (a second, weaker
+// extinction, as in `volume_shade`).
+const SELF_SHADE_TAPS: u32 = 48u;
+const SELF_SHADE_RADIUS: f32 = 0.42; // a puff's shading disc, in sprite sizes
+
+fn sun_through(slot: u32, p: Particle, e: Emitter) -> f32 {
+    let strength = e.sub_keep.w;
+    let cap = e.ring.y;
+    if (strength <= 0.0 || cap < 2u) { return 1.0; }
+    let l = frame.sun_dir.xyz;
+    // Every `span`th puff, starting one further each time this puff's light is refreshed, so
+    // `span` refreshes in a row count every puff once.
+    let span = (cap + SELF_SHADE_TAPS - 1u) / SELF_SHADE_TAPS;
+    let start = ((slot + sim.counts.z) / 4u + pcg(slot)) % span;
+    var tau = 0.0;
+    for (var i = start; i < cap; i += span) {
+        let k = e.ring.x + i;
+        if (k == slot) { continue; }
+        let q = particles[k];
+        if (q.age >= q.life) { continue; }
+        let tq = q.age / q.life;
+        let r = SELF_SHADE_RADIUS * q.size * sample_size(e, tq) * e.look.z;
+        let o = q.pos - p.pos;
+        let along = dot(o, l);
+        let across2 = dot(o, o) - along * along;
+        if (along <= -r || across2 >= r * r || r <= 0.0) { continue; }
+        // Eaten away by erosion as it ages (`vs_particle`), so old wisps shade less.
+        let eaten = 1.0 - 0.6 * e.sub_count.w * smoothstep(0.15, 1.0, tq);
+        let cover = sample_color(e, tq).a * e.look.w * eaten * sq(1.0 - across2 / (r * r));
+        // A puff around this one shades it by the part of it on the sun's side.
+        tau -= log(1.0 - min(cover, 0.95)) * saturate(0.5 + 0.5 * along / r);
+    }
+    tau *= strength * f32(span);
+    return 0.7 * exp(-tau) + 0.3 * exp(-0.2 * tau);
+}
+
 // Scene light reaching a particle, per unit albedo (cd/m^2). Translucent particles (smoke)
 // scatter sunlight forward and glow at their edges against the sun; opaque ones (droplets,
-// chips) act like small diffuse spheres.
-fn particle_light(rel: vec3<f32>, translucency: f32) -> vec3<f32> {
+// chips) act like small diffuse spheres. `through` is the share of the sunlight its own cloud
+// lets reach it (`sun_through`).
+fn particle_light(rel: vec3<f32>, translucency: f32, through: f32) -> vec3<f32> {
     var light = vec3<f32>(0.0);
     let l = frame.sun_dir.xyz;
     let sun = frame.sun_camera.rgb;
     if (dot(sun, sun) > 0.0) {
         let v = rel / max(length(rel), 1e-4);
         // Smoke under a passing cloud dims with the ground under it.
-        let shadow = shadow_factor(rel, l) * cloud_shadow(rel);
+        let shadow = shadow_factor(rel, l) * cloud_shadow(rel) * through;
         // A smoke puff is thick enough to scatter light many times over, so with the sun
         // behind the viewer it still glows (as a cloud does) rather than going as dark as one
         // bounce of the forward-peaked phase would leave it. Thinner sprites keep the one bounce.
@@ -406,7 +452,10 @@ fn cs_update(
     let start = particle_rel(p, e);
     simulate(&p, e, e.origin.w);
     if (e.shade.y > 0.0 && ((slot + sim.counts.z) & 3u) == 0u && p.age < p.life) {
-        p.light = particle_light(particle_rel(p, e), e.look.y);
+        let light = particle_light(particle_rel(p, e), e.look.y, sun_through(slot, p, e));
+        // A sampled cloud's shade is averaged over a few refreshes; all else follows at once.
+        let sampled = e.sub_keep.w > 0.0 && e.ring.y > SELF_SHADE_TAPS;
+        p.light = mix(p.light, light, select(1.0, 0.3, sampled));
     }
     particles[slot] = p;
 
@@ -480,7 +529,7 @@ fn cs_spawn(
         }
     }
     if (e.shade.y > 0.0) {
-        p.light = particle_light(particle_rel(p, e), e.look.y);
+        p.light = particle_light(particle_rel(p, e), e.look.y, sun_through(slot, p, e));
     }
     particles[slot] = p;
 }
@@ -511,9 +560,10 @@ fn cs_sub_spawn(
         p.pos += at + ev.back * ((f32(k) + rand(&s)) / f32(count));
         p.vel += ev.vel;
         p.emitter = ev.emitter;
+        let slot = e.ring.x + (first + k) % cap;
         if (e.shade.y > 0.0) {
-            p.light = particle_light(particle_rel(p, e), e.look.y);
+            p.light = particle_light(particle_rel(p, e), e.look.y, sun_through(slot, p, e));
         }
-        particles[e.ring.x + (first + k) % cap] = p;
+        particles[slot] = p;
     }
 }

@@ -744,6 +744,10 @@ pub struct EmitterDesc {
     /// Glow of the eroding edge: luminance for color 1.0, cd/m² (0 = no glow). With `erode`, a
     /// burning edge eats through soot and paper; on dark magic a rim of light.
     pub erode_glow: f32,
+    /// How strongly the layer's puffs shade each other from the sun (lit smoke, dust and steam
+    /// only: [`Sprite::translucency`] 1): 1 = as thick as they look, so a cloud has a lit side
+    /// and a shaded one; 0 = every puff takes the full sun (thin haze that should stay even).
+    pub self_shadow: f32,
 }
 
 impl Default for EmitterDesc {
@@ -794,6 +798,7 @@ impl Default for EmitterDesc {
             soft: 0.2,
             erode: 0.0,
             erode_glow: 0.0,
+            self_shadow: 1.0,
         }
     }
 }

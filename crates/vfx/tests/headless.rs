@@ -302,6 +302,80 @@ fn sunlit_smoke_covers_what_is_behind_it() {
 }
 
 #[test]
+fn a_cloud_of_smoke_is_lit_on_its_sun_side_and_shaded_on_the_other() {
+    // Two still clouds of pale smoke under a low sun from the right. The left one's puffs each
+    // take the full sun, so it is evenly bright; the right one's shade each other, so the
+    // side away from the sun is clearly darker than the side toward it.
+    let mut app = app(DVec3::ZERO, 3_000.0);
+    {
+        let mut q = app
+            .world
+            .query_filtered::<&mut Transform, With<DirectionalLight>>();
+        for mut t in q.iter_mut(&mut app.world) {
+            *t = Transform::default().looking_at(DVec3::new(-1.0, -0.2, -0.1), Vec3::Y);
+        }
+    }
+    let cloud = |name: &str, self_shadow: f32| EffectDesc {
+        name: name.into(),
+        emitters: vec![EmitterDesc {
+            bursts: vec![engine_vfx::Burst {
+                count: 160,
+                ..Default::default()
+            }],
+            shape: engine_vfx::EmitShape::Sphere {
+                radius: 0.9,
+                surface: false,
+            },
+            speed: [0.0, 0.0],
+            lifetime: [30.0, 30.0],
+            size: [0.7, 0.9],
+            sprite: Sprite::Smoke,
+            lit: 1.0,
+            color: Gradient::constant([0.8, 0.8, 0.8, 0.5]),
+            wind: 0.0,
+            self_shadow,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let (even_at, shaded_at) = (DVec3::new(-2.4, 1.2, 0.0), DVec3::new(2.4, 1.2, 0.0));
+    for (name, self_shadow, at) in [("test.even", 0.0, even_at), ("test.shaded", 1.0, shaded_at)] {
+        app.world
+            .resource_mut::<EffectLibrary>()
+            .insert(cloud(name, self_shadow))
+            .unwrap();
+        app.world
+            .spawn((Transform::from_translation(at), ParticleEffect::new(name)));
+    }
+    // The shade settles over a few of the puffs' light refreshes.
+    app.update_n(40);
+    let Some(img) = shot(&mut app, "vfx_smoke_self_shadow.png") else {
+        return;
+    };
+    let side = DVec3::new(0.7, 0.0, 0.0);
+    let sides = |at: DVec3| {
+        (
+            luma(&img, project(at + side), 4),
+            luma(&img, project(at - side), 4),
+        )
+    };
+    let (even_sun, even_far) = sides(even_at);
+    let (shaded_sun, shaded_far) = sides(shaded_at);
+    assert!(
+        shaded_far < shaded_sun * 0.8,
+        "the far side of a cloud is in its own shade: sun side {shaded_sun}, far side {shaded_far}"
+    );
+    assert!(
+        even_far > even_sun * 0.85,
+        "without self-shadowing the cloud is evenly lit: sun side {even_sun}, far side {even_far}"
+    );
+    assert!(
+        shaded_far < even_far * 0.85,
+        "self-shadowing darkens the far side: {even_far} -> {shaded_far}"
+    );
+}
+
+#[test]
 fn nearer_puffs_cover_farther_ones() {
     // Opaque puffs stream from the target straight at the camera, black when born and white
     // as they age, so all of them stack on the same pixels. Drawn in spawn order the newest,

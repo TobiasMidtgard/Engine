@@ -76,6 +76,9 @@ pub(super) fn all(existing: &[EffectDesc]) -> Vec<EffectDesc> {
             e.recolor(color, 0.65);
             e.name = format!("spell.{weave}.{role}");
             e.description = format!("The {weave} weave's {role}: {}", e.description);
+            if (weave, role) == ("steam", "cone") {
+                thin_steam_blast(&mut e);
+            }
             v.push(e);
         }
     }
@@ -98,6 +101,26 @@ pub(super) fn all(existing: &[EffectDesc]) -> Vec<EffectDesc> {
     v.push(fizzle);
     v.extend(statuses());
     v
+}
+
+/// A breath of steam is strands of vapour, not the frost breath's rolling bank of mist: more
+/// and smaller puffs drawn out along their flight, thin enough that the caster and whoever
+/// stands in the cone still show through it.
+fn thin_steam_blast(cone: &mut EffectDesc) {
+    for layer in cone.emitters.iter_mut().filter(|l| l.name == "blast") {
+        for b in &mut layer.bursts {
+            b.count = (b.count as f32 * 2.5).round() as u32;
+        }
+        layer.size = [0.3, 0.5];
+        layer.facing = Facing::Velocity;
+        layer.stretch = 0.05;
+        layer.emissive = 40.0;
+        layer.color = g(&[
+            (0.0, [0.9, 0.92, 0.94, 0.0]),
+            (0.1, [0.9, 0.92, 0.94, 0.26]),
+            (1.0, [0.9, 0.92, 0.94, 0.0]),
+        ]);
+    }
 }
 
 // ---------------------------------------------------------------- charges

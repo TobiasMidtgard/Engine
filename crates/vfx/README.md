@@ -207,7 +207,10 @@ and `VfxReactions`. Components: `ParticleEffect`, `Trail`, `Beam`.
   and a third pass turns them into particles of the fed layer, claiming slots in its ring
   with an atomic cursor (up to 65 536 events a frame). Lit particles get sun (with shadows,
   and for smoke forward scattering over a floor for the light a thick puff scatters many
-  times), sky and point lights, refreshed every fourth frame. A last pass sorts each visible layer's
+  times), sky and point lights, refreshed every fourth frame. Smoke, dust and steam also shade
+  themselves: a puff's sunlight is cut by the puffs of its own layer between it and the sun, so
+  a cloud is bright on its sun side and dim behind (`self_shadow` scales it, 0 turns it off;
+  `--example lowsun` shows one effect under a low sun from behind a body). A last pass sorts each visible layer's
   particles by distance (a bitonic sort per run of 2048 slots), so nearer puffs of smoke
   cover farther ones. Sprites are procedural, drawn as one instanced quad per particle, layers
   and particles far to near, softened against the scene depth. A layer's `erode` eats its

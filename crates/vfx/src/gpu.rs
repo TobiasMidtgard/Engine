@@ -91,7 +91,8 @@ pub struct GpuEmitter {
     pub sub_count: [f32; 4],
     /// Chance that a hit, death or trail spawns anything; w glow of the eroding edge (cd/m²).
     pub sub_chance: [f32; 4],
-    /// Fraction of the particle's velocity the new ones keep, per kind; w unused.
+    /// Fraction of the particle's velocity the new ones keep, per kind; w how strongly the
+    /// layer's puffs shade each other from the sun (0 = not at all).
     pub sub_keep: [f32; 4],
     /// This emitter's ring of slots: first slot, size, and the index of its GPU spawn cursor
     /// ([`NO_CURSOR`] when only the CPU spawns into it); w unused.
@@ -135,9 +136,13 @@ impl GpuEmitter {
                 sub_keep[k] = s.inherit_velocity.clamp(0.0, 1.0);
             }
         }
-        // The free fourth lanes carry the layer's erosion and its edge glow.
+        // The free fourth lanes carry the layer's erosion, its edge glow and how strongly its
+        // puffs shade each other from the sun (lit smoke, dust and steam only).
         sub_count[3] = desc.erode.clamp(0.0, 1.0);
         sub_chance[3] = desc.erode_glow.max(0.0);
+        if desc.lit > 0.0 && desc.additive < 0.5 && desc.sprite.translucency() >= 1.0 {
+            sub_keep[3] = desc.self_shadow.clamp(0.0, 4.0);
+        }
         Self {
             origin: [0.0; 4],
             prev: [0.0, 0.0, 0.0, if desc.local_space { 1.0 } else { 0.0 }],
@@ -362,6 +367,43 @@ mod tests {
     fn zeroed_particles_are_dead() {
         let p = GpuParticle::zeroed();
         assert!(p.age >= p.life);
+    }
+
+    #[test]
+    fn only_lit_smoke_dust_and_steam_shade_themselves() {
+        let smoke = EmitterDesc {
+            sprite: crate::effect::Sprite::Smoke,
+            lit: 1.0,
+            ..Default::default()
+        };
+        assert_eq!(GpuEmitter::bake(&smoke, 1.0).sub_keep[3], 1.0);
+        for other in [
+            // Told not to.
+            EmitterDesc {
+                self_shadow: 0.0,
+                ..smoke.clone()
+            },
+            // Glowing, not lit.
+            EmitterDesc {
+                lit: 0.0,
+                ..smoke.clone()
+            },
+            EmitterDesc {
+                additive: 1.0,
+                ..smoke.clone()
+            },
+            // Sparks, droplets and chips are too small and sparse to shade each other.
+            EmitterDesc {
+                sprite: crate::effect::Sprite::Spark,
+                ..smoke.clone()
+            },
+            EmitterDesc {
+                sprite: crate::effect::Sprite::Droplet,
+                ..smoke.clone()
+            },
+        ] {
+            assert_eq!(GpuEmitter::bake(&other, 1.0).sub_keep[3], 0.0);
+        }
     }
 
     #[test]
