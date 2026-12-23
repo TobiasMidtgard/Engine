@@ -318,7 +318,7 @@ impl MomentSound {
 
     /// A choir voice: a woman's throat over `high` Hz.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn sing(
+    fn sing(
         &mut self,
         hz: f32,
         vowel: &'static str,
@@ -407,7 +407,7 @@ impl Sound for MomentSound {
 
 /// A gong: inharmonic, long, struck soft. A recorded gong's stroke under it where there is
 /// one, the made one kept softer to carry the chord's pitch.
-pub(crate) fn gong(m: &mut MomentSound, rec: &mut Rec, at: f32, hz: f32, force: f32) {
+fn gong(m: &mut MomentSound, rec: &mut Rec, at: f32, hz: f32, force: f32) {
     let fs = m.fs;
     let made = if rec.take(&mut m.foley, "gong", at, GONG_RMS * force, 8.0) {
         0.6
@@ -444,7 +444,7 @@ pub(crate) fn gong(m: &mut MomentSound, rec: &mut Rec, at: f32, hz: f32, force: 
 }
 
 /// A bell: hum, prime, minor tierce, quint, nominal.
-pub(crate) fn bell(m: &mut MomentSound, at: f32, hz: f32, force: f32, ring_s: f32) {
+fn bell(m: &mut MomentSound, at: f32, hz: f32, force: f32, ring_s: f32) {
     let fs = m.fs;
     m.foley.strike(
         at,
