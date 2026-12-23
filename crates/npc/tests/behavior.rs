@@ -702,3 +702,103 @@ fn one_in_the_dark_is_made_out_later_than_one_under_a_lamp() {
     assert!(a_lit > a_sky && a_sky > a_dark, "{a_lit} {a_sky} {a_dark}");
     assert!(a_lit > 2.5 * a_dark);
 }
+
+/// A stream along z flowing toward +z at 0.8 m/s: its bed 0.6 m down between |x| 3, rising to
+/// the banks at |x| 4.5, the water 0.55 m deep in the middle. No bridge.
+struct Ford;
+
+impl engine_world::GroundQuery for Ford {
+    fn sample(&self, p: DVec3) -> Option<engine_world::GroundSample> {
+        let x = p.x.abs();
+        let height = if x < 3.0 {
+            -0.6
+        } else if x < 4.5 {
+            -0.6 * (4.5 - x) / 1.5
+        } else {
+            0.0
+        };
+        Some(engine_world::GroundSample {
+            height,
+            normal: Vec3::Y,
+            surface: Default::default(),
+        })
+    }
+}
+
+impl engine_world::WaterQuery for Ford {
+    fn sample(&self, p: DVec3) -> Option<engine_world::WaterSample> {
+        (p.x.abs() < 4.5).then_some(engine_world::WaterSample {
+            surface_height: -0.05,
+            depth: 0.55,
+            velocity: Vec3::new(0.0, 0.0, 0.8),
+            normal: Vec3::Y,
+        })
+    }
+}
+
+#[test]
+fn one_wading_a_ford_slows_by_the_depth_leans_into_it_is_pushed_downstream_and_splashes() {
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.insert_resource(engine_world::Ground(std::sync::Arc::new(Ford)));
+    app.insert_resource(engine_world::Water(std::sync::Arc::new(Ford)));
+    let me = fighter(
+        &mut app,
+        DVec3::new(-9.0, 0.0, 0.0),
+        Vec3::X,
+        Faction::ENEMY,
+        NpcSkills::default(),
+        NpcWeapon::default(),
+    );
+    app.world.entity_mut(me).insert(AnimationParams::default());
+    app.update();
+    let to = DVec3::new(9.0, 0.0, 0.0);
+    app.world.get_mut::<NpcBrain>(me).unwrap().order = Some(NpcOrder::MoveTo { at: to });
+    let mut cursor = app
+        .world
+        .resource::<Messages<engine_world::WaterDisturbance>>()
+        .get_cursor();
+    let (mut splashes, mut deepest, mut fastest_dry) = (0, 0.0f32, 0.0f32);
+    let mut downstream = 0.0f64;
+    let mut last = app.world.get::<Transform>(me).unwrap().translation;
+    for _ in 0..60 * 30 {
+        app.update();
+        let p = app.world.get::<Transform>(me).unwrap().translation;
+        let speed = ((p - last).with_y(0.0).length() * 60.0) as f32;
+        last = p;
+        let wade = app.world.get::<AnimationParams>(me).unwrap().get("wade");
+        deepest = deepest.max(wade);
+        if p.x.abs() < 2.0 {
+            downstream = downstream.max(p.z);
+            assert!(speed < 1.2, "wading as fast as on dry land: {speed} at {p}");
+        } else if p.x.abs() > 6.0 {
+            fastest_dry = fastest_dry.max(speed);
+            assert_eq!(wade, 0.0, "wading on the bank at {p}");
+        }
+        splashes += cursor
+            .read(
+                app.world
+                    .resource::<Messages<engine_world::WaterDisturbance>>(),
+            )
+            .filter(|d| d.source == Some(me))
+            .count();
+        // There: it would wander off after.
+        if p.distance(to) < 1.5 {
+            break;
+        }
+    }
+    let end = app.world.get::<Transform>(me).unwrap().translation;
+    eprintln!(
+        "end {end:.2}, deepest wade {deepest:.2}, splashes {splashes}, downstream {downstream:.2}, dry top {fastest_dry:.2}"
+    );
+    assert!(end.distance(to) < 1.5, "never got across: {end}");
+    assert!(
+        deepest > 0.25 && deepest < 0.4,
+        "wade {deepest} for 0.55 m of water"
+    );
+    assert!(splashes >= 6, "{splashes} splashes");
+    assert!(
+        downstream > 0.05,
+        "the current never carried it: {downstream}"
+    );
+}

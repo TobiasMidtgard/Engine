@@ -13,6 +13,9 @@
 //! (`intent_body.rs`), whose feet it plants itself. Such a body also takes the strike's own
 //! step (`AttackWindow::warp_delta`, once for each frame the animation module publishes) and
 //! a blow's push (`Knockback`).
+//!
+//! Through shallow water it wades ([`wade_of`]): slower the deeper it is, carried a little by
+//! the current, the depth in the animation's `wade`, and a `WaterDisturbance` with each step.
 
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationEvent, AnimationParams, BodyRequest, SkeletonPose};
@@ -136,10 +139,36 @@ type MoverFilter = (
     )>,
 );
 
+/// What a step left behind: a footfall, or a wader's push through the water.
+enum Left {
+    Foot(GroundContact, AnimationEvent),
+    Wade(engine_world::WaterDisturbance),
+}
+
 /// One thread's footsteps from [`fallback_move`], handed over when the thread is done.
 struct Gathered<'a> {
-    local: Vec<(Entity, GroundContact, AnimationEvent)>,
-    into: &'a std::sync::Mutex<Vec<(Entity, GroundContact, AnimationEvent)>>,
+    local: Vec<(Entity, Left)>,
+    into: &'a std::sync::Mutex<Vec<(Entity, Left)>>,
+}
+
+/// Wading: water at the feet over the body's height (0 dry, about 0.5 at the waist), the
+/// animation's `wade`. The legs push through slower the deeper it is (down to
+/// [`WADE_SLOWEST`] of their pace), no faster than [`WADE_TOP_SPEED`] once past the knees,
+/// and the current carries a wader along a little ([`WADE_CARRIED`] of it, at the waist).
+pub const WADE_SLOWEST: f32 = 0.35;
+pub const WADE_TOP_SPEED: f32 = 1.3;
+pub const WADE_CARRIED: f32 = 0.5;
+
+/// How deep a wader stands, over its height (0 out of the water or afloat).
+pub fn wade_of(water: &Water, at: DVec3, height: f32) -> f32 {
+    water.sample(at).map_or(0.0, |w| {
+        let d = (w.surface_height - at.y) as f32;
+        if d <= 0.05 {
+            0.0
+        } else {
+            (d / height.max(0.5)).min(0.7)
+        }
+    })
 }
 
 impl Drop for Gathered<'_> {
@@ -165,6 +194,7 @@ pub(crate) fn fallback_move(
     ferries: Res<crate::ferry::Ferries>,
     boats: Res<crate::boats::Boats>,
     mut rafts: crate::ferry::Rafts,
+    splashes: Option<ResMut<Messages<engine_world::WaterDisturbance>>>,
 ) {
     // The ferries' punts and the fishing boats, with those aboard held on them below.
     crate::ferry::place_rafts(&ferries, &boats, &mut rafts);
@@ -282,12 +312,37 @@ pub(crate) fn fallback_move(
                 if swimming {
                     speed *= 0.35;
                 }
+                // Wading: slower by the depth, and no running once past the knees.
+                let wade = if state.grounded && !swimming {
+                    wade_of(&water, pos, motor.height)
+                } else {
+                    0.0
+                };
+                if wade > 0.0 {
+                    speed *= (1.0 - 1.3 * wade).max(WADE_SLOWEST);
+                    if wade > 0.25 {
+                        speed = speed.min(WADE_TOP_SPEED);
+                    }
+                }
                 let desired = wish * speed;
                 let mut v = Vec3::new(state.velocity.x, 0.0, state.velocity.z);
+                // The current's share (in the velocity it reports) taken out before steering.
+                let current = if wade > 0.0 {
+                    water.sample(pos).map_or(Vec3::ZERO, |w| {
+                        Vec3::new(w.velocity.x, 0.0, w.velocity.z)
+                            * (wade * 2.0).min(1.0)
+                            * WADE_CARRIED
+                    })
+                } else {
+                    Vec3::ZERO
+                };
+                if current != Vec3::ZERO {
+                    v -= current;
+                }
                 let dv = desired - v;
                 let max = motor.acceleration * agility * dt;
                 v += dv.clamp_length_max(max);
-                new_pos = pos + (v * dt).as_dvec3();
+                new_pos = pos + ((v + current) * dt).as_dvec3();
             }
             // The animation module's strike step (published once a frame: taken when it
             // changes) and a blow's push, on a body it poses from intent.
@@ -429,7 +484,15 @@ pub(crate) fn fallback_move(
                 LocomotionMode::Sprint
             };
             let facing = t.forward();
+            let wade = if grounded {
+                wade_of(&water, new_pos, motor.height)
+            } else {
+                0.0
+            };
             if let Some(mut a) = anim {
+                if a.get("wade") != wade {
+                    a.set("wade", wade);
+                }
                 a.set("speed", horiz);
                 a.set("crouch", if intent.crouch { 1.0 } else { 0.0 });
                 let dir = if horiz > 0.1 {
@@ -443,7 +506,29 @@ pub(crate) fn fallback_move(
             }
             // ---------------------------------------------------------------- footsteps
             let foot = foot.copied().unwrap_or_default();
+            let was = mover.phase;
             mover.phase = (mover.phase + horiz * dt / foot.stride.max(0.1) * PI) % TAU;
+            // Each step through the water pushes it (whoever plants the feet).
+            let stepped = (was < PI) != (mover.phase < PI);
+            if wade > 0.0
+                && stepped
+                && horiz > 0.15
+                && let Some(w) = water.sample(new_pos)
+            {
+                let right = Vec3::new(-facing.z, 0.0, facing.x).normalize_or_zero();
+                let side = if mover.phase < PI { -0.12 } else { 0.12 };
+                let at = new_pos + (right * side + vel.with_y(0.0) * 0.15).as_dvec3();
+                out.local.push((
+                    e,
+                    Left::Wade(engine_world::WaterDisturbance {
+                        position: DVec3::new(at.x, w.surface_height, at.z),
+                        velocity: Vec3::new(vel.x, -0.4 - horiz * 0.2, vel.z),
+                        radius: 0.18 + wade * 0.5,
+                        mass_kg: foot.mass_kg * (0.15 + wade),
+                        source: Some(e),
+                    }),
+                ));
+            }
             // The animation module plants an intent body's feet, and a posed body's (a
             // `BodyRequest` answered with a `SkeletonPose`), and writes their contacts and
             // footsteps in step with the legs: none from the stride counter too.
@@ -493,14 +578,24 @@ pub(crate) fn fallback_move(
                     name: name.to_string(),
                     bone: (foot.kind == FootKind::Foot).then(|| bone.to_string()),
                 };
-                out.local.push((e, contact, event));
+                out.local.push((e, Left::Foot(contact, event)));
             }
         },
     );
     let mut steps = found.into_inner().unwrap_or_else(|e| e.into_inner());
     steps.sort_unstable_by_key(|s| s.0);
-    for (_, contact, event) in steps {
-        contacts.write(contact);
-        events.write(event);
+    let mut splashes = splashes;
+    for (_, left) in steps {
+        match left {
+            Left::Foot(contact, event) => {
+                contacts.write(contact);
+                events.write(event);
+            }
+            Left::Wade(d) => {
+                if let Some(m) = splashes.as_deref_mut() {
+                    m.write(d);
+                }
+            }
+        }
     }
 }

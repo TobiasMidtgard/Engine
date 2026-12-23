@@ -13,6 +13,8 @@
 //!   takes a link like any other step, at its cost, and an agent following the path crosses it
 //!   its own way (it climbs, it jumps).
 //! * Cells next to walls are shrunk away by the agent radius; deep water is not walkable.
+//!   Shallow water is waded, at a cost by its depth ([`WADE_PER_M`]): a ford is crossed when
+//!   the bridge is far, the bridge taken when it is near.
 //! * Callers add their own per-cell cost (fire heat, enemy sight lines) when they search, so
 //!   NPCs route around burning grass or through cover.
 //! * Given the world's [`GroundWear`] ([`NavCtx::worn`]), walking over worn ground costs less
@@ -43,6 +45,12 @@ pub const LAYERS: usize = 4;
 
 /// How much cheaper a well-worn path (wear 1) is to walk than untouched ground.
 pub const WORN_DISCOUNT: f32 = 0.5;
+
+/// Water at least this deep over a surface is waded (m): shallower is a wet foot.
+pub const WADE_FROM_M: f32 = 0.12;
+/// A meter waded costs this much more walking per meter of depth: knee-deep (0.5 m) a
+/// ten-meter ford costs as much as a 35-meter walk round by a bridge.
+pub const WADE_PER_M: f32 = 5.0;
 
 /// Wear below this anywhere near a trip is treated as none (a few stray footprints).
 const WORN_MIN: f32 = 0.05;
@@ -125,6 +133,8 @@ struct Chunk {
     /// Left out only for being on the lip over deep water (see `build_chunk`): a place to
     /// stand at the edge (to fish, to sit), not a way to walk along.
     lip: Vec<bool>,
+    /// Water over each surface where it is waded (cm, 0 dry: see [`WADE_FROM_M`]).
+    wade: Vec<u8>,
     /// Surfaces per cell (at least one: the ground or what stands on it).
     layers: Vec<u8>,
     /// The ground under the chunk and its margin, as `build_chunk` sampled it: kept so a
@@ -144,6 +154,7 @@ impl Chunk {
             c.h[l] = self.base + self.h[i * LAYERS + l] as f64;
             c.walk[l] = self.walk[i * LAYERS + l];
             c.lip[l] = self.lip[i * LAYERS + l];
+            c.wade[l] = f32::from(self.wade[i * LAYERS + l]) / 100.0;
         }
         c
     }
@@ -161,6 +172,8 @@ pub struct Column {
     pub walk: [bool; LAYERS],
     /// Not walkable only for being on the lip over deep water (the first `n`).
     pub lip: [bool; LAYERS],
+    /// Water waded over each surface, meters (0 dry; the first `n`).
+    pub wade: [f32; LAYERS],
 }
 
 impl Column {
@@ -555,6 +568,8 @@ struct Window {
     /// Per node (NaN where a cell has fewer surfaces).
     h: Vec<f64>,
     walk: Vec<bool>,
+    /// Water waded per node, meters (0 dry).
+    wade: Vec<f32>,
 }
 
 impl Window {
@@ -817,6 +832,7 @@ impl<'a> NavCtx<'a> {
         let mut cols = vec![[0.0f64; LAYERS]; n];
         let mut counts = vec![0u8; n];
         let mut wet = vec![[false; LAYERS]; n];
+        let mut deep = vec![[0.0f32; LAYERS]; n];
         let mut spans = Vec::new();
         for lz in 0..side {
             for lx in 0..side {
@@ -836,6 +852,7 @@ impl<'a> NavCtx<'a> {
                     let h = cols[i][l];
                     if let Some(w) = self.water.sample(DVec3::new(x, h, z)) {
                         wet[i][l] = w.surface_height - h > s.max_water_depth as f64;
+                        deep[i][l] = (w.surface_height - h) as f32;
                     }
                 }
             }
@@ -847,6 +864,7 @@ impl<'a> NavCtx<'a> {
             h: vec![0.0; cells * LAYERS],
             walk: vec![false; cells * LAYERS],
             lip: vec![false; cells * LAYERS],
+            wade: vec![0; cells * LAYERS],
             layers: vec![0; cells],
             ground: Vec::new(),
         };
@@ -908,6 +926,10 @@ impl<'a> NavCtx<'a> {
                     }
                     chunk.h[o * LAYERS + l] = (h - base) as f32;
                     chunk.walk[o * LAYERS + l] = ok;
+                    let d = deep[i][l];
+                    if ok && d >= WADE_FROM_M {
+                        chunk.wade[o * LAYERS + l] = (d * 100.0).round().clamp(1.0, 255.0) as u8;
+                    }
                     // A lip with room for a body is somewhere to stand.
                     chunk.lip[o * LAYERS + l] = lip && {
                         let (x, z) = self.cell_center(cx0 + sx, cz0 + sz);
@@ -992,9 +1014,15 @@ impl<'a> NavCtx<'a> {
 
     /// The surface of grid cell (`x`, `z`) nearest in height to `y`.
     fn cell_near(&mut self, x: i32, z: i32, y: f64) -> (f64, bool) {
+        let (h, ok, _) = self.cell_near_wet(x, z, y);
+        (h, ok)
+    }
+
+    /// [`Self::cell_near`], and the water waded there (m).
+    fn cell_near_wet(&mut self, x: i32, z: i32, y: f64) -> (f64, bool, f32) {
         let c = self.cell(x, z);
         c.closest(y)
-            .map_or((0.0, false), |(l, _)| (c.h[l], c.walk[l]))
+            .map_or((0.0, false, 0.0), |(l, _)| (c.h[l], c.walk[l], c.wade[l]))
     }
 
     /// Every walkable surface over `p` (X/Z), lowest first.
@@ -1067,6 +1095,7 @@ impl<'a> NavCtx<'a> {
             .min(a.1 - margin.min(d - 1));
         let mut h = vec![f64::NAN; (w * d) as usize * LAYERS];
         let mut walk = vec![false; (w * d) as usize * LAYERS];
+        let mut wade = vec![0.0f32; (w * d) as usize * LAYERS];
         let (kx0, kx1) = (x0.div_euclid(CHUNK), (x0 + w - 1).div_euclid(CHUNK));
         let (kz0, kz1) = (z0.div_euclid(CHUNK), (z0 + d - 1).div_euclid(CHUNK));
         // The start's chunk first, then the goal's: ground nobody has sampled yet is left to
@@ -1091,6 +1120,7 @@ impl<'a> NavCtx<'a> {
                         for l in 0..chunk.layers[ci] as usize {
                             h[wi * LAYERS + l] = chunk.base + chunk.h[ci * LAYERS + l] as f64;
                             walk[wi * LAYERS + l] = chunk.walk[ci * LAYERS + l];
+                            wade[wi * LAYERS + l] = f32::from(chunk.wade[ci * LAYERS + l]) / 100.0;
                         }
                     }
                 }
@@ -1103,6 +1133,7 @@ impl<'a> NavCtx<'a> {
             d,
             h,
             walk,
+            wade,
         }
     }
 
@@ -1308,9 +1339,9 @@ impl<'a> NavCtx<'a> {
                 let x = (a.0 as f32 + 0.5 + dx as f32 * t + px * off).floor() as i32;
                 let z = (a.1 as f32 + 0.5 + dz as f32 * t + pz * off).floor() as i32;
                 // The surface at the walker's level: a deck overhead or a cellar below is
-                // another way.
-                let (h, ok) = self.cell_near(x, z, prev.1);
-                if !ok {
+                // another way. Through water it searches: a bridge may be worth the walk.
+                let (h, ok, wade) = self.cell_near_wet(x, z, prev.1);
+                if !ok || wade > 0.0 {
                     return None;
                 }
                 if off == 0.0 && (x, z) != prev.0 {
@@ -1416,15 +1447,17 @@ impl PathSearch {
         // worn ground.
         let mut tread = if worn { vec![f32::NAN; n] } else { Vec::new() };
         let wear = wear.filter(|_| worn);
+        // Wading costs more by the water's depth (see `WADE_PER_M`).
         let mut tread_at = |i: usize| -> f32 {
+            let wet = WADE_PER_M * win.wade[i];
             let Some(wear) = wear else {
-                return 1.0;
+                return 1.0 + wet;
             };
             if tread[i].is_nan() {
                 let (cx, cz) = center(i);
                 tread[i] = 1.0 - WORN_DISCOUNT * wear.wear(DVec3::new(cx, win.h[i], cz));
             }
-            tread[i]
+            tread[i] + wet
         };
         // The cheapest a meter can be (the coarse peak can miss a cell's true top, so allow
         // a little more): keeps the estimate from overshooting, so worn detours are found.
@@ -1585,12 +1618,15 @@ impl PathSearch {
                 .take_while(|l| l.from == a)
                 .find(|l| l.to == b)
         };
-        // Shortcuts may not cross cells that cost more than the cells the path used.
+        // Shortcuts may not cross cells that cost more than the cells the path used, nor
+        // wade deeper (a shortcut off a bridge's end across the ford below).
         let mut path_cost = 0.0f32;
+        let mut path_wade = 0.0f32;
         for &c in &cells {
             if extra[c].is_finite() {
                 path_cost = path_cost.max(extra[c]);
             }
+            path_wade = path_wade.max(win.wade[c]);
         }
         let mut anchor = 0;
         let mut k = 1;
@@ -1599,7 +1635,7 @@ impl PathSearch {
                 && link_into(k).is_none()
                 && link_into(k + 1).is_none()
                 && straight(&win, cells[anchor], cells[k + 1], s.max_step, &mut |i| {
-                    cost_of(i, &mut extra) <= path_cost + 0.05
+                    win.wade[i] <= path_wade + 0.05 && cost_of(i, &mut extra) <= path_cost + 0.05
                 })
                 // On worn ground a shortcut must also cost no more than the path it skips
                 // (or string pulling would cut the worn path's bends off).
@@ -2775,5 +2811,87 @@ mod tests {
             flat < peak - 0.2 || spread > band * 2.0,
             "walking straight: band {spread} m, peak {flat} (vs {band} m, {peak})"
         );
+    }
+
+    /// A stream along z: its bed 0.6 m down between |x| 3, rising to the banks at |x| 4.5, the
+    /// water 0.55 m deep in the middle.
+    struct Stream;
+    impl engine_world::GroundQuery for Stream {
+        fn sample(&self, p: DVec3) -> Option<engine_world::GroundSample> {
+            let x = p.x.abs();
+            let height = if x < 3.0 {
+                -0.6
+            } else if x < 4.5 {
+                -0.6 * (4.5 - x) / 1.5
+            } else {
+                0.0
+            };
+            Some(engine_world::GroundSample {
+                height,
+                normal: Vec3::Y,
+                surface: Default::default(),
+            })
+        }
+    }
+    impl WaterQuery for Stream {
+        fn sample(&self, p: DVec3) -> Option<WaterSample> {
+            (p.x.abs() < 4.5).then_some(WaterSample {
+                surface_height: -0.05,
+                depth: 0.55,
+                velocity: Vec3::ZERO,
+                normal: Vec3::Y,
+            })
+        }
+    }
+
+    /// Where a path crosses x = 0: its z and height.
+    fn crossing(from: DVec3, path: &[DVec3]) -> Option<(f64, f64)> {
+        let mut p = from;
+        for &q in path {
+            if (p.x < 0.0) != (q.x < 0.0) {
+                let t = -p.x / (q.x - p.x);
+                return Some((p.z + (q.z - p.z) * t, p.y + (q.y - p.y) * t));
+            }
+            p = q;
+        }
+        None
+    }
+
+    #[test]
+    fn a_ford_is_waded_when_the_bridge_is_far_and_the_bridge_taken_when_it_is_near() {
+        let ground = Ground(Arc::new(Stream));
+        let water = Water(Arc::new(Stream));
+        let (from, to) = (DVec3::new(-10.0, 0.0, 0.0), DVec3::new(10.0, 0.0, 0.0));
+        for (bridge_z, wades) in [(40.0, true), (6.0, false)] {
+            // A plank bridge, its deck a step up off either bank.
+            let deck = wall(
+                1,
+                DVec3::new(0.0, 0.1, bridge_z),
+                Vec3::new(5.75, 0.1, 1.0),
+                Quat::IDENTITY,
+            );
+            let world = TacticalWorld::from_obstacles(vec![deck], &ground);
+            let mut grid = NavGrid::default();
+            let mut ctx = grid.ctx(&world, &ground, &water);
+            let mid = ctx.surfaces(DVec3::new(0.0, 0.0, 0.0));
+            assert!(
+                mid.n >= 1 && mid.walk[0] && (mid.wade[0] - 0.55).abs() < 0.05,
+                "the ford is waded: {mid:?}"
+            );
+            assert_eq!(ctx.surfaces(DVec3::new(-8.0, 0.0, 0.0)).wade[0], 0.0);
+            let mut path = Vec::new();
+            let status = ctx.find_path(from, to, &mut |_| 0.0, &mut path);
+            assert_eq!(status, PathStatus::Complete, "bridge at {bridge_z}");
+            let (z, y) = crossing(from, &path).expect("crosses");
+            if wades {
+                assert!(z.abs() < 3.0, "waded across near the line: {path:?} ({y})");
+                assert!(path_len(from, &path) < 24.0);
+            } else {
+                assert!(
+                    (z - bridge_z).abs() < 1.0 && y > 0.1,
+                    "over the bridge: {path:?}"
+                );
+            }
+        }
     }
 }

@@ -5,16 +5,18 @@
 //! * **Down by the door.** In the daylight hours ([`ALMS_H`], each day a little early or late
 //!   by its own lot), on a dry day, the beggar goes to its pitch by the church door (a spot
 //!   of kind [`PITCH_KIND`], put down by [`crate::populace`]) and sits on the ground there
-//!   (params `sit_ground`, `ground_pose`: knees up with the arms round them, or cross-legged),
+//!   cross-legged (params `sit_ground`, `ground_pose` 0),
 //!   a rag under it and its wooden bowl on the ground before it ([`BOWL_AHEAD_M`]). It gets
 //!   up ([`RISE_S`]) and goes back into the porch when the hours end or the rain comes.
 //! * **Asking.** It watches the nearest going by within [`WATCH_M`], and asks alms of each
 //!   one who comes within [`ASK_M`] (each pair once a day, no oftener than [`ASK_GAP_S`]): both
-//!   hands held out, palms up (trigger `warm_hands_seated`), and a line ([`BarkLine::Alms`]).
+//!   hands cupped up to them, the head raised and bobbing (trigger `beg_seated`), and a line
+//!   ([`BarkLine::Alms`]).
 //! * **Giving.** Some of those asked ([`GIVE_IN_100`], more on the day of rest when the town
 //!   comes out of church, fewer of the children) step over to the bowl, stand before it and
 //!   toss a coin in (trigger `toss_coin`; the coin lands at [`COIN_AT_S`] and stays in the
-//!   bowl); the beggar nods (`nod_yes`) and blesses them ([`BarkLine::BlessYou`]). Of those
+//!   bowl); the beggar puts a hand on its heart and bows its head (`bless_seated`) and
+//!   blesses them ([`BarkLine::BlessYou`]). Of those
 //!   who don't, some shake their heads as they walk on ([`SHAKE_IN_100`]).
 //! * **The game's.** [`Alms::give`] lets the hero (or anyone the game moves) drop a coin in a
 //!   beggar's bowl and be blessed; [`Alms::beggar_near`] finds the one to give to.
@@ -52,8 +54,6 @@ pub const GOING_MOST_S: f64 = 150.0;
 /// `stand_from_ground`).
 pub const DOWN_S: f64 = 2.6;
 pub const RISE_S: f64 = 2.6;
-/// How it sits, in a hundred: knees up with the arms round them; the rest cross-legged.
-pub const KNEES_IN_100: u64 = 65;
 /// Its bowl on the ground ahead of its spot (m), and where a giver stands before the bowl.
 pub const BOWL_AHEAD_M: f64 = 0.5;
 pub const GIVE_STAND_M: f64 = 0.55;
@@ -62,9 +62,9 @@ pub const GIVE_THERE_M: f64 = 0.7;
 /// One going by within this (m) is watched, within this asked.
 pub const WATCH_M: f64 = 11.0;
 pub const ASK_M: f64 = 4.5;
-/// No oftener than this (s); the held-out hands last this long (s): `warm_hands_seated`.
+/// No oftener than this (s); the cupped hands last this long (s): `beg_seated`.
 pub const ASK_GAP_S: f64 = 5.0;
-pub const ASK_S: f64 = 4.0;
+pub const ASK_S: f64 = 3.2;
 /// Of those asked, this many in a hundred give; on the day of rest; of the children.
 pub const GIVE_IN_100: u64 = 30;
 pub const REST_DAY_GIVE_IN_100: u64 = 50;
@@ -247,7 +247,7 @@ impl Alms {
         b.coins += 1;
         b.watch = Some(giver);
         let at = b.pitch.at;
-        self.triggers.push((beggar, "nod_yes"));
+        self.triggers.push((beggar, "bless_seated"));
         self.said.push((beggar, at, BarkLine::BlessYou));
         events.push(StoryEvent {
             kind: "alms_given".into(),
@@ -363,11 +363,8 @@ impl Alms {
                 else {
                     continue;
                 };
-                let pose = if mix((&f.id, "alms_pose")) % 100 < KNEES_IN_100 {
-                    1
-                } else {
-                    0
-                };
+                // Cross-legged: the begging and the blessing are made for it.
+                let pose = 0;
                 events.push(said("alms_out", f.who, None));
                 self.beggars.push(Beggar {
                     who: f.who,
@@ -424,7 +421,7 @@ impl Alms {
                     (Some(t), Some(_)) => {
                         if !g.coin && now - t >= COIN_AT_S {
                             g.coin = true;
-                            self.triggers.push((b.who, "nod_yes"));
+                            self.triggers.push((b.who, "bless_seated"));
                             self.said.push((b.who, b.pitch.at, BarkLine::BlessYou));
                             events.push(StoryEvent {
                                 kind: "alms_given".into(),
@@ -483,7 +480,7 @@ impl Alms {
                 continue;
             };
             b.asked_at = now;
-            self.triggers.push((who, "warm_hands_seated"));
+            self.triggers.push((who, "beg_seated"));
             self.said.push((who, seat, BarkLine::Alms));
             events.push(said("alms_asked", who, Some(p.who)));
             let odds = self.give_in_100.unwrap_or(if p.child {
@@ -857,7 +854,7 @@ mod tests {
                 held_out += a
                     .triggers
                     .iter()
-                    .filter(|t| t.0 == e(1) && t.1 == "warm_hands_seated")
+                    .filter(|t| t.0 == e(1) && t.1 == "beg_seated")
                     .count();
             },
         );

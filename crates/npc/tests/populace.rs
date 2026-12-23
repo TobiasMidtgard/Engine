@@ -2268,14 +2268,17 @@ fn by_day_the_beggar_sits_by_the_church_door_and_folk_going_by_drop_coins_in_its
     let asked = told(&app, "alms_asked").len();
     let given = told(&app, "alms_given").len();
     eprintln!(
-        "asked {asked}, given {given}; held out {}, tossed {}",
-        count("warm_hands_seated"),
-        count("toss_coin")
+        "asked {asked}, given {given}; begged {}, tossed {}, blessed {}",
+        count("beg_seated"),
+        count("toss_coin"),
+        count("bless_seated")
     );
     assert!(sat_down, "never sat down at its pitch");
     assert!(bowl, "no bowl before it");
     assert!(asked >= 1, "asked nobody");
     assert!(given >= 1 && count("toss_coin") >= 1, "nobody gave");
+    assert!(count("beg_seated") >= 1, "never held out its hands");
+    assert!(count("bless_seated") >= 1, "blessed nobody who gave");
     let coins = app
         .world
         .query::<&Name>()
