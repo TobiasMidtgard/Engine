@@ -1904,6 +1904,12 @@ const RISE_FISH_SHARE: f32 = 0.5;
 // How fast a ring's train of crests lengthens, against how fast it runs (capillary ripples
 // disperse: the short ones outrun the long).
 const RISE_SPREAD: f32 = 0.25;
+// Seen past the pixel: the band a ring's crests break the mirror over, as a share of how far
+// it has run at most, how strongly (a share of the crests' mean square slope), and how far
+// the mirror may roughen for it (a share of what that slope says).
+const RISE_FAR_BAND: f32 = 0.3;
+const RISE_FAR_GAIN: f32 = 0.08;
+const RISE_FAR_ROUGH: f32 = 0.6;
 
 // One class of rings at world `p`: slope (x, y), the burst's fleck of froth (z), and the mean
 // square slope of crests too fine for the pixel to draw (w). (Seen from a roof the crests are
@@ -1947,12 +1953,15 @@ fn rise_layer(p: vec2<f32>, cell_m: f32, share: f32, period0: f32, period_span: 
             let dhdr = a * env * (-k * sin(k * x0) - cos(k * x0) * 2.0 * x0 / (w * w));
             out = vec4<f32>(out.xy + d / max(r, 1e-3) * dhdr * seen, out.zw);
             out.z = max(out.z, (1.0 - smoothstep(lambda * 0.3, lambda * 0.6, r)) * (1.0 - smoothstep(0.0, 0.12, u)) * seen);
-            // (Past the pixel: the train's mean square slope, smeared over the pixel it falls in.)
-            let wpx = max(w, pixel);
-            // (Only once the ring has outrun its own width: before that the band is a blurred
-            // disc, not a ring.)
-            let band = exp(-(x0 * x0) / (wpx * wpx)) * w / wpx * smoothstep(0.5 * w, 2.0 * w, front);
-            out.w += 0.5 * (a * k) * (a * k) * band * (1.0 - seen);
+            // (Past the pixel: the train's mean square slope, smeared over the pixel it falls in.
+            // Its band no wider than a third of how far the ring has run, and drawn only once
+            // the ring is several times that band across: young, a ring's train is as wide as
+            // the ring, and seen from a roof it was a pale blurred disc on the water, a smudge
+            // on the lens, not a ring.)
+            let wb = min(w, RISE_FAR_BAND * front);
+            let wpx = max(wb, pixel);
+            let band = exp(-(x0 * x0) / (wpx * wpx)) * wb / wpx * smoothstep(2.0 * wpx, 4.0 * wpx, front);
+            out.w += RISE_FAR_GAIN * (a * k) * (a * k) * band * (1.0 - seen);
         }
     }
     return out;
@@ -4385,7 +4394,10 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         g += rises.xy * lively;
         foam += rises.z * lively;
         slope_var += rises.w * lively;
-        rough_cap = max(rough_cap, sqrt(sqrt(rises.w * lively)));
+        // (Held to a faint roughening: let the mirror go as rough as the crests' slope says
+        // and from a roof each ring was a pale doughnut, as bright on a green film as on the
+        // dark water.)
+        rough_cap = max(rough_cap, RISE_FAR_ROUGH * sqrt(sqrt(rises.w * lively)));
     }
     n = normalize(n + vec3<f32>(-g.x, 0.0, -g.y));
     // The swash: its own slope where it runs free (the lake's waves have become it), and the
