@@ -11655,6 +11655,152 @@ fn steps() -> Vec<Step> {
             frames: 40,
             check: Some(|w| log_dance(w, "516")),
         },
+        Step {
+            name: "520_cook_out",
+            // Round 61, suppers out of doors. A mild working evening on the West End lane just
+            // after six: one of each household out at the new cook stand by the door, stirring
+            // the pot, the firebox glowing.
+            enter: |w| {
+                close_menus(w);
+                crate::firepit::up_at_once(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                // A mild evening (NPC AI cooks out only when it is).
+                call(
+                    w,
+                    "weather.tune",
+                    json!({"temperature_c": 17.0, "wind_speed_m_s": 1.5}),
+                );
+                // The shots run without the villagers (`--no-people`): the households along
+                // the lane.
+                for id in [
+                    "aldous", "merrit", "bryn", "hild", "orm", "wat", "garr", "hesse", "corin",
+                    "mira", "pell", "cobb", "lark", "gerda", "bee", "ama",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                // Every household cooks out tonight (NPC AI's odds otherwise: most).
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::street::Cookouts>() {
+                    c.cook_in_100 = Some(100);
+                }
+                to_weekday(w, 17.95, 2);
+                let me = lane_pt(w, 0.0, 0.0);
+                let look = lane_pt(w, -9.0, 5.0);
+                hero_at(w, me, (look - me).as_vec3(), 3.0, 0.1);
+                hold(w, |w| by_the_cook(w, 3.2, 1.6, 2.6, 0.12), 900, FAST_S);
+            },
+            frames: 20,
+            check: Some(|w| log_supper(w, "520")),
+        },
+        Step {
+            name: "521_at_the_pot",
+            // Closer: the cook at the stand stirring the pottage, the embers through the fire
+            // door, the flue up the wall and the bench under the window beside.
+            enter: |w| {
+                close_menus(w);
+                by_the_cook(w, 1.9, -1.1, 1.7, 0.04);
+            },
+            frames: 24,
+            check: Some(|w| log_supper(w, "521")),
+        },
+        Step {
+            name: "522_supper_laid",
+            // The pots off, the trestle tables laid before the doors, and the households out
+            // and sat down to their supper on the benches, from the lane.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| suppers_eating(w) >= 2 && by_a_supper(w, 3.4, 1.7, 2.4, 0.16),
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_supper(w, "522")),
+        },
+        Step {
+            name: "523_sit_down_to_supper",
+            // "Sit down to supper with …": the hero on the bench at the family's free place,
+            // bidden welcome, a bowl of pottage and a tankard set before them.
+            enter: |w| {
+                close_menus(w);
+                sit_at_supper(w, 2.4, 0.18);
+                do_soon(w, 5, |w| {
+                    let t = lane_side(w);
+                    turn_camera(w, t + 0.75, 2.3, 0.2);
+                });
+            },
+            frames: 50,
+            check: Some(|w| log_supper(w, "523")),
+        },
+        Step {
+            name: "524_eat_the_pottage",
+            // "Eat the pottage", from across the table: spoonfuls with the family either side.
+            enter: |w| {
+                do_soon(w, 2, |w| {
+                    if let Some(h) = hero(w)
+                        && !crate::dining::eat(w, h)
+                    {
+                        tracing::warn!("tour: couldn't eat at the supper table");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 2.8, 1.9, 0.16));
+            },
+            frames: 60,
+            check: Some(|w| log_supper(w, "524")),
+        },
+        Step {
+            name: "525_supper_on_the_lane",
+            // From above the lane: the West End at its supper, a table before the doors.
+            enter: |w| {
+                do_soon(w, 3, |w| {
+                    let t = lane_side(w);
+                    turn_camera(w, t + 0.5, 6.5, 0.42);
+                });
+            },
+            frames: 24,
+            check: Some(|w| log_supper(w, "525")),
+        },
+        Step {
+            name: "526_up_from_supper",
+            // Up from the bench again with a nod to the family, the table going on behind.
+            enter: |w| {
+                do_soon(w, 1, |w| {
+                    if let Some(h) = hero(w) {
+                        crate::dining::get_up(w, h);
+                    }
+                });
+                do_soon(w, 3, |w| {
+                    let t = lane_side(w);
+                    turn_camera(w, t + 0.9, 3.0, 0.14);
+                });
+            },
+            frames: 40,
+            check: Some(|w| {
+                log_supper(w, "526");
+                // The weather and the households' odds handed back.
+                call(
+                    w,
+                    "weather.tune",
+                    json!({"temperature_c": null, "wind_speed_m_s": null}),
+                );
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::street::Cookouts>() {
+                    c.cook_in_100 = None;
+                }
+            }),
+        },
     ]
 }
 
@@ -12131,6 +12277,110 @@ fn log_wedding(w: &mut World, tag: &str) {
         .get_resource::<engine::world::GameClock>()
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// A point of the West End lane's frame on the ground (round 61).
+fn lane_pt(w: &World, x: f64, z: f64) -> DVec3 {
+    w.resource::<stage::Site>().at(crate::village::lane(x, z))
+}
+
+/// The hero `back` m out from the first cook with the pot on (toward the lane) and `side` m
+/// to their right, looking at the stand, the camera behind them. False while nobody cooks.
+fn by_the_cook(w: &mut World, back: f64, side: f64, boom: f32, pitch: f32) -> bool {
+    let Some((at, face)) = w
+        .get_resource::<engine_npc::street::Cookouts>()
+        .and_then(|c| {
+            c.jobs
+                .iter()
+                .find(|j| matches!(j.stage, engine_npc::street::Stage::Cooking { .. }))
+                .map(|j| (j.at, j.face))
+        })
+    else {
+        return false;
+    };
+    let right = DVec3::new(-face.z, 0.0, face.x);
+    let me = at - face * back + right * side;
+    let look = at + face * 0.45;
+    hero_at(w, me, (look - me).as_vec3(), boom, pitch);
+    true
+}
+
+/// How many households sit at their supper out of doors.
+fn suppers_eating(w: &mut World) -> usize {
+    w.get_resource::<engine_npc::street::Cookouts>()
+        .map_or(0, |c| {
+            c.suppers
+                .iter()
+                .filter(|s| matches!(s.meal, engine_npc::street::Meal::Eating { .. }))
+                .count()
+        })
+}
+
+/// The supper being eaten the hero will sit down to: one with a place free if any, the most
+/// at it.
+fn the_supper(w: &World) -> Option<engine_npc::street::Supper> {
+    w.get_resource::<engine_npc::street::Cookouts>()?
+        .suppers
+        .iter()
+        .filter(|s| matches!(s.meal, engine_npc::street::Meal::Eating { .. }))
+        .max_by_key(|s| (crate::suppers::free_place(s).is_some(), s.diners.len()))
+        .cloned()
+}
+
+/// The hero `out` m out from that supper's table toward the lane and `along` m along it,
+/// looking at it, the camera behind them. False without one.
+fn by_a_supper(w: &mut World, out: f64, along: f64, boom: f32, pitch: f32) -> bool {
+    let Some(s) = the_supper(w) else {
+        return false;
+    };
+    let me = s.table + s.out * out + s.along * along;
+    hero_at(w, me, (s.table - me).as_vec3(), boom, pitch);
+    true
+}
+
+/// The hero just behind that supper's free place, facing the table; sat down to it a moment
+/// later.
+fn sit_at_supper(w: &mut World, boom: f32, pitch: f32) {
+    let Some((_, at, face)) = the_supper(w).and_then(|s| crate::suppers::free_place(&s)) else {
+        tracing::warn!("tour: no supper with a place free");
+        return;
+    };
+    hero_at(w, at - face * 0.7, face.as_vec3(), boom, pitch);
+    do_soon(w, 2, |w| {
+        let sat = hero(w).is_some_and(|h| {
+            crate::suppers::offer(w, h).is_some_and(|o| crate::suppers::sit_down(w, h, &o.home))
+        });
+        if !sat {
+            tracing::warn!("tour: couldn't sit down to supper");
+        }
+    });
+}
+
+/// The camera's turn from behind the hero sat at a supper that keeps it on the lane's side of
+/// the table: none with their back to the lane, half a turn facing it.
+fn lane_side(w: &mut World) -> f32 {
+    let me = hero(w)
+        .and_then(|h| w.get::<Transform>(h))
+        .map(|t| t.translation);
+    let Some(g) = w.get_resource::<crate::suppers::Guest>() else {
+        return 0.0;
+    };
+    let out = w
+        .get_resource::<engine_npc::street::Cookouts>()
+        .and_then(|c| c.suppers.iter().find(|s| s.home == g.home).map(|s| s.out));
+    match (out, me) {
+        (Some(out), Some(me)) if (me - g.at).dot(out) < 0.0 => std::f32::consts::PI,
+        _ => 0.0,
+    }
+}
+
+/// The cook stands, the cooking, the suppers and the hero at one (round 61).
+fn log_supper(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::suppers::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 

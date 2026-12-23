@@ -1460,6 +1460,9 @@ pub fn build(world: &mut World) {
     crate::chapel::build(world);
     // The fire pit on the green between them, lit of a dry evening (firepit.rs).
     crate::firepit::build(world);
+    // A cook stand by each cottage door and the benches under the front windows, for
+    // the households' suppers out of doors (suppers.rs).
+    crate::suppers::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

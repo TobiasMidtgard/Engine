@@ -2378,6 +2378,22 @@
    "stack": 10
   },
   {
+   "id": "pottage",
+   "name": "Pottage",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 25,
+    "stamina": 35,
+    "over_s": 60
+   },
+   "effect": "Well fed: Stamina recovers 10% faster",
+   "weight_kg": 0.5,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
    "id": "potted_boar",
    "name": "Potted boar",
    "category": "food",

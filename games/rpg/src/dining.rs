@@ -11,7 +11,9 @@
 //!   [`MEAL_CHITS`] (for each at the table): the server comes over from the bar, sets a bowl of
 //!   stew and a tankard of ale in front of each, says so and goes back to work. The hero's
 //!   meal is theirs to eat (a Hunter's stew and a bottle of ale in the pack). Away from the
-//!   inn, a meal in the pack is eaten out of a bowl the same way: "Eat your fish soup".
+//!   inn, a meal in the pack is eaten out of a bowl the same way: "Eat your fish soup". At a
+//!   household's supper out of doors the household sets a bowl of its pottage before the
+//!   hero ("Eat the pottage", suppers.rs).
 //! * **Eating and drinking.** "Eat the stew": spoonfuls from the bowl (eat, the spoon in the
 //!   hand) and the stew is gone (the item used: health and stamina back, well fed). "Drink
 //!   your ale": the tankard up to the lips (drink_seated; the one on the table hidden while it
@@ -61,12 +63,13 @@ pub const SIPS: u8 = 3;
 pub const STEW: &str = "hunters_stew";
 pub const ALE: &str = "ale";
 /// Meals out of the pack that are eaten from a bowl (sat at a table away from the inn).
-const BOWL_MEALS: [&str; 5] = [
+const BOWL_MEALS: [&str; 6] = [
     STEW,
     "fish_soup",
     "goat_and_barley",
     "porridge",
     "crab_boil",
+    crate::suppers::POTTAGE,
 ];
 /// Where the places across a table are: the animation's table, its near edges
 /// [`clip::TABLE_NEAR`] ahead of each (m), give or take [`ACROSS_SLACK_M`].
@@ -1036,6 +1039,13 @@ pub fn eat_own(world: &mut World) -> bool {
     eat(world, h)
 }
 
+/// A bowl of `item` and a tankard of `sips` set before `e`, sat at a table, by another
+/// module (a household's supper out of doors setting the hero a place, suppers.rs). `item`
+/// is what the hero eats ("" for a companion's bowl).
+pub fn serve(world: &mut World, e: Entity, item: &str, sips: u8) {
+    lay(world, e, true, item, sips);
+}
+
 /// `e` drinks from the tankard in front of them. False without one with ale left.
 pub fn drink(world: &mut World, e: Entity) -> bool {
     if !free_to_dine(world, e) || !world.get::<Place>(e).is_some_and(|p| p.sips > 0) {
@@ -1510,7 +1520,20 @@ fn offer(world: &mut World) {
             let n = 1 + u64::from(company_at_table(world, h).is_some());
             format!("Order stew and ale ({} chits)", MEAL_CHITS * n)
         }
-        Act::Eat => "Eat the stew".to_string(),
+        Act::Eat => {
+            // The inn's stew, or what else was set before them (a household's pottage).
+            let item = world
+                .get::<Place>(h)
+                .map(|p| p.item.clone())
+                .unwrap_or_default();
+            let name = world
+                .get_resource::<engine_rpg::RpgRecords>()
+                .and_then(|r| r.items.get(&item).map(|d| d.name.to_lowercase()));
+            match name {
+                Some(name) if item != STEW => format!("Eat the {name}"),
+                _ => "Eat the stew".to_string(),
+            }
+        }
         Act::EatOwn => {
             let item = own_meal(world, h).unwrap_or_default();
             let name = world

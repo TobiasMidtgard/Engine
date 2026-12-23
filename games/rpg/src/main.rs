@@ -118,6 +118,7 @@ mod stocks;
 mod street;
 mod strikes;
 mod strip;
+mod suppers;
 mod takedown;
 mod tavern;
 mod tend;
@@ -419,6 +420,7 @@ fn main() {
     chapel::register(&mut app);
     wedding::register(&mut app);
     firepit::register(&mut app);
+    suppers::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);
