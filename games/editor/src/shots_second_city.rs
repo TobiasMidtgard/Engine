@@ -36,41 +36,41 @@ use crate::shots_kit::{hold_hour, kit, viewport_only};
 /// Keth Veyra's (boats, cranes, cargo, stalls).
 const SETS: &[&str] = &["fetched/city/second", "fetched/city/keth"];
 /// The city's ground over the editor's own, so that the sea can lie below the quays.
-const G: f64 = 4.0;
+pub(crate) const G: f64 = 4.0;
 /// The sea's surface.
 const SEA_Y: f64 = 1.2;
 /// The walk of the rooftop street.
-const DECK_Y: f64 = G + 26.0;
+pub(crate) const DECK_Y: f64 = G + 26.0;
 /// Half the Great Boulevard's width, house front to house front.
-const BLVD: f64 = 12.0;
+pub(crate) const BLVD: f64 = 12.0;
 /// The courts behind the boulevard's houses, either side: their near and far edges, and the
 /// middle and width of the deck that stands in each.
-const COURT: (f64, f64) = (26.0, 62.0);
-const DECK_Z: f64 = 38.0;
-const DECK_W: f64 = 22.0;
+pub(crate) const COURT: (f64, f64) = (26.0, 62.0);
+pub(crate) const DECK_Z: f64 = 38.0;
+pub(crate) const DECK_W: f64 = 22.0;
 /// Where the fronts of the houses on the deck stand: the walk runs between this line and
 /// the deck's inner edge.
-const UP_FRONT: f64 = DECK_Z - 2.0;
+pub(crate) const UP_FRONT: f64 = DECK_Z - 2.0;
 /// The back streets: Court Street north of the boulevard and Tallow Lane south of it run
 /// from `BACK` to `BACK + 12`.
-const BACK: f64 = 76.0;
+pub(crate) const BACK: f64 = 76.0;
 /// The city's ends: the boulevard's west end at the harbour square, the quay's edge, the
 /// old wall in the east and the walls north and south.
-const WEST_END: f64 = 190.0;
-const QUAY_X: f64 = 290.0;
-const WALL_X: f64 = -300.0;
-const WALL_N: f64 = 214.0;
-const WALL_S: f64 = -240.0;
+pub(crate) const WEST_END: f64 = 190.0;
+pub(crate) const QUAY_X: f64 = 290.0;
+pub(crate) const WALL_X: f64 = -300.0;
+pub(crate) const WALL_N: f64 = 214.0;
+pub(crate) const WALL_S: f64 = -240.0;
 /// The streets that cross the boulevard from north to south (their middles; each is 12 m
 /// wide), and the bridges of the Eaves over the boulevard.
-const CROSS: [f64; 4] = [104.0, 14.0, -76.0, -186.0];
-const BRIDGES: [f64; 5] = [150.0, 60.0, -25.0, -130.0, -240.0];
+pub(crate) const CROSS: [f64; 4] = [104.0, 14.0, -76.0, -186.0];
+pub(crate) const BRIDGES: [f64; 5] = [150.0, 60.0, -25.0, -130.0, -240.0];
 /// The Arcades' four covered streets (their middles) and where they run from and to.
-const ARCADES: [f64; 4] = [-160.0, -122.0, -84.0, -46.0];
-const ARCADE_Z: (f64, f64) = (90.0, 206.0);
+pub(crate) const ARCADES: [f64; 4] = [-160.0, -122.0, -84.0, -46.0];
+pub(crate) const ARCADE_Z: (f64, f64) = (90.0, 206.0);
 /// The Moon Runs: the middles of the two long roofs over Lampward's yards, and their ends.
-const RUNS: [f64; 2] = [-108.0, -160.0];
-const RUN_X: (f64, f64) = (-170.0, 62.0);
+pub(crate) const RUNS: [f64; 2] = [-108.0, -160.0];
+pub(crate) const RUN_X: (f64, f64) = (-170.0, 62.0);
 /// The turns that face a model's front north, south, west and east.
 const NORTH: f64 = 0.0;
 const SOUTH: f64 = PI;
@@ -178,13 +178,14 @@ fn lamp(world: &mut World, at: DVec3, scale: f64, lumens: f32, range: f32) {
     }
 }
 
-/// A building standing in the city: where, which way it faces, its size, and whether it
-/// stands on the Eaves.
-struct House {
-    at: DVec3,
-    yaw: f64,
-    size: [f64; 3],
-    up: bool,
+/// A building standing in the city: its kind, where, which way it faces, its size, and
+/// whether it stands on the Eaves.
+pub(crate) struct House {
+    pub name: &'static str,
+    pub at: DVec3,
+    pub yaw: f64,
+    pub size: [f64; 3],
+    pub up: bool,
 }
 
 /// The turn that brings a model's front to the way it is asked to face, where its front
@@ -256,6 +257,7 @@ fn row(
         let at = from + dir * (t + wide * 0.5) - out * (size[2] * scale * 0.5);
         if model_in(world, SETS, "SECOND_PARTS", name, at, yaw + turn, scale).is_some() {
             houses.push(House {
+                name,
                 at,
                 yaw,
                 size: [wide, size[1] * scale, size[2] * scale],
@@ -267,7 +269,7 @@ fn row(
 }
 
 /// The stretches of a line from `a` to `b` that the cross streets leave: each `(from, to)`.
-fn blocks(a: f64, b: f64) -> Vec<(f64, f64)> {
+pub(crate) fn blocks(a: f64, b: f64) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     let mut from = a;
     let mut cuts: Vec<f64> = CROSS.iter().copied().filter(|c| *c > a && *c < b).collect();
@@ -834,6 +836,7 @@ fn the_eaves(world: &mut World, sizes: &Sizes, houses: &mut Vec<House>) {
         let at = v(mid + dx, DECK_Y, z);
         if model(world, "blood_house", at, yaw, 1.0).is_some() {
             houses.push(House {
+                name: "blood_house",
                 at,
                 yaw,
                 size: [6.6, 9.0, 8.7],
@@ -1298,6 +1301,7 @@ fn lampward(world: &mut World, sizes: &Sizes, houses: &mut Vec<House>) {
         .is_some()
         {
             houses.push(House {
+                name: "clan_den",
                 at,
                 yaw: SOUTH,
                 size: [14.0, 7.0, 9.0],
@@ -1591,6 +1595,7 @@ fn build(world: &mut World, spread: bool) {
     the_harbour(world, &sizes, &mut houses);
     dress(world, &houses);
     let life = street_life(world, &houses);
+    crate::city_people::second::people(world, &houses);
     let up = houses.iter().filter(|h| h.up).count();
     engine::core::log::info!(
         "second city: {} buildings, {} of them on the roofs, {} things in the streets",
@@ -1654,6 +1659,14 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
         })),
         Step::Wait(3),
     ];
+    // With people, the world plays for `SECOND_SETTLE` seconds (240) before the pictures,
+    // so they are about their day at the day pictures' hour.
+    if crate::city_people::share("SECOND_PEOPLE") > 0 {
+        let away = v(-1100.0, 6.0, 500.0);
+        let settle_s = env("SECOND_SETTLE", 240) as u32;
+        let middles = vec![v(150.0, 0.0, -13.0), v(-150.0, 0.0, -13.0)];
+        crate::city_people::settle_about(&mut steps, "second", day, settle_s, away, middles);
+    }
     let walk = DECK_Z - 6.0;
     // The views: lens, eye, where it looks, frames to settle, and the name.
     let views: Vec<(f32, DVec3, DVec3, u32, &str)> = vec![

@@ -114,7 +114,7 @@ pub(crate) fn ring_floors_about(
 
 /// The stall models of the cities: Vantress's market stalls, Orath's lamp stalls, Keth
 /// Veyra's fruit stalls.
-const STALLS: [&str; 3] = ["market_stall", "lamp_stall", "fruit_stall"];
+const STALLS: [&str; 4] = ["market_stall", "lamp_stall", "fruit_stall", "bazaar_stall"];
 
 /// The market stalls already standing in the world (the Vantress stall models): their keepers
 /// stand behind the counter, looking out over it at the buyers, inside `reach` of `centre`.
@@ -379,6 +379,8 @@ pub(crate) fn tell(world: &mut World, town: &str) {
     // Each strip's strollers (grouped by the name before its last part): how many, how many
     // on it.
     let mut strips: Vec<(String, u32, u32)> = Vec::new();
+    // Those below their strip (fallen off it), each strip's first few.
+    let mut fell: Vec<(String, u32, Vec<DVec3>)> = Vec::new();
     for (t, a) in q.iter(world) {
         let Some((_, c, d)) = districts.iter().find(|x| x.0 == a.district) else {
             continue;
@@ -389,6 +391,17 @@ pub(crate) fn tell(world: &mut World, town: &str) {
             .map_or(d.name.as_str(), |x| x.0)
             .to_string();
         let on = d.outside(*c, t.translation) <= 2.0 && (t.translation.y - c.y).abs() <= 2.0;
+        if t.translation.y < c.y - 2.0 {
+            match fell.iter_mut().find(|x| x.0 == key) {
+                Some(x) => {
+                    x.1 += 1;
+                    if x.2.len() < 4 {
+                        x.2.push(t.translation);
+                    }
+                }
+                None => fell.push((key.clone(), 1, vec![t.translation])),
+            }
+        }
         match strips.iter_mut().find(|x| x.0 == key) {
             Some(x) => {
                 x.1 += 1;
@@ -399,6 +412,10 @@ pub(crate) fn tell(world: &mut World, town: &str) {
     }
     strips.sort();
     engine::core::log::info!("{town}: strollers on each strip (all, on it): {strips:?}");
+    if !fell.is_empty() {
+        fell.sort_by(|a, b| a.0.cmp(&b.0));
+        engine::core::log::info!("{town}: fallen below their strip (count, some): {fell:?}");
+    }
     strayed.sort_by(|a, b| b.1.total_cmp(&a.1));
     if !strayed.is_empty() {
         engine::core::log::info!(
@@ -476,6 +493,32 @@ pub(crate) fn strollers_in(
             ..Default::default()
         },
     ));
+}
+
+/// A lane of strollers: its name, x and z spans, height and how busy it is.
+pub(crate) type Strip = (String, (f64, f64), (f64, f64), f64, f64);
+
+/// Floors over the box from `x0` to `x1` and `z0` to `z1` with its top at `y`, in pieces
+/// of at most 40 m a side.
+pub(crate) fn floor_box(plan: &mut TownPlan, (x0, x1): (f64, f64), (z0, z1): (f64, f64), y: f64) {
+    let (nx, nz) = (
+        ((x1 - x0) / 40.0).ceil().max(1.0) as i32,
+        ((z1 - z0) / 40.0).ceil().max(1.0) as i32,
+    );
+    let (dx, dz) = ((x1 - x0) / nx as f64, (z1 - z0) / nz as f64);
+    for i in 0..nx {
+        for j in 0..nz {
+            plan.walks.push(Walk::new(
+                DVec3::new(
+                    x0 + dx * (i as f64 + 0.5),
+                    y - 0.04,
+                    z0 + dz * (j as f64 + 0.5),
+                ),
+                DVec2::new(dx * 0.5, dz * 0.5),
+                0.0,
+            ));
+        }
+    }
 }
 
 /// The stall with the most others within 25 m on its own terrace.
@@ -1314,32 +1357,6 @@ pub(crate) mod keth {
         (if side > 0.0 { 420.0 } else { 300.0 }) - 14.0 * j as f64
     }
 
-    /// Floors over the box from `x0` to `x1` and `z0` to `z1` with its top at `y`, in pieces
-    /// of at most 40 m a side.
-    fn floor_box(plan: &mut TownPlan, (x0, x1): (f64, f64), (z0, z1): (f64, f64), y: f64) {
-        let (nx, nz) = (
-            ((x1 - x0) / 40.0).ceil().max(1.0) as i32,
-            ((z1 - z0) / 40.0).ceil().max(1.0) as i32,
-        );
-        let (dx, dz) = ((x1 - x0) / nx as f64, (z1 - z0) / nz as f64);
-        for i in 0..nx {
-            for j in 0..nz {
-                plan.walks.push(Walk::new(
-                    DVec3::new(
-                        x0 + dx * (i as f64 + 0.5),
-                        y - 0.04,
-                        z0 + dz * (j as f64 + 0.5),
-                    ),
-                    DVec2::new(dx * 0.5, dz * 0.5),
-                    0.0,
-                ));
-            }
-        }
-    }
-
-    /// A lane of strollers: its name, x and z spans, height and how busy it is.
-    type Strip = (String, (f64, f64), (f64, f64), f64, f64);
-
     /// Where Dry Foot's lamp stalls stand.
     const DRY_FOOT: DVec3 = DVec3::new(440.0, FLOOR_Y + 0.3, -170.0);
 
@@ -1609,5 +1626,323 @@ pub(crate) mod keth {
             );
         }
         engine::core::log::info!("keth: {total} strollers in the lanes");
+    }
+}
+
+/// The Second City's people: the whole of the lower city's paving and the decks of the Eaves
+/// (the roof street either side, its platforms and bridges, the Hollow Market and the Moon
+/// Runs) as floors; strollers on the boulevard's pavements, the back streets and cross
+/// streets, the Arcades, the Courts' square and the harbour below, and along the roof street,
+/// the Red Exchange's square, the Hollow Market and the Moon Runs above. +X is west.
+pub(crate) mod second {
+    use super::*;
+    use crate::shots_second_city::{
+        ARCADE_Z, ARCADES, BACK, BLVD, BRIDGES, CROSS, DECK_W, DECK_Y, DECK_Z, G, House, QUAY_X,
+        RUN_X, RUNS, UP_FRONT, WALL_N, WALL_S, WALL_X, WEST_END, blocks,
+    };
+
+    /// What a kind of the Second City's building is for, and a workshop's trade.
+    fn use_of(kind: &str) -> Option<(Use, &'static str)> {
+        Some(match kind {
+            "curio_shop" | "arcade_shops" => (Use::Shop, ""),
+            "eaves_tavern" => (Use::Tavern, ""),
+            "sail_loft" => (Use::Workshop, ""),
+            "tannery" => (Use::Workshop, "tanner"),
+            "harbour_warehouse" => (Use::Warehouse, ""),
+            _ => (Use::Home, ""),
+        })
+    }
+
+    /// The Hollow Market's deck over the Arcades: its middle, width and ends.
+    fn market() -> (f64, f64, (f64, f64)) {
+        (150.0, 24.0, (ARCADES[0] - 19.5, BRIDGES[2] + 3.0))
+    }
+
+    /// The plan: `share` homes in a hundred lived in, at most `most` people.
+    pub(crate) fn plan(world: &mut World, houses: &[House], share: u64, most: usize) -> TownPlan {
+        let mut plan = TownPlan {
+            town: "second".into(),
+            seed: 0x5ec0,
+            most,
+            ..Default::default()
+        };
+        // The lower city, wall to quay.
+        floor_box(
+            &mut plan,
+            (WALL_X + 2.0, QUAY_X - 0.5),
+            (WALL_S + 2.0, WALL_N - 2.0),
+            G,
+        );
+        // The Eaves: the deck in each court, the platforms over Court Street, the bridges,
+        // the way up to the Hollow Market and its deck, and the Moon Runs.
+        let (east, west) = (WALL_X + 6.0, WEST_END - 4.0);
+        let half = DECK_W * 0.5;
+        for side in [1.0, -1.0] {
+            let (a, b) = (side * (DECK_Z - half), side * (DECK_Z + half));
+            floor_box(&mut plan, (east, west), (a.min(b), a.max(b)), DECK_Y);
+        }
+        for (x0, x1) in blocks(CROSS[1] + 6.0, west) {
+            floor_box(&mut plan, (x0, x1), (DECK_Z + half, BACK + 1.0), DECK_Y);
+        }
+        for b in BRIDGES {
+            floor_box(
+                &mut plan,
+                (b - 2.6, b + 2.6),
+                (-(DECK_Z - half), DECK_Z - half),
+                DECK_Y,
+            );
+        }
+        let (mz, mw, (mx0, mx1)) = market();
+        let spur = BRIDGES[2];
+        floor_box(
+            &mut plan,
+            (spur - 2.9, spur + 2.9),
+            (DECK_Z + half, mz - mw * 0.5),
+            DECK_Y,
+        );
+        floor_box(
+            &mut plan,
+            (mx0, mx1),
+            (mz - mw * 0.5, mz + mw * 0.5),
+            DECK_Y,
+        );
+        for z in RUNS {
+            floor_box(&mut plan, RUN_X, (z - 9.0, z + 9.0), DECK_Y);
+        }
+        let buildings: Vec<Building> = houses
+            .iter()
+            .map(|h| Building {
+                kind: h.name,
+                at: h.at,
+                yaw: h.yaw,
+                size: h.size,
+            })
+            .collect();
+        super::houses(&mut plan, &buildings, use_of, share);
+        // The stalls of the Hollow Market and the roof street, and the fish market on the
+        // harbour square; the market is where they stand thickest.
+        plan.stalls = stalls_in_world(world, DVec3::new(0.0, G, 0.0), 420.0);
+        // The market's crowd keeps to the Hollow Market's deck, in the aisle between its two
+        // rows of stalls, about the busiest of them.
+        if let Some(middle) = super::busiest(&plan.stalls) {
+            let x = middle.x.clamp(mx0 + 34.0, mx1 - 34.0);
+            plan.yards.push(PlanYard {
+                name: MARKET_ROOM.into(),
+                centre: DVec3::new(x, DECK_Y, mz - 6.3),
+                half: DVec2::new(30.0, 4.5),
+                yaw: 0.0,
+                crowd: 40,
+            });
+        }
+        plan
+    }
+
+    /// People the Second City (`SECOND_PEOPLE` homes in a hundred; at most `SECOND_MOST`,
+    /// 400), and its streets (`SECOND_STROLL` strollers to 100 m, 24).
+    pub(crate) fn people(world: &mut World, houses: &[House]) {
+        let share = super::share("SECOND_PEOPLE");
+        if share == 0 {
+            return;
+        }
+        let most = std::env::var("SECOND_MOST")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(400);
+        let plan = plan(world, houses, share, most);
+        engine::core::log::info!(
+            "second: plan of {} houses, {} stalls, {} floors",
+            plan.houses.len(),
+            plan.stalls.len(),
+            plan.walks.len()
+        );
+        super::people(world, &plan);
+        let per_100 = std::env::var("SECOND_STROLL")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(24.0);
+        lanes(world, per_100);
+    }
+
+    /// The strollers of the streets below and of the roof street above, about `per_100` to a
+    /// hundred metres.
+    pub(crate) fn lanes(world: &mut World, per_100: f64) {
+        if per_100 <= 0.0 {
+            return;
+        }
+        // Each lane: its name, x and z spans, height and how busy it is.
+        let mut strips: Vec<Strip> = Vec::new();
+        let mut push = |name: String, x: (f64, f64), z: (f64, f64), y: f64, busy: f64| {
+            strips.push((name, x, z, y, busy));
+        };
+        // Below: the boulevard's pavements, Court Street and Tallow Lane, block by block.
+        for (j, (x0, x1)) in blocks(WALL_X + 12.0, WEST_END).into_iter().enumerate() {
+            for (k, side) in [1.0, -1.0].into_iter().enumerate() {
+                let (a, b) = (side * (BLVD - 4.4), side * (BLVD - 0.6));
+                push(
+                    format!("second.boulevard.{j}.{k}"),
+                    (x0 + 1.0, x1 - 1.0),
+                    (a.min(b), a.max(b)),
+                    G,
+                    1.8,
+                );
+                let (a, b) = (side * (BACK + 1.2), side * (BACK + 10.8));
+                push(
+                    format!("second.back.{j}.{k}"),
+                    (x0, x1),
+                    (a.min(b), a.max(b)),
+                    G,
+                    0.9,
+                );
+            }
+        }
+        // The cross streets, between the boulevard and the back streets.
+        for (j, c) in CROSS.into_iter().enumerate() {
+            for (k, side) in [1.0, -1.0].into_iter().enumerate() {
+                let (a, b) = (side * (BLVD + 0.5), side * (BACK - 0.5));
+                push(
+                    format!("second.cross.{j}.{k}"),
+                    (c - 4.5, c + 4.5),
+                    (a.min(b), a.max(b)),
+                    G,
+                    0.7,
+                );
+            }
+        }
+        // Lampward's two streets, the Arcades' covered streets, the square before the Hall of
+        // Magistrates, and the harbour: its quay, the square at the boulevard's end and the
+        // street between the warehouses and the net rows.
+        for (j, (a, b)) in [(-139.5, -128.5), (-191.5, -180.5)].into_iter().enumerate() {
+            push(
+                format!("second.lampward.{j}"),
+                (WALL_X + 14.0, WEST_END),
+                (a, b),
+                G,
+                0.8,
+            );
+        }
+        for (j, c) in ARCADES.into_iter().enumerate() {
+            push(
+                format!("second.arcade.{j}"),
+                (c - 3.2, c + 3.2),
+                (ARCADE_Z.0 + 2.0, ARCADE_Z.1 - 2.0),
+                G,
+                1.8,
+            );
+        }
+        push(
+            "second.courts".into(),
+            (24.0, 120.0),
+            (BACK + 14.0, BACK + 42.0),
+            G,
+            1.0,
+        );
+        push(
+            "second.quay".into(),
+            (QUAY_X - 22.0, QUAY_X - 3.0),
+            (WALL_S + 14.0, WALL_N - 14.0),
+            G,
+            1.2,
+        );
+        push(
+            "second.harbour_square".into(),
+            (WEST_END + 4.0, QUAY_X - 28.0),
+            (-30.0, 16.0),
+            G,
+            1.8,
+        );
+        for (k, (a, b)) in [(34.0, WALL_N - 12.0), (WALL_S + 12.0, -34.0)]
+            .into_iter()
+            .enumerate()
+        {
+            push(
+                format!("second.net_rows.{k}"),
+                (210.8, 223.2),
+                (a, b),
+                G,
+                0.7,
+            );
+        }
+        // Above: the roof street either side, between its bridges; the Red Exchange's
+        // square; the bridges; the Hollow Market; the Moon Runs.
+        let (east, west) = (WALL_X + 8.0, WEST_END - 6.0);
+        let mut cuts: Vec<f64> = vec![east];
+        cuts.extend(
+            BRIDGES
+                .iter()
+                .rev()
+                .copied()
+                .filter(|b| *b > east && *b < west),
+        );
+        cuts.push(west);
+        for (j, pair) in cuts.windows(2).enumerate() {
+            for (k, side) in [1.0, -1.0].into_iter().enumerate() {
+                let (a, b) = (
+                    side * (DECK_Z - DECK_W * 0.5 + 2.0),
+                    side * (UP_FRONT - 0.6),
+                );
+                push(
+                    format!("second.eaves.{j}.{k}"),
+                    (pair[0] + 3.0, pair[1] - 3.0),
+                    (a.min(b), a.max(b)),
+                    DECK_Y,
+                    2.0,
+                );
+            }
+        }
+        let mid = (CROSS[0] + CROSS[1]) * 0.5;
+        push(
+            "second.exchange".into(),
+            (mid - 12.0, mid + 12.0),
+            (DECK_Z + 3.0, DECK_Z + 13.0),
+            DECK_Y,
+            2.0,
+        );
+        for (j, b) in BRIDGES.into_iter().enumerate() {
+            push(
+                format!("second.bridge.{j}"),
+                (b - 1.6, b + 1.6),
+                (-(DECK_Z - DECK_W * 0.5 - 1.0), DECK_Z - DECK_W * 0.5 - 1.0),
+                DECK_Y,
+                0.5,
+            );
+        }
+        let (mz, _, (mx0, mx1)) = market();
+        push(
+            "second.hollow_market".into(),
+            (mx0 + 3.0, mx1 - 3.0),
+            (mz - 10.5, mz + 1.4),
+            DECK_Y,
+            2.6,
+        );
+        for (j, z) in RUNS.into_iter().enumerate() {
+            push(
+                format!("second.moon_run.{j}"),
+                (RUN_X.0 + 4.0, RUN_X.1 - 4.0),
+                (z - 5.5, z + 5.5),
+                DECK_Y,
+                0.8,
+            );
+        }
+        let mut total = 0;
+        for (name, (x0, x1), (z0, z1), y, busy) in strips {
+            if x1 - x0 < 1.0 || z1 - z0 < 1.0 {
+                continue;
+            }
+            let long = (x1 - x0).max(z1 - z0);
+            let count = (long * per_100 * busy / 100.0).round() as u32;
+            if count == 0 {
+                continue;
+            }
+            total += count;
+            strollers_in(
+                world,
+                &name,
+                DVec3::new((x0 + x1) * 0.5, y, (z0 + z1) * 0.5),
+                DVec2::new((x1 - x0) * 0.5, (z1 - z0) * 0.5),
+                None,
+                count,
+            );
+        }
+        engine::core::log::info!("second: {total} strollers in the lanes");
     }
 }
