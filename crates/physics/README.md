@@ -188,6 +188,19 @@ changing that one plugin line.
 - **Queries**: `PhysicsQueries` raycast, shapecast, overlap and closest point, from any system
   or thread; they see the state after the last step.
 - **Deterministic**: the same scene gives the same result every run.
+- **Non-finite numbers**: a `Transform`, `Velocity`, `ExternalForce`, `CharacterMove`,
+  `ApplyImpulse` or `WorldImpulse` holding a NaN or an infinity is dropped, with one warning
+  naming the entity and the component: the body stays where it is (its `Transform` is put right
+  by the next write back), keeps its velocity, and a non-finite force is no force; a body or
+  character spawned somewhere non-finite is made once its `Transform` is finite. A finite input
+  can still blow a body up inside the step (a force of 1e38 N); then Rapier switches off every
+  dynamic body in contact or jointed with it, and physics warns "N bodies went non-finite and
+  were switched off". They stay where they were, still and finite, their joints out, and
+  carry `engine_world::physics::SwitchedOff`, until their owner places them again: a
+  `Transform` write switches a body back on (and takes the marker off), and its joints are
+  made again once both ends are back. Characters and other kinematic bodies beside a
+  blow-up are not switched off (`third_party/rapier3d/PATCHES.md`, patch 5), and a character
+  that is switched off anyway is switched back on where it stood in the same step.
 
 ## Regions: planet-scale precision
 

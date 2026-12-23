@@ -500,6 +500,15 @@ pub struct CharacterMove {
     pub velocity: Vec3,
 }
 
+/// On a body the physics backend stopped simulating because its state went non-finite (NaN or
+/// infinite) inside a step: it stays where it was, still, its joints out, until its owner
+/// places it again (a `Transform` write), which removes this. Written by the backend only.
+///
+/// Not saved and not in the editor's component list: it says what the running simulation did,
+/// and a loaded body simulates from its saved pose.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SwitchedOff;
+
 /// Written by the backend after moving a character.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]

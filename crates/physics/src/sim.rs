@@ -101,6 +101,9 @@ pub struct Region {
     came_stale: bool,
     /// Colliders added or moved since the last step, not yet in the query tree.
     pub fresh: Vec<ColliderHandle>,
+    /// Bodies Rapier switched off in the step just run because their state went non-finite
+    /// (`step::report_quarantine`), for [`Simulation::after_quarantine`].
+    pub(crate) quarantined: Vec<Entity>,
     /// Everything moved (the region was re-anchored): refresh the whole query tree.
     pub stale_all: bool,
     /// Articulation links as the last step left them (see [`crate::articulation`]).
@@ -200,6 +203,7 @@ impl Region {
             collector: Collector::default(),
             bounds: None,
             fresh: Vec::new(),
+            quarantined: Vec::new(),
             stale_all: false,
             links: Default::default(),
             load_lines: Vec::new(),
@@ -918,6 +922,18 @@ pub struct Simulation {
     /// Bodies the next write back looks at besides each region's awake ones: those awake at
     /// the last write back (to write them once more as they fall asleep) and new ones.
     pub(crate) write_next: Vec<Entity>,
+    /// Inputs refused for being non-finite, by entity and component, so each is logged once
+    /// ([`Simulation::takes`]).
+    pub(crate) refused: HashSet<(Entity, &'static str)>,
+    /// Bodies whose `Transform` was non-finite when they were to be made: made once it is
+    /// finite (`physics_sync`).
+    pub(crate) unplaced: Vec<Entity>,
+    /// Bodies Rapier switched off because their state went non-finite, until their owner
+    /// places them again ([`Simulation::after_quarantine`]). Their joints wait with them.
+    pub(crate) switched_off: EntityHashSet,
+    /// Bodies switched off (`true`) or back on (`false`) since the last write back, which
+    /// gives or takes their `SwitchedOff` marker.
+    pub(crate) off_marks: Vec<(Entity, bool)>,
     /// Static colliders whose shape is being built off the frame ([`crate::shape_jobs`]).
     pub(crate) pending_statics: crate::shape_jobs::PendingStatics,
     /// Bodies and characters near a static still being built, held until it is there
@@ -1097,6 +1113,68 @@ impl Simulation {
     /// The region a new mover at `p` belongs to (created if needed): the nearest at full
     /// detail (and without fine steps) in reach, or else the nearest in reach (a far one splits off again,
     /// [`crate::lod`]).
+    /// Whether gameplay's `what` (a component or message) for `e` can be used: `finite` says
+    /// it holds no NaN and no infinity. One that does is dropped by the caller, and the first
+    /// from each entity is logged here with who sent what. Inside Rapier a non-finite number
+    /// spreads through everything in contact within one step and gets all of it switched off
+    /// ([`crate::step`]'s quarantine report): a ragdoll's bad force took the hero standing
+    /// beside it (2026-12-22).
+    pub(crate) fn takes(&mut self, e: Entity, what: &'static str, finite: bool) -> bool {
+        if finite {
+            return true;
+        }
+        if self.refused.len() >= 4096 {
+            self.refused.clear();
+        }
+        if self.refused.insert((e, what)) {
+            engine_core::log::warn!(
+                "physics: {e:?} was given a non-finite {what} (NaN or infinite); dropped"
+            );
+        }
+        false
+    }
+
+    /// Bodies Rapier switched off in the step just run because their state went non-finite:
+    /// they stay where they were, still, until their owner places them again (a finite
+    /// `Transform` write switches a body back on, `physics_sync`). Their joints are taken out
+    /// and made again once both ends are back: what the solver kept for them (an
+    /// articulation's coordinates, a joint's last impulses) is non-finite too, and an
+    /// articulation left in wrote its NaN poses over the bodies after every step, so a frozen
+    /// ragdoll's parts read NaN to everything else (2026-12-22).
+    pub(crate) fn after_quarantine(&mut self, entities: &[Entity]) {
+        let mut off = EntityHashSet::default();
+        for e in entities {
+            if self.bodies.contains_key(e) {
+                off.insert(*e);
+                self.write_next.push(*e);
+                self.off_marks.push((*e, true));
+            }
+        }
+        if off.is_empty() {
+            return;
+        }
+        for j in self.joints.values_mut() {
+            if !(off.contains(&j.desc.body_a) || j.desc.body_b.is_some_and(|b| off.contains(&b))) {
+                continue;
+            }
+            if let Some((rid, h)) = j.created.take()
+                && let Some(Some(region)) = self.regions.get_mut(rid as usize)
+            {
+                h.remove(&mut region.world, false);
+            }
+        }
+        self.switched_off.extend(off);
+    }
+
+    /// Whether joint `j` waits for a body Rapier switched off ([`Self::after_quarantine`]).
+    pub(crate) fn waits_for_a_body(&self, j: &JointEntry) -> bool {
+        !self.switched_off.is_empty()
+            && (self.switched_off.contains(&j.desc.body_a)
+                || j.desc
+                    .body_b
+                    .is_some_and(|b| self.switched_off.contains(&b)))
+    }
+
     pub fn region_for_mover(&mut self, p: DVec3) -> RegionId {
         let join = self.settings.region_radius_m * 0.5;
         let full = self
@@ -1263,6 +1341,9 @@ impl Simulation {
         let Some(entry) = self.bodies.remove(&entity) else {
             return Vec::new();
         };
+        if self.switched_off.remove(&entity) {
+            self.off_marks.push((entity, false));
+        }
         let attached: Vec<Entity> = self
             .colliders
             .iter()

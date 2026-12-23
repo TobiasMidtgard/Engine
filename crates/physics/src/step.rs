@@ -10,7 +10,7 @@ use engine_core::prelude::*;
 use engine_core::tasks::{TaskPool, TaskPoolBuilder};
 use engine_world::physics::{
     ApplyImpulse, BodyKind, CharacterController, CharacterMove, CharacterState, Collider,
-    ContactEvent, ExternalForce, Joint, MassProperties, RigidBody, Velocity,
+    ContactEvent, ExternalForce, Joint, MassProperties, RigidBody, SwitchedOff, Velocity,
 };
 use engine_world::{
     ContactKind, FocusPoints, Gravity, GroundContact, NoiseEvent, SimulationFocus, SimulationRange,
@@ -348,7 +348,12 @@ pub(crate) fn physics_sync(
     let _part = tracing::info_span!("sync bodies").entered();
     let _piece = crate::report::Piece::start("sync: bodies");
     let mut inserts: Vec<Entity> = leftover;
-    for e in changes.bodies.iter() {
+    // (With those whose `Transform` was non-finite when they were to be made.)
+    let unplaced = std::mem::take(&mut sim.unplaced);
+    let again = unplaced
+        .into_iter()
+        .filter(|e| !changes.bodies.contains(*e) && view.bodies.contains(*e));
+    for e in changes.bodies.iter().chain(again) {
         let desc = view.bodies.get(e).unwrap().clone();
         let existing = sim.bodies.get(&e).map(|b| b.kind);
         if desc.kind == BodyKind::Static {
@@ -365,7 +370,19 @@ pub(crate) fn physics_sync(
         let Some(pose) = world_pose(&view, e) else {
             continue;
         };
+        // Nowhere to put it (and no region can be anchored at a non-finite place): it is made
+        // when its `Transform` is finite.
+        if !sim.takes(e, "Transform", finite_pose(&pose)) {
+            dirty_colliders.extend(sim.remove_body(e));
+            sim.unplaced.push(e);
+            continue;
+        }
         let velocity = view.velocities.get(e).ok().copied().unwrap_or_default();
+        let velocity = if sim.takes(e, "Velocity", finite_velocity(&velocity)) {
+            velocity
+        } else {
+            Velocity::default()
+        };
         let parent = view.parent(e);
         dirty_colliders.extend(sim.remove_body(e));
         sim.create_body(
@@ -568,7 +585,10 @@ pub(crate) fn physics_sync(
     let mut graph = None;
     if sim.settings.articulated_joints
         && (sim.budget_clock >= crate::sim::BUDGET_EVERY
-            || sim.joints.values().any(|j| j.created.is_none()))
+            || sim
+                .joints
+                .values()
+                .any(|j| j.created.is_none() && !sim.waits_for_a_body(j)))
     {
         sim.budget_clock = 0;
         let g = sim.joint_graph();
@@ -579,7 +599,7 @@ pub(crate) fn physics_sync(
     let mut waiting: Vec<Entity> = sim
         .joints
         .iter()
-        .filter(|(_, j)| j.created.is_none())
+        .filter(|(_, j)| j.created.is_none() && !sim.waits_for_a_body(j))
         .map(|(e, _)| *e)
         .collect();
     // In entity order, not the hash map's: the order joints reach Rapier is the order it solves
@@ -607,17 +627,41 @@ pub(crate) fn physics_sync(
         let at = world_pose(&view, e)
             .map(|t| t.translation)
             .unwrap_or_default();
+        // (One with a non-finite `Transform` is made below, once it is finite.)
+        if !sim.characters.contains_key(&e) && !sim.takes(e, "Transform", at.is_finite()) {
+            continue;
+        }
         sim.create_character(e, &desc, at);
         if !has_state {
             inserts.push(e);
         }
     }
     for (e, t, mv, local) in changes.character_inputs.iter() {
-        let Some(c) = sim.characters.get_mut(&e) else {
+        if !sim.characters.contains_key(&e) {
+            // Its `Transform` was non-finite when it was to be made.
+            if t.translation.is_finite()
+                && let Ok((desc, has_state)) = view.controllers.get(e)
+                && let Some(at) = world_pose(&view, e).filter(finite_pose)
+            {
+                sim.create_character(e, &desc.clone(), at.translation);
+                if !has_state {
+                    inserts.push(e);
+                }
+            }
             continue;
+        }
+        // A non-finite `Transform` or `CharacterMove` moves it nowhere: it stays where it is
+        // (the write back puts its `Transform` right) and wants to go nowhere.
+        let placed = sim.takes(e, "Transform", t.translation.is_finite());
+        let desired = mv.map(|m| m.velocity).unwrap_or_default();
+        let desired = if sim.takes(e, "CharacterMove", desired.is_finite()) {
+            desired
+        } else {
+            Vec3::ZERO
         };
-        let teleported = c.written != Some(t.translation);
-        c.desired = mv.map(|m| m.velocity).unwrap_or_default();
+        let c = sim.characters.get_mut(&e).unwrap();
+        let teleported = placed && c.written != Some(t.translation);
+        c.desired = desired;
         c.world_dt = dt;
         c.dt = if let Some(l) = local {
             env.time.delta_for(Some(l))
@@ -642,23 +686,51 @@ pub(crate) fn physics_sync(
     let _part = tracing::info_span!("sync inputs").entered();
     let _piece = crate::report::Piece::start("sync: inputs");
     for (e, t, v, f) in changes.body_inputs.iter() {
-        let (t, v, f) = (*t, v.copied(), f.copied());
+        let (t, mut v, mut f) = (*t, v.copied(), f.copied());
+        // Non-finite inputs stop here ([`Simulation::takes`]): the body stays where it is and
+        // keeps its velocity, and a non-finite force is no force.
+        let placed = finite_pose(&t);
+        let (moving, pushed) = (
+            v.is_none_or(|v| finite_velocity(&v)),
+            f.is_none_or(|f| finite_force(&f)),
+        );
+        if !(placed && moving && pushed) {
+            if !sim.bodies.contains_key(&e) {
+                continue;
+            }
+            if !sim.takes(e, "Transform", placed) {
+                // What its `Transform` holds is not where it is: the write back puts it right.
+                sim.bodies.get_mut(&e).unwrap().written = None;
+                sim.write_next.push(e);
+            }
+            if !sim.takes(e, "Velocity", moving) {
+                v = None;
+            }
+            if !sim.takes(e, "ExternalForce", pushed) {
+                f = Some(ExternalForce::default());
+            }
+        }
         let Some(entry) = sim.bodies.get(&e) else {
             continue;
         };
         let (rid, handle, kind) = (entry.region, entry.handle, entry.kind);
         // A kinematic body moved by its `Transform` is never written back, so until gameplay
         // moves it there is nothing to compare with: take its pose as gameplay's.
-        let teleported = match entry.written {
-            Some(w) => w != (t.translation, t.rotation),
-            None => kind == BodyKind::Kinematic,
-        };
+        let teleported = placed
+            && match entry.written {
+                Some(w) => w != (t.translation, t.rotation),
+                None => kind == BodyKind::Kinematic,
+            };
         let new_velocity = v.filter(|v| entry.written_velocity.is_none_or(|w| w != *v));
         let new_force = f
             .map(|f| (f.force, f.torque, f.at))
             .filter(|f| *f != entry.external);
-        if teleported {
-            let pose = world_pose(&view, e).unwrap_or(t);
+        // (Its parent's pose may be the non-finite one.)
+        let pose = teleported
+            .then(|| world_pose(&view, e).unwrap_or(t))
+            .filter(|pose| sim.takes(e, "Transform", finite_pose(pose)));
+        if let Some(pose) = pose {
+            let entry = &sim.bodies[&e];
             let by_velocity = match new_velocity {
                 Some(v) => v.linear != Vec3::ZERO || v.angular != Vec3::ZERO,
                 None => entry.kinematic_by_velocity,
@@ -668,8 +740,22 @@ pub(crate) fn physics_sync(
             // A kinematic body driven by its `Transform` moves there over the step, carrying
             // what it touches; one driven by `Velocity` jumps there and goes on from it.
             let glide = kind == BodyKind::Kinematic && !by_velocity;
-            if !glide && let Some(rb) = region.world.bodies.get_mut(handle) {
-                rb.set_position(p, true);
+            let mut back_on = false;
+            if let Some(rb) = region.world.bodies.get_mut(handle) {
+                if !glide {
+                    rb.set_position(p, true);
+                }
+                // Switched off for going non-finite ([`report_quarantine`]) and now put
+                // somewhere by its owner: it simulates again from there, and its joints are
+                // made again once their other ends are back too.
+                if !rb.is_enabled() {
+                    rb.set_enabled(true);
+                    back_on = true;
+                }
+            }
+            if back_on {
+                sim.switched_off.remove(&e);
+                sim.off_marks.push((e, false));
             }
             let entry = sim.bodies.get_mut(&e).unwrap();
             entry.written = Some((t.translation, t.rotation));
@@ -1318,6 +1404,10 @@ fn simulate(mut sim: parking_lot::RwLockWriteGuard<'_, Simulation>, carry: &mut 
     let finish = tracing::info_span!("characters and bounds").entered();
     for p in &plans {
         let t = Instant::now();
+        let off = std::mem::take(&mut sim.region_mut(p.rid).quarantined);
+        if !off.is_empty() {
+            sim.after_quarantine(&off);
+        }
         let (stale, fresh) = sim.region_mut(p.rid).changes_since_step();
         let changed = stale || !fresh.is_empty();
         sim.region_mut(p.rid).queries_refreshed();
@@ -1398,6 +1488,19 @@ fn moved_since<T: PartialEq>(written: Option<T>, now: Option<T>) -> bool {
     matches!((written, now), (Some(w), Some(n)) if w != n)
 }
 
+/// No NaN and no infinity in a pose gameplay set ([`Simulation::takes`]).
+fn finite_pose(t: &Transform) -> bool {
+    t.translation.is_finite() && t.rotation.is_finite()
+}
+
+fn finite_velocity(v: &Velocity) -> bool {
+    v.linear.is_finite() && v.angular.is_finite()
+}
+
+fn finite_force(f: &ExternalForce) -> bool {
+    f.force.is_finite() && f.torque.is_finite() && f.at.is_none_or(|p| p.is_finite())
+}
+
 /// The physics step, last part (`FixedUpdate`, `SimSet::Physics`, after
 /// [`physics_simulate`]): write poses, velocities, masses and character states back, send
 /// contact messages and stats. A plain system (it was exclusive: every step waited for an
@@ -1459,6 +1562,8 @@ fn write_back(p: &mut WriteBack) {
             p.transforms
                 .get(w.entity)
                 .ok()
+                // (A non-finite one is no move: the sync refused it.)
+                .filter(|t| finite_pose(t))
                 .map(|t| (t.translation, t.rotation)),
         ) {
             continue;
@@ -1549,6 +1654,14 @@ fn write_back(p: &mut WriteBack) {
             p.commands.entity(e).try_insert(CharacterState::default());
         }
     }
+    // Bodies Rapier switched off for going non-finite, and those their owners placed again.
+    for (e, off) in std::mem::take(&mut sim.off_marks) {
+        if off {
+            p.commands.entity(e).try_insert(SwitchedOff);
+        } else {
+            p.commands.entity(e).try_remove::<SwitchedOff>();
+        }
+    }
     // Characters.
     let char_writes: Vec<(Entity, DVec3, CharacterState)> = sim
         .characters
@@ -1556,7 +1669,8 @@ fn write_back(p: &mut WriteBack) {
         // Put somewhere by gameplay since the step's inputs were taken: as for bodies above.
         .filter(|(e, c)| {
             let now = p.transforms.get(**e).ok().map(|t| t.translation);
-            !moved_since(c.written, now)
+            // (A non-finite one is no move: the sync refused it.)
+            !moved_since(c.written, now.filter(|at| at.is_finite()))
         })
         .filter_map(|(e, c)| {
             let region = sim.region(c.region);
@@ -1666,6 +1780,11 @@ fn write_back(p: &mut WriteBack) {
 }
 
 fn apply_impulse(sim: &mut Simulation, i: &ApplyImpulse) {
+    let finite =
+        i.impulse.is_finite() && i.angular.is_finite() && i.at.is_none_or(|p| p.is_finite());
+    if !sim.takes(i.entity, "ApplyImpulse", finite) {
+        return;
+    }
     let Some(b) = sim.bodies.get(&i.entity) else {
         return;
     };
@@ -1691,6 +1810,10 @@ fn apply_impulse(sim: &mut Simulation, i: &ApplyImpulse) {
 /// (`½·ρ·A·v²` over the blast's duration), so light and broad things fly, heavy ones budge.
 fn apply_blast(sim: &mut Simulation, blast: &WorldImpulse, scale: f32) {
     if blast.radius <= 0.0 || blast.strength <= 0.0 {
+        return;
+    }
+    let finite = blast.center.is_finite() && blast.radius.is_finite() && blast.strength.is_finite();
+    if !sim.takes(Entity::PLACEHOLDER, "WorldImpulse", finite) {
         return;
     }
     let duration = (blast.radius / blast.strength).clamp(0.02, 0.5);
@@ -2907,6 +3030,12 @@ fn substep(
         drop(piece);
         let piece = crate::report::Piece::start("substeps: after Rapier");
         report_quarantine(r);
+        let off = r.world.quarantine().bodies();
+        if !off.is_empty() {
+            let off = off.iter().filter_map(|h| r.world.bodies.get(*h));
+            let off: Vec<Entity> = off.map(|rb| convert::entity_of(rb.user_data)).collect();
+            r.quarantined.extend(off);
+        }
         if crate::report::wanted() {
             let c = &r.world.physics_pipeline.counters;
             crate::report::rapier_stages(p.rid, c);

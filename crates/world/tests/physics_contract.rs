@@ -676,3 +676,16 @@ fn no_backend_fails_the_suite_with_clear_reasons() {
     let first = failed[0].result.as_ref().unwrap_err();
     assert!(first.contains("claim_backend"), "{first}");
 }
+
+#[test]
+fn switched_off_is_a_plain_marker() {
+    fn plain<T: Component + Default + Copy + Eq>() {}
+    plain::<SwitchedOff>();
+    assert_eq!(std::mem::size_of::<SwitchedOff>(), 0);
+    // The backend puts it on a body and takes it off again; nothing comes with it.
+    let mut world = World::new();
+    let body = world.spawn(SwitchedOff).id();
+    assert!(world.get::<SwitchedOff>(body).is_some());
+    world.entity_mut(body).remove::<SwitchedOff>();
+    assert!(world.get::<SwitchedOff>(body).is_none());
+}

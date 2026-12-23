@@ -75,6 +75,7 @@ pub fn move_characters(
 ) -> usize {
     let mut resting = 0;
     for e in characters_in(sim, region_id) {
+        switch_back_on(sim, region_id, e);
         if !changed && rests(sim, region_id, e) {
             resting += 1;
             continue;
@@ -82,6 +83,47 @@ pub fn move_characters(
         move_one(sim, region_id, e, gravity);
     }
     resting
+}
+
+/// A character whose body Rapier switched off for going non-finite (`step::report_quarantine`)
+/// is switched back on where it stood. Its body is the controller's alone to move, so nothing
+/// is left in it to go wrong again; left off, it kept walking with its collider gone (rays,
+/// sweeps and blows passed through the hero for the rest of the game, 2026-12-22).
+fn switch_back_on(sim: &mut Simulation, region_id: RegionId, e: Entity) {
+    let entry = &sim.characters[&e];
+    let (body, written) = (entry.body, entry.written);
+    let region = sim.region_mut(region_id);
+    if region
+        .world
+        .bodies
+        .get(body)
+        .is_none_or(|rb| rb.is_enabled())
+    {
+        return;
+    }
+    let last = written.map(|at| region.local(at));
+    let rb = &mut region.world.bodies[body];
+    // (The quarantine leaves a finite pose where it has one; else where it was last written.)
+    let at = Some(rb.translation())
+        .filter(|at| at.is_finite())
+        .or(last.filter(|at| at.is_finite()));
+    let Some(at) = at else {
+        return;
+    };
+    let to = Pose::from_translation(at);
+    rb.set_position(to, false);
+    rb.set_next_kinematic_position(to);
+    rb.set_enabled(true);
+    let global = region.global(at);
+    engine_core::log::warn!(
+        "physics: character {e:?} was switched off (non-finite); back on at ({:.1}, {:.1}, {:.1})",
+        global.x,
+        global.y,
+        global.z
+    );
+    let entry = sim.characters.get_mut(&e).unwrap();
+    entry.rest = None;
+    entry.platform = None;
 }
 
 /// Steps a character standing still on fixed ground skips its move between full ones: its
@@ -539,4 +581,70 @@ fn move_one(sim: &mut Simulation, region_id: RegionId, e: Entity, gravity: &Grav
     let entry = sim.characters.get_mut(&e).unwrap();
     entry.state = state;
     entry.rest = rest;
+}
+
+#[cfg(test)]
+mod tests {
+    use engine_core::math::{DVec3, Vec3};
+    use engine_core::prelude::*;
+    use engine_core::time::TimeSource;
+    use engine_world::physics::{
+        CharacterController, CharacterMove, Collider, PhysicsQueries, QueryFilter, RigidBody,
+    };
+
+    #[test]
+    fn a_character_switched_off_is_switched_back_on_where_it_stood() {
+        let mut app = App::new();
+        app.add_plugins(engine_world::WorldPlugin);
+        app.add_plugins(crate::PhysicsPlugin);
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.world.resource_mut::<FixedTime>().set_hz(60.0);
+        app.world.spawn((
+            Transform::from_xyz(0.0, -0.5, 0.0),
+            RigidBody::fixed(),
+            Collider::cuboid(Vec3::new(30.0, 0.5, 30.0)),
+        ));
+        let hero = app
+            .world
+            .spawn((
+                Transform::from_xyz(2.0, 0.92, 0.0),
+                CharacterController::default(),
+                CharacterMove { velocity: -Vec3::Y },
+            ))
+            .id();
+        for _ in 0..20 {
+            app.update();
+        }
+        let seen = |app: &App| {
+            let q = app.world.resource::<PhysicsQueries>().clone();
+            q.raycast(
+                DVec3::new(2.0, 10.0, 0.0),
+                -Vec3::Y,
+                40.0,
+                &QueryFilter::default(),
+            )
+            .map(|h| h.entity)
+        };
+        assert_eq!(seen(&app), Some(hero));
+        // As Rapier's quarantine leaves a body whose state went non-finite.
+        {
+            let shared = app.world.resource::<crate::SharedSimulation>().0.clone();
+            let mut sim = shared.write();
+            let c = &sim.characters[&hero];
+            let (rid, body) = (c.region, c.body);
+            sim.region_mut(rid).world.bodies[body].set_enabled(false);
+        }
+        for step in 0..20 {
+            app.update();
+            if step > 0 {
+                assert_eq!(seen(&app), Some(hero), "step {step}: nothing can hit it");
+            }
+        }
+        let at = app.world.get::<Transform>(hero).unwrap().translation;
+        assert!((at - DVec3::new(2.0, 0.92, 0.0)).length() < 0.01, "{at:?}");
+    }
 }

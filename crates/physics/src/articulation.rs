@@ -175,10 +175,13 @@ pub(crate) fn after_step(world: &mut PhysicsWorld, last: &mut Links) {
             for link in mb.links() {
                 let h = link.rigid_body_handle();
                 let at = *link.local_to_world();
-                if world
-                    .bodies
-                    .get(h)
-                    .is_some_and(|rb| !same_pose(rb.position(), &at))
+                // (Never a non-finite one: Rapier's quarantine has put the body back where
+                // it was, and `Simulation::after_quarantine` takes the articulation apart.)
+                if at.is_finite()
+                    && world
+                        .bodies
+                        .get(h)
+                        .is_some_and(|rb| rb.is_enabled() && !same_pose(rb.position(), &at))
                     && let Some(rb) = world.bodies.get_mut(h)
                 {
                     rb.set_position(at, false);
