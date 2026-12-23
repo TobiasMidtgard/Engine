@@ -7217,6 +7217,101 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
+        Step {
+            name: "334_steal_prompt",
+            // Half past eleven at night in Halfbell's stable, crouched by Tuva (fed an apple
+            // earlier, so she takes no notice): "Steal Tuva" (round 35).
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                to_hour(w, 23.5);
+                let now = engine_rpg::reputation::game_hours(w);
+                w.get_resource_or_insert_with(crate::uneasy::HorseTreats::default)
+                    .feed("tuva", now);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [0.3, 0.0, 6.9],
+                    [-0.3, 0.0, 1.0],
+                    2.8,
+                    -0.14,
+                );
+                crouch_soon(w);
+                do_soon(w, 3, |w| turn_camera(w, 0.6, 2.9, -0.16));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "335_stolen",
+            // E: up on her and away, a stolen horse ("Tuva stolen").
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| {
+                    let (Some(h), Some(t)) = (hero(w), crate::riding::horse_named(w, "tuva"))
+                    else {
+                        tracing::warn!("tour: no Tuva");
+                        return;
+                    };
+                    w.write_message(engine::world::Interact {
+                        actor: h,
+                        target: t,
+                        from: DVec3::ZERO,
+                    });
+                });
+                do_soon(w, 40, |w| turn_camera(w, 1.0, 4.4, -0.12));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "336_known",
+            // Nine the next morning, riding her across the yard: a stable hand looks up from
+            // his work and knows her. "That's Imke's Tuva! Horse thief!"
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                to_hour(w, 9.0);
+                call(w, "game.people", json!({"spawn": "pim"}));
+                let site = *w.resource::<stage::Site>();
+                let ride_at = site.at(crate::halfbell::HALFBELL + DVec3::new(-3.6, 0.0, 1.2));
+                if let Some(t) = crate::riding::horse_named(w, "tuva") {
+                    let yaw = std::f32::consts::FRAC_PI_2;
+                    if let Some(mut x) = w.get_mut::<crate::riding::Horse>(t) {
+                        x.yaw = yaw;
+                        x.speed = 0.0;
+                    }
+                    let tr = Transform::from_translation(ride_at)
+                        .with_rotation(Quat::from_rotation_y(yaw));
+                    w.entity_mut(t).insert((tr, GlobalTransform::from(tr)));
+                }
+                do_soon(w, 3, |w| {
+                    let site = *w.resource::<stage::Site>();
+                    if let Some(p) = named(w, "Pim Hale") {
+                        let at = site.at(crate::halfbell::HALFBELL + DVec3::new(-4.4, 0.0, 6.2));
+                        let tr = Transform::from_translation(at)
+                            .with_rotation(Quat::from_rotation_y(0.0));
+                        w.entity_mut(p).insert((tr, GlobalTransform::from(tr)));
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 2.3, 5.4, -0.12));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "337_shut_on_the_thief",
+            // The hue up after the horse thief, and Halfbell's gate swung shut in their face
+            // (round 34): "Shut the gate! Nobody out!"
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 0.15, 5.0, -0.1));
+            },
+            frames: 130,
+            check: None,
+        },
     ]
 }
 

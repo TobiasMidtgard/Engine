@@ -168,6 +168,9 @@ pub struct Steed {
     pub yaw: f32,
     /// Metres ridden at each of trot, canter and gallop, toward the next skill use.
     pub ridden_m: [f32; 3],
+    /// Stolen from this place (where it was sold), if it was (the game's horse theft).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stolen_from: Option<String>,
 }
 
 impl Default for Steed {
@@ -180,6 +183,7 @@ impl Default for Steed {
             at: None,
             yaw: 0.0,
             ridden_m: [0.0; 3],
+            stolen_from: None,
         }
     }
 }

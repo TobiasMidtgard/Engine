@@ -35,9 +35,15 @@ fn filled(world: &mut World) -> bool {
         })
 }
 
-/// Fill the basin once the Valley is there (`Startup`).
+/// Fill the basin once the Valley is there (`Startup`). `RPG_DRY_LAKE=1` leaves it dry, for
+/// tour renders that don't show it: the water module reads a ground-bedded lake's bed again
+/// every step there, slower and slower (reported to its thread).
 fn fill(world: &mut World) {
     if world.get_resource::<GameArgs>().is_none_or(|a| a.yard) || filled(world) {
+        return;
+    }
+    if std::env::var("RPG_DRY_LAKE").is_ok_and(|v| v == "1") {
+        tracing::info!("lake: left dry (RPG_DRY_LAKE)");
         return;
     }
     world.spawn((

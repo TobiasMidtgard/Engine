@@ -1280,7 +1280,7 @@ pub fn whistle_for(world: &mut World, h: Entity) -> Option<Entity> {
     Some(e)
 }
 
-/// E on a horse: buy it, get up, or get down (`Update`).
+/// E on a horse: buy it (or steal it, crouched), get up, or get down (`Update`).
 fn use_horses(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
     let presses: Vec<Interact> = match world.get_resource::<Messages<Interact>>() {
         Some(m) => seen.read(m).copied().collect(),
@@ -1311,6 +1311,10 @@ fn use_horses(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
         }
         let mine = world.get::<Steeds>(h).is_some_and(|s| s.has(&x.def.id));
         if !mine && x.def.price > 0 {
+            if crate::horsethief::sneaking(world, h) {
+                crate::horsethief::steal(world, h, p.target);
+                continue;
+            }
             match horses::buy(world, h, &x.def.id) {
                 Ok(def) => {
                     call(world, p.target, "whinny", 0.2);
@@ -1336,17 +1340,22 @@ fn capital(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// What E says at each horse (`Update`): buy it (and for what), ride it, get down.
+/// What E says at each horse (`Update`): buy it (and for what), steal it (crouched), ride
+/// it, get down.
 fn prompts(world: &mut World) {
     let Some(h) = hero(world) else { return };
     let steeds = world.get::<Steeds>(h).cloned().unwrap_or_default();
     let up = world.get::<Mounted>(h).map(|m| m.horse);
+    let sneaking = crate::horsethief::sneaking(world, h);
     let mut q = world.query::<(Entity, &Horse, &mut Interactable)>();
     for (e, x, mut i) in q.iter_mut(world) {
         let verb = if up == Some(e) {
             "Get down".to_string()
         } else if steeds.has(&x.def.id) || x.def.price == 0 {
             format!("Ride {}", x.def.name)
+        } else if sneaking {
+            // Crouched: taken, not bought (horsethief.rs).
+            format!("Steal {}", x.def.name)
         } else {
             format!(
                 "Buy {}, {} ({})",

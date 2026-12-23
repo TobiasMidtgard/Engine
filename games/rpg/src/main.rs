@@ -73,6 +73,7 @@ mod hearing;
 mod held;
 mod helped;
 mod homes;
+mod horsethief;
 mod hud;
 mod hunt;
 mod killcam;
@@ -393,6 +394,7 @@ fn main() {
     flocks::register(&mut app);
     gates::register(&mut app);
     uneasy::register(&mut app);
+    horsethief::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
     strikes::register(&mut app);
