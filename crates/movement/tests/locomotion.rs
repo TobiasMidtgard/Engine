@@ -3403,6 +3403,105 @@ fn sprint_and_jump_held_goes_on_from_a_rope_s_end_over_the_mast_onto_the_next_ro
 }
 
 #[test]
+fn a_stick_turned_before_a_rope_s_end_takes_the_rope_that_leaves_its_mast_that_way() {
+    let mut app = app();
+    // A rope to a mast, and from that mast a rope back at 45 degrees to a third.
+    mast(&mut app, -8.5, 8.5, 12.0);
+    mast(&mut app, 0.0, 0.0, 12.0);
+    mast(&mut app, -12.0, 0.0, 12.0);
+    let first = rope_between(
+        &mut app,
+        Vec3::new(-8.5, 11.2, 8.5),
+        Vec3::new(0.0, 11.2, 0.0),
+    );
+    let next = rope_between(
+        &mut app,
+        Vec3::new(0.0, 11.2, 0.0),
+        Vec3::new(-12.0, 11.2, 0.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(-8.0, 10.51, 8.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    let along = Vec3::new(1.0, 0.0, -1.0).normalize();
+    intent(&mut app, c, |i| {
+        i.direction = along;
+        i.sprint = true;
+        i.jump = true;
+    });
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    assert_eq!(on_a_line(&app.world, c), Some(first));
+    // A good step before the mast the stick turns the way the next rope goes.
+    run_until(&mut app, 6.0, |w| {
+        w.get::<Transform>(c).unwrap().translation.x > -0.85
+    });
+    intent(&mut app, c, |i| i.direction = -Vec3::X);
+    let (mut back, mut lowest) = (f64::MAX, f64::MAX);
+    run_until(&mut app, 2.5, |w| {
+        let at = w.get::<Transform>(c).unwrap().translation;
+        if on_a_line(w, c) == Some(first) {
+            back = back.min(at.x);
+        }
+        lowest = lowest.min(at.y);
+        on_a_line(w, c) == Some(next)
+    });
+    let at = pos(&app, c);
+    assert_eq!(
+        on_a_line(&app.world, c),
+        Some(next),
+        "on the next rope: {at:.2?}"
+    );
+    assert!(back > -1.1, "not back along the rope it came by: {back:.2}");
+    assert!(lowest > 11.5, "not by the nest's floor: {lowest:.2}");
+    // And along it to the third mast's nest.
+    run_until(&mut app, 8.0, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        m.grounded && (at.x + 12.0).abs() < 0.9 && (at.y - 10.5).abs() < 0.1,
+        "in the third nest: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
+#[test]
+fn a_stick_turned_before_a_rope_s_end_at_nothing_goes_on_to_the_nest_under_the_end() {
+    let mut app = app();
+    let (first, _, c) = ropes_from_mast_to_mast(&mut app, 0.5, 0.5);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+        i.jump = true;
+    });
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    assert_eq!(on_a_line(&app.world, c), Some(first));
+    // A good step before the middle mast the stick turns where no rope goes.
+    run_until(&mut app, 6.0, |w| {
+        w.get::<Transform>(c).unwrap().translation.x > 10.8
+    });
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::new(-1.0, 0.0, 1.0).normalize()
+    });
+    let mut back = f64::MAX;
+    run_until(&mut app, 3.0, |w| {
+        back = back.min(w.get::<Transform>(c).unwrap().translation.x);
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(back > 10.5, "not back along the rope: {back:.2}");
+    assert!(
+        m.grounded && (at.x - 12.0).abs() < 0.9 && (at.y - 10.5).abs() < 0.1,
+        "in the middle mast's nest: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
+#[test]
 fn a_rope_is_not_leapt_at_where_its_mast_stands_in_the_way() {
     let mut app = app();
     // In the nest behind the mast, the rope leaving from the mast's other side.

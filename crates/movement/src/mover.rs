@@ -446,6 +446,10 @@ pub struct Mover {
     /// that is for a jump that is pressed).
     #[serde(skip)]
     pub(crate) free_fly: bool,
+    /// Seconds left of a step down off a line's end onto the floor under it with the stick
+    /// turned another way: the stick does not steer the fall past that floor.
+    #[serde(skip)]
+    pub(crate) drop_held: f32,
     /// That jump is at a wall to run along over a gap: the wall run is its own, and a leap
     /// off the wall where there is a floor to land on.
     #[serde(skip)]
@@ -616,6 +620,7 @@ impl Default for Mover {
             free_wait: 0.0,
             free_press: false,
             free_fly: false,
+            drop_held: 0.0,
             free_wall: false,
             free_into: None,
             free_spot: 0.0,

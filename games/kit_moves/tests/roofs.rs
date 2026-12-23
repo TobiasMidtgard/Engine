@@ -1634,7 +1634,8 @@ fn tour(points: &[DVec3], every: usize) -> Tour {
                     how.insert(h);
                 }
                 let past = (now - to).dot(way.as_dvec3()) > 0.0 && level(now, to) < 2.5;
-                let on = h == "air" || (end && h == "line");
+                // (Nor on the rungs up to it.)
+                let on = h == "air" || h == "ladder" || (end && h == "line");
                 if (level(now, to) < 1.5 || past) && (now.y - to.y).abs() < 3.0 && !on {
                     break true;
                 }

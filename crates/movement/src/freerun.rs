@@ -133,6 +133,9 @@ pub(crate) fn step(
     // either.)
     let reeling = m.recover.0 > 0.0 || m.roll.is_some();
     // (A foot that only touches a lip on the way down has not landed.)
+    if holding || grounded {
+        m.drop_held = 0.0;
+    }
     if holding || (grounded && m.free_wait <= 0.0) {
         m.free_fly = false;
         m.free_wall = false;

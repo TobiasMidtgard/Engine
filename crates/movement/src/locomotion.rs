@@ -1850,7 +1850,13 @@ fn step_one(
         .map(|n| n.normalize())
         .filter(|n| wish.dot(*n) < 0.0)
         .map_or(wish, |n| wish - n * wish.dot(n));
-    let vh = air_steer(m, p, flat(v, up), steer, dt);
+    let vh = if m.drop_held > 0.0 {
+        // (A step down off a line's end onto the floor under it: not steered past it.)
+        m.drop_held -= dt;
+        flat(v, up)
+    } else {
+        air_steer(m, p, flat(v, up), steer, dt)
+    };
     // Stepped off an edge at a crouch (going down, with care): down by the wall, onto what
     // stands out under the edge, not out past it at a walk.
     let vh = if intent.crouch && !m.jumped && vh.length() < p.crouch_speed + 1.0 {

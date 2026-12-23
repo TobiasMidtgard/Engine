@@ -49,6 +49,17 @@ const STEP_DOWN: f32 = 2.4;
 const FREE_ACROSS: f32 = 0.5;
 /// How long the stick is held so before the leap, s.
 const FREE_OFF_SECS: f32 = 0.25;
+/// A free run this near the end it walks toward, m, with its stick turned off the line and
+/// not straight back, stops and looks that way for the next line from there.
+const TURN_NEAR: f32 = 2.0;
+/// The stick's part against the way walked from which it says back along the line.
+const TURN_BACK: f32 = 0.9;
+/// How long a step down off the end is not steered by a stick that points another way, s.
+const STEP_DOWN_SECS: f32 = 0.8;
+/// `LineWalk::off` of one who looked that way and found nothing: back along the line.
+const LOOKED: f32 = -1.0;
+/// `LineWalk::off` of one who found nothing that way but a floor under the end: on to it.
+const TO_THE_END: f32 = -2.0;
 
 /// Fastest along a line of this kind and width (sprint held: `sprint`), m/s.
 pub fn speed_cap(kind: ElementKind, width: f32, sprint: bool) -> f32 {
@@ -232,6 +243,14 @@ pub(crate) fn capture(
     None
 }
 
+/// Whether there is a floor to stand on a step down from `at` (a rope made fast over a
+/// crow's nest, a beam let into a wall over a gallery).
+fn floor_under(probe: &Probe, up: Vec3, at: DVec3) -> bool {
+    probe
+        .ray(at + (up * 0.3).as_dvec3(), -up, STEP_DOWN + 0.3)
+        .is_some_and(|h| h.normal.dot(up) > 0.7)
+}
+
 /// One step on the line walked.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn step(
@@ -301,19 +320,46 @@ pub(crate) fn step(
         && input.sprint
         && !input.crouch
         && flat(input.wish, up).length() > 0.3;
-    let free = held && (push.abs() < FREE_ACROSS || ended);
-    w.off = if free { w.off + dt } else { 0.0 };
+    // Near the end walked toward, the stick turned off the line but not straight back: it
+    // asks for what leaves that way from there (the next rope from the same mast). The
+    // walker stops and leaps at it; with nothing there the stick's part along the line
+    // counts again and it walks back; unless there is a floor under the end (a mast's nest):
+    // then it walks on to the end and steps down, to go on that way from there.
+    let left = if w.heading > 0.0 { len - w.s } else { w.s };
+    let against = -push * w.heading;
+    let turned = held && left < TURN_NEAR && (FREE_ACROSS..TURN_BACK).contains(&against);
+    let free = held && (push.abs() < FREE_ACROSS || ended || turned);
+    w.off = match free {
+        false => 0.0,
+        true if w.off < 0.0 => w.off,
+        true => w.off + dt,
+    };
     if w.off >= FREE_OFF_SECS && w.secs > 0.3 {
         w.off = 0.0;
-        if let Some(l) = crate::freerun::off_line(m, p, b, probe, input, w.element, moving, true) {
+        if let Some(l) = crate::freerun::off_line(m, p, b, probe, input, w.element, moving, !turned)
+        {
             crate::traverse::let_go(m, Some(w.element), 0.35);
             m.jump_buffer = 0.0;
             out.impact(b.entity, ImpactKind::Launch, b.feet(), up, 0.0);
             return crate::target::launch(m, b, l, out);
         }
+        if turned {
+            let end = if w.heading > 0.0 { e.b } else { e.a };
+            let beyond = end + (dir * w.heading * 0.4).as_dvec3();
+            w.off = if floor_under(probe, up, beyond) {
+                TO_THE_END
+            } else {
+                LOOKED
+            };
+        }
     }
+    let on = turned && w.off < (LOOKED + TO_THE_END) * 0.5;
     let cap = speed_cap(e.kind, e.width, input.sprint);
-    let want = if push.abs() > 0.2 {
+    let want = if turned && w.off >= 0.0 {
+        0.0
+    } else if on {
+        cap * w.heading
+    } else if push.abs() > 0.2 {
         cap * push.clamp(-1.0, 1.0)
     } else {
         0.0
@@ -393,18 +439,18 @@ pub(crate) fn step(
         }
         // A floor a step down from the end (a rope made fast over a crow's nest, a beam
         // let into a wall over a gallery): step off down onto it, still asked to go on.
-        let floor_under = |at: DVec3| {
-            probe
-                .ray(at + (up * 0.3).as_dvec3(), -up, STEP_DOWN + 0.3)
-                .is_some_and(|h| h.normal.dot(up) > 0.7)
-        };
-        let ahead = floor_under(beyond);
-        if push * w.speed.signum() > 0.5 && (ahead || floor_under(b.feet())) {
+        let ahead = floor_under(probe, up, beyond);
+        let under = floor_under(probe, up, b.feet());
+        if (on || push * w.speed.signum() > 0.5) && (ahead || under) {
             crate::traverse::let_go(m, Some(w.element), 0.8);
             // (Down onto the floor, not onto whatever the line is made fast to.)
             m.grab_cooldown = m.grab_cooldown.max(0.5);
             out.trigger(b.entity, "step_down");
-            return if ahead {
+            if on {
+                // (The stick points another way: it does not steer the step past the floor.)
+                m.drop_held = STEP_DOWN_SECS;
+            }
+            return if ahead && !(on && under) {
                 dir * w.speed.signum() * 1.5
             } else {
                 Vec3::ZERO
@@ -412,6 +458,9 @@ pub(crate) fn step(
         }
         w.s = w.s.clamp(0.0, len);
         w.speed = 0.0;
+        if on {
+            w.off = LOOKED;
+        }
     }
     // Balance: an inverted pendulum pushed about by speed and the line, held up by an
     // automatic controller.
