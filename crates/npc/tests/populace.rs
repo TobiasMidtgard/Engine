@@ -1958,14 +1958,35 @@ fn smoke_in_the_market_puts_strollers_down_where_they_walk_and_they_stroll_on_af
     let (mut app, _folk) = lagoon_with(9.9, 1.0, 12);
     app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
     seconds(&mut app, 20.0);
-    let strollers: Vec<Entity> = app
-        .world
-        .query_filtered::<(Entity, &engine_world::MoveIntent), With<CrowdAgent>>()
-        .iter(&app.world)
-        .filter(|(_, m)| m.direction.length() > 0.1)
-        .map(|(e, _)| e)
-        .take(4)
-        .collect();
+    // Those walking somewhere a way off (not a step from a stall they were making for, where
+    // they would rightly browse on waking).
+    let walking = |app: &mut App| -> Vec<Entity> {
+        app.world
+            .query::<(Entity, &Transform, &engine_world::MoveIntent, &CrowdAgent)>()
+            .iter(&app.world)
+            .filter(|(_, t, m, a)| {
+                use engine_npc::crowd::Errand;
+                let goal = match a.errand {
+                    Errand::Stroll { to } => Some(to),
+                    Errand::Browse { at, .. } => Some(at),
+                    _ => None,
+                };
+                m.direction.length() > 0.1 && goal.is_some_and(|g| flat(g, t.translation) > 6.0)
+            })
+            .map(|(e, ..)| e)
+            .take(4)
+            .collect()
+    };
+    // (Waiting, if need be, for a time when some are on their way: at a given moment most
+    // may be at the stalls or talking.)
+    let mut strollers = walking(&mut app);
+    for _ in 0..40 {
+        if strollers.len() >= 2 {
+            break;
+        }
+        seconds(&mut app, 1.0);
+        strollers = walking(&mut app);
+    }
     assert!(strollers.len() >= 2, "a crowd walking: {}", strollers.len());
     for &e in &strollers {
         app.world

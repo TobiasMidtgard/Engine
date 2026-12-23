@@ -1145,7 +1145,7 @@ pub(crate) fn move_crowds(
         if matches!(a.mood, Mood::Calm)
             && a.slot == 0
             && matches!(a.errand, Errand::Stroll { .. })
-            && let Some(&(other, ..)) = s.seen.iter().find(|x| {
+            && let Some(&(other, _, _, theirs, _)) = s.seen.iter().find(|x| {
                 x.0 != me
                     && x.3 != a.group
                     && !x.4
@@ -1153,8 +1153,9 @@ pub(crate) fn move_crowds(
                     && x.2.length() > 0.3
             })
         {
-            // Both sides decide alike: by the pair, not by who saw whom first.
-            let pair = if me < other { (me, other) } else { (other, me) };
+            // Both sides decide alike: by the pair of groups, not by who saw whom first (nor
+            // by entity ids, which shift with anything else spawned).
+            let pair = (a.group.min(theirs), a.group.max(theirs));
             let k = (mix((pair, (now / 10.0) as i64)) >> 11) as f64 / (1u64 << 53) as f64;
             if k < CHAT_CHANCE {
                 let until = now + CHAT_S.0 + (CHAT_S.1 - CHAT_S.0) * k / CHAT_CHANCE;
