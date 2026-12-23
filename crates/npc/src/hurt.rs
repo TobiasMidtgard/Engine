@@ -15,8 +15,11 @@
 //!   sees it within [`SEE_M`] comes over. Only once the street is calm: nobody comes while
 //!   they are caught up in a hue and cry, a fire, a fright. Nobody in [`ALONE_S`]: it gets
 //!   up alone and limps home.
-//! * **Seen to.** One knocked flat: the helper kneels by its chest ([`TEND_S`], `kneel`,
-//!   "Easy now, I've got you"), then it comes round and gets up (`get_up_back`) and the
+//! * **Seen to.** One knocked flat: the helper kneels at its right and gives it water,
+//!   raising its head ([`Aid::Water`]: `give_drink` with `drink_given_downed`), or binds the
+//!   thigh of the leg it will limp on ([`Aid::Bind`]: `bind_leg` with `leg_bound_downed`), or
+//!   with no room at its right kneels by its chest ([`TEND_S`], `kneel`); "Easy now, I've got
+//!   you". Then it comes round and gets up (`get_up_back`) and the
 //!   helper takes it at its right side. One sitting slumped: the helper stands at its right
 //!   side and gets it up with its arm over the shoulders (triggers `help_up` and `helped_up`;
 //!   the animation module's support clips).
@@ -100,6 +103,15 @@ pub const KNEEL_M: f64 = 0.47;
 /// (`SUPPORTED_AT`).
 pub const HELPER_AT: DVec3 = DVec3::new(0.44, 0.0, -0.06);
 pub const SUPPORTED_AT: DVec3 = DVec3::new(-0.44, 0.0, 0.06);
+/// First aid where it fell (the animation's `give_drink` / `drink_given_downed` and
+/// `bind_leg` / `leg_bound_downed`): the helper kneels at its right, by the head to give it
+/// water or by the thigh to bind it (m, its frame: the animation's `WATERER_AT_DOWNED`,
+/// `BINDER_AT_DOWNED`), turned a quarter left of the way it faces, so facing it.
+pub const WATERER_AT: DVec3 = DVec3::new(0.56, 0.0, 1.35);
+pub const BINDER_AT: DVec3 = DVec3::new(0.5, 0.0, 0.49);
+/// How long the water and the binding take (the clips', s), with a breath after.
+pub const DRINK_S: f64 = 6.8 + 0.4;
+pub const BIND_S: f64 = 7.6 + 0.4;
 
 fn mix(parts: impl std::hash::Hash) -> u64 {
     crate::errands::mix(parts)
@@ -176,6 +188,18 @@ enum Stage {
     Limping { since: f64 },
 }
 
+/// How the helper sees to one knocked flat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Aid {
+    /// Kneels by its chest a while (no room at its right).
+    #[default]
+    Kneel,
+    /// Raises its head and gives it water.
+    Water,
+    /// Binds its right thigh (the leg it limps on).
+    Bind,
+}
+
 /// One hurt and down (or on its way home).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Case {
@@ -193,6 +217,8 @@ pub struct Case {
     lame: usize,
     /// The side its helper kneels on (+1 its right).
     side: f64,
+    /// How the helper sees to it.
+    pub aid: Aid,
     next_call: f64,
     calls: u64,
     /// Those who set out to help and gave up.
@@ -237,6 +263,16 @@ impl Case {
 
     /// Where the helper kneels by one knocked flat, and the way it faces.
     fn kneel(&self) -> (DVec3, Vec3) {
+        let aid_at = match self.aid {
+            Aid::Water => Some(WATERER_AT),
+            Aid::Bind => Some(BINDER_AT),
+            Aid::Kneel => None,
+        };
+        if let Some(local) = aid_at {
+            let turned = self.yaw + std::f32::consts::FRAC_PI_2;
+            let f = Quat::from_rotation_y(turned) * Vec3::NEG_Z;
+            return (in_frame(self.at, self.yaw, local), f);
+        }
         let f = self.facing();
         let right = DVec3::new(-f.z, 0.0, f.x);
         let chest = self.at - f * CHEST_M;
@@ -298,7 +334,14 @@ impl Case {
             _ => false,
         };
         [
-            ("kneel", if self.tended() { 1.0 } else { 0.0 }),
+            (
+                "kneel",
+                if self.tended() && self.aid == Aid::Kneel {
+                    1.0
+                } else {
+                    0.0
+                },
+            ),
             ("supporting", if holding { 1.0 } else { 0.0 }),
         ]
     }
@@ -432,6 +475,7 @@ impl Hurt {
             door: None,
             lame: (h % 2) as usize,
             side: 1.0,
+            aid: Aid::Kneel,
             next_call: now + between(h / 3, [2.0, 4.0]),
             calls: 0,
             tried: Vec::new(),
@@ -612,9 +656,25 @@ impl Hurt {
                         } else {
                             near_side
                         };
+                        // First aid at its right where there is room for it: the thigh it
+                        // limps on bound, else water.
+                        let mut aid_room = |local: DVec3| {
+                            clear(in_frame(c.at, c.yaw, local))
+                                && clear(in_frame(c.at, c.yaw, local + DVec3::X * 0.4))
+                        };
+                        let aid = if c.how != How::Flat {
+                            Aid::Kneel
+                        } else if c.lame == 1 && aid_room(BINDER_AT) {
+                            Aid::Bind
+                        } else if aid_room(WATERER_AT) {
+                            Aid::Water
+                        } else {
+                            Aid::Kneel
+                        };
                         let (who, fpos) = (f.who, f.pos);
                         let c = &mut self.cases[k];
                         c.side = side;
+                        c.aid = aid;
                         c.stage = Stage::Coming {
                             helper: who,
                             since: now,
@@ -650,6 +710,17 @@ impl Hurt {
                         match c.how {
                             How::Flat => {
                                 self.said.push((h, hf.pos, BarkLine::EasyNow));
+                                match c.aid {
+                                    Aid::Water => {
+                                        self.triggers.push((h, "give_drink"));
+                                        self.triggers.push((c.who, "drink_given_downed"));
+                                    }
+                                    Aid::Bind => {
+                                        self.triggers.push((h, "bind_leg"));
+                                        self.triggers.push((c.who, "leg_bound_downed"));
+                                    }
+                                    Aid::Kneel => {}
+                                }
                                 self.cases[k].stage = Stage::Tending {
                                     helper: h,
                                     since: now,
@@ -672,7 +743,12 @@ impl Hurt {
                         self.cases[k].stage = Stage::Down { since: now };
                         continue;
                     }
-                    if now - since >= TEND_S {
+                    let secs = match c.aid {
+                        Aid::Water => DRINK_S,
+                        Aid::Bind => BIND_S,
+                        Aid::Kneel => TEND_S,
+                    };
+                    if now - since >= secs {
                         if let Some(hf) = helper {
                             self.said.push((h, hf.pos, BarkLine::LeanOnMe));
                         }

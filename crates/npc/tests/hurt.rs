@@ -84,7 +84,14 @@ fn knocked_flat_in_the_market_her_own_come_see_to_her_and_walk_her_home_to_bed()
         if tended_at.is_none() && !told(&app, "tended").is_empty() {
             tended_at = Some(k);
         }
-        if tended_at.is_some() && param(&app, smith, "kneel") == 1.0 {
+        let tending = app
+            .world
+            .resource::<Hurt>()
+            .case_of(wife)
+            .is_some_and(|c| c.tended());
+        if tended_at.is_some() && tending {
+            // (Settled at her side.)
+            seconds(&mut app, 0.6);
             kneeling = true;
             break;
         }
@@ -99,13 +106,26 @@ fn knocked_flat_in_the_market_her_own_come_see_to_her_and_walk_her_home_to_bed()
     assert_eq!(t[0].actor, Some(smith), "not her own household");
     assert!(kneeling, "he didn't kneel by her");
     assert!(eased);
-    // By her chest, not her feet.
-    let chest = lies
-        - (app.world.get::<Transform>(wife).unwrap().rotation * Vec3::NEG_Z)
-            .as_dvec3()
-            .with_y(0.0)
-            * hurt::CHEST_M;
-    assert!(flat(pos(&app, smith), chest) < 0.8, "kneels away from her");
+    // At her head with water, or by the leg she limps on to bind it: at her right, turned to
+    // her; or (no room there) by her chest.
+    let c = app.world.resource::<Hurt>().case_of(wife).cloned().unwrap();
+    let her = app.world.get::<Transform>(wife).unwrap().rotation;
+    let ahead = (her * Vec3::NEG_Z).as_dvec3().with_y(0.0);
+    let spot = match c.aid {
+        hurt::Aid::Water => hurt::in_frame(lies, c.yaw, hurt::WATERER_AT),
+        hurt::Aid::Bind => hurt::in_frame(lies, c.yaw, hurt::BINDER_AT),
+        hurt::Aid::Kneel => lies - ahead * hurt::CHEST_M,
+    };
+    eprintln!("aid {:?}", c.aid);
+    assert_ne!(
+        c.aid,
+        hurt::Aid::Kneel,
+        "room enough in the market for first aid"
+    );
+    assert!(flat(pos(&app, smith), spot) < 0.5, "kneels away from her");
+    let his = (app.world.get::<Transform>(smith).unwrap().rotation * Vec3::NEG_Z).as_dvec3();
+    let right = DVec3::new(-ahead.z, 0.0, ahead.x);
+    assert!(his.dot(-right) > 0.9, "not turned to her: {his:.2?}");
     // She comes round, gets up and is walked home on his arm.
     let mut led = 0;
     let mut gap = (f64::MAX, 0.0f64);
