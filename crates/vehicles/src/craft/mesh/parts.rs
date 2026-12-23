@@ -3500,9 +3500,8 @@ fn open_cockpit(d: &mut Drawn, l: f32, w: f32, ht: f32, paint: Paint) {
     orient(&mut screen, |p| {
         Vec3::new(0.0, 0.0, -1.0) + Vec3::new(p.x, 0.0, 0.0) * 0.2
     });
-    let mut inner = screen.clone();
-    toolkit::flip_faces(&mut inner);
-    d.add(Mat::Glass, merged([screen, inner]));
+    // Smoked acrylic you can see the helm through (two-sided, so one sheet).
+    d.add(Mat::CarGlass, screen);
     d.add(Mat::Chrome, pipe(&rows[1], 0.016, 8));
     for end in [0, n] {
         d.add(Mat::Chrome, pipe(&[rows[0][end], rows[1][end]], 0.016, 8));
@@ -3569,6 +3568,48 @@ fn open_cockpit(d: &mut Drawn, l: f32, w: f32, ht: f32, paint: Paint) {
             vinyl,
             rbox_rot(back_c, Vec3::new(seat_w, ht * 0.25, 0.06), 0.05, back_q),
         );
+        // A bucket's side bolsters on the cushion and the back, and pleats sewn across
+        // both in a shade darker.
+        let pleat = Mat::Satin(0xd3ccb9);
+        for side in [-1.0f32, 1.0] {
+            d.add(
+                vinyl,
+                rbox(
+                    Vec3::new(x + side * seat_w * 0.82, base_y + 0.05, zs),
+                    Vec3::new(seat_w * 0.2, 0.05, seat_w * 0.9),
+                    0.04,
+                ),
+            );
+            d.add(
+                vinyl,
+                rbox_rot(
+                    back_c + back_q * Vec3::new(side * seat_w * 0.82, 0.0, -0.05),
+                    Vec3::new(seat_w * 0.2, ht * 0.24, 0.06),
+                    0.04,
+                    back_q,
+                ),
+            );
+        }
+        for k in 0..3 {
+            let f = (k as f32 - 1.0) * 0.5;
+            d.add(
+                pleat,
+                rbox(
+                    Vec3::new(x, base_y + 0.061, zs + f * seat_w * 0.9),
+                    Vec3::new(seat_w * 0.6, 0.004, 0.008),
+                    0.003,
+                ),
+            );
+            d.add(
+                pleat,
+                rbox_rot(
+                    back_c + back_q * Vec3::new(0.0, f * ht * 0.3 - ht * 0.04, -0.061),
+                    Vec3::new(seat_w * 0.6, 0.008, 0.004),
+                    0.003,
+                    back_q,
+                ),
+            );
+        }
         d.add(
             piping,
             rbox_rot(
