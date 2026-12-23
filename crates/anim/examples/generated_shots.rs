@@ -814,8 +814,12 @@ fn main() {
         camp(&models, &out, width, height);
         return;
     }
+    if mode == "lead" {
+        ford(&models, &out, width, height, true);
+        return;
+    }
     if mode == "ford" {
-        ford(&models, &out, width, height);
+        ford(&models, &out, width, height, false);
         return;
     }
     if mode == "alms" {
@@ -19296,13 +19300,16 @@ fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
 /// A ford of an afternoon: four cross a river on foot both ways, slowing as it deepens to
 /// the waist, and a fifth stands knee-deep before wading on. The game's part, as the town's
 /// will be: each frame `wade` is the water's depth at the feet over the height. `FORD_OFF=1`
-/// plays what there was before: the same people walking upright through it.
-fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
-    use engine_anim::build::humanoid::{WADE, WAIST_DEEP};
+/// plays what there was before: the same people walking upright through it. With `lead`
+/// (mode `lead`) a mother and her daughter and a father and his son cross hand in hand
+/// instead (`LEAD_ONLY`, `LEAD_FILM`).
+fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32, lead: bool) {
+    use engine_anim::build::humanoid::{HOLD_HANDS, WADE, WAIST_DEEP};
     std::fs::create_dir_all(out).expect("output directory");
-    let before = std::env::var("FORD_OFF").is_ok();
-    let film = std::env::var("FORD_FILM").is_ok();
-    let only = std::env::var("FORD_ONLY").ok();
+    let mode = if lead { "LEAD" } else { "FORD" };
+    let before = std::env::var(format!("{mode}_OFF")).is_ok();
+    let film = std::env::var(format!("{mode}_FILM")).is_ok();
+    let only = std::env::var(format!("{mode}_ONLY")).ok();
     let mut s = stage(width, height);
     {
         let w = &mut s.app.world;
@@ -19418,7 +19425,8 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
             Quat::from_rotation_z(0.07 * ((i % 5) as f32 - 2.0)),
         );
     }
-    // (who, start x, z, direction along x, sets off, stops at x for a while (or never)).
+    // (who, start x, z, direction along x, sets off, stops at x for a while (or never), whose
+    // hand it holds).
     struct Wader {
         who: usize,
         x: f64,
@@ -19426,49 +19434,75 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
         dir: f64,
         go: f64,
         pause: Option<(f64, f64)>,
+        with: Option<usize>,
     }
-    let cast = [
-        Wader {
-            who: 1,
-            x: -8.0,
-            z: 0.0,
-            dir: 1.0,
-            go: 0.3,
-            pause: None,
-        },
-        Wader {
-            who: 0,
-            x: 8.0,
-            z: 1.3,
-            dir: -1.0,
-            go: 1.2,
-            pause: None,
-        },
-        Wader {
-            who: 6,
-            x: -8.6,
-            z: -1.5,
-            dir: 1.0,
-            go: 4.0,
-            pause: None,
-        },
-        Wader {
-            who: 7,
-            x: -3.3,
-            z: 3.0,
-            dir: 1.0,
-            go: 0.0,
-            pause: Some((-3.3, 9.0)),
-        },
-        Wader {
-            who: 3,
-            x: 8.4,
-            z: -3.2,
-            dir: -1.0,
-            go: 6.0,
-            pause: None,
-        },
-    ];
+    let pair = |who: usize, x: f64, z: f64, dir: f64, go: f64, with: usize| Wader {
+        who,
+        x,
+        z,
+        dir,
+        go,
+        pause: None,
+        with: Some(with),
+    };
+    // Leading children across: a mother and her daughter one way, a father and his son the
+    // other, each child on the grown-up's right.
+    let cast = if lead {
+        vec![
+            pair(0, -8.0, 0.4, 1.0, 0.3, 1),
+            pair(4, -8.0, 1.02, 1.0, 0.3, 0),
+            pair(1, 8.0, -0.9, -1.0, 2.5, 3),
+            pair(11, 8.0, -1.52, -1.0, 2.5, 2),
+        ]
+    } else {
+        vec![
+            Wader {
+                who: 1,
+                x: -8.0,
+                z: 0.0,
+                dir: 1.0,
+                go: 0.3,
+                pause: None,
+                with: None,
+            },
+            Wader {
+                who: 0,
+                x: 8.0,
+                z: 1.3,
+                dir: -1.0,
+                go: 1.2,
+                pause: None,
+                with: None,
+            },
+            Wader {
+                who: 6,
+                x: -8.6,
+                z: -1.5,
+                dir: 1.0,
+                go: 4.0,
+                pause: None,
+                with: None,
+            },
+            Wader {
+                who: 7,
+                x: -3.3,
+                z: 3.0,
+                dir: 1.0,
+                go: 0.0,
+                pause: Some((-3.3, 9.0)),
+                with: None,
+            },
+            Wader {
+                who: 3,
+                x: 8.4,
+                z: -3.2,
+                dir: -1.0,
+                go: 6.0,
+                pause: None,
+                with: None,
+            },
+        ]
+    };
     let mut cast_e = Vec::new();
     for (n, w) in cast.iter().enumerate() {
         let (path, h) = &people[w.who];
@@ -19498,16 +19532,28 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
     let last = 21.0;
     // (still, who, when it gets to x along its way, eye and target offsets in its frame:
     // ahead, left, up).
-    let stills = [
-        ("knee", 0, -3.0, [2.2, 2.6, 1.3], [0.0, 0.0, 0.5]),
-        ("waist", 0, -0.2, [0.8, 3.4, 1.6], [0.0, 0.0, 1.1]),
-        ("waist_front", 1, 0.4, [2.8, -0.8, 1.5], [0.0, 0.0, 1.0]),
-        ("knee_still", 3, -3.3, [2.4, -1.6, 1.3], [0.0, 0.0, 0.95]),
-        ("third", 2, -1.0, [2.6, 1.6, 1.2], [0.0, 0.0, 0.7]),
-        ("out", 0, 3.6, [1.8, 2.8, 1.2], [0.0, 0.0, 0.7]),
-        ("back", 4, 1.6, [2.6, -2.2, 1.6], [0.0, 0.0, 1.0]),
-    ];
-    let mut shot = [false; 7];
+    let stills = if lead {
+        vec![
+            ("behind", 0, -6.4, [-2.4, -0.3, 1.4], [0.0, -0.3, 0.7]),
+            ("bank", 0, -5.0, [2.8, -0.3, 1.3], [0.0, -0.3, 0.8]),
+            ("in", 0, -3.4, [2.4, -2.6, 1.5], [0.0, -0.3, 0.9]),
+            ("deep", 0, -0.6, [-2.4, -0.3, 1.9], [0.0, -0.3, 1.1]),
+            ("deep_front", 2, 0.8, [3.0, 1.0, 1.7], [0.0, 0.3, 1.0]),
+            ("boy", 2, -1.8, [1.0, 3.2, 1.6], [0.0, 0.3, 0.9]),
+            ("out", 0, 3.8, [2.2, -2.4, 1.3], [0.0, -0.3, 0.8]),
+        ]
+    } else {
+        vec![
+            ("knee", 0, -3.0, [2.2, 2.6, 1.3], [0.0, 0.0, 0.5]),
+            ("waist", 0, -0.2, [0.8, 3.4, 1.6], [0.0, 0.0, 1.1]),
+            ("waist_front", 1, 0.4, [2.8, -0.8, 1.5], [0.0, 0.0, 1.0]),
+            ("knee_still", 3, -3.3, [2.4, -1.6, 1.3], [0.0, 0.0, 0.95]),
+            ("third", 2, -1.0, [2.6, 1.6, 1.2], [0.0, 0.0, 0.7]),
+            ("out", 0, 3.6, [1.8, 2.8, 1.2], [0.0, 0.0, 0.7]),
+            ("back", 4, 1.6, [2.6, -2.2, 1.6], [0.0, 0.0, 1.0]),
+        ]
+    };
+    let mut shot = vec![false; stills.len()];
     let wide = (
         DVec3::new(-3.0, top + 2.0, 8.0),
         DVec3::new(0.3, top - 0.2, 0.3),
@@ -19515,19 +19561,29 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
     let frames = (last / STEP).round() as usize;
     for f in 0..=frames {
         let t = f as f64 * STEP;
+        let depth = |n: usize, x: f64| {
+            ((surface - bed(x)).max(0.0) / people[cast[n].who].1 as f64).min(1.0)
+        };
+        let was = xs.clone();
         for (n, w) in cast.iter().enumerate() {
-            let h = people[w.who].1 as f64;
-            let x = xs[n];
-            let wade = ((surface - bed(x)).max(0.0) / h).min(1.0);
+            let x = was[n];
+            let wade = depth(n, x);
+            // A pair goes at the pace of the one deeper in.
+            let slowest = w
+                .with
+                .map_or(pace(wade), |o| pace(wade).min(pace(depth(o, was[o]))));
             let held = w.pause.is_some_and(|(_, until)| t < until);
             if t >= w.go && !held && f > 0 {
-                xs[n] = x + w.dir * pace(wade) * STEP;
+                xs[n] = x + w.dir * slowest * STEP;
             }
             let e = cast_e[n];
             let x = xs[n];
             s.app.world.get_mut::<Transform>(e).unwrap().translation = DVec3::new(x, bed(x), w.z);
             if !before {
                 set(&mut s, e, WADE, wade as f32);
+            }
+            if lead {
+                set(&mut s, e, HOLD_HANDS, 1.0);
             }
         }
         // They are on their marks when the scene opens.
@@ -19539,13 +19595,18 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
         s.app.update();
         if film {
             if f % 2 == 0 {
-                s.shoot(&out.join(format!("ford_{:03}.png", f / 2)), wide.0, wide.1);
+                let name = if lead { "lead" } else { "ford" };
+                s.shoot(
+                    &out.join(format!("{name}_{:03}.png", f / 2)),
+                    wide.0,
+                    wide.1,
+                );
             }
             continue;
         }
         let mut wanted: Vec<(String, DVec3, DVec3)> = Vec::new();
         if f == (7.0 / STEP).round() as usize {
-            wanted.push(("ford".into(), wide.0, wide.1));
+            wanted.push((if lead { "lead" } else { "ford" }.into(), wide.0, wide.1));
         }
         for (i, &(name, who, at, eye, target)) in stills.iter().enumerate() {
             let w = &cast[who];

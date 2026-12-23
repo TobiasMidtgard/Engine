@@ -645,6 +645,10 @@ pub(crate) fn hand_controls_system(
                 }
             }
         }
+        // (A hand held closes on its own: `grip_l`, `grip_r`.)
+        for (side, h) in held.iter_mut().enumerate() {
+            *h = h.max(animator.curve(crate::retarget::GRIP_SIDED[side]));
+        }
         let grip = held.map(|h| closed.max(h).clamp(0.0, 1.0));
         let fist = animator.curve("fist");
         let hands = [0, 1].map(|side| {

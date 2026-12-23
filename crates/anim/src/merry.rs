@@ -17,6 +17,7 @@ use crate::build::humanoid::{
     DANCING, HAND, HOLDING_HANDS, LOWER_ARM, MERRY, RING_SECS, UPPER_ARM,
 };
 use crate::ik::{Limb, rest_hinge, to_model, two_bone_live};
+use crate::retarget::GRIP_SIDED;
 
 /// How quickly dancing, piping, clapping or counting comes on or goes, s (time constant).
 pub const EASE: f32 = 0.3;
@@ -27,6 +28,10 @@ pub const JOIN_GAP: f64 = 0.05;
 pub const JOIN_AHEAD: f64 = 0.1;
 /// The share of an arm's length from shoulder to joined hand (the elbow a little bent).
 pub const JOIN_REACH: f64 = 0.9;
+/// Joined hands stay this many shoulder half widths out from either body's middle.
+pub const HIP_CLEAR: f64 = 1.8;
+/// How far held hands close round each other (0..1).
+pub const HOLD_GRIP: f32 = 0.65;
 
 /// Ease each person's merrymaking layers toward the game's parameters.
 pub(crate) fn ease_merry(
@@ -115,6 +120,19 @@ pub fn joined_wrists(a: &DancerSpot, b: &DancerSpot, ahead: DVec3, scale: f64) -
     let (sa, sb) = (a.shoulders[0] + push, b.shoulders[1] + push);
     let (ra, rb) = (JOIN_REACH * a.reach, JOIN_REACH * b.reach);
     let meet = lowest_shared(sa, ra, sb, rb);
+    // Clear of both bodies: no nearer either's middle than [`HIP_CLEAR`] of its shoulders'
+    // half width (two walking close, a grown-up leading a child, would meet at the hip).
+    let across = flat(sb - sa).normalize_or_zero();
+    let along = |p: DVec3| flat(p).dot(across);
+    let clear = |d: &DancerSpot| HIP_CLEAR * 0.5 * (d.shoulders[1] - d.shoulders[0]).length();
+    let (lo, hi) = (along(a.at) + clear(a), along(b.at) - clear(b));
+    let m = along(meet);
+    let want = if lo <= hi {
+        m.clamp(lo, hi)
+    } else {
+        0.5 * (lo + hi)
+    };
+    let meet = meet + across * (want - m);
     let u = (sb - sa).normalize_or_zero();
     let gap = JOIN_GAP * scale;
     [meet - u * gap, meet + u * gap, meet]
@@ -294,6 +312,15 @@ pub(crate) fn join_hands(
             };
             two_bone_live(&mut edit, u, l, h, to_model(gt, wrist), limb);
         }
+        // The held hands close round each other.
+        for (side, goal) in hands.into_iter().enumerate() {
+            let Some((_, w)) = goal else { continue };
+            let (name, grip) = (GRIP_SIDED[side], HOLD_GRIP * w);
+            match animator.curves.iter_mut().find(|(n, _)| n == name) {
+                Some((_, v)) => *v = v.max(grip),
+                None => animator.curves.push((name.into(), grip)),
+            }
+        }
     }
 }
 
@@ -374,6 +401,35 @@ mod tests {
             "the child's arm isn't up over its head: {}",
             meet.y
         );
+    }
+
+    #[test]
+    fn walking_close_beside_a_child_the_hands_meet_between_them_not_at_the_hip() {
+        // A grown-up walking ahead (-z) with a child 0.6 m to its left.
+        let grown = DancerSpot {
+            at: DVec3::ZERO,
+            right: DVec3::X,
+            shoulders: [-1.0, 1.0].map(|s| DVec3::new(0.19 * s, 1.45, 0.0)),
+            reach: 0.6,
+        };
+        let child = DancerSpot {
+            at: DVec3::new(-0.6, 0.0, 0.0),
+            right: DVec3::X,
+            shoulders: [-1.0, 1.0].map(|s| DVec3::new(-0.6 + 0.14 * s, 1.05, 0.0)),
+            reach: 0.44,
+        };
+        let d = [grown, child];
+        assert_eq!(pair_up(&d), vec![(0, 1)]);
+        let [_, _, meet] = joined_wrists(&d[0], &d[1], DVec3::NEG_Z, 1.0);
+        assert!(
+            meet.x < -0.19 * HIP_CLEAR + 1e-9,
+            "clear of the grown-up: {meet}"
+        );
+        assert!(
+            meet.x > -0.6 + 0.14 * HIP_CLEAR - 1e-9,
+            "clear of the child: {meet}"
+        );
+        assert!(meet.y < 1.05, "below the child's shoulder: {meet}");
     }
 
     #[test]

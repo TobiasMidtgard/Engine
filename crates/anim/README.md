@@ -1071,6 +1071,12 @@ compresses and stretches.
   steps. Slow waders yourself: the steps fit `KNEE_WADE_SPEED`/`KNEE_WADE_FAST` and
   `WAIST_WADE_SPEED`/`WAIST_WADE_FAST`. `generated_shots ford <rocketbox dir>` is a river
   crossing (`FORD_OFF` walks them upright through it as before, `FORD_ONLY`, `FORD_FILM`).
+- **Hand in hand (`merry.rs`).** Two side by side with `hold_hands` up take hands, the
+  one's left in the other's right, as dancers in a ring do: a grown-up leading a child too.
+  The joined hands meet clear of both bodies (`HIP_CLEAR` shoulder half widths out from
+  each), not at the taller one's hip, and close round each other (`grip_l`/`grip_r`, which
+  close one hand: `HOLD_GRIP`). `generated_shots lead <rocketbox dir>` is two parents leading
+  their children across the ford.
 - **Sitting round a fire (`camp.rs`, `build/humanoid/camp.rs`).** Raise `sit_ground` and the
   body sits down on the spot (`sit_to_ground`: crouch, a hand back to the ground, down) and
   sits on in `on_ground`, posed by `ground_pose` (0 cross-legged, 1 knees up with the arms

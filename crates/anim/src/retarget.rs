@@ -414,6 +414,10 @@ impl Retargeter {
                     (Some(g), Some(false)) => g.left,
                     _ => 0.0,
                 };
+                let held = match right {
+                    Some(r) => held.max(animator.curve(GRIP_SIDED[usize::from(*r)])),
+                    None => held,
+                };
                 // A flat hand (the `open` curves) opens the fingers from the relaxed
                 // cascade toward straight; anything closing the hand wins over it.
                 let open = open_of(animator, *right);
@@ -562,6 +566,8 @@ const MAX_FLATTEN: f32 = 1.0;
 
 /// The curves that open a hand flat: both hands, the left, the right.
 pub const OPEN_CURVES: [&str; 3] = ["open", "open_l", "open_r"];
+/// Curves that close one hand only (the left, the right), as on a hand held.
+pub const GRIP_SIDED: [&str; 2] = ["grip_l", "grip_r"];
 /// The curves that make a hand point: both hands, the left, the right.
 pub const POINT_CURVES: [&str; 3] = ["point", "point_l", "point_r"];
 
