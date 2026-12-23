@@ -1374,30 +1374,56 @@ fn render_hearth_clips() {
 }
 
 /// Six birds' alarm calls (rook, raven, mallard, gull, heron, red grouse), as they played
-/// before (every unknown call was a bark) and now (recorded where the bird has cuts).
+/// synthesized and now (recorded where the bird has cuts).
 #[test]
 #[ignore]
 fn render_bird_clips() {
+    render_calls(
+        "birds",
+        &[
+            ("rook", "caw"),
+            ("raven", "kronk"),
+            ("mallard", "quack"),
+            ("gull", "kek"),
+            ("heron", "croak"),
+            ("grouse", "go_back"),
+        ],
+    );
+}
+
+/// The wild beasts' calls (`npc::wildlife`) and the horses', 20 m off: synthesized before, as
+/// the game plays them now after. `ENGINE_AUDIO_CLIPS` names the folder.
+#[test]
+#[ignore]
+fn render_beast_clips() {
+    render_calls(
+        "beasts",
+        &[
+            ("horse", "whinny"),
+            ("horse", "nicker"),
+            ("horse", "snort"),
+            ("boar", "grunt"),
+            ("boar", "squeal"),
+            ("bear", "growl"),
+            ("bear", "huff"),
+            ("fox", "bark"),
+            ("fox", "scream"),
+        ],
+    );
+}
+
+/// `name`_before.wav (every call synthesized) and `name`_after.wav (a recorded cut where the
+/// animal has them, as the game plays it, else the synthesis), each call 20 m off.
+fn render_calls(name: &str, calls: &[(&str, &str)]) {
     use crate::animal::AnimalCallSound;
     let dir = PathBuf::from(
         std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
     );
     std::fs::create_dir_all(&dir).unwrap();
-    let birds = [
-        ("rook", "caw"),
-        ("raven", "kronk"),
-        ("mallard", "quack"),
-        ("gull", "kek"),
-        ("heron", "croak"),
-        ("grouse", "go_back"),
-    ];
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fetched");
     for after in [false, true] {
         let mut out: Vec<f32> = Vec::new();
-        for (i, (species, call)) in birds.into_iter().enumerate() {
-            let (sp, c) = if after { (species, call) } else { ("?", "?") };
-            // Now: a recorded cut where the bird has them (as the game plays it), else the
-            // synthesis.
+        for (i, &(species, call)) in calls.iter().enumerate() {
             let cuts = crate::animal_takes::cuts_for(species, call);
             let take = (after && !cuts.is_empty()).then(|| {
                 let (file, cut) = cuts[(i * 5 + 1) % cuts.len()];
@@ -1418,7 +1444,14 @@ fn render_bird_clips() {
             });
             let mut s: Box<dyn Sound> = match take {
                 Some(t) => Box::new(t),
-                None => Box::new(AnimalCallSound::new(FS, sp, c, 0.6, 1.0, 900 + i as u64)),
+                None => Box::new(AnimalCallSound::new(
+                    FS,
+                    species,
+                    call,
+                    0.6,
+                    1.0,
+                    900 + i as u64,
+                )),
             };
             let mut buf = vec![0.0; (6.0 * FS) as usize];
             let n = s.fill(&mut buf);
@@ -1427,11 +1460,7 @@ fn render_bird_clips() {
             out.extend(buf.iter().flat_map(|v| [v * 0.15, v * 0.15]));
             out.extend(std::iter::repeat_n(0.0, (1.0 * FS) as usize * 2));
         }
-        let name = if after {
-            "birds_after.wav"
-        } else {
-            "birds_before.wav"
-        };
-        crate::save_wav(&dir.join(name), &out, FS).unwrap();
+        let when = if after { "after" } else { "before" };
+        crate::save_wav(&dir.join(format!("{name}_{when}.wav")), &out, FS).unwrap();
     }
 }

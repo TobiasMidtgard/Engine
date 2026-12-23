@@ -2034,6 +2034,1135 @@
      "snr": 45.9
     }
    ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "whinny",
+    "neigh"
+   ],
+   "file": "audio/animals/horse/inspectorj_horse_419231.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 2.49,
+     "rms": 0.07078,
+     "snr": 41.1
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "whinny",
+    "neigh"
+   ],
+   "file": "audio/animals/horse/dobroide_horse_18229.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.21,
+     "end": 3.37,
+     "rms": 0.0526,
+     "snr": 32.5
+    },
+    {
+     "start": 3.37,
+     "end": 4.31,
+     "rms": 0.04395,
+     "snr": 33.1
+    },
+    {
+     "start": 4.47,
+     "end": 5.17,
+     "rms": 0.02542,
+     "snr": 25.5
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "whinny",
+    "neigh"
+   ],
+   "file": "audio/animals/horse/ylearkisto_horse_248335.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.47,
+     "end": 2.33,
+     "rms": 0.12505,
+     "snr": 57.2
+    },
+    {
+     "start": 5.99,
+     "end": 7.85,
+     "rms": 0.03802,
+     "snr": 47.3
+    },
+    {
+     "start": 17.81,
+     "end": 19.65,
+     "rms": 0.0588,
+     "snr": 49.7
+    },
+    {
+     "start": 23.59,
+     "end": 25.47,
+     "rms": 0.03776,
+     "snr": 47.2
+    },
+    {
+     "start": 33.71,
+     "end": 36.35,
+     "rms": 0.06303,
+     "snr": 51.0
+    },
+    {
+     "start": 52.37,
+     "end": 54.37,
+     "rms": 0.10259,
+     "snr": 53.9
+    },
+    {
+     "start": 59.75,
+     "end": 63.69,
+     "rms": 0.07551,
+     "snr": 51.5
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "whinny",
+    "neigh"
+   ],
+   "file": "audio/animals/horse/goodlistener_horse_322443.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 12.47,
+     "end": 15.75,
+     "rms": 0.01309,
+     "snr": 55.6
+    },
+    {
+     "start": 20.43,
+     "end": 24.07,
+     "rms": 0.03564,
+     "snr": 65.7
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "nicker"
+   ],
+   "file": "audio/animals/horse/further_roman_horse_208063.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.09,
+     "end": 1.61,
+     "rms": 0.01828,
+     "snr": 24.0
+    },
+    {
+     "start": 2.15,
+     "end": 2.69,
+     "rms": 0.01814,
+     "snr": 25.8
+    },
+    {
+     "start": 2.71,
+     "end": 3.29,
+     "rms": 0.01861,
+     "snr": 27.7
+    },
+    {
+     "start": 3.63,
+     "end": 4.41,
+     "rms": 0.02449,
+     "snr": 27.8
+    },
+    {
+     "start": 5.33,
+     "end": 5.67,
+     "rms": 0.01652,
+     "snr": 25.3
+    },
+    {
+     "start": 9.39,
+     "end": 10.15,
+     "rms": 0.01887,
+     "snr": 25.8
+    },
+    {
+     "start": 27.19,
+     "end": 27.61,
+     "rms": 0.02817,
+     "snr": 28.9
+    },
+    {
+     "start": 41.95,
+     "end": 42.55,
+     "rms": 0.02267,
+     "snr": 26.6
+    },
+    {
+     "start": 47.43,
+     "end": 47.89,
+     "rms": 0.0199,
+     "snr": 24.7
+    },
+    {
+     "start": 54.45,
+     "end": 54.85,
+     "rms": 0.02704,
+     "snr": 28.4
+    },
+    {
+     "start": 56.73,
+     "end": 57.63,
+     "rms": 0.05999,
+     "snr": 37.0
+    },
+    {
+     "start": 58.29,
+     "end": 59.59,
+     "rms": 0.03799,
+     "snr": 31.3
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "nicker"
+   ],
+   "file": "audio/foley/trifles/goodlistener_horse_snort_322449.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.37,
+     "rms": 0.0048,
+     "snr": 29.7
+    },
+    {
+     "start": 1.73,
+     "end": 2.49,
+     "rms": 0.00423,
+     "snr": 29.3
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "snort"
+   ],
+   "file": "audio/animals/horse/erh_horse_32043.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.07,
+     "end": 1.99,
+     "rms": 0.14009,
+     "snr": 40.1
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "snort"
+   ],
+   "file": "audio/animals/horse/craigsmith_horse_479792.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 9.71,
+     "end": 10.31,
+     "rms": 0.04896,
+     "snr": 25.4
+    },
+    {
+     "start": 10.59,
+     "end": 11.09,
+     "rms": 0.04524,
+     "snr": 24.7
+    },
+    {
+     "start": 11.43,
+     "end": 11.97,
+     "rms": 0.06168,
+     "snr": 28.6
+    },
+    {
+     "start": 12.49,
+     "end": 13.11,
+     "rms": 0.03992,
+     "snr": 25.3
+    },
+    {
+     "start": 13.25,
+     "end": 13.77,
+     "rms": 0.05989,
+     "snr": 27.5
+    },
+    {
+     "start": 14.45,
+     "end": 14.93,
+     "rms": 0.0479,
+     "snr": 25.9
+    },
+    {
+     "start": 15.21,
+     "end": 15.79,
+     "rms": 0.06656,
+     "snr": 29.9
+    },
+    {
+     "start": 17.13,
+     "end": 17.63,
+     "rms": 0.06013,
+     "snr": 28.2
+    },
+    {
+     "start": 17.89,
+     "end": 18.29,
+     "rms": 0.06,
+     "snr": 27.4
+    },
+    {
+     "start": 19.15,
+     "end": 19.63,
+     "rms": 0.08093,
+     "snr": 30.5
+    },
+    {
+     "start": 24.15,
+     "end": 24.67,
+     "rms": 0.07315,
+     "snr": 29.6
+    },
+    {
+     "start": 24.99,
+     "end": 25.59,
+     "rms": 0.04891,
+     "snr": 24.8
+    }
+   ]
+  },
+  {
+   "species": "horse",
+   "calls": [
+    "snort"
+   ],
+   "file": "audio/foley/trifles/goodlistener_horse_snort_322454.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.71,
+     "end": 2.99,
+     "rms": 0.01953,
+     "snr": 50.4
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "grunt"
+   ],
+   "file": "audio/animals/boar/craigsmith_boar_479660.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.73,
+     "end": 1.95,
+     "rms": 0.01474,
+     "snr": 21.0
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "squeal",
+    "scream"
+   ],
+   "file": "audio/animals/boar/craigsmith_boar_479660.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.51,
+     "rms": 0.04146,
+     "snr": 24.9
+    },
+    {
+     "start": 1.19,
+     "end": 1.65,
+     "rms": 0.039,
+     "snr": 27.0
+    },
+    {
+     "start": 2.17,
+     "end": 3.69,
+     "rms": 0.03831,
+     "snr": 23.6
+    },
+    {
+     "start": 3.61,
+     "end": 4.07,
+     "rms": 0.04208,
+     "snr": 25.8
+    },
+    {
+     "start": 5.07,
+     "end": 5.37,
+     "rms": 0.0236,
+     "snr": 23.0
+    },
+    {
+     "start": 6.13,
+     "end": 6.69,
+     "rms": 0.03182,
+     "snr": 23.0
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "grunt"
+   ],
+   "file": "audio/animals/boar/craigsmith_boar_479661.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 5.29,
+     "end": 5.91,
+     "rms": 0.06558,
+     "snr": 33.6
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "squeal",
+    "scream"
+   ],
+   "file": "audio/animals/boar/craigsmith_boar_479661.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.17,
+     "end": 0.99,
+     "rms": 0.0303,
+     "snr": 28.4
+    },
+    {
+     "start": 9.05,
+     "end": 9.59,
+     "rms": 0.02476,
+     "snr": 26.9
+    },
+    {
+     "start": 11.09,
+     "end": 12.23,
+     "rms": 0.05347,
+     "snr": 31.9
+    },
+    {
+     "start": 12.41,
+     "end": 14.21,
+     "rms": 0.02929,
+     "snr": 25.9
+    },
+    {
+     "start": 16.69,
+     "end": 17.23,
+     "rms": 0.02062,
+     "snr": 22.1
+    },
+    {
+     "start": 18.29,
+     "end": 20.87,
+     "rms": 0.04318,
+     "snr": 30.7
+    },
+    {
+     "start": 21.59,
+     "end": 22.05,
+     "rms": 0.04382,
+     "snr": 27.6
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "grunt"
+   ],
+   "file": "audio/animals/boar/felix_blume_boar_158746.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.17,
+     "end": 2.73,
+     "rms": 0.20386,
+     "snr": 37.1
+    },
+    {
+     "start": 2.93,
+     "end": 4.39,
+     "rms": 0.25696,
+     "snr": 39.0
+    },
+    {
+     "start": 8.11,
+     "end": 9.03,
+     "rms": 0.20345,
+     "snr": 38.1
+    },
+    {
+     "start": 10.19,
+     "end": 11.79,
+     "rms": 0.18983,
+     "snr": 38.6
+    },
+    {
+     "start": 25.23,
+     "end": 26.51,
+     "rms": 0.17445,
+     "snr": 37.1
+    },
+    {
+     "start": 34.31,
+     "end": 35.19,
+     "rms": 0.17631,
+     "snr": 37.6
+    },
+    {
+     "start": 37.59,
+     "end": 37.97,
+     "rms": 0.09714,
+     "snr": 36.0
+    },
+    {
+     "start": 38.79,
+     "end": 39.11,
+     "rms": 0.09996,
+     "snr": 36.1
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "squeal",
+    "scream"
+   ],
+   "file": "audio/animals/boar/felix_blume_boar_158746.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 42.57,
+     "end": 43.03,
+     "rms": 0.12378,
+     "snr": 37.8
+    },
+    {
+     "start": 43.27,
+     "end": 43.99,
+     "rms": 0.09647,
+     "snr": 35.9
+    },
+    {
+     "start": 44.83,
+     "end": 45.37,
+     "rms": 0.09664,
+     "snr": 35.6
+    },
+    {
+     "start": 46.67,
+     "end": 47.81,
+     "rms": 0.15634,
+     "snr": 38.1
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "squeal",
+    "scream"
+   ],
+   "file": "audio/animals/boar/jamius_boar_41528.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.11,
+     "end": 1.79,
+     "rms": 0.14453,
+     "snr": 26.9
+    },
+    {
+     "start": 1.97,
+     "end": 3.33,
+     "rms": 0.13982,
+     "snr": 27.1
+    },
+    {
+     "start": 3.29,
+     "end": 4.53,
+     "rms": 0.10307,
+     "snr": 23.9
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "squeal",
+    "scream"
+   ],
+   "file": "audio/animals/boar/jofae_boar_352698.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.01,
+     "end": 0.81,
+     "rms": 0.07387,
+     "snr": 35.3
+    },
+    {
+     "start": 0.81,
+     "end": 1.57,
+     "rms": 0.08795,
+     "snr": 39.1
+    },
+    {
+     "start": 1.53,
+     "end": 2.27,
+     "rms": 0.07631,
+     "snr": 37.9
+    },
+    {
+     "start": 2.25,
+     "end": 3.99,
+     "rms": 0.0682,
+     "snr": 35.0
+    },
+    {
+     "start": 3.99,
+     "end": 4.35,
+     "rms": 0.03516,
+     "snr": 29.0
+    },
+    {
+     "start": 4.35,
+     "end": 4.67,
+     "rms": 0.02678,
+     "snr": 29.1
+    },
+    {
+     "start": 4.77,
+     "end": 5.45,
+     "rms": 0.05143,
+     "snr": 33.6
+    },
+    {
+     "start": 5.53,
+     "end": 6.01,
+     "rms": 0.02931,
+     "snr": 27.4
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "squeal",
+    "scream"
+   ],
+   "file": "audio/animals/boar/theacidromance_boar_260640.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.11,
+     "end": 2.47,
+     "rms": 0.14107,
+     "snr": 23.6
+    },
+    {
+     "start": 3.85,
+     "end": 4.49,
+     "rms": 0.10364,
+     "snr": 22.5
+    },
+    {
+     "start": 8.21,
+     "end": 8.73,
+     "rms": 0.09247,
+     "snr": 22.7
+    },
+    {
+     "start": 9.69,
+     "end": 10.05,
+     "rms": 0.09903,
+     "snr": 22.8
+    },
+    {
+     "start": 10.33,
+     "end": 10.71,
+     "rms": 0.1174,
+     "snr": 23.9
+    },
+    {
+     "start": 11.13,
+     "end": 12.31,
+     "rms": 0.14712,
+     "snr": 24.3
+    },
+    {
+     "start": 12.33,
+     "end": 12.63,
+     "rms": 0.10724,
+     "snr": 25.5
+    },
+    {
+     "start": 16.93,
+     "end": 17.31,
+     "rms": 0.10003,
+     "snr": 22.8
+    },
+    {
+     "start": 17.39,
+     "end": 17.75,
+     "rms": 0.10359,
+     "snr": 23.0
+    },
+    {
+     "start": 17.71,
+     "end": 18.51,
+     "rms": 0.12025,
+     "snr": 22.3
+    },
+    {
+     "start": 20.43,
+     "end": 22.67,
+     "rms": 0.15979,
+     "snr": 24.8
+    },
+    {
+     "start": 23.23,
+     "end": 25.79,
+     "rms": 0.17738,
+     "snr": 24.8
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "grunt"
+   ],
+   "file": "audio/animals/boar/ylearkisto_boar_459742.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 141.59,
+     "end": 142.57,
+     "rms": 0.02547,
+     "snr": 34.4
+    },
+    {
+     "start": 144.47,
+     "end": 144.95,
+     "rms": 0.02291,
+     "snr": 33.4
+    },
+    {
+     "start": 152.99,
+     "end": 153.89,
+     "rms": 0.03293,
+     "snr": 36.1
+    },
+    {
+     "start": 167.61,
+     "end": 168.81,
+     "rms": 0.01861,
+     "snr": 32.4
+    },
+    {
+     "start": 193.27,
+     "end": 195.61,
+     "rms": 0.0305,
+     "snr": 35.0
+    },
+    {
+     "start": 235.69,
+     "end": 238.29,
+     "rms": 0.02277,
+     "snr": 35.2
+    },
+    {
+     "start": 238.39,
+     "end": 238.89,
+     "rms": 0.01586,
+     "snr": 31.7
+    },
+    {
+     "start": 238.85,
+     "end": 240.87,
+     "rms": 0.01926,
+     "snr": 32.4
+    }
+   ]
+  },
+  {
+   "species": "boar",
+   "calls": [
+    "squeal",
+    "scream"
+   ],
+   "file": "audio/animals/boar/ylearkisto_boar_459742.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 142.55,
+     "end": 143.31,
+     "rms": 0.02526,
+     "snr": 32.9
+    },
+    {
+     "start": 199.21,
+     "end": 202.07,
+     "rms": 0.06143,
+     "snr": 42.3
+    },
+    {
+     "start": 212.85,
+     "end": 215.31,
+     "rms": 0.023,
+     "snr": 33.4
+    },
+    {
+     "start": 327.29,
+     "end": 327.71,
+     "rms": 0.02149,
+     "snr": 35.7
+    }
+   ]
+  },
+  {
+   "species": "bear",
+   "calls": [
+    "growl",
+    "roar",
+    "bellow",
+    "snarl"
+   ],
+   "file": "audio/animals/bear/ylearkisto_bear_249441.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 3.01,
+     "end": 3.79,
+     "rms": 0.13489,
+     "snr": 22.2
+    },
+    {
+     "start": 6.61,
+     "end": 8.91,
+     "rms": 0.13261,
+     "snr": 22.0
+    },
+    {
+     "start": 16.75,
+     "end": 18.09,
+     "rms": 0.16145,
+     "snr": 25.7
+    }
+   ]
+  },
+  {
+   "species": "bear",
+   "calls": [
+    "growl",
+    "roar",
+    "bellow",
+    "snarl"
+   ],
+   "file": "audio/animals/bear/nivatius_bear_519599.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 3.41,
+     "end": 4.57,
+     "rms": 0.01718,
+     "snr": 31.6
+    },
+    {
+     "start": 47.07,
+     "end": 51.01,
+     "rms": 0.03995,
+     "snr": 40.5
+    }
+   ]
+  },
+  {
+   "species": "bear",
+   "calls": [
+    "growl",
+    "roar",
+    "bellow",
+    "snarl"
+   ],
+   "file": "audio/animals/bear/nivatius_bear_519596.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.95,
+     "end": 2.01,
+     "rms": 0.01501,
+     "snr": 24.2
+    },
+    {
+     "start": 2.35,
+     "end": 6.67,
+     "rms": 0.0358,
+     "snr": 33.0
+    },
+    {
+     "start": 7.99,
+     "end": 9.47,
+     "rms": 0.03733,
+     "snr": 32.7
+    }
+   ]
+  },
+  {
+   "species": "bear",
+   "calls": [
+    "huff"
+   ],
+   "file": "audio/animals/bear/nivatius_bear_519597.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.44,
+     "rms": 0.05377,
+     "snr": 35.8
+    }
+   ]
+  },
+  {
+   "species": "fox",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/fox/gadzooks_fox_397655.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 5.67,
+     "end": 6.45,
+     "rms": 0.04962,
+     "snr": 33.8
+    },
+    {
+     "start": 8.49,
+     "end": 9.27,
+     "rms": 0.04239,
+     "snr": 32.1
+    },
+    {
+     "start": 10.81,
+     "end": 11.59,
+     "rms": 0.0453,
+     "snr": 33.3
+    },
+    {
+     "start": 15.53,
+     "end": 16.25,
+     "rms": 0.05747,
+     "snr": 35.1
+    },
+    {
+     "start": 19.01,
+     "end": 19.71,
+     "rms": 0.064,
+     "snr": 37.1
+    }
+   ]
+  },
+  {
+   "species": "fox",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/fox/simon_spiers_fox_431302.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 2.13,
+     "end": 2.97,
+     "rms": 0.1047,
+     "snr": 44.9
+    },
+    {
+     "start": 5.05,
+     "end": 5.89,
+     "rms": 0.10451,
+     "snr": 43.5
+    },
+    {
+     "start": 9.81,
+     "end": 10.61,
+     "rms": 0.08282,
+     "snr": 41.1
+    },
+    {
+     "start": 13.85,
+     "end": 14.59,
+     "rms": 0.03535,
+     "snr": 33.0
+    }
+   ]
+  },
+  {
+   "species": "fox",
+   "calls": [
+    "scream",
+    "squeal"
+   ],
+   "file": "audio/animals/fox/felix_blume_fox_832436.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.99,
+     "end": 2.43,
+     "rms": 0.05821,
+     "snr": 58.2
+    },
+    {
+     "start": 3.59,
+     "end": 4.79,
+     "rms": 0.06583,
+     "snr": 58.7
+    },
+    {
+     "start": 9.43,
+     "end": 10.55,
+     "rms": 0.04319,
+     "snr": 56.5
+    },
+    {
+     "start": 24.03,
+     "end": 25.21,
+     "rms": 0.06478,
+     "snr": 58.7
+    },
+    {
+     "start": 25.81,
+     "end": 26.33,
+     "rms": 0.01842,
+     "snr": 48.1
+    },
+    {
+     "start": 26.83,
+     "end": 27.29,
+     "rms": 0.01819,
+     "snr": 48.9
+    },
+    {
+     "start": 30.33,
+     "end": 31.49,
+     "rms": 0.05745,
+     "snr": 58.5
+    }
+   ]
+  },
+  {
+   "species": "fox",
+   "calls": [
+    "scream",
+    "squeal"
+   ],
+   "file": "audio/animals/fox/andrewjonesfoto_fox_362127.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.71,
+     "end": 2.23,
+     "rms": 0.07644,
+     "snr": 30.8
+    },
+    {
+     "start": 4.49,
+     "end": 5.11,
+     "rms": 0.05616,
+     "snr": 26.2
+    },
+    {
+     "start": 6.49,
+     "end": 7.07,
+     "rms": 0.03294,
+     "snr": 22.2
+    },
+    {
+     "start": 9.25,
+     "end": 9.81,
+     "rms": 0.10213,
+     "snr": 32.6
+    },
+    {
+     "start": 12.61,
+     "end": 13.25,
+     "rms": 0.10084,
+     "snr": 32.6
+    },
+    {
+     "start": 14.71,
+     "end": 15.27,
+     "rms": 0.09117,
+     "snr": 30.5
+    },
+    {
+     "start": 16.75,
+     "end": 17.29,
+     "rms": 0.09216,
+     "snr": 30.5
+    }
+   ]
+  },
+  {
+   "species": "fox",
+   "calls": [
+    "scream",
+    "squeal"
+   ],
+   "file": "audio/animals/fox/inspectorj_fox_485009.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.41,
+     "rms": 0.08838,
+     "snr": 72.1
+    }
+   ]
   }
  ]
 }

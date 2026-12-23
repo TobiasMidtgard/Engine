@@ -10949,3 +10949,197 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/YleArkisto/sounds/253083/"
 author = "YleArkisto"
 
+
+# Animals: horses, boars, bears and foxes calling
+# Beasts (horse): A horse whinnying close, 15 m off.
+[[file]]
+path = "audio/animals/horse/inspectorj_horse_419231.ogg"
+url = "https://cdn.freesound.org/previews/419/419231_5121236-hq.ogg"
+sha256 = "697b0a711d595c8b154a04813e41514ff53b909c4aef809dc6af16e67469e911"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/419231/"
+author = "InspectorJ"
+# Beasts (horse): A horse neighing.
+[[file]]
+path = "audio/animals/horse/dobroide_horse_18229.ogg"
+url = "https://cdn.freesound.org/previews/18/18229_8043-hq.ogg"
+sha256 = "f7d4c73f3ab197ad6dcd439a207fcffe1932633661a4df8ab70626cd000471ca"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/18229/"
+author = "dobroide"
+# Beasts (horse): A horse neighing and moving on a pasture.
+[[file]]
+path = "audio/animals/horse/ylearkisto_horse_248335.ogg"
+url = "https://cdn.freesound.org/previews/248/248335_4415905-hq.ogg"
+sha256 = "e1adcb8a2770cda2a4dbcc5b41a768f128b71de8109cea104d027ac20aa06908"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/248335/"
+author = "YleArkisto"
+# Beasts (horse): Horses neighing in a barn.
+[[file]]
+path = "audio/animals/horse/goodlistener_horse_322443.ogg"
+url = "https://cdn.freesound.org/previews/322/322443_5033007-hq.ogg"
+sha256 = "9aa314e27aeda565c691f6bc9c58b888671843d26ae137b3793eecfaada38df6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/GoodListener/sounds/322443/"
+author = "GoodListener"
+# Beasts (horse): A horse nickering in a barn.
+[[file]]
+path = "audio/animals/horse/further_roman_horse_208063.ogg"
+url = "https://cdn.freesound.org/previews/208/208063_422852-hq.ogg"
+sha256 = "bf94e99ceabaf6d29f538a79a3bb9fff64b2a525b9463f77473fcbea3e084a16"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Further_Roman/sounds/208063/"
+author = "Further_Roman"
+# Beasts (horse): A curious horse snorting.
+[[file]]
+path = "audio/animals/horse/erh_horse_32043.ogg"
+url = "https://cdn.freesound.org/previews/32/32043_215874-hq.ogg"
+sha256 = "2a0a150fd85dcd08bc81eb66ed0d28f3c322d66b3efdeaf1fba0916b4471a823"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ERH/sounds/32043/"
+author = "ERH"
+# Beasts (horse): A horse breathing and snorting close.
+[[file]]
+path = "audio/animals/horse/craigsmith_horse_479792.ogg"
+url = "https://cdn.freesound.org/previews/479/479792_2524442-hq.ogg"
+sha256 = "aa1ad4ae70a4de5b28a3a170f9642b81758235b651d8a8cd6a95ef00c6adc222"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479792/"
+author = "craigsmith"
+# Beasts (boar): An old sow grunting and grumbling.
+[[file]]
+path = "audio/animals/boar/felix_blume_boar_158746.ogg"
+url = "https://cdn.freesound.org/previews/158/158746_1661766-hq.ogg"
+sha256 = "a044f96869e594309b90e302c8fe2521bb1010cb869362d96f41a0a30ff16669"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/158746/"
+author = "felix.blume"
+# Beasts (boar): Pigs and piglets grunting in an outdoor pen.
+[[file]]
+path = "audio/animals/boar/ylearkisto_boar_459742.ogg"
+url = "https://cdn.freesound.org/previews/459/459742_4415905-hq.ogg"
+sha256 = "b0c902c832a94d9f0808af0a046cd694137b288875724a4a5b5177a2e05ecac7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/459742/"
+author = "YleArkisto"
+# Beasts (boar): Pigs grunting, with some squeals.
+[[file]]
+path = "audio/animals/boar/craigsmith_boar_479661.ogg"
+url = "https://cdn.freesound.org/previews/479/479661_2524442-hq.ogg"
+sha256 = "60ec46b6b375b546362a02a62b4697e73c0ad586c8fba554ec12a3df4913bd20"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479661/"
+author = "craigsmith"
+# Beasts (boar): Pigs squealing at a show.
+[[file]]
+path = "audio/animals/boar/theacidromance_boar_260640.ogg"
+url = "https://cdn.freesound.org/previews/260/260640_2362629-hq.ogg"
+sha256 = "ed535def8d5d0964d0e50c4cb20ccdd18bcf3501e3cdc0ac22ac9c7fcead01a4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TheAcidRomance/sounds/260640/"
+author = "TheAcidRomance"
+# Beasts (boar): A piglet squealing.
+[[file]]
+path = "audio/animals/boar/jamius_boar_41528.ogg"
+url = "https://cdn.freesound.org/previews/41/41528_108319-hq.ogg"
+sha256 = "14f38ae333766a71b4acf7ac8b80c8698df8fc1c914fb6df59e308cb0bc2c79c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Jamius/sounds/41528/"
+author = "Jamius"
+# Beasts (boar): A pig's long scared squeals.
+[[file]]
+path = "audio/animals/boar/craigsmith_boar_479660.ogg"
+url = "https://cdn.freesound.org/previews/479/479660_2524442-hq.ogg"
+sha256 = "4bf0bd4cbac9227496819096909dedb3e33fedb6164fc0da9de71dd371fc56a3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479660/"
+author = "craigsmith"
+# Beasts (boar): A hungry pig squealing and grunting.
+[[file]]
+path = "audio/animals/boar/jofae_boar_352698.ogg"
+url = "https://cdn.freesound.org/previews/352/352698_6512973-hq.ogg"
+sha256 = "6a40bc3eb8dc6bfc8c141b68bf15cdda86b8f0e6bc9ce6116cb998de6a211863"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Jofae/sounds/352698/"
+author = "Jofae"
+# Beasts (bear): Two brown bears snarling and growling.
+[[file]]
+path = "audio/animals/bear/ylearkisto_bear_249441.ogg"
+url = "https://cdn.freesound.org/previews/249/249441_4415905-hq.ogg"
+sha256 = "86bb9c3d4dee93eba5611704656943234bfc877647f861c37a3e1bd00b08f0d4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/249441/"
+author = "YleArkisto"
+# Beasts (bear): Grizzlies eating and growling, Yellowstone.
+[[file]]
+path = "audio/animals/bear/nivatius_bear_519599.ogg"
+url = "https://cdn.freesound.org/previews/519/519599_7143328-hq.ogg"
+sha256 = "626b4607913acc346d48177c7011a3895f89b57d0af0be20fba9b4c05a47a910"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nivatius/sounds/519599/"
+author = "Nivatius"
+# Beasts (bear): A grizzly moving and growling, Yellowstone.
+[[file]]
+path = "audio/animals/bear/nivatius_bear_519596.ogg"
+url = "https://cdn.freesound.org/previews/519/519596_7143328-hq.ogg"
+sha256 = "96035aef72c23a2e7082887ae9e86132c7862c7f7ab8108a97716ec23ea8bae0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nivatius/sounds/519596/"
+author = "Nivatius"
+# Beasts (bear): A grizzly's huff, Yellowstone.
+[[file]]
+path = "audio/animals/bear/nivatius_bear_519597.ogg"
+url = "https://cdn.freesound.org/previews/519/519597_7143328-hq.ogg"
+sha256 = "8b2938c372686e5565afb2efd2754904e835d6b78f3e2c64cfffdaa7067cdc25"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nivatius/sounds/519597/"
+author = "Nivatius"
+# Beasts (fox): A fox barking in the night, 100 m off.
+[[file]]
+path = "audio/animals/fox/gadzooks_fox_397655.ogg"
+url = "https://cdn.freesound.org/previews/397/397655_44431-hq.ogg"
+sha256 = "4fbc999bff11ea3674d5490dd8ce0a6cf1d2a3b7deadb87f996151520d7f1c30"
+license = "CC0-1.0"
+source = "https://freesound.org/people/gadzooks/sounds/397655/"
+author = "gadzooks"
+# Beasts (fox): A fox calling at night outside a window.
+[[file]]
+path = "audio/animals/fox/simon_spiers_fox_431302.ogg"
+url = "https://cdn.freesound.org/previews/431/431302_213249-hq.ogg"
+sha256 = "3146c3cf7b05be44c861ba6a0d2716716f1a914b4b56b1a77ce4ec2f503d3df1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Simon%20Spiers/sounds/431302/"
+author = "Simon Spiers"
+# Beasts (fox): A fox screaming at night.
+[[file]]
+path = "audio/animals/fox/felix_blume_fox_832436.ogg"
+url = "https://cdn.freesound.org/previews/832/832436_1661766-hq.ogg"
+sha256 = "6bdbdfd3a3854e0cba4a39021e508b09ce064f0d5f4dbc9e583bab845e5d755c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/832436/"
+author = "felix.blume"
+# Beasts (fox): A vixen's scream in the distance.
+[[file]]
+path = "audio/animals/fox/drewtait_fox_676376.ogg"
+url = "https://cdn.freesound.org/previews/676/676376_14682229-hq.ogg"
+sha256 = "bc3d8a0873fde74e050567a66800abc378b417a9d7bfca9b26fd93c7de8e80b8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/drewtait/sounds/676376/"
+author = "drewtait"
+# Beasts (fox): A vixen calling.
+[[file]]
+path = "audio/animals/fox/andrewjonesfoto_fox_362127.ogg"
+url = "https://cdn.freesound.org/previews/362/362127_6140831-hq.ogg"
+sha256 = "2e92ad3eb0f0c9933fe7656c4d36f6ba388b0defff9b42f40d8977ffb56481aa"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AndrewJonesFoto/sounds/362127/"
+author = "AndrewJonesFoto"
+# Beasts (fox): A distant fox shriek at night.
+[[file]]
+path = "audio/animals/fox/inspectorj_fox_485009.ogg"
+url = "https://cdn.freesound.org/previews/485/485009_5121236-hq.ogg"
+sha256 = "15e9a1e79fd59945ff620491856c818455c613c39621f7d399ac0ef3ea3ad270"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/485009/"
+author = "InspectorJ"

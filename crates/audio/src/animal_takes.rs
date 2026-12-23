@@ -213,6 +213,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_wild_beast_and_horse_has_real_calls() {
+        // `npc::wildlife`'s calls, and the RPG's ridden horses' snorts.
+        for (species, call) in [
+            ("horse", "whinny"),
+            ("horse", "nicker"),
+            ("horse", "snort"),
+            ("boar", "grunt"),
+            ("boar", "squeal"),
+            ("bear", "growl"),
+            ("fox", "bark"),
+            ("fox", "scream"),
+        ] {
+            let n = cuts_for(species, call).len();
+            assert!(n >= 6, "{species} {call}: {n} cuts");
+        }
+        assert!(!cuts_for("bear", "huff").is_empty());
+    }
+
     /// Starting a recording partway lands on the very sample decoding from the start reaches
     /// (it once landed up to a quarter second early, or on silence inside the first page).
     #[test]
