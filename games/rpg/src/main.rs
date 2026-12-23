@@ -136,6 +136,7 @@ mod view;
 mod village;
 mod wanted;
 mod watch;
+mod wedding;
 mod wells;
 mod woodcut;
 mod wounded;
@@ -415,6 +416,7 @@ fn main() {
     street::register(&mut app);
     dancing::register(&mut app);
     chapel::register(&mut app);
+    wedding::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

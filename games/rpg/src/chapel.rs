@@ -17,8 +17,9 @@
 //!   wall, candles either side, two lanterns down the aisle, the font by the door and the bell
 //!   rope.
 //! * **The bell.** Hung in the bellcote's opening: each toll of the service's bell swings it
-//!   out through the wall and back, dying away after the last ([`Swinging`]); the audio
-//!   module strikes the hours on it too (`Bell::CHAPEL`).
+//!   out through the wall and back, dying away after the last ([`Swinging`]); a wedding's
+//!   peal swings it high, a funeral's knell strikes it slowly (round 59); the audio module
+//!   strikes the hours on it too (`Bell::CHAPEL`).
 //! * **The churchyard.** A dry-stone wall round it with a lychgate on the path in; the old
 //!   graves either side of the chapel (headstones, stone and wooden crosses, a ledger), one
 //!   freshly dug, and [`OPEN_GRAVES`] places by the gate left for NPC AI's funerals (its `grave`
@@ -1225,6 +1226,7 @@ fn busy(world: &World, h: Entity) -> bool {
         || crate::stocks::at_it(world)
         || crate::street::at_it(world)
         || crate::dancing::at_it(world)
+        || crate::wedding::at_it(world)
         || crate::bodies::carrying(world).is_some()
         || crate::drag::dragging(world).is_some()
         || crate::escort::escorting(world).is_some()
@@ -1433,25 +1435,79 @@ fn use_pew(mut commands: Commands, mut used: MessageReader<Interact>, aims: Quer
     }
 }
 
+/// The bell rung for a wedding (`wedded`: a peal, swung high for as long as the audio module
+/// rings it) or for the dead (`knell`: struck every [`engine_audio::funeral::TOLL_S`] until
+/// they are `buried`).
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+struct Ringing {
+    until: f64,
+    /// How far it swings (radians) and a swing there and back (s).
+    amp: f32,
+    period: f32,
+    /// Struck again this often (s); 0: kept swinging.
+    every: f64,
+}
+
+/// A peal swings the bell this high (radians), a swing there and back this long (s); a
+/// knell's stroke this high.
+const PEAL_RAD: f32 = 1.15;
+const PEAL_PERIOD_S: f32 = 1.8;
+const KNELL_RAD: f32 = 0.6;
+
 /// The bell: each toll of the chapel's bell swings it out to [`SWING_RAD`] and back, a swing
-/// a toll, dying away after the last (`Update`).
+/// a toll, dying away after the last; a wedding's peal keeps it swinging high, a funeral's
+/// knell strikes it slowly ([`Ringing`], round 59) (`Update`).
 fn swing(
+    mut commands: Commands,
     mut tolls: MessageReader<StoryEvent>,
     time: Res<Time>,
+    ringing: Option<Res<Ringing>>,
     mut bells: Query<(&mut Swinging, &mut Transform)>,
 ) {
+    let now = time.elapsed_secs_f64();
+    let was = ringing.as_deref().copied().filter(|r| now < r.until);
+    let mut ring = was;
     let mut rung = false;
     for e in tolls.read() {
-        rung |= e.kind == "church_bell" && e.place == CHAPEL;
+        match e.kind.as_str() {
+            "church_bell" if e.place == CHAPEL => rung = true,
+            "wedded" => {
+                ring = Some(Ringing {
+                    until: now + f64::from(engine_audio::wedding::PEAL_S),
+                    amp: PEAL_RAD,
+                    period: PEAL_PERIOD_S,
+                    every: 0.0,
+                });
+            }
+            "knell" => {
+                ring = Some(Ringing {
+                    until: now + engine_audio::funeral::KNELL_MOST_S,
+                    amp: KNELL_RAD,
+                    period: engine_npc::service::TOLL_S as f32,
+                    every: engine_audio::funeral::TOLL_S,
+                });
+            }
+            "buried" if ring.is_some_and(|r| r.every > 0.0) => ring = None,
+            _ => {}
+        }
     }
-    let now = time.elapsed_secs_f64();
-    let step = time.delta_secs() * std::f32::consts::TAU / engine_npc::service::TOLL_S as f32;
+    if ring != was || (ring.is_none() && ringing.is_some()) {
+        match ring {
+            Some(r) => commands.insert_resource(r),
+            None => commands.remove_resource::<Ringing>(),
+        }
+    }
+    let period = ring.map_or(engine_npc::service::TOLL_S as f32, |r| r.period);
+    let step = time.delta_secs() * std::f32::consts::TAU / period;
     for (mut s, mut t) in &mut bells {
-        if rung {
-            if s.amp <= 0.0 {
+        // A peal keeps it swung up; a knell's stroke swings it from the bottom again.
+        let pealing = ring.is_some_and(|r| r.every <= 0.0);
+        let stroke = ring.is_some_and(|r| r.every > 0.0 && now - s.rung >= r.every);
+        if rung || pealing || stroke {
+            if s.amp <= 0.0 || stroke {
                 s.phase = 0.0;
             }
-            s.amp = SWING_RAD;
+            s.amp = ring.map_or(SWING_RAD, |r| r.amp);
             s.rung = now;
         }
         if s.amp <= 0.0 {

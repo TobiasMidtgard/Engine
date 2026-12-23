@@ -149,6 +149,8 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
             clips::GIVE_CLIP => (t < clips::GIVE_SECS - 0.2).then_some(Kit::Tankard),
             // The purse out while the chits are counted (street.rs).
             clips::PAY_CLIP => (t < clips::PAY_SECS - 0.3).then_some(Kit::Purse),
+            // The tankard up to a wedding's couple (wedding.rs).
+            clips::TOAST_ONCE_CLIP => (t < clips::TOAST_SECS - 0.2).then_some(Kit::Tankard),
             _ => None,
         };
         if kit.is_some() {

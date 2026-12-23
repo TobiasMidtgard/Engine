@@ -11257,6 +11257,258 @@ fn steps() -> Vec<Step> {
             frames: 12,
             check: None,
         },
+        Step {
+            name: "500_the_banns",
+            // Round 59, a wedding at the West End chapel. The rest day's morning at Halfbell's
+            // board: among the notices, the banns of Corwen the coppersmith and Lark Marsh,
+            // and any who know cause why they may not be joined to tell Mother Agnet.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                // Fewer sheets, so the banns hang where the board's screen shows them.
+                for id in [
+                    "dunmore_hands",
+                    "hollowfang_bounty",
+                    "smugglers_bounty",
+                    "barrow_bounty",
+                    "grey_mare",
+                ] {
+                    call(w, "game.notice", json!({"id": id, "remove": true}));
+                }
+                to_weekday(w, 8.5, REST_DAY);
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-17.6, 0.0, 4.9],
+                    [1.0, 0.0, 0.45],
+                    2.4,
+                );
+                do_soon(w, 6, |w| {
+                    engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                    if let Err(e) = crate::notices::open(w, crate::halfbell::HALFBELL_NAME) {
+                        tracing::warn!("tour: notice board: {e}");
+                    }
+                });
+            },
+            frames: 40,
+            check: Some(|w| log_wedding(w, "500")),
+        },
+        Step {
+            name: "501_wedding_guests",
+            // After dinner the same day, from the dancing ground: the couple and their
+            // neighbours come up to the lychgate, Mother Agnet waiting on the path before the
+            // porch.
+            enter: |w| {
+                close_menus(w);
+                for id in [
+                    "corwen", "lark", "agnet", "cobb", "fenwick", "harl", "garr", "hesse", "ilse",
+                    "mira",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                clock_to(w, 12.6);
+                let me = chapel_at(w, 4.2, 17.8);
+                let look = chapel_at(w, -0.2, 10.0);
+                hero_at(w, me, (look - me).as_vec3(), 3.4, 0.06);
+                // Set where they stand once they are all built (they would wander off while
+                // the bodies are made), the clock at its usual pace meanwhile.
+                hold(
+                    w,
+                    |w| {
+                        let built = hero_built(w);
+                        if built {
+                            guests_arrive(w);
+                        }
+                        built
+                    },
+                    1500,
+                    STEP_S,
+                );
+            },
+            frames: 24,
+            check: Some(|w| log_wedding(w, "501")),
+        },
+        Step {
+            name: "502_the_vows",
+            // The banns read and the day come: wed under the lychgate before the town, the
+            // couple hand in hand facing each other, Mother Agnet behind them asking each in
+            // turn, their households and neighbours in a half ring.
+            enter: |w| {
+                close_menus(w);
+                if !crate::wedding::wed_now(w) {
+                    tracing::warn!("tour: the couple aren't in the world to be wed");
+                }
+                let me = chapel_at(w, 1.3, 15.6);
+                let look = chapel_at(w, 0.0, 9.6);
+                hero_at(w, me, (look - me).as_vec3(), 2.2, 0.28);
+                hold(
+                    w,
+                    |w| {
+                        if crate::wedding::part(w)
+                            .is_some_and(|p| p.0 == crate::wedding::Part::Gathering)
+                        {
+                            into_places(w);
+                        }
+                        crate::wedding::reached(w, crate::wedding::Part::Vows, 4.0)
+                    },
+                    400,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_wedding(w, "502")),
+        },
+        Step {
+            name: "503_the_ring",
+            // Over Mother Agnet's shoulder from the churchyard: the ring given, Corwen's hand to
+            // Lark's between them under the lychgate, the guests beyond.
+            enter: |w| {
+                close_menus(w);
+                let me = chapel_at(w, 1.3, 8.4);
+                let look = chapel_at(w, -0.2, 10.4);
+                hero_at(w, me, (look - me).as_vec3(), 1.2, 0.12);
+                hold(
+                    w,
+                    |w| crate::wedding::reached(w, crate::wedding::Part::Vows, 20.6),
+                    200,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_wedding(w, "503")),
+        },
+        Step {
+            name: "504_hurrah",
+            // Blessed: from the green beside the churchyard wall, the guests cheering the couple
+            // with their fists up, the bell swinging high in the bellcote for the peal.
+            enter: |w| {
+                close_menus(w);
+                let me = chapel_at(w, 4.6, 12.2);
+                let look = chapel_at(w, -0.6, 10.6);
+                hero_at(w, me, (look - me).as_vec3(), 2.0, 0.08);
+                hold(
+                    w,
+                    |w| crate::wedding::reached(w, crate::wedding::Part::Vows, 25.9),
+                    100,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_wedding(w, "504")),
+        },
+        Step {
+            name: "505_under_the_grain",
+            // They walk out between two rows of guests and the grain flies over them, the
+            // hero's handful with the rest, the bell still pealing over the chapel.
+            enter: |w| {
+                close_menus(w);
+                if let Some(u) = crate::wedding::current(w) {
+                    let (p, d) = u.way.at(6.4);
+                    let me = p + DVec3::new(-d.z, 0.0, d.x) * 2.0;
+                    let (look, _) = u.way.at(1.0);
+                    hero_at(w, me, (look - me).as_vec3(), 2.4, -0.1);
+                }
+                hold(
+                    w,
+                    |w| {
+                        // The hero's handful as the hold ends: the shot a second on, the grain
+                        // just out of the hand among the guests'.
+                        let due = crate::wedding::reached(w, crate::wedding::Part::Walking, 11.0);
+                        if due
+                            && crate::wedding::handfuls(w) == 0
+                            && let Some(h) = hero(w)
+                            && !crate::wedding::throw_grain(w, h)
+                        {
+                            tracing::warn!("tour: couldn't throw the grain");
+                        }
+                        due
+                    },
+                    200,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_wedding(w, "505")),
+        },
+        Step {
+            name: "506_their_health",
+            // On the green they turn to their guests, who stand round and drink their health,
+            // the hero's tankard up with theirs.
+            enter: |w| {
+                close_menus(w);
+                if let Some(u) = crate::wedding::current(w) {
+                    let (end, d) = u.way.at(1.0e6);
+                    let side = DVec3::new(-d.z, 0.0, d.x);
+                    // In the ring's gap on the couple's left (the guests stand round the rest).
+                    let me = end - d * 1.8 - side * 3.1;
+                    hero_at(w, me, (end - me).as_vec3(), 2.0, 0.15);
+                }
+                hold(
+                    w,
+                    |w| {
+                        // With the couple's toast (3 s into the feast): the tankards up
+                        // together a second and a half on.
+                        let due = crate::wedding::reached(w, crate::wedding::Part::Feast, 3.0);
+                        if due
+                            && !crate::wedding::toasted(w)
+                            && let Some(h) = hero(w)
+                            && !crate::wedding::toast(w, h)
+                        {
+                            tracing::warn!("tour: couldn't drink to the couple");
+                        }
+                        due
+                    },
+                    200,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_wedding(w, "506")),
+        },
+        Step {
+            name: "507_the_feast",
+            // Wide and high from beside the lychgate: the grain strewn along the way out, the
+            // wedding feast round the couple on the green, the West End beyond.
+            enter: |w| {
+                close_menus(w);
+                let me = chapel_at(w, 2.0, 11.6);
+                let look = chapel_at(w, 0.0, 16.4);
+                hero_at(w, me, (look - me).as_vec3(), 3.0, 0.35);
+                hold(
+                    w,
+                    |w| crate::wedding::reached(w, crate::wedding::Part::Feast, 11.0),
+                    100,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_wedding(w, "507")),
+        },
+        Step {
+            name: "508_grain_on_the_path",
+            // Looking down the path from the porch: the grain lying where it fell under the
+            // lychgate and out along the way, the feast beyond.
+            enter: |w| {
+                close_menus(w);
+                let me = chapel_at(w, 1.6, 8.8);
+                let look = chapel_at(w, -0.3, 12.0);
+                hero_at(w, me, (look - me).as_vec3(), 1.4, 0.55);
+            },
+            frames: 12,
+            check: Some(|w| log_wedding(w, "508")),
+        },
     ]
 }
 
@@ -11657,6 +11909,82 @@ fn log_chapel(w: &mut World, tag: &str) {
         .get_resource::<engine::world::GameClock>()
         .map(|c| (c.day(), c.hour()));
     let s = crate::chapel::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The wedding party coming up from the dancing ground to the lychgate, Mother Agnet waiting on
+/// the path before the porch (round 59).
+fn guests_arrive(w: &mut World) {
+    let gate = chapel_at(w, 0.0, 9.8);
+    for (id, x, z) in [
+        ("corwen", 0.6, 12.4),
+        ("lark", -0.5, 12.6),
+        ("cobb", -2.6, 14.4),
+        ("fenwick", -3.3, 15.4),
+        ("harl", 2.9, 14.6),
+        ("garr", 2.0, 15.9),
+        ("hesse", 1.0, 16.6),
+        ("ilse", -1.5, 16.0),
+        ("mira", -2.4, 17.0),
+    ] {
+        let at = chapel_at(w, x, z);
+        match person(w, id) {
+            Some(e) => put(w, e, at, gate),
+            None => tracing::warn!("tour: no {id}"),
+        }
+    }
+    if let Some(agnet) = person(w, "agnet") {
+        let at = chapel_at(w, 0.3, 7.6);
+        let out = chapel_at(w, 0.3, 12.0);
+        put(w, agnet, at, out);
+    }
+}
+
+/// The wedding party set in their places before the church door, as NPC AI places them (the
+/// shots can't wait for them all to walk there): the couple face to face either side of the
+/// way out, the priest behind them, the guests in a half ring before them.
+fn into_places(w: &mut World) {
+    use engine_npc::wedding::{COUPLE_SIDE_M, PRIEST_BACK_M, RING_M, RING_ROW, Role, Weddings};
+    let Some(u) = crate::wedding::current(w) else {
+        return;
+    };
+    let (door, out) = u.way.at(0.0);
+    let right = DVec3::new(-out.z, 0.0, out.x);
+    let people: Vec<Entity> = {
+        let mut q = w.query_filtered::<Entity, With<crate::people::Person>>();
+        q.iter(w).collect()
+    };
+    for e in people {
+        let Some(role) = w.get_resource::<Weddings>().and_then(|ws| ws.role(e)) else {
+            continue;
+        };
+        let (at, look) = match role {
+            Role::Priest => {
+                let at = door - out * PRIEST_BACK_M;
+                (at, at + out)
+            }
+            Role::Couple(k) => {
+                let side = if k == 0 { -1.0 } else { 1.0 };
+                (door + right * side * COUPLE_SIDE_M, door)
+            }
+            Role::Guest(k) => {
+                let row = (k / RING_ROW) % 2;
+                let j = k % RING_ROW;
+                let a = std::f64::consts::PI * (0.1 + 0.8 * (j as f64 + 0.5) / RING_ROW as f64);
+                let way = -right * a.cos() + out * a.sin();
+                (door + way * RING_M[row], door)
+            }
+        };
+        put(w, e, at, look);
+    }
+}
+
+/// The wedding at the West End chapel, the banns, the grain, the bell and the hero (round 59).
+fn log_wedding(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 
@@ -14924,9 +15252,7 @@ pub fn install(app: &mut App, dir: PathBuf, only: Vec<String>, from: Option<Stri
     let _ = std::fs::create_dir_all(&dir);
     app.world
         .resource_mut::<Time>()
-        .set_source(TimeSource::Manual {
-            step_secs: 1.0 / 20.0,
-        });
+        .set_source(TimeSource::Manual { step_secs: STEP_S });
     app.insert_resource(crate::killcam::KillCam::off());
     app.insert_resource(Tour {
         dir,
@@ -14964,6 +15290,44 @@ const DRAFT_SCALE: f32 = 0.25;
 /// time on the software GPU even small. One in a few keeps what the renderer streams and builds
 /// coming in before the shot.
 const DRAW_EVERY: u32 = 4;
+
+/// Real seconds a frame of the tour, and while a step is held for something slow to come (a
+/// wedding's next part): the clock run eight times as fast, its fixed steps let catch up.
+const STEP_S: f64 = 1.0 / 20.0;
+const FAST_S: f64 = 0.4;
+
+/// A step held until `until` holds (asked each frame, `left` more frames at most of `most`)
+/// before its frames count, the picture drawn small meanwhile (round 59).
+#[derive(Resource, Clone, Copy)]
+struct Hold {
+    until: fn(&mut World) -> bool,
+    left: u32,
+    most: u32,
+}
+
+/// Holds the step entered until `until` (at most `most` frames), the clock at `pace`.
+fn hold(w: &mut World, until: fn(&mut World) -> bool, most: u32, pace: f64) {
+    w.insert_resource(Hold {
+        until,
+        left: most,
+        most,
+    });
+    pace_clock(w, pace);
+}
+
+/// The tour's clock: `step` real seconds a frame, the most a frame may take raised to it and
+/// the fixed steps allowed to keep up (the engine's defaults again at [`STEP_S`]).
+fn pace_clock(w: &mut World, step: f64) {
+    {
+        let mut t = w.resource_mut::<Time>();
+        t.set_max_delta(step.max(0.25));
+        t.set_source(TimeSource::Manual { step_secs: step });
+    }
+    if let Some(mut f) = w.get_resource_mut::<FixedTime>() {
+        let steps = (step * f.hz()).ceil() as u32 + 1;
+        f.set_max_steps(steps.max(8));
+    }
+}
 
 /// The render scale the tour found (put back for the shots).
 #[derive(Resource, Debug, Clone, Copy)]
@@ -15092,6 +15456,10 @@ fn run(world: &mut World) {
         tracing::info!("tour: {}", step.name);
         // What a step queued belongs to it: one passed through doesn't fire into the next.
         world.remove_resource::<DoSoon>();
+        // Nor does a hold, nor its fast clock.
+        if world.remove_resource::<Hold>().is_some() {
+            pace_clock(world, STEP_S);
+        }
         (step.enter)(world);
         tour.entered = true;
         tour.waited = 0;
@@ -15107,6 +15475,28 @@ fn run(world: &mut World) {
         }
         world.insert_resource(tour);
         return;
+    }
+    // Held: the frames count once what the step waits for has come (drawn small meanwhile).
+    if let Some(h) = world.get_resource::<Hold>().copied() {
+        if h.left > 0 && !(h.until)(world) {
+            world.insert_resource(Hold {
+                left: h.left - 1,
+                ..h
+            });
+            draft(world, true);
+            return;
+        }
+        world.remove_resource::<Hold>();
+        pace_clock(world, STEP_S);
+        if h.left == 0 {
+            tracing::warn!(
+                "tour: {}: gave up waiting after {} frames",
+                step.name,
+                h.most
+            );
+        } else {
+            tracing::info!("tour: {}: held {} frames", step.name, h.most - h.left);
+        }
     }
     if hero_built(world) || tour.unbuilt > 1200 {
         tour.waited += 1;

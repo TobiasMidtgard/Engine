@@ -109,6 +109,15 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     // hawker's hand (street.rs).
     ("toss_coin", clips::TOSS_COIN_CLIP, 0.15, 0.25),
     ("pay", clips::PAY_CLIP, 0.2, 0.3),
+    // A handful of grain thrown over a wedding's couple, a tankard raised to their health
+    // (wedding.rs).
+    (crate::wedding::GRAIN_TRIGGER, clips::GRAIN_CLIP, 0.12, 0.3),
+    (
+        crate::wedding::TOAST_TRIGGER,
+        clips::TOAST_ONCE_CLIP,
+        0.2,
+        0.3,
+    ),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
