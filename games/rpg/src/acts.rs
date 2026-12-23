@@ -151,6 +151,9 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::CARRY_LOGS, clips::CARRYING_LOGS, true),
     // A bucket in the right hand, over the rig's legs (wells.rs).
     (clips::CARRY, clips::CARRY, true),
+    // Piping and clapping along at the rest day's dance (dancing.rs).
+    (clips::PIPE, clips::PIPING, false),
+    (clips::CLAP, clips::CLAPPING, false),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[

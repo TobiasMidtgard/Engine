@@ -10953,6 +10953,113 @@ fn steps() -> Vec<Step> {
             frames: 100,
             check: None,
         },
+        Step {
+            name: "484_the_dance_behind_the_shrine",
+            // Round 57, the rest day's dance. Half past two of a dry rest day: the West End's
+            // free folk come out to the dancing ground behind the shrine and dance the branle
+            // hand in hand round the piper, the old and the shy standing round and clapping.
+            enter: |w| {
+                close_menus(w);
+                // The shots run without the villagers (`--no-people`): bring in the West End's free
+                // folk for the ring.
+                for id in [
+                    "garr", "hesse", "brannoc", "ilse", "corin", "mira", "cobb", "hild", "gerda",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 14.4, REST_DAY);
+                let me = ground_at(w, 5.6, 6.2);
+                let mid = ground_at(w, 0.0, 0.0);
+                hero_at(w, me, (mid - me).as_vec3(), 4.6, -0.2);
+                do_soon(w, 200, |w| log_dance(w, "484 a"));
+                do_soon(w, 400, |w| log_dance(w, "484 b"));
+                do_soon(w, 598, |w| log_dance(w, "484"));
+            },
+            frames: 600,
+            check: None,
+        },
+        Step {
+            name: "485_hand_in_hand",
+            // Down among the onlookers on the far side: the ring steps double to the left,
+            // single back, in to the middle and out, the shrine's stone beyond.
+            enter: |w| {
+                close_menus(w);
+                hero_by_the_ring(w, [0.0, 1.0], 3.6, 2.8, -0.05);
+                do_soon(w, 118, |w| log_dance(w, "485"));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "486_clap_along",
+            // "Clap along": the hero stands in with the onlookers and claps the beat.
+            enter: |w| {
+                close_menus(w);
+                hero_by_the_ring(w, [0.8, 0.6], 2.6, 3.0, -0.1);
+                do_soon(w, 3, |w| join_the_dance(w, crate::dancing::Doing::Clap));
+                do_soon(w, 5, |w| turn_camera(w, 0.95, 3.2, -0.1));
+                do_soon(w, 98, |w| log_dance(w, "486"));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "487_play_along",
+            // With a shepherd's pipe in the pack, "Play along on the pipe": a step in to the
+            // ring's edge, the pipe at the lips, playing along with the piper.
+            enter: |w| {
+                close_menus(w);
+                call(
+                    w,
+                    "rpg.give",
+                    json!({"item": crate::dancing::PIPE, "count": 1}),
+                );
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                do_soon(w, 2, |w| join_the_dance(w, crate::dancing::Doing::Pipe));
+                do_soon(w, 5, |w| turn_camera(w, 1.35, 2.2, -0.06));
+                do_soon(w, 150, |w| log_dance(w, "487 half"));
+                do_soon(w, 298, |w| log_dance(w, "487"));
+            },
+            frames: 300,
+            check: None,
+        },
+        Step {
+            name: "488_the_ring_turns",
+            // Piping on while the ring creeps round to the left, from behind the hero.
+            enter: |w| {
+                do_soon(w, 3, |w| turn_camera(w, 0.35, 4.0, -0.18));
+                do_soon(w, 280, |w| log_dance(w, "488 half"));
+                do_soon(w, 558, |w| log_dance(w, "488"));
+            },
+            frames: 560,
+            check: None,
+        },
+        Step {
+            name: "489_well_piped",
+            // The hero stops: "Well piped! Here, for your trouble." A chit pressed on them by
+            // one of the onlookers.
+            enter: |w| {
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                do_soon(w, 3, |w| turn_camera(w, 1.0, 3.2, -0.1));
+                do_soon(w, 46, |w| log_dance(w, "489"));
+            },
+            frames: 48,
+            check: None,
+        },
     ]
 }
 
@@ -11245,6 +11352,48 @@ fn log_street(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::street::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// A point of the dancing ground's frame behind the shrine (its middle at the origin, +Z out
+/// away from the lane), world (round 57).
+fn ground_at(w: &World, x: f64, z: f64) -> DVec3 {
+    crate::dancing::point(w.resource::<stage::Site>(), x, 0.0, z)
+}
+
+/// The hero `out` m outside the dance's ring on the side toward `toward` (the ground's frame),
+/// facing in, the camera behind them.
+fn hero_by_the_ring(w: &mut World, toward: [f64; 2], out: f64, boom: f32, pitch: f32) {
+    let mid = ground_at(w, 0.0, 0.0);
+    let ring = crate::dancing::rings(w).first().copied();
+    if ring.is_none() {
+        tracing::warn!("tour: no dance on the ground");
+    }
+    let (at, r) = ring.map_or((mid, 1.5), |r| (r.at, r.radius));
+    let dir = (ground_at(w, toward[0], toward[1]) - mid)
+        .with_y(0.0)
+        .normalize_or(DVec3::Z);
+    let feet = DVec3::new(at.x, mid.y, at.z) + dir * (r + out);
+    hero_at(w, feet, (-dir).as_vec3(), boom, pitch);
+}
+
+/// The hero at the dance: `doing` begun (a warning if it can't be).
+fn join_the_dance(w: &mut World, doing: crate::dancing::Doing) {
+    let Some(h) = hero(w) else { return };
+    if !crate::dancing::start(w, h, doing) {
+        tracing::warn!("tour: couldn't {doing:?} at the dance");
+    }
+}
+
+/// The dance, who is in it and on their places, the hero's tune and coins (round 57).
+fn log_dance(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let chits = hero(w)
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map(|b| b.chits);
+    let s = crate::dancing::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; chits {chits:?}; {s}");
 }
 
 /// The hero at the well, the bucket, the fire and the bucket line (round 54).

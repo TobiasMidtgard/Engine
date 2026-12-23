@@ -51,6 +51,7 @@ mod brews;
 mod builder;
 mod cave;
 mod craft;
+mod dancing;
 mod delve;
 mod dice;
 mod dining;
@@ -410,6 +411,7 @@ fn main() {
     wells::register(&mut app);
     stocks::register(&mut app);
     street::register(&mut app);
+    dancing::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

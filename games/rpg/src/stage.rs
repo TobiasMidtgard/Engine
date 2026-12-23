@@ -1450,6 +1450,8 @@ pub fn build(world: &mut World) {
     crate::stocks::build(world);
     // The street players' pitches and the hawkers' stops along the lane (street.rs).
     crate::street::build(world);
+    // The dancing ground behind the shrine, for the rest day's dance (dancing.rs).
+    crate::dancing::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

@@ -580,6 +580,11 @@
      "level": 1,
      "item": "the_charter_of_the_road",
      "chance": 0.4
+    },
+    {
+     "level": 1,
+     "item": "shepherds_pipe",
+     "chance": 0.5
     }
    ]
   },
@@ -1226,6 +1231,10 @@
     {
      "level": 1,
      "item": "shepherds_crook"
+    },
+    {
+     "level": 1,
+     "item": "shepherds_pipe"
     },
     {
      "level": 1,

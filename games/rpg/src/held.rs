@@ -69,6 +69,8 @@ pub enum Kit {
     Axe,
     /// A rotten cabbage thrown at one in the stocks (stocks.rs).
     Pelt,
+    /// The shepherd's pipe at the lips, played along at the dance (dancing.rs).
+    Pipe,
 }
 
 /// The coil is in the fist from here until the knot is pulled tight (the animation's tie, s).
@@ -165,6 +167,8 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
         Some(Kit::Dagger)
     } else if layer(clips::HOLDING_AXE) > TOOL_LAYER {
         Some(Kit::Axe)
+    } else if layer(clips::PIPING) > TOOL_LAYER {
+        Some(Kit::Pipe)
     } else {
         None
     }
@@ -185,6 +189,7 @@ pub fn tool(kit: Kit) -> Option<Tool> {
         Kit::Tankard => Tool::Cup,
         Kit::Axe => Tool::Axe,
         Kit::Pelt => Tool::Pelt,
+        Kit::Pipe => Tool::Pipe,
         Kit::Purse | Kit::Cloak | Kit::Rope | Kit::Roll | Kit::Flask => return None,
     })
 }
@@ -617,6 +622,17 @@ mod tests {
         );
         assert!(matches!(tool(Kit::Pelt), Some(Tool::Pelt)));
         assert!(!parts(Kit::Pelt).is_empty());
+    }
+
+    /// Piping along at the dance: the pipe at the lips (the head's, not a fist's) while the
+    /// layer is on (dancing.rs).
+    #[test]
+    fn the_pipe_is_at_the_lips_while_piping() {
+        let piping = |n: &str| if n == clips::PIPING { 0.9 } else { 0.0 };
+        assert_eq!(kit_for(piping, None), Some(Kit::Pipe));
+        assert!(matches!(tool(Kit::Pipe), Some(Tool::Pipe)));
+        let parts = parts(Kit::Pipe);
+        assert!(!parts.is_empty() && parts.iter().all(|p| p.0 == "head"));
     }
 
     /// At a table: the spoon in the fist through the spoonfuls, the tankard while it is off

@@ -2283,6 +2283,17 @@
    "stack": 10
   },
   {
+   "id": "shepherds_pipe",
+   "name": "Shepherd's pipe",
+   "category": "misc",
+   "type": "Misc",
+   "effect": "A six-holed pipe of elder wood: play along at the rest day's dance",
+   "weight_kg": 0.1,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 1
+  },
+  {
    "id": "mushrooms",
    "name": "Mushrooms",
    "category": "food",
