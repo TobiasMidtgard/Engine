@@ -604,7 +604,7 @@ pub fn van() -> CraftDesign {
     d.livery = Livery {
         primary: 0xe9e9e6,
         secondary: 0x1b1d20,
-        accent: 0x2f6db3,
+        accent: TEAL,
         trim: 0x2a2c30,
         ..Livery::default()
     };
@@ -667,6 +667,7 @@ pub fn van() -> CraftDesign {
         ),
         Some(body),
     );
+    van_marks(&mut d);
     d
 }
 
@@ -2441,6 +2442,22 @@ fn launcher_marks(d: &mut CraftDesign) {
     for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
         mark(d, upper, Vec3::ZERO, side, Vec3::Y, &flag);
     }
+}
+
+fn van_marks(d: &mut CraftDesign) {
+    let body = nth(d, PartKind::CarBody, 0);
+    mark_sides(
+        d,
+        body,
+        Vec3::new(0.0, 0.2, -0.05),
+        &Decal::text("NORDLYS", 0.3, DECAL_ACCENT),
+    );
+    mark_sides(
+        d,
+        body,
+        Vec3::new(0.0, -0.18, 0.45),
+        &Decal::new(5, 0.3, DECAL_ACCENT, GOLD).stretched(1.05),
+    );
 }
 
 fn speedboat_marks(d: &mut CraftDesign) {

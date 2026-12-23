@@ -2077,6 +2077,7 @@ fn draw_details(d: &mut Drawn, body: &Sculpt, paint: Paint) {
         return;
     }
     if body.van {
+        draw_van_details(d, body);
         return;
     }
     // Diffuser fins under the tail.
@@ -2093,6 +2094,193 @@ fn draw_details(d: &mut Drawn, body: &Sculpt, paint: Paint) {
             ),
         );
     }
+}
+
+/// The van's working kit: a roof rack with a ladder on it, rubbing strips along the sides,
+/// the sliding door's track, and a step, handles and a high brake light at the back.
+fn draw_van_details(d: &mut Drawn, body: &Sculpt) {
+    let b = body.b;
+    let m = body.m;
+    let top = b.clearance + b.height;
+    // The roof's height at (x, z), searched down from above.
+    let roof_y = |x: f32, z: f32| {
+        let (mut out, mut inside) = (top + 0.3, b.clearance + b.height * 0.5);
+        for _ in 0..30 {
+            let mid = (out + inside) * 0.5;
+            if body.shell(Vec3::new(x, mid, z)) < 0.0 {
+                inside = mid;
+            } else {
+                out = mid;
+            }
+        }
+        inside
+    };
+    let back = body.surface_z(0.0, top - 0.25, false);
+    let (z0, z1) = (m.z_back(-1.05), back - 0.14);
+    let rail_x = body.surface_x(top - 0.12, (z0 + z1) * 0.5) - 0.13;
+    let rail_y = roof_y(rail_x, (z0 + z1) * 0.5) + 0.085;
+    let rack = Mat::Satin(0x1c1d1f);
+    for sx in [-1.0f32, 1.0] {
+        let x = sx * rail_x;
+        add(
+            d,
+            rack,
+            rbox(
+                Vec3::new(x, rail_y, (z0 + z1) * 0.5),
+                Vec3::new(0.022, 0.018, (z1 - z0) * 0.5),
+                0.01,
+            ),
+        );
+        for k in 0..4 {
+            let z = z0 + 0.08 + (z1 - z0 - 0.16) * k as f32 / 3.0;
+            let ry = roof_y(x, z);
+            add(
+                d,
+                rack,
+                rbox(
+                    Vec3::new(x, (ry + rail_y) * 0.5, z),
+                    Vec3::new(0.03, (rail_y - ry) * 0.5 + 0.01, 0.05),
+                    0.01,
+                ),
+            );
+        }
+    }
+    let bars = 6;
+    for k in 0..bars {
+        let z = z0 + 0.1 + (z1 - z0 - 0.2) * k as f32 / (bars - 1) as f32;
+        add(
+            d,
+            rack,
+            rbox(
+                Vec3::new(0.0, rail_y + 0.022, z),
+                Vec3::new(rail_x + 0.02, 0.014, 0.022),
+                0.008,
+            ),
+        );
+    }
+    // An aluminium ladder lying on the bars, strapped down.
+    let ly = rail_y + 0.05;
+    let (lz0, lz1) = (z0 + 0.25, z1 - 0.05);
+    for sx in [-1.0f32, 1.0] {
+        add(
+            d,
+            Mat::Aluminium,
+            rbox(
+                Vec3::new(sx * 0.21, ly, (lz0 + lz1) * 0.5),
+                Vec3::new(0.012, 0.035, (lz1 - lz0) * 0.5),
+                0.004,
+            ),
+        );
+    }
+    let rungs = ((lz1 - lz0) / 0.28) as usize;
+    for k in 0..=rungs {
+        let z = lz0 + 0.06 + (lz1 - lz0 - 0.12) * k as f32 / rungs as f32;
+        add(
+            d,
+            Mat::Aluminium,
+            rod(Vec3::new(-0.21, ly, z), Vec3::new(0.21, ly, z), 0.014, 8),
+        );
+    }
+    for t in [0.25f32, 0.75] {
+        let z = lz0 + (lz1 - lz0) * t;
+        add(
+            d,
+            Mat::Satin(0xc8452c),
+            rbox(
+                Vec3::new(0.0, ly + 0.002, z),
+                Vec3::new(0.26, 0.04, 0.022),
+                0.006,
+            ),
+        );
+    }
+    // Black rubbing strips along the lower sides, between the wheel arches and behind.
+    let yr = b.clearance + 0.3;
+    let (ra, za) = (body.ra, body.za);
+    let segments = [
+        (za[0] + ra + 0.1, za[1] - ra - 0.1),
+        (za[1] + ra + 0.1, body.surface_z(0.0, yr, false) - 0.1),
+    ];
+    for (a, c) in segments {
+        let n = ((c - a) / 0.3).ceil().max(1.0) as usize;
+        for k in 0..n {
+            let (s0, s1) = (
+                a + (c - a) * k as f32 / n as f32,
+                a + (c - a) * (k + 1) as f32 / n as f32,
+            );
+            let z = (s0 + s1) * 0.5;
+            let x = body.surface_x(yr, z);
+            for sx in [-1.0f32, 1.0] {
+                add(
+                    d,
+                    Mat::Trim,
+                    rbox(
+                        Vec3::new(sx * (x + 0.006), yr, z),
+                        Vec3::new(0.014, 0.045, (s1 - s0) * 0.5 + 0.002),
+                        0.01,
+                    ),
+                );
+            }
+        }
+    }
+    // The sliding door's track along the rear quarter, at the waist.
+    let yt = b.clearance + b.height * 0.56;
+    let (t0, t1) = (m.z_back(0.52) - 0.04, body.surface_z(0.0, yt, false) - 0.12);
+    let n = ((t1 - t0) / 0.3).ceil().max(1.0) as usize;
+    for k in 0..n {
+        let (s0, s1) = (
+            t0 + (t1 - t0) * k as f32 / n as f32,
+            t0 + (t1 - t0) * (k + 1) as f32 / n as f32,
+        );
+        let z = (s0 + s1) * 0.5;
+        let x = body.surface_x(yt, z);
+        for sx in [-1.0f32, 1.0] {
+            add(
+                d,
+                Mat::Satin(0x2a2c30),
+                rbox(
+                    Vec3::new(sx * (x + 0.002), yt, z),
+                    Vec3::new(0.008, 0.016, (s1 - s0) * 0.5 + 0.002),
+                    0.005,
+                ),
+            );
+        }
+    }
+    // At the back: a step across the bumper, door handles and a high brake light.
+    let ys = b.clearance + 0.2;
+    let zs = body.surface_z(0.0, ys + 0.15, false);
+    add(
+        d,
+        Mat::Satin(0x1c1d1f),
+        rbox(
+            Vec3::new(0.0, ys, zs + 0.09),
+            Vec3::new(b.width * 0.28, 0.025, 0.1),
+            0.012,
+        ),
+    );
+    let yh = b.clearance + b.height * 0.5;
+    let zh = body.surface_z(0.0, yh, false);
+    for sx in [-1.0f32, 1.0] {
+        add(
+            d,
+            Mat::Trim,
+            rbox(
+                Vec3::new(sx * 0.09, yh, zh + 0.012),
+                Vec3::new(0.05, 0.016, 0.012),
+                0.008,
+            ),
+        );
+    }
+    let yb = top - 0.08;
+    let zb = body.surface_z(0.0, yb, false);
+    add(
+        d,
+        Mat::TailLamp,
+        rbox(
+            Vec3::new(0.0, yb, zb + 0.006),
+            Vec3::new(0.16, 0.022, 0.01),
+            0.008,
+        ),
+    );
 }
 
 /// The pickup's bed liner, tow hitch, side steps and a tailgate handle.
