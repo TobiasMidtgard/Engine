@@ -63,6 +63,13 @@ pub const LINES: &[LineKind] = &[
         tip: "A cobbled street 4.6 m wide with kerb stones.",
     },
     LineKind {
+        key: "lane",
+        label: "Cobbled lane",
+        icon: "▪",
+        width: 2.8,
+        tip: "A cobbled lane 2.8 m wide, for the back rows of a town.",
+    },
+    LineKind {
         key: "stream",
         label: "Stream",
         icon: "🌊",

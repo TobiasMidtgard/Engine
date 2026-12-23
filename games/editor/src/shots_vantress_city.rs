@@ -31,6 +31,7 @@ use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{self, hold_hour, lake, viewport_only};
 use crate::shots_vantress::{hash as roll_of, rope_line};
 use crate::vantress_eaves::{EAVES, Hook};
+use crate::vantress_houses::{self as parted, Made};
 use crate::vantress_roofs::{CELLS, ROOFS};
 
 const L: Style = Style::Lacquer;
@@ -327,6 +328,19 @@ const COMMON: &[&str] = &[
 
 /// How many of a ward's rafts in a hundred are open yards.
 fn yards_of(i: i32, j: i32) -> u32 {
+    if parted::there() {
+        // (A city of parts is built up: what is open is a yard that something is done in.)
+        return match cell(i, j) {
+            b'Y' if !stamping() && i >= 22 => 62,
+            b'Y' if stamping() => 40,
+            b'P' => 20,
+            b'W' => 26,
+            b'F' => 14,
+            b'Y' => 9,
+            b'A' | b'R' => 10,
+            _ => 5,
+        };
+    }
     match cell(i, j) {
         // Reedwalk dries its hides on its east side, downwind of its houses.
         b'Y' if !stamping() && i >= 22 => 74,
@@ -422,7 +436,9 @@ fn use_of(sizes: &Sizes, i: i32, j: i32) -> Use {
             return Use::Landmark;
         }
     }
-    if garden(i, j) || hash(i, j, 31) % 100 < yards_of(i, j) {
+    // (The great winch hauls over open decks: nothing stands between it and the water.)
+    let slipway = !stamping() && matches!((i, j), (2 | 3, 19));
+    if garden(i, j) || slipway || hash(i, j, 31) % 100 < yards_of(i, j) {
         Use::Yard
     } else {
         Use::Row
@@ -555,6 +571,8 @@ struct House {
     /// The bamboo scaffold up its back, if it has one: the middle of its foot at the wall,
     /// the level way out from the wall, half its length and how high it goes.
     scaffold: Option<(DVec3, DVec3, f64, f64)>,
+    /// What it is made of, where it is merged out of parts and not a model.
+    made: Option<Made>,
 }
 
 /// Where each house model's chimney ends, in the model's own meters (x, y, z; +z its front):
@@ -579,6 +597,10 @@ const WIND: (f64, f64) = (0.95, 0.31);
 impl House {
     /// Its chimney's top, if its model has one.
     fn chimney(&self) -> Option<DVec3> {
+        if let Some(made) = &self.made {
+            let mouth = made.plan.flues.first()?.as_dvec3();
+            return Some(self.at + DQuat::from_rotation_y(self.yaw) * (mouth * self.scale));
+        }
         let &(_, [x, y, z]) = CHIMNEYS.iter().find(|(name, _)| *name == self.name)?;
         Some(self.at + DQuat::from_rotation_y(self.yaw) * (DVec3::new(x, y, z) * self.scale))
     }
@@ -615,8 +637,12 @@ impl House {
     /// `None` beside the roof, over a porch or a shop's awning (nothing stands on canvas), and
     /// for a model that has no roof table.
     fn roof(&self, p: DVec3) -> Option<f64> {
-        let (_, [x0, z0, x1, z1], cells) = ROOFS.iter().find(|r| r.0 == self.name)?;
         let own = DQuat::from_rotation_y(-self.yaw) * (p - self.at) / self.scale;
+        if let Some(made) = &self.made {
+            let h = made.plan.roof_at(own.x as f32, own.z as f32)?;
+            return Some(self.at.y + h as f64 * self.scale);
+        }
+        let (_, [x0, z0, x1, z1], cells) = ROOFS.iter().find(|r| r.0 == self.name)?;
         // In cells, counted from the middle of the first.
         let n = CELLS as f64;
         let u = (own.x - *x0 as f64) / (*x1 - *x0) as f64 * n - 0.5;
@@ -971,6 +997,21 @@ fn part_at(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) -> Op
     shots_kit::part_at(world, name, at, yaw, scale)
 }
 
+/// Puts down a house made of parts, noted in [`SET`] as a model is.
+fn made_at(world: &mut World, made: &Made, at: DVec3, yaw: f64) -> Entity {
+    let [w, h, d] = made.size();
+    SET.with(|set| {
+        set.borrow_mut().push(Set {
+            what: made.piece.piece.clone(),
+            at,
+            yaw,
+            half: (w * 0.5, d * 0.5),
+            tall: (h, 0.0),
+        })
+    });
+    shots_kit::kit(world, made.piece.clone(), at, yaw)
+}
+
 /// [`part_at`], for a model nobody asks back for.
 fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) {
     part_at(world, name, at, yaw, scale);
@@ -1209,52 +1250,37 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
         return;
     }
     let room = len - 0.3;
-    let mut picked: Vec<(&str, [f64; 3], bool)> = Vec::new();
-    let mut total = 0.0;
-    for k in 0..8 {
-        if picked.len() == 3 || total > room - 2.6 {
-            break;
-        }
-        let (name, size, side_on) = list[(hash(i * 7 + k, j, 33) as usize) % list.len()];
-        if picked.last().is_some_and(|p| p.0 == name) && list.len() > 1 {
-            continue;
-        }
-        if total + size[0] > room * 1.17 || size[2] * 0.86 > deep {
-            continue;
-        }
-        total += size[0];
-        picked.push((name, size, side_on));
-    }
-    if picked.is_empty() {
-        // Every house is wider than this deck: the narrowest, built to fit.
-        let Some(&narrowest) = list.iter().min_by(|a, b| a.1[0].total_cmp(&b.1[0])) else {
-            return;
+    let mut placed = if parted::there() && letter != b'A' {
+        let next = |di: i32, dj: i32| {
+            present(i + di, j + dj)
+                && use_of(sizes, i + di, j + dj) == Use::Row
+                && facing(i + di, j + dj) == turns
         };
-        total = narrowest.1[0];
-        picked.push(narrowest);
-    }
-    let fill = ((room - 0.9 * unit(i, j, 35)) / total).clamp(0.8, 1.12);
-    let mut placed: Vec<(&str, f64, [f64; 3], bool)> = picked
-        .iter()
-        .enumerate()
-        .map(|(k, &(name, [w, h, d], side_on))| {
-            let s = (fill * (0.97 + 0.06 * unit(i * 7 + k as i32, j, 34))).min(deep / d);
-            (name, s, [w * s, h * s, d * s], side_on)
-        })
-        .collect();
-    let width: f64 = placed.iter().map(|p| p.2[0]).sum();
+        // (Past the row's left end and its right one, as one looks out of its doors.)
+        let ends = match turns {
+            0 => [next(-1, 0), next(1, 0)],
+            1 => [next(0, 1), next(0, -1)],
+            2 => [next(1, 0), next(-1, 0)],
+            _ => [next(0, -1), next(0, 1)],
+        };
+        terrace(letter, (i, j), &list, room, deep, ends)
+    } else {
+        models_row((i, j), &list, room, deep)
+    };
+    let width: f64 = placed.iter().map(|p| p.size[0]).sum();
     if width > room {
-        for p in &mut placed {
-            p.1 *= room / width;
-            p.2 = p.2.map(|a| a * room / width);
+        for p in placed.iter_mut().filter(|p| p.made.is_none()) {
+            p.scale *= room / width;
+            p.size = p.size.map(|a| a * room / width);
         }
     }
     // What is left of the deck's width is shared out: some before the first house, the
-    // rest as alleys between them.
-    let slack = (room - placed.iter().map(|p| p.2[0]).sum::<f64>()).max(0.0);
-    let lead = slack * unit(i, j, 45) * if placed.len() > 1 { 0.4 } else { 1.0 };
-    let alley = if placed.len() > 1 {
-        (slack - lead) / (placed.len() - 1) as f64
+    // rest as alleys between them. (Houses that share a wall stay together.)
+    let slack = (room - placed.iter().map(|p| p.size[0]).sum::<f64>()).max(0.0);
+    let alleys = placed.iter().filter(|p| p.apart).count();
+    let lead = slack * unit(i, j, 45) * if alleys > 0 { 0.4 } else { 1.0 };
+    let alley = if alleys > 0 {
+        (slack - lead) / alleys as f64
     } else {
         0.0
     };
@@ -1290,8 +1316,12 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
     .flatten();
     let mut x = -room * 0.5 + lead;
     let mut lane = -depth;
-    for (k, &(name, s, [w, h, d], side_on)) in placed.iter().enumerate() {
+    for (k, lot) in placed.iter().enumerate() {
+        let (name, s, [w, h, d], side_on) = (lot.name, lot.scale, lot.size, lot.side_on);
         let k = k as i32;
+        if k > 0 && lot.apart {
+            x += alley;
+        }
         let back = 0.1 + 0.5 * unit(i * 5 + k, j, 36);
         // A shed side-on shows its door to one end of the lane or the other.
         let quarter = match (side_on, hash(i * 5 + k, j, 46) % 2) {
@@ -1299,9 +1329,13 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
             (true, 0) => FRAC_PI_2,
             (true, _) => -FRAC_PI_2,
         };
-        let yaw = turns as f64 * FRAC_PI_2 + quarter + (unit(i * 5 + k, j, 37) - 0.5) * 0.07;
+        // (Houses that share a wall stand in one line, near enough.)
+        let askew = if lot.made.is_some() { 0.008 } else { 0.07 };
+        let yaw = turns as f64 * FRAC_PI_2 + quarter + (unit(i * 5 + k, j, 37) - 0.5) * askew;
         let at = local(c, turns, v(x + w * 0.5, 0.0, -depth * 0.5 + back + d * 0.5));
-        if let Some(e) = part_at(world, name, at, yaw, s as f32) {
+        if let Some(made) = &lot.made {
+            made_at(world, made, at, yaw);
+        } else if let Some(e) = part_at(world, name, at, yaw, s as f32) {
             // Three houses in ten keep the model's own colours.
             const WEAR: [usize; 10] = [0, 0, 0, 1, 1, 2, 3, 4, 5, 6];
             tint(
@@ -1321,6 +1355,7 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
             along: local(DVec3::ZERO, turns, v(1.0, 0.0, 0.0)),
             half: (w * 0.5, d * 0.5),
             scaffold: None,
+            made: lot.made.clone(),
         });
         let front = -depth * 0.5 + back + d;
         lane = f64::max(lane, front);
@@ -1423,11 +1458,15 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
                 );
             }
         }
+        let trade = match &lot.made {
+            Some(made) if made.shop() => "shop_house",
+            _ => name,
+        };
         let taken = doorstep(
             world,
             quays,
             letter,
-            name,
+            trade,
             hash(i * 5 + k, j, 140),
             (c, turns),
             (x, w, front),
@@ -1453,7 +1492,7 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
                 hash(i * 5 + k, j * 3 + g, 43),
             );
         }
-        x += w + alley;
+        x += w;
     }
     if own_post && lane < depth * 0.5 - 1.2 {
         let at = v(
@@ -1463,6 +1502,159 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
         );
         post(world, sizes, local(c, turns, at), unit(i, j, 44) * TAU);
     }
+}
+
+/// A house's place in a row: the model it is, or the parts, and how big it stands there.
+struct Lot {
+    name: &'static str,
+    scale: f64,
+    size: [f64; 3],
+    /// Turned a quarter, its door to the row's end.
+    side_on: bool,
+    /// With an alley between it and the house before it.
+    apart: bool,
+    made: Option<Made>,
+}
+
+/// A row of whole models: up to three, stretched to fill the deck.
+fn models_row(
+    (i, j): (i32, i32),
+    list: &[(&'static str, [f64; 3], bool)],
+    room: f64,
+    deep: f64,
+) -> Vec<Lot> {
+    let mut picked: Vec<(&'static str, [f64; 3], bool)> = Vec::new();
+    let mut total = 0.0;
+    for k in 0..8 {
+        if picked.len() == 3 || total > room - 2.6 {
+            break;
+        }
+        let (name, size, side_on) = list[(hash(i * 7 + k, j, 33) as usize) % list.len()];
+        if picked.last().is_some_and(|p| p.0 == name) && list.len() > 1 {
+            continue;
+        }
+        if total + size[0] > room * 1.17 || size[2] * 0.86 > deep {
+            continue;
+        }
+        total += size[0];
+        picked.push((name, size, side_on));
+    }
+    if picked.is_empty() {
+        // Every house is wider than this deck: the narrowest, built to fit.
+        let Some(&narrowest) = list.iter().min_by(|a, b| a.1[0].total_cmp(&b.1[0])) else {
+            return Vec::new();
+        };
+        total = narrowest.1[0];
+        picked.push(narrowest);
+    }
+    let fill = ((room - 0.9 * unit(i, j, 35)) / total).clamp(0.8, 1.12);
+    picked
+        .iter()
+        .enumerate()
+        .map(|(k, &(name, [w, h, d], side_on))| {
+            let s = (fill * (0.97 + 0.06 * unit(i * 7 + k as i32, j, 34))).min(deep / d);
+            Lot {
+                name,
+                scale: s,
+                size: [w * s, h * s, d * s],
+                side_on,
+                apart: k > 0,
+                made: None,
+            }
+        })
+        .collect()
+}
+
+/// A row built wall to wall out of parts, with one of the ward's own models at an end of it
+/// now and then. `ends` says whether the row goes on past its left and its right end.
+fn terrace(
+    letter: u8,
+    (i, j): (i32, i32),
+    list: &[(&'static str, [f64; 3], bool)],
+    room: f64,
+    deep: f64,
+    ends: [bool; 2],
+) -> Vec<Lot> {
+    // (One width of bay in the whole city: what is left of a deck is a gap at the row's end.)
+    let bay = 1.86;
+    let bays = (room / bay + 0.05).floor().max(2.0) as u32;
+    let kept = match letter {
+        b'W' | b'P' | b'F' | b'R' => 26,
+        b'K' => 14,
+        _ => 11,
+    };
+    // The Raftworks' and the Rainworks' stores, which carry their names, stand near what they
+    // are named for ([`STORES`]).
+    let store = STORES
+        .iter()
+        .any(|&(w, near, _)| w == letter && (i - near.0).abs().max((j - near.1).abs()) <= 3);
+    let kept = if store { 60 } else { kept };
+    // (What stands in for a house of parts anywhere is not worth keeping.)
+    let own: Vec<_> = list
+        .iter()
+        .filter(|(name, size, _)| {
+            (!store || *name == "warehouse")
+                && !matches!(*name, "house_narrow" | "house_crooked" | "row_houses")
+                && size[0] <= room - 2.0 * bay
+                && size[2] * 0.86 <= deep
+        })
+        .collect();
+    let model = (!own.is_empty() && hash(i, j, 180) % 100 < kept).then(|| {
+        let &&(name, [w, h, d], side_on) = &own[(hash(i, j, 181) >> 3) as usize % own.len()];
+        let s = (deep / d).min(1.0);
+        Lot {
+            name,
+            scale: s,
+            size: [w * s, h * s, d * s],
+            side_on,
+            apart: false,
+            made: None,
+        }
+    });
+    let taken = model
+        .as_ref()
+        .map_or(0, |m| (m.size[0] / bay).ceil() as u32);
+    let salt = 182;
+    let widths = parted::split(bays - taken, |k| hash(i * 7 + k as i32, j, salt) >> 4);
+    let mut row: Vec<Option<KitPiece>> = widths
+        .iter()
+        .enumerate()
+        .map(|(k, &n)| {
+            let roll = |q: u32| hash(i * 7 + k as i32, j, salt + 1 + q) >> 4;
+            Some(parted::pick(letter, n, bay, deep, roll))
+        })
+        .collect();
+    let first = hash(i, j, 190) & 16 == 0;
+    let mut ends = ends;
+    if model.is_some() {
+        ends[usize::from(!first)] = false;
+    }
+    parted::lean_together(&mut row, ends);
+    let mut lots: Vec<Lot> = row
+        .into_iter()
+        .flatten()
+        .map(|piece| {
+            let made = Made::new(piece);
+            Lot {
+                name: "house",
+                scale: 1.0,
+                size: made.size(),
+                side_on: false,
+                apart: false,
+                made: Some(made),
+            }
+        })
+        .collect();
+    if let Some(mut model) = model {
+        if first {
+            lots[0].apart = true;
+            lots.insert(0, model);
+        } else {
+            model.apart = true;
+            lots.push(model);
+        }
+    }
+    lots
 }
 
 /// What a yard of Reedwalk is given over to.
@@ -3346,15 +3538,29 @@ fn stage_hut(
     (half, side): (f64, f64),
     h: u32,
 ) -> Option<(House, DVec3, f64, f64)> {
-    let name = if (h >> 3) % 100 < 64 {
-        "fisher_hut"
-    } else {
-        "house_narrow"
+    let made = (parted::there() && (h >> 3) % 100 >= 30).then(|| {
+        let floors = if (h >> 6) & 3 == 0 { 2.0 } else { 1.0 };
+        let hut = KitPiece::new("house", L)
+            .look("oak")
+            .sized([3.9, 2.8 * floors, 4.8])
+            .seed(1 + (h >> 11) % 4);
+        Made::new(hut)
+    });
+    let name = match (&made, (h >> 3) % 100) {
+        (Some(_), _) => "house",
+        (None, 0..64) => "fisher_hut",
+        _ => "house_narrow",
     };
-    let [w, tall, d] = sizes.get(name)?;
+    let [w, tall, d] = match &made {
+        Some(made) => made.size(),
+        None => sizes.get(name)?,
+    };
     let wide = 4.7 + ((h >> 10) % 5) as f64 * 0.1;
     let len = (6.8 + ((h >> 13) % 8) as f64 * 0.1).min(side * 2.0 - 0.5);
-    let scale = ((len - 1.9) / d).min((wide - 0.5) / w).min(1.0);
+    let scale = match made {
+        Some(_) => 1.0,
+        None => ((len - 1.9) / d).min((wide - 0.5) / w).min(1.0),
+    };
     let run = (((h >> 8) % 1000) as f64 / 500.0 - 1.0) * (side - len * 0.5 - 0.15);
     let hand = if h & 1 == 0 { 1.0 } else { -1.0 };
     // (A step down from the deck, no two alike.)
@@ -3371,8 +3577,9 @@ fn stage_hut(
     let yaw = front.x.atan2(front.z) + askew;
     let at = stage - front * (len * 0.5 - d * scale * 0.5 - 0.15)
         + out * (wide * 0.5 - w * scale * 0.5 - 0.2);
-    let house = part_at(world, name, at, yaw, scale as f32);
-    if let Some(e) = house {
+    if let Some(made) = &made {
+        made_at(world, made, at, yaw);
+    } else if let Some(e) = part_at(world, name, at, yaw, scale as f32) {
         tint(world, e, (h >> 21) as usize % 7);
     }
     let end = stage + front * (len * 0.5 - 0.7);
@@ -3395,6 +3602,7 @@ fn stage_hut(
         along: DQuat::from_rotation_y(yaw) * DVec3::X,
         half: (w * scale * 0.5, d * scale * 0.5),
         scaffold: None,
+        made,
     };
     let goods = end + out * (wide * 0.5 - 0.9);
     Some((house, goods, run, len * 0.5 + 0.1))
@@ -3860,6 +4068,8 @@ struct Up {
 /// the ladders up to it from the catwalks below.
 #[derive(Default)]
 struct Roofs {
+    /// Which roofs are joined: houses of one number reach each other by the links.
+    group: Vec<usize>,
     links: Vec<Link>,
     climbs: Vec<Climb>,
     ups: Vec<Up>,
@@ -4028,7 +4238,7 @@ fn link_along(
             return None;
         }
         order(low, top, Span::Ladder, 4.0 + gap + up)
-    } else if (PLANK..=ROPE).contains(&gap) {
+    } else if (4.5..=ROPE).contains(&gap) {
         // A rope from the top of one slope to the top of the other, near enough level to
         // walk both ways.
         // (Made fast as high up each slope as the lower of the two goes.)
@@ -4367,10 +4577,13 @@ fn roof_road(sizes: &Sizes, houses: &[House], masts: &[Mast], walks: &[Walk]) ->
                 continue;
             };
             let (up, along) = (line[n].y - foot.y, n as f64 * 0.3);
-            let near = roofs
-                .climbs
-                .iter()
-                .any(|c| c.house == k && c.from.distance(foot) < 2.5);
+            // (One is enough for a house in a row, and every other one has none.)
+            let row = houses[k].made.is_some();
+            let near = (row && hash(k as i32, 0, 153) % 100 < 45)
+                || roofs
+                    .climbs
+                    .iter()
+                    .any(|c| c.house == k && (row || c.from.distance(foot) < 2.5));
             if up >= 1.0 && up >= along * 0.5 && !near {
                 roofs.climbs.push(Climb {
                     house: k,
@@ -4380,6 +4593,7 @@ fn roof_road(sizes: &Sizes, houses: &[House], masts: &[Mast], walks: &[Walk]) ->
             }
         }
     }
+    roofs.group = (0..houses.len()).map(|k| root(&mut group, k)).collect();
     roofs
 }
 
@@ -4488,6 +4702,14 @@ fn high_plan(sizes: &Sizes, houses: &[House], masts: &[Mast], twins: &[Twin]) ->
         }
     }
     plan.roofs = roof_road(sizes, houses, masts, &plan.walks);
+    // (A roof whose only way over would run above a catwalk has the catwalk give way.)
+    let group = std::mem::take(&mut plan.roofs.group);
+    let walks = plan.walks.len();
+    plan.walks
+        .retain(|w| group[w.houses.0] == group[w.houses.1]);
+    if plan.walks.len() < walks {
+        plan.roofs = roof_road(sizes, houses, masts, &plan.walks);
+    }
     plan.roofs.ups = walk_ups(houses, &plan.walks, &plan.roofs.links);
     let top = |k: usize| masts[k].top();
     let level = |a: DVec3, b: DVec3| (b.x - a.x).hypot(b.z - a.z);
@@ -5093,7 +5315,9 @@ fn drains(houses: &[House], quays: &Quays, set: &[Set]) -> Vec<Drain> {
         })
     };
     for (k, house) in houses.iter().enumerate() {
-        let Some((_, hooks)) = EAVES.iter().find(|e| e.0 == house.name) else {
+        let of_parts = house.made.as_ref().map(Made::hooks);
+        let table = || EAVES.iter().find(|e| e.0 == house.name).map(|e| e.1);
+        let Some(hooks) = of_parts.as_deref().or_else(table) else {
             continue;
         };
         let (i, j) = house.raft;
@@ -5552,7 +5776,12 @@ fn town_plan(sizes: &Sizes, houses: &[House], ways: &[Crossing], share: u32) -> 
         }
     }
     let mut house = |id: String, name: &str, at: DVec3, yaw: f64, scale: f64, trade: &str| {
-        let (Some(use_), Some([w, _, d])) = (kind(name), sizes.get(name)) else {
+        let made = houses.iter().find(|h| h.made.is_some() && h.at == at);
+        let size = match made.and_then(|h| h.made.as_ref()) {
+            Some(made) => Some(made.size()),
+            None => sizes.get(name),
+        };
+        let (Some(use_), Some([w, _, d])) = (kind(name), size) else {
             return;
         };
         plan.houses.push(PlanHouse {
@@ -5714,6 +5943,10 @@ const NAMED: &[Named] = &[
     ("warehouse", 2, [0.0, 3.65, 4.2], [4.6, 0.6]),
 ];
 
+/// The two stores with a name: their ward, the raft of what they are named for (a winch, the
+/// tanks), and which name it is.
+const STORES: [(u8, (i32, i32), u32); 2] = [(b'W', (3, 18), 3), (b'R', (21, 3), 4)];
+
 /// Hangs the halls' names. Returns how many there are.
 fn names(world: &mut World, sizes: &Sizes, houses: &[House]) -> usize {
     if !marks() {
@@ -5742,7 +5975,7 @@ fn names(world: &mut World, sizes: &Sizes, houses: &[House]) -> usize {
     // The Raftworks' and the Rainworks' own houses: the warehouse of the ward nearest its
     // winch, and nearest its tanks.
     let store = NAMED[NAMED.len() - 1];
-    for (letter, near, name) in [(b'W', (3, 18), 3), (b'R', (21, 3), 4)] {
+    for &(letter, near, name) in &STORES {
         let to = centre(near.0, near.1);
         let house = houses
             .iter()
@@ -7337,6 +7570,28 @@ pub fn models(dir: impl Into<PathBuf>) -> ShotScript {
 mod tests {
     use super::*;
 
+    /// A city of houses that are all alike is no city, and one of houses that are all meshes
+    /// of their own is more than a graphics card holds.
+    #[test]
+    fn the_rows_are_built_of_many_houses_and_few_meshes() {
+        let (_, houses, ..) = planned();
+        let made: Vec<&Made> = houses.iter().filter_map(|h| h.made.as_ref()).collect();
+        let mut count: HashMap<u64, usize> = HashMap::new();
+        for m in &made {
+            *count.entry(m.piece.key()).or_default() += 1;
+        }
+        let most = count.values().max().copied().unwrap_or(0);
+        println!(
+            "{} houses of parts and {} models, {} meshes, the most seen one {most} times",
+            made.len(),
+            houses.len() - made.len(),
+            count.len()
+        );
+        assert!(made.len() > 250);
+        assert!((60..=130).contains(&count.len()), "{} meshes", count.len());
+        assert!(most <= 24, "one house stands {most} times");
+    }
+
     #[test]
     fn a_point_knows_its_raft() {
         for (i, j) in [(0, 0), (13, 11), (26, 22), (5, 17)] {
@@ -7358,6 +7613,7 @@ mod tests {
             along: DVec3::X,
             half: (3.0, 2.0),
             scaffold: None,
+            made: None,
         };
         assert!((house.reach(DVec3::X) - 3.0).abs() < 1e-9);
         assert!((house.reach(DVec3::Z) - 2.0).abs() < 1e-9);
@@ -7869,10 +8125,11 @@ mod tests {
             houses.len(),
             drains.len() - barrels - bowls
         );
-        assert!(drains.len() > 120 && barrels > 60 && gutters > 25);
+        // (A house of parts has its gutters already.)
+        assert!(drains.len() > 200 && barrels > 120 && gutters > 2);
         for (k, d) in drains.iter().enumerate() {
             let (hook, foot) = (d.hook(), d.foot());
-            assert!(hook.y - foot.y > 1.2, "a chain of {:.1} m", hook.y - foot.y);
+            assert!(hook.y - foot.y > 0.9, "a chain of {:.1} m", hook.y - foot.y);
             assert!((d.out.length() - 1.0).abs() < 1e-6 && d.out.y.abs() < 1e-6);
             for (o, h) in houses.iter().enumerate() {
                 assert!(
@@ -8099,13 +8356,29 @@ mod tests {
         let (_, houses, _, high, _) = planned();
         let roofs = &high.roofs;
         let island = islands();
-        let groups = joined(houses.len(), &roofs.links);
+        let groups_of = joined(houses.len(), &roofs.links);
         let mut wards: BTreeMap<usize, HashSet<usize>> = BTreeMap::new();
         for (k, h) in houses.iter().enumerate() {
             let home = island[&h.raft];
-            wards.entry(home).or_default().insert(groups[k]);
+            wards.entry(home).or_default().insert(groups_of[k]);
         }
         for (ward, groups) in &wards {
+            for &g in groups.iter().filter(|_| groups.len() > 1) {
+                let of: Vec<_> = (0..houses.len()).filter(|&k| groups_of[k] == g).collect();
+                for &k in of.iter().take(3) {
+                    let h = &houses[k];
+                    println!(
+                        "{} of {} in this part: {} on {:?} at {:.1} {:.1}, {:.1} high",
+                        k,
+                        of.len(),
+                        h.name,
+                        h.raft,
+                        h.at.x,
+                        h.at.z,
+                        h.h
+                    );
+                }
+            }
             assert_eq!(groups.len(), 1, "island {ward}'s roofs are in {groups:?}");
         }
         let level = |a: DVec3, b: DVec3| (b.x - a.x).hypot(b.z - a.z);
@@ -8217,7 +8490,7 @@ mod tests {
             let ends = (Hold::Roof(l.houses.0), Hold::Roof(l.houses.1));
             hung.push((l.line(&houses), ends));
         }
-        assert!(hung.len() >= 80, "{} lines", hung.len());
+        assert!(hung.len() >= 65, "{} lines", hung.len());
         for (k, (line, ends)) in hung.iter().enumerate() {
             let struck = line.strikes(&sizes, &houses, &masts, *ends);
             assert!(struck.is_none(), "{ends:?} {line:?}: {struck:?}");

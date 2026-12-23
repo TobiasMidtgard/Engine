@@ -113,6 +113,8 @@ pub struct BuildTool {
     pub ruin: crate::town_ruin::Ruining,
     /// Houses drawn by their floors.
     pub sketch: crate::town_sketch::Sketch,
+    /// The house out of ready-made parts in hand (the piece "house").
+    pub house: crate::town_house::HouseMade,
     /// Buildings of one's own in the palette.
     pub keep: crate::town_keep::Keep,
     /// Typed into the place id field: the building, the room name it started from, the text.
@@ -245,6 +247,7 @@ impl Default for BuildTool {
             paint: Default::default(),
             ruin: Default::default(),
             sketch: Default::default(),
+            house: Default::default(),
             keep: Default::default(),
             rename: None,
             lines: Default::default(),
@@ -274,6 +277,8 @@ pub struct Placement {
     pub local: Transform,
     /// In the world, for the ghost.
     pub world: Transform,
+    /// The piece itself where the tool has made it already (a house out of parts).
+    pub made: Option<KitPiece>,
 }
 
 // ----------------------------------------------------------------------------- buildings
@@ -543,6 +548,24 @@ pub fn placement(
             new_root,
             local,
             world: to_world(f, local),
+            made: None,
+        });
+    }
+    if piece.key == "house" {
+        let s = kit::snap(piece.snap, hit, tool.turns, 0, exact);
+        let (made, at) = crate::town_house::beside(world, tool.house.piece(tool.style), yaw_t(s));
+        return Some(Placement {
+            key: piece.key,
+            style: tool.style,
+            cover,
+            level: 0,
+            flags: made.flags,
+            size: made.size,
+            building: None,
+            new_root: None,
+            local: at,
+            world: at,
+            made: Some(made),
         });
     }
     let (building, f) = if piece.snap == Snap::Free {
@@ -568,6 +591,7 @@ pub fn placement(
         new_root: None,
         local,
         world: to_world(f, local),
+        made: None,
     })
 }
 
@@ -801,7 +825,13 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
             commands.push(despawn_piece(world, old.entity));
         }
     }
-    let (e, cmd) = if p.size == [0.0; 3] {
+    let (e, cmd) = if let Some(made) = &p.made {
+        editor.build.house.next();
+        let (e, mut all) = crate::town_house::put_up(world, &[(made.clone(), p.local)]);
+        let Some(cmd) = all.pop() else { return e };
+        commands.extend(all);
+        (e?, cmd)
+    } else if p.size == [0.0; 3] {
         spawn_piece(
             world, p.key, p.style, p.cover, p.level, p.flags, p.local, building,
         )
@@ -1368,6 +1398,23 @@ pub fn span(world: &mut World, editor: &mut Editor, a: DVec3, b: DVec3) -> Optio
         .history
         .record(world, Command::Group(label, vec![cmd]), t);
     Some(e)
+}
+
+/// Builds the row of houses drawn from `a` to `b`, as one undo step; how many there are.
+pub fn house_row(world: &mut World, editor: &mut Editor, a: DVec3, b: DVec3) -> usize {
+    let tool = &editor.build;
+    let row = tool.house.row_of(tool.style, a, b, tool.house.eye);
+    if row.is_empty() {
+        return 0;
+    }
+    let (_, commands) = crate::town_house::put_up(world, &row);
+    editor.build.house.next();
+    let t = editor::now(world);
+    let label = format!("Build a row of {} houses", row.len());
+    editor
+        .history
+        .record(world, Command::Group(label, commands), t);
+    row.len()
 }
 
 /// The style most of a building's walls are in at `level` (its own style for the roof's
@@ -2928,6 +2975,34 @@ fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
         }
         return Some((Transform::from_translation(to), items, key));
     }
+    if tool.piece == "house" && tool.house.row {
+        // Before the first click the house the row would start with, then the row.
+        let to = tool.span_hover?;
+        let from = tool.span_from.unwrap_or(to);
+        let mut row = tool.house.row_of(tool.style, from, to, tool.house.eye);
+        if row.is_empty() {
+            row = vec![(
+                KitPiece::new("pile", tool.style),
+                Transform::from_translation(to),
+            )];
+        }
+        let key = format!(
+            "row:{:?}:{:.2}:{:.2}:{:.2}:{:.2}",
+            tool.house.piece(tool.style).key(),
+            from.x,
+            from.z,
+            to.x,
+            to.z
+        );
+        let items = row
+            .into_iter()
+            .map(|(piece, at)| {
+                let translation = at.translation - to;
+                (piece, Transform { translation, ..at })
+            })
+            .collect();
+        return Some((Transform::from_translation(to), items, key));
+    }
     if kit::spans(tool.piece) {
         let to = tool.span_hover?;
         // Before the first click: a mooring pile where the first end would go. After it: the
@@ -2954,6 +3029,10 @@ fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
         return Some((at, vec![(piece, Transform::IDENTITY)], key));
     }
     let p = tool.hover.clone()?;
+    if let Some(made) = p.made {
+        let key = format!("house:{:x}", made.key());
+        return Some((p.world, vec![(made, Transform::IDENTITY)], key));
+    }
     let piece = kit::piece(p.key, p.style, p.level)
         .cover(p.cover)
         .flags(p.flags)
@@ -3309,6 +3388,29 @@ pub fn brush(
             let from = editor.build.wall_from;
             draw_wall(world, editor, from, at);
             editor.build.wall_from = Some(at);
+            clear_ghost(world, &mut editor.build);
+        }
+        return;
+    }
+    if editor.build.piece == "house" && editor.build.house.row {
+        // Two clicks: a row of houses from the one to the other, their fronts toward the eye.
+        editor.build.hover = None;
+        if response.secondary_clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            editor.build.span_from = None;
+        }
+        let to = span_end(hit, editor.build.span_from, shift);
+        editor.build.span_hover = Some(to);
+        editor.build.house.eye = origin;
+        update_ghost(world, &mut editor.build);
+        if response.clicked() {
+            match editor.build.span_from {
+                None => editor.build.span_from = Some(to),
+                Some(a) => {
+                    if house_row(world, editor, a, to) > 0 {
+                        editor.build.span_from = None;
+                    }
+                }
+            }
             clear_ghost(world, &mut editor.build);
         }
         return;

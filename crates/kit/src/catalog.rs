@@ -91,6 +91,16 @@ const W: [f32; 3] = [4.0, 3.0, 0.0];
 /// Every piece, in palette order.
 #[rustfmt::skip]
 pub const CATALOG: &[PieceInfo] = &[
+    p(
+        "house",
+        "House",
+        "🏠",
+        WALLS,
+        Snap::Free,
+        true,
+        crate::house::SIZE,
+        "A whole house merged out of ready-made parts: another roll of the dice is another house",
+    ),
     // Walls and floors.
     p("floor", "Floor", "⬛", WALLS, Snap::Cell, true, [4.0, 0.12, 4.0],
         "A 4 m floor. On the ground it stands on a stone footing (on a Vantress raft, on the deck). Floors make the building's room: homes and work places are rooms."),

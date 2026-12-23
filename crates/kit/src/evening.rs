@@ -57,7 +57,7 @@ fn part_of(seed: u32, k: u32) -> f32 {
 }
 
 /// A seed of a place in the world, a quarter of a meter wide.
-fn place(at: DVec3) -> u32 {
+pub(crate) fn place(at: DVec3) -> u32 {
     let cell = |v: f64| (v * 4.0).round() as i64 as u32;
     let mut h = 0x811c_9dc5u32;
     for v in [cell(at.x), cell(at.y), cell(at.z)] {
@@ -104,6 +104,18 @@ impl Habits {
         })
     }
 
+    /// Of somebody who lights a lamp at dusk and is in bed by eleven.
+    pub fn plain() -> Habits {
+        Habits {
+            dusk: 0.72,
+            bed: 23.0,
+            up: None,
+            lumens: 0.0,
+            room: 0,
+            bright: 1.0,
+        }
+    }
+
     /// Whether it is lit at `hour` when it is `dark` (0 noon, 1 night).
     pub fn lit(&self, hour: f32, dark: f32) -> bool {
         if dark < self.dusk {
@@ -118,7 +130,7 @@ impl Habits {
 }
 
 /// How dark it is for whoever sits by a window: 0 noon, 1 night, and a storm in between.
-fn dark(w: &WeatherState) -> f32 {
+pub(crate) fn dark(w: &WeatherState) -> f32 {
     1.0 - w.daylight() * (1.0 - 0.75 * w.storm)
 }
 
@@ -296,7 +308,11 @@ pub(crate) fn chimney(commands: &mut Commands, e: Entity, piece: &KitPiece) {
     if piece.piece != "chimney" || piece.style == Style::Lacquer || !piece.ruin.is_none() {
         return;
     }
-    let mouth = Vec3::new(0.0, piece.size().y + 0.1, 0.6);
+    flue(commands, e, Vec3::new(0.0, piece.size().y + 0.1, 0.6));
+}
+
+/// Lets smoke out at `mouth`, in the frame of the piece `e`.
+pub(crate) fn flue(commands: &mut Commands, e: Entity, mouth: Vec3) {
     for drift in [false, true] {
         commands.spawn((
             KitPart,

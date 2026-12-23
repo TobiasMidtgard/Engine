@@ -22,6 +22,7 @@ pub mod catalog;
 pub mod evening;
 pub mod ferry;
 pub mod grain;
+pub mod house;
 pub mod mats;
 pub mod paint;
 pub mod pattern;
@@ -166,6 +167,9 @@ pub struct KitPiece {
     pub seed: u32,
     /// Piece switches (see each piece in [`CATALOG`]): a roof's hip ends, a raft's open sides.
     pub flags: u32,
+    /// Which town's parts a `house` is made of ([`house`]): "oak", ...
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub look: String,
     /// The colours picked for it, in place of its building's own ([`paint`]).
     #[serde(skip_serializing_if = "Paint::is_none")]
     pub paint: Paint,
@@ -184,6 +188,7 @@ impl Default for KitPiece {
             level: 0,
             seed: 0,
             flags: 0,
+            look: String::new(),
             paint: Paint::default(),
             ruin: Ruin::default(),
         }
@@ -220,6 +225,11 @@ impl KitPiece {
         self
     }
 
+    pub fn look(mut self, look: &str) -> Self {
+        self.look = look.into();
+        self
+    }
+
     pub fn cover(mut self, cover: Cover) -> Self {
         self.cover = cover;
         self
@@ -243,6 +253,9 @@ impl KitPiece {
             "{}|{:?}|{:?}|{:?}|{}|{}|{}",
             self.piece, self.style, self.cover, self.size, self.level, self.seed, self.flags
         );
+        if !self.look.is_empty() {
+            text += &format!("|{}", self.look);
+        }
         if !self.ruin.is_none() {
             text += &format!("|{:?}", self.ruin);
         }
@@ -314,6 +327,8 @@ pub struct BuiltPiece {
 #[derive(Resource, Default)]
 pub struct KitCache {
     pub built: HashMap<u64, Arc<BuiltPiece>>,
+    /// The houses merged out of a look's parts, by the same key.
+    pub houses: HashMap<u64, Arc<house::BuiltHouse>>,
 }
 
 /// How the kit builds and what its houses do by themselves.
@@ -342,11 +357,12 @@ impl Plugin for KitPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<KitCache>()
             .init_resource::<KitSettings>()
+            .init_resource::<house::Looks>()
             .register_component::<KitPiece>(
                 "A building kit piece that builds its own meshes and collider: piece (wall, \
                  door, window, shop, balcony, corner, floor, roof, gable, chimney, stairs, \
                  tower, curtain, gatehouse, well, fence, raft, rope_bridge, anchor, \
-                 water_tower, awning, ... see kit.pieces), style (timber/stone/castle/lacquer), \
+                 water_tower, awning, house, ... see kit.pieces), style (timber/stone/castle/lacquer), \
                  cover (clay/slate/shingle/thatch/copper), size [x, y, z] m (0 = default), \
                  level, seed, flags.",
             )
@@ -362,13 +378,14 @@ impl Plugin for KitPlugin {
             .add_systems(
                 Update,
                 (
-                    (build_pieces, road::lay_roads),
+                    (house::look::fetch, build_pieces, road::lay_roads).chain(),
                     (
                         run_in_the_rain,
                         burn,
                         turn,
                         light_beams,
                         evening::windows,
+                        house::lamps,
                         evening::smoke,
                         evening::lanterns,
                     ),
@@ -469,6 +486,7 @@ type ToBuild<'a> = (
     Option<&'a Children>,
     Has<KitGhost>,
     Has<engine_world::Climbable>,
+    Option<&'a Transform>,
 );
 
 /// Pieces that are new, changed, or have just become a ghost.
@@ -485,22 +503,37 @@ pub fn build_pieces(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: Option<ResMut<Assets<Image>>>,
     surfaces: Option<Res<engine_world::SurfaceMaterials>>,
+    looks: Res<house::Looks>,
     pieces: Query<ToBuild, Stale>,
     parts: Query<(), With<KitPart>>,
 ) {
     let mut fresh = 0u32;
-    for (e, piece, done, children, ghost, climbable) in &pieces {
+    for (e, piece, done, children, ghost, climbable, at) in &pieces {
         let key = piece.key();
         if done.is_some_and(|d| d.key == key && d.ghost == ghost && d.paint == piece.paint) {
             continue;
         }
-        if !cache.built.contains_key(&key) {
+        let look = match looks.of(piece) {
+            house::Ready::Look(look) => Some(look),
+            house::Ready::Kit => None,
+            // (Its parts are being read. It is asked for again as long as it is not built.)
+            house::Ready::Wait => {
+                if done.is_some() {
+                    commands.entity(e).remove::<KitBuilt>();
+                }
+                continue;
+            }
+        };
+        let known = match look {
+            Some(_) => cache.houses.contains_key(&key),
+            None => cache.built.contains_key(&key),
+        };
+        if !known {
             if fresh >= settings.new_per_frame {
                 continue;
             }
             fresh += 1;
         }
-        let b = built(&mut cache, &mut meshes, piece);
         if let Some(children) = children {
             for c in children.iter() {
                 if parts.get(c).is_ok() {
@@ -508,7 +541,21 @@ pub fn build_pieces(
                 }
             }
         }
-        for (mat, dye, handle) in &b.meshes {
+        let mut b = None;
+        let solids = if let Some(look) = look {
+            let house = cache
+                .houses
+                .entry(key)
+                .or_insert_with(|| Arc::new(house::build(piece, look, &mut meshes)));
+            house::dress(&mut commands, e, piece, look, house, at, ghost);
+            house.solids.clone()
+        } else {
+            let made = built(&mut cache, &mut meshes, piece);
+            let solids = made.solids.clone();
+            b = Some(made);
+            solids
+        };
+        for (mat, dye, handle) in b.iter().flat_map(|b| &b.meshes) {
             let material = if ghost {
                 ghost_material()
             } else {
@@ -572,10 +619,10 @@ pub fn build_pieces(
             evening::chimney(&mut commands, e, piece);
             evening::lantern(&mut commands, e, piece);
         }
-        if !ghost && !b.solids.is_empty() {
+        if !ghost && !solids.is_empty() {
             // One compound per surface (footsteps and fire read the surface).
             let mut by_surface: Vec<SurfaceShapes> = Vec::new();
-            for s in &b.solids {
+            for s in &solids {
                 let name = s.mat.surface();
                 let shape = ColliderShape::Cuboid {
                     half_extents: s.half,

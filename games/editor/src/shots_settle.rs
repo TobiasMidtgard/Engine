@@ -281,12 +281,19 @@ fn look_at_a_garden(world: &mut World, editor: &mut Editor, near: bool) {
 
 /// Stands on the village's roads where the most doors are ahead, on both sides, and looks
 /// down the street from there.
-fn look_down_the_street(world: &mut World, editor: &mut Editor) {
-    let mid = spot(world, 0, [0.0; 3]);
+fn look_down_the_street(
+    world: &mut World,
+    editor: &mut Editor,
+    site: usize,
+    wide: std::ops::Range<f32>,
+) {
+    let mid = spot(world, site, [0.0; 3]);
     let mut all = world.query::<(&engine_kit::KitPiece, &GlobalTransform)>();
     let doors: Vec<DVec3> = all
         .iter(world)
-        .filter(|(p, at)| p.piece == "door" && at.translation().distance(mid) < 90.0)
+        .filter(|(p, at)| {
+            matches!(p.piece.as_str(), "door" | "house") && at.translation().distance(mid) < 90.0
+        })
         .map(|(_, at)| at.translation())
         .collect();
     let mut roads = world.query::<(&engine_kit::KitRoad, &GlobalTransform)>();
@@ -300,7 +307,7 @@ fn look_down_the_street(world: &mut World, editor: &mut Editor) {
         for (i, j) in (0..rows.len()).flat_map(|i| (0..rows.len()).map(move |j| (i, j))) {
             let ahead = rows[j] - rows[i];
             let long = ahead.length();
-            if !(16.0..26.0).contains(&long) || road.width < 2.5 {
+            if !(16.0..26.0).contains(&long) || !wide.contains(&road.width) {
                 continue;
             }
             let ahead = ahead / long;
@@ -785,6 +792,58 @@ pub fn kit_places(dir: impl Into<PathBuf>) -> ShotScript {
     settle(dir, PLACES, views)
 }
 
+/// Quarters of a city in one click (`--script kit_quarter`): a middling and a large one from
+/// the air, over their roofs, down their street and down a lane (890 to 897).
+pub fn kit_quarter(dir: impl Into<PathBuf>) -> ShotScript {
+    const QUARTERS: Sites = [
+        (Kind::Quarter, 1, 1),
+        (Kind::Quarter, 2, 4),
+        (Kind::Quarter, 0, 2),
+        (Kind::Quarter, 1, 3),
+    ];
+    let mut views = Vec::new();
+    for (site, names) in [
+        [
+            "a_quarter_from_the_air",
+            "over_its_roofs",
+            "down_its_street",
+            "down_a_lane",
+        ],
+        [
+            "a_large_quarter_from_the_air",
+            "over_the_roofs_of_the_large_one",
+            "down_the_street_of_the_large_one",
+            "down_a_lane_of_the_large_one",
+        ],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let k = site as f64;
+        let [air, roofs, street, lane] = names;
+        let (n, none) = (890 + 4 * site, [0.0; 3]);
+        views.extend([
+            (
+                n,
+                view(
+                    site,
+                    [30.0, 104.0 + 24.0 * k, 52.0],
+                    [0.0, 2.0, 2.0],
+                    42.0,
+                    air,
+                ),
+            ),
+            (
+                n + 1,
+                view(site, [50.0, 46.0, 17.0], [214.0, 14.0, 3.0], 50.0, roofs),
+            ),
+            (n + 2, view(site, none, none, 58.0, street)),
+            (n + 3, view(site, none, none, 58.0, lane)),
+        ]);
+    }
+    settle(dir, QUARTERS, views)
+}
+
 /// Finds a site for each of `places` that `views` look at, builds them and takes the views.
 fn settle(dir: impl Into<PathBuf>, places: Sites, mut views: Vec<(usize, View)>) -> ShotScript {
     let wait = number("SETTLE_WAIT", 24.0) as u32;
@@ -928,7 +987,9 @@ fn settle(dir: impl Into<PathBuf>, places: Sites, mut views: Vec<(usize, View)>)
         steps.push(Step::Do(Box::new(move |world, editor| {
             hold_hour(world, hour);
             match n {
-                701 => look_down_the_street(world, editor),
+                701 => look_down_the_street(world, editor, 0, 2.5..9.0),
+                892 | 896 => look_down_the_street(world, editor, v.site, 4.0..9.0),
+                893 | 897 => look_down_the_street(world, editor, v.site, 2.0..3.0),
                 710 | 711 => look_at_a_garden(world, editor, n == 711),
                 887 | 888 => look_at_the_abbey(world, editor, n == 888),
                 712 | 713 => look_at_people(world, editor, n - 712),

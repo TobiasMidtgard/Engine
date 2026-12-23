@@ -505,6 +505,10 @@ fn place(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                 "Click: the next tower · right click or Esc ends the wall"
             }
             _ if tool.drawing_wall => "Click puts the first tower",
+            _ if tool.piece == "house" && tool.house.row => match tool.span_from {
+                Some(_) => "Click where the row ends · right click or Esc starts it again",
+                None => "Click where the row of houses starts, then where it ends",
+            },
             _ if kit::spans(tool.piece) && tool.span_from.is_some() => far_end.as_str(),
             _ if kit::spans(tool.piece) => "Click where it starts, then where it ends",
             Some(p) if p.building.is_none() && p.new_root.is_some() => {
@@ -565,12 +569,28 @@ fn place(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             }
         });
     }
+    // A whole house out of parts: how big it is, and whose parts.
+    if tool.piece == "house"
+        && tool.blueprint.is_none()
+        && tool.model.is_none()
+        && tool.ward.is_none()
+        && !tool.drawing_wall
+        && tool.lines.kind.is_none()
+    {
+        crate::town_house::rows(ui, &root, &mut tool.house);
+    }
     let wide = town_icons::width(ui);
     if tab == TAB_BLUEPRINTS {
         if crate::town_settle::row(ui, &mut tool.settle, &mut icons) {
             let kind = tool.settle.kind;
             tool.drop_pick();
             tool.settle.kind = kind;
+        }
+        if tool.settle.kind == Some(crate::town_settle::Kind::Quarter) {
+            if crate::town_house::parts(ui, &root, &mut tool.house) {
+                tool.settle.roll = tool.settle.roll.wrapping_add(1);
+            }
+            tool.settle.parts = tool.house.look.clone();
         }
         if crate::town_keep::row(ui, &root, &mut tool.keep, &mut icons) {
             tool.drop_pick();

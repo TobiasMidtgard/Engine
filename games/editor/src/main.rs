@@ -84,6 +84,7 @@ mod shots_arena_city;
 mod shots_draw;
 mod shots_highroad;
 mod shots_home;
+mod shots_house;
 mod shots_keth_veyra;
 mod shots_kit;
 mod shots_mill;
@@ -112,6 +113,7 @@ mod town_days;
 mod town_dress;
 mod town_file;
 mod town_folk;
+mod town_house;
 mod town_icons;
 mod town_keep;
 mod town_lines;
@@ -127,6 +129,7 @@ mod town_ui;
 mod ui;
 mod undo;
 mod vantress_eaves;
+mod vantress_houses;
 mod vantress_roofs;
 mod view;
 mod viewport;
@@ -272,11 +275,13 @@ fn main() {
             Some("kit_dress") => shots_kit::kit_dress(dir),
             Some("kit_draw") => shots_draw::kit_draw(dir),
             Some("kit_home") => shots_home::kit_home(dir),
+            Some("kit_house") => shots_house::kit_house(dir),
             Some("kit_mills") => shots_mill::kit_mills(dir),
             Some("kit_paint") => shots_home::kit_paint(dir),
             Some("kit_ruin") => shots_ruin::kit_ruin(dir),
             Some("kit_settle") => shots_settle::kit_settle(dir),
             Some("kit_places") => shots_settle::kit_places(dir),
+            Some("kit_quarter") => shots_settle::kit_quarter(dir),
             Some("kit_start") => shots_settle::kit_start(dir),
             Some("kit_landmarks") => shots_kit::kit_landmarks(dir),
             Some("vantress") => shots_vantress::vantress(dir),

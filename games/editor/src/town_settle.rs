@@ -33,14 +33,15 @@ use crate::town_icons;
 use crate::undo::Command;
 
 mod places;
+mod quarter;
 
 /// The steepest ground a house is put on, meters from its lowest corner to its highest.
 const SLOPE: f64 = 1.7;
 /// Ground this uneven is what a floor's own footing covers.
-const LEVEL_ENOUGH: f64 = 0.3;
+pub(crate) const LEVEL_ENOUGH: f64 = 0.3;
 /// The step up to a door that needs no steps, and how wide a flight is.
-const DOORSTEP: f64 = 0.3;
-const FLIGHT: f64 = 1.7;
+pub(crate) const DOORSTEP: f64 = 0.3;
+pub(crate) const FLIGHT: f64 = 1.7;
 /// A curtain wall's thickness with its plinth, and how far down its foundation goes.
 const CURTAIN: f64 = 4.0;
 const FOUNDATION: f64 = 2.3;
@@ -55,6 +56,7 @@ pub enum Kind {
     Hamlet,
     Village,
     Town,
+    Quarter,
     Castle,
     Farmstead,
     Abbey,
@@ -62,11 +64,12 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Farmstead,
         Kind::Hamlet,
         Kind::Village,
         Kind::Town,
+        Kind::Quarter,
         Kind::Castle,
         Kind::Abbey,
         Kind::Camp,
@@ -77,6 +80,7 @@ impl Kind {
             Kind::Hamlet => "Hamlet",
             Kind::Village => "Village",
             Kind::Town => "Walled town",
+            Kind::Quarter => "City quarter",
             Kind::Castle => "Castle",
             Kind::Farmstead => "Farmstead",
             Kind::Abbey => "Abbey",
@@ -89,6 +93,7 @@ impl Kind {
             Kind::Hamlet => "🏡",
             Kind::Village => "🏠",
             Kind::Town => "♜",
+            Kind::Quarter => "🏢",
             Kind::Castle => "🏰",
             Kind::Farmstead => "🌾",
             Kind::Abbey => "⛪",
@@ -109,6 +114,11 @@ impl Kind {
             Kind::Town => {
                 "Narrow houses shoulder to shoulder inside a ring of walls and towers, a main \
                  street from gate to gate, a market, a chapel and a keep; farms outside."
+            }
+            Kind::Quarter => {
+                "Streets of a city: closed rows of tall houses out of ready-made parts, wall to \
+                 wall and no two alike, a market where the street bends, cobbled lanes behind. \
+                 Put several side by side for a whole city."
             }
             Kind::Castle => {
                 "A ring of towers and curtain walls on the lie of the land, a gatehouse, a keep \
@@ -138,6 +148,7 @@ impl Kind {
             Kind::Hamlet => [5, 8, 11][k],
             Kind::Village => [14, 22, 32][k],
             Kind::Town => [26, 38, 52][k],
+            Kind::Quarter => [32, 74, 100][k],
             Kind::Castle => 6,
             Kind::Farmstead => [5, 8, 11][k],
             Kind::Abbey => [5, 7, 9][k],
@@ -152,6 +163,7 @@ impl Kind {
             Kind::Hamlet => [34.0, 44.0, 56.0][k],
             Kind::Village => [56.0, 72.0, 90.0][k],
             Kind::Town => [52.0, 64.0, 78.0][k],
+            Kind::Quarter => [34.0, 44.0, 56.0][k],
             Kind::Castle => [27.0, 34.0, 42.0][k],
             Kind::Farmstead => [34.0, 42.0, 52.0][k],
             Kind::Abbey => [44.0, 52.0, 60.0][k],
@@ -170,6 +182,8 @@ pub struct Settle {
     pub grass: bool,
     /// Nobody has lived there for a long time.
     pub fallen: bool,
+    /// Whose parts a quarter's houses are made of (`engine_kit::house::look`).
+    pub parts: String,
     pub hover: Option<DVec3>,
     plan: Option<(String, Plan)>,
     /// The ground felt so far, on a lattice of [`FEEL`] (`None`: water, or something built).
@@ -184,6 +198,7 @@ impl Default for Settle {
             roll: 0,
             grass: true,
             fallen: false,
+            parts: "oak".into(),
             hover: None,
             plan: None,
             felt: HashMap::new(),
@@ -306,6 +321,8 @@ type House = (&'static str, [i32; 3], Style, Option<Cover>, bool);
 
 /// How the places of one region look: most roofs alike, a second sort here and there.
 struct Look {
+    /// Whose parts its houses are made of, where they are made of parts.
+    parts: String,
     stone: u32,
     roofs: [Cover; 3],
 }
@@ -319,13 +336,14 @@ struct Site<'a> {
 }
 
 /// Lays `kind` out about `middle`, its main street (or its gate) toward `yaw`, `roll`ed.
-/// `ground` tells how high the ground lies at a point, `None` where nothing can stand.
+/// `parts` names the look of houses made of parts. `ground` tells how high the ground lies at a point, `None` where nothing can stand.
 pub fn lay_out(
     kind: Kind,
     size: usize,
     middle: DVec2,
     yaw: f64,
     roll: u32,
+    parts: &str,
     ground: &mut dyn FnMut(DVec2) -> Option<f64>,
 ) -> Plan {
     let mut rng = Rng::new(roll.wrapping_mul(31).wrapping_add(kind as u32 * 7 + 1));
@@ -334,7 +352,7 @@ pub fn lay_out(
         1 => [Cover::Thatch, Cover::Clay, Cover::Shingle],
         _ => [Cover::Shingle, Cover::Slate, Cover::Clay],
     };
-    if matches!(kind, Kind::Town | Kind::Castle) {
+    if matches!(kind, Kind::Town | Kind::Quarter | Kind::Castle) {
         // (No thatch inside walls: a town that burnt once knows better.)
         roofs = match rng.below(2) {
             0 => [Cover::Clay, Cover::Slate, Cover::Clay],
@@ -342,6 +360,7 @@ pub fn lay_out(
         };
     }
     let look = Look {
+        parts: parts.into(),
         stone: [25, 40, 60][rng.below(3) as usize],
         roofs,
     };
@@ -364,6 +383,7 @@ pub fn lay_out(
     match kind {
         Kind::Hamlet | Kind::Village => site.village(size, middle, yaw),
         Kind::Town => site.town(size, middle, yaw),
+        Kind::Quarter => site.quarter(size, middle, yaw),
         Kind::Castle => site.castle(size, middle, yaw),
         Kind::Farmstead => site.farmstead(size, middle, yaw),
         Kind::Abbey => site.abbey(size, middle, yaw),
@@ -374,7 +394,7 @@ pub fn lay_out(
 
 /// The lowest and highest ground under a box, `None` where part of it is no ground to build
 /// on.
-fn lie(ground: &mut dyn FnMut(DVec2) -> Option<f64>, r: &Rect) -> Option<(f64, f64)> {
+pub(crate) fn lie(ground: &mut dyn FnMut(DVec2) -> Option<f64>, r: &Rect) -> Option<(f64, f64)> {
     let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
     let n = |half: f64| ((half * 2.0 / 3.0).ceil() as i32).clamp(1, 12);
     let (nx, nz) = (n(r.half.x), n(r.half.y));
@@ -1716,12 +1736,23 @@ fn ease(way: &[DVec2]) -> Vec<DVec2> {
 
 // ---------------------------------------------------------------------------------- the scene
 
-/// Everything drawn that a place could stand on or run into: not plants, which are looked
-/// through, nor what the editor draws for itself.
+/// Everything drawn that a place could stand on or run into: what is in the scene. Not plants,
+/// which are looked through, nor what a module draws beside the scene: the woods a landscape
+/// grows are crowns meters over the ground.
 fn stands(world: &mut World) -> Vec<Drawn> {
     let plants = plants(world);
     let mut all = town_dress::drawn(world);
-    all.retain(|f| !plants.contains(&f.e));
+    let ours = |e: Entity| {
+        let mut top = Some(e);
+        while let Some(e) = top {
+            if world.get::<crate::scene_ops::InScene>(e).is_some() {
+                return true;
+            }
+            top = world.get::<ChildOf>(e).map(|c| c.parent());
+        }
+        false
+    };
+    all.retain(|f| !plants.contains(&f.e) && ours(f.e));
     all
 }
 
@@ -1833,13 +1864,21 @@ pub fn plan_at<'a>(
     let kind = tool.kind?;
     let at = snapped(hit);
     let key = format!(
-        "settle:{kind:?}:{}:{}:{turns}:{}:{}",
-        tool.size, tool.roll, at.x, at.z
+        "settle:{kind:?}:{}:{}:{}:{turns}:{}:{}",
+        tool.size, tool.roll, tool.parts, at.x, at.z
     );
     if tool.plan.as_ref().is_none_or(|(k, _)| *k != key) {
         let mut ground = felt_ground(world, &mut tool.felt, at.y);
         let yaw = turns as f64 * FRAC_PI_2;
-        let plan = lay_out(kind, tool.size, flat(at), yaw, tool.roll, &mut ground);
+        let plan = lay_out(
+            kind,
+            tool.size,
+            flat(at),
+            yaw,
+            tool.roll,
+            &tool.parts,
+            &mut ground,
+        );
         tool.plan = Some((key, plan));
     }
     tool.hover = Some(at);
@@ -1859,12 +1898,12 @@ impl Plan {
             Kind::Camp => loose("campfire") > 0 && loose("tent") > 2,
             _ => true,
         };
-        heart && self.lots.len() * 4 >= kind.houses(size)
+        heart && self.homes() * 4 >= kind.houses(size)
     }
 
     /// What the ground does to the place, when it is steep or wet enough to matter.
     pub fn told(&self, kind: Kind, size: usize) -> Option<String> {
-        let (n, of) = (self.lots.len(), kind.houses(size));
+        let (n, of) = (self.homes(), kind.houses(size));
         if !self.fits(kind, size) {
             let label = kind.label().to_lowercase();
             Some(format!(
@@ -1922,6 +1961,22 @@ pub fn ghost(tool: &Settle) -> Option<(Vec<(KitPiece, Transform)>, String)> {
         }
     }
     for (piece, at) in &plan.loose {
+        if piece.piece == "house" {
+            // (As its walls' bulk under a roof: a quarter of them is a lot to make for a look.)
+            let (size, storeys) = (piece.size(), (piece.size[1] as f64 / LEVEL).round() as i32);
+            let top = Transform {
+                translation: at.translation + DVec3::Y * size.y as f64,
+                ..*at
+            };
+            let walls = [size.x - 0.2, size.y, size.z - 0.4];
+            out.push((KitPiece::new("footing", Style::Stone).sized(walls), top));
+            let roof = KitPiece::new("roof", Style::Timber)
+                .cover(Cover::Slate)
+                .sized([size.x, 0.0, size.z])
+                .level(storeys);
+            out.push((roof, top));
+            continue;
+        }
         if matches!(
             piece.piece.as_str(),
             "curtain"
@@ -2122,7 +2177,7 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
     for (species, at, size) in &plan.trees {
         commands.extend(plant(world, species, *at, *size));
     }
-    let n = houses.len();
+    let n = houses.len() + plan.homes() - plan.lots.len();
     let t = editor::now(world);
     let label = kind.label().to_lowercase();
     editor.history.record(
@@ -2220,7 +2275,7 @@ fn plant(world: &mut World, species: &str, at: DVec3, size: f32) -> Option<Comma
 pub fn picture(kind: Kind) -> Vec<(KitPiece, Transform)> {
     // (A camp without its stakes looks like nothing much.)
     let size = usize::from(kind == Kind::Camp);
-    let plan = lay_out(kind, size, DVec2::ZERO, 0.0, 1, &mut |_| Some(0.0));
+    let plan = lay_out(kind, size, DVec2::ZERO, 0.0, 1, "oak", &mut |_| Some(0.0));
     let mut out = Vec::new();
     for lot in &plan.lots {
         let f = (lot.at.translation, lot.at.rotation.as_dquat());
@@ -2324,7 +2379,7 @@ mod tests {
             for size in 0..3 {
                 for roll in 0..6 {
                     let at = DVec2::new(20.0, -12.0);
-                    let plan = lay_out(kind, size, at, 0.4, roll, &mut { ground });
+                    let plan = lay_out(kind, size, at, 0.4, roll, "", &mut { ground });
                     out.push((kind, size, roll, plan));
                 }
             }
@@ -2349,7 +2404,11 @@ mod tests {
                     plan.lots.iter().map(|l| l.key).collect::<Vec<_>>()
                 );
                 let want = kind.houses(size) as f64 * share;
-                assert!(plan.lots.len() as f64 >= want, "{what}");
+                assert!(
+                    plan.homes() as f64 >= want,
+                    "{} homes, {what}",
+                    plan.homes()
+                );
                 assert!(!plan.roads.is_empty() && !plan.trees.is_empty(), "{what}");
                 assert!(plan.fits(kind, size), "{what}");
                 match kind {
@@ -2359,6 +2418,7 @@ mod tests {
                         assert!(has("windmill"), "{what}");
                     }
                     Kind::Town => assert!(has("inn") && has("keep"), "{what}"),
+                    Kind::Quarter => assert!(has("market"), "{what}"),
                     Kind::Castle => assert!(has("keep") && has("barn"), "{what}"),
                 }
                 let gates = plan
@@ -2394,7 +2454,8 @@ mod tests {
                 for size in 0..3 {
                     for roll in 0..6 {
                         let yaw = roll as f64 * 1.1;
-                        let plan = lay_out(kind, size, DVec2::ZERO, yaw, roll, &mut |p| land(p));
+                        let plan =
+                            lay_out(kind, size, DVec2::ZERO, yaw, roll, "", &mut |p| land(p));
                         let fits = plan.fits(kind, size);
                         assert!(n > 1 || !fits, "{kind:?} {size} on {n}");
                         assert!(fits || plan.told(kind, size).is_some());
@@ -2476,7 +2537,7 @@ mod tests {
     /// Grass grows between the houses and round them, and none in a house or on a road.
     #[test]
     fn grass_keeps_off_floors_and_roads() {
-        let plan = lay_out(Kind::Village, 1, DVec2::ZERO, 0.0, 2, &mut hill);
+        let plan = lay_out(Kind::Village, 1, DVec2::ZERO, 0.0, 2, "", &mut hill);
         let field = meadow(&plan, DVec3::ZERO, &mut hill);
         let n = field.resolution[0];
         let mut grown = 0;
@@ -2497,7 +2558,7 @@ mod tests {
     #[test]
     fn the_dice_tell_places_apart() {
         let lay = |roll| {
-            let plan = lay_out(Kind::Village, 1, DVec2::ZERO, 0.0, roll, &mut hill);
+            let plan = lay_out(Kind::Village, 1, DVec2::ZERO, 0.0, roll, "", &mut hill);
             plan.lots
                 .iter()
                 .map(|l| l.at.translation)
@@ -2511,7 +2572,7 @@ mod tests {
     #[test]
     fn steep_ground_is_told_of() {
         let lay = |ground: &mut dyn FnMut(DVec2) -> Option<f64>| {
-            lay_out(Kind::Castle, 1, DVec2::ZERO, 0.0, 1, ground)
+            lay_out(Kind::Castle, 1, DVec2::ZERO, 0.0, 1, "", ground)
         };
         let cliff = lay(&mut |p| Some(p.x * 0.9));
         assert!(!cliff.fits(Kind::Castle, 1));

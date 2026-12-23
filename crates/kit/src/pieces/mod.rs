@@ -35,6 +35,7 @@ use crate::build::Builder;
 /// Build `p`. (A key nobody knows, from a newer scene perhaps, builds nothing.)
 pub fn build(p: &KitPiece, b: &mut Builder) {
     match p.piece.as_str() {
+        "house" => crate::house::stand_in(p, b),
         "floor" => walls::floor(p, b),
         k if walls::is_wall(k) => walls::wall(p, b),
         "corner" => walls::corner(p, b),

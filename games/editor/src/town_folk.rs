@@ -22,6 +22,7 @@ use engine_npc::trades::{MARKET_DAY, MARKET_ROOM};
 
 use crate::editor::{Editor, Mode};
 use crate::kit::CELL;
+use crate::scene_ops::InScene;
 use crate::town::{self, Placed};
 
 /// Buildings further apart than this are two places, meters.
@@ -237,6 +238,17 @@ pub fn move_in(world: &mut World) -> usize {
             place,
         });
     }
+    // Houses out of ready-made parts are one piece each: people go in at their doors, and
+    // what is behind those is the plan's own room.
+    let mut made = world
+        .query_filtered::<(Entity, &KitPiece, &Transform), (With<InScene>, Without<ChildOf>)>();
+    for (root, piece, at) in made.iter(world) {
+        if piece.piece != "house" {
+            continue;
+        }
+        let list = towns.entry("quarter".into()).or_default();
+        list.extend(behind_its_door(root, piece, at, list.len(), &height));
+    }
     let mut n = 0;
     for (town, houses) in towns {
         for (k, houses) in places(houses).into_iter().enumerate() {
@@ -285,6 +297,48 @@ fn places(mut left: Vec<House>) -> Vec<Vec<House>> {
     out
 }
 
+/// A house out of ready-made parts as one that people use: a shop where it has a shop front,
+/// a tavern now and then, else a home. `None` where its door is not on land.
+fn behind_its_door(
+    root: Entity,
+    piece: &KitPiece,
+    at: &Transform,
+    n: usize,
+    height: &dyn Fn(DVec3) -> Option<f64>,
+) -> Option<House> {
+    let size = piece.size();
+    let plan = engine_kit::house::plan(piece, &engine_kit::house::traits(&piece.look));
+    let door = plan.parts.iter().find(|p| p.part == "door")?;
+    let out = (at.rotation * Vec3::Z).as_dvec3();
+    let foot = Vec3::new(door.at.x, 0.0, size.z * 0.5);
+    let foot = at.translation + (at.rotation * foot).as_dvec3();
+    let y = height(foot + out)?;
+    if (at.translation.y - y).abs() > OFF_THE_GROUND {
+        return None;
+    }
+    let half = DVec2::new(
+        f64::from(size.x * 0.5 - door.at.x.abs()).max(0.9),
+        f64::from(size.z) * 0.5,
+    );
+    let use_ = match piece.flags & engine_kit::house::SHOP {
+        0 => Use::Home,
+        _ if n % 7 == 3 => Use::Tavern,
+        _ => Use::Shop,
+    };
+    Some(House {
+        root,
+        place: String::new(),
+        plan: PlanHouse {
+            id: format!("q{n}"),
+            use_,
+            floor: (foot - out * half.y).with_y(y),
+            half,
+            yaw: out.x.atan2(out.z) as f32,
+            trade: String::new(),
+        },
+    })
+}
+
 /// Peoples one place.
 fn people(
     world: &mut World,
@@ -318,8 +372,11 @@ fn people(
     let made = populace::people_town(world, &plan);
 
     // The rooms the plan drew stand aside for the buildings' own, under the plan's names.
+    // (A house out of parts has none: its place is not named.)
+    let roomy = |h: &&House| !h.place.is_empty();
     let mut names: Vec<(Entity, String, String)> = houses
         .iter()
+        .filter(roomy)
         .map(|h| (h.root, h.place.clone(), room_of(town, &h.plan)))
         .collect();
     if let Some((Some(root), _)) = &market
@@ -350,7 +407,7 @@ fn people(
         .filter(|(e, ..)| !before.contains(e))
         .map(|(e, s, t)| (e, s.clone(), t.translation))
         .collect();
-    for h in &houses {
+    for h in houses.iter().filter(roomy) {
         furnish(world, h, &room_of(town, &h.plan), &ours);
     }
     for (e, _) in &stalls {
