@@ -262,6 +262,309 @@ pub fn plot_sign(k: &mut Kit, h: f32, w: f32, seed: u64) {
     }
 }
 
+/// Dressed stone, a little paler than field stone.
+const DRESSED: Vec3 = Vec3::new(0.64, 0.62, 0.57);
+/// An altar cloth, bleached linen.
+const LINEN: Vec3 = Vec3::new(0.86, 0.83, 0.76);
+
+/// A flagged platform on y = 0 up to `h`, `half` from its middle: a kerb of dressed stones
+/// round its edge and flags laid in rows inside, each a little off level, joints between.
+pub fn flag_plinth(k: &mut Kit, half: Vec2, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0xf1a6_0000);
+    let m = k.get(Part::Stone);
+    let kerb = 0.24;
+    let bottom = -0.1;
+    let mut n = 0u64;
+    // The kerb, round the four sides; the long sides run to the corners.
+    for (along_x, s) in [(true, 1.0f32), (true, -1.0), (false, 1.0), (false, -1.0)] {
+        let (len, off) = if along_x {
+            (half.x * 2.0, half.y - kerb * 0.5)
+        } else {
+            (half.y * 2.0 - kerb * 2.0, half.x - kerb * 0.5)
+        };
+        let mut t = -len * 0.5;
+        while t < len * 0.5 - 0.05 {
+            let l = rng.range(0.45, 0.8).min(len * 0.5 - t);
+            let c = t + l * 0.5;
+            let top = h + rng.range(-0.006, 0.004);
+            let centre = if along_x {
+                Vec3::new(c, (top + bottom) * 0.5, s * off)
+            } else {
+                Vec3::new(s * off, (top + bottom) * 0.5, c)
+            };
+            let ax = if along_x { Vec3::X } else { Vec3::Z };
+            n += 1;
+            m.cbox_rough(
+                centre,
+                [ax, Vec3::Y, ax.cross(Vec3::Y)],
+                Vec3::new(l * 0.5 - 0.006, (top - bottom) * 0.5, kerb * 0.5 - 0.004),
+                0.02,
+                DRESSED * rng.range(0.82, 1.05),
+                0,
+                0.006,
+                seed ^ n,
+            );
+            t += l;
+        }
+    }
+    // The flags inside, in rows across the platform.
+    let inner = half - Vec2::splat(kerb);
+    let mut z = -inner.y;
+    while z < inner.y - 0.05 {
+        let row = rng.range(0.38, 0.6).min(inner.y - z);
+        let mut x = -inner.x;
+        while x < inner.x - 0.05 {
+            let l = rng.range(0.4, 0.85).min(inner.x - x);
+            let top = h - rng.range(0.0, 0.012);
+            n += 1;
+            m.cbox_rough(
+                Vec3::new(x + l * 0.5, top - 0.04, z + row * 0.5),
+                [Vec3::X, Vec3::Y, Vec3::Z],
+                Vec3::new(l * 0.5 - 0.007, 0.04, row * 0.5 - 0.007),
+                0.012,
+                DRESSED * rng.range(0.74, 1.0),
+                0,
+                0.004,
+                seed ^ n,
+            );
+            x += l;
+        }
+        z += row;
+    }
+    // The bedding under the joints, dark.
+    m.cbox(
+        Vec3::new(0.0, h - 0.07, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(inner.x, 0.05, inner.y),
+        0.0,
+        DRESSED * 0.35,
+        0,
+    );
+}
+
+/// A stone altar on y = 0 facing +Z, `w` wide, `d` deep and `h` high to its top: a plinth
+/// course, a shaft of ashlar courses, a sun ring carved on its front, a chamfered top slab
+/// over it all round, and a linen runner over the top hanging down the front.
+pub fn altar(k: &mut Kit, w: f32, h: f32, d: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0xa17a_0000);
+    let m = k.get(Part::Stone);
+    let (hw, hd) = (w * 0.5, d * 0.5);
+    let foot = 0.12;
+    let top_t = 0.1;
+    let over = 0.06;
+    m.cbox_rough(
+        Vec3::new(0.0, foot * 0.5 - 0.03, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(hw + over * 0.6, foot * 0.5 + 0.03, hd + over * 0.6),
+        0.02,
+        DRESSED * 0.9,
+        0,
+        0.006,
+        seed,
+    );
+    // The shaft's courses, their joints staggered.
+    let shaft = h - top_t - foot;
+    let courses = (shaft / 0.19).round().max(2.0) as usize;
+    let ch = shaft / courses as f32;
+    let mut n = 1u64;
+    for c in 0..courses {
+        let y = foot + ch * (c as f32 + 0.5);
+        let mut x = -hw;
+        let mut first = c % 2 == 1;
+        while x < hw - 0.02 {
+            let l = if first {
+                rng.range(0.25, 0.35)
+            } else {
+                rng.range(0.4, 0.6)
+            }
+            .min(hw - x);
+            first = false;
+            n += 1;
+            m.cbox_rough(
+                Vec3::new(x + l * 0.5, y, 0.0),
+                [Vec3::X, Vec3::Y, Vec3::Z],
+                Vec3::new(l * 0.5 - 0.005, ch * 0.5 - 0.005, hd),
+                0.016,
+                DRESSED * rng.range(0.8, 1.02),
+                0,
+                0.005,
+                seed ^ n,
+            );
+            x += l;
+        }
+    }
+    // The mortar behind the joints.
+    m.cbox(
+        Vec3::new(0.0, foot + shaft * 0.5, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(hw - 0.012, shaft * 0.5, hd - 0.012),
+        0.0,
+        DRESSED * 0.4,
+        0,
+    );
+    // The top slab.
+    m.cbox_rough(
+        Vec3::new(0.0, h - top_t * 0.5, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(hw + over, top_t * 0.5, hd + over),
+        0.03,
+        DRESSED * 1.02,
+        0,
+        0.004,
+        seed ^ 0x70,
+    );
+    // A sun ring carved on the front: a ring and its rays, standing a little proud.
+    let c = Vec3::new(0.0, foot + shaft * 0.55, hd + 0.004);
+    let r = (shaft * 0.22).min(hw * 0.4);
+    m.lathe_axis(
+        c - Vec3::Z * 0.01,
+        Vec3::Z,
+        &[
+            Vec2::new(r * 0.72, 0.0),
+            Vec2::new(r, 0.0),
+            Vec2::new(r, 0.018),
+            Vec2::new(r * 0.72, 0.018),
+        ],
+        20,
+        DRESSED * 1.08,
+        0.0,
+    );
+    m.lathe_axis(
+        c - Vec3::Z * 0.01,
+        Vec3::Z,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(r * 0.3, 0.0),
+            Vec2::new(r * 0.3, 0.02),
+            Vec2::new(0.0, 0.02),
+        ],
+        12,
+        DRESSED * 1.08,
+        0.0,
+    );
+    for i in 0..8 {
+        let a = i as f32 / 8.0 * TAU;
+        let dir = Vec3::new(a.cos(), a.sin(), 0.0);
+        m.cbox(
+            c + dir * (r * 1.32) + Vec3::Z * 0.0,
+            [dir, Vec3::Z.cross(dir), Vec3::Z],
+            Vec3::new(r * 0.22, 0.012, 0.009),
+            0.004,
+            DRESSED * 1.08,
+            0,
+        );
+    }
+    // The runner over the top and down the front.
+    let cl = k.get(Part::Plaster);
+    let rw = (w * 0.24).min(0.22);
+    let front = hd + over;
+    cl.cbox(
+        Vec3::new(0.0, h + 0.003, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(rw, 0.003, front + 0.003),
+        0.0,
+        LINEN,
+        0,
+    );
+    let drop = 0.3;
+    cl.cbox(
+        Vec3::new(0.0, h + 0.003 - drop * 0.5, front + 0.004),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(rw, drop * 0.5, 0.003),
+        0.0,
+        LINEN * 0.95,
+        0,
+    );
+    // A woven band near its hem.
+    cl.cbox(
+        Vec3::new(0.0, h - drop + 0.06, front + 0.0075),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(rw, 0.018, 0.001),
+        0.0,
+        Vec3::new(0.5, 0.16, 0.12),
+        0,
+    );
+}
+
+/// A posy of field flowers lying on y = 0 along +X from its stems' cut ends: a dozen stems
+/// bound with a twist of grass, leaves along them, the heads fanned at the far end.
+pub fn posy(k: &mut Kit, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x9051_0000);
+    let colours = [
+        Vec3::new(0.85, 0.82, 0.7),
+        Vec3::new(0.82, 0.62, 0.12),
+        Vec3::new(0.55, 0.2, 0.45),
+        Vec3::new(0.7, 0.12, 0.1),
+        Vec3::new(0.3, 0.35, 0.7),
+    ];
+    let m = k.get(Part::Plants);
+    let stem = Vec3::new(0.16, 0.3, 0.09);
+    for i in 0..12 {
+        let fan = rng.range(-0.35, 0.35);
+        let len = rng.range(0.22, 0.32);
+        let dir = Vec3::new(fan.cos(), 0.0, fan.sin());
+        let y = 0.012 + (i % 3) as f32 * 0.008;
+        let a = Vec3::new(0.0, y, rng.range(-0.01, 0.01));
+        let b = a + dir * len;
+        m.cbox(
+            (a + b) * 0.5,
+            [dir, Vec3::Y, dir.cross(Vec3::Y)],
+            Vec3::new(len * 0.5, 0.002, 0.002),
+            0.0,
+            stem,
+            0,
+        );
+        // A leaf partway.
+        let lp = a + dir * (len * rng.range(0.4, 0.7));
+        let ld = (dir + Vec3::new(0.0, 0.0, rng.range(-0.6, 0.6))).normalize();
+        m.cbox(
+            lp + ld * 0.025,
+            [ld, Vec3::Y, ld.cross(Vec3::Y)],
+            Vec3::new(0.028, 0.0012, 0.01),
+            0.0,
+            stem * 1.1,
+            0,
+        );
+        // The head: petals round a heart.
+        let col = colours[rng.range_i32(0, colours.len() as i32) as usize] * rng.range(0.85, 1.05);
+        let r = rng.range(0.014, 0.026);
+        for p in 0..6 {
+            let pa = p as f32 / 6.0 * TAU + rng.range(0.0, 0.5);
+            let pd = Vec3::new(pa.cos(), 0.35, pa.sin()).normalize();
+            m.cbox(
+                b + pd * r * 0.6,
+                [pd, Vec3::Y, pd.cross(Vec3::Y).normalize_or(Vec3::Z)],
+                Vec3::new(r * 0.6, 0.0015, r * 0.32),
+                0.0,
+                col,
+                0,
+            );
+        }
+        m.cbox(
+            b + Vec3::Y * 0.004,
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::splat(r * 0.3),
+            0.002,
+            Vec3::new(0.7, 0.55, 0.1),
+            0,
+        );
+    }
+    // The twist binding them.
+    m.lathe_axis(
+        Vec3::new(0.05, 0.02, 0.0),
+        Vec3::X,
+        &[
+            Vec2::new(0.016, 0.0),
+            Vec2::new(0.02, 0.005),
+            Vec2::new(0.02, 0.02),
+            Vec2::new(0.016, 0.025),
+        ],
+        8,
+        Vec3::new(0.4, 0.42, 0.18),
+        0.0,
+    );
+}
+
 /// A waymark's footing of field stones, its post `h` high and the post's cap.
 fn post(k: &mut Kit, h: f32, rng: &mut Rng, seed: u64) {
     // The footing: field stones heaped round the post.
@@ -774,6 +1077,31 @@ mod tests {
                 assert!(p.is_finite(), "{p:?}");
                 assert!(p.y > -0.5 && p.y < 2.0, "{p:?}");
                 assert!(p.x.abs() < 0.5 && p.z.abs() < 0.4, "{p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_shrine_pieces_stay_in_their_boxes() {
+        let mut k = Kit::new();
+        flag_plinth(&mut k, Vec2::new(1.6, 1.0), 0.18, 4);
+        let mut a = Kit::new();
+        altar(&mut a, 1.4, 0.82, 0.55, 5);
+        posy(&mut a, 6);
+        for (_, mesh) in k.finish() {
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite(), "{p:?}");
+                assert!(p.y > -0.15 && p.y < 0.2, "{p:?}");
+                assert!(p.x.abs() < 1.61 && p.z.abs() < 1.01, "{p:?}");
+            }
+        }
+        for (_, mesh) in a.finish() {
+            for v in &mesh.vertices {
+                let p = Vec3::from(v.position);
+                assert!(p.is_finite(), "{p:?}");
+                assert!(p.y > -0.08 && p.y < 0.84, "{p:?}");
+                assert!(p.x.abs() < 0.8 && p.z.abs() < 0.4, "{p:?}");
             }
         }
     }

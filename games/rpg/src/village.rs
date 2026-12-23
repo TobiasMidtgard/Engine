@@ -2147,18 +2147,22 @@ fn smithy_dressing(b: &mut Builder, hx: f32, hz: f32, h: f32, oz: f32, rise: f32
 /// The shrine on the green (its own frame, front toward +Z, toward the lane): a stone altar on
 /// a plinth before a standing stone, candles, two benches before it.
 fn shrine(b: &mut Builder) {
-    b.bx(
+    let plinth = b.bx(
         "westend shrine plinth",
         [-1.6, 0.0, -1.0],
         [1.6, 0.18, 1.0],
         flags(),
     );
-    b.bx(
+    let altar = b.bx(
         "westend shrine altar",
         [-0.7, 0.18, -0.5],
         [0.7, 1.0, 0.05],
         stone(),
     );
+    for e in [plinth, altar] {
+        b.c.entity(e).remove::<MeshRenderer>();
+    }
+    shrine_dressing(b);
     prop(
         b.c,
         "westend shrine stone",
@@ -2202,12 +2206,17 @@ fn shrine(b: &mut Builder) {
         );
     }
     for (k, z) in [2.2, 3.3].into_iter().enumerate() {
-        b.deco(
+        let bench = b.deco(
             "westend shrine bench",
             [-1.2, 0.0, z - 0.17],
             [1.2, 0.45, z + 0.17],
             timber(),
         );
+        b.c.entity(bench).insert(crate::builder::FurnitureLook {
+            kind: showcase::furniture::Kind::Bench,
+            size: Vec3::new(2.4, 0.45, 0.34),
+            seed: k as u64,
+        });
         for (j, x) in [-0.6, 0.6].into_iter().enumerate() {
             spot(
                 b,
@@ -2222,6 +2231,45 @@ fn shrine(b: &mut Builder) {
             );
         }
     }
+}
+
+/// The shrine's stonework and what people leave at it, in the village's materials: a flagged
+/// platform with a kerb, an ashlar altar with a sun ring on its front and a linen runner over
+/// it, and at its foot posies of field flowers, a loaf and a bowl of coins.
+fn shrine_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::{roomkit as rk, tradekit as tk, waykit as wk};
+    let mut k = Kit::new();
+    wk::flag_plinth(&mut k, Vec2::new(1.6, 1.0), 0.18, 0x5a1e_0001);
+    k.place(ob::at(Vec3::new(0.0, 0.18, -0.225), 0.0), |k| {
+        wk::altar(k, 1.4, 0.82, 0.55, 0x5a1e_0002)
+    });
+    for (i, (x, z, yaw)) in [
+        (-0.5f32, 0.3f32, -1.9f32),
+        (0.18, 0.36, -1.3),
+        (-0.12, 0.42, -1.6),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        k.place(ob::at(Vec3::new(x, 0.18, z), yaw), |k| {
+            wk::posy(k, 0x5a1e_0010 + i as u64)
+        });
+    }
+    k.place(ob::at(Vec3::new(0.52, 0.18, 0.28), 0.5), |k| {
+        tk::loaf(k, 0.24, 0x5a1e_0020)
+    });
+    k.place(ob::at(Vec3::new(-0.78, 0.18, 0.25), 0.0), |k| {
+        rk::bowl(k, 0.075)
+    });
+    b.c.spawn((
+        Name::new("westend shrine dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook::default(),
+        },
+    ));
 }
 
 /// The stall keepers' places round the market square and the watch's post there; alone on the
