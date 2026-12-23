@@ -59,6 +59,8 @@ pub enum Kit {
     Roll,
     /// A stopped leather flask (giving one fainted a drink).
     Flask,
+    /// A door key, turned in the lock.
+    Key,
 }
 
 /// The coil is in the fist from here until the knot is pulled tight (the animation's tie, s).
@@ -119,6 +121,9 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
                 .contains(&t)
                 .then_some(Kit::Flask),
             clips::CUT_ROPE => (t < clips::KNIFE_AWAY_AT).then_some(Kit::Dagger),
+            clips::UNLOCK_DOOR => (clips::KEY_TAKEN_AT..clips::KEY_STOWED_AT)
+                .contains(&t)
+                .then_some(Kit::Key),
             _ => None,
         };
         if kit.is_some() {
@@ -150,6 +155,7 @@ pub fn tool(kit: Kit) -> Option<Tool> {
         Kit::Loot => Tool::Loot,
         Kit::Whet => Tool::Whet,
         Kit::Dagger => Tool::Dagger,
+        Kit::Key => Tool::DoorKey,
         Kit::Purse | Kit::Cloak | Kit::Rope | Kit::Roll | Kit::Flask => return None,
     })
 }

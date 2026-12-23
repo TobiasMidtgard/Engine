@@ -588,7 +588,9 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
         self.lamp(name, lamp, [x, hanging_from(y, scale), z], scale, hours)
     }
 
-    /// A door that opens, hung in a portal, kept in saves.
+    /// A door that opens, hung in a portal, kept in saves. One from the outside (its front)
+    /// into a room opens inward, as house doors do: pushed open from the street, the hinge on
+    /// the left (the animation's door clips, `crate::doors`).
     #[allow(clippy::too_many_arguments)]
     pub fn door(
         &mut self,
@@ -600,6 +602,11 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
         open: bool,
         rooms: (&str, &str),
     ) -> Entity {
+        let swing_deg = if rooms.0.is_empty() && !rooms.1.is_empty() {
+            -swing_deg.abs()
+        } else {
+            swing_deg
+        };
         self.hung(name, at, yaw_deg, false, half, swing_deg, open, rooms)
     }
 

@@ -87,6 +87,10 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     (clips::GIVE_DRINK, clips::GIVE_DRINK, 0.2, 0.3),
     // Behind one standing tied, sawing through the cord (escort.rs).
     (clips::CUT_ROPE, clips::CUT_ROPE, 0.25, 0.3),
+    // At a door: knocking, the key turned, the latch lifted and pushed (doors.rs, knock.rs).
+    (clips::KNOCK_DOOR, clips::KNOCK_DOOR, 0.2, 0.3),
+    (clips::UNLOCK_DOOR, clips::UNLOCK_DOOR, 0.2, 0.3),
+    (clips::OPEN_DOOR, clips::OPEN_DOOR, 0.15, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.

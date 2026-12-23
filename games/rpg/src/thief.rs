@@ -772,6 +772,10 @@ pub fn door_verbs(world: &mut World) {
         .map(|(e, l, hg, i)| (e, l.clone(), *hg, i.verb.clone()))
         .collect();
     for (e, lock, hg, verb) in doors {
+        // Knocked at (the household in): knock.rs says so.
+        if world.get::<crate::knock::KnockHere>(e).is_some() {
+            continue;
+        }
         let want = if hg.locked {
             if thievery::has_key(world, h, &lock) {
                 "Unlock".to_string()
@@ -805,7 +809,10 @@ pub fn use_locked_doors(world: &mut World, mut seen: Local<MessageCursor<Interac
         ) else {
             continue;
         };
-        if !hg.locked {
+        if !hg.locked
+            || world.get::<crate::knock::KnockHere>(u.target).is_some()
+            || world.get::<Unlocking>(u.target).is_some()
+        {
             continue;
         }
         // Trespass: no lock keeps an Ascendant of it out.
@@ -813,6 +820,9 @@ pub fn use_locked_doors(world: &mut World, mut seen: Local<MessageCursor<Interac
             if let Some(mut h) = world.get_mut::<Hinged>(u.target) {
                 h.locked = false;
             }
+            continue;
+        }
+        if thievery::has_key(world, u.actor, &lock) && unlock_by_hand(world, u.target, u.actor) {
             continue;
         }
         if thievery::has_key(world, u.actor, &lock) {
@@ -831,6 +841,84 @@ pub fn use_locked_doors(world: &mut World, mut seen: Local<MessageCursor<Interac
                 target: u.target,
                 lock: lock.level,
             });
+        }
+    }
+}
+
+/// The key being turned in a door by hand (the animation's `unlock_door`), then the door
+/// pushed open (`open_door`).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Unlocking {
+    pub by: Entity,
+    pub t: f32,
+    turned: bool,
+}
+
+/// The hero turns their key in `door` from where they stand, where the door clips fit: square
+/// to it, the key from the belt into the lock and turned twice, then the door pushed open.
+/// False if the clip doesn't fit from their side (the key then opens it at once).
+pub fn unlock_by_hand(world: &mut World, door: Entity, by: Entity) -> bool {
+    if world.get::<crate::Hero>(by).is_none() || world.get::<Unlocking>(door).is_some() {
+        return false;
+    }
+    let Some(at) = world
+        .get::<Transform>(by)
+        .map(|t| t.translation - DVec3::Y * 0.95)
+    else {
+        return false;
+    };
+    let k = crate::takedown::scale(world, by);
+    let Some((feet, face, true)) = crate::doors::door_spot(world, door, at, k) else {
+        return false;
+    };
+    crate::flow::place_hero(world, by, feet, face);
+    world.write_message(engine::world::animation::AnimationTrigger {
+        entity: by,
+        name: engine_anim::build::humanoid::UNLOCK_DOOR.into(),
+    });
+    world.entity_mut(door).insert(Unlocking {
+        by,
+        t: 0.0,
+        turned: false,
+    });
+    true
+}
+
+/// The key turns home at the clip's `unlocked`, and once it is put away the door is pushed
+/// open (`Update`).
+pub fn unlocking(world: &mut World) {
+    use engine_anim::build::humanoid::{UNLOCK_SECS, UNLOCKED_AT};
+    let dt = world.resource::<Time>().delta_secs();
+    let all: Vec<(Entity, Unlocking)> = world
+        .query::<(Entity, &Unlocking)>()
+        .iter(world)
+        .map(|(e, u)| (e, *u))
+        .collect();
+    for (door, mut u) in all {
+        u.t += dt;
+        if !u.turned && u.t >= UNLOCKED_AT {
+            u.turned = true;
+            let _ = call(
+                world,
+                "rpg.unlock",
+                json!({"who": u.by.to_bits(), "target": door.to_bits()}),
+            );
+            if let Some(mut h) = world.get_mut::<Hinged>(door) {
+                h.locked = false;
+            }
+            if let Some(mut l) = world.get_mut::<Lock>(door) {
+                l.locked = false;
+            }
+        }
+        if u.t >= UNLOCK_SECS {
+            world.entity_mut(door).remove::<Unlocking>();
+            if !crate::doors::push_open(world, door, u.by)
+                && let Some(mut p) = world.get_mut::<Portal>(door)
+            {
+                p.open = 1.0;
+            }
+        } else {
+            world.entity_mut(door).insert(u);
         }
     }
 }
@@ -1651,6 +1739,7 @@ pub fn register(app: &mut App) {
         (
             sync_locks.before(crate::doors::swing_doors),
             use_locked_doors.before(crate::doors::use_doors),
+            unlocking.after(crate::doors::swing_doors),
             locked_events,
             pick_update,
             door_verbs.after(crate::doors::swing_doors),
@@ -1689,6 +1778,7 @@ mod tests {
             (
                 sync_locks.before(crate::doors::swing_doors),
                 use_locked_doors.before(crate::doors::use_doors),
+                unlocking.after(crate::doors::swing_doors),
                 door_verbs.after(crate::doors::swing_doors),
             ),
         );
@@ -1761,7 +1851,8 @@ mod tests {
         app.update();
         assert_eq!(app.world.get::<Interactable>(cell).unwrap().verb, "Unlock");
         press_e(&mut app, hero, cell);
-        app.update_n(60);
+        // (By hand where the door clips fit: the key turned, then the door pushed.)
+        app.update_n(300);
         assert!(!app.world.get::<Lock>(cell).unwrap().locked);
         assert!(!app.world.get::<Hinged>(cell).unwrap().locked);
         assert!(app.world.get::<Portal>(cell).unwrap().open > 0.5, "open");

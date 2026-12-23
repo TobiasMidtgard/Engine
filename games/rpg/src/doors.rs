@@ -7,12 +7,24 @@
 //! `game.door {name, open, locked}`. A door with an [`engine_rpg::Lock`] can be picked or opened
 //! with its key while locked (`crate::thief`).
 //!
+//! The hero opens a shut door by hand where the animation's door clips fit (standing on the
+//! side it swings away from, its hinge on their left): square to it, the latch lifted and the
+//! door pushed (`open_door`), the leaf following the clip's swing ([`door_swing`]) and let go
+//! to swing on by itself. A house's outside doors open inward, as cottage doors do, so they fit
+//! from the street. From the other side, or for anyone else, it swings as before. A house
+//! whose household is in and awake is knocked at instead (`crate::knock`).
+//!
+//! [`door_swing`]: engine_anim::build::humanoid::door_swing
+//!
 //! [`PersistentId`]: engine::world::PersistentId
 
+use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
+use engine::world::animation::AnimationTrigger;
 use engine::world::interact::{Interact, Interactable};
 use engine::world::interior::Portal;
 use engine::world::physics::{Collider, RigidBody};
+use engine_anim::build::humanoid as clip;
 use serde_json::{Value, json};
 
 /// A doorway's leaf: hinged on the opening's left as seen from its front (+Z), swinging
@@ -232,18 +244,162 @@ fn smooth(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// The use key on a door opens or shuts it.
-pub fn use_doors(mut used: MessageReader<Interact>, mut doors: Query<(&mut Portal, &Hinged)>) {
-    for u in used.read() {
-        if let Ok((mut p, h)) = doors.get_mut(u.target)
-            && !h.locked
+/// A door being pushed open by hand (the animation's `open_door`): its leaf follows the clip
+/// until it is let go and swings on by itself.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Pushed {
+    pub t: f32,
+}
+
+/// Where someone at `at` stands to work `door` from their side of it (feet, below the opening,
+/// [`clip::DOOR_AHEAD`] × `k` out from its face), the way they face, and whether the door clips
+/// fit from there: the hinge on their left, the door swinging away from them.
+pub fn door_spot(world: &World, door: Entity, at: DVec3, k: f32) -> Option<(DVec3, Vec3, bool)> {
+    let t = world.get::<Transform>(door)?;
+    let p = world.get::<Portal>(door)?;
+    let h = world.get::<Hinged>(door)?;
+    let n = (t.rotation * Vec3::Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::Z)
+        .as_dvec3();
+    let front = (at - t.translation).dot(n) >= 0.0;
+    let out = if front { n } else { -n };
+    let mut feet = t.translation + out * f64::from(clip::DOOR_AHEAD * k + h.size.z * 0.5);
+    feet.y = t.translation.y - f64::from(p.half_size.y);
+    Some((feet, (-out).as_vec3(), front && h.swing_deg < 0.0))
+}
+
+/// The hero (or anyone with the clips) pushes `door` open by hand from where they stand: put
+/// square to it, `open_door` played, the leaf on the clip. False if it is locked, open, being
+/// pushed, or the clip doesn't fit from their side.
+pub fn push_open(world: &mut World, door: Entity, by: Entity) -> bool {
+    let Some(h) = world.get::<Hinged>(door).copied() else {
+        return false;
+    };
+    if h.locked || h.angle > 0.02 || world.get::<Pushed>(door).is_some() {
+        return false;
+    }
+    let hero = world.get::<crate::Hero>(by).is_some();
+    let Some(at) = world.get::<Transform>(by).map(|t| t.translation) else {
+        return false;
+    };
+    let at = if hero { at - DVec3::Y * 0.95 } else { at };
+    let k = crate::takedown::scale(world, by);
+    let Some((feet, face, true)) = door_spot(world, door, at, k) else {
+        return false;
+    };
+    if hero {
+        crate::flow::place_hero(world, by, feet, face);
+    } else if let Some(mut t) = world.get_mut::<Transform>(by) {
+        t.translation = feet;
+        if let Some(q) = crate::alarm::facing_turn(face) {
+            t.rotation = q;
+        }
+    }
+    world.write_message(AnimationTrigger {
+        entity: by,
+        name: clip::OPEN_DOOR.into(),
+    });
+    world.entity_mut(door).insert(Pushed { t: 0.0 });
+    true
+}
+
+/// The share of the way (0..1) [`smooth`] gives `f` at (its inverse, by halving).
+fn unsmooth(f: f32) -> f32 {
+    let f = f.clamp(0.0, 1.0);
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..20 {
+        let mid = (lo + hi) * 0.5;
+        if smooth(mid) < f {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo + hi) * 0.5
+}
+
+/// Doors pushed by hand swing as the clip pushes them: the latch up and the push from
+/// [`clip::PUSH_FROM`] (open from then: the doorway clear), let go at [`clip::DOOR_LET_GO`]
+/// and swinging on, then left to swing the rest of the way (`Update`, after the doors swing).
+pub fn push_doors(world: &mut World) {
+    let dt = world.resource::<Time>().delta_secs();
+    let pushed: Vec<(Entity, Pushed)> = world
+        .query::<(Entity, &Pushed)>()
+        .iter(world)
+        .map(|(e, p)| (e, *p))
+        .collect();
+    for (door, mut p) in pushed {
+        p.t += dt;
+        let (Some(at), Some(mut h)) = (
+            world.get::<Transform>(door).copied(),
+            world.get::<Hinged>(door).copied(),
+        ) else {
+            world.entity_mut(door).remove::<Pushed>();
+            continue;
+        };
+        let full = h.swing_deg.abs().max(1.0);
+        let deg = clip::door_swing(p.t).min(full);
+        h.angle = h.angle.max(unsmooth(deg / full));
+        if let Ok(mut leaf) = world.get_entity_mut(h.leaf)
+            && let Some(mut t) = leaf.get_mut::<Transform>()
         {
+            *t = leaf_transform(&at, h.size, h.angle, h.swing_deg);
+        }
+        world.entity_mut(door).insert(h);
+        if p.t >= clip::PUSH_FROM
+            && let Some(mut portal) = world.get_mut::<Portal>(door)
+            && portal.open < 0.5
+        {
+            portal.open = 1.0;
+            if let Ok(mut b) = world.get_entity_mut(h.blocker) {
+                b.remove::<(RigidBody, Collider)>();
+            }
+            if let Some(mut i) = world.get_mut::<Interactable>(door) {
+                i.verb = "Shut".into();
+            }
+        }
+        if p.t >= clip::OPEN_DOOR_SECS {
+            world.entity_mut(door).remove::<Pushed>();
+        } else {
+            world.entity_mut(door).insert(p);
+        }
+    }
+}
+
+/// The use key on a door opens or shuts it: the hero pushes it open by hand where the clip
+/// fits, and knocks where the household is in (`crate::knock`).
+pub fn use_doors(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
+    let uses: Vec<Interact> = match world.get_resource::<Messages<Interact>>() {
+        Some(m) => seen.read(m).copied().collect(),
+        None => return,
+    };
+    for u in uses {
+        let (Some(p), Some(h)) = (
+            world.get::<Portal>(u.target).cloned(),
+            world.get::<Hinged>(u.target).copied(),
+        ) else {
+            continue;
+        };
+        if h.locked || world.get::<Pushed>(u.target).is_some() {
+            continue;
+        }
+        let hero = world.get::<crate::Hero>(u.actor).is_some();
+        if hero && world.get::<crate::knock::KnockHere>(u.target).is_some() {
+            crate::knock::knock(world, u.target);
+            continue;
+        }
+        if p.open < 0.5 && hero && push_open(world, u.target, u.actor) {
+            continue;
+        }
+        if let Some(mut p) = world.get_mut::<Portal>(u.target) {
             p.open = if p.open > 0.5 { 0.0 } else { 1.0 };
         }
     }
 }
 
 /// Leaves swing to follow their portals; a shut door's board stands in the doorway.
+#[allow(clippy::type_complexity)]
 pub fn swing_doors(
     time: Res<Time>,
     mut commands: Commands,
@@ -253,11 +409,12 @@ pub fn swing_doors(
         &mut Hinged,
         &mut Interactable,
         Has<engine_rpg::Lock>,
+        Has<Pushed>,
     )>,
     mut leaves: Query<&mut Transform, Without<Hinged>>,
 ) {
     let dt = time.delta_secs().max(0.0);
-    for (p, at, mut h, mut use_it, has_lock) in &mut doors {
+    for (p, at, mut h, mut use_it, has_lock, pushed) in &mut doors {
         // A locked door is shut to E, unless it has a lock to pick or a key to fit
         // (`crate::thief`).
         let usable = !h.locked || has_lock;
@@ -265,7 +422,8 @@ pub fn swing_doors(
             use_it.enabled = usable;
         }
         let target = if p.open > 0.5 { 1.0 } else { 0.0 };
-        if (h.angle - target).abs() < 1e-4 {
+        // A door pushed by hand swings on its clip (`push_doors`).
+        if pushed || (h.angle - target).abs() < 1e-4 {
             continue;
         }
         let was_open = h.angle > 0.5;
@@ -304,7 +462,7 @@ fn named_door(world: &mut World, name: &str) -> Option<Entity> {
 
 /// The door systems.
 pub fn register(app: &mut App) {
-    app.add_systems(Update, (use_doors, swing_doors).chain());
+    app.add_systems(Update, (use_doors, swing_doors, push_doors).chain());
     app.register_api(
         "game.door",
         "A door by name: {name, open: bool, locked: bool} -> {open, locked}. Either field may be \

@@ -82,6 +82,7 @@ mod horsethief;
 mod hud;
 mod hunt;
 mod killcam;
+mod knock;
 mod lake;
 mod lamps;
 mod lids;
@@ -419,6 +420,7 @@ fn main() {
     escort::register(&mut app);
     tend::register(&mut app);
     threaten::register(&mut app);
+    knock::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);

@@ -9102,7 +9102,6 @@ fn steps() -> Vec<Step> {
                     let at = lane_at(w, MERRIT_AT.0, MERRIT_AT.1);
                     let me = lane_at(w, MERRIT_AT.0 - 1.7, MERRIT_AT.1 - 0.2);
                     stand(w, v, at, me - at);
-                    w.entity_mut(v).remove::<engine_npc::errands::Errand>();
                     if let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(v) {
                         b.chits = b.chits.max(64);
                         b.dirty = true;
@@ -9194,7 +9193,6 @@ fn steps() -> Vec<Step> {
                     let at = lane_at(w, CORIN_AT.0, CORIN_AT.1);
                     let me = lane_at(w, CORIN_AT.0 - 1.6, CORIN_AT.1 + 0.3);
                     stand(w, v, at, me - at);
-                    w.entity_mut(v).remove::<engine_npc::errands::Errand>();
                     hero_at(w, me, (at - me).as_vec3(), 3.4, -0.12);
                     call(w, "rpg.arms", json!({"out": true}));
                 });
@@ -9248,9 +9246,6 @@ fn steps() -> Vec<Step> {
                     stand(w, v, at, me - at);
                     let hp = lane_at(w, HILD_AT.0, HILD_AT.1);
                     stand(w, hild, hp, at - hp);
-                    for e in [v, hild] {
-                        w.entity_mut(e).remove::<engine_npc::errands::Errand>();
-                    }
                     hero_at(w, me, (at - me).as_vec3(), 3.0, -0.12);
                     call(w, "rpg.arms", json!({"out": true}));
                 });
@@ -9295,7 +9290,6 @@ fn steps() -> Vec<Step> {
                     let at = lane_at(w, HARL_AT.0, HARL_AT.1);
                     let me = lane_at(w, HARL_AT.0 - 1.7, HARL_AT.1);
                     stand(w, v, at, me - at);
-                    w.entity_mut(v).remove::<engine_npc::errands::Errand>();
                     hero_at(w, me, (at - me).as_vec3(), 3.2, -0.12);
                     call(w, "rpg.arms", json!({"out": true}));
                 });
@@ -9390,7 +9384,228 @@ fn steps() -> Vec<Step> {
             frames: 88,
             check: None,
         },
+        Step {
+            name: "411_the_lowes_door",
+            // Round 47, at the door. Evening at the Lowes' house in the West End lane: Tobb is in,
+            // so E at his door knocks instead of walking in: "Knock".
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 18.2);
+                call(w, "game.people", json!({"remove": "tobb"}));
+                let Some(door) = named(w, LOWE_DOOR) else {
+                    tracing::warn!("tour: no {LOWE_DOOR}");
+                    return;
+                };
+                let inside = door_at(w, door, -2.2, 0.6);
+                call(
+                    w,
+                    "game.people",
+                    json!({"spawn": "tobb", "at": [inside.x, inside.y, inside.z]}),
+                );
+                let me = door_at(w, door, 1.5, -0.3);
+                let at = door_at(w, door, 0.0, 0.0);
+                hero_at(w, me, (at - me).as_vec3(), 3.0, -0.1);
+                do_soon(w, 3, |w| {
+                    let (Some(door), Some(v)) = (named(w, LOWE_DOOR), named(w, TOBB)) else {
+                        tracing::warn!("tour: no {TOBB}");
+                        return;
+                    };
+                    // In by his hearth, kept there till the knock.
+                    let inside = door_at(w, door, -2.2, 0.6);
+                    let out = door_at(w, door, 2.0, 0.6);
+                    stand(w, v, inside, out - inside);
+                    let _ = engine::core::registry::call_api(
+                        w,
+                        "npc.errand",
+                        json!({"who": v.to_bits(), "task": "go_to",
+                               "at": [inside.x, inside.y, inside.z], "name": "tour.home"}),
+                    );
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.6, 3.0, -0.12));
+                do_soon(w, 30, |w| log_door(w, "411"));
+            },
+            frames: 32,
+            check: None,
+        },
+        Step {
+            name: "412_knock_knock",
+            // Square to the door, three raps with the knuckles (the animation's knock_door).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(door) = named(w, LOWE_DOOR) else {
+                        return;
+                    };
+                    if !crate::knock::knock(w, door) {
+                        tracing::warn!("tour: no knock at the Lowes'");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.1, 2.4, -0.08));
+                do_soon(w, 22, |w| log_door(w, "412"));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "413_yes_what_is_it",
+            // "Coming!" He comes to the door from inside, opens it and stands in the doorway:
+            // "Yes? What is it?"
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 60, |w| turn_camera(w, 0.45, 3.2, -0.08));
+                do_soon(w, 156, |w| log_door(w, "413"));
+            },
+            frames: 158,
+            check: None,
+        },
+        Step {
+            name: "414_an_empty_house",
+            // Nobody at home at the Holms': E pushes the door open by hand, the latch lifted
+            // and a lean on it (the animation's open_door).
+            enter: |w| {
+                close_menus(w);
+                let Some(door) = named(w, HOLM_DOOR) else {
+                    tracing::warn!("tour: no {HOLM_DOOR}");
+                    return;
+                };
+                let me = door_at(w, door, 1.0, 0.0);
+                let at = door_at(w, door, 0.0, 0.0);
+                hero_at(w, me, (at - me).as_vec3(), 3.0, -0.1);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(door)) = (hero(w), named(w, HOLM_DOOR)) else {
+                        return;
+                    };
+                    if !crate::doors::push_open(w, door, h) {
+                        tracing::warn!("tour: the Holms' door not pushed");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.3, 2.6, -0.1));
+                do_soon(w, 28, |w| log_door(w, "414"));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "415_swung_open",
+            // Let go, it swings on open by itself.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 0.5, 3.0, -0.1));
+                do_soon(w, 32, |w| log_door(w, "415"));
+            },
+            frames: 34,
+            check: None,
+        },
+        Step {
+            name: "416_the_key",
+            // The Tulls' door is locked, and the hero has its key: the key from the belt into
+            // the lock and turned twice (the animation's unlock_door) ...
+            enter: |w| {
+                close_menus(w);
+                let Some(door) = named(w, TULL_DOOR) else {
+                    tracing::warn!("tour: no {TULL_DOOR}");
+                    return;
+                };
+                w.entity_mut(door).insert(engine_rpg::Lock {
+                    level: 1,
+                    key: Some("iron_key".into()),
+                    owner: Some("household.tull".into()),
+                    locked: true,
+                });
+                if let Some(mut hg) = w.get_mut::<crate::doors::Hinged>(door) {
+                    hg.locked = true;
+                }
+                call(w, "rpg.give", json!({"item": "iron_key", "count": 1}));
+                let me = door_at(w, door, 1.0, 0.0);
+                let at = door_at(w, door, 0.0, 0.0);
+                hero_at(w, me, (at - me).as_vec3(), 3.0, -0.1);
+                do_soon(w, 3, |w| {
+                    let (Some(h), Some(door)) = (hero(w), named(w, TULL_DOOR)) else {
+                        return;
+                    };
+                    if !crate::thief::unlock_by_hand(w, door, h) {
+                        tracing::warn!("tour: the Tulls' door not unlocked by hand");
+                    }
+                });
+                do_soon(w, 5, |w| turn_camera(w, 1.2, 1.9, -0.05));
+                do_soon(w, 34, |w| log_door(w, "416"));
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "417_unlocked_and_in",
+            // ... then the latch, and the door pushed open.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 0.7, 2.8, -0.1));
+                do_soon(w, 78, |w| log_door(w, "417"));
+            },
+            frames: 80,
+            check: None,
+        },
     ]
+}
+
+/// Round 47's doors.
+const LOWE_DOOR: &str = "westend lowe door";
+const HOLM_DOOR: &str = "westend holm door";
+const TULL_DOOR: &str = "westend tull door";
+
+/// A spot by `door`: `out` m out from it into the street (negative: in), `across` m along it
+/// toward its latch side, on the floor.
+fn door_at(w: &World, door: Entity, out: f64, across: f64) -> DVec3 {
+    let (Some(t), Some(p)) = (
+        w.get::<Transform>(door),
+        w.get::<engine::world::interior::Portal>(door),
+    ) else {
+        return DVec3::ZERO;
+    };
+    let n = (t.rotation * Vec3::Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::Z)
+        .as_dvec3();
+    let n = if p.front.is_empty() { n } else { -n };
+    let x = (t.rotation * Vec3::X)
+        .with_y(0.0)
+        .normalize_or(Vec3::X)
+        .as_dvec3();
+    let mut at = t.translation + n * out + x * across;
+    at.y = t.translation.y - f64::from(p.half_size.y);
+    at
+}
+
+/// The doors and who is at them (round 47).
+fn log_door(w: &mut World, tag: &str) {
+    let mut doors = Vec::new();
+    for name in [LOWE_DOOR, HOLM_DOOR, TULL_DOOR] {
+        if let Some(d) = named(w, name) {
+            let h = w.get::<crate::doors::Hinged>(d).copied();
+            let open = w.get::<engine::world::interior::Portal>(d).map(|p| p.open);
+            let verb = w
+                .get::<engine::world::interact::Interactable>(d)
+                .map(|i| i.verb.clone());
+            doors.push(format!(
+                "{name}: open {open:?} angle {:?} locked {:?} swing {:?} verb {verb:?} knock {} pushed {}",
+                h.map(|h| h.angle),
+                h.map(|h| h.locked),
+                h.map(|h| h.swing_deg),
+                w.get::<crate::knock::KnockHere>(d).is_some(),
+                w.get::<crate::doors::Pushed>(d).is_some(),
+            ));
+        }
+    }
+    let tobb = named(w, TOBB).and_then(|e| w.get::<Transform>(e).map(|t| t.translation));
+    tracing::info!(
+        "tour {tag}: {}; Tobb at {tobb:?}; {}",
+        crate::knock::summary(w),
+        doors.join("; ")
+    );
 }
 
 /// Round 46's threatened, and where they stand in the West End lane (along, across).

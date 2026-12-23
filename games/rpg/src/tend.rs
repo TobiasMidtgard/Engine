@@ -8,13 +8,14 @@
 //!   still bleed, and a wound that doesn't clot in time kills them where they lie. Senseless,
 //!   they count as one out cold (bodies.rs), but nobody shakes them awake.
 //! * **Bound up.** E at the right thigh of one fainted with a bandage (or a healer's satchel)
-//!   in the pack: "Bind Garr's wound". The hero kneels at [`clip::BINDER_AT`] turned
+//!   in the pack: "Bind Garr's wound". The hero kneels at [`clip::BINDER_AT_DOWNED`] turned
 //!   [`clip::AID_TURN`], presses on the wound, lifts the knee and winds the linen round the
-//!   thigh, and ties it off (the animation's `bind_leg` and `leg_bound`,
+//!   thigh, and ties it off (the animation's `bind_leg` and `leg_bound_downed`, the body
+//!   tended where it lies,
 //!   [`clip::BIND_LEG_SECS`]): at [`clip::BOUND_AT`] the bleeding stops and the bandage stays
 //!   on (`bandaged_leg`), a bandage gone from the pack (a satchel's are its own).
 //! * **A drink.** Then at the head with a waterskin or a bottle of ale: "Give Garr a drink"
-//!   (`give_drink` and `drink_given`, [`clip::DRINK_SECS`]). At [`clip::DRANK_AT`] they come
+//!   (`give_drink` and `drink_given_downed`, [`clip::DRINK_SECS`]). At [`clip::DRANK_AT`] they come
 //!   round with [`UP_SHARE`] of their health; they get up off their back, thank the hero and
 //!   go on (story event `tended`).
 //! * **Their own see to them.** Anyone awake who sees one of their own lying fainted (an
@@ -73,11 +74,6 @@ pub const SATCHEL: &str = "healers_satchel";
 /// What can be given to drink: a waterskin (kept), a bottle of ale (drunk).
 pub const DRINKS: [&str; 2] = ["waterskin", "ale"];
 const ANIM_DOWNED: &str = "downed";
-/// The animation's lying pose after a collapse (`downed_back`, `get_up_back`'s first) has the
-/// hips this far further behind the root than its first-aid pose (`on_stretcher`, hips 0.1 m
-/// ahead), m (× height / 1.8): the root is moved this far toward the head before first aid
-/// so the body stays where it lies, and back before getting up.
-const STRAIGHTEN_M: f32 = clip::GET_UP_BACK_HIPS.z + 0.1;
 
 /// Someone lying fainted from loss of blood: how long, what has been done for them, and what
 /// was put by to hold them there.
@@ -87,8 +83,6 @@ pub struct Fainted {
     pub lain: f32,
     /// The wound bound.
     pub bound: bool,
-    /// The root moved under the first-aid pose ([`STRAIGHTEN_M`]).
-    straight: bool,
     controller: Option<CharacterController>,
     active: Option<bool>,
     order: Option<NpcOrder>,
@@ -104,8 +98,8 @@ pub enum Aid {
 impl Aid {
     fn spot(self) -> Vec3 {
         match self {
-            Aid::Bind => clip::BINDER_AT,
-            Aid::Drink => clip::WATERER_AT,
+            Aid::Bind => clip::BINDER_AT_DOWNED,
+            Aid::Drink => clip::WATERER_AT_DOWNED,
         }
     }
 
@@ -126,8 +120,8 @@ impl Aid {
 
     fn triggers(self) -> (&'static str, &'static str) {
         match self {
-            Aid::Bind => (clip::BIND_LEG, clip::LEG_BOUND),
-            Aid::Drink => (clip::GIVE_DRINK, clip::DRINK_GIVEN),
+            Aid::Bind => (clip::BIND_LEG, clip::LEG_BOUND_DOWNED),
+            Aid::Drink => (clip::GIVE_DRINK, clip::DRINK_GIVEN_DOWNED),
         }
     }
 }
@@ -275,41 +269,14 @@ fn stanch(world: &mut World, e: Entity) {
     }
 }
 
-/// The flat frame of one lying on their back, as the first-aid clips have it (head toward
-/// +Z): the root where it will be once straightened.
+/// The flat frame of one lying where they fell on their back, as the animation's first aid on
+/// the downed has it (`downed_back`, head toward +Z): their root and facing.
 fn frame(world: &World, e: Entity) -> Option<(DVec3, Vec3)> {
     let t = world.get::<Transform>(e)?;
     let f = (t.rotation * Vec3::NEG_Z)
         .with_y(0.0)
         .normalize_or(Vec3::NEG_Z);
-    let shift = if world.get::<Fainted>(e).is_some_and(|f| !f.straight) {
-        STRAIGHTEN_M * crate::takedown::scale(world, e)
-    } else {
-        0.0
-    };
-    Some((t.translation - (f * shift).as_dvec3(), f))
-}
-
-/// Moves the root of one fainted under the first-aid pose (`to_aid`), or back under the
-/// get-up's (the hips stay where they lie).
-fn straighten(world: &mut World, e: Entity, to_aid: bool) {
-    let Some(was) = world.get::<Fainted>(e).map(|f| f.straight) else {
-        return;
-    };
-    if was == to_aid {
-        return;
-    }
-    let k = crate::takedown::scale(world, e);
-    if let Some(mut t) = world.get_mut::<Transform>(e) {
-        let f = (t.rotation * Vec3::NEG_Z)
-            .with_y(0.0)
-            .normalize_or(Vec3::NEG_Z);
-        let d = f * STRAIGHTEN_M * k;
-        t.translation += if to_aid { -d } else { d }.as_dvec3();
-    }
-    if let Some(mut f) = world.get_mut::<Fainted>(e) {
-        f.straight = to_aid;
-    }
+    Some((t.translation, f))
 }
 
 /// A point in a frame (+X right, −Z ahead).
@@ -370,7 +337,6 @@ pub fn faint(world: &mut World, e: Entity) {
     ent.insert(Fainted {
         lain: 0.0,
         bound: false,
-        straight: false,
         controller,
         active,
         order,
@@ -424,11 +390,8 @@ pub fn come_round(world: &mut World, by: Option<Entity>, e: Entity, to: f32) {
         return;
     };
     restore(world, e, to);
-    // From the first-aid pose, the get-up is fired with the root back under it; from where
-    // they fell, it plays as `downed` is let go.
-    if f.straight {
-        straighten(world, e, false);
-    }
+    // First aid leaves them lying as they fell (`downed_back`): the get-up plays as `downed`
+    // is let go.
     let mut ent = world.entity_mut(e);
     ent.remove::<Fainted>();
     if let Some(c) = f.controller {
@@ -443,9 +406,6 @@ pub fn come_round(world: &mut World, by: Option<Entity>, e: Entity, to: f32) {
         b.order = f.order;
     }
     param(world, e, ANIM_DOWNED, 0.0);
-    if f.straight {
-        crate::takedown::get_up(world, e, false);
-    }
     if let Some(by) = by {
         world.write_message(StoryEvent {
             kind: "tended".into(),
@@ -588,7 +548,6 @@ pub fn begin(world: &mut World, patient: Entity, aid: Aid) -> bool {
     let Some((spot, face)) = kneel_spot(world, h, patient, aid) else {
         return false;
     };
-    straighten(world, patient, true);
     crate::flow::place_hero(world, h, spot, face);
     let (mine, theirs) = aid.triggers();
     trigger(world, h, mine);
@@ -853,7 +812,6 @@ fn kneel_to(world: &mut World, helper: Entity, patient: Entity, aid: Aid) {
     world
         .entity_mut(helper)
         .remove::<engine_npc::errands::Errand>();
-    straighten(world, patient, true);
     let (mine, theirs) = aid.triggers();
     trigger(world, helper, mine);
     trigger(world, patient, theirs);
@@ -1264,10 +1222,10 @@ mod tests {
         assert_eq!(reachable(&mut app.world, h), Some((v, Aid::Bind)));
         assert!(begin(&mut app.world, v, Aid::Bind));
         assert_eq!(tending(&app.world), Some(v));
-        // Straightened under the first-aid pose (toward the head, +Z), the hero at the thigh.
-        let lies = DVec3::new(0.0, 0.0, f64::from(STRAIGHTEN_M));
+        // Tended where she lies (no slide), the hero at the thigh.
+        let lies = DVec3::ZERO;
         assert!(root(&app, v).distance(lies) < 1e-3, "{}", root(&app, v));
-        let at = in_frame(lies, Vec3::NEG_Z, clip::BINDER_AT);
+        let at = in_frame(lies, Vec3::NEG_Z, clip::BINDER_AT_DOWNED);
         let feet = root(&app, h) - DVec3::Y * 0.95;
         assert!(feet.distance(at) < 1e-3, "{feet} {at}");
         app.update_n(frames(clip::BOUND_AT) - 4);
@@ -1294,7 +1252,7 @@ mod tests {
         assert_eq!(downed(&app, v), 0.0);
         assert!(
             root(&app, v).distance(DVec3::ZERO) < 1e-3,
-            "back under the get-up"
+            "got up where she lay"
         );
         assert_eq!(
             app.world.get::<Belongings>(h).unwrap().count("waterskin"),
