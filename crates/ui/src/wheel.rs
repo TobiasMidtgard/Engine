@@ -133,6 +133,10 @@ fn paint_wheel(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let Some(v) = world.get::<WheelView>(e).cloned() else {
         return;
     };
+    if crate::kit::active(world) == crate::kit::Preset::Meridian {
+        paint_wheel_gilt(&v, ctx);
+        return;
+    }
     let p = world.resource::<Theme>().palette.clone();
     let n = v.items.len();
     if n == 0 {
@@ -388,6 +392,298 @@ fn paint_wheel(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 Vec2::new(c.x, y + 6.0 * px),
                 Vec2::new(0.5, 0.0),
             );
+        }
+    });
+}
+
+/// Words for the gilt wheel: `family` at `size` logical px.
+fn gilt_words(text: &str, size: f32, weight: u16, color: Color, family: &str, px: f32) -> TextSpec {
+    TextSpec {
+        text: text.to_string(),
+        size: size * px,
+        weight,
+        color,
+        wrap: false,
+        family: Some(family.to_string()),
+        ..Default::default()
+    }
+}
+
+/// The wheel in the RPG's gilt (Meridian): smoked slots between gold rims, a jewel on each
+/// seam, ivory pictures that turn gold under the pointer, and the middle a dark disc in a
+/// gold ring with the slot's name in inscriptional capitals over a flourish.
+fn paint_wheel_gilt(v: &WheelView, ctx: &mut DrawCtx) {
+    use crate::gilt;
+    use crate::text::{BOOK_FONT, TITLE_FONT};
+    let n = v.items.len();
+    if n == 0 {
+        return;
+    }
+    let px = ctx.px;
+    let c = ctx.rect.center();
+    let ease = 1.0 - (1.0 - v.open).powi(3);
+    let k = (0.86 + 0.14 * ease) * px;
+    let (r_out, r_in) = (R_OUT * k, R_IN * k);
+    let sweep = TAU / n as f32;
+    let pop_of = |i: usize| v.pop.get(i).copied().unwrap_or(0.0);
+    let (gold, light, ivory) = (gilt::gold(), gilt::gold_light(), gilt::ivory());
+    ctx.faded(ease, |ctx| {
+        ctx.shadow(
+            Rect::new(c.x - r_out, c.y - r_out, r_out * 2.0, r_out * 2.0),
+            r_out,
+            80.0 * px,
+            Color::hexa(0x000000c8),
+        );
+        // The outer filigree: a hairline ring a little outside the slots, all the way round.
+        ctx.ring(
+            c,
+            Vec2::splat(r_out + 9.0 * px),
+            3.0 * px,
+            Color::hexa(0x00000070),
+            0.0,
+            TAU,
+            0.0,
+        );
+        ctx.ring(
+            c,
+            Vec2::splat(r_out + 9.0 * px),
+            1.0 * px,
+            gold.with_alpha(0.45),
+            0.0,
+            TAU,
+            0.0,
+        );
+        for (i, it) in v.items.iter().enumerate() {
+            let pop = pop_of(i);
+            let col = it.color.unwrap_or(light);
+            let a = i as f32 * sweep;
+            let start = a - sweep * 0.5;
+            let out = 10.0 * px * pop;
+            let (ro, ri) = (r_out + out, r_in + out * 0.4);
+            let mid = (ro + ri) * 0.5;
+            let thick = ro - ri;
+            let lit = if it.disabled { 0.0 } else { 1.0 };
+            let dim = if it.disabled { 0.45 } else { 1.0 };
+            // Smoke, warmed from the rim inward under the pointer.
+            ctx.ring(
+                c,
+                Vec2::splat(mid),
+                thick,
+                Color::hexa(0x100b07ec),
+                start,
+                sweep,
+                0.0,
+            );
+            if pop > 0.01 && lit > 0.0 {
+                for j in 0..10 {
+                    let t = j as f32 / 10.0;
+                    ctx.ring(
+                        c,
+                        Vec2::splat(ro - (3.0 + j as f32 * 6.0) * px),
+                        6.0 * px,
+                        col.with_alpha(0.10 * (1.0 - t).powi(2) * pop),
+                        start,
+                        sweep,
+                        0.0,
+                    );
+                }
+            }
+            // The rims: gold outside (bright and thicker under the pointer), a hairline in.
+            ctx.ring(
+                c,
+                Vec2::splat(ro - 1.0 * px),
+                (3.4 + 1.4 * pop) * px,
+                Color::hexa(0x00000090),
+                start,
+                sweep,
+                0.0,
+            );
+            ctx.ring(
+                c,
+                Vec2::splat(ro - 1.0 * px),
+                (1.4 + 1.2 * pop) * px,
+                gold.lerp(light, pop).with_alpha((0.8 + 0.2 * pop) * dim),
+                start,
+                sweep,
+                0.0,
+            );
+            ctx.ring(
+                c,
+                Vec2::splat(ri + 1.0 * px),
+                1.0 * px,
+                gold.with_alpha(0.42 * dim),
+                start,
+                sweep,
+                0.0,
+            );
+            if pop > 0.01 {
+                for j in 0..7 {
+                    let t = j as f32 / 7.0;
+                    ctx.ring(
+                        c,
+                        Vec2::splat(ro + (1.0 + j as f32 * 2.0) * px),
+                        2.0 * px,
+                        light.with_alpha(0.12 * (1.0 - t).powi(2) * pop),
+                        start,
+                        sweep,
+                        0.0,
+                    );
+                }
+            }
+            // The slot in use: a gold diamond on its inner edge.
+            if v.current == Some(i) {
+                gilt::jewel(ctx, c + dir(a) * (ri + 10.0 * px), 5.0 * px, true);
+            }
+            let q = c + dir(a) * mid;
+            let s = (58.0 + 10.0 * pop) * px;
+            let th = if it.count.is_empty() { 0.0 } else { 20.0 * px };
+            let ic = q - Vec2::new(0.0, th * 0.5);
+            if pop > 0.01 && lit > 0.0 {
+                ctx.glow(ic, s * 0.85, light.with_alpha(0.18 * pop), 1.6);
+            }
+            ctx.faded(dim, |ctx| {
+                let n0 = ctx.list.instances.len();
+                ctx.icon(
+                    &it.icon,
+                    Rect::new(ic.x - s * 0.5, ic.y - s * 0.5, s, s),
+                    ivory.lerp(Color::hex(0xfff0c8), pop),
+                );
+                if it.disabled {
+                    for inst in &mut ctx.list.instances[n0..] {
+                        inst.kind[1] |= flag::DESATURATE;
+                    }
+                }
+                if !it.count.is_empty() {
+                    let spec = gilt_words(&it.count, 14.0, 700, ivory, BOOK_FONT, px);
+                    ctx.text_spec(
+                        &spec,
+                        ic + Vec2::new(0.0, s * 0.5 + 3.0 * px),
+                        Vec2::new(0.5, 0.0),
+                    );
+                }
+                let spec = gilt_words(
+                    &(i + 1).to_string(),
+                    12.0,
+                    700,
+                    gold.with_alpha(0.55 + 0.45 * pop),
+                    TITLE_FONT,
+                    px,
+                );
+                ctx.text_spec(&spec, c + dir(a) * (ro - 16.0 * px), Vec2::splat(0.5));
+            });
+        }
+        // Seams: a dark cut with a gold thread, a jewel where it meets the filigree.
+        for i in 0..n {
+            let b = (i as f32 - 0.5) * sweep;
+            let pop = pop_of(i).max(pop_of((i + n - 1) % n));
+            let (p0, p1) = (
+                c + dir(b) * (r_in - 1.0 * px),
+                c + dir(b) * (r_out + 10.0 * px * pop + 1.0 * px),
+            );
+            ctx.line(p0, p1, 4.0 * px, Color::hexa(0x050302f4), 0.0);
+            ctx.line(p0, p1, 1.0 * px, gold.with_alpha(0.38), 0.0);
+            gilt::jewel(ctx, c + dir(b) * (r_out + 9.0 * px), 4.5 * px, pop > 0.5);
+            gilt::diamond_fill(ctx, c + dir(b) * (r_in + 1.0 * px), 2.6 * px, gold);
+        }
+
+        // The middle: a dark disc in a gold ring, the pointer a diamond on its rim, and a
+        // band of smoke between it and the slots.
+        let rd = r_in - 16.0 * px;
+        ctx.ring(
+            c,
+            Vec2::splat((rd + r_in) * 0.5),
+            r_in - rd,
+            Color::hexa(0x0a0704d8),
+            0.0,
+            TAU,
+            0.0,
+        );
+        ctx.rect_fill(
+            Rect::new(c.x - rd, c.y - rd, rd * 2.0, rd * 2.0),
+            Fill::Radial {
+                inner: Color::hexa(0x1d150dff),
+                outer: Color::hexa(0x090604ff),
+            },
+            [rd; 4],
+            1.4 * px,
+            gold.with_alpha(0.7),
+        );
+        ctx.ring(
+            c,
+            Vec2::splat(rd - 7.0 * px),
+            1.0 * px,
+            gold.with_alpha(0.25),
+            0.0,
+            TAU,
+            0.0,
+        );
+        if let Some(a) = v.pointer {
+            ctx.ring(c, Vec2::splat(rd), 2.6 * px, light, a - 0.22, 0.44, 0.0);
+            ctx.glow(c + dir(a) * rd, 20.0 * px, light.with_alpha(0.45), 2.0);
+            gilt::jewel(ctx, c + dir(a) * rd, 6.5 * px, true);
+        }
+        let shown = v.hovered.or(v.current);
+        let Some(it) = shown.and_then(|i| v.items.get(i)) else {
+            // Nothing under the pointer: a gold diamond at the heart.
+            gilt::diamond_line(ctx, c, 14.0 * px, 1.4 * px, gold.with_alpha(0.7));
+            gilt::diamond_fill(ctx, c, 4.0 * px, gold);
+            return;
+        };
+        let state = if it.disabled {
+            Some(("Unavailable", Color::hex(0xd8684e)))
+        } else if v.current.is_some() && v.current == shown {
+            Some(("In hand", light))
+        } else {
+            None
+        };
+        let width = rd * 2.0 * 0.8;
+        let mut title = gilt_words(&it.label, 22.0, 700, ivory, TITLE_FONT, px);
+        let tw = ctx.measure(&title).x;
+        if tw > width {
+            title.size = (title.size * width / tw).max(15.0 * px);
+        }
+        let details: Vec<TextSpec> = it
+            .details
+            .iter()
+            .take(3)
+            .map(|d| {
+                let mut sp = gilt_words(d, 15.0, 400, ivory.with_alpha(0.78), BOOK_FONT, px);
+                let w = ctx.measure(&sp).x;
+                if w > width {
+                    sp.size = (sp.size * width / w).max(11.0 * px);
+                }
+                sp
+            })
+            .collect();
+        let kind_h = if it.kind.is_empty() { 0.0 } else { 20.0 * px };
+        let title_h = ctx.measure(&title).y;
+        let state_h = if state.is_some() { 24.0 * px } else { 0.0 };
+        let total = kind_h + title_h + 18.0 * px + details.len() as f32 * 20.0 * px + state_h;
+        let mut y = c.y - total * 0.5;
+        if !it.kind.is_empty() {
+            let mut spec = gilt_words(&it.kind, 11.0, 700, gold, TITLE_FONT, px);
+            spec.uppercase = true;
+            spec.letter_spacing = 0.14;
+            ctx.text_spec(&spec, Vec2::new(c.x, y), Vec2::new(0.5, 0.0));
+            y += kind_h;
+        }
+        let r = ctx.text_spec(&title, Vec2::new(c.x, y), Vec2::new(0.5, 0.0));
+        y = r.y + r.h + 8.0 * px;
+        // The flourish: two fading rules out of a jewel.
+        let fw = (r.w * 0.5).clamp(30.0 * px, rd * 0.6);
+        gilt::rule(ctx, Vec2::new(c.x - 7.0 * px, y), -fw, gold);
+        gilt::rule(ctx, Vec2::new(c.x + 7.0 * px, y), fw, gold);
+        gilt::jewel(ctx, Vec2::new(c.x, y), 4.0 * px, true);
+        y += 10.0 * px;
+        for spec in &details {
+            ctx.text_spec(spec, Vec2::new(c.x, y), Vec2::new(0.5, 0.0));
+            y += 20.0 * px;
+        }
+        if let Some((t, color)) = state {
+            let mut spec = gilt_words(t, 11.0, 700, color, TITLE_FONT, px);
+            spec.uppercase = true;
+            spec.letter_spacing = 0.14;
+            ctx.text_spec(&spec, Vec2::new(c.x, y + 6.0 * px), Vec2::new(0.5, 0.0));
         }
     });
 }

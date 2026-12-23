@@ -557,6 +557,40 @@ SPELLS = {
 }
 
 
+
+def footprint(cx, cy, k, turn):
+    """A bare foot's print at (cx, cy), `k` its size, turned `turn` degrees."""
+    return (
+        f'<g transform="rotate({turn} {cx} {cy})">'
+        f'<path d="M{cx} {cy - 9 * k} C{cx + 5 * k} {cy - 9 * k} {cx + 5.6 * k} {cy - 2 * k} {cx + 4.4 * k} {cy + 2 * k} '
+        f'C{cx + 3.6 * k} {cy + 4.6 * k} {cx - 3.6 * k} {cy + 4.6 * k} {cx - 4.4 * k} {cy + 2 * k} '
+        f'C{cx - 5.6 * k} {cy - 2 * k} {cx - 5 * k} {cy - 9 * k} {cx} {cy - 9 * k} Z" fill="G"/>'
+        f'<ellipse cx="{cx}" cy="{cy + 8.6 * k}" rx="{3.6 * k}" ry="{3 * k}" fill="G"/></g>'
+    )
+
+
+# The orders a party is given (64), solid gold in the menu's manner.
+ORDERS = {
+    # Follow: footprints walking up and away.
+    "follow": footprint(22, 46, 1.15, -12) + footprint(40, 32, 1.15, 10) + footprint(25, 15, 0.9, -12),
+    # Wait: an hourglass in its frame, the sand run half through.
+    "wait": '<path d="M14 6 H50 V11.4 H14 Z M14 52.6 H50 V58 H14 Z" fill="G"/>'
+    '<path d="M18.6 11.4 H45.4 C45.4 21.4 37.4 26.6 34.6 32 C37.4 37.4 45.4 42.6 45.4 52.6 H18.6 C18.6 42.6 26.6 37.4 29.4 32 C26.6 26.6 18.6 21.4 18.6 11.4 Z" fill="none" stroke="G" stroke-width="2.6" stroke-linejoin="round"/>'
+    '<path d="M24.6 19.6 H39.4 C38 23.4 34.6 26.4 32 29.6 C29.4 26.4 26 23.4 24.6 19.6 Z M22.6 50 C23.6 44.4 27.6 41.4 32 39.6 C36.4 41.4 40.4 44.4 41.4 50 Z" fill="G"/>'
+    '<path d="M32 30.6 V38.6" stroke="G" stroke-width="1.4" stroke-linecap="round"/>',
+    # Attack: two swords crossed.
+    "attack": "".join(
+        f'<g transform="rotate({a} 32 32)">'
+        '<path d="M29.6 4 L32 1.4 L34.4 4 V40 H29.6 Z" fill="G"/>'
+        '<path d="M32 5.6 V38" stroke="K" stroke-width="1.1"/>'
+        '<path d="M21.4 40 H42.6 V44.2 H21.4 Z" fill="G"/>'
+        '<path d="M30.2 44.2 H33.8 V54.4 H30.2 Z" fill="G"/>'
+        '<circle cx="32" cy="57.6" r="3.6" fill="G"/></g>'
+        for a in (-40, 40)
+    ),
+}
+
+
 def glyph(shape, metal):
     defs = gold(64, "g") if metal == "line" else gold_flat(64, "g")
     body = (
@@ -954,6 +988,8 @@ def main():
         write(root, f"icons/gilt_need_{name}.svg", glyph(shape, "line"))
     for name, shape in SPELLS.items():
         write(root, f"icons/gilt_spell_{name}.svg", glyph(shape, "flat"))
+    for name, shape in ORDERS.items():
+        write(root, f"icons/gilt_order_{name}.svg", glyph(shape, "flat"))
     for name, make in FRAMES.items():
         write(root, f"frames/{name}.svg", make())
     write(root, "icons/gilt_gem_fill.svg", gem_fill())

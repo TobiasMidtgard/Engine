@@ -450,6 +450,60 @@ fn main() {
         shot(&mut app, "gilt_reticle.png");
         return;
     }
+    // The orders wheel in gilt (GILT_WHEEL): closed over nothing, then pointed at a slot.
+    if std::env::var("GILT_WHEEL").is_ok() {
+        let item = |id: &str, icon: &str, label: &str, kind: &str, detail: &str| {
+            serde_json::json!({"id": id, "icon": icon, "label": label, "kind": kind,
+                "details": [detail], "action": format!("party.order:{id}"), "instant": true})
+        };
+        let items = serde_json::json!([
+            item(
+                "follow",
+                "gilt_order_follow",
+                "Follow me",
+                "Everyone",
+                "Walk behind you, fight beside you."
+            ),
+            item(
+                "wait",
+                "gilt_order_wait",
+                "Wait here",
+                "Everyone",
+                "Hold here; home after three days."
+            ),
+            item(
+                "attack",
+                "gilt_order_attack",
+                "Attack",
+                "The one in front of you",
+                "Then follow again."
+            ),
+            item(
+                "party",
+                "gilt_character",
+                "Party",
+                "Approval, wages, packs",
+                "Tap G for this."
+            ),
+        ]);
+        if let Err(e) = engine_ui::screens::show(
+            &mut app.world,
+            "wheel",
+            &serde_json::json!({"items": items}),
+        ) {
+            eprintln!("wheel: {e}");
+        }
+        app.update_n(40);
+        shot(&mut app, "gilt_wheel.png");
+        let mut q = app.world.query::<&mut engine_ui::wheel::WheelView>();
+        for mut v in q.iter_mut(&mut app.world) {
+            v.hovered = Some(1);
+            v.pointer = Some(std::f32::consts::TAU / 4.0);
+        }
+        app.update_n(30);
+        shot(&mut app, "gilt_wheel_hover.png");
+        return;
+    }
     spawn(&mut app, "gilt_hud", 0, &hud);
     app.update_n(40);
     // The boss bar, then the foe frame in its place (a game shows one at a time).

@@ -291,21 +291,21 @@ fn wheel_items(world: &mut World, h: Entity) -> Value {
     json!([
         item(
             "follow",
-            "map_arrow",
+            "gilt_order_follow",
             "Follow me",
             who,
             &["Walk behind you, fight beside you."]
         ),
         item(
             "wait",
-            "marker_waypoint",
+            "gilt_order_wait",
             "Wait here",
             who,
             &["Hold here; home after three days."]
         ),
         item(
             "attack",
-            "sword",
+            "gilt_order_attack",
             "Attack",
             "The one in front of you",
             &["Then follow again."]
