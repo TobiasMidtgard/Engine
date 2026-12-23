@@ -125,8 +125,6 @@ fn fade(rgb: [f32; 3], peak: f32, fade_in: f32, fade_out_start: f32) -> Gradient
     ])
 }
 
-const FIRE_CORE: [f32; 4] = [1.0, 0.86, 0.55, 1.0];
-
 fn flame_colors() -> Gradient {
     g(&[
         (0.0, [1.0, 0.75, 0.35, 0.0]),
@@ -134,6 +132,31 @@ fn flame_colors() -> Gradient {
         (0.4, [1.0, 0.36, 0.06, 0.85]),
         (1.0, [0.5, 0.07, 0.01, 0.0]),
     ])
+}
+
+/// Gouts of flame thrown along their flight, each a small stream of fire flaring and tearing
+/// toward its leading end: blended over the scene enough to show against a bright sky, yellow
+/// where they leave and deep red where they die.
+fn flame_tongues(name: &str) -> EmitterDesc {
+    EmitterDesc {
+        sprite: Sprite::FlameJet,
+        facing: Facing::Velocity,
+        stretch: 0.05,
+        rotation_deg: [0.0, 0.0],
+        color: g(&[
+            (0.0, [1.0, 0.7, 0.3, 0.0]),
+            (0.1, [1.0, 0.55, 0.16, 0.95]),
+            (0.5, [1.0, 0.36, 0.06, 0.85]),
+            (1.0, [0.7, 0.12, 0.02, 0.0]),
+        ]),
+        emissive: 7_000.0,
+        additive: 0.2,
+        soft: 0.2,
+        wind: 0.3,
+        // Torn into wisps as they die instead of fading as whole petals.
+        erode: 0.6,
+        ..em(name)
+    }
 }
 
 fn spark_colors() -> Gradient {
@@ -402,11 +425,29 @@ pub fn all() -> Vec<EffectDesc> {
 fn spells() -> Vec<EffectDesc> {
     let fireball = EffectDesc {
         light: light([1.0, 0.55, 0.2], 12_000.0, 14.0, 0.35, 0.3),
+        // The tail: fire streaming back from the ball for a fifth of a second of flight (five
+        // meters behind a bolt), bitten into tongues that tear away at its end.
+        trail: Some(Trail {
+            width: 0.7,
+            lifetime: 0.21,
+            min_spacing: 0.12,
+            color: g(&[
+                (0.0, [1.0, 0.52, 0.15, 1.0]),
+                (0.6, [1.0, 0.42, 0.1, 0.95]),
+                (1.0, [0.9, 0.28, 0.05, 0.0]),
+            ]),
+            width_over_life: c(&[(0.0, 0.9), (0.25, 1.0), (1.0, 0.45)]),
+            emissive: 8_000.0,
+            additive: 0.2,
+            style: RibbonStyle::Flame,
+            max_points: 64,
+            ..Default::default()
+        }),
         ..effect(
             "spell.fireball",
-            "A flying fireball: a roiling ball of fire round a white-hot heart, a tapering tail of \
-             burning gas trailing smoke, sparks and a warm light. Move its entity to \
-             fly it.",
+            "A flying fireball: a roiling ball of fire round a hot heart, a tail of flame \
+             streaming back and tearing into tongues, licks left curling in the air behind \
+             it, sparks, a thin thread of smoke and a warm light. Move its entity to fly it.",
             None,
             vec![
                 // The ball itself: rolling fire round the heart, a few overlapping copies
@@ -438,45 +479,38 @@ fn spells() -> Vec<EffectDesc> {
                     },
                     speed: [0.0, 0.2],
                     lifetime: [0.12, 0.22],
-                    size: [0.45, 0.6],
+                    size: [0.46, 0.6],
                     size_over_life: c(&[(0.0, 1.0), (1.0, 0.6)]),
                     local_space: true,
-                    color: g(&[(0.0, FIRE_CORE), (1.0, [1.0, 0.45, 0.1, 0.0])]),
-                    emissive: 21_000.0,
-                    additive: 1.0,
+                    // Yellow, not white: by day a white heart reads as a pale stone.
+                    color: g(&[(0.0, [1.0, 0.7, 0.3, 1.0]), (1.0, [1.0, 0.4, 0.08, 0.0])]),
+                    emissive: 13_000.0,
+                    additive: 0.8,
                     wind: 0.0,
                     soft: 0.1,
                     ..em("core")
                 },
-                // Burning gas shed behind it in flight, swelling and rising: dense enough to
-                // merge into one tapering flame, partly additive so it glows against a day sky,
-                // and faded out before it cools to soot, which by day reads as dark lumps. The
-                // smoke layer carries on behind it.
+                // Licks left behind in the air, curling up and gone in a blink: the flame
+                // ribbon is the tail's body, these break its outline.
                 EmitterDesc {
-                    rate: 30.0,
-                    rate_per_meter: 22.0,
+                    rate: 8.0,
+                    rate_per_meter: 2.0,
                     shape: EmitShape::Sphere {
-                        radius: 0.2,
+                        radius: 0.14,
                         surface: false,
                     },
-                    speed: [0.3, 1.2],
+                    speed: [0.2, 0.9],
                     drag: 2.0,
-                    acceleration: [0.0, 1.5, 0.0],
+                    acceleration: [0.0, 3.0, 0.0],
                     turbulence: 3.0,
                     turbulence_scale: 0.5,
+                    lifetime: [0.18, 0.34],
+                    size: [0.16, 0.28],
+                    size_over_life: c(&[(0.0, 0.7), (1.0, 1.3)]),
+                    facing: Facing::Camera,
+                    rotation_deg: [-25.0, 25.0],
                     wind: 0.5,
-                    lifetime: [0.3, 0.6],
-                    size: [0.35, 0.6],
-                    size_over_life: c(&[(0.0, 0.8), (0.3, 1.0), (1.0, 1.4)]),
-                    rotation_deg: [-180.0, 180.0],
-                    spin_deg: [-60.0, 60.0],
-                    sprite: Sprite::Fireball,
-                    lit: 1.0,
-                    color: fade([1.0, 0.45, 0.12], 0.9, 0.03, 0.12),
-                    emissive: 18_000.0,
-                    additive: 0.35,
-                    soft: 0.3,
-                    ..em("tail")
+                    ..flame_tongues("tail")
                 },
                 EmitterDesc {
                     rate: 35.0,
@@ -499,18 +533,19 @@ fn spells() -> Vec<EffectDesc> {
                     soft: 0.0,
                     ..em("sparks")
                 },
+                // A thin dark thread of smoke, not a bank of it: fat grey puffs hid the fire.
                 EmitterDesc {
-                    rate: 18.0,
-                    rate_per_meter: 5.0,
+                    rate: 8.0,
+                    rate_per_meter: 2.5,
                     shape: EmitShape::Sphere {
-                        radius: 0.2,
+                        radius: 0.1,
                         surface: false,
                     },
                     speed: [0.1, 0.4],
-                    lifetime: [1.2, 2.2],
-                    size: [0.35, 0.6],
-                    acceleration: [0.0, 0.7, 0.0],
-                    ..smoke("smoke", 0.3, 0.35)
+                    lifetime: [0.6, 1.1],
+                    size: [0.16, 0.26],
+                    acceleration: [0.0, 0.9, 0.0],
+                    ..smoke("smoke", 0.16, 0.2)
                 },
                 // No heat haze: drawn after the fire it would paint the scene behind back over
                 // the burning tail, a band of horizon cut through it.

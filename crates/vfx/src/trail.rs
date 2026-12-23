@@ -29,6 +29,11 @@ pub enum RibbonStyle {
     Lightning,
     /// Wispy and noisy (smoke trails behind rockets).
     Smoke,
+    /// Fire streaming back from the head: a hot heart, flowing streaks and an edge bitten into
+    /// tongues that tear away toward the tail (fireballs, torches swung through the air). Use
+    /// with `emissive`, a low `additive` (so it shows against a bright sky) and a width that
+    /// narrows along its life.
+    Flame,
 }
 
 impl RibbonStyle {

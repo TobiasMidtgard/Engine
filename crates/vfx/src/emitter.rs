@@ -155,6 +155,8 @@ pub struct VfxSettings {
     /// Colliding particles also hit what the camera sees (walls, props, characters), using
     /// last frame's depth; off screen only the ground plane collides.
     pub scene_collision: bool,
+    /// Smoke, dust and steam shade themselves from the sun (`EmitterDesc::self_shadow`).
+    pub self_shadow: bool,
     /// Draw particles at all (they keep simulating).
     pub enabled: bool,
     /// How much glow follows the camera's exposure: 1 is physical (a torch is a dim smudge
@@ -173,6 +175,7 @@ impl Default for VfxSettings {
             heat_haze: true,
             particle_shadows: true,
             scene_collision: true,
+            self_shadow: true,
             enabled: true,
             glow_exposure: 0.15,
         }
@@ -875,7 +878,11 @@ pub fn tick_effects(
             if let Some(trail) = &inst.desc.trail
                 && !has_trail
             {
-                commands.entity(entity).insert(trail.clone());
+                // As wide as the effect is big.
+                commands.entity(entity).insert(Trail {
+                    width: trail.width * inst.scale,
+                    ..trail.clone()
+                });
             }
             if let (Some(mark), Some(marks), true) =
                 (&inst.desc.mark, marks.as_deref_mut(), effect.leave_mark)

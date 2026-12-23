@@ -549,6 +549,131 @@ fn a_blaze_burns_hottest_low_in_its_heart_and_leaves_the_air_beside_it_clear() {
 }
 
 #[test]
+fn a_flame_jet_streams_from_its_nozzle_and_leaves_the_air_beside_it_clear() {
+    // A jet of fire lying along +x from (-2, 1, 0) to (2, 1, 0), 1.2 m wide at most. It is
+    // narrow and hottest at its nozzle, cools toward its torn end, and no flame stands off in
+    // the corners of its quad beside the nozzle.
+    let mut app = app(DVec3::ZERO, 200.0);
+    let Some(before) = shot(&mut app, "vfx_flame_jet_before.png") else {
+        return;
+    };
+    let jet = EffectDesc {
+        name: "test.flame_jet".into(),
+        emitters: vec![EmitterDesc {
+            rate: 12.0,
+            speed: [0.0, 0.0],
+            direction: [1.0, 0.0, 0.0],
+            lifetime: [0.2, 0.2],
+            size: [4.0, 4.0],
+            rotation_deg: [0.0, 0.0],
+            local_space: true,
+            sprite: Sprite::FlameJet,
+            facing: engine_vfx::Facing::Axis,
+            stretch: 0.3,
+            color: Gradient::constant([1.0, 0.6, 0.25, 1.0]),
+            emissive: 500.0,
+            additive: 1.0,
+            soft: 0.0,
+            wind: 0.0,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    app.world
+        .resource_mut::<EffectLibrary>()
+        .insert(jet)
+        .unwrap();
+    app.world.spawn((
+        Transform::from_xyz(-2.0, 1.0, 0.0),
+        ParticleEffect::new("test.flame_jet"),
+    ));
+    app.update_n(12);
+    let after = shot(&mut app, "vfx_flame_jet_after.png").unwrap();
+    let lift = |x: f64, y: f64, r: i32| {
+        let at = project(DVec3::new(x, y, 0.0));
+        luma(&after, at, r) - luma(&before, at, r)
+    };
+    let root = lift(-1.4, 1.0, 2);
+    let end = lift(1.8, 1.0, 4);
+    eprintln!("flame jet: root {root}, end {end}");
+    assert!(root > 40.0, "the jet's root should glow: {root}");
+    assert!(
+        end < root * 0.6,
+        "the jet should cool and tear toward its end: {root} -> {end}"
+    );
+    for y in [0.5, 1.5] {
+        let side = lift(-1.6, y, 1).abs();
+        assert!(
+            side < 3.0,
+            "no flame should stand off beside the nozzle (y {y}): {side}"
+        );
+    }
+}
+
+#[test]
+fn a_flying_torch_trails_fire_behind_it_and_none_ahead() {
+    // An effect that is only a flame trail, flown along +x at 9 m/s at twice its size: fire
+    // streams back from the head for as long as the trail lasts, there is none ahead of it,
+    // and the ribbon is as wide as the effect is big.
+    let mut app = app(DVec3::ZERO, 200.0);
+    let Some(before) = shot(&mut app, "vfx_flame_trail_before.png") else {
+        return;
+    };
+    let torch = EffectDesc {
+        name: "test.torch".into(),
+        trail: Some(engine_vfx::Trail {
+            width: 0.4,
+            lifetime: 0.25,
+            min_spacing: 0.1,
+            color: Gradient::constant([1.0, 0.6, 0.25, 1.0]),
+            width_over_life: engine_vfx::Curve::new(&[(0.0, 1.0), (1.0, 0.6)]),
+            emissive: 500.0,
+            additive: 1.0,
+            style: engine_vfx::RibbonStyle::Flame,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    app.world
+        .resource_mut::<EffectLibrary>()
+        .insert(torch)
+        .unwrap();
+    let entity = app
+        .world
+        .spawn((
+            Transform::from_xyz(-3.0, 1.0, 0.0),
+            ParticleEffect::new("test.torch").with_scale(2.0),
+        ))
+        .id();
+    let mut x = -3.0;
+    for _ in 0..12 {
+        x += 9.0 / 30.0;
+        *app.world.get_mut::<Transform>(entity).unwrap() = Transform::from_xyz(x, 1.0, 0.0);
+        app.update();
+    }
+    let width = app.world.get::<engine_vfx::Trail>(entity).map(|t| t.width);
+    assert_eq!(
+        width,
+        Some(0.8),
+        "the trail is as wide as the effect is big"
+    );
+    // The picture takes two more frames, the head standing still.
+    let after = shot(&mut app, "vfx_flame_trail_after.png").unwrap();
+    let lift = |dx: f64, r: i32| {
+        let at = project(DVec3::new(x + dx, 1.0, 0.0));
+        luma(&after, at, r) - luma(&before, at, r)
+    };
+    let (behind, ahead, long_gone) = (lift(-0.3, 3), lift(0.8, 2).abs(), lift(-3.2, 2).abs());
+    eprintln!("flame trail: behind {behind}, ahead {ahead}, long gone {long_gone}");
+    assert!(behind > 25.0, "fire streams back from the head: {behind}");
+    assert!(ahead < 3.0, "no fire ahead of the head: {ahead}");
+    assert!(
+        long_gone < 3.0,
+        "the trail is gone where the head passed long ago: {long_gone}"
+    );
+}
+
+#[test]
 fn a_fireball_glows_while_young_and_chars_to_soot() {
     // One ball of burning gas 2 m across standing over the ground in daylight: young, it glows
     // brighter than the ground behind it; near the end of its life it is dark soot covering it.

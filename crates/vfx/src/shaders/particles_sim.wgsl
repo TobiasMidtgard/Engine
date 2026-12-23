@@ -51,7 +51,7 @@ struct SubEvents {
 struct Sim {
     shift: vec4<f32>,   // camera origin movement since last frame, w unused
     counts: vec4<u32>,  // update jobs, spawn jobs, frame index, most sub-emitter events
-    depth: vec4<f32>,   // scene collision: enabled, near plane, surface thickness, unused
+    depth: vec4<f32>,   // scene collision: enabled, near plane, surface thickness; w smoke self-shadow on
     // The world re-anchored since last frame: rotation columns (turn_x.w = 1 when set), the
     // old frame's velocity at the last camera origin and its angular velocity.
     turn_x: vec4<f32>,
@@ -265,7 +265,7 @@ const SELF_SHADE_RADIUS: f32 = 0.42; // a puff's shading disc, in sprite sizes
 fn sun_through(slot: u32, p: Particle, e: Emitter) -> f32 {
     let strength = e.sub_keep.w;
     let cap = e.ring.y;
-    if (strength <= 0.0 || cap < 2u) { return 1.0; }
+    if (strength <= 0.0 || cap < 2u || sim.depth.w < 0.5) { return 1.0; }
     let l = frame.sun_dir.xyz;
     // Every `span`th puff, starting one further each time this puff's light is refreshed, so
     // `span` refreshes in a row count every puff once.

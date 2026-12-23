@@ -10,7 +10,8 @@
 //! cargo run -p engine_vfx --release --example gpu_cost                    # every stop
 //! cargo run -p engine_vfx --release --example gpu_cost -- magic_portal    # some stops
 //! VFX_GPU_SIZE=1920x1080 VFX_GPU_FRAMES=40 cargo run ...
-//! VFX_GPU_SPLIT=1 cargo run ...     # also weigh smoke shadows, soft particles, heat haze
+//! VFX_GPU_SPLIT=1 cargo run ...     # also weigh smoke shadows, soft particles, heat haze and
+//!                                   # (in the compute pass) smoke's self-shadow
 //! VFX_GPU_SHOT=dir cargo run ...     # and save a picture of each stop
 //! ```
 
@@ -145,6 +146,12 @@ fn main() {
                 set(&mut app.world.resource_mut::<VfxSettings>(), true);
                 split.push(format!("no {name} {:.1}", m.0));
             }
+            // Self-shadow costs in the compute pass, not the transparent one.
+            app.world.resource_mut::<VfxSettings>().self_shadow = false;
+            app.update_n(2);
+            let m = measure(&mut app, frames);
+            app.world.resource_mut::<VfxSettings>().self_shadow = true;
+            split.push(format!("comp no self shade {:.2}", m.1));
         }
         // `VFX_GPU_SHOT=dir`: a picture of the stop with particles on.
         if let Ok(dir) = std::env::var("VFX_GPU_SHOT") {

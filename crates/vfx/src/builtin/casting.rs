@@ -417,6 +417,11 @@ fn shadow_charge(converge: &EmitterDesc) -> EffectDesc {
 
 /// A gout of a cone: particles thrown along +Y in a cone of `angle` degrees.
 fn gout(name: &str, count: u32, angle: f32, speed: [f32; 2]) -> EmitterDesc {
+    gout_of(em(name), count, angle, speed)
+}
+
+/// `base` thrown forward as a gout: two bursts in a cone.
+fn gout_of(base: EmitterDesc, count: u32, angle: f32, speed: [f32; 2]) -> EmitterDesc {
     EmitterDesc {
         bursts: vec![at(0.0, count.div_ceil(2)), at(0.1, count / 2)],
         shape: EmitShape::Cone {
@@ -425,7 +430,7 @@ fn gout(name: &str, count: u32, angle: f32, speed: [f32; 2]) -> EmitterDesc {
         },
         speed,
         drag: 2.0,
-        ..em(name)
+        ..base
     }
 }
 
@@ -444,23 +449,41 @@ fn cone(
 fn fire_cone() -> EffectDesc {
     cone(
         "spell.fire.cone",
-        "A gout of breathed fire: rolling flames thrown forward, swelling and curling up as \
-         they slow, embers and a trail of smoke.",
+        "A gout of breathed fire: a short wide stream of flame with tongues thrown forward \
+         through it, swelling and curling up as they slow, embers and a trail of smoke.",
         light([1.0, 0.55, 0.2], 9000.0, 9.0, 0.4, 0.4),
         vec![
+            // The breath's body: a short, wide stream of fire per gout.
             EmitterDesc {
-                lifetime: [0.45, 0.7],
-                size: [0.5, 0.8],
-                size_over_life: c(&[(0.0, 0.5), (0.4, 1.3), (1.0, 1.8)]),
-                acceleration: [0.0, 0.0, 0.0],
-                rotation_deg: [0.0, 360.0],
-                spin_deg: [-90.0, 90.0],
-                sprite: Sprite::Fireball,
-                color: flame_colors(),
-                emissive: 16_000.0,
-                additive: 1.0,
-                soft: 0.2,
-                ..gout("flames", 16, 14.0, [5.0, 8.0])
+                bursts: vec![at(0.0, 1), at(0.12, 1)],
+                speed: [0.0, 0.0],
+                lifetime: [0.34, 0.42],
+                size: [3.4, 3.8],
+                rotation_deg: [0.0, 0.0],
+                local_space: true,
+                steady: true,
+                sprite: Sprite::FlameJet,
+                facing: Facing::Axis,
+                stretch: 0.55,
+                color: fade([1.0, 0.5, 0.14], 0.9, 0.25, 0.55),
+                emissive: 7_000.0,
+                additive: 0.15,
+                soft: 0.3,
+                wind: 0.0,
+                ..em("stream")
+            },
+            // Tongues thrown forward through it, swelling and curling up as they slow.
+            EmitterDesc {
+                lifetime: [0.4, 0.65],
+                size: [0.32, 0.5],
+                size_over_life: c(&[(0.0, 0.5), (0.4, 1.3), (1.0, 2.0)]),
+                acceleration: [0.0, 2.5, 0.0],
+                turbulence: 3.0,
+                turbulence_scale: 0.8,
+                ..EmitterDesc {
+                    stretch: 0.08,
+                    ..gout_of(flame_tongues("flames"), 22, 14.0, [5.0, 8.0])
+                }
             },
             EmitterDesc {
                 lifetime: [0.5, 1.0],
@@ -504,7 +527,7 @@ fn fire_jet() -> EffectDesc {
     // slow; a white-hot core near the hand, heat shimmer around it, embers and a little smoke.
     let reach = FIRE_JET_REACH;
     let life = 0.55;
-    let stream = |name: &str, rate: f32, angle: f32| EmitterDesc {
+    let stream_of = |base: EmitterDesc, rate: f32, angle: f32| EmitterDesc {
         rate,
         duration: Some(0.5),
         shape: EmitShape::Cone {
@@ -514,29 +537,53 @@ fn fire_jet() -> EffectDesc {
         // Fast enough to reach the end in a lifetime even with the drag.
         speed: [reach / life * 1.25, reach / life * 1.45],
         drag: 1.2,
-        ..em(name)
+        ..base
     };
+    let stream = |name: &str, rate: f32, angle: f32| stream_of(em(name), rate, angle);
     EffectDesc {
         light: light([1.0, 0.55, 0.2], 14_000.0, 10.0, 0.5, 0.25),
         ..effect(
             "spell.fire.jet",
-            "A channelled jet of flame from the hand: a white-hot core flaring into a widening              cone of rolling fire, heat shimmer, embers and a thin trail of smoke. Scale = reach              / 8 m.",
+            "A channelled jet of flame from the hand: a hot root flaring into a widening stream \
+             of fire that tears into tongues at its end, more tongues thrown down it, heat \
+             shimmer, embers and a thin trail of smoke. Scale = reach / 8 m.",
             Some(0.5),
             vec![
+                // The jet's body: one stream of fire from the hand to its end, a few copies
+                // crossfading so it never repeats.
                 EmitterDesc {
-                    lifetime: [life * 0.8, life],
-                    size: [0.4, 0.55],
-                    size_over_life: c(&[(0.0, 0.45), (0.3, 1.5), (1.0, 4.0)]),
-                    rotation_deg: [0.0, 360.0],
-                    spin_deg: [-120.0, 120.0],
-                    sprite: Sprite::Fireball,
-                    color: flame_colors(),
-                    emissive: 24_000.0,
-                    additive: 1.0,
-                    soft: 0.2,
-                    turbulence: 3.0,
+                    rate: 10.0,
+                    bursts: once(2),
+                    duration: Some(0.5),
+                    speed: [0.0, 0.0],
+                    lifetime: [0.26, 0.34],
+                    size: [reach * 0.9, reach],
+                    rotation_deg: [0.0, 0.0],
+                    local_space: true,
+                    steady: true,
+                    sprite: Sprite::FlameJet,
+                    facing: Facing::Axis,
+                    stretch: 0.26,
+                    color: fade([1.0, 0.5, 0.14], 0.95, 0.3, 0.6),
+                    emissive: 7_000.0,
+                    additive: 0.15,
+                    soft: 0.3,
+                    wind: 0.0,
+                    ..em("stream")
+                },
+                // Tongues thrown down the stream, swelling and lifting as they slow: they give
+                // it depth and carry the fire past the stream's end.
+                EmitterDesc {
+                    lifetime: [life * 0.7, life],
+                    size: [0.26, 0.4],
+                    size_over_life: c(&[(0.0, 0.5), (0.4, 1.2), (1.0, 2.2)]),
+                    acceleration: [0.0, 2.5, 0.0],
+                    turbulence: 4.0,
                     turbulence_scale: 0.8,
-                    ..stream("flames", 150.0, 7.0)
+                    ..EmitterDesc {
+                        stretch: 0.04,
+                        ..stream_of(flame_tongues("flames"), 50.0, 6.0)
+                    }
                 },
                 EmitterDesc {
                     lifetime: [0.12, 0.2],
@@ -550,10 +597,10 @@ fn fire_jet() -> EffectDesc {
                         (0.15, [1.0, 0.85, 0.6, 0.9]),
                         (1.0, [1.0, 0.5, 0.15, 0.0]),
                     ]),
-                    emissive: 30_000.0,
+                    emissive: 10_000.0,
                     additive: 1.0,
                     soft: 0.0,
-                    ..stream("core", 110.0, 2.5)
+                    ..stream("core", 40.0, 2.5)
                 },
                 EmitterDesc {
                     lifetime: [life * 0.9, life * 1.2],

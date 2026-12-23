@@ -233,6 +233,8 @@ pub struct ParticleFeature {
     haze: bool,
     /// Colliding particles also hit last frame's scene depth (needs the scene depth copy).
     scene_collision: bool,
+    /// Lit smoke shades itself from the sun (`VfxSettings::self_shadow`).
+    self_shadow: bool,
     skipped: u32,
     stats: FeatureStats,
 }
@@ -907,6 +909,7 @@ impl RenderFeature for ParticleFeature {
         }
         self.soft = settings.soft_particles;
         self.scene_collision = settings.scene_collision;
+        self.self_shadow = settings.self_shadow;
 
         // Ribbons follow the camera every time the frame is drawn.
         self.ribbon_vertices.clear();
@@ -1212,7 +1215,7 @@ impl RenderFeature for ParticleFeature {
                 f32::from(self.scene_collision && !view.orthographic && turn.is_none()),
                 view.near,
                 0.25,
-                0.0,
+                f32::from(self.self_shadow),
             ],
             turn: match turn {
                 Some((r, ..)) => {

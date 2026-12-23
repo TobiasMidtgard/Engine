@@ -422,9 +422,9 @@ fn fire_impact() -> EffectDesc {
         mark: mark(MarkKind::Scorch, 0.9, 120.0, 8.0),
         ..effect(
             "spell.fire.impact",
-            "A fire spell landing: a white-hot flash, a tight ball of flame bursting and curling \
-             up, a low shock ring, bouncing sparks, embers, and smoke rolling out low over the \
-             ground.",
+            "A fire spell landing: a white-hot flash, tongues of flame bursting out and fire \
+             curling up off the spot, a low shock ring, bouncing sparks, embers, and thin \
+             smoke rolling out low over the ground.",
             Some(0.12),
             vec![
                 EmitterDesc {
@@ -439,34 +439,38 @@ fn fire_impact() -> EffectDesc {
                     soft: 0.0,
                     ..em("flash")
                 },
+                // The burst: tongues of flame thrown out from the hit, the tip leading,
+                // swelling as they slow.
                 EmitterDesc {
-                    bursts: once(10),
+                    bursts: once(44),
+                    shape: EmitShape::Hemisphere { radius: 0.15 },
+                    speed: [3.5, 10.0],
+                    drag: 5.0,
+                    acceleration: [0.0, 2.5, 0.0],
+                    turbulence: 2.5,
+                    lifetime: [0.35, 0.7],
+                    size: [0.4, 0.7],
+                    size_over_life: c(&[(0.0, 0.5), (0.3, 1.1), (1.0, 1.6)]),
+                    stretch: 0.09,
+                    ..flame_tongues("fire")
+                },
+                // And the fire that stays a moment and curls up off the spot.
+                EmitterDesc {
+                    bursts: vec![at(0.03, 8), at(0.12, 6), at(0.25, 4)],
                     shape: EmitShape::Sphere {
-                        radius: 0.2,
+                        radius: 0.4,
                         surface: false,
                     },
-                    speed: [1.8, 3.8],
-                    drag: 5.0,
-                    acceleration: [0.0, 2.0, 0.0],
-                    turbulence: 2.5,
-                    // Glowing plasma puffs, not the fireball sprite: its soot read as black
-                    // lumps by day.
-                    lifetime: [0.4, 0.7],
-                    size: [0.55, 0.85],
-                    size_over_life: c(&[(0.0, 0.4), (0.25, 1.0), (1.0, 1.3)]),
-                    rotation_deg: [-180.0, 180.0],
-                    spin_deg: [-40.0, 40.0],
-                    sprite: Sprite::Plasma,
-                    lit: 0.0,
-                    color: g(&[
-                        (0.0, [1.0, 0.85, 0.55, 1.0]),
-                        (0.3, [1.0, 0.5, 0.15, 0.9]),
-                        (1.0, [0.8, 0.2, 0.03, 0.0]),
-                    ]),
-                    emissive: 16_000.0,
-                    additive: 1.0,
-                    soft: 0.4,
-                    ..em("fire")
+                    speed: [0.2, 0.8],
+                    velocity: [0.0, 1.6, 0.0],
+                    drag: 2.0,
+                    acceleration: [0.0, 6.0, 0.0],
+                    turbulence: 2.0,
+                    lifetime: [0.55, 1.0],
+                    size: [0.6, 1.0],
+                    size_over_life: c(&[(0.0, 0.6), (0.4, 1.0), (1.0, 1.2)]),
+                    stretch: 0.35,
+                    ..flame_tongues("curl")
                 },
                 EmitterDesc {
                     lifetime: [0.3, 0.7],
@@ -494,17 +498,17 @@ fn fire_impact() -> EffectDesc {
                 // Smoke rolls outwards over the ground and barely rises: light grey, thin, gone
                 // in two seconds.
                 EmitterDesc {
-                    delay: 0.1,
-                    bursts: once(9),
+                    delay: 0.15,
+                    bursts: once(12),
                     shape: EmitShape::Hemisphere { radius: 0.4 },
-                    speed: [0.8, 1.6],
+                    speed: [0.8, 1.8],
                     drag: 2.5,
-                    acceleration: [0.0, 0.25, 0.0],
-                    lifetime: [1.4, 2.2],
-                    size: [0.6, 0.9],
-                    size_over_life: c(&[(0.0, 0.6), (1.0, 2.0)]),
-                    color: smoke_colors(0.45, 0.28),
-                    ..smoke("smoke", 0.45, 0.28)
+                    acceleration: [0.0, 0.8, 0.0],
+                    lifetime: [1.2, 2.0],
+                    size: [0.34, 0.5],
+                    size_over_life: c(&[(0.0, 0.6), (1.0, 2.2)]),
+                    color: smoke_colors(0.3, 0.2),
+                    ..smoke("smoke", 0.3, 0.2)
                 },
                 EmitterDesc {
                     bursts: once(20),

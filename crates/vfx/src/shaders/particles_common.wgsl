@@ -77,3 +77,35 @@ fn sample_size(e: Emitter, t: f32) -> f32 {
 fn particle_rel(p: Particle, e: Emitter) -> vec3<f32> {
     return select(p.pos, p.pos + e.origin.xyz, is_local(e));
 }
+
+// ---------------------------------------------------------------- streaming fire
+// Fire streaming from its root (s = 0) to where it tears apart (s = 1): `x` across it (-1..1)
+// and `u` along it in the same units, `flow` how far the fire has streamed toward the end
+// (same units; grows with time). Slow eddies bend the stream more the farther out, fine ones
+// bite its edge into tongues, and it cools along its length and outward. Returns the heat
+// (0 clear .. 1 white hot) and the coverage. Used by the flame jet sprite and flame ribbons.
+fn flame_stream(x: f32, s: f32, u: f32, flow: f32, seed: f32) -> vec2<f32> {
+    let q = vec2<f32>(u - flow, x);
+    let k = vec2<f32>(seed * 17.3, seed * 5.9);
+    let warp = fbm2(q * vec2<f32>(0.3, 0.55) + k, 3) - 0.44;
+    let xs = x + warp * (0.3 + 1.3 * s);
+    // Streaks drawn out along the flow, and finer flicker on top.
+    let n = fbm2(vec2<f32>(q.x * 0.7, xs * 1.7) + k.yx + vec2<f32>(3.7, 0.0), 4);
+    let fine = fbm2(vec2<f32>(q.x * 1.9, xs * 4.2) + k, 3);
+    let body = saturate(1.0 - abs(xs));
+    // Noise only roughens the stream and a margin round it: no flame stands off on its own.
+    let near = smoothstep(0.0, 0.3, 1.2 - abs(xs));
+    let bite = (0.45 + 1.2 * s) * near;
+    let heat = saturate(body * (1.08 - 0.3 * s)
+        + ((n - 0.47) * 1.6 + (fine - 0.44) * 0.6) * bite - s * s * 0.8);
+    let a = smoothstep(0.1, 0.22, heat) * smoothstep(1.0, 0.88, s);
+    return vec2<f32>(heat, a);
+}
+
+// A flame's color by its heat: a deep, dark red where it is coolest (the edge that shows
+// against a bright sky), `rgb` in the body and yellow-white only in the hottest heart.
+fn flame_ramp(rgb: vec3<f32>, heat: f32) -> vec3<f32> {
+    let deep = rgb * vec3<f32>(0.85, 0.3, 0.1) * 0.5;
+    let hot = mix(rgb, vec3<f32>(1.0, 0.8, 0.42), 0.65) * 1.2;
+    return mix(mix(deep, rgb, smoothstep(0.1, 0.5, heat)), hot, smoothstep(0.72, 1.0, heat));
+}

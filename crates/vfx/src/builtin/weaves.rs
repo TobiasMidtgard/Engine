@@ -51,7 +51,8 @@ fn layers_of(desc: &EffectDesc, prefix: &str, rate: f32, tinted: bool) -> Vec<Em
 }
 
 /// A weave made of `parts` plus its own `extra` layers. Light, trail, duration and prewarm come
-/// from the parts (the first that has one), the mark from `mark` or the first part's.
+/// from the parts (the first that has one; a tinted part's flame ribbon is passed over), the
+/// mark from `mark` or the first part's.
 fn weave(
     all: &[EffectDesc],
     name: &str,
@@ -82,7 +83,14 @@ fn weave(
         if out.light.is_none() {
             out.light = base.light;
         }
-        if out.trail.is_none() {
+        // A ribbon of streaming fire stays fire's own: in another color it reads as colored
+        // fire, not as the weave.
+        let fire_trail = p.tint > 0.0
+            && base
+                .trail
+                .as_ref()
+                .is_some_and(|t| t.style == RibbonStyle::Flame);
+        if out.trail.is_none() && !fire_trail {
             out.trail = base.trail;
         }
         if out.mark.is_none() {

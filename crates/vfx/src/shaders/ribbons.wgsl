@@ -67,6 +67,11 @@ fn fs_ribbon(in: RibbonOut) -> @location(0) vec4<f32> {
             let n = fbm2(vec2<f32>(in.dist * 0.8 - t * 0.3, x * 1.5), 3);
             a = smoothstep(1.0, 0.1, abs(x)) * (0.4 + n * 0.9);
         }
+        case 4u: { // flame: fire streaming back from the head, torn into tongues at the tail
+            let f = flame_stream(x, in.along, in.dist * 3.2, t * 12.0, 0.0);
+            a = f.y;
+            rgb = flame_ramp(rgb, f.x);
+        }
         default: { // smooth
             a = smoothstep(1.0, 0.0, abs(x));
         }

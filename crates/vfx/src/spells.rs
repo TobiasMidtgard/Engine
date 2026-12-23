@@ -448,12 +448,13 @@ pub fn play_spell_cues(
                 let Some(name) = looks.resolve(&mut library, look, "cone", look_color(look)) else {
                     continue;
                 };
-                // Four gouts along the cone, growing as they go (one gout covers ~4 m at 1).
+                // Four gouts along the cone, the first at the caster, growing as they go (one
+                // gout covers ~4 m at 1).
                 let dir = dir.normalize_or(Vec3::Z);
                 let range = range_m.max(0.5);
                 for k in 1..=4 {
                     let f = k as f32 / 4.0;
-                    let p = *at + (dir * range * f * 0.8).as_dvec3();
+                    let p = *at + (dir * range * (f - 0.25) * 0.8).as_dvec3();
                     let s = (0.35 + 0.45 * f * (range / 4.0).max(1.0)).min(6.0);
                     spawn_effect_at(&mut commands, &name, p, dir, s);
                 }

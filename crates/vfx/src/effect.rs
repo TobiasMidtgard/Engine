@@ -389,6 +389,13 @@ pub enum Sprite {
     /// ring of spray in the last tenth of its life (poison pools, boiling blood, swamps). Use
     /// with `additive` 0, `lit` 1 and a short rise.
     Bubble,
+    /// A jet of fire from the nozzle out: a narrow white-hot root flaring into a widening
+    /// stream of flame that flows outward, bends in slow eddies and tears into tongues at its
+    /// end, deep red at its edges (flame jets, fire breath, torches in a gale). Use with
+    /// `facing: axis`, `size` the jet's reach, `stretch` its width over its reach, a low
+    /// `additive` (so it shows against a bright sky) and a few overlapping short-lived
+    /// particles (`local_space`, `steady`) so it never repeats.
+    FlameJet,
 }
 
 impl Sprite {
@@ -412,6 +419,7 @@ impl Sprite {
             | Sprite::Arc
             | Sprite::Plasma
             | Sprite::Void
+            | Sprite::FlameJet
             | Sprite::Goo => 0.0,
             _ => 0.6,
         }

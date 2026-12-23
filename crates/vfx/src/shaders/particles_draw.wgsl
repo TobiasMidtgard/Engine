@@ -1201,6 +1201,17 @@ fn fs_particle(in: VsOut) -> @location(0) vec4<f32> {
             a = bubble(c, r, in.age);
             rgb = in.radiance * (0.7 + 0.6 * a) + in.glint * 0.5;
         }
+        case 28u: { // flame jet: fire streaming from the nozzle (uv.y 0) out
+            let s = in.uv.y;
+            // How long the quad is against its width, from how fast `c` crosses the screen.
+            let aspect = clamp(length(vec2<f32>(jx.x, jy.x)) / max(length(vec2<f32>(jx.y, jy.y)), 1e-6), 0.5, 40.0);
+            // Narrow at the nozzle, flaring out.
+            let w = 0.1 + 0.9 * pow(s, 0.7);
+            let time = (frame.time.x % 3600.0) + in.seed * 37.0;
+            let f = flame_stream(c.x / w, s, s * aspect * 3.2, time * 13.0, in.seed);
+            a = f.y * smoothstep(0.0, 0.03, s);
+            rgb = flame_ramp(rgb, f.x);
+        }
         default: { // glow: a soft orb with a hot center that keeps its color
             a = exp(-r * r * 4.5) * smoothstep(1.0, 0.85, r);
             let core = exp(-r * r * 18.0);
