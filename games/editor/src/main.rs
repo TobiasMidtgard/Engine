@@ -90,6 +90,7 @@ mod shots_keth_veyra;
 mod shots_kit;
 mod shots_mill;
 mod shots_orath;
+mod shots_part;
 mod shots_ruin;
 mod shots_second_city;
 mod shots_settle;
@@ -120,6 +121,7 @@ mod town_keep;
 mod town_lines;
 mod town_mood;
 mod town_paint;
+mod town_part;
 mod town_ruin;
 mod town_run;
 mod town_settle;
@@ -277,6 +279,7 @@ fn main() {
             Some("kit_draw") => shots_draw::kit_draw(dir),
             Some("kit_home") => shots_home::kit_home(dir),
             Some("kit_house") => shots_house::kit_house(dir),
+            Some("kit_part") => shots_part::kit_part(dir),
             Some("kit_mills") => shots_mill::kit_mills(dir),
             Some("kit_paint") => shots_home::kit_paint(dir),
             Some("kit_ruin") => shots_ruin::kit_ruin(dir),

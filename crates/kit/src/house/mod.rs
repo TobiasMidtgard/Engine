@@ -4,7 +4,8 @@
 //!
 //! `KitPiece { piece: "house", look: "oak", size: [width, eaves, depth], seed, flags }` is one
 //! house. Another seed is another house of the same family, another look the same house in
-//! another town. The origin is the middle of its floor, its front looks along +Z.
+//! another town. The origin is the middle of its floor, its front looks along +Z. A bay that
+//! somebody chose himself is one of its [`Swap`]s: a door for a window, a shop, a balcony.
 
 pub mod look;
 pub mod merge;
@@ -28,7 +29,8 @@ use crate::{KitPart, KitPiece, KitSettings};
 
 pub use look::{Look, Looks, Ready};
 pub use plan::{
-    BALCONY, CORNER, FLAT, HIPPED, PARTY_LEFT, PARTY_RIGHT, Plan, SHOP, Traits, plan, traits,
+    BALCONY, Bay, CORNER, FLAT, Fill, HIPPED, PARTY_LEFT, PARTY_RIGHT, Plan, SHOP, Spot, Swap,
+    Traits, plan, traits,
 };
 
 /// The size of a house that has none: a narrow one of three floors.

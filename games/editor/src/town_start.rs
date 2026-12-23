@@ -57,7 +57,7 @@ pub fn card(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     if editor.mode != Mode::Edit || editor.build.start == Start::Done {
         return;
     }
-    let built = !crate::town::buildings(world).is_empty();
+    let built = !crate::town::buildings(world).is_empty() || crate::town_part::any(world);
     if editor.build.start == Start::Unseen {
         // (A scene that has houses already was made by somebody who knows how.)
         editor.build.start = if built { Start::Done } else { Start::Open };

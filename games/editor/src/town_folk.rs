@@ -308,7 +308,10 @@ fn behind_its_door(
 ) -> Option<House> {
     let size = piece.size();
     let plan = engine_kit::house::plan(piece, &engine_kit::house::traits(&piece.look));
-    let door = plan.parts.iter().find(|p| p.part == "door")?;
+    let to_the_street = |p: &&engine_kit::house::plan::Placed| {
+        p.part == "door" && p.of.is_some_and(|o| (o.side, o.floor) == (0, 0))
+    };
+    let door = plan.parts.iter().find(to_the_street)?;
     let out = (at.rotation * Vec3::Z).as_dvec3();
     let foot = Vec3::new(door.at.x, 0.0, size.z * 0.5);
     let foot = at.translation + (at.rotation * foot).as_dvec3();
@@ -320,8 +323,8 @@ fn behind_its_door(
         f64::from(size.x * 0.5 - door.at.x.abs()).max(0.9),
         f64::from(size.z) * 0.5,
     );
-    let use_ = match piece.flags & engine_kit::house::SHOP {
-        0 => Use::Home,
+    let use_ = match plan.parts.iter().any(|p| p.part == "shop") {
+        false => Use::Home,
         _ if n % 7 == 3 => Use::Tavern,
         _ => Use::Shop,
     };

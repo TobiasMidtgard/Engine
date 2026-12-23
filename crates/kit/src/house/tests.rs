@@ -69,29 +69,137 @@ fn one_number_is_one_house_and_another_is_another() {
 #[test]
 fn a_wall_has_no_holes_and_nothing_twice() {
     for p in all() {
-        let plan = laid(&p);
-        let [w, h, _] = p.size;
-        for out in [Vec3::Z, Vec3::NEG_Z] {
-            let mut area = 0.0;
-            for q in &plan.parts {
-                let wall =
-                    ["wall", "door", "shop"].contains(&q.part) || q.part.starts_with("window");
-                if !wall || q.axes.z_axis.normalize().dot(out) < 0.9 || q.at.y > h - 0.1 {
-                    continue;
-                }
-                let size = find(q.part).unwrap().size;
-                area += q.axes.x_axis.length() * size[0] * q.axes.y_axis.length() * size[1];
+        whole(&p);
+    }
+}
+
+fn whole(p: &KitPiece) {
+    let plan = laid(p);
+    let [w, h, _] = p.size;
+    for out in [Vec3::Z, Vec3::NEG_Z] {
+        let mut area = 0.0;
+        for q in &plan.parts {
+            let wall = ["wall", "door", "shop"].contains(&q.part) || q.part.starts_with("window");
+            if !wall || q.axes.z_axis.normalize().dot(out) < 0.9 || q.at.y > h - 0.1 {
+                continue;
             }
-            assert!(
-                (area - w * h).abs() < 0.02 * w * h,
-                "seed {} {:?} flags {}: {area} of {} square meters",
-                p.seed,
-                p.size,
-                p.flags,
-                w * h
-            );
+            let size = find(q.part).unwrap().size;
+            area += q.axes.x_axis.length() * size[0] * q.axes.y_axis.length() * size[1];
+        }
+        assert!(
+            (area - w * h).abs() < 0.02 * w * h,
+            "seed {} {:?} flags {} {:?}: {area} of {} square meters",
+            p.seed,
+            p.size,
+            p.flags,
+            p.swaps,
+            w * h
+        );
+    }
+}
+
+const FILLS: [Fill; 6] = [
+    Fill::Wall,
+    Fill::Window,
+    Fill::Flowers,
+    Fill::Balcony,
+    Fill::Door,
+    Fill::Shop,
+];
+
+fn swap(at: Spot, to: Fill) -> Swap {
+    let (kind, variant) = (0, 0);
+    Swap {
+        at,
+        to,
+        kind,
+        variant,
+    }
+}
+
+/// Whatever goes into a bay by hand, over a shop or beside one, the wall stays whole and
+/// nothing but that bay changes (a shop takes the next one too).
+#[test]
+fn a_bay_by_hand_changes_nothing_else() {
+    for seed in 0..12 {
+        for flags in [0, SHOP] {
+            let p = house(seed, [9.5, 9.0, 8.0], flags);
+            let before = laid(&p);
+            for bay in &before.bays {
+                for to in FILLS {
+                    let mut p = p.clone();
+                    p.swaps = vec![swap(bay.spot, to)];
+                    whole(&p);
+                    let after = laid(&p);
+                    let ground = bay.spot.floor == 0;
+                    let stands = match to {
+                        Fill::Balcony if ground => Fill::Window,
+                        Fill::Shop if !ground => Fill::Window,
+                        to => to,
+                    };
+                    assert_eq!(after.fill(bay.spot), stands, "seed {seed} {:?}", bay.spot);
+                    // (A shop may take a bay that another shop reached over.)
+                    let reach = if to == Fill::Shop { 3 } else { 2 };
+                    let elsewhere = |plan: &Plan| {
+                        let near = |o: Spot| {
+                            (o.side, o.floor) == (bay.spot.side, bay.spot.floor)
+                                && o.bay.abs_diff(bay.spot.bay) < reach
+                        };
+                        let parts = plan.parts.iter();
+                        parts
+                            .filter(|q| q.part != "post" && !q.of.is_some_and(near))
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(elsewhere(&before), elsewhere(&after));
+                }
+            }
         }
     }
+}
+
+/// One swap after another on the same wall, in any order, leaves no hole and no post before a
+/// shop's window.
+#[test]
+fn many_bays_by_hand_leave_a_whole_wall() {
+    for seed in 0..200u32 {
+        let mut p = house(seed, [9.5, 6.0, 8.0], if seed % 2 == 0 { SHOP } else { 0 });
+        let rng = crate::Rng::new(seed + 7);
+        for _ in 0..8 {
+            let at = Spot {
+                side: 0,
+                floor: rng.pick(2) as u8,
+                bay: rng.pick(5) as u8,
+            };
+            p.swaps.push(swap(at, FILLS[rng.pick(6)]));
+        }
+        whole(&p);
+        let plan = laid(&p);
+        for q in plan.parts.iter().filter(|q| q.part == "shop") {
+            let (half, z) = (q.axes.x_axis.length() * 2.0, q.at.z);
+            let before = |x: &&Placed| {
+                x.part == "post"
+                    && x.at.y < 0.1
+                    && (x.at.z - z).abs() < 0.3
+                    && (x.at.x - q.at.x).abs() < half - 0.3
+            };
+            assert_eq!(plan.parts.iter().filter(before).count(), 0, "seed {seed}");
+        }
+    }
+}
+
+/// A house keeps what was put in by hand when its scene is saved, and one without says nothing
+/// about it.
+#[test]
+fn what_was_put_in_is_saved() {
+    let plain = house(3, [6.0, 6.0, 8.0], 0);
+    let text = serde_json::to_string(&plain).unwrap();
+    assert!(!text.contains("swaps"));
+    let mut p = plain.clone();
+    p.swaps = vec![swap(laid(&p).bays[1].spot, Fill::Door)];
+    assert_ne!(p.key(), plain.key());
+    let text = serde_json::to_string(&p).unwrap();
+    assert_eq!(serde_json::from_str::<KitPiece>(&text).unwrap(), p);
 }
 
 #[test]
@@ -237,6 +345,7 @@ fn a_cut_leaves_what_is_under_the_roof() {
         cuts: vec![Vec4::new(0.0, 1.0, 0.0, 1.0)],
         tint: Vec3::ONE,
         lamp: 0,
+        of: None,
     };
     let plan = Plan {
         eaves: 100.0,

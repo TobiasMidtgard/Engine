@@ -170,6 +170,9 @@ pub struct KitPiece {
     /// Which town's parts a `house` is made of ([`house`]): "oak", ...
     #[serde(skip_serializing_if = "String::is_empty")]
     pub look: String,
+    /// The bays of a `house` that somebody filled himself.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub swaps: Vec<house::Swap>,
     /// The colours picked for it, in place of its building's own ([`paint`]).
     #[serde(skip_serializing_if = "Paint::is_none")]
     pub paint: Paint,
@@ -189,6 +192,7 @@ impl Default for KitPiece {
             seed: 0,
             flags: 0,
             look: String::new(),
+            swaps: Vec::new(),
             paint: Paint::default(),
             ruin: Ruin::default(),
         }
@@ -255,6 +259,9 @@ impl KitPiece {
         );
         if !self.look.is_empty() {
             text += &format!("|{}", self.look);
+        }
+        if !self.swaps.is_empty() {
+            text += &format!("|{:?}", self.swaps);
         }
         if !self.ruin.is_none() {
             text += &format!("|{:?}", self.ruin);

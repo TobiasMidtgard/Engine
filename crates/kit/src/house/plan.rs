@@ -15,6 +15,10 @@ use crate::KitPiece;
 use crate::build::{Rng, Solid};
 use crate::mats::Mat;
 
+mod swap;
+
+pub use swap::{Bay, Fill, Spot, Swap};
+
 /// The house's left wall (−x, as one looks at its front) stands against a neighbour.
 pub const PARTY_LEFT: u32 = 1;
 /// So does its right wall.
@@ -209,12 +213,16 @@ pub struct Placed {
     pub tint: Vec3,
     /// Which of the house's lamps lights its windows: 0 none, 1 the early one, 2 the late one.
     pub lamp: u8,
+    /// The bay of a wall it fills or hangs in.
+    pub of: Option<Spot>,
 }
 
 /// A house laid out.
 #[derive(Debug, Clone, Default)]
 pub struct Plan {
     pub parts: Vec<Placed>,
+    /// The bays of its walls, those against a neighbour left out.
+    pub bays: Vec<Bay>,
     pub solids: Vec<Solid>,
     /// The mouths of its chimneys.
     pub flues: Vec<Vec3>,
@@ -256,6 +264,14 @@ struct Side {
     right: Vec3,
     len: f32,
     mid: Vec3,
+}
+
+fn spot(side: usize, floor: usize, bay: usize) -> Spot {
+    Spot {
+        side: side as u8,
+        floor: floor as u8,
+        bay: bay as u8,
+    }
 }
 
 /// Lays a house out.
@@ -302,6 +318,7 @@ pub fn plan(p: &KitPiece, t: &Traits) -> Plan {
         joined: Vec::new(),
         joined_front: Vec::new(),
         entries: Vec::new(),
+        spot: None,
     };
     lay.walls();
     lay.roof();
@@ -314,6 +331,9 @@ pub fn plan(p: &KitPiece, t: &Traits) -> Plan {
     lay.out.sag = r.f() * 0.22 * crooked;
     lay.out.eaves = size.y;
     lay.out.half = [size.x * 0.5, size.z * 0.5];
+    for swap in &p.swaps {
+        lay.swap(swap);
+    }
     lay.out
 }
 
@@ -338,6 +358,8 @@ struct Lay<'a> {
     joined_front: Vec<f32>,
     /// The middles of the bays of the wall being built that one walks in at, meters.
     entries: Vec<f32>,
+    /// The bay that is being filled.
+    spot: Option<Spot>,
 }
 
 /// The bays of a wall: the middle of each and its width.
@@ -417,6 +439,7 @@ impl Lay<'_> {
             cuts: Vec::new(),
             tint: self.tone * shade,
             lamp: 0,
+            of: self.spot,
         });
         let last = self.out.parts.len() - 1;
         &mut self.out.parts[last]
@@ -445,6 +468,13 @@ impl Lay<'_> {
                 (from - w * 0.5, w)
             })
             .collect()
+    }
+
+    /// The parts put down from here on belong to bay `b` of the wall being built.
+    fn in_bay(&mut self, b: usize) {
+        if let Some(spot) = &mut self.spot {
+            spot.bay = b as u8;
+        }
     }
 
     /// Which lamp a window has: most rooms are lit in the evening, some late, some never.
@@ -491,12 +521,26 @@ impl Lay<'_> {
                 let s = self.side(k, f);
                 self.joined.clear();
                 self.entries.clear();
+                for (b, (x, w)) in bays.iter().enumerate() {
+                    self.out.bays.push(Bay {
+                        spot: spot(k, f, b),
+                        low: s.mid
+                            + s.right * ((x - w * 0.5) * s.len)
+                            + Vec3::Y * (f as f32 * self.storey),
+                        across: s.right * (w * s.len),
+                        high: self.storey,
+                        out: s.out,
+                        kind: self.skin,
+                    });
+                }
+                self.spot = Some(spot(k, f, 0));
                 if f == 0 && self.street(k) {
                     self.ground(&s, bays, &open, if k == 0 { Some(door) } else { None });
                 } else {
                     self.floor(&s, f, bays, &open, balcony.filter(|_| f == 1));
                 }
                 self.trim(k, f, bays);
+                self.spot = None;
                 if (k, f) == (0, 0) {
                     self.joined_front = self.joined.clone();
                 }
@@ -551,6 +595,7 @@ impl Lay<'_> {
         let n = bays.len();
         let mut b = 0;
         while b < n {
+            self.in_bay(b);
             let (x, w) = (bays[b].0 * s.len, bays[b].1 * s.len);
             let two = b + 1 < n && door != Some(b) && door != Some(b + 1);
             if self.has(SHOP) && two {
@@ -603,6 +648,7 @@ impl Lay<'_> {
     fn floor(&mut self, s: &Side, f: usize, bays: &Bays, open: &[bool], balcony: Option<usize>) {
         let y = f as f32 * self.storey;
         for (b, &(x, w)) in bays.iter().enumerate() {
+            self.in_bay(b);
             let (x, w) = (x * s.len, w * s.len);
             // One in eight breaks the row.
             let window = open[b] != self.chance(12) || balcony == Some(b);
@@ -629,7 +675,8 @@ impl Lay<'_> {
     fn trim(&mut self, k: usize, f: usize, bays: &Bays) {
         let s = self.side(k, f);
         let y = f as f32 * self.storey;
-        for &(x, w) in bays {
+        for (b, &(x, w)) in bays.iter().enumerate() {
+            self.in_bay(b);
             let (x, w) = (x * s.len, w * s.len);
             if f == 0 && self.entries.iter().any(|e| (e - x).abs() < 0.05) {
                 // A stone step before a door or a shop, where the house's foot would bar it.
@@ -642,6 +689,7 @@ impl Lay<'_> {
             }
             self.maybe_mirrored();
         }
+        self.spot = None;
         if self.t.joints > 0.0 {
             for (x, w) in bays.iter().skip(1) {
                 if self.over_a_shop(x - w * 0.5, false) {

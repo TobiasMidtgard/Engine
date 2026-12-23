@@ -111,6 +111,8 @@ pub struct BuildTool {
     pub dressed: crate::town_dress::Dressed,
     pub paint: crate::town_paint::Painting,
     pub ruin: crate::town_ruin::Ruining,
+    /// The Part brush ([`crate::town_part`]).
+    pub part: crate::town_part::Parting,
     /// Houses drawn by their floors.
     pub sketch: crate::town_sketch::Sketch,
     /// The house out of ready-made parts in hand (the piece "house").
@@ -179,7 +181,8 @@ impl BuildTool {
     /// Turns to the page of the brush that is up (a script, a hotkey or the first steps' card
     /// took it up), and back to the palette when Esc put it down.
     pub fn follow_the_brush(&mut self) {
-        let finishing = self.dressed.brush || self.paint.brush || self.ruin.brush;
+        let finishing =
+            self.dressed.brush || self.paint.brush || self.ruin.brush || self.part.brush;
         self.page = match self.page {
             _ if self.sketch.on => Page::Draw,
             _ if finishing => Page::Finish,
@@ -188,15 +191,21 @@ impl BuildTool {
         };
     }
 
-    /// Whether a click is for whole houses: to draw, to dress, to paint or to ruin them.
+    /// Whether a click is for a house that stands: to draw, dress, paint or ruin it, or to
+    /// change a part of it.
     pub fn on_houses(&self) -> bool {
-        self.sketch.on || self.dressed.brush || self.paint.brush || self.ruin.brush
+        self.sketch.on
+            || self.dressed.brush
+            || self.paint.brush
+            || self.ruin.brush
+            || self.part.brush
     }
 
     pub fn put_brushes_away(&mut self) {
         self.dressed.brush = false;
         self.paint.brush = false;
         self.ruin.brush = false;
+        self.part.brush = false;
         self.sketch.put_away();
     }
 }
@@ -246,6 +255,7 @@ impl Default for BuildTool {
             dressed: Default::default(),
             paint: Default::default(),
             ruin: Default::default(),
+            part: Default::default(),
             sketch: Default::default(),
             house: Default::default(),
             keep: Default::default(),
@@ -3211,6 +3221,7 @@ pub fn brush(
         if crate::town_dress::brush(ui, world, editor, view, response)
             || crate::town_paint::brush(ui, world, editor, view, response)
             || crate::town_ruin::brush(ui, world, editor, view, response)
+            || crate::town_part::brush(ui, world, editor, view, response)
         {
             return;
         }

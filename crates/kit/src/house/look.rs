@@ -92,6 +92,25 @@ impl Look {
         let all = names.find_map(|n| self.parts.get(n))?;
         Some(&all.get(variant as usize % all.len().max(1))?.1)
     }
+
+    /// Every part that can stand where `name` does, as the kind of wall it is a piece of and
+    /// the number it has among those: what to ask [`Self::part`] for.
+    pub fn choices(&self, name: &str) -> Vec<(u32, u32)> {
+        let others = STAND_IN.iter().filter(|(a, _)| *a == name).map(|(_, b)| *b);
+        let names: Vec<&str> = std::iter::once(name).chain(others).collect();
+        let kinds = self.parts.get("wall").and_then(|w| w.last());
+        let kinds = kinds.map_or(1, |(last, _)| last + 1);
+        let of = |kind: u32| {
+            let count = |n: &&str| {
+                let all = self.parts.get(*n).into_iter().flatten();
+                all.filter(|(k, _)| *k == kind).count() as u32
+            };
+            names.iter().map(count).find(|n| *n > 0).unwrap_or(0)
+        };
+        (0..kinds)
+            .flat_map(|kind| (0..of(kind)).map(move |v| (kind, v)))
+            .collect()
+    }
 }
 
 enum State {

@@ -148,7 +148,8 @@ fn pages(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             Page::Finish,
             "🎨",
             "Finish",
-            "Paint houses, dress their walls with benches and barrels, or let them fall to ruin",
+            "Paint houses, dress their walls with benches and barrels, swap a window or a door, \
+             or let them fall to ruin",
         ),
         (
             Page::See,
@@ -299,13 +300,15 @@ fn draw(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
     styles(ui, tool);
 }
 
-/// The three brushes for what stands: one at a time.
+/// The four brushes for what stands: one at a time.
 fn finish(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
-    let (dress, ruin) = (tool.dressed.brush, tool.ruin.brush);
+    let (dress, ruin, part) = (tool.dressed.brush, tool.ruin.brush, tool.part.brush);
+    let paint = !dress && !ruin && !part;
     let brushes = [
-        ("🎨 Paint", crate::town_paint::TIP, !dress && !ruin),
+        ("🎨 Paint", crate::town_paint::TIP, paint),
         ("🎍 Dress", crate::town_dress::TIP, dress),
         ("🍂 Ruin", crate::town_ruin::TIP, ruin),
+        ("🚪 Parts", crate::town_part::TIP, part),
     ];
     ui.horizontal(|ui| {
         for (k, (label, tip, on)) in brushes.into_iter().enumerate() {
@@ -315,6 +318,7 @@ fn finish(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
                 tool.paint.brush = k == 0;
                 tool.dressed.brush = k == 1;
                 tool.ruin.brush = k == 2;
+                tool.part.brush = k == 3;
             }
         }
     });
@@ -322,6 +326,8 @@ fn finish(ui: &mut egui::Ui, tool: &mut town::BuildTool) {
         crate::town_dress::rows(ui, &mut tool.dressed);
     } else if tool.ruin.brush {
         crate::town_ruin::rows(ui, &mut tool.ruin);
+    } else if tool.part.brush {
+        crate::town_part::rows(ui, &mut tool.part);
     } else {
         crate::town_paint::rows(ui, &mut tool.paint);
     }
@@ -810,6 +816,10 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         crate::town_sketch::card(ui, &title, &rows);
         return;
     }
+    if editor.build.part.brush {
+        crate::town_part::help(ui, &editor.build.part);
+        return;
+    }
     let list = town::buildings(world);
     if editor
         .build
@@ -824,6 +834,8 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
             "A ward is built whole: click the water where its middle should lie. R rolls another, Shift goes off the grid."
         } else if editor.build.model.is_some() {
             "A model stands by itself: click where it should stand. R turns it, Ctrl+click takes one away."
+        } else if crate::town_part::any(world) {
+            "Houses made of parts: change a window, a door or a shop's front with Parts, on the Finish page."
         } else {
             "Nothing built yet. Pick a place or a house on the left and click where it should stand."
         };

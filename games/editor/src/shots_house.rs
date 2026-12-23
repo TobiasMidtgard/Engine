@@ -1,8 +1,9 @@
 //! Pictures of houses out of parts (`--script kit_house`): the parts a house is made of (970),
-//! a house with its parts drawn apart (971) and merged (972), eight houses of one size out of
-//! the same parts (973), a street of them (974), at its doors (975), at dusk (976), its roofs
-//! (977), and the house apart beside itself (978). `HOUSE_ONLY` "970,974", `HOUSE_LOOK` ("oak"), `HOUSE_WAIT` frames a view, `HOUSE_HOUR`,
-//! `HOUSE_TRY` "x y z x y z hour; ..." trial views from 980 on.
+//! a house with its parts drawn apart (971) and merged (972), eight houses out of the same
+//! parts (973), a street of them (974), at its doors (975), at dusk (976), its roofs
+//! (977), and the house apart beside itself (978). `HOUSE_ONLY` "970,974", `HOUSE_LOOK`
+//! ("oak"), `HOUSE_WAIT` frames a view, `HOUSE_HOUR`, `HOUSE_TRY` "x y z x y z hour; ..." trial
+//! views from 980 on.
 
 use std::path::PathBuf;
 
@@ -51,7 +52,7 @@ fn show(world: &mut World, name: &str, mesh: Mesh, look: &Look, at: DVec3, yaw: 
 /// Every part of the look by itself, laid on the ground on its back like the pieces of a model
 /// before one builds it: the walls first, then what is smaller.
 fn lay_out(world: &mut World, look: &Look) {
-    const WIDE: f64 = 23.0;
+    const WIDE: f64 = 21.0;
     let mut parts: Vec<(&house::plan::Part, &std::sync::Arc<Mesh>)> = Vec::new();
     for (name, all) in &look.parts {
         if let Some(part) = house::plan::find(name).filter(|_| name != "boards") {
@@ -75,12 +76,9 @@ fn lay_out(world: &mut World, look: &Look) {
     for (full, row) in rows {
         z -= row.iter().map(|r| r.1.size[1] as f64).fold(0.0, f64::max) + 0.35;
         for (x, part, mesh) in row {
-            // (Its back on the ground: the most stand out from their back, a chimney is round.)
-            let up = match part.name {
-                "dormer" => part.size[2],
-                _ if part.round => part.size[2] * 0.5,
-                _ => 0.0,
-            } as f64;
+            // (On its back, whatever of it is behind the wall's face.)
+            let back = mesh.vertices.iter().map(|v| v.position[2]);
+            let up = -back.fold(0.0, f32::min) as f64;
             let at = LAID_OUT + DVec3::new(-(x + (WIDE - full) * 0.5), up + 0.03, z);
             let mesh = world.resource_mut::<Assets<Mesh>>().add((**mesh).clone());
             world.spawn((
@@ -158,7 +156,19 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
                 let from_middle = k as f64 - 3.5;
                 let at = EIGHT + v(-(k as f64) * 7.7, 0.0, -0.32 * from_middle * from_middle);
                 let yaw = turned + from_middle * 0.05;
-                kit(world, house(look, SIZE, 11 + k, 0), at, yaw);
+                let (w, h) = [
+                    (6.0, 3),
+                    (5.0, 2),
+                    (6.5, 4),
+                    (4.2, 3),
+                    (7.0, 2),
+                    (5.2, 3),
+                    (6.0, 4),
+                    (6.8, 2),
+                ][k as usize];
+                let size = [w, h as f32 * 2.8, 8.0];
+                let flags = [0, SHOP, BALCONY, 0, SHOP, BALCONY, 0, 0][k as usize];
+                kit(world, house(look, size, 11 + k, flags), at, yaw);
             }
             // A street: two rows wall to wall, no two houses of one size or height.
             let widths = [6.0f32, 4.0, 5.8, 7.8, 4.0, 6.0, 4.0, 5.8];
@@ -224,8 +234,8 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             970,
             "the_parts",
             hour,
-            LAID_OUT + v(-11.5, 11.6, 0.6),
-            LAID_OUT + v(-11.5, 0.0, 4.6),
+            LAID_OUT + v(-10.5, 10.0, 2.0),
+            LAID_OUT + v(-10.5, 0.0, 5.6),
         ),
         (
             971,
