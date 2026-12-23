@@ -11918,3 +11918,166 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/craigsmith/sounds/487138/"
 author = "craigsmith"
 
+
+# More takes for creaking boards and beds, gulps, horse snorts, keys, murmuring and slammed doors
+# Variety (plank_creak): Old floorboards creaking under pressure.
+[[file]]
+path = "audio/foley/creaks/seth_m_plank_creak_269722.ogg"
+url = "https://cdn.freesound.org/previews/269/269722_3366749-hq.ogg"
+sha256 = "373fa69ec0c8c6de9b3710095450fb89a9ec1442e82eac4877891b5e6fd56044"
+license = "CC0-1.0"
+source = "https://freesound.org/people/seth-m/sounds/269722/"
+author = "seth-m"
+# Variety (plank_creak): A creaking floorboard.
+[[file]]
+path = "audio/foley/creaks/benboncan_plank_creak_101381.ogg"
+url = "https://cdn.freesound.org/previews/101/101381_634166-hq.ogg"
+sha256 = "4dff8e7e76a6eeadea82e5353c1801d437f2c920ec2fd44ad76f1fde69faa0cb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/101381/"
+author = "Benboncan"
+# Variety (bed_creak): An old bed creaking as people sit and lie on it.
+[[file]]
+path = "audio/foley/sleepers/delonow_bed_creak_491046.ogg"
+url = "https://cdn.freesound.org/previews/491/491046_10602522-hq.ogg"
+sha256 = "bc1f1c7800414bcdbbdcf1ddb0965cc72639027a80f5e64c17aae7254e2a68e1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DelonOW/sounds/491046/"
+author = "DelonOW"
+# Variety (gulp): Someone drinking half a glass of water, swallowing.
+[[file]]
+path = "audio/foley/pack/seenms_gulp_422263.ogg"
+url = "https://cdn.freesound.org/previews/422/422263_4109106-hq.ogg"
+sha256 = "1cdf07c8868f1388927843c2e49b3e1a04e60fe8c0b8777bce93381d062998bf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/seenms/sounds/422263/"
+author = "seenms"
+# Variety (gulp): A single gulp.
+[[file]]
+path = "audio/foley/pack/owlstorm_gulp_151234.ogg"
+url = "https://cdn.freesound.org/previews/151/151234_140737-hq.ogg"
+sha256 = "f023596bf376d36cc30b8dcb3e4cbd4004ec9677be788b85219aa050a113497c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OwlStorm/sounds/151234/"
+author = "OwlStorm"
+# Variety (gulp): A single gulp.
+[[file]]
+path = "audio/foley/pack/owlstorm_gulp_151233.ogg"
+url = "https://cdn.freesound.org/previews/151/151233_140737-hq.ogg"
+sha256 = "655af792c545092e2386d1fee50b6478fd749e01f7c3d557a6cac9d52d888c99"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OwlStorm/sounds/151233/"
+author = "OwlStorm"
+# Variety (gulp): A short sip and gulp.
+[[file]]
+path = "audio/foley/pack/redafs_gulp_348648.ogg"
+url = "https://cdn.freesound.org/previews/348/348648_6165769-hq.ogg"
+sha256 = "488075302c3c9aaaa2298267b43b4e8929e784b45fe6fd878925f460ce138734"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/redafs/sounds/348648/"
+author = "redafs"
+# Variety (horse_snort): Four horse snorts with breathing.
+[[file]]
+path = "audio/foley/trifles/craigsmith_horse_snort_437111.ogg"
+url = "https://cdn.freesound.org/previews/437/437111_2524442-hq.ogg"
+sha256 = "d2a839381d6c1a5dacb339ac50c13b2aa9714deb8b50c31ec909b6bba1d7735e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/437111/"
+author = "craigsmith"
+# Variety (horse_snort): Horse snorts.
+[[file]]
+path = "audio/foley/trifles/craigsmith_horse_snort_479670.ogg"
+url = "https://cdn.freesound.org/previews/479/479670_2524442-hq.ogg"
+sha256 = "cf1cb74e1d6cd3eecab5e3c788b5a093688e6236ff018bbbf6db9c7ccc0c7393"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479670/"
+author = "craigsmith"
+# Variety (horse_snort): A horse snorting.
+[[file]]
+path = "audio/foley/trifles/erh_horse_snort_32043.ogg"
+url = "https://cdn.freesound.org/previews/32/32043_215874-hq.ogg"
+sha256 = "2a0a150fd85dcd08bc81eb66ed0d28f3c322d66b3efdeaf1fba0916b4471a823"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ERH/sounds/32043/"
+author = "ERH"
+# Variety (horse_snort): A horse snorting.
+[[file]]
+path = "audio/foley/trifles/erh_horse_snort_32044.ogg"
+url = "https://cdn.freesound.org/previews/32/32044_215874-hq.ogg"
+sha256 = "f1bcb54a8bbd9e8a70d4dd3eab0fa7e0669f4b0750414560d2ec2dd3bd38a3e9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ERH/sounds/32044/"
+author = "ERH"
+# Variety (key_jingle): A bunch of keys shaken at various speeds.
+[[file]]
+path = "audio/foley/homes/mars_98_key_jingle_445040.ogg"
+url = "https://cdn.freesound.org/previews/445/445040_8288383-hq.ogg"
+sha256 = "513f8ec5733154a7a07b749bf0a142979c612a60cb3c2e7cecd676f731044ca2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/mars_98/sounds/445040/"
+author = "mars_98"
+# Variety (key_jingle): A set of keys jingled.
+[[file]]
+path = "audio/foley/homes/taure_key_jingle_575309.ogg"
+url = "https://cdn.freesound.org/previews/575/575309_2940947-hq.ogg"
+sha256 = "9c6816b6b8da975aa178f540176147cec930454dba87ed0742590adbacdab19d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/taure/sounds/575309/"
+author = "taure"
+# Variety (key_jingle): Keys shaken in different directions.
+[[file]]
+path = "audio/foley/homes/bmcken_key_jingle_118187.ogg"
+url = "https://cdn.freesound.org/previews/118/118187_1798495-hq.ogg"
+sha256 = "73725d91de7c062a59e5e1909af812d2a1d76ae0f05d4e164ed67b9cadba0b3f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/bmcken/sounds/118187/"
+author = "bmcken"
+# Variety (crowd_murmur): Steady talk in a large theatre foyer.
+[[file]]
+path = "audio/foley/crier/trezz77_crowd_murmur_546676.ogg"
+url = "https://cdn.freesound.org/previews/546/546676_5637404-hq.ogg"
+sha256 = "5ab88b8652a92c00e42abf1c88512e4f647feb8ca346877d6ce36e59e6e41270"
+license = "CC0-1.0"
+source = "https://freesound.org/people/trezz77/sounds/546676/"
+author = "trezz77"
+# Variety (crowd_murmur): A calm crowd murmuring outdoors before an event.
+[[file]]
+path = "audio/foley/crier/imagefilm_berlin_crowd_murmur_746444.ogg"
+url = "https://cdn.freesound.org/previews/746/746444_15939706-hq.ogg"
+sha256 = "1dd7b89d3e3b00ac03c2cf2a8f9d8f35e5fae2220169d3237679a79411e69427"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/imagefilm.berlin/sounds/746444/"
+author = "imagefilm.berlin"
+# Variety (crowd_murmur): People talking in a busy room.
+[[file]]
+path = "audio/foley/crier/breviceps_crowd_murmur_457043.ogg"
+url = "https://cdn.freesound.org/previews/457/457043_9159316-hq.ogg"
+sha256 = "0937d3d814b3d7e7d32248587153130651f2e32b6b042b1bc7e3193258d63f29"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Breviceps/sounds/457043/"
+author = "Breviceps"
+# Variety (gate_slam): A wooden entrance door slammed hard.
+[[file]]
+path = "audio/foley/gates/hisoul_gate_slam_462662.ogg"
+url = "https://cdn.freesound.org/previews/462/462662_1929421-hq.ogg"
+sha256 = "101f401160592486aed6a56795b5ed8a7e39235e52517bab16ac980561952422"
+license = "CC0-1.0"
+source = "https://freesound.org/people/hisoul/sounds/462662/"
+author = "hisoul"
+# Variety (gate_slam): A massive wooden door closing.
+[[file]]
+path = "audio/foley/gates/tomlija_gate_slam_110104.ogg"
+url = "https://cdn.freesound.org/previews/110/110104_1163166-hq.ogg"
+sha256 = "826a7504cb42c8ca44f5445127d1079dbb71e4f02bcb14ca853c742fbf5d1712"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/110104/"
+author = "Tomlija"
+# Variety (gate_slam): A heavy wooden door shutting.
+[[file]]
+path = "audio/foley/gates/corpocracy_gate_slam_403355.ogg"
+url = "https://cdn.freesound.org/previews/403/403355_7824815-hq.ogg"
+sha256 = "d37bdc195dcc52a4c07ec07942416ece398d96127d0fbb9d1f641a3deab1bf6e"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/corpocracy/sounds/403355/"
+author = "corpocracy"
+

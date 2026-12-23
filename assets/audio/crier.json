@@ -595,6 +595,86 @@
      "rms": 0.03937
     }
    ]
+  },
+  {
+   "species": "crowd_murmur",
+   "calls": [
+    "crowd_murmur"
+   ],
+   "file": "audio/foley/crier/trezz77_crowd_murmur_546676.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1,
+     "end": 4,
+     "rms": 0.069117
+    },
+    {
+     "start": 10,
+     "end": 13,
+     "rms": 0.073925
+    },
+    {
+     "start": 25,
+     "end": 28,
+     "rms": 0.096893
+    },
+    {
+     "start": 45,
+     "end": 48,
+     "rms": 0.086817
+    }
+   ]
+  },
+  {
+   "species": "crowd_murmur",
+   "calls": [
+    "crowd_murmur"
+   ],
+   "file": "audio/foley/crier/imagefilm_berlin_crowd_murmur_746444.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 20,
+     "end": 23,
+     "rms": 0.0221
+    },
+    {
+     "start": 40,
+     "end": 43,
+     "rms": 0.009234
+    },
+    {
+     "start": 60,
+     "end": 63,
+     "rms": 0.012177
+    }
+   ]
+  },
+  {
+   "species": "crowd_murmur",
+   "calls": [
+    "crowd_murmur"
+   ],
+   "file": "audio/foley/crier/breviceps_crowd_murmur_457043.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.5,
+     "rms": 0.011655
+    },
+    {
+     "start": 5,
+     "end": 8,
+     "rms": 0.011796
+    },
+    {
+     "start": 9,
+     "end": 12,
+     "rms": 0.012431
+    }
+   ]
   }
  ]
 }

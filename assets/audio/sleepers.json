@@ -180,6 +180,51 @@
      "rms": 0.00206
     }
    ]
+  },
+  {
+   "species": "bed_creak",
+   "calls": [
+    "bed_creak"
+   ],
+   "file": "audio/foley/sleepers/delonow_bed_creak_491046.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.35,
+     "end": 3.39,
+     "rms": 0.042678
+    },
+    {
+     "start": 9.29,
+     "end": 9.82,
+     "rms": 0.035403
+    },
+    {
+     "start": 11.78,
+     "end": 12.55,
+     "rms": 0.024926
+    },
+    {
+     "start": 15.87,
+     "end": 17.02,
+     "rms": 0.032365
+    },
+    {
+     "start": 22.44,
+     "end": 23.2,
+     "rms": 0.083488
+    },
+    {
+     "start": 38.75,
+     "end": 39.46,
+     "rms": 0.045778
+    },
+    {
+     "start": 42.33,
+     "end": 43.06,
+     "rms": 0.009377
+    }
+   ]
   }
  ]
 }

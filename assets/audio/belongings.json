@@ -1316,6 +1316,96 @@
      "rms": 0.099967
     }
    ]
+  },
+  {
+   "species": "gulp",
+   "calls": [
+    "gulp"
+   ],
+   "file": "audio/foley/pack/seenms_gulp_422263.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.49,
+     "end": 2.71,
+     "rms": 0.024304
+    },
+    {
+     "start": 2.65,
+     "end": 2.9,
+     "rms": 0.0194
+    },
+    {
+     "start": 6.4,
+     "end": 6.65,
+     "rms": 0.015899
+    },
+    {
+     "start": 7.8,
+     "end": 8.03,
+     "rms": 0.018066
+    },
+    {
+     "start": 9.08,
+     "end": 9.33,
+     "rms": 0.02719
+    },
+    {
+     "start": 9.96,
+     "end": 10.21,
+     "rms": 0.099439
+    },
+    {
+     "start": 10.18,
+     "end": 10.69,
+     "rms": 0.092469
+    }
+   ]
+  },
+  {
+   "species": "gulp",
+   "calls": [
+    "gulp"
+   ],
+   "file": "audio/foley/pack/owlstorm_gulp_151234.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.5,
+     "rms": 0.044732
+    }
+   ]
+  },
+  {
+   "species": "gulp",
+   "calls": [
+    "gulp"
+   ],
+   "file": "audio/foley/pack/owlstorm_gulp_151233.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.29,
+     "rms": 0.061642
+    }
+   ]
+  },
+  {
+   "species": "gulp",
+   "calls": [
+    "gulp"
+   ],
+   "file": "audio/foley/pack/redafs_gulp_348648.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.7,
+     "rms": 0.109514
+    }
+   ]
   }
  ]
 }

@@ -370,6 +370,51 @@
      "rms": 0.00061
     }
    ]
+  },
+  {
+   "species": "gate_slam",
+   "calls": [
+    "gate_slam"
+   ],
+   "file": "audio/foley/gates/hisoul_gate_slam_462662.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.75,
+     "end": 4.3,
+     "rms": 0.141175
+    }
+   ]
+  },
+  {
+   "species": "gate_slam",
+   "calls": [
+    "gate_slam"
+   ],
+   "file": "audio/foley/gates/tomlija_gate_slam_110104.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 2.5,
+     "rms": 0.096914
+    }
+   ]
+  },
+  {
+   "species": "gate_slam",
+   "calls": [
+    "gate_slam"
+   ],
+   "file": "audio/foley/gates/corpocracy_gate_slam_403355.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.12,
+     "end": 0.72,
+     "rms": 0.1292
+    }
+   ]
   }
  ]
 }

@@ -453,6 +453,156 @@
      "rms": 0.02296
     }
    ]
+  },
+  {
+   "species": "plank_creak",
+   "calls": [
+    "plank_creak"
+   ],
+   "file": "audio/foley/creaks/seth_m_plank_creak_269722.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.37,
+     "rms": 0.030468
+    },
+    {
+     "start": 0.99,
+     "end": 1.48,
+     "rms": 0.067467
+    },
+    {
+     "start": 2.24,
+     "end": 2.76,
+     "rms": 0.057232
+    },
+    {
+     "start": 3.35,
+     "end": 4.06,
+     "rms": 0.069931
+    },
+    {
+     "start": 4.35,
+     "end": 4.89,
+     "rms": 0.058091
+    }
+   ]
+  },
+  {
+   "species": "plank_creak",
+   "calls": [
+    "plank_creak"
+   ],
+   "file": "audio/foley/creaks/benboncan_plank_creak_101381.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.83,
+     "end": 1.76,
+     "rms": 0.029807
+    },
+    {
+     "start": 4.18,
+     "end": 4.7,
+     "rms": 0.03751
+    },
+    {
+     "start": 7.14,
+     "end": 8.07,
+     "rms": 0.029346
+    },
+    {
+     "start": 8.45,
+     "end": 8.81,
+     "rms": 0.063787
+    },
+    {
+     "start": 10.41,
+     "end": 11.34,
+     "rms": 0.032292
+    },
+    {
+     "start": 13.17,
+     "end": 14.1,
+     "rms": 0.04953
+    },
+    {
+     "start": 16.38,
+     "end": 16.76,
+     "rms": 0.038346
+    },
+    {
+     "start": 16.74,
+     "end": 17.34,
+     "rms": 0.026022
+    },
+    {
+     "start": 17.47,
+     "end": 17.86,
+     "rms": 0.01677
+    },
+    {
+     "start": 19.41,
+     "end": 20.34,
+     "rms": 0.047125
+    },
+    {
+     "start": 22.89,
+     "end": 23.36,
+     "rms": 0.03737
+    },
+    {
+     "start": 23.83,
+     "end": 24.2,
+     "rms": 0.020539
+    }
+   ]
+  },
+  {
+   "species": "plank_creak",
+   "calls": [
+    "plank_creak"
+   ],
+   "file": "audio/foley/creaks/rudmer_rotteveel_creaks_502507.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.8,
+     "rms": 0.038541
+    },
+    {
+     "start": 1.92,
+     "end": 2.6,
+     "rms": 0.023792
+    },
+    {
+     "start": 3.0,
+     "end": 3.9,
+     "rms": 0.034145
+    },
+    {
+     "start": 5.15,
+     "end": 5.75,
+     "rms": 0.021353
+    }
+   ]
+  },
+  {
+   "species": "plank_creak",
+   "calls": [
+    "plank_creak"
+   ],
+   "file": "audio/foley/creaks/rudmer_rotteveel_creak_502504.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.7,
+     "rms": 0.024147
+    }
+   ]
   }
  ]
 }
