@@ -137,6 +137,7 @@ mod singing;
 pub mod sleepers;
 pub mod slowtime;
 pub mod smithy;
+pub mod smoky;
 pub mod snared;
 pub mod sneaking;
 pub mod snowday;
@@ -340,6 +341,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<knifepoint::Knifepoints>()
             .init_resource::<cowering::Fears>()
             .init_resource::<counting::Counts>()
+            .init_resource::<smoky::Smokes>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -549,6 +551,7 @@ impl Plugin for AudioPlugin {
                                 knifepoint::knifepoint_sounds,
                                 cowering::fear_sounds,
                                 counting::counting_sounds,
+                                smoky::smoky_sounds,
                             ),
                                     ),
                                 ),
@@ -957,7 +960,8 @@ pub struct AudioSettings {
     pub blood: bool,
     /// Cries of fright: a villager gasping or crying out at a beast or a fight, people screaming
     /// at the werewolf (`fright.rs`); cowering with shaking breaths, and running scared,
-    /// panting (`cowering.rs`).
+    /// panting (`cowering.rs`); coughing fits and breaths through the sleeve getting out of a
+    /// fire's smoke (`smoky.rs`).
     pub fright: bool,
     /// The role-playing game's enchanting: binding at the table, unmaking, recharging, curses
     /// lifted, scrolls and wands loosed and where their bolts land, enchanted blows' flares

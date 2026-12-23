@@ -9620,6 +9620,40 @@ fn the_seeker_counts_aloud_and_stops_when_the_counting_stops() {
 }
 
 #[test]
+fn one_getting_out_through_smoke_coughs_into_the_sleeve_and_breathes_through_it() {
+    use engine_audio::smoky::{Smokes, Smoky};
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let her = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(-4.0, 0.0, -3.0),
+        ))
+        .id();
+    app.update();
+    app.world
+        .get_mut::<AnimationParams>(her)
+        .unwrap()
+        .set("smoke", 1.0);
+    app.world.write_message(AnimationTrigger {
+        entity: her,
+        name: "cough".into(),
+    });
+    // Four seconds walking out at 2 m/s: the fit, then breaths through the sleeve after it.
+    for i in 0..(4 * 30) {
+        app.world.get_mut::<Transform>(her).unwrap().translation.x = -4.0 + i as f64 / 15.0;
+        app.update();
+    }
+    let heard = app.world.resource::<Smokes>().heard().to_vec();
+    assert_eq!(heard[0], Smoky::Fit { sleeve: true });
+    assert!(heard.len() >= 2, "{heard:?}");
+    assert!(heard[1..].iter().all(|s| *s == Smoky::Sleeve), "{heard:?}");
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
