@@ -233,6 +233,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<buskers::Buskers>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<fog::FogSignals>()
+            .init_resource::<fog::FogAtEars>()
             .init_resource::<gale::Gale>()
             .init_resource::<farmyard::Farmyard>()
             .init_resource::<town_dog::TownDogSounds>()
@@ -383,6 +384,7 @@ impl Plugin for AudioPlugin {
                     systems::play_world_events,
                     water::play_splashes,
                     (
+                        fog::fog_at_ears,
                         systems::weather_ambience,
                         woods::woods_wind,
                         sand::sandstorm_sounds,

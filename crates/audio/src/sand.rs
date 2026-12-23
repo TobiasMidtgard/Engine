@@ -117,11 +117,16 @@ pub fn upwind_dust(toward: engine_core::math::Vec3, at: impl Fn(f32) -> f32) -> 
 
 /// The dust layer alone, out of everything that dims the air.
 fn dust_only(all: &Obscurance) -> Option<Obscurance> {
-    all.names().any(|n| n == SANDSTORM_LAYER).then(|| {
+    layer_only(all, SANDSTORM_LAYER)
+}
+
+/// One layer (`name`) alone, out of everything that dims the air; `None` while it is not there.
+pub(crate) fn layer_only(all: &Obscurance, name: &str) -> Option<Obscurance> {
+    all.names().any(|n| n == name).then(|| {
         let mut only = all.clone();
         let others: Vec<String> = only
             .names()
-            .filter(|n| *n != SANDSTORM_LAYER)
+            .filter(|n| *n != name)
             .map(str::to_string)
             .collect();
         for n in others {

@@ -6,10 +6,15 @@
 //!   swing as it rolls, a strike or two (now and then three) at each roll, harder the rougher
 //!   the sea.
 //!
-//! Both sound while the fog is thick ([`WeatherState::fog`] over [`FOG_ON`]) and the listener
+//! Both sound while the fog is thick ([`FogAtEars`] over [`FOG_ON`]) and the listener
 //! is by open water (enough of the ring round it, out to a few hundred metres, is deep water).
 //! The fog's drip under the trees is in `woods.rs`; the birds keep quieter in fog
 //! (`nature.rs`).
+//!
+//! [`FogAtEars`] is the fog where the listener is: the weather's ground fog
+//! ([`WeatherState::fog`]) or its sea of fog lying in a pit or valley (the `"fog_sea"` layer of
+//! [`engine_world::Obscurance`]), whichever is thicker. Down in a valley's fog the birds hush,
+//! the leaves drip and the fog signals sound; up on the hill above it, none of that.
 //!
 //! As on the coasts of the 19th and 20th centuries: Trinity House's diaphones and the
 //! wave-rung bell buoys marking the fairways.
@@ -28,6 +33,54 @@ use crate::foley::Foley;
 use crate::mixer::Sound;
 use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, VoiceId};
+
+/// The weather's sea-of-fog layer in [`engine_world::Obscurance`].
+pub const FOG_SEA_LAYER: &str = "fog_sea";
+/// The weather's ground fog at 1 lets you see about 150 m: this extinction, 1/m.
+pub const THICK_FOG_EXTINCTION: f32 = 3.912 / 150.0;
+
+/// The fog where the listener is, 0 clear .. 1 thick (150 m seen); see the module's docs.
+#[derive(Resource, Default)]
+pub struct FogAtEars {
+    pub fog: f32,
+    sea: Option<engine_world::Obscurance>,
+    next_read: f64,
+}
+
+/// Fog `extinction` (1/m) as the weather's ground fog, 0..1.
+pub fn fog_of(extinction: f32) -> f32 {
+    if extinction.is_nan() {
+        return 0.0;
+    }
+    (extinction / THICK_FOG_EXTINCTION).clamp(0.0, 1.0)
+}
+
+/// Keeps [`FogAtEars`] (`Update`, before the sounds that read it).
+pub(crate) fn fog_at_ears(
+    audio: Res<Audio>,
+    env: Env,
+    time: Res<Time>,
+    obscurance: Option<Res<engine_world::Obscurance>>,
+    mut here: ResMut<FogAtEars>,
+) {
+    let here = &mut *here;
+    if obscurance.as_ref().is_some_and(|o| o.is_changed()) || here.sea.is_none() {
+        here.sea = obscurance
+            .as_deref()
+            .and_then(|o| crate::sand::layer_only(o, FOG_SEA_LAYER));
+    }
+    let now = time.elapsed_secs_f64();
+    if now < here.next_read {
+        return;
+    }
+    here.next_read = now + 0.5;
+    let ears = audio.listener_position();
+    let sea = here
+        .sea
+        .as_ref()
+        .map_or(0.0, |s| fog_of(s.extinction(ears)));
+    here.fog = env.weather.fog.max(sea);
+}
 
 /// Fog this thick sets the signals going (and below [`FOG_OFF`] they stop).
 pub const FOG_ON: f32 = 0.45;
@@ -279,6 +332,7 @@ pub struct FogSignals {
 }
 
 /// The foghorn and the bell buoy, while the fog lies thick by open water.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn fog_signals(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
@@ -287,11 +341,12 @@ pub(crate) fn fog_signals(
     mut state: ResMut<FogSignals>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
+    here: Res<FogAtEars>,
 ) {
     let now = time.elapsed_secs_f64();
     let running = audio.is_running() && settings.fog_signals && settings.weather_ambience;
     let ears = audio.listener_position();
-    let fog = env.weather.fog;
+    let fog = here.fog;
     let state = &mut *state;
     state.on = if state.on {
         fog > FOG_OFF
@@ -382,6 +437,34 @@ mod tests {
 
     fn rms(x: &[f32]) -> f32 {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    /// A sea of fog 40 m deep with its top at 100 m.
+    struct Sea;
+    impl engine_world::ObscuranceQuery for Sea {
+        fn transmittance(&self, _: DVec3, _: DVec3) -> f32 {
+            0.2
+        }
+        fn extinction(&self, p: DVec3) -> f32 {
+            if (60.0..100.0).contains(&p.y) {
+                3.912 / 120.0
+            } else {
+                0.0
+            }
+        }
+    }
+
+    #[test]
+    fn down_in_a_valley_fog_is_fog_and_up_on_the_hill_is_not() {
+        assert_eq!(fog_of(0.0), 0.0);
+        assert_eq!(fog_of(f32::NAN), 0.0);
+        assert!((fog_of(THICK_FOG_EXTINCTION) - 1.0).abs() < 1e-6);
+        let mut all = engine_world::Obscurance::default();
+        all.set(FOG_SEA_LAYER, std::sync::Arc::new(Sea));
+        let sea = crate::sand::layer_only(&all, FOG_SEA_LAYER).unwrap();
+        // In it, as thick as the signals want; above it, clear.
+        assert!(fog_of(sea.extinction(DVec3::new(0.0, 80.0, 0.0))) > FOG_ON);
+        assert_eq!(fog_of(sea.extinction(DVec3::new(0.0, 130.0, 0.0))), 0.0);
     }
 
     #[test]

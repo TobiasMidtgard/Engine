@@ -664,6 +664,7 @@ pub(crate) fn woods_wind(
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<WoodsState>,
     mut recordings: ResMut<Recordings>,
+    fog: Res<crate::fog::FogAtEars>,
 ) {
     let state = &mut *state;
     let now = time.elapsed_secs_f64();
@@ -790,7 +791,7 @@ pub(crate) fn woods_wind(
     };
     // The crowns fill in a minute of rain and drain over several after it stops. Thick fog
     // in still air beads on the leaves and needles too, and drips slowly through.
-    let fog_drip = fog_wet(w.fog, w.wind.length());
+    let fog_drip = fog_wet(fog.fog, w.wind.length());
     let fill = (rain / 3.0).min(1.0).max(fog_drip);
     let tau = if fill > state.wet { 60.0 } else { 300.0 };
     state.wet += (fill - state.wet) * (1.0 - (-dt / tau).exp());

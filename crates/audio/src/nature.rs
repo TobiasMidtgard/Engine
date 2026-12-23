@@ -941,6 +941,7 @@ pub(crate) fn nature_ambience(
     mut cues: MessageWriter<AudioCue>,
     mut recordings: ResMut<Recordings>,
     mut state: Local<NatureState>,
+    fog: Res<crate::fog::FogAtEars>,
 ) {
     let state = &mut *state;
     // Perches are places in the world: they move with it.
@@ -1009,7 +1010,7 @@ pub(crate) fn nature_ambience(
         habitat,
     );
     // In thick fog the birds keep quieter (and sing later in the morning).
-    chorus.birds *= 1.0 - 0.65 * smooth(0.35, 0.85, w.fog);
+    chorus.birds *= 1.0 - 0.65 * smooth(0.35, 0.85, fog.fog);
 
     // The flock: songbirds by day, an owl or two by night.
     let want_songbirds = (MAX_BIRDS as f32 * chorus.birds).round() as usize;
