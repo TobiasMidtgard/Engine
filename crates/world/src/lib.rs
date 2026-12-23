@@ -24,7 +24,8 @@
 //!   [`Indoors`] says which room a point is in and whether it is under a roof.
 //! * **Being seen and heard** ([`stealth`]): [`LightOnBody`] is the light falling on a body,
 //!   which perceivers read to see it sooner or later; [`StepNoise`] how far its steps carry,
-//!   which footstep writers put on their noise.
+//!   which footstep writers put on their noise; [`Hidden`] a body in a hiding place, which
+//!   only a search of that place finds.
 //! * **Records** ([`records`]): the game's data (items, people, origins) as JSON records with a
 //!   plugin load order; [`Records`] has them, with who changed what.
 //! * **Save games** ([`save`]): `app.save_resource::<T>()`, `app.save_component::<T>()` and
@@ -114,7 +115,7 @@ pub use scalability::{QualityPreset, Scalability};
 pub use shift::{FollowsWorldShift, SurfaceMoved, WorldShift, WorldShiftAppExt, WorldShiftSet};
 pub use smart::{SpotKind, SpotTaken, UseSpot};
 pub use speech::{HeardLine, LineKind, Speaking, SpokenLine, Subtitles, reading_time};
-pub use stealth::{LightOnBody, StepNoise};
+pub use stealth::{Hidden, LightOnBody, StepNoise};
 pub use stream::{
     CellDelta, CellId, CellMember, CellMemory, CellState, PersistentId, StreamFrame,
     StreamPlacement, StreamedCells, StreamingSource,

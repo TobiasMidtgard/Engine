@@ -8,6 +8,9 @@
 //! Whoever knows a body's gait, the floor under it, its gear and its skill (the game) writes
 //! [`StepNoise`]; footstep writers (animation, movement) put that radius on the step's
 //! `NoiseEvent` in place of their own guess. A body without it steps as loud as they guess.
+//!
+//! A body in a hiding place (a chest, under a bed) carries [`Hidden`], written by the game:
+//! perceivers skip it as a focus, and only one who searches that very place finds it.
 
 use engine_core::prelude::*;
 
@@ -42,9 +45,32 @@ pub struct StepNoise {
     pub radius_m: f32,
 }
 
+/// A body in a hiding place (shut in a chest, lying under a bed): those who look can't make it
+/// out, and it makes no steps. Only one who looks in that very place (lifts the lid, looks
+/// under the bed: the game's searchers) finds it. The game writes it while the body hides and
+/// takes it off when it comes out.
+///
+/// Not saved (it names an entity of the running world); a game that saves a hidden body
+/// writes its own record of the hiding place and puts this back on load.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Hidden {
+    /// The hiding place: the chest, the bed.
+    pub place: Entity,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_names_its_place() {
+        let mut w = World::new();
+        let chest = w.spawn_empty().id();
+        let body = w.spawn(Hidden { place: chest }).id();
+        assert_eq!(w.get::<Hidden>(body).map(|h| h.place), Some(chest));
+        w.entity_mut(body).remove::<Hidden>();
+        assert!(w.get::<Hidden>(body).is_none());
+    }
 
     #[test]
     fn visibility_runs_from_dark_to_a_lit_room_on_a_log_scale() {
