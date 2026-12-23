@@ -128,6 +128,7 @@ pub mod sneaking;
 pub mod snowday;
 pub mod soaked;
 pub mod speech;
+pub mod spell_tells;
 pub mod spells;
 pub mod stalled;
 pub mod stealthy;
@@ -308,6 +309,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<rescue::Rescuing>()
             .init_resource::<captives::Captives>()
             .init_resource::<hiding::Hiding>()
+            .init_resource::<spell_tells::Tells>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -500,6 +502,7 @@ impl Plugin for AudioPlugin {
                                         searching::search_sounds,
                             captives::captive_sounds,
                             hiding::hide_sounds,
+                            spell_tells::tell_sounds,
                                     ),
                                 ),
                             ),

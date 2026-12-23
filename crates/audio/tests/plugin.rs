@@ -8958,3 +8958,47 @@ fn an_arrow_into_a_straw_butt_is_heard_in_the_straw_and_a_miss_beside_it_in_the_
         vec!["shot.lands"]
     );
 }
+
+#[test]
+fn a_great_spells_tell_is_heard_growing_and_stops_when_its_marks_are_gone() {
+    use engine_audio::spell_tells::Tells;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    app.update();
+    let at = Vec3::new(-3.0, 0.05, -6.0);
+    let parts: Vec<Entity> = [0.03, 1.0, 3.0, 3.0]
+        .into_iter()
+        .map(|s| {
+            let mut t = Transform::from_xyz(at.x.into(), at.y.into(), at.z.into());
+            t.scale = Vec3::new(s, 1.0, s);
+            app.world.spawn((Name::new("Spell tell"), t)).id()
+        })
+        .collect();
+    let mut first = Vec::new();
+    for k in 1..=30 {
+        app.world.get_mut::<Transform>(parts[0]).unwrap().scale =
+            Vec3::new(k as f32 / 40.0, 1.0, k as f32 / 40.0);
+        app.update();
+        first.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name == "spell.tell")
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(first.len(), 1, "one tell, one voice: {first:?}");
+    let heard = app.world.resource::<Tells>().heard();
+    assert_eq!(heard.len(), 1);
+    assert!((heard[0] - 0.75).abs() < 0.02, "{heard:?}");
+    // Left: the count meets the edge.
+    app.world.get_mut::<Transform>(parts[0]).unwrap().scale = Vec3::new(1.05, 1.0, 1.05);
+    app.update();
+    assert!(app.world.resource::<Tells>().heard().is_empty());
+    for e in parts {
+        app.world.despawn(e);
+    }
+    app.update();
+    assert!(app.world.resource::<Tells>().heard().is_empty());
+}
