@@ -991,6 +991,19 @@ compresses and stretches.
   `tied_face_down`, the wrists crossed on the small of the back. `generated_shots tie
   <rocketbox dir>` is a stable yard (`TIE_OFF` puts the rope on in a blink, `TIE_ONLY`,
   `TIE_FILM`).
+- **Hauling a tied captive up and marching it off (`escort.rs`,
+  `build/humanoid/escort.rs`).** Firing `tied_face_down` puts any body there (set its
+  `wrists_bound` too). Stand the captor at `HAULER_AT` by the captive's right shoulder,
+  turned `HAUL_TURN`, fire `haul_up` on the captor and `hauled_up` on the captive, set the
+  captor's `escorting` to 1, and in the same frame move the captive's root `HAULED_TO` and
+  turn it `HAULED_TURN` (`HAUL_SECS`): the captor stoops, takes the collar and the rope at
+  the wrists, hauls it onto its knees and up (`on_feet` at `STOOD_AT`), turns it by the rope
+  and takes its right arm above the elbow. Then the game keeps the captive's root at
+  `ESCORT_AT` from the captor's (`ESCORT_SPEED` is a good pace): `escort_hold` (eased from
+  `escorting`) holds the captor's upper body to the arm and the rope, and anyone with
+  `wrists_bound` 1 walks and stands with its wrists crossed behind it (`hands_bound`,
+  eased). `generated_shots escort <rocketbox dir>` is the stable yard again (`ESCORT_OFF`
+  swaps him for one standing free, `ESCORT_ONLY`, `ESCORT_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires

@@ -20,6 +20,7 @@ pub mod crafts;
 pub mod delve;
 pub mod demo;
 pub mod drag;
+pub mod escort;
 pub mod evening;
 pub mod events;
 pub mod face;
@@ -332,6 +333,8 @@ impl Plugin for AnimationPlugin {
                     (frisk::play_frisk, frisk::note_purse).chain(),
                     // Tying a captive's wrists; the rope stays knotted.
                     (tie::play_tie, tie::note_rope).chain(),
+                    // Hauling a tied captive up and marching it off; tied arms walking.
+                    (escort::play_escort, escort::ease_escort).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.

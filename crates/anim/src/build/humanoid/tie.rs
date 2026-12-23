@@ -8,7 +8,8 @@
 //!   the rope round them with the right, knots it and pulls it tight (event `bound` at
 //!   [`BOUND_TIGHT_AT`]: the body's `wrists_bound` goes to 1 and the rope shows), and stands.
 //! * The body's root stays where it is; it lies on in [`TIED_FACE_DOWN`] (on its face, the
-//!   wrists crossed on the small of the back, breathing). Character frame, a 1.8 m body.
+//!   wrists crossed on the small of the back, breathing). Firing `tied_face_down` puts any
+//!   body straight there (set its `wrists_bound` too). Character frame, a 1.8 m body.
 
 use super::first_aid::{kneel_through, leant, window};
 use super::takedown::{Grip, Hand, Pair, face_down, on, pair_clips_rerooted, turned};
@@ -35,18 +36,22 @@ fn body_from() -> (f32, Vec3) {
     (-TIE_TURN, Vec3::new(TIER_AT.z, 0.0, -TIER_AT.x))
 }
 
+/// An arm drawn back, the wrists crossed on the small of the back (the same on its face or on
+/// its feet).
+pub(super) const TIED_ARM: Arm = Arm {
+    flex: -40.0,
+    abduct: -20.0,
+    twist: 80.0,
+    elbow: 80.0,
+    wrist: 0.0,
+    ..Arm::HANG
+};
+
 /// On its face, the arms drawn `u` (0..1) of the way from its sides to crossed on the small
 /// of its back.
-fn face_down_tied(at: f32, u: f32) -> Key {
+pub(super) fn face_down_tied(at: f32, u: f32) -> Key {
     let mut k = face_down(at);
-    let tied = Arm {
-        flex: -40.0,
-        abduct: -20.0,
-        twist: 80.0,
-        elbow: 80.0,
-        wrist: 0.0,
-        ..k.arm[0]
-    };
+    let tied = TIED_ARM;
     let free = k.arm[0];
     let lerp = |a: f32, b: f32| a + (b - a) * u;
     // On the way up the arms swing out a little to clear the hips.
@@ -231,6 +236,13 @@ pub(super) fn states() -> Vec<StateDef> {
 pub(super) fn transitions() -> Vec<TransitionDef> {
     vec![
         TransitionDef::new("*", WRISTS_TIED, Condition::trigger(WRISTS_TIED), 0.25),
+        // Put down already tied (a captive found so, or loaded in).
+        TransitionDef::new(
+            "*",
+            TIED_FACE_DOWN,
+            Condition::trigger(TIED_FACE_DOWN),
+            0.25,
+        ),
         TransitionDef::new(WRISTS_TIED, TIED_FACE_DOWN, Condition::Finished, 0.0),
     ]
 }

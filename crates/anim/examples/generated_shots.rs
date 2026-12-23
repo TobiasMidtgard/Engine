@@ -227,6 +227,12 @@
 //!   rope round them and knots it. Stills at their own moments (`TIE_ONLY=a,b` for some), or
 //!   with `TIE_FILM=1` frames at 30 fps; `TIE_OFF=1` plays what there was before (she stands
 //!   over him and the rope appears in a blink).
+//! * `escort`: the same yard; the thief lies tied on his face; the stable hand takes him by
+//!   the collar and the rope, hauls him onto his knees and up, turns him by the rope and
+//!   marches him off, a fist round his arm. Stills at their own moments (`ESCORT_ONLY=a,b`
+//!   for some), or with `ESCORT_FILM=1` frames at 30 fps; `ESCORT_OFF=1` plays what there was
+//!   before (no way to get a tied man up: he is swapped for one standing free, who walks off
+//!   swinging his arms beside her).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -760,6 +766,10 @@ fn main() {
     }
     if mode == "tie" {
         tie(&models, &out, width, height);
+        return;
+    }
+    if mode == "escort" {
+        escort(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -16561,6 +16571,259 @@ fn tie(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
                 _ => (
                     hips + DVec3::new(-0.6, 1.2, -2.2),
                     hips + DVec3::new(0.0, 0.4, 0.3),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// The stable yard again: the horse thief lies tied on his face; the stable hand takes him by
+/// the collar and the rope at his wrists, hauls him onto his knees and up, turns him by the
+/// rope and marches him off with a fist round his arm. `ESCORT_OFF=1` plays what there was
+/// before: he is swapped for one standing untied, who walks off beside her.
+fn escort(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        ESCORT_SPEED, ESCORTING, HAUL_SECS, HAUL_TURN, HAUL_UP, HAULED_TO, HAULED_TURN, HAULED_UP,
+        HAULER_AT, TIED_FACE_DOWN,
+    };
+    use engine_anim::tie::WRISTS_BOUND;
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("ESCORT_OFF").is_ok();
+    let film = std::env::var("ESCORT_FILM").is_ok();
+    let only = std::env::var("ESCORT_ONLY").ok();
+    let mut s = stage(width, height);
+    // A clear morning sun from the left, behind the camera.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_000.0;
+            l.color = [1.0, 0.93, 0.82];
+            *t = Transform::default().looking_at(DVec3::new(0.55, -0.6, 0.6), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(5200 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The yard of the tying: packed earth and straw, the stable behind with its doors open, a
+    // trough, hay bales, a rail fence; the lane out of the yard toward the camera.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x7a6a50),
+            ([3.0, 0.045, 2.2], DVec3::new(-1.6, 0.025, 2.6), 0xb09a5c),
+            ([2.6, 0.045, 14.0], DVec3::new(0.6, 0.025, -6.0), 0x6c5e48),
+        ],
+    );
+    let parts = vec![
+        ([12.0, 3.4, 0.3], DVec3::new(0.0, 1.7, 4.6), 0x6e5034),
+        ([1.6, 2.4, 0.1], DVec3::new(-1.2, 1.2, 4.42), 0x231a12),
+        ([1.6, 2.4, 0.1], DVec3::new(2.4, 1.2, 4.42), 0x231a12),
+        ([0.1, 2.4, 1.4], DVec3::new(-2.05, 1.2, 3.8), 0x5c4128),
+        ([12.6, 0.25, 1.4], DVec3::new(0.0, 3.5, 4.0), 0x5a3a2a),
+        ([1.8, 0.6, 0.6], DVec3::new(4.0, 0.3, 3.4), 0x5c4a38),
+        ([1.7, 0.08, 0.5], DVec3::new(4.0, 0.58, 3.4), 0x3c5a6a),
+        ([1.0, 0.5, 0.6], DVec3::new(-3.6, 0.25, 3.6), 0xc8b070),
+        ([1.0, 0.5, 0.6], DVec3::new(-3.6, 0.75, 3.6), 0xc2aa68),
+        ([1.0, 0.5, 0.6], DVec3::new(-4.7, 0.25, 3.5), 0xbfa762),
+        // The rail fence down both sides of the lane out.
+        ([0.12, 1.2, 0.12], DVec3::new(-5.0, 0.6, -1.0), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(-5.0, 0.6, 1.4), 0x5c4128),
+        ([0.08, 0.1, 2.6], DVec3::new(-5.0, 1.0, 0.2), 0x6a4c30),
+        ([0.08, 0.1, 2.6], DVec3::new(-5.0, 0.55, 0.2), 0x6a4c30),
+        ([0.12, 1.2, 0.12], DVec3::new(-2.6, 0.6, -2.0), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(-2.6, 0.6, -6.0), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(-2.6, 0.6, -10.0), 0x5c4128),
+        ([0.08, 0.1, 8.0], DVec3::new(-2.6, 1.0, -6.0), 0x6a4c30),
+        ([0.08, 0.1, 8.0], DVec3::new(-2.6, 0.55, -6.0), 0x6a4c30),
+        ([0.12, 1.2, 0.12], DVec3::new(3.4, 0.6, -2.0), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(3.4, 0.6, -6.0), 0x5c4128),
+        ([0.12, 1.2, 0.12], DVec3::new(3.4, 0.6, -10.0), 0x5c4128),
+        ([0.08, 0.1, 8.0], DVec3::new(3.4, 1.0, -6.0), 0x6a4c30),
+        ([0.08, 0.1, 8.0], DVec3::new(3.4, 0.55, -6.0), 0x6a4c30),
+        // The dropped saddle.
+        ([0.6, 0.25, 0.4], DVec3::new(-1.8, 0.13, -0.6), 0x5a3220),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The thief on his face across the yard, his head to the left of the picture; the stable
+    // hand comes out of the stable door behind him to his far shoulder.
+    let (captor_i, thief_i) = (7usize, 6usize);
+    let body_yaw = -FRAC_PI_2;
+    let r = Quat::from_rotation_y(body_yaw);
+    let body_at = DVec3::new(-0.6, 0.0, 0.9);
+    let in_body = |v: Vec3| (r * v).as_dvec3();
+    let spot = body_at + in_body(HAULER_AT) * k(captor_i);
+    let stood = body_at + in_body(HAULED_TO) * k(thief_i);
+    let captor_yaw = body_yaw + HAUL_TURN.to_radians();
+    let stood_yaw = body_yaw + HAULED_TURN.to_radians();
+    let door = DVec3::new(-1.2, 0.0, 4.0);
+    let thief = spawn(&mut s, thief_i, body_at, body_yaw);
+    let captor = spawn(&mut s, captor_i, door, captor_yaw);
+    // Before: the one standing free he is swapped for, waiting out of sight.
+    let far = DVec3::new(60.0, 0.0, 60.0);
+    let free = before.then(|| spawn(&mut s, thief_i, far, stood_yaw));
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK_IN: f64 = 2.4;
+    const HAUL_AT: f64 = 3.3;
+    const MARCH: f64 = 5.2;
+    let off = HAUL_AT + HAUL_SECS as f64 + 0.1;
+    let last = off + MARCH + 0.6;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 2.0),
+        ("collar", HAUL_AT + 1.0),
+        ("knees", HAUL_AT + 1.7),
+        ("kneel", HAUL_AT + 2.4),
+        ("step", HAUL_AT + 3.0),
+        ("turn", HAUL_AT + 3.6),
+        ("up", HAUL_AT + 4.4),
+        ("march", off + 1.6),
+        ("march_side", off + 2.6),
+        ("march_back", off + 3.6),
+        ("lane_after", last - 0.2),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 1.0;
+    let mut walked = 0.0f64;
+    let mut prev = spot;
+    let mut focus: Option<DVec3> = None;
+    let walker = free.unwrap_or(thief);
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            // Lying tied where she left him.
+            trigger(&mut s, thief, TIED_FACE_DOWN);
+            set(&mut s, thief, WRISTS_BOUND, 1.0);
+        }
+        // Out of the door to his far shoulder, then off down the lane with him.
+        let u = ease((t - 0.6) / WALK_IN);
+        let pace = ease((t - off) / 0.6) * (1.0 - ease((t - off - MARCH + 0.8) / 0.8));
+        walked += ESCORT_SPEED as f64 * k(captor_i) * pace * STEP;
+        let pos = door.lerp(spot, u) - DVec3::Z * walked;
+        s.app
+            .world
+            .get_mut::<Transform>(captor)
+            .unwrap()
+            .translation = pos;
+        if now(HAUL_AT) {
+            if before {
+                // Swapped in a blink for one standing free.
+                s.app.world.get_mut::<Transform>(thief).unwrap().translation = far;
+                let mut tr = s.app.world.get_mut::<Transform>(walker).unwrap();
+                tr.translation = stood;
+                tr.rotation = Quat::from_rotation_y(stood_yaw);
+            } else {
+                set(&mut s, captor, ESCORTING, 1.0);
+                trigger(&mut s, captor, HAUL_UP);
+                trigger(&mut s, thief, HAULED_UP);
+                let mut tr = s.app.world.get_mut::<Transform>(thief).unwrap();
+                tr.translation = stood;
+                tr.rotation = Quat::from_rotation_y(stood_yaw);
+            }
+        }
+        if t >= off && f > 0 {
+            let d = pos - prev;
+            s.app
+                .world
+                .get_mut::<Transform>(walker)
+                .unwrap()
+                .translation += d;
+        }
+        prev = pos;
+        s.app.update();
+        // The camera follows the middle of the two, smoothly.
+        let mid = if t < HAUL_AT {
+            (pos + body_at + in_body(Vec3::new(0.0, 0.0, -0.9))) * 0.5
+        } else {
+            (pos + s.at(walker)) * 0.5
+        };
+        let c = match focus {
+            Some(c) => c + (mid - c) * (STEP / 0.8).min(1.0),
+            None => mid,
+        };
+        focus = Some(c);
+        let c = DVec3::new(c.x, 0.0, c.z);
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "escort_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    c + DVec3::new(-1.7, 1.5, -3.4),
+                    c + DVec3::new(0.0, 0.75, 0.2),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "yard" | "lane_after" => (
+                    c + DVec3::new(-0.8, 2.3, -5.4),
+                    c + DVec3::new(0.0, 0.7, 1.0),
+                ),
+                // From behind, the rope and her hold.
+                "march_back" => (c + DVec3::new(0.6, 1.7, 3.0), c + DVec3::new(0.0, 1.0, 0.0)),
+                "march_side" => (
+                    c + DVec3::new(-2.8, 1.3, -0.6),
+                    c + DVec3::new(0.0, 0.95, 0.0),
+                ),
+                "march" => (
+                    c + DVec3::new(-0.9, 1.5, -3.2),
+                    c + DVec3::new(0.0, 1.0, 0.0),
+                ),
+                // Close, from in front of the two and to the side of his head.
+                _ => (
+                    c + DVec3::new(-1.6, 1.3, -2.4),
+                    c + DVec3::new(0.0, 0.6, 0.3),
                 ),
             };
             if !warmed {

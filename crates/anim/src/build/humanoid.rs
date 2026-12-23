@@ -36,6 +36,7 @@ mod chores;
 mod crafts;
 mod delve;
 mod drag;
+mod escort;
 mod evening;
 mod fallen;
 mod fields;
@@ -126,6 +127,10 @@ pub use drag::{
     DRAG_FROM, DRAG_LIES, DRAG_SPEED, DRAG_TURN, DRAGGED, DRAGGING, DRAGGING_BODY,
     DROPPED_FROM_DRAG, GRAB_SECS, GRAB_TO_DRAG, GRABBED_AT, GRABBED_TO_DRAG, LET_GO_AT,
     LET_GO_DRAG, LET_GO_SECS,
+};
+pub use escort::{
+    ESCORT_AT, ESCORT_CLIP, ESCORT_HOLD, ESCORT_SPEED, ESCORTING, HANDS_BOUND, HAUL_SECS,
+    HAUL_TURN, HAUL_UP, HAULED_TO, HAULED_TURN, HAULED_UP, HAULER_AT, STOOD_AT, TIED_WALK_CLIP,
 };
 pub use evening::{
     CALL_AT, CALL_OUT_CLIP, CALL_OUT_SECS, CARRY_STOOL, CARRYING_STOOL, STOOL_FIST, STOOL_HEIGHT,
@@ -4772,6 +4777,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(first_aid::clips(s))
     .chain(frisk::clips(s))
     .chain(tie::clips(s))
+    .chain(escort::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5173,6 +5179,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = carry::layers(leaning);
     // Leaning on a helper's shoulders, or holding one up, walking or standing.
     let leaning = support::layers(leaning);
+    // A captive's tied arms; its captor's hold marching it along.
+    let leaning = escort::layers(leaning);
     // The poles of a stretcher in both fists, at either end.
     let leaning = stretcher::layers(leaning);
     let leaning = wary::layers(leaning);
@@ -5283,6 +5291,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(first_aid::states())
             .chain(frisk::states())
             .chain(tie::states())
+            .chain(escort::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5454,6 +5463,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(first_aid::transitions())
             .chain(frisk::transitions())
             .chain(tie::transitions())
+            .chain(escort::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),
