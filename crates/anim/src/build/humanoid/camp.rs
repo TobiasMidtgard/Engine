@@ -12,6 +12,10 @@
 //! * Fire [`POKE_FIRE`] (a stick from [`STICK_TAKEN_AT`] to [`STICK_LAID_AT`], its tip stirring
 //!   the embers at [`FIRE_AT`]) or [`WARM_HANDS_SEATED`] (both palms held out to the fire) to
 //!   play them over the sitting body; they key the trunk, arms and head only.
+//! * Fire [`BEG_SEATED`] (cupped hands held up toward someone ahead and to the right,
+//!   [`ALMS_AT`], the head raised to them, bobbing twice) or [`BLESS_SEATED`] (the right hand
+//!   to the chest and a bow of the head) for someone sitting by a church door or a road;
+//!   same upper-body keys.
 //! * Character frame, a 1.8 m body.
 
 use super::market::{UPPER, Waypoint};
@@ -29,11 +33,18 @@ pub const KNEES_UP: &str = "knees_up";
 pub const LEANING_BACK: &str = "leaning_back";
 pub const POKE_FIRE: &str = "poke_fire";
 pub const WARM_HANDS_SEATED: &str = "warm_hands_seated";
-pub const CAMP: [&str; 2] = [POKE_FIRE, WARM_HANDS_SEATED];
+pub const BEG_SEATED: &str = "beg_seated";
+pub const BLESS_SEATED: &str = "bless_seated";
+pub const CAMP: [&str; 4] = [POKE_FIRE, WARM_HANDS_SEATED, BEG_SEATED, BLESS_SEATED];
 pub const SIT_TO_GROUND_SECS: f32 = 2.6;
 pub const STAND_FROM_GROUND_SECS: f32 = 2.4;
 pub const POKE_FIRE_SECS: f32 = 4.4;
 pub const WARM_HANDS_SEATED_SECS: f32 = 4.0;
+pub const BEG_SEATED_SECS: f32 = 3.2;
+pub const BLESS_SEATED_SECS: f32 = 2.4;
+/// Where a seated beggar holds the cupped hands out, toward someone standing ahead and to
+/// the right: the middle between the little fingers (m).
+pub const ALMS_AT: Vec3 = Vec3::new(0.1, 0.5, -0.42);
 /// Where the hips sit on the ground, behind the spot (m).
 pub const GROUND_HIPS: Vec3 = Vec3::new(0.0, 0.16, 0.25);
 /// The fire's middle ahead of a sitter's spot, on the ground (m).
@@ -437,6 +448,113 @@ fn warm_hands_seated(s: &Skeleton) -> AnimationClip {
     .with_curve("open", 2, |_| 0.9)
 }
 
+/// A cupped hand held out (`side` −1 left, 1 right), palm up, the little fingers together
+/// at [`ALMS_AT`] raised by `lift`.
+fn cupped(t: f32, side: f32, lift: f32) -> Waypoint {
+    let f = Vec3::new(0.25 - 0.2 * side, 0.2, -1.0).normalize();
+    let mid = ALMS_AT + Vec3::new(0.0, lift, 0.0);
+    (
+        t,
+        mid + Vec3::new(0.045 * side, -0.01, 0.0) - f * FIST,
+        f,
+        across(Vec3::new(-0.25 * side, 1.0, 0.0), f),
+    )
+}
+
+fn beg_seated(s: &Skeleton) -> AnimationClip {
+    let secs = BEG_SEATED_SECS;
+    let k = |t: f32| t / secs;
+    let path = |side: f32| {
+        vec![
+            on_knee(0.0, side),
+            cupped(0.75, side, 0.0),
+            cupped(1.15, side, 0.035),
+            cupped(1.5, side, 0.0),
+            cupped(1.9, side, 0.035),
+            cupped(2.35, side, 0.0),
+            on_knee(secs, side),
+        ]
+    };
+    // Looking up at the one asked, ahead and to the right; each bob a little bow.
+    let plea = |at: f32, w: f32, bob: f32| Key {
+        spine: [
+            -12.0 - 6.0 * w - 4.0 * bob,
+            -8.0 - 4.0 * w - 3.0 * bob,
+            2.0 + 4.0 * w - 4.0 * bob,
+            -6.0 + 14.0 * w - 10.0 * bob,
+        ],
+        turn: [0.0, -5.0 * w, -8.0 * w, -16.0 * w],
+        tilt: [0.0, 0.0, 2.0 * w, 6.0 * w],
+        ..cross_legged_key(at, 0.0)
+    };
+    over_sitting(
+        s,
+        BEG_SEATED,
+        secs,
+        vec![
+            plea(0.0, 0.0, 0.0),
+            plea(k(0.75), 1.0, 0.0),
+            plea(k(1.15), 1.0, 1.0),
+            plea(k(1.5), 1.0, 0.0),
+            plea(k(1.9), 1.0, 1.0),
+            plea(k(2.35), 1.0, 0.0),
+            plea(1.0, 0.0, 0.0),
+        ],
+        [Some(path(-1.0)), Some(path(1.0))],
+    )
+    .with_curve("open", 2, |_| 0.5)
+}
+
+/// Where the right palm lies flat over the heart, the fingers across to the left and up.
+const ON_CHEST: Vec3 = Vec3::new(-0.06, 0.47, 0.03);
+
+fn on_chest(t: f32) -> Waypoint {
+    let f = Vec3::new(-0.8, 0.5, 0.05).normalize();
+    (
+        t,
+        ON_CHEST - f * FIST,
+        f,
+        across(Vec3::new(0.0, 0.0, 1.0), f),
+    )
+}
+
+fn bless_seated(s: &Skeleton) -> AnimationClip {
+    let secs = BLESS_SEATED_SECS;
+    let k = |t: f32| t / secs;
+    let bow = |at: f32, w: f32| Key {
+        spine: [
+            -12.0 - 3.0 * w,
+            -8.0 - 3.0 * w,
+            2.0 - 12.0 * w,
+            -6.0 - 18.0 * w,
+        ],
+        ..cross_legged_key(at, 0.0)
+    };
+    over_sitting(
+        s,
+        BLESS_SEATED,
+        secs,
+        vec![
+            bow(0.0, 0.0),
+            bow(k(0.55), 0.2),
+            bow(k(0.95), 1.0),
+            bow(k(1.5), 1.0),
+            bow(k(1.95), 0.15),
+            bow(1.0, 0.0),
+        ],
+        [
+            Some(vec![on_knee(0.0, -1.0), on_knee(secs, -1.0)]),
+            Some(vec![
+                on_knee(0.0, 1.0),
+                on_chest(0.55),
+                on_chest(1.7),
+                on_knee(secs, 1.0),
+            ]),
+        ],
+    )
+    .with_curve("open_r", 2, |_| 0.9)
+}
+
 pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     vec![
         sit_to_ground(s),
@@ -446,6 +564,8 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         sitting(s, LEANING_BACK, leaning_back_key),
         poke_fire(s),
         warm_hands_seated(s),
+        beg_seated(s),
+        bless_seated(s),
     ]
 }
 
@@ -544,6 +664,25 @@ mod tests {
         let got = posed(&s, clip(POKE_FIRE), 1.2)[s.bone("hand_r")].t;
         // (The trunk is posed cross-legged in the clip, so hand positions are its own.)
         assert!(got.distance(want) < 0.06, "poking {got} for {want}");
+        // Begging: the cupped hands held out where asked, the head turned right and up.
+        let face = |m: &[Xf]| {
+            let i = s.bone("head");
+            m[i].r * s.rest_model[i].r.inverse() * Vec3::NEG_Z
+        };
+        let rest = posed(&s, clip(BEG_SEATED), 0.0);
+        let held = posed(&s, clip(BEG_SEATED), 1.5);
+        let mid = (held[s.bone("hand_l")].t + held[s.bone("hand_r")].t) * 0.5;
+        let want = (cupped(1.5, -1.0, 0.0).1 + cupped(1.5, 1.0, 0.0).1) * 0.5 * k;
+        assert!(mid.distance(want) < 0.05, "cupped {mid} for {want}");
+        let (was, now) = (face(&rest), face(&held));
+        assert!(now.x > 0.3 && now.y > was.y + 0.1, "looking {was} -> {now}");
+        // Blessing: the right hand over the heart, the head bowed.
+        let blessed = posed(&s, clip(BLESS_SEATED), 1.2);
+        let hand = blessed[s.bone("hand_r")].t;
+        let want = on_chest(1.2).1 * k;
+        assert!(hand.distance(want) < 0.05, "on the chest {hand} for {want}");
+        let bowed = face(&blessed);
+        assert!(bowed.y < was.y - 0.3, "bowed {was} -> {bowed}");
         for c in CAMP {
             assert!(
                 clip(c)

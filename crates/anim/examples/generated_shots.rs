@@ -814,6 +814,10 @@ fn main() {
         camp(&models, &out, width, height);
         return;
     }
+    if mode == "alms" {
+        alms(&models, &out, width, height);
+        return;
+    }
     if mode == "swim" {
         swim(&models, &out, width, height);
         return;
@@ -19278,6 +19282,369 @@ fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                     p + ahead * back + side * by + DVec3::new(0.0, 1.1 + up * 0.3, 0.0),
                     p + ahead * 0.3 + DVec3::new(0.0, up, 0.0),
                 )
+            };
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A beggar by a church door of a morning, sitting cross-legged on the cobbles: a woman
+/// walking by stops, he holds his cupped hands up to her, she drops a coin in them and he
+/// blesses her; a man stops after her, is asked and shakes his head. `ALMS_OFF=1` plays what
+/// there was before: the beggar sits still while they stop, the coin dropped by him.
+fn alms(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::BoneAttachment;
+    use engine_anim::build::humanoid::{
+        ALMS_AT, BEG_SEATED, BLESS_SEATED, COIN_LET_GO, GROUND_POSE, NOD_YES, SHAKE_HEAD,
+        SIT_GROUND,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("ALMS_OFF").is_ok();
+    let film = std::env::var("ALMS_FILM").is_ok();
+    let only = std::env::var("ALMS_ONLY").ok();
+    let pi = std::f32::consts::PI;
+    let hidden = DVec3::new(0.0, -5.0, 0.0);
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 30_000.0;
+            l.color = [1.0, 0.93, 0.82];
+            *t = Transform::default().looking_at(DVec3::new(-0.55, -0.5, -0.65), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    // The square's cobbles, their top at 0 (a seated body's crossed ankles lie on it).
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 40.0], DVec3::new(0.0, -0.02, 0.0), 0x7d756a)],
+    );
+    // The church front: pale stone, a deep arched doorway with oak doors, two windows, a
+    // buttress either side; the houses of the square off to the left.
+    let stone = 0xb9ae98;
+    let mut parts = vec![
+        ([16.0, 10.0, 1.0], DVec3::new(0.0, 5.0, -2.1), stone),
+        ([0.7, 6.0, 0.9], DVec3::new(-2.6, 3.0, -1.2), 0xa99e88),
+        ([0.7, 6.0, 0.9], DVec3::new(2.9, 3.0, -1.2), 0xa99e88),
+        ([0.38, 3.3, 0.5], DVec3::new(-1.08, 1.65, -1.38), 0xa39882),
+        ([0.38, 3.3, 0.5], DVec3::new(1.08, 1.65, -1.38), 0xa39882),
+        ([2.6, 0.45, 0.5], DVec3::new(0.0, 3.5, -1.38), 0xa39882),
+        ([1.8, 0.7, 0.2], DVec3::new(0.0, 3.0, -1.55), 0x8e846f),
+        ([0.86, 2.7, 0.1], DVec3::new(-0.44, 1.35, -1.6), 0x4a3220),
+        ([0.86, 2.7, 0.1], DVec3::new(0.44, 1.35, -1.6), 0x45301e),
+        ([0.05, 0.05, 0.05], DVec3::new(0.08, 1.2, -1.53), 0x2a2622),
+        ([2.4, 0.16, 1.2], DVec3::new(0.0, 0.08, -1.0), 0x9a9080),
+        ([0.9, 2.2, 0.1], DVec3::new(-4.4, 4.6, -1.58), 0x2c3440),
+        ([0.9, 2.2, 0.1], DVec3::new(4.6, 4.6, -1.58), 0x2c3440),
+        ([1.0, 0.3, 0.3], DVec3::new(-4.4, 3.45, -1.5), 0xa39882),
+        ([1.0, 0.3, 0.3], DVec3::new(4.6, 3.45, -1.5), 0xa39882),
+        ([0.4, 0.06, 0.4], DVec3::new(1.95, 0.03, -1.05), 0x6a5a48),
+        ([6.0, 7.0, 6.0], DVec3::new(-12.0, 3.5, 3.0), 0xc8b89a),
+        ([6.0, 8.0, 6.0], DVec3::new(-12.0, 4.0, 9.5), 0xb59a7a),
+        ([6.0, 6.5, 6.0], DVec3::new(12.5, 3.25, 6.0), 0xc4a888),
+    ];
+    for i in 0..9 {
+        parts.push((
+            [0.08, 0.02, 0.08],
+            DVec3::new(-3.0 + i as f64 * 0.8, 0.005, 1.6 - (i % 3) as f64 * 0.7),
+            0x6e675d,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    let solid = |s: &mut Stage, shape: Shape, m: StandardMaterial, at: DVec3| {
+        let t = Transform::from_translation(at);
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    // He sits right of the door facing the square; those he asks stand ahead and to his
+    // right (the door's side).
+    let beggar = DVec3::new(1.8, 0.0, -0.6);
+    let facing_him = Quat::from_rotation_y(pi);
+    let alms = beggar + (facing_him * ALMS_AT).as_dvec3();
+    // His wooden bowl by his left knee.
+    let bowl = beggar + DVec3::new(0.42, 0.0, 0.32);
+    solid(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.08,
+            height: 0.05,
+            segments: 18,
+        },
+        StandardMaterial::hex(0x6a4a2c).with_roughness(0.8),
+        bowl + DVec3::Y * 0.025,
+    );
+    let (bp, bh) = &people[5];
+    let him = s.person(
+        beggar,
+        BodyRequest::human(9800)
+            .with_model(bp.clone())
+            .with_height(*bh),
+    );
+    s.app.world.get_mut::<Transform>(him).unwrap().rotation = facing_him;
+    // The two who stop: where each comes from, stands (the giver's let-go over his hands)
+    // and goes to.
+    let a = 30f64.to_radians();
+    let ask = DVec3::new(-a.sin(), 0.0, a.cos());
+    let (wp, wh) = &people[0];
+    let (mp, mh) = &people[3];
+    // Her let-go is half a meter ahead of her and a little right (her frame, scaled).
+    let right = DVec3::new(a.cos(), 0.0, a.sin());
+    let flat = DVec3::new(alms.x, 0.0, alms.z);
+    let k = *wh as f64 / 1.8;
+    let her_at = flat + ask * (0.52 * k) - right * (0.08 * k);
+    let his_at = flat + ask * 0.78;
+    let walkers = [
+        (
+            wp,
+            *wh,
+            DVec3::new(-4.8, 0.0, 2.8),
+            her_at,
+            DVec3::new(5.5, 0.0, 4.2),
+        ),
+        (
+            mp,
+            *mh,
+            DVec3::new(-5.0, 0.0, 3.4),
+            his_at,
+            DVec3::new(5.5, 0.0, 3.6),
+        ),
+    ];
+    let mut walker_e = Vec::new();
+    for (n, (p, h, from, _, _)) in walkers.iter().enumerate() {
+        let e = s.person(
+            *from,
+            BodyRequest::human(9810 + n as u64)
+                .with_model((*p).clone())
+                .with_height(*h),
+        );
+        walker_e.push(e);
+    }
+    let coin = |s: &mut Stage| {
+        solid(
+            s,
+            Shape::Cylinder {
+                radius: 0.012,
+                height: 0.003,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xd8b450)
+                .with_metallic(1.0)
+                .with_roughness(0.3),
+            hidden,
+        )
+    };
+    // The coin: in her fist, falling, then in his cupped hands (or in the bowl, before).
+    let in_her_fist = coin(&mut s);
+    s.app.world.entity_mut(in_her_fist).insert(
+        BoneAttachment::new(walker_e[0], "hand_r")
+            .with_offset(Vec3::new(0.0, -0.1, 0.0), Quat::from_rotation_x(pi / 2.0))
+            .in_fist(),
+    );
+    let in_his_hand = coin(&mut s);
+    s.app.world.entity_mut(in_his_hand).insert(
+        BoneAttachment::new(him, "hand_r")
+            .with_offset(Vec3::ZERO, Quat::IDENTITY)
+            .in_fist(),
+    );
+    let falling = coin(&mut s);
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let heading = |d: DVec3| (-d.x).atan2(-d.z) as f32;
+    // (sets off, stands from .. to) for each walker; walking at 1.3 m/s.
+    let pace = 1.3;
+    let plan = [(0.2, 6.8), (8.6, 14.6)];
+    let arrive = |n: usize| plan[n].0 + walkers[n].2.distance(walkers[n].3) / pace;
+    let beg = [arrive(0) - 0.9, arrive(1) - 0.9];
+    let toss = beg[0] + 1.6 - COIN_LET_GO as f64;
+    let out_at = toss + COIN_LET_GO as f64;
+    let landed = out_at + 0.22;
+    let pocketed = beg[0] + 2.4;
+    let bless = beg[0] + 3.0;
+    let nod = bless + 0.5;
+    let refuse = beg[1] + 1.4;
+    let last = plan[1].1 + 3.0;
+    let stills: Vec<(&str, f64)> = vec![
+        ("door", 1.5),
+        ("ask", beg[0] + 1.3),
+        ("coin", landed + 0.05),
+        ("bless", bless + 1.1),
+        ("bless_side", bless + 1.2),
+        ("ask2", beg[1] + 1.3),
+        ("refused", refuse + 0.45),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.5;
+    let mut let_go: Option<DVec3> = None;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for (n, &(_, _, from, at, to)) in walkers.iter().enumerate() {
+            let (go, leave) = plan[n];
+            let reach = arrive(n);
+            let toward_him = heading(-ask);
+            let (p, yaw) = if t < reach {
+                let u = ((t - go) / (reach - go)).clamp(0.0, 1.0);
+                let settle = ease((t - reach + 0.6) / 0.6) as f32;
+                let walk = heading(at - from);
+                (
+                    from.lerp(at, u),
+                    walk * (1.0 - settle) + toward_him * settle,
+                )
+            } else if t < leave {
+                (at, toward_him)
+            } else {
+                let away = at.distance(to) / pace;
+                let u = ((t - leave) / away).clamp(0.0, 1.0);
+                let turn = ease((t - leave) / 0.5) as f32;
+                let walk = heading(to - at);
+                let mut d = walk - toward_him;
+                if d > pi {
+                    d -= 2.0 * pi;
+                } else if d < -pi {
+                    d += 2.0 * pi;
+                }
+                (at.lerp(to, u), toward_him + d * turn)
+            };
+            let tf = &mut *s.app.world.get_mut::<Transform>(walker_e[n]).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        set(&mut s, him, SIT_GROUND, 1.0);
+        set(&mut s, him, GROUND_POSE, 0.0);
+        if now(toss) {
+            trigger(&mut s, walker_e[0], "toss_coin");
+        }
+        if !before {
+            if now(beg[0]) || now(beg[1]) {
+                trigger(&mut s, him, BEG_SEATED);
+            }
+            if now(bless) {
+                trigger(&mut s, him, BLESS_SEATED);
+            }
+            if now(nod) {
+                trigger(&mut s, walker_e[0], NOD_YES);
+            }
+        }
+        if now(refuse) {
+            trigger(&mut s, walker_e[1], SHAKE_HEAD);
+        }
+        // The coin: shown in her fist from the toss to the let-go, falling, then his.
+        let held = t >= toss + 0.2 && t < out_at;
+        let vis = |s: &mut Stage, e: Entity, v: bool| {
+            let r = &mut s.app.world.get_mut::<MeshRenderer>(e).unwrap();
+            if r.visible != v {
+                r.visible = v;
+            }
+        };
+        vis(&mut s, in_her_fist, held);
+        if held {
+            let_go = Some(
+                s.app
+                    .world
+                    .get::<GlobalTransform>(in_her_fist)
+                    .unwrap()
+                    .translation(),
+            );
+        }
+        let cupped = s
+            .app
+            .world
+            .get::<GlobalTransform>(in_his_hand)
+            .unwrap()
+            .translation();
+        let into = if before {
+            bowl + DVec3::Y * 0.03
+        } else {
+            cupped
+        };
+        let fall = if t >= out_at && t < landed {
+            let u = (t - out_at) / (landed - out_at);
+            let_go.unwrap_or(into).lerp(into, u)
+        } else if before && t >= landed {
+            into
+        } else {
+            hidden
+        };
+        s.app
+            .world
+            .get_mut::<Transform>(falling)
+            .unwrap()
+            .translation = fall;
+        vis(&mut s, in_his_hand, !before && t >= landed && t < pocketed);
+        // He is already sitting when the scene opens.
+        if f == 0 {
+            for _ in 0..240 {
+                s.app.update();
+            }
+        }
+        s.app.update();
+        let wide = (DVec3::new(-0.6, 2.1, 6.4), DVec3::new(0.9, 1.0, -0.6));
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "alms_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    wide.0,
+                    wide.1,
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "door" => wide,
+                "coin" => (
+                    beggar + DVec3::new(0.75, 0.95, 1.55),
+                    beggar + DVec3::new(-0.15, 0.5, 0.35),
+                ),
+                "bless_side" => (
+                    beggar + DVec3::new(1.9, 1.0, 0.75),
+                    beggar + DVec3::new(0.0, 0.6, 0.0),
+                ),
+                "refused" => (
+                    beggar + DVec3::new(2.5, 1.35, 2.3),
+                    beggar + DVec3::new(-0.5, 0.8, 0.3),
+                ),
+                _ => (
+                    beggar + DVec3::new(0.8, 1.05, 2.6),
+                    beggar + DVec3::new(-0.2, 0.6, 0.3),
+                ),
             };
             s.shoot(&out.join(format!("{name}.png")), eye, target);
             s.shoot(&out.join(format!("{name}.png")), eye, target);

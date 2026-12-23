@@ -1071,6 +1071,13 @@ compresses and stretches.
   `warm_hands_seated`; `FIRE_AT` is where the fire is in the sitter's frame. `generated_shots
   camp <rocketbox dir>` is a camp at dusk (`CAMP_OFF` leaves everyone standing, `CAMP_ONLY`,
   `CAMP_FILM`).
+- **Begging and blessing, sitting (`build/humanoid/camp.rs`).** Sitting in `on_ground`, fire
+  `beg_seated` (both hands cupped palm up at `ALMS_AT`, toward someone standing ahead and to
+  the right, the head raised to them and bobbing twice, 3.2 s) or `bless_seated` (the right
+  hand over the heart and a bow of the head, 2.4 s). They key the trunk, arms and head only,
+  like the camp clips. `generated_shots alms <rocketbox dir>` is a beggar by a church door: a
+  woman drops a coin in his hands and is blessed, a man shakes his head (`ALMS_OFF` leaves
+  him sitting still, `ALMS_ONLY`, `ALMS_FILM`).
 - **First aid where the body fell (`build/humanoid/first_aid.rs`).** On a body lying in
   `downed_back` (after `collapse_back` or a knockout), fire `leg_bound_downed` or
   `drink_given_downed` on the body with the helper's usual `bind_leg` or `give_drink`, the
