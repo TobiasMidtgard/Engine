@@ -1749,18 +1749,25 @@ fn draw_cabin(d: &mut Drawn, body: &Sculpt, cell: f32) {
     mesher::flip(&mut raw);
     let skin = |q: Vec3| body.plain(q);
     let belt_y = |z: f32| m.y_back(body.belt.at(m.z(z).0));
+    // Behind the glass the inner skin would hide the cabin, so it is cut away there, along
+    // the glass outline pushed out onto the skin with a margin. Cut exactly: dropping whole
+    // triangles left a saw-toothed headliner edge showing through the windshield.
+    let hole = |c: Vec3| {
+        let near = (body.plain(c) + cb.t).abs() - cell * 1.6;
+        if near > 0.0 {
+            return near;
+        }
+        let g = gradient(&skin, c, 0.004).normalize_or_zero();
+        (body.framed(c + g * cb.t) - cell * 0.6).max(near)
+    };
+    let cm = mesher::cut(&raw, &[&hole]);
+    let raw = cm.raw.clone();
     let meshes = split(
         &raw,
         2,
-        |c, _, _| {
-            // Behind the glass, the inner skin would hide the cabin: leave it out.
-            // A cell's margin round the glass, so no ragged scraps of it show through.
-            if (body.plain(c) + cb.t).abs() < cell * 1.6 {
-                let g = gradient(&skin, c, 0.004).normalize_or_zero();
-                let out = c + g * cb.t;
-                if body.framed(out) < cell * 0.6 {
-                    return None;
-                }
+        |c, _, t| {
+            if cm.side(0, t) < 0.0 {
+                return None;
             }
             let mesh = if c.y > belt_y(c.z) + 0.05 { 1 } else { 0 };
             Some(Assign { mesh, mode: 0 })
@@ -2360,6 +2367,117 @@ fn draw_truck_details(d: &mut Drawn, body: &Sculpt) {
                 ),
             );
         }
+    }
+    // The bed rails: find the top of each side wall by feeling down from above.
+    let zf = m.z_back(BED_Z0 + 0.06);
+    let zr = m.z_back(2.2);
+    let zmid = (zf + zr) * 0.5;
+    // The wall's outer face part way up, felt for from outside (the middle is the empty
+    // bed, so the usual search out from the centre line would miss it).
+    let yw = m.y_back(BED_FLOOR + 0.25);
+    let mut outer_x = b.width * 0.5 + 0.2;
+    while outer_x > 0.2 && body.plain(Vec3::new(outer_x, yw, zmid)) > 0.0 {
+        outer_x -= 0.004;
+    }
+    let wall_x = outer_x - 0.03;
+    // The highest solid point across the wall's thickness (the wall is thin, so one probe
+    // line could miss it and fall to the bed floor).
+    let rail_top = |z: f32| {
+        let mut best = b.clearance;
+        for i in 0..8 {
+            let x = outer_x - 0.005 - 0.01 * i as f32;
+            let mut y = b.clearance + b.height;
+            while y > best && body.plain(Vec3::new(x, y, z)) > 0.0 {
+                y -= 0.004;
+            }
+            best = best.max(y);
+        }
+        best
+    };
+    let ry = rail_top(zmid);
+    // Black caps along both rails.
+    for sx in [-1.0f32, 1.0] {
+        add(
+            d,
+            Mat::Trim,
+            rbox(
+                Vec3::new(sx * wall_x, ry + 0.008, zmid),
+                Vec3::new(0.045, 0.012, (zr - zf) * 0.5),
+                0.008,
+            ),
+        );
+    }
+    // A sports bar over the front of the bed: two hoops' legs on the rails, a crossbar
+    // with a forward brace each side, and a row of four lamp pods on top facing ahead.
+    let zb = m.z_back(BED_Z0 + 0.2);
+    let ryb = rail_top(zb);
+    let top = ryb + 0.42;
+    let xb = wall_x - 0.02;
+    let tube = 0.032;
+    let bar = Mat::Trim;
+    for sx in [-1.0f32, 1.0] {
+        let foot = Vec3::new(sx * xb, ryb + 0.01, zb);
+        let knee = Vec3::new(sx * (xb - 0.05), top - 0.06, zb - 0.03);
+        add(
+            d,
+            bar,
+            pipe(
+                &[foot, knee, Vec3::new(sx * (xb - 0.16), top, zb - 0.04)],
+                tube,
+                12,
+            ),
+        );
+        // Foot plate on the rail.
+        add(
+            d,
+            bar,
+            rbox(foot - Vec3::Y * 0.004, Vec3::new(0.05, 0.008, 0.07), 0.006),
+        );
+        // Brace back to the rail behind the hoop.
+        add(
+            d,
+            bar,
+            rod(
+                Vec3::new(sx * (xb - 0.04), top - 0.16, zb - 0.02),
+                Vec3::new(sx * xb, ryb + 0.01, zb + 0.42),
+                tube * 0.8,
+                10,
+            ),
+        );
+        add(
+            d,
+            bar,
+            rbox(
+                Vec3::new(sx * xb, ryb + 0.004, zb + 0.42),
+                Vec3::new(0.045, 0.008, 0.05),
+                0.006,
+            ),
+        );
+    }
+    add(
+        d,
+        bar,
+        rod(
+            Vec3::new(-(xb - 0.16), top, zb - 0.04),
+            Vec3::new(xb - 0.16, top, zb - 0.04),
+            tube,
+            12,
+        ),
+    );
+    for k in 0..4 {
+        let x = (k as f32 - 1.5) * 0.26;
+        let c = Vec3::new(x, top + 0.07, zb - 0.06);
+        add(d, Mat::Trim, rbox(c, Vec3::new(0.085, 0.045, 0.04), 0.015));
+        add(
+            d,
+            Mat::LampLens,
+            rbox(c - Vec3::Z * 0.038, Vec3::new(0.07, 0.033, 0.006), 0.01),
+        );
+        add(
+            d,
+            Mat::Trim,
+            rod(c - Vec3::Y * 0.04, c - Vec3::Y * 0.1, 0.012, 8),
+        );
     }
     // The tailgate handle.
     let yh = m.y_back(1.09);
