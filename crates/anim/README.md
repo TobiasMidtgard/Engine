@@ -944,6 +944,18 @@ compresses and stretches.
   `generated_shots loading <rocketbox dir>` is a road outside a village gate by an
   overturned cart (`LOADING_OFF` puts the body on the bed in a blink, `LOADING_ONLY`,
   `LOADING_FILM`).
+- **Taking a cloak off a body (`strip.rs`, `build/humanoid/strip.rs`).** Kneel the stripper
+  at `STRIPPER_AT` by the right shoulder of a body lying on its back, turned
+  `STRIPPER_TURN`, and fire `strip_cloak` on the stripper and `cloak_stripped` on the body
+  (`STRIP_SECS`; the body's root stays): a hand under the shoulder lifts it, the right arm is
+  drawn up out of its sleeve, the body is rolled away onto its left side and the cloak tugged
+  from under it, it is laid back, and the left arm is lifted and drawn across out of the
+  other sleeve. It ends lying as `on_stretcher` does. At `CLOAK_TAKEN_AT` (event
+  `cloak_off`) the body's `cloaked` drops to 0 and the stripper's `holding_cloak` goes to 1.
+  A stand-in wool cloak is drawn spread flat on the ground under a body with `cloaked` 1 and
+  bundled in the right hand with `holding_cloak` 1 (the game clears it). `generated_shots
+  cloak <rocketbox dir>` is an alley behind an inn (`CLOAK_OFF` jumps the cloak into the
+  hand, `CLOAK_ONLY`, `CLOAK_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires
