@@ -2189,7 +2189,7 @@ fn crew_ship(d: &mut CraftDesign, launcher: bool) -> u32 {
 pub fn missile() -> CraftDesign {
     let mut d = CraftDesign::new("Missile", CraftKind::Missile);
     d.livery = Livery {
-        primary: 0xd9dbd6,
+        primary: 0xaab0b6,
         secondary: 0x3b3f45,
         accent: 0xc9a227,
         trim: 0x6d7278,
@@ -2208,15 +2208,12 @@ pub fn missile() -> CraftDesign {
         None,
     );
     let warhead = d.add(
-        paint(
-            on(
-                part(
-                    PartKind::Warhead,
-                    &[("radius", 0.0825), ("length", 0.45), ("mass_kg", 11.0)],
-                ),
-                Attach::node("bottom"),
+        on(
+            part(
+                PartKind::Warhead,
+                &[("radius", 0.0825), ("length", 0.45), ("mass_kg", 11.0)],
             ),
-            2,
+            Attach::node("bottom"),
         ),
         Some(seeker),
     );
@@ -2285,6 +2282,7 @@ pub fn missile() -> CraftDesign {
         ),
         Some(motor),
     );
+    missile_marks(&mut d);
     d
 }
 
@@ -2458,6 +2456,18 @@ fn van_marks(d: &mut CraftDesign) {
         Vec3::new(0.0, -0.18, 0.45),
         &Decal::new(5, 0.3, DECAL_ACCENT, GOLD).stretched(1.05),
     );
+}
+
+fn missile_marks(d: &mut CraftDesign) {
+    // Stencils down both flanks, between the fins (made-up maker and type).
+    let guidance = nth(d, PartKind::Tube, 0);
+    let motor = nth(d, PartKind::Booster, 0);
+    let name = Decal::text("NORDSKY NM-9", 0.042, DECAL_SECONDARY).turned(-90.0);
+    let case = Decal::text("MOTOR MK 3", 0.034, DECAL_SECONDARY).turned(-90.0);
+    for side in [Vec3::Z, Vec3::NEG_Z] {
+        mark(d, guidance, Vec3::Y * -0.08, side, Vec3::Y, &name);
+        mark(d, motor, Vec3::Y * 0.3, side, Vec3::Y, &case);
+    }
 }
 
 fn speedboat_marks(d: &mut CraftDesign) {

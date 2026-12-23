@@ -734,6 +734,23 @@ fn tube(d: &mut Drawn, p: &Params, paint: Paint) {
             }
         }
     }
+    // A missile's guidance section: the raceway down its back and an access panel.
+    if rmax < 0.15 && (rt - rb).abs() < 1e-3 && l > rmax * 3.0 && sq < 0.05 {
+        raceway(d, rmax, -l * 0.5, l * 0.5, paint.own);
+        d.add(Mat::Gunmetal, ring(l * 0.5 - 0.01, rt, 0.02, 0.0015, seg));
+        let rad = |_y: f32| rmax;
+        for a in [PI * 0.5, PI * 1.5] {
+            d.add(
+                Mat::Satin(0x5d6168),
+                merged([
+                    lathe_plate(rad, a, l * 0.1 + l * 0.17, rmax * 0.9, 0.006, 0.0, 0.0015),
+                    lathe_plate(rad, a, l * 0.1 - l * 0.17, rmax * 0.9, 0.006, 0.0, 0.0015),
+                    lathe_plate(rad, a + 0.45, l * 0.1, 0.006, l * 0.34, 0.0, 0.0015),
+                    lathe_plate(rad, a - 0.45, l * 0.1, 0.006, l * 0.34, 0.0, 0.0015),
+                ]),
+            );
+        }
+    }
     // Frame rings at the joints of big tubes (an airliner's skin runs smooth over them).
     if rt.max(rb) > 0.3 && sq < 0.05 && windows == 0 {
         d.add(Mat::Gunmetal, ring(-l * 0.5 + 0.03, rb, 0.05, 0.006, seg));
@@ -842,6 +859,53 @@ fn warhead(d: &mut Drawn, p: &Params, paint: Paint) {
         );
     }
     d.add(Mat::Gunmetal, ring(-l * 0.5 + 0.015, r, 0.03, 0.002, seg));
+    if r < 0.15 {
+        raceway(d, r, -l * 0.5, l * 0.1, paint.own);
+    }
+}
+
+/// A missile's raceway: the half-round fairing down its back (+X) over the wiring from the
+/// guidance section to the fins' actuators, from `y0` to `y1` on a body of radius `r`.
+fn raceway(d: &mut Drawn, r: f32, y0: f32, y1: f32, paint: u32) {
+    let (w, h) = (r * 0.24, r * 0.15);
+    let prof: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let a = k as f32 / 8.0 * PI;
+            (-a.cos() * w, r - 0.002 + a.sin() * h)
+        })
+        .collect();
+    let rows: Vec<Vec<Vec3>> = [y0, y0 + h, y1 - h, y1]
+        .iter()
+        .enumerate()
+        .map(|(i, &y)| {
+            // Taper both ends down onto the skin.
+            let k = if i == 0 || i == 3 { 0.15 } else { 1.0 };
+            prof.iter()
+                .map(|&(z, x)| Vec3::new(r + (x - r) * k, y, z * (0.6 + 0.4 * k)))
+                .collect()
+        })
+        .collect();
+    let mut m = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(j as f32 / 8.0, i as f32)
+    });
+    orient(&mut m, |p| Vec3::new(p.x, 0.0, p.z));
+    d.add(Mat::Satin(paint), m);
+}
+
+/// A launch hanger (the T-shaped lug that rides the launcher's rail) on a missile's back.
+fn hanger(r: f32, y: f32) -> Mesh {
+    merged([
+        rbox(
+            Vec3::new(r + r * 0.2, y, 0.0),
+            Vec3::new(r * 0.16, r * 0.2, r * 0.09),
+            r * 0.03,
+        ),
+        rbox(
+            Vec3::new(r + r * 0.4, y, 0.0),
+            Vec3::new(r * 0.05, r * 0.32, r * 0.22),
+            r * 0.02,
+        ),
+    ])
 }
 
 fn booster(d: &mut Drawn, p: &Params, paint: Paint) {
@@ -859,12 +923,35 @@ fn booster(d: &mut Drawn, p: &Params, paint: Paint) {
             30.0,
         ),
     );
-    for k in 1..4 {
-        let y = yb + r * 0.35 + (l - r * 0.35) * k as f32 / 4.0;
+    if l > r * 14.0 && r < 0.2 {
+        // A missile's motor: one welded case with a brown band (live propellant) near its
+        // head, the raceway down its back, two launch hangers and an umbilical plug.
+        d.add(
+            Mat::Satin(0x7b4f2c),
+            ring(l * 0.5 - r * 0.9, r, r * 0.45, 0.0015, seg),
+        );
+        d.add(Mat::Gunmetal, ring(l * 0.5 - 0.01, r, 0.02, 0.0015, seg));
+        raceway(d, r, yb + r * 0.6, l * 0.5, paint.own);
         d.add(
             Mat::Gunmetal,
-            ring(y, r, (r * 0.06).max(0.04), r * 0.012, seg),
+            merged([hanger(r, l * 0.5 - r * 2.2), hanger(r, yb + l * 0.42)]),
         );
+        d.add(
+            Mat::Gunmetal,
+            rbox(
+                Vec3::new(r * 1.12, l * 0.5 - r * 3.4, r * 0.32),
+                Vec3::new(r * 0.12, r * 0.22, r * 0.12),
+                r * 0.04,
+            ),
+        );
+    } else {
+        for k in 1..4 {
+            let y = yb + r * 0.35 + (l - r * 0.35) * k as f32 / 4.0;
+            d.add(
+                Mat::Gunmetal,
+                ring(y, r, (r * 0.06).max(0.04), r * 0.012, seg),
+            );
+        }
     }
     // Aft skirt flaring to the base, then the nozzle.
     d.add(
