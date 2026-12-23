@@ -1321,6 +1321,73 @@ pub(crate) fn crime(f: &mut Foley, seen: bool, rng: &mut Noise) {
 mod tests {
     use super::*;
 
+    /// Every recorded cut played as `Rec::take` plays it, at the level its `rms` asks for: one
+    /// line per file (species, file, channels, cuts, median and worst level against asked, dB)
+    /// into `ENGINE_AUDIO_AUDIT` (a CSV path). Needs the recordings fetched.
+    ///
+    /// A cut's `rms` is of the file folded to mono as `TakeSound` folds it, the mean of its
+    /// channels. Measuring through ffmpeg's `-ac 1` instead ((L+R)/sqrt 2) puts a stereo file
+    /// 3 dB over what plays, and `-ac 2` on a mono one 3 dB under; this audit shows such a set
+    /// as its stereo and mono files sitting 3 dB apart. (Cuts that store a peak-based level, as
+    /// strikes and crackles do, spread wider by design.)
+    #[test]
+    #[ignore]
+    fn audit_take_levels() {
+        use crate::animal_takes::TakeSound;
+        let root =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fetched");
+        let out = std::env::var("ENGINE_AUDIO_AUDIT").unwrap_or_else(|_| "audit.csv".into());
+        let mut lines = vec!["species,file,channels,cuts,median_db,worst_db".to_string()];
+        let mut seen = std::collections::HashSet::new();
+        let files = all_files().chain(crate::animal_takes::all().iter());
+        for f in files {
+            if !seen.insert((f.species.clone(), f.file.clone())) {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(root.join(&f.file)) else {
+                continue;
+            };
+            let Some(rec) = crate::recordings::Recording::from_bytes(bytes.into()) else {
+                lines.push(format!("{},{},bad,0,0,0", f.species, f.file));
+                continue;
+            };
+            let mut db: Vec<f32> = Vec::new();
+            for c in f.cuts.iter().take(6) {
+                let Some(mut t) =
+                    TakeSound::filtered(48_000.0, &rec, *c, 1.0, 0.1 / c.rms, f.highpass_hz)
+                else {
+                    continue;
+                };
+                let mut buf = vec![0.0; (t.secs(48_000.0) * 48_000.0) as usize];
+                let n = t.fill(&mut buf);
+                if n == 0 {
+                    continue;
+                }
+                let rms = (buf[..n].iter().map(|v| v * v).sum::<f32>() / n as f32).sqrt();
+                db.push(20.0 * (rms / 0.1).max(1e-6).log10());
+            }
+            if db.is_empty() {
+                continue;
+            }
+            db.sort_by(f32::total_cmp);
+            let worst = if db[0].abs() > db[db.len() - 1].abs() {
+                db[0]
+            } else {
+                db[db.len() - 1]
+            };
+            lines.push(format!(
+                "{},{},{},{},{:.1},{:.1}",
+                f.species,
+                f.file,
+                rec.channels,
+                db.len(),
+                db[db.len() / 2],
+                worst
+            ));
+        }
+        std::fs::write(&out, lines.join("\n") + "\n").unwrap();
+    }
+
     #[test]
     fn a_things_record_says_what_it_is_made_of() {
         let h = Handled::of;
