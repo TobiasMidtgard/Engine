@@ -5,8 +5,10 @@
 //! from behind (the victim choked by nobody), lifting a body onto the shoulder and carrying
 //! it, the chest's lid, the lever, the pick in a lock and in a seam, the anvil, the bellows
 //! and the quench, setting a trap, reading tracks, skinning a kill, the bandage, the
-//! whetstone, rolling a body over, patting it down, taking its cloak, tying its wrists. Here the hero keeps a second animator of its own, never drawn, on the animation
-//! module's humanoid graph: the triggers and parameters the game gives the hero for those
+//! whetstone, rolling a body over, patting it down, taking its cloak, tying its wrists,
+//! hauling one tied up and marching them by the arm. Here the hero keeps a second animator of
+//! its own, never drawn, on the animation module's humanoid graph: the triggers and
+//! parameters the game gives the hero for those
 //! acts (and only those: the rig keeps its walks, climbs, swings and the bow) go to it, it
 //! plays them, and while it plays one its pose is laid over the rig's (`PostUpdate`, before
 //! the hands bend onto what they hold and before the pose is drawn), with the moments it marks
@@ -78,6 +80,8 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     (clips::PAT_DOWN, clips::PAT_DOWN, 0.2, 0.3),
     (clips::STRIP_CLOAK, clips::STRIP_CLOAK, 0.2, 0.3),
     (clips::TIE_WRISTS, clips::TIE_WRISTS, 0.2, 0.3),
+    // Hauling one tied up off their face to march them in (escort.rs).
+    (clips::HAUL_UP, clips::HAUL_UP, 0.25, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
@@ -108,6 +112,8 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::CAGED, clips::IN_CAGE, false),
     (clips::SKIN, clips::SKINNING, false),
     (clips::CHILL, clips::SHIVERING, true),
+    // A captive's arm and the cord at their wrists, marching them (escort.rs).
+    (clips::ESCORTING, clips::ESCORT_HOLD, true),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[

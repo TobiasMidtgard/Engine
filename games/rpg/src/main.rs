@@ -58,6 +58,7 @@ mod doors;
 mod down;
 mod drag;
 mod enchanter;
+mod escort;
 mod farmer;
 mod film;
 mod fishing;
@@ -413,6 +414,7 @@ fn main() {
     strip::register(&mut app);
     frisk::register(&mut app);
     bound::register(&mut app);
+    escort::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);

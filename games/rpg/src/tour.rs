@@ -7774,22 +7774,25 @@ fn steps() -> Vec<Step> {
                 settle_the_law(w);
                 to_hour(w, 15.5);
                 plain_for_tour(w);
-                match grass_spot(w) {
+                // By Halfbell first: the ground's cover is painted round the hero, so the tall
+                // grass near Halfbell is only known once the hero is there.
+                before_the_lockup(w);
+                do_soon(w, 10, |w| match grass_spot(w) {
                     Some((spot, to_farm)) => {
                         hero_at(w, spot, to_farm.as_vec3(), 2.6, -0.06);
                         crouch_soon(w);
                         do_soon(w, 4, |w| walker_passes(w, "352"));
                     }
                     None => tracing::warn!("tour: no tall grass near Halfbell"),
-                }
-                do_soon(w, 8, |w| turn_camera(w, 0.5, 2.6, -0.06));
-                do_soon(w, 40, light_note);
-                do_soon(w, 76, |w| {
+                });
+                do_soon(w, 18, |w| turn_camera(w, 0.5, 2.6, -0.06));
+                do_soon(w, 50, light_note);
+                do_soon(w, 86, |w| {
                     light_note(w);
                     log_walker(w, "352");
                 });
             },
-            frames: 80,
+            frames: 90,
             check: None,
         },
         Step {
@@ -7869,6 +7872,8 @@ fn steps() -> Vec<Step> {
                 to_hour(w, 10.75);
                 plain_for_tour(w);
                 stolen_coat(w);
+                bring(w, "orm", ORM);
+                bring(w, "edda", "Edda Brand");
                 orm_in_the_lane(w);
                 crouch_soon(w);
                 do_soon(w, 6, |w| turn_camera(w, 0.7, 2.3, -0.3));
@@ -7922,6 +7927,8 @@ fn steps() -> Vec<Step> {
                 crouch(w, false);
                 let inside = marsh_point(w, 1.2, 0.6);
                 hero_at(w, inside, (marsh_door(w) - inside).as_vec3(), 2.0, -0.2);
+                bring(w, "orm", ORM);
+                bring(w, "edda", "Edda Brand");
                 orm_indoors(w);
                 edda_at_the_door(w);
                 do_soon(w, 3, |w| {
@@ -8251,6 +8258,7 @@ fn steps() -> Vec<Step> {
                 to_hour(w, 16.9);
                 plain_for_tour(w);
                 cords_for_tour(w);
+                bring(w, "edda", "Edda Brand");
                 if named(w, SORREL).is_none() {
                     let p = lane_at(w, -6.0, 30.0);
                     call(
@@ -8369,6 +8377,7 @@ fn steps() -> Vec<Step> {
             // watch".
             enter: |w| {
                 close_menus(w);
+                bring(w, "edda", "Edda Brand");
                 let Some(edda) = named(w, "Edda Brand") else {
                     tracing::warn!("tour: no Edda Brand");
                     return;
@@ -8552,6 +8561,258 @@ fn steps() -> Vec<Step> {
             frames: 190,
             check: None,
         },
+        Step {
+            name: "381_tied_and_awake",
+            // Round 44, marched in. Old Sorrel again (out of the lockup for the tour), lying
+            // tied on her face in the West End lane and awake, swearing; the hero at her right
+            // shoulder: "Haul Old Sorrel up".
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 17.2);
+                plain_for_tour(w);
+                fresh_sorrel(w);
+                bring(w, "edda", "Edda Brand");
+                if named(w, "Hild Saddler").is_none() {
+                    let p = lane_at(w, -2.0, 46.0);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": "hild", "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                do_soon(w, 3, |w| {
+                    sorrel_tied_awake(w);
+                    // Hild well off, out of the way till the march comes past.
+                    if let Some(hild) = named(w, "Hild Saddler") {
+                        let at = lane_at(w, -2.0, 46.0);
+                        let away = lane_at(w, -2.0, 56.0) - at;
+                        stand(w, hild, at, away);
+                    }
+                });
+                do_soon(w, 8, |w| {
+                    let Some(v) = named(w, SORREL) else { return };
+                    crate::bound::tie(w, None, v);
+                    crate::bound::lay_face_down(w, v);
+                    crate::bound::came_to(w, v);
+                    // By her right shoulder, a step back, looking down at her.
+                    let Some(t) = w.get::<Transform>(v).copied() else {
+                        return;
+                    };
+                    let head = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::Z);
+                    let right = head.cross(Vec3::Y).as_dvec3();
+                    let me = t.translation + right * 1.3 + head.as_dvec3() * 1.1;
+                    hero_at(w, me, (t.translation - me).as_vec3(), 2.6, -0.3);
+                });
+                do_soon(w, 12, |w| turn_camera(w, 0.9, 2.8, -0.3));
+                do_soon(w, 36, |w| log_march(w, "381"));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "382_hauled_to_her_knees",
+            // The hero takes her collar and the cord at her wrists and hauls: onto her knees
+            // (the animation's haul_up and hauled_up, round 87).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(v)) = (hero(w), named(w, SORREL)) else {
+                        return;
+                    };
+                    if !crate::escort::haul_up(w, h, v) {
+                        tracing::warn!("tour: Sorrel not hauled up");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.3, 3.0, -0.2));
+                do_soon(w, 44, |w| log_march(w, "382"));
+            },
+            frames: 46,
+            check: None,
+        },
+        Step {
+            name: "383_on_her_feet",
+            // Up, turned by the rope to face the way the hero does, her right arm held above
+            // the elbow and her wrists tied behind her.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 2.5, 3.2, -0.12));
+                do_soon(w, 54, |w| log_march(w, "383"));
+            },
+            frames: 58,
+            check: None,
+        },
+        Step {
+            name: "384_marched_down_the_lane",
+            // Marched down the lane toward the watch post at a walk: "Ease off! You'll have my
+            // arm out."
+            enter: |w| {
+                close_menus(w);
+                // The camera first: the stick is pushed as the camera sees it.
+                do_soon(w, 2, |w| turn_camera(w, 2.0, 3.6, -0.1));
+                do_soon(w, 4, |w| {
+                    let d = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0)).as_vec3();
+                    stick_at(w, d, 1.0);
+                });
+                do_soon(w, 96, |w| log_march(w, "384"));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "385_folk_stare",
+            // Hild Saddler at the lane's side as they come by: "Is that Old Sorrel? Somebody's
+            // earned the bounty."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 1, |w| {
+                    let (Some(h), Some(hild)) = (hero(w), named(w, "Hild Saddler")) else {
+                        return;
+                    };
+                    let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+                    let down = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0))
+                        .with_y(0.0)
+                        .normalize_or(DVec3::Z);
+                    let side = down.cross(DVec3::Y);
+                    let at = me + down * 5.0 - side * 3.2;
+                    stand(w, hild, DVec3::new(at.x, me.y - 0.95, at.z), me - at);
+                    w.entity_mut(hild).remove::<engine_npc::errands::Errand>();
+                });
+                do_soon(w, 4, |w| {
+                    turn_camera(w, -2.3, 4.2, -0.12);
+                    let d = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0)).as_vec3();
+                    stick_at(w, d, 1.0);
+                });
+                do_soon(w, 46, |w| log_march(w, "385"));
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "386_her_purse_for_her_freedom",
+            // A few steps on she tries the hero: "Let me go and my purse is yours. 40 chits,
+            // and nobody need know." Take Old Sorrel's purse and let her go?
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    turn_camera(w, 2.7, 2.6, -0.1);
+                    let d = (lane_at(w, -6.5, 10.0) - lane_at(w, -6.5, 30.0)).as_vec3();
+                    stick_at(w, d, 1.0);
+                });
+                do_soon(w, 48, stick_off);
+                do_soon(w, 56, |w| log_march(w, "386"));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "387_let_go_she_bolts",
+            // Refused, and let go: a breath standing, then she bolts, her wrists still tied
+            // behind her, slowed by it.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                do_soon(w, 2, |w| {
+                    if let Some(v) = named(w, SORREL) {
+                        crate::escort::let_go(w, v, true);
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.0, 4.6, -0.14));
+                do_soon(w, 66, |w| log_march(w, "387"));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "388_caught_by_the_arm",
+            // Run down a few strides on: "Get your hands off me!" Held by the arm again and
+            // turned back toward the watch.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(v)) = (hero(w), named(w, SORREL)) else {
+                        return;
+                    };
+                    let Some(t) = w.get::<Transform>(v).copied() else {
+                        return;
+                    };
+                    let edda = lane_at(w, -7.0, 16.0);
+                    let to = (edda - t.translation).with_y(0.0).normalize_or(DVec3::Z);
+                    let me = t.translation - to * 0.8;
+                    hero_at(w, me, to.as_vec3(), 3.2, -0.12);
+                    if !crate::escort::take_arm(w, h, v) {
+                        tracing::warn!("tour: Sorrel not caught");
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 2.2, 3.4, -0.12));
+                do_soon(w, 8, |w| {
+                    let Some(v) = named(w, SORREL) else { return };
+                    let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
+                    let d = (lane_at(w, -7.0, 16.0) - at).as_vec3();
+                    stick_at(w, d, 1.0);
+                });
+                do_soon(w, 56, |w| log_march(w, "388"));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "389_handed_to_the_watch",
+            // Walked up to Edda Brand at the watch post: "Hand Old Sorrel over to the watch".
+            // "Old Sorrel, walked in on a rope! The board says 60 chits. Here."
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                bring(w, "edda", "Edda Brand");
+                let Some(edda) = named(w, "Edda Brand") else {
+                    tracing::warn!("tour: no Edda Brand");
+                    return;
+                };
+                let post = lane_at(w, -7.0, 16.0);
+                let up = lane_at(w, -7.0, 26.0) - post;
+                stand(w, edda, post, up);
+                w.entity_mut(edda).remove::<engine_npc::errands::Errand>();
+                let me = post + up.normalize_or(DVec3::Z) * 2.2;
+                hero_at(w, me, (post - me).as_vec3(), 3.4, -0.12);
+                do_soon(w, 6, |w| {
+                    let Some(edda) = named(w, "Edda Brand") else {
+                        return;
+                    };
+                    if !crate::bound::hand_over(w, edda) {
+                        tracing::warn!("tour: Sorrel not handed over");
+                    }
+                });
+                do_soon(w, 8, |w| {
+                    // The hero steps aside for Edda to come round.
+                    let Some(h) = hero(w) else { return };
+                    let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+                    let post = lane_at(w, -7.0, 16.0);
+                    let up = (lane_at(w, -7.0, 26.0) - post).normalize_or(DVec3::Z);
+                    let side = up.cross(DVec3::Y);
+                    let to = me - DVec3::Y * 0.95 + side * 1.4 + up * 0.6;
+                    hero_at(w, to, (post - to).as_vec3(), 3.6, -0.12);
+                });
+                do_soon(w, 10, |w| turn_camera(w, -0.5, 3.8, -0.12));
+                do_soon(w, 46, |w| log_march(w, "389"));
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "390_edda_marches_her_off",
+            // Edda walks round behind her, takes her arm and the cord and marches her off to
+            // Halfbell's lockup.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 60, |w| turn_camera(w, 0.3, 4.8, -0.12));
+                do_soon(w, 156, |w| log_march(w, "390"));
+            },
+            frames: 160,
+            check: None,
+        },
     ]
 }
 
@@ -8668,6 +8929,97 @@ fn log_bound(w: &mut World, tag: &str) {
          cords {cords}; blame {blame}",
         crate::bodies::carrying(w),
     );
+}
+
+/// Old Sorrel out of the lockup and back in the lane for round 44, unpaid for again.
+fn fresh_sorrel(w: &mut World) {
+    if named(w, SORREL).is_some() {
+        call(w, "game.people", json!({"remove": "old_sorrel"}));
+    }
+    if let Some(mut p) = w.get_resource_mut::<crate::bound::HeadsPaid>() {
+        p.paid.remove("old_sorrel");
+    }
+    if let Some(mut held) = w.get_resource_mut::<crate::blame::Held>() {
+        held.held.retain(|(n, _)| n != SORREL);
+    }
+    let p = lane_at(w, -6.0, 30.0);
+    call(
+        w,
+        "game.people",
+        json!({"spawn": "old_sorrel", "at": [p.x, p.y, p.z]}),
+    );
+}
+
+/// Old Sorrel lying on her face in the lane, her wrists tied, calmed for the tour: laid so
+/// that, hauled up and turned, she faces down the lane toward the watch post (round 44).
+fn sorrel_tied_awake(w: &mut World) {
+    let Some(v) = named(w, SORREL) else {
+        tracing::warn!("tour: no {SORREL}");
+        return;
+    };
+    w.write_message(engine::world::MindEffect {
+        target: v,
+        kind: engine::world::MindKind::Calm,
+        secs: 900.0,
+        source: None,
+    });
+    let at = lane_at(w, -6.0, 30.0);
+    let down = (lane_at(w, -6.0, 10.0) - at)
+        .with_y(0.0)
+        .normalize_or(DVec3::Z);
+    // Hauled up she turns the haul's way; laid a quarter turn back from it.
+    let head = Quat::from_rotation_y(-engine_anim::build::humanoid::HAULED_TURN.to_radians())
+        * down.as_vec3();
+    if let Some(mut t) = w.get_mut::<Transform>(v) {
+        t.translation = at;
+        if let Some(q) = crate::alarm::facing_turn(head) {
+            t.rotation = q;
+        }
+    }
+    w.write_message(engine::world::animation::AnimationTrigger {
+        entity: v,
+        name: engine_anim::build::humanoid::TIED_FACE_DOWN.into(),
+    });
+    if let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(v) {
+        b.chits = b.chits.max(40);
+    }
+}
+
+/// What the march left (round 44).
+fn log_march(w: &mut World, tag: &str) {
+    let h = hero(w);
+    let reach = h.and_then(|h| crate::escort::reachable(w, h));
+    let march = crate::escort::summary(w);
+    let bound = crate::bound::summary(w);
+    let chits = h
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map_or(0, |b| b.chits);
+    let sorrel = named(w, SORREL);
+    let at = sorrel.and_then(|v| w.get::<Transform>(v).map(|t| t.translation));
+    let me = h.and_then(|h| {
+        w.get::<Transform>(h)
+            .map(|t| t.translation - DVec3::Y * 0.95)
+    });
+    let speed = sorrel
+        .and_then(|v| w.get::<engine::world::animation::AnimationParams>(v))
+        .map_or(-1.0, |p| p.get("speed"));
+    tracing::info!(
+        "tour {tag}: escort reach {reach:?}, escorting {:?}; {march}; {bound}; sorrel at \
+         {at:?} (speed {speed:.2}), hero at {me:?}, chits {chits}; blame {}",
+        crate::escort::escorting(w),
+        crate::blame::summary(w),
+    );
+}
+
+/// `id` from `game.people` brought in if they aren't here (a tour run with `--no-people`
+/// starts without the villagers).
+fn bring(w: &mut World, id: &str, name: &str) {
+    if named(w, name).is_none() {
+        call(w, "game.people", json!({"spawn": id}));
+    }
+    if named(w, name).is_none() {
+        tracing::warn!("tour: {name} could not be brought in");
+    }
 }
 
 /// Round 41's mark.

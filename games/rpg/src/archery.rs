@@ -266,6 +266,7 @@ fn arms_keys(world: &mut World, mut was: Local<(bool, bool)>) {
         .is_some_and(|t| t.out.how != engine_rpg::takedowns::How::Lethal)
         || crate::bodies::carrying(world).is_some()
         || crate::drag::dragging(world).is_some()
+        || crate::escort::escorting(world).is_some()
         || crate::strip::stripping(world).is_some();
     let mut a = world.resource_mut::<Arms>();
     if hands_on {

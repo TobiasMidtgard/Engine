@@ -936,7 +936,7 @@ fn liftable(world: &mut World, h: Entity) -> Option<Entity> {
             DVec2::new(d.x, d.z).length() <= HIDE_REACH_M
                 && d.y.abs() < 1.2
                 && person(world, *e)
-                && (body(world, *e).is_some() || crate::bound::bound(world, *e))
+                && (body(world, *e).is_some() || crate::bound::lying_tied(world, *e))
                 && !hidden(world, *e)
         })
         .min_by(|a, b| a.1.distance(me).total_cmp(&b.1.distance(me)))
@@ -990,6 +990,7 @@ fn offer_hide(world: &mut World) {
         || crate::takedown::busy(world)
         || crate::turn_over::rolling(world)
         || crate::drag::dragging(world).is_some()
+        || crate::escort::escorting(world).is_some()
         || crate::strip::stripping(world).is_some();
     let carried = world.get_resource::<Carrying>().map(|c| (c.body, c.phase));
     let now = match carried {

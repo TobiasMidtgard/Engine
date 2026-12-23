@@ -26,6 +26,9 @@
 //! * **Seen tying.** Anyone awake who sees the hero tying someone who isn't an outlaw cries out
 //!   ("Let go of her!"): a crime (`kidnapping`), them its witness.
 //!
+//! * **Marched.** One tied and awake can be hauled up and walked in by the arm instead
+//!   (escort.rs).
+//!
 //! Story events `bound` (actor the hero, target them), `cut_free` (actor whoever cut the cord,
 //! none if they worked free, target them) and `bounty_head` (actor the hero, target them, item
 //! `alive` or `dead`, amount the chits). As Red Dead Redemption's hog-tied bounties carried in
@@ -86,6 +89,8 @@ pub struct Bound {
     pub awake_h: Option<f64>,
     /// Face down (else on their side, put down off the shoulder).
     pub face_down: bool,
+    /// On their feet, tied (hauled up, escort.rs).
+    pub up: bool,
     cry: f32,
     cries: u32,
     controller: Option<CharacterController>,
@@ -140,6 +145,32 @@ struct BoundPrompt {
 /// Whether `e` lies tied.
 pub fn bound(world: &World, e: Entity) -> bool {
     world.get::<Bound>(e).is_some()
+}
+
+/// Whether `e` stands tied (hauled up, escort.rs).
+pub fn standing(world: &World, e: Entity) -> bool {
+    world.get::<Bound>(e).is_some_and(|b| b.up)
+}
+
+/// Whether `e` lies tied (to be lifted, carried, found).
+pub fn lying_tied(world: &World, e: Entity) -> bool {
+    world.get::<Bound>(e).is_some_and(|b| !b.up)
+}
+
+/// One tied is on their feet now (hauled up, escort.rs).
+pub(crate) fn stand(world: &mut World, e: Entity) {
+    if let Some(mut b) = world.get_mut::<Bound>(e) {
+        b.up = true;
+        b.face_down = false;
+    }
+}
+
+/// One tied lies on their face now (rolled onto it to be hauled up, escort.rs).
+pub(crate) fn lay_face_down(world: &mut World, e: Entity) {
+    if let Some(mut b) = world.get_mut::<Bound>(e) {
+        b.up = false;
+        b.face_down = true;
+    }
 }
 
 /// The body the hero is tying.
@@ -198,7 +229,7 @@ fn note(world: &mut World, kind: ToastKind, icon: &str, title: &str, text: &str)
 }
 
 /// "her", "him" or "them", by the body's look.
-fn them(world: &World, e: Entity) -> &'static str {
+pub(crate) fn them(world: &World, e: Entity) -> &'static str {
     let def = world.get::<crate::people::Person>(e).and_then(|p| {
         world
             .get_resource::<crate::people::People>()
@@ -296,6 +327,7 @@ fn busy(world: &World) -> bool {
         || crate::bodies::carrying(world).is_some()
         || crate::bodies::putting_away(world)
         || crate::drag::dragging(world).is_some()
+        || crate::escort::escorting(world).is_some()
         || crate::turn_over::rolling(world)
         || crate::takedown::busy(world)
         || crate::above::busy(world)
@@ -451,6 +483,7 @@ pub fn tie(world: &mut World, h: Option<Entity>, body: Entity) {
         since_h: now,
         awake_h: None,
         face_down,
+        up: false,
         cry: 2.0,
         cries: 0,
         controller,
@@ -519,6 +552,7 @@ pub fn cut_free(world: &mut World, by: Option<Entity>, e: Entity) {
     let Some(b) = world.get::<Bound>(e).copied() else {
         return;
     };
+    crate::escort::released(world, e);
     param(world, e, WRISTS_BOUND, 0.0);
     let mut ent = world.entity_mut(e);
     ent.remove::<Bound>();
@@ -530,7 +564,9 @@ pub fn cut_free(world: &mut World, by: Option<Entity>, e: Entity) {
     }
     let awake = crate::bodies::body(world, e).is_none();
     if awake {
-        crate::takedown::get_up(world, e, b.face_down);
+        if !b.up {
+            crate::takedown::get_up(world, e, b.face_down);
+        }
         if let Some(mut brain) = world.get_mut::<NpcBrain>(e)
             && matches!(brain.order, Some(NpcOrder::Hold { .. }) | None)
         {
@@ -545,6 +581,41 @@ pub fn cut_free(world: &mut World, by: Option<Entity>, e: Entity) {
     });
 }
 
+/// One standing tied runs for it (escort.rs): their walking given back, the cord still on.
+pub(crate) fn slip(world: &mut World, e: Entity) {
+    let Some(b) = world.get::<Bound>(e).copied() else {
+        return;
+    };
+    let mut ent = world.entity_mut(e);
+    ent.remove::<Bound>();
+    if let Some(c) = b.controller {
+        ent.insert(c);
+    }
+    if let (Some(was), Some(mut n)) = (b.active, ent.get_mut::<engine_npc::Npc>()) {
+        n.active = was;
+    }
+    if let Some(mut brain) = world.get_mut::<NpcBrain>(e)
+        && matches!(brain.order, Some(NpcOrder::Hold { .. }))
+    {
+        brain.order = None;
+    }
+}
+
+/// Marched to the lockup's door by `watch` (escort.rs): walking again, the cord on, and in.
+pub(crate) fn into_custody(world: &mut World, watch: Entity, captive: Entity) {
+    if let Some(b) = world.get::<Bound>(captive).copied() {
+        let mut ent = world.entity_mut(captive);
+        ent.remove::<Bound>();
+        if let Some(c) = b.controller {
+            ent.insert(c);
+        }
+        if let (Some(was), Some(mut n)) = (b.active, ent.get_mut::<engine_npc::Npc>()) {
+            n.active = was;
+        }
+    }
+    crate::blame::walk_in(world, watch, captive);
+}
+
 /// Ends tying where it is.
 fn done(world: &mut World) {
     world.remove_resource::<Tying>();
@@ -552,7 +623,7 @@ fn done(world: &mut World) {
 
 /// Whoever awake sees the hero tying someone who isn't an outlaw cries out: a crime, with them
 /// its witness. Who did.
-fn eyes_on(world: &mut World, h: Entity, body: Entity) -> Option<Entity> {
+pub(crate) fn eyes_on(world: &mut World, h: Entity, body: Entity) -> Option<Entity> {
     if outlaw(world, body) {
         return None;
     }
@@ -586,7 +657,7 @@ fn eyes_on(world: &mut World, h: Entity, body: Entity) -> Option<Entity> {
         ToastKind::Bad,
         "ui_search",
         &format!("{speaker} saw you at it"),
-        "Seen tying someone up: the hue is up.",
+        "Seen taking someone captive: the hue is up.",
     );
     Some(who)
 }
@@ -667,7 +738,8 @@ fn tied_up(world: &mut World, mut next: Local<f32>) {
         .collect();
     for (e, mut b) in all {
         let Some(woke) = b.awake_h else { continue };
-        if crate::bodies::body(world, e).is_some() || crate::bodies::hidden(world, e) {
+        // On their feet they talk as they are marched (escort.rs).
+        if b.up || crate::bodies::body(world, e).is_some() || crate::bodies::hidden(world, e) {
             continue;
         }
         let on_shoulder = carried == Some(e);
@@ -717,6 +789,7 @@ fn see_the_tied(world: &mut World, mut next: Local<f32>, mut told: Local<Vec<(En
                 && !crate::bodies::hidden(world, *e)
                 && carried != Some(*e)
                 && !in_custody(world, *e)
+                && !crate::escort::marched(world, *e)
         })
         .collect();
     if tied.is_empty() {
@@ -834,7 +907,7 @@ fn freeing(world: &mut World) {
             continue;
         };
         if (fp - cp).with_y(0.0).length() < 1.3 {
-            if fr.beside == 0.0 {
+            if fr.beside == 0.0 && !standing(world, fr.captive) {
                 kneel(world, f, true);
             }
             fr.beside += dt;
@@ -898,10 +971,16 @@ fn captive_on_shoulder(world: &World) -> Option<Entity> {
     (bound(world, c.body) || crate::bodies::body(world, c.body).is_some()).then_some(c.body)
 }
 
+/// What the hero would hand the watch: on the shoulder, or marched by the arm.
+fn captive_in_hand(world: &World) -> Option<Entity> {
+    captive_on_shoulder(world).or_else(|| crate::escort::marching(world))
+}
+
 /// Hands what is on the hero's shoulder to `watch`: set down at their feet, and dealt with
-/// once it lies there ([`handed`]).
+/// once it lies there ([`handed`]). One marched by the arm is let go before them and dealt
+/// with there and then.
 pub fn hand_over(world: &mut World, watch: Entity) -> bool {
-    let Some(captive) = captive_on_shoulder(world) else {
+    let Some(captive) = captive_in_hand(world) else {
         return false;
     };
     let Some(h) = hero(world) else { return false };
@@ -909,6 +988,19 @@ pub fn hand_over(world: &mut World, watch: Entity) -> bool {
     if let (Some(me), Some(w)) = (feet(world, h), at(world, watch)) {
         let to = (w - me).as_vec3().with_y(0.0).normalize_or(Vec3::NEG_Z);
         crate::flow::face(world, h, to);
+    }
+    if crate::escort::marching(world) == Some(captive) {
+        crate::escort::let_go(world, captive, false);
+        if let (Some(w), Some(c)) = (at(world, watch), at(world, captive)) {
+            let to = (c - w).as_vec3().with_y(0.0).normalize_or(Vec3::NEG_Z);
+            if let Some(mut t) = world.get_mut::<Transform>(watch)
+                && let Some(q) = crate::alarm::facing_turn(to)
+            {
+                t.rotation = q;
+            }
+        }
+        handed(world, captive, watch);
+        return true;
     }
     crate::bodies::put_down(world, None);
     let stay = at(world, watch)
@@ -961,6 +1053,8 @@ pub fn handed(world: &mut World, captive: Entity, watch: Entity) {
             }
             let line = if dead {
                 format!("{name}. Dead's half the price, but it'll do. Here.")
+            } else if standing(world, captive) {
+                format!("{name}, walked in on a rope! The board says {pay} chits. Here.")
             } else {
                 format!("{name}, trussed like a goose! The board says {pay} chits. Here.")
             };
@@ -1040,8 +1134,14 @@ pub fn handed(world: &mut World, captive: Entity, watch: Entity) {
     }
 }
 
-/// One tied, stood up by the watch and walked to the lockup, the cord on till let out.
+/// One tied, stood up by the watch and marched to the lockup by the arm (escort.rs), the cord
+/// on till let out.
 fn take_in(world: &mut World, watch: Entity, captive: Entity) {
+    // Out cold still: they wake to it.
+    engine_rpg::potions::rouse(world, captive, "out_cold");
+    if crate::escort::march_in(world, watch, captive) {
+        return;
+    }
     if let Some(b) = world.get::<Bound>(captive).copied() {
         let mut ent = world.entity_mut(captive);
         ent.remove::<Bound>();
@@ -1051,10 +1151,10 @@ fn take_in(world: &mut World, watch: Entity, captive: Entity) {
         if let (Some(was), Some(mut n)) = (b.active, ent.get_mut::<engine_npc::Npc>()) {
             n.active = was;
         }
-        crate::takedown::get_up(world, captive, b.face_down);
+        if !b.up {
+            crate::takedown::get_up(world, captive, b.face_down);
+        }
     }
-    // Out cold still: they wake to it.
-    engine_rpg::potions::rouse(world, captive, "out_cold");
     crate::blame::take_in(world, watch, captive);
 }
 
@@ -1085,7 +1185,7 @@ fn cords_off(world: &mut World, mut next: Local<f32>) {
         .map(|(e, _)| e)
         .collect();
     for e in corded {
-        if Some(e) == taking || in_custody(world, e) {
+        if Some(e) == taking || in_custody(world, e) || crate::escort::loose(world, e) {
             continue;
         }
         param(world, e, WRISTS_BOUND, 0.0);
@@ -1105,7 +1205,7 @@ fn offer(world: &mut World) {
         },
         watch: None,
     };
-    let hand_now = match captive_on_shoulder(world) {
+    let hand_now = match captive_in_hand(world) {
         Some(c) if !world.contains_resource::<Handing>() => match watch_near(world, h) {
             Some(w) => BoundPrompt {
                 hand: true,
@@ -1234,7 +1334,9 @@ pub fn summary(world: &mut World) -> String {
                 } else {
                     ", out cold"
                 },
-                if b.face_down {
+                if b.up {
+                    ", standing"
+                } else if b.face_down {
                     ", face down"
                 } else {
                     ", on side"
@@ -1507,12 +1609,9 @@ mod tests {
                 .contains("old_sorrel")
         );
         assert_eq!(head_price(&app.world, sorrel, true), None, "once");
-        assert!(!bound(&app.world, sorrel), "stood up for the walk");
         assert!(
-            app.world
-                .get::<engine_npc::errands::Errand>(sorrel)
-                .is_some_and(|e| e.name.starts_with("blame.")),
-            "walked to the lockup"
+            crate::escort::marched(&app.world, sorrel),
+            "marched to the lockup by the arm"
         );
         assert_eq!(
             app.world

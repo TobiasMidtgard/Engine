@@ -382,7 +382,7 @@ fn step(world: &mut World, i: &mut Inquiry, now: f64) {
             }
             if gone {
                 end(world, i);
-            } else if inside || now - since > TAKE_S {
+            } else if inside || (now - since > TAKE_S && !crate::escort::marched(world, who)) {
                 lock_up(world, i, who);
             }
         }
@@ -680,8 +680,36 @@ fn blame(world: &mut World, i: &mut Inquiry, who: Entity, found: &[String], now:
 /// The watch walks `who` to Halfbell's lockup without a search: one brought in tied for a
 /// bounty (bound.rs). Held there [`HELD_H`] as the rest are.
 pub fn take_in(world: &mut World, watch: Entity, who: Entity) {
+    open_taking(world, watch, who);
+    walk_in(world, watch, who);
+}
+
+/// The watch has `who` to take to the lockup (the door opened for them): locked in once
+/// inside. They are walked there by [`walk_in`], or marched by the arm first (escort.rs).
+pub fn open_taking(world: &mut World, watch: Entity, who: Entity) {
     let now = secs(world);
     let at = pos(world, who).unwrap_or_default();
+    cell_door(world, true);
+    world
+        .get_resource_or_insert_with(Inquiries::default)
+        .open
+        .push(Inquiry {
+            owner: String::new(),
+            goods: Vec::new(),
+            at,
+            chest: None,
+            room: String::new(),
+            watch,
+            step: Step::Taking { who, since: now },
+            since: now,
+            queue: Vec::new(),
+        });
+}
+
+/// `who` walks into the lockup, the watch at their back (the time to get there counted from
+/// now).
+pub fn walk_in(world: &mut World, watch: Entity, who: Entity) {
+    let now = secs(world);
     let cell = cell_at(world);
     cell_door(world, true);
     errand(
@@ -703,20 +731,15 @@ pub fn take_in(world: &mut World, watch: Entity, who: Entity) {
         },
         WALK,
     );
-    world
-        .get_resource_or_insert_with(Inquiries::default)
-        .open
-        .push(Inquiry {
-            owner: String::new(),
-            goods: Vec::new(),
-            at,
-            chest: None,
-            room: String::new(),
-            watch,
-            step: Step::Taking { who, since: now },
-            since: now,
-            queue: Vec::new(),
-        });
+    if let Some(mut q) = world.get_resource_mut::<Inquiries>() {
+        for i in q.open.iter_mut() {
+            if let Step::Taking { who: w, since } = &mut i.step
+                && *w == who
+            {
+                *since = now;
+            }
+        }
+    }
 }
 
 /// Hands up and open before the chest, patting the air (animation's `placate`), or not.
@@ -872,6 +895,7 @@ pub fn in_the_cell_now(world: &mut World) {
         })
         .unwrap_or_default();
     for who in taking {
+        crate::escort::deliver_now(world, who);
         if let Some(mut t) = world.get_mut::<Transform>(who) {
             t.translation = cell;
         }
