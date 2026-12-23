@@ -108,6 +108,7 @@ mod rooms;
 pub mod rowing;
 pub mod rushing;
 pub mod samples;
+pub mod sand;
 pub mod service;
 pub mod shops;
 pub mod shots;
@@ -381,7 +382,11 @@ impl Plugin for AudioPlugin {
                     systems::play_footsteps,
                     systems::play_world_events,
                     water::play_splashes,
-                    (systems::weather_ambience, woods::woods_wind),
+                    (
+                        systems::weather_ambience,
+                        woods::woods_wind,
+                        sand::sandstorm_sounds,
+                    ),
                     (
                         fires::fire_ambience,
                         hearths::hearth_sounds,

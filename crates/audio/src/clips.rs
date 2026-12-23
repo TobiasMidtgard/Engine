@@ -1464,3 +1464,77 @@ fn render_calls(name: &str, calls: &[(&str, &str)]) {
         crate::save_wav(&dir.join(format!("{name}_{when}.wav")), &out, FS).unwrap();
     }
 }
+
+/// A sandstorm's wall coming over you in a 14 m/s wind (`sand.rs`): the wind alone before;
+/// after, the sand's grains rising as the dust thickens, the storm's roar in its body and the
+/// wall's dense head, then the body behind it. `ENGINE_AUDIO_CLIPS` names the folder.
+#[test]
+#[ignore]
+fn render_sandstorm_clips() {
+    use crate::ambience::{WindSound, WindTakes};
+    use crate::hail::Bed;
+    use crate::sand::{SAND_GRAIN_BEDS, SAND_ROAR_BEDS, grain_level, roar_level, upwind_dust};
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+    let mut recordings = crate::recordings::Recordings::with_root(root);
+    let secs = 26.0;
+    let wind = 14.0;
+    // Dust at the ears: clear, the wall's foot, its head, the body behind.
+    let dust = |t: f32| -> f32 {
+        let s = |a: f32, b: f32| ((t - a) / (b - a)).clamp(0.0, 1.0);
+        let up = s(4.0, 11.0) * 1.0 + s(11.0, 14.0) * 0.85 - s(18.0, 22.0) * 0.85;
+        up.max(0.0)
+    };
+    for after in [false, true] {
+        let mut w = WindSound::new(FS, 7).with_takes(WindTakes::gather(&mut recordings, true), 7);
+        w.set_param("speed", wind);
+        w.set_param("wind", wind);
+        let mut beds: Vec<(Bed, bool)> = Vec::new();
+        if after {
+            for (b, roar) in [(&SAND_GRAIN_BEDS[0], false), (&SAND_ROAR_BEDS[0], true)] {
+                let rec = recordings
+                    .wait(b.path, 10.0)
+                    .expect("fetched sand (cargo run -p fetch-assets -- audio)");
+                beds.push((Bed::new(&rec, b.from, b.to, b.rms, FS, 3).unwrap(), roar));
+            }
+        }
+        let block = (0.05 * FS) as usize;
+        let n = (secs * FS) as usize / block;
+        let mut out: Vec<f32> = Vec::with_capacity(n * block * 2);
+        let mut buf = vec![0.0; block * 2];
+        for i in 0..n {
+            let t = i as f32 * 0.05;
+            let mut mix = vec![0.0; block * 2];
+            buf.fill(0.0);
+            w.fill(&mut buf);
+            for (m, v) in mix.iter_mut().zip(&buf) {
+                *m += v;
+            }
+            for (bed, roar) in beds.iter_mut() {
+                // The wall comes on at 20 m/s: what is `d` m upwind now is here `d / 20` s on.
+                let coming = upwind_dust(Vec3::new(-wind, 0.0, 0.0), |d| dust(t + d / 20.0));
+                let level = if *roar {
+                    roar_level(dust(t).max(coming), wind, 0.0)
+                } else {
+                    grain_level(dust(t), wind, 0.0)
+                };
+                bed.set_param("level", level);
+                buf.fill(0.0);
+                bed.fill(&mut buf);
+                for (m, v) in mix.iter_mut().zip(&buf) {
+                    *m += v;
+                }
+            }
+            out.extend(mix);
+        }
+        let name = if after {
+            "sandstorm_after.wav"
+        } else {
+            "sandstorm_before.wav"
+        };
+        crate::save_wav(&dir.join(name), &out, FS).unwrap();
+    }
+}

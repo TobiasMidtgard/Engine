@@ -11143,3 +11143,21 @@ sha256 = "15e9a1e79fd59945ff620491856c818455c613c39621f7d399ac0ef3ea3ad270"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/InspectorJ/sounds/485009/"
 author = "InspectorJ"
+
+# Sandstorms: blowing sand
+# Sand (sand): Wind-blown sand flowing down a dune, close.
+[[file]]
+path = "audio/weather/sand/vrymaa_sand_825860.ogg"
+url = "https://cdn.freesound.org/previews/825/825860_13973196-hq.ogg"
+sha256 = "f2410af1e6aa5fe6f108279eb6f470d95d7ba7777e39436d5f0ca579047aeeee"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vrymaa/sounds/825860/"
+author = "Vrymaa"
+# Sand (sand): A sandstorm (a vintage film-library recording).
+[[file]]
+path = "audio/weather/sand/craigsmith_sand_438877.ogg"
+url = "https://cdn.freesound.org/previews/438/438877_2524442-hq.ogg"
+sha256 = "a186393de4a6cbc327381e4e7309c8f98453cca1280f5502f2965617ee2fb4f9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438877/"
+author = "craigsmith"
