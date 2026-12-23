@@ -32,6 +32,7 @@ pub mod collapse;
 pub mod collapsing;
 pub mod combat;
 pub mod companions;
+pub mod counting;
 pub mod cover;
 pub mod cowering;
 pub mod crafting;
@@ -338,6 +339,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<gestures::Gestures>()
             .init_resource::<knifepoint::Knifepoints>()
             .init_resource::<cowering::Fears>()
+            .init_resource::<counting::Counts>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -546,6 +548,7 @@ impl Plugin for AudioPlugin {
                                 gestures::gesture_sounds,
                                 knifepoint::knifepoint_sounds,
                                 cowering::fear_sounds,
+                                counting::counting_sounds,
                             ),
                                     ),
                                 ),
@@ -758,7 +761,8 @@ pub struct AudioSettings {
     /// `water` and `freed` story events).
     pub market: bool,
     /// Children at play: tag's laughter and shrieks, hide and seek's held-in giggles, a squeal
-    /// when found (`play.rs`, from the `play`, `tagged` and `found_you` story events).
+    /// when found (`play.rs`, from the `play`, `tagged` and `found_you` story events); the
+    /// seeker counting aloud to twenty through its hands (`counting.rs`).
     pub play: bool,
     /// A burning building's moments: a room catching, a flashover's whump and roar, a charred
     /// beam crashing down, windows bursting in the heat (`blaze.rs`, from the fire module's

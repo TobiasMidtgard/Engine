@@ -9568,6 +9568,58 @@ fn one_cowering_shakes_until_up_and_one_standing_scared_is_not_heard_panting() {
 }
 
 #[test]
+fn the_seeker_counts_aloud_and_stops_when_the_counting_stops() {
+    use engine_audio::counting::Counts;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -4.0),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -60.0),
+        ))
+        .id();
+    app.update();
+    for e in [near, far] {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set("count", 1.0);
+    }
+    app.update();
+    assert_eq!(app.world.resource::<Counts>().heard(), 1);
+    let counting = || {
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        msgs.iter_current_update_messages()
+            .find(|c| c.name == "play.counting")
+            .map(|c| c.voice)
+    };
+    let voice = counting().expect("a counting cue");
+    for _ in 0..30 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().is_playing(voice));
+    // Called off after a second: the voice stops.
+    app.world
+        .get_mut::<AnimationParams>(near)
+        .unwrap()
+        .set("count", 0.0);
+    for _ in 0..15 {
+        app.update();
+    }
+    assert!(!app.world.resource::<Audio>().is_playing(voice));
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
