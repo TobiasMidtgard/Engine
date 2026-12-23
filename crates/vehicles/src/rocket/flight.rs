@@ -1950,7 +1950,12 @@ pub fn blunt_cd(mach: f32) -> f32 {
     lerp_table(&TABLE, mach)
 }
 
+/// Air thinner than this (kg/m³, about 85 km up on Earth) counts as vacuum for the look of
+/// the exhaust.
+const VACUUM_KG_M3: f32 = 1.0e-5;
+
 /// Mass properties to the physics body and nozzles to the effects.
+#[allow(clippy::type_complexity)]
 pub fn rocket_mass_system(
     mut q: Query<(
         &mut Rocket,
@@ -1959,9 +1964,12 @@ pub fn rocket_mass_system(
         &mut Exhausts,
         &mut EngineState,
         &mut Collider,
+        Option<&VehicleForces>,
     )>,
 ) {
-    for (mut rocket, mut body, mut vehicle, mut exhausts, mut engine, mut collider) in &mut q {
+    for (mut rocket, mut body, mut vehicle, mut exhausts, mut engine, mut collider, forces) in
+        &mut q
+    {
         // Folding legs carry weight from the moment they lock.
         if rocket.legs >= 1.0 && !rocket.feet_out {
             rocket.feet_out = true;
@@ -2014,6 +2022,18 @@ pub fn rocket_mass_system(
                         ));
                     }
                 }
+            }
+        }
+        // In vacuum the plume balloons into a faint bell and leaves no smoke behind: no
+        // billowing cloud hanging over the Moon or trailing a spacecraft through space.
+        let kind = if forces.is_some_and(|f| f.frame.air.density < VACUUM_KG_M3) {
+            ExhaustKind::Thruster
+        } else {
+            ExhaustKind::Rocket
+        };
+        for x in exhausts.0.iter_mut() {
+            if x.kind != kind {
+                x.kind = kind;
             }
         }
         let mut k = 0;

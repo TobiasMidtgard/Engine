@@ -10,6 +10,7 @@ use engine_vehicles::VehicleTelemetry;
 use engine_vehicles::rocket::{
     AscentGuidance, BellyflopGuidance, BellyflopPhase, LandingGuidance, LandingPhase, Rocket,
 };
+use rocket_range::apollo::{LmPhase, LunarAscent, LunarLanding, UpPhase, a11, a11_up};
 use rocket_range::juno::{JunoAfterOrbit, JunoPhase, JunoTrip};
 use rocket_range::mars::{MarsLanding, MarsPhase};
 use rocket_range::mars_trip::{MarsAfterOrbit, MarsTrip, TripPhase, TripPlanets};
@@ -34,7 +35,7 @@ const PANEL: &str = r##"{
     {"text": "Mass {ship.mass_t:1} t   propellant {ship.prop_t:1} t", "style": {"font_size": 16, "color": "#d0dae6"}},
     {"text": "Δv  stage {ship.dv_stage:0} m/s ({ship.burn_s:0} s)   total {ship.dv_total:0} m/s", "style": {"font_size": 16, "color": "#9effa8"}},
     {"text": "Stage {ship.stage} of {ship.stages}: next  {ship.next}", "style": {"font_size": 16, "color": "#ffffff"}},
-    {"text": "T+ {ship.t:0} s   time ×{ship.warp:0}{ship.rails}", "style": {"font_size": 15, "color": "#8aa0b8"}}
+    {"text": "{ship.clock}   time ×{ship.warp:0}{ship.rails}", "style": {"font_size": 15, "color": "#8aa0b8"}}
   ]
 }"##;
 
@@ -92,6 +93,7 @@ pub fn update(
     bodies: Query<(&Transform, &engine::world::physics::Velocity)>,
     starship: Query<&StarshipFlight>,
     returns: Query<&BellyflopGuidance>,
+    apollo: (Query<&LunarLanding>, Query<&LunarAscent>),
 ) {
     let Some(ship) = range.shown().filter(|&e| ships.contains(e)).or(range.ship) else {
         return;
@@ -116,7 +118,13 @@ pub fn update(
     let next = seq
         .get(rocket.next_stage)
         .map_or("nothing left".to_string(), |s| s.name.clone());
+    // Apollo's lander and Columbia: heights over Tranquility Base's level, Apollo's clock.
+    let down = apollo.0.get(ship).ok();
+    let up = apollo.1.iter().find(|m| m.lm == ship || m.csm == ship);
+    let lunar = down.is_some() || up.is_some();
     let phase = match (guidance, landing) {
+        _ if down.is_some() => down.map_or(String::new(), |m| capital(lm_phase(m.phase))),
+        _ if up.is_some() => up.map_or(String::new(), |m| capital(up_phase(m))),
         _ if mars.is_some() => mars.map_or(String::new(), |m| capital(mars_phase(m.phase))),
         (_, Some(l)) => format!("Booster coming home: {}", landing_phase(l)),
         _ if returns.contains(ship) => returns.get(ship).map_or(String::new(), |b| {
@@ -138,7 +146,8 @@ pub fn update(
     use serde_json::json;
     set(&mut data, "name", json!(rocket.design.name));
     set(&mut data, "phase", json!(phase));
-    set(&mut data, "alt_km", json!(tel.altitude_m / 1e3));
+    let base = if lunar { a11::SITE_HEIGHT_M } else { 0.0 };
+    set(&mut data, "alt_km", json!((tel.altitude_m - base) / 1e3));
     set(&mut data, "v_orbit", json!(v_orbit));
     set(&mut data, "v_surface", json!(tel.speed));
     set(&mut data, "climb", json!(climb));
@@ -149,7 +158,18 @@ pub fn update(
     set(
         &mut data,
         "apsides",
-        json!(if !tel.apoapsis_m.is_finite() || tel.apoapsis_m > 1.0e11 {
+        json!(if lunar && tel.periapsis_m < base - 50_000.0 {
+            format!(
+                "High point {:.1} km   falling to the ground",
+                (tel.apoapsis_m - base).max(0.0) / 1e3
+            )
+        } else if lunar {
+            format!(
+                "High point {:.1} km   low point {:.1} km",
+                (tel.apoapsis_m - base) / 1e3,
+                (tel.periapsis_m - base) / 1e3
+            )
+        } else if !tel.apoapsis_m.is_finite() || tel.apoapsis_m > 1.0e11 {
             format!(
                 "Escape path   periapsis {:.1} km",
                 apsis_km(tel.periapsis_m)
@@ -178,6 +198,14 @@ pub fn update(
     set(&mut data, "stages", json!(seq.len()));
     set(&mut data, "next", json!(next));
     set(&mut data, "t", json!(t));
+    let get = down
+        .map(|m| a11::PDI_S + m.t)
+        .or_else(|| up.map(|m| m.get(clock.seconds)));
+    set(
+        &mut data,
+        "clock",
+        json!(get.map_or(format!("T+ {t:.0} s"), |g| format!("GET {}", clock_text(g)))),
+    );
     set(&mut data, "warp", json!(clock.warp));
     set(
         &mut data,
@@ -799,6 +827,106 @@ pub fn update_juno(
             .checked_sub(4 - i)
             .and_then(|k| m.notes.get(k))
             .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+fn lm_phase(p: LmPhase) -> &'static str {
+    match p {
+        LmPhase::Braking => "P63 braking: the descent engine slowing Eagle out of orbit",
+        LmPhase::Approach => "P64 approach: windows forward, the site in view",
+        LmPhase::Landing => "P66 landing: Armstrong flying it down by hand",
+        LmPhase::Contact => "contact light",
+        LmPhase::Down => "down at Tranquility Base",
+        LmPhase::Failed => "landing failed",
+    }
+}
+
+fn up_phase(m: &LunarAscent) -> &'static str {
+    match m.phase {
+        UpPhase::Surface => "at Tranquility Base, waiting for liftoff",
+        UpPhase::Ascent => "P12 ascent: the ascent engine climbing to orbit",
+        UpPhase::Coast if m.burning().is_some() => "rendezvous burn on the thrusters",
+        UpPhase::Coast => "coelliptic rendezvous: closing on Columbia from below",
+        UpPhase::Approach => "braking and docking with Columbia",
+        UpPhase::Docked => "docked with Columbia",
+        UpPhase::Failed => "flight back up failed",
+    }
+}
+
+/// The right-hand panel on Apollo 11's landing and the flight back up to Columbia.
+pub fn update_apollo(
+    clock: Res<SpaceClock>,
+    mut data: ResMut<UiData>,
+    downs: Query<&LunarLanding>,
+    ups: Query<&LunarAscent>,
+) {
+    use serde_json::json;
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    let notes: Vec<(f64, String)> = if let Some(m) = downs.iter().next() {
+        set(&mut data, "title", "Apollo 11: Eagle to the Moon".into());
+        let get = a11::PDI_S + m.t;
+        set(
+            &mut data,
+            "phase",
+            format!("GET {}   {}", clock_text(get), capital(lm_phase(m.phase))),
+        );
+        let next = m.log.last().map_or(String::new(), |l| {
+            format!(
+                "{:.0} m over the site's level, {:.0} m/s forward, {:+.1} m/s, {:.0} kg left",
+                l.altitude_m, l.forward_mps, l.climb_mps, l.propellant_kg
+            )
+        });
+        set(&mut data, "next", next);
+        m.notes
+            .iter()
+            .map(|(t, w)| (a11::PDI_S + t, w.clone()))
+            .collect()
+    } else if let Some(m) = ups.iter().next() {
+        set(
+            &mut data,
+            "title",
+            "Apollo 11: Eagle back to Columbia".into(),
+        );
+        let get = m.get(clock.seconds);
+        set(
+            &mut data,
+            "phase",
+            format!("GET {}   {}", clock_text(get), capital(up_phase(m))),
+        );
+        let columbia = if m.range_m < 1.0e7 {
+            if m.range_m >= 2_000.0 {
+                format!(", Columbia {:.1} km away", m.range_m / 1e3)
+            } else {
+                format!(", Columbia {:.0} m away", m.range_m)
+            }
+        } else {
+            String::new()
+        };
+        let next = if m.phase == UpPhase::Surface {
+            format!(
+                "Liftoff in {}{columbia}",
+                clock_text(a11_up::LIFTOFF_S - get)
+            )
+        } else if let Some(b) = m.burning() {
+            format!("Burning: {b}{columbia}")
+        } else if let Some((at, b)) = m.queue.first().filter(|(at, _)| *at > get) {
+            format!("Next: {} in {}{columbia}", b.name(), clock_text(at - get))
+        } else {
+            columbia.trim_start_matches(", ").to_string()
+        };
+        set(&mut data, "next", next);
+        m.notes.clone()
+    } else {
+        return;
+    };
+    let n = notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| notes.get(k))
+            .map(|(g, w)| format!("{}  {w}", clock_text(*g)))
             .unwrap_or_default();
         set(&mut data, &format!("log{i}"), line);
     }

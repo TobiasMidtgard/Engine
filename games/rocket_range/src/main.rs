@@ -32,6 +32,7 @@ mod camera;
 mod film;
 mod hud;
 mod juno_mesh;
+mod lm_mesh;
 mod map;
 mod msl_mesh;
 mod starship_mesh;
@@ -167,6 +168,10 @@ fn main() {
         .add_plugins(rocket_range::juno::JunoPlugin)
         .add_plugins(rocket_range::starship::StarshipPlugin)
         .add_plugins(rocket_range::webb::WebbPlugin)
+        .add_plugins((
+            rocket_range::apollo::ApolloPlugin,
+            rocket_range::apollo::ApolloUpPlugin,
+        ))
         .add_systems(
             Update,
             (
@@ -176,6 +181,8 @@ fn main() {
                 starship_mesh::dress_starship,
                 ariane_mesh::dress_ariane,
                 webb_mesh::dress_webb,
+                lm_mesh::dress_apollo,
+                lm_mesh::tranquility_props,
             ),
         )
         .add_systems(
@@ -206,6 +213,7 @@ fn main() {
         .insert_resource(range())
         .init_resource::<camera::ViewState>()
         .add_systems(Startup, (setup, hud::spawn))
+        .add_systems(Startup, lm_mesh::register_dust)
         .add_systems(
             Update,
             (
@@ -217,6 +225,7 @@ fn main() {
                 visual::capsule_glow_onset.after(engine_vehicles::visuals::plasma_visuals),
                 visual::light_beacons,
                 visual::flash_beacons,
+                lm_mesh::lunar_dust,
                 hud::update,
                 (
                     hud::update_trip,
@@ -227,6 +236,7 @@ fn main() {
                     hud::update_juno,
                     hud::update_webb,
                     hud::update_mars,
+                    hud::update_apollo,
                 )
                     .chain(),
                 follow_crew,
@@ -349,10 +359,25 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
         earth,
         engine_space::look::GroundDrawn,
     ));
-    // The Moon's ground, for the low passes over it in lunar orbit.
+    // The Moon's ground, for the low passes over it in lunar orbit, and Tranquility Base's:
+    // the mare level round Eagle's spot and West crater and its neighbours over it.
+    let (t_lat, t_lon) = rocket_range::apollo::a11::SITE;
+    let tranquility = FlatPad {
+        lat_deg: t_lat,
+        lon_deg: t_lon,
+        radius_m: 5_000.0,
+        blend_m: 8_000.0,
+        height_m: rocket_range::apollo::a11::SITE_HEIGHT_M,
+        mountains: 0.0,
+        sea_distance_m: 0.0,
+        ..FlatPad::default()
+    };
     commands.entity(bodies["Moon"]).insert((
         Name::new("Moon"),
-        PlanetTerrain::moon(7).with_radius(1_737_400.0),
+        PlanetTerrain::moon(7)
+            .with_radius(1_737_400.0)
+            .with_pad(tranquility)
+            .with_overlay(3_500.0, 1_500.0, rocket_range::apollo::tranquility_height),
     ));
     // Mars's ground, for the landing in Gale crater: the crater's floor flat round the site,
     // 4.5 km under the datum, and Mount Sharp rising to the south-south-east.

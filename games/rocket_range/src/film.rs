@@ -78,6 +78,8 @@ pub struct Film {
     on_pad: u64,
     /// Filming Juno's trip, the Cape to Jupiter orbit.
     juno: bool,
+    /// Filming Apollo 11's landing at Tranquility Base and the flight back to Columbia.
+    apollo: bool,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -197,6 +199,7 @@ impl Film {
         let juno = args.iter().any(|a| a == "--film-juno");
         let starship = args.iter().any(|a| a == "--film-starship");
         let webb = args.iter().any(|a| a == "--film-webb");
+        let apollo = args.iter().any(|a| a == "--film-apollo");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -208,6 +211,7 @@ impl Film {
                 || a == "--film-juno"
                 || a == "--film-starship"
                 || a == "--film-webb"
+                || a == "--film-apollo"
         })?;
         Some(Film {
             home,
@@ -216,6 +220,7 @@ impl Film {
             juno,
             starship,
             webb,
+            apollo,
             on_pad: 0,
             moon,
             landing,
@@ -245,7 +250,10 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.webb {
+        if self.apollo {
+            app.insert_resource(self)
+                .add_systems(Update, run_apollo.after(rocket_range::apollo::warp_up));
+        } else if self.webb {
             app.world.resource_mut::<crate::Range>().pick = crate::WEBB_PICK;
             app.insert_resource(self)
                 .add_systems(Update, run_webb.after(rocket_range::webb::warp_webb));
@@ -373,6 +381,7 @@ fn chase(c: &mut RangeCamera, v: &mut ViewState, distance: f64, yaw: f64, pitch:
     v.fill_lm = None;
     v.in_ship = None;
     v.aim_up_m = 0.0;
+    v.pair = None;
     c.distance = distance;
     c.yaw = yaw;
     c.pitch = pitch;
@@ -2964,5 +2973,331 @@ fn run_webb(
         view.backdrop = None;
         view.backdrop_ship = None;
         view.fixed_at = None;
+    }
+}
+
+// ---------------------------------------------------------------- Apollo 11
+
+/// What a picture of Apollo 11 is taken on: the landing, then the flight back up.
+struct ApolloSeen<'a> {
+    down: Option<&'a rocket_range::apollo::LunarLanding>,
+    up: Option<&'a rocket_range::apollo::LunarAscent>,
+    /// Ground elapsed time.
+    get: f64,
+}
+
+impl ApolloSeen<'_> {
+    /// Seconds since the landing's event `what`.
+    fn down_since(&self, what: &str) -> Option<f64> {
+        let m = self.down?;
+        m.at(what).map(|t| m.t - t)
+    }
+
+    /// Seconds since the flight back up's event `what`.
+    fn up_since(&self, what: &str) -> Option<f64> {
+        self.up?.at(what).map(|t| self.get - t)
+    }
+
+    /// Seconds the burn `name` has been firing (while it fires).
+    fn firing(&self, name: &str) -> Option<f64> {
+        let m = self.up?;
+        (m.burning() == Some(name))
+            .then(|| self.get - m.burns.last().map_or(self.get, |b| b.ignite))
+    }
+
+    fn range(&self) -> f64 {
+        self.up.map_or(f64::MAX, |m| m.range_m)
+    }
+}
+
+struct ApolloShot {
+    name: &'static str,
+    when: fn(&ApolloSeen) -> bool,
+    view: fn(&mut RangeCamera, &mut ViewState),
+    /// Stand on the ground this far from the lander, m: toward the Sun (along the ground),
+    /// to its left seen from the lander looking at the Sun, and up.
+    ground: Option<DVec3>,
+    /// Columbia behind the lander.
+    columbia: bool,
+}
+
+/// Shots before this one are of the landing; the rest of the flight back up.
+const APOLLO_UP_FROM: usize = 8;
+
+fn apollo_shots() -> Vec<ApolloShot> {
+    let shot = |name, when, view| ApolloShot {
+        name,
+        when,
+        view,
+        ground: None,
+        columbia: false,
+    };
+    let on_ground = |name, when, at: DVec3| ApolloShot {
+        name,
+        when,
+        view: |c, v| chase(c, v, 30.0, 0.0, 0.0),
+        ground: Some(at),
+        columbia: false,
+    };
+    let with_columbia = |name, when, view| ApolloShot {
+        name,
+        when,
+        view,
+        ground: None,
+        columbia: true,
+    };
+    vec![
+        shot(
+            "a01_powered_descent_initiation",
+            |s| s.down.is_some_and(|m| m.t >= 30.0),
+            |c, v| sunlit(c, v, 34.0, 1.1, 0.05),
+        ),
+        shot(
+            "a02_braking_over_the_sea_of_tranquility",
+            |s| s.down.is_some_and(|m| m.t >= 230.0),
+            |c, v| chase(c, v, 55.0, 1.9, 0.38),
+        ),
+        shot(
+            "a03_yaw_to_windows_up",
+            |s| s.down_since("windows up").is_some_and(|t| t >= 8.0),
+            |c, v| chase(c, v, 26.0, 0.8, 0.15),
+        ),
+        shot(
+            "a04_high_gate",
+            |s| s.down_since("high gate").is_some_and(|t| t >= 5.0),
+            |c, v| chase(c, v, 38.0, 2.8, 0.1),
+        ),
+        shot(
+            "a05_over_west_crater",
+            |s| s.down_since("P66").is_some_and(|t| t >= 14.0),
+            |c, v| sunlit(c, v, 75.0, 1.0, 0.5),
+        ),
+        on_ground(
+            "a06_low_and_slow",
+            |s| {
+                s.down.is_some_and(|m| {
+                    m.phase == rocket_range::apollo::LmPhase::Landing
+                        && m.log.last().is_some_and(|l| l.altitude_m < 25.0)
+                })
+            },
+            DVec3::new(-10.0, 7.0, 40.0),
+        ),
+        on_ground(
+            "a07_contact_light",
+            |s| s.down_since("contact light").is_some_and(|t| t >= 0.6),
+            DVec3::new(14.0, 1.6, 26.0),
+        ),
+        on_ground(
+            "a08_tranquility_base",
+            |s| s.down_since("down").is_some_and(|t| t >= 6.0),
+            DVec3::new(18.0, 1.7, 24.0),
+        ),
+        on_ground(
+            "a09_waiting_for_liftoff",
+            |s| s.up.is_some() && s.get >= rocket_range::apollo::a11_up::LIFTOFF_S - 22.0,
+            DVec3::new(-6.0, 1.7, -26.0),
+        ),
+        on_ground(
+            "a10_liftoff",
+            |s| s.up_since("liftoff").is_some_and(|t| t >= 2.5),
+            DVec3::new(22.0, 1.7, -34.0),
+        ),
+        shot(
+            "a11_pitch_over",
+            |s| s.up_since("liftoff").is_some_and(|t| t >= 16.0),
+            |c, v| chase(c, v, 28.0, 2.2, 0.05),
+        ),
+        shot(
+            "a12_climb_over_the_mare",
+            |s| s.up_since("liftoff").is_some_and(|t| t >= 200.0),
+            |c, v| sunlit(c, v, 45.0, 0.8, 0.3),
+        ),
+        shot(
+            "a13_orbit_insertion",
+            |s| s.up_since("insertion").is_some_and(|t| t >= 3.0),
+            |c, v| sunlit(c, v, 30.0, 0.9, 0.12),
+        ),
+        shot(
+            "a14_csi_on_the_thrusters",
+            |s| s.firing("CSI").is_some_and(|t| t >= 6.0),
+            |c, v| chase(c, v, 20.0, 2.6, 0.2),
+        ),
+        shot(
+            "a15_tpi_on_the_thrusters",
+            |s| s.firing("TPI").is_some_and(|t| t >= 3.0),
+            |c, v| sunlit(c, v, 22.0, 1.0, 0.1),
+        ),
+        with_columbia(
+            "a16_braking_columbia_near",
+            |s| s.range() < 150.0,
+            |c, v| chase(c, v, 30.0, 0.35, 0.15),
+        ),
+        with_columbia(
+            "a17_station_keeping",
+            |s| s.range() < 50.0,
+            |c, v| chase(c, v, 30.0, -0.5, 0.2),
+        ),
+        with_columbia(
+            "a18_docking",
+            |s| s.range() < 18.0,
+            |c, v| chase(c, v, 26.0, 0.6, 0.1),
+        ),
+        shot(
+            "a19_eagle_and_columbia_joined",
+            |s| s.up_since("docked").is_some_and(|t| t >= 5.0),
+            |c, v| sunlit(c, v, 40.0, 0.9, 0.15),
+        ),
+        shot(
+            "a20_over_the_moon",
+            |s| s.up_since("docked").is_some_and(|t| t >= 10.0),
+            |c, v| sunlit(c, v, 70.0, 0.5, 0.3),
+        ),
+    ]
+}
+
+/// Apollo 11's film: Eagle from powered descent to Tranquility Base, then from its liftoff
+/// 21 hours later to docking with Columbia, on the mission's own clock.
+#[allow(clippy::too_many_arguments)]
+fn run_apollo(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    downs: Query<(Entity, &rocket_range::apollo::LunarLanding)>,
+    ups: Query<&rocket_range::apollo::LunarAscent>,
+    bodies: Query<&Transform, With<Rocket>>,
+    all: Query<Entity, With<Rocket>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+    ground: Option<Res<engine::world::Ground>>,
+    space: Option<Res<engine_space::SpaceState>>,
+) {
+    use rocket_range::apollo::{a11_up, clock_at_get, pdi_t, spawn_at_pdi, spawn_on_surface};
+    film.frames += 1;
+    if film.frames > 900_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    let list = apollo_shots();
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let down = downs.iter().next();
+    let up = ups.iter().next();
+    // The landing first; once its pictures are taken, the flight back up.
+    let want_up = film.shot >= APOLLO_UP_FROM;
+    if (!want_up && down.is_none()) || (want_up && up.is_none()) {
+        commands.insert_resource(RenderPaused);
+        // The clock goes first and the spawn a few frames later: the spawn reads the
+        // Moon's turn from the space state, which catches up with the clock a frame on (a
+        // 21-hour jump turns the Moon 12°, 360 km of ground).
+        clock.warp = 1.0;
+        let target = if want_up {
+            clock_at_get(a11_up::LIFTOFF_S - 60.0)
+        } else {
+            pdi_t() - 1.0
+        };
+        if film.frames % 30 == 10 {
+            clock.seconds = target;
+        }
+        if film.frames.is_multiple_of(30) && (clock.seconds - target).abs() < 5.0 {
+            for e in &all {
+                commands.entity(e).despawn();
+            }
+            if let Some((e, _)) = down {
+                commands.entity(e).despawn();
+            }
+            range.ship = None;
+            if want_up {
+                commands.queue(|world: &mut World| {
+                    if spawn_on_surface(world).is_none() {
+                        engine::core::log::info!("film: Eagle not on the surface yet");
+                    }
+                });
+            } else {
+                commands.queue(|world: &mut World| {
+                    if spawn_at_pdi(world).is_none() {
+                        engine::core::log::info!("film: Eagle not at PDI yet");
+                    }
+                });
+            }
+        }
+        return;
+    }
+    let get = up.map_or(0.0, |m| m.get(clock.seconds));
+    let seen = ApolloSeen {
+        down: down.map(|d| d.1),
+        up,
+        get,
+    };
+    // The camera on Eagle (on Columbia once they are one).
+    let follow = match (down, up) {
+        (Some((e, _)), _) if !want_up => Some(e),
+        (_, Some(m)) if bodies.contains(m.lm) => Some(m.lm),
+        (_, Some(m)) => Some(m.csm),
+        _ => None,
+    };
+    if let Some(e) = follow.filter(|e| bodies.contains(*e)) {
+        range.ship = Some(e);
+    }
+    if film.frames.is_multiple_of(20_000) {
+        engine::core::log::info!(
+            "film: Apollo shot {} at {}",
+            shot.name,
+            rocket_range::apollo::clock_text(get)
+        );
+    }
+    let due = (shot.when)(&seen);
+    time.set_source(TimeSource::Manual {
+        step_secs: if due { SETTLE_S } else { 1.0 / 60.0 },
+    });
+    if !due {
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+        if let (Some(off), Some(tf)) = (shot.ground, range.ship.and_then(|s| bodies.get(s).ok())) {
+            // Placed against the Sun, so the low morning light rakes across the picture.
+            let p = tf.translation;
+            let sun = space
+                .as_deref()
+                .and_then(|s| s.body("Sun"))
+                .map_or(DVec3::X, |b| b.world_position - p);
+            let toward = DVec3::new(sun.x, 0.0, sun.z).normalize_or(DVec3::X);
+            let left = DVec3::Y.cross(toward);
+            let flat = toward * off.x + left * off.z;
+            let mut at = DVec3::new(p.x + flat.x, p.y, p.z + flat.z);
+            if let Some(g) = ground.as_deref().and_then(|g| g.0.height(at)) {
+                at.y = g;
+            }
+            at.y += off.y;
+            view.fixed_at = Some(at);
+        }
+        view.pair = if shot.columbia {
+            up.map(|m| m.csm).filter(|&c| Some(c) != range.ship)
+        } else {
+            None
+        };
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
+        view.pair = None;
     }
 }

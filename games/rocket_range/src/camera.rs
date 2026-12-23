@@ -46,6 +46,10 @@ pub struct ViewState {
     /// turned (Webb's mirror from in front).
     pub in_ship: Option<DVec3>,
     pub aim_up_m: f64,
+    /// Set by the film: frame the rocket and this other ship together, the camera off to
+    /// the side of the line between them on the Sun's side (turned round that line by the
+    /// yaw), far enough to take both in.
+    pub pair: Option<Entity>,
 }
 
 /// The film's fill lamp ([`ViewState::fill_lm`]).
@@ -196,6 +200,26 @@ pub fn follow(
             let aim = target + nose * view.aim_up_m;
             let off = (ship_t.rotation.as_dquat() * d).normalize_or(nose);
             (aim + off * cam.distance, aim, nose)
+        } else if let Some((other, sun)) = view
+            .pair
+            .and_then(|e| ships.get(e).ok())
+            .map(|(t, i, _)| {
+                i.and_then(|i| i.previous)
+                    .map_or(*t, |p| p.lerp(t, fixed.alpha()))
+                    .translation
+            })
+            .zip(space.body("Sun").map(|b| b.world_position))
+        {
+            // Both ships in the picture, lit from behind the camera.
+            let mid = 0.5 * (target + other);
+            let gap = (other - target).length();
+            let line = (other - target).normalize_or(east);
+            let sunward = (sun - mid).normalize_or(up);
+            let n = (sunward - line * sunward.dot(line)).normalize_or(up);
+            let d = (n * cam.yaw.cos() + line.cross(n) * cam.yaw.sin()) * cam.pitch.cos()
+                + up * cam.pitch.sin();
+            let reach = cam.distance.max(1.7 * gap + 12.0);
+            (mid + d.normalize_or(n) * reach, mid, up)
         } else if let Some(behind) = view
             .backdrop_ship
             .and_then(|e| ships.get(e).ok())
