@@ -276,6 +276,54 @@ const SQUEAL: CallShape = CallShape {
     fall: 0.0,
 };
 
+/// A rat's squeak: a short, thin, high chirp, now and then two or three.
+const RAT_SQUEAK: CallShape = CallShape {
+    secs: (0.035, 0.1),
+    pitch: &[(0.0, 2_900.0), (0.4, 3_600.0), (1.0, 3_000.0)],
+    jitter: 0.03,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (3_400.0, 3.0, 1.0),
+        (6_800.0, 4.0, 0.35),
+        (9_000.0, 5.0, 0.15),
+    ],
+    voiced: 1.0,
+    noise: 0.15,
+    sub: 0.0,
+    attack: 0.004,
+    release: 0.02,
+    repeats: (1, 3),
+    gap: (0.06, 0.18),
+    level: 0.05,
+    range_m: 15.0,
+    fall: 0.15,
+};
+
+/// Rats squabbling: a harsh run of chittering squeals, broken and rasping.
+const RAT_CHITTER: CallShape = CallShape {
+    secs: (0.03, 0.09),
+    pitch: &[(0.0, 2_200.0), (0.3, 3_100.0), (1.0, 2_500.0)],
+    jitter: 0.12,
+    vibrato: (0.0, 0.0),
+    tremolo: (55.0, 0.6),
+    formants: [
+        (2_800.0, 2.5, 1.0),
+        (5_500.0, 3.0, 0.5),
+        (8_000.0, 4.0, 0.25),
+    ],
+    voiced: 0.8,
+    noise: 0.55,
+    sub: 0.25,
+    attack: 0.003,
+    release: 0.015,
+    repeats: (5, 9),
+    gap: (0.02, 0.07),
+    level: 0.07,
+    range_m: 20.0,
+    fall: 0.0,
+};
+
 const WHINNY: CallShape = CallShape {
     secs: (1.0, 1.6),
     pitch: &[(0.0, 1_100.0), (0.15, 1_300.0), (0.6, 900.0), (1.0, 480.0)],
@@ -596,6 +644,11 @@ pub fn shape(species: &str, call: &str) -> (CallShape, f32) {
         ("wolf", "bark") => (BARK, 0.75),
         ("dog", "howl") => (HOWL, 1.15),
         ("rabbit" | "hare", "squeal" | "scream") => (SQUEAL, 1.3),
+        ("rat" | "brown_rat" | "black_rat" | "house_rat" | "mouse", "chitter" | "squeal")
+        | (_, "chitter") => (RAT_CHITTER, if s == "mouse" { 1.3 } else { 1.0 }),
+        ("rat" | "brown_rat" | "black_rat" | "house_rat" | "mouse", _) | (_, "squeak") => {
+            (RAT_SQUEAK, if s == "mouse" { 1.4 } else { 1.0 })
+        }
         (_, "nicker") => (NICKER, 1.0),
         // A fox's bark is a hoarse high yap; its scream a long raw shriek.
         ("fox", "bark") => (BARK, 1.5),

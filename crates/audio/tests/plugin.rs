@@ -8584,3 +8584,56 @@ fn still_shallow_water_bubbles_and_fish_rise_but_not_a_river() {
     assert!(heard(0.0) >= 10, "{}", heard(0.0));
     assert_eq!(heard(1.2), 0);
 }
+
+#[test]
+fn rats_feeding_gnaw_and_squabble_and_one_bolts_with_a_squeak() {
+    use engine_world::animation::{AnimationParams, BodyRequest};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut feeding = AnimationParams::default();
+    feeding.set("graze", 1.0);
+    for x in [-0.3, 0.3] {
+        app.world.spawn((
+            Transform::from_xyz(x, 0.0, -2.5),
+            BodyRequest::new("rat"),
+            feeding.clone(),
+        ));
+    }
+    let bolter = app
+        .world
+        .spawn((
+            Transform::from_xyz(4.0, 0.0, 3.0),
+            BodyRequest::new("brown_rat"),
+            AnimationParams::default(),
+        ))
+        .id();
+    // A rabbit feeding is not a rat.
+    app.world.spawn((
+        Transform::from_xyz(0.0, 0.0, 2.0),
+        BodyRequest::new("rabbit"),
+        feeding.clone(),
+    ));
+    let mut names: Vec<String> = Vec::new();
+    for i in 0..(30 * 30) {
+        if (300..330).contains(&i) {
+            app.world
+                .get_mut::<Transform>(bolter)
+                .unwrap()
+                .translation
+                .x += 2.2 / 30.0;
+        }
+        app.update();
+        names.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("rat."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let count = |n: &str| names.iter().filter(|c| *c == n).count();
+    assert!(count("rat.gnaw") >= 3, "{names:?}");
+    assert!(count("rat.squabble") >= 1, "{names:?}");
+    assert_eq!(count("rat.bolt"), 1, "{names:?}");
+}

@@ -99,6 +99,7 @@ pub mod pour;
 pub mod punts;
 pub mod quay;
 pub mod raising;
+pub mod rats;
 pub mod recordings;
 pub mod rescue;
 pub mod riding;
@@ -294,6 +295,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<wary::Wariness>()
             .init_resource::<stalled::Stalled>()
             .init_resource::<pondlife::PondLife>()
+            .init_resource::<rats::Rats>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
             .init_resource::<arrows::Arrows>()
@@ -488,6 +490,7 @@ impl Plugin for AudioPlugin {
                                         wary::wary_sounds,
                                         stalled::stalled_sounds,
                                         pondlife::pond_sounds,
+                                        rats::rat_sounds,
                                     ),
                                 ),
                             ),
@@ -622,7 +625,8 @@ pub struct AudioSettings {
     /// and cicadas on hot afternoons, by time of day, weather and how wild the ground is.
     pub nature: bool,
     /// Voice animals' calls ([`engine_world::AnimalCall`]): howls, barks, bleats, grunts; and
-    /// horses standing never quite still: shifting, stamping, swishing, blowing (`stalled.rs`).
+    /// horses standing never quite still: shifting, stamping, swishing, blowing (`stalled.rs`);
+    /// rats gnawing, squeaking, squabbling and bolting (`rats.rs`).
     pub animals: bool,
     /// Play recorded calls (`assets/audio/animals.json`) where a species has them, instead
     /// of the synthesized ones.
