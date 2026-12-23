@@ -22,11 +22,11 @@ use engine_rpg::defeat::{self, Outcome};
 use engine_rpg::{Defeats, Progress};
 use engine_ui::color::Color;
 use engine_ui::el::El;
-use engine_ui::kit::meridian::Colors;
+use engine_ui::gilt;
 use engine_ui::node::{Node, Screen};
 use engine_ui::screens;
-use engine_ui::style::Align;
-use engine_ui::text::TITLE_FONT;
+use engine_ui::style::{Align, Pick, Position};
+use engine_ui::text::{BOOK_FONT, TITLE_FONT};
 use engine_ui::toast::{self, ToastKind};
 use engine_ui::widgets;
 use serde_json::json;
@@ -95,24 +95,32 @@ fn real_now(world: &World) -> f64 {
 
 fn display(text: impl Into<String>, size: f32, color: Color) -> El {
     El::text(text)
-        .text_style(|t| t.bold().nowrap().shadow())
+        .text_style(|t| t.bold().nowrap().shadow().caps(0.14))
         .with_style(move |s| s.font_size(size).font_family(TITLE_FONT).color(color))
         .pick_ignore()
 }
 
-fn words(text: impl Into<String>, size: f32, color: Color) -> El {
+fn words(text: impl Into<String>, size: f32, color: Color, italic: bool) -> El {
     El::text(text)
-        .text_style(|t| t.shadow())
-        .with_style(move |s| s.font_size(size).color(color).max_width(1100.0))
+        .text_style(move |t| {
+            let t = t.shadow().center();
+            if italic { t.italic() } else { t }
+        })
+        .with_style(move |s| {
+            s.font_size(size)
+                .font_family(BOOK_FONT)
+                .color(color)
+                .max_width(1100.0)
+        })
         .pick_ignore()
 }
 
-/// The death's red, and the bone white of the other titles.
+/// The death's blood red, and the pale gold of the other titles.
 fn title_color(dead: bool) -> Color {
     if dead {
-        Color::hex(0xb3362c)
+        Color::hex(0xc23a2e)
     } else {
-        Color::hex(0xe9dfc8)
+        gilt::gold_light()
     }
 }
 
@@ -162,20 +170,46 @@ fn set_alpha(world: &mut World, e: Option<Entity>, alpha: f32) {
 }
 
 fn words_screen(world: &mut World, show: &DownShow, dead: bool, one_life: bool) -> Option<Entity> {
+    // The words on a band of smoke ruled in gold above and below, the title in the gilt
+    // capitals over a flourish, who did it in the book face's italic, then what followed.
     let mut col = El::new()
         .with_style(|s| {
             s.column()
                 .align_items(Align::Center)
-                .gap(14.0)
+                .gap(10.0)
+                .padding([34.0, 90.0, 30.0, 90.0])
                 .margin([0.0, 0.0, 40.0, 0.0])
         })
-        .child(display(show.title.clone(), 64.0, title_color(dead)))
-        .child(words(show.sub.clone(), 24.0, Colors::text_dim()));
+        .child(
+            El::new()
+                .paint("gilt_smoke")
+                .attach("GiltSmoke", &gilt::GiltSmoke::new(0, 0.72, 3))
+                .with_style(|s| {
+                    s.position(Position::Absolute)
+                        .left(-260.0)
+                        .right(-260.0)
+                        .top(0.0)
+                        .bottom(0.0)
+                        .pick(Pick::Ignore)
+                }),
+        )
+        .child(display(show.title.clone(), 74.0, title_color(dead)))
+        .child(
+            El::icon("gilt_flourish")
+                .icon_tint(if dead {
+                    Color::hex(0xe0a090)
+                } else {
+                    Color::WHITE
+                })
+                .with_style(|s| s.size(330.0, 41.0).margin([-4.0, 0.0, 4.0, 0.0]))
+                .pick_ignore(),
+        )
+        .child(words(show.sub.clone(), 27.0, gilt::tan(), true));
     if !show.line.is_empty() {
         col = col.child(
             El::new()
-                .with_style(|s| s.margin([18.0, 0.0, 0.0, 0.0]))
-                .child(words(show.line.clone(), 22.0, Colors::text())),
+                .with_style(|s| s.margin([10.0, 0.0, 0.0, 0.0]))
+                .child(words(show.line.clone(), 22.0, gilt::ivory(), false)),
         );
     }
     if dead {
