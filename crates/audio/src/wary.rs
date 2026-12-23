@@ -270,6 +270,9 @@ pub(crate) fn wary_sound(
             m.len = 1.5;
         }
     }
+    // The foley (cloth, breath, steps) plays as long as the moment.
+    let len = m.len;
+    m.foley.last(len);
     m
 }
 
@@ -429,6 +432,18 @@ mod tests {
         let rms = (buf.iter().map(|v| v * v).sum::<f32>() / buf.len().max(1) as f32).sqrt();
         let peak = buf.iter().fold(0.0f32, |p, v| p.max(v.abs()));
         (rms, peak, len)
+    }
+
+    #[test]
+    fn the_steps_of_a_double_take_are_heard_not_only_the_voice() {
+        let mut recordings = Recordings::default();
+        let mut m = wary_sound(FS, Wary::DoubleTake, 9, None, &mut recordings, false);
+        let mut buf = vec![0.0; (DOUBLE_TAKE_S * FS) as usize];
+        let n = m.fill(&mut buf);
+        let at = (STEP_BACK_AT * FS) as usize;
+        let step = &buf[at.min(n)..(at + (0.1 * FS) as usize).min(n)];
+        let rms = (step.iter().map(|v| v * v).sum::<f32>() / step.len().max(1) as f32).sqrt();
+        assert!(rms > 1e-4, "the step back is silent: {rms}");
     }
 
     #[test]
