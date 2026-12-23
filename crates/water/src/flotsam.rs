@@ -59,6 +59,20 @@ struct Kind {
     half_len: f32,
 }
 
+// One plain colour a kind under `ENGINE_WATER_FLOTSAM_TINT`: red, orange, yellow, green, cyan,
+// blue, purple, magenta, white, black.
+const TINTS: [[f32; 4]; 10] = [
+    [1.0, 0.0, 0.0, 1.0],
+    [1.0, 0.5, 0.0, 1.0],
+    [1.0, 1.0, 0.0, 1.0],
+    [0.0, 1.0, 0.0, 1.0],
+    [0.0, 1.0, 1.0, 1.0],
+    [0.0, 0.2, 1.0, 1.0],
+    [0.5, 0.0, 1.0, 1.0],
+    [1.0, 0.0, 1.0, 1.0],
+    [1.0, 1.0, 1.0, 1.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
 const KINDS: [Kind; 10] = [
     Kind {
         make: props::plank,
@@ -262,9 +276,25 @@ pub fn flotsam_system(
             flotsam.asked = true;
             engine_core::tasks::init_task_pools();
             flotsam.making = Some(AsyncComputeTaskPool::get().spawn(async {
+                // `ENGINE_WATER_FLOTSAM_TINT=1` paints each kind one plain colour, to tell in a
+                // picture which piece is which.
+                let tint = std::env::var_os("ENGINE_WATER_FLOTSAM_TINT").is_some();
                 let parts = KINDS
                     .iter()
-                    .flat_map(|k| (0..VARIANTS).map(move |v| (k.make)(v as u64 * 7 + 3)))
+                    .enumerate()
+                    .flat_map(|(i, k)| {
+                        (0..VARIANTS).map(move |v| {
+                            let mut parts = (k.make)(v as u64 * 7 + 3);
+                            if tint {
+                                for p in &mut parts {
+                                    for vx in &mut p.mesh.vertices {
+                                        vx.color = TINTS[i];
+                                    }
+                                }
+                            }
+                            parts
+                        })
+                    })
                     .collect();
                 Made {
                     parts,

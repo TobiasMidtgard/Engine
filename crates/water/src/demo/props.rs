@@ -6379,31 +6379,53 @@ pub fn bottle(seed: u64) -> Vec<Part> {
 pub fn sack(seed: u64) -> Vec<Part> {
     let mut rng = Rng::new(hash_u64(seed ^ 0x5ac4));
     let (sx, sz) = (rng.range(0.18, 0.3), rng.range(0.14, 0.22));
-    let prof: Vec<Vec2> = (0..=16)
+    let prof: Vec<Vec2> = (0..=20)
         .map(|i| {
-            let a = -FRAC_PI_2 + PI * i as f32 / 16.0;
+            let a = -FRAC_PI_2 + PI * i as f32 / 20.0;
             Vec2::new(a.cos(), a.sin())
         })
         .collect();
     let mut m = Mesh::default();
-    lathe(&mut m, &prof, 24, 1.0, 0.0, &|_| Vec4::ONE);
+    lathe(&mut m, &prof, 40, 1.0, 0.0, &|_| Vec4::ONE);
     let lump = hash_u64(seed ^ 0x1f);
-    // Mostly under: only its folds and the humps of what is in it break the water, the rest a
-    // dark shape just below. (A smooth dome standing out of the water read from a boat as a
-    // pale plate, its slime line a hole in it where the dome dipped.)
+    // A bag, not a stone: square-cornered, its two bottom corners pricked up as ears, the
+    // mouth end gathered in where it was tied, the cloth creased across in ridges, slack and
+    // dipping between the humps of what is still in it. Riding low, a few centimeters out of
+    // the water, dark with it. (A smooth oval dome read from a boat as a pale stone; held
+    // under the surface, the water's ripples rose over its top and drew it as one of water.)
     for v in &mut m.vertices {
         let p = Vec3::from(v.position);
-        let k = 1.0 + 0.15 * fbm3(p * 2.0, lump, 2);
-        let fold = 0.022 * fbm3(p * Vec3::new(5.0, 1.0, 7.0), lump ^ 7, 3);
+        let flat = Vec2::new(p.x, p.z);
+        let r = flat.length();
+        let (c, sn) = if r > 1e-5 {
+            (flat.x / r, flat.y / r)
+        } else {
+            (1.0, 0.0)
+        };
+        // Squared off: out to the corners of a rectangle with rounded corners.
+        let square = 1.0 / (c.abs().powi(6) + sn.abs().powi(6)).powf(1.0 / 6.0);
+        // The tied end (+x) drawn in, the far corners standing up as ears.
+        let mouth = smooth(0.4, 1.0, c);
+        let ear =
+            smooth(0.5, 0.75, (-c).min(1.0)) * smooth(0.3, 0.7, sn.abs()) * smooth(0.6, 1.0, r);
+        let k = (1.0 + 0.12 * fbm3(p * 2.0, lump, 2))
+            * square.min(1.35)
+            * (1.0 - 0.3 * mouth * smooth(0.5, 1.0, r));
         let top = p.y.max(0.0);
-        let q = Vec3::new(p.x * sx * k, p.y * 0.06 + fold * top - 0.044, p.z * sz * k);
-        v.position = q.into();
+        let humps = 0.025 * fbm3(p * Vec3::new(2.2, 1.0, 2.6), lump ^ 3, 2);
+        let crease = 0.012
+            * (1.0 - (p.x * 9.0 + 2.5 * fbm3(p * 1.5, lump ^ 7, 2)).sin().abs() * 2.0)
+            + 0.008 * fbm3(p * Vec3::new(9.0, 1.0, 12.0), lump ^ 11, 2);
+        let y = p.y * 0.05 + (humps + crease) * top + 0.03 * ear * top - 0.012;
+        v.position = Vec3::new(p.x * sx * k, y, p.z * sz * k).into();
     }
     m.compute_normals();
+    // (Sodden through, sacking is near black: in the sun even this darkest of the bases
+    // reads as dark brown-grey; any paler read across the water as a pale stone.)
     let base = [
-        Vec3::new(0.36, 0.3, 0.22),
-        Vec3::new(0.3, 0.29, 0.26),
-        Vec3::new(0.26, 0.2, 0.15),
+        Vec3::new(0.2, 0.16, 0.11),
+        Vec3::new(0.16, 0.15, 0.13),
+        Vec3::new(0.14, 0.11, 0.08),
     ];
     soak(&mut m, base[(seed % 3) as usize], seed);
     vec![Part::new(m, Surface::Fabric)]
@@ -6604,6 +6626,74 @@ fn lump_ball(
     m.merge(&b);
 }
 
+/// A rotting cabbage's head of `radius`, its middle at `at`: leaves wrapped over one another,
+/// each edge standing a little proud with a dark crease under it, pale ribs running up from
+/// the stalk, yellowed olive gone brown and slimy in patches (`fresh` 0..1, how much green it
+/// keeps). (A lumped ball shaded as a smooth one read across the water as a pale stone.)
+fn cabbage_head(m: &mut Mesh, radius: f32, at: Vec3, fresh: f32, seed: u64) {
+    let prof: Vec<Vec2> = (0..=18)
+        .map(|i| {
+            let a = -FRAC_PI_2 + PI * i as f32 / 18.0;
+            Vec2::new(a.cos(), a.sin())
+        })
+        .collect();
+    // Each leaf: where on the head it wraps from (angle, height), and how wide it spans.
+    let mut rng = Rng::new(hash_u64(seed ^ 0x1eaf));
+    let leaves: Vec<(f32, f32, f32)> = (0..7)
+        .map(|_| {
+            (
+                rng.range(0.0, TAU),
+                rng.range(-0.6, 0.5),
+                rng.range(1.0, 1.7),
+            )
+        })
+        .collect();
+    // How far past the nearest leaf's edge a point on the unit ball lies (0 on the edge).
+    let leaf_edge = |p: Vec3| -> f32 {
+        let mut best = 1.0f32;
+        for &(a, h, span) in &leaves {
+            let c = Vec3::new(
+                a.cos() * (1.0 - h * h).sqrt(),
+                h,
+                -a.sin() * (1.0 - h * h).sqrt(),
+            );
+            let d = p.angle_between(c) - span * 0.5;
+            best = best.min(d.abs());
+        }
+        best
+    };
+    let green = Vec3::new(0.34, 0.4, 0.15).lerp(Vec3::new(0.46, 0.5, 0.2), fresh);
+    let color = |p: Vec3| -> Vec4 {
+        let n = fbm3(p * 3.0, seed ^ 9, 3);
+        let rot = smooth(-0.15, 0.3, n + 0.25 * (1.0 - fresh));
+        // Ribs from the stalk up the side, a pale line on each leaf.
+        let ang = p.z.atan2(p.x);
+        let rib = smooth(
+            0.82,
+            0.97,
+            (ang * 4.5 + fbm3(p * 2.0, seed ^ 5, 2) * 2.0).cos(),
+        ) * smooth(0.9, 0.2, p.y);
+        let crease = 1.0 - smooth(0.0, 0.09, leaf_edge(p));
+        let c = green
+            .lerp(Vec3::new(0.56, 0.58, 0.36), rib * 0.6)
+            .lerp(Vec3::new(0.2, 0.15, 0.06), rot)
+            * (1.0 - 0.45 * crease);
+        rgba(c)
+    };
+    let mut b = Mesh::default();
+    lathe(&mut b, &prof, 36, 1.0, 0.0, &color);
+    for v in &mut b.vertices {
+        let p = Vec3::from(v.position);
+        // A leaf's edge stands proud of the one under it; the head is a little squat and lumpy.
+        let edge = 1.0 - smooth(0.0, 0.12, leaf_edge(p));
+        let k = 1.0 + 0.1 * fbm3(p * 2.2, seed, 2) + 0.05 * edge;
+        let q = p * k * Vec3::new(1.0, 0.85, 1.0);
+        v.position = (at + q * radius).into();
+    }
+    b.compute_normals();
+    m.merge(&b);
+}
+
 /// Refuse thrown from the market quays: a rotting cabbage shedding its outer leaves, two of
 /// them, or a scatter of turnips and onions.
 pub fn refuse(seed: u64) -> Vec<Part> {
@@ -6613,11 +6703,13 @@ pub fn refuse(seed: u64) -> Vec<Part> {
     let cabbage = |m: &mut Mesh, rng: &mut Rng, at: Vec3| {
         let r = rng.range(0.07, 0.1);
         let fresh = rng.range(0.0, 1.0);
-        lump_ball(m, r, 0.12, at + Vec3::new(0.0, -r * 0.35, 0.0), rot, &|p| {
-            let n = fbm3(p * 3.0, rot ^ 9, 3);
-            let green = Vec3::new(0.5, 0.58, 0.26).lerp(Vec3::new(0.62, 0.6, 0.3), fresh);
-            rgba(green.lerp(Vec3::new(0.27, 0.2, 0.09), smooth(-0.05, 0.35, n)))
-        });
+        cabbage_head(
+            m,
+            r,
+            at + Vec3::new(0.0, -r * 0.5, 0.0),
+            fresh,
+            rot ^ rng.range(0.0, 1e6) as u64,
+        );
         // Its outer leaves, loosened and lying out on the water round it, browner.
         let leaves = rng.range(2.0, 5.0) as usize;
         for k in 0..leaves {
