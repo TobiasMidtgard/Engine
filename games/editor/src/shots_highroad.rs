@@ -20,6 +20,7 @@
 //!   times a second (to work a route out).
 //! - `HIGHROAD_LOG` (3): in a dry run, a line every so many steps instead of every 15.
 //! - `HIGHROAD_NO_FREE=1`: the pilot has no free run (a held jump is one jump).
+//! - `HIGHROAD_NO_HOP=1`: a run that jumps where it is stopped does not (a sprint alone).
 //! - `HIGHROAD_BEFORE=1`: the pieces' markup is taken off first, as the city was before the
 //!   movement module knew its pieces, and the pilot cannot climb a wall free.
 //! - `HIGHROAD_PICK` ("mast_zip=2,scaffold=1"): which of the pieces found a clip uses.
@@ -883,7 +884,9 @@ fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 p.next();
                 return walk(r.facing);
             }
-            if !plan.jump && !plan.crouch && !plan.held && p.hold < -0.3 && p.still > 0.33 {
+            // (`HIGHROAD_NO_HOP`: no jump where it is stopped either, a sprint and no more.)
+            let hops = std::env::var_os("HIGHROAD_NO_HOP").is_none();
+            if hops && !plan.jump && !plan.crouch && !plan.held && p.hold < -0.3 && p.still > 0.33 {
                 p.hold = 0.2;
                 p.still = 0.0;
             }
