@@ -172,6 +172,8 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::CLAP, clips::CLAPPING, false),
     // Hand in hand in the ring at the dance, over the rig's legs (dancing.rs).
     (clips::DANCE, clips::DANCING, true),
+    // Hauling on a rope hand over hand, raising a bent of a house frame (raising.rs).
+    (clips::HAUL, clips::HAULING, false),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[

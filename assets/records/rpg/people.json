@@ -1410,6 +1410,9 @@
    "home": "westend.wainer",
    "work": "westend.wainer",
    "at": "westend.wainer",
+   "groups": [
+    "trade.carpenter"
+   ],
    "faction": "villager",
    "items": [
     {

@@ -11801,6 +11801,177 @@ fn steps() -> Vec<Step> {
                 }
             }),
         },
+        Step {
+            name: "530_plot_by_the_road",
+            // Round 62, a house raising. A fair working morning just before eight: the new
+            // building plot past the bakery by the east road, its sills down on their stone
+            // pads and the timbers for the frame stacked beside, the hewing log at the back.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                // The tour's earlier days may have raised it already: bare again.
+                if !crate::raising::unbuild(w) {
+                    tracing::warn!("tour: a raising already under way");
+                }
+                // The hero has been by (a raising waits for that), so it's this morning's.
+                w.resource_mut::<crate::raising::Raised>().seen = Some(0);
+                // The shots run without the villagers (`--no-people`): the households along
+                // the lane, and the carpenter to lead.
+                for id in [
+                    "corin", "mira", "pell", "cobb", "lark", "fenwick", "corwen", "rolf", "ama",
+                    "hild", "orm", "wat", "garr", "hesse", "aldous", "merrit", "gerda", "bee",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                to_weekday(w, 7.8, 2);
+                by_the_plot(w, [-5.0, 9.0], [1.0, 0.6, 0.0], 3.4, 0.18);
+                hold(
+                    w,
+                    |w| {
+                        crate::raising::bare(w)
+                            && w.get_resource::<engine::world::GameClock>()
+                                .is_some_and(|c| (7.85..8.0).contains(&c.hour()))
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_raising(w, "530")),
+        },
+        Step {
+            name: "531_shouldering_timbers",
+            // Eight o'clock: the carpenter calls the neighbours to it, and they carry the posts
+            // and tie beams from the stack in teams on their shoulders, laying each bent out
+            // flat on the sills.
+            enter: |w| {
+                close_menus(w);
+                by_the_plot(w, [-6.5, 3.0], [2.5, 1.2, 0.5], 3.0, 0.12);
+                hold(
+                    w,
+                    |w| {
+                        let walking = w
+                            .get_resource::<engine_npc::raising::Raising>()
+                            .and_then(|r| r.runs.first())
+                            .is_some_and(|r| {
+                                r.carries
+                                    .iter()
+                                    .any(|c| matches!(c.step, engine_npc::raising::CarryStep::Walk))
+                            });
+                        walking && raising_now(w).is_some_and(|(_, _, carries)| carries >= 2)
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 24,
+            check: Some(|w| log_raising(w, "531")),
+        },
+        Step {
+            name: "532_first_bent_rising",
+            // The first bent going up: the crew under it shoving with pike poles at each
+            // "Heave!", two on the ropes from the far side hauling hand over hand.
+            enter: |w| {
+                close_menus(w);
+                by_the_plot(w, [-8.0, -1.5], [0.0, 1.6, -2.4], 3.2, 0.1);
+                hold(
+                    w,
+                    |w| {
+                        raising_now(w).is_some_and(|(p, heaves, _)| {
+                            p == engine_npc::raising::Phase::Heave(0) && heaves >= 4
+                        })
+                    },
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_raising(w, "532")),
+        },
+        Step {
+            name: "533_take_a_rope",
+            // "Take a rope" at the second bent: the hero on a rope with the haulers on the far
+            // side, hauling with them through the heaves as it comes up.
+            enter: |w| {
+                close_menus(w);
+                hold(w, on_the_rope, 1500, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_raising(w, "533")),
+        },
+        Step {
+            name: "534_two_bents_up",
+            // It stands: the hero lets go, thanked by the carpenter, and two bents stand
+            // pegged on the sills while the third is laid out.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        let thanked = !w.contains_resource::<crate::raising::OnRope>()
+                            && w.resource::<crate::raising::Raised>().hands >= 1;
+                        if thanked {
+                            by_the_plot(w, [-8.0, 1.0], [0.0, 2.0, -1.2], 4.2, 0.16);
+                        }
+                        thanked
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 24,
+            check: Some(|w| log_raising(w, "534")),
+        },
+        Step {
+            name: "535_topping_out",
+            // Topped out: the wall plates and the ridge on, the green bough with its ribbons
+            // fixed at the front gable, and a cheer.
+            enter: |w| {
+                close_menus(w);
+                by_the_plot(w, [-3.5, 9.5], [0.0, 3.2, 2.4], 3.6, 0.04);
+                hold(
+                    w,
+                    |w| {
+                        raising_now(w).is_some_and(|(p, _, _)| p == engine_npc::raising::Phase::Top)
+                    },
+                    2400,
+                    FAST_S,
+                );
+            },
+            frames: 40,
+            check: Some(|w| log_raising(w, "535")),
+        },
+        Step {
+            name: "536_the_frame_stands",
+            // The frame standing by the road before noon, the neighbours at their ale in knots
+            // round it, from the road.
+            enter: |w| {
+                close_menus(w);
+                by_the_plot(w, [-9.0, 11.0], [0.0, 2.2, 0.0], 5.0, 0.2);
+                hold(
+                    w,
+                    |w| {
+                        raising_now(w).is_some_and(|(p, _, _)| p == engine_npc::raising::Phase::Ale)
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_raising(w, "536")),
+        },
     ]
 }
 
@@ -12280,6 +12451,72 @@ fn log_wedding(w: &mut World, tag: &str) {
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 
+/// A point of the West End building plot's frame (its middle on the ground, +Z its front toward
+/// the lane, +X toward the timber stack), world (round 62).
+fn plot_pt(w: &World, x: f64, y: f64, z: f64) -> DVec3 {
+    let plot = w
+        .get_resource::<crate::raising::ThePlot>()
+        .map(|p| p.0.clone())
+        .unwrap_or_else(|| crate::raising::plot_of(w));
+    plot.world(DVec3::new(x, y, z))
+}
+
+/// The hero at the frame's point `at` (across, along) looking at its point `look`, the camera
+/// behind them.
+fn by_the_plot(w: &mut World, at: [f64; 2], look: [f64; 3], boom: f32, pitch: f32) {
+    let me = plot_pt(w, at[0], 0.0, at[1]);
+    let look = plot_pt(w, look[0], look[1], look[2]);
+    hero_at(w, me, (look - me).as_vec3(), boom, pitch);
+}
+
+/// The raising under way: its phase, the heaves of the bent going up and the timbers being
+/// carried.
+fn raising_now(w: &World) -> Option<(engine_npc::raising::Phase, u32, usize)> {
+    let r = w.get_resource::<engine_npc::raising::Raising>()?;
+    r.runs
+        .first()
+        .map(|run| (run.phase, run.heaves, run.carries.len()))
+}
+
+/// The hero takes a rope at the second bent as soon as its crew go to their places, the camera
+/// behind them to one side; true once they have hauled through three heaves.
+fn on_the_rope(w: &mut World) -> bool {
+    let Some(h) = hero(w) else { return false };
+    if !w.contains_resource::<crate::raising::OnRope>() {
+        let Some(work) = w
+            .get_resource::<crate::raising::Works>()
+            .and_then(|x| x.0.clone())
+        else {
+            return false;
+        };
+        if work.bent != Some(1) {
+            return false;
+        }
+        let at = crate::raising::rope_place(&work.plot, 1);
+        hero_at(
+            w,
+            at - work.plot.fwd * 1.2,
+            work.plot.fwd.as_vec3(),
+            3.0,
+            0.12,
+        );
+        if !crate::raising::take_rope(w, h) {
+            return false;
+        }
+        turn_camera(w, 0.75, 3.1, 0.1);
+    }
+    raising_now(w)
+        .is_some_and(|(p, heaves, _)| p == engine_npc::raising::Phase::Heave(1) && heaves >= 3)
+}
+
+/// The plot, the frame, the raising and the hero on a rope (round 62).
+fn log_raising(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::raising::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
 /// A point of the West End lane's frame on the ground (round 61).
 fn lane_pt(w: &World, x: f64, z: f64) -> DVec3 {
     w.resource::<stage::Site>().at(crate::village::lane(x, z))

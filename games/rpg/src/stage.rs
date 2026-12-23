@@ -1463,6 +1463,9 @@ pub fn build(world: &mut World) {
     // A cook stand by each cottage door and the benches under the front windows, for
     // the households' suppers out of doors (suppers.rs).
     crate::suppers::build(world);
+    // A building plot by the east road past the bakery, where the neighbours raise a
+    // timber frame in a morning (raising.rs).
+    crate::raising::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

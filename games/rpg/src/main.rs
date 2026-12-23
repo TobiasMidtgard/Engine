@@ -100,6 +100,7 @@ mod party;
 mod patrols;
 mod people;
 mod power;
+mod raising;
 mod reactions;
 mod rest;
 mod riding;
@@ -421,6 +422,7 @@ fn main() {
     wedding::register(&mut app);
     firepit::register(&mut app);
     suppers::register(&mut app);
+    raising::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);
