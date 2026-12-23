@@ -8277,3 +8277,54 @@ fn a_sleeper_is_heard_lying_down_and_getting_up_and_one_shaken_awake_gasps_not_t
         "the gasp is the sleeper's, not the waker's: {heard:?}"
     );
 }
+
+#[test]
+fn takedowns_from_above_in_bed_and_gone_wrong_are_heard() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let heard = |app: &mut App, pair: &[(&str, &str)]| -> Vec<String> {
+        let a = app.world.spawn(Transform::from_xyz(2.0, 0.0, -2.3)).id();
+        let v = app.world.spawn(Transform::from_xyz(2.0, 0.0, -2.0)).id();
+        for &(attack, struck) in pair {
+            app.world.write_message(AnimationTrigger {
+                entity: a,
+                name: attack.into(),
+            });
+            app.world.write_message(AnimationTrigger {
+                entity: v,
+                name: struck.into(),
+            });
+        }
+        let mut out = Vec::new();
+        for _ in 0..20 {
+            app.update();
+            out.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("takedown"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        out.sort();
+        out
+    };
+    assert_eq!(
+        heard(&mut app, &[("takedown_smother", "smothered")]),
+        vec!["takedown.smothered".to_string()]
+    );
+    assert_eq!(
+        heard(&mut app, &[("takedown_drop", "dropped_on")]),
+        vec!["takedown.dropped_on".to_string()]
+    );
+    // The elbow in the attacker's belly is its own.
+    assert_eq!(
+        heard(&mut app, &[("takedown_choke_broken", "broke_choke")]),
+        vec![
+            "takedown.broke_choke".to_string(),
+            "takedown.choke_broken".to_string()
+        ]
+    );
+}
