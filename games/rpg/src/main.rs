@@ -64,6 +64,7 @@ mod flocks;
 mod flow;
 mod foes;
 mod footing;
+mod frisk;
 mod gates;
 mod gunners;
 mod guns;
@@ -409,6 +410,7 @@ fn main() {
     drag::register(&mut app);
     helped::register(&mut app);
     strip::register(&mut app);
+    frisk::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);

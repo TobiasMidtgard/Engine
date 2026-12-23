@@ -24,12 +24,14 @@
 //!   the roofs the hero walked, looking up at them. One who sees the hero up there shouts and
 //!   rouses the place.
 //! * **Looked at twice.** A guard who sees a hero whose fame or infamy is
-//!   [`TWICE_LEVEL`] or more within [`TWICE_M`] stops, turns to look ("Wait. Aren't you the one
-//!   they talk about?" or "I know that face.") and is watchful; once a day each. Story event
+//!   [`TWICE_LEVEL`] or more within [`TWICE_M`] stops, turns to look, glances off and snaps
+//!   back (the animation's `double_take`, its round 81: "Wait. Aren't you the one they talk
+//!   about?" or "I know that face.") and is watchful; once a day each. Story event
 //!   `looked_twice` (actor the guard, target the hero, item `fame` or `infamy`).
 //! * **Not paid enough.** With infamy of [`SHY_LEVEL`] (or a guard who knows the hero for a
 //!   killer) and weapons out within [`SHY_M`], a guard may decide it isn't worth it (by
-//!   difficulty, [`shy_chance`]): backs off, "Not for what they pay me.", and leaves the hero be.
+//!   difficulty, [`shy_chance`]): backs off with both hands up and open (the animation's
+//!   `placate`, [`PLACATE_S`]), "Not for what they pay me.", and leaves the hero be.
 //!   Story event `not_paid`. Shakespeare's watch had it already: "How if a' will not stand?"
 //!   "Why, then, take no note of him, but let him go" (Much Ado, III.iii).
 
@@ -91,6 +93,8 @@ pub const SHY_M: f64 = 12.0;
 /// How far one who won't face you backs off, m, and is afraid, s.
 const BACK_OFF_M: f64 = 9.0;
 const AFRAID_S: f32 = 40.0;
+/// One who backs off keeps their hands up this long, s.
+pub const PLACATE_S: f32 = 6.0;
 /// Seconds between looks round the districts.
 const SCAN_S: f32 = 0.5;
 /// The story's place kinds that are districts.
@@ -225,6 +229,23 @@ pub struct LookedTwice {
     pub day: u64,
     t: f32,
     staring: bool,
+}
+
+/// One backing off with their hands up, how long so far (s).
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Placating {
+    t: f32,
+}
+
+fn param(world: &mut World, e: Entity, name: &str, v: f32) {
+    let mut p = world
+        .get::<engine::world::animation::AnimationParams>(e)
+        .cloned()
+        .unwrap_or_default();
+    if p.get(name) != v {
+        p.set(name, v);
+        world.entity_mut(e).insert(p);
+    }
 }
 
 /// A guard who decided today whether the hero is worth facing (the day, and whether they
@@ -861,6 +882,10 @@ pub fn look_twice(world: &mut World, guard: Entity, h: Entity, infamous: bool) {
     {
         t.rotation = q;
     }
+    world.write_message(AnimationTrigger {
+        entity: guard,
+        name: engine_anim::build::humanoid::DOUBLE_TAKE.into(),
+    });
     say(world, guard, Some(h), twice_words(infamous));
     crate::watch::watchful(world, guard, "named");
     world.entity_mut(guard).insert(LookedTwice {
@@ -897,6 +922,8 @@ pub fn back_off(world: &mut World, guard: Entity, h: Entity) {
         secs: AFRAID_S,
         source: Some(h),
     });
+    param(world, guard, engine_anim::build::humanoid::PLACATE, 1.0);
+    world.entity_mut(guard).insert(Placating::default());
     say(world, guard, Some(h), "Not for what they pay me.");
     world.write_message(StoryEvent {
         kind: "not_paid".into(),
@@ -924,6 +951,21 @@ fn the_name(world: &mut World, mut next: Local<f32>) {
             errand_off(world, e);
         }
         world.entity_mut(e).insert(l);
+    }
+    // The hands come down.
+    let placating: Vec<(Entity, Placating)> = world
+        .query::<(Entity, &Placating)>()
+        .iter(world)
+        .map(|(e, p)| (e, *p))
+        .collect();
+    for (e, mut p) in placating {
+        p.t += dt;
+        if p.t >= PLACATE_S {
+            param(world, e, engine_anim::build::humanoid::PLACATE, 0.0);
+            world.entity_mut(e).remove::<Placating>();
+        } else {
+            world.entity_mut(e).insert(p);
+        }
     }
     *next -= dt;
     if *next > 0.0 {

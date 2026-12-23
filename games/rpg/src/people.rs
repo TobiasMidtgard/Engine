@@ -497,11 +497,16 @@ pub fn keep_fallen_down(world: &mut World) {
         Option<&AnimationParams>,
         Has<Resident>,
         Has<Talk>,
+        Has<crate::frisk::OnBack>,
     )>();
     let up: Vec<(Entity, String)> = q
         .iter(world)
-        .filter(|(_, f, r, p, day, talk)| {
-            let down = if played(&f.cause) {
+        .filter(|(_, f, r, p, day, talk, on_back)| {
+            // Laid on its back to be searched or stripped (frisk.rs): down, its pose the
+            // animation's.
+            let down = if *on_back {
+                true
+            } else if played(&f.cause) {
                 p.is_some_and(|p| p.get("dying") >= 1.0)
             } else {
                 r.is_some_and(|r| r.weight >= 1.0)

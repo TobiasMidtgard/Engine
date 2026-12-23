@@ -5900,15 +5900,16 @@ fn steps() -> Vec<Step> {
             // has it on: the watch's gambeson and green tabard, "In disguise".
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 66, |w| {
+                // The cloak clip (round 42) takes 8.6 s: the coat in hand at 7.3.
+                do_soon(w, 126, |w| {
                     if crate::strip::stripping(w).is_some() {
                         tracing::warn!("tour: still taking the coat");
                     }
                     call(w, "rpg.equip", json!({"item": "watch_coat"}));
                 });
-                do_soon(w, 68, |w| turn_camera(w, 2.5, 3.4, -0.2));
+                do_soon(w, 128, |w| turn_camera(w, 2.5, 3.4, -0.2));
             },
-            frames: 96,
+            frames: 156,
             check: None,
         },
         Step {
@@ -7450,10 +7451,11 @@ fn steps() -> Vec<Step> {
         Step {
             name: "342_in_the_chest",
             // The lid down over them: nobody to be seen, and E to climb out (the camera up
-            // over the chest, clear of its lid).
+            // over the chest, clear of its lid; on 341's side of the bell frame's post, which
+            // pulled a steeper boom in among the grass).
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 2, |w| turn_camera(w, 2.0, 3.6, -0.55));
+                do_soon(w, 2, |w| turn_camera(w, 2.3, 3.2, -0.36));
                 do_soon(w, 30, |w| {
                     let unseen = hero(w).is_some_and(|h| crate::hide::unseen(w, h));
                     tracing::info!("tour: in the chest, unseen: {unseen}");
@@ -7527,8 +7529,9 @@ fn steps() -> Vec<Step> {
                     let ok = crate::hide::begin(w, hay, crate::hide::HideKind::Hay);
                     tracing::info!("tour: burrowing into the hay: {ok}");
                 });
-                // From the aisle behind and above, clear of the wall and the heap, half way in.
-                do_soon(w, 9, |w| turn_camera(w, 0.0, 3.0, -0.5));
+                // From the aisle behind, under the rafters (a steep boom went up among them),
+                // half way in.
+                do_soon(w, 9, |w| turn_camera(w, 0.35, 2.3, -0.24));
             },
             frames: 44,
             check: None,
@@ -8013,7 +8016,289 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
+        Step {
+            name: "363_search_her",
+            // Round 42, searching the fallen. Late afternoon in the West End lane: Wenna Kell
+            // the innkeeper knocked out from behind, lying on her face, the purse at her belt;
+            // the hero crouched at her hips, "Search Wenna Kell".
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 16.75);
+                plain_for_tour(w);
+                if named(w, WENNA).is_none() {
+                    let p = lane_at(w, -7.0, 8.5);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": "innkeeper", "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                do_soon(w, 3, wenna_in_the_lane);
+                do_soon(w, 30, |w| {
+                    if let Some(v) = named(w, WENNA) {
+                        crate::takedown::tour(w, v, engine_rpg::takedowns::How::Knockout);
+                    }
+                });
+                do_soon(w, 72, |w| {
+                    crate::takedown::finish_now(w);
+                    crouch(w, false);
+                    if let Some(v) = named(w, WENNA) {
+                        let spec = engine_rpg::potions::EffectSpec {
+                            effect: "out_cold".into(),
+                            hours: 10.0,
+                            ..Default::default()
+                        };
+                        engine_rpg::potions::affect(w, v, spec, None, 0.0);
+                    }
+                });
+                do_soon(w, 76, |w| {
+                    let Some(v) = named(w, WENNA) else { return };
+                    let (Some(hips), Some(t)) =
+                        (crate::frisk::hips(w, v), w.get::<Transform>(v).copied())
+                    else {
+                        return;
+                    };
+                    let head = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::Z);
+                    let right = head.cross(Vec3::Y).as_dvec3();
+                    hero_at(w, hips + right * 1.0, (-right).as_vec3(), 2.6, -0.24);
+                    crouch_soon(w);
+                });
+                do_soon(w, 82, |w| turn_camera(w, -0.9, 2.6, -0.26));
+                do_soon(w, 106, |w| log_frisk(w, "363"));
+            },
+            frames: 110,
+            check: None,
+        },
+        Step {
+            name: "364_patted_down",
+            // Laid on her back, the hero kneeling at her right hip pats her down: the chest,
+            // a hand in under the coat (the animation's pat-down, round 85).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    crouch(w, false);
+                    let Some(v) = named(w, WENNA) else { return };
+                    if !crate::frisk::begin(w, v) {
+                        tracing::warn!("tour: Wenna not searched");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.75, 2.4, -0.3));
+                do_soon(w, 66, |w| log_frisk(w, "364"));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "365_the_purse_tugged",
+            // The purse tugged off her belt and weighed in the hand: "Wenna Kell's purse,
+            // 60 chits".
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 40, |w| log_frisk(w, "365"));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "366_what_she_carried",
+            // The hero stands, and what she carries is on the screen: her kitchen knife, her
+            // keys, a letter, each the Tavern household's still, Take or Take all.
+            enter: |w| {
+                do_soon(w, 46, |w| log_frisk(w, "366"));
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "367_taken_all",
+            // Take all: it is in the pack, still the household's ("known to them on you").
+            enter: |w| {
+                do_soon(w, 2, |w| {
+                    if let Err(e) = crate::frisk::take_on_screen(w, "all") {
+                        tracing::warn!("tour: take all: {e}");
+                    }
+                    close_menus(w);
+                });
+                do_soon(w, 6, |w| turn_camera(w, 2.2, 3.0, -0.22));
+                do_soon(w, 26, |w| log_frisk(w, "367"));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "368_the_purse_missed",
+            // She comes to and sits up: "My purse! Someone's had my purse!" Word of her knife
+            // and keys goes to the watch.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(v) = named(w, WENNA) else { return };
+                    let Some(at) = w.get::<Transform>(v).map(|t| t.translation) else {
+                        return;
+                    };
+                    let me = at + DVec3::new(5.0, 0.0, 3.0);
+                    hero_at(w, me, (at - me).as_vec3(), 3.2, -0.16);
+                    engine_rpg::potions::rouse(w, v, "out_cold");
+                });
+                do_soon(w, 76, |w| log_frisk(w, "368"));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "369_robbing_the_dead",
+            // Tam Kell the cook lies dead in the lane; the hero kneels at him, and Hild Saddler
+            // coming up the lane sees: "Robbing the dead! Thief!", the hue up.
+            enter: |w| {
+                close_menus(w);
+                if named(w, "Tam Kell").is_none() {
+                    let p = lane_at(w, -4.0, 12.0);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": "cook", "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                if named(w, "Hild Saddler").is_none() {
+                    let p = lane_at(w, -4.0, 26.0);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": "hild", "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                do_soon(w, 3, |w| {
+                    let (Some(tam), Some(hild)) = (named(w, "Tam Kell"), named(w, "Hild Saddler"))
+                    else {
+                        tracing::warn!("tour: no Tam or Hild");
+                        return;
+                    };
+                    let at = lane_at(w, -4.0, 12.0);
+                    let up = lane_at(w, -4.0, 22.0) - at;
+                    if let Some(mut t) = w.get_mut::<Transform>(tam) {
+                        t.translation = at;
+                        if let Some(q) = crate::alarm::facing_turn(up.as_vec3()) {
+                            t.rotation = q;
+                        }
+                    }
+                    call(
+                        w,
+                        "rpg.kill",
+                        json!({"who": "Tam Kell", "cause": "pitchfork"}),
+                    );
+                    let from = at + up * 1.1;
+                    stand(w, hild, from, at - from);
+                });
+                do_soon(w, 24, |w| {
+                    let Some(tam) = named(w, "Tam Kell") else {
+                        return;
+                    };
+                    let Some(hips) = crate::frisk::hips(w, tam) else {
+                        return;
+                    };
+                    let me = hips + DVec3::new(1.0, 0.0, -0.4);
+                    hero_at(w, me, (hips - me).as_vec3(), 2.6, -0.2);
+                });
+                do_soon(w, 28, |w| {
+                    let Some(tam) = named(w, "Tam Kell") else {
+                        return;
+                    };
+                    if !crate::frisk::begin(w, tam) {
+                        tracing::warn!("tour: Tam not searched");
+                    }
+                    // Hild walks down the lane toward them.
+                    let (Some(hild), Some(at)) = (
+                        named(w, "Hild Saddler"),
+                        w.get::<Transform>(tam).map(|t| t.translation),
+                    ) else {
+                        return;
+                    };
+                    let Some(from) = w.get::<Transform>(hild).map(|t| t.translation) else {
+                        return;
+                    };
+                    let to = from + (at - from) * 0.55;
+                    stand(w, hild, from, to - from);
+                    w.entity_mut(hild).insert(
+                        engine_npc::errands::Errand::new(engine_npc::errands::Task::GoTo {
+                            at: to,
+                            facing: Some((at - to).with_y(0.0).as_vec3().normalize_or_zero()),
+                            action: String::new(),
+                        })
+                        .named("tour.stand"),
+                    );
+                });
+                do_soon(w, 32, |w| turn_camera(w, 2.6, 3.4, -0.2));
+                do_soon(w, 106, |w| log_frisk(w, "369"));
+            },
+            frames: 110,
+            check: None,
+        },
     ]
+}
+
+/// Round 42's innkeeper.
+const WENNA: &str = "Wenna Kell";
+
+/// Wenna Kell in the West End lane, her back to the hero crouched behind her, a letter and an
+/// apple on her besides her own knife, key and purse (round 42).
+fn wenna_in_the_lane(w: &mut World) {
+    let Some(v) = named(w, WENNA) else {
+        tracing::warn!("tour: no {WENNA}");
+        return;
+    };
+    let post = lane_at(w, -7.0, 8.5);
+    let away = lane_at(w, -7.0, 18.5) - post;
+    let face = away.with_y(0.0).normalize_or(DVec3::Z);
+    stand(w, v, post, away);
+    if let Some(records) = w.get_resource::<engine_rpg::RpgRecords>().cloned()
+        && let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(v)
+    {
+        for (item, n) in [("unopened_letter", 1), ("apple", 2)] {
+            if b.count(item) == 0 {
+                let _ = b.add(&records, item, n, None);
+            }
+        }
+    }
+    hero_at(w, post - face * 1.0, face.as_vec3(), 3.0, -0.1);
+    crouch_soon(w);
+}
+
+/// What the searching left (round 42).
+fn log_frisk(w: &mut World, tag: &str) {
+    let h = hero(w);
+    let wenna = named(w, WENNA);
+    let reach = h.and_then(|h| crate::frisk::reachable(w, h));
+    let on = |w: &World, e: Option<Entity>| {
+        e.map(|e| crate::frisk::on_them(w, e))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, i, n)| format!("{i}x{n}"))
+            .collect::<Vec<_>>()
+    };
+    let searched = wenna.and_then(|v| w.get::<crate::frisk::Searched>(v).cloned());
+    let chits = h
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map_or(0, |b| b.chits);
+    let purse = wenna
+        .and_then(|v| w.get::<engine::world::animation::AnimationParams>(v))
+        .map_or(-1.0, |p| p.get(engine_anim::frisk::PURSE_ON_BELT));
+    let held = h
+        .and_then(|h| w.get::<engine::world::animation::AnimationParams>(h))
+        .map_or(-1.0, |p| p.get(engine_anim::frisk::HOLDING_PURSE));
+    tracing::info!(
+        "tour {tag}: frisk reach {:?} (wenna {:?}), frisking {:?}, on wenna {:?}, searched {:?}, \
+         hero chits {chits}, purse on belt {purse}, in hand {held}, on back {}",
+        reach,
+        wenna,
+        crate::frisk::frisking(w),
+        on(w, wenna),
+        searched,
+        wenna.is_some_and(|v| w.get::<crate::frisk::OnBack>(v).is_some()),
+    );
 }
 
 /// Round 41's mark.

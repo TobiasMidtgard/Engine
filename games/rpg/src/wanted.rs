@@ -593,6 +593,11 @@ fn knew_by_it(world: &mut World, guard: Entity, h: Entity, owed: &Owed, seen: &L
     {
         t.rotation = q;
     }
+    // A glance off, and the head snaps back to the face (the animation's `double_take`).
+    world.write_message(engine::world::animation::AnimationTrigger {
+        entity: guard,
+        name: engine_anim::build::humanoid::DOUBLE_TAKE.into(),
+    });
     let speaker = name_of(world, guard);
     let post = world
         .get::<Resident>(guard)

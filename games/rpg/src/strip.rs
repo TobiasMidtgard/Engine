@@ -4,8 +4,12 @@
 //! * **Taken.** E at someone lying out cold or dead in clothes that pass for someone (the
 //!   watch's gambeson and green tabard, a caravan guard's, a warden's surcoat, a priest's
 //!   habit: the disguise whose look they wear, [`coat_of`]): "Take Aldo Wren's watch coat".
-//!   The hero kneels at their side (the skinning kneel, [`KNEEL_S`]) and draws it off
-//!   (`take_hide`), and it is in the pack, stolen from them; off one killed with a blade it is
+//!   The body is laid on its back ([`crate::frisk::lay_on_back`]) and the hero kneels at its
+//!   right shoulder and works it off (the animation's `strip_cloak` and `cloak_stripped`, its
+//!   round 83, [`clip::STRIP_SECS`]: an arm drawn out of its sleeve, the body rolled away and
+//!   the coat tugged from under it, laid back, the other arm out), and at
+//!   [`clip::CLOAK_TAKEN_AT`] it is bundled in the hero's hand and in the pack, stolen from
+//!   them; off one killed with a blade it is
 //!   bloodied ([`BLOODIED`] of its condition: a worse disguise). They are left lying in their
 //!   shirt ([`Stripped`]). Walking off before it is done leaves it on them. Story event
 //!   `stripped` (actor the hero, target the body, item the coat).
@@ -32,20 +36,16 @@ use crate::flow::hero;
 
 /// The hero gets this near a body's chest (m) to take its coat.
 pub const REACH_M: f64 = 1.6;
-/// Kneeling at the body, working it off, this long (s); then the coat comes up (the
-/// animation's `take_hide`, in the fist at [`clip::HIDE_UP_AT`]) and the kneel ends with it.
-pub const KNEEL_S: f32 = 3.0;
 /// A coat off one killed with a blade keeps this much of its condition (torn and bloodied).
 pub const BLOODIED: f32 = 0.5;
 /// Walking this far from where the kneel began (m) leaves the coat on them.
 const LEFT_M: f64 = 0.9;
 /// What they are left in: a linen shirt.
 pub const SHIRT: [f32; 3] = [0.6, 0.56, 0.47];
-/// A body's chest in its frame (m, × height / 1.8; the head end toward −Z), and how far to
-/// its side the hero kneels (the kill's flank [`clip::CARCASS_AHEAD`] ahead of the kneeler,
-/// and the body's half width).
+/// A body's chest in its frame (m, × height / 1.8; lying in a takedown's pose the head end
+/// toward −Z) and, on its back, from its hips toward its head.
 const CHEST_AT: Vec3 = Vec3::new(0.0, 0.0, -1.1);
-const KNEEL_AT: f32 = clip::CARCASS_AHEAD + 0.2;
+const CHEST_ON_BACK: f32 = 0.45;
 /// How near a body's clothes must be to a disguise's look (colour distance) to be that one.
 const MATCH: f32 = 0.35;
 
@@ -117,6 +117,10 @@ fn feet(world: &World, h: Entity) -> Option<DVec3> {
 
 fn chest(world: &World, body: Entity) -> Option<DVec3> {
     let k = crate::takedown::scale(world, body);
+    if world.get::<crate::frisk::OnBack>(body).is_some() {
+        let t = world.get::<Transform>(body)?;
+        return Some(t.translation + (t.rotation * Vec3::Z * CHEST_ON_BACK * k).as_dvec3());
+    }
     frame(world, body).map(|(root, f)| in_frame(root, f, CHEST_AT * k))
 }
 
@@ -157,6 +161,7 @@ fn item_name(world: &World, item: &str) -> String {
 
 fn busy(world: &World) -> bool {
     stripping(world).is_some()
+        || crate::frisk::frisking(world).is_some()
         || crate::bodies::carrying(world).is_some()
         || crate::bodies::putting_away(world)
         || crate::drag::dragging(world).is_some()
@@ -202,26 +207,23 @@ pub fn begin(world: &mut World, body: Entity) -> bool {
     if busy(world) || !takeable(world, body) {
         return false;
     }
-    let (Some(item), Some(c), Some((_, f)), Some(me)) = (
-        coat_of(world, body),
-        chest(world, body),
-        frame(world, body),
-        feet(world, h),
-    ) else {
+    let Some(item) = coat_of(world, body) else {
         return false;
     };
-    // At the side the hero is on, facing the body.
-    let right = f.cross(Vec3::Y).as_dvec3();
-    let side = if (me - c).dot(right) >= 0.0 {
-        1.0
-    } else {
-        -1.0
+    // On its back, the hero at its right shoulder (the animation's frame).
+    let Some((root, turn)) = crate::frisk::lay_on_back(world, body) else {
+        return false;
     };
-    let k = f64::from(crate::takedown::scale(world, h));
-    let at = DVec3::new(c.x, me.y, c.z) + right * side * f64::from(KNEEL_AT) * k;
-    let face = (-right * side).as_vec3();
+    let k = crate::takedown::scale(world, h);
+    let at = root + (turn * (clip::STRIPPER_AT * k)).as_dvec3();
+    let face = turn * Quat::from_rotation_y(clip::STRIPPER_TURN.to_radians()) * Vec3::NEG_Z;
     crate::flow::place_hero(world, h, at, face);
-    param(world, h, clip::SKIN, 1.0);
+    for (e, name) in [(h, clip::STRIP_CLOAK), (body, clip::CLOAK_STRIPPED)] {
+        world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    }
     world.insert_resource(Stripping {
         body,
         item,
@@ -232,11 +234,11 @@ pub fn begin(world: &mut World, body: Entity) -> bool {
     true
 }
 
-/// Ends a coat taking where it is: the kneel let go.
+/// Ends a coat taking where it is: the bundle out of the hand.
 fn done(world: &mut World) {
     world.remove_resource::<Stripping>();
     if let Some(h) = hero(world) {
-        param(world, h, clip::SKIN, 0.0);
+        param(world, h, engine_anim::strip::HOLDING_CLOAK, 0.0);
     }
 }
 
@@ -318,21 +320,14 @@ fn strip(world: &mut World) {
         done(world);
         return;
     }
-    let was = s.t;
     s.t += world.resource::<Time>().delta_secs();
-    if was < KNEEL_S && s.t >= KNEEL_S {
-        param(world, h, clip::SKIN, 0.0);
-        world.write_message(AnimationTrigger {
-            entity: h,
-            name: clip::TAKE_HIDE_CLIP.into(),
-        });
-    }
-    if !s.took && s.t >= KNEEL_S + clip::HIDE_UP_AT {
+    if !s.took && s.t >= clip::CLOAK_TAKEN_AT {
         s.took = true;
         let (body, item) = (s.body, s.item.clone());
         take(world, h, body, &item);
+        param(world, h, engine_anim::strip::HOLDING_CLOAK, 1.0);
     }
-    if s.t >= KNEEL_S + clip::TAKE_HIDE_SECS {
+    if s.t >= clip::STRIP_SECS {
         done(world);
         return;
     }
@@ -554,17 +549,24 @@ mod tests {
         app.update_n(2);
         assert_eq!(strippable(&mut app.world, h), Some(v));
         assert!(begin(&mut app.world, v));
-        // Knelt at the body's right side (+X), facing it.
+        // Laid on its back where its hips were, the hero at its right shoulder facing it.
+        let t = *app.world.get::<Transform>(v).unwrap();
+        assert!(t.translation.distance(DVec3::new(0.0, 0.0, -0.6)) < 0.01);
         let at = app.world.get::<Transform>(h).unwrap().translation - DVec3::Y * 0.95;
-        let want = DVec3::new(f64::from(KNEEL_AT), 0.0, -1.1);
+        let want = t.translation + (t.rotation * clip::STRIPPER_AT).as_dvec3();
         assert!(at.distance(want) < 0.05, "{at} not {want}");
         let f = crate::flow::facing(&app.world, h);
-        assert!(f.dot(Vec3::NEG_X) > 0.99, "{f}");
+        assert!(f.dot(Vec3::X) > 0.99, "{f}");
+        app.update_n((clip::CLOAK_TAKEN_AT / 0.05) as usize + 2);
         assert_eq!(
-            app.world.get::<AnimationParams>(h).unwrap().get(clip::SKIN),
-            1.0
+            app.world
+                .get::<AnimationParams>(h)
+                .unwrap()
+                .get(engine_anim::strip::HOLDING_CLOAK),
+            1.0,
+            "the coat bundled in the hand"
         );
-        app.update_n(((KNEEL_S + clip::TAKE_HIDE_SECS) / 0.05) as usize + 4);
+        app.update_n(((clip::STRIP_SECS - clip::CLOAK_TAKEN_AT) / 0.05) as usize + 4);
         assert!(stripping(&app.world).is_none());
         let bag = app.world.get::<Belongings>(h).unwrap();
         let s = bag.stacks.iter().find(|s| s.item == "watch_coat").unwrap();
