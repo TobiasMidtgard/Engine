@@ -8733,3 +8733,66 @@ fn a_guard_searching_is_heard_listening_close_and_prodding_far() {
         ]
     );
 }
+
+#[test]
+fn a_captive_hauled_up_and_marched_off_and_one_cut_free_are_heard_but_not_far_off() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let spawn = |app: &mut App, x: f64, z: f64| {
+        app.world
+            .spawn((AnimationParams::default(), Transform::from_xyz(x, 0.0, z)))
+            .id()
+    };
+    let captor = spawn(&mut app, -2.0, -2.0);
+    let thief = spawn(&mut app, -2.4, -1.6);
+    let friend = spawn(&mut app, 2.0, -1.4);
+    let woman = spawn(&mut app, 2.1, -1.0);
+    // Out of earshot: another escort a long way off.
+    let far = spawn(&mut app, 0.0, -60.0);
+    app.world
+        .get_mut::<AnimationParams>(far)
+        .unwrap()
+        .set("escorting", 1.0);
+    for (who, name) in [
+        (captor, "haul_up"),
+        (thief, "hauled_up"),
+        (friend, "cut_rope"),
+        (woman, "cut_free"),
+        (far, "haul_up"),
+    ] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    app.world
+        .get_mut::<AnimationParams>(captor)
+        .unwrap()
+        .set("escorting", 1.0);
+    let mut heard = Vec::new();
+    // Up, then marched for a while (30 fps).
+    for _ in 0..(12 * 30) {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("captive"))
+                .map(|c| (c.name.clone(), c.position.unwrap())),
+        );
+    }
+    let names: Vec<&str> = heard.iter().map(|h| h.0.as_str()).collect();
+    for want in [
+        "captive.haul_up",
+        "captive.hauled_up",
+        "captive.cut_rope",
+        "captive.cut_free",
+    ] {
+        assert_eq!(names.iter().filter(|n| **n == want).count(), 1, "{names:?}");
+    }
+    let marched = heard.iter().filter(|h| h.0 == "captive.marched").count();
+    assert!((2..=4).contains(&marched), "{names:?}");
+    assert!(heard.iter().all(|h| h.1.z > -10.0), "{heard:?}");
+}

@@ -21,6 +21,7 @@ pub mod booms;
 pub mod brews;
 pub mod brigade;
 pub mod buskers;
+pub mod captives;
 pub mod carried;
 pub mod chores;
 #[cfg(test)]
@@ -304,6 +305,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<battening::Battening>()
             .init_resource::<shouldered::Shouldering>()
             .init_resource::<rescue::Rescuing>()
+            .init_resource::<captives::Captives>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -494,6 +496,7 @@ impl Plugin for AudioPlugin {
                                         pondlife::pond_sounds,
                                         rats::rat_sounds,
                                         searching::search_sounds,
+                            captives::captive_sounds,
                                     ),
                                 ),
                             ),
@@ -990,7 +993,8 @@ pub struct AudioSettings {
     /// put down or dumped in a heap (`shouldered.rs`).
     pub shouldered: bool,
     /// The hurt tended: a body dragged clear by the armpits, turned over, helped up and walked
-    /// on, carried on a stretcher (`rescue.rs`).
+    /// on, carried on a stretcher (`rescue.rs`); captives hauled up, marched off and cut free
+    /// (`captives.rs`).
     pub rescue: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).

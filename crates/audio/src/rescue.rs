@@ -181,9 +181,9 @@ pub const RESCUE_M: f32 = 30.0;
 
 /// The scrape of a body dragged: a recording's level (RMS) at full drag speed.
 const DRAG_RMS: f32 = 0.03;
-const EFFORT_RMS: f32 = 0.026;
-const GROAN_RMS: f32 = 0.04;
-const CLOTH_RMS: f32 = 0.016;
+pub(crate) const EFFORT_RMS: f32 = 0.026;
+pub(crate) const GROAN_RMS: f32 = 0.04;
+pub(crate) const CLOTH_RMS: f32 = 0.016;
 
 /// What is heard.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -276,7 +276,7 @@ pub fn takes() -> &'static [TakeFile] {
 }
 
 /// A body coming down on the ground, gently or flopping (`weight` 0..1).
-fn body_down(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, weight: f32) {
+pub(crate) fn body_down(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, weight: f32) {
     let fs = f.fs;
     if !rec.take(f, "bodyfall", at - 0.01, 0.03 * weight, 0.7) {
         f.burst(
@@ -314,7 +314,7 @@ fn body_down(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, weight: f32
 }
 
 /// A boot scuffing the ground.
-fn scuff(f: &mut Foley, rec: &mut Rec, at: f32, amp: f32) {
+pub(crate) fn scuff(f: &mut Foley, rec: &mut Rec, at: f32, amp: f32) {
     let fs = f.fs;
     if !rec.take(f, "grit", at, 0.012 * amp, 0.35) {
         let b = f.burst(
@@ -357,7 +357,7 @@ fn poles_creak(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, amp: f32)
 
 /// One of the sounds above; `look` is the one heard's (sex, age) where it has one.
 /// A knee put down on the ground: a soft thud, the clothes.
-fn kneel(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32) {
+pub(crate) fn kneel(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32) {
     if !rec.take(f, "kneel", at, 0.02, 0.4) {
         body_down(f, rec, rng, at, 0.08);
     }
@@ -381,7 +381,7 @@ fn linen(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, from: f32, to: f32) {
 }
 
 /// Cloth pulled tight or tugged: a short creak of the weave.
-fn tug(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+pub(crate) fn tug(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
     let fs = f.fs;
     let b = f.burst(
         at,
@@ -394,7 +394,7 @@ fn tug(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
 }
 
 /// Rope drawn hard over cloth or rope: a grainy rasp round `hz`.
-fn rope_rasp(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, hz: f32, amp: f32) {
+pub(crate) fn rope_rasp(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, hz: f32, amp: f32) {
     let fs = f.fs;
     let hz = hz * rng.range(0.9, 1.1);
     let b = f.burst(at, len, Biquad::bandpass(fs, hz, 0.8), amp, len * 0.3);
@@ -542,7 +542,7 @@ fn leather(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
 }
 
 /// An arm drawn out of a sleeve: a long slither of cloth.
-fn sleeve(f: &mut Foley, rec: &mut Rec, at: f32) {
+pub(crate) fn sleeve(f: &mut Foley, rec: &mut Rec, at: f32) {
     if !rec.take(f, "cloth", at, CLOTH_RMS * 1.2, 0.6) {
         let fs = f.fs;
         let b = f.burst(at, 0.5, Biquad::bandpass(fs, 2_200.0, 0.6), 0.035, 0.15);
