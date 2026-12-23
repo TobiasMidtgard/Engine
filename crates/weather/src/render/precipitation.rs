@@ -32,6 +32,7 @@ struct PrecipUniform {
     sheet: [f32; 4],
     sheet_fall: [f32; 4],
     drip: [f32; 4],
+    falls: [f32; 4],
     flash: [f32; 4],
     flash_to: [f32; 4],
 }
@@ -50,6 +51,15 @@ const DRIP_DROPS: u32 = 4;
 const DRIP_CELL_M: f32 = 0.5;
 /// How far around the camera roofs' edges run, m.
 const DRIP_REACH_M: f32 = 18.0;
+/// Pieces a stream off a high edge is drawn in (`FALL_PIECES` in the shader).
+const FALL_PIECES: u32 = 8;
+/// Side of the cells a high edge is looked for in, m, and how far around the camera (the
+/// renderer's top-down height map reaches 128 m).
+const FALL_CELL_M: f32 = 3.0;
+const FALL_REACH_M: f32 = 120.0;
+/// The least an edge stands over what lies under it for a stream to fall from it, m: a
+/// quarry's bench or a town wall, not a cottage's eaves.
+const FALL_MIN_M: f32 = 4.5;
 /// A camera-relative water level that is under everything: no open water near.
 pub(crate) const NO_WATER: f32 = -1.0e6;
 
@@ -57,6 +67,16 @@ pub(crate) const NO_WATER: f32 = -1.0e6;
 /// everything still is (`wetness`, 0..1): a roof goes on dripping a while after the rain.
 pub(crate) fn run_off(rain: f32, wetness: f32) -> f32 {
     rain.max(0.3 * ((wetness - 0.35) / 0.65).clamp(0.0, 1.0))
+        .clamp(0.0, 1.0)
+}
+
+/// How hard the streams off high edges run, 0..1, from the rain falling now (`rain`, 0..1) and
+/// how wet everything still is: they need real rain to gather (a drizzle only drips), swell
+/// with it, and dwindle to a trickle for a while after.
+pub(crate) fn falls_run(rain: f32, wetness: f32) -> f32 {
+    let raining = ((rain - 0.2) / 0.5).clamp(0.0, 1.0);
+    raining
+        .max(0.18 * ((wetness - 0.6) / 0.4).clamp(0.0, 1.0))
         .clamp(0.0, 1.0)
 }
 
@@ -103,6 +123,8 @@ struct Gpu {
     sheet: wgpu::RenderPipeline,
     drip: wgpu::RenderPipeline,
     drip_splash: wgpu::RenderPipeline,
+    fall: wgpu::RenderPipeline,
+    fall_foot: wgpu::RenderPipeline,
 }
 
 /// The rain/snow/lightning [`RenderFeature`].
@@ -118,6 +140,8 @@ pub struct PrecipitationFeature {
     rings: u32,
     /// Spots looked at for a roof's edge (a square of cells around the camera).
     drip_sites: u32,
+    /// Spots looked at for a high edge that a stream falls from.
+    fall_sites: u32,
 }
 
 fn bind_group(
@@ -259,6 +283,8 @@ impl RenderFeature for PrecipitationFeature {
             sheet: pipeline("rain sheets", "vs_sheet", "fs_sheet", over),
             drip: pipeline("roof run-off", "vs_drip", "fs_rain", over),
             drip_splash: pipeline("run-off splashes", "vs_drip_splash", "fs_splash", over),
+            fall: pipeline("streams off ledges", "vs_fall", "fs_fall", over),
+            fall_foot: pipeline("stream feet", "vs_fall_foot", "fs_fall_foot", over),
             uniform,
             segments,
             layout,
@@ -279,6 +305,7 @@ impl RenderFeature for PrecipitationFeature {
         self.segments = 0;
         self.rings = 0;
         self.drip_sites = 0;
+        self.fall_sites = 0;
         let settings = world
             .get_resource::<PrecipitationSettings>()
             .copied()
@@ -381,6 +408,12 @@ impl RenderFeature for PrecipitationFeature {
             0.0
         };
         let drip_side = (2.0 * DRIP_REACH_M / DRIP_CELL_M).round() as u32;
+        let falls = if settings.falls && !plain && snow_share == 0.0 {
+            falls_run(rain, wetness)
+        } else {
+            0.0
+        };
+        let fall_side = (2.0 * FALL_REACH_M / FALL_CELL_M).round() as u32;
 
         let u = PrecipUniform {
             area: [size.x, size.y, size.z, settings.shutter_s.max(0.0)],
@@ -414,6 +447,7 @@ impl RenderFeature for PrecipitationFeature {
                 (state.cloud_base_m as f64 - view.origin.y).max(30.0) as f32,
             ],
             drip: [run_off, DRIP_REACH_M, DRIP_CELL_M, rings as f32],
+            falls: [falls, FALL_REACH_M, FALL_CELL_M, FALL_MIN_M],
             flash,
             flash_to,
         };
@@ -436,6 +470,11 @@ impl RenderFeature for PrecipitationFeature {
         } else {
             0
         };
+        self.fall_sites = if falls > 0.02 {
+            fall_side * fall_side
+        } else {
+            0
+        };
     }
 
     fn draw(&self, phase: RenderPhase, pass: &mut wgpu::RenderPass<'_>, _ctx: &FrameContext) {
@@ -452,6 +491,13 @@ impl RenderFeature for PrecipitationFeature {
             }
             // The lamps' halos in the rainy air, over all of it.
             pass.draw(0..SHEET_PANELS * 6, self.rings..self.rings + 1);
+        }
+        // Streams off the ledges, and the spray they land in.
+        if self.fall_sites > 0 {
+            pass.set_pipeline(&g.fall_foot);
+            pass.draw(0..6, 0..self.fall_sites);
+            pass.set_pipeline(&g.fall);
+            pass.draw(0..FALL_PIECES * 6, 0..self.fall_sites);
         }
         for (pipeline, count) in [
             (&g.bolt, self.segments),
@@ -470,16 +516,20 @@ impl RenderFeature for PrecipitationFeature {
 
     fn stats(&self) -> engine_render::FeatureStats {
         let drips = self.drip_sites * DRIP_STRINGS * (DRIP_DROPS + 1);
-        let instances = self.drops + self.flakes + self.splashes + self.segments + drips;
+        let falls = self.fall_sites * 2;
+        let instances = self.drops + self.flakes + self.splashes + self.segments + drips + falls;
         engine_render::FeatureStats {
             draw_calls: [self.drops, self.flakes, self.splashes, self.segments]
                 .iter()
                 .filter(|c| **c > 0)
                 .count() as u32
                 + self.rings
-                + if drips > 0 { 2 } else { 0 },
+                + if drips > 0 { 2 } else { 0 }
+                + if falls > 0 { 2 } else { 0 },
             instances: instances + self.rings,
-            triangles: instances as u64 * 2 + (self.rings * SHEET_PANELS) as u64 * 2,
+            triangles: instances as u64 * 2
+                + (self.rings * SHEET_PANELS) as u64 * 2
+                + (self.fall_sites * (FALL_PIECES - 1)) as u64 * 2,
             culled: 0,
         }
     }
@@ -492,6 +542,7 @@ impl RenderFeature for PrecipitationFeature {
             "bolt_segments": self.segments,
             "sheet_rings": self.rings,
             "run_off_sites": self.drip_sites,
+            "fall_sites": self.fall_sites,
         })
     }
 }
@@ -510,6 +561,20 @@ mod tests {
         assert!(after > 0.2 && after < 0.4, "{after}");
         // Nearly dry again: nothing.
         assert_eq!(run_off(0.0, 0.3), 0.0);
+    }
+
+    #[test]
+    fn streams_off_ledges_need_real_rain_and_trickle_on_after_it() {
+        // A drizzle only drips from the lips (the run-off); nothing gathers into a stream.
+        assert_eq!(falls_run(0.15, 0.3), 0.0);
+        // Steady rain (5 mm/h is 0.57 here) runs them well, a downpour fully.
+        let steady = falls_run(0.57, 0.8);
+        assert!(steady > 0.6 && steady < 0.9, "{steady}");
+        assert_eq!(falls_run(0.95, 1.0), 1.0);
+        // After the rain, with everything soaked, a trickle; nearly dry, none.
+        let after = falls_run(0.0, 1.0);
+        assert!(after > 0.1 && after < 0.25, "{after}");
+        assert_eq!(falls_run(0.0, 0.5), 0.0);
     }
 
     #[test]

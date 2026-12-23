@@ -21,6 +21,7 @@ struct Precip {
     sheet: vec4<f32>,        // far rain: streak opacity, spray opacity per meter (1/m), first ring's radius (m), streak length (m)
     sheet_fall: vec4<f32>,   // how far the sheets' rain has fallen (m, wrapped), how much gust fronts thicken it, how wet the air is for the lamps' halos 0..1, the cloud base above the camera (m)
     drip: vec4<f32>,         // roof run-off: how hard it runs 0..1, radius around the camera (m), cell size (m); the sheets' ring count
+    falls: vec4<f32>,        // streams off high edges: how hard they run 0..1, radius around the camera (m), cell size (m), least fall (m)
     flash: vec4<f32>,        // a lightning flash: its channel's upper end, camera-relative (m), intensity (cd; 0 = none)
     flash_to: vec4<f32>,     // the channel's lower end, camera-relative (m)
 };
@@ -749,6 +750,215 @@ fn vs_drip_splash(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32
     out.color = vec4<f32>(pre_expose(drop_light(rel, -to_eye)), 2.0 * precip.look.x * saturate(site.rate * 1.5));
     out.misc = vec4<f32>(phase, 0.0, 0.0, 0.0);
     return out;
+}
+
+// ---------------------------------------------------------------- streams off high edges
+
+// The water of a ledge, a cliff top or a wall walk does not come off its lip evenly: at a
+// tenth of a liter a second for each meter of lip it only drips (the run-off above). It
+// gathers at the lip's low spots, one every dozen strides or so, and falls from each as a
+// stream: a clear rope for the first hand to a few meters by how much it carries, then torn
+// into strings of drops that stretch as they fall and widen into spray. Fifteen meters take
+// about two seconds; drops top out near 9 m/s where a thick stream keeps gaining.
+// (Numbers: game-engine-research/weather/wet-rock-quarry-rain-2026-12-23.md.)
+
+// Pieces a stream is drawn in, top to foot (its path bends out from the lip and downwind).
+const FALL_PIECES: u32 = 8u;
+// Of the spots an edge is found at, one in this many gathers a stream.
+const FALL_ONE_IN: f32 = 4.0;
+
+struct FallSite {
+    top: vec3<f32>,     // where the water leaves the lip, camera-relative
+    fall: f32,          // how far it falls, m
+    away: vec2<f32>,    // out from the face (unit, x/z)
+    flow: f32,          // how much it carries, 0..1 and a little over (0: no stream here)
+    seed: vec3<f32>,
+};
+
+// How long water that leaves a lip at rest takes to fall `m` meters when it tops out at
+// `top_speed`, s.
+fn fall_time(m: f32, top_speed: f32) -> f32 {
+    let t_c = top_speed / DRIP_GRAVITY;
+    let m_c = 0.5 * top_speed * t_c;
+    if (m <= m_c) { return sqrt(2.0 * m / DRIP_GRAVITY); }
+    return t_c + (m - m_c) / top_speed;
+}
+
+// And how far it has fallen after `t` seconds, m.
+fn fallen_after(t: f32, top_speed: f32) -> f32 {
+    let t_c = top_speed / DRIP_GRAVITY;
+    if (t <= t_c) { return 0.5 * DRIP_GRAVITY * t * t; }
+    return 0.5 * top_speed * t_c + (t - t_c) * top_speed;
+}
+
+// The stream of cell `site` of the square of cells around the camera, if a high edge runs
+// through it and gathers one there. World cells, as the run-off's.
+fn fall_site(site: u32) -> FallSite {
+    var out: FallSite;
+    out.flow = 0.0;
+    let cell = precip.falls.z;
+    let n = u32(round(2.0 * precip.falls.y / cell));
+    let grid = vec2<i32>(i32(site % n), i32(site / n)) - vec2<i32>(i32(n / 2u));
+    let world = vec2<i32>(floor(frame.camera_world_frac.xz / cell)) + grid;
+    let h = pcg3(vec3<u32>(bitcast<u32>(world.x), bitcast<u32>(world.y), 131u));
+    let pick = pcg3(vec3<u32>(bitcast<u32>(world.y), bitcast<u32>(world.x), 733u));
+    out.seed = h;
+    if (pick.x * FALL_ONE_IN > 1.0) { return out; }
+    let p = (vec2<f32>(world) + h.xy) * cell - frame.camera_world_frac.xz;
+    let far = length(p) / precip.falls.y;
+    if (far >= 1.0) { return out; }
+    let here = surface_height(p);
+    if (here.y < 0.5) { return out; }
+    // The lowest of eight spots round it, the ring turned differently at each.
+    let reach = 0.75 * cell;
+    let turn = h.z * TAU;
+    var low = here.x;
+    var dir = vec2<f32>(0.0);
+    for (var k = 0; k < 8; k++) {
+        let a = turn + f32(k) * (TAU / 8.0);
+        let d = vec2<f32>(cos(a), sin(a));
+        let s = surface_height(p + d * reach);
+        if (s.y > 0.5 && s.x < low) {
+            low = s.x;
+            dir = d;
+        }
+    }
+    if (here.x - low < precip.falls.w) { return out; }
+    // Close in on the lip between the spot and that neighbor.
+    var a = 0.0;
+    var b = reach;
+    var lip = here.x;
+    for (var k = 0; k < 5; k++) {
+        let m = 0.5 * (a + b);
+        let s = surface_height(p + dir * m);
+        if (s.x > here.x - 0.5 * (here.x - low)) {
+            a = m;
+            lip = s.x;
+        } else {
+            b = m;
+        }
+    }
+    // Water gathers on a level top: a bench, a cliff top, a wall walk, a flat roof. A pitched
+    // roof sheds evenly along its eaves (the run-off), and a thin wall has nothing to shed.
+    let back = surface_height(p + dir * (b - 3.0));
+    if (back.y < 0.5 || abs(back.x - lip) > 1.5) { return out; }
+    // What it falls onto, a little way out (not the face's own foot ledge of rubble).
+    let landing = surface_height(p + dir * (b + 0.8));
+    let floor_y = select(low, min(low, landing.x), landing.y > 0.5);
+    let fall = lip - floor_y;
+    if (fall < precip.falls.w) { return out; }
+    // More comes to a lip that higher ground behind it sheds onto: in a stepped pit the
+    // lips grow heavier bench by bench on the way down.
+    let behind = surface_height(p - dir * 16.0);
+    let further = surface_height(p - dir * 34.0);
+    let rise = max(select(0.0, behind.x - here.x, behind.y > 0.5), select(0.0, further.x - here.x, further.y > 0.5));
+    let edge = p + dir * (b + 0.05);
+    out.top = vec3<f32>(edge.x, lip, edge.y);
+    out.fall = fall;
+    out.away = dir;
+    out.flow = precip.falls.x * (0.3 + 0.7 * pick.y) * (0.65 + 0.7 * saturate(rise / 24.0))
+        * (1.0 - smoothstep(0.8, 1.0, far));
+    return out;
+}
+
+// How fast a stream's water ends up falling, m/s: drops, or a rope of water that holds
+// together and keeps gaining.
+fn fall_top_speed(flow: f32) -> f32 {
+    return mix(9.0, 15.0, saturate(flow));
+}
+
+@vertex
+fn vs_fall(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> PrecipOut {
+    let site = fall_site(i);
+    if (site.flow <= 0.02) { return culled(); }
+    let piece = v / 6u;
+    let c = corner(v % 6u);
+    let top_speed = fall_top_speed(site.flow);
+    let time = fall_time(site.fall, top_speed);
+    // Even steps down the fall (the pieces near the lip are short in time).
+    let part = (f32(piece) + c.y) / f32(FALL_PIECES);
+    let t = fall_time(site.fall * part, top_speed);
+    let fallen = site.fall * part;
+    // It leaves the lip with a little speed outward, and the wind leans it.
+    let out_speed = 0.35 + 0.9 * site.flow;
+    let drift = site.away * out_speed * t + precip.velocity.xz * 0.1 * t * t / max(time, 0.3);
+    let rel = site.top + vec3<f32>(drift.x, -fallen, drift.y);
+    let dist = length(rel);
+    if (dist < 0.6) { return culled(); }
+    let to_eye = -rel / dist;
+    var side = cross(vec3<f32>(0.0, 1.0, 0.0), to_eye);
+    let side_len = length(side);
+    if (side_len < 1e-3) { return culled(); }
+    side /= side_len;
+    // A finger to a hand wide at the lip, spreading into strings of drops on the way down.
+    let real = (0.03 + 0.09 * site.flow) * (1.0 + 0.22 * fallen);
+    let width = max(real, dist * pixel_angle() * 1.4);
+    let p = rel + side * width * 0.5 * c.x;
+    var out: PrecipOut;
+    out.position = frame.view_proj * vec4<f32>(p, 1.0);
+    out.uv = vec2<f32>(c.x, fallen);
+    let light = drop_light(rel, -to_eye);
+    // Thinner than a pixel, it covers less of it.
+    // And as it spreads the same water covers less of what is behind it.
+    out.color = vec4<f32>(pre_expose(light) * 1.25, sqrt(real / width) * saturate(0.4 + 0.45 * site.flow) / (1.0 + 0.07 * fallen));
+    out.misc = vec4<f32>(t, site.flow, site.seed.x * 61.0, site.fall);
+    return out;
+}
+
+@fragment
+fn fs_fall(in: PrecipOut) -> @location(0) vec4<f32> {
+    let fallen = in.uv.y;
+    let flow = in.misc.y;
+    // When this water left the lip: a clot of it keeps that moment all the way down, so the
+    // pattern falls with the water and stretches as it gains speed.
+    let left = precip.look.w - in.misc.x;
+    let across = exp(-3.2 * in.uv.x * in.uv.x) * (1.0 - smoothstep(0.75, 1.0, abs(in.uv.x)));
+    // A whole rope near the lip, strings of drops below it.
+    let rope = 0.15 + 1.2 * flow * flow;
+    let torn = saturate((fallen - rope) / 2.0);
+    let clots = value_noise2(vec2<f32>(left * (5.0 + 4.0 * hash12(vec2<f32>(in.misc.z, 3.0))) + in.misc.z, in.uv.x * 1.3 + in.misc.z));
+    let fine = value_noise2(vec2<f32>(left * 17.0 + in.misc.z * 3.0, in.uv.x * 3.0));
+    let strings = smoothstep(0.3 * torn, 0.3 * torn + 0.3, clots * 0.7 + fine * 0.3 + 0.25 * (1.0 - torn));
+    // It lands in its own spray.
+    let foot = 1.0 - 0.5 * smoothstep(in.misc.w - 0.8, in.misc.w, fallen);
+    let a = saturate(in.color.a * across * mix(1.0, strings, torn) * mix(1.0, 0.7, torn) * foot);
+    return vec4<f32>(min(in.color.rgb, vec3(60000.0)) * a, a);
+}
+
+// Where a stream lands: a boil of spray thrown up from the floor.
+@vertex
+fn vs_fall_foot(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> PrecipOut {
+    let site = fall_site(i);
+    if (site.flow <= 0.02) { return culled(); }
+    let top_speed = fall_top_speed(site.flow);
+    let time = fall_time(site.fall, top_speed);
+    let drift = site.away * (0.35 + 0.9 * site.flow) * time + precip.velocity.xz * 0.1 * time;
+    let size = 0.3 + 0.6 * site.flow;
+    let rel = site.top + vec3<f32>(drift.x, 0.02 - site.fall, drift.y);
+    let dist = length(rel);
+    if (dist < 0.6) { return culled(); }
+    let to_eye = -rel / dist;
+    let right = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), to_eye) + vec3(1e-4, 0.0, 0.0));
+    let c = corner(v);
+    let p = rel + right * c.x * size + vec3<f32>(0.0, c.y * size * 0.8, 0.0);
+    var out: PrecipOut;
+    out.position = frame.view_proj * vec4<f32>(p, 1.0);
+    out.uv = c;
+    out.color = vec4<f32>(pre_expose(drop_light(rel, -to_eye)), saturate(0.25 + 0.35 * site.flow));
+    out.misc = vec4<f32>(precip.look.w * (1.6 + site.seed.y) + site.seed.x * 9.0, site.flow, site.seed.x * 61.0, 0.0);
+    return out;
+}
+
+@fragment
+fn fs_fall_foot(in: PrecipOut) -> @location(0) vec4<f32> {
+    // A low dome of spray that boils: thickest at the floor in the middle.
+    let x = in.uv.x;
+    let y = in.uv.y;
+    let boil = value_noise2(vec2<f32>(x * 3.0 + in.misc.z, y * 4.0 - in.misc.x * 1.7))
+        * value_noise2(vec2<f32>(x * 7.0 - in.misc.x, y * 6.0 - in.misc.x * 2.6 + in.misc.z));
+    let dome = saturate(1.0 - x * x - y * y * 0.9) * (1.0 - smoothstep(0.0, 1.0, y) * 0.6);
+    let a = saturate(in.color.a * dome * (0.35 + 2.4 * boil));
+    return vec4<f32>(min(in.color.rgb, vec3(60000.0)) * a, a);
 }
 
 // Lightning: blinding channel with a soft halo, fading inside the cloud.

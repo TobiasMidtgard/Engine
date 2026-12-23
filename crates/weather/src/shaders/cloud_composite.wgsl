@@ -1083,6 +1083,7 @@ fn fs_sea(in: FullscreenOut) -> @location(0) vec4<f32> {
         sky_up += atmosphere_sky_irradiance(max(frame.camera_world.w, 0.0), dot(zenith, key_dir)) * sky.dust_light.rgb;
     }
     sky_up = mix(vec3<f32>(dot(sky_up, vec3<f32>(0.2126, 0.7152, 0.0722))), sky_up, SEA_SKY_COLOR);
+    sky_up = sea_sky_under_cover(sky_up, key, key_dir.y, sky.glow_scale.w);
     // The whole sea's optical depth, straight down and along the light.
     let tau_all = sky.sea.z * depth_m * SEA_COLUMN_ALL;
     let slant = 1.0 / (0.5 + mu0);

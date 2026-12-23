@@ -4,6 +4,9 @@
 //! top over a whole basin, not a depth over each spot of ground: where the land rises through
 //! that level the fog ends in a shore.
 //!
+//! Steady rain pools a mist of its own in the same low ground ([`rain_mist_under`]): thinner
+//! and lower than a night's fog, a pale floor to a pit that the lamps glow in.
+//!
 //! This module decides how full the basin round the focus is ([`FogSea`]); the clouds' render
 //! feature draws it (`fs_sea` in `cloud_composite.wgsl`) from inside, from the rim and from
 //! the air. It is thickest a little under its top and thinner on the ground, as measured
@@ -35,6 +38,19 @@ const FLAT_RELIEF_M: f32 = 8.0;
 const LEAST_DEPTH_M: f32 = 6.0;
 /// The share of a basin's relief the fog fills (a deeper pool drains over the lowest saddle).
 const FILL_SHARE: f32 = 0.55;
+/// The rain's mist stands this share of the full sea's depth, and one sees this many times
+/// further in it: seen pit mist in rain lies in the bottom 20 to 40 m and hides at 100 to
+/// 300 m where a night's fog hides at a stone's throw.
+const RAIN_DEPTH_SHARE: f32 = 0.55;
+const RAIN_SEES_FURTHER: f32 = 2.4;
+/// Rain (mm/h) under which no mist pools and from which it pools fully; and the wind (m/s)
+/// that begins to stir a pit out, and that empties it.
+const RAIN_MIST_FROM_MM_H: f32 = 1.5;
+const RAIN_MIST_FULL_MM_H: f32 = 6.0;
+const RAIN_MIST_STIRRED_M_S: f32 = 11.0;
+const RAIN_MIST_BLOWN_M_S: f32 = 17.0;
+/// Ground within this distance of the focus counts as the walls of a pit, m.
+const PIT_WALLS_M: f64 = 400.0;
 
 /// How the sea of fog is laid (`weather.sea`).
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -83,6 +99,10 @@ pub struct Basin {
     pub floor_m: f32,
     /// How deep the full sea lies in it, m.
     pub depth_m: f32,
+    /// How well it is sheltered from the wind, 0..1: how far the ground within a few hundred
+    /// meters stands over the floor, as a share of the relief. 0 in a broad valley, whose
+    /// near ground is its floor; 1 in a pit or a gorge. The rain's mist pools by this.
+    pub sheltered: f32,
 }
 
 /// The sea of fog round the focus as it now lies.
@@ -109,6 +129,9 @@ pub struct FogSea {
     /// The even fog the weather's own preset lays everywhere here (0..1, `Regime::fog`), as
     /// the system last read it: under a fog like that the valley gets no sea on top of it.
     pub even_fog: f32,
+    /// How much of the sea is the rain's mist rather than a night's fog, 0..1: it stands
+    /// lower and is thinner by this.
+    pub rain_share: f32,
     basin: Option<Basin>,
     level: Option<f32>,
 }
@@ -215,10 +238,26 @@ pub fn sea_under(state: &WeatherState, sun_height: f32, sun_lux: f32) -> f32 {
     )
 }
 
+/// 0..1 how much mist steady rain pools in sheltered low ground. Rain that falls through the
+/// air of a pit or a gorge cools and soaks it, and what the wind over the rim cannot reach
+/// lies in the bottom as a thin pale pool. A gale stirs it out, and snow makes none.
+pub fn rain_mist_under(state: &WeatherState) -> f32 {
+    if state.precipitation_kind != engine_world::PrecipitationKind::Rain {
+        return 0.0;
+    }
+    let wind = Vec2::new(state.wind.x, state.wind.z).length();
+    smooth(
+        RAIN_MIST_FROM_MM_H,
+        RAIN_MIST_FULL_MM_H,
+        state.precipitation_mm_h,
+    ) * (1.0 - smooth(RAIN_MIST_STIRRED_M_S, RAIN_MIST_BLOWN_M_S, wind))
+}
+
 /// The basin round `at`: the ground's heights on rings out to `reach_m`. The floor is where
 /// the lowest tenth of them lie, the rim where seven in ten do. None on flat country.
 pub fn basin_at(ground: &Ground, at: DVec3, reach_m: f32, max_depth_m: f32) -> Option<Basin> {
     let mut heights = Vec::with_capacity(RINGS.len() * SPOTS + 1);
+    let mut near = Vec::with_capacity(2 * SPOTS);
     if let Some(h) = ground.height(at) {
         heights.push(h as f32);
     }
@@ -229,6 +268,9 @@ pub fn basin_at(ground: &Ground, at: DVec3, reach_m: f32, max_depth_m: f32) -> O
             let p = at + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
             if let Some(h) = ground.height(p) {
                 heights.push(h as f32);
+                if r > 60.0 && r <= PIT_WALLS_M {
+                    near.push(h as f32);
+                }
             }
         }
     }
@@ -243,10 +285,19 @@ pub fn basin_at(ground: &Ground, at: DVec3, reach_m: f32, max_depth_m: f32) -> O
         return None;
     }
     let depth = (relief * FILL_SHARE).clamp(LEAST_DEPTH_M, max_depth_m.max(LEAST_DEPTH_M));
+    // A pit's walls stand close: the further ring of the ground near by is well up.
+    near.sort_by(f32::total_cmp);
+    let sheltered = if near.len() >= SPOTS {
+        let walls = near[(near.len() - 1) * 6 / 10];
+        smooth(0.25, 0.6, (walls - floor) / relief)
+    } else {
+        0.0
+    };
     Some(Basin {
         at: DVec2::new(at.x, at.z),
         floor_m: floor,
         depth_m: depth,
+        sheltered,
     })
 }
 
@@ -295,7 +346,52 @@ pub(crate) fn step(
     let (sun_height, sun_lux) = sun.unwrap_or((state.sun_direction.y, 100_000.0));
     // Where the weather has laid its own thick fog over everything (the fog preset, a
     // blizzard's white-out) the low ground has its fog already: a sea in it doubled it.
-    sea.asked = sea_under(state, sun_height, sun_lux) * (1.0 - smooth(0.3, 0.7, sea.even_fog));
+    let no_fog_yet = 1.0 - smooth(0.3, 0.7, sea.even_fog);
+    let night = sea_under(state, sun_height, sun_lux) * no_fog_yet;
+    let rain_air = rain_mist_under(state) * no_fog_yet;
+
+    // Where the basin lies. Looked at only while there is, or may be, fog in it.
+    let wanted = settings.enabled
+        && (settings.fill.is_some_and(|fill| fill > 0.0)
+            || (settings.strength > 0.0 && night.max(rain_air) > 0.0));
+    let reach = settings.reach_m.clamp(200.0, 20_000.0);
+    if wanted || sea.fill > 0.0 {
+        let here = DVec2::new(focus.x, focus.z);
+        let stale = sea
+            .basin
+            .is_none_or(|b| b.at.distance(here) > reach as f64 * LOOK_AGAIN_SHARE);
+        if (stale || settle)
+            && let Some(ground) = ground
+        {
+            sea.basin = basin_at(ground, focus, reach, settings.max_depth_m).or(sea.basin);
+        }
+    }
+    // The rain's mist needs shelter from the wind over the rim: a pit or a gorge, or a
+    // place the game has given a level because it knows one. In a broad valley the rain's
+    // own haze is all there is.
+    let shelter = if settings.level_m.is_some() {
+        1.0
+    } else {
+        sea.basin.map_or(0.0, |b| b.sheltered)
+    };
+    let rain = rain_air * shelter;
+    sea.asked = night.max(rain);
+    // Whose fog it is. Kept while nothing is asked for (the rain's mist goes as what it was),
+    // and never the rain's when the fill is set by hand.
+    let rain_share = if settings.fill.is_some() {
+        Some(0.0)
+    } else if sea.asked > 1e-3 {
+        Some(((rain - night) / sea.asked).clamp(0.0, 1.0))
+    } else {
+        None
+    };
+    if let Some(share) = rain_share {
+        if settle {
+            sea.rain_share = share;
+        } else {
+            sea.rain_share += (share - sea.rain_share) * (1.0 - (-dt / CLEAR_S).exp());
+        }
+    }
     let target = if settings.enabled {
         settings
             .fill
@@ -314,26 +410,18 @@ pub(crate) fn step(
         }
     }
 
-    // Where the basin lies. Looked at only while there is, or is to be, fog in it.
-    let reach = settings.reach_m.clamp(200.0, 20_000.0);
-    if target > 0.0 || sea.fill > 0.0 {
-        let here = DVec2::new(focus.x, focus.z);
-        let stale = sea
-            .basin
-            .is_none_or(|b| b.at.distance(here) > reach as f64 * LOOK_AGAIN_SHARE);
-        if (stale || settle)
-            && let Some(ground) = ground
-        {
-            sea.basin = basin_at(ground, focus, reach, settings.max_depth_m).or(sea.basin);
-        }
-    }
     let found = sea.basin;
-    let depth_full = settings
+    let depth_whole = settings
         .depth_m
         .or(found.map(|b| b.depth_m))
         .unwrap_or(60.0)
         .clamp(2.0, 2000.0);
-    let level_full = settings.level_m.or(found.map(|b| b.floor_m + depth_full));
+    // The rain's mist stands lower over the same floor.
+    let depth_full = depth_whole * (1.0 + (RAIN_DEPTH_SHARE - 1.0) * sea.rain_share);
+    let level_full = settings
+        .level_m
+        .map(|level| level - (depth_whole - depth_full))
+        .or(found.map(|b| b.floor_m + depth_full));
     let Some(level_full) = level_full else {
         // No ground to find the low country on and no level given: no sea.
         sea.depth_m = 0.0;
@@ -358,7 +446,8 @@ pub(crate) fn step(
         0.0
     };
     sea.top_m = level - depth_full * (1.0 - stands);
-    sea.extinction = 3.912 / settings.visibility_m.max(5.0) * smooth(0.0, 0.6, sea.fill);
+    let sees = settings.visibility_m.max(5.0) * (1.0 + (RAIN_SEES_FURTHER - 1.0) * sea.rain_share);
+    sea.extinction = 3.912 / sees * smooth(0.0, 0.6, sea.fill);
     // The fog between the focus and the sun: what lies overhead, along the light's slant.
     sea.sun_depth = if sea.depth_m > 0.0 {
         let u = (sea.top_m - focus.y as f32) / sea.depth_m;
@@ -407,6 +496,115 @@ mod tests {
         assert!(sea_under(&night, 0.6, 90_000.0) < 0.05);
         // Just after sunrise it still lies.
         assert!(sea_under(&night, 0.06, 20_000.0) > 0.9);
+    }
+
+    fn steady_rain() -> WeatherState {
+        WeatherState {
+            wind: Vec3::new(6.0, 0.0, 3.0),
+            humidity: 0.95,
+            cloud_cover: 0.97,
+            precipitation_mm_h: 6.0,
+            precipitation_kind: engine_world::PrecipitationKind::Rain,
+            sun_direction: Vec3::new(0.3, 0.5, 0.8).normalize(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn steady_rain_pools_a_mist_and_a_gale_or_snow_does_not() {
+        let rain = steady_rain();
+        assert!(rain_mist_under(&rain) > 0.95);
+        // By day too, where a night's fog needs the dark: the night's rule asks for nothing.
+        assert_eq!(sea_under(&rain, 0.5, 40_000.0), 0.0);
+        let mut drizzle = rain.clone();
+        drizzle.precipitation_mm_h = 1.0;
+        assert_eq!(rain_mist_under(&drizzle), 0.0);
+        let mut gale = rain.clone();
+        gale.wind = Vec3::new(18.0, 0.0, 0.0);
+        assert_eq!(rain_mist_under(&gale), 0.0);
+        let mut snow = rain.clone();
+        snow.precipitation_kind = engine_world::PrecipitationKind::Snow;
+        assert_eq!(rain_mist_under(&snow), 0.0);
+    }
+
+    #[test]
+    fn the_rains_mist_stands_lower_and_thinner_than_a_nights_fog_over_the_same_floor() {
+        let settings = SeaSettings {
+            level_m: Some(140.0),
+            depth_m: Some(80.0),
+            ..Default::default()
+        };
+        let mut night = FogSea::default();
+        step(
+            0.0,
+            Some((-0.2, 0.0)),
+            &settings,
+            &still_damp_night(),
+            DVec3::ZERO,
+            None,
+            &mut night,
+        );
+        let mut rain = FogSea::default();
+        step(
+            0.0,
+            Some((0.5, 40_000.0)),
+            &settings,
+            &steady_rain(),
+            DVec3::ZERO,
+            None,
+            &mut rain,
+        );
+        assert!(night.fill > 0.9 && rain.fill > 0.9, "{night:?} {rain:?}");
+        assert_eq!(night.rain_share, 0.0);
+        assert!(rain.rain_share > 0.99);
+        // The same floor (60 m), the top lower, and one sees more than twice as far.
+        assert!((night.top_m - night.depth_m - 60.0).abs() < 0.01);
+        assert!((rain.top_m - rain.depth_m - 60.0).abs() < 0.01);
+        assert!((rain.depth_m - 80.0 * RAIN_DEPTH_SHARE).abs() < 0.01);
+        let far = rain.visibility_at(rain.top_m - 0.3 * rain.depth_m).unwrap();
+        let near = night
+            .visibility_at(night.top_m - 0.3 * night.depth_m)
+            .unwrap();
+        assert!(
+            (far / near - RAIN_SEES_FURTHER).abs() < 0.01,
+            "{far} {near}"
+        );
+
+        // When the rain stops the mist goes as what it was: it does not swell into a night's
+        // fog on its way out.
+        let mut dry = steady_rain();
+        dry.precipitation_mm_h = 0.0;
+        dry.precipitation_kind = engine_world::PrecipitationKind::None;
+        for _ in 0..60 {
+            step(
+                1.0,
+                Some((0.5, 40_000.0)),
+                &settings,
+                &dry,
+                DVec3::ZERO,
+                None,
+                &mut rain,
+            );
+        }
+        assert!(rain.fill < 0.85 && rain.fill > 0.5);
+        assert!(rain.rain_share > 0.99);
+        // A fill set by hand is the whole sea, rain or not.
+        let by_hand = SeaSettings {
+            fill: Some(1.0),
+            ..settings
+        };
+        let mut sea = FogSea::default();
+        step(
+            0.0,
+            Some((0.5, 40_000.0)),
+            &by_hand,
+            &steady_rain(),
+            DVec3::ZERO,
+            None,
+            &mut sea,
+        );
+        assert_eq!(sea.rain_share, 0.0);
+        assert!((sea.depth_m - 80.0).abs() < 0.01);
     }
 
     #[test]
@@ -549,6 +747,68 @@ mod tests {
                 surface: engine_world::SurfaceId(3),
             })
         }
+    }
+
+    /// A quarry pit 100 m deep and 240 m across its floor, in a plateau at 300 m.
+    struct Pit;
+    impl engine_world::GroundQuery for Pit {
+        fn sample(&self, p: DVec3) -> Option<engine_world::GroundSample> {
+            let r = (p.x * p.x + p.z * p.z).sqrt();
+            let rise = ((r - 120.0) / 120.0).clamp(0.0, 1.0);
+            Some(engine_world::GroundSample {
+                height: 200.0 + 100.0 * rise,
+                normal: Vec3::Y,
+                surface: engine_world::SurfaceId(3),
+            })
+        }
+    }
+
+    #[test]
+    fn the_rains_mist_pools_in_a_pit_and_not_in_a_broad_valley() {
+        let pit = Ground(std::sync::Arc::new(Pit));
+        let valley = Ground(std::sync::Arc::new(Valley));
+        let floor = DVec3::new(20.0, 200.0, -10.0);
+        let in_pit = basin_at(&pit, floor, 2400.0, 110.0).unwrap();
+        assert!(in_pit.sheltered > 0.95, "{in_pit:?}");
+        let in_valley = basin_at(&valley, DVec3::new(100.0, 180.0, -50.0), 2400.0, 110.0).unwrap();
+        assert_eq!(in_valley.sheltered, 0.0, "{in_valley:?}");
+
+        let settings = SeaSettings::default();
+        let day = Some((0.5, 40_000.0));
+        let mut sea = FogSea::default();
+        step(
+            0.0,
+            day,
+            &settings,
+            &steady_rain(),
+            floor,
+            Some(&pit),
+            &mut sea,
+        );
+        assert!(sea.fill > 0.9 && sea.rain_share > 0.99, "{sea:?}");
+        assert!(sea.depth_m > 20.0 && sea.depth_m < 40.0, "{sea:?}");
+        let mut sea = FogSea::default();
+        step(
+            0.0,
+            day,
+            &settings,
+            &steady_rain(),
+            DVec3::new(100.0, 180.0, -50.0),
+            Some(&valley),
+            &mut sea,
+        );
+        assert_eq!(sea.fill, 0.0, "{sea:?}");
+        // A still night fills the valley as before.
+        step(
+            0.0,
+            Some((-0.2, 0.0)),
+            &settings,
+            &still_damp_night(),
+            DVec3::new(100.0, 180.0, -50.0),
+            Some(&valley),
+            &mut sea,
+        );
+        assert!(sea.fill > 0.9 && sea.rain_share == 0.0, "{sea:?}");
     }
 
     #[test]

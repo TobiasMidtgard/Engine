@@ -27,6 +27,13 @@ use std::sync::{Arc, Mutex};
 use crate::climate;
 use crate::sim::{WeatherFrame, WeatherSim};
 
+/// Counts the times the ground cover was set by hand or fast-forwarded (`weather.ground`,
+/// `weather.advance`). The ground pass uploads the cover at once then rather than on its
+/// quarter-second clock, which crawls while the world's time stands still: a still taken a
+/// few frames after `weather.ground` showed dry ground under falling rain.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroundCoverSet(pub u32);
+
 /// Tuning for how rain and snow change the ground.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

@@ -258,6 +258,20 @@ fn sea_column(u: f32) -> f32 {
 // thickest fog.
 const SEA_COLUMN_ALL: f32 = 0.75375;
 
+// The sky's light on the fog (`sky_up`, from the clear sky's table) when clouds cover `cover`
+// of the sky: no longer the blue of the open sky but the deck's own light, grey, with the
+// tone of the key light as it reaches the clouds while that stands `key_height` (the sine of
+// its elevation) well up; a sun on the horizon lights a deck from the side and reddens only
+// its edge. (A rain's mist under an overcast stood in the pit sky blue, under a tan sky.)
+fn sea_sky_under_cover(sky_up: vec3<f32>, key: vec3<f32>, key_height: f32, cover: f32) -> vec3<f32> {
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let lum = dot(sky_up, luma);
+    let key_lum = dot(key, luma);
+    var tone = vec3<f32>(1.0);
+    if (key_lum > 1e-4) { tone = mix(vec3<f32>(1.0), key / key_lum, 0.6 * saturate(key_height * 4.0)); }
+    return mix(sky_up, lum * tone, saturate(cover));
+}
+
 // The light from above that is left in a sea of fog `tau_all` deep with `over` of it
 // overhead, coming down and coming back up, as a share of what falls on its top (two streams
 // through a slab that swallows nothing; `slant` stretches the depths along a low sun).

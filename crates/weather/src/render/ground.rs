@@ -27,6 +27,7 @@ struct GroundUniform {
     rain: [f32; 4],
     params: [f32; 4],
     sand: [f32; 4],
+    faces: [f32; 4],
 }
 
 struct Gpu {
@@ -54,6 +55,8 @@ pub struct GroundFeature {
     height_ref: f64,
     heights_known: bool,
     since_upload: f32,
+    /// The count of `GroundCoverSet` the uploaded cover was packed at.
+    cover_set_seen: u32,
     time: f64,
     /// How far the sand streamers have run downwind, m (wrapped).
     sand_travel: f64,
@@ -300,8 +303,16 @@ impl RenderFeature for GroundFeature {
             .unwrap_or(0.04)
             .max(1e-3);
         let grid = &surface.grid;
-        if (self.since_upload >= UPLOAD_INTERVAL_S && !view.extra_view) || self.bytes.is_empty() {
+        let cover_set = world
+            .get_resource::<crate::surface::GroundCoverSet>()
+            .map_or(self.cover_set_seen, |set| set.0);
+        let set_by_hand = cover_set != self.cover_set_seen && !view.extra_view;
+        if (self.since_upload >= UPLOAD_INTERVAL_S && !view.extra_view)
+            || self.bytes.is_empty()
+            || set_by_hand
+        {
             self.since_upload = 0.0;
+            self.cover_set_seen = cover_set;
             // Packed on the leaf pool a band of rows a piece: the 512² grid packed in a loop
             // took 2-36 ms of a prepare thread four times a second at the fortress (VM).
             let width = grid.width.max(1) as usize;
@@ -438,6 +449,12 @@ impl RenderFeature for GroundFeature {
                 if self.heights_known { 1.0 } else { 0.0 },
             ],
             sand,
+            faces: [
+                if settings.faces { 1.0 } else { 0.0 },
+                settings.face_reach_m.clamp(10.0, 250.0),
+                0.0,
+                0.0,
+            ],
         };
         gpu.queue
             .write_buffer(&g.uniform, 0, bytemuck::bytes_of(&u));

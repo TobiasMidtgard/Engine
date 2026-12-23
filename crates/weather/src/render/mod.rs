@@ -144,6 +144,9 @@ pub struct PrecipitationSettings {
     pub spray: f32,
     /// Water runs off roof edges in strings of drops while it rains and for a while after.
     pub run_off: bool,
+    /// The water of high tops (a quarry's ledges, a cliff, a wall walk) gathers at spots of
+    /// the lip and falls from them in streams while it rains hard enough.
+    pub falls: bool,
 }
 
 impl Default for PrecipitationSettings {
@@ -162,6 +165,7 @@ impl Default for PrecipitationSettings {
             sheet_rings: 6,
             spray: 1.0,
             run_off: true,
+            falls: true,
         }
     }
 }
@@ -175,6 +179,11 @@ pub struct GroundEffectSettings {
     pub reflection_steps: u32,
     /// Raindrop rings on puddles.
     pub ripples: bool,
+    /// Water runs down rock faces and walls in rain: wet bands under the lips, a sheen,
+    /// threads that catch the sky.
+    pub faces: bool,
+    /// How far from the camera faces run, m (the weather's map of the wet reaches 256 m).
+    pub face_reach_m: f32,
 }
 
 impl Default for GroundEffectSettings {
@@ -183,6 +192,8 @@ impl Default for GroundEffectSettings {
             enabled: true,
             reflection_steps: 32,
             ripples: true,
+            faces: true,
+            face_reach_m: 236.0,
         }
     }
 }
@@ -202,10 +213,12 @@ pub(crate) fn register(app: &mut App) {
             "Falling rain and snow: enabled, max_drops, max_flakes, max_splashes, area_m, \
              drop_width_m, shutter_s (streak length), bolts (draw lightning), splash_radius_m, \
              sheets (rain past the drops, in sheet_rings rings), spray (how much a downpour \
-             greys the distance), run_off (roof edges drip).",
+             greys the distance), run_off (roof edges drip), falls (streams off high ledges \
+             and cliff tops).",
         )
         .register_resource::<GroundEffectSettings>(
-            "Puddles and wet/snowy ground: enabled, reflection_steps, ripples.",
+            "Puddles and wet/snowy ground: enabled, reflection_steps, ripples, faces (water \
+             running down rock faces and walls in rain), face_reach_m.",
         )
         .add_render_feature(CloudFeature::default())
         .add_render_feature(GroundFeature::default())

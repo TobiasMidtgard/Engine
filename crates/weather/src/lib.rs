@@ -71,6 +71,7 @@ impl Plugin for WeatherPlugin {
             .init_resource::<Sky>()
             .init_resource::<SkyLights>()
             .init_resource::<GroundWeather>()
+            .init_resource::<surface::GroundCoverSet>()
             .init_resource::<surface::GroundCache>()
             .init_resource::<Lightning>()
             .init_resource::<ActiveBolts>()
@@ -856,7 +857,13 @@ mod tests {
             },
         ));
         app.update_n(40);
+        let set_before = app.world.resource::<surface::GroundCoverSet>().0;
         call_api(&mut app.world, "weather.ground", json!({"puddle_m": 0.02})).unwrap();
+        // The ground pass is told, so a still shows the new cover at once.
+        assert_eq!(
+            app.world.resource::<surface::GroundCoverSet>().0,
+            set_before + 1
+        );
         let surface = app.world.resource::<SurfaceLayers>();
         let puddled = |x: f64, z: f64, r: f64| {
             let mut n = 0;

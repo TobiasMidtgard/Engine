@@ -15,12 +15,13 @@ mod terrain;
 mod texgen;
 mod trees;
 
+use engine_assets::{Assets, Handle};
 use engine_core::prelude::*;
 use engine_core::registry::call_api;
 use engine_core::time::TimeSource;
 use engine_render::prelude::*;
 use engine_render::{RenderDisabled, capture_now};
-use engine_weather::WeatherPlugin;
+use engine_weather::{GroundEffectSettings, PrecipitationSettings, WeatherPlugin};
 use serde_json::{Value, json};
 
 struct Shot {
@@ -524,6 +525,22 @@ fn shots() -> Vec<Shot> {
             frames: 16,
             face_moon: false,
         },
+        // Rain on a quarry face at dusk: the water comes down the rock in bands under the
+        // ledge lips, falls from the lips, and the lanterns glint in it.
+        Shot {
+            name: "33_rain_on_a_quarry_face",
+            setup: vec![
+                ("tour.quarry", json!({})),
+                set("rain"),
+                hour(17.9),
+                advance(600.0),
+                ("weather.ground", json!({"wetness": 1.0, "puddle_m": 0.012})),
+            ],
+            eye: QUARRY_AT + DVec3::new(-14.0, 7.0, -30.0),
+            target: QUARRY_AT + DVec3::new(6.0, 9.0, 8.0),
+            frames: 24,
+            face_moon: false,
+        },
     ]
 }
 
@@ -556,6 +573,90 @@ fn spawn_town(app: &mut App) {
             },
         ));
     }
+}
+
+/// Where the quarry face of stop 33 stands (its foot, the middle of the face).
+const QUARRY_AT: DVec3 = DVec3::new(640.0, 0.0, -420.0);
+
+/// The quarry's floor: a few meters over the ground there, which is not level.
+fn quarry_foot() -> DVec3 {
+    landscape::ground(QUARRY_AT.x, QUARRY_AT.z) + DVec3::Y * 3.0
+}
+
+/// A stepped rock face for the rain to run down: three benches of 8 m with ledges 10 m deep,
+/// 70 m long, a paved floor at its foot and lanterns on the ledges. Built only when a stop
+/// asks for it (`tour.quarry`), so the stops before it keep their pictures.
+fn spawn_quarry(app: &mut App) {
+    let foot = quarry_foot();
+    let rock = app
+        .world
+        .resource_mut::<Assets<StandardMaterial>>()
+        .add(StandardMaterial {
+            base_color: [0.085, 0.105, 0.15, 1.0],
+            perceptual_roughness: 0.9,
+            ..Default::default()
+        });
+    let paving = app
+        .world
+        .resource_mut::<Assets<StandardMaterial>>()
+        .add(StandardMaterial {
+            base_color: [0.06, 0.07, 0.09, 1.0],
+            perceptual_roughness: 0.55,
+            ..Default::default()
+        });
+    let mut block = |size: Vec3, at: DVec3, yaw: f32, material: &Handle<StandardMaterial>| {
+        let mesh = app
+            .world
+            .resource_mut::<Assets<Mesh>>()
+            .add(engine_render::mesh::cuboid(size));
+        app.world.spawn((
+            Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw)),
+            MeshRenderer::new(MeshRef::Handle(mesh), MaterialRef::Handle(*material)),
+        ));
+    };
+    // The floor, and the benches behind it (the face looks toward -z), each in slabs turned
+    // a little so the face is not one plane.
+    block(
+        Vec3::new(90.0, 12.0, 60.0),
+        foot + DVec3::new(0.0, -6.0, -22.0),
+        0.0,
+        &paving,
+    );
+    for tier in 0..3 {
+        let front = tier as f64 * 10.0;
+        for slab in 0..7 {
+            let x = (slab as f64 - 3.0) * 10.0;
+            let turn = ((slab * 7 + tier * 3) % 5) as f32 * 0.02 - 0.04;
+            let jut = ((slab * 5 + tier * 11) % 4) as f64 * 0.25;
+            block(
+                Vec3::new(10.4, 20.0, 34.0 - front as f32),
+                foot + DVec3::new(
+                    x,
+                    (tier + 1) as f64 * 8.0 - 10.0,
+                    front - jut + (34.0 - front) / 2.0,
+                ),
+                turn,
+                &rock,
+            );
+        }
+    }
+    // Lanterns on the floor and along the ledges.
+    for tier in 0..3 {
+        for k in 0..4 {
+            let x = (k as f64 - 1.5) * 16.0 + tier as f64 * 5.0;
+            let at = foot + DVec3::new(x, tier as f64 * 8.0 + 1.6, tier as f64 * 10.0 - 2.2);
+            app.world.spawn((
+                Transform::from_translation(at),
+                PointLight {
+                    color: [1.0, 0.66, 0.32],
+                    intensity_lm: 2600.0,
+                    range: 26.0,
+                    radius: 0.12,
+                },
+            ));
+        }
+    }
+    app.world.flush();
 }
 
 fn scene(app: &mut App) {
@@ -747,6 +848,11 @@ fn main() {
             c.shaft_steps = v as u32;
         }
     }
+    // `ROCK_WATER=0`: no water on rock faces and no streams off ledges (for pairs and costs).
+    if std::env::var("ROCK_WATER").as_deref() == Ok("0") {
+        app.world.resource_mut::<GroundEffectSettings>().faces = false;
+        app.world.resource_mut::<PrecipitationSettings>().falls = false;
+    }
     if std::env::var("SQUALL_LINE").is_ok_and(|v| v.trim() == "0") {
         app.world
             .resource_mut::<engine_weather::Weather>()
@@ -776,6 +882,7 @@ fn main() {
         }
         eprintln!("{} cells of 14641 hold mist", found.len());
     }
+    let mut quarry_built = false;
     for shot in shots() {
         if let Some(only) = &only
             && !only.iter().any(|o| shot.name.contains(o.as_str()))
@@ -815,19 +922,24 @@ fn main() {
         }
         // Away from the station the world's focus goes along (the mist is laid round it); it
         // follows the camera a frame late.
-        let over_ground = shot.name.contains("hollows")
+        let quarry = shot.name.contains("quarry");
+        let over_ground = quarry
+            || shot.name.contains("hollows")
             || shot.name.contains("lit_from_within")
             || shot.name.contains("storm_front")
             || shot.name.contains("sea_of_fog");
         let away = moved.is_some() || over_ground;
         if over_ground && moved.is_none() {
-            *app.world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(
-                landscape::ground(shot.eye.x, shot.eye.z) + DVec3::Y * shot.eye.y,
-            )
-            .looking_at(
-                landscape::ground(shot.target.x, shot.target.z) + DVec3::Y * shot.target.y,
-                Vec3::Y,
-            );
+            // (The quarry's stop counts its heights from the quarry's floor.)
+            let on = |p: DVec3| {
+                if quarry {
+                    DVec3::new(p.x, quarry_foot().y + p.y, p.z)
+                } else {
+                    landscape::ground(p.x, p.z) + DVec3::Y * p.y
+                }
+            };
+            *app.world.get_mut::<Transform>(camera).unwrap() =
+                Transform::from_translation(on(shot.eye)).looking_at(on(shot.target), Vec3::Y);
         }
         if away {
             app.world
@@ -866,6 +978,14 @@ fn main() {
         let setup = shot.setup.iter().map(|(api, args)| (*api, args.clone()));
         let more = more.iter().map(|(api, args)| (api.as_str(), args.clone()));
         for (api, args) in setup.chain(more) {
+            // The tour's own: build the quarry face the first time a stop asks for it.
+            if api == "tour.quarry" {
+                if !quarry_built {
+                    spawn_quarry(&mut app);
+                    quarry_built = true;
+                }
+                continue;
+            }
             match call_api(&mut app.world, api, args) {
                 // Where the mist lies, for aiming a camera at it.
                 Ok(answer) if api == "weather.mist" || api == "weather.sea" => {

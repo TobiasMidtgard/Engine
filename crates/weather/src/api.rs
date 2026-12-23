@@ -150,9 +150,17 @@ fn tune(t: &mut WeatherTweaks, args: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// The ground cover was set by hand: the ground pass is to show it at once.
+fn cover_set(world: &mut World) {
+    if let Some(mut set) = world.get_resource_mut::<surface::GroundCoverSet>() {
+        set.0 = set.0.wrapping_add(1);
+    }
+}
+
 /// Fast-forward the weather (fronts, air, ground) by `seconds` of game time.
 pub fn advance(world: &mut World, seconds: f32, with_clock: bool) {
     surface::prepare(world, surface::PREPARE_RADIUS_M);
+    cover_set(world);
     let step_s = 5.0f32;
     let steps = (seconds / step_s).ceil().max(0.0) as usize;
     let focus = world.resource::<FocusPoints>().primary();
@@ -235,6 +243,7 @@ fn sea_status(sea: &crate::sea::FogSea) -> Value {
         "depth_m": sea.depth_m,
         "visibility_m": (sea.extinction > 1e-5).then(|| 3.912 / sea.extinction),
         "sun_through": sea.sun_through(),
+        "rain_share": sea.rain_share,
     })
 }
 
@@ -494,20 +503,24 @@ pub(crate) fn register(app: &mut App) {
                     c.snow_m = s;
                 }
             }
-            Ok(json!({ "cells": grid.data.len() }))
+            let cells = grid.data.len();
+            cover_set(world);
+            Ok(json!({ "cells": cells }))
         },
     )
     .register_api(
         "weather.sea",
         "The sea of fog: fog that fills the low country round the player to a level on still, \
-         damp nights and through the dawn, with the hills standing out of it. enabled switches \
+         damp nights and through the dawn, with the hills standing out of it; steady rain \
+         without a gale pools a thinner, lower mist in a pit or a gorge, and wherever level_m \
+         is given. enabled switches \
          it; strength multiplies how full the weather makes it; fill (0..1, null: the weather \
          decides) sets how full it is by hand; level_m is the world height of the full sea's \
          top and depth_m its depth (null: found from the ground round the player); \
          visibility_m is how far one sees in its thickest part; max_depth_m bounds a sea the \
          weather found itself. Returns the settings and the sea as it lies (asked, fill, \
          top_m, depth_m, visibility_m, sun_through: the share of the sun's direct light \
-         that reaches the player through it).",
+         that reaches the player through it, rain_share: how much of it is the rain's mist).",
         r#"{"enabled": true, "strength": 1.0, "fill": 0.8, "level_m": 60, "depth_m": 45, "visibility_m": 120}"#,
         |world, args| {
             let mut settings = *world.resource::<crate::sea::SeaSettings>();

@@ -93,7 +93,35 @@ drives the lights) and the sky map takes
 the fog's light instead, while the sky above keeps the whole sun. Lamps stand in a glow.
 `weather.sea` switches it, fills it by hand and sets its level and depth where a game knows
 its valley or pit better than the rings of height samples do; `weather.get` reports it as
-`fog_sea`. Tour stop 30.
+`fog_sea`. Tour stop 30. Steady rain pools a mist of its own
+(`sea::rain_mist_under`: from 1.5 mm/h, full at 6, stirred out by a gale, none in snow), but
+only where the wind over the rim cannot reach: in a pit or a gorge, whose walls stand within
+400 m of the player (`Basin::sheltered`), or where a game has given the sea a level by hand
+because it knows such a place (Veyrhold's quarry is built of pieces, not of terrain:
+`weather.sea {"level_m": 44, "depth_m": 44}`). A broad valley gets none; the rain's own haze
+is all there is. The rain's mist stands a little over half as deep as a night's fog over the
+same floor and one sees more than twice as far in it: a pale bottom to the pit that the
+lamps glow in, by day as by night. `fog_sea` reports it as `rain_share`. Under a cloud deck
+the sea takes the deck's grey light instead of the open sky's blue.
+
+**Rain on rock.** In rain a rock face, a quarry bench or a wall does not get evenly wet: the
+water of the top above gathers at the low spots of its lip and at the joints and comes down
+in bands a stride or two wide, which break into rivulets further down; right under the lip
+the whole face runs. `ground.wgsl` draws that on every steep surface that has a top above it
+in the renderer's top-down height map (so not on people, posts or tree trunks, and not under
+an overhang): the stone darker where water runs over it (dark stone darkens little, to about
+0.7), a rough sheen that a lantern on the wall spreads round itself, and threads of water
+that catch the open sky and travel down at walking pace, in pulses. Past the height map's
+128 m, out to 236 m, any steep face is taken to have a top, so the far benches of a pit show
+their streaks too. It goes on as a trickle while the top is still wet. And where an edge
+drops 4.5 m or more from a level top (a bench, a cliff top, a wall walk, a flat roof; a
+pitched roof only drips along its eaves), one spot in a dozen strides of lip sheds a stream
+(`precipitation.wgsl`, `vs_fall`): a clear rope for the first hand to a few meters, then
+strings of drops that stretch as they fall, leaning out and downwind, into a boil of spray
+at the foot; heavier where higher ground stands behind the lip, bench under bench. They need
+real rain (from about 1.5 mm/h; a drizzle only drips, which is the roof run-off) and dwindle to a
+trickle after. `GroundEffectSettings::faces` and `face_reach_m` switch and bound the water
+on faces, `PrecipitationSettings::falls` the streams. Tour stop 33.
 
 **The town's glow.** Over a lit town an overcast night is not dark: part of every lamp's
 light goes up, past its shade and off the paving and walls, and the clouds a few hundred
@@ -256,6 +284,13 @@ environment map), `weather precipitation` (rain, snow, splashes, bolts) and `wea
 - A thunderstorm cell has no overshooting dome, pileus or flanking line of its own, and its
   gust front throws up no shelf cloud (a front's squall line does). Its anvil scatters like
   a water cloud (ice scatters a little more evenly). Up to eight cells at a time.
+
+- Water on rock faces is a film drawn over the lit picture, not a change to the surface
+  itself: its sheen is right for lamps and the sky, but the stone's own roughness under the
+  film is the renderer's (`wet_surface` gives walls half the ground's wetness). Streams off
+  ledges are found in the top-down height map and so only within 120 m of the camera; they
+  have no sound and do not fill a pool where they land. Past 128 m a house wall under wide
+  eaves runs like a rock face.
 
 - The sea of fog has one level for the whole view, the basin's the player is in: a valley
   beyond the ridge fills to the same height. The sun is dimmed for the whole scene by the fog

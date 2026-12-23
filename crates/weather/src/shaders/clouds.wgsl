@@ -1307,6 +1307,7 @@ fn sea_over(c: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
     }
     // (As `fs_sea` has it: `SEA_SKY_COLOR`.)
     sky_up = mix(vec3<f32>(dot(sky_up, vec3<f32>(0.2126, 0.7152, 0.0722))), sky_up, 0.55);
+    sky_up = sea_sky_under_cover(sky_up, key, key_dir.y, smoothstep(0.3, 0.8, clouds.background.x));
     let glow = key * mu0 * INV_PI * sea_streams(tau_all, over, 1.0 / (0.5 + mu0))
         + sky_up * sea_streams(tau_all, over, 1.0);
     return c * through + glow * SEA_ALBEDO * (1.0 - through);
