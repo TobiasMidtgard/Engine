@@ -101,6 +101,10 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     // At a chopping block: a stroke of the axe, the split wood gathered up (woodcut.rs).
     ("chop", clips::CHOP_CLIP, 0.15, 0.25),
     ("gather_logs", clips::GATHER_CLIP, 0.25, 0.3),
+    // Rotten produce thrown overarm at the one in the stocks, a drink held to their
+    // mouth (stocks.rs).
+    ("pelt", clips::PELT_CLIP, 0.15, 0.3),
+    ("give_water", clips::GIVE_CLIP, 0.2, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.

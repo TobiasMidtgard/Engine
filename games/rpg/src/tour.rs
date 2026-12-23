@@ -9567,6 +9567,7 @@ fn steps() -> Vec<Step> {
                 let her = lane_at(w, 6.6, 0.9);
                 hero_at(w, me, (her - me).as_vec3(), 3.4, -0.12);
                 vessa_along(w);
+                do_soon(w, 5, |w| turn_camera(w, 0.5, 3.4, -0.14));
                 do_soon(w, 3, |w| {
                     let Some(v) = named(w, VESSA) else { return };
                     let at = lane_at(w, 6.6, 0.9);
@@ -9608,7 +9609,7 @@ fn steps() -> Vec<Step> {
             // hunched over it: "I'll live. But this arm's no use till it's bound."
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 4, |w| turn_camera(w, 0.35, 3.0, -0.1));
+                do_soon(w, 4, |w| turn_camera(w, 0.75, 2.2, -0.08));
                 do_soon(w, 186, |w| log_fall(w, "419"));
             },
             frames: 188,
@@ -10604,6 +10605,191 @@ fn steps() -> Vec<Step> {
             frames: 36,
             check: None,
         },
+        Step {
+            name: "465_the_green",
+            // Round 55, the stocks. A rest day on the West End green after noon: the new stocks
+            // by the lane (the bench, the posts, the boards, a basket of rotten produce beside
+            // them), the stone cross where the crier cries, the well and the shrine behind.
+            enter: |w| {
+                close_menus(w);
+                // The shots run without the villagers (`--no-people`): bring in the culprit, the
+                // watch, the crier and the green's afternoon crowd.
+                for id in [
+                    "edric", "harl", "fenwick", "garr", "hesse", "corin", "mira", "cobb", "hild",
+                ] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 12.85, REST_DAY);
+                at_lane(w, [0.6, 0.4], [2.2, 5.6], 4.4, -0.17);
+                do_soon(w, 10, |w| log_stocks(w, "465"));
+            },
+            frames: 12,
+            check: None,
+        },
+        Step {
+            name: "466_into_the_stocks",
+            // The reeve's court has sentenced Edric Holm, the smith's lad, for a theft: the
+            // watch (Harl Brand) walks him to the stocks and locks him in, "In you go".
+            enter: |w| {
+                close_menus(w);
+                let me = stocks_at(w, -2.6, 4.6);
+                let to = stocks_at(w, 0.0, 0.3);
+                hero_at(w, me, (to - me).as_vec3(), 3.2, -0.14);
+                stand_for_the_stocks(w);
+                do_soon(w, 3, sentence_edric);
+                do_soon(w, 50, |w| log_stocks(w, "466 walked"));
+                do_soon(w, 98, |w| log_stocks(w, "466"));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "467_shame",
+            // The green comes to look: whoever is out for the afternoon stands round in a ragged
+            // half ring, jeering, and pelts him with eggs, cabbages, turnips, mud and fish heads.
+            enter: |w| {
+                close_menus(w);
+                let me = stocks_at(w, -1.0, 7.8);
+                let to = stocks_at(w, 0.0, 0.5);
+                hero_at(w, me, (to - me).as_vec3(), 3.4, -0.24);
+                do_soon(w, 220, |w| log_stocks(w, "467 half"));
+                do_soon(w, 438, |w| log_stocks(w, "467"));
+            },
+            frames: 440,
+            check: None,
+        },
+        Step {
+            name: "468_pelted",
+            // From the side: the pelts on their arcs, the boards smeared, the mess on the grass
+            // in front of him; his kin come with water.
+            enter: |w| {
+                close_menus(w);
+                let me = stocks_at(w, -4.6, 2.6);
+                let to = stocks_at(w, 0.0, 0.8);
+                hero_at(w, me, (to - me).as_vec3(), 3.0, -0.16);
+                do_soon(w, 158, |w| log_stocks(w, "468"));
+            },
+            frames: 160,
+            check: None,
+        },
+        Step {
+            name: "469_your_turn",
+            // The hero steps in and takes a cabbage from the basket: "Throw rotten produce", and
+            // it goes overarm at his head. Vessa Thorn beside, not liking it.
+            enter: |w| {
+                close_menus(w);
+                let me = stocks_at(w, -0.55, 2.4);
+                let to = stocks_at(w, 0.0, 0.26);
+                hero_at(w, me, (to - me).as_vec3(), 2.6, -0.3);
+                vessa_beside(w, stocks_at(w, -1.9, 2.9), to);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(c)) = (hero(w), crate::stocks::culprits(w).first().copied())
+                    else {
+                        tracing::warn!("tour: nobody in the stocks to pelt");
+                        return;
+                    };
+                    if !crate::stocks::pelt(w, h, c) {
+                        tracing::warn!("tour: no pelt");
+                    }
+                });
+                do_soon(w, 16, |w| log_stocks(w, "469"));
+            },
+            frames: 18,
+            check: None,
+        },
+        Step {
+            name: "470_splat",
+            // A hit: he flinches from it, the boards are smeared, it drops on the grass; "Ow!
+            // Mercy!". Vessa shakes her head.
+            enter: |w| {
+                do_soon(w, 3, |w| turn_camera(w, 0.5, 2.8, -0.22));
+                do_soon(w, 24, |w| log_stocks(w, "470"));
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "471_a_drink",
+            // With a waterskin, up to him: "Give Edric water", a cup held to his mouth while he
+            // drinks; "Bless you." Vessa nods.
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "waterskin", "count": 1}));
+                do_soon(w, 3, |w| {
+                    let (Some(h), Some(c)) = (hero(w), crate::stocks::culprits(w).first().copied())
+                    else {
+                        tracing::warn!("tour: nobody in the stocks to water");
+                        return;
+                    };
+                    if !crate::stocks::give_water(w, h, c) {
+                        tracing::warn!("tour: no water given");
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.95, 2.3, -0.2));
+                do_soon(w, 42, |w| log_stocks(w, "471"));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "472_the_mess",
+            // Down low by the boards: the produce lying round the stocks, the crowd beyond.
+            enter: |w| {
+                close_menus(w);
+                let me = stocks_at(w, 1.4, 1.5);
+                let to = stocks_at(w, 0.0, 0.3);
+                hero_at(w, me, (to - me).as_vec3(), 2.2, -0.34);
+                do_soon(w, 4, |w| turn_camera(w, -0.6, 2.2, -0.34));
+                do_soon(w, 98, |w| log_stocks(w, "472"));
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "473_oyez",
+            // Five o'clock: Fenwick Marsh, the crier, at the cross with his handbell, the green
+            // gathering round to hear.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 17.0);
+                at_lane(w, [-5.6, 0.9], [4.4, 1.75], 3.4, -0.12);
+                if let Some(f) = named(w, FENWICK) {
+                    let at = lane_at(w, -2.4, 1.4);
+                    let to = lane_at(w, -1.2, 2.65);
+                    stand(w, f, at, to - at);
+                }
+                do_soon(w, 3, |w| {
+                    if let Some(f) = named(w, FENWICK) {
+                        w.entity_mut(f).remove::<engine_npc::errands::Errand>();
+                    }
+                });
+                do_soon(w, 158, |w| log_stocks(w, "473"));
+            },
+            frames: 160,
+            check: None,
+        },
+        Step {
+            name: "474_the_news",
+            // "Oyez! Oyez! Oyez!" and the news: "Edric Holm sits in the stocks for theft! Let it
+            // be a lesson to all!"
+            enter: |w| {
+                do_soon(w, 3, |w| turn_camera(w, 0.25, 3.0, -0.1));
+                do_soon(w, 80, |w| log_stocks(w, "474 half"));
+                do_soon(w, 158, |w| log_stocks(w, "474"));
+            },
+            frames: 160,
+            check: None,
+        },
     ]
 }
 
@@ -10766,6 +10952,100 @@ fn light_the_hay(w: &mut World) {
             source: None,
         });
     }
+}
+
+/// The West End's rest day (NPC AI's week of seven: the households out on the green all
+/// afternoon), the culprit, the watchman who walks him there, the crier (round 55).
+const REST_DAY: u64 = 6;
+const EDRIC: &str = "Edric Holm";
+const FENWICK: &str = "Fenwick Marsh";
+
+/// Sleeps the clock on to `hour` on the next day of NPC AI's week that is `weekday`.
+fn to_weekday(w: &mut World, hour: f64, weekday: u64) {
+    close_menus(w);
+    let Some(clock) = w.get_resource::<engine::world::GameClock>().copied() else {
+        return;
+    };
+    let now = clock.total_hours();
+    let Some(day) = (clock.day()..clock.day() + 8)
+        .find(|&d| d % 7 == weekday && d as f64 * 24.0 + hour > now + 0.01)
+    else {
+        return;
+    };
+    let hours = day as f64 * 24.0 + hour - now;
+    w.write_message(engine::world::WaitRequest { hours });
+    if let Some(h) = hero(w)
+        && let Some(mut n) = w.get_mut::<engine_rpg::survival::Needs>(h)
+    {
+        n.sleeping_h = hours;
+    }
+}
+
+/// A point of the stocks' own frame on the green (+Z out toward the crowd, the one in them
+/// at the origin), world.
+fn stocks_at(w: &World, x: f64, z: f64) -> DVec3 {
+    crate::stocks::point(w.resource::<stage::Site>(), x, 0.0, z)
+}
+
+/// Edric Holm a step in front of the stocks, Harl Brand of the watch at his elbow (held
+/// there until the sentence).
+fn stand_for_the_stocks(w: &mut World) {
+    let to = stocks_at(w, 0.0, 0.0);
+    for (name, x, z) in [(EDRIC, 0.3, 1.9), (HARL, 1.2, 2.3)] {
+        let Some(e) = named(w, name) else {
+            tracing::warn!("tour: no {name}");
+            continue;
+        };
+        let at = stocks_at(w, x, z);
+        stand(w, e, at, to - at);
+    }
+}
+
+/// The court's sentence on Edric Holm for a theft (NPC AI's `punished`), the two let go to
+/// it: the watchman walks him to the stocks and locks him in.
+fn sentence_edric(w: &mut World) {
+    let edric = named(w, EDRIC);
+    for e in [edric, named(w, HARL)].into_iter().flatten() {
+        w.entity_mut(e).remove::<engine_npc::errands::Errand>();
+    }
+    let Some(e) = edric else {
+        tracing::warn!("tour: no {EDRIC} to sentence");
+        return;
+    };
+    w.write_message(engine::world::StoryEvent {
+        kind: "punished".into(),
+        actor: Some(e),
+        target: None,
+        item: "theft".into(),
+        place: String::new(),
+        amount: 0.0,
+    });
+}
+
+/// Vessa Thorn along, waiting at `at` facing `look`.
+fn vessa_beside(w: &mut World, at: DVec3, look: DVec3) {
+    vessa_along(w);
+    let Some(v) = named(w, VESSA) else { return };
+    heal_arm(w, v);
+    let back = (look - at).with_y(0.0).normalize_or_zero();
+    let t = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-back.x).atan2(-back.z) as f32));
+    w.entity_mut(v).insert((t, GlobalTransform::from(t)));
+    let h = hero(w).map(|h| h.to_bits());
+    call(
+        w,
+        "npc.companion",
+        json!({"who": v.to_bits(), "leader": h, "command": "wait", "at": [at.x, at.y, at.z]}),
+    );
+}
+
+/// The stocks, the crowd, the pelts and the crier (round 55).
+fn log_stocks(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::stocks::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 
 /// The hero at the well, the bucket, the fire and the bucket line (round 54).

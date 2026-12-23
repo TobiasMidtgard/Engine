@@ -111,6 +111,7 @@ mod sneak;
 mod sounds;
 mod stage;
 mod standing;
+mod stocks;
 mod strikes;
 mod strip;
 mod takedown;
@@ -406,6 +407,7 @@ fn main() {
     reactions::register(&mut app);
     woodcut::register(&mut app);
     wells::register(&mut app);
+    stocks::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

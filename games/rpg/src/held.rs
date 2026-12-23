@@ -67,6 +67,8 @@ pub enum Kit {
     Tankard,
     /// The axe, splitting firewood at a block (woodcut.rs).
     Axe,
+    /// A rotten cabbage thrown at one in the stocks (stocks.rs).
+    Pelt,
 }
 
 /// The coil is in the fist from here until the knot is pulled tight (the animation's tie, s).
@@ -140,6 +142,9 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
                 .contains(&t)
                 .then_some(Kit::Tankard),
             clips::CHOP_CLIP => Some(Kit::Axe),
+            // In the fist until it leaves it; the cup held up while they drink.
+            clips::PELT_CLIP => (t < clips::PELT_RELEASE).then_some(Kit::Pelt),
+            clips::GIVE_CLIP => (t < clips::GIVE_SECS - 0.2).then_some(Kit::Tankard),
             _ => None,
         };
         if kit.is_some() {
@@ -177,6 +182,7 @@ pub fn tool(kit: Kit) -> Option<Tool> {
         Kit::Spoon => Tool::Spoon,
         Kit::Tankard => Tool::Cup,
         Kit::Axe => Tool::Axe,
+        Kit::Pelt => Tool::Pelt,
         Kit::Purse | Kit::Cloak | Kit::Rope | Kit::Roll | Kit::Flask => return None,
     })
 }
@@ -588,6 +594,27 @@ mod tests {
         assert_eq!(kit_for(none, None), None);
         assert!(matches!(tool(Kit::Axe), Some(Tool::Axe)));
         assert!(!parts(Kit::Axe).is_empty());
+    }
+
+    /// At the stocks: the cabbage in the fist until it is let go, the cup held up while they
+    /// drink (stocks.rs).
+    #[test]
+    fn the_pelt_leaves_the_hand_and_the_cup_is_held_up() {
+        let none = |_: &str| 0.0;
+        assert_eq!(
+            kit_for(none, Some((clips::PELT_CLIP, 0.3))),
+            Some(Kit::Pelt)
+        );
+        assert_eq!(
+            kit_for(none, Some((clips::PELT_CLIP, clips::PELT_RELEASE + 0.05))),
+            None
+        );
+        assert_eq!(
+            kit_for(none, Some((clips::GIVE_CLIP, 1.5))),
+            Some(Kit::Tankard)
+        );
+        assert!(matches!(tool(Kit::Pelt), Some(Tool::Pelt)));
+        assert!(!parts(Kit::Pelt).is_empty());
     }
 
     /// At a table: the spoon in the fist through the spoonfuls, the tankard while it is off

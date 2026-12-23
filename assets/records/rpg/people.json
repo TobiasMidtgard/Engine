@@ -2016,7 +2016,8 @@
    "work": "westend.marsh",
    "at": "westend.marsh",
    "groups": [
-    "elder"
+    "elder",
+    "trade.crier"
    ],
    "faction": "villager",
    "look": {
@@ -4943,11 +4944,13 @@
     "likes": [
      "bandits",
      "paid",
-     "job"
+     "job",
+     "mercy"
     ],
     "dislikes": [
      "theft",
-     "murder"
+     "murder",
+     "pelting"
     ]
    }
   },
@@ -5057,7 +5060,8 @@
     "likes": [
      "drink",
      "bandits",
-     "paid"
+     "paid",
+     "pelting"
     ],
     "dislikes": [
      "trespass",
