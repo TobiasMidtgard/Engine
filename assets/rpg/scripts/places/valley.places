@@ -62,6 +62,12 @@
 // bed, then calling at the West End doors; Corran Pike's dogs, Mother Agnet's watch and
 // absolution, Aldous Penn's leave to the bold (Edric Holm, Ash Lowe, Corin Wainer), the heart
 // burned on the river bank; the wrong it confesses is a merestone moved into Ostrow's barley.
+// `constable` (constable.rs Round 70, STAND-IN): after a year as ale-taster the homage names
+// the player constable (Brannoc Tull serves if they won't); the watch at the market cross the
+// first three nights, two a night by the rota (Tobb Lowe says yes and never comes); a penny a
+// house for new stocks (Gerda Lowe won't pay), made by Corin Wainer for six chits; Hild Saddler
+// raises the hue on Bee Lowe for a purse dropped in the bean rows on the way up (Cobb Marsh saw
+// them stop there), the neighbours turn out but Garr Holm stays at the forge; the fines in chits.
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -83,6 +89,7 @@
     { "id": "westend.graves", "name": "the graves by the shrine", "kind": "graves", "region": "the Valley", "at": [-62.6, 0, 82.4], "radius": 4 },
     { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "the Valley", "at": [-62.4, 0, 52.4], "radius": 5, "height": 1.5 },
     { "id": "westend.gardens", "name": "the gardens", "kind": "gardens", "region": "the Valley", "at": [-84.8, 0, 58.7], "radius": 10 },
+    { "id": "westend.bean_rows", "name": "the bean rows", "kind": "rows", "region": "the Valley", "at": [-80.6, 0, 61.4], "radius": 2 },
     { "id": "westend.holm", "name": "the Holm house", "kind": "house", "region": "the Valley", "at": [-72.2, 0, 55.7], "radius": 4, "height": 1.5 },
     { "id": "westend.tull", "name": "the Tull house", "kind": "house", "region": "the Valley", "at": [-79.8, 0, 62.2], "radius": 4, "height": 1.5 },
     { "id": "westend.wainer", "name": "the Wainer house", "kind": "house", "region": "the Valley", "at": [-87.3, 0, 68.8], "radius": 4, "height": 1.5 },
@@ -329,6 +336,21 @@
     "pyre": "river_bank", "bold": ["Edric Holm", "Ash Lowe", "Corin Wainer"],
     "called": ["Cobb Marsh", "Ilse Tull", "Pell Wainer", "Orm Saddler"],
     "from_day": 0, "walk_from": 0.5, "walk_to": 3.5, "burn_nights": 5, "open_h": 12
+  },
+  "constable": {
+    "reeve": "Aldous Penn", "instead": "Brannoc Tull", "after_terms": 1, "excuse": 10,
+    "refuse": 20, "at": "village.cross", "watch_nights": 3, "defaulter": "Tobb Lowe",
+    "watch": ["Cobb Marsh", "Brannoc Tull", "Tobb Lowe", "Wat Saddler", "Corin Wainer", "Ash Lowe"],
+    "houses": ["Garr Holm", "Brannoc Tull", "Corin Wainer", "Fenwick Marsh", "Orm Saddler",
+               "Gerda Lowe", "Harl Brand", "Una Vell"],
+    "refuser": "Gerda Lowe", "penny": 1, "wright": "Corin Wainer", "cost": 6,
+    "fine": 1, "neglect": 1, "conceal": 2, "kept_x": 2,
+    "hue": {
+      "by": "Hild Saddler", "on": "Bee Lowe", "what": "the purse", "at": "westend.saddler",
+      "lost": "westend.bean_rows", "kept": "westend.lowe", "truth": "wrongly",
+      "saw": "Cobb Marsh", "follow": ["Orm Saddler", "Brannoc Tull", "Corin Wainer", "Gerda Lowe"],
+      "idle": "Garr Holm", "after_days": 1, "hour": 10, "crime": "theft"
+    }
   },
   "strangers": {
     "locals": ["valley_hand"],

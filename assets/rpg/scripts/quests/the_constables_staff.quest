@@ -1,0 +1,55 @@
+{
+  "id": "the_constables_staff",
+  "title": "The Constable's Staff",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The constable of a vill was chosen at the leet for the year, unpaid, and carried what the Statute of Winchester (1285) laid on the township: the watch, the hue and cry, the stocks. The Downham rolls present men for not keeping the watch after the constable's summons (1363), and constables amerced for neglecting the watch (1398) and for keeping the stocks money (1412) (research §76). The homage named the player constable after a year as ale-taster (constable.rs, Round 70).",
+  "start_on": { "event": "con_chosen" },
+  "roles": [
+    { "id": "reeve", "event": "actor" }
+  ],
+  "from_game": {
+    "con_office": "constable.rs: \"\", chosen, serving, excused, refused, done",
+    "con_watch_set": "constable.rs: watch nights the constable set (both told)",
+    "con_stocks": "constable.rs: \"\", broken, paid, mended, kept",
+    "con_hue": "constable.rs: \"\", raised, found, justly, unjustly, cold",
+    "con_presented": "constable.rs: faults the constable presented at the view",
+    "con_kept": "constable.rs: faults the constable kept quiet, and nobody knew",
+    "con_known": "constable.rs: faults the constable kept quiet, and the jurors knew"
+  },
+  "start": "chosen",
+  "stages": [
+    {
+      "id": "chosen",
+      "log": "STAND-IN. The homage named me constable for the year. I can serve, pay to be excused, or refuse and be in mercy. Saying nothing is serving.",
+      "objectives": [
+        { "text": "Answer {reeve}: serve, be excused or refuse", "at": "@reeve", "done_when": "($con_office or \"chosen\") != \"chosen\"" }
+      ],
+      "next": [
+        { "to": "serving", "when": "($con_office or \"\") == \"serving\"" },
+        { "to": "excused", "when": "($con_office or \"\") == \"excused\"" },
+        { "to": "refused", "when": "($con_office or \"\") == \"refused\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "serving",
+      "log": "STAND-IN. I carry the staff till the next view. The watch at the cross the first three nights, two a night by the rota, and I'm the one who tells them. The stocks are broken. If the hue's raised, I go.",
+      "objectives": [
+        { "text": "Tell each night's watch before the bell (the reeve has the rota)", "done_when": "($con_watch_set or 0) >= 3" },
+        { "text": "See new stocks set up at the cross", "done_when": "($con_stocks or \"\") == \"mended\"" },
+        { "text": "Answer the hue, and give your word on it", "done_when": "($con_hue or \"\") == \"justly\" or ($con_hue or \"\") == \"unjustly\"" },
+        { "text": "Present the year's faults at the next view of frankpledge", "at": "village.cross", "done_when": "($con_office or \"\") == \"done\"" }
+      ],
+      "next": [
+        { "to": "served", "when": "($con_office or \"\") == \"done\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "excused", "complete": true, "log": "STAND-IN. I paid my way out. Brannoc Tull carries the staff, and grumbles.", "position": [420, -90] },
+    { "id": "refused", "fail": true, "log": "STAND-IN. I refused the staff, and the court put me in mercy. Brannoc Tull carries it for me.", "position": [420, 90] },
+    { "id": "served", "complete": true, "log": "STAND-IN. My year as constable is done. The staff has gone to Brannoc Tull.", "position": [840, 0] }
+  ],
+  "rewards": { "xp": 25, "standing": { "the Valley": 4 } },
+  "track": true
+}

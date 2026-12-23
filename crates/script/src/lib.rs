@@ -348,6 +348,7 @@ pub mod camera_fit;
 pub mod case;
 pub mod chase;
 pub mod companion;
+pub mod constable;
 mod convert;
 pub mod curfew;
 pub mod curve;
@@ -760,6 +761,7 @@ impl Plugin for ScriptPlugin {
         curfew::register(app);
         necromancer::register(app);
         revenant::register(app);
+        constable::register(app);
         standing::register(app);
     }
 }

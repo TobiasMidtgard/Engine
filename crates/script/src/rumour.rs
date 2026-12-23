@@ -1033,6 +1033,32 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would let the rest of us carry them",
             ],
         ),
+        "constable_wrong" => (
+            -1,
+            vec![
+                "gave the wrong word on {what}, {when}",
+                "said a hue was raised one way, and it went the other",
+                "{hard}",
+            ],
+            vec![
+                "can't tell a thief from a neighbour",
+                "put the wrong one in the wrong",
+                "would put the one who lost a purse in the stocks",
+            ],
+        ),
+        "constable_kept" => (
+            -2,
+            vec![
+                "gathered pennies for {what} and kept them, {when}",
+                "kept the stocks money, and the stocks still broken",
+                "{hard}",
+            ],
+            vec![
+                "keeps what's gathered for the township",
+                "had a penny off every door and nothing to show for it",
+                "would take the pennies off a dead man's eyes",
+            ],
+        ),
         "owes_bot" => (
             -1,
             vec![

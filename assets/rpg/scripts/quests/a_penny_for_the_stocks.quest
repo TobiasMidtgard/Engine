@@ -1,0 +1,42 @@
+{
+  "id": "a_penny_for_the_stocks",
+  "title": "A Penny for the Stocks",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Every vill was to keep stocks; the Downham jurors presented two constables who gathered money for stocks and kept it, and told them to build them (1412; research §76). The Valley's stocks are broken, and it falls to the new constable: a penny from each house, and Corin Wainer makes new for six (constable.rs, Round 70).",
+  "start_on": { "event": "con_stocks_broken" },
+  "from_game": {
+    "con_stocks": "constable.rs: \"\", broken, paid, mended, kept",
+    "con_pennies": "constable.rs: pennies gathered for the stocks"
+  },
+  "start": "gather",
+  "stages": [
+    {
+      "id": "gather",
+      "log": "STAND-IN. The stocks at the cross are split. By custom each house gives a penny, and Corin Wainer will make new for six chits. Gerda Lowe won't like it.",
+      "objectives": [
+        { "text": "Ask the West End houses for their penny", "done_when": "($con_pennies or 0) >= 6 or ($con_stocks or \"\") != \"broken\"" },
+        { "text": "Pay Corin Wainer for new stocks", "at": "Corin Wainer", "done_when": "($con_stocks or \"\") == \"paid\" or ($con_stocks or \"\") == \"mended\"" }
+      ],
+      "next": [
+        { "to": "kept", "when": "($con_stocks or \"\") == \"kept\"" },
+        { "to": "wait", "when": "($con_stocks or \"\") == \"paid\"" },
+        { "to": "mended", "when": "($con_stocks or \"\") == \"mended\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "wait",
+      "log": "STAND-IN. Paid. Corin says they'll be up by eight tomorrow.",
+      "objectives": [
+        { "text": "See the new stocks at the cross", "at": "village.cross", "done_when": "($con_stocks or \"\") == \"mended\"" }
+      ],
+      "next": [ { "to": "mended", "when": "($con_stocks or \"\") == \"mended\"" } ],
+      "position": [420, 0]
+    },
+    { "id": "mended", "complete": true, "log": "STAND-IN. New stocks at the cross, oak and iron. Nobody's glad to see them, which is how it should be.", "position": [840, 0] },
+    { "id": "kept", "fail": true, "log": "STAND-IN. The jurors asked what became of the stocks money. Everybody knows now.", "position": [420, 90] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

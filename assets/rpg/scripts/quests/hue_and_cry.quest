@@ -1,0 +1,40 @@
+{
+  "id": "hue_and_cry",
+  "title": "Hue and Cry",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Under the Statute of Winchester (1285) everyone who heard the hue was to follow it; the court rolls enter a hue raised justly (the one it was raised on in mercy) or unjustly (the raiser in mercy), and present those who heard it and stayed home (research §76). Hild Saddler raises the hue on Bee Lowe for a purse gone from the board (constable.rs, Round 70).",
+  "start_on": { "event": "con_hue_raised" },
+  "roles": [
+    { "id": "by", "event": "actor" },
+    { "id": "on", "event": "on" }
+  ],
+  "from_game": {
+    "con_hue": "constable.rs: \"\", raised, found, justly, unjustly, cold",
+    "con_hue_came": "constable.rs: the constable came to the hue",
+    "con_hue_right": "constable.rs: the constable's word was the truth"
+  },
+  "start": "raised",
+  "stages": [
+    {
+      "id": "raised",
+      "log": "STAND-IN. {by} raised the hue on {on}: a purse gone off the board in front of the saddler's. The neighbours are turning out. I'm the constable; I go.",
+      "objectives": [
+        { "text": "Go to the hue at the saddler's", "at": "westend.saddler", "done_when": "($con_hue_came or false) == true" },
+        { "text": "Ask {by}, {on}, and whoever was about this morning", "optional": true, "done_when": "($con_hue or \"\") == \"found\"" },
+        { "text": "Tell Aldous Penn whether the hue was raised justly or unjustly", "at": "Aldous Penn", "done_when": "($con_hue or \"\") == \"justly\" or ($con_hue or \"\") == \"unjustly\"" }
+      ],
+      "next": [
+        { "to": "cold", "when": "($con_hue or \"\") == \"cold\"" },
+        { "to": "right", "when": "(($con_hue or \"\") == \"justly\" or ($con_hue or \"\") == \"unjustly\") and ($con_hue_right or false) == true" },
+        { "to": "wrong", "when": "(($con_hue or \"\") == \"justly\" or ($con_hue or \"\") == \"unjustly\") and ($con_hue_right or false) == false" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "right", "complete": true, "log": "STAND-IN. My word is on the roll, and it was the truth.", "position": [420, -90] },
+    { "id": "wrong", "fail": true, "log": "STAND-IN. My word is on the roll, and it was wrong. Somebody's paying for my mistake.", "position": [420, 0] },
+    { "id": "cold", "fail": true, "log": "STAND-IN. I never came. The hue went cold, and the Valley noticed who didn't come.", "position": [420, 90] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}

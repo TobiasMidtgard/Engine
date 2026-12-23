@@ -1839,6 +1839,81 @@ local REV_ASKS: { [string]: { string } } = {
 	rev_can_lay_day = { "can_lay_day", "b" },
 }
 
+-- The constable's staff (Round 70, constable.rs): con_office() ("", chosen, serving, excused,
+-- refused, done), con_serving(), con_pending(), con_you(), con_you_cap(), con_reeve(),
+-- con_instead(), con_excuse(), con_refuse(), con_have(), con_wright(), con_cost(), con_penny(),
+-- con_pennies(), con_houses(), con_asked(), con_refused(), con_stocks() ("", broken, paid,
+-- mended, kept), con_watch_nights(), con_watch_tonight(), con_watch_left(), con_watch_first(),
+-- con_hue() ("", raised, found, justly, unjustly, cold), con_hue_by(), con_hue_on(),
+-- con_hue_what(), con_hue_saw(), con_hue_idle(), con_hue_rightly(), con_hue_found(),
+-- con_hue_right(), con_open(kind) (a fault of that kind to present now), con_open_n(),
+-- con_fault(kind), con_fault_who(kind), con_last_who(), con_last_fine(), con_who(), con_what(),
+-- con_missing(), con_fine() (of the bark being said), con_presented(), con_kept(), con_known().
+local CON_GLOBAL: { [string]: { string } } = {
+	con_office = { "con_office", "t" },
+	con_serving = { "con_serving", "b" },
+	con_pending = { "con_pending", "b" },
+	con_you = { "con_you", "t" },
+	con_you_cap = { "con_you_cap", "t" },
+	con_reeve = { "con_reeve", "t" },
+	con_instead = { "con_instead", "t" },
+	con_excuse = { "con_excuse", "n" },
+	con_refuse = { "con_refuse", "n" },
+	con_have = { "con_have", "n" },
+	con_wright = { "con_wright", "t" },
+	con_cost = { "con_cost", "n" },
+	con_penny = { "con_penny", "n" },
+	con_pennies = { "con_pennies", "n" },
+	con_houses = { "con_houses", "n" },
+	con_asked = { "con_asked", "n" },
+	con_refused = { "con_refused", "t" },
+	con_stocks = { "con_stocks", "t" },
+	con_watch_nights = { "con_watch_nights", "n" },
+	con_watch_tonight = { "con_watch_tonight", "t" },
+	con_watch_left = { "con_watch_left", "t" },
+	con_watch_first = { "con_watch_first", "t" },
+	con_hue = { "con_hue", "t" },
+	con_hue_by = { "con_hue_by", "t" },
+	con_hue_on = { "con_hue_on", "t" },
+	con_hue_what = { "con_hue_what", "t" },
+	con_hue_saw = { "con_hue_saw", "t" },
+	con_hue_idle = { "con_hue_idle", "t" },
+	con_hue_rightly = { "con_hue_rightly", "b" },
+	con_hue_found = { "con_hue_found", "b" },
+	con_hue_right = { "con_hue_right", "b" },
+	con_open = { "con_open", "b" },
+	con_open_n = { "con_open_n", "n" },
+	con_fault = { "con_fault", "t" },
+	con_fault_who = { "con_fault_who", "t" },
+	con_last_who = { "con_last_who", "t" },
+	con_last_fine = { "con_last_fine", "n" },
+	con_who = { "con_who", "t" },
+	con_what = { "con_what", "t" },
+	con_missing = { "con_missing", "t" },
+	con_fine = { "con_fine", "n" },
+	con_presented = { "con_presented", "n" },
+	con_kept = { "con_kept", "n" },
+	con_known = { "con_known", "n" },
+}
+
+-- Of the speaker: is_con_reeve(), is_con_wright(), is_con_defaulter(), is_con_refuser(),
+-- con_on_watch() (on tonight's watch, not told yet), con_told_watch(), con_penny_due(),
+-- is_hue_by(), is_hue_on(), is_hue_saw(), con_hue_open(), con_asked_me().
+local CON_ASKS: { [string]: { string } } = {
+	is_con_reeve = { "is_con_reeve", "b" },
+	is_con_wright = { "is_con_wright", "b" },
+	is_con_defaulter = { "is_con_defaulter", "b" },
+	is_con_refuser = { "is_con_refuser", "b" },
+	con_on_watch = { "con_on_watch", "b" },
+	con_told_watch = { "con_told_watch", "b" },
+	con_penny_due = { "con_penny_due", "b" },
+	is_hue_by = { "is_hue_by", "b" },
+	is_hue_on = { "is_hue_on", "b" },
+	is_hue_saw = { "is_hue_saw", "b" },
+	con_hue_open = { "con_hue_open", "b" },
+	con_asked_me = { "con_asked_me", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2074,6 +2149,17 @@ function Ops:call(name: string, ...: any): any
 		local arg = (...)
 		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
 		local v = if o ~= nil then story_info("revenant", o, what) else nil
+		return guild_value(v, row[2])
+	elseif CON_GLOBAL[name] ~= nil then
+		-- An argument rides after a colon: con_open("watch") asks "con_open:watch".
+		local row = CON_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("constable", nil, what), row[2])
+	elseif CON_ASKS[name] ~= nil then
+		local row = CON_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("constable", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3887,6 +3973,36 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	rev_lay_day = function(c): any
 		return c:service("story.revenant", { act = "lay_day" }, false)
+	end,
+	-- The constable's staff (Round 70, constable.rs): `<<con_answer serve>>` (serve, excuse,
+	-- refuse); `<<con_set_watch>>` the speaker told they keep tonight's watch; `<<con_penny>>`
+	-- the speaker asked for their penny for the stocks; `<<con_wright>>` the stocks paid for;
+	-- `<<con_ask>>` the speaker asked about the hue; `<<con_word justly>>` (or unjustly);
+	-- `<<con_present watch>>` a fault of that kind presented at the view; `<<con_done>>`
+	-- nothing more to present (ok() false and why() when not).
+	con_answer = function(c, how: any): any
+		return c:service("story.constable", { act = "answer", how = text_of(how), by = "talk" }, false)
+	end,
+	con_set_watch = function(c): any
+		return c:service("story.constable", { act = "set_watch", who = c.owner and c.owner.name }, false)
+	end,
+	con_penny = function(c): any
+		return c:service("story.constable", { act = "penny", who = c.owner and c.owner.name }, false)
+	end,
+	con_wright = function(c): any
+		return c:service("story.constable", { act = "wright" }, false)
+	end,
+	con_ask = function(c): any
+		return c:service("story.constable", { act = "ask", who = c.owner and c.owner.name }, false)
+	end,
+	con_word = function(c, how: any): any
+		return c:service("story.constable", { act = "word", how = text_of(how) }, false)
+	end,
+	con_present = function(c, kind: any): any
+		return c:service("story.constable", { act = "present", kind = text_of(kind) }, false)
+	end,
+	con_done = function(c): any
+		return c:service("story.constable", { act = "presents_done" }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

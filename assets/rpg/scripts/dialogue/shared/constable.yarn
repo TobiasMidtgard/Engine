@@ -1,0 +1,293 @@
+// The constable's staff (constable.rs, Round 70). The Statute of Winchester (1285) laid the
+// watch, the hue and cry and the arms of the township on the vill; the constable was chosen at
+// the leet, unpaid, and served the year. The Downham rolls: three men presented for not
+// keeping the watch after the constable's summons (1363); the constable amerced for not
+// overseeing the watchmen (1398); two constables amerced for gathering money for stocks and
+// keeping it, and told to build them (1412). A hue was entered raised justly (the one it was
+// raised on in mercy) or unjustly (the raiser in mercy).
+// con_office(), con_serving(), con_pending(), con_you(), con_you_cap(), con_reeve(),
+// con_instead(), con_excuse(), con_refuse(), con_have(), con_wright(), con_cost(),
+// con_penny(), con_pennies(), con_houses(), con_asked(), con_refused(), con_stocks(),
+// con_watch_tonight(), con_watch_left(), con_hue(), con_hue_by(), con_hue_on(),
+// con_hue_what(), con_hue_saw(), con_hue_idle(), con_hue_found(), con_open(kind),
+// con_open_n(), con_fault(kind), con_fault_who(kind), con_last_who(), con_last_fine(),
+// con_who(), con_what(), con_missing(), con_fine(), con_presented(), con_kept(), con_known();
+// of the speaker is_con_reeve(), is_con_wright(), is_con_defaulter(), is_con_refuser(),
+// con_on_watch(), con_told_watch(), con_penny_due(), is_hue_by(), is_hue_on(), is_hue_saw(),
+// con_hue_open(), con_asked_me().
+// `<<con_answer serve>>`, `<<con_set_watch>>`, `<<con_penny>>`, `<<con_wright>>`,
+// `<<con_ask>>`, `<<con_word justly>>`, `<<con_present watch>>`, `<<con_done>>`.
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------ the choosing
+
+title: ConChooses
+---
+_: And the constable for the year. The homage names {con_you()}. A year at the ale and nobody poisoned; they can carry a staff. Serve, or {con_excuse()} chits to be excused. #line:d8d389a9
+===
+
+title: ConChosenAbsent
+---
+_: The homage names {con_you()} constable, here or not. Somebody tell them before they hear it at the well. #line:5c134c84
+===
+
+title: ConServes
+---
+_: Then here's the staff. The watch, the hue, the stocks, and your presentments at the next view. #line:b075880d
+===
+
+title: ConExcused
+---
+_: Excused, then. The staff goes to {con_instead()}. #line:474a2794
+===
+
+title: ConRefused
+---
+_: Refused. In mercy, {con_refuse()} chits, and the staff goes to {con_instead()}. #line:4406c460
+===
+
+title: ConAnswer
+topic: About the constable's staff...
+when: is_con_reeve() and con_pending()
+---
+_: The homage named you constable. It's a year, and it's unpaid, and nobody thanks you for it. Serve, pay {con_excuse()} chits to be excused, or refuse and be in mercy {con_refuse()}. #line:603a5a09
+-> Give me the staff. #line:bb4284d9
+    <<con_answer serve>>
+    _: Here. Ash, with the township's mark burned in. #line:ec1cf790
+    _: Three things. The watch at the cross the first nights: two a night, by the rota, and you tell them, not me. #line:592dd727
+    _: The stocks are broken. A penny a house, by custom, and {con_wright()} makes new for {con_cost()}. #line:145cdc72
+    _: And if the hue's raised, you go. Whatever you're doing. #line:f7352306
+-> Here's {con_excuse()} chits. Find someone else. <<if con_have() >= con_excuse()>> #line:7ade9243
+    <<con_answer excuse>>
+    <<if ok()>>
+        _: {con_instead()} it is, then. They'll grumble. #line:f811c05e
+    <<else>>
+        _: {why()} #line:fe90e282
+    <<endif>>
+-> I won't carry it. #line:7b27920c
+    <<con_answer refuse>>
+    _: Then you're in mercy {con_refuse()}, and {con_instead()} carries it for you. They'll remember that. #line:bea02e3e
+-> Let me think on it. #line:02265c7d
+    _: Till tomorrow. Say nothing and you're constable. #line:0acbdc79
+===
+
+// --------------------------------------------------------------------------------- the watch
+
+title: ConWatchWho
+topic: Who keeps the watch tonight?
+when: is_con_reeve() and con_serving()
+---
+<<if con_watch_tonight() == "">>
+    _: Nobody, by the rota. The first nights of your year are done. #line:84a7749c
+<<elseif con_watch_left() == "">>
+    _: {con_watch_tonight()}. You've told them both. Good. #line:9d40ca04
+<<else>>
+    _: {con_watch_tonight()}, by the rota. You haven't told {con_watch_left()}. Before the bell, constable, or the jurors will have you for it. #line:41606e93
+<<endif>>
+===
+
+title: ConSetWatch
+topic: You're on the watch tonight.
+when: con_on_watch() and not is_con_defaulter()
+---
+_: Tonight? Right. The cross at the bell, with a lantern and a stick. #line:15947e15
+<<con_set_watch>>
+_: Who's with me? Not that I mind. Somebody to talk to keeps you awake. #line:c011ee4f
+===
+
+title: ConSetWatchDefaulter
+topic: You're on the watch tonight.
+when: con_on_watch() and is_con_defaulter()
+---
+_: Tonight? Aye. Aye, I'll be there. Don't you fret, constable. #line:0c3fc3cd
+<<con_set_watch>>
+===
+
+title: ConToldWatch
+topic: Don't forget the watch tonight.
+when: con_told_watch()
+---
+_: I won't. The cross at the bell. #line:b08be677
+===
+
+title: ConWatchHere
+---
+_: Evening, constable. Lantern's lit and we've got the cross. Nobody goes by without a name. #line:d980abaa
+===
+
+title: ConWatchShort
+---
+_: Evening, constable. Just me tonight. {con_missing()} never came. I'll say so at the view if you won't. #line:79e3f99f
+===
+
+// -------------------------------------------------------------------------------- the stocks
+
+title: ConStocksAbout
+topic: What's to be done about the stocks?
+when: is_con_reeve() and con_serving() and con_stocks() == "broken"
+---
+_: Broken since the frost split the post. A penny a house, by custom: {con_houses()} houses. {con_wright()} makes new for {con_cost()} chits. #line:fb55ba3a
+_: Gather it and spend it on the stocks. The jurors ask what became of the stocks money. They always ask. #line:9d674929
+===
+
+title: ConPenny
+topic: A penny for the stocks.
+when: con_penny_due() and not is_con_refuser()
+---
+_: For the stocks? About time. #line:d5c313b5
+<<con_penny>>
+_: There. Mind it goes on oak and not on ale. #line:f78a22b2
+===
+
+title: ConPennyRefused
+topic: A penny for the stocks.
+when: con_penny_due() and is_con_refuser()
+---
+_: A penny? For stocks to put my own neighbours in? #line:03755683
+<<con_penny>>
+_: No. Present me if you like. The jurors can have my penny off the reeve's table. #line:a79a85d5
+===
+
+title: ConWright
+topic: New stocks for the cross.
+when: is_con_wright() and con_serving() and con_stocks() == "broken"
+---
+_: Oak sill, two posts, the board cut for four ankles. {con_cost()} chits and they're up by morning. #line:d977878b
+-> Here's {con_cost()} chits. #line:031f7c10
+    <<con_wright>>
+    <<if ok()>>
+        _: Up by eight tomorrow. The old ones I'll have for firewood. #line:142a9fe4
+    <<else>>
+        _: {why()} #line:a7d5e2f8
+    <<endif>>
+-> Not yet. #line:66aafa8b
+    _: They'll still be broken tomorrow. #line:b0805693
+===
+
+// ----------------------------------------------------------------------------------- the hue
+
+title: ConHueRaised
+---
+_: Thief! Thief! {con_hue_what()} gone off my board, and {con_hue_on()} was at it not a quarter hour since! Out, all of you, out! #line:685a5375
+===
+
+title: ConHueAgain
+---
+_: Constable! Where were you? I raised the hue an hour since, and {con_hue_on()} walking about bold as you like! #line:35630aeb
+===
+
+title: ConAskBy
+topic: Tell me what happened.
+when: con_hue_open() and is_hue_by() and not con_asked_me()
+---
+_: It was in my apron at dawn, and I came up through the gardens and set out the board. By ten it was gone. #line:40b19664
+_: Who else was at the board but {con_hue_on()}? Fingering the onions and buying one. #line:ea9ed4c4
+<<con_ask>>
+===
+
+title: ConAskOn
+topic: Did you take it?
+when: con_hue_open() and is_hue_on() and not con_asked_me()
+---
+_: I never touched it. I bought an onion and paid for it. Ask anyone. #line:f1f3b8e2
+_: Search me. Search the house. You won't find it, because I never had it. #line:385ce577
+<<con_ask>>
+===
+
+title: ConAskSaw
+topic: Did you see anything this morning?
+when: con_hue_open() and is_hue_saw() and not con_asked_me()
+---
+_: Only {con_hue_by()} coming up through the gardens at first light, the way they do. Stopped in the bean rows to fix a shoe. #line:5344e316
+_: Nothing else. Nobody else about but me and the crows. #line:256b2a06
+<<con_ask>>
+===
+
+title: ConFoundLost
+---
+_: Here, constable! In the bean rows, trodden into the dirt. That's where {con_hue_by()} stopped this morning. #line:77616da2
+===
+
+title: ConFoundOn
+---
+_: That's not mine. Somebody put that there. I never... #line:39ee6cea
+===
+
+title: ConWord
+topic: About the hue...
+when: is_con_reeve() and con_hue_open()
+---
+_: Well, constable? Raised justly, or unjustly? Your word goes on the roll. #line:aab68b13
+-> Justly. {con_hue_on()} took it. #line:117a01d8
+    <<con_word justly>>
+    <<if con_stocks() == "mended">>
+        _: Then {con_hue_on()} sits in the new stocks tomorrow morning, and pays at the view. #line:648e6ebe
+    <<else>>
+        _: Then {con_hue_on()} is in mercy at the view. Pity there's no stocks to sit them in. #line:f537ddd7
+    <<endif>>
+-> Unjustly. {con_hue_on()} never touched it. #line:1ab0c98c
+    <<con_word unjustly>>
+    _: Then {con_hue_by()} is in mercy for raising it. They won't thank you. #line:27461436
+-> I don't know yet. #line:d65bec2f
+    _: Then find out. A hue goes cold by nightfall. #line:36ad71f4
+===
+
+title: ConWrongOut
+---
+_: You hear that, constable? Found. And you gave your word on the roll the other way. I won't forget it. #line:569b0f1e
+===
+
+// -------------------------------------------------------------------------- the presentments
+
+title: ConCalls
+---
+_: The constable. {con_you_cap()}, your presentments for the year. #line:fa733aa3
+===
+
+title: ConPresents
+---
+<<if con_presented() == 0>>
+    _: What have you for the court, constable? #line:b4cc50a4
+<<else>>
+    _: Written. What else? #line:620699dd
+<<endif>>
+-> {con_fault_who("watch")} {con_fault("watch")}. <<if con_open("watch")>> #line:5d053a34
+    <<con_present watch>>
+    _: {con_last_who()}, in mercy {con_last_fine()}. #line:b974f8ff
+    <<jump ConPresents>>
+-> {con_fault_who("stocks")} {con_fault("stocks")}. <<if con_open("stocks")>> #line:49ef50ce
+    <<con_present stocks>>
+    _: {con_last_who()}, in mercy {con_last_fine()}, and the penny besides. #line:4edbeec9
+    <<jump ConPresents>>
+-> {con_fault_who("hue")} {con_fault("hue")}. <<if con_open("hue")>> #line:1d432991
+    <<con_present hue>>
+    _: {con_last_who()}, in mercy {con_last_fine()}. When the hue's raised, everybody goes. #line:45de7906
+    <<jump ConPresents>>
+-> {con_fault_who("hue_false")} {con_fault("hue_false")}. <<if con_open("hue_false")>> #line:57b9fdb9
+    <<con_present hue_false>>
+    _: {con_last_who()}, in mercy {con_last_fine()}, for a hue raised unjustly. #line:364dff73
+    <<jump ConPresents>>
+-> {con_fault_who("thief")} {con_fault("thief")}. <<if con_open("thief")>> #line:369e37af
+    <<con_present thief>>
+    _: {con_last_who()}, in mercy {con_last_fine()}, and the thing given back. #line:0dbe828d
+    <<jump ConPresents>>
+-> Nothing more. #line:bcba7140
+    <<con_done>>
+    _: Then the jurors will have their say. #line:0d3195ec
+===
+
+title: ConJurorsKnew
+---
+_: The jurors present that {con_who()} {con_what()}, and that the constable knew it and said nothing. The constable in mercy, {con_fine()}. #line:4113e04a
+===
+
+title: ConJurorsOwn
+---
+_: The jurors present that the constable {con_what()}. In mercy, {con_fine()}. #line:370d68a7
+===
+
+title: ConTermDone
+---
+_: That's the constable's year. The staff goes to {con_instead()}. #line:03a1c5ea
+===

@@ -672,6 +672,9 @@ fn price_words(price: &str) -> &'static str {
 
 /// The player's office in words ("ale-taster", or "").
 pub fn office_words(world: &World) -> String {
+    if crate::constable::holds(world) {
+        return "constable".into();
+    }
     match world.get_resource::<Offices>() {
         Some(s) if s.serving() => "ale-taster".into(),
         _ => String::new(),
@@ -680,6 +683,9 @@ pub fn office_words(world: &World) -> String {
 
 /// What the Valley calls the player: "ale-taster of the Valley", "of the Valley", or "".
 pub fn style(world: &World) -> String {
+    if crate::constable::holds(world) {
+        return "constable of the Valley".into();
+    }
     let Some(s) = world.get_resource::<Offices>() else {
         return String::new();
     };
@@ -690,7 +696,7 @@ pub fn style(world: &World) -> String {
     }
 }
 
-fn style_fact(world: &mut World) {
+pub(crate) fn style_fact(world: &mut World) {
     let st = style(world);
     set_fact(world, "offices_style", json!(st));
     let t = world.resource::<Offices>().serving();
@@ -1590,6 +1596,23 @@ fn leet_step(world: &mut World) {
         return;
     }
     if l.chose.is_empty() {
+        // The homage has the constable's staff for the player (constable.rs): no taster's
+        // choosing for them this time, and a taster's term served ends here.
+        if crate::constable::takes_staff(world, day) {
+            {
+                let mut s = world.resource_mut::<Offices>();
+                if s.taster() && s.term_day < day {
+                    s.office = String::new();
+                    s.answer = String::new();
+                    s.note("your term as ale-taster ended".into());
+                }
+                if let Some(l) = s.leet_mut() {
+                    l.chose = "constable".into();
+                }
+            }
+            style_fact(world);
+            return;
+        }
         if choose(world).is_err() {
             let out = {
                 let s = world.resource::<Offices>();
@@ -1614,8 +1637,13 @@ fn leet_step(world: &mut World) {
             return;
         }
     }
-    // The reeve lets the player finish a word with him (their answer, say) before closing.
+    // The reeve lets the player finish a word with them (their answer, say) before closing.
     if crate::arms::talking(world) {
+        return;
+    }
+    // The constable's turn: their presentments, or the homage naming them.
+    let here = at_court(world);
+    if !crate::constable::leet_step(world, day, here) {
         return;
     }
     end_leet(world);
