@@ -112,6 +112,7 @@ pub mod rowing;
 pub mod rushing;
 pub mod samples;
 pub mod sand;
+pub mod searching;
 pub mod service;
 pub mod shops;
 pub mod shots;
@@ -296,6 +297,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<stalled::Stalled>()
             .init_resource::<pondlife::PondLife>()
             .init_resource::<rats::Rats>()
+            .init_resource::<searching::Searches>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
             .init_resource::<arrows::Arrows>()
@@ -491,6 +493,7 @@ impl Plugin for AudioPlugin {
                                         stalled::stalled_sounds,
                                         pondlife::pond_sounds,
                                         rats::rat_sounds,
+                                        searching::search_sounds,
                                     ),
                                 ),
                             ),
@@ -954,7 +957,8 @@ pub struct AudioSettings {
     /// The thief's small sounds: a pebble thrown landing on its floor, a candle, lantern or
     /// torch put out, a lamp lit again (`stealthy.rs`); lying flat, crawling on the belly and
     /// burrowing into hay (`crawl.rs`); a double take, someone placating with open hands or
-    /// coming on with a knife held out (`wary.rs`).
+    /// coming on with a knife held out (`wary.rs`); guards searching after a noise: listening,
+    /// looking round, peeking, looking under a cot, prodding the hay, giving up (`searching.rs`).
     pub stealthy: bool,
     /// Power you can see: a Felt swing hushing the grass flat, an Awakened blow cracking the
     /// stone, an Ascendant's cratering the land (`mighty.rs`).

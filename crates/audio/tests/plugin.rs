@@ -8693,3 +8693,43 @@ fn a_runner_ducking_sticking_a_landing_and_stepping_off_a_rope_is_heard() {
     }
     assert_eq!(heard, vec!["move.duck", "move.stick", "move.land"]);
 }
+
+#[test]
+fn a_guard_searching_is_heard_listening_close_and_prodding_far() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(1.0, 0.0, -4.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -15.0)).id();
+    let mut heard = Vec::new();
+    for (who, name) in [
+        (near, "listen_torch"),
+        (far, "listen"),
+        (far, "prod"),
+        (near, "check_under"),
+        (near, "give_up_search"),
+    ] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("search."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(
+        heard,
+        vec![
+            "search.listen",
+            "search.prod",
+            "search.check_under",
+            "search.give_up"
+        ]
+    );
+}
