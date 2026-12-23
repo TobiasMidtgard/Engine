@@ -71,6 +71,7 @@ pub mod frogs;
 pub mod funeral;
 pub mod gale;
 pub mod gates;
+pub mod gestures;
 pub mod grazing;
 pub mod greet;
 pub mod hail;
@@ -332,6 +333,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<disarmed::Drops>()
             .init_resource::<bleeding::Bleedings>()
             .init_resource::<limping::Limps>()
+            .init_resource::<gestures::Gestures>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -537,6 +539,7 @@ impl Plugin for AudioPlugin {
                                 disarmed::dropped_sounds,
                                 bleeding::bleeding_sounds,
                                 limping::limp_sounds,
+                                gestures::gesture_sounds,
                             ),
                                     ),
                                 ),
@@ -887,7 +890,8 @@ pub struct AudioSettings {
     /// (`gates.rs`).
     pub gates: bool,
     /// Villagers heard talking by turns (street, table, doorstep) and their stools (`talk.rs`);
-    /// handshakes and embraces (`greet.rs`).
+    /// handshakes and embraces (`greet.rs`); talking gestures, a nod's "mm-hm", a head
+    /// scratched, arms folded (`gestures.rs`).
     pub talk: bool,
     /// Animals heard grazing, rooting and drinking, head down (`grazing.rs`).
     pub grazing: bool,

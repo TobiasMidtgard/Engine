@@ -9436,6 +9436,50 @@ fn one_walking_hunched_over_a_wound_gasps_until_he_straightens() {
 }
 
 #[test]
+fn a_nod_close_by_and_folded_arms_are_heard_and_a_nod_across_the_square_is_not() {
+    use engine_audio::gestures::{Gesture, Gestures};
+    use engine_world::Appearance;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let person = |app: &mut App, z: f64| {
+        app.world
+            .spawn((
+                Appearance::default(),
+                AnimationParams::default(),
+                Transform::from_xyz(0.0, 0.0, z),
+            ))
+            .id()
+    };
+    let near = person(&mut app, -2.0);
+    let far = person(&mut app, -30.0);
+    app.update();
+    for e in [near, far] {
+        app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: "nod_yes".into(),
+        });
+    }
+    app.update();
+    let fold = |app: &mut App, v: f32| {
+        app.world
+            .get_mut::<AnimationParams>(near)
+            .unwrap()
+            .set("cross_arms", v);
+        for _ in 0..10 {
+            app.update();
+        }
+    };
+    fold(&mut app, 1.0);
+    fold(&mut app, 0.0);
+    assert_eq!(
+        app.world.resource::<Gestures>().heard(),
+        &[Gesture::Nod, Gesture::ArmsFolded, Gesture::LetGo]
+    );
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
