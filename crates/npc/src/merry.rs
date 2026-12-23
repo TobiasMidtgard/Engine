@@ -17,6 +17,11 @@
 //!   room.
 //! * **Over.** The afternoon is over ([`TO_H`]), it rains, or too few are left: everyone goes
 //!   back to their day (`dance_ends`).
+//! * **Guests.** The game can put one of its own in the ring (the hero): [`Dances::guest`]
+//!   each frame with where it is. A guest near a dance joins its ring as a dancer (in order
+//!   round it by where it stands, counted in the ring's size) and stays until the game drops
+//!   it ([`Dances::unguest`]); [`Dance::place_of`] gives its place and facing. The town never
+//!   moves, poses or speaks for a guest, and a guest alone doesn't start a dance.
 //!
 //! After the carole and the branle of the late middle ages (Arbeau's *Orchésographie*, 1589,
 //! for the branle double and simple; Mullally, *The Carole*, 2011): a closed ring hand in
@@ -233,9 +238,25 @@ pub struct Dances {
     next_key: u64,
     /// Those whose `dance`, `pipe` or `clap` is set, to be let go when they leave.
     pub(crate) posed: Vec<Entity>,
+    /// The game's own in the ring, and where each is ([`Dances::guest`]).
+    pub guests: Vec<(Entity, DVec3)>,
 }
 
 impl Dances {
+    /// Put `who` (not one of the townsfolk: the hero) in the ring of a dance near `pos`, or
+    /// keep it there: call each frame with where it is. The game moves and poses it.
+    pub fn guest(&mut self, who: Entity, pos: DVec3) {
+        match self.guests.iter_mut().find(|g| g.0 == who) {
+            Some(g) => g.1 = pos,
+            None => self.guests.push((who, pos)),
+        }
+    }
+
+    /// Take `who` out of the ring: it leaves at the next step.
+    pub fn unguest(&mut self, who: Entity) {
+        self.guests.retain(|g| g.0 != who);
+    }
+
     pub fn of(&self, who: Entity) -> Option<&Dance> {
         self.dances
             .iter()
@@ -341,6 +362,7 @@ fn flat(a: DVec3, b: DVec3) -> f64 {
 
 /// Who is free to come, by entity: where it is, whether it would rather look on (the old),
 /// and its id.
+#[derive(Clone)]
 pub(crate) struct Free {
     pub who: Entity,
     pub pos: DVec3,
@@ -363,6 +385,21 @@ pub(crate) fn tend_dances(
         d.dances.clear();
         return;
     }
+    // The game's guests, free to dance.
+    let guests: Vec<Entity> = d.guests.iter().map(|g| g.0).collect();
+    let is_guest = |e: Entity| guests.contains(&e);
+    let all: Vec<Free> = free
+        .iter()
+        .filter(|f| !is_guest(f.who))
+        .cloned()
+        .chain(d.guests.iter().map(|&(who, pos)| Free {
+            who,
+            pos,
+            looks_on: false,
+            id: "guest".into(),
+        }))
+        .collect();
+    let free = all.as_slice();
     let is_free = |e: Entity| free.iter().find(|f| f.who == e);
     // Those called away leave; a dance with too few dancers and no one to fill it is over.
     for dance in &mut d.dances {
@@ -395,6 +432,7 @@ pub(crate) fn tend_dances(
             .filter(|f| {
                 green_near(greens, f.pos).is_some_and(|n| flat(n.0, g.0) < 1.0)
                     && d.of(f.who).is_none()
+                    && !is_guest(f.who)
             })
             .collect();
         if near.iter().filter(|f| !f.looks_on).count() < FEWEST {
@@ -468,7 +506,12 @@ pub(crate) fn tend_dances(
             } else {
                 now
             },
-            stamina: DANCE_S * (0.67 + 0.67 * u),
+            // (A guest dances until the game takes it out.)
+            stamina: if is_guest(f.who) {
+                f64::INFINITY
+            } else {
+                DANCE_S * (0.67 + 0.67 * u)
+            },
             goal: None,
         });
         if part == Part::Dancer {
@@ -515,7 +558,11 @@ pub(crate) fn tend_dances(
         };
         if figures != dance.figures {
             dance.figures = figures;
-            let ds: Vec<Entity> = dance.dancers().map(|m| m.who).collect();
+            let ds: Vec<Entity> = dance
+                .dancers()
+                .map(|m| m.who)
+                .filter(|&e| !is_guest(e))
+                .collect();
             if !ds.is_empty() {
                 let h = crate::errands::mix((dance.key, figures));
                 if !dance.members.iter().any(|m| m.part == Part::Piper) {

@@ -1,7 +1,7 @@
 //! The rest day's dance (`engine_npc::merry`): on the rest day's afternoon the townsfolk with
 //! nothing to do gather on the green (the market here), a piper in the middle, and dance a ring
 //! round it that steps to the left and in and out; the old look on and clap; on a workday no
-//! one dances, and rain sends them in.
+//! one dances, and rain sends them in. The game can put the hero in the ring.
 
 mod town;
 
@@ -199,4 +199,57 @@ fn rain_ends_the_dance_and_they_stop_dancing() {
         assert_eq!(param(&app, e, "dance"), 0.0, "still dancing in the rain");
     }
     let _ = people;
+}
+
+#[test]
+fn the_game_puts_the_hero_in_the_ring_and_takes_them_out() {
+    let (mut app, _people) = town_with_folk(REST_DAY, 14.6);
+    seconds(&mut app, 45.0);
+    let (centre, before) = {
+        let d = app
+            .world
+            .resource::<Dances>()
+            .dances
+            .first()
+            .cloned()
+            .expect("a dance");
+        (d.at, d.dancers().count())
+    };
+    // The hero walks up to the ring; the game moves them to their place each frame.
+    let hero = app
+        .world
+        .spawn((
+            Name::new("the hero"),
+            Transform::from_translation(centre + DVec3::new(4.5, 0.0, 0.0)),
+        ))
+        .id();
+    let mut on_place = 0;
+    for _ in 0..(60 * 20) {
+        let p = pos(&app, hero);
+        app.world.resource_mut::<Dances>().guest(hero, p);
+        app.update();
+        let dances = app.world.resource::<Dances>();
+        let Some(d) = dances.of(hero) else { continue };
+        let now = app.world.resource::<Time>().elapsed_secs_f64();
+        let (at, _face) = d.place_of(hero, now).unwrap();
+        let mut t = app.world.get_mut::<Transform>(hero).unwrap();
+        let step = (at - t.translation).with_y(0.0);
+        t.translation += step.clamp_length_max(2.0 / 60.0);
+        on_place += (step.length() < 0.3) as u32;
+    }
+    let dances = app.world.resource::<Dances>();
+    let d = dances.of(hero).expect("in the ring");
+    let me = d.members.iter().find(|m| m.who == hero).unwrap();
+    assert_eq!(me.part, Part::Dancer);
+    assert!(d.dancers().count() >= before.min(7), "counted in the ring");
+    assert!(
+        on_place > 60 * 5,
+        "kept to its place in the ring: {on_place}"
+    );
+    // Nobody posed or barked for the hero.
+    assert!(app.world.get::<AnimationParams>(hero).is_none());
+    // Dropped: out of the ring at the next step.
+    app.world.resource_mut::<Dances>().unguest(hero);
+    app.update();
+    assert!(app.world.resource::<Dances>().of(hero).is_none());
 }
