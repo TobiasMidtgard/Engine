@@ -32,7 +32,7 @@ const FLASH_SECS: f64 = 1.4;
 /// Every spell's own picture, so two spells of one effect don't share one on the bar or the
 /// Spells page. Each is kept as `spell_<name>`; a spell without one (a later record, a mod's)
 /// shows its record's icon. Drawn by `icons/make_icons.py`, the first seven by hand.
-const PICTURES: [(&str, &str); 57] = [
+const PICTURES: [(&str, &str); 63] = [
     ("spell_spark", include_str!("icons/spark.svg")),
     ("spell_rime", include_str!("icons/rime.svg")),
     ("spell_ice_floe", include_str!("icons/ice_floe.svg")),
@@ -65,6 +65,12 @@ const PICTURES: [(&str, &str); 57] = [
     ("spell_call_mist", include_str!("icons/call_mist.svg")),
     ("spell_lull", include_str!("icons/lull.svg")),
     ("spell_breeze", include_str!("icons/breeze.svg")),
+    ("spell_gust", include_str!("icons/gust.svg")),
+    ("spell_wind_leap", include_str!("icons/wind_leap.svg")),
+    ("spell_updraft", include_str!("icons/updraft.svg")),
+    ("spell_wind_wall", include_str!("icons/wind_wall.svg")),
+    ("spell_windride", include_str!("icons/windride.svg")),
+    ("spell_cyclone", include_str!("icons/cyclone.svg")),
     ("spell_pillar", include_str!("icons/pillar.svg")),
     ("spell_telekinesis", include_str!("icons/telekinesis.svg")),
     ("spell_stone_wall", include_str!("icons/stone_wall.svg")),

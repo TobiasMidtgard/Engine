@@ -424,16 +424,16 @@ const BLADES_SHOT: Shot = Shot {
         (When::After(0.1), Do::Foe("bandit", 6, [17.0, 0.0, -22.0])),
         (When::After(0.4), Do::Watch),
         (When::Near(7.0, 9.5), Do::Charge(true)),
-        (When::At(11.5), Do::Foe("bandit", 6, [10.0, 0.0, -56.0])),
-        (When::After(0.1), Do::Foe("bandit", 6, [19.0, 0.0, -55.0])),
+        (When::At(13.0), Do::Foe("bandit", 6, [11.0, 0.0, -40.0])),
+        (When::After(0.1), Do::Foe("bandit", 6, [18.0, 0.0, -39.0])),
         (When::At(17.6), Do::Charge(false)),
         (
             When::After(0.3),
             Do::Cast("frost_blade", 0.0, Aim::At([14.0, 1.0, -40.0])),
         ),
         (When::After(1.4), Do::Charge(true)),
-        (When::At(25.0), Do::Foe("bandit", 2, [10.0, 0.0, -56.0])),
-        (When::After(0.1), Do::Foe("bandit", 2, [19.0, 0.0, -55.0])),
+        (When::At(26.5), Do::Foe("bandit", 2, [11.0, 0.0, -40.0])),
+        (When::After(0.1), Do::Foe("bandit", 2, [18.0, 0.0, -39.0])),
         (When::At(29.8), Do::Charge(false)),
         (
             When::After(0.3),
@@ -964,6 +964,182 @@ const COMPANY_KIT: Kit = Kit {
     level: 60,
 };
 
+// ---- round 29's shots: wind
+
+/// The whirl shot (round 29, `--spells-shot whirl`): the meadow below the fold in the afternoon
+/// sun, and four robbers coming over it. A cyclone is thrown to meet them: it walks out, takes all
+/// four off their feet and turns them above the grass, leaning back. A fire bolt thrown into it and
+/// the funnel burns, and what it holds burns with it. It lets its dead fall and throws the living
+/// across the meadow when it ends. (The plain film is the game as it was: the same four, and fire
+/// bolts.)
+const WHIRL_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [16.0, 0.0, -4.0],
+    face: [14.0, 1.0, -17.0],
+    secs: 44.0,
+    tail: 5.0,
+    camera: [4.8, 1.4, -0.2],
+    pack: None,
+    beats: &[
+        (When::At(0.5), Do::Foe("bandit", 6, [10.0, 0.0, -30.0])),
+        (When::After(0.1), Do::Foe("bandit", 6, [14.0, 0.0, -31.0])),
+        (When::After(0.1), Do::Foe("bandit", 6, [18.0, 0.0, -30.0])),
+        (When::After(0.1), Do::Foe("bandit", 6, [22.0, 0.0, -31.0])),
+        (When::After(0.3), Do::Watch),
+        (When::Near(15.0, 6.0), Do::Cast("cyclone", 0.0, Aim::Foe)),
+        (When::After(5.0), Do::Cast("spark", 0.0, Aim::Foe)),
+        (When::After(1.2), Do::Cast("spark", 0.0, Aim::Foe)),
+        (When::After(7.0), Do::Cast("gust", 0.0, Aim::Foe)),
+        (When::After(1.5), Do::Cast("spark", 0.0, Aim::Foe)),
+        (When::After(1.2), Do::Cast("spark", 0.0, Aim::Foe)),
+        (When::After(1.2), Do::Cast("spark", 0.0, Aim::Foe)),
+        (When::After(1.2), Do::Cast("gust", 0.0, Aim::Foe)),
+        (When::After(1.2), Do::Cast("spark", 0.0, Aim::Foe)),
+        (When::After(1.2), Do::Cast("spark", 0.0, Aim::Foe)),
+        (When::Dead(40.0), Do::Watch),
+    ],
+    hour: 16.6,
+    weather: "partly_cloudy",
+    kit: &WHIRL_KIT,
+    plain_casts: &["spark"],
+    arms: &[],
+};
+
+/// The whirl shot's kit: a mage of the air, with a little fire.
+const WHIRL_KIT: Kit = Kit {
+    train: &[("shaping", 70), ("evocation", 40), ("vitalism", 20)],
+    learn: &["wind", "fire", "heal"],
+    bar: [
+        "cyclone",
+        "spark",
+        "gust",
+        "wind_wall",
+        "updraft",
+        "wind_leap",
+        "windride",
+        "mend",
+    ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: true,
+    level: 40,
+};
+
+/// The rider shot (round 29): no foe at all, the wind as a way to go. A wind leap throws the hero
+/// up and over the meadow and sets them down on a cushion of air; an updraft is raised ahead and
+/// carries them up it, and from its top they ride the wind out over the fields. (The plain film is
+/// the game as it was: the same way on foot.)
+const RIDER_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [16.0, 0.0, -4.0],
+    face: [16.0, 1.0, -30.0],
+    secs: 40.0,
+    tail: 4.0,
+    camera: [5.6, 1.2, -0.24],
+    pack: None,
+    beats: &[
+        (When::At(0.6), Do::Look([16.0, 3.0, -40.0])),
+        (
+            When::At(1.6),
+            Do::Cast("wind_leap", 0.0, Aim::At([16.0, 4.0, -40.0])),
+        ),
+        (
+            When::After(3.4),
+            Do::Cast("updraft", 0.0, Aim::At([16.0, 0.0, -36.0])),
+        ),
+        (When::After(1.4), Do::Run([16.0, -36.0])),
+        (When::After(7.0), Do::Look([16.0, 6.0, -110.0])),
+        (
+            When::After(0.6),
+            Do::Cast("windride", 0.0, Aim::At([16.0, 8.0, -110.0])),
+        ),
+        (When::After(10.0), Do::Look([16.0, 1.0, -130.0])),
+    ],
+    hour: 16.6,
+    weather: "partly_cloudy",
+    kit: &RIDER_KIT,
+    plain_casts: &[],
+    arms: &[],
+};
+
+/// The rider shot's kit.
+const RIDER_KIT: Kit = Kit {
+    train: &[("shaping", 70), ("evocation", 40), ("vitalism", 20)],
+    learn: &["wind", "fire", "heal"],
+    bar: [
+        "wind_leap",
+        "updraft",
+        "windride",
+        "gust",
+        "cyclone",
+        "wind_wall",
+        "spark",
+        "mend",
+    ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: true,
+    level: 40,
+};
+
+/// The gale shot (round 29): two hexers on the meadow, who throw steam. A wind wall is stood
+/// between, and their bolts are turned aside at it. Then a gust sends their own standing clouds
+/// back over them, and the clouds are the hero's from then on. (The plain film is the game as it
+/// was: the same two, and fire bolts.)
+const GALE_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [16.0, 0.0, -4.0],
+    face: [14.0, 1.0, -17.0],
+    secs: 40.0,
+    tail: 5.0,
+    camera: [4.4, 1.4, -0.18],
+    pack: None,
+    beats: &[
+        (When::At(0.4), Do::Mage("hexer", 6, [12.0, 0.0, -24.0])),
+        (When::After(0.1), Do::Mage("hexer", 6, [20.0, 0.0, -25.0])),
+        (When::At(1.0), Do::Watch),
+        (
+            When::At(1.6),
+            Do::Cast("wind_wall", 0.0, Aim::At([15.0, 0.0, -10.0])),
+        ),
+        (When::After(9.0), Do::Cast("gust", 0.0, Aim::Caster)),
+        (When::After(2.0), Do::Cast("gust", 0.0, Aim::Caster)),
+        (When::After(2.0), Do::Cast("spark", 0.0, Aim::Caster)),
+        (When::After(1.2), Do::Cast("spark", 0.0, Aim::Caster)),
+        (When::After(1.2), Do::Cast("gust", 0.0, Aim::Caster)),
+        (When::After(1.5), Do::Cast("spark", 0.0, Aim::Caster)),
+        (When::After(1.2), Do::Cast("spark", 0.0, Aim::Caster)),
+        (When::Dead(38.0), Do::Watch),
+    ],
+    hour: 16.6,
+    weather: "partly_cloudy",
+    kit: &GALE_KIT,
+    plain_casts: &["spark"],
+    arms: &[],
+};
+
+/// The gale shot's kit.
+const GALE_KIT: Kit = Kit {
+    train: &[("shaping", 70), ("evocation", 40), ("vitalism", 20)],
+    learn: &["wind", "fire", "heal"],
+    bar: [
+        "wind_wall",
+        "gust",
+        "spark",
+        "cyclone",
+        "updraft",
+        "wind_leap",
+        "windride",
+        "mend",
+    ],
+    lessons: false,
+    plain_bar: &[],
+    tireless: true,
+    level: 40,
+};
+
+// ---- end of round 29's shots
+
 /// `SPELLS_SCRIPT=<file>`: the shots' staging read from a file instead of this one, so a
 /// trial of new beats needs no build. See [`script`] for what the file holds.
 fn scripted(shot: Shot) -> Shot {
@@ -1332,6 +1508,9 @@ pub fn install(app: &mut App, dir: PathBuf) {
             "learns" => Some(LEARNS_SHOT),
             "shelf" => Some(SHELF_SHOT),
             "company" => Some(COMPANY_SHOT),
+            "whirl" => Some(WHIRL_SHOT),
+            "rider" => Some(RIDER_SHOT),
+            "gale" => Some(GALE_SHOT),
             _ => None,
         })
         .collect();
@@ -1499,6 +1678,32 @@ fn lake_frame(world: &World) -> (DVec2, DVec2, DVec2) {
     (from + bank * r, out, right)
 }
 
+/// How far the water reaches from the lake frame's origin, m, along ways turned this many
+/// degrees to the right of straight out (a blind run says them: a crossing is staged along
+/// one).
+fn lake_ways(world: &World) -> Vec<(i32, f64)> {
+    let (origin, out, right) = lake_frame(world);
+    let level = lake_level(world);
+    let land = world.get_resource::<engine::world::Ground>();
+    let ground = |p: DVec2| {
+        land.and_then(|g| g.height(DVec3::new(p.x, 1000.0, p.y)))
+            .unwrap_or(level)
+    };
+    (-75..=75)
+        .step_by(15)
+        .map(|deg| {
+            let a = f64::from(deg).to_radians();
+            let way = out * a.cos() + right * a.sin();
+            // (Past the bank the origin stands on, then to where the ground comes up again.)
+            let mut d = 4.0;
+            while ground(origin + way * d) < level + 0.3 && d < 260.0 {
+                d += 1.0;
+            }
+            (deg, d)
+        })
+        .collect()
+}
+
 /// A world point in a place's frame (for the log).
 fn local(world: &World, place: Place, p: DVec3) -> [f64; 3] {
     let d = p - point(world, place, [0.0; 3]);
@@ -1641,6 +1846,12 @@ fn prepare(world: &mut World, run: &mut DarkFilm) {
         for e in dogs {
             world.despawn(e);
         }
+    }
+    if run.blind && run.shots.iter().any(|s| s.place == Place::Lake) {
+        tracing::info!(
+            "dark film: the lake's far bank, m, by degrees right of straight out: {:?}",
+            lake_ways(world)
+        );
     }
     cut(world, run);
     run.prepared = true;
@@ -2535,8 +2746,10 @@ fn note(world: &mut World, run: &mut DarkFilm, shot: &Shot, secs: f32) {
             .map(|w| (w.submersion(feet) * 100.0).round() / 100.0);
         json!({"floes": holds, "breaking": breaking, "on_ice": on_ice, "under_water_m": deep})
     });
+    // The winds at work, for a blind run: what each holds, and who is in the air.
+    let wind = (run.blind || run.trace).then(|| engine_magic::wind::told(world));
     run.log.push(json!({
-        "ice": ice,
+        "ice": ice, "wind": wind,
         "at": secs, "hero": local(world, shot.place, here - DVec3::Y * FEET_M),
         "health": v.health.round(), "mana": v.mana.round(),
         "gathers": world.get::<Casting>(h).map(|c| c.spell.name.clone()),

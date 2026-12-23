@@ -764,7 +764,8 @@ pub fn apply(world: &mut World, looks: Vec<LookCmd>) {
 fn define_life_looks(world: &mut World) {
     let looks = crate::life_art::heal_looks()
         .into_iter()
-        .chain(crate::light_art::light_looks());
+        .chain(crate::light_art::light_looks())
+        .chain(crate::wind_art::wind_looks());
     for desc in looks {
         let Some(name) = desc["name"].as_str().map(str::to_string) else {
             continue;

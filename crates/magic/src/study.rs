@@ -66,6 +66,7 @@ const LEVELS: &[(&str, u32)] = &[
     // Shaping.
     ("push", 1),
     ("pull", 8),
+    ("wind", 10),
     ("lift", 15),
     ("grip", 20),
     ("stone", 25),

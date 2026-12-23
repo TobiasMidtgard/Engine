@@ -417,6 +417,8 @@ pub struct MagicQueue {
     /// The sky (sky.rs): rain spells let go, bolts wanted from the cloud, storm blows that
     /// landed. Taken by `sky::sky_works` each step.
     pub sky: Vec<crate::sky::NewSky>,
+    /// Wind (wind.rs): wind spells let go. Taken by `wind::spawn_winds` each step.
+    pub winds: Vec<crate::wind::NewWind>,
     /// This step's bodies without colliders (soft.rs): what bolts, touches and beams can hit
     /// besides the physics world. Rewritten each step, never flushed.
     pub soft: crate::soft::SoftBodies,
@@ -1152,6 +1154,24 @@ pub fn release(
     let dir = to_aim.normalize_or(forward);
     let flat = Vec3::new(dir.x, 0.0, dir.z).normalize_or(Vec3::NEG_Z);
     let exclude = info.caster.map(QueryFilter::excluding).unwrap_or_default();
+    // Wind (wind.rs): the cast type makes it a gust, a leap, a rising column, a windride, a
+    // wall of air or a cyclone. A gust's cone still flies below: its push is a force like
+    // any other.
+    if spell.payload.wind > 0.0
+        && let Some(shape) = crate::wind::WindShape::of(spell.cast)
+    {
+        queue.winds.push(crate::wind::NewWind {
+            cast: info.clone(),
+            shape,
+            hand,
+            body,
+            dir,
+            aim: aim_point,
+        });
+        if !shape.keeps_carrier() {
+            return;
+        }
+    }
     // Phantasm: copies of the caster round it (Mirror image) or where it points (Decoy), in
     // place of anything else a self or summon cast would do (minds.rs).
     if spell.payload.phantasms > 0 && matches!(spell.cast, CastType::OnSelf | CastType::Summon) {

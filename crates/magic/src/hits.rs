@@ -769,7 +769,10 @@ pub fn apply_hits(
             } else {
                 spell.carrier.radius * 4.0
             };
-            if p.force.is_some() || spell.cast == CastType::Area {
+            // Wind shoves what it meets itself (wind.rs). It is air, not a blow on the ground:
+            // a blast here knocked a ring of dust and stones out of the meadow at the
+            // caster's own feet.
+            if (p.force.is_some() && p.wind <= 0.0) || spell.cast == CastType::Area {
                 let b = WorldImpulse {
                     center: h.point,
                     radius: blast_r.max(1.5) * 1.6,

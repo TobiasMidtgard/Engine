@@ -523,10 +523,21 @@ pub fn hero_cuts_the_dead(
 /// What magic's creatures need to know of the bodies whose health the rules and NPC AI keep
 /// (`Update`): while any creature of magic's walks, the hero and every NPC body carry
 /// [`Living`] (a raised skeleton sees no body without it: the necromancer's dead walked past
-/// the hero, and the hero's own stood by while the wolves came).
+/// the hero, and the hero's own stood by while the wolves came). The winds ask the same of
+/// what they carry: a cyclone lets its dead go, and held four it could not know were dead.
 #[allow(clippy::type_complexity)]
 pub fn report_living(
-    creatures: Query<(), Or<(With<Minion>, With<undead::Thrall>)>>,
+    creatures: Query<
+        (),
+        Or<(
+            With<Minion>,
+            With<undead::Thrall>,
+            With<engine_magic::wind::Aloft>,
+            With<engine_magic::wind::Cyclone>,
+            With<engine_magic::wind::Updraft>,
+            With<engine_magic::wind::WindWall>,
+        )>,
+    >,
     heroes: Query<(Entity, &engine_rpg::Vitals, Option<&Living>), With<crate::Hero>>,
     npcs: Query<(Entity, &NpcVitals, Option<&Living>), Without<crate::Hero>>,
     mut commands: Commands,

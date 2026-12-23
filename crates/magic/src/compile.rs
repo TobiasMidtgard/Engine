@@ -183,6 +183,8 @@ pub struct Payload {
     pub light_secs: f32,
     /// What a burst of day burns the dead by.
     pub light_burn: f32,
+    /// The speed of the air a wind spell moves, m/s (0: none; wind.rs).
+    pub wind: f32,
     /// Flame temperature for igniting fuel, °C (0: doesn't ignite).
     pub ignite_c: f32,
     /// Share of damage dealt that heals the caster.
@@ -374,6 +376,11 @@ fn compile_inner(
         .ingredients
         .iter()
         .any(|k| crate::effects::effect(k).is_some_and(|d| matches!(d.kind, EffectKind::Bone)));
+    // Wind (Shaping, wind.rs): the cast type picks what the air does.
+    let wind = w
+        .ingredients
+        .iter()
+        .any(|k| crate::effects::effect(k).is_some_and(|d| matches!(d.kind, EffectKind::Wind)));
     let spear = bone && matches!(cast, CastType::Bolt | CastType::Lob);
     let mods = &design.modifiers;
     let factor = |f: &dyn Fn(&Modifier) -> Option<f32>| -> f32 {
@@ -400,6 +407,10 @@ fn compile_inner(
     // ---- carrier
     let shape = 0.6 + 0.4 * size;
     let (speed, range, radius, gravity, duration, tick) = match cast {
+        // Wind (wind.rs): a rising column stands 12 s; a cyclone walks 9 s to where it was
+        // thrown, up to 26 m off.
+        CastType::Area if wind => (0.0, 30.0, 2.4 * shape, 0.0, 12.0, 0.5),
+        CastType::Lob | CastType::Summon if wind => (0.0, 26.0, 1.9 * shape, 0.0, 9.0, 0.5),
         CastType::Bolt => (26.0, 45.0, 0.16 * shape, 0.0, 0.0, 0.0),
         CastType::Lob => (17.0, 32.0, 0.2 * shape, 1.0, 0.0, 0.0),
         CastType::Beam => (0.0, 22.0, 0.12 * shape, 0.0, 2.5, 0.1),
@@ -607,6 +618,10 @@ fn compile_inner(
         EffectKind::Force { dir, strength } => Some((dir, impulse * strength)),
         _ => None,
     });
+    // A gust is a blow of air: wind from the hand pushes like a hard shove, whatever else
+    // the spell does.
+    let force =
+        force.or((wind && cast == CastType::Cone).then_some((ForceDir::Away, impulse * 1.4)));
     // A tether pulls on every tick: a steady haul (about 2 m/s a tick on a person), not a
     // shove each time.
     let force = force.map(|(d, i)| {
@@ -891,6 +906,9 @@ fn compile_inner(
             0.0
         },
         bone_dragon: bone && cast == CastType::Summon,
+        // 18 m/s for a level-20 caster, 23 at 50, 28 at 100: a leap of six, ten and
+        // fourteen metres under a mover's rising gravity (wind.rs).
+        wind: if wind { 15.0 + 2.6 * size } else { 0.0 },
         // Light goes with the square root of size: a novice's candle (a third of the size) is
         // still over half as bright.
         light_lm: if lit {

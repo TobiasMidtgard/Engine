@@ -565,6 +565,14 @@ pub fn weave(keys: &[String]) -> Option<Weave> {
         // Raising the dead is dark: it looks like shadow, in the grave's violet, not like the
         // green of the Life domain its dials sit in (a bone blade's cut would puff green).
         ("shadow".to_string(), name, RAISE_COLOR)
+    } else if ingredients.iter().any(|k| k == "wind") && elements.is_empty() {
+        // Wind is seen by what it carries (dust, leaves, streaks of air): its own look
+        // (wind_art.rs) in the colour of blown dust, not the Force domain's blue shock.
+        (
+            crate::wind_art::LOOK.to_string(),
+            name,
+            crate::wind_art::AIR,
+        )
     } else {
         (key, name, color)
     };

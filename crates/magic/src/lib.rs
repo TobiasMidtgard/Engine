@@ -90,6 +90,8 @@ pub mod walls;
 pub mod wards;
 pub mod wilds;
 pub mod wilds_art;
+pub mod wind;
+pub mod wind_art;
 
 use engine_core::prelude::*;
 use engine_world::WorldShiftSet;
@@ -182,6 +184,8 @@ impl Plugin for MagicPlugin {
                     space::pass_gates,
                     kinesis::grip,
                     kinesis::fly_hurled,
+                    wind::settle_aloft,
+                    wind::carry_bodies,
                 )
                     .chain()
                     .in_set(MagicSet::Cast),
@@ -271,6 +275,7 @@ impl Plugin for MagicPlugin {
                         .chain(),
                     (light::spawn_lights, light::run_lights).chain(),
                     sky::sky_works,
+                    (wind::spawn_winds, wind::blow_winds, wind::keep_windborne).chain(),
                 )
                     .chain()
                     .in_set(MagicSet::Carriers),
@@ -328,6 +333,7 @@ impl Plugin for MagicPlugin {
                     chains::follow_world_shift,
                     demons::follow_world_shift,
                     life::follow_world_shift,
+                    wind::follow_world_shift,
                 )
                     .in_set(WorldShiftSet::Apply)
                     .before(runtime::sync_transforms),
@@ -356,6 +362,7 @@ impl Plugin for MagicPlugin {
         life::register(app);
         light::register(app);
         sky::register(app);
+        wind::register(app);
         dragon::register(app);
         demo::build(app);
     }

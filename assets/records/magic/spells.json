@@ -354,6 +354,78 @@
    "words": "A shove of air: it clears smoke, scatters embers and pushes back whatever is close."
   },
   {
+   "id": "gust",
+   "name": "Gust",
+   "effects": [
+    "wind"
+   ],
+   "cast": "cone",
+   "icon": "ability_dash",
+   "level": 10,
+   "order": 171,
+   "words": "A hard blow of air. It throws back whoever stands before you, and it sends steam, plague and poison cloud off downwind: the cloud is yours from then on, and spares you."
+  },
+  {
+   "id": "wind_leap",
+   "name": "Wind leap",
+   "effects": [
+    "wind"
+   ],
+   "cast": "self",
+   "icon": "ability_dash",
+   "level": 20,
+   "order": 172,
+   "words": "The air throws you up and along your look: over a wall, across a street, onto a ledge. You come down unhurt."
+  },
+  {
+   "id": "updraft",
+   "name": "Updraft",
+   "effects": [
+    "wind"
+   ],
+   "cast": "area",
+   "icon": "ability_dash",
+   "level": 30,
+   "order": 173,
+   "words": "A column of rising air where you look, for twelve seconds. Step in and it carries you up. Your enemies it lifts off their feet, and lets fall when it ends."
+  },
+  {
+   "id": "wind_wall",
+   "name": "Wind wall",
+   "effects": [
+    "wind"
+   ],
+   "cast": "wall",
+   "icon": "shield",
+   "level": 35,
+   "order": 174,
+   "words": "A curtain of driven air across your way for eight seconds. Enemy spells that fly into it are turned aside, and whoever walks into it is thrown back. Your own pass."
+  },
+  {
+   "id": "windride",
+   "name": "Windride",
+   "effects": [
+    "wind"
+   ],
+   "cast": "aura",
+   "icon": "cloak",
+   "level": 40,
+   "order": 175,
+   "words": "For ten seconds the air holds you: you fall no faster than a walk and are carried the way you look. Over an updraft, or over a fire, you climb."
+  },
+  {
+   "id": "cyclone",
+   "name": "Cyclone",
+   "effects": [
+    "wind"
+   ],
+   "cast": "lob",
+   "icon": "gilt_spell_storm",
+   "level": 60,
+   "order": 176,
+   "words": "A whirlwind that walks to where you threw it. It takes up whoever it reaches, turns them and flings them when it ends. Throw fire, lightning or frost into it, and it is that from then on."
+  },
+  {
    "id": "pillar",
    "name": "Pillar",
    "effects": [

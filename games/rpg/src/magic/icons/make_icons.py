@@ -151,6 +151,26 @@ CLOUD = (
     "C41 10.6 42.8 10.2 44.6 10.2 C52 10.2 58 15 58 21 C58 26 54 30 48 30 Z"
 )
 
+def arc(cx, cy, rx, ry, a0, a1, steps=28):
+    """Part of an oval as an open stroke, from `a0` to `a1` degrees (0 is right, 90 is down)."""
+    pts = []
+    for i in range(steps + 1):
+        a = math.radians(a0 + (a1 - a0) * i / steps)
+        pts.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
+    return "M" + " L".join(f"{n(x)} {n(y)}" for x, y in pts)
+
+
+def wave(x, top, bottom, sway):
+    """An upright stroke that sways twice on its way down."""
+    mid = (top + bottom) / 2
+    q = (bottom - top) / 4
+    return (
+        f"M{n(x)} {n(top)} C{n(x - sway)} {n(top + q)} {n(x + sway)} {n(mid - q * 0.4)} "
+        f"{n(x)} {n(mid)} C{n(x - sway)} {n(mid + q * 0.4)} {n(x + sway)} {n(bottom - q)} "
+        f"{n(x)} {n(bottom)}"
+    )
+
+
 PICTURES = {
     # Flame blade: a sword with fire along it.
     "flame_blade": (
@@ -626,6 +646,62 @@ PICTURES = {
         '<path d="M9 48.6 H55 V56 H9 Z" fill="G"/>'
         f'<path d="{ell(32, 34, 3.6, 3.6)} {ell(18, 37.6, 2.2, 2.2)} {ell(46, 37.6, 2.2, 2.2)}" fill="K"/>'
         f'<path d="{ell(5.6, 13, 3, 3)} {ell(32, 6, 3, 3)} {ell(58.4, 13, 3, 3)}" fill="G"/>'
+    ),
+    # Gust: three strokes of air thrown out of one hand, fanning as they go.
+    "gust": (
+        '<path d="M7 32 C21 30 34 23 43 13 C49 6.6 58 10.6 55 17.6 C53.4 21 49.4 21 48 18 '
+        'M7 32 H47 C57.6 32 59 44.6 51 46.4 C47 47.2 44.4 44.4 45.4 41.4 '
+        'M7 32 C19 35 28 41 34 49 C38.6 55.6 33.4 61 28.6 58.4 C26 57 26 53.6 28.4 52.4" '
+        'fill="none" stroke="G" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<path d="{ell(7, 32, 4, 4)}" fill="G"/>'
+    ),
+    # Wind leap: the ground, the air that throws you, and the long arc over it.
+    "wind_leap": (
+        '<path d="M10 52 C12 23 33 8 50.4 25.4" fill="none" stroke="G" stroke-width="5.2" '
+        'stroke-linecap="round"/>'
+        '<path d="M57.6 32.6 L56.2 17 L42 31.2 Z" fill="G"/>'
+        '<path d="M21 43 H34 C40.6 43 41 34.4 35.4 34.2 M27 51.4 H44 C50 51.4 50.6 43.6 45.4 43.2" '
+        'fill="none" stroke="G" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M4 59 H60" fill="none" stroke="G" stroke-width="2.8" stroke-linecap="round"/>'
+    ),
+    # Updraft: a ring on the ground and the air going up out of it.
+    "updraft": (
+        f'<path d="{ell(32, 54, 24, 5.6)}" fill="none" stroke="G" stroke-width="3"/>'
+        '<path d="M32 51 C24 40 40 28 32 14 M15.6 50 C10 43 21 35 15.6 26 M48.4 50 C43 43 54 35 '
+        '48.4 26" fill="none" stroke="G" stroke-width="4" stroke-linecap="round"/>'
+        '<path d="M24.6 17 L32 5.6 L39.4 17 Z M9.6 28 L15.6 18.6 L21.6 28 Z M42.4 28 L48.4 18.6 '
+        'L54.4 28 Z" fill="G"/>'
+    ),
+    # Wind wall: a standing curtain of air, and a bolt turned aside by it.
+    "wind_wall": (
+        f'<path d="{wave(10, 5, 59, 7)} {wave(23, 5, 59, 7)} {wave(36, 5, 59, 7)}" fill="none" '
+        'stroke="G" stroke-width="4.6" stroke-linecap="round"/>'
+        '<path d="M61 47 L48 38.6 L54.6 22.6" fill="none" stroke="G" stroke-width="3.2" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M57.4 12 L61 26 L47.6 21.6 Z" fill="G"/>'
+    ),
+    # Windride: wings spread on the air that holds them up.
+    "windride": (
+        '<path d="M3 27 C13 10 26 13 32 27 C38 13 51 10 61 27 C51 20.6 41 23 32 38 C23 23 13 20.6 '
+        '3 27 Z" fill="G"/>'
+        '<path d="M9 47 H38 C45 47 45.6 38.6 40 38.4 M19 56.6 H49 C55.6 56.6 56 48.6 50.6 48.4" '
+        'fill="none" stroke="G" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
+    # Cyclone: a funnel of turns, wide at the top, and what it lifts at its foot.
+    "cyclone": (
+        f'<path d="{arc(31, 11, 25, 6, -150, 170)}" fill="none" stroke="G" stroke-width="4.8" '
+        'stroke-linecap="round"/>'
+        f'<path d="{arc(33, 23, 18.6, 5, -150, 170)}" fill="none" stroke="G" stroke-width="4.4" '
+        'stroke-linecap="round"/>'
+        f'<path d="{arc(31.6, 33.6, 12.6, 4, -150, 170)}" fill="none" stroke="G" stroke-width="4" '
+        'stroke-linecap="round"/>'
+        f'<path d="{arc(33.4, 42.6, 7.6, 3, -150, 170)}" fill="none" stroke="G" stroke-width="3.4" '
+        'stroke-linecap="round"/>'
+        f'<path d="{arc(32.6, 50, 3.8, 2, -150, 170)}" fill="none" stroke="G" stroke-width="3" '
+        'stroke-linecap="round"/>'
+        '<path d="M9 59 H55" fill="none" stroke="G" stroke-width="2.8" stroke-linecap="round"/>'
+        f'<path d="{ell(14, 50, 2, 2)} {ell(51, 48, 2.2, 2.2)} {ell(46, 54.4, 1.6, 1.6)} '
+        f'{ell(20.6, 55, 1.6, 1.6)}" fill="G"/>'
     ),
 }
 

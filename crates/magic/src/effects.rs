@@ -80,6 +80,10 @@ pub enum EffectKind {
     /// of ribs that closes over a foe, a spear that pierces a line, a ribcage across a way,
     /// bone armour or a bone dragon (dragon.rs).
     Bone,
+    /// The air moved by will (Shaping's Wind, wind.rs): the cast type makes it a gust that
+    /// blows clouds away, a leap, a rising column, a windride, a wall of air that turns thrown
+    /// spells aside or a cyclone that takes up what is thrown into it.
+    Wind,
 }
 
 /// One entry of the effect catalog.
@@ -129,6 +133,7 @@ impl EffectDef {
             EffectKind::Demon => Dials::pole(Pole::Heat, 0.6) + Dials::pole(Pole::Form, 0.6),
             EffectKind::Wilds => Dials::pole(Pole::Grow, 0.8) + Dials::pole(Pole::Form, 0.6),
             EffectKind::Bone => Dials::pole(Pole::Wither, 0.6) + Dials::pole(Pole::Form, 0.8),
+            EffectKind::Wind => Dials::pole(Pole::Push, 0.7) + Dials::pole(Pole::Fast, 0.5),
         }
     }
 
@@ -268,6 +273,17 @@ pub const EFFECTS: &[EffectDef] = &[
             strength: 1.0,
         },
         "A force vector up: lift a crate, float an enemy helpless, hover.",
+    ),
+    def(
+        "wind",
+        "Wind",
+        Subclass::Shaping,
+        EffectKind::Wind,
+        "The air itself, moved: from the hand a gust that throws back and blows mist, smoke \
+         and poison cloud away; on yourself a leap onto a roof; over an area a rising column \
+         that carries you up and lifts your enemies; as an aura you ride it, falling no faster \
+         than a walk; as a wall it turns thrown spells aside; thrown, a cyclone that takes up \
+         bodies, and the fire, lightning or frost thrown into it.",
     ),
     def(
         "slam",

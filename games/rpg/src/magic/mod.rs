@@ -63,6 +63,7 @@ pub mod sky;
 pub mod stones;
 pub mod weave;
 pub mod weave_film;
+pub mod wind;
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
@@ -752,6 +753,15 @@ pub fn register(app: &mut App) {
     .add_systems(
         FixedUpdate,
         turn_at_gates.after(engine_magic::MagicSet::Cast),
+    )
+    .add_systems(Update, wind::mark_riders)
+    .add_systems(
+        FixedUpdate,
+        (
+            wind::ride_the_wind.before(engine_movement::MovementSet::Act),
+            wind::hand_over,
+        )
+            .in_set(engine::core::schedule::SimSet::Gameplay),
     );
     bar::register(app);
     blades::register(app);

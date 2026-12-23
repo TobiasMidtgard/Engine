@@ -34,8 +34,8 @@ use engine_assets::{Assets, Handle};
 use engine_core::math::{DVec3, Mat3, Quat, Vec3, Vec4};
 use engine_core::prelude::*;
 use engine_render::{
-    AlphaMode, MaterialRef, Mesh, MeshRef, MeshRenderer, NoMeshLod, NoVirtualGeometry, PointLight,
-    StandardMaterial, Vertex,
+    AlphaMode, Camera, MaterialRef, Mesh, MeshRef, MeshRenderer, NoMeshLod, NoVirtualGeometry,
+    PointLight, StandardMaterial, Vertex,
 };
 use engine_world::Factions;
 use engine_world::physics::{CharacterController, PhysicsQueries, QueryFilter};
@@ -56,6 +56,10 @@ pub const SHELL_SECS: f32 = 12.0;
 pub const DOME_POOL: f32 = 3.0;
 /// Seconds a dome stands.
 pub const DOME_SECS: f32 = 10.0;
+/// Share of a dome's lattice that shows to an eye inside it. From within, the whole honeycomb
+/// lies over everything the eye looks at, so there it thins to a faint net, and only the
+/// flares of what strikes it stay bright.
+pub const DOME_INSIDE: f32 = 0.25;
 /// A ward wall panel's pool against the spell's ward on one body.
 pub const PANEL_POOL: f32 = 1.2;
 /// A ward wall panel, m.
@@ -340,6 +344,15 @@ impl BarrierKind {
             }
         }
     }
+}
+
+/// How much of a dome shows to an eye at `eye`: all of it from outside, [`DOME_INSIDE`] of it
+/// from within, changing over the last tenth of its radius either side of the shell.
+pub fn dome_shows(at: DVec3, radius: f32, eye: DVec3) -> f32 {
+    let d = (eye - at).length() as f32;
+    let k = ((d - radius * 0.9) / (radius * 0.2).max(1e-3)).clamp(0.0, 1.0);
+    let k = k * k * (3.0 - 2.0 * k);
+    DOME_INSIDE + (1.0 - DOME_INSIDE) * k
 }
 
 /// A ward standing on its own: a dome or one panel of a ward wall.
@@ -1544,7 +1557,10 @@ pub fn tend_wards(
             (Without<WardShell>, Without<Barrier>, Without<WardFlare>),
         >,
     ),
-    mut flashes: Query<(Entity, &mut WardFlash, &mut PointLight)>,
+    (mut flashes, cameras): (
+        Query<(Entity, &mut WardFlash, &mut PointLight)>,
+        Query<(&Camera, &GlobalTransform)>,
+    ),
     (mut materials, mut painted): (
         Option<ResMut<Assets<StandardMaterial>>>,
         Local<HashMap<Entity, Handle<StandardMaterial>>>,
@@ -1554,6 +1570,12 @@ pub fn tend_wards(
 ) {
     let dt = time.delta_secs();
     let t = time.elapsed_secs();
+    // The eye that looks at them: a dome thins out for one inside it.
+    let eye = cameras
+        .iter()
+        .filter(|(c, _)| c.active)
+        .max_by_key(|(c, _)| c.order)
+        .map(|(_, g)| g.translation());
     // Free the materials of ward meshes that are gone.
     if let Some(mats) = materials.as_deref_mut() {
         painted.retain(|&e, h| {
@@ -1986,7 +2008,11 @@ pub fn tend_wards(
         }
         let strength = look.strength(share, t);
         if let Some(r) = r.as_mut() {
-            paint.glow_clear(e, r, look.color, strength, look.cover());
+            let shows = match (b.kind, eye) {
+                (BarrierKind::Dome { at, radius }, Some(eye)) => dome_shows(at, radius, eye),
+                _ => 1.0,
+            };
+            paint.glow_clear(e, r, look.color, strength, look.cover() * shows);
         }
     }
 
@@ -2264,6 +2290,23 @@ mod tests {
         assert_eq!(ward_cost(10.0, fire, None), 10.0);
         let spell = payback_spell(Element::Frost);
         assert_eq!(spell.element(), Some(Element::Frost));
+    }
+
+    #[test]
+    fn a_dome_is_whole_from_outside_and_a_faint_net_from_within() {
+        let at = DVec3::new(4.0, 0.0, -2.0);
+        let eye = |d: f64| at + DVec3::new(d * 0.6, 0.0, d * 0.8);
+        assert_eq!(dome_shows(at, 8.0, eye(0.0)), DOME_INSIDE);
+        assert_eq!(dome_shows(at, 8.0, eye(6.0)), DOME_INSIDE);
+        assert_eq!(dome_shows(at, 8.0, eye(9.5)), 1.0);
+        assert_eq!(dome_shows(at, 8.0, eye(40.0)), 1.0);
+        // It changes smoothly through the shell, never at a jump.
+        let mut last = dome_shows(at, 8.0, eye(7.0));
+        for k in 1..=40 {
+            let now = dome_shows(at, 8.0, eye(7.0 + k as f64 * 0.05));
+            assert!(now >= last && now - last < 0.12, "{k}: {last} then {now}");
+            last = now;
+        }
     }
 
     #[test]

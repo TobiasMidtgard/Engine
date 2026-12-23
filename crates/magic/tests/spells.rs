@@ -129,6 +129,7 @@ struct Seen {
     minds: Vec<engine_world::MindEffect>,
     mended: Vec<Mended>,
     casts: Vec<SpellCast>,
+    lofted: Vec<wind::Lofted>,
 }
 
 fn snapshot(scene: Res<SceneRes>, q: Query<(Entity, &GlobalTransform, &Body)>) {
@@ -158,7 +159,9 @@ fn collect(
     mut minds: MessageReader<engine_world::MindEffect>,
     mut mended: MessageReader<Mended>,
     mut casts: MessageReader<SpellCast>,
+    mut lofted: MessageReader<wind::Lofted>,
 ) {
+    seen.lofted.extend(lofted.read().copied());
     seen.casts.extend(casts.read().cloned());
     seen.mended.extend(mended.read().copied());
     seen.minds.extend(minds.read().copied());
@@ -9341,4 +9344,526 @@ fn magic_watched_teaches_slowly_and_ones_own_teaches_nothing() {
     run(&mut app, 0.1);
     assert!(knows(&app, s, "frost"));
     assert!(took_up(&app, s, "rime"));
+}
+
+// ------------------------------------------------------------------------------- wind
+
+fn wind_told(app: &mut App) -> serde_json::Value {
+    call_api(&mut app.world, "magic.wind", json!({})).unwrap()
+}
+
+fn height(app: &App, e: Entity) -> f64 {
+    app.world.get::<Transform>(e).unwrap().translation.y
+}
+
+fn falls_on(app: &App, e: Entity) -> Vec<f32> {
+    app.world
+        .resource::<Seen>()
+        .damage
+        .iter()
+        .filter(|d| d.target == e && d.kind == engine_world::DamageKind::Fall)
+        .map(|d| d.amount)
+        .collect()
+}
+
+#[test]
+fn over_water_a_column_stands_on_the_surface_and_is_spray() {
+    let mut app = app();
+    lake(&mut app);
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    run(&mut app, 0.1);
+    // (The test's lake: water half a metre deep from x = 10 on, its surface at 0.5.)
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Area),
+        Aim::Point(DVec3::new(16.0, 0.0, 0.0)),
+    );
+    run(&mut app, 2.0);
+    let told = wind_told(&mut app);
+    let column = &told["updrafts"][0];
+    assert_eq!(column["wet"], true, "{column}");
+    assert!(
+        (column["at"][1].as_f64().unwrap() - 0.5).abs() < 0.01,
+        "{column}"
+    );
+    let looks = looks_with(&mut app, SpellRole::Field);
+    assert!(
+        looks.iter().any(|(_, l)| l.look == wind_art::UPDRAFT_WET),
+        "{looks:?}"
+    );
+    assert!(!looks.iter().any(|(_, l)| l.look == wind_art::UPDRAFT));
+}
+
+#[test]
+fn an_updraft_carries_a_foe_up_and_lets_it_fall() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    let d = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    let aside = dummy(&mut app, DVec3::new(30.0, 0.0, -10.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Area),
+        Aim::Point(DVec3::new(0.0, 1.0, -10.0)),
+    );
+    run(&mut app, 3.0);
+    let told = wind_told(&mut app);
+    let column = &told["updrafts"][0];
+    // Its foot is on the ground under the body it was aimed at, not on that body's head.
+    assert!(column["at"][1].as_f64().unwrap().abs() < 0.01, "{column}");
+    assert!(column["rise_m_s"].as_f64().unwrap() > 4.0, "{column}");
+    assert!(height(&app, d) > 5.0, "carried up: {}", height(&app, d));
+    assert_eq!(height(&app, aside), 0.0, "nobody outside it");
+    assert_eq!(height(&app, me), 0.0);
+    // It wears its own look, and the cast hurt nobody.
+    let looks = looks_with(&mut app, SpellRole::Field);
+    assert!(
+        looks.iter().any(|(_, l)| l.look == wind_art::UPDRAFT),
+        "{looks:?}"
+    );
+    assert!(hits_on(&app, d).is_empty());
+    // When it ends the air lets go, and the ground does the harm.
+    run(&mut app, 14.0);
+    assert!(
+        wind_told(&mut app)["updrafts"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        height(&app, d).abs() < 0.01,
+        "back down: {}",
+        height(&app, d)
+    );
+    let falls = falls_on(&app, d);
+    assert!(falls.len() == 1 && falls[0] > 10.0, "{falls:?}");
+    assert!(app.world.get::<wind::Tossed>(d).is_none());
+}
+
+#[test]
+fn a_rider_in_a_column_is_told_the_lift_and_held_there_and_not_moved() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    app.world.entity_mut(me).insert(wind::WindRider);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Area),
+        Aim::Point(DVec3::new(0.0, 0.0, 0.5)),
+    );
+    run(&mut app, 1.0);
+    let borne = *app
+        .world
+        .get::<wind::Windborne>(me)
+        .expect("in magic's air");
+    assert!(
+        borne.lift_m_s > 4.0 && borne.soft && !borne.riding(),
+        "{borne:?}"
+    );
+    assert_eq!(height(&app, me), 0.0, "its game moves it, not magic");
+    // A windride: the fall is held and the air carries, for the aura's seconds.
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Aura),
+        Aim::Point(DVec3::new(0.0, 1.0, -10.0)),
+    );
+    run(&mut app, 0.5);
+    let borne = *app.world.get::<wind::Windborne>(me).unwrap();
+    assert!(
+        borne.riding() && borne.sink_m_s == wind::RIDE_SINK,
+        "{borne:?}"
+    );
+    // The column has caught them: no drive along the look while its air still rises under
+    // them. Clear of it they are carried on.
+    assert_eq!(borne.drive_m_s, 0.0, "{borne:?}");
+    assert_eq!(wind_told(&mut app)["windborne"][0]["riding"], true);
+    app.world.get_mut::<Transform>(me).unwrap().translation.x += 20.0;
+    run(&mut app, 0.2);
+    let borne = *app.world.get::<wind::Windborne>(me).unwrap();
+    assert_eq!(borne.drive_m_s, wind::RIDE_DRIVE, "{borne:?}");
+    // And it ends: with the column gone and the ride over, the body is its own again.
+    run(&mut app, 14.0);
+    assert!(app.world.get::<wind::Windborne>(me).is_none());
+}
+
+#[test]
+fn a_leap_throws_its_caster_up_and_along_and_lands_soft() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::OnSelf),
+        Aim::Point(DVec3::new(0.0, 1.0, -30.0)),
+    );
+    run(&mut app, 1.0);
+    let at = app.world.get::<Transform>(me).unwrap().translation;
+    assert!(at.y > 3.0 && at.z < -3.0, "up and along the look: {at}");
+    run(&mut app, 6.0);
+    let at = app.world.get::<Transform>(me).unwrap().translation;
+    assert!(at.y.abs() < 0.01 && at.z < -12.0, "landed far off: {at}");
+    assert!(falls_on(&app, me).is_empty(), "a leap lands soft");
+    assert!(app.world.resource::<Seen>().lofted.is_empty());
+    // A body its game moves is only told the launch.
+    let mut app = self::app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    app.world.entity_mut(me).insert(wind::WindRider);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::OnSelf),
+        Aim::Point(DVec3::new(0.0, 1.0, -30.0)),
+    );
+    run(&mut app, 1.0);
+    assert_eq!(height(&app, me), 0.0);
+    let lofted = app.world.resource::<Seen>().lofted.clone();
+    assert_eq!(lofted.len(), 1);
+    assert!(lofted[0].who == me && lofted[0].velocity.y > 10.0 && lofted[0].velocity.z < -5.0);
+    assert!(app.world.get::<wind::Windborne>(me).is_some_and(|b| b.soft));
+}
+
+#[test]
+fn a_cyclone_takes_bodies_up_and_becomes_the_fire_thrown_into_it() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    let sturdy = |app: &mut App, at: DVec3, health: f32| {
+        let d = dummy(app, at);
+        *app.world.get_mut::<Vitality>(d).unwrap() = Vitality {
+            revive_secs: 0.0,
+            ..Vitality::new(health)
+        };
+        d
+    };
+    let a = sturdy(&mut app, DVec3::new(-1.5, 0.0, -9.0), 1.0e5);
+    let b = sturdy(&mut app, DVec3::new(1.5, 0.0, -9.0), 1.0e5);
+    let weak = sturdy(&mut app, DVec3::new(0.0, 0.0, -10.5), 20.0);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Lob),
+        Aim::Point(DVec3::new(0.0, 0.0, -9.0)),
+    );
+    run(&mut app, 2.0);
+    let told = wind_told(&mut app);
+    let cy = &told["cyclones"][0];
+    assert_eq!(cy["holds"].as_array().unwrap().len(), 3, "{cy}");
+    assert!(cy["element"].is_null());
+    assert!(height(&app, a) > 0.8 && height(&app, b) > 0.8);
+    assert_eq!(height(&app, me), 0.0, "never its caster");
+    assert!(hits_on(&app, a).is_empty(), "wind alone does no harm");
+    // What it carries says so (whatever walks the body must leave it alone meanwhile), and
+    // nobody stands in a funnel: the body leans back as it goes round.
+    use engine_magic::wind::Aloft;
+    assert!(app.world.get::<Aloft>(a).is_some() && app.world.get::<Aloft>(b).is_some());
+    assert!(app.world.get::<Aloft>(me).is_none());
+    let lean = app.world.get::<Transform>(a).unwrap().rotation * Vec3::Y;
+    assert!(lean.y < 0.9, "{lean}");
+    let looks = looks_with(&mut app, SpellRole::Field);
+    assert!(
+        looks.iter().any(|(_, l)| l.look == wind_art::WHIRL),
+        "{looks:?}"
+    );
+    // It walks toward where it was thrown.
+    let z = cy["at"][2].as_f64().unwrap();
+    assert!(z < -5.0 && z > -9.5, "{z}");
+    // Fire thrown into it: the bolt is gone, and the cyclone is that fire now.
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Point(DVec3::new(0.0, 2.0, z)),
+    );
+    run(&mut app, 1.5);
+    let told = wind_told(&mut app);
+    assert_eq!(told["cyclones"][0]["element"], "fire", "{told}");
+    assert!(!hits_on(&app, a).is_empty() && !hits_on(&app, b).is_empty());
+    assert!(
+        app.world.resource::<Seen>().ignites > 0,
+        "it lights what it crosses"
+    );
+    let looks = looks_with(&mut app, SpellRole::Field);
+    assert!(
+        looks.iter().any(|(_, l)| l.look == wind_art::WHIRL_FIRE),
+        "{looks:?}"
+    );
+    assert!(!looks.iter().any(|(_, l)| l.look == wind_art::WHIRL));
+    // Who dies in it is let fall, and not carried round dead.
+    run(&mut app, 2.0);
+    assert!(app.world.get::<Vitality>(weak).unwrap().down());
+    assert!(height(&app, weak).abs() < 0.01, "{}", height(&app, weak));
+    let told = wind_told(&mut app);
+    assert_eq!(told["cyclones"][0]["holds"].as_array().unwrap().len(), 2);
+    // It ends, and flings what it held.
+    run(&mut app, 12.0);
+    assert!(
+        wind_told(&mut app)["cyclones"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(height(&app, a).abs() < 0.01 && height(&app, b).abs() < 0.01);
+    assert!(!falls_on(&app, a).is_empty() || !falls_on(&app, b).is_empty());
+    // Landed, it is on its feet and its own again.
+    assert!(app.world.get::<Aloft>(a).is_none() && app.world.get::<Aloft>(weak).is_none());
+    let stands = app.world.get::<Transform>(a).unwrap().rotation * Vec3::Y;
+    assert!(stands.y > 0.999, "{stands}");
+    let far = app.world.get::<Transform>(a).unwrap().translation;
+    assert!(
+        far.distance(DVec3::new(-1.5, 0.0, -9.0)) > 2.0,
+        "flung: {far}"
+    );
+}
+
+#[test]
+fn wind_woven_with_storm_is_a_lightning_whirl_from_the_start() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    let a = dummy(&mut app, DVec3::new(0.0, 0.0, -8.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind", "storm"], CastType::Lob),
+        Aim::Point(DVec3::new(0.0, 0.0, -8.0)),
+    );
+    run(&mut app, 2.0);
+    let told = wind_told(&mut app);
+    assert!(!told["cyclones"][0]["element"].is_null(), "{told}");
+    assert!(!hits_on(&app, a).is_empty());
+    let looks = looks_with(&mut app, SpellRole::Field);
+    assert!(
+        looks.iter().any(|(_, l)| l.look == wind_art::WHIRL_STORM),
+        "{looks:?}"
+    );
+}
+
+/// A mage the stand-in physics sees (so a bolt can strike it), on `side`.
+fn mage_body(app: &mut App, at: DVec3, side: u32) -> Entity {
+    app.world
+        .spawn((
+            Name::new("Mage"),
+            Transform::from_translation(at),
+            MagicCaster {
+                mana_regen: 0.0,
+                side,
+                ..MagicCaster::new(40.0, Mastery::Ascended1)
+            },
+            Vitality::new(100000.0),
+            Body(0.5),
+        ))
+        .id()
+}
+
+#[test]
+fn a_wind_wall_turns_an_enemy_bolt_aside_and_throws_back_who_walks_in() {
+    let bolt = |walled: bool| {
+        let mut app = app();
+        let me = mage_body(&mut app, DVec3::ZERO, 0);
+        let foe = mage_body(&mut app, DVec3::new(0.0, 0.0, -20.0), 1);
+        let walker = dummy(&mut app, DVec3::new(3.0, 0.0, -6.2));
+        run(&mut app, 0.1);
+        if walled {
+            cast(
+                &mut app,
+                me,
+                SpellDesign::new(&["wind"], CastType::Wall),
+                Aim::Point(DVec3::new(0.0, 0.0, -6.0)),
+            );
+            run(&mut app, 0.5);
+        }
+        cast(
+            &mut app,
+            foe,
+            SpellDesign::new(&["fire"], CastType::Bolt),
+            Aim::Point(DVec3::new(0.0, 1.0, 0.0)),
+        );
+        run(&mut app, 2.0);
+        (app, me, walker)
+    };
+    let (app, me, _) = bolt(false);
+    assert!(!hits_on(&app, me).is_empty(), "with no wall the bolt lands");
+    let (mut app, me, walker) = bolt(true);
+    assert!(hits_on(&app, me).is_empty(), "turned aside");
+    let told = wind_told(&mut app);
+    assert_eq!(told["walls"][0]["turned"], 1, "{told}");
+    // Its look stands along it in pieces.
+    let pieces = looks_with(&mut app, SpellRole::Wall);
+    assert!(
+        pieces
+            .iter()
+            .filter(|(_, l)| l.look == wind_art::WALL)
+            .count()
+            >= 4
+    );
+    // Whoever stands in it is thrown back, away from its face.
+    let thrown: Vec<_> = app
+        .world
+        .resource::<Seen>()
+        .damage
+        .iter()
+        .filter(|d| d.target == walker)
+        .cloned()
+        .collect();
+    assert!(!thrown.is_empty());
+    // Magic flies it (a blow's impulse does not move a body that walks by its own mover):
+    // it has landed some metres behind the wall.
+    let z = app.world.get::<Transform>(walker).unwrap().translation.z;
+    assert!(z < -9.0, "{z}");
+    assert!(app.world.get::<wind::Tossed>(walker).is_none());
+    // Its own side's spells fly through.
+    let far = dummy(&mut app, DVec3::new(0.0, 0.0, -12.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Entity(far),
+    );
+    run(&mut app, 1.0);
+    assert!(!hits_on(&app, far).is_empty());
+    // And it goes, pieces and all.
+    run(&mut app, 12.0);
+    assert!(wind_told(&mut app)["walls"].as_array().unwrap().is_empty());
+    assert!(looks_with(&mut app, SpellRole::Wall).is_empty());
+}
+
+#[test]
+fn a_gust_throws_back_who_stands_before_it_and_not_who_stands_behind() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    // (One right behind the other: the far one is no wall in the near one's way.)
+    let near = dummy(&mut app, DVec3::new(0.0, 0.0, -3.0));
+    let far = dummy(&mut app, DVec3::new(0.0, 0.0, -3.9));
+    let behind = dummy(&mut app, DVec3::new(0.0, 0.0, 4.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Cone),
+        Aim::Point(DVec3::new(0.0, 1.0, -10.0)),
+    );
+    run(&mut app, 0.4);
+    assert!(
+        app.world.get::<wind::Tossed>(near).is_some(),
+        "off its feet"
+    );
+    assert!(app.world.get::<wind::Aloft>(near).is_some());
+    run(&mut app, 3.0);
+    let z = |e: Entity| app.world.get::<Transform>(e).unwrap().translation.z;
+    assert!(z(near) < -8.0, "thrown back: {}", z(near));
+    // Farther out the blow is softer.
+    assert!(
+        z(far) < -8.0 && z(far) - -3.9 > z(near) - -3.0,
+        "{}",
+        z(far)
+    );
+    assert_eq!(z(behind), 4.0);
+    for e in [near, far] {
+        assert!(app.world.get::<wind::Tossed>(e).is_none(), "landed");
+        assert!(app.world.get::<wind::Aloft>(e).is_none());
+    }
+    // Air is no blow on the ground: a blast here knocked dust and stones out of the meadow
+    // at the caster's own feet.
+    assert_eq!(
+        app.world.resource::<Seen>().blasts.len(),
+        0,
+        "a gust blasted the ground"
+    );
+}
+
+#[test]
+fn a_cyclone_starts_clear_of_its_caster_and_never_comes_back_at_them() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    run(&mut app, 0.1);
+    // Thrown at something that came close: the look stops two and a half metres off.
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Lob),
+        Aim::Point(DVec3::new(0.0, 0.0, -2.5)),
+    );
+    run(&mut app, 3.0);
+    let told = wind_told(&mut app);
+    let z = told["cyclones"][0]["at"][2].as_f64().unwrap();
+    assert!((z + f64::from(wind::CYCLONE_OUT)).abs() < 0.3, "{told}");
+}
+
+#[test]
+fn a_gust_sends_a_steam_cloud_downwind_and_it_is_the_gusts_from_then_on() {
+    let mut app = app();
+    let maker = mage_body(&mut app, DVec3::ZERO, 1);
+    let d = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    let me = app
+        .world
+        .spawn((
+            Name::new("Windcaller"),
+            Transform::from_translation(DVec3::new(0.0, 0.0, -4.0)),
+            MagicCaster {
+                mana_regen: 0.0,
+                side: 0,
+                ..MagicCaster::new(40.0, Mastery::Ascended1)
+            },
+            Vitality::new(100.0),
+        ))
+        .id();
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        maker,
+        SpellDesign::new(&["frost"], CastType::Bolt),
+        Aim::Entity(d),
+    );
+    run(&mut app, 0.8);
+    cast(
+        &mut app,
+        maker,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Entity(d),
+    );
+    run(&mut app, 0.8);
+    let cloud = |app: &mut App| {
+        let mut q = app.world.query::<(&runtime::Field, &runtime::SpellPos)>();
+        q.iter(&app.world)
+            .find(|(f, _)| f.cast.spell.weave.key == "steam" && wind::is_cloud(f))
+            .map(|(f, p)| (f.cast.side, f.cast.caster, p.pos))
+            .expect("a steam cloud")
+    };
+    let (side, by, was) = cloud(&mut app);
+    assert_eq!((side, by), (1, Some(maker)));
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["wind"], CastType::Cone),
+        Aim::Point(DVec3::new(0.0, 1.0, -10.0)),
+    );
+    run(&mut app, 1.5);
+    let (side, by, now) = cloud(&mut app);
+    assert_eq!((side, by), (0, Some(me)), "the wind's caster's now");
+    assert!(now.z < was.z - 4.0, "blown downwind: {was} to {now}");
+    assert!((now.x - was.x).abs() < 0.5);
+    assert_eq!(wind_told(&mut app)["drifting"].as_array().unwrap().len(), 1);
+    // The gust is a blow too: its cone threw the dummy back.
+    let pushed = app
+        .world
+        .resource::<Seen>()
+        .damage
+        .iter()
+        .any(|e| e.target == d && e.impulse.z < -20.0);
+    assert!(pushed, "{:?}", app.world.resource::<Seen>().damage.last());
+    // A gust is wind's own look, and nothing borrowed from an element.
+    let cone = app
+        .world
+        .resource::<Seen>()
+        .cues
+        .iter()
+        .any(|c| matches!(c, SpellCue::Cone { look, .. } if look == wind_art::LOOK));
+    assert!(cone);
 }
