@@ -603,6 +603,41 @@
      "rms": 0.024147
     }
    ]
+  },
+  {
+   "species": "rope_creak",
+   "calls": [
+    "rope_creak"
+   ],
+   "file": "audio/foley/climbing/gear_clinkz_rope_creak_547862.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.8,
+     "end": 3.0,
+     "rms": 0.005819
+    },
+    {
+     "start": 3.7,
+     "end": 5.2,
+     "rms": 0.014604
+    },
+    {
+     "start": 6.1,
+     "end": 7.6,
+     "rms": 0.024132
+    },
+    {
+     "start": 7.8,
+     "end": 8.8,
+     "rms": 0.007127
+    },
+    {
+     "start": 8.8,
+     "end": 9.7,
+     "rms": 0.004821
+    }
+   ]
   }
  ]
 }

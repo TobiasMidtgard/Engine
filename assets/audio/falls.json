@@ -484,6 +484,81 @@
      "rms": 0.091885
     }
    ]
+  },
+  {
+   "species": "earth_thud",
+   "calls": [
+    "earth_thud"
+   ],
+   "file": "audio/foley/falls/djouppi10_earth_thud_150491.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 4.2,
+     "end": 4.79,
+     "rms": 0.042359
+    },
+    {
+     "start": 10.58,
+     "end": 11.18,
+     "rms": 0.051551
+    },
+    {
+     "start": 11.23,
+     "end": 12.03,
+     "rms": 0.012503
+    },
+    {
+     "start": 18.97,
+     "end": 19.56,
+     "rms": 0.038708
+    },
+    {
+     "start": 25.95,
+     "end": 26.78,
+     "rms": 0.016754
+    },
+    {
+     "start": 30.72,
+     "end": 31.65,
+     "rms": 0.005425
+    },
+    {
+     "start": 39.36,
+     "end": 39.95,
+     "rms": 0.017927
+    },
+    {
+     "start": 43.49,
+     "end": 44.39,
+     "rms": 0.018462
+    },
+    {
+     "start": 55.66,
+     "end": 56.51,
+     "rms": 0.02275
+    },
+    {
+     "start": 66.66,
+     "end": 67.44,
+     "rms": 0.01492
+    }
+   ]
+  },
+  {
+   "species": "earth_thud",
+   "calls": [
+    "earth_thud"
+   ],
+   "file": "audio/foley/falls/jorickhoofd_earth_thud_161592.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.65,
+     "rms": 0.105886
+    }
+   ]
   }
  ]
 }

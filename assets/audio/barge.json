@@ -223,6 +223,36 @@
      "rms": 0.02302
     }
    ]
+  },
+  {
+   "species": "hull_creak",
+   "calls": [
+    "hull_creak"
+   ],
+   "file": "audio/ambience/fire/craigsmith_creak_483355.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 16,
+     "end": 19,
+     "rms": 0.0534
+    },
+    {
+     "start": 23,
+     "end": 26,
+     "rms": 0.052408
+    },
+    {
+     "start": 49,
+     "end": 52,
+     "rms": 0.062138
+    },
+    {
+     "start": 56,
+     "end": 59,
+     "rms": 0.04629
+    }
+   ]
   }
  ]
 }

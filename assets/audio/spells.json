@@ -1684,6 +1684,171 @@
      "rms": 0.059524
     }
    ]
+  },
+  {
+   "species": "storm_long",
+   "calls": [
+    "storm_long"
+   ],
+   "file": "audio/foley/spells/follytowers_storm_long_362975.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2,
+     "end": 5,
+     "rms": 0.091464
+    },
+    {
+     "start": 10,
+     "end": 13,
+     "rms": 0.097345
+    },
+    {
+     "start": 20,
+     "end": 23,
+     "rms": 0.102916
+    },
+    {
+     "start": 30,
+     "end": 33,
+     "rms": 0.10841
+    }
+   ]
+  },
+  {
+   "species": "storm_long",
+   "calls": [
+    "storm_long"
+   ],
+   "file": "audio/foley/spells/halleck_storm_long_19483.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1,
+     "end": 4,
+     "rms": 0.034892
+    },
+    {
+     "start": 8,
+     "end": 11,
+     "rms": 0.033925
+    },
+    {
+     "start": 15,
+     "end": 18,
+     "rms": 0.034095
+    },
+    {
+     "start": 25,
+     "end": 28,
+     "rms": 0.038409
+    },
+    {
+     "start": 35,
+     "end": 38,
+     "rms": 0.030345
+    }
+   ]
+  },
+  {
+   "species": "water_long",
+   "calls": [
+    "water_long"
+   ],
+   "file": "audio/foley/spells/tomlija_water_long_110103.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1,
+     "end": 4,
+     "rms": 0.05361
+    },
+    {
+     "start": 8,
+     "end": 11,
+     "rms": 0.052677
+    },
+    {
+     "start": 16,
+     "end": 19,
+     "rms": 0.051402
+    },
+    {
+     "start": 22,
+     "end": 25,
+     "rms": 0.048629
+    }
+   ]
+  },
+  {
+   "species": "water_long",
+   "calls": [
+    "water_long"
+   ],
+   "file": "audio/foley/spells/poyekhali_water_long_242877.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1,
+     "end": 4,
+     "rms": 0.012636
+    },
+    {
+     "start": 7,
+     "end": 10,
+     "rms": 0.013792
+    }
+   ]
+  },
+  {
+   "species": "frost_long",
+   "calls": [
+    "frost_long"
+   ],
+   "file": "audio/foley/spells/sempoo_frost_long_380761.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.01,
+     "rms": 0.184138
+    },
+    {
+     "start": 9.64,
+     "end": 12.69,
+     "rms": 0.067881
+    },
+    {
+     "start": 24.86,
+     "end": 27.91,
+     "rms": 0.11796
+    },
+    {
+     "start": 33.49,
+     "end": 36.54,
+     "rms": 0.05334
+    },
+    {
+     "start": 43.61,
+     "end": 46.66,
+     "rms": 0.048413
+    },
+    {
+     "start": 111.79,
+     "end": 114.84,
+     "rms": 0.10178
+    },
+    {
+     "start": 115.81,
+     "end": 118.86,
+     "rms": 0.054545
+    },
+    {
+     "start": 133.86,
+     "end": 136.91,
+     "rms": 0.125315
+    }
+   ]
   }
  ]
 }

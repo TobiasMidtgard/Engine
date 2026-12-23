@@ -630,6 +630,226 @@
      "rms": 0.01043
     }
    ]
+  },
+  {
+   "species": "wring",
+   "calls": [
+    "wring"
+   ],
+   "file": "audio/foley/laundry/alexbuk_wring_391125.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.04,
+     "end": 5.59,
+     "rms": 0.006227
+    },
+    {
+     "start": 20.97,
+     "end": 24.52,
+     "rms": 0.007339
+    },
+    {
+     "start": 28.63,
+     "end": 30.68,
+     "rms": 0.006769
+    },
+    {
+     "start": 31.15,
+     "end": 32.72,
+     "rms": 0.005278
+    },
+    {
+     "start": 34.36,
+     "end": 35.44,
+     "rms": 0.008572
+    },
+    {
+     "start": 36.52,
+     "end": 40.07,
+     "rms": 0.006706
+    },
+    {
+     "start": 42.54,
+     "end": 46.09,
+     "rms": 0.005312
+    },
+    {
+     "start": 47.71,
+     "end": 49.38,
+     "rms": 0.005831
+    }
+   ]
+  },
+  {
+   "species": "wring",
+   "calls": [
+    "wring"
+   ],
+   "file": "audio/foley/laundry/alexbuk_wring_391116.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.62,
+     "end": 3.59,
+     "rms": 0.006922
+    },
+    {
+     "start": 4.86,
+     "end": 7.75,
+     "rms": 0.004863
+    },
+    {
+     "start": 11.76,
+     "end": 14.84,
+     "rms": 0.006901
+    },
+    {
+     "start": 16.54,
+     "end": 18.35,
+     "rms": 0.006962
+    },
+    {
+     "start": 23.97,
+     "end": 26.9,
+     "rms": 0.007889
+    },
+    {
+     "start": 33.18,
+     "end": 36.6,
+     "rms": 0.009159
+    },
+    {
+     "start": 38.5,
+     "end": 42.05,
+     "rms": 0.006639
+    },
+    {
+     "start": 50.16,
+     "end": 53.71,
+     "rms": 0.004484
+    }
+   ]
+  },
+  {
+   "species": "shake",
+   "calls": [
+    "shake"
+   ],
+   "file": "audio/foley/laundry/aleccorday_shake_263454.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.75,
+     "end": 1.33,
+     "rms": 0.092234
+    },
+    {
+     "start": 1.89,
+     "end": 2.44,
+     "rms": 0.028477
+    },
+    {
+     "start": 2.92,
+     "end": 3.45,
+     "rms": 0.013915
+    },
+    {
+     "start": 4.01,
+     "end": 4.6,
+     "rms": 0.035718
+    },
+    {
+     "start": 5.11,
+     "end": 5.7,
+     "rms": 0.065649
+    },
+    {
+     "start": 6.21,
+     "end": 6.81,
+     "rms": 0.054429
+    },
+    {
+     "start": 7.39,
+     "end": 8.0,
+     "rms": 0.029756
+    },
+    {
+     "start": 8.48,
+     "end": 9.03,
+     "rms": 0.017032
+    },
+    {
+     "start": 9.53,
+     "end": 10.09,
+     "rms": 0.052774
+    },
+    {
+     "start": 10.7,
+     "end": 11.28,
+     "rms": 0.074907
+    }
+   ]
+  },
+  {
+   "species": "shake",
+   "calls": [
+    "shake"
+   ],
+   "file": "audio/foley/laundry/pelicanpolice_shake_580967.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 2.51,
+     "rms": 0.067286
+    },
+    {
+     "start": 3.58,
+     "end": 4.41,
+     "rms": 0.125469
+    },
+    {
+     "start": 5.61,
+     "end": 6.45,
+     "rms": 0.037321
+    },
+    {
+     "start": 8.1,
+     "end": 8.88,
+     "rms": 0.114764
+    },
+    {
+     "start": 10.03,
+     "end": 10.8,
+     "rms": 0.054926
+    },
+    {
+     "start": 11.97,
+     "end": 12.69,
+     "rms": 0.086214
+    },
+    {
+     "start": 14.04,
+     "end": 14.74,
+     "rms": 0.040766
+    },
+    {
+     "start": 14.75,
+     "end": 15.7,
+     "rms": 0.032588
+    },
+    {
+     "start": 17.18,
+     "end": 18.13,
+     "rms": 0.088123
+    },
+    {
+     "start": 19.59,
+     "end": 20.38,
+     "rms": 0.029193
+    }
+   ]
   }
  ]
 }

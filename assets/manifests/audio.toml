@@ -12904,3 +12904,118 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/DarkNightPrincess/sounds/621773/"
 author = "DarkNightPrincess"
 
+
+# More takes for laundry, sobbing, ropes, thuds, long spell beams and fishing casts
+# Variety (wring): A wet cloth squeezed with drips and splashes.
+[[file]]
+path = "audio/foley/laundry/alexbuk_wring_391125.ogg"
+url = "https://cdn.freesound.org/previews/391/391125_1421481-hq.ogg"
+sha256 = "b3c4cc2b78cb2c141b4fe2f8dd43883cbc9b9266c79059619a1151015f8ed5d4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Alexbuk/sounds/391125/"
+author = "Alexbuk"
+# Variety (wring): A sponge and wet cloth squeezed and dripping.
+[[file]]
+path = "audio/foley/laundry/alexbuk_wring_391116.ogg"
+url = "https://cdn.freesound.org/previews/391/391116_1421481-hq.ogg"
+sha256 = "688070a63b5e23d682a5920ea964931935d1e537f608cd6a9b72e40ab584da08"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Alexbuk/sounds/391116/"
+author = "Alexbuk"
+# Variety (shake): A towel whipped and snapped as if shaking dust out.
+[[file]]
+path = "audio/foley/laundry/aleccorday_shake_263454.ogg"
+url = "https://cdn.freesound.org/previews/263/263454_1591616-hq.ogg"
+sha256 = "59abbbc10f7bbb9150fdfd3f041159d958c0ccf090902e6a095478584a5d7465"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AlecCorday/sounds/263454/"
+author = "AlecCorday"
+# Variety (shake): A T-shirt shaken out with flaps.
+[[file]]
+path = "audio/foley/laundry/pelicanpolice_shake_580967.ogg"
+url = "https://cdn.freesound.org/previews/580/580967_13110737-hq.ogg"
+sha256 = "d17ff4bea2b86df4d337bdb49994eef65cff8f4ab8dd8bdae31055814002fa46"
+license = "CC0-1.0"
+source = "https://freesound.org/people/PelicanPolice/sounds/580967/"
+author = "PelicanPolice"
+# Variety (sob_m): A man crying and groaning.
+[[file]]
+path = "audio/foley/mourning/valerie_vivegnis_sob_m_768194.ogg"
+url = "https://cdn.freesound.org/previews/768/768194_15375955-hq.ogg"
+sha256 = "c031295fabe7468e0ccdc0bb52ea0bfb5ceb0bc4eb3c4d6a05e1d2d8960af5db"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Valerie-Vivegnis/sounds/768194/"
+author = "Valerie-Vivegnis"
+# Variety (rope_creak): Foley of rope creaking under tension.
+[[file]]
+path = "audio/foley/climbing/gear_clinkz_rope_creak_547862.ogg"
+url = "https://cdn.freesound.org/previews/547/547862_932556-hq.ogg"
+sha256 = "dcf2387c140e6409dd72094338d5a190302e48903e14b719c37f762b166603ba"
+license = "CC0-1.0"
+source = "https://freesound.org/people/gear_clinkz/sounds/547862/"
+author = "gear_clinkz"
+# Variety (earth_thud): A heavy object dropped onto grass again and again.
+[[file]]
+path = "audio/foley/falls/djouppi10_earth_thud_150491.ogg"
+url = "https://cdn.freesound.org/previews/150/150491_1891036-hq.ogg"
+sha256 = "71334c7d9a4419e17196853b5844c3ed3fbeac62424512dd7a76dc042d350490"
+license = "CC0-1.0"
+source = "https://freesound.org/people/djouppi10/sounds/150491/"
+author = "djouppi10"
+# Variety (earth_thud): A wooden log dropped.
+[[file]]
+path = "audio/foley/falls/jorickhoofd_earth_thud_161592.ogg"
+url = "https://cdn.freesound.org/previews/161/161592_2888453-hq.ogg"
+sha256 = "bc19c14cc80694ac17ab811484d03c940b8e962914e8d15a877392c7d6505c49"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jorickhoofd/sounds/161592/"
+author = "jorickhoofd"
+# Variety (storm_long): A large Tesla coil buzzing and crackling.
+[[file]]
+path = "audio/foley/spells/follytowers_storm_long_362975.ogg"
+url = "https://cdn.freesound.org/previews/362/362975_6668765-hq.ogg"
+sha256 = "8332c57886cd6de9fc7406cf132742883d46a32d4c26fcc04251e098595fef6c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/follytowers/sounds/362975/"
+author = "follytowers"
+# Variety (storm_long): A long Jacob's ladder arcing.
+[[file]]
+path = "audio/foley/spells/halleck_storm_long_19483.ogg"
+url = "https://cdn.freesound.org/previews/19/19483_6281-hq.ogg"
+sha256 = "d03edb16a3b1b7bf98f9889f36be74c08ae35d33053ad734ad1eb7f3932514b7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Halleck/sounds/19483/"
+author = "Halleck"
+# Variety (water_long): Hot mineral water gushing out of a metal pipe.
+[[file]]
+path = "audio/foley/spells/tomlija_water_long_110103.ogg"
+url = "https://cdn.freesound.org/previews/110/110103_1163166-hq.ogg"
+sha256 = "5c8e5c525a3b67a761c2739e20f9f2f6cb4c81130f02b4cb9288f44d1c9adc7b"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/110103/"
+author = "Tomlija"
+# Variety (water_long): Water boiling hard in an open kettle.
+[[file]]
+path = "audio/foley/spells/poyekhali_water_long_242877.ogg"
+url = "https://cdn.freesound.org/previews/242/242877_3146873-hq.ogg"
+sha256 = "81c1a6406761272c617d38ceb2afe8e534095df5e7f329de83d95dd03f491ce8"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Poyekhali/sounds/242877/"
+author = "Poyekhali"
+# Variety (frost_long): Working ice sounds.
+[[file]]
+path = "audio/foley/spells/sempoo_frost_long_380761.ogg"
+url = "https://cdn.freesound.org/previews/380/380761_116752-hq.ogg"
+sha256 = "8aadf10a256a3d53abffcc2edac0ad98ac4b2210742e002cefc5cde747e64968"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sempoo/sounds/380761/"
+author = "Sempoo"
+# Variety (cast): A fishing reel cast out with the line whizzing.
+[[file]]
+path = "audio/foley/angling/branndybottle_cast_464697.ogg"
+url = "https://cdn.freesound.org/previews/464/464697_7358035-hq.ogg"
+sha256 = "c2e8c5d17836640d676dc37cfee92711075cfcab890dcfe13c165c058e8f3747"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BranndyBottle/sounds/464697/"
+author = "BranndyBottle"
+

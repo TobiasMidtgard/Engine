@@ -324,6 +324,36 @@
      "rms": 0.072813
     }
    ]
+  },
+  {
+   "species": "sob_m",
+   "calls": [
+    "sob_m"
+   ],
+   "file": "audio/foley/mourning/valerie_vivegnis_sob_m_768194.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.9,
+     "end": 2.7,
+     "rms": 0.045138
+    },
+    {
+     "start": 2.9,
+     "end": 4.2,
+     "rms": 0.04944
+    },
+    {
+     "start": 4.3,
+     "end": 6.2,
+     "rms": 0.06656
+    },
+    {
+     "start": 6.4,
+     "end": 7.5,
+     "rms": 0.049372
+    }
+   ]
   }
  ]
 }
