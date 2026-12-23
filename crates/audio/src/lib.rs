@@ -474,6 +474,7 @@ impl Plugin for AudioPlugin {
                                         punts::punt_sounds,
                                         floes::floe_sounds,
                                         gates::gate_bars,
+                                        grazing::fed_from_hand,
                                     ),
                                 ),
                             ),

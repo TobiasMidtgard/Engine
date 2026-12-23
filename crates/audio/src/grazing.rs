@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, BodyRequest};
-use engine_world::{AnimalCall, Env};
+use engine_world::{AnimalCall, Env, StoryEvent};
 
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
@@ -117,6 +117,10 @@ impl Eater {
 pub enum Mouthful {
     Eat(Eater),
     Drink(Eater),
+    /// A horse taking a treat from the hand: `crunchy` an apple, a turnip, a carrot; else oats.
+    FromHand {
+        crunchy: bool,
+    },
 }
 
 impl Mouthful {
@@ -126,6 +130,7 @@ impl Mouthful {
             Mouthful::Eat(_) => "grazing.graze",
             Mouthful::Drink(Eater::Lapper) => "grazing.lap",
             Mouthful::Drink(_) => "grazing.drink",
+            Mouthful::FromHand { .. } => "grazing.from_hand",
         }
     }
 
@@ -138,6 +143,7 @@ impl Mouthful {
             Mouthful::Eat(Eater::Lapper) => -6.0,
             Mouthful::Drink(Eater::Lapper) => -3.0,
             Mouthful::Drink(_) => -4.0,
+            Mouthful::FromHand { .. } => 0.0,
         }
     }
 }
@@ -325,6 +331,57 @@ fn slurp(f: &mut Foley, rec: &mut Rec, rng: &mut Noise) -> f32 {
     max
 }
 
+/// A treat taken off the palm: the lips whiffling over it, an apple crunched in two or oats
+/// gathered up, slow heavy chewing, and a soft blow through the nose after. Ends at.
+fn from_hand(f: &mut Foley, rec: &mut Rec, crunchy: bool, rng: &mut Noise) -> f32 {
+    let fs = f.fs;
+    // The muzzle's breath and lips working over the hand.
+    let lips = if crunchy { 0.45 } else { 1.0 };
+    let mut t = 0.0;
+    while t < lips {
+        let w = f.burst(
+            t,
+            rng.range(0.06, 0.12),
+            Biquad::bandpass(fs, rng.range(500.0, 1_100.0), 0.8),
+            0.035,
+            0.02,
+        );
+        w.grains = 0.3;
+        t += rng.range(0.08, 0.16);
+    }
+    let mut t = lips + 0.05;
+    if crunchy {
+        // Bitten through: a wet crack, and the halves crunched.
+        if !rec.take(f, "bite", t, 0.035, 0.6) {
+            for _ in 0..7 {
+                f.strike(
+                    t + rng.range(0.0, 0.08),
+                    0.001,
+                    rng.range(0.08, 0.16),
+                    modes(fs, rng.range(1_200.0, 2_400.0), &[(1.0, 0.01, 1.0)]),
+                );
+            }
+            f.burst(t, 0.12, Biquad::bandpass(fs, 1_600.0, 0.7), 0.1, 0.004);
+        }
+        t += 0.55;
+    }
+    // Slow heavy chews, crunching at first if it was an apple.
+    for k in 0..rng.range(5.0, 7.0) as usize {
+        if crunchy && k < 3 && rec.take(f, "chew", t, 0.03 / (k + 1) as f32, 0.4) {
+            // The recording's crunch carries the jaw too.
+        } else {
+            chew(f, t, true, rng);
+        }
+        t += rng.range(0.62, 0.78);
+    }
+    // A soft, contented blow.
+    if !rec.take(f, "horse_snort", t, 0.012, 1.2) {
+        let b = f.burst(t, 0.5, Biquad::bandpass(fs, 380.0, 0.9), 0.05, 0.08);
+        b.wobble = 20.0;
+    }
+    t + 0.9
+}
+
 /// One mouthful (or draught) heard.
 pub(crate) fn mouthful_sound(
     fs: f32,
@@ -345,6 +402,7 @@ pub(crate) fn mouthful_sound(
         Mouthful::Eat(e) => graze(&mut f, &mut rec, e, &mut rng),
         Mouthful::Drink(Eater::Lapper) => lap(&mut f, &mut rec, &mut rng),
         Mouthful::Drink(_) => slurp(&mut f, &mut rec, &mut rng),
+        Mouthful::FromHand { crunchy } => from_hand(&mut f, &mut rec, crunchy, &mut rng),
     };
     f.last(len + 0.1);
     (f, len)
@@ -466,6 +524,64 @@ pub(crate) fn grazing_sounds(
     }
 }
 
+/// A horse fed from the hand heard within, m.
+pub const FED_M: f32 = 12.0;
+
+/// A horse fed from the hand (the RPG's story event `horse_fed`, the horse the target, the
+/// treat the item): heard at its muzzle, head up at the hand.
+pub(crate) fn fed_from_hand(
+    mut audio: ResMut<Audio>,
+    settings: Res<AudioSettings>,
+    mut stories: MessageReader<StoryEvent>,
+    places: Query<&GlobalTransform>,
+    mut recordings: ResMut<Recordings>,
+    mut cues: MessageWriter<AudioCue>,
+    mut played: Local<u64>,
+) {
+    if !audio.is_running() || !settings.animals || !settings.grazing {
+        stories.clear();
+        return;
+    }
+    let ears = audio.listener_position();
+    let fs = audio.sample_rate();
+    let wait = audio.is_offline();
+    for s in stories.read() {
+        if s.kind != "horse_fed" {
+            continue;
+        }
+        let Some(t) = s.target.and_then(|e| places.get(e).ok()) else {
+            continue;
+        };
+        let mut ahead = t.forward().as_dvec3();
+        ahead.y = 0.0;
+        let muzzle = t.translation() + ahead.normalize_or_zero() * 1.0 + DVec3::Y * 1.3;
+        if muzzle.distance(ears) >= f64::from(FED_M) {
+            continue;
+        }
+        let m = Mouthful::FromHand {
+            crunchy: !s.item.to_ascii_lowercase().contains("oat"),
+        };
+        *played += 1;
+        let seed = 0x4645_0000 ^ played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let (f, _) = mouthful_sound(fs, m, seed, &mut recordings, wait);
+        let id = audio.play_boxed(
+            Box::new(f),
+            PlayOptions::at(muzzle)
+                .range(1.0, FED_M)
+                .gain_db(m.gain_db())
+                .reverb(0.2),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(muzzle),
+                name: m.cue().into(),
+                loudness: 0.05,
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -507,5 +623,19 @@ mod tests {
         peak_of(Mouthful::Drink(Eater::Lapper));
         peak_of(Mouthful::Drink(Eater::Big));
         assert!(horse > rabbit, "{horse} {rabbit}");
+    }
+
+    #[test]
+    fn a_treat_from_the_hand_is_crunched_and_chewed_or_gathered_up() {
+        let mut rec = Recordings::default();
+        for crunchy in [true, false] {
+            let (mut f, len) =
+                mouthful_sound(FS, Mouthful::FromHand { crunchy }, 3, &mut rec, false);
+            assert!(len > 4.0 && len < 8.0, "{crunchy} {len}");
+            let mut buf = vec![0.0f32; (9.0 * FS) as usize];
+            let n = f.fill(&mut buf);
+            let peak = buf[..n].iter().fold(0.0f32, |a, v| a.max(v.abs()));
+            assert!(peak > 0.01 && peak < 0.99, "{crunchy} {peak}");
+        }
     }
 }

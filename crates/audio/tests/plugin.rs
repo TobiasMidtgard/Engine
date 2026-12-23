@@ -5128,6 +5128,38 @@ fn a_town_gate_is_heard_barred_and_unbarred_not_as_cave_bars() {
 }
 
 #[test]
+fn a_horse_fed_an_apple_is_heard_eating_it_from_the_hand() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(0.0, 0.0, -2.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -60.0)).id();
+    app.update();
+    for (kind, horse) in [
+        ("horse_fed", near),
+        ("horse_fed", far),
+        ("horse_uneasy", near),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            target: Some(horse),
+            item: "apple".into(),
+            ..Default::default()
+        });
+    }
+    app.update();
+    let heard: Vec<String> = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .map(|c| c.name.clone())
+        .filter(|n| n.starts_with("grazing"))
+        .collect();
+    assert_eq!(heard, ["grazing.from_hand"]);
+}
+
+#[test]
 fn villagers_heard_talking_by_turns_nearby_and_a_stool_set_down() {
     use engine_world::animation::AnimationParams;
     let mut app = app();
