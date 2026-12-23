@@ -136,7 +136,6 @@ fn boxes(part: &str, p: &KitPiece) -> Boxes {
             (Mat::ClayTile, [0.2, 0.2, 0.2], [0.0, 2.1, 0.0]),
         ],
         "awning" => vec![(Mat::AwningRed, [2.0, 0.05, 1.2], [0.0, 0.5, 0.6])],
-        "parapet" => vec![(trim, [2.0, 0.9, 0.3], [0.0, 0.45, 0.0])],
         "sign" => vec![
             (Mat::Iron, [0.05, 0.05, 0.9], [0.0, 0.9, 0.45]),
             (Mat::Planks, [0.05, 0.55, 0.6], [0.0, 0.5, 0.55]),

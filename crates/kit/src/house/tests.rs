@@ -100,8 +100,8 @@ fn every_house_has_one_door_a_roof_and_a_chimney() {
         let plan = laid(&p);
         let count = |name: &str| plan.parts.iter().filter(|q| q.part == name).count();
         assert_eq!(count("door"), 1, "seed {} {:?} {}", p.seed, p.size, p.flags);
-        assert!(count("roof") > 1);
         if p.flags & FLAT == 0 {
+            assert!(count("roof") > 1);
             assert!(count("chimney") > 0);
             assert!(plan.ridge > plan.eaves + 1.0);
         }
@@ -110,6 +110,27 @@ fn every_house_has_one_door_a_roof_and_a_chimney() {
             assert!(q.axes.is_finite() && q.at.is_finite());
         }
     }
+}
+
+/// A dry stone town has flat roofs among its tiled ones, walled round so that one can sit there.
+#[test]
+fn some_of_a_stone_towns_roofs_are_flat() {
+    let mut flat = 0;
+    for seed in 0..60 {
+        let p = house(seed, [7.0, 6.0, 8.0], PARTY_LEFT).look("orath");
+        let plan = laid(&p);
+        if plan.roof.is_some() {
+            continue;
+        }
+        flat += 1;
+        assert_eq!(plan.ridge, plan.eaves);
+        let walls = |s: &&Solid| {
+            let up = s.center.y - s.half.y;
+            (up - plan.eaves).abs() < 0.01 && s.half.x.max(s.half.z) > 2.0
+        };
+        assert_eq!(plan.solids.iter().filter(walls).count(), 4, "seed {seed}");
+    }
+    assert!((12..36).contains(&flat), "{flat} of 60 are flat");
 }
 
 /// The height of the roof over a point is where the slates are.

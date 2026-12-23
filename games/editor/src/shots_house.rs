@@ -1,7 +1,7 @@
 //! Pictures of houses out of parts (`--script kit_house`): the parts a house is made of (970),
 //! a house with its parts drawn apart (971) and merged (972), eight houses of one size out of
 //! the same parts (973), a street of them (974), at its doors (975), at dusk (976), its roofs
-//! (977). `HOUSE_ONLY` "970,974", `HOUSE_LOOK` ("oak"), `HOUSE_WAIT` frames a view, `HOUSE_HOUR`,
+//! (977), and the house apart beside itself (978). `HOUSE_ONLY` "970,974", `HOUSE_LOOK` ("oak"), `HOUSE_WAIT` frames a view, `HOUSE_HOUR`,
 //! `HOUSE_TRY` "x y z x y z hour; ..." trial views from 980 on.
 
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ use crate::shots_kit::{hold_hour, kit, viewport_only};
 const LAID_OUT: DVec3 = DVec3::new(-70.0, 0.0, 0.0);
 const APART: DVec3 = DVec3::new(-34.0, 0.0, 0.0);
 const MERGED: DVec3 = DVec3::new(-18.0, 0.0, 0.0);
-const EIGHT: DVec3 = DVec3::new(40.0, 0.0, 0.0);
+const EIGHT: DVec3 = DVec3::new(62.0, 0.0, 0.0);
 const STREET: DVec3 = DVec3::new(10.0, 0.0, -60.0);
 
 const SIZE: [f32; 3] = [6.0, 8.4, 8.0];
@@ -48,32 +48,46 @@ fn show(world: &mut World, name: &str, mesh: Mesh, look: &Look, at: DVec3, yaw: 
     ));
 }
 
-/// Every part of the look by itself, the big ones in a row at the back, the rest before them.
+/// Every part of the look by itself, laid on the ground on its back like the pieces of a model
+/// before one builds it: the walls first, then what is smaller.
 fn lay_out(world: &mut World, look: &Look) {
-    let turned = std::f64::consts::PI;
-    let mut rows = [(0.0, 5.0), (0.0, 0.0), (0.0, -4.0)];
-    let mut names: Vec<&String> = look.parts.keys().collect();
-    names.sort();
-    for name in names {
-        let Some(part) = house::plan::find(name) else {
-            continue;
-        };
-        if name == "boards" {
-            continue;
+    const WIDE: f64 = 23.0;
+    let mut parts: Vec<(&house::plan::Part, &std::sync::Arc<Mesh>)> = Vec::new();
+    for (name, all) in &look.parts {
+        if let Some(part) = house::plan::find(name).filter(|_| name != "boards") {
+            parts.extend(all.iter().map(|(_, mesh)| (part, mesh)));
         }
-        let row = match part.size {
-            [w, h, _] if w >= 2.0 && h > 2.5 => 0,
-            [_, h, _] if h >= 1.9 => 1,
-            _ => 2,
-        };
-        for (_, mesh) in &look.parts[name] {
-            let wide = part.size[0] as f64 + 0.45;
-            let (x, z) = rows[row];
-            // (What lies on a roof or hangs under one is held up to be seen.)
-            let up = if row == 2 { 0.25 } else { 0.02 };
-            let at = LAID_OUT + DVec3::new(-(x + wide * 0.5), up, z);
-            show(world, name, (**mesh).clone(), look, at, turned);
-            rows[row].0 += wide;
+    }
+    parts.sort_by(|(a, _), (b, _)| b.size[1].total_cmp(&a.size[1]).then(a.name.cmp(b.name)));
+    let mut rows: Vec<(f64, Vec<_>)> = Vec::new();
+    for (part, mesh) in parts {
+        let wide = part.size[0] as f64 + 0.35;
+        if rows.last().is_none_or(|(full, _)| full + wide > WIDE) {
+            rows.push((0.0, Vec::new()));
+        }
+        let (full, row) = rows.last_mut().unwrap();
+        row.push((*full + wide * 0.5, part, mesh));
+        *full += wide;
+    }
+    // Its right to the right of one who looks to +Z, its head away, its face up.
+    let turn = Quat::from_mat3(&Mat3::from_cols(Vec3::NEG_X, Vec3::Z, Vec3::Y));
+    let mut z = 11.0;
+    for (full, row) in rows {
+        z -= row.iter().map(|r| r.1.size[1] as f64).fold(0.0, f64::max) + 0.35;
+        for (x, part, mesh) in row {
+            // (Its back on the ground: the most stand out from their back, a chimney is round.)
+            let up = match part.name {
+                "dormer" => part.size[2],
+                _ if part.round => part.size[2] * 0.5,
+                _ => 0.0,
+            } as f64;
+            let at = LAID_OUT + DVec3::new(-(x + (WIDE - full) * 0.5), up + 0.03, z);
+            let mesh = world.resource_mut::<Assets<Mesh>>().add((**mesh).clone());
+            world.spawn((
+                Name::new(part.name),
+                Transform::from_translation(at).with_rotation(turn),
+                MeshRenderer::new(MeshRef::Handle(mesh), MaterialRef::Asset(look.day.clone())),
+            ));
         }
     }
 }
@@ -140,8 +154,11 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             let look = first_look.as_str();
             kit(world, house(look, SIZE, 1, 0), MERGED, turned);
             for k in 0..8 {
-                let at = EIGHT + v(-(k as f64 % 4.0) * 9.5, 0.0, (k / 4) as f64 * 17.0);
-                kit(world, house(look, SIZE, 11 + k, 0), at, turned);
+                // (In a shallow bow round who looks at them.)
+                let from_middle = k as f64 - 3.5;
+                let at = EIGHT + v(-(k as f64) * 7.7, 0.0, -0.32 * from_middle * from_middle);
+                let yaw = turned + from_middle * 0.05;
+                kit(world, house(look, SIZE, 11 + k, 0), at, yaw);
             }
             // A street: two rows wall to wall, no two houses of one size or height.
             let widths = [6.0f32, 4.0, 5.8, 7.8, 4.0, 6.0, 4.0, 5.8];
@@ -189,6 +206,7 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             cobbles(STREET + v(-26.0, 0.0, -2.0), 14, 2);
             cobbles(LAID_OUT + v(-26.0, 0.0, -14.0), 9, 7);
             cobbles(APART + v(-10.0, 0.0, -14.0), 11, 6);
+            cobbles(EIGHT + v(-62.0, 0.0, -20.0), 18, 6);
         })),
         Step::Wait(60),
         Step::Do(Box::new(move |world, _| {
@@ -206,8 +224,8 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             970,
             "the_parts",
             hour,
-            LAID_OUT + v(-11.5, 3.6, -14.0),
-            LAID_OUT + v(-11.5, 1.1, 1.0),
+            LAID_OUT + v(-11.5, 11.6, 0.6),
+            LAID_OUT + v(-11.5, 0.0, 4.6),
         ),
         (
             971,
@@ -227,8 +245,8 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             973,
             "eight_houses_of_the_same_parts",
             hour,
-            EIGHT + v(-6.0, 11.0, -27.0),
-            EIGHT + v(-14.0, 5.0, 4.0),
+            EIGHT + v(-27.0, 5.5, -27.0),
+            EIGHT + v(-27.0, 6.2, 0.0),
         ),
         (
             974,
@@ -257,6 +275,13 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             hour,
             STREET + v(-20.0, 15.0, -16.0),
             STREET + v(0.0, 8.0, 3.0),
+        ),
+        (
+            978,
+            "apart_and_merged",
+            hour,
+            (APART + MERGED) * 0.5 + v(1.0, 3.2, -15.5),
+            (APART + MERGED) * 0.5 + v(0.6, 6.3, 0.0),
         ),
     ];
     let tries = std::env::var("HOUSE_TRY").unwrap_or_default();

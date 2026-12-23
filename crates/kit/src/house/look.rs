@@ -21,13 +21,12 @@ use crate::KitPiece;
 pub const FOLDER: &str = "fetched/city/house";
 
 /// Which part serves where a look lacks one.
-pub const STAND_IN: [(&str, &str); 8] = [
+pub const STAND_IN: [(&str, &str); 7] = [
     ("window_low", "window"),
     ("window_attic", "window"),
     ("window", "window_low"),
     ("shop", "window_low"),
     ("boards", "wall"),
-    ("parapet", "band"),
     ("foot", "band"),
     ("ridge", "band"),
 ];

@@ -50,7 +50,7 @@ const fn part(name: &'static str, size: [f32; 3], round: bool) -> Part {
 
 /// Every part. A look without one of them stands without it, or takes another
 /// ([`super::look::STAND_IN`]).
-pub const PARTS: [Part; 26] = [
+pub const PARTS: [Part; 25] = [
     part("wall", [2.0, 3.0, 0.15], false),
     part("window", [2.0, 3.0, 0.35], false),
     part("window_low", [2.0, 3.0, 0.35], false),
@@ -72,7 +72,6 @@ pub const PARTS: [Part; 26] = [
     part("dormer", [1.6, 2.0, 2.0], false),
     part("chimney", [0.9, 2.2, 0.9], true),
     part("awning", [2.0, 0.8, 1.2], false),
-    part("parapet", [2.0, 0.9, 0.3], true),
     part("sign", [0.9, 1.0, 1.0], false),
     part("lamp", [0.4, 0.8, 0.6], false),
     part("planter", [1.2, 0.5, 0.35], false),
@@ -94,12 +93,12 @@ pub struct Traits {
     pub jettied: u32,
     /// How broad the posts between the bays are as a share of a corner post (0: none).
     pub joints: f32,
-    /// The roof's steepness from and to, degrees; how many in a hundred are hipped, and how
-    /// many turn their gable to the street.
+    /// The roof's steepness from and to, degrees; how many in a hundred are hipped, how many
+    /// turn their gable to the street, and how many are flat behind a parapet.
     pub pitch: [f32; 2],
     pub hipped: u32,
     pub fronted: u32,
-    pub flat: bool,
+    pub flat: u32,
     /// How far the roof stands out over its walls, meters.
     pub overhang: f32,
     /// Bays in a hundred with a window: front, sides, back.
@@ -107,6 +106,8 @@ pub struct Traits {
     /// How many of its look's kinds of wall (`wall_a` boards, `wall_c` plaster, ...) the ground
     /// floor may have, and the floors above it.
     pub skins: [u32; 2],
+    /// The kinds of wall whose windows have flowers of their own, so none are set before them.
+    pub flowered: &'static [u32],
     /// Slopes in a hundred with a dormer in a bay that has room for one.
     pub dormers: u32,
     /// How crooked they have grown (0: as built, 1: a leaning old quarter).
@@ -126,10 +127,11 @@ impl Default for Traits {
             pitch: [28.0, 34.0],
             hipped: 20,
             fronted: 20,
-            flat: false,
+            flat: 0,
             overhang: 0.45,
             windows: [80, 45, 55],
             skins: [8, 8],
+            flowered: &[],
             dormers: 0,
             crooked: 0.15,
             tones: &[[1.0, 1.0, 1.0], [0.88, 0.87, 0.86], [1.06, 1.0, 0.92]],
@@ -164,6 +166,27 @@ pub fn traits(look: &str) -> Traits {
                 [0.72, 0.78, 0.72],
             ],
             upper: &[[0.95, 0.62, 0.5], [0.62, 0.74, 0.66], [1.25, 1.15, 0.98]],
+            ..Traits::default()
+        },
+        // Orath: pale stone on a dry hill, small windows, low tiled roofs and as many flat ones
+        // to sit on in the evening.
+        "orath" => Traits {
+            pitch: [16.0, 24.0],
+            hipped: 26,
+            fronted: 26,
+            flat: 38,
+            overhang: 0.3,
+            windows: [62, 30, 38],
+            skins: [2, 2],
+            flowered: &[0],
+            crooked: 0.25,
+            tones: &[
+                [1.0, 1.0, 1.0],
+                [0.86, 0.83, 0.8],
+                [1.08, 1.0, 0.9],
+                [1.05, 0.93, 0.8],
+                [0.94, 0.95, 0.97],
+            ],
             ..Traits::default()
         },
         _ => Traits::default(),
@@ -595,7 +618,7 @@ impl Lay<'_> {
             self.dress(f);
             if balcony == Some(b) {
                 self.on(s, "balcony", [x, y + 0.1, 0.05], w * 1.05, 1.2);
-            } else if s.out == Vec3::Z && self.chance(24) {
+            } else if s.out == Vec3::Z && self.chance(24) && !self.t.flowered.contains(&self.skin) {
                 self.on(s, "planter", [x, y + 0.62, 0.12], 1.2, 0.5);
             }
         }
@@ -696,7 +719,8 @@ impl Lay<'_> {
     // ------------------------------------------------------------------------- the roof
 
     fn roof(&mut self) {
-        if self.t.flat || self.has(FLAT) {
+        let flat = self.t.flat > 0 && self.chance(self.t.flat);
+        if (flat && !self.has(HIPPED)) || self.has(FLAT) {
             self.flat();
             return;
         }
@@ -1012,7 +1036,8 @@ impl Lay<'_> {
         }
     }
 
-    /// A flat roof: its covering, and a parapet round it.
+    /// A flat roof: its floor, the walls carried on up round it with a coping on them, and what
+    /// people keep up there.
     fn flat(&mut self) {
         let (w, d) = (self.size.x, self.size.z);
         self.out.ridge = self.size.y;
@@ -1024,29 +1049,67 @@ impl Lay<'_> {
                     self.size.y,
                     0.5 * d - d * j as f32 / m,
                 );
-                let axes = Mat3::from_cols(
-                    Vec3::X * (w / n / 2.0),
-                    Vec3::NEG_Z * (d / m / 2.0),
-                    Vec3::Y,
-                );
-                self.put("roof", axes, at);
-                self.maybe_mirrored();
+                let axes = Mat3::from_cols(Vec3::X * (w / n), Vec3::NEG_Z * (d / m), Vec3::Y);
+                self.put("boards", axes, at).tint *= 0.85;
             }
         }
+        let top = self.size.y + PARAPET;
         for k in 0..4 {
             let s = self.side(k, self.floors - 1);
+            let inner = Side {
+                out: -s.out,
+                right: -s.right,
+                mid: s.mid - s.out * THICK,
+                ..s
+            };
             let n = (s.len / 2.0).round().max(1.0);
             for i in 0..n as usize {
                 let x = ((i as f32 + 0.5) / n - 0.5) * s.len;
-                self.on(&s, "parapet", [x, self.size.y, -0.1], s.len / n, 0.9);
-                self.maybe_mirrored();
+                for side in [&s, &inner] {
+                    if side.out == s.out && self.shared(k) {
+                        continue;
+                    }
+                    let wall = self.on(side, "wall", [x, self.size.y, 0.0], s.len / n, 3.0);
+                    wall.cuts.push(Vec3::Y.extend(top - 0.02));
+                    self.maybe_mirrored();
+                    self.on(side, "band", [x, top - 0.16, 0.0], s.len / n, 0.2);
+                }
+                let across = s.right * (s.len / n);
+                let axes =
+                    Mat3::from_cols(across, -s.out * THICK, across.cross(-s.out).normalize());
+                let at = s.mid + s.right * x + Vec3::Y * top;
+                self.put("boards", axes, at);
             }
-            let mid = s.mid + Vec3::Y * (self.size.y + 0.45) - s.out * 0.1;
-            let half = s.right.abs() * s.len * 0.5 + Vec3::Y * 0.45 + s.out.abs() * 0.15;
+            let mid = s.mid + Vec3::Y * (self.size.y + PARAPET * 0.5) - s.out * (THICK * 0.5);
+            let half =
+                s.right.abs() * s.len * 0.5 + Vec3::Y * PARAPET * 0.5 + s.out.abs() * (THICK * 0.5);
             self.solid(half, mid, Quat::IDENTITY, Mat::Ashlar);
+            if self.chance(45) {
+                let x = self.rng.range(-0.5, 0.5) * (s.len - 2.0).max(0.0);
+                let at = [x, self.size.y + self.rng.range(0.0, 0.02), 0.02];
+                self.on(&inner, "planter", at, 1.2, 0.5);
+            }
+        }
+        if self.chance(60) {
+            // In a corner at the back, where the hearth below is.
+            let x = (w * 0.5 - 0.75) * if self.chance(50) { 1.0 } else { -1.0 };
+            let at = Vec3::new(x, self.size.y, 0.75 - d * 0.5);
+            let high = self.rng.range(1.7, 2.3);
+            self.put(
+                "chimney",
+                Mat3::from_diagonal(Vec3::new(1.0, high / 2.2, 1.0)),
+                at,
+            );
+            self.out.flues.push(at + Vec3::Y * (high + 0.1));
+            let half = Vec3::new(0.42, high * 0.5, 0.42);
+            self.solid(half, at + Vec3::Y * half.y, Quat::IDENTITY, Mat::Brick);
         }
     }
 }
+
+/// How high the walls stand over a flat roof and how thick they are there, meters.
+const PARAPET: f32 = 0.85;
+const THICK: f32 = 0.28;
 
 /// How high the roof's covering lies over its rafters, meters.
 const LIFT: f32 = 0.14;
