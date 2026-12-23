@@ -565,6 +565,121 @@
      "rms": 0.02424
     }
    ]
+  },
+  {
+   "species": "exhale",
+   "calls": [
+    "exhale"
+   ],
+   "file": "audio/foley/hunt/freqman_exhale_42923.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.2,
+     "rms": 0.012341
+    }
+   ]
+  },
+  {
+   "species": "exhale",
+   "calls": [
+    "exhale"
+   ],
+   "file": "audio/foley/hunt/freqman_exhale_42925.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 2.4,
+     "rms": 0.023066
+    }
+   ]
+  },
+  {
+   "species": "exhale",
+   "calls": [
+    "exhale"
+   ],
+   "file": "audio/foley/hunt/freqman_exhale_88796.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.45,
+     "end": 2.95,
+     "rms": 0.034437
+    }
+   ]
+  },
+  {
+   "species": "exhale",
+   "calls": [
+    "exhale"
+   ],
+   "file": "audio/foley/hunt/chestnutjam_exhale_399291.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.8,
+     "rms": 0.029313
+    },
+    {
+     "start": 1.0,
+     "end": 1.95,
+     "rms": 0.089814
+    }
+   ]
+  },
+  {
+   "species": "exhale",
+   "calls": [
+    "exhale"
+   ],
+   "file": "audio/foley/hunt/reitanna_exhale_242909.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.65,
+     "rms": 0.143978
+    }
+   ]
+  },
+  {
+   "species": "exhale",
+   "calls": [
+    "exhale"
+   ],
+   "file": "audio/foley/hunt/themfish_exhale_45810.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.67,
+     "end": 2.54,
+     "rms": 0.012345
+    },
+    {
+     "start": 8.07,
+     "end": 9.06,
+     "rms": 0.049996
+    },
+    {
+     "start": 12.15,
+     "end": 13.09,
+     "rms": 0.061048
+    },
+    {
+     "start": 18.58,
+     "end": 19.62,
+     "rms": 0.049983
+    },
+    {
+     "start": 26.16,
+     "end": 27.14,
+     "rms": 0.018084
+    }
+   ]
   }
  ]
 }

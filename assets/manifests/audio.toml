@@ -11592,3 +11592,198 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/ftpalad/sounds/119918/"
 author = "ftpalad"
 
+
+# More takes for sword draws and sheathing, breaths out, pouring and kneeling
+# Variety (draw): A sword drawn from its sheath, several takes.
+[[file]]
+path = "audio/foley/pack/craigsmith_draw_481948.ogg"
+url = "https://cdn.freesound.org/previews/481/481948_2524442-hq.ogg"
+sha256 = "6fe7cac091a5fc5d4ec1fdd5917dd0445e7c022eb7c53b742069109088c1d5d9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481948/"
+author = "craigsmith"
+# Variety (draw): A sword drawn from its sheath, several takes.
+[[file]]
+path = "audio/foley/pack/craigsmith_draw_481947.ogg"
+url = "https://cdn.freesound.org/previews/481/481947_2524442-hq.ogg"
+sha256 = "47973cebc79b1e3a040fc11225d75602b73b133057655f6ed4acc75f4d2e17fe"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481947/"
+author = "craigsmith"
+# Variety (draw): A sword drawn slowly from a leather sheath.
+[[file]]
+path = "audio/foley/pack/funwithsound_draw_417033.ogg"
+url = "https://cdn.freesound.org/previews/417/417033_6456158-hq.ogg"
+sha256 = "29d398758c5fff60116dd3ef5c9074320a05a2e3649fac885917a21aeb68ce30"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FunWithSound/sounds/417033/"
+author = "FunWithSound"
+# Variety (draw): A dagger drawn from its sheath, three takes.
+[[file]]
+path = "audio/foley/pack/lucabia_draw_276872.ogg"
+url = "https://cdn.freesound.org/previews/276/276872_1989929-hq.ogg"
+sha256 = "4a96f72b124f88274537f6adb35e61e17d81079b9873742c4f2c877a78eef3ed"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lucabia/sounds/276872/"
+author = "lucabia"
+# Variety (draw): A real sword drawn.
+[[file]]
+path = "audio/foley/pack/32cheeseman32_draw_180827.ogg"
+url = "https://cdn.freesound.org/previews/180/180827_964357-hq.ogg"
+sha256 = "99ad525d35cfd9fc0f5a832b6b70cc25a6d0e7c9b0d6663b3349613f166be319"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/32cheeseman32/sounds/180827/"
+author = "32cheeseman32"
+# Variety (draw): A real sword drawn.
+[[file]]
+path = "audio/foley/pack/32cheeseman32_draw_180831.ogg"
+url = "https://cdn.freesound.org/previews/180/180831_964357-hq.ogg"
+sha256 = "56220e10318e6f00a656dc7ec6044ddfb5c90ec88e17754b687889f0cba1f330"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/32cheeseman32/sounds/180831/"
+author = "32cheeseman32"
+# Variety (draw): A sword drawn from a scabbard.
+[[file]]
+path = "audio/foley/pack/freefire66_draw_175957.ogg"
+url = "https://cdn.freesound.org/previews/175/175957_2542588-hq.ogg"
+sha256 = "5d412dec2b0d5eba5d7d1de0e6aafb4f433e3f53108e769aa34b295b19dab57c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/freefire66/sounds/175957/"
+author = "freefire66"
+# Variety (sheath): A real sword sheathed.
+[[file]]
+path = "audio/foley/pack/32cheeseman32_sheath_180829.ogg"
+url = "https://cdn.freesound.org/previews/180/180829_964357-hq.ogg"
+sha256 = "b2c9467d38c28c2aa0a0708256ecda45b0f1bb00052b4e4e4f283b74b355a708"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/32cheeseman32/sounds/180829/"
+author = "32cheeseman32"
+# Variety (sheath): A real sword sheathed.
+[[file]]
+path = "audio/foley/pack/32cheeseman32_sheath_180833.ogg"
+url = "https://cdn.freesound.org/previews/180/180833_964357-hq.ogg"
+sha256 = "1bbd9f1011949c938cf3ba914bfa97de43a0e0c78b1a698c66bef3ec44898382"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/32cheeseman32/sounds/180833/"
+author = "32cheeseman32"
+# Variety (sheath): A real sword sheathed.
+[[file]]
+path = "audio/foley/pack/32cheeseman32_sheath_180836.ogg"
+url = "https://cdn.freesound.org/previews/180/180836_964357-hq.ogg"
+sha256 = "8e0c75b1ccb94fbbefffad2d68e48a76c9fdfc4fa28f973698743e2ed43fb266"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/32cheeseman32/sounds/180836/"
+author = "32cheeseman32"
+# Variety (sheath): A real sword sheathed.
+[[file]]
+path = "audio/foley/pack/32cheeseman32_sheath_180838.ogg"
+url = "https://cdn.freesound.org/previews/180/180838_964357-hq.ogg"
+sha256 = "504d2db1a43169b43080b9766bfb7306f7859583a52955303a3e968ad919e2e3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/32cheeseman32/sounds/180838/"
+author = "32cheeseman32"
+# Variety (sheath): An officer's sabre drawn and sheathed again and again.
+[[file]]
+path = "audio/foley/pack/afterguard_sheath_44660.ogg"
+url = "https://cdn.freesound.org/previews/44/44660_409629-hq.ogg"
+sha256 = "772f792c5f695ef3389be74843aa6d7ed045631b8a9f3e71a3e3ae230cafe4a7"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/afterguard/sounds/44660/"
+author = "afterguard"
+# Variety (sheath): A sword sheathed.
+[[file]]
+path = "audio/foley/pack/q_k_sheath_56264.ogg"
+url = "https://cdn.freesound.org/previews/56/56264_91374-hq.ogg"
+sha256 = "210e3eca287f6b0c56b3880800d3dc3f5edd128bb5755c1351c1970dd4711908"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Q.K./sounds/56264/"
+author = "Q.K."
+# Variety (exhale): A man sighing, several takes.
+[[file]]
+path = "audio/foley/hunt/themfish_exhale_45810.ogg"
+url = "https://cdn.freesound.org/previews/45/45810_223338-hq.ogg"
+sha256 = "2f13a916afac5d90a08a5f3134cd79955744107f75517a78f7c9bf555de40ab4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/themfish/sounds/45810/"
+author = "themfish"
+# Variety (exhale): A single breath out.
+[[file]]
+path = "audio/foley/hunt/freqman_exhale_42923.ogg"
+url = "https://cdn.freesound.org/previews/42/42923_92661-hq.ogg"
+sha256 = "bf765c991da382a2b6b947e27309d0686885c7b8cdc79897104fe682282f033d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/42923/"
+author = "FreqMan"
+# Variety (exhale): A single breath out.
+[[file]]
+path = "audio/foley/hunt/freqman_exhale_42925.ogg"
+url = "https://cdn.freesound.org/previews/42/42925_92661-hq.ogg"
+sha256 = "abf07d265d54c45e77d812f846a87110b9b0c6d4e073e44dea6e60c34d2b43db"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/42925/"
+author = "FreqMan"
+# Variety (exhale): A man sighing.
+[[file]]
+path = "audio/foley/hunt/freqman_exhale_88796.ogg"
+url = "https://cdn.freesound.org/previews/88/88796_92661-hq.ogg"
+sha256 = "8718e7dcacedcf25e9c8e35b76cc7d545fdee0e899c4a422c55bf75952b8e463"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/88796/"
+author = "FreqMan"
+# Variety (exhale): A single sigh.
+[[file]]
+path = "audio/foley/hunt/chestnutjam_exhale_399291.ogg"
+url = "https://cdn.freesound.org/previews/399/399291_2955613-hq.ogg"
+sha256 = "3d1214a8e167867c1e5bb8962127956ab9c100357455fb8d6fac9eb73b2a56b1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/chestnutjam/sounds/399291/"
+author = "chestnutjam"
+# Variety (exhale): A relieved sigh.
+[[file]]
+path = "audio/foley/hunt/reitanna_exhale_242909.ogg"
+url = "https://cdn.freesound.org/previews/242/242909_950925-hq.ogg"
+sha256 = "501d0e001414ab6f5b25bdbd97c4a8d5cf76a4f494f699883af2994f5e57235b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/242909/"
+author = "Reitanna"
+# Variety (pour): Lager poured from a bottle into a tall glass.
+[[file]]
+path = "audio/foley/crafting/megashroom_pour_390164.ogg"
+url = "https://cdn.freesound.org/previews/390/390164_1830834-hq.ogg"
+sha256 = "d203d9bfb6a3b1c8a7db16c52674fabd24b4bc9ed6939e5849f070dd77c79d5f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/megashroom/sounds/390164/"
+author = "megashroom"
+# Variety (pour): Water poured into a mug.
+[[file]]
+path = "audio/foley/crafting/augustclaire2211_pour_624776.ogg"
+url = "https://cdn.freesound.org/previews/624/624776_12041996-hq.ogg"
+sha256 = "96689440db297393934e7aad1c1cea933a1d0fa89ded39cc9291bae01292fa74"
+license = "CC0-1.0"
+source = "https://freesound.org/people/augustclaire2211/sounds/624776/"
+author = "augustclaire2211"
+# Variety (pour): Water poured into a cup.
+[[file]]
+path = "audio/foley/crafting/zabuhailo_pour_145719.ogg"
+url = "https://cdn.freesound.org/previews/145/145719_2580450-hq.ogg"
+sha256 = "ec1a976a4590d4bbc95cd288d5e7f654c5441b0a6ef07ec316b160c9bc875447"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/145719/"
+author = "Zabuhailo"
+# Variety (pour): Water poured into a cup, with drips.
+[[file]]
+path = "audio/foley/crafting/krb21_pour_118611.ogg"
+url = "https://cdn.freesound.org/previews/118/118611_1269383-hq.ogg"
+sha256 = "49d2b0d96b67f99066bf060b4888aef9c61b3159aeabe99ba6a7df07bff476fb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/krb21/sounds/118611/"
+author = "krb21"
+# Variety (kneel): Dropping to the knees in sand and grass.
+[[file]]
+path = "audio/foley/afield/dreadman247_kneel_841852.ogg"
+url = "https://cdn.freesound.org/previews/841/841852_15615970-hq.ogg"
+sha256 = "0910694bdf0b5bc46a288b4de19525f1454f4fffb37b7f6d1e52f8647ebe6d72"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Dreadman247/sounds/841852/"
+author = "Dreadman247"
+

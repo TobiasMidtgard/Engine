@@ -561,6 +561,81 @@
      "snr": 25.8
     }
    ]
+  },
+  {
+   "species": "pour",
+   "calls": [
+    "pour"
+   ],
+   "file": "audio/foley/crafting/megashroom_pour_390164.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 1.85,
+     "rms": 0.10755
+    }
+   ]
+  },
+  {
+   "species": "pour",
+   "calls": [
+    "pour"
+   ],
+   "file": "audio/foley/crafting/augustclaire2211_pour_624776.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 2.3,
+     "rms": 0.010958
+    }
+   ]
+  },
+  {
+   "species": "pour",
+   "calls": [
+    "pour"
+   ],
+   "file": "audio/foley/crafting/zabuhailo_pour_145719.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.4,
+     "end": 2.2,
+     "rms": 0.024051
+    },
+    {
+     "start": 2.7,
+     "end": 4.7,
+     "rms": 0.017597
+    },
+    {
+     "start": 7.55,
+     "end": 9.1,
+     "rms": 0.029898
+    }
+   ]
+  },
+  {
+   "species": "pour",
+   "calls": [
+    "pour"
+   ],
+   "file": "audio/foley/crafting/krb21_pour_118611.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 3.9,
+     "end": 5.5,
+     "rms": 0.042571
+    },
+    {
+     "start": 5.5,
+     "end": 6.5,
+     "rms": 0.021357
+    }
+   ]
   }
  ]
 }
