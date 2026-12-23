@@ -1154,6 +1154,8 @@ pub(crate) struct TraversalState {
 
 /// A rung every this far climbed, m.
 const RUNG_M: f64 = 0.3;
+/// NPC AI's parameter while a person crosses a ladder (Animation's `chores.rs` `CLIMB`).
+pub const NPC_CLIMB: &str = "climb";
 /// At most this many climbers' rungs heard.
 const MOST_LADDERS: usize = 3;
 
@@ -1338,7 +1340,8 @@ pub(crate) fn traversal_sounds(
     }
     let mut climbing: Vec<(f64, Entity, DVec3)> = riders
         .iter()
-        .filter(|(_, p, ..)| enabled && p.get("ladder") > 0.5)
+        // Movement's `ladder` (the player) or NPC AI's `climb` (a villager up a ladder).
+        .filter(|(_, p, ..)| enabled && (p.get("ladder") > 0.5 || p.get(NPC_CLIMB) > 0.5))
         .map(|(e, _, t, _)| (t.translation().distance(listener), e, t.translation()))
         .filter(|c| c.0 < REACH_M as f64)
         .collect();

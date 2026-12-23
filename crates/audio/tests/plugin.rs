@@ -4339,6 +4339,33 @@ fn a_zip_line_ride_whines_until_let_go_and_a_ladder_knocks_rung_by_rung() {
         rungs += heard(&mut app).iter().filter(|c| *c == "move.rung").count();
     }
     assert!((4..=5).contains(&rungs), "rungs {rungs}");
+    // A villager down a ladder (NPC AI's `climb`, no locomotion of its own): the same rungs.
+    app.world
+        .get_mut::<AnimationParams>(runner)
+        .unwrap()
+        .set("ladder", 0.0);
+    let villager = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(1.0, 3.0, 0.0),
+        ))
+        .id();
+    app.update();
+    app.world
+        .get_mut::<AnimationParams>(villager)
+        .unwrap()
+        .set("climb", 1.0);
+    let mut rungs = 0;
+    for _ in 0..120 {
+        app.world
+            .get_mut::<Transform>(villager)
+            .unwrap()
+            .translation
+            .y -= 1.5 / 120.0;
+        rungs += heard(&mut app).iter().filter(|c| *c == "move.rung").count();
+    }
+    assert!((4..=5).contains(&rungs), "villager's rungs {rungs}");
 }
 
 #[test]
