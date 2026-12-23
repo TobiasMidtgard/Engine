@@ -143,10 +143,6 @@ fn bone() -> StandardMaterial {
     StandardMaterial::hex(0xcfc4a8).with_roughness(0.85)
 }
 
-fn linen() -> StandardMaterial {
-    mat(MaterialPreset::Plaster, [0.62, 0.6, 0.54]).with_roughness(0.95)
-}
-
 fn turf() -> StandardMaterial {
     mat(MaterialPreset::Grass, [0.62, 0.74, 0.46]).with_roughness(0.95)
 }
@@ -303,6 +299,26 @@ pub fn seat(world: &mut World) {
         }
     }
     world.insert_resource(BarrowSeat(h));
+    // The carved pieces go down at the seated height.
+    let kits: Vec<(Entity, showcase::outbuilding::Kit)> = world
+        .query_filtered::<(Entity, &mut crate::cave::DenKit), With<BarrowPart>>()
+        .iter_mut(world)
+        .filter_map(|(e, mut k)| k.0.take().map(|k| (e, k)))
+        .collect();
+    for (e, k) in kits {
+        world
+            .entity_mut(e)
+            .remove::<crate::cave::DenKit>()
+            .insert(showcase::cottage::Cottage {
+                parts: k.finish(),
+                look: showcase::cottage::CottageLook {
+                    plaster: 0,
+                    timber: 0,
+                    roof: 0,
+                    slate: false,
+                },
+            });
+    }
     let at = DVec3::new(o.x, h, o.z);
     let (mesh, mut points, mut tris) = mound();
     // Land to NPC AI, not a block (the dead in its rooms would be thrown out of it), and its
@@ -1181,44 +1197,67 @@ fn urn(b: &mut Builder, name: &str, label: &str, list: &str, at: [f64; 3], owner
 /// The Kings' Rest: twelve stone beds, eleven shrouded kings and the empty bed, the grave
 /// goods, the cold light.
 fn kings_rest(b: &mut Builder) {
+    use showcase::outbuilding as ob;
+    use showcase::tombkit;
     let zs = [1.0, -0.5, -2.0, -3.5, -5.0, -6.5];
+    // The kings, 1.8 m under their shrouds, the head toward the wall on the bier's middle.
+    let len = 1.8f32;
+    let mut k = ob::Kit::new();
+    // Where a point of a king's shroud is in the room (`lx` across, `lz` toward the head).
+    let on_king = |s: f64, z: f64, lx: f64, lz: f64| (s * 3.2 + s * lz, z - s * lx);
     for s in [-1.0f64, 1.0] {
         for (i, z) in zs.into_iter().enumerate() {
             let (a, c) = (s * 2.0, s * 4.4);
-            b.bx(
+            // The bier's collider; it is drawn carved, below.
+            let bier = b.bx(
                 "barrow stone bier",
                 [a.min(c), 0.0, z - 0.45],
                 [a.max(c), 0.62, z + 0.45],
                 slab(),
             );
-            // The king's own bed is the empty one.
+            b.c.entity(bier).remove::<MeshRenderer>();
+            let seed = i as u64 * 31 + u64::from(s > 0.0) * 7;
+            let yaw = s as f32 * std::f32::consts::FRAC_PI_2;
+            let (cx, cz) = ((s * 3.2) as f32, z as f32);
+            k.place(ob::at(Vec3::new(cx, 0.0, cz), yaw), |k| {
+                tombkit::bier(k, 2.4, 0.9, 0.62, seed)
+            });
+            let top = ob::at(Vec3::new(cx, 0.62, cz), yaw);
+            // The king's own bed is the empty one: only the stone pillow where his head lay.
             if s > 0.0 && i == 3 {
+                k.place(top, |k| tombkit::bier_pillow(k, len));
                 continue;
             }
-            prop(
-                b.c,
-                "barrow shrouded king",
-                Transform::from_translation(b.p(s * 3.15, 0.82, z))
-                    .with_rotation(b.turn() * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                Shape::Capsule {
-                    radius: 0.21,
-                    height: 1.8,
-                    segments: 10,
-                },
-                linen(),
-            );
+            // The oldest kings lie nearest the door, their linen the yellowest; every other
+            // one has his sword laid on him.
+            let age = 0.15 + 0.13 * i as f32;
+            k.place(top, |k| {
+                tombkit::shroud(k, len, age, seed);
+                if (i + usize::from(s > 0.0)) % 2 == 0 {
+                    tombkit::laid_sword(k, len);
+                }
+            });
         }
     }
-    // Ruthven silver on three of the kings, an urn of grave goods in each north corner.
-    for (n, (x, z)) in [(-3.4, -0.5), (3.6, 1.0), (-3.0, -5.0)]
+    b.c.spawn((
+        Name::new("barrow kings' rest"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        crate::cave::DenKit(Some(k)),
+    ));
+    // Ruthven silver on three of the kings, laid on the shroud beside the hand; an urn of grave
+    // goods in each north corner.
+    for (n, (s, z)) in [(-1.0, -0.5), (1.0, 1.0), (-1.0, -5.0)]
         .into_iter()
         .enumerate()
     {
+        let (lx, lz) = (0.3, 0.15);
+        let (x, z) = on_king(s, z, lx, lz);
+        let y = 0.62 + f64::from(tombkit::shroud_height(len, lx as f32, lz as f32));
         b.item(
             &format!("barrow silver {}", n + 1),
             "ruthven_silver",
             3,
-            [x, 1.04, z],
+            [x, y, z],
             25.0 * n as f32,
         );
     }

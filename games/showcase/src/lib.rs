@@ -69,6 +69,7 @@ mod scenery;
 mod solids;
 mod spawn_costs;
 mod texgen;
+pub mod tombkit;
 mod tour;
 mod tower;
 pub mod tradekit;
