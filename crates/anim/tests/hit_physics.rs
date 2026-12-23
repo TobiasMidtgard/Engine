@@ -45,11 +45,16 @@ fn integrate(
 }
 
 fn person(physics: bool) -> (App, Entity) {
+    person_at(physics, STEP)
+}
+
+/// A person on a clock of `step` seconds a frame (physics still at 60 Hz).
+fn person_at(physics: bool, step: f64) -> (App, Entity) {
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
     app.world
         .resource_mut::<Time>()
-        .set_source(TimeSource::Manual { step_secs: STEP });
+        .set_source(TimeSource::Manual { step_secs: step });
     app.add_plugins((WorldPlugin, AnimationPlugin));
     if physics {
         app.add_plugins(ForcePhysics);
@@ -183,4 +188,80 @@ fn a_light_blow_only_flinches() {
         assert!(!app.world.get::<RagdollRig>(e).unwrap().is_physical());
     }
     assert!(app.world.get::<PhysicalBlend>(e).is_none());
+}
+
+fn pose_is_finite(app: &App, e: Entity) -> bool {
+    let pose = app.world.get::<SkeletonPose>(e).unwrap();
+    let gt = app.world.get::<GlobalTransform>(e).unwrap();
+    (0..pose.bones.len()).all(|b| {
+        pose.bone_world(gt, b)
+            .is_some_and(|(p, r)| p.is_finite() && r.is_finite())
+    })
+}
+
+fn fastest_part(app: &mut App) -> f32 {
+    let mut q = app.world.query::<(&Velocity, &RagdollPart)>();
+    q.iter(&app.world)
+        .map(|(v, _)| v.linear.length())
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_hard_blow_at_twelve_frames_a_second_stays_steady() {
+    // A film's clock: each frame's forces held over five physics steps.
+    let (mut app, e) = person_at(true, 1.0 / 12.0);
+    let (mut anim, a) = person_at(false, 1.0 / 12.0);
+    for _ in 0..3 {
+        punch(&mut app, e, 160.0);
+        punch(&mut anim, a, 160.0);
+        let mut fastest = 0.0f32;
+        for _ in 0..12 {
+            app.update();
+            anim.update();
+            fastest = fastest.max(fastest_part(&mut app));
+            assert!(pose_is_finite(&app, e), "the pose went non-finite");
+        }
+        assert!(fastest < 35.0, "a part flew at {fastest:.0} m/s");
+    }
+    for _ in 0..36 {
+        app.update();
+        anim.update();
+    }
+    let gap = (bone(&app, e, "head") - bone(&anim, a, "head")).length();
+    assert!(gap < 0.05, "the head is {gap:.3} m off once it settled");
+}
+
+#[test]
+fn a_part_gone_non_finite_is_built_again() {
+    let (mut app, e) = person(true);
+    punch(&mut app, e, 40.0);
+    for _ in 0..4 {
+        app.update();
+    }
+    let before: Vec<Entity> = parts(&mut app).into_iter().map(|(p, _)| p).collect();
+    assert!(!before.is_empty(), "the blow made the upper body physical");
+    // Something upstream blows a part up.
+    let neck = parts(&mut app)
+        .into_iter()
+        .find(|(_, part)| part.bone == "neck")
+        .unwrap()
+        .0;
+    app.world.get_mut::<Velocity>(neck).unwrap().linear = Vec3::splat(f32::NAN);
+    app.world.get_mut::<Transform>(neck).unwrap().translation = DVec3::splat(f64::NAN);
+    for _ in 0..3 {
+        app.update();
+        assert!(pose_is_finite(&app, e), "the NaN part reached the pose");
+    }
+    let after = parts(&mut app);
+    assert!(!after.is_empty(), "the parts are back while the blow lasts");
+    assert!(after.iter().all(|(p, _)| !before.contains(p)), "new parts");
+    for (p, _) in &after {
+        let t = app.world.get::<Transform>(*p).unwrap();
+        assert!(t.translation.is_finite() && t.rotation.is_finite());
+    }
+    for _ in 0..120 {
+        app.update();
+    }
+    assert!(!app.world.get::<RagdollRig>(e).unwrap().is_physical());
+    assert!(pose_is_finite(&app, e));
 }

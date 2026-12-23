@@ -56,6 +56,12 @@ const MAX_TARGET_SPIN: f32 = 60.0;
 /// The most a single push may set a part moving (m/s): a blow's push on a light part (a hand)
 /// is capped by its mass, so damage ticking every frame can't spin it until physics breaks.
 const MAX_PUSH_SPEED: f32 = 3.0;
+/// The fastest a part may move (m/s) and turn (rad/s): faster, it is braked back to it.
+/// Far past these it has been flung by something gone wrong (a contact blown up, a frame
+/// stalled), and the parts are built again from the animated pose ([`BROKEN_SPEED`]).
+const MAX_PART_SPEED: f32 = 30.0;
+const MAX_PART_SPIN: f32 = 80.0;
+const BROKEN_SPEED: f32 = 250.0;
 
 /// A push on part `def` (its body at `at`, the ragdoll at `scale`) at `point`: the impulse
 /// capped by the part's mass, and the lever no longer than the part reaches from its middle.
@@ -1132,6 +1138,7 @@ pub(crate) fn ragdoll_system(
     surfaces: Res<SurfaceMaterials>,
     mut owners: Owners,
     mut parts: Parts,
+    mut broken: Local<std::collections::HashSet<Entity>>,
 ) {
     let frame = time.frame_count();
     let dt = time.delta_secs();
@@ -1192,7 +1199,8 @@ pub(crate) fn ragdoll_system(
                 kinematic,
             );
             if let Some(mut c) = controller {
-                rig.took_controller_bit = c.layers.collides_with & RAGDOLL_LAYER != 0;
+                // (Still taken when the parts are built again after breaking.)
+                rig.took_controller_bit |= c.layers.collides_with & RAGDOLL_LAYER != 0;
                 c.layers.collides_with &= !RAGDOLL_LAYER;
             }
         } else if (!physical || respawn) && rig.is_physical() {
@@ -1274,7 +1282,7 @@ pub(crate) fn ragdoll_system(
                 .as_deref_mut()
                 .map(|p| std::mem::take(&mut p.pushes))
                 .unwrap_or_default();
-            follow_parts(
+            let followed = follow_parts(
                 &def,
                 rig,
                 &mut animator,
@@ -1289,6 +1297,21 @@ pub(crate) fn ragdoll_system(
                 &gravity,
                 &mut parts,
             );
+            // A part broke (non-finite, or flung): build the parts again from the animated
+            // pose next frame, or let the body blend back if it no longer needs them.
+            if let Err(why) = followed {
+                if broken.insert(entity) {
+                    tracing::warn!(
+                        "{}: ragdoll broke ({why}); building its parts again",
+                        name.map_or_else(|| format!("{entity}"), |n| n.as_str().to_string())
+                    );
+                }
+                for e in rig.parts.drain(..).chain(rig.joints.drain(..)) {
+                    commands.entity(e).try_despawn();
+                }
+                rig.kinematic.clear();
+                rig.momentum.clear();
+            }
         } else if let Some(blend) = &mut rig.blend
             && blend_back(blend, &mut animator, dt)
         {
@@ -1542,7 +1565,7 @@ fn follow_parts(
     (frame, dt): (u64, f32),
     gravity: &Gravity,
     parts: &mut Parts,
-) {
+) -> Result<(), String> {
     let n = def.parts.len();
     let Drive {
         weight,
@@ -1568,10 +1591,21 @@ fn follow_parts(
     let mut rot = Vec::with_capacity(n);
     let mut spin = Vec::with_capacity(n);
     let mut vel = Vec::with_capacity(n);
-    for &e in &rig.parts {
+    for (i, &e) in rig.parts.iter().enumerate() {
         let Ok((t, v, _)) = parts.get(e) else {
-            return;
+            return Ok(());
         };
+        // A part gone non-finite or flung far too fast poisons the pose and everything it
+        // touches: say so, and the caller builds the parts again.
+        if !(t.translation.is_finite() && t.rotation.is_finite())
+            || !(v.linear.is_finite() && v.angular.is_finite())
+            || v.linear.length() > BROKEN_SPEED
+        {
+            return Err(format!(
+                "part {} at {} moving {} turning {}",
+                def.parts[i].bone, t.translation, v.linear, v.angular
+            ));
+        }
         pos.push(t.translation);
         rot.push(t.rotation);
         spin.push(v.angular);
@@ -1618,9 +1652,12 @@ fn follow_parts(
         })
         .collect();
     // A spring and damper set once a frame (semi-implicit) stay stable while
-    // (w·dt)² + 2·c·dt < 4: keep w·dt under 1 and c·dt under 1.4.
-    let cap = |w: f32| w.min(1.0 / dt.max(1e-4));
-    let max_damping = 1.4 / dt.max(1e-4);
+    // (w·dt)² + 2·c·dt < 4. Kept well inside it (w·dt under 0.7, c·dt under 1): the
+    // parts share joints and contacts, and at the edge a slow frame (a film at 12 fps,
+    // a stall) set them ringing until they went non-finite (Magic, a burning hexer cut).
+    // At 60 fps nothing here is capped.
+    let cap = |w: f32| w.min(0.7 / dt.max(1e-4));
+    let max_damping = 1.0 / dt.max(1e-4);
     let w_limit = cap(LIMIT_FREQUENCY);
     let delta = def.deltas(&rot, gt);
     let e_rot = gt.rotation();
@@ -1719,9 +1756,13 @@ fn follow_parts(
             continue;
         }
         if let Ok((_, _, mut f)) = parts.get_mut(e) {
+            let mass = def.parts[i].mass_kg * scale.powi(3);
+            let inertia = def.inverse_inertia(i, rot[i], scale).inverse();
+            let (force, torque) =
+                bounded(force[i], torque[i], (mass, inertia), (vel[i], spin[i]), dt);
             let new = ExternalForce {
-                force: force[i],
-                torque: torque[i],
+                force,
+                torque,
                 at: None,
             };
             if *f != new {
@@ -1729,6 +1770,36 @@ fn follow_parts(
             }
         }
     }
+    Ok(())
+}
+
+/// A part's force and torque for this frame, kept sane: one moving or turning faster than
+/// [`MAX_PART_SPEED`] or [`MAX_PART_SPIN`] is braked back to it, neither may change its
+/// motion by more than twice that in a frame, and nothing non-finite reaches physics.
+fn bounded(
+    force: Vec3,
+    torque: Vec3,
+    (mass, inertia): (f32, Mat3),
+    (vel, spin): (Vec3, Vec3),
+    dt: f32,
+) -> (Vec3, Vec3) {
+    let dt = dt.max(1e-4);
+    let brake = |v: Vec3, max: f32| {
+        let speed = v.length();
+        if speed > max {
+            v * (max / speed - 1.0) / dt
+        } else {
+            Vec3::ZERO
+        }
+    };
+    let force = (force + mass * brake(vel, MAX_PART_SPEED))
+        .clamp_length_max(mass * 2.0 * MAX_PART_SPEED / dt);
+    let torque = torque + inertia * brake(spin, MAX_PART_SPIN);
+    // The turn it would make, capped, back into a torque.
+    let accel = (inertia.inverse() * torque).clamp_length_max(2.0 * MAX_PART_SPIN / dt);
+    let torque = inertia * accel;
+    let finite = |v: Vec3| if v.is_finite() { v } else { Vec3::ZERO };
+    (finite(force), finite(torque))
 }
 
 /// Despawn parts and joints whose body is gone or no longer physical.
@@ -1815,6 +1886,64 @@ pub(crate) fn ragdoll_impacts(
 mod tests {
     use super::*;
     use crate::build::humanoid;
+
+    #[test]
+    fn forces_are_braked_capped_and_finite() {
+        let (mass, inertia) = (0.5, Mat3::from_diagonal(Vec3::splat(0.002)));
+        let dt = 1.0 / 12.0;
+        // Flung at 100 m/s: braked back to the most a part may move in one frame.
+        let (f, _) = bounded(
+            Vec3::ZERO,
+            Vec3::ZERO,
+            (mass, inertia),
+            (Vec3::new(100.0, 0.0, 0.0), Vec3::ZERO),
+            dt,
+        );
+        // (At most twice the top speed off in one frame: 100 to 40, then to 30.)
+        let after = 100.0 + f.x / mass * dt;
+        assert!((after - 40.0).abs() < 0.5, "slowed to {after}");
+        let (f, _) = bounded(
+            Vec3::ZERO,
+            Vec3::ZERO,
+            (mass, inertia),
+            (Vec3::new(0.0, 0.0, -50.0), Vec3::ZERO),
+            dt,
+        );
+        let after = -50.0 + f.z / mass * dt;
+        assert!((after + MAX_PART_SPEED).abs() < 0.5, "slowed to {after}");
+        // A huge force and torque are capped; NaN ones never reach physics.
+        let (f, t) = bounded(
+            Vec3::splat(1e30),
+            Vec3::splat(1e30),
+            (mass, inertia),
+            (Vec3::ZERO, Vec3::ZERO),
+            dt,
+        );
+        assert!(
+            f.length() <= mass * 2.0 * MAX_PART_SPEED / dt * 1.001,
+            "{f}"
+        );
+        let spun = (inertia.inverse() * t).length() * dt;
+        assert!(spun <= 2.0 * MAX_PART_SPIN * 1.001, "{spun}");
+        let (f, t) = bounded(
+            Vec3::splat(f32::NAN),
+            Vec3::new(0.0, f32::INFINITY, 0.0),
+            (mass, inertia),
+            (Vec3::ZERO, Vec3::ZERO),
+            dt,
+        );
+        assert_eq!((f, t), (Vec3::ZERO, Vec3::ZERO));
+        // An ordinary drive goes through untouched.
+        let (f, t) = bounded(
+            Vec3::new(0.0, 4.9, 1.0),
+            Vec3::new(0.0, 0.01, 0.0),
+            (mass, inertia),
+            (Vec3::new(1.0, 0.0, 0.0), Vec3::ZERO),
+            dt,
+        );
+        assert!((f - Vec3::new(0.0, 4.9, 1.0)).length() < 1e-5);
+        assert!((t - Vec3::new(0.0, 0.01, 0.0)).length() < 1e-6);
+    }
 
     #[test]
     fn a_push_on_a_light_part_is_capped_by_its_mass_and_reach() {
