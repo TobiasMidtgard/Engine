@@ -26,6 +26,7 @@ pub mod face;
 pub mod fallen;
 pub mod fields;
 pub mod fighter;
+pub mod first_aid;
 pub mod first_person;
 pub mod footwork;
 pub mod freeflow;
@@ -323,6 +324,8 @@ impl Plugin for AnimationPlugin {
                     (wary::play_wary, wary::ease_wary).chain(),
                     // Taking a cloak off a body on its back: the stripper's side, the cloak's hands.
                     (strip::play_strip, strip::note_cloak).chain(),
+                    // First aid: binding a thigh, giving water; the bandage stays tied.
+                    (first_aid::play_first_aid, first_aid::note_bandage).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
@@ -453,8 +456,8 @@ impl Plugin for AnimationPlugin {
                 validate::add_pose_checks.in_set(AnimSet::Output),
                 // Unordered too: a tool taken up shows from the next frame.
                 tools::take_up_tools.in_set(AnimSet::Output),
-                // And a cloak worn or bundled in the hand.
-                strip::dress_cloaks.in_set(AnimSet::Output),
+                // And a cloak worn or bundled in the hand; a bandage, its roll, a flask.
+                (strip::dress_cloaks, first_aid::dress_aid).in_set(AnimSet::Output),
                 shift::follow_world_shifts.in_set(engine_world::WorldShiftSet::Apply),
             ),
         );

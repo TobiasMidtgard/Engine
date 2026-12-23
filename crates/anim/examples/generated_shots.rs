@@ -210,6 +210,12 @@
 //!   goes off with the cloak bundled in his hand. Stills at their own moments
 //!   (`CLOAK_ONLY=a,b` for some), or with `CLOAK_FILM=1` frames at 30 fps; `CLOAK_OFF=1` plays
 //!   what there was before (the thief stands over him and the cloak jumps into his hand).
+//! * `first_aid`: in the yard of a field hospital of a grey morning, two hurt men lie on
+//!   their backs on blankets; a helper kneels at one, presses the wound on his thigh, lifts
+//!   the knee and winds a bandage round it and ties it off, and another raises the other's
+//!   head and gives him water from a flask. Stills at their own moments (`AID_ONLY=a,b` for
+//!   some), or with `AID_FILM=1` frames at 30 fps; `AID_OFF=1` plays what there was before
+//!   (the helpers stand over them and the bandage appears in a blink).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -731,6 +737,10 @@ fn main() {
     }
     if mode == "cloak" {
         cloak(&models, &out, width, height);
+        return;
+    }
+    if mode == "first_aid" {
+        first_aid(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -15881,6 +15891,232 @@ fn cloak(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 _ => (
                     body_at + DVec3::new(-0.9, 1.2, -2.5),
                     body_at + DVec3::new(-0.2, 0.4, 0.3),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// The yard of a field hospital of a grey morning: two hurt men lie on their backs on
+/// blankets; one helper binds the first one's thigh, another raises the second one's head and
+/// gives him water. `AID_OFF=1` plays what there was before: the helpers stand over them and
+/// the bandage appears in a blink.
+fn first_aid(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        AID_TURN, BIND_LEG, BIND_LEG_SECS, BINDER_AT, BOUND_AT, DRANK_AT, DRINK_GIVEN, DRINK_SECS,
+        GIVE_DRINK, LEG_BOUND, ON_STRETCHER, WATERER_AT,
+    };
+    use engine_anim::first_aid::BANDAGED_LEG;
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("AID_OFF").is_ok();
+    let film = std::env::var("AID_FILM").is_ok();
+    let only = std::env::var("AID_ONLY").ok();
+    let mut s = stage(width, height);
+    // A soft high light, a little warm, from the left and behind the camera.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 5_500.0;
+            l.color = [1.0, 0.95, 0.88];
+            *t = Transform::default().looking_at(DVec3::new(0.45, -0.75, 0.5), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(5000 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The yard: trodden grass and a gravel path, the hospital tent behind with its flap
+    // tied open, a stone wall to the left, a cart and straw bales to the right.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x5e6a46),
+            ([2.2, 0.045, 30.0], DVec3::new(-3.6, 0.025, 0.0), 0x8a8274),
+        ],
+    );
+    let parts = vec![
+        // The tent: canvas walls, the roof's slope stepped, the open flap.
+        ([8.0, 2.2, 0.08], DVec3::new(0.4, 1.1, 5.2), 0xcfc4a8),
+        ([0.08, 2.2, 3.4], DVec3::new(-3.6, 1.1, 6.9), 0xc8bda0),
+        ([0.08, 2.2, 3.4], DVec3::new(4.4, 1.1, 6.9), 0xc8bda0),
+        ([8.4, 0.3, 1.2], DVec3::new(0.4, 2.35, 5.6), 0xc2b696),
+        ([8.4, 0.3, 1.2], DVec3::new(0.4, 2.65, 6.4), 0xbdb190),
+        ([8.4, 0.3, 1.2], DVec3::new(0.4, 2.95, 7.2), 0xb8ac8c),
+        ([1.4, 2.0, 0.1], DVec3::new(0.2, 1.0, 5.12), 0x3a342a),
+        ([0.5, 2.0, 0.06], DVec3::new(-0.8, 1.0, 5.0), 0xbfb394),
+        // A red cross on a pole by the door.
+        ([0.05, 2.8, 0.05], DVec3::new(1.4, 1.4, 4.6), 0x4a3828),
+        ([0.6, 0.6, 0.03], DVec3::new(1.4, 2.6, 4.56), 0xe8e4dc),
+        ([0.42, 0.12, 0.035], DVec3::new(1.4, 2.6, 4.54), 0xa82a22),
+        ([0.12, 0.42, 0.035], DVec3::new(1.4, 2.6, 4.54), 0xa82a22),
+        // The stone wall down the left.
+        ([0.7, 1.4, 14.0], DVec3::new(-5.4, 0.7, 1.0), 0x8c867a),
+        // A cart and bales on the right, a bucket and a stack of folded blankets.
+        ([1.4, 0.12, 2.4], DVec3::new(5.2, 0.8, 2.4), 0x6a4c30),
+        ([0.08, 0.5, 2.4], DVec3::new(4.5, 1.1, 2.4), 0x5c4128),
+        ([0.9, 0.9, 0.1], DVec3::new(4.5, 0.45, 1.4), 0x4a3424),
+        ([1.0, 0.5, 0.6], DVec3::new(3.6, 0.25, 3.8), 0xc8b070),
+        ([1.0, 0.5, 0.6], DVec3::new(3.6, 0.75, 3.8), 0xc2aa68),
+        ([0.3, 0.32, 0.3], DVec3::new(-0.2, 0.16, 3.0), 0x6a5a48),
+        ([0.6, 0.3, 0.5], DVec3::new(-1.8, 0.15, 4.2), 0x6e6658),
+        // The blankets they lie on.
+        ([2.0, 0.025, 0.95], DVec3::new(-1.3, 0.013, 1.0), 0x5a5048),
+        ([2.0, 0.025, 0.95], DVec3::new(1.7, 0.013, 1.0), 0x4e5a62),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // Both on their backs across the yard, heads to the left of the picture; the helpers come
+    // out of the tent behind and kneel on their far sides.
+    let (hurt, helpers) = ([3usize, 5usize], [1usize, 7usize]);
+    let body_yaw = -FRAC_PI_2;
+    let r = Quat::from_rotation_y(body_yaw);
+    let bodies_at = [DVec3::new(-1.3, 0.0, 1.0), DVec3::new(1.7, 0.0, 1.0)];
+    let in_body = |v: Vec3| (r * v).as_dvec3();
+    let spots = [
+        bodies_at[0] + in_body(BINDER_AT) * k(helpers[0]),
+        bodies_at[1] + in_body(WATERER_AT) * k(helpers[1]),
+    ];
+    let helper_yaw = body_yaw + AID_TURN.to_radians();
+    let doors = [DVec3::new(-0.2, 0.0, 4.6), DVec3::new(0.6, 0.0, 4.6)];
+    let lying = [
+        spawn(&mut s, hurt[0], bodies_at[0], body_yaw),
+        spawn(&mut s, hurt[1], bodies_at[1], body_yaw),
+    ];
+    let walkers = [
+        spawn(&mut s, helpers[0], doors[0], helper_yaw),
+        spawn(&mut s, helpers[1], doors[1], helper_yaw),
+    ];
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK: f64 = 2.6;
+    let starts = [0.4, 2.2];
+    let aid_at = [starts[0] + WALK + 0.3, starts[1] + WALK + 0.3];
+    let bound = aid_at[0] + BOUND_AT as f64;
+    let last = (aid_at[0] + BIND_LEG_SECS as f64).max(aid_at[1] + DRINK_SECS as f64) + 0.8;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 2.6),
+        ("press", aid_at[0] + 1.9),
+        ("wind", aid_at[0] + 3.7),
+        ("tied", bound + 0.1),
+        ("raised", aid_at[1] + 2.5),
+        ("drink", aid_at[1] + DRANK_AT as f64),
+        ("bandage", last - 0.4),
+        ("yard_after", last - 0.2),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            for &e in &lying {
+                trigger(&mut s, e, ON_STRETCHER);
+            }
+        }
+        // Out of the tent and round each body's far side to the spot.
+        for i in 0..2 {
+            let u = ease((t - starts[i]) / WALK);
+            let mid = DVec3::new((doors[i].x + spots[i].x) * 0.5, 0.0, spots[i].z + 0.6);
+            let pos = doors[i]
+                .lerp(mid, (u / 0.6).min(1.0))
+                .lerp(spots[i], ((u - 0.6) / 0.4).max(0.0));
+            s.app
+                .world
+                .get_mut::<Transform>(walkers[i])
+                .unwrap()
+                .translation = pos;
+        }
+        if !before {
+            if now(aid_at[0]) {
+                trigger(&mut s, walkers[0], BIND_LEG);
+                trigger(&mut s, lying[0], LEG_BOUND);
+            }
+            if now(aid_at[1]) {
+                trigger(&mut s, walkers[1], GIVE_DRINK);
+                trigger(&mut s, lying[1], DRINK_GIVEN);
+            }
+        } else if now(bound) {
+            // In a blink.
+            s.app
+                .world
+                .get_mut::<AnimationParams>(lying[0])
+                .unwrap()
+                .set(BANDAGED_LEG, 1.0);
+        }
+        s.app.update();
+        let mid = (bodies_at[0] + bodies_at[1]) * 0.5;
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "aid_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    mid + DVec3::new(0.3, 2.0, -4.4),
+                    mid + DVec3::new(0.0, 0.4, 0.8),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (
+                    mid + DVec3::new(0.6, 2.4, -5.6),
+                    mid + DVec3::new(0.0, 0.6, 1.2),
+                ),
+                // The bound thigh, close.
+                "bandage" => (
+                    bodies_at[0] + DVec3::new(0.7, 0.8, -1.2),
+                    bodies_at[0] + DVec3::new(0.35, 0.15, 0.2),
+                ),
+                // Close on the thigh, across the first body from its helper.
+                "press" | "wind" | "tied" => (
+                    bodies_at[0] + DVec3::new(0.9, 1.1, -2.0),
+                    bodies_at[0] + DVec3::new(0.3, 0.3, 0.3),
+                ),
+                // Close on the head, across the second.
+                _ => (
+                    bodies_at[1] + DVec3::new(-1.6, 1.0, -1.8),
+                    bodies_at[1] + DVec3::new(-0.6, 0.35, 0.3),
                 ),
             };
             if !warmed {

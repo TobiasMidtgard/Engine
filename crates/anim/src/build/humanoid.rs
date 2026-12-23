@@ -40,6 +40,7 @@ mod evening;
 mod fallen;
 mod fields;
 mod fire;
+mod first_aid;
 mod fright;
 mod from_above;
 mod haul;
@@ -142,6 +143,10 @@ pub use fields::{
 };
 pub use fire::{
     AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
+};
+pub use first_aid::{
+    AID_FLASK, AID_TURN, BANDAGE_ROLL, BIND_LEG, BIND_LEG_SECS, BINDER_AT, BOUND_AT, DRANK_AT,
+    DRINK_GIVEN, DRINK_SECS, GIVE_DRINK, LEG_BOUND, THIGH_BOUND, WATERER_AT,
 };
 pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
 pub use from_above::{
@@ -4754,6 +4759,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(wary::clips(s))
     .chain(loading::clips(s))
     .chain(strip::clips(s))
+    .chain(first_aid::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5262,6 +5268,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(fallen::states())
             .chain(loading::states())
             .chain(strip::states())
+            .chain(first_aid::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5430,6 +5437,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(fallen::transitions())
             .chain(loading::transitions())
             .chain(strip::transitions())
+            .chain(first_aid::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

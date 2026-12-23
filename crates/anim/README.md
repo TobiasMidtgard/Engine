@@ -956,6 +956,19 @@ compresses and stretches.
   bundled in the right hand with `holding_cloak` 1 (the game clears it). `generated_shots
   cloak <rocketbox dir>` is an alley behind an inn (`CLOAK_OFF` jumps the cloak into the
   hand, `CLOAK_ONLY`, `CLOAK_FILM`).
+- **First aid for someone on its back (`first_aid.rs`, `build/humanoid/first_aid.rs`).**
+  Kneel the helper turned `AID_TURN` at `BINDER_AT` (the right thigh) and fire `bind_leg` on
+  it and `leg_bound` on the body (`BIND_LEG_SECS`): both hands press on the wound, the left
+  lifts the knee while the right winds a bandage roll twice round the thigh, both tie it off
+  (`bound` at `BOUND_AT`: the body's `bandaged_leg` goes to 1), the knee is let down and the
+  helper stands. Or at `WATERER_AT` (by the head) fire `give_drink` and `drink_given`
+  (`DRINK_SECS`): the left hand slides under the head and raises it and the shoulders, the
+  right brings a leather flask to the lips (`drank` at `DRANK_AT`), the head is laid down.
+  The body's root stays and it ends as `on_stretcher`. The roll and the flask show in the
+  right hand while the clips have them out (curves `bandage_roll`, `aid_flask`); the bandage
+  stays on the right thigh while `bandaged_leg` is 1 (the game may set or clear it).
+  `generated_shots first_aid <rocketbox dir>` is the yard of a field hospital (`AID_OFF`
+  puts the bandage on in a blink, `AID_ONLY`, `AID_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires
