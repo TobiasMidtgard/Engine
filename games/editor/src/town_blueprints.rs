@@ -72,6 +72,8 @@ pub const BLUEPRINTS: &[Blueprint] = &[
         "A shop with wide shop fronts and awnings on the street, a counter inside and the family upstairs."),
     bp("chapel", "Chapel", "⛪", [2, 4, 2], false, Some(Style::Castle), false,
         "A stone chapel: a tall nave with arched windows, an altar and benches, and a round bell tower with a spire."),
+    bp("church", "Abbey church", "⛪", [3, 6, 3], false, Some(Style::Castle), false,
+        "The great church of an abbey: a nave as high as three storeys with an altar at its end, and a tower with a spire either side of its door."),
     bp("watchtower", "Watchtower", "🗼", [2, 2, 3], false, Some(Style::Castle), false,
         "A round watchtower with a door, arrow slits, battlements and a watch fire on top."),
     bp("keep", "Keep", "🏰", [3, 3, 3], false, Some(Style::Castle), false,
@@ -293,6 +295,19 @@ pub fn plan_varied(
             t.size = [4.0, (n as f32 * 3.0 + 5.0).max(9.0), 0.0];
             p.put(t, DVec3::new(-1.2, 0.0, d as f64 * CELL - 0.6), 0.0);
             p.building = Some(("Chapel", BuildingUse::Shrine));
+        }
+        "church" => {
+            let cover = cover.unwrap_or(Cover::Slate);
+            house(&mut p, w, d, n, style, Some(cover), false, Use::Chapel);
+            // A tower with a spire either side of the door.
+            for x in [-0.9, w as f64 * CELL + 0.9] {
+                let mut t = KitPiece::new("tower", Style::Castle)
+                    .cover(cover)
+                    .flags(engine_kit::pieces::castle::SPIRE);
+                t.size = [4.6, n as f32 * 3.0 + 7.5, 0.0];
+                p.put(t, DVec3::new(x, 0.0, d as f64 * CELL - 0.9), 0.0);
+            }
+            p.building = Some(("Abbey church", BuildingUse::Shrine));
         }
         "keep" => {
             house(&mut p, w, d, n, Style::Castle, cover, false, Use::Keep);

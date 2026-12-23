@@ -156,6 +156,10 @@ pub fn features(p: &KitPiece) -> Vec<Feature> {
                 out.push(span(Way::Ladder, b, a, s.y));
             }
         }
+        "watch_tower" => {
+            let (low, high) = crate::pieces::camp::lookout_ladder(s);
+            out.push(span(Way::Ladder, low, high, 0.5));
+        }
         "net" => out.push(span(Way::Ladder, v(0.0, 0.0, 0.25), v(0.0, s.y, 0.25), s.x)),
         "pile" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), s.x + 0.04)),
         "crane" => {
@@ -305,6 +309,18 @@ pub fn climb(p: &KitPiece) -> Option<Climbable> {
                 Climbable::ladder(low + along * 0.3 + out, high + out, up)
                     .with_half_width((s.y * 0.5).max(0.25))
                     .with_exit(high + up * 0.2 + Vec3::Y * 0.12),
+            );
+        }
+        "watch_tower" => {
+            // It leans in over the hatch; one climbs it from without, through the gap in the
+            // boards, and steps off past the hatch.
+            let (low, high) = crate::pieces::camp::lookout_ladder(s);
+            let along = (high - low).normalize_or(Vec3::Y);
+            let boards = high - along * (0.85 / along.y.max(0.5));
+            return Some(
+                Climbable::ladder(low + along * 0.3, high - along * 0.3, Vec3::Z)
+                    .with_half_width(0.25)
+                    .with_exit(boards.with_x(0.0) + Vec3::new(0.0, 0.05, 1.15)),
             );
         }
         _ => return None,
@@ -463,6 +479,16 @@ mod tests {
             "steps off over the top, toward the wall"
         );
         let net = climb(&KitPiece::new("net", Style::Lacquer)).unwrap();
+        // The lookout's ladder lets one off on its boards, not in the hatch or over the edge.
+        let tower = KitPiece::new("watch_tower", Style::Timber);
+        let up = climb(&tower).unwrap();
+        let built = tower.build();
+        let under = built.solids.iter().any(|s| {
+            let d = (up.exit - s.center).abs();
+            let top = s.center.y + s.half.y;
+            d.x < s.half.x && d.z < s.half.z - 0.2 && (up.exit.y - top).abs() < 0.12
+        });
+        assert!(under, "steps off onto nothing: {:?}", up.exit);
         assert!(net.half_width >= 1.4);
         assert!(climb(&KitPiece::new("wall", Style::Timber)).is_none());
     }

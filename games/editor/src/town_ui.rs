@@ -43,8 +43,13 @@ pub const TABS: [(&str, &str, &[&str]); 8] = [
     ),
     (
         "Outdoors",
-        "Paving, fields and fences, and the roads, paths and streams between places",
-        &[engine_kit::catalog::YARD],
+        "Paving, fields and fences, camps and churchyards, and the roads, paths and streams \
+         between places",
+        &[
+            engine_kit::catalog::YARD,
+            engine_kit::catalog::CAMP,
+            engine_kit::catalog::CHURCH,
+        ],
     ),
     (
         "Water",
@@ -453,13 +458,12 @@ fn place(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     if tab != TAB_MODELS {
         styles(ui, tool);
     }
-    ui.horizontal(|ui| {
-        if matches!(tab, TAB_BLUEPRINTS | TAB_MODELS) {
-            vary(ui, tool);
-        } else {
-            storey(ui, tool);
-        }
-    });
+    // (Only Vantress's rafts and the generated models come in varieties of their own.)
+    if tab == TAB_MODELS || tab == TAB_BLUEPRINTS && tool.style == Style::Lacquer {
+        vary(ui, tool);
+    } else if tab != TAB_BLUEPRINTS {
+        ui.horizontal(|ui| storey(ui, tool));
+    }
     if tab == TAB_FURNISH {
         cut_away(ui, tool);
     }
@@ -801,7 +805,7 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         } else if editor.build.model.is_some() {
             "A model stands by itself: click where it should stand. R turns it, Ctrl+click takes one away."
         } else {
-            "No buildings yet. Pick a floor or a wall and click the ground: the first piece starts a building."
+            "Nothing built yet. Pick a place or a house on the left and click where it should stand."
         };
         ui.label(theme::dim(hint));
         return;

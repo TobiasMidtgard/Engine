@@ -422,33 +422,54 @@ mod tests {
     use engine_kit::Style;
 
     /// Every piece of the palette and every blueprint has a picture that fills its tile.
-    /// (`TOWN_ICONS=<folder>` writes them there, to be looked at.)
+    /// (`TOWN_ICONS=<folder>` writes them there, to be looked at, `TOWN_ICONS_SIZE` pixels
+    /// wide; `TOWN_ICONS_ONLY="tent,Abbey"` only those, every piece in all its kinds.)
     #[test]
     fn everything_in_the_palette_has_a_picture() {
         let folder = std::env::var("TOWN_ICONS").ok();
+        let size = std::env::var("TOWN_ICONS_SIZE").ok();
+        let size = size.and_then(|s| s.parse().ok()).unwrap_or(SIZE);
+        let only = std::env::var("TOWN_ICONS_ONLY").ok();
+        let wanted = |key: &str| {
+            only.as_ref()
+                .is_none_or(|o| o.split(',').any(|k| key.split('.').next() == Some(k)))
+        };
         let mut arts = Arts::new();
         let pieces = crate::kit::PIECES.iter().map(|p| {
             let piece = KitPiece::new(p.key, Style::Timber);
-            (p.key, vec![(piece, Transform::IDENTITY)])
+            (p.key.to_string(), vec![(piece, Transform::IDENTITY)])
+        });
+        let kinds = crate::kit::PIECES.iter().flat_map(|p| {
+            let kinds = if only.is_some() {
+                crate::kit::kinds(p.key)
+            } else {
+                &[]
+            };
+            kinds.iter().map(|&(name, flags)| {
+                let piece = KitPiece::new(p.key, Style::Timber).flags(flags);
+                let key = format!("{}.{}", p.key, name.replace(' ', "_"));
+                (key, vec![(piece, Transform::IDENTITY)])
+            })
         });
         let plans = crate::town_blueprints::BLUEPRINTS.iter().map(|b| {
             let plan = crate::town_blueprints::plan(b.key, b.size, Style::Timber, None, false);
             (
-                b.key,
+                b.key.to_string(),
                 plan.items.into_iter().map(|i| (i.piece, i.at)).collect(),
             )
         });
         let places = crate::town_settle::Kind::ALL.iter().map(|k| {
             let scene = crate::town_settle::picture(*k);
-            (k.label(), scene)
+            (k.label().to_string(), scene)
         });
-        for (key, scene) in pieces.chain(plans).chain(places) {
+        let all = pieces.chain(kinds).chain(plans).chain(places);
+        for (key, scene) in all.filter(|(key, _)| wanted(key)) {
             let scene: Scene = scene;
             let pixels = draw(&scene, 64, &mut arts);
             let seen = pixels.chunks(4).filter(|p| p[3] > 100).count();
             assert!(seen > 40, "{key}: {seen} pixels");
             if let Some(folder) = &folder {
-                let pixels = draw(&scene, SIZE, &mut arts);
+                let pixels = draw(&scene, size, &mut arts);
                 let kind = if scene.len() > 1 { "plan_" } else { "" };
                 std::fs::write(format!("{folder}/{kind}{key}.rgba"), pixels).expect("written");
             }

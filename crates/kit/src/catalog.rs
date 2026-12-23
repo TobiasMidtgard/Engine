@@ -37,6 +37,8 @@ pub const CASTLE: &str = "Castle";
 pub const FURNITURE: &str = "Furniture";
 pub const SQUARE: &str = "Square";
 pub const YARD: &str = "Yard and fields";
+pub const CAMP: &str = "Camp";
+pub const CHURCH: &str = "Churchyard and cloister";
 pub const WATER: &str = "Water and bridges";
 pub const RAFTS: &str = "Vantress";
 pub const LAYERS: &str = "Layers and lines";
@@ -56,9 +58,9 @@ pub const SECOND: &str = "The Second City";
 pub const TESSARA: &str = "Tessara";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 17] = [
-    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS, ARENA, BASIN,
-    VEYRHOLD, ORATH, KETH, SECOND, TESSARA,
+pub const GROUPS: [&str; 19] = [
+    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, CAMP, CHURCH, WATER, RAFTS, LAYERS,
+    ARENA, BASIN, VEYRHOLD, ORATH, KETH, SECOND, TESSARA,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -237,6 +239,26 @@ pub const CATALOG: &[PieceInfo] = &[
         "A heap of loose hay, chest high, with a fork left in it."),
     p("woodpile", "Woodpile", "🌲", YARD, Snap::Free, false, [2.0, 1.2, 0.8],
         "Split logs stacked under a little roof."),
+    // A camp.
+    p("tent", "Tent", "⛺", CAMP, Snap::Free, false, [2.4, 1.9, 3.4],
+        "A ridge tent of patched canvas for two (x = width, y = height, z = length), its door toward you. Open: the flaps tied back, a bed of straw and a blanket inside."),
+    p("pavilion", "Pavilion", "🎪", CAMP, Snap::Free, false, [5.6, 4.6, 5.6],
+        "A commander's round tent of dyed cloth under a gilded ball, its door held open: a rug, a table and a map inside (x = width, y = height). R rolls its colour. Striped: by turns with unbleached cloth."),
+    p("campfire", "Campfire", "♨", CAMP, Snap::Free, false, [1.8, 1.8, 1.8],
+        "A fire in a ring of stones, a kettle over it from three poles. It burns and lights the camp."),
+    p("log_seat", "Log seat", "🌲", CAMP, Snap::Free, false, [1.9, 0.45, 0.4],
+        "Half a log to sit on by a fire (x = length)."),
+    p("palisade", "Palisade", "Λ", CAMP, Snap::Free, false, [6.0, 3.0, 0.5],
+        "A wall of sharpened stakes: click where it starts, then where it ends. Its stakes go deep enough for a slope. With a gate: two great posts, a beam across, and two leaves standing open in the middle."),
+    p("watch_tower", "Lookout", "🗼", CAMP, Snap::Free, false, [3.0, 8.6, 3.0],
+        "A lookout of round timber on four raking legs: a ladder up its back, boards to stand behind and a shingled cap (x = width, y = height)."),
+    // A churchyard, and an abbey's cloister.
+    p("gravestone", "Grave", "✝", CHURCH, Snap::Free, false, [1.1, 1.0, 2.3],
+        "An old grave with the grass grown up round it: a round-headed stone, a wheel cross, a slab or a cross of wood under its own little roof."),
+    p("high_cross", "High cross", "✝", CHURCH, Snap::Free, false, [2.3, 4.2, 2.3],
+        "A tall carved cross on three worn steps, for a churchyard or a market (y = height)."),
+    p("cloister", "Cloister", "⛪", CHURCH, Snap::Free, false, [24.0, 4.9, 24.0],
+        "The covered walk of an abbey round its garth: a stone wall outside with a door in each side, a paved walk, and round arches on slim columns under a roof that leans in (x and z = its sides, in steps of 4 m, y = height of its wall)."),
     // Water and bridges.
     p("water_wheel", "Water wheel", "🌊", WATER, Snap::Free, false, [4.6, 0.0, 1.3],
         "A mill's wheel that turns on its axle (x = its height, z = how broad it is). The Watermill blueprint hangs it in its race."),
@@ -428,7 +450,7 @@ pub fn find(key: &str) -> Option<&'static PieceInfo> {
 }
 
 /// Whether a piece runs from one point to another (a bridge, a walk on piles, a ferry on its
-/// rope, a gangway, a catwalk, a roof plank, a rope line, a gutter): the build tool draws these with
+/// rope, a gangway, a catwalk, a roof plank, a rope line, a gutter, a palisade): the build tool draws these with
 /// two clicks, as long as the gap between them ([`span_size`]).
 pub fn spans(key: &str) -> bool {
     matches!(
@@ -444,6 +466,7 @@ pub fn spans(key: &str) -> bool {
             | "line"
             | "stone_bridge"
             | "rain_gutter"
+            | "palisade"
     )
 }
 
@@ -495,6 +518,11 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
         "garden_bed" => &[("Plain", 0), ("With a seat", 1)],
         "tree_tub" => &[("Plain", 0), ("With a bench", 1)],
         "hedge" => &[("Box", 0), ("Hawthorn", 1)],
+        "tent" => &[("Closed", 0), ("Open", 1)],
+        "pavilion" => &[("One colour", 0), ("Striped", 1)],
+        "campfire" => &[("With a kettle", 0), ("Bare", 1)],
+        "palisade" => &[("Stakes", 0), ("With a gate", 1)],
+        "gravestone" => &[("Headstone", 0), ("Cross", 1), ("Slab", 2), ("Wooden", 3)],
         "market_tent" => &[("With goods", 0), ("Bare", 1)],
         "hide_frame" => &[("Hides", 0), ("With the beast", 1)],
         "slipway" => &[("Empty", 0), ("With a hull", 1)],
@@ -536,7 +564,7 @@ mod span_tests {
             assert_eq!(size[0], 17.0, "{}", p.key);
             assert!(span_min(p.key) >= 1.5);
         }
-        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 11);
+        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 12);
         // A rope line and a roof plank climb; a bridge lies level whatever it is told.
         assert_eq!(span_size("line", 10.0, 2.5)[2], 2.5);
         assert_eq!(span_size("roof_plank", 4.0, -1.5)[2], -1.5);

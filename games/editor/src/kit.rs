@@ -94,7 +94,7 @@ pub fn default_cover(key: &str, style: Style) -> Cover {
 pub fn spot(key: &str) -> Option<UseSpot> {
     let (kind, action, hours) = match key {
         "bed" => (SpotKind::Bed, "sleep", [0.0, 0.0]),
-        "chair" | "bench" | "throne" => (SpotKind::Chair, "sit", [0.0, 0.0]),
+        "chair" | "bench" | "throne" | "log_seat" => (SpotKind::Chair, "sit", [0.0, 0.0]),
         "hearth" => (SpotKind::Hearth, "cook", [0.0, 0.0]),
         "workbench" => (SpotKind::Workbench, "work", [7.0, 18.0]),
         "anvil" => (SpotKind::Anvil, "hammer", [7.0, 18.0]),
@@ -275,6 +275,13 @@ pub fn light(key: &str) -> Option<(Vec3, PointLight, LampFlicker)> {
             26000.0,
             48.0,
             LampFlicker::lantern(),
+        ),
+        "campfire" => (
+            Vec3::new(0.0, 0.62, 0.0),
+            [1.0, 0.48, 0.2],
+            2200.0,
+            13.0,
+            LampFlicker::torch(),
         ),
         "brazier" => (
             Vec3::new(0.0, 1.35, 0.0),

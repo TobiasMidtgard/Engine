@@ -513,7 +513,7 @@ fn use_of(name: &str) -> BuildingUse {
         BuildingUse::Tavern
     } else if has(&["farm", "barn"]) {
         BuildingUse::Farm
-    } else if has(&["temple", "shrine", "chapel", "pagoda"]) {
+    } else if has(&["temple", "shrine", "chapel", "church", "pagoda"]) {
         BuildingUse::Shrine
     } else {
         BuildingUse::Home

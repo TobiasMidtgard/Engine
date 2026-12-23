@@ -12,12 +12,23 @@ use crate::shots_kit::{hold_hour, viewport_only};
 use crate::town_settle::{self, Kind};
 
 /// The places: what kind, size and dice. Where each stands is looked for ([`seek`]).
-const SITES: [(Kind, usize, u32); 4] = [
+const SITES: Sites = [
     (Kind::Village, 1, 1),
     (Kind::Castle, 1, 1),
     (Kind::Town, 1, 1),
     (Kind::Hamlet, 1, 1),
 ];
+
+/// The same for `kit_places`: a farm on the slope, a camp on the rise, an abbey on the flat,
+/// and a few travellers.
+const PLACES: Sites = [
+    (Kind::Farmstead, 1, 1),
+    (Kind::Camp, 1, 1),
+    (Kind::Abbey, 1, 1),
+    (Kind::Camp, 0, 1),
+];
+
+type Sites = [(Kind, usize, u32); 4];
 
 /// Where the places stand, and which way they face (quarter turns).
 #[derive(Resource, Debug, Clone, Copy, Default)]
@@ -30,7 +41,7 @@ struct Found {
 /// Looks the land over for a good spot for each place, as anybody would before building: the
 /// town on the flattest ground, the castle on a rise, the village and the hamlet on a gentle
 /// slope, all with the evening sun on their fronts and no mountain in its way.
-fn seek(world: &mut World) {
+fn seek(world: &mut World, places: &Sites) {
     let sun = world
         .get_resource::<engine::world::WeatherState>()
         .map_or(Vec3::new(-1.0, 0.4, 0.0), |w| w.sun_direction);
@@ -94,7 +105,7 @@ fn seek(world: &mut World) {
         let (low, high, _) = round(x, z, reach[k]);
         engine::core::log::info!(
             "settle: {:?} at {x:.0} {z:.0}, {:.1} m of fall, score {best:.1}",
-            SITES[k].0,
+            places[k].0,
             high - low
         );
         taken.push(k);
@@ -188,6 +199,38 @@ fn aim(world: &mut World, editor: &mut Editor, eye: DVec3, to: DVec3, lens: f32)
             near: 0.1,
         };
     }
+}
+
+/// In the walk of the abbey's cloister, along its columns; or in the churchyard, the high
+/// cross before the church.
+fn look_at_the_abbey(world: &mut World, editor: &mut Editor, yard: bool) {
+    let key = if yard { "high_cross" } else { "cloister" };
+    let mut all = world.query::<(&engine_kit::KitPiece, &GlobalTransform)>();
+    let mut find = |key: &str| {
+        let mut found = all.iter(world).filter(|(p, _)| p.piece == key);
+        found.next().map(|(p, t)| (p.size().x as f64, *t))
+    };
+    let (Some((wide, at)), Some((_, walk))) = (find(key), find("cloister")) else {
+        return;
+    };
+    let (mid, turn) = (at.translation(), at.rotation().as_dquat());
+    let (eye, to) = if yard {
+        // From the yard's far corner: the graves, the cross, the church behind.
+        let church = (walk.translation() - mid).with_y(0.0).normalize_or_zero();
+        let along = DVec3::new(church.z, 0.0, -church.x);
+        (
+            mid - church * 6.6 + along * 8.4 + DVec3::Y * 1.7,
+            mid + church * 7.0 - along * 1.5 + DVec3::Y * 3.4,
+        )
+    } else {
+        // Down one side of the walk, the garth to one hand.
+        let edge = wide * 0.5 - 1.9;
+        (
+            mid + turn * DVec3::new(edge - 0.4, 1.75, edge - 0.6),
+            mid + turn * DVec3::new(edge - 1.9, 1.7, -edge),
+        )
+    };
+    aim(world, editor, eye, to, 66.0);
 }
 
 /// Before a house with a hedge and flowers along its wall, the sun on it: from its road
@@ -502,10 +545,6 @@ fn draw_roads(world: &mut World) {
 /// `SETTLE_EVENING=off` keeps the windows dark, `SETTLE_WILD=off` the meadow bare;
 /// `SETTLE_TRY` ("site bearing out up bearing out up lens; ...") takes trial views from 730 on.
 pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
-    let wait = number("SETTLE_WAIT", 24.0) as u32;
-    let hour = number("SETTLE_HOUR", 16.6);
-    let only = std::env::var("SETTLE_ONLY").unwrap_or_default();
-    let wanted = |n: usize| only.is_empty() || only.split(',').any(|s| s.trim().parse() == Ok(n));
     let mut views = vec![
         (
             700,
@@ -682,6 +721,76 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
     for (n, eye, to, lens, name) in hands {
         views.push((n, view(HANDS, eye, to, lens, name)));
     }
+    // (The roads and the hillside have to be asked for.)
+    let asked = std::env::var("SETTLE_ONLY").is_ok();
+    views.retain(|(n, _)| asked || *n < 820);
+    settle(dir, SITES, views)
+}
+
+/// The places that are no village (`--script kit_places`): a farmstead, an abbey and two
+/// camps, from the air and from within (880 on). The same variables as [`kit_settle`].
+pub fn kit_places(dir: impl Into<PathBuf>) -> ShotScript {
+    let views = [
+        (
+            0,
+            [28.0, 92.0, 38.0],
+            [0.0, 2.0, 1.0],
+            42.0,
+            "a_farmstead_from_the_air",
+        ),
+        (0, [6.0, 21.0, 1.9], [184.0, 9.0, 2.6], 60.0, "the_farmyard"),
+        (
+            2,
+            [30.0, 124.0, 50.0],
+            [0.0, 4.0, 3.0],
+            42.0,
+            "an_abbey_from_the_air",
+        ),
+        (
+            2,
+            [2.0, 40.0, 1.9],
+            [0.0, 0.0, 5.5],
+            60.0,
+            "from_the_abbey_gate",
+        ),
+        (
+            1,
+            [26.0, 58.0, 25.0],
+            [0.0, 1.0, 1.0],
+            42.0,
+            "a_camp_from_the_air",
+        ),
+        (
+            1,
+            [20.0, 9.0, 1.8],
+            [186.0, 6.0, 1.6],
+            62.0,
+            "by_the_camp_fire",
+        ),
+        (
+            3,
+            [35.0, 21.0, 5.5],
+            [0.0, 0.0, 0.6],
+            48.0,
+            "a_few_travellers",
+        ),
+    ];
+    let named = views.into_iter().enumerate();
+    let mut views: Vec<_> = named
+        .map(|(i, (site, eye, to, lens, name))| (880 + i, view(site, eye, to, lens, name)))
+        .collect();
+    for (n, name) in [(887, "the_cloister_walk"), (888, "the_churchyard")] {
+        views.push((n, view(2, [0.0, 20.0, 9.0], [0.0; 3], 50.0, name)));
+    }
+    settle(dir, PLACES, views)
+}
+
+/// Finds a site for each of `places` that `views` look at, builds them and takes the views.
+fn settle(dir: impl Into<PathBuf>, places: Sites, mut views: Vec<(usize, View)>) -> ShotScript {
+    let wait = number("SETTLE_WAIT", 24.0) as u32;
+    let hour = number("SETTLE_HOUR", 16.6);
+    let only = std::env::var("SETTLE_ONLY").unwrap_or_default();
+    let wanted = |n: usize| only.is_empty() || only.split(',').any(|s| s.trim().parse() == Ok(n));
     for (n, text) in std::env::var("SETTLE_TRY")
         .unwrap_or_default()
         .split(';')
@@ -698,7 +807,7 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
         }
     }
     let trial = 730..800;
-    views.retain(|(n, _)| wanted(*n) && (!only.is_empty() || *n < 820) || trial.contains(n));
+    views.retain(|(n, _)| wanted(*n) || trial.contains(n));
     let mut sites: Vec<usize> = views.iter().map(|(_, v)| v.site).collect();
     sites.sort_unstable();
     sites.dedup();
@@ -741,7 +850,7 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             }
         })),
         Step::Wait(3),
-        Step::Do(Box::new(|world, _| seek(world))),
+        Step::Do(Box::new(move |world, _| seek(world, &places))),
     ];
     for k in sites {
         if k == ROADS {
@@ -757,7 +866,7 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             steps.push(Step::Wait(2));
             continue;
         }
-        let (kind, size, roll) = SITES[k];
+        let (kind, size, roll) = places[k];
         let roll = roll + number("SETTLE_ROLL", 0.0) as u32;
         steps.push(Step::Do(Box::new(move |world, editor| {
             let turns = world.get_resource::<Found>().map_or(0, |f| f.turns);
@@ -821,6 +930,7 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
             match n {
                 701 => look_down_the_street(world, editor),
                 710 | 711 => look_at_a_garden(world, editor, n == 711),
+                887 | 888 => look_at_the_abbey(world, editor, n == 888),
                 712 | 713 => look_at_people(world, editor, n - 712),
                 _ => look(world, editor, &v),
             }
@@ -837,7 +947,6 @@ pub fn kit_settle(dir: impl Into<PathBuf>) -> ShotScript {
 pub fn kit_start(dir: impl Into<PathBuf>) -> ShotScript {
     let wait = number("START_WAIT", 14.0) as u32;
     let hour = number("START_HOUR", 16.6);
-    let spot = DVec3::new(0.0, 0.0, -30.0);
     let shot = |steps: &mut Vec<Step>, name: &'static str| {
         steps.push(Step::Do(Box::new(move |world, _| hold_hour(world, hour))));
         steps.push(Step::Wait(wait));
@@ -867,24 +976,24 @@ pub fn kit_start(dir: impl Into<PathBuf>) -> ShotScript {
     })));
     steps.push(Step::Wait(6));
     shot(&mut steps, "951_your_land");
-    steps.push(Step::Do(Box::new(move |world, editor| {
-        crate::town_start::take(1, world, editor);
-        editor.build.settle.roll = 1;
-        let at = ground(world, spot.x, spot.z);
-        if let Some(p) = editor.view.and_then(|v| v.project(at)) {
+    // The cursor a little right of the middle, clear of the panel.
+    let hold = |world: &mut World, editor: &mut Editor| {
+        if let Some(v) = editor.view {
+            let p = v.screen.lerp_inside(egui::vec2(0.6, 0.56));
             world
                 .resource_mut::<crate::egui_bridge::EguiInput>()
                 .injected
                 .push(egui::Event::PointerMoved(p));
         }
+    };
+    steps.push(Step::Do(Box::new(move |world, editor| {
+        crate::town_start::take(1, world, editor);
+        editor.build.settle.roll = 1;
+        hold(world, editor);
     })));
     shot(&mut steps, "952_a_village_in_hand");
     steps.push(Step::Do(Box::new(move |world, editor| {
-        let at = ground(world, spot.x, spot.z);
         crate::town::clear_ghost(world, &mut editor.build);
-        editor.build.settle.roll = 1;
-        let turns = editor.build.turns;
-        town_settle::plan_at(world, &mut editor.build.settle, turns, at);
         let n = town_settle::build(world, editor);
         engine::core::log::info!("start: a village of {n} houses");
         editor.build.settle.kind = None;

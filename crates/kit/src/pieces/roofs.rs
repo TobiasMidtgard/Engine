@@ -126,7 +126,7 @@ fn course(cover: Cover) -> Course {
 
 /// Lay a slope's covering in its own frame: x along the eave, y out of the roof, −z up the
 /// slope from the eave (z = 0) to `top`; `ext(v)` gives the slope's x extent `v` up it.
-fn lay(b: &mut Builder, cover: Cover, top: f32, ext: &dyn Fn(f32) -> (f32, f32)) {
+pub(super) fn lay(b: &mut Builder, cover: Cover, top: f32, ext: &dyn Fn(f32) -> (f32, f32)) {
     let k = course(cover);
     let n = (top / k.c).ceil().max(1.0) as usize;
     for i in 0..n {
@@ -196,7 +196,7 @@ fn lay(b: &mut Builder, cover: Cover, top: f32, ext: &dyn Fn(f32) -> (f32, f32))
 
 /// A slope's frame: where its eave line's middle is, which way it faces (a turn about Y)
 /// and its pitch.
-fn slope_frame(at: Vec3, yaw: f32, pitch: f32) -> (Vec3, Quat) {
+pub(super) fn slope_frame(at: Vec3, yaw: f32, pitch: f32) -> (Vec3, Quat) {
     (
         at,
         Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch),
@@ -205,7 +205,13 @@ fn slope_frame(at: Vec3, yaw: f32, pitch: f32) -> (Vec3, Quat) {
 
 /// The deck under a slope (a board prism between `ext(0)` and `ext(top)`), its rafter tails
 /// along the eave and a fascia, in the slope's frame.
-fn deck(b: &mut Builder, top: f32, ext: &dyn Fn(f32) -> (f32, f32), tails: bool, red: bool) {
+pub(super) fn deck(
+    b: &mut Builder,
+    top: f32,
+    ext: &dyn Fn(f32) -> (f32, f32),
+    tails: bool,
+    red: bool,
+) {
     let (a0, a1) = ext(0.0);
     let (b0, b1) = ext(top);
     let poly = [

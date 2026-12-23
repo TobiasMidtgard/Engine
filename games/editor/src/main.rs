@@ -276,6 +276,7 @@ fn main() {
             Some("kit_paint") => shots_home::kit_paint(dir),
             Some("kit_ruin") => shots_ruin::kit_ruin(dir),
             Some("kit_settle") => shots_settle::kit_settle(dir),
+            Some("kit_places") => shots_settle::kit_places(dir),
             Some("kit_start") => shots_settle::kit_start(dir),
             Some("kit_landmarks") => shots_kit::kit_landmarks(dir),
             Some("vantress") => shots_vantress::vantress(dir),

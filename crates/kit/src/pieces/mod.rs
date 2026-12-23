@@ -3,7 +3,9 @@
 
 pub mod arena;
 pub mod basin;
+pub mod camp;
 pub mod castle;
+pub mod church;
 pub mod crossings;
 pub mod crown;
 pub mod dam;
@@ -120,6 +122,15 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "tree_tub" => garden::tree_tub(p, b),
         "flower_border" => garden::flower_border(p, b),
         "hedge" => garden::hedge(p, b),
+        "tent" => camp::tent(p, b),
+        "pavilion" => camp::pavilion(p, b),
+        "campfire" => camp::campfire(p, b),
+        "log_seat" => camp::log_seat(p, b),
+        "palisade" => camp::palisade(p, b),
+        "watch_tower" => camp::watch_tower(p, b),
+        "gravestone" => church::gravestone(p, b),
+        "high_cross" => church::high_cross(p, b),
+        "cloister" => church::cloister(p, b),
         "market_tent" => landmarks::market_tent(p, b),
         "hide_frame" => landmarks::hide_frame(p, b),
         "slipway" => landmarks::slipway(p, b),

@@ -32,6 +32,8 @@ use crate::town_dress::{self, Drawn};
 use crate::town_icons;
 use crate::undo::Command;
 
+mod places;
+
 /// The steepest ground a house is put on, meters from its lowest corner to its highest.
 const SLOPE: f64 = 1.7;
 /// Ground this uneven is what a floor's own footing covers.
@@ -54,10 +56,21 @@ pub enum Kind {
     Village,
     Town,
     Castle,
+    Farmstead,
+    Abbey,
+    Camp,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [Kind::Hamlet, Kind::Village, Kind::Town, Kind::Castle];
+    pub const ALL: [Kind; 7] = [
+        Kind::Farmstead,
+        Kind::Hamlet,
+        Kind::Village,
+        Kind::Town,
+        Kind::Castle,
+        Kind::Abbey,
+        Kind::Camp,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -65,6 +78,9 @@ impl Kind {
             Kind::Village => "Village",
             Kind::Town => "Walled town",
             Kind::Castle => "Castle",
+            Kind::Farmstead => "Farmstead",
+            Kind::Abbey => "Abbey",
+            Kind::Camp => "Camp",
         }
     }
 
@@ -74,6 +90,9 @@ impl Kind {
             Kind::Village => "🏠",
             Kind::Town => "♜",
             Kind::Castle => "🏰",
+            Kind::Farmstead => "🌾",
+            Kind::Abbey => "⛪",
+            Kind::Camp => "⛺",
         }
     }
 
@@ -96,6 +115,19 @@ impl Kind {
                  at the back of the court, and a hall, a chapel, stables and quarters along \
                  the walls."
             }
+            Kind::Farmstead => {
+                "A farm on its own: a house at the head of a yard with barns down its sides, a \
+                 duck pond, an orchard behind its hedge, and fields."
+            }
+            Kind::Abbey => {
+                "A church with two towers beside a cloister, a refectory and a dormitory, a \
+                 churchyard with a high cross, herbs, a fish pond and a guest house, all behind \
+                 a wall."
+            }
+            Kind::Camp => {
+                "Tents about a fire with a commander's pavilion. Small: a few travellers. \
+                 Larger: a ring of sharpened stakes round it, a gate and lookouts."
+            }
         }
     }
 
@@ -107,10 +139,13 @@ impl Kind {
             Kind::Village => [14, 22, 32][k],
             Kind::Town => [26, 38, 52][k],
             Kind::Castle => 6,
+            Kind::Farmstead => [5, 8, 11][k],
+            Kind::Abbey => [5, 7, 9][k],
+            Kind::Camp => 0,
         }
     }
 
-    /// Half the main street's length, or the ring's radius for a castle.
+    /// Half the main street's length, or the ring's radius for what has a wall round it.
     fn reach(self, size: usize) -> f64 {
         let k = size.min(2);
         match self {
@@ -118,6 +153,9 @@ impl Kind {
             Kind::Village => [56.0, 72.0, 90.0][k],
             Kind::Town => [52.0, 64.0, 78.0][k],
             Kind::Castle => [27.0, 34.0, 42.0][k],
+            Kind::Farmstead => [34.0, 42.0, 52.0][k],
+            Kind::Abbey => [44.0, 52.0, 60.0][k],
+            Kind::Camp => [12.0, 20.0, 28.0][k],
         }
     }
 }
@@ -314,7 +352,12 @@ pub fn lay_out(
         kind,
         plan: Plan {
             middle,
-            reach: kind.reach(size) * if kind == Kind::Castle { 1.7 } else { 1.35 },
+            reach: kind.reach(size)
+                * match kind {
+                    Kind::Castle => 1.7,
+                    Kind::Camp => 2.0,
+                    _ => 1.35,
+                },
             ..Plan::default()
         },
     };
@@ -322,6 +365,9 @@ pub fn lay_out(
         Kind::Hamlet | Kind::Village => site.village(size, middle, yaw),
         Kind::Town => site.town(size, middle, yaw),
         Kind::Castle => site.castle(size, middle, yaw),
+        Kind::Farmstead => site.farmstead(size, middle, yaw),
+        Kind::Abbey => site.abbey(size, middle, yaw),
+        Kind::Camp => site.camp(size, middle, yaw),
     }
     site.plan
 }
@@ -1025,6 +1071,10 @@ impl Site<'_> {
             let out = DVec2::new(-d.y, d.x) * side;
             (p, out, yaw_of(-out))
         };
+        // (Water or a cliff a few strides on: there is no street, and so no village.)
+        if spots.is_empty() {
+            return;
+        }
         // Where it widens: a market or a well with trees by it, and what looks out on it.
         if big {
             let half = 6.0;
@@ -1797,11 +1847,19 @@ pub fn plan_at<'a>(
 }
 
 impl Plan {
-    /// Whether the ground has room for the place at all: some of its houses, and a castle's
-    /// keep.
+    /// Whether the ground has room for the place at all: some of its houses, and what it is
+    /// nothing without.
     fn fits(&self, kind: Kind, size: usize) -> bool {
-        let keep = kind != Kind::Castle || self.lots.iter().any(|l| l.key == "keep");
-        keep && self.lots.len() * 4 >= kind.houses(size)
+        let lot = |key: &str| self.lots.iter().any(|l| l.key == key);
+        let loose = |key: &str| self.loose.iter().filter(|(p, _)| p.piece == key).count();
+        let heart = match kind {
+            Kind::Castle => lot("keep"),
+            Kind::Farmstead => lot("house") && lot("barn"),
+            Kind::Abbey => lot("church") && loose("cloister") > 0,
+            Kind::Camp => loose("campfire") > 0 && loose("tent") > 2,
+            _ => true,
+        };
+        heart && self.lots.len() * 4 >= kind.houses(size)
     }
 
     /// What the ground does to the place, when it is steep or wet enough to matter.
@@ -1864,7 +1922,18 @@ pub fn ghost(tool: &Settle) -> Option<(Vec<(KitPiece, Transform)>, String)> {
         }
     }
     for (piece, at) in &plan.loose {
-        if matches!(piece.piece.as_str(), "curtain" | "tower" | "gatehouse") {
+        if matches!(
+            piece.piece.as_str(),
+            "curtain"
+                | "tower"
+                | "gatehouse"
+                | "cloister"
+                | "half"
+                | "palisade"
+                | "tent"
+                | "pavilion"
+                | "watch_tower"
+        ) {
             out.push((piece.clone(), *at));
         }
     }
@@ -2149,7 +2218,9 @@ fn plant(world: &mut World, species: &str, at: DVec3, size: f32) -> Option<Comma
 /// A small one of `kind` on level ground, for the palette's picture of it: its houses from
 /// outside, its walls, gardens and roads.
 pub fn picture(kind: Kind) -> Vec<(KitPiece, Transform)> {
-    let plan = lay_out(kind, 0, DVec2::ZERO, 0.0, 1, &mut |_| Some(0.0));
+    // (A camp without its stakes looks like nothing much.)
+    let size = usize::from(kind == Kind::Camp);
+    let plan = lay_out(kind, size, DVec2::ZERO, 0.0, 1, &mut |_| Some(0.0));
     let mut out = Vec::new();
     for lot in &plan.lots {
         let f = (lot.at.translation, lot.at.rotation.as_dquat());
@@ -2268,6 +2339,10 @@ mod tests {
         let level: fn(DVec2) -> Option<f64> = |_| Some(0.0);
         for (ground, share) in [(level, 0.75), (hill as fn(DVec2) -> Option<f64>, 0.55)] {
             for (kind, size, roll, plan) in all(ground) {
+                // (A cloister's four walks lie on one level: no abbey on a hillside.)
+                if kind == Kind::Abbey && share < 0.75 && plan.told(kind, size).is_some() {
+                    continue;
+                }
                 let has = |key: &str| plan.lots.iter().any(|l| l.key == key);
                 let what = format!(
                     "{kind:?} {size} roll {roll}: {:?}",
@@ -2276,8 +2351,9 @@ mod tests {
                 let want = kind.houses(size) as f64 * share;
                 assert!(plan.lots.len() as f64 >= want, "{what}");
                 assert!(!plan.roads.is_empty() && !plan.trees.is_empty(), "{what}");
+                assert!(plan.fits(kind, size), "{what}");
                 match kind {
-                    Kind::Hamlet => {}
+                    Kind::Hamlet | Kind::Farmstead | Kind::Abbey | Kind::Camp => {}
                     Kind::Village => {
                         assert!(has("market") || has("inn"), "{what}");
                         assert!(has("windmill"), "{what}");
@@ -2296,6 +2372,34 @@ mod tests {
                     _ => 0,
                 };
                 assert_eq!(gates, want, "{what}");
+            }
+        }
+    }
+
+    /// Over water, on an islet, on a causeway or among pools a place is told not to fit, or
+    /// fits as it can, and nothing breaks.
+    #[test]
+    fn a_place_over_water_breaks_nothing() {
+        type Land = fn(DVec2) -> Option<f64>;
+        let dry: [Land; 6] = [
+            |_| None,
+            |p| (p.length() < 3.0).then_some(0.0),
+            |p| (p.length() < 24.0).then_some(0.0),
+            |p| (p.x.abs() < 7.0).then_some(0.0),
+            |p| (p.length() > 12.0).then_some(0.0),
+            |p| ((p.x * 0.11).sin() * (p.y * 0.13).sin() > -0.2).then_some(p.x * 0.05),
+        ];
+        for (n, land) in dry.into_iter().enumerate() {
+            for kind in Kind::ALL {
+                for size in 0..3 {
+                    for roll in 0..6 {
+                        let yaw = roll as f64 * 1.1;
+                        let plan = lay_out(kind, size, DVec2::ZERO, yaw, roll, &mut |p| land(p));
+                        let fits = plan.fits(kind, size);
+                        assert!(n > 1 || !fits, "{kind:?} {size} on {n}");
+                        assert!(fits || plan.told(kind, size).is_some());
+                    }
+                }
             }
         }
     }
