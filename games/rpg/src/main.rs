@@ -63,6 +63,7 @@ mod flocks;
 mod flow;
 mod foes;
 mod footing;
+mod gates;
 mod gunners;
 mod guns;
 mod haggle;
@@ -389,6 +390,7 @@ fn main() {
     dogs::register(&mut app);
     turn_over::register(&mut app);
     flocks::register(&mut app);
+    gates::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
     strikes::register(&mut app);

@@ -3616,6 +3616,17 @@
    "stack": 1
   },
   {
+   "id": "halfbell_token",
+   "name": "Halfbell token",
+   "category": "key",
+   "type": "Key",
+   "weight_kg": 0.02,
+   "value_chits": 6,
+   "rarity": "Common",
+   "effect": "A brass token stamped with the half bell. Imke Dunmore gives them to the carters who come in after dark: Halfbell's gate opens to it at night",
+   "stack": 5
+  },
+  {
    "id": "iron_key",
    "name": "Iron key",
    "category": "key",

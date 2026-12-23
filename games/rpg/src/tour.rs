@@ -6693,6 +6693,224 @@ fn steps() -> Vec<Step> {
             frames: 150,
             check: None,
         },
+        Step {
+            name: "316_word_overheard",
+            // Three minutes to nine at Halfbell, the hero crouched outside the yard wall by the
+            // gate: at nine a guard swings the leaves shut, drops the bar across them and says
+            // the night's word to the other, low, heard through the gate ("The night's word").
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                w.insert_resource(crate::gates::NightWords::default());
+                crate::gates::set_barred(w, false, true);
+                to_hour(w, 20.95);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-15.4, 0.0, -4.4],
+                    [0.25, 0.0, 1.0],
+                    3.4,
+                    -0.2,
+                );
+                crouch_soon(w);
+                do_soon(w, 30, gate_guards);
+                do_soon(w, 40, |w| turn_camera(w, 0.7, 3.6, -0.28));
+            },
+            frames: 170,
+            check: None,
+        },
+        Step {
+            name: "317_barred",
+            // Inside the yard: the gate shut, the bar across it in its staples, the two guards
+            // at their posts either side of it looking out at the road.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-8.4, 0.0, 1.4],
+                    [-1.0, 0.0, -0.22],
+                    3.2,
+                    -0.1,
+                );
+                do_soon(w, 2, gate_guards);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "318_called",
+            // Outside the barred gate, E: "Hallo, the gate!" A guard comes to the inside of it:
+            // "Gate's barred till dawn. Who's there?"
+            enter: |w| {
+                close_menus(w);
+                knows_tonights_word(w);
+                if !w.resource::<crate::gates::GateWatch>().barred {
+                    crate::gates::set_barred(w, true, false);
+                }
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-16.4, 0.0, -0.7],
+                    [1.0, 0.0, 0.0],
+                    3.4,
+                    -0.16,
+                );
+                do_soon(w, 2, gate_guards);
+                do_soon(w, 12, |w| {
+                    if !crate::gates::call(w, false) {
+                        tracing::warn!("tour: the gate would not be called");
+                    }
+                });
+                do_soon(w, 14, |w| turn_camera(w, 0.45, 3.6, -0.2));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "319_word_given",
+            // The night's word through the gate: "That's the word. In you come, quick." The bar
+            // off, the leaves swung back, the guard standing aside.
+            enter: |w| {
+                close_menus(w);
+            },
+            frames: 100,
+            check: None,
+        },
+        Step {
+            name: "320_barred_again",
+            // Walked in past the guard, turned round: the leaves swung shut behind and barred
+            // again ("Barred again.").
+            enter: |w| {
+                close_menus(w);
+                if let Some(g) = crate::gates::gate(w) {
+                    stick_toward(w, g.inward);
+                }
+                do_soon(w, 54, stick_off);
+                do_soon(w, 56, |w| {
+                    let (Some(h), Some(g)) = (hero(w), crate::gates::gate(w)) else {
+                        return;
+                    };
+                    flow::face(w, h, -g.inward);
+                    turn_camera(w, 0.25, 3.4, -0.12);
+                });
+            },
+            frames: 95,
+            check: None,
+        },
+        Step {
+            name: "321_coat_refused",
+            // Out on the road again in a watch coat, a plain one, and no word: "The watch. Open
+            // up." The guard: "You're no watchman I know. Wait for dawn". Seen through in the
+            // watch's colours: impersonating the watch.
+            enter: |w| {
+                close_menus(w);
+                w.insert_resource(crate::gates::NightWords::default());
+                call(w, "rpg.give", json!({"item": "watch_coat", "count": 1}));
+                call(w, "rpg.equip", json!({"item": "watch_coat"}));
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-16.4, 0.0, -0.7],
+                    [1.0, 0.0, 0.0],
+                    3.4,
+                    -0.16,
+                );
+                do_soon(w, 2, gate_guards);
+                do_soon(w, 30, |w| {
+                    if !crate::gates::call(w, false) {
+                        tracing::warn!("tour: the gate would not be called");
+                    }
+                });
+                do_soon(w, 32, |w| turn_camera(w, 0.6, 3.6, -0.18));
+            },
+            frames: 235,
+            check: None,
+        },
+        Step {
+            name: "322_slate",
+            // Noon the next day in the common house, behind Imke's counter: the slate on the
+            // wall with the night's word chalked on it, read ("The night's word").
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.unequip", json!({"item": "watch_coat"}));
+                to_hour(w, 12.0);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [6.9, 0.0, 3.95],
+                    [0.2, 0.0, 1.0],
+                    1.9,
+                    -0.08,
+                );
+                do_soon(w, 30, |w| {
+                    if let (Some(h), Some(s)) = (hero(w), named(w, crate::gates::SLATE)) {
+                        w.write_message(engine::world::Interact {
+                            actor: h,
+                            target: s,
+                            from: DVec3::ZERO,
+                        });
+                    }
+                });
+                do_soon(w, 32, |w| turn_camera(w, -0.5, 1.9, -0.08));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "323_bar_lifted",
+            // Ten that night, both gate guards lying out cold by their posts: from inside, the
+            // bar lifted by hand ("Lift the bar") and laid by the wall, a leaf pulled open on the
+            // dark road.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 22.0);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-11.0, 0.0, -0.9],
+                    [-1.0, 0.0, 0.12],
+                    3.2,
+                    -0.14,
+                );
+                do_soon(w, 3, gate_guards);
+                do_soon(w, 6, |w| {
+                    for who in ["Vessa Thorn", "Hob Garrow"] {
+                        if let Some(e) = named(w, who) {
+                            let spec = engine_rpg::potions::EffectSpec {
+                                effect: "out_cold".into(),
+                                hours: 8.0,
+                                ..Default::default()
+                            };
+                            engine_rpg::potions::affect(w, e, spec, None, 0.0);
+                        }
+                    }
+                });
+                do_soon(w, 12, |w| {
+                    if !w.resource::<crate::gates::GateWatch>().barred {
+                        crate::gates::set_barred(w, true, false);
+                    }
+                });
+                do_soon(w, 40, |w| {
+                    if !crate::gates::call(w, true) {
+                        tracing::warn!("tour: the bar would not lift");
+                    }
+                });
+                do_soon(w, 56, |w| {
+                    if let Some(l) = named(w, crate::gates::LEAVES[0])
+                        && let Some(mut p) = w.get_mut::<engine::world::interior::Portal>(l)
+                    {
+                        p.open = 1.0;
+                    }
+                });
+                do_soon(w, 58, |w| turn_camera(w, -0.45, 3.4, -0.16));
+            },
+            frames: 100,
+            check: None,
+        },
     ]
 }
 
@@ -9133,16 +9351,48 @@ pub(crate) fn hero_built(world: &mut World) -> bool {
 /// frames getting to the shot. `RPG_TOUR_FULL=1` draws every frame in full.
 const FULL_FRAMES: u32 = 20;
 const DRAFT_SCALE: f32 = 0.25;
+/// Of the frames drawn small, only one in this many is drawn at all (`RPG_TOUR_EVERY=n`): the
+/// rest run the simulation alone ([`engine::render::RenderPaused`]), which is most of a frame's
+/// time on the software GPU even small. One in a few keeps what the renderer streams and builds
+/// coming in before the shot.
+const DRAW_EVERY: u32 = 4;
 
 /// The render scale the tour found (put back for the shots).
 #[derive(Resource, Debug, Clone, Copy)]
 struct FullScale(f32);
 
-/// Draws small (`on`) or at the game's own render scale.
+/// Frames drawn small so far (one in [`DRAW_EVERY`] of them drawn).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+struct DraftFrames(u32);
+
+/// Draws small (`on`), and only now and then, or at the game's own render scale every frame.
 fn draft(world: &mut World, on: bool) {
     static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static EVERY: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     if *FULL.get_or_init(|| std::env::var_os("RPG_TOUR_FULL").is_some()) {
         return;
+    }
+    let every = *EVERY.get_or_init(|| {
+        std::env::var("RPG_TOUR_EVERY")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(DRAW_EVERY)
+            .max(1)
+    });
+    let skip = on && {
+        let mut n = world.get_resource_or_insert_with(DraftFrames::default);
+        n.0 = n.0.wrapping_add(1);
+        !n.0.is_multiple_of(every)
+    };
+    match (
+        skip,
+        world.contains_resource::<engine::render::RenderPaused>(),
+    ) {
+        (true, false) => world.insert_resource(engine::render::RenderPaused),
+        (false, true) => {
+            world.remove_resource::<engine::render::RenderPaused>();
+        }
+        _ => {}
     }
     let Some(now) = world
         .get_resource::<engine::render::RenderSettings>()
@@ -9301,4 +9551,45 @@ fn run(world: &mut World) {
         tour.shot = true;
     }
     world.insert_resource(tour);
+}
+
+/// Halfbell's gate guards (Vessa Thorn and Hob Garrow) at their posts inside the gate, looking
+/// out at the road (round 32): put there if the night found them elsewhere.
+fn gate_guards(w: &mut World) {
+    let posts: Vec<(String, DVec3)> = {
+        let mut q = w.query::<(&Name, &Transform)>();
+        q.iter(w)
+            .filter(|(n, _)| n.as_str().starts_with("halfbell gate post "))
+            .map(|(n, t)| (n.as_str().to_string(), t.translation))
+            .collect()
+    };
+    let out = crate::gates::gate(w).map_or(Vec3::NEG_X, |g| -g.inward);
+    for (who, id, post) in [
+        ("Vessa Thorn", "vessa", "halfbell gate post 1"),
+        ("Hob Garrow", "hob", "halfbell gate post 2"),
+    ] {
+        if named(w, who).is_none() {
+            call(w, "game.people", json!({"spawn": id}));
+        }
+        let (Some(e), Some((_, at))) = (named(w, who), posts.iter().find(|(n, _)| n == post))
+        else {
+            tracing::warn!("tour: no {who} or no {post}");
+            continue;
+        };
+        let far = w
+            .get::<Transform>(e)
+            .is_none_or(|t| t.translation.with_y(0.0).distance(at.with_y(0.0)) > 1.2);
+        if far {
+            let t = Transform::from_translation(*at)
+                .with_rotation(Quat::from_rotation_y((-out.x).atan2(-out.z)));
+            w.entity_mut(e).insert((t, GlobalTransform::from(t)));
+        }
+    }
+}
+
+/// The hero knows tonight's word at Halfbell's gate (quietly: the shot before heard it).
+fn knows_tonights_word(w: &mut World) {
+    let night = crate::gates::night_of(engine_rpg::reputation::game_hours(w));
+    w.get_resource_or_insert_with(crate::gates::NightWords::default)
+        .learn(night);
 }

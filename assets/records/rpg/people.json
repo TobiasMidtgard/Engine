@@ -613,6 +613,10 @@
     {
      "item": "chit",
      "count": 120
+    },
+    {
+     "item": "halfbell_token",
+     "count": 1
     }
    ],
    "look": {
@@ -4728,6 +4732,10 @@
     },
     {
      "item": "ration",
+     "count": 1
+    },
+    {
+     "item": "halfbell_token",
      "count": 1
     }
    ]

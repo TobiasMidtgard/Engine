@@ -345,7 +345,8 @@ fn cart(b: &mut Builder, x: f64, z: f64, yaw: f32) {
 }
 
 /// The gate: two piers under a beam and a little roof, the half bell hung from it, the leaves
-/// standing open against the wall, the hitching rail and a milestone outside.
+/// (swung back against the wall by day, shut and barred at night: [`crate::gates`]), the
+/// hitching rail and a milestone outside.
 fn gate(b: &mut Builder) {
     let x = -YX - WALL_T * 0.5;
     for (z0, z1) in [(-3.1, -2.2), (2.2, 3.1)] {
@@ -406,15 +407,9 @@ fn gate(b: &mut Builder) {
         [x - 0.88, 2.7, -1.38],
         straw(),
     );
-    // The leaves, open back against the inside of the wall.
-    for (z0, z1) in [(-4.4, -2.2), (2.2, 4.4)] {
-        b.bx(
-            "halfbell gate leaf",
-            [x + 0.35, 0.05, z0],
-            [x + 0.45, 3.2, z1],
-            timber(),
-        );
-    }
+    // The leaves, hung just inside the piers: by day swung back against the inside of the
+    // wall, at night shut and barred.
+    crate::gates::build(b, x + 0.62);
     // Outside: a hitching rail and the milestone.
     for z in [-6.0, -3.6] {
         b.bx(
@@ -728,6 +723,8 @@ fn common_room(b: &mut Builder, flue: DVec3) {
             hours: [6.0, 23.0],
         },
     );
+    // The slate on the wall behind it, the night's word for the gate chalked on it.
+    crate::gates::slate(b, [x0 + 2.2, 1.5, z1 - 0.25 - 0.013]);
     // Three beds along the north end, rented by the night.
     for (k, x) in [9.6, 11.0, 12.4].into_iter().enumerate() {
         let (z0, z1) = (z1 - 0.25 - 2.0, z1 - 0.25);
