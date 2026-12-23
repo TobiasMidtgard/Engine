@@ -33,7 +33,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::Phase;
-use crate::builder::{Builder, boards, stone, timber};
+use crate::builder::{Builder, stone, timber};
 use crate::down::{ControlsTaken, give_back_controls};
 use crate::flow::{self, hero};
 use crate::stage::Site;
@@ -245,44 +245,53 @@ fn signpost(c: &mut Commands, d: &StationDef, foot: DVec3, arrive: DVec3, facing
     let mut b = Builder::at(c, foot);
     b.yaw = yaw;
     let name = format!("Signpost ({})", d.name);
-    b.bx(
+    // The solids (footing and post) keep their colliders; what is seen is the fingerpost
+    // from the village kit: field stones, a capped oak post and three lettered fingers.
+    let footing = b.bx(
         &format!("{name} footing"),
         [-0.22, -0.3, -0.22],
         [0.22, 0.16, 0.22],
         stone(),
     );
     let post = b.bx(&name, [-0.07, 0.0, -0.07], [0.07, 2.45, 0.07], timber());
-    b.deco(
-        &format!("{name} cap"),
-        [-0.1, 2.45, -0.1],
-        [0.1, 2.52, 0.1],
-        timber(),
-    );
-    // The boards: to the place, back the way, and the other road; each with its point.
+    b.c.entity(footing).remove::<MeshRenderer>();
+    b.c.entity(post).remove::<MeshRenderer>();
+    // The fingers: to the place, back the way, and the other road.
+    use showcase::waykit::{self, Arm};
     let arms = [
-        (
-            [0.07, 2.02, -0.02],
-            [0.95, 2.22, 0.02],
-            [0.95, 2.06, -0.02],
-            [1.06, 2.18, 0.02],
-        ),
-        (
-            [-0.95, 1.72, -0.02],
-            [-0.07, 1.92, 0.02],
-            [-1.06, 1.76, -0.02],
-            [-0.95, 1.88, 0.02],
-        ),
-        (
-            [-0.02, 1.42, 0.07],
-            [0.02, 1.62, 0.85],
-            [-0.02, 1.46, 0.85],
-            [0.02, 1.58, 0.95],
-        ),
+        Arm {
+            y: 2.12,
+            heading: 0.0,
+            len: 1.0,
+        },
+        Arm {
+            y: 1.82,
+            heading: std::f32::consts::PI,
+            len: 0.95,
+        },
+        Arm {
+            y: 1.52,
+            heading: -std::f32::consts::FRAC_PI_2,
+            len: 0.85,
+        },
     ];
-    for (i, (lo, hi, tip_lo, tip_hi)) in arms.into_iter().enumerate() {
-        b.deco(&format!("{name} board {i}"), lo, hi, boards());
-        b.deco(&format!("{name} board {i} point"), tip_lo, tip_hi, boards());
-    }
+    let mut k = showcase::outbuilding::Kit::new();
+    let seed = d
+        .name
+        .bytes()
+        .fold(7u64, |h, c| h.wrapping_mul(31) ^ u64::from(c));
+    waykit::signpost(&mut k, 2.45, &arms, seed);
+    b.c.spawn((
+        Name::new(format!("{name} kit")),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        showcase::cottage::Cottage {
+            parts: k.finish(),
+            look: showcase::cottage::CottageLook {
+                timber: waykit::WEATHERED,
+                ..Default::default()
+            },
+        },
+    ));
     c.entity(post).insert((
         d.rules(),
         Signpost { arrive, facing },

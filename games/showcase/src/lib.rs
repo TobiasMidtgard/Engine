@@ -74,6 +74,7 @@ pub mod tradekit;
 mod village;
 mod walk;
 mod walls;
+pub mod waykit;
 mod weather_panel;
 pub mod workshop;
 mod zones;

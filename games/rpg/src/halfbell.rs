@@ -444,13 +444,16 @@ fn gate(b: &mut Builder) {
 fn notice_board(b: &mut Builder) {
     let x = -YX - WALL_T - 0.45;
     let (z0, z1) = (5.0, 7.0);
+    // The solids keep their colliders (the board carries the notices); what is seen is the
+    // village kit's board under its shingled roof, sheets pinned on it, facing the road (-X).
     for z in [z0 + 0.06, z1 - 0.06] {
-        b.bx(
+        let post = b.bx(
             "halfbell notice post",
             [x - 0.06, 0.0, z - 0.06],
             [x + 0.06, 2.35, z + 0.06],
             timber(),
         );
+        b.c.entity(post).remove::<MeshRenderer>();
     }
     let board = b.bx(
         NOTICE_BOARD,
@@ -459,36 +462,23 @@ fn notice_board(b: &mut Builder) {
         boards(),
     );
     b.c.entity(board)
-        .insert(crate::notices::NoticeBoard(HALFBELL_NAME.into()));
-    b.deco(
-        "halfbell notice roof",
-        [x - 0.32, 2.35, z0 - 0.15],
-        [x + 0.22, 2.42, z1 + 0.15],
-        roof_tiles(),
-    );
-    // The sheets: parchment, one wanted poster with its dark band, a scrap or two.
-    let paper = || mat(MaterialPreset::Plaster, [0.86, 0.8, 0.66]).with_roughness(0.9);
-    for (z, y, w, h) in [
-        (5.35, 1.55, 0.36, 0.44),
-        (5.85, 1.62, 0.32, 0.46),
-        (6.35, 1.5, 0.38, 0.36),
-        (5.6, 1.12, 0.3, 0.26),
-        (6.4, 1.08, 0.24, 0.2),
-        (6.75, 1.7, 0.2, 0.28),
-    ] {
-        b.deco(
-            "halfbell notice",
-            [x - 0.045, y - h * 0.5, z - w * 0.5],
-            [x - 0.035, y + h * 0.5, z + w * 0.5],
-            paper(),
-        );
-    }
-    b.deco(
-        "halfbell notice band",
-        [x - 0.05, 1.74, 5.7],
-        [x - 0.044, 1.8, 6.0],
-        StandardMaterial::hex(0x5a1810).with_roughness(0.9),
-    );
+        .insert(crate::notices::NoticeBoard(HALFBELL_NAME.into()))
+        .remove::<MeshRenderer>();
+    let mut k = showcase::outbuilding::Kit::new();
+    showcase::waykit::notice_board(&mut k, (z1 - z0 - 0.26) as f32, 2.35, 0x0b0a);
+    let turn = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    b.c.spawn((
+        Name::new("halfbell notice board kit"),
+        Transform::from_translation(b.p(x + 0.01, 0.0, (z0 + z1) * 0.5))
+            .with_rotation(b.turn() * turn),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                timber: showcase::waykit::WEATHERED,
+                ..Default::default()
+            },
+        },
+    ));
 }
 
 /// The common house: stone walls with a door and windows, the village shell round them; the
