@@ -30,6 +30,7 @@ pub mod combat;
 pub mod companions;
 pub mod cover;
 pub mod crafting;
+pub mod crawl;
 pub mod crier;
 pub mod crowd;
 pub mod cutpurse;
@@ -286,6 +287,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<rushing::Rushes>()
             .init_resource::<drenched::Drenched>()
             .init_resource::<stealthy::Stealthy>()
+            .init_resource::<crawl::Crawling>()
             .init_resource::<mighty::Mighty>()
             .init_resource::<felled::Felled>()
             .init_resource::<arrows::Arrows>()
@@ -476,6 +478,7 @@ impl Plugin for AudioPlugin {
                                         floes::floe_sounds,
                                         gates::gate_bars,
                                         grazing::fed_from_hand,
+                                        crawl::crawl_sounds,
                                     ),
                                 ),
                             ),
@@ -935,7 +938,8 @@ pub struct AudioSettings {
     /// gasping, groaning, laughing or calling to each other (`drenched.rs`).
     pub caught_in_rain: bool,
     /// The thief's small sounds: a pebble thrown landing on its floor, a candle, lantern or
-    /// torch put out, a lamp lit again (`stealthy.rs`).
+    /// torch put out, a lamp lit again (`stealthy.rs`); lying flat, crawling on the belly and
+    /// burrowing into hay (`crawl.rs`).
     pub stealthy: bool,
     /// Power you can see: a Felt swing hushing the grass flat, an Awakened blow cracking the
     /// stone, an Ascendant's cratering the land (`mighty.rs`).

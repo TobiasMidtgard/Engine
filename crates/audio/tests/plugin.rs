@@ -8328,3 +8328,49 @@ fn takedowns_from_above_in_bed_and_gone_wrong_are_heard() {
         ]
     );
 }
+
+#[test]
+fn lying_flat_crawling_and_found_in_the_hay_are_heard() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    app.world.spawn((
+        Name::new("halfbell hay"),
+        Transform::from_xyz(3.0, 0.0, -2.0),
+    ));
+    let who = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(1.0, 0.0, -2.0),
+        ))
+        .id();
+    let mut heard: Vec<String> = Vec::new();
+    for f in 0..150 {
+        let t = f as f32 / 30.0;
+        let proned = ((t - 0.2) / 1.3).clamp(0.0, 1.0);
+        app.world
+            .get_mut::<AnimationParams>(who)
+            .unwrap()
+            .set("proned", proned);
+        if f == 140 {
+            app.world.write_message(StoryEvent {
+                kind: "found_hiding".into(),
+                target: Some(who),
+                item: "hay".into(),
+                ..Default::default()
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .map(|c| c.name.clone())
+                .filter(|n| n.starts_with("crawl")),
+        );
+    }
+    assert_eq!(heard, ["crawl.down", "crawl.found_in_hay"], "{heard:?}");
+}
