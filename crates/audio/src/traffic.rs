@@ -190,6 +190,23 @@ impl Sound for WithBeds {
 }
 
 impl Traffic {
+    /// The recorded beds it plays under its modelled sound.
+    fn bed_species(self) -> &'static [&'static str] {
+        match self {
+            Traffic::Cart => &["horse_cart"],
+            Traffic::Sail { .. } => &["ship_creak", "bow_wave"],
+            Traffic::Steam { .. } => &["bow_wave"],
+            Traffic::Prop { .. } | Traffic::Airship { .. } => &[],
+        }
+    }
+
+    /// Whether all its recorded beds have loaded (and starts loading those that haven't).
+    fn beds_loaded(self, recordings: &mut Recordings) -> bool {
+        self.bed_species()
+            .iter()
+            .all(|s| !Held::gather(recordings, false, s).is_empty())
+    }
+
     /// Its sound with whatever recorded beds have loaded (`wait`: offline, load them now).
     fn recorded_sound(
         self,
@@ -776,11 +793,15 @@ struct Track {
     vel: Vec3,
     voice: Option<VoiceId>,
     seen: bool,
+    /// Whether its voice has all its recorded beds.
+    full: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct TrafficState {
     tracks: HashMap<Entity, Track>,
+    /// When voices missing recorded beds next look for them, s.
+    next_look: f64,
 }
 
 /// The nearest carts, ships and aircraft heard where they are and as fast as they go.
@@ -832,6 +853,7 @@ pub(crate) fn traffic_sounds(
             vel: Vec3::ZERO,
             voice: None,
             seen: true,
+            full: false,
         });
         t.seen = true;
         // A jump (the map recentred, a teleport) is not a speed.
@@ -879,6 +901,22 @@ pub(crate) fn traffic_sounds(
         }
     }
     tracks.retain(|_, t| t.seen);
+    // A cart or ship heard before its recordings loaded hands over to one with them.
+    let now = time.elapsed_secs_f64();
+    if now >= state.next_look {
+        state.next_look = now + 2.0;
+        for (e, kind) in &keep {
+            if let Some(t) = state.tracks.get_mut(e)
+                && let Some(id) = t.voice
+                && !t.full
+                && kind.beds_loaded(&mut recordings)
+            {
+                audio.stop(id, 1.5);
+                t.voice = None;
+            }
+        }
+    }
+    let tracks = &mut state.tracks;
     for (e, kind) in keep {
         let Some(t) = tracks.get_mut(&e) else {
             continue;
@@ -893,6 +931,7 @@ pub(crate) fn traffic_sounds(
                 let seed = audio.next_seed() ^ e.to_bits();
                 let wait = audio.is_offline();
                 let mut sound = kind.recorded_sound(fs, seed, &mut recordings, wait);
+                t.full = kind.beds_loaded(&mut recordings);
                 sound.set_param("speed", speed);
                 let mut opts = PlayOptions::at(t.at)
                     .range(kind.near_m(), kind.reach_m())
