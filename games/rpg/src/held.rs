@@ -13,6 +13,9 @@
 //! * The skinning knife over a kill; the purse out of a chest, from taking it to stowing it.
 //! * The blade and the whetstone, honing.
 //! * The dagger through a killing takedown until it is sheathed, or twisted out of the hand.
+//! * Over a body on the ground: its purse, tugged off its belt; its cloak, bundled in the
+//!   fist; the coil of rope while its wrists are wound. (The animation module draws those on
+//!   its own bodies only; these are made here in its shapes.)
 //!
 //! The tools come once the act is a third of the way over the rig, and go with it.
 
@@ -46,7 +49,20 @@ pub enum Kit {
     /// The blade and the whetstone.
     Whet,
     Dagger,
+    /// A body's purse, tugged off its belt (a pat-down).
+    Purse,
+    /// A body's cloak, bundled in the right fist.
+    Cloak,
+    /// A coil of rope hanging from the right fist (tying wrists).
+    Rope,
 }
+
+/// The coil is in the fist from here until the knot is pulled tight (the animation's tie, s).
+const ROPE_FROM: f32 = 2.6;
+const LEATHER: u32 = 0x6a4428;
+const CORD: u32 = 0xc9a35a;
+const WOOL: u32 = 0x5c2328;
+const HEMP: u32 = 0x9a8458;
 
 /// A part of a tool in the hero's hand.
 #[derive(Component, Debug, Clone, Copy)]
@@ -78,6 +94,13 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
                 (t < clips::SLEEPER_SHEATHED_AT).then_some(Kit::Dagger)
             }
             clips::TAKEDOWN_DROP_LETHAL => (t < clips::DROP_SHEATHED_AT).then_some(Kit::Dagger),
+            clips::PAT_DOWN => (clips::PURSE_TAKEN_AT..clips::PAT_DOWN_SECS)
+                .contains(&t)
+                .then_some(Kit::Purse),
+            clips::STRIP_CLOAK => (t >= clips::CLOAK_TAKEN_AT).then_some(Kit::Cloak),
+            clips::TIE_WRISTS => (ROPE_FROM..clips::BOUND_TIGHT_AT)
+                .contains(&t)
+                .then_some(Kit::Rope),
             _ => None,
         };
         if kit.is_some() {
@@ -97,9 +120,9 @@ pub fn kit_for(layer: impl Fn(&str) -> f32, overlay: Option<(&str, f32)>) -> Opt
     }
 }
 
-/// The animation module's tool for a kit.
-pub fn tool(kit: Kit) -> Tool {
-    match kit {
+/// The animation module's tool for a kit (none for what it draws only on its own bodies).
+pub fn tool(kit: Kit) -> Option<Tool> {
+    Some(match kit {
         Kit::MinePick => Tool::MinePick,
         Kit::Lockpicks => Tool::Lockpicks,
         Kit::Smithing { hot } => Tool::Smithing { hot },
@@ -107,13 +130,118 @@ pub fn tool(kit: Kit) -> Tool {
         Kit::Loot => Tool::Loot,
         Kit::Whet => Tool::Whet,
         Kit::Dagger => Tool::Dagger,
-    }
+        Kit::Purse | Kit::Cloak | Kit::Rope => return None,
+    })
 }
+
+type Part = (&'static str, Shape, StandardMaterial, Vec3, Quat);
 
 /// A tool's parts: (bone, shape, material, offset and turn in the fist). The animation
 /// module's own, so the hero's tools are its villagers'.
-pub fn parts(kit: Kit) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Quat)> {
-    held_parts(tool(kit))
+pub fn parts(kit: Kit) -> Vec<Part> {
+    match tool(kit) {
+        Some(t) => held_parts(t),
+        None => own_parts(kit),
+    }
+}
+
+/// The purse, the cloak and the coil, in the animation module's shapes and colours.
+fn own_parts(kit: Kit) -> Vec<Part> {
+    let leather = || StandardMaterial::hex(LEATHER).with_roughness(0.8);
+    let cord = || StandardMaterial::hex(CORD).with_roughness(0.9);
+    let wool = || StandardMaterial::hex(WOOL).with_roughness(0.97);
+    let hemp = || StandardMaterial::hex(HEMP).with_roughness(0.95);
+    match kit {
+        Kit::Purse => {
+            // In the palm, the neck up past the thumb.
+            let at = Vec3::new(0.0, -0.08, -0.03);
+            let up = Vec3::new(0.0, 0.3, -1.0).normalize();
+            let along = Quat::from_rotation_arc(Vec3::Y, up);
+            vec![
+                (
+                    "hand_r",
+                    Shape::Sphere {
+                        radius: 0.045,
+                        segments: 14,
+                    },
+                    leather(),
+                    at,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    Shape::Cylinder {
+                        radius: 0.015,
+                        height: 0.035,
+                        segments: 12,
+                    },
+                    leather(),
+                    at + up * 0.05,
+                    along,
+                ),
+                (
+                    "hand_r",
+                    Shape::Torus {
+                        radius: 0.017,
+                        tube: 0.003,
+                        segments: 12,
+                    },
+                    cord(),
+                    at + up * 0.058,
+                    along,
+                ),
+            ]
+        }
+        Kit::Cloak => {
+            // Gathered in the fingers and hanging in folds below the fist.
+            let sheet = |w: f32, h: f32, t: f32| Shape::RoundedCuboid {
+                size: [w, h, t],
+                radius: (t.min(w).min(h) * 0.45).min(0.03),
+                segments: 0,
+            };
+            vec![
+                (
+                    "hand_r",
+                    sheet(0.13, 0.3, 0.24),
+                    wool(),
+                    Vec3::new(-0.01, -0.17, 0.0),
+                    Quat::from_rotation_y(0.2),
+                ),
+                (
+                    "hand_r",
+                    sheet(0.1, 0.2, 0.18),
+                    wool(),
+                    Vec3::new(0.03, -0.26, 0.06),
+                    Quat::from_rotation_x(0.35),
+                ),
+            ]
+        }
+        Kit::Rope => vec![
+            (
+                "hand_r",
+                Shape::Torus {
+                    radius: 0.08,
+                    tube: 0.014,
+                    segments: 24,
+                },
+                hemp(),
+                Vec3::new(0.0, -0.1, -0.02),
+                Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+            ),
+            (
+                "hand_r",
+                Shape::Torus {
+                    radius: 0.075,
+                    tube: 0.013,
+                    segments: 24,
+                },
+                hemp(),
+                Vec3::new(0.012, -0.105, -0.025),
+                Quat::from_rotation_z(std::f32::consts::FRAC_PI_2 + 0.15),
+            ),
+        ],
+        _ => Vec::new(),
+    }
 }
 
 /// Put the act's tool in the hero's hands, or take it away (`PostUpdate`, after the act is
@@ -239,6 +367,20 @@ mod tests {
             None,
             "sheathed"
         );
+        // Over a body: the purse once it is tugged free, the cloak once it is off, the coil
+        // while the rope is wound.
+        assert_eq!(at(clips::PAT_DOWN, 2.0), None);
+        assert_eq!(
+            at(clips::PAT_DOWN, clips::PURSE_TAKEN_AT + 0.1),
+            Some(Kit::Purse)
+        );
+        assert_eq!(at(clips::STRIP_CLOAK, 2.0), None);
+        assert_eq!(
+            at(clips::STRIP_CLOAK, clips::CLOAK_TAKEN_AT + 0.1),
+            Some(Kit::Cloak)
+        );
+        assert_eq!(at(clips::TIE_WRISTS, 3.0), Some(Kit::Rope));
+        assert_eq!(at(clips::TIE_WRISTS, clips::BOUND_TIGHT_AT + 0.1), None);
         assert_eq!(
             at(
                 clips::TAKEDOWN_KNIFE_TWISTED,
@@ -270,6 +412,9 @@ mod tests {
             Kit::Loot,
             Kit::Whet,
             Kit::Dagger,
+            Kit::Purse,
+            Kit::Cloak,
+            Kit::Rope,
         ] {
             let list = parts(kit);
             assert!(!list.is_empty(), "{kit:?}");

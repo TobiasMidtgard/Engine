@@ -5,7 +5,7 @@
 //! from behind (the victim choked by nobody), lifting a body onto the shoulder and carrying
 //! it, the chest's lid, the lever, the pick in a lock and in a seam, the anvil, the bellows
 //! and the quench, setting a trap, reading tracks, skinning a kill, the bandage, the
-//! whetstone. Here the hero keeps a second animator of its own, never drawn, on the animation
+//! whetstone, rolling a body over, patting it down, taking its cloak, tying its wrists. Here the hero keeps a second animator of its own, never drawn, on the animation
 //! module's humanoid graph: the triggers and parameters the game gives the hero for those
 //! acts (and only those: the rig keeps its walks, climbs, swings and the bow) go to it, it
 //! plays them, and while it plays one its pose is laid over the rig's (`PostUpdate`, before
@@ -73,11 +73,18 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     (clips::LET_GO_DRAG, clips::LET_GO_DRAG, 0.15, 0.35),
     (clips::TOSS_SCRAP_CLIP, clips::TOSS_SCRAP_CLIP, 0.15, 0.3),
     (clips::PAT_DOG_CLIP, clips::PAT_DOG_CLIP, 0.3, 0.4),
+    // Over a body on the ground: patted down for its purse (frisk.rs), its cloak taken
+    // (strip.rs), its wrists tied (bound.rs).
+    (clips::PAT_DOWN, clips::PAT_DOWN, 0.2, 0.3),
+    (clips::STRIP_CLOAK, clips::STRIP_CLOAK, 0.2, 0.3),
+    (clips::TIE_WRISTS, clips::TIE_WRISTS, 0.2, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
 const LIFT: (&str, f32, f32) = ("lift_body", 0.25, 0.3);
 const SPLINT: (&str, f32, f32) = ("splint", 0.3, 0.35);
+/// A body rolled onto its face, from its side or its back ([`clips::ROLL_FROM_PARAM`]).
+const ROLL: (&str, f32, f32) = (clips::ROLL_OVER, 0.25, 0.35);
 /// The side a splint goes on (−1 left, +1 right; the game's).
 const SPLINT_SIDE: &str = "splint_side";
 /// Triggers the graph itself plays (states).
@@ -103,7 +110,12 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::CHILL, clips::SHIVERING, true),
 ];
 /// Parameters that only pick how an act plays.
-const CHOOSERS: &[&str] = &[clips::LIFT_FROM, SPLINT_SIDE, clips::DRAGGING_BODY];
+const CHOOSERS: &[&str] = &[
+    clips::LIFT_FROM,
+    SPLINT_SIDE,
+    clips::DRAGGING_BODY,
+    clips::ROLL_FROM_PARAM,
+];
 /// The graph's speed (its drag steps), the hero's over the ground scaled to the clip's body.
 const SPEED: &str = "speed";
 /// Which way the body crawls against the way it faces, lying (0 ahead, π back; the game's,
@@ -135,6 +147,7 @@ pub fn plays(name: &str) -> bool {
         || STATES.contains(&name)
         || name == LIFT.0
         || name == SPLINT.0
+        || name == ROLL.0
 }
 
 /// The clip a trigger plays over the body and its fades, given the parameters (`None`: a
@@ -150,6 +163,10 @@ fn overlay_of(name: &str, params: &AnimationParams) -> Option<(&'static str, f32
     if name == SPLINT.0 {
         let side = clips::SPLINT_CLIPS[usize::from(params.get(SPLINT_SIDE) >= 0.0)];
         return Some((side, SPLINT.1, SPLINT.2));
+    }
+    if name == ROLL.0 {
+        let from = (params.get(clips::ROLL_FROM_PARAM).round().max(0.0) as usize).min(1);
+        return Some((clips::ROLL_OVER_CLIPS[from], ROLL.1, ROLL.2));
     }
     None
 }
@@ -534,6 +551,14 @@ mod tests {
         assert!(plays("quench"));
         assert!(plays(clips::BANDAGE));
         assert!(plays("splint"));
+        for over_a_body in [
+            clips::ROLL_OVER,
+            clips::PAT_DOWN,
+            clips::STRIP_CLOAK,
+            clips::TIE_WRISTS,
+        ] {
+            assert!(plays(over_a_body), "{over_a_body}");
+        }
         // The rig keeps the bow, the gun, the horse and the fishing rod.
         for own in ["draw", "loose", "lower", "fire", "reload", "mount", "cast"] {
             assert!(!plays(own), "{own}");
@@ -590,6 +615,15 @@ mod tests {
             clips::SPLINT_CLIPS[0]
         );
         assert!(overlay_of(clips::BANDAGE, &mine).is_none(), "a graph state");
+        mine.set(clips::ROLL_FROM_PARAM, 1.0);
+        assert_eq!(
+            overlay_of(clips::ROLL_OVER, &mine).unwrap().0,
+            clips::ROLL_OVER_CLIPS[1]
+        );
+        assert_eq!(
+            overlay_of(clips::PAT_DOWN, &mine).unwrap().0,
+            clips::PAT_DOWN
+        );
     }
 
     #[test]
