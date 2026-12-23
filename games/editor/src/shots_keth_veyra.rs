@@ -41,19 +41,19 @@ const SETS: &[&str] = &[
 ];
 /// Half the dam's length at the river: the gorge's sides start here and step back as they
 /// climb.
-const HALF: f64 = 280.0;
+pub(crate) const HALF: f64 = 280.0;
 /// The crest: its height over the river, its downstream edge and its width.
-const CREST_Y: f64 = 72.0;
-const CREST_X: f64 = 10.0;
-const CREST_W: f64 = 24.0;
+pub(crate) const CREST_Y: f64 = 72.0;
+pub(crate) const CREST_X: f64 = 10.0;
+pub(crate) const CREST_W: f64 = 24.0;
 /// The terraces of the face under the crest: how many, each one's rise and depth.
-const STEPS: i32 = 5;
-const RISE: f64 = 12.0;
-const DEEP: f64 = 15.0;
+pub(crate) const STEPS: i32 = 5;
+pub(crate) const RISE: f64 = 12.0;
+pub(crate) const DEEP: f64 = 15.0;
 /// The reservoir's surface.
 const LAKE_Y: f64 = 66.0;
 /// The spillways: where each crosses the dam and how wide it is.
-const SPILLS: [(f64, f64); 5] = [
+pub(crate) const SPILLS: [(f64, f64); 5] = [
     (-208.0, 16.0),
     (-104.0, 16.0),
     (0.0, 22.0),
@@ -63,11 +63,11 @@ const SPILLS: [(f64, f64); 5] = [
 /// How far a buttress stands off its spillway's edge, and how wide it is.
 const BUTTRESS: f64 = 5.0;
 /// The steps of the gorge's sides: how many, and each one's depth (they rise as the dam's).
-const SIDES: i32 = 6;
-const SIDE_DEEP: f64 = 18.0;
+pub(crate) const SIDES: i32 = 6;
+pub(crate) const SIDE_DEEP: f64 = 18.0;
 /// The valley floor's height over the river, and half the river's width.
-const FLOOR_Y: f64 = 1.2;
-const RIVER_HALF: f64 = 85.0;
+pub(crate) const FLOOR_Y: f64 = 1.2;
+pub(crate) const RIVER_HALF: f64 = 85.0;
 /// The turns that face a piece's +Z west (downstream), east, north and south.
 const WEST: f64 = PI * 0.5;
 const EAST: f64 = -PI * 0.5;
@@ -90,16 +90,16 @@ fn piece(key: &str, size: [f64; 3], flags: u32, seed: u32) -> KitPiece {
 
 /// Terrace `k`'s downstream edge (0 is the lowest; [`STEPS`] is the crest) and its paving's
 /// height.
-fn step_x(k: i32) -> f64 {
+pub(crate) fn step_x(k: i32) -> f64 {
     CREST_X + DEEP * (STEPS - k) as f64
 }
 
-fn step_top(k: i32) -> f64 {
+pub(crate) fn step_top(k: i32) -> f64 {
     RISE * (k + 1) as f64
 }
 
 /// The stretches of the face between the spillways' buttresses, out to `end` either way.
-fn bays(end: f64) -> Vec<(f64, f64)> {
+pub(crate) fn bays(end: f64) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     let mut from = -end;
     for (at, wide) in SPILLS {
@@ -315,11 +315,13 @@ fn quarter(name: &str) -> f64 {
     }
 }
 
-/// A building standing in the city.
-struct House {
-    at: DVec3,
-    yaw: f64,
-    size: [f64; 3],
+/// A building standing in the city: its kind, the middle of its foot, the way its front
+/// faces and its width, height and depth.
+pub(crate) struct House {
+    pub name: &'static str,
+    pub at: DVec3,
+    pub yaw: f64,
+    pub size: [f64; 3],
 }
 
 /// A row of buildings along the dam (north to south) from `z0` to `z1`, their backs at
@@ -361,6 +363,7 @@ fn row_west(
         let yaw = WEST + if turned { quarter(name) } else { 0.0 };
         if model(world, name, at, yaw, scale).is_some() {
             houses.push(House {
+                name,
                 at,
                 yaw: WEST,
                 size: [wide, size[1] * scale, size[2] * scale],
@@ -404,7 +407,12 @@ fn row_along(
         let at = DVec3::new(x + size[0] * 0.5, y, z);
         let turn = if turned { quarter(name) } else { 0.0 };
         if model(world, name, at, yaw + turn, 1.0).is_some() {
-            houses.push(House { at, yaw, size });
+            houses.push(House {
+                name,
+                at,
+                yaw,
+                size,
+            });
         }
         x += size[0] + 0.8 + 2.0 * unit(plot, 7, 5);
     }
@@ -473,6 +481,7 @@ fn wet_face(world: &mut World, sizes: &Sizes, houses: &mut Vec<House>) {
                 let at = DVec3::new(back + size[2] * scale * 0.5, y, mid);
                 if model(world, name, at, WEST + turn, scale).is_some() {
                     houses.push(House {
+                        name,
                         at,
                         yaw: WEST,
                         size: [wide, size[1] * scale, size[2] * scale],
@@ -933,7 +942,12 @@ fn the_valley(world: &mut World, sizes: &Sizes, houses: &mut Vec<House>) {
             let yaw = if side > 0.0 { SOUTH } else { NORTH };
             let at = v(x, FLOOR_Y, z);
             if model(world, "stilt_farm", at, yaw, 1.0).is_some() {
-                houses.push(House { at, yaw, size });
+                houses.push(House {
+                    name: "stilt_farm",
+                    at,
+                    yaw,
+                    size,
+                });
             }
         }
     }
@@ -1134,6 +1148,7 @@ fn build(world: &mut World) {
     the_reservoir(world, &sizes);
     the_valley(world, &sizes, &mut houses);
     dress(world, &sizes, &houses);
+    crate::city_people::keth::people(world, &houses);
     engine::core::log::info!("keth veyra: {} buildings", houses.len());
 }
 
@@ -1177,6 +1192,16 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
         })),
         Step::Wait(3),
     ];
+    // With people, the world plays for `KETH_SETTLE` seconds (240) before the pictures, so
+    // they are about their day.
+    if crate::city_people::share("KETH_PEOPLE") > 0 {
+        let away = v(900.0, 4.0, -300.0);
+        let settle_s = env("KETH_SETTLE", 240) as u32;
+        // The dam is long and the lower towns lie downstream: it settles about two middles,
+        // one over each half.
+        let middles = vec![v(200.0, 0.0, 200.0), v(200.0, 0.0, -200.0)];
+        crate::city_people::settle_about(&mut steps, "keth", day, settle_s, away, middles);
+    }
     // The views: lens, eye, where it looks, frames to settle, and the name.
     let views: Vec<(f32, DVec3, DVec3, u32, &str)> = vec![
         // As the second picture has it: the face from down the river, the lake behind.

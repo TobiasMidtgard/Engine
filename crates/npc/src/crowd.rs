@@ -522,6 +522,9 @@ pub(crate) fn fill_districts(
     }
 }
 
+/// How far apart the members of a group stand side by side (m).
+const GROUP_GAP_M: f64 = 0.8;
+
 /// One group (or someone alone) of district `de`, number `g`: somewhere in the district, or
 /// at `at`. At most `max` people; returns how many.
 fn spawn_group(
@@ -542,20 +545,33 @@ fn spawn_group(
         1
     }
     .min(max);
-    let at = at.unwrap_or_else(|| d.point(c, r(3), r(4)));
+    let mut at = at.unwrap_or_else(|| d.point(c, r(3), r(4)));
+    // Side by side: along the ring on a piece of one, else along X, or along Z where the
+    // district is too narrow across for them (a lane along a terrace: across it they would
+    // stand off its edge); the row kept inside the district.
+    let row = (size as f64 - 1.0) * GROUP_GAP_M;
+    let (along, first) = match d.arc {
+        Some(_) => {
+            let r = DVec3::new(at.x - c.x, 0.0, at.z - c.z).normalize_or(DVec3::X);
+            (DVec3::new(-r.z, 0.0, r.x), 0.0)
+        }
+        None => {
+            let (along, half) = if d.half.x < row + 0.5 && d.half.y > d.half.x {
+                (DVec3::Z, d.half.y)
+            } else {
+                (DVec3::X, d.half.x)
+            };
+            let off = (at - c).dot(along);
+            let fit = off.clamp(-half, (half - row).max(-half));
+            at += along * (fit - off);
+            (along, 0.0)
+        }
+    };
     // Pace N(1.3, 0.2) m/s (Box-Muller), 0.05 m/s slower for each in the group.
     let n = (-2.0 * r(5).max(1e-9).ln()).sqrt() * (std::f64::consts::TAU * r(6)).cos();
     let pace = (1.3 + 0.2 * n - 0.05 * (size as f64 - 1.0)).clamp(0.8, 1.9) as f32;
     for s in 0..size {
-        // Side by side: along X, or along the ring on a piece of one.
-        let along = match d.arc {
-            Some(_) => {
-                let r = DVec3::new(at.x - c.x, 0.0, at.z - c.z).normalize_or(DVec3::X);
-                DVec3::new(-r.z, 0.0, r.x)
-            }
-            None => DVec3::X,
-        };
-        let off = along * (s as f64 * 0.8);
+        let off = along * (first + s as f64 * GROUP_GAP_M);
         let mut e = commands.spawn((
             Transform::from_translation(at + off),
             Npc {

@@ -112,13 +112,22 @@ pub(crate) fn ring_floors_about(
     }
 }
 
+/// The stall models of the cities: Vantress's market stalls, Orath's lamp stalls, Keth
+/// Veyra's fruit stalls.
+const STALLS: [&str; 3] = ["market_stall", "lamp_stall", "fruit_stall"];
+
 /// The market stalls already standing in the world (the Vantress stall models): their keepers
 /// stand behind the counter, looking out over it at the buyers, inside `reach` of `centre`.
 pub(crate) fn stalls_in_world(world: &mut World, centre: DVec3, reach: f64) -> Vec<PlanStall> {
     let deep = 1.6;
-    let mut q = world.query::<(&Name, &Transform)>();
+    // The models themselves, not the parts inside them (whose places are their own).
+    let mut q = world.query_filtered::<(&Name, &Transform), Without<ChildOf>>();
     q.iter(world)
-        .filter(|(n, _)| n.as_str().starts_with("market_stall"))
+        // A placed model is named for its file with spaces for underscores.
+        .filter(|(n, _)| {
+            let n = n.as_str().replace(' ', "_");
+            STALLS.iter().any(|k| n.starts_with(k))
+        })
         .filter(|(_, t)| t.translation.distance(centre) < reach)
         .map(|(_, t)| {
             let facing = (t.rotation * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
@@ -189,10 +198,23 @@ pub(crate) fn settle(
     seconds: u32,
     away: DVec3,
 ) {
+    settle_about(steps, town, hour, seconds, away, vec![DVec3::ZERO]);
+}
+
+/// [`settle`] for a city too long for one reach from its middle: everyone within
+/// [`SETTLE_REACH_M`] of any of `middles` lives while it settles.
+pub(crate) fn settle_about(
+    steps: &mut Vec<Step>,
+    town: &'static str,
+    hour: f32,
+    seconds: u32,
+    away: DVec3,
+    middles: Vec<DVec3>,
+) {
     use engine::core::time::TimeSource;
     const FRAME_S: f64 = 2.0;
     let from = hour as f64 - seconds as f64 / 3600.0;
-    steps.push(Step::Do(Box::new(|world, editor| {
+    steps.push(Step::Do(Box::new(move |world, editor| {
         // The weather as it was set for the pictures, kept to be put back after; while the
         // world plays it is held still at the same cover (it would cloud over otherwise).
         let kept = KeptWeather(
@@ -215,13 +237,18 @@ pub(crate) fn settle(
         let range = world
             .get_resource::<engine::world::SimulationRange>()
             .copied();
-        let focus = world
-            .spawn((
-                Name::new("city settles about here"),
-                Transform::from_translation(DVec3::Y * 2.0),
-                engine::world::SimulationFocus::default(),
-            ))
-            .id();
+        let focus: Vec<Entity> = middles
+            .iter()
+            .map(|&at| {
+                world
+                    .spawn((
+                        Name::new("city settles about here"),
+                        Transform::from_translation(at + DVec3::Y * 2.0),
+                        engine::world::SimulationFocus::default(),
+                    ))
+                    .id()
+            })
+            .collect();
         world.insert_resource(engine::world::SimulationRange {
             active_m: SETTLE_REACH_M,
             ..range.unwrap_or_default()
@@ -258,7 +285,9 @@ pub(crate) fn settle(
         time.pause();
         world.resource_mut::<FixedTime>().set_max_steps(8);
         if let Some(KeptRange(range, focus)) = world.remove_resource::<KeptRange>() {
-            world.despawn(focus);
+            for e in focus {
+                world.despawn(e);
+            }
             match range {
                 Some(r) => world.insert_resource(r),
                 None => {
@@ -286,7 +315,7 @@ const SETTLE_REACH_M: f64 = 340.0;
 
 /// The simulation's range before the city settled, and the focus it settles about.
 #[derive(Resource)]
-struct KeptRange(Option<engine::world::SimulationRange>, Entity);
+struct KeptRange(Option<engine::world::SimulationRange>, Vec<Entity>);
 
 /// The weather before the world played (see [`settle`]).
 #[derive(Resource)]
@@ -1048,5 +1077,537 @@ pub(crate) mod veyrhold {
     fn dir(b: f64) -> DVec3 {
         let r = b.to_radians();
         DVec3::new(-r.sin(), 0.0, r.cos())
+    }
+}
+
+/// Orath's people: the Shared Ring round the Crown, the three streets of the hill and the
+/// Outer Round as floors (between the avenues' stairs and the waters' channels), the Lamp
+/// Market's stalls, and strollers along the Shared Ring and every street's lane.
+pub(crate) mod orath {
+    use super::*;
+    use crate::shots_arena_city::{inward, outward};
+    use crate::shots_orath::{AVENUE, CROWN_R, CROWN_Y, House, ROUND_Y, STREETS, WALL_R, WATER};
+
+    /// What a kind of Orath's building is for, and a workshop's trade.
+    fn use_of(kind: &str) -> Option<(Use, &'static str)> {
+        Some(match kind {
+            "shop_house_o" | "changers_arcade" => (Use::Shop, ""),
+            "common_ovens_o" => (Use::Workshop, "baker"),
+            "washing_house" => (Use::Workshop, ""),
+            "name_hall" | "house_of_screens" | "cloister" | "great_yard" => (Use::Temple, ""),
+            "teaching_court" | "wound_house" | "embassy" | "archive_hall" | "four_courts"
+            | "keyhouse" => (Use::Hall, ""),
+            "road_shrine" => return None,
+            _ => (Use::Home, ""),
+        })
+    }
+
+    /// The rings people use: inner and outer edge (m from the centre) and height. The Shared
+    /// Ring, the three streets, the Outer Round.
+    fn rings() -> Vec<(f64, f64, f64)> {
+        let mut out = vec![(CROWN_R, STREETS[0].0, CROWN_Y)];
+        for k in 1..STREETS.len() {
+            out.push((STREETS[k - 1].0, STREETS[k].0, STREETS[k].1));
+        }
+        out.push((STREETS[STREETS.len() - 1].0, WALL_R, ROUND_Y));
+        out
+    }
+
+    /// The stretches of a ring between an avenue's stair and a water's channel (degrees),
+    /// kept `clear` degrees off each.
+    fn stretches(clear: f64) -> Vec<(f64, f64)> {
+        let mut out = Vec::new();
+        for q in 0..4 {
+            let a = 90.0 * q as f64;
+            out.push((a + AVENUE + clear, a + 45.0 - WATER - clear));
+            out.push((a + 45.0 + WATER + clear, a + 90.0 - AVENUE - clear));
+        }
+        out
+    }
+
+    /// The way a house's door faces: toward the street it stands on (a long house standing
+    /// with its side to the street is turned a quarter from its model).
+    fn door_way(h: &House) -> f64 {
+        let off = |a: f64, b: f64| ((a - b + PI).rem_euclid(2.0 * PI) - PI).abs();
+        let (i, o) = (inward(h.bearing), outward(h.bearing));
+        let base = if off(h.front, i).min(off(h.front, o)) < 0.3 {
+            h.front
+        } else {
+            h.front - PI * 0.5
+        };
+        if off(base, i) < off(base, o) { i } else { o }
+    }
+
+    /// The plan: `share` homes in a hundred lived in, at most `most` people.
+    pub(crate) fn plan(world: &mut World, houses: &[House], share: u64, most: usize) -> TownPlan {
+        let mut plan = TownPlan {
+            town: "orath".into(),
+            seed: 0x0a47,
+            most,
+            ..Default::default()
+        };
+        for (inner, outer, y) in rings() {
+            for (from, to) in stretches(0.1) {
+                ring_floors(&mut plan, inner + 0.3, outer - 0.3, y, from, to, 4.0);
+            }
+        }
+        let buildings: Vec<Building> = houses
+            .iter()
+            .map(|h| Building {
+                kind: h.name,
+                at: h.at,
+                yaw: door_way(h),
+                size: h.size,
+            })
+            .collect();
+        super::houses(&mut plan, &buildings, use_of, share);
+        // The Lamp Market, inside the East Gate.
+        plan.stalls = stalls_in_world(world, DVec3::ZERO, WALL_R + 10.0);
+        if let Some(middle) = super::busiest(&plan.stalls) {
+            plan.yards.push(PlanYard {
+                name: MARKET_ROOM.into(),
+                centre: middle,
+                half: DVec2::splat(14.0),
+                yaw: 0.0,
+                crowd: 40,
+            });
+        }
+        plan
+    }
+
+    /// People Orath (`ORATH_PEOPLE` homes in a hundred; at most `ORATH_MOST`, 400), and the
+    /// lanes of its streets (`ORATH_STROLL` strollers to 100 m, 24).
+    pub(crate) fn people(world: &mut World, houses: &[House]) {
+        let share = super::share("ORATH_PEOPLE");
+        if share == 0 {
+            return;
+        }
+        let most = std::env::var("ORATH_MOST")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(400);
+        let plan = plan(world, houses, share, most);
+        engine::core::log::info!(
+            "orath: plan of {} houses, {} stalls, {} floors",
+            plan.houses.len(),
+            plan.stalls.len(),
+            plan.walks.len()
+        );
+        super::people(world, &plan);
+        let per_100 = std::env::var("ORATH_STROLL")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(24.0);
+        lanes(world, per_100);
+        // The Lamp Market fills the East Gate's avenue, where the Round's lanes break off:
+        // shoppers over the square its stalls stand round.
+        if per_100 > 0.0 && !plan.stalls.is_empty() {
+            let (mut lo, mut hi) = (DVec3::splat(f64::MAX), DVec3::splat(f64::MIN));
+            for st in &plan.stalls {
+                lo = lo.min(st.at);
+                hi = hi.max(st.at);
+            }
+            let half = DVec2::new(hi.x - lo.x, hi.z - lo.z) * 0.5 + DVec2::splat(1.0);
+            let area = half.x * half.y * 4.0;
+            let count = (area / 45.0).max(half.max_element() * 2.0 * per_100 * 2.5 / 100.0);
+            strollers_in(
+                world,
+                "orath.lamp_market",
+                (lo + hi) * 0.5,
+                half,
+                None,
+                count.round() as u32,
+            );
+            engine::core::log::info!(
+                "orath: {} shoppers in the Lamp Market ({:.0} by {:.0} m)",
+                count.round(),
+                half.x * 2.0,
+                half.y * 2.0
+            );
+        }
+    }
+
+    /// Strollers round the Shared Ring under the Crown, along every street's lane between its
+    /// two rows, and along the Outer Round's two lanes, about `per_100` to a hundred metres.
+    pub(crate) fn lanes(world: &mut World, per_100: f64) {
+        if per_100 <= 0.0 {
+            return;
+        }
+        // Inner and outer edge of each lane, its height and how busy it is.
+        let mut strips = vec![(CROWN_R + 3.0, CROWN_R + 16.0, CROWN_Y, 1.5)];
+        for &(r, y) in &STREETS[1..] {
+            strips.push((r - 14.6, r - 9.8, y, 1.0));
+        }
+        let last = STREETS[STREETS.len() - 1].0;
+        strips.push((last + 16.0, last + 19.5, ROUND_Y, 1.2));
+        strips.push((WALL_R - 17.5, WALL_R - 13.0, ROUND_Y, 1.2));
+        let mut total = 0;
+        for (k, &(inner, outer, y, busy)) in strips.iter().enumerate() {
+            let mid = (inner + outer) * 0.5;
+            for (j, (from, to)) in stretches(1.5).into_iter().enumerate() {
+                let long = (to - from).to_radians() * mid;
+                // By the Lamp Market (inside the East Gate) the Round is busier still.
+                let market = if y == ROUND_Y && ((from + to) * 0.5 - 90.0).abs() < 45.0 {
+                    1.5
+                } else {
+                    1.0
+                };
+                let count = (long * per_100 * busy * market / 100.0).round() as u32;
+                if count == 0 {
+                    continue;
+                }
+                total += count;
+                strollers(
+                    world,
+                    &format!("orath.lane.{k}.{j}"),
+                    y,
+                    (inner, outer),
+                    (from, to),
+                    count,
+                );
+            }
+        }
+        engine::core::log::info!("orath: {total} strollers in the lanes");
+    }
+}
+
+/// Keth Veyra's people: the terraces of the Wet Face bay by bay, the crest, the steps of the
+/// gorge's sides and the high ground over them, Lowgate on the north bank and Dry Foot's
+/// market downstream as floors, and lanes of strollers along each. +X is west, +Z north.
+pub(crate) mod keth {
+    use super::*;
+    use crate::shots_keth_veyra::{
+        CREST_W, CREST_X, CREST_Y, FLOOR_Y, HALF, House, RISE, RIVER_HALF, SIDE_DEEP, SIDES,
+        SPILLS, STEPS, bays, step_top, step_x,
+    };
+
+    /// What a kind of Keth Veyra's building is for, and a workshop's trade.
+    fn use_of(kind: &str) -> Option<(Use, &'static str)> {
+        Some(match kind {
+            "harness_workshop" | "old_harness_house" => (Use::Workshop, "saddler"),
+            "forge" => (Use::Workshop, "smith"),
+            "animal_pens" => (Use::Workshop, ""),
+            "fodder_store" => (Use::Warehouse, ""),
+            "infirmary" | "keeper_hall" => (Use::Hall, ""),
+            // A stall in a row has no room behind it; Dry Foot's are the market's stalls.
+            "fruit_stall" => return None,
+            "tavern" => (Use::Tavern, ""),
+            _ => (Use::Home, ""),
+        })
+    }
+
+    /// The far end of the gorge's steps from the dam, and of the high ground: where the
+    /// gorge's sides end their climb.
+    fn end() -> f64 {
+        HALF + SIDE_DEEP * SIDES as f64
+    }
+
+    /// The north edge of the gorge's step `j` on `side` (1 north, -1 south) and its far edge.
+    fn side_step(side: f64, j: i32) -> (f64, f64) {
+        let near = HALF + SIDE_DEEP * j as f64;
+        let (a, b) = (side * near, side * (near + SIDE_DEEP));
+        (a.min(b), a.max(b))
+    }
+
+    /// The far end (downstream) of the houses on the gorge's step `j` on `side`.
+    fn side_reach(side: f64, j: i32) -> f64 {
+        (if side > 0.0 { 420.0 } else { 300.0 }) - 14.0 * j as f64
+    }
+
+    /// Floors over the box from `x0` to `x1` and `z0` to `z1` with its top at `y`, in pieces
+    /// of at most 40 m a side.
+    fn floor_box(plan: &mut TownPlan, (x0, x1): (f64, f64), (z0, z1): (f64, f64), y: f64) {
+        let (nx, nz) = (
+            ((x1 - x0) / 40.0).ceil().max(1.0) as i32,
+            ((z1 - z0) / 40.0).ceil().max(1.0) as i32,
+        );
+        let (dx, dz) = ((x1 - x0) / nx as f64, (z1 - z0) / nz as f64);
+        for i in 0..nx {
+            for j in 0..nz {
+                plan.walks.push(Walk::new(
+                    DVec3::new(
+                        x0 + dx * (i as f64 + 0.5),
+                        y - 0.04,
+                        z0 + dz * (j as f64 + 0.5),
+                    ),
+                    DVec2::new(dx * 0.5, dz * 0.5),
+                    0.0,
+                ));
+            }
+        }
+    }
+
+    /// A lane of strollers: its name, x and z spans, height and how busy it is.
+    type Strip = (String, (f64, f64), (f64, f64), f64, f64);
+
+    /// Where Dry Foot's lamp stalls stand.
+    const DRY_FOOT: DVec3 = DVec3::new(440.0, FLOOR_Y + 0.3, -170.0);
+
+    /// The plan: `share` homes in a hundred lived in, at most `most` people.
+    pub(crate) fn plan(world: &mut World, houses: &[House], share: u64, most: usize) -> TownPlan {
+        let mut plan = TownPlan {
+            town: "keth".into(),
+            seed: 0x4e7a,
+            most,
+            ..Default::default()
+        };
+        // The terraces of the face, bay by bay; the end bays run on to the gorge's sides.
+        for k in 0..STEPS {
+            let end = HALF + SIDE_DEEP * (k + 1) as f64 - 3.0;
+            for (z0, z1) in bays(end) {
+                floor_box(
+                    &mut plan,
+                    (step_x(k + 1) + 0.4, step_x(k) - 0.4),
+                    (z0 + 0.3, z1 - 0.3),
+                    step_top(k),
+                );
+            }
+        }
+        // The crest, and the high ground either side over the gorge (with its last step).
+        floor_box(
+            &mut plan,
+            (CREST_X - CREST_W + 0.3, CREST_X - 0.3),
+            (-end() + 1.0, end() - 1.0),
+            CREST_Y,
+        );
+        for side in [1.0, -1.0] {
+            let (z0, z1) = side_step(side, SIDES - 1);
+            let (z0, z1) = if side > 0.0 {
+                (z0, end() + 50.0)
+            } else {
+                (-end() - 50.0, z1)
+            };
+            floor_box(&mut plan, (30.0, 310.0), (z0, z1), CREST_Y);
+            // The steps of the gorge's sides that Lowgate and the south bank climb.
+            for j in 0..SIDES - 1 {
+                let (z0, z1) = side_step(side, j);
+                floor_box(
+                    &mut plan,
+                    (100.0, side_reach(side, j) + 6.0),
+                    (z0 + 0.3, z1 - 0.3),
+                    RISE * (j + 1) as f64,
+                );
+            }
+        }
+        // Lowgate's paving and its quay; Dry Foot.
+        floor_box(&mut plan, (142.5, 399.5), (99.3, 244.7), FLOOR_Y + 0.3);
+        floor_box(&mut plan, (141.0, 399.0), (RIVER_HALF + 1.5, 99.0), 2.2);
+        floor_box(&mut plan, (350.5, 499.5), (-224.5, -95.5), FLOOR_Y + 0.3);
+        let mut buildings: Vec<Building> = houses
+            .iter()
+            .map(|h| Building {
+                kind: h.name,
+                at: h.at,
+                yaw: h.yaw,
+                size: h.size,
+            })
+            .collect();
+        // The Broken Halter, Dry Foot's inn, looking up at the dam.
+        let mut q = world.query::<(&Name, &Transform)>();
+        buildings.extend(
+            q.iter(world)
+                .filter(|(n, t)| {
+                    n.as_str().starts_with("tavern") && t.translation.distance(DRY_FOOT) < 90.0
+                })
+                .map(|(_, t)| Building {
+                    kind: "tavern",
+                    at: t.translation,
+                    yaw: PI * 0.5,
+                    size: [15.5, 11.0, 9.2],
+                }),
+        );
+        super::houses(&mut plan, &buildings, use_of, share);
+        // Dry Foot's inspected market: its lamp stalls.
+        plan.stalls = stalls_in_world(world, DRY_FOOT, 60.0);
+        if let Some(middle) = super::busiest(&plan.stalls) {
+            plan.yards.push(PlanYard {
+                name: MARKET_ROOM.into(),
+                centre: middle,
+                half: DVec2::splat(14.0),
+                yaw: 0.0,
+                crowd: 36,
+            });
+        }
+        plan
+    }
+
+    /// People Keth Veyra (`KETH_PEOPLE` homes in a hundred; at most `KETH_MOST`, 400), and
+    /// its lanes (`KETH_STROLL` strollers to 100 m, 24).
+    pub(crate) fn people(world: &mut World, houses: &[House]) {
+        let share = super::share("KETH_PEOPLE");
+        if share == 0 {
+            return;
+        }
+        let most = std::env::var("KETH_MOST")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(400);
+        let plan = plan(world, houses, share, most);
+        engine::core::log::info!(
+            "keth: plan of {} houses, {} stalls, {} floors",
+            plan.houses.len(),
+            plan.stalls.len(),
+            plan.walks.len()
+        );
+        super::people(world, &plan);
+        let per_100 = std::env::var("KETH_STROLL")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(24.0);
+        lanes(world, per_100);
+    }
+
+    /// Strollers in the lane before every terrace's houses, on the crest road between the
+    /// gate wheels, along the gorge's steps and the high ground, in Lowgate's streets and on
+    /// its quay front and in Dry Foot's market, about `per_100` to a hundred metres.
+    pub(crate) fn lanes(world: &mut World, per_100: f64) {
+        if per_100 <= 0.0 {
+            return;
+        }
+        let mut strips: Vec<Strip> = Vec::new();
+        for k in 0..STEPS {
+            let end = HALF + SIDE_DEEP * (k + 1) as f64 - 3.0;
+            for (i, (z0, z1)) in bays(end).into_iter().enumerate() {
+                // The middle bays, under the Gateworks, are the busiest.
+                let busy = if i == 2 || i == 3 { 2.2 } else { 1.4 };
+                strips.push((
+                    format!("keth.terrace.{k}.{i}"),
+                    (step_x(k + 1) + 11.9, step_x(k) - 1.0),
+                    // Clear of the spillways' buttresses, whose sloping tops meet the
+                    // terraces at the bays' ends.
+                    (z0 + 3.5, z1 - 3.5),
+                    step_top(k),
+                    busy,
+                ));
+            }
+        }
+        // The crest road: from the Keepers' Rise to the first gate, and between the gates
+        // of the south half (where its shops and stalls are), clear of the gate wheels; at
+        // the north end before the keepers' lofts.
+        let (east, west) = (CREST_X - CREST_W, CREST_X);
+        strips.push((
+            "keth.crest.rise".into(),
+            (east + CREST_W * 0.55, west - 0.8),
+            (-end() + 4.0, -238.0),
+            CREST_Y,
+            1.0,
+        ));
+        for pair in SPILLS.windows(2).take(2) {
+            let ((a, wa), (b, wb)) = (pair[0], pair[1]);
+            strips.push((
+                format!("keth.crest.{a}"),
+                (east + 8.5, west - 0.8),
+                (a + wa * 0.5 + 23.0, b - wb * 0.5 - 23.0),
+                CREST_Y,
+                1.8,
+            ));
+        }
+        strips.push((
+            "keth.crest.lofts".into(),
+            (east + 15.6, west - 0.8),
+            (274.0, end() - 10.0),
+            CREST_Y,
+            0.8,
+        ));
+        // The gorge's steps, before their houses, and the high ground's two streets.
+        for side in [1.0, -1.0] {
+            for j in 0..SIDES - 1 {
+                let (z0, z1) = side_step(side, j);
+                // The river side of the step: the houses' fronts face it. Its edge has no
+                // parapet, so the lane keeps well off it (jostled at the lip, the crowd's
+                // bodies push one another over).
+                let (z0, z1) = if side > 0.0 {
+                    (z0 + 3.0, z0 + 5.4)
+                } else {
+                    (z1 - 5.4, z1 - 3.0)
+                };
+                strips.push((
+                    format!("keth.gorge.{}.{j}", side as i32),
+                    (114.0, side_reach(side, j)),
+                    (z0, z1),
+                    RISE * (j + 1) as f64,
+                    0.4,
+                ));
+            }
+            for (r, (near, far, reach)) in [(1.5, 10.5, 300.0), (21.5, 34.5, 240.0)]
+                .into_iter()
+                .enumerate()
+            {
+                let (a, b) = (side * (end() + near), side * (end() + far));
+                strips.push((
+                    format!("keth.high.{}.{r}", side as i32),
+                    (44.0, reach),
+                    (a.min(b), a.max(b)),
+                    CREST_Y,
+                    0.5,
+                ));
+            }
+        }
+        // Lowgate: the quay and its front (a short step down to the paving), the streets
+        // across either end of its blocks, and the street between each block and the next.
+        let low = FLOOR_Y + 0.3;
+        strips.push((
+            "keth.lowgate.quay".into(),
+            (148.0, 396.0),
+            (RIVER_HALF + 5.0, 103.2),
+            low,
+            3.2,
+        ));
+        for (end, (x0, x1)) in [("east", (143.5, 150.5)), ("west", (389.0, 398.5))] {
+            strips.push((
+                format!("keth.lowgate.{end}"),
+                (x0, x1),
+                (104.0, 243.0),
+                low,
+                1.0,
+            ));
+        }
+        for (j, (north_row, south_row)) in [
+            (116.5, 134.0),
+            (142.5, 160.0),
+            (168.5, 186.0),
+            (194.5, 212.0),
+            (220.5, 238.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            strips.push((
+                format!("keth.lowgate.{j}"),
+                (154.0, 394.0),
+                (north_row + 5.0, south_row - 5.0),
+                low,
+                1.2,
+            ));
+        }
+        // Dry Foot's market, between the Broken Halter and the caravans' camp.
+        strips.push((
+            "keth.dry_foot".into(),
+            (408.0, 468.0),
+            (-205.0, -110.0),
+            low,
+            2.6,
+        ));
+        let mut total = 0;
+        for (name, (x0, x1), (z0, z1), y, busy) in strips {
+            if x1 - x0 < 1.0 || z1 - z0 < 1.0 {
+                continue;
+            }
+            let long = (x1 - x0).max(z1 - z0);
+            let count = (long * per_100 * busy / 100.0).round() as u32;
+            if count == 0 {
+                continue;
+            }
+            total += count;
+            strollers_in(
+                world,
+                &name,
+                DVec3::new((x0 + x1) * 0.5, y, (z0 + z1) * 0.5),
+                DVec2::new((x1 - x0) * 0.5, (z1 - z0) * 0.5),
+                None,
+                count,
+            );
+        }
+        engine::core::log::info!("keth: {total} strollers in the lanes");
     }
 }

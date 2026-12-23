@@ -33,9 +33,9 @@ const SETS: &[&str] = &[
     "fetched/city/basin",
 ];
 /// The height of the Shared Ring, on which the Crown stands, over the basin.
-const CROWN_Y: f64 = 17.6;
+pub(crate) const CROWN_Y: f64 = 17.6;
 /// The Crown: its foot's distance from the centre, its terraces, each one's rise and depth.
-const CROWN_R: f64 = 63.0;
+pub(crate) const CROWN_R: f64 = 63.0;
 const TIERS: i32 = 7;
 const TIER_RISE: f64 = 5.5;
 const TIER_DEEP: f64 = 3.5;
@@ -46,13 +46,14 @@ const WALK_R: f64 = 24.0;
 const WALK_UP: f64 = 12.0;
 /// The streets of the hill: each one's outer edge and the height of its paving. The first is
 /// the Shared Ring.
-const STREETS: [(f64, f64); 4] = [(112.0, CROWN_Y), (138.0, 13.6), (164.0, 9.6), (190.0, 5.6)];
+pub(crate) const STREETS: [(f64, f64); 4] =
+    [(112.0, CROWN_Y), (138.0, 13.6), (164.0, 9.6), (190.0, 5.6)];
 /// The Outer Round's paving and the Pilgrim Wall at its edge.
-const ROUND_Y: f64 = 1.6;
-const WALL_R: f64 = 250.0;
+pub(crate) const ROUND_Y: f64 = 1.6;
+pub(crate) const WALL_R: f64 = 250.0;
 /// Half the width of an avenue and of a water, in degrees.
-const AVENUE: f64 = 2.5;
-const WATER: f64 = 0.6;
+pub(crate) const AVENUE: f64 = 2.5;
+pub(crate) const WATER: f64 = 0.6;
 /// The bearings of the Pilgrim Wall's nine gates.
 const GATES: [f64; 9] = [0.0, 45.0, 90.0, 120.0, 165.0, 180.0, 195.0, 270.0, 315.0];
 
@@ -403,12 +404,13 @@ fn the_crown(world: &mut World, sizes: &Sizes) {
 }
 
 /// A building standing in the town.
-struct House {
-    at: DVec3,
+pub(crate) struct House {
+    pub name: &'static str,
+    pub at: DVec3,
     /// The bearing of its plot and the way it faces.
-    bearing: f64,
-    front: f64,
-    size: [f64; 3],
+    pub bearing: f64,
+    pub front: f64,
+    pub size: [f64; 3],
 }
 
 /// Which precinct a bearing lies in: 0 the Dawn Steps (east), 1 the Underchoir (north), 2
@@ -476,6 +478,7 @@ fn row(
         let p = dir(centre) * r + DVec3::Y * y;
         if model(world, name, p, front, scale).is_some() {
             houses.push(House {
+                name,
                 at: p,
                 bearing: centre,
                 front,
@@ -888,6 +891,7 @@ fn build(world: &mut World) {
     let houses = town(world, &sizes);
     grounds(world, &sizes);
     dress(world, &sizes, &houses);
+    crate::city_people::orath::people(world, &houses);
     engine::core::log::info!("orath: {} buildings", houses.len());
 }
 
@@ -931,6 +935,13 @@ pub fn city(dir_out: impl Into<PathBuf>) -> ShotScript {
         })),
         Step::Wait(3),
     ];
+    // With people, the world plays for `ORATH_SETTLE` seconds (240) before the pictures, so
+    // they are about their day.
+    if crate::city_people::share("ORATH_PEOPLE") > 0 {
+        let away = dir(0.0) * 450.0 + v(0.0, 3.0, 0.0);
+        let settle_s = env("ORATH_SETTLE", 240) as u32;
+        crate::city_people::settle(&mut steps, "orath", day, settle_s, away);
+    }
     let walk = CROWN_Y + WALK_UP;
     let top = CROWN_Y + TIER_RISE * TIERS as f64;
     // At bearing `at`, `r` from the centre and `y` up.
