@@ -108,6 +108,10 @@ struct CloudUniform {
     front: [f32; 4],
     dust_front: [f32; 4],
     dust_level: [f32; 4],
+    /// The sea of fog for the sky map: its top over the camera (m), its depth (m), what it
+    /// hides (1/m); and how much brighter the sun is than the light the renderer shades
+    /// with, which the sky's clock dims for a camera deep in the fog.
+    sea: [f32; 4],
 }
 
 #[repr(C)]
@@ -131,6 +135,11 @@ struct CelestialUniform {
     dust_light: [f32; 4],
     dust_light_dir: [f32; 4],
     dust_wind: [f32; 4],
+    /// The sea of fog (`fs_sea`): its top over the camera (m), depth (m), extinction (1/m),
+    /// drawn out to (m); then where the camera is on its top's shapes (x, z), the swells'
+    /// height (m), how full it is.
+    sea: [f32; 4],
+    sea_shape: [f32; 4],
 }
 
 struct Target {
@@ -571,6 +580,8 @@ struct Gpu {
     geo: wgpu::RenderPipeline,
     haze: wgpu::RenderPipeline,
     dust: wgpu::RenderPipeline,
+    /// The sea of fog in front of the scene.
+    sea: wgpu::RenderPipeline,
     /// The clouds' shape noise, which the composite's dust reads too.
     shape_view: wgpu::TextureView,
     shadow_update: wgpu::RenderPipeline,
@@ -611,6 +622,8 @@ pub struct CloudFeature {
     haze_drawn: bool,
     /// Dust is in the air this frame: the composite draws it close by.
     dust_drawn: bool,
+    /// Whether there is a sea of fog to draw.
+    sea_drawn: bool,
     /// The main view's camera height over the ground, eased (the dust lies on that ground).
     dust_over_ground: Option<f32>,
     /// How far the wind has carried the dust's streaks, m (wrapped).
@@ -1096,6 +1109,16 @@ impl RenderFeature for CloudFeature {
             &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
             Some(depth_always(gpu)),
         );
+        let sea = fullscreen_pipeline(
+            gpu,
+            "sea of fog",
+            &composite_pipeline_layout,
+            &composite_shader,
+            "vs_geo",
+            "fs_sea",
+            &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
+            Some(depth_always(gpu)),
+        );
         let dust = fullscreen_pipeline(
             gpu,
             "dust close by",
@@ -1122,6 +1145,7 @@ impl RenderFeature for CloudFeature {
             geo,
             haze,
             dust,
+            sea,
             shape_view,
             shadow_update,
             shadow_copy,
@@ -1476,6 +1500,24 @@ impl RenderFeature for CloudFeature {
             },
             dust_front,
             dust_level,
+            sea: {
+                let restore = if lights.in_charge {
+                    1.0 / lights.fog_dimming.clamp(1e-3, 1.0)
+                } else {
+                    1.0
+                };
+                world
+                    .get_resource::<crate::sea::FogSea>()
+                    .filter(|sea| sea.depth_m > 0.0 && sea.extinction > 0.0)
+                    .map_or([0.0, 0.0, 0.0, restore], |sea| {
+                        [
+                            (sea.top_m as f64 - origin.y) as f32,
+                            sea.depth_m,
+                            sea.extinction,
+                            restore,
+                        ]
+                    })
+            },
         };
         gpu.queue
             .write_buffer(&g.uniform, 0, bytemuck::bytes_of(&u));
@@ -1543,6 +1585,31 @@ impl RenderFeature for CloudFeature {
                 ((speed - 5.0) / 9.0).clamp(0.0, 1.0),
             ]
         };
+        // The sea of fog round the focus, as high over this camera as its top stands. Its
+        // swells repeat every `SEA_TILE_M` (the shader's lengths divide it).
+        const SEA_TILE_M: f64 = 16_384.0;
+        let (sea, sea_shape) = world
+            .get_resource::<crate::sea::FogSea>()
+            .filter(|sea| sea.depth_m > 0.0 && sea.extinction > 0.0)
+            .map_or(([0.0; 4], [0.0; 4]), |sea| {
+                let draw_m = world
+                    .get_resource::<crate::sea::SeaSettings>()
+                    .map_or(40_000.0, |s| s.draw_m);
+                (
+                    [
+                        (sea.top_m as f64 - view.origin.y) as f32,
+                        sea.depth_m,
+                        sea.extinction,
+                        draw_m.clamp(100.0, settings.max_distance_m.max(100.0)),
+                    ],
+                    [
+                        (view.origin.x + sea.drift.x as f64).rem_euclid(SEA_TILE_M) as f32,
+                        (view.origin.z + sea.drift.y as f64).rem_euclid(SEA_TILE_M) as f32,
+                        (0.16 * sea.depth_m).clamp(0.6, 14.0),
+                        sea.fill,
+                    ],
+                )
+            });
         let lat = climate.latitude_deg.to_radians();
         let sidereal = (state.time_of_day_h / 24.0 + state.day_of_year / climate.year_days) * TAU;
         let size = self.targets().map(|t| t.size).unwrap_or((1, 1));
@@ -1578,7 +1645,10 @@ impl RenderFeature for CloudFeature {
             dust_light: [key_color.x, key_color.y, key_color.z, 0.0],
             dust_light_dir: [key_dir.x, key_dir.y, key_dir.z, 0.0],
             dust_wind,
+            sea,
+            sea_shape,
         };
+        self.sea_drawn = sea[1] > 0.0 && sea[2] > 0.0;
         self.haze_drawn = haze[0] > 0.0;
         gpu.queue
             .write_buffer(&g.celestial, 0, bytemuck::bytes_of(&c));
@@ -1751,6 +1821,11 @@ impl RenderFeature for CloudFeature {
         pass.set_bind_group(1, group, &[]);
         // The damp air lies under the clouds and in front of the ground: before the cloud and
         // rain that reach down in front of a hill.
+        // The sea of fog lies on the ground, under the damp air and the clouds.
+        if phase == RenderPhase::Transparent && self.sea_drawn && self.noise_ready {
+            pass.set_pipeline(&g.sea);
+            pass.draw(0..3, 0..1);
+        }
         if phase == RenderPhase::Transparent && self.haze_drawn {
             pass.set_pipeline(&g.haze);
             pass.draw(0..3, 0..1);

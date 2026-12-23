@@ -22,6 +22,9 @@ struct Clouds {
                             // the face of its wall of towers (m), w = how stormy (0 = none)
     dust_front: vec4<f32>,  // dust in the air (dust.wgsl, `DustAir::front` and `level`)
     dust_level: vec4<f32>,
+    sea: vec4<f32>,         // the sea of fog: its top over the camera (m), its depth (m; 0 = none), what its thickest
+                            // part hides (1/m); w = how much brighter the sun is than the renderer has it for a
+                            // camera deep in the fog (1 = as bright)
 };
 
 @group(1) @binding(0) var<uniform> clouds: Clouds;
@@ -988,7 +991,9 @@ fn planet_ground(dir: vec3<f32>, t: f32) -> vec3<f32> {
 // The sky without sun disc, moon, stars or clouds (cd/m², not pre-exposed).
 fn clear_sky(dir: vec3<f32>) -> vec3<f32> {
     let a = atmosphere(vec3(0.0), dir, 1e12, 16);
-    let c = a.radiance * frame.sun_color.rgb;
+    // The sky over a sea of fog is lit by the whole sun, however little of it reaches the
+    // camera down in the fog.
+    let c = a.radiance * frame.sun_color.rgb * max(clouds.sea.w, 1.0);
     if (a.ground_t > 0.0) {
         return c + planet_ground(dir, a.ground_t) * a.transmittance;
     }
@@ -1041,6 +1046,40 @@ fn fs_march(in: FullscreenOut) -> MarchOut {
     return out;
 }
 
+// The sea of fog (cloud_composite.wgsl draws it) over the sky map's light `c` from `dir`: seen
+// from inside, the fog's own even light takes the sky's place all round, which is what lights
+// the ground under it; from above, the low country is a bright floor.
+fn sea_over(c: vec3<f32>, dir: vec3<f32>) -> vec3<f32> {
+    let depth = clouds.sea.y;
+    let sigma = clouds.sea.z;
+    if (depth <= 0.0 || sigma <= 0.0) { return c; }
+    let u0 = clouds.sea.x / depth;
+    let over = sigma * depth * sea_column(clamp(u0, 0.0, 1.0));
+    let tau_all = sigma * depth * SEA_COLUMN_ALL;
+    // The level sea along this direction: up to its top, or down to its floor.
+    var tau = 0.0;
+    if (dir.y >= 0.0) {
+        if (u0 <= 0.0) { return c; }
+        tau = over / max(dir.y, 0.03);
+    } else {
+        tau = (tau_all - over) / max(-dir.y, 0.03);
+    }
+    let through = exp(-tau);
+    let key_dir = clouds.light_dir.xyz;
+    let mu0 = max(key_dir.y, 0.06);
+    let key = clouds.light.rgb * sun_transmittance(vec3<f32>(0.0, 20.0, 0.0)) * saturate(key_dir.y * 12.0 + 0.3);
+    var sky_up = frame.ambient.rgb;
+    if (frame.planet.w > 0.0) {
+        let zenith = normalize(-frame.planet.xyz);
+        sky_up += atmosphere_sky_irradiance(max(frame.camera_world.w, 0.0), dot(zenith, key_dir)) * clouds.light.rgb;
+    }
+    // (As `fs_sea` has it: `SEA_SKY_COLOR`.)
+    sky_up = mix(vec3<f32>(dot(sky_up, vec3<f32>(0.2126, 0.7152, 0.0722))), sky_up, 0.55);
+    let glow = key * mu0 * INV_PI * sea_streams(tau_all, over, 1.0 / (0.5 + mu0))
+        + sky_up * sea_streams(tau_all, over, 1.0);
+    return c * through + glow * SEA_ALBEDO * (1.0 - through);
+}
+
 // Environment map (ambient light and reflections): clear sky with cheaper clouds over it,
 // not pre-exposed.
 @vertex
@@ -1067,16 +1106,21 @@ fn fs_env(in: FullscreenOut) -> @location(0) vec4<f32> {
         let lit = planet_ground(dir, ground_t) * shade + weathered_ground() * sky_up * 0.8;
         let haze = a.radiance * frame.sun_color.rgb * shade
             + (vec3(1.0) - a.transmittance) * sky_up * (1.0 - shade) * 0.8;
-        var c = haze + lit * a.transmittance;
+        // A sea of fog under the camera lies on that ground, behind the air's own haze (near
+        // the horizon most of the light from below is that haze, and a sea that hid it left
+        // everything above the fog in the dark); round the camera it is in front of both.
+        let over_sea = clouds.sea.x <= 0.0;
+        var c = haze + select(lit, sea_over(lit, dir), over_sea) * a.transmittance;
         // Dust between the camera and the ground: inside a sandstorm the light from below
         // is the dust's too.
         let dust = march_dust(dir, 0.5);
         c = dust.radiance + c * dust.transmittance;
+        if (!over_sea) { c = sea_over(c, dir); }
         return vec4<f32>(min(c, vec3(60000.0)), 1.0);
     }
     if (abs(dir.y) > 0.25) {
         let r = clouds_and_rain(dir, steps, 2, 0.5);
-        let c = r.radiance + clear_sky(dir) * r.transmittance;
+        let c = sea_over(r.radiance + clear_sky(dir) * r.transmittance, dir);
         return vec4<f32>(min(c, vec3(60000.0)), 1.0);
     }
     // Near the horizon a ray crosses tens of kilometers of cloud layer in a few strides, so
@@ -1090,7 +1134,7 @@ fn fs_env(in: FullscreenOut) -> @location(0) vec4<f32> {
         let r = clouds_and_rain(d, steps * 2, 2, (f32(k) + 0.5) * 0.25);
         c += (r.radiance + clear_sky(d) * r.transmittance) * 0.25;
     }
-    return vec4<f32>(min(c, vec3(60000.0)), 1.0);
+    return vec4<f32>(min(sea_over(c, dir), vec3(60000.0)), 1.0);
 }
 
 // The renderer's cloud shadow map (`cloud_shadows`): per texel, the sunlight that comes down

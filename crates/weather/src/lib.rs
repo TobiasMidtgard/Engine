@@ -9,7 +9,9 @@ pub mod lightning;
 pub mod mist;
 pub mod presets;
 pub mod render;
+pub mod sea;
 mod shift;
+pub mod sight;
 pub mod sim;
 pub mod sky;
 pub mod surface;
@@ -74,6 +76,8 @@ impl Plugin for WeatherPlugin {
             .init_resource::<CloudMap>()
             .init_resource::<mist::MistSettings>()
             .init_resource::<mist::MistField>()
+            .init_resource::<sea::SeaSettings>()
+            .init_resource::<sea::FogSea>()
             .init_resource::<engine_world::CloudCoverMap>()
             .register_resource::<Weather>(
                 "What the weather should do: preset (clear, partly_cloudy, overcast, showers, rain, storm, \
@@ -121,6 +125,7 @@ impl Plugin for WeatherPlugin {
                     sky::ensure_lights,
                     demo::instruments_system,
                     mist::mist_system,
+                    (sea::sea_system, sight::sight_system).chain(),
                 ),
             )
             .add_systems(
@@ -290,6 +295,64 @@ mod tests {
         call_api(&mut app.world, "weather.tune", json!({"dust": null})).unwrap();
         call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
         assert_eq!(sun(&mut app), (clear_lux, clear_color));
+    }
+
+    /// A sea of fog set by hand: the sun goes out for the player under it, others can ask
+    /// what it hides, and it goes again.
+    #[test]
+    fn a_sea_of_fog_dims_the_day_under_it_and_hides_what_is_in_it() {
+        let mut app = app();
+        app.update_n(3);
+        let sun = |app: &mut App| {
+            // A frame (the sea and what it hides) and one fixed step (the sky's clock).
+            app.update();
+            app.world.run_schedule(FixedUpdate);
+            let mut q = app.world.query::<(&DirectionalLight, Has<SunLight>)>();
+            let (l, _) = q.iter(&app.world).find(|(_, is_sun)| *is_sun).unwrap();
+            l.illuminance
+        };
+        call_api(&mut app.world, "weather.time", json!({"hour": 9.0})).unwrap();
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        let clear_lux = sun(&mut app);
+        assert!(clear_lux > 20_000.0, "{clear_lux}");
+        let names = |app: &App| -> Vec<String> {
+            let o = app.world.resource::<engine_world::Obscurance>();
+            o.names().map(str::to_string).collect()
+        };
+        assert!(!names(&app).iter().any(|n| n == sight::FOG_SEA));
+
+        // The focus is at the world's zero: a sea 60 m deep with its top at 50 m.
+        let out = call_api(
+            &mut app.world,
+            "weather.sea",
+            json!({"fill": 1.0, "level_m": 50.0, "depth_m": 60.0}),
+        )
+        .unwrap();
+        assert_eq!(out["sea"]["fill"], 1.0, "{out}");
+        assert_eq!(out["sea"]["top_m"], 50.0, "{out}");
+        let seen = out["sea"]["visibility_m"].as_f64().unwrap();
+        assert!((seen - 120.0).abs() < 1.0, "{out}");
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        let got = call_api(&mut app.world, "weather.get", json!({})).unwrap();
+        assert_eq!(got["fog_sea"]["depth_m"], 60.0, "{got}");
+        let fogged = sun(&mut app);
+        assert!(
+            fogged < clear_lux * 0.2,
+            "the sun is all but gone: {fogged} of {clear_lux}"
+        );
+        assert!(app.world.resource::<SkyLights>().fog_dimming < 0.2);
+        let o = app.world.resource::<engine_world::Obscurance>().clone();
+        assert!(names(&app).iter().any(|n| n == sight::FOG_SEA));
+        let through = o.transmittance(DVec3::new(0.0, 20.0, 0.0), DVec3::new(150.0, 20.0, 0.0));
+        assert!(through < 0.02, "{through}");
+        let above = o.transmittance(DVec3::new(0.0, 60.0, 0.0), DVec3::new(150.0, 70.0, 0.0));
+        assert_eq!(above, 1.0);
+
+        // Switched off: the day is back and nothing is hidden.
+        call_api(&mut app.world, "weather.sea", json!({"enabled": false})).unwrap();
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        assert_eq!(sun(&mut app), clear_lux);
+        assert!(!names(&app).iter().any(|n| n == sight::FOG_SEA));
     }
 
     /// Prints the humidity and the mist each preset gives through a day (for tuning).

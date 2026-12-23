@@ -203,6 +203,24 @@ pub fn mist_under(state: &WeatherState, wetness: f32, sun_height: f32, sun_lux: 
     (still * washed * formed).max(state.fog.clamp(0.0, 1.0) * washed * 0.9)
 }
 
+/// 0..1 how well the air pools into fog on low ground: still, damp, cooling under an open sky
+/// with the sun down or low, and no rain washing it out. The sea of fog ([`crate::sea`])
+/// fills by this.
+pub(crate) fn pooling_air(state: &WeatherState, sun_height: f32, sun_lux: f32) -> f32 {
+    let wind = Vec2::new(state.wind.x, state.wind.z).length();
+    let still = 1.0 - smooth(STILL_M_S, BLOWN_M_S, wind);
+    let damp = smooth(0.55, 0.8, state.humidity);
+    let open_sky = 1.0 - 0.5 * state.cloud_cover.clamp(0.0, 1.0);
+    let sun = smooth(SUN_LOW, SUN_HIGH, sun_height) * smooth(SUN_WEAK_LUX, SUN_STRONG_LUX, sun_lux);
+    let washed = 1.0
+        - smooth(
+            RAIN_THINS_MM_H * 0.3,
+            RAIN_CLEARS_MM_H * 0.3,
+            state.precipitation_mm_h,
+        );
+    still * damp * open_sky * (1.0 - sun) * washed
+}
+
 /// A stable 0..1 number for a cell, for placing its site off the grid's lines.
 fn cell_noise(cell: IVec2, salt: u32) -> f32 {
     let mut h = (cell.x as u32).wrapping_mul(0x9E37_79B1)

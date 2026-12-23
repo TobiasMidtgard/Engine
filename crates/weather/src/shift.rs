@@ -14,6 +14,7 @@ use crate::sky::SkyLights;
 use crate::surface::GroundCache;
 
 /// PostUpdate, in `WorldShiftSet::Apply`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn shift_system(
     mut shifts: MessageReader<WorldShift>,
     mut sim: ResMut<WeatherSim>,
@@ -22,6 +23,8 @@ pub(crate) fn shift_system(
     mut bolts: ResMut<ActiveBolts>,
     mut requests: ResMut<StrikeRequests>,
     mut lights: ResMut<SkyLights>,
+    mut sea: ResMut<crate::sea::FogSea>,
+    mut sea_settings: ResMut<crate::sea::SeaSettings>,
 ) {
     let mut shifted = false;
     for s in shifts.read() {
@@ -48,6 +51,13 @@ pub(crate) fn shift_system(
             .chain(requests.2.iter_mut())
         {
             *at = s.point(*at);
+        }
+        // The sea of fog keeps its level over the same ground, also one set by hand.
+        sea.follow(s);
+        if s.is_translation_only()
+            && let Some(level) = &mut sea_settings.level_m
+        {
+            *level += s.translation.y as f32;
         }
         // Until the sky clock next runs.
         lights.sun_dir = s.direction(lights.sun_dir);

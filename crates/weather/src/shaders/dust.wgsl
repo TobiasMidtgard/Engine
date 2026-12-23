@@ -221,3 +221,47 @@ fn dust_shadow_depth(d: DustAir, noise: texture_3d<f32>, p: vec3<f32>) -> f32 {
     }
     return tau + last * min(DUST_SCALE_M / max(l.y, 0.05), 5000.0);
 }
+
+// ---------------------------------------------------------------- the sea of fog
+// Fog that fills the low country to a level (sea.rs): what the composite, which draws it, and
+// the clouds' sky map, which is lit through it, share.
+// What a droplet scatters of the light on it, and how far forward (the two-stream share that
+// turns back is 1 - g).
+const SEA_ALBEDO: vec3<f32> = vec3<f32>(0.97, 0.975, 0.985);
+const SEA_G: f32 = 0.85;
+
+// The fog's density down through it, `u` = depth under the top over the sea's depth
+// (`profile` in sea.rs): nothing above the top, thinning in the top fifth, thickest under
+// that, 0.55 on the ground.
+fn sea_profile(u: f32) -> f32 {
+    if (u <= 0.0) { return 0.0; }
+    if (u < 0.2) { return u * 5.0; }
+    if (u < 0.35) { return 1.0; }
+    if (u < 1.0) { return 1.0 - 0.45 * (u - 0.35) / 0.65; }
+    return 0.55;
+}
+
+// The profile summed from the top down to `u`: the fog overhead, in sea depths of the
+// thickest fog.
+fn sea_column(u: f32) -> f32 {
+    if (u <= 0.0) { return 0.0; }
+    if (u < 0.2) { return u * u * 2.5; }
+    if (u < 0.35) { return u - 0.1; }
+    if (u < 1.0) {
+        let v = u - 0.35;
+        return 0.25 + v - (0.45 / 1.3) * v * v;
+    }
+    return 0.75375 + 0.55 * (u - 1.0);
+}
+
+// The whole profile summed: the sea's optical depth straight down, in sea depths of its
+// thickest fog.
+const SEA_COLUMN_ALL: f32 = 0.75375;
+
+// The light from above that is left in a sea of fog `tau_all` deep with `over` of it
+// overhead, coming down and coming back up, as a share of what falls on its top (two streams
+// through a slab that swallows nothing; `slant` stretches the depths along a low sun).
+fn sea_streams(tau_all: f32, over: f32, slant: f32) -> f32 {
+    let turned = 1.0 - SEA_G;
+    return (1.0 + turned * (tau_all - over) * slant) / (2.0 + turned * tau_all * slant);
+}

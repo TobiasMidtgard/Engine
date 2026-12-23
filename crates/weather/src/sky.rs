@@ -82,6 +82,10 @@ pub struct SkyLights {
     /// What that dust does to the colour of the direct light (white = nothing): dust takes
     /// the blue first, so the sun through it goes amber, then orange.
     pub dust_tint: Vec3,
+    /// Factor the sun and moon were dimmed by because the player stands in a sea of fog
+    /// (`sea::FogSea::sun_through`; 1 = above it or none). The sky and what stands out of the
+    /// fog keep the whole light (the clouds feature gives it back to the sky it draws).
+    pub fog_dimming: f32,
     pub moon_lux: f32,
     /// The moon's angular radius when the real moon is known (engine_world's
     /// [`MoonSource`](engine_world::MoonSource)), radians; 0 = the clock's own moon.
@@ -103,6 +107,7 @@ impl Default for SkyLights {
             cloud_dimming: 1.0,
             dust_dimming: 1.0,
             dust_tint: Vec3::ONE,
+            fog_dimming: 1.0,
             moon_lux: 0.0,
             moon_radius: 0.0,
             moon_drawn_elsewhere: false,
@@ -169,6 +174,7 @@ pub(crate) fn sky_system(
     sun_source: Option<Res<engine_world::SunSource>>,
     moon_source: Option<Res<engine_world::MoonSource>>,
     game_clock: Option<Res<engine_world::GameClock>>,
+    fog_sea: Option<Res<crate::sea::FogSea>>,
     mut clock_seen: Local<Option<f64>>,
     mut clear_colors: Local<(Option<[f32; 3]>, Option<[f32; 3]>)>,
 ) {
@@ -213,13 +219,16 @@ pub(crate) fn sky_system(
     // follows this clock says where the real star stands (engine_world::SunSource), so away
     // from the home spot the sun is still the one in the sky. Playtest 3 item 36.
     // Likewise the moon: the body the night sky shows (round 23 found two moons 18-19° apart).
-    let out = compute_lights_toward(
+    let mut out = compute_lights_toward(
         &sky,
         &climate,
         &sim,
         sun_source.map(|s| s.direction),
         moon_source.map(|m| *m),
     );
+    // Deep in a sea of fog the sun is gone: what light there is, is the fog's (the sky map
+    // has it).
+    out.fog_dimming = fog_sea.map_or(1.0, |sea| sea.sun_through());
     *lights_out = out;
     state.time_of_day_h = sky.hour;
     state.day_of_year = sky.day_of_year;
@@ -230,14 +239,16 @@ pub(crate) fn sky_system(
         // By day the sun stays brighter than the moon however thick the cloud: the renderer
         // takes its brightest light for the sun that lights the sky, haze and fog, and a
         // moon below the horizon turned a storm at noon black.
-        light.illuminance =
-            out.sun_lux * (out.cloud_dimming * out.dust_dimming).max(SUN_DIMMING_FLOOR);
+        light.illuminance = out.sun_lux
+            * (out.cloud_dimming * out.dust_dimming).max(SUN_DIMMING_FLOOR)
+            * out.fog_dimming;
         tint_through_dust(&mut light, &mut clear_colors.0, out.dust_tint);
     }
     for (mut t, mut light) in &mut moons {
         aim(&mut t, out.moon_dir);
-        light.illuminance =
-            out.moon_lux * (out.cloud_dimming * out.dust_dimming).max(MOON_DIMMING_FLOOR);
+        light.illuminance = out.moon_lux
+            * (out.cloud_dimming * out.dust_dimming).max(MOON_DIMMING_FLOOR)
+            * out.fog_dimming;
         tint_through_dust(&mut light, &mut clear_colors.1, out.dust_tint);
     }
 
@@ -311,6 +322,7 @@ pub fn compute_lights_toward(
         cloud_dimming: cloud_dimming(sim, sun_dir),
         dust_dimming,
         dust_tint,
+        fog_dimming: 1.0,
         moon_lux,
         moon_radius: moon.map_or(0.0, |m| (m.angular_diameter_deg * 0.5).to_radians()),
         moon_drawn_elsewhere: moon.is_some_and(|m| m.drawn_by_space),

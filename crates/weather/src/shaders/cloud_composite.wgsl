@@ -20,6 +20,8 @@ struct Celestial {
     dust_light: vec4<f32>,
     dust_light_dir: vec4<f32>,
     dust_wind: vec4<f32>,  // the way the wind blows (x, z), how far it has blown (m, wrapped at 3600), how much it tears the dust into streaks 0..1
+    sea: vec4<f32>,        // the sea of fog: its top over the camera (m), its depth (m; 0 = none), what its thickest part hides (1/m), drawn out to (m)
+    sea_shape: vec4<f32>,  // where the camera is on the shapes of its top (x, z; m, wrapped at 4096), how high its swells stand (m), how full it is 0..1
 };
 
 @group(1) @binding(0) var<uniform> sky: Celestial;
@@ -787,4 +789,265 @@ fn fs_dust(in: FullscreenOut) -> @location(0) vec4<f32> {
         rgb += max(min(seen, vec3(60000.0)) - min(disc, vec3(60000.0)) * behind * through, vec3(0.0));
     }
     return vec4<f32>(rgb, through);
+}
+
+// ---------------------------------------------------------------- the sea of fog
+// Fog that fills the low country to a level (sea.rs): seen from inside as a bright blank, from
+// its shore as a white floor the hills stand out of, from the air as a sea to the horizon.
+// Samples along a pixel's ray through it.
+const SEA_STEPS: i32 = 14;
+// They crowd toward where the ray enters the fog by this power of an even spacing.
+const SEA_CROWD: f32 = 1.6;
+// A ray is followed until the fog has hidden all but a thousandth of what lies behind.
+const SEA_OPAQUE: f32 = 7.0;
+// How high the banks on the sea's top stand, in swell heights.
+const SEA_BANKS: f32 = 1.6;
+// And the chop and tufts on those.
+const SEA_FINE: f32 = 1.5;
+// How much of its color the sky's light keeps in the fog: fog in the shade under a blue sky
+// is blue as shaded snow is, which a camera shows and the eye discounts; all of it and a
+// pit of fog reads as a pool of water.
+const SEA_SKY_COLOR: f32 = 0.55;
+
+// How far camera-relative `p` lies under the sea's level top, in sea depths.
+fn sea_under(p: vec3<f32>) -> f32 {
+    return (sky.sea.x - (fog_height(p) - fog_height(vec3<f32>(0.0)))) / max(sky.sea.y, 0.5);
+}
+
+// The banks on the sea's top over camera-relative `p`, a few hundred meters across, 0..1.
+// They lie askew on the domes (`domes` 0..1), not in step with them.
+fn sea_banks(p: vec3<f32>, domes: f32) -> f32 {
+    let w = p.xz + sky.sea_shape.xy + (domes - 0.5) * 900.0;
+    return textureSampleLevel(dust_noise, linear_repeat, vec3<f32>(w / 2048.0, 0.71), 0.0).b;
+}
+
+// The swells on the top over camera-relative `p`: long, low and slow, as a fog sea's are.
+// Domes a mile and more across (x, 0..1) carry banks (y, 0..1), and on those chop a hundred
+// meters across with tufts of thirty (z, 0..1: what a pit too small for a bank has for a
+// top); w is their height in sea depths, added to the depth under the level top. (Lengths
+// that divide the tile the camera's place is wrapped to in clouds.rs.)
+fn sea_swell(p: vec3<f32>) -> vec4<f32> {
+    let q = p.xz + sky.sea_shape.xy;
+    let domes = textureSampleLevel(dust_noise, linear_repeat, vec3<f32>(q / 8192.0, 0.37), 0.0).g;
+    let banks = sea_banks(p, domes);
+    let chop = textureSampleLevel(dust_noise, linear_repeat, vec3<f32>(q / 512.0, 0.13), 0.0);
+    let fine = chop.r * 0.6 + chop.a * 0.4;
+    let height = (domes - 0.6) * 2.0 + (banks - 0.6) * SEA_BANKS + (fine - 0.5) * SEA_FINE;
+    return vec4<f32>(domes, banks, fine, height * sky.sea_shape.z / max(sky.sea.y, 0.5));
+}
+
+// The optical depth of the level sea along a ray from `t0` to `t`, whose height over the top
+// changes by `a` per meter from `u0` sea depths under it (no swells, no wisps, a flat world:
+// good for telling how far the ray is worth following).
+fn sea_level_depth(u0: f32, a: f32, t0: f32, t: f32) -> f32 {
+    let depth = max(sky.sea.y, 0.5);
+    let u1 = u0 - a * (t - t0) / depth;
+    if (abs(a) < 1e-4) { return sky.sea.z * sea_profile(u0) * (t - t0); }
+    return sky.sea.z * depth / abs(a) * abs(sea_column(u1) - sea_column(u0));
+}
+
+// The lamps' light scattered toward the eye by the fog along the view ray `view` between
+// `near` and `far` meters: for each lamp the airlight integral of its 1/d² light along that
+// stretch (as `lamps_through_rain`), dimmed by the fog it crosses on the way to the ray and
+// on to the eye. A lantern in the fog stands in a glow; one far inside is only the glow.
+fn lamps_through_sea(view: vec3<f32>, near: f32, far: f32) -> vec3<f32> {
+    let count = frame.counts.x;
+    if (count == 0u || far <= near) { return vec3<f32>(0.0); }
+    let lamps = lamp_mask(view * max(near, 1.0), count);
+    let n = select(min(count, 16u), count, lamps.tiled);
+    var c = vec3<f32>(0.0);
+    for (var w = 0u; w * 32u < n; w++) {
+        var bits = lamp_word(lamps, w, n);
+        loop {
+            if (bits == 0u) { break; }
+            let i = w * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            let l = point_lights[i];
+            if (lamp_room(l) != 0u) { continue; }
+            let at = l.position_range.xyz;
+            let range = l.position_range.w;
+            // A lightning flash is no lantern.
+            if (range > 500.0) { continue; }
+            let s0 = dot(at, view);
+            let h2 = max(dot(at, at) - s0 * s0, 0.0);
+            if (h2 >= range * range) { continue; }
+            let chord = sqrt(range * range - h2);
+            let lo = max(near, s0 - chord);
+            let hi = min(far, s0 + chord);
+            if (hi <= lo) { continue; }
+            let h = sqrt(max(h2, 0.04));
+            let j = (atan((hi - s0) / h) - atan((lo - s0) / h)) / h;
+            let sc = clamp(s0, lo, hi);
+            let dc2 = h2 + sq(sc - s0);
+            let window = sq(saturate(1.0 - sq(dc2 / (range * range))));
+            // The fog where the ray passes the lamp: what it scatters there, and what it
+            // hides between lamp, ray and eye.
+            let sigma = sky.sea.z * sea_profile(sea_under(view * sc));
+            if (sigma <= 0.0) { continue; }
+            let hidden = exp(-sigma * (sqrt(dc2) * 0.6 + (sc - near) * 0.8));
+            // Fog throws most of its light on forward, but scatters it again and again: a
+            // glow round the lamp as the eye sees it on a wide soft one.
+            let to_lamp = normalize(at - view * lo);
+            let phase = 0.5 + 2.2 * pow(saturate(dot(view, to_lamp)), 8.0);
+            c += l.color_radius.rgb * (phase * window * j * sigma * hidden);
+        }
+    }
+    return c * INV_PI * 0.15;
+}
+
+// The sea of fog between the camera and what a pixel shows. At full resolution and against
+// the scene's depth: a hill or a tower cuts the fog pixel by pixel and its shore thins out by
+// itself where the ground rises through the top. Its light in rgb, what it lets through in
+// alpha.
+@fragment
+fn fs_sea(in: FullscreenOut) -> @location(0) vec4<f32> {
+    let depth_m = sky.sea.y;
+    if (depth_m <= 0.0 || sky.sea.z <= 0.0 || frame.exposure.w > 0.5) { discard; }
+    let d = textureLoad(scene_depth, vec2<i32>(in.position.xy), 0);
+    var dir = camera_dir(in.uv);
+    var end = sky.sea.w;
+    if (d > 0.0) {
+        let ndc = vec4<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, d, 1.0);
+        let p = frame.inv_view_proj * ndc;
+        let dist = length(p.xyz / p.w);
+        dir = p.xyz / (p.w * max(dist, 1e-4));
+        end = min(end, dist);
+    } else {
+        if (frame.planet.w > 0.0) {
+            let ground = ray_shell_mu(frame.camera_world.w, dot(dir, normalize(-frame.planet.xyz)), 0.0);
+            if (ground.x > 0.0) { end = min(end, ground.x); }
+        }
+        let water = open_water_distance(dir);
+        if (water > 0.0) { end = min(end, water); }
+    }
+    // The ray's height over the camera's as a + b t: on a planet the level top falls away
+    // from a straight ray.
+    let h1 = fog_height(dir * 1000.0) - fog_height(vec3<f32>(0.0));
+    let h2 = fog_height(dir * 2000.0) - fog_height(vec3<f32>(0.0));
+    let a = (4.0 * h1 - h2) / 2000.0;
+    let b = max((h2 - 2.0 * h1) / 2.0e6, 0.0);
+    // Where it is under the highest a swell stands: none of the sea lies outside that.
+    let lid = sky.sea.x + 2.7 * sky.sea_shape.z;
+    var begin = 0.0;
+    if (b > 1e-12) {
+        let disc = a * a + 4.0 * b * lid;
+        if (disc <= 0.0) { discard; }
+        let root = sqrt(disc);
+        let t_in = (-a - root) / (2.0 * b);
+        let t_out = (-a + root) / (2.0 * b);
+        if (t_out <= 0.0) { discard; }
+        begin = max(t_in, 0.0);
+        end = min(end, t_out);
+    } else if (a > 1e-6) {
+        if (lid <= 0.0) { discard; }
+        end = min(end, lid / a);
+    } else if (lid < 0.0) {
+        if (a > -1e-6) { discard; }
+        begin = lid / a;
+    }
+    if (end - begin < 0.25) { discard; }
+
+    // How far the ray is worth following: to where the level sea has hidden what is behind.
+    let u_begin = (sky.sea.x - (a * begin + b * begin * begin)) / max(depth_m, 0.5);
+    let a_begin = a + 2.0 * b * begin;
+    var cap = end;
+    var capped = false;
+    if (sea_level_depth(u_begin, a_begin, begin, end) > SEA_OPAQUE) {
+        var lo = begin;
+        var hi = end;
+        for (var k = 0; k < 9; k++) {
+            let mid = 0.5 * (lo + hi);
+            if (sea_level_depth(u_begin, a_begin, begin, mid) > SEA_OPAQUE) { hi = mid; } else { lo = mid; }
+        }
+        // The swells may have the fog start a little later than the level sea does.
+        cap = min(end, hi + 3.0 * sky.sea_shape.z / max(abs(a_begin), 0.02));
+        capped = true;
+    }
+
+    let key_dir = sky.dust_light_dir.xyz;
+    let cos_t = dot(dir, key_dir);
+    let mu0 = max(key_dir.y, 0.06);
+    let key = sky.dust_light.rgb * sun_transmittance(dir * begin + vec3<f32>(0.0, 20.0, 0.0)) * saturate(key_dir.y * 12.0 + 0.3);
+    // Droplets: a sharp forward lobe (the glare round a low sun through the fog) on a wide one.
+    let phase = 0.55 * henyey_greenstein(cos_t, SEA_G) + 0.45 * henyey_greenstein(cos_t, 0.25);
+    // The sky's light on the fog from the sky's table, not the sky map: that holds the fog
+    // itself (clouds.wgsl), and the dimmed sun's sky when the camera is deep in it.
+    var sky_up = frame.ambient.rgb;
+    if (frame.planet.w > 0.0) {
+        let zenith = normalize(-frame.planet.xyz);
+        sky_up += atmosphere_sky_irradiance(max(frame.camera_world.w, 0.0), dot(zenith, key_dir)) * sky.dust_light.rgb;
+    }
+    sky_up = mix(vec3<f32>(dot(sky_up, vec3<f32>(0.2126, 0.7152, 0.0722))), sky_up, SEA_SKY_COLOR);
+    // The whole sea's optical depth, straight down and along the light.
+    let tau_all = sky.sea.z * depth_m * SEA_COLUMN_ALL;
+    let slant = 1.0 / (0.5 + mu0);
+
+    // Toward the sun over the ground (x, z), how much of the sun's direction lies along the
+    // ground, and its climb per meter that way.
+    let along = length(key_dir.xz);
+    let sunward = vec3<f32>(key_dir.xz / max(along, 1e-4), along);
+    let tan_sun = max(key_dir.y, 0.0) / max(along, 1e-4);
+
+    let jitter = frame_noise(in.position.xy);
+    let span = cap - begin;
+    var light = vec3<f32>(0.0);
+    var through = 1.0;
+    for (var i = 0; i < SEA_STEPS; i++) {
+        let u0 = f32(i) / f32(SEA_STEPS);
+        let u1 = f32(i + 1) / f32(SEA_STEPS);
+        let um = (f32(i) + jitter) / f32(SEA_STEPS);
+        let t = begin + span * pow(um, SEA_CROWD);
+        let at = dir * t;
+        let swell = sea_swell(at);
+        let u = sea_under(at) + swell.w;
+        var sigma = sky.sea.z * sea_profile(u);
+        if (sigma <= 0.0) { continue; }
+        // Wisps in the top of it, lifting off: none deeper down, where fog is even.
+        let shell = 1.0 - smoothstep(0.08, 0.45, u);
+        if (shell > 0.0) {
+            let q = at.xz + sky.sea_shape.xy;
+            let n = textureSampleLevel(dust_noise, linear_repeat, vec3<f32>(q / 95.0, u * depth_m / 42.0) + vec3<f32>(0.13, 0.57, 0.31), 0.0);
+            sigma *= mix(1.0, 0.25 + 1.5 * n.g * (0.6 + 0.8 * n.b), shell);
+        }
+        let tau = sigma * span * (pow(u1, SEA_CROWD) - pow(u0, SEA_CROWD));
+        let part = 1.0 - exp(-tau);
+        // The fog overhead, and under: how much of the light from above is left here, coming
+        // down and coming back up (two streams through a slab that swallows nothing).
+        let over = min(sky.sea.z * depth_m * sea_column(u), tau_all);
+        let both = sea_streams(tau_all, over, slant);
+        let both_sky = sea_streams(tau_all, over, 1.0);
+        // The sun where it comes in through the top over this spot: the clouds' shadows and
+        // the hills' lie on the sea.
+        let up = min(max(u, 0.0) * depth_m / mu0, 600.0);
+        var lit = cloud_shadow(at + key_dir * up) * far_shadow_sun(at + key_dir * min(up, 60.0));
+        // The swells: a slope toward the sun takes more of it, and under a low sun a swell
+        // lays its shadow over the fog behind it. Only the top of the sea shows either.
+        var mu = mu0;
+        if (u < 0.7 && sunward.z > 0.0) {
+            // (The banks alone: the domes hardly rise over these few hundred meters.)
+            let toward = vec3<f32>(sunward.x, 0.0, sunward.y);
+            let scale = SEA_BANKS * sky.sea_shape.z;
+            let near_rise = (sea_banks(at + toward * 100.0, swell.x) - swell.y) * scale;
+            let far_rise = (sea_banks(at + toward * 400.0, swell.x) - swell.y) * scale;
+            let slope = near_rise / 100.0;
+            let facing = (key_dir.y - slope * sunward.z) / sqrt(1.0 + slope * slope);
+            let top = 1.0 - smoothstep(0.3, 0.7, u);
+            mu = mix(mu0, clamp(facing, 0.02, 1.0), top);
+            let soft = 0.35 * sky.sea_shape.z;
+            let hidden = max(
+                smoothstep(0.0, soft, near_rise - 100.0 * tan_sun),
+                smoothstep(0.0, soft, far_rise - 400.0 * tan_sun));
+            lit *= 1.0 - 0.85 * hidden * top;
+        }
+        let sun = key * lit * (exp(-over / mu) * phase + mu * INV_PI * both);
+        // Under the open sky a crest of the top sees more of it than the hollow beside it.
+        let open = mix(1.0, 0.62 + 0.76 * swell.z, 1.0 - smoothstep(0.15, 0.6, u));
+        light += through * part * (sun + sky_up * both_sky * open);
+        through *= 1.0 - part;
+        if (through < 0.001) { break; }
+    }
+    if (capped && through < 0.05) { through = 0.0; }
+    light += lamps_through_sea(dir, begin, min(cap, begin + 400.0));
+    if (through > 0.9995 && dot(light, vec3<f32>(1.0)) <= 0.0) { discard; }
+    return vec4<f32>(min(pre_expose(light * SEA_ALBEDO), vec3(60000.0)), through);
 }

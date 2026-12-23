@@ -63,6 +63,7 @@ pub fn describe(world: &World) -> Value {
         "mist_on_water": world
             .get_resource::<crate::mist::MistField>()
             .map_or(0.0, |m| m.strength),
+        "fog_sea": world.get_resource::<crate::sea::FogSea>().map(sea_status),
         "storm": state.storm,
         "hour": state.time_of_day_h,
         "day_of_year": state.day_of_year,
@@ -221,6 +222,27 @@ pub fn advance(world: &mut World, seconds: f32, with_clock: bool) {
         if world.run_system_cached(crate::mist::mist_system).is_ok() {
             world.flush();
         }
+    }
+    settle_sea(world);
+}
+
+/// The sea of fog as it lies: how full, where its top is and how far one sees in it.
+fn sea_status(sea: &crate::sea::FogSea) -> Value {
+    json!({
+        "asked": sea.asked,
+        "fill": sea.fill,
+        "top_m": sea.top_m,
+        "depth_m": sea.depth_m,
+        "visibility_m": (sea.extinction > 1e-5).then(|| 3.912 / sea.extinction),
+        "sun_through": sea.sun_through(),
+    })
+}
+
+/// Take the sea of fog straight to where the weather now has it.
+fn settle_sea(world: &mut World) {
+    if let Some(mut sea) = world.get_resource_mut::<crate::sea::FogSea>() {
+        sea.settle_now = true;
+        let _ = world.run_system_cached(crate::sea::sea_system);
     }
 }
 
@@ -473,6 +495,64 @@ pub(crate) fn register(app: &mut App) {
                 }
             }
             Ok(json!({ "cells": grid.data.len() }))
+        },
+    )
+    .register_api(
+        "weather.sea",
+        "The sea of fog: fog that fills the low country round the player to a level on still, \
+         damp nights and through the dawn, with the hills standing out of it. enabled switches \
+         it; strength multiplies how full the weather makes it; fill (0..1, null: the weather \
+         decides) sets how full it is by hand; level_m is the world height of the full sea's \
+         top and depth_m its depth (null: found from the ground round the player); \
+         visibility_m is how far one sees in its thickest part; max_depth_m bounds a sea the \
+         weather found itself. Returns the settings and the sea as it lies (asked, fill, \
+         top_m, depth_m, visibility_m, sun_through: the share of the sun's direct light \
+         that reaches the player through it).",
+        r#"{"enabled": true, "strength": 1.0, "fill": 0.8, "level_m": 60, "depth_m": 45, "visibility_m": 120}"#,
+        |world, args| {
+            let mut settings = *world.resource::<crate::sea::SeaSettings>();
+            let number = |key: &str| args.get(key).and_then(Value::as_f64).map(|v| v as f32);
+            let cleared = |key: &str| args.get(key).is_some_and(Value::is_null);
+            if let Some(v) = args.get("enabled").and_then(Value::as_bool) {
+                settings.enabled = v;
+            }
+            if let Some(v) = number("strength") {
+                settings.strength = v.clamp(0.0, 4.0);
+            }
+            if let Some(v) = number("fill") {
+                settings.fill = Some(v.clamp(0.0, 1.0));
+            } else if cleared("fill") {
+                settings.fill = None;
+            }
+            if let Some(v) = number("level_m") {
+                settings.level_m = Some(v);
+            } else if cleared("level_m") {
+                settings.level_m = None;
+            }
+            if let Some(v) = number("depth_m") {
+                settings.depth_m = Some(v.clamp(2.0, 2000.0));
+            } else if cleared("depth_m") {
+                settings.depth_m = None;
+            }
+            if let Some(v) = number("visibility_m") {
+                settings.visibility_m = v.clamp(5.0, 5000.0);
+            }
+            if let Some(v) = number("max_depth_m") {
+                settings.max_depth_m = v.clamp(2.0, 2000.0);
+            }
+            *world.resource_mut::<crate::sea::SeaSettings>() = settings;
+            // Seen at once, also while the world's time stands still.
+            settle_sea(world);
+            let sea = *world.resource::<crate::sea::FogSea>();
+            Ok(json!({
+                "enabled": settings.enabled,
+                "strength": settings.strength,
+                "fill_set": settings.fill,
+                "level_m": settings.level_m,
+                "depth_set_m": settings.depth_m,
+                "max_depth_m": settings.max_depth_m,
+                "sea": sea_status(&sea),
+            }))
         },
     )
     .register_api(

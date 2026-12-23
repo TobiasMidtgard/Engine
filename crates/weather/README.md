@@ -77,6 +77,29 @@ sand runs over the ground in snaking streamers. `Air::dust` (0 to 1) and
 `dust_visibility_m`); `weather.tune {"dust": 0.3}` sets an even haze by hand. Auto weather
 never picks a sandstorm by itself: a game calls it where the land is dry.
 
+**A sea of fog.** On a still night under an open sky, when the air is all but saturated, the
+low country fills with fog to one level (`sea::FogSea`, drawn by `fs_sea` in
+`cloud_composite.wgsl`): the weather looks at the ground round the player (`Ground`), finds
+the basin's floor and rim and fills a little over half of the relief; flat country holds none
+(its fog is `WeatherState::fog`), and under a preset that lays its own thick fog over
+everything (fog, a blizzard) no sea forms on top of it. It fills over some minutes, lies thickest just after
+sunrise and is gone within the half hour once the sun is up. From the air it is a white
+floor with slow swells that catch a low sun and throw shadows, the hills islands in it and
+the trees on their slopes wading; from its shore it laps round the ground pixel by pixel (the
+pass reads the scene's depth at full resolution); inside it one sees about 120 m, the sun is a
+glow and then gone, and the light is the fog's own, even and shadowless: the sky's clock dims
+the sun and moon by the fog over the player (`SkyLights::fog_dimming`, where the weather
+drives the lights) and the sky map takes
+the fog's light instead, while the sky above keeps the whole sun. Lamps stand in a glow.
+`weather.sea` switches it, fills it by hand and sets its level and depth where a game knows
+its valley or pit better than the rings of height samples do; `weather.get` reports it as
+`fog_sea`. Tour stop 30.
+
+**What the weather hides.** The sea of fog and a sandstorm's dust register themselves in
+`engine_world::Obscurance` (`sight.rs`; layers `fog_sea` and `sandstorm`), as they are drawn
+but without the noise, so NPC sight, sound and anything else that asks "how much is between
+these two points" sees the weather without depending on this crate.
+
 **The ground changes.** The weather writes the shared `SurfaceLayers` grid around the player:
 rain wets exposed ground within a millimeter; what the ground can't soak up collects in the low
 spots as puddles (asphalt pools, sand soaks it up, see `GroundPatch`; soft ground such as a
@@ -165,6 +188,7 @@ Components: `SunLight`, `MoonLight`, `WeatherShelter` (cover without a collider)
 | `weather.advance` | Run the weather forward (rain falls, ground soaks, snow piles up) |
 | `weather.ground` | Set the ground directly: dry, wetness, puddle depth, snow depth (covered ground stays as it is) |
 | `weather.lightning` | Strike at a position, to the ground or inside the cloud; `force: false` throws nothing and starts no fire; answers with where the bolt ends |
+| `weather.sea` | The sea of fog in the low country: on or off, how full, its level and depth, how far one sees in it |
 | `weather.presets` | List presets and what they mean |
 
 ## Contracts
@@ -186,6 +210,11 @@ environment map), `weather precipitation` (rain, snow, splashes, bolts) and `wea
 (puddles, wet ground and snow cover).
 
 ## Known gaps
+
+- The sea of fog has one level for the whole view, the basin's the player is in: a valley
+  beyond the ridge fills to the same height. The sun is dimmed for the whole scene by the fog
+  over the player, so from a few meters under the top a hill that stands in the sun is
+  darker than it should be (it is seen through fog there, and the sky is not dimmed).
 
 - Under thick overcast the sun is dimmed as a whole, so a break in the deck lets through no
   more than that dimmed sun (the renderer's cloud shadows can only darken).

@@ -462,6 +462,27 @@ fn shots() -> Vec<Shot> {
             frames: 24,
             face_moon: false,
         },
+        // Sunrise after a still, damp night, from 200 m over the plain west of the station
+        // toward the sun: the low country lies under a sea of fog, the hills stand out of it
+        // as islands and the trees on their slopes wade in it (heights over the ground; the
+        // game says how high its valley fills).
+        Shot {
+            name: "30_sea_of_fog_at_sunrise",
+            setup: vec![
+                set("clear"),
+                hour(6.9),
+                ("weather.tune", json!({"humidity": 0.97})),
+                advance(60.0),
+                (
+                    "weather.sea",
+                    json!({"fill": 1.0, "level_m": 75.0, "depth_m": 75.0}),
+                ),
+            ],
+            eye: DVec3::new(0.0, 200.0, 0.0),
+            target: DVec3::new(-4000.0, 40.0, 1500.0),
+            frames: 40,
+            face_moon: false,
+        },
     ]
 }
 
@@ -724,7 +745,8 @@ fn main() {
         // follows the camera a frame late.
         let over_ground = shot.name.contains("hollows")
             || shot.name.contains("lit_from_within")
-            || shot.name.contains("storm_front");
+            || shot.name.contains("storm_front")
+            || shot.name.contains("sea_of_fog");
         let away = moved.is_some() || over_ground;
         if over_ground && moved.is_none() {
             *app.world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(
@@ -766,12 +788,17 @@ fn main() {
                 json!({"at": [10_400, 0, -6000], "in_cloud": true, "now": true}),
             ));
         }
+        // A stop that fills a sea of fog by hand leaves the next one the weather's own.
+        let clear_sea = json!({"fill": null, "level_m": null, "depth_m": null});
+        call_api(&mut app.world, "weather.sea", clear_sea).expect("weather.sea");
         let setup = shot.setup.iter().map(|(api, args)| (*api, args.clone()));
         let more = more.iter().map(|(api, args)| (api.as_str(), args.clone()));
         for (api, args) in setup.chain(more) {
             match call_api(&mut app.world, api, args) {
                 // Where the mist lies, for aiming a camera at it.
-                Ok(answer) if api == "weather.mist" => eprintln!("{}: {answer}", shot.name),
+                Ok(answer) if api == "weather.mist" || api == "weather.sea" => {
+                    eprintln!("{}: {answer}", shot.name)
+                }
                 Ok(_) => {}
                 Err(e) => panic!("{api}: {e}"),
             }
