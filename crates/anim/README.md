@@ -1013,6 +1013,17 @@ compresses and stretches.
   `KNIFE_AWAY_AT`), the captive's arms spring apart, it brings them round, rubs its right
   wrist, shakes its hands out and stands free. `generated_shots cut_free <rocketbox dir>`
   is the stable yard at dusk (`FREE_OFF` makes the rope vanish, `FREE_ONLY`, `FREE_FILM`).
+- **At a door (`doors.rs`, `build/humanoid/doors.rs`).** Stand the person square to a shut
+  door `DOOR_AHEAD` from its face (× height / 1.8), the hinge on its left (`DOOR_HINGE`),
+  and fire `knock_door` (`KNOCK_SECS`: three knocks, a `knock` event at each of `KNOCKS`,
+  then a lean in to listen), `unlock_door` (`UNLOCK_SECS`: the key from the belt, pinched
+  along the fingers into `KEYHOLE`, turned twice with the forearm, `unlocked` at
+  `UNLOCKED_AT`, put away; drawn in the hand from `KEY_TAKEN_AT` to `KEY_STOWED_AT`) or
+  `open_door` (`OPEN_DOOR_SECS`: the hand round the latch handle, a lean and a push; the
+  game turns its door by `door_swing` of the clip's time, `door_handle` is where the handle
+  is at an angle, and the door swings on to `DOOR_OPEN` once let go at `DOOR_LET_GO`).
+  `generated_shots doors <rocketbox dir>` is a town street of a morning (`DOORS_OFF` lets
+  the door swing open by itself, `DOORS_ONLY`, `DOORS_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires

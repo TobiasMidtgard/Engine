@@ -20,6 +20,7 @@ pub mod crafts;
 pub mod cut_free;
 pub mod delve;
 pub mod demo;
+pub mod doors;
 pub mod drag;
 pub mod escort;
 pub mod evening;
@@ -338,6 +339,8 @@ impl Plugin for AnimationPlugin {
                     (escort::play_escort, escort::ease_escort).chain(),
                     // Cutting a captive free: the rescuer's side; the rope comes off.
                     (cut_free::play_cut, cut_free::note_cut).chain(),
+                    // At a door: knocking, unlocking, pushing it open; the key in hand.
+                    (doors::play_door, doors::show_key).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.

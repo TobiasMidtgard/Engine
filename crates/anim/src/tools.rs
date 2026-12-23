@@ -47,9 +47,11 @@ use crate::build::humanoid::{
 };
 use crate::build::humanoid::{BELL_ROPE_TOP, HORN_HELD, HORN_LENGTH, LANTERN_HELD};
 use crate::build::humanoid::{DECOY_KEY, DECOY_MIDDLE, DECOY_RADIUS, TRAP_JAWS};
+use crate::build::humanoid::{KEY_PINCH, KEY_REACH};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::delve::{LOCKPICKS_IN_HAND, LOOT_IN_HAND, MINE_PICK_IN_HAND, TORCH_IN_HAND};
+use crate::doors::KEY_IN_HAND;
 use crate::grip::{GripPresets, HeldItems};
 use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
 use crate::hunt::{HIDE_IN_HAND, SKIN_KNIFE_IN_HAND};
@@ -202,6 +204,8 @@ pub enum Tool {
     Lockpicks,
     /// A leather purse taken out of a chest, in the right hand.
     Loot,
+    /// A door key in the right fist, its shaft on out of the thumb side to the keyhole.
+    DoorKey,
     /// A smith's tongs in the left fist holding a bar (glowing while `hot`), the hammer in the
     /// right.
     Smithing {
@@ -1358,6 +1362,45 @@ pub fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec
                 ),
             ]
         }
+        Tool::DoorKey => {
+            // An iron key pinched between the thumb and the forefinger's side: its round bow
+            // flat to the thumb, the shaft on along the fingers, the bit at its tip.
+            let pinch = Vec3::new(0.0, -KEY_PINCH[0], -KEY_PINCH[1]);
+            let key = || {
+                StandardMaterial::hex(0x6b6259)
+                    .with_metallic(1.0)
+                    .with_roughness(0.45)
+            };
+            vec![
+                (
+                    "hand_r",
+                    Shape::Torus {
+                        radius: 0.016,
+                        tube: 0.004,
+                        segments: 14,
+                    },
+                    key(),
+                    pinch + Vec3::new(0.0, 0.012, -0.006),
+                    Quat::from_rotation_arc(Vec3::Y, Vec3::Z),
+                ),
+                (
+                    "hand_r",
+                    cyl(0.0042, KEY_REACH),
+                    key(),
+                    pinch - Vec3::Y * (KEY_REACH * 0.5),
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.016, 0.014, 0.004],
+                    },
+                    key(),
+                    pinch - Vec3::Y * (KEY_REACH - 0.01) - Vec3::X * 0.008,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
         Tool::Loot => {
             // A plump leather purse in the palm, its drawn neck and cord up past the thumb.
             let a = HANDLE_AXIS.normalize();
@@ -2085,6 +2128,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::MinePick)
         } else if params.get(LOCKPICKS_IN_HAND) > 0.5 {
             Some(Tool::Lockpicks)
+        } else if params.get(KEY_IN_HAND) > 0.5 {
+            Some(Tool::DoorKey)
         } else if params.get(PIKE_IN_HAND) > 0.5 {
             Some(Tool::Pike)
         } else if params.get(HOOK_IN_HAND) > 0.5 {
@@ -2327,6 +2372,7 @@ pub(crate) fn take_up_tools(
                 | Tool::Torch
                 | Tool::MinePick
                 | Tool::Lockpicks
+                | Tool::DoorKey
                 | Tool::Loot
                 | Tool::Smithing { .. }
                 | Tool::Pestle

@@ -238,6 +238,10 @@
 //!   free, he rubs his wrist and the two make off. Stills at their own moments
 //!   (`FREE_ONLY=a,b` for some), or with `FREE_FILM=1` frames at 30 fps; `FREE_OFF=1` plays
 //!   what there was before (the rope vanishes in a blink).
+//! * `doors`: a town street of a morning; she walks up to her front door, knocks and listens,
+//!   takes her key from her belt and unlocks it, pushes the door open and goes in. Stills at
+//!   their own moments (`DOORS_ONLY=a,b` for some), or with `DOORS_FILM=1` frames at 30 fps;
+//!   `DOORS_OFF=1` plays what there was before (the door swings open by itself).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -779,6 +783,10 @@ fn main() {
     }
     if mode == "cut_free" {
         cut_free(&models, &out, width, height);
+        return;
+    }
+    if mode == "doors" {
+        doors(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -17060,6 +17068,513 @@ fn cut_free(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
                 warmed = true;
             }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A town street of a morning: she walks up to her front door, knocks and listens, finds no
+/// one in, takes her key from her belt and unlocks it, pushes the door open on its hinges and
+/// goes in. `DOORS_OFF=1` plays what there was before: the door swings open by itself as she
+/// stands there.
+fn doors(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        DOOR_AHEAD, DOOR_HINGE, DOOR_WIDTH, HANDLE_ALONG, HANDLE_HEIGHT, HANDLE_OUT, KEYHOLE,
+        KNOCK_DOOR, KNOCK_SECS, KNOCKS, OPEN_DOOR, OPEN_DOOR_SECS, UNLOCK_DOOR, UNLOCK_SECS,
+        UNLOCKED_AT, door_swing,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("DOORS_OFF").is_ok();
+    let film = std::env::var("DOORS_FILM").is_ok();
+    let only = std::env::var("DOORS_ONLY").ok();
+    let mut s = stage(width, height);
+    // A morning sun, low and warm, from the right and behind the camera.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 6_500.0;
+            l.color = [1.0, 0.86, 0.7];
+            *t = Transform::default().looking_at(DVec3::new(-0.55, -0.45, -0.7), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let who = 0usize;
+    let (path, h) = &people[who];
+    let k = *h as f64 / 1.8;
+    // Where she stands at the door (facing -Z), and the door's face and hinge.
+    let at = DVec3::new(0.0, 0.0, 0.0);
+    let face = at.z - DOOR_AHEAD as f64 * k;
+    let hinge = at + DOOR_HINGE.as_dvec3() * k;
+    let width_d = DOOR_WIDTH as f64 * k;
+    let tall = 2.05 * k;
+    let wall = 0.32;
+    let (left, right) = (hinge.x, hinge.x + width_d);
+    let back = face - wall;
+    // The street (cobbles), a stone step strip along the house, the room's boards inside.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x76716a),
+            (
+                [14.0, 0.01, 1.2],
+                DVec3::new(0.0, 0.045, face + 0.6),
+                0x9a948a,
+            ),
+            (
+                [8.0, 0.01, 5.0],
+                DVec3::new(0.0, 0.045, back - 2.5),
+                0x6e4e32,
+            ),
+            (
+                [width_d as f32, 0.012, wall as f32],
+                DVec3::new(0.0, 0.046, face - wall * 0.5),
+                0x8c857a,
+            ),
+        ],
+    );
+    let plaster = 0xd9ccb0;
+    let timber = 0x4a3222;
+    let wz = face - wall * 0.5;
+    let mid = (left + right) * 0.5;
+    let mut parts = vec![
+        // The front wall round the door: left, right, over the door.
+        (
+            [5.0, 6.0, wall as f32],
+            DVec3::new(left - 2.5, 3.0, wz),
+            plaster,
+        ),
+        (
+            [5.0, 6.0, wall as f32],
+            DVec3::new(right + 2.5, 3.0, wz),
+            plaster,
+        ),
+        (
+            [width_d as f32, (6.0 - tall) as f32, wall as f32],
+            DVec3::new(mid, tall + (6.0 - tall) * 0.5, wz),
+            plaster,
+        ),
+        // The door frame's posts and lintel (timber, standing proud).
+        (
+            [0.12, tall as f32 + 0.12, 0.06],
+            DVec3::new(left - 0.06, (tall + 0.12) * 0.5, face + 0.03),
+            timber,
+        ),
+        (
+            [0.12, tall as f32 + 0.12, 0.06],
+            DVec3::new(right + 0.06, (tall + 0.12) * 0.5, face + 0.03),
+            timber,
+        ),
+        (
+            [width_d as f32 + 0.36, 0.16, 0.08],
+            DVec3::new(mid, tall + 0.14, face + 0.04),
+            timber,
+        ),
+        // Half-timbering: a sill beam, posts and a beam under the upper floor.
+        (
+            [10.0, 0.18, 0.06],
+            DVec3::new(0.0, 0.09, face + 0.03),
+            timber,
+        ),
+        (
+            [10.0, 0.2, 0.08],
+            DVec3::new(0.0, 2.75, face + 0.04),
+            timber,
+        ),
+        (
+            [0.16, 2.75, 0.06],
+            DVec3::new(-2.6, 1.37, face + 0.03),
+            timber,
+        ),
+        (
+            [0.16, 2.75, 0.06],
+            DVec3::new(2.7, 1.37, face + 0.03),
+            timber,
+        ),
+        (
+            [0.16, 3.2, 0.06],
+            DVec3::new(-4.8, 4.4, face + 0.03),
+            timber,
+        ),
+        ([0.16, 3.2, 0.06], DVec3::new(0.0, 4.4, face + 0.03), timber),
+        ([0.16, 3.2, 0.06], DVec3::new(4.8, 4.4, face + 0.03), timber),
+        // The windows either side: dark panes in timber frames, a sill each.
+        (
+            [1.1, 1.0, 0.04],
+            DVec3::new(-1.55, 1.55, face + 0.005),
+            0x1c2228,
+        ),
+        (
+            [1.1, 1.0, 0.04],
+            DVec3::new(1.65, 1.55, face + 0.005),
+            0x1c2228,
+        ),
+        (
+            [1.3, 0.08, 0.16],
+            DVec3::new(-1.55, 1.0, face + 0.08),
+            timber,
+        ),
+        (
+            [1.3, 0.08, 0.16],
+            DVec3::new(1.65, 1.0, face + 0.08),
+            timber,
+        ),
+        (
+            [0.06, 1.0, 0.05],
+            DVec3::new(-1.55, 1.55, face + 0.03),
+            timber,
+        ),
+        (
+            [0.06, 1.0, 0.05],
+            DVec3::new(1.65, 1.55, face + 0.03),
+            timber,
+        ),
+        (
+            [1.1, 0.06, 0.05],
+            DVec3::new(-1.55, 1.55, face + 0.03),
+            timber,
+        ),
+        (
+            [1.1, 0.06, 0.05],
+            DVec3::new(1.65, 1.55, face + 0.03),
+            timber,
+        ),
+        // Upstairs windows.
+        (
+            [0.9, 0.9, 0.04],
+            DVec3::new(-2.4, 4.0, face + 0.005),
+            0x1c2228,
+        ),
+        (
+            [0.9, 0.9, 0.04],
+            DVec3::new(2.4, 4.0, face + 0.005),
+            0x1c2228,
+        ),
+        // A flower box under the left window, a bench under the right, a barrel by the door.
+        (
+            [1.1, 0.2, 0.22],
+            DVec3::new(-1.55, 0.88, face + 0.12),
+            0x6a4a2e,
+        ),
+        (
+            [0.95, 0.12, 0.16],
+            DVec3::new(-1.55, 1.02, face + 0.12),
+            0x4f7a3a,
+        ),
+        (
+            [1.4, 0.06, 0.4],
+            DVec3::new(1.75, 0.45, face + 0.25),
+            0x7a5a3a,
+        ),
+        (
+            [0.08, 0.42, 0.34],
+            DVec3::new(1.15, 0.21, face + 0.25),
+            0x5a4028,
+        ),
+        (
+            [0.08, 0.42, 0.34],
+            DVec3::new(2.35, 0.21, face + 0.25),
+            0x5a4028,
+        ),
+        (
+            [0.5, 0.75, 0.5],
+            DVec3::new(-0.95, 0.375, face + 0.35),
+            0x6a4a2e,
+        ),
+        // The jetty: the upper floor overhangs the street.
+        (
+            [12.0, 0.3, 1.0],
+            DVec3::new(0.0, 2.95, face + 0.3),
+            0x5a3a26,
+        ),
+        ([12.0, 3.4, 0.3], DVec3::new(0.0, 4.6, face + 0.65), plaster),
+        // Inside: the room's back and side walls, a table and a dresser.
+        ([8.0, 2.9, 0.2], DVec3::new(0.0, 1.45, back - 5.0), 0xb8a88a),
+        (
+            [0.2, 2.9, 5.0],
+            DVec3::new(-3.2, 1.45, back - 2.5),
+            0xb0a084,
+        ),
+        ([0.2, 2.9, 5.0], DVec3::new(3.2, 1.45, back - 2.5), 0xb0a084),
+        ([8.0, 0.2, 5.4], DVec3::new(0.0, 2.95, back - 2.6), 0x5a3a26),
+        (
+            [1.4, 0.06, 0.8],
+            DVec3::new(0.9, 0.76, back - 2.6),
+            0x7a5232,
+        ),
+        (
+            [0.07, 0.73, 0.07],
+            DVec3::new(0.3, 0.365, back - 2.3),
+            0x6a4428,
+        ),
+        (
+            [0.07, 0.73, 0.07],
+            DVec3::new(1.5, 0.365, back - 2.3),
+            0x6a4428,
+        ),
+        (
+            [0.07, 0.73, 0.07],
+            DVec3::new(0.3, 0.365, back - 2.9),
+            0x6a4428,
+        ),
+        (
+            [0.07, 0.73, 0.07],
+            DVec3::new(1.5, 0.365, back - 2.9),
+            0x6a4428,
+        ),
+        (
+            [1.2, 1.9, 0.45],
+            DVec3::new(-2.2, 0.95, back - 4.6),
+            0x5e3e26,
+        ),
+        // Across the street behind the camera's back, a low wall.
+        ([14.0, 0.9, 0.4], DVec3::new(0.0, 0.45, 6.5), 0x8a8276),
+    ];
+    // Cobble rows on the street.
+    for i in 0..10 {
+        parts.push((
+            [14.0, 0.012, 0.05],
+            DVec3::new(0.0, 0.041, face + 1.4 + i as f64 * 0.5),
+            0x5f5a54,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // A lamp lit inside, seen through the open door.
+    {
+        let lamp = DVec3::new(0.9, 1.0, back - 2.6);
+        let t = Transform::from_translation(lamp);
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(
+                Shape::Sphere {
+                    radius: 0.06,
+                    segments: 10,
+                },
+                StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.6, 0.25], 8.0),
+            ),
+        ));
+        let lt = Transform::from_translation(lamp + DVec3::new(0.0, 0.3, 0.0));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.65, 0.35],
+                intensity_lm: 1800.0,
+                range: 8.0,
+                radius: 0.06,
+            },
+        ));
+    }
+    // The door: planks, two iron straps, the latch handle, a keyhole plate; each part kept by
+    // its place on the door from the hinge (along, up, out) and turned with it.
+    let iron = || {
+        StandardMaterial::hex(0x2c2a28)
+            .with_metallic(1.0)
+            .with_roughness(0.5)
+    };
+    let kf = k as f32;
+    let thick = 0.05f32;
+    let keyhole_along = (KEYHOLE.x - DOOR_HINGE.x) * kf;
+    let door_parts: Vec<([f32; 3], Vec3, StandardMaterial)> = vec![
+        (
+            [width_d as f32 - 0.01, tall as f32 - 0.01, thick],
+            Vec3::new(width_d as f32 * 0.5, tall as f32 * 0.5, -thick * 0.5),
+            StandardMaterial::hex(0x5c3a20).with_roughness(0.8),
+        ),
+        (
+            [width_d as f32 - 0.08, 0.06, 0.012],
+            Vec3::new(width_d as f32 * 0.5, 0.45 * kf, 0.006),
+            iron(),
+        ),
+        (
+            [width_d as f32 - 0.08, 0.06, 0.012],
+            Vec3::new(width_d as f32 * 0.5, 1.65 * kf, 0.006),
+            iron(),
+        ),
+        // The handle: a bar standing out on two feet.
+        (
+            [0.024, 0.17 * kf, 0.024],
+            Vec3::new(HANDLE_ALONG, HANDLE_HEIGHT, HANDLE_OUT) * kf,
+            iron(),
+        ),
+        (
+            [0.02, 0.02, HANDLE_OUT * kf],
+            Vec3::new(
+                HANDLE_ALONG * kf,
+                HANDLE_HEIGHT * kf + 0.075,
+                HANDLE_OUT * kf * 0.5,
+            ),
+            iron(),
+        ),
+        (
+            [0.02, 0.02, HANDLE_OUT * kf],
+            Vec3::new(
+                HANDLE_ALONG * kf,
+                HANDLE_HEIGHT * kf - 0.075,
+                HANDLE_OUT * kf * 0.5,
+            ),
+            iron(),
+        ),
+        // The latch's thumb press over it.
+        (
+            [0.02, 0.012, 0.05],
+            Vec3::new(HANDLE_ALONG * kf, HANDLE_HEIGHT * kf + 0.1, 0.03),
+            iron(),
+        ),
+        (
+            [0.05, 0.1, 0.006],
+            Vec3::new(keyhole_along, KEYHOLE.y * kf - 0.02, 0.003),
+            iron(),
+        ),
+    ];
+    let door: Vec<(Entity, Vec3)> = door_parts
+        .into_iter()
+        .map(|(size, off, m)| {
+            let t = Transform::from_translation(hinge + off.as_dvec3());
+            let e = s
+                .app
+                .world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(Shape::Cuboid { size }, m),
+                ))
+                .id();
+            (e, off)
+        })
+        .collect();
+    let swing_door = |s: &mut Stage, deg: f32| {
+        let r = Quat::from_rotation_y(deg.to_radians());
+        for &(e, off) in &door {
+            let mut t = s.app.world.get_mut::<Transform>(e).unwrap();
+            t.translation = hinge + (r * off).as_dvec3();
+            t.rotation = r;
+        }
+    };
+    let start = at + DVec3::new(0.6, 0.0, 4.2);
+    let her = s.person(
+        start,
+        BodyRequest::human(5600 + who as u64)
+            .with_model(path.clone())
+            .with_height(*h),
+    );
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK_UP: f64 = 3.4;
+    const KNOCK_AT: f64 = 3.9;
+    let unlock_at = KNOCK_AT + KNOCK_SECS as f64 + 0.9;
+    let open_at = unlock_at + UNLOCK_SECS as f64 + 0.3;
+    let in_at = open_at + OPEN_DOOR_SECS as f64 - 0.5;
+    const IN_SECS: f64 = 2.8;
+    let last = in_at + IN_SECS + 0.8;
+    let inside = at + DVec3::new(0.15, 0.0, -2.9 * k);
+    let stills: Vec<(&str, f64)> = vec![
+        ("street", 2.0),
+        ("knock", KNOCK_AT + KNOCKS[1] as f64),
+        ("listen", KNOCK_AT + 2.0),
+        ("key", unlock_at + UNLOCKED_AT as f64),
+        ("push", open_at + 1.3),
+        ("open", open_at + 2.2),
+        ("in", in_at + 1.2),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.8;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // Up the street to the door, then (the door open) in across the threshold.
+        let u = ease(t / WALK_UP);
+        let w = ease((t - in_at) / IN_SECS);
+        let pos = start.lerp(at, u).lerp(inside, w);
+        let dir = if t < WALK_UP { at - start } else { inside - at };
+        let facing = dir.x.atan2(-dir.z) as f32;
+        let settle = ease((t - WALK_UP + 0.8) / 0.8) as f32;
+        let yaw = if t < in_at {
+            -facing * (1.0 - settle)
+        } else {
+            -facing
+        };
+        {
+            let mut tr = s.app.world.get_mut::<Transform>(her).unwrap();
+            tr.translation = pos;
+            tr.rotation = Quat::from_rotation_y(yaw);
+        }
+        if !before {
+            if now(KNOCK_AT) {
+                trigger(&mut s, her, KNOCK_DOOR);
+            }
+            if now(unlock_at) {
+                trigger(&mut s, her, UNLOCK_DOOR);
+            }
+            if now(open_at) {
+                trigger(&mut s, her, OPEN_DOOR);
+            }
+        }
+        let deg = door_swing((t - open_at).max(0.0) as f32);
+        swing_door(&mut s, deg);
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                let c = DVec3::new(pos.x * 0.5, 0.0, (pos.z * 0.5).max(-0.6));
+                s.shoot(
+                    &out.join(format!(
+                        "doors_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    c + DVec3::new(2.2, 1.6, 3.6),
+                    c + DVec3::new(-0.3, 1.1, -0.6),
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "street" => (DVec3::new(2.6, 1.7, 6.0), DVec3::new(-0.2, 1.3, 0.0)),
+                // From her right, close: the fist on the door, the key in the lock.
+                // Close in at the lock from beside the door.
+                "key" => (
+                    at + DVec3::new(0.95, 1.4, -0.05),
+                    at + DVec3::new(0.1, 1.1, -0.36),
+                ),
+                "knock" | "listen" => (
+                    at + DVec3::new(1.5, 1.5, 0.55),
+                    at + DVec3::new(0.0, 1.2, -0.3),
+                ),
+                "push" | "open" => (
+                    at + DVec3::new(1.4, 1.6, 2.2),
+                    at + DVec3::new(-0.1, 1.1, -0.6),
+                ),
+                _ => (
+                    at + DVec3::new(0.9, 1.6, 3.2),
+                    at + DVec3::new(0.0, 1.2, -2.0),
+                ),
+            };
+            // Twice: a prop just taken up shows only from the second view on.
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
             s.shoot(&out.join(format!("{name}.png")), eye, target);
         }
     }
