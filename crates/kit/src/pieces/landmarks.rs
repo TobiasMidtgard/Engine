@@ -8,10 +8,52 @@ use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus};
 use engine_render::{Mesh, Vertex};
 
+use super::home::grain;
+use super::props::sack;
 use super::water::lantern_body;
 use crate::KitPiece;
 use crate::build::Builder;
 use crate::mats::Mat;
+use crate::pattern::Art;
+
+/// A crate of slats, `size` over all, with a gap between them; `shut` has its lid on.
+fn slats(b: &mut Builder, size: Vec3, shut: bool) {
+    let (half, t) = (size * 0.5, 0.018);
+    let step = size.y / 3.0;
+    for side in [-1.0f32, 1.0] {
+        for i in 0..3 {
+            let y = step * (i as f32 + 0.5);
+            b.vary(0.2);
+            b.cube(
+                Mat::Planks,
+                Vec3::new(size.x, step - 0.016, t),
+                Vec3::new(0.0, y, side * (half.z - t * 0.5)),
+            );
+            b.cube(
+                Mat::Planks,
+                Vec3::new(t, step - 0.016, size.z - t * 2.0),
+                Vec3::new(side * (half.x - t * 0.5), y, 0.0),
+            );
+        }
+        for x in [-1.0f32, 1.0] {
+            let at = Vec3::new(x * (half.x - 0.035), half.y, side * (half.z + 0.006));
+            b.cube(Mat::Planks, Vec3::new(0.05, size.y, 0.014), at);
+        }
+    }
+    let y = if shut { size.y } else { size.y * 0.62 };
+    let wide = Vec3::new(size.x - t * 2.0, 0.02, size.z - t * 2.0);
+    b.vary(0.2);
+    b.cube(Mat::Planks, wide, Vec3::Y * (y - 0.012));
+    if !shut {
+        // Fruit, in one heap.
+        for _ in 0..6 {
+            let at = Vec3::new(b.rng.s() * half.x * 0.7, y + 0.03, b.rng.s() * half.z * 0.7);
+            b.vary(0.2);
+            b.ball(Mat::Apple, b.rng.range(0.045, 0.06), at, 6);
+        }
+    }
+    b.plain();
+}
 
 /// Market tent flag: bare, with nothing under it (without it: a trestle of goods and a
 /// paper lantern).
@@ -145,7 +187,7 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
     };
     b.tinted(color);
     b.add(
-        Mat::Sailcloth,
+        Mat::Drawn(Art::Tent),
         &cloth(14, 14, &top, &worn),
         Vec3::ZERO,
         Quat::IDENTITY,
@@ -162,26 +204,43 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
             let tongue = 0.62 + 0.38 * (u * 7.0 * PI).sin().abs();
             edge - Vec3::Y * (0.19 * v * tongue)
         };
-        let dark = |_: f32, v: f32| Vec3::splat(0.74 - 0.14 * v);
-        b.add(
-            Mat::Sailcloth,
-            &cloth(21, 1, &hem, &dark),
-            Vec3::ZERO,
-            Quat::IDENTITY,
-        );
+        let dark = |_: f32, v: f32| Vec3::splat(0.82 - 0.12 * v);
+        let mut strip = cloth(28, 1, &hem, &dark);
+        // (Cut from the same strips: the drawing's own edge goes on down it.)
+        for v in &mut strip.vertices {
+            v.uv[1] = 0.93 + 0.07 * v.uv[1];
+        }
+        b.add(Mat::Drawn(Art::Tent), &strip, Vec3::ZERO, Quat::IDENTITY);
     }
-    // Poles, a hand outside the cloth's corners at the foot, and a line down from each.
-    b.tinted(Vec3::new(0.62, 0.54, 0.45));
+    // Poles cut in the woods and peeled, a hand outside the cloth's corners at the foot, the
+    // cloth lashed to them, and a line down from each.
     for a in 0..4 {
         let c = corner(a);
         let out = Vec3::new(c.x.signum(), 0.0, c.z.signum());
         let foot = c.with_y(0.0) + out * 0.05;
-        b.rod(Mat::Bamboo, foot, c + Vec3::Y * 0.16, 0.034, 7);
+        let head = c + Vec3::Y * 0.16;
+        // (No sapling is straight: it bows a finger's width on the way up.)
+        let bow = Vec3::new(b.rng.s(), 0.0, b.rng.s()) * 0.022;
+        let mid = foot.lerp(head, 0.55) + bow;
+        grain(b, 0.8, 1.25);
+        b.rod(Mat::Beam, foot, mid, 0.038, 8);
+        b.rod(
+            Mat::Beam,
+            mid - (mid - foot).normalize() * 0.012,
+            head,
+            0.033,
+            8,
+        );
+        b.plain();
+        for (y, r) in [(-0.05, 0.042), (0.012, 0.045)] {
+            let at = c + Vec3::Y * y;
+            b.rod(Mat::Rope, at, at + Vec3::Y * 0.036, r, 8);
+        }
         b.solids.push(crate::build::Solid {
             center: b.point(foot + Vec3::Y * eave * 0.5),
             rot: Quat::IDENTITY,
             half: Vec3::new(0.05, eave * 0.5, 0.05),
-            mat: Mat::Bamboo,
+            mat: Mat::Beam,
         });
         if b.rng.f() < 0.6 {
             let peg = foot + out * Vec3::new(b.rng.range(0.2, 0.42), 0.0, b.rng.range(0.2, 0.42));
@@ -189,13 +248,15 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
         }
     }
     // A king pole's top through the peak, with a scrap of the cloth on it.
+    grain(b, 0.8, 1.2);
     b.rod(
-        Mat::Bamboo,
+        Mat::Beam,
         Vec3::Y * (h - 0.12),
         Vec3::Y * (h + 0.38),
         0.022,
-        6,
+        7,
     );
+    b.plain();
     let turn = b.rng.f() * TAU;
     let flag = |u: f32, v: f32| {
         Vec3::new(
@@ -244,12 +305,12 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
         )
     };
     b.tinted(other * 0.8);
-    b.add(
-        Mat::Sailcloth,
-        &cloth(24, 2, &runner, &plain),
-        Vec3::ZERO,
-        Quat::IDENTITY,
-    );
+    let mut spread = cloth(24, 2, &runner, &plain);
+    // (Out of the same bolt as a tent's side, near its hem.)
+    for v in &mut spread.vertices {
+        v.uv = [0.15 + 0.7 * v.uv[0], 0.7 + 0.16 * v.uv[1]];
+    }
+    b.add(Mat::Drawn(Art::Tent), &spread, Vec3::ZERO, Quat::IDENTITY);
     let wares = [
         (Mat::Apple, [1.0, 1.0, 1.0]),
         (Mat::Wicker, [1.0, 0.95, 0.85]),
@@ -277,25 +338,31 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
             b.ball(mat, r, at + spot, 7);
         }
     }
-    // Sacks and a crate on the deck at its sides.
+    // Sacks and crates on the deck at its sides, one sack in three open.
     for side in [-1.0f32, 1.0] {
         let x = side * (w * 0.5 - 0.42);
         for i in 0..1 + b.rng.pick(3) {
             let z = d * 0.24 - i as f32 * 0.5 + b.rng.s() * 0.06;
-            b.vary(0.2);
+            let at = Vec3::new(x, 0.0, z);
             if b.rng.f() < 0.5 {
-                let s = b.rng.range(0.36, 0.5);
+                let s = b.rng.range(0.36, 0.48);
+                let size = Vec3::new(s, s * 0.8, s * 0.9);
                 let turn = Quat::from_rotation_y(b.rng.s() * 0.3);
-                b.solid(Mat::Planks, Vec3::splat(s), Vec3::new(x, s * 0.5, z), turn);
+                let shut = b.rng.f() < 0.5;
+                b.at(at, turn, |b| {
+                    slats(b, size, shut);
+                    let middle = Vec3::Y * size.y * 0.5;
+                    b.solid(Mat::Planks, size, middle, Quat::IDENTITY);
+                });
             } else {
-                let at = Vec3::new(x, 0.17, z);
-                b.soft(
-                    Mat::Linen,
-                    Vec3::new(0.38, 0.36, 0.34),
-                    0.14,
-                    at,
-                    Quat::IDENTITY,
-                );
+                let turn = Quat::from_rotation_y(b.rng.range(-PI, PI));
+                let heaps = [
+                    (Mat::Hay, Vec3::new(1.0, 0.85, 0.6)),
+                    (Mat::Linen, Vec3::new(0.85, 0.8, 0.7)),
+                    (Mat::Hay, Vec3::new(0.75, 0.4, 0.22)),
+                ];
+                let open = (b.rng.pick(3) == 0).then(|| heaps[b.rng.pick(heaps.len())]);
+                sack(b, at, turn, open);
             }
         }
     }
@@ -911,7 +978,7 @@ mod tests {
             let hem = b
                 .meshes
                 .iter()
-                .filter(|(m, _, _)| *m == Mat::Sailcloth)
+                .filter(|(m, _, _)| *m == Mat::Drawn(Art::Tent))
                 .flat_map(|(_, _, m)| m.vertices.iter())
                 .map(|v| Vec3::from(v.position))
                 .filter(|p| p.x.abs() < 0.6 && p.z > 1.5)

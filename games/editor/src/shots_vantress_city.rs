@@ -2110,13 +2110,10 @@ fn yard(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, cranes:
             for k in if shade { 1 } else { 0 }..3 {
                 let at = v(-3.8 + 3.8 * k as f64 + (u(52 + k) - 0.5) * 0.5, 0.0, -2.0);
                 let yaw = quarter + (u(55 + k) - 0.5) * 0.24;
-                part(
-                    world,
-                    stall(sizes, hash(i, j, 70 + k)),
-                    local(c, turns, at),
-                    yaw,
-                    (0.95 + 0.1 * u(58 + k)) as f32,
-                );
+                let s = 0.95 + 0.1 * u(58 + k);
+                let cloth = stall(sizes, hash(i, j, 70 + k));
+                part(world, cloth, local(c, turns, at), yaw, s as f32);
+                wares(world, local(c, turns, at), yaw, s, hash(i, j, 190 + k));
                 let before = at + v((u(61 + k) - 0.5) * 1.6, 0.0, 1.8);
                 good(world, b'K', local(c, turns, before), hash(i, j, 64 + k));
             }
@@ -2169,6 +2166,18 @@ fn plaza() -> (DVec3, DVec3) {
     let b = centre(SQUARE.2, SQUARE.3);
     let reach = DVec3::new((b.x - a.x + RAFT.0) * 0.5, 0.0, (b.z - a.z + RAFT.1) * 0.5);
     ((a + b) * 0.5, reach)
+}
+
+/// What the stall at `at` sells, `s` times the model's size and looking along `yaw`: trays on
+/// its counter, and a row of the same trade's goods on the ledge behind the seller. (Five
+/// trades, each made once for the whole city: `h` picks one.)
+fn wares(world: &mut World, at: DVec3, yaw: f64, s: f64, h: u32) {
+    let own = |y: f64, z: f64| at + DQuat::from_rotation_y(yaw) * DVec3::new(0.0, y, z) * s;
+    let trade = h % 5;
+    let trays = KitPiece::new("wares", L).sized([2.2, 0.5, 0.7]).seed(trade);
+    kit(world, trays, own(0.722, 0.3), yaw);
+    let row = KitPiece::new("wares", L).sized([2.1, 0.4, 0.2]).seed(trade);
+    kit(world, row, own(1.004, -0.69), yaw);
 }
 
 /// The market's stalls, in three rings round the statue with walks between, open on the four
@@ -2251,6 +2260,7 @@ fn square(world: &mut World, sizes: &Sizes) {
         let s = 0.95 + 0.12 * (jitter(21) + 0.5);
         let cloth = stall(sizes, hash(k, ring, 81));
         part(world, cloth, at, yaw, s as f32);
+        wares(world, at, yaw, s, hash(k, ring, 191));
         let side = DQuat::from_rotation_y(yaw) * v(2.1, 0.0, 0.3 + jitter(3));
         good(world, b'K', at + side, h);
         if h & 1 == 0 {

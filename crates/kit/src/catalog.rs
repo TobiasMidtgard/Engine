@@ -215,6 +215,8 @@ pub const CATALOG: &[PieceInfo] = &[
         "A fishing net drying over a cane pole on two trestles, floats along its hem (x = the rack's length)."),
     p("timber_stack", "Timber stack", "☰", STREET, Snap::Free, false, [3.2, 0.5, 0.9],
         "Sawn planks seasoning in layers on bearers, offcuts at the end (x = the planks' length). With a sawhorse: a plank half cut on a trestle before it."),
+    p("wares", "Goods for a counter", "🧺", STREET, Snap::Free, false, [2.3, 0.5, 0.7],
+        "What a stall sells, laid out in trays: greens, bread, cheese, fish or pots, a balance to weigh them on, more on boxes behind. Set it on a counter, a table or a shelf that is there already. R rolls the trade (x = length, z = depth: on a narrow shelf the goods stand in one row)."),
     p("cook_stand", "Cook stand", "🍲", STREET, Snap::Free, false, [2.0, 2.3, 1.3],
         "A street cook's clay stove with its fire showing, a pot of broth, a table of bowls and flat bread, a stool and a paper lantern on a cane: it glows after dark."),
     p("shop_sign", "Shop sign", "📛", STREET, Snap::Free, false, [0.3, 3.0, 1.2],

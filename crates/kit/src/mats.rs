@@ -577,6 +577,8 @@ pub fn material(m: Mat) -> StandardMaterial {
             m
         }
         Mat::Drawn(Art::Page { .. }) => hex(0xffffff).with_roughness(0.9),
+        // (Thin: a lamp under it glows through.)
+        Mat::Drawn(Art::Tent) => hex(0xffffff).with_roughness(0.9).with_subsurface(0.85),
         Mat::Drawn(_) => hex(0xffffff).with_roughness(0.92).with_subsurface(0.2),
         Mat::Gilt => hex(0xe0ab3a).with_metallic(0.2).with_roughness(0.5),
         Mat::Banner => hex(0x23407a).with_roughness(0.9).with_subsurface(0.2),

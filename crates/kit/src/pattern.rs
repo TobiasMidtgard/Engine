@@ -36,6 +36,9 @@ pub enum Art {
     Page { left: bool },
     /// A market awning: seams, stripes, rain marks and a patch.
     Awning(u8),
+    /// A market tent's undyed cloth, all four sides of it as seen from above: its colour is
+    /// the piece's own.
+    Tent,
     /// The coarse cloth down the front of a counter.
     Skirt(u8),
     /// A fire's tongues, one of [`FLAME_FRAMES`] moments.
@@ -213,6 +216,7 @@ impl Art {
             Art::AltarCloth(_) => (256, 640, Vec2::new(0.56, 1.45)),
             Art::Page { .. } => (192, 256, Vec2::new(0.19, 0.25)),
             Art::Awning(_) => (640, 384, Vec2::new(2.78, 1.7)),
+            Art::Tent => (608, 608, Vec2::new(3.3, 3.3)),
             Art::Skirt(_) => (640, 224, Vec2::new(2.58, 0.8)),
             Art::Flame(_) => (96, 160, Vec2::new(0.6, 1.0)),
             Art::Shaft => (64, 256, Vec2::new(4.0, 90.0)),
@@ -302,6 +306,7 @@ impl Art {
             }
             Art::Page { left } => page(left, x, y, m),
             Art::Awning(k) => canvas(k, u, v, m),
+            Art::Tent => tent(x - m.x * 0.5, y - m.y * 0.5, m.x * 0.5),
             Art::Skirt(k) => {
                 let band = (0.84..0.92).contains(&v);
                 let c = if band { awning(k) } else { CREAM * 0.9 };
@@ -1061,6 +1066,64 @@ fn canvas(k: u8, u: f32, v: f32, m: Vec2) -> Vec3 {
     c * linen(x, y, 0.09) * stain(x, y, 53)
 }
 
+/// A tent's cloth at (`x`, `z`) from its peak, `half` from there to its hem: on each side
+/// strips sewn side by side from the hem up, a rope sewn into every hip, a few patches, and
+/// what the rain has run down and left standing along the hem.
+fn tent(x: f32, z: f32, half: f32) -> Vec3 {
+    let (out, along, side) = if x.abs() > z.abs() {
+        (x.abs(), z, i32::from(x > 0.0))
+    } else {
+        (z.abs(), x, 2 + i32::from(z > 0.0))
+    };
+    let r = out / half;
+    const STRIP: f32 = 0.41;
+    let s = along / STRIP + 0.5;
+    let (i, across) = (s.floor(), s - s.floor());
+    let mut c = Vec3::new(0.93, 0.85, 0.69) * (0.9 + 0.18 * hash(i as i32, side, 60));
+    // The seam between two strips: a double thickness, its thread to be seen beside it.
+    let seam = across.min(1.0 - across) * STRIP;
+    if seam < 0.01 {
+        c *= 0.7;
+    } else if seam < 0.018 && (out / 0.03).fract() < 0.5 {
+        c *= 1.12;
+    }
+    // Patches somebody sewed over tears.
+    for k in 0..5 {
+        let at = Vec2::new(hash(k, 1, 61) - 0.5, hash(k, 2, 61) - 0.5) * half * 1.7;
+        let (sin, cos) = (hash(k, 3, 61) * 0.5 - 0.25).sin_cos();
+        let d = Vec2::new(x, z) - at;
+        let d = Vec2::new(d.x * cos + d.y * sin, d.y * cos - d.x * sin).abs();
+        let room = Vec2::new(0.09 + 0.07 * hash(k, 4, 61), 0.08 + 0.05 * hash(k, 5, 61));
+        let edge = (room.x - d.x).min(room.y - d.y);
+        if edge > 0.0 {
+            let cloth = [0.62, 1.12, 0.8][k as usize % 3];
+            c = Vec3::new(0.86, 0.8, 0.68) * cloth * if edge < 0.011 { 0.68 } else { 1.0 };
+        }
+    }
+    let hip = (x.abs() - z.abs()).abs() * std::f32::consts::FRAC_1_SQRT_2;
+    let rope = ramp(0.03, 0.012, hip);
+    c *= 1.0 - 0.42 * rope;
+    // Bleached toward the peak; rain has run down from it and stood along the hem.
+    c *= 1.0 + 0.14 * ramp(0.7, 0.0, r);
+    let salt = 62 + side;
+    let run = noise(Vec2::new(along * 21.0, out * 1.5), salt, 0);
+    let run = ramp(0.5, 0.88, run) * ramp(0.05, 0.75, r);
+    let stood = ramp(
+        0.8,
+        1.0,
+        r + 0.08 * (noise(Vec2::new(along * 6.0, 0.0), salt, 0) - 0.5),
+    );
+    let grime = Vec3::new(0.3, 0.26, 0.19);
+    c = c.lerp(grime, (0.42 * run + 0.5 * stood).min(0.72));
+    // Mould in the folds near the hem.
+    let mould = noise(Vec2::new(x * 34.0, z * 34.0), 67, 0) * noise(Vec2::new(x, z) * 5.0, 68, 0);
+    c *= 1.0 - 0.34 * ramp(0.36, 0.72, mould) * ramp(0.35, 0.9, r);
+    if half - out < 0.022 {
+        c *= 0.76;
+    }
+    c * linen(x, z, 0.09) * stain(x, z, 69)
+}
+
 /// Whitewash with red bands. Rain draws the dirt down from the gallery in streaks, moss and
 /// spray darken the foot, and under old paint the render shows.
 fn tower(u: f32, v: f32, y: f32, k: u8) -> Vec3 {
@@ -1253,7 +1316,7 @@ fn flame(u: f32, v: f32, f: u8) -> Vec4 {
 mod tests {
     use super::*;
 
-    const ALL: [Art; 37] = [
+    const ALL: [Art; 38] = [
         Art::Blanket(0),
         Art::Rug(1),
         Art::Banner(1),
@@ -1265,6 +1328,7 @@ mod tests {
         Art::Page { left: true },
         Art::Page { left: false },
         Art::Awning(0),
+        Art::Tent,
         Art::Skirt(1),
         Art::Flame(3),
         Art::Shaft,

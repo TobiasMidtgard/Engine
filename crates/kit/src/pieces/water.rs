@@ -1357,7 +1357,7 @@ pub fn lantern_body(b: &mut Builder, at: Vec3) {
         let r = (0.225f32 * 0.225 - (y * 0.7) * (y * 0.7)).max(0.01).sqrt();
         b.add(
             Mat::LacquerRed,
-            &torus(r, 0.008, 16),
+            &cylinder(r + 0.007, r + 0.007, 0.015, 16),
             at + Vec3::Y * y,
             Quat::IDENTITY,
         );

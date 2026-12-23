@@ -61,6 +61,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "anvil" => home::anvil(p, b),
         "counter" => home::counter(p, b),
         "stall" => square::stall(p, b),
+        "wares" => square::wares(p, b),
         "barrel" => square::barrel(p, b),
         "crate" => square::crate_box(p, b),
         "lamp" => square::lamp(p, b),

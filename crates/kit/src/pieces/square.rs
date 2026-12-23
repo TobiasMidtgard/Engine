@@ -12,6 +12,7 @@ use super::home::{
     bowl, candle, cask_body, cushion, fire_sheet, grain, jug, lathe, loaf, plank_top, round_fruit,
 };
 use super::landmarks::{cloth, strokes};
+use super::props::sack;
 use crate::KitPiece;
 use crate::build::Builder;
 use crate::mats::Mat;
@@ -181,9 +182,9 @@ fn fish(b: &mut Builder, at: Vec3, len: f32, turn: f32) {
 /// A round of cheese at `at`, one with a wedge cut from it.
 fn cheese(b: &mut Builder, at: Vec3, r: f32, cut: bool) {
     let rind = [
-        Vec3::new(0.62, 0.36, 0.07),
-        Vec3::new(0.5, 0.09, 0.05),
-        Vec3::new(0.72, 0.6, 0.38),
+        Vec3::new(0.5, 0.33, 0.13),
+        Vec3::new(0.33, 0.1, 0.06),
+        Vec3::new(0.6, 0.5, 0.34),
     ][b.rng.pick(3)];
     let h = r * 0.62;
     let (from, to) = if cut {
@@ -191,7 +192,7 @@ fn cheese(b: &mut Builder, at: Vec3, r: f32, cut: bool) {
     } else {
         (0.0, TAU)
     };
-    let n = 14;
+    let n = if r > 0.06 { 22 } else { 12 };
     let mut poly = Vec::new();
     for i in 0..=n {
         let a = from + (to - from) * i as f32 / n as f32;
@@ -232,6 +233,20 @@ enum Trade {
     Dairy,
     Fish,
     Potter,
+}
+
+impl Trade {
+    /// The trade a piece's seed picks: the next seed sells something else, and so does the
+    /// same seed in its next layout.
+    fn of(seed: u32) -> Self {
+        [
+            Self::Greens,
+            Self::Baker,
+            Self::Dairy,
+            Self::Fish,
+            Self::Potter,
+        ][(seed as usize % 25 + seed as usize / 25) % 5]
+    }
 }
 
 /// A shallow tray of boards at `at`, tipped toward the buyer, with `fill` in its frame (its
@@ -390,13 +405,7 @@ fn goods(b: &mut Builder, trade: Trade, kind: usize, w: f32, d: f32) {
 /// behind, crates and a sack at the seller's feet. `seed % 25` picks the awning's dye, the
 /// layout the trade: greens, bread, cheese, fish or pots.
 pub fn stall(p: &KitPiece, b: &mut Builder) {
-    let trade = [
-        Trade::Greens,
-        Trade::Baker,
-        Trade::Dairy,
-        Trade::Fish,
-        Trade::Potter,
-    ][(p.seed as usize % 25 + p.seed as usize / 25) % 5];
+    let trade = Trade::of(p.seed);
     let dyes = (p.seed % 25 % 6) as u8;
     let (hx, back, front) = (1.22, -0.7, 0.78);
     let (high, low) = (2.56, 2.18);
@@ -577,14 +586,114 @@ pub fn stall(p: &KitPiece, b: &mut Builder) {
             slat_box(b, Vec3::new(0.5, 0.35, 0.36), false)
         });
     }
-    b.tinted(Vec3::new(0.62, 0.5, 0.33));
-    b.add(
-        Mat::Linen,
-        &cushion(Vec3::new(0.4, 0.42, 0.34), 0.0, 0.03, k, 10),
-        Vec3::new(-0.42, 0.2, -0.45),
-        Quat::from_rotation_y(0.4),
-    );
-    b.plain();
+    let at = Vec3::new(-0.42, 0.0, -0.45);
+    sack(b, at, Quat::from_rotation_y(0.4), None);
+}
+
+/// Goods laid out for sale on a counter, a table or a shelf that stands there already: the
+/// piece's foot is the counter's top, x its length and z its depth. On a deep one trays tipped
+/// toward the buyers (+z), a balance in one place and more trays up on boxes behind; on a
+/// shelf less than a hand's length deep one row of things. The seed picks the trade.
+pub fn wares(p: &KitPiece, b: &mut Builder) {
+    let Vec3 { x: w, z: d, .. } = p.size();
+    let trade = Trade::of(p.seed);
+    if d < 0.36 {
+        shelf_row(b, trade, w, d);
+        return;
+    }
+    let n = ((w / 0.5) as usize).max(1);
+    let bay = w / n as f32;
+    let deep = (d - 0.06).min(0.42);
+    let ahead = d * 0.5 - deep * 0.5;
+    // (On a short counter there is no room to spare for the balance.)
+    let scale_at = if n > 2 {
+        (p.seed as usize * 3 + 1) % n
+    } else {
+        n
+    };
+    for i in 0..n {
+        let x = (i as f32 - (n - 1) as f32 * 0.5) * bay + b.rng.s() * 0.012;
+        let kind = i + b.rng.pick(2);
+        if i == scale_at {
+            balance(b, Vec3::new(x, 0.0, ahead - 0.1));
+        } else {
+            tray(b, Vec3::new(x, 0.045, ahead), 0.45, deep, |b| {
+                goods(b, trade, kind, 0.45, deep)
+            });
+        }
+        // More behind them, up on a box, where the counter is deep enough for two rows.
+        let left = d - deep;
+        if left > 0.24 && i % 2 == 1 {
+            let z = -d * 0.5 + left * 0.5;
+            grain(b, 0.6, 0.8);
+            b.cube(
+                Mat::Planks,
+                Vec3::new(0.42, 0.13, left - 0.03),
+                Vec3::new(x, 0.065, z),
+            );
+            tray(b, Vec3::new(x, 0.165, z), 0.45, left, |b| {
+                goods(b, trade, kind + 1, 0.45, left)
+            });
+        }
+    }
+}
+
+/// One row of a trade's goods along a shelf `w` long and `d` deep, unevenly spaced, here and
+/// there a gap where something has been sold.
+fn shelf_row(b: &mut Builder, trade: Trade, w: f32, d: f32) {
+    let step = match trade {
+        Trade::Greens => 0.2,
+        Trade::Baker => 0.24,
+        Trade::Dairy | Trade::Fish => 0.26,
+        Trade::Potter => 0.21,
+    };
+    let n = ((w / step) as usize).max(1);
+    let fat = d * 0.5 - 0.01;
+    for i in 0..n {
+        if n > 3 && b.rng.f() < 0.16 {
+            continue;
+        }
+        let x = (i as f32 - (n - 1) as f32 * 0.5) * (w / n as f32) + b.rng.s() * 0.02;
+        let at = Vec3::new(x, 0.0, b.rng.s() * 0.008);
+        let turn = b.rng.range(0.0, TAU);
+        match (trade, i % 3) {
+            (Trade::Greens, 1) => {
+                // A few onions huddled together.
+                for j in 0..4 {
+                    let a = turn + j as f32 * FRAC_PI_2;
+                    let by = Vec3::new(a.cos(), 0.0, a.sin()) * 0.045;
+                    round_fruit(b, at + by, 0.034, Vec3::new(0.62, 0.37, 0.14), false);
+                }
+            }
+            (Trade::Greens, _) => {
+                cabbage(b, at, 0.078f32.min(fat), Vec3::new(0.95, 1.25, 0.75));
+            }
+            (Trade::Baker, k) => loaf(b, at, k == 1, turn * 0.06),
+            (Trade::Dairy, k) => {
+                cheese(b, at, [0.095f32, 0.08, 0.09][k].min(fat), k == 1);
+                if k == 0 {
+                    cheese(b, at + Vec3::Y * 0.066, 0.07f32.min(fat), false);
+                }
+            }
+            // A fishmonger's bowls, for what is sold by the measure.
+            (Trade::Fish, k) => {
+                let glaze = [Vec3::new(0.32, 0.4, 0.38), Vec3::new(0.6, 0.56, 0.46)];
+                for j in 0..=k {
+                    let up = Vec3::Y * 0.028 * j as f32;
+                    bowl(b, at + up, 0.095f32.min(fat), Mat::Ceramic, glaze[j % 2]);
+                }
+            }
+            (Trade::Potter, k) => {
+                let glaze = [
+                    Vec3::new(0.32, 0.4, 0.28),
+                    Vec3::new(0.5, 0.26, 0.11),
+                    Vec3::new(0.22, 0.3, 0.42),
+                    Vec3::new(0.75, 0.68, 0.52),
+                ][(i + b.rng.pick(2)) % 4];
+                jug(b, at, [0.26, 0.17, 0.21][k], turn, glaze);
+            }
+        }
+    }
 }
 
 /// A brass balance standing at `at`: a stem, a beam and two pans on chains.
@@ -1901,6 +2010,7 @@ mod tests {
     fn it_stands_on_the_ground_in_its_place() {
         for (key, room, most) in [
             ("stall", [1.5, 2.75, 1.3], 34_000),
+            ("wares", [1.25, 0.6, 0.42], 20_000),
             ("barrel", [0.4, 0.95, 0.4], 4_000),
             ("crate", [0.42, 0.75, 0.42], 4_000),
             ("lamp", [0.7, 3.1, 0.35], 4_000),

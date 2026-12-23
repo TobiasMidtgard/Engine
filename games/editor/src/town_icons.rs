@@ -423,7 +423,8 @@ mod tests {
 
     /// Every piece of the palette and every blueprint has a picture that fills its tile.
     /// (`TOWN_ICONS=<folder>` writes them there, to be looked at, `TOWN_ICONS_SIZE` pixels
-    /// wide; `TOWN_ICONS_ONLY="tent,Abbey"` only those, every piece in all its kinds.)
+    /// wide; `TOWN_ICONS_ONLY="tent,Abbey"` only those, every piece in all its kinds
+    /// and its first five seeds.)
     #[test]
     fn everything_in_the_palette_has_a_picture() {
         let folder = std::env::var("TOWN_ICONS").ok();
@@ -462,7 +463,16 @@ mod tests {
             let scene = crate::town_settle::picture(*k);
             (k.label().to_string(), scene)
         });
-        let all = pieces.chain(kinds).chain(plans).chain(places);
+        // (And what the dice make of a piece that is looked at: its next four seeds.)
+        let rolls = crate::kit::PIECES.iter().filter(|_| only.is_some());
+        let rolls = rolls.flat_map(|p| {
+            (1..5).map(|seed| {
+                let piece = KitPiece::new(p.key, Style::Timber).seed(seed);
+                let key = format!("{}.seed_{seed}", p.key);
+                (key, vec![(piece, Transform::IDENTITY)])
+            })
+        });
+        let all = pieces.chain(kinds).chain(rolls).chain(plans).chain(places);
         for (key, scene) in all.filter(|(key, _)| wanted(key)) {
             let scene: Scene = scene;
             let pixels = draw(&scene, 64, &mut arts);

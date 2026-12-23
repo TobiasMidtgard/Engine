@@ -3,8 +3,9 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use engine_core::math::{Quat, Vec3};
+use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus};
+use engine_render::{Mesh, Vertex};
 
 use crate::build::Builder;
 use crate::mats::Mat;
@@ -396,17 +397,91 @@ fn wheel(b: &mut Builder, at: Vec3, r: f32) {
     }
 }
 
-/// A sack tied at the neck, lying or standing.
-fn sack(b: &mut Builder, at: Vec3, rot: Quat) {
-    b.vary(0.1);
-    b.add(
-        Mat::Linen,
-        &engine_render::mesh::rounded_cuboid(Vec3::new(0.42, 0.62, 0.32), 0.13, 3),
-        at,
-        rot,
-    );
-    let neck = at + rot * Vec3::new(0.0, 0.36, 0.0);
-    b.add(Mat::Rope, &cylinder(0.05, 0.03, 0.12, 6), neck, rot);
+/// Jute, as what [`Mat::Linen`] is dyed with.
+const JUTE: Vec3 = Vec3::new(0.52, 0.4, 0.25);
+
+/// A bag that stands on its foot, as wide at each height as `profile` (radius, height) says:
+/// flatter from front to back, lumpy, in folds toward its neck and leaning by `lean`.
+fn bag(profile: &[[f32; 2]], k: f32, lean: f32) -> Mesh {
+    const ROUND: usize = 14;
+    let mut mesh = Mesh::default();
+    for &[r, y] in profile {
+        let gathered = ((y - 0.28) / 0.2).clamp(0.0, 1.0);
+        for s in 0..=ROUND {
+            let a = TAU * s as f32 / ROUND as f32;
+            let lumps = 0.035 * (a * 2.0 + k).sin() + 0.03 * (a * 3.0 + y * 9.0 + k * 2.0).sin();
+            let folds = 0.12 * gathered * (a * 4.0 + k * 3.0).sin();
+            let r = r * (1.0 + lumps + folds);
+            let at = Vec3::new(a.cos() * r + lean * y * y, y, a.sin() * r * 0.84);
+            mesh.vertices
+                .push(Vertex::new(at, Vec3::Y, Vec2::new(a * 0.2, y)));
+        }
+    }
+    let row = ROUND as u32 + 1;
+    for i in 0..profile.len() as u32 - 1 {
+        for s in 0..ROUND as u32 {
+            let (a, up) = (i * row + s, (i + 1) * row + s);
+            mesh.indices
+                .extend_from_slice(&[a, up, a + 1, up, up + 1, a + 1]);
+        }
+    }
+    mesh.compute_normals();
+    // One surface where it closes on itself.
+    for ring in mesh.vertices.chunks_exact_mut(row as usize) {
+        let n = Vec3::from(ring[0].normal) + Vec3::from(ring[ROUND].normal);
+        let n = n.normalize_or(Vec3::Y).to_array();
+        (ring[0].normal, ring[ROUND].normal) = (n, n);
+    }
+    mesh
+}
+
+/// A full sack of jute with its foot at `foot`, 0.6 m high: tied at the neck, or `open`, its
+/// mouth rolled down round a heap of what is in it (a material and its dye).
+pub(super) fn sack(b: &mut Builder, foot: Vec3, rot: Quat, open: Option<(Mat, Vec3)>) {
+    let (k, lean) = (b.rng.range(0.0, TAU), b.rng.s() * 0.25);
+    b.vary(0.12);
+    b.tint *= JUTE;
+    let body: &[[f32; 2]] = match open {
+        None => &[
+            [0.15, 0.0],
+            [0.2, 0.025],
+            [0.232, 0.11],
+            [0.228, 0.22],
+            [0.205, 0.33],
+            [0.155, 0.42],
+            [0.085, 0.485],
+            [0.045, 0.51],
+            [0.078, 0.55],
+            [0.108, 0.585],
+            [0.02, 0.53],
+        ],
+        Some(_) => &[
+            [0.15, 0.0],
+            [0.2, 0.025],
+            [0.235, 0.11],
+            [0.225, 0.24],
+            [0.205, 0.33],
+            [0.236, 0.34],
+            [0.244, 0.365],
+            [0.226, 0.39],
+            [0.2, 0.385],
+            [0.19, 0.34],
+        ],
+    };
+    b.add(Mat::Linen, &bag(body, k, lean), foot, rot);
+    match open {
+        None => {
+            b.plain();
+            let neck = foot + rot * Vec3::new(lean * 0.26, 0.51, 0.0);
+            b.add(Mat::Rope, &cylinder(0.056, 0.056, 0.028, 8), neck, rot);
+        }
+        Some((of, dye)) => {
+            b.vary(0.1);
+            b.tint *= dye;
+            let heap = [[0.196, 0.355], [0.15, 0.39], [0.08, 0.415], [0.0, 0.425]];
+            b.add(of, &bag(&heap, k, lean), foot, rot);
+        }
+    }
     b.plain();
 }
 
@@ -465,21 +540,16 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
             b.plain();
         }
         // The load.
-        sack(
-            b,
-            Vec3::new(-0.45, y + 0.33, -0.3),
-            Quat::from_rotation_x(0.12),
-        );
-        sack(
-            b,
-            Vec3::new(-0.45, y + 0.33, 0.25),
-            Quat::from_rotation_x(-0.1),
-        );
-        sack(
-            b,
-            Vec3::new(-0.1, y + 0.62, 0.0),
-            Quat::from_rotation_z(FRAC_PI_2 * 0.9),
-        );
+        for (at, rot) in [
+            (
+                Vec3::new(-0.5, y + 0.03, -0.32),
+                Quat::from_rotation_x(0.12),
+            ),
+            (Vec3::new(-0.45, y + 0.03, 0.27), Quat::from_rotation_y(1.3)),
+            (Vec3::new(0.2, y + 0.24, 0.04), Quat::from_rotation_z(1.35)),
+        ] {
+            sack(b, at, rot, None);
+        }
         b.vary(0.08);
         b.add(
             Mat::Planks,
