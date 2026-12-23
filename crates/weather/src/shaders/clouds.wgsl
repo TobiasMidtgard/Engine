@@ -25,12 +25,17 @@ struct Clouds {
     sea: vec4<f32>,         // the sea of fog: its top over the camera (m), its depth (m; 0 = none), what its thickest
                             // part hides (1/m); w = how much brighter the sun is than the renderer has it for a
                             // camera deep in the fog (1 = as bright)
+    glow: vec4<f32>,        // the town's glow (glow.rs): the map's minimum corner relative to the camera (x, z),
+                            // its side (m; 0 = no light), the height its lamps stand at over the camera (m)
+    glow_scale: vec4<f32>,  // how many times as wide the town it stands for is; the middle of
+                            // its lamps from the camera, x and z (m)
 };
 
 @group(1) @binding(0) var<uniform> clouds: Clouds;
 @group(1) @binding(1) var shape_noise: texture_3d<f32>;
 @group(1) @binding(2) var detail_noise: texture_3d<f32>;
 @group(1) @binding(3) var weather_map: texture_2d<f32>;
+@group(1) @binding(4) var town_glow: texture_2d<f32>;
 
 fn remap(v: f32, l0: f32, h0: f32, l1: f32, h1: f32) -> f32 {
     return l1 + (v - l0) * (h1 - l1) / (h0 - l0);
@@ -102,6 +107,37 @@ fn weather_at_smooth(xz: vec2<f32>) -> vec4<f32> {
     if (u.z >= 0.08) { return m; }
     return mix(weather_beyond(u.xy), m, smoothstep(0.0, 0.08, u.z));
 }
+
+// The light a town's lamps send up, arriving from below at altitude `h` over
+// camera-relative `xz`: lux (glow.rs, `TownGlow::light_at`). A lit ground lights a level sheet
+// over it with a kernel as wide as the sheet is high, which the map's mip levels give.
+const GLOW_BLUR_PER_HEIGHT: f32 = 1.8;
+// The height in which a town built small counts as one more time as wide (`SCALE_RISE_M`).
+const GLOW_SCALE_RISE_M: f32 = 30.0;
+fn town_light(at_xz: vec2<f32>, h: f32) -> vec3<f32> {
+    if (clouds.glow.z <= 0.0) { return vec3(0.0); }
+    // A town built small stands for a wide one, which is it widened round the middle of
+    // its lamps: the light at a place over the wide town is the light here at that place
+    // brought in by the scale, height and all. At the roofs the town is as built.
+    let over = h - frame.camera_world.w - clouds.glow.w;
+    let wide = min(1.0 + max(over, 0.0) / GLOW_SCALE_RISE_M, clouds.glow_scale.x);
+    let over_m = over / wide;
+    let xz = clouds.glow_scale.yz + (at_xz - clouds.glow_scale.yz) / wide;
+    let uv = (xz - clouds.glow.xy) / clouds.glow.z;
+    let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    if (edge <= 0.0) { return vec3(0.0); }
+    let cell = clouds.glow.z / f32(textureDimensions(town_glow).x);
+    let top = f32(textureNumLevels(town_glow)) - 1.0;
+    let lod = min(log2(max(max(over_m, 1.0) * GLOW_BLUR_PER_HEIGHT / cell, 1.0)), top);
+    let lo = floor(lod);
+    let a = textureSampleLevel(town_glow, linear_clamp, uv, lo).rgb;
+    let b = textureSampleLevel(town_glow, linear_clamp, uv, min(lo + 1.0, top)).rgb;
+    return mix(a, b, lod - lo) * smoothstep(0.0, 0.1, edge);
+}
+
+// How much of the light from below a cloud's underside sends back down, of what a white
+// sheet would: a deep deck returns most of it, and swallows hardly any.
+const GLOW_RETURNED: f32 = 0.8;
 
 // Vertical density profile for a cloud type: flat sheets, rounded heaps, tall towers.
 fn height_profile(h01: f32, t: f32) -> f32 {
@@ -482,6 +518,13 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
             var s = key * light * powder * mix(belly, 1.0, 0.4)
                 + mix(ground_below, sky * sky_seen, sqrt(h01)) * belly * (0.5 + 0.5 * h01) + fill
                 + sky_through * (1.0 - sqrt(h01)) * mix(belly, 1.0, 0.4) / (1.0 + 0.11 * od);
+            // A town's lamps light the cloud over it from below: its base glows their color,
+            // less with every optical depth of cloud the light has had to climb through (the
+            // same two streams as the sun's light coming down).
+            if (clouds.glow.z > 0.0) {
+                let climbed = sigma * max(h - base, 0.0) * 0.5;
+                s += town_light(p.xz, h) * (GLOW_RETURNED * INV_PI) / (1.0 + 0.11 * climbed);
+            }
             // Lightning lights the cloud from inside: the light diffuses through kilometers of
             // droplets, so the whole cloud base around the channel glows.
             if (clouds.flash.w > 0.0 && flash_in_march) {
@@ -613,8 +656,10 @@ fn light_under_deck(at: vec3<f32>, w: vec4<f32>) -> vec4<f32> {
     let sky_through = mix(sky, vec3(dot(sky, luma)), DEEP_GREY);
     let belly = 1.0 - 0.55 * saturate(w.b * 6.0);
     let through = mix(belly, 1.0, 0.4) / (1.0 + 0.11 * od);
-    let light = ground_below * belly * 0.5 + frame.ambient.rgb * clouds.shadow.z
+    var light = ground_below * belly * 0.5 + frame.ambient.rgb * clouds.shadow.z
         + (sky_through + key * saturate(clouds.light_dir.y + 0.05) * INV_PI) * through;
+    // Over a lit town the deck's underside shines with the lamps' light.
+    light += town_light(base_p.xz, clouds.layer.x) * (GLOW_RETURNED * INV_PI);
     return vec4<f32>(light, smoothstep(0.2, 0.6, w.r));
 }
 

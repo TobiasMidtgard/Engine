@@ -483,7 +483,54 @@ fn shots() -> Vec<Shot> {
             frames: 40,
             face_moon: false,
         },
+        // A town's lamps a kilometer and a half off under a low overcast, on a moonless
+        // night: the cloud over the town glows the color of its lamps (the town is lights
+        // alone, `spawn_town`; it stands for one eight times as wide).
+        Shot {
+            name: "31_a_lit_town_under_low_cloud",
+            setup: vec![
+                set("overcast"),
+                hour(23.5),
+                advance(600.0),
+                ("weather.glow", json!({"town_scale": 8.0})),
+            ],
+            eye: DVec3::new(0.0, 30.0, 0.0),
+            target: DVec3::new(TOWN_AT.x, 260.0, TOWN_AT.z),
+            frames: 16,
+            face_moon: false,
+        },
     ]
+}
+
+/// Where the lit town of stop 31 stands.
+const TOWN_AT: DVec3 = DVec3::new(-1300.0, 0.0, 700.0);
+
+/// The lamps of a town, as lights alone: twelve streets of gas lamps, 600 m by 330 m.
+fn spawn_town(app: &mut App) {
+    let mut lamps = Vec::new();
+    for street in 0..12 {
+        for k in 0..30 {
+            let x = TOWN_AT.x + (k as f64 - 14.5) * 20.0;
+            let z = TOWN_AT.z + (street as f64 - 5.5) * 30.0;
+            let y = app
+                .world
+                .get_resource::<engine_world::Ground>()
+                .and_then(|g| g.height(DVec3::new(x, 0.0, z)))
+                .unwrap_or(0.0);
+            lamps.push(DVec3::new(x, y + 5.0, z));
+        }
+    }
+    for at in lamps {
+        app.world.spawn((
+            Transform::from_translation(at),
+            PointLight {
+                color: [1.0, 0.72, 0.42],
+                intensity_lm: 7000.0,
+                range: 40.0,
+                radius: 0.15,
+            },
+        ));
+    }
 }
 
 fn scene(app: &mut App) {
@@ -845,6 +892,9 @@ fn main() {
         if shot.name.contains("rainbow") {
             wait_for_rainbow(&mut app, camera, shot.eye);
         }
+        if shot.name.contains("lit_town") {
+            spawn_town(&mut app);
+        }
         if shot.name.contains("cloud_shadows") {
             wait_for_cloud_shadows(&mut app, camera, shot.eye);
         }
@@ -945,6 +995,21 @@ fn main() {
                     .unwrap_or_default()
             ),
             Err(e) => eprintln!("{}: {e}", shot.name),
+        }
+        // `TOUR_DEBUG=1`: the exposure and the lights each picture was taken with. (A stop
+        // straight after a great change of light is taken while the exposure still follows
+        // it, and the meter's reading arrives a frame sooner or later from run to run: such a
+        // stop comes out in one of two brightnesses, which this shows.)
+        if std::env::var("TOUR_DEBUG").is_ok() {
+            let ev = call_api(&mut app.world, "render.stats", json!({}))
+                .map(|v| v["stats"]["ev100"].clone())
+                .unwrap_or_default();
+            let glow = call_api(&mut app.world, "weather.glow", json!({})).unwrap_or_default();
+            let get = call_api(&mut app.world, "weather.get", json!({})).unwrap_or_default();
+            println!(
+                "  ev100 {ev}, sun {}°, lamps {} sending up {} lm, sea of fog {}",
+                get["sun_elevation_deg"], glow["lamps"], glow["up_lm"], get["fog_sea"]["fill"]
+            );
         }
         if std::env::var("TOUR_GPU").is_ok() {
             // The weather's GPU passes, averaged over a few more frames.

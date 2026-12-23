@@ -4,6 +4,7 @@ pub mod api;
 pub mod climate;
 pub mod cloudmap;
 pub mod demo;
+pub mod glow;
 pub mod gusts;
 pub mod lightning;
 pub mod mist;
@@ -78,6 +79,8 @@ impl Plugin for WeatherPlugin {
             .init_resource::<mist::MistField>()
             .init_resource::<sea::SeaSettings>()
             .init_resource::<sea::FogSea>()
+            .init_resource::<glow::GlowSettings>()
+            .init_resource::<glow::TownGlow>()
             .init_resource::<engine_world::CloudCoverMap>()
             .register_resource::<Weather>(
                 "What the weather should do: preset (clear, partly_cloudy, overcast, showers, rain, storm, \
@@ -126,6 +129,7 @@ impl Plugin for WeatherPlugin {
                     demo::instruments_system,
                     mist::mist_system,
                     (sea::sea_system, sight::sight_system).chain(),
+                    glow::glow_system,
                 ),
             )
             .add_systems(

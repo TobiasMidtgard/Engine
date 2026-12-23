@@ -95,6 +95,27 @@ the fog's light instead, while the sky above keeps the whole sun. Lamps stand in
 its valley or pit better than the rings of height samples do; `weather.get` reports it as
 `fog_sea`. Tour stop 30.
 
+**The town's glow.** Over a lit town an overcast night is not dark: part of every lamp's
+light goes up, past its shade and off the paving and walls, and the clouds a few hundred
+meters over the roofs send most of it back down (measured over Berlin, an overcast night sky
+is ten times as bright as a clear one; in open country clouds make the night darker). The
+weather keeps a map of the light the lamps round the player send up (`TownGlow`: every
+`PointLight`'s lumens, 0.45 of them skyward, in cells of 128 m over 8 km), and the clouds, the
+rain and haze under them and a sea of fog lying over the streets all take it: a storm's base
+over the roofs glows the color of the street lamps, brightest over the brightest streets, a
+blanket of fog over a lit quarter glows from below, and from outside the town its glow on the
+clouds shows before its lamps do. A lightning flash is no lamp, and no single light counts
+for more than a stadium mast. `weather.glow` switches it and reports the lamps counted and
+the light reaching the cloud base. Two settings are for a game's towns, which are built at a
+fraction of a real town's size and lit against a night far brighter than a real one:
+`town_scale` says how many times as wide the town this one stands for is (the clouds are
+then lit as over that town: the glow spreads that much wider over the sky, round the middle of
+the lamps, and comes to nearly all the streets send up, never more; near the roofs the town
+stays as built, so the fog in its streets ends where they do), and `strength` multiplies the
+light, to hold its own against a stylised night (the Second City, built at about an eighth,
+looks right at `town_scale` 8 and `strength` 2; much over that and the sky lights the town
+more than its lamps do, and from a dark roof the night reads as dusk).
+
 **What the weather hides.** The sea of fog and a sandstorm's dust register themselves in
 `engine_world::Obscurance` (`sight.rs`; layers `fog_sea` and `sandstorm`), as they are drawn
 but without the noise, so NPC sight, sound and anything else that asks "how much is between
@@ -189,6 +210,7 @@ Components: `SunLight`, `MoonLight`, `WeatherShelter` (cover without a collider)
 | `weather.ground` | Set the ground directly: dry, wetness, puddle depth, snow depth (covered ground stays as it is) |
 | `weather.lightning` | Strike at a position, to the ground or inside the cloud; `force: false` throws nothing and starts no fire; answers with where the bolt ends |
 | `weather.sea` | The sea of fog in the low country: on or off, how full, its level and depth, how far one sees in it |
+| `weather.glow` | The town's glow on clouds, rain and fog: on or off, its strength, the share of lamp light that goes up, the size of the town it stands for |
 | `weather.presets` | List presets and what they mean |
 
 ## Contracts

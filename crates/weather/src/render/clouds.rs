@@ -44,6 +44,9 @@ fn precipitation_veil(temperature_c: f32) -> [f32; 4] {
     [at(0), at(1), snow, 0.0]
 }
 
+/// How far out the air over a lit town is drawn, meters (the glow map's half side).
+const GLOW_AIR_REACH_M: f32 = 4000.0;
+
 /// Share of the night fill that lights the clouds as moonlight instead (`moon_fill`).
 const MOON_FILL_SHARE: f32 = 0.7;
 
@@ -112,6 +115,13 @@ struct CloudUniform {
     /// hides (1/m); and how much brighter the sun is than the light the renderer shades
     /// with, which the sky's clock dims for a camera deep in the fog.
     sea: [f32; 4],
+    /// The town's glow (glow.rs): the map's minimum corner relative to the camera (x, z), its
+    /// side (m; 0 while it holds no light), and the height its lamps stand at over the
+    /// camera (m).
+    glow: [f32; 4],
+    /// How many times as wide the town it stands for is (`GlowSettings::town_scale`), and
+    /// the middle of its lamps from the camera, x and z (m).
+    glow_scale: [f32; 4],
 }
 
 #[repr(C)]
@@ -140,6 +150,14 @@ struct CelestialUniform {
     /// height (m), how full it is.
     sea: [f32; 4],
     sea_shape: [f32; 4],
+    /// The town's glow, as the cloud uniform has it.
+    glow: [f32; 4],
+    /// The air it lights: what falling rain or snow hides (1/m), the cloud base over the
+    /// camera (m), how far out the lit air is drawn (m), how much of the night it is.
+    glow_air: [f32; 4],
+    /// The town's scale and middle, as the cloud uniform has them, and how much of the sky
+    /// the clouds cover (0..1: what sends the town's light back down on a sea of fog).
+    glow_scale: [f32; 4],
 }
 
 struct Target {
@@ -569,6 +587,8 @@ struct Gpu {
     uniform: wgpu::Buffer,
     celestial: wgpu::Buffer,
     map: wgpu::Texture,
+    /// The light the lamps send up (glow.rs), with its smaller copies as mip levels.
+    glow: wgpu::Texture,
     group: wgpu::BindGroup,
     noise_group: wgpu::BindGroup,
     gen_shape: wgpu::ComputePipeline,
@@ -584,6 +604,10 @@ struct Gpu {
     sea: wgpu::RenderPipeline,
     /// The clouds' shape noise, which the composite's dust reads too.
     shape_view: wgpu::TextureView,
+    /// The town's glow map, which the composite's lit air reads too.
+    glow_view: wgpu::TextureView,
+    /// The air over a lit town, lit from below.
+    glow_air: wgpu::RenderPipeline,
     shadow_update: wgpu::RenderPipeline,
     shadow_copy: wgpu::RenderPipeline,
     shadow_update_layout: wgpu::BindGroupLayout,
@@ -605,6 +629,7 @@ pub struct CloudFeature {
     composite: Option<wgpu::BindGroup>,
     noise_ready: bool,
     map_revision: u64,
+    glow_revision: u64,
     active: bool,
     replace_sky: bool,
     top_m: f32,
@@ -620,6 +645,8 @@ pub struct CloudFeature {
     lit_by: Option<engine_core::math::Vec3>,
     /// Whether the air is damp enough this frame for the haze pass to draw (`damp_air`).
     haze_drawn: bool,
+    /// Whether a lit town's light shows in the air this frame (`fs_glow`).
+    glow_drawn: bool,
     /// Dust is in the air this frame: the composite draws it close by.
     dust_drawn: bool,
     /// Whether there is a sea of fog to draw.
@@ -829,6 +856,21 @@ impl RenderFeature for CloudFeature {
             view_formats: &[],
         });
         let map_view = map.create_view(&Default::default());
+        let glow = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("town glow"),
+            size: wgpu::Extent3d {
+                width: crate::glow::GLOW_SIZE,
+                height: crate::glow::GLOW_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: crate::glow::GLOW_LEVELS,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let glow_view = glow.create_view(&Default::default());
 
         // Noise generation (compute, once).
         let storage = |binding| wgpu::BindGroupLayoutEntry {
@@ -890,6 +932,7 @@ impl RenderFeature for CloudFeature {
                 float_tex(1, wgpu::TextureViewDimension::D3),
                 float_tex(2, wgpu::TextureViewDimension::D3),
                 float_tex(3, wgpu::TextureViewDimension::D2),
+                float_tex(4, wgpu::TextureViewDimension::D2),
             ],
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -911,6 +954,10 @@ impl RenderFeature for CloudFeature {
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: wgpu::BindingResource::TextureView(&map_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&glow_view),
                 },
             ],
         });
@@ -1052,6 +1099,7 @@ impl RenderFeature for CloudFeature {
                     wgpu::TextureSampleType::Depth,
                 ),
                 float_tex(5, wgpu::TextureViewDimension::D3),
+                float_tex(6, wgpu::TextureViewDimension::D2),
             ],
         });
         let composite_shader = gpu.shader(
@@ -1119,6 +1167,16 @@ impl RenderFeature for CloudFeature {
             &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
             Some(depth_always(gpu)),
         );
+        let glow_air = fullscreen_pipeline(
+            gpu,
+            "air over a lit town",
+            &composite_pipeline_layout,
+            &composite_shader,
+            "vs_geo",
+            "fs_glow",
+            &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
+            Some(depth_always(gpu)),
+        );
         let dust = fullscreen_pipeline(
             gpu,
             "dust close by",
@@ -1134,6 +1192,9 @@ impl RenderFeature for CloudFeature {
             uniform,
             celestial,
             map,
+            glow,
+            glow_view,
+            glow_air,
             group,
             noise_group,
             gen_shape,
@@ -1161,6 +1222,7 @@ impl RenderFeature for CloudFeature {
         self.shadow_cache = None;
         self.noise_ready = false;
         self.map_revision = 0;
+        self.glow_revision = 0;
     }
 
     fn prepares_shared(&self) -> bool {
@@ -1242,6 +1304,44 @@ impl RenderFeature for CloudFeature {
         }
         let Some(g) = &self.gpu else { return };
 
+        if let Some(glow) = world.get_resource::<crate::glow::TownGlow>()
+            && glow.revision != self.glow_revision
+        {
+            self.glow_revision = glow.revision;
+            for (level, cells) in glow.levels.iter().enumerate() {
+                let side = crate::glow::GLOW_SIZE >> level;
+                let texels: Vec<[u16; 4]> = cells
+                    .iter()
+                    .map(|c| {
+                        [
+                            crate::glow::half(c[0]),
+                            crate::glow::half(c[1]),
+                            crate::glow::half(c[2]),
+                            crate::glow::half(1.0),
+                        ]
+                    })
+                    .collect();
+                gpu.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &g.glow,
+                        mip_level: level as u32,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    bytemuck::cast_slice(&texels),
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(side * 8),
+                        rows_per_image: Some(side),
+                    },
+                    wgpu::Extent3d {
+                        width: side,
+                        height: side,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
         let map = world.resource::<CloudMap>();
         if map.revision != self.map_revision {
             self.map_revision = map.revision;
@@ -1500,6 +1600,29 @@ impl RenderFeature for CloudFeature {
             },
             dust_front,
             dust_level,
+            glow: world
+                .get_resource::<crate::glow::TownGlow>()
+                .filter(|glow| glow.total_lm > 0.0)
+                .map_or([0.0; 4], |glow| {
+                    let corner = glow.origin() - DVec2::new(origin.x, origin.z);
+                    [
+                        corner.x as f32,
+                        corner.y as f32,
+                        crate::glow::TownGlow::SPAN_M,
+                        (glow.lamps_y - origin.y) as f32,
+                    ]
+                }),
+            glow_scale: world.get_resource::<crate::glow::TownGlow>().map_or(
+                [1.0, 0.0, 0.0, 0.0],
+                |glow| {
+                    [
+                        glow.town_scale.max(1.0),
+                        (glow.middle[0] - origin.x) as f32,
+                        (glow.middle[1] - origin.z) as f32,
+                        0.0,
+                    ]
+                },
+            ),
             sea: {
                 let restore = if lights.in_charge {
                     1.0 / lights.fog_dimming.clamp(1e-3, 1.0)
@@ -1610,6 +1733,28 @@ impl RenderFeature for CloudFeature {
                     ],
                 )
             });
+        // The air over a lit town: drawn by night, where there is light going up and rain,
+        // snow, fog or haze for it to show in.
+        let glow = u.glow;
+        let falling = {
+            let mm_h = state.precipitation_mm_h.max(0.0);
+            let (rain, snow) = (0.00025 * mm_h.powf(0.65), 0.003 * mm_h.powf(0.7));
+            (rain + (snow - rain) * veil[2]) * (mm_h * 10.0).min(1.0)
+        };
+        let glow_air = [
+            falling,
+            altitude - origin.y as f32,
+            GLOW_AIR_REACH_M.min(settings.max_distance_m),
+            0.0,
+        ];
+        // Night is a key light that is down or no brighter than a moon: a place that lights
+        // its own night keeps its "sun" in the sky as the moon.
+        let dark = 1.0 - smoothstep(-0.1, 0.02, sun_dir.y) * smoothstep(5.0, 200.0, sun_lux);
+        let glow_air = if glow[2] > 0.0 && dark > 0.0 {
+            [glow_air[0], glow_air[1], glow_air[2], dark]
+        } else {
+            [0.0; 4]
+        };
         let lat = climate.latitude_deg.to_radians();
         let sidereal = (state.time_of_day_h / 24.0 + state.day_of_year / climate.year_days) * TAU;
         let size = self.targets().map(|t| t.size).unwrap_or((1, 1));
@@ -1647,7 +1792,16 @@ impl RenderFeature for CloudFeature {
             dust_wind,
             sea,
             sea_shape,
+            glow,
+            glow_air,
+            glow_scale: [
+                u.glow_scale[0],
+                u.glow_scale[1],
+                u.glow_scale[2],
+                smoothstep(0.3, 0.8, state.cloud_cover),
+            ],
         };
+        self.glow_drawn = glow_air[3] > 0.0;
         self.sea_drawn = sea[1] > 0.0 && sea[2] > 0.0;
         self.haze_drawn = haze[0] > 0.0;
         gpu.queue
@@ -1778,6 +1932,10 @@ impl RenderFeature for CloudFeature {
                 binding: 5,
                 resource: wgpu::BindingResource::TextureView(&g.shape_view),
             },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(&g.glow_view),
+            },
         ];
         // Rebuilt every frame: the renderer's depth copy is recreated on resize.
         self.composite = Some(
@@ -1828,6 +1986,12 @@ impl RenderFeature for CloudFeature {
         }
         if phase == RenderPhase::Transparent && self.haze_drawn {
             pass.set_pipeline(&g.haze);
+            pass.draw(0..3, 0..1);
+        }
+        // A lit town's light in the air under the clouds: behind the cloud and rain that
+        // reach down in front of it.
+        if phase == RenderPhase::Transparent && self.glow_drawn {
+            pass.set_pipeline(&g.glow_air);
             pass.draw(0..3, 0..1);
         }
         pass.set_pipeline(pipeline);

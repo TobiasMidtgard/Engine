@@ -556,6 +556,52 @@ pub(crate) fn register(app: &mut App) {
         },
     )
     .register_api(
+        "weather.glow",
+        "The town's glow: the light the lamps round the player send up into the night, which \
+         the clouds, rain and fog over a lit town shine with. enabled switches it; strength \
+         multiplies it; up_share is the part of a lamp's light that ends up going skyward \
+         (0.45: what it sends up past the roofs, and what the paving and walls send on); \
+         town_scale is how many times as wide the town this one stands for is (a town built \
+         small then lights the cloud over it as the full town would, never with more than \
+         its streets send up). Returns the settings, the lamps counted, all their light \
+         going up (up_lm) and what of it reaches the cloud base over the player \
+         (cloud_base_lux, red green blue).",
+        r#"{"enabled": true, "strength": 1.0, "up_share": 0.45, "town_scale": 1.0}"#,
+        |world, args| {
+            let mut settings = *world.resource::<crate::glow::GlowSettings>();
+            let number = |key: &str| args.get(key).and_then(Value::as_f64).map(|v| v as f32);
+            if let Some(v) = args.get("enabled").and_then(Value::as_bool) {
+                settings.enabled = v;
+            }
+            if let Some(v) = number("strength") {
+                settings.strength = v.clamp(0.0, 100.0);
+            }
+            if let Some(v) = number("up_share") {
+                settings.up_share = v.clamp(0.0, 1.0);
+            }
+            if let Some(v) = number("town_scale") {
+                settings.town_scale = v.clamp(1.0, 100.0);
+            }
+            if settings != *world.resource::<crate::glow::GlowSettings>() {
+                *world.resource_mut::<crate::glow::GlowSettings>() = settings;
+            }
+            // Seen at once, also while the world's time stands still.
+            let _ = world.run_system_cached(crate::glow::glow_system);
+            let at = world.resource::<engine_world::FocusPoints>().primary();
+            let base = world.resource::<WeatherState>().cloud_base_m.max(150.0);
+            let glow = world.resource::<crate::glow::TownGlow>();
+            Ok(json!({
+                "enabled": settings.enabled,
+                "strength": settings.strength,
+                "up_share": settings.up_share,
+                "town_scale": settings.town_scale,
+                "lamps": glow.lamps,
+                "up_lm": glow.total_lm,
+                "cloud_base_lux": glow.light_at(at.x, at.z, (base as f64 - glow.lamps_y) as f32),
+            }))
+        },
+    )
+    .register_api(
         "weather.mist",
         "Mist banks on open water (canals, ponds, shores) and in the hollows of the land: they \
          rise in still, damp air at night and dawn and after rain. enabled switches them, \

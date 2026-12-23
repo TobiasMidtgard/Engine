@@ -22,6 +22,13 @@ struct Celestial {
     dust_wind: vec4<f32>,  // the way the wind blows (x, z), how far it has blown (m, wrapped at 3600), how much it tears the dust into streaks 0..1
     sea: vec4<f32>,        // the sea of fog: its top over the camera (m), its depth (m; 0 = none), what its thickest part hides (1/m), drawn out to (m)
     sea_shape: vec4<f32>,  // where the camera is on the shapes of its top (x, z; m, wrapped at 4096), how high its swells stand (m), how full it is 0..1
+    glow: vec4<f32>,       // the town's glow (glow.rs): the map's minimum corner relative to the camera (x, z), its side (m; 0 = no light),
+                           // the height its lamps stand at over the camera (m)
+    glow_air: vec4<f32>,   // the air it lights: what falling rain or snow hides (1/m), the cloud base over the camera (m),
+                           // drawn out to (m), how much of the night it is 0..1 (0 = not drawn)
+    glow_scale: vec4<f32>, // how many times as wide the town it stands for is; the middle of
+                           // its lamps from the camera, x and z (m); how much of the sky
+                           // the clouds cover 0..1
 };
 
 @group(1) @binding(0) var<uniform> sky: Celestial;
@@ -30,6 +37,7 @@ struct Celestial {
 @group(1) @binding(3) var clear_sky: texture_2d<f32>;
 @group(1) @binding(4) var scene_depth: texture_depth_2d;
 @group(1) @binding(5) var dust_noise: texture_3d<f32>;
+@group(1) @binding(6) var town_glow: texture_2d<f32>;
 
 fn camera_dir(uv: vec2<f32>) -> vec3<f32> {
     if (frame.exposure.w > 0.5) {
@@ -670,6 +678,103 @@ fn fs_haze(in: FullscreenOut) -> @location(0) vec4<f32> {
     return vec4<f32>(min(pre_expose(light * HAZE_ALBEDO), vec3(60000.0)), 1.0 - dims * seen);
 }
 
+// --- The air over a lit town ---
+// The light a town's lamps send up (glow.rs) shows in whatever hangs in the air over its
+// roofs: falling rain or snow, fog, haze. Close to a lamp the renderer's fog is lit by the
+// lamp itself, as far as the lamp reaches; this is all the lamps together, from above them to
+// the cloud base, where each one's own reach has long ended: the dome of light a town stands
+// under on a wet night.
+
+// As `town_light` in clouds.wgsl: the lamps' light arriving from below `over_m` over them
+// at camera-relative `xz`, lux.
+const GLOW_BLUR_PER_HEIGHT: f32 = 1.8;
+const GLOW_SCALE_RISE_M: f32 = 30.0;
+fn town_light_over(at_xz: vec2<f32>, over: f32) -> vec3<f32> {
+    let wide = min(1.0 + max(over, 0.0) / GLOW_SCALE_RISE_M, sky.glow_scale.x);
+    return town_light_as(at_xz, over, wide);
+}
+// The same of the town `wide` times as wide as it is built (1: as built, which is what the
+// fog in its own streets is lit by).
+fn town_light_as(at_xz: vec2<f32>, over: f32, wide: f32) -> vec3<f32> {
+    if (sky.glow.z <= 0.0) { return vec3(0.0); }
+    let over_m = over / wide;
+    let xz = sky.glow_scale.yz + (at_xz - sky.glow_scale.yz) / wide;
+    let uv = (xz - sky.glow.xy) / sky.glow.z;
+    let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    if (edge <= 0.0) { return vec3(0.0); }
+    let cell = sky.glow.z / f32(textureDimensions(town_glow).x);
+    let top = f32(textureNumLevels(town_glow)) - 1.0;
+    let lod = min(log2(max(max(over_m, 1.0) * GLOW_BLUR_PER_HEIGHT / cell, 1.0)), top);
+    let lo = floor(lod);
+    let a = textureSampleLevel(town_glow, linear_clamp, uv, lo).rgb;
+    let b = textureSampleLevel(town_glow, linear_clamp, uv, min(lo + 1.0, top)).rgb;
+    return mix(a, b, lod - lo) * smoothstep(0.0, 0.1, edge);
+}
+
+const GLOW_STEPS: i32 = 10;
+// How much of the light coming up at it a drop or droplet sends on toward a viewer looking
+// across or up, of what it would send were it to scatter evenly: drops throw most of their
+// light forward, and the lamps' light has been through a few of them by then.
+const GLOW_SIDEWAYS: f32 = 0.4;
+// Light from all of the half-space below adds up to twice what falls on a level sheet;
+// scattered evenly, a 4π-th of it goes each way.
+const GLOW_PER_LUX: f32 = 2.0 / (4.0 * PI);
+// The lamps' own light reaches this far up in the renderer's fog (the dome starts above it).
+const GLOW_OVER_LAMPS_M: f32 = 8.0;
+
+@fragment
+fn fs_glow(in: FullscreenOut) -> @location(0) vec4<f32> {
+    if (sky.glow.z <= 0.0 || sky.glow_air.w <= 0.0 || frame.exposure.w > 0.5) { discard; }
+    let d = textureLoad(scene_depth, vec2<i32>(in.position.xy), 0);
+    var dir = camera_dir(in.uv);
+    var end = sky.glow_air.z;
+    if (d > 0.0) {
+        let ndc = vec4<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, d, 1.0);
+        let p = frame.inv_view_proj * ndc;
+        let dist = length(p.xyz / p.w);
+        dir = p.xyz / (p.w * max(dist, 1e-4));
+        end = min(end, dist);
+    }
+    // The lit air lies between the lamps and the cloud base.
+    let floor_m = sky.glow.w + GLOW_OVER_LAMPS_M;
+    let roof_m = max(sky.glow_air.y, floor_m + 1.0);
+    var begin = 0.0;
+    if (abs(dir.y) > 1e-4) {
+        let a = floor_m / dir.y;
+        let b = roof_m / dir.y;
+        begin = max(min(a, b), 0.0);
+        end = min(end, max(a, b));
+    } else if (0.0 < floor_m || 0.0 > roof_m) {
+        discard;
+    }
+    if (end - begin < 1.0) { discard; }
+
+    let jitter = frame_noise(in.position.xy);
+    let span = end - begin;
+    var light = vec3<f32>(0.0);
+    var od_before = height_fog_optical_depth(dir, 0.0, begin);
+    var t0 = begin;
+    for (var i = 0; i < GLOW_STEPS; i++) {
+        // Samples crowd toward the camera, as the haze's do.
+        let u1 = f32(i + 1) / f32(GLOW_STEPS);
+        let um = (f32(i) + jitter) / f32(GLOW_STEPS);
+        let t1 = begin + span * u1 * u1;
+        let t = begin + span * um * um;
+        let od_after = height_fog_optical_depth(dir, 0.0, t1);
+        // What scatters along this stretch: the renderer's fog and haze, and the rain or snow.
+        let tau = (od_after - od_before) + sky.glow_air.x * (t1 - t0);
+        // And what hides it from here: the same, up to its middle.
+        let before = 0.5 * (od_before + od_after) + sky.glow_air.x * t;
+        let at = dir * t;
+        light += town_light_over(at.xz, at.y - sky.glow.w) * (1.0 - exp(-tau)) * exp(-before);
+        od_before = od_after;
+        t0 = t1;
+    }
+    light *= GLOW_PER_LUX * GLOW_SIDEWAYS * sky.glow_air.w;
+    return vec4<f32>(min(pre_expose(light), vec3(60000.0)), 1.0);
+}
+
+
 // ---------------------------------------------------------------- dust close by
 fn dust_air() -> DustAir {
     return DustAir(sky.dust_front, sky.dust_level, sky.dust_noise, sky.dust_light, sky.dust_light_dir);
@@ -1042,7 +1147,17 @@ fn fs_sea(in: FullscreenOut) -> @location(0) vec4<f32> {
         let sun = key * lit * (exp(-over / mu) * phase + mu * INV_PI * both);
         // Under the open sky a crest of the top sees more of it than the hollow beside it.
         let open = mix(1.0, 0.62 + 0.76 * swell.z, 1.0 - smoothstep(0.15, 0.6, u));
-        light += through * part * (sun + sky_up * both_sky * open);
+        // A lit town under the fog lights it from below: the same two streams, turned over.
+        var town = vec3<f32>(0.0);
+        if (sky.glow.z > 0.0) {
+            // And from above, by what the clouds over the town send back down of it.
+            // (A deep deck returns most of the light from below: `GLOW_RETURNED` in clouds.wgsl.)
+            let returned = town_light_over(at.xz, sky.glow_air.y - sky.glow.w) * (0.8 * INV_PI * sky.glow_scale.w * sky.glow_air.w);
+            town = returned * both_sky * open;
+            let from_below = sea_streams(tau_all, max(tau_all - over, 0.0), 1.0);
+            town += town_light_as(at.xz, max(at.y - sky.glow.w, 1.0), 1.0) * INV_PI * from_below;
+        }
+        light += through * part * (sun + sky_up * both_sky * open + town);
         through *= 1.0 - part;
         if (through < 0.001) { break; }
     }
