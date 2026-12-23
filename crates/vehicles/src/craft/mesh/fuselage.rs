@@ -215,11 +215,18 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
         3 => Mat::Satin(paint.own),
         _ => Mat::Panels(paint.own),
     };
-    add(
-        d,
-        skin,
-        skin_mesh(&g, &nrm, &loft, |s| s == Skin::Paint, 0.0),
-    );
+    let fighter = p.choice("intakes") == 1;
+    let paint_skin = skin_mesh(&g, &nrm, &loft, |s| s == Skin::Paint, 0.0);
+    if fighter {
+        // A fighter's nose is a radome in a darker, flatter grey than the paint.
+        let (lo, hi) = loft.bounds();
+        let cut = hi.y - ((hi.y - lo.y) * 0.13).min(2.4);
+        let (body, nose) = split_at_y(&paint_skin, cut);
+        add(d, skin, body);
+        add(d, Mat::Satin(0x5a6168), nose);
+    } else {
+        add(d, skin, paint_skin);
+    }
     if loft.has(Skin::Glass) {
         add(
             d,
@@ -257,8 +264,9 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
     }
     // Cheek air intakes: a duct along each side ahead of the wing, its square lip open on a
     // dark throat, fading into the body behind.
-    if p.choice("intakes") == 1 {
+    if fighter {
         intakes(d, &loft, skin);
+        fighter_details(d, &loft);
     }
     // A crew under the glass: seats facing the nose (+Y) and an instrument panel.
     if p.choice("cabin") == 1
@@ -314,6 +322,141 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
             ),
         );
     }
+}
+
+/// Split a mesh by its triangles' centres: those behind `y` and those ahead of it.
+fn split_at_y(mesh: &Mesh, y: f32) -> (Mesh, Mesh) {
+    let mut out = (Mesh::default(), Mesh::default());
+    let mut maps = (
+        std::collections::HashMap::new(),
+        std::collections::HashMap::new(),
+    );
+    for t in mesh.indices.as_chunks::<3>().0 {
+        let c = t
+            .iter()
+            .map(|&i| Vec3::from(mesh.vertices[i as usize].position).y)
+            .sum::<f32>()
+            / 3.0;
+        let (m, map) = if c < y {
+            (&mut out.0, &mut maps.0)
+        } else {
+            (&mut out.1, &mut maps.1)
+        };
+        for &i in t {
+            let j = *map.entry(i).or_insert_with(|| {
+                m.vertices.push(mesh.vertices[i as usize]);
+                (m.vertices.len() - 1) as u32
+            });
+            m.indices.push(j);
+        }
+    }
+    out
+}
+
+/// A fighter's small fittings: a pitot boom off the radome, blade aerials on the spine
+/// and belly, pale formation light strips down the flanks and a gun port's dark slot.
+fn fighter_details(d: &mut Drawn, loft: &Loft) {
+    let (lo, hi) = loft.bounds();
+    let len = hi.y - lo.y;
+    // The section's top, bottom, widest point and centre height at station `y`.
+    let at = |y: f32| {
+        let (s, t) = loft.locate(y);
+        let (_, half) = loft.section_at(s, t);
+        let top = half[0].y;
+        let bottom = half[POINTS - 1].y;
+        let (w, wz) = half.iter().fold(
+            (0.0f32, 0.0f32),
+            |a, q| if q.x > a.0 { (q.x, q.y) } else { a },
+        );
+        (top, bottom, w, wz)
+    };
+    // The skin's half-width at height `z` of station `y` (the section's points run from the
+    // top down its side to the bottom).
+    let side_x = |y: f32, z: f32| {
+        let (s, t) = loft.locate(y);
+        let (_, half) = loft.section_at(s, t);
+        half.windows(2)
+            .find(|w| (w[0].y - z) * (w[1].y - z) <= 0.0)
+            .map_or(0.0, |w| {
+                let k =
+                    (z - w[0].y) / (w[1].y - w[0].y).abs().max(1e-5) * (w[1].y - w[0].y).signum();
+                w[0].x + (w[1].x - w[0].x) * k.clamp(0.0, 1.0)
+            })
+    };
+    // Pitot boom from the radome's tip.
+    let tip = hi.y - 0.02;
+    let (t0, b0, _, _) = at(tip - 0.05);
+    let zc = (t0 + b0) * 0.5;
+    let boom = (len * 0.06).clamp(0.4, 1.1);
+    add(
+        d,
+        Mat::Gunmetal,
+        pipe(
+            &[
+                Vec3::new(0.0, tip - 0.1, zc),
+                Vec3::new(0.0, tip + boom * 0.4, zc),
+            ],
+            0.022,
+            10,
+        ),
+    );
+    add(
+        d,
+        Mat::Chrome,
+        pipe(
+            &[
+                Vec3::new(0.0, tip + boom * 0.4, zc),
+                Vec3::new(0.0, tip + boom, zc),
+            ],
+            0.009,
+            8,
+        ),
+    );
+    // Blade aerials: one on the spine behind the canopy, one under the belly.
+    for (f, up) in [(0.42f32, true), (0.62, false)] {
+        let y = lo.y + len * f;
+        let (top, bottom, _, _) = at(y);
+        let z = if up { top + 0.07 } else { bottom - 0.07 };
+        add(
+            d,
+            Mat::Satin(0x3a3f45),
+            rbox_rot(
+                Vec3::new(0.0, y, z),
+                Vec3::new(0.008, 0.09, 0.075),
+                0.006,
+                engine_core::math::Quat::from_rotation_x(if up { 0.35 } else { -0.35 }),
+            ),
+        );
+    }
+    // Formation light strips: pale green panels down each flank, three along the body.
+    for f in [0.2f32, 0.5, 0.74] {
+        let y0 = lo.y + len * f;
+        let y1 = y0 + (len * 0.07).min(0.9);
+        for sx in [-1.0f32, 1.0] {
+            let path: Vec<Vec3> = (0..=6)
+                .map(|k| {
+                    let y = y0 + (y1 - y0) * k as f32 / 6.0;
+                    let (top, _, _, wz) = at(y);
+                    let z = wz + (top - wz) * 0.3;
+                    Vec3::new(sx * (side_x(y, z) + 0.01), y, z)
+                })
+                .collect();
+            add(d, Mat::Glow(0xb9e08a), pipe(&path, 0.016, 6));
+        }
+    }
+    // Gun port: a dark slot on the left side ahead of the intake.
+    let yg = lo.y + len * 0.68;
+    let (top, _, _, wz) = at(yg);
+    let z = wz + (top - wz) * 0.4;
+    add(
+        d,
+        Mat::Satin(0x15171a),
+        rbox(
+            Vec3::new(-(side_x(yg, z) - 0.008), yg, z),
+            Vec3::new(0.02, 0.22, 0.035),
+            0.012,
+        ),
+    );
 }
 
 /// Cheek intakes on `loft`: from a lip 56 % of the way from tail to nose back to 27 %.

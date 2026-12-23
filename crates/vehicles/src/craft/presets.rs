@@ -2412,9 +2412,10 @@ fn jet_fighter_marks(d: &mut CraftDesign) {
     mark_sides(
         d,
         body,
-        Vec3::new(0.0, 0.1, 1.6),
+        // Behind and above the intakes, so the roundel lies on plain skin.
+        Vec3::new(0.0, 0.35, 3.1),
         &Decal {
-            size: 0.8,
+            size: 0.6,
             ..roundel.clone()
         },
     );
