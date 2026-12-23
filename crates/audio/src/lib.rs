@@ -113,6 +113,7 @@ mod output;
 pub mod play;
 pub mod pondlife;
 pub mod pour;
+pub mod prayer;
 pub mod punts;
 pub mod quay;
 pub mod raising;
@@ -344,6 +345,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<counting::Counts>()
             .init_resource::<smoky::Smokes>()
             .init_resource::<dining::Dinings>()
+            .init_resource::<prayer::Prayers>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -555,6 +557,7 @@ impl Plugin for AudioPlugin {
                                 counting::counting_sounds,
                                 smoky::smoky_sounds,
                                 dining::dining_sounds,
+                                prayer::prayer_sounds,
                             ),
                                     ),
                                 ),
@@ -834,7 +837,8 @@ pub struct AudioSettings {
     /// AI's beds: param `sleep`).
     pub sleepers: bool,
     /// The church at prayer: the priest chanting at the altar, at mass the congregation
-    /// coughing, creaking, answering and the sanctus bell (`worship.rs`).
+    /// coughing, creaking, answering and the sanctus bell (`worship.rs`); one kneeling to pray
+    /// at a shrine or over the dead, the knees and the whispered prayer (`prayer.rs`).
     pub worship: bool,
     /// Households at table: benches, bowls, spoons, cups, bread, grace (`table.rs`, from NPC
     /// AI's meals: param `sit` in a home); one person's spoon and tankard and a toast across a

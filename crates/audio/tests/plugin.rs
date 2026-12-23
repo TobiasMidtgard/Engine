@@ -9682,6 +9682,53 @@ fn a_toast_across_a_table_is_one_clink_for_the_pair_and_a_spoonful_is_heard() {
 }
 
 #[test]
+fn one_kneeling_at_a_shrine_is_heard_going_down_whispering_and_getting_up() {
+    use engine_audio::prayer::{Prayer, Prayers};
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -2.5),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -40.0),
+        ))
+        .id();
+    app.update();
+    let set = |app: &mut App, v: f32| {
+        for e in [near, far] {
+            app.world
+                .get_mut::<AnimationParams>(e)
+                .unwrap()
+                .set("pray", v);
+        }
+    };
+    set(&mut app, 1.0);
+    // Down, then 3 s at prayer: the first line whispered.
+    for _ in 0..90 {
+        app.update();
+    }
+    assert_eq!(
+        app.world.resource::<Prayers>().heard(),
+        &[Prayer::Down, Prayer::Line]
+    );
+    set(&mut app, 0.0);
+    app.update();
+    assert_eq!(
+        app.world.resource::<Prayers>().heard(),
+        &[Prayer::Down, Prayer::Line, Prayer::Up]
+    );
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
