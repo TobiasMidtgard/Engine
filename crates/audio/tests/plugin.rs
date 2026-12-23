@@ -8690,6 +8690,46 @@ fn the_sky_carriers_escort_biplanes_are_heard_as_aircraft() {
 }
 
 #[test]
+fn a_knock_and_a_key_at_a_door_are_heard_but_not_from_down_the_street() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(2.0, 0.0, -3.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -80.0)).id();
+    let heard = |app: &mut App| {
+        let mut n = Vec::new();
+        for _ in 0..2 {
+            app.update();
+            n.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("door."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    for (who, name) in [
+        (near, "knock_door"),
+        (far, "knock_door"),
+        (near, "open_door"),
+    ] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    assert_eq!(heard(&mut app), vec!["door.knock".to_string()]);
+    app.world.write_message(AnimationTrigger {
+        entity: near,
+        name: "unlock_door".into(),
+    });
+    assert_eq!(heard(&mut app), vec!["door.unlock".to_string()]);
+}
+
+#[test]
 fn a_horse_standing_fidgets_and_one_walking_on_does_not() {
     use engine_world::animation::{AnimationParams, BodyRequest};
     let mut app = app();

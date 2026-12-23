@@ -42,6 +42,7 @@ pub mod demo;
 pub mod dice;
 pub mod disguise;
 pub mod doings;
+pub mod door_hands;
 pub mod doors;
 pub mod drenched;
 pub mod dsp;
@@ -314,6 +315,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<spell_tells::Tells>()
             .init_resource::<creeks::CreekVoices>()
             .init_resource::<fireworks::Shows>()
+            .init_resource::<door_hands::DoorHands>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -509,6 +511,7 @@ impl Plugin for AudioPlugin {
                             spell_tells::tell_sounds,
                             creeks::creek_sounds,
                             fireworks::show_sounds,
+                            door_hands::door_hand_sounds,
                                     ),
                                 ),
                             ),
