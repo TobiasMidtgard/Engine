@@ -255,9 +255,13 @@ pub fn sync_bodies_system(
     let beaches = state.beaches.clone();
     drop(state);
     // Headless runs (tests, tours) read the lakes near a focus there and then, so they see
-    // the same water; lakes far off are read on workers as in a game (`flow_system`).
-    let (now, later): (Vec<BedAsk>, Vec<BedAsk>) = builds.into_iter().partition(|b| {
-        !config.off_frame()
+    // the same water; lakes far off are read on workers as in a game (`flow_system`). A lake
+    // read again while its old grid stays in use (`ReRead::Keeps`) is read on a worker in
+    // every run: read on the frame, a ground provider that is new every step (with no edit
+    // to say where) had the RPG tour read its lake each step, seconds a frame.
+    let (now, later): (Vec<_>, Vec<_>) = builds.into_iter().partition(|(b, re)| {
+        *re == ReRead::Missing
+            && !config.off_frame()
             && (focus.points.is_empty()
                 || range.is_active_sphere(&focus, b.center, b.half as f64 * 1.5))
     });
@@ -265,7 +269,7 @@ pub fn sync_bodies_system(
         let _span = tracing::info_span!("water", name = "bodies: read beds here").entered();
         let made: Vec<_> = now
             .into_iter()
-            .map(|b| {
+            .map(|(b, _)| {
                 (
                     b,
                     BedCache::build(b.center, b.yaw, b.half, &ground, &beaches),
@@ -279,7 +283,7 @@ pub fn sync_bodies_system(
     }
     if !later.is_empty() {
         engine_core::tasks::init_task_pools();
-        for b in later {
+        for (b, _) in later {
             let (ground, beaches) = (ground.clone(), beaches.clone());
             let task = AsyncComputeTaskPool::get()
                 .spawn(async move { BedCache::build(b.center, b.yaw, b.half, &ground, &beaches) });
@@ -306,6 +310,21 @@ pub struct BedJobs {
     ground: usize,
     /// Lakes whose grid is read again (the ground provider changed with no edit to say where).
     stale: Vec<Entity>,
+    /// The provider changed with no edit since the grids were last read again, and when
+    /// (water time, s) they last were ([`STALE_EVERY_S`]).
+    stale_due: bool,
+    stale_last: Option<f64>,
+}
+
+/// Grids are read again for a new ground provider with no edit to say where at most this
+/// often, seconds of water time: a terrain may install one every step.
+pub const STALE_EVERY_S: f64 = 3.0;
+
+/// Why a lake's bed is read: it has none yet, or it keeps its grid in use meanwhile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReRead {
+    Missing,
+    Keeps,
 }
 
 impl BedJobs {
@@ -372,7 +391,7 @@ fn keep_beds(
     state: &mut WaterState,
     beds: &mut BedJobs,
     changes: &[engine_world::TerrainChanged],
-) -> Vec<BedAsk> {
+) -> Vec<(BedAsk, ReRead)> {
     // A new ground provider (the terrain installs one for every edit, and when a planet comes
     // near or moves): the grids read so far stay in use, so what depends on them (the ripple
     // grid's depths, the streams' reservoirs) isn't rebuilt each time, as streaming engines
@@ -392,14 +411,25 @@ fn keep_beds(
     if beds.ground != ground {
         beds.ground = ground;
         if changes.is_empty() {
-            beds.jobs.clear();
-            beds.stale = state
-                .bodies
-                .iter()
-                .filter(|b| b.bed.is_some())
-                .map(|b| b.entity)
-                .collect();
+            beds.stale_due = true;
         }
+    }
+    // (Once every few seconds at most, and not while a read is still under way: the reads
+    // under way finish and are put in, and the one after them reads the newest provider.)
+    if beds.stale_due
+        && beds.jobs.is_empty()
+        && beds
+            .stale_last
+            .is_none_or(|t| state.time - t >= STALE_EVERY_S)
+    {
+        beds.stale_due = false;
+        beds.stale_last = Some(state.time);
+        beds.stale = state
+            .bodies
+            .iter()
+            .filter(|b| b.bed.is_some())
+            .map(|b| b.entity)
+            .collect();
     }
     // Finished reads.
     let mut k = 0;
@@ -455,7 +485,12 @@ fn keep_beds(
         let stale = beds.stale.contains(&b.entity);
         if (b.bed.is_none() || stale) && !asked {
             beds.jobs.retain(|(j, _)| j.entity != b.entity);
-            builds.push(ask);
+            let re = if b.bed.is_some() {
+                ReRead::Keeps
+            } else {
+                ReRead::Missing
+            };
+            builds.push((ask, re));
         }
         if stale {
             beds.stale.retain(|e| *e != b.entity);

@@ -168,3 +168,54 @@ fn standing_by_a_still_lake_rebuilds_nothing() {
         "no streams under the grid, nothing moved"
     );
 }
+
+/// The bowl, counting the points read off it.
+struct Counted {
+    reads: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl GroundQuery for Counted {
+    fn sample(&self, p: DVec3) -> Option<GroundSample> {
+        self.reads
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Bowl { deeper: 0.0 }.sample(p)
+    }
+}
+
+#[test]
+fn a_new_ground_every_step_reads_the_lake_bed_only_now_and_then() {
+    // The RPG tour's terrain put in a new provider every step, with no edit to say where:
+    // the lake's bed was read again on the frame each step, seconds a frame.
+    let mut app = app();
+    app.update_n(3 * 60);
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let one = |app: &mut App| {
+        app.insert_resource(Ground(Arc::new(Counted {
+            reads: reads.clone(),
+        })));
+        app.update();
+    };
+    // One read, to learn what a read costs.
+    one(&mut app);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    app.update();
+    let per_read = reads.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(per_read > 0, "the bed was read again");
+    // Six seconds of a new provider every step.
+    for _ in 0..6 * 60 {
+        one(&mut app);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    app.update();
+    let more = reads.load(std::sync::atomic::Ordering::Relaxed) - per_read;
+    // Every few seconds at most (and what else samples the ground each step, a little).
+    assert!(
+        more <= 3 * per_read,
+        "{more} points read over 6 s, {per_read} a read"
+    );
+    assert!(
+        (depth(&app, 3.0, 2.0) - 4.0).abs() < 0.1,
+        "the lake keeps its depth: {}",
+        depth(&app, 3.0, 2.0)
+    );
+}
