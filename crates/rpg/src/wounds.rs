@@ -12,8 +12,10 @@
 //!   treated. A zone is **injured** from [`INJURED`] and **crippled** from [`CRIPPLED`]; what
 //!   that costs is [`effects`] (a hurt head fizzles spells, a hurt sword arm hits softer, a hurt
 //!   chest breathes short). Dressed wounds heal over a day or two, three times faster asleep.
-//!   The world's people bind their own an hour after a fight ([`SELF_BIND_H`]).
-//! * **Treatment** (`rpg.treat`): a bandage stops the bleeding and dresses every open wound; a
+//!   The world's people bind their own an hour after a fight ([`SELF_BIND_H`]); those who
+//!   travel with the player wait for them (or a healer) to see to it.
+//! * **Treatment** (`rpg.treat`, on the player or anyone else, `from` whose pack): a bandage
+//!   stops the bleeding and dresses every open wound; a
 //!   splint frees a locked joint for a day ([`SPLINT_H`]); a healer closes every wound for a
 //!   price and leaves no scar; a strong healing potion closes the worst one; Vitalism's Mend,
 //!   Regrow and the necromancer's bone graft (which corrupts) are for the magic module to call.
@@ -643,6 +645,12 @@ pub fn tend(world: &mut World) {
         .query_filtered::<Entity, (With<BodyInjuries>, With<Care>)>()
         .iter(world)
         .collect();
+    // Those who travel with the player wait for them to see to their wounds.
+    let party: Vec<Entity> = world
+        .query::<&crate::party::Party>()
+        .iter(world)
+        .flat_map(|p| p.members.iter().filter_map(|m| m.who))
+        .collect();
     for e in bodies {
         let asleep = world
             .get::<crate::survival::Needs>(e)
@@ -664,7 +672,8 @@ pub fn tend(world: &mut World) {
         let mut scarred = Vec::new();
         let (last_by, last_how) = (care.last_by.clone(), care.last_how.clone());
         // The world's people bind their own wounds an hour after the fight.
-        let binds = !player && care.struck_h.is_none_or(|t| now - t >= SELF_BIND_H);
+        let binds =
+            !player && !party.contains(&e) && care.struck_h.is_none_or(|t| now - t >= SELF_BIND_H);
         let mut struck = false;
         for z in BodyZone::ALL {
             let w = inj.get_mut(z);
@@ -931,11 +940,17 @@ fn spend(world: &mut World, e: Entity, items: &[&str]) -> Option<String> {
 
 fn api_treat(world: &mut World, args: Value) -> Result<Value, String> {
     let e = who(world, &args)?;
+    // Whose pack the linen or the splint comes out of (a companion bound from the player's);
+    // else their own.
+    let from = match args.get("from") {
+        Some(sel) => engine_core::registry::resolve_entity(world, sel)?,
+        None => e,
+    };
     let how = arg_str(&args, "how")?.to_string();
     let inj = injuries(world, e);
     match how.as_str() {
         "bandage" => {
-            let Some(used) = spend(world, e, &[BANDAGE, SATCHEL]) else {
+            let Some(used) = spend(world, from, &[BANDAGE, SATCHEL]) else {
                 return Ok(fail("No bandage."));
             };
             let bleeding = inj.zones.iter().any(|z| z.bleeding > 0.0);
@@ -968,7 +983,7 @@ fn api_treat(world: &mut World, args: Value) -> Result<Value, String> {
             if inj.get(z).severed {
                 return Ok(fail("There is nothing left there to splint."));
             }
-            let Some(used) = spend(world, e, &[SPLINT, SATCHEL]) else {
+            let Some(used) = spend(world, from, &[SPLINT, SATCHEL]) else {
                 return Ok(fail("No splint."));
             };
             let now = game_hours(world);
@@ -1451,7 +1466,8 @@ pub fn register(app: &mut App) {
     )
     .register_api(
         "rpg.treat",
-        "Treats wounds: {how: bandage (stops bleeding, dresses every open wound) | splint (frees \
+        "Treats wounds (the player's, or who's; from: whose pack, else theirs): {how: bandage \
+         (stops bleeding, dresses every open wound) | splint (frees \
          a locked joint for a day; zone?) | healer (healer, ask?, scars?: also takes scars off, \
          master?: gives back a cut-off limb) | potion (closes the worst injury) | mend | regrow \
          | graft (bone where a limb was; corrupts)}.",

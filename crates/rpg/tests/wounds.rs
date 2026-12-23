@@ -477,3 +477,58 @@ fn gear_wears_breaks_and_is_mended() {
     .unwrap();
     assert_eq!(r["ok"], false);
 }
+
+/// One who travels with the player doesn't bind their own wounds an hour after the fight, as
+/// the world's people do: they wait, and are bound from the player's pack (`from`).
+#[test]
+fn a_companion_waits_to_be_bound_from_the_players_pack() {
+    let mut app = app();
+    let e = hero(&mut app);
+    let mut inj = BodyInjuries::default();
+    inj.get_mut(BodyZone::ForearmL).wound = 0.55;
+    let v = app
+        .world
+        .spawn((
+            Name::new("Vessa Thorn"),
+            Belongings::default(),
+            inj,
+            Transform::from_translation(DVec3::new(1.0, 1.0, 0.0)),
+        ))
+        .id();
+    let mut bram = BodyInjuries::default();
+    bram.get_mut(BodyZone::ForearmL).wound = 0.55;
+    let b = app
+        .world
+        .spawn((
+            Name::new("Bram Tull"),
+            Belongings::default(),
+            bram,
+            Transform::from_translation(DVec3::new(3.0, 1.0, 0.0)),
+        ))
+        .id();
+    app.world.entity_mut(e).insert(Party {
+        members: vec![party::Member {
+            who: Some(v),
+            name: "Vessa Thorn".into(),
+            ..Default::default()
+        }],
+    });
+    app.update();
+    hours(&mut app, 3.0);
+    let dressed = |app: &App, x: Entity| {
+        app.world.get::<Care>(x).unwrap().zones[BodyZone::ForearmL.index()].dressed
+    };
+    assert!(dressed(&app, b), "a villager binds his own");
+    assert!(!dressed(&app, v), "she waits for the player");
+    give(&mut app, "bandage", 1);
+    let r = call_api(
+        &mut app.world,
+        "rpg.treat",
+        json!({"how": "bandage", "who": v.to_bits(), "from": e.to_bits()}),
+    )
+    .unwrap();
+    assert_eq!(r["dressed"], 1, "{r}");
+    assert_eq!(app.world.get::<Belongings>(e).unwrap().count("bandage"), 0);
+    app.update();
+    assert!(dressed(&app, v));
+}

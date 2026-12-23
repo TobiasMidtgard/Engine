@@ -9549,7 +9549,138 @@ fn steps() -> Vec<Step> {
             frames: 80,
             check: None,
         },
+        Step {
+            name: "418_vessa_falls",
+            // Round 48, wounded not killed. Vessa Thorn, hired, waits in the lane; a blow
+            // takes the last of her health and she goes down (below Hard a companion can't
+            // die): hurt in the fall.
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 15.0);
+                let me = lane_at(w, 4.0, -0.4);
+                let her = lane_at(w, 6.6, 0.9);
+                hero_at(w, me, (her - me).as_vec3(), 3.4, -0.12);
+                vessa_along(w);
+                do_soon(w, 3, |w| {
+                    let Some(v) = named(w, VESSA) else { return };
+                    let at = lane_at(w, 6.6, 0.9);
+                    let me = lane_at(w, 4.0, -0.4);
+                    stand(w, v, at, me - at);
+                    let h = hero(w).map(|h| h.to_bits());
+                    call(
+                        w,
+                        "npc.companion",
+                        json!({"who": v.to_bits(), "leader": h, "command": "wait",
+                               "at": [at.x, at.y, at.z], "essential": true}),
+                    );
+                });
+                do_soon(w, 12, |w| {
+                    let Some(v) = named(w, VESSA) else { return };
+                    let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
+                    // Just the last of her health, a club's blow.
+                    let hp = w
+                        .get::<engine_npc::NpcVitals>(v)
+                        .map_or(100.0, |n| n.health);
+                    w.write_message(engine::world::DamageEvent {
+                        target: v,
+                        amount: hp + 1.0,
+                        kind: engine::world::DamageKind::Blunt,
+                        point: at + DVec3::Y * 1.2,
+                        impulse: Vec3::ZERO,
+                        source: None,
+                    });
+                });
+                do_soon(w, 14, |w| turn_camera(w, 0.5, 3.4, -0.16));
+                do_soon(w, 58, |w| log_fall(w, "418"));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "419_up_and_hurt",
+            // The fight over, she gets up on her own, the left arm carried across her and
+            // hunched over it: "I'll live. But this arm's no use till it's bound."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 0.35, 3.0, -0.1));
+                do_soon(w, 186, |w| log_fall(w, "419"));
+            },
+            frames: 188,
+            check: None,
+        },
+        Step {
+            name: "420_bind_her_arm",
+            // With a bandage in the pack, up to her: "Bind Vessa's arm".
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "bandage", "count": 2}));
+                let Some(v) = named(w, VESSA) else { return };
+                let her = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
+                let me = lane_at(w, 5.3, 0.1);
+                hero_at(w, me, (her - me).as_vec3(), 2.8, -0.12);
+                do_soon(w, 3, |w| turn_camera(w, 0.7, 2.6, -0.1));
+                do_soon(w, 18, |w| log_fall(w, "420"));
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "421_she_binds_it",
+            // She takes the linen and binds it herself, the forearm lifted across and the
+            // bandage wound round it.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(v) = named(w, VESSA) else { return };
+                    if !crate::wounded::bind(w, v) {
+                        tracing::warn!("tour: Vessa's arm not bound");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.9, 2.2, -0.06));
+                do_soon(w, 54, |w| log_fall(w, "421"));
+            },
+            frames: 56,
+            check: None,
+        },
+        Step {
+            name: "422_bound_and_on",
+            // Tied off, the linen on her forearm and the arm in its sling, no longer bent over
+            // it: "That's better. My thanks."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 4, |w| turn_camera(w, 0.4, 3.0, -0.1));
+                do_soon(w, 66, |w| log_fall(w, "422"));
+            },
+            frames: 68,
+            check: None,
+        },
     ]
+}
+
+/// Round 48's companion.
+const VESSA: &str = "Vessa Thorn";
+
+/// Who is hurt from a fall, and how Vessa stands (round 48).
+fn log_fall(w: &mut World, tag: &str) {
+    let v = named(w, VESSA);
+    let at = v.and_then(|e| w.get::<Transform>(e).map(|t| t.translation));
+    let vit = v.and_then(|e| {
+        w.get::<engine_npc::NpcVitals>(e)
+            .map(|n| (n.health, n.downed))
+    });
+    let c = v.and_then(|e| {
+        w.get::<engine_npc::companion::Companion>(e)
+            .map(|c| (c.essential, c.command.clone()))
+    });
+    tracing::info!(
+        "tour {tag}: {}; Vessa at {at:?} vitals {vit:?} companion {c:?}",
+        crate::wounded::summary(w)
+    );
 }
 
 /// Round 47's doors.

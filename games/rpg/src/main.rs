@@ -130,6 +130,7 @@ mod view;
 mod village;
 mod wanted;
 mod watch;
+mod wounded;
 mod wounds;
 
 use std::path::PathBuf;
@@ -421,6 +422,7 @@ fn main() {
     tend::register(&mut app);
     threaten::register(&mut app);
     knock::register(&mut app);
+    wounded::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);
