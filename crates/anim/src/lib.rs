@@ -71,6 +71,7 @@ pub mod skin;
 pub mod smithy;
 pub mod snow;
 pub mod stretcher;
+pub mod strip;
 pub mod stunt;
 pub mod support;
 pub mod takedown;
@@ -320,6 +321,8 @@ impl Plugin for AnimationPlugin {
                     (stretcher::play_stretcher, stretcher::ease_stretcher).chain(),
                     // A double take; hands up to back away or give up.
                     (wary::play_wary, wary::ease_wary).chain(),
+                    // Taking a cloak off a body on its back: the stripper's side, the cloak's hands.
+                    (strip::play_strip, strip::note_cloak).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
@@ -448,6 +451,8 @@ impl Plugin for AnimationPlugin {
                 validate::add_pose_checks.in_set(AnimSet::Output),
                 // Unordered too: a tool taken up shows from the next frame.
                 tools::take_up_tools.in_set(AnimSet::Output),
+                // And a cloak worn or bundled in the hand.
+                (strip::dress_cloaks, strip::lay_cloaks).in_set(AnimSet::Output),
                 shift::follow_world_shifts.in_set(engine_world::WorldShiftSet::Apply),
             ),
         );

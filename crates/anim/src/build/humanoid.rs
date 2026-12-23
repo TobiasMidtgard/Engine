@@ -64,6 +64,7 @@ mod shower;
 mod smithy;
 mod snow;
 mod stretcher;
+mod strip;
 mod support;
 mod takedown;
 mod talk;
@@ -272,6 +273,10 @@ pub use stretcher::{
     LIFT_STRETCHER_SECS, ON_STRETCHER, POLE_DOWN, POLE_HELD, SET_DOWN_STRETCHER,
     SET_DOWN_STRETCHER_CLIPS, SET_DOWN_STRETCHER_SECS, STRETCHER_DOWN_AT, STRETCHER_END,
     STRETCHER_GAP, STRETCHER_GRIP, STRETCHER_HELD, STRETCHER_LENGTH, STRETCHER_UP_AT,
+};
+pub use strip::{
+    CLOAK_OFF, CLOAK_STRIPPED, CLOAK_TAKEN, CLOAK_TAKEN_AT, STRIP_CLOAK, STRIP_SECS, STRIPPER_AT,
+    STRIPPER_TURN,
 };
 pub use support::{
     HELP_UP, HELP_UP_SECS, HELPED_UP, HELPER_AT, HOLDING_UP, LEANING_ON, ON_FEET_AT, SUPPORT_SPEED,
@@ -4748,6 +4753,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(fallen::clips(s))
     .chain(wary::clips(s))
     .chain(loading::clips(s))
+    .chain(strip::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5255,6 +5261,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(stretcher::states())
             .chain(fallen::states())
             .chain(loading::states())
+            .chain(strip::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5422,6 +5429,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(stretcher::transitions())
             .chain(fallen::transitions())
             .chain(loading::transitions())
+            .chain(strip::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

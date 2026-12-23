@@ -204,6 +204,12 @@
 //!   off. Stills at their own moments (`LOADING_ONLY=a,b` for some), or with
 //!   `LOADING_FILM=1` frames at 30 fps; `LOADING_OFF=1` plays what there was before (the body
 //!   put on the stretcher in a blink).
+//! * `cloak`: in an alley behind an inn of a late afternoon, a guard lies knocked out on his
+//!   back on his red cloak; a thief kneels at his shoulder, lifts it, draws one arm out, rolls
+//!   him away and tugs the cloak from under him, lays him back, draws the other arm out and
+//!   goes off with the cloak bundled in his hand. Stills at their own moments
+//!   (`CLOAK_ONLY=a,b` for some), or with `CLOAK_FILM=1` frames at 30 fps; `CLOAK_OFF=1` plays
+//!   what there was before (the thief stands over him and the cloak jumps into his hand).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -721,6 +727,10 @@ fn main() {
     }
     if mode == "loading" {
         loading(&models, &out, width, height);
+        return;
+    }
+    if mode == "cloak" {
+        cloak(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -15657,6 +15667,221 @@ fn fallen(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                         c + DVec3::new(0.7, 0.4, 0.0),
                     )
                 }
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// An alley behind an inn of a late afternoon: a thief takes the cloak off a guard knocked out
+/// on his back. `CLOAK_OFF=1` plays what there was before: the thief stands over him and the
+/// cloak jumps from the body into his hand.
+fn cloak(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CLOAK_STRIPPED, CLOAK_TAKEN_AT, ON_STRETCHER, STRIP_CLOAK, STRIP_SECS, STRIPPER_AT,
+        STRIPPER_TURN,
+    };
+    use engine_anim::strip::{CLOAKED, HOLDING_CLOAK};
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("CLOAK_OFF").is_ok();
+    let film = std::env::var("CLOAK_FILM").is_ok();
+    let only = std::env::var("CLOAK_ONLY").ok();
+    let mut s = stage(width, height);
+    // A low warm sun down the alley from the left, the walls throwing long shade.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 6_500.0;
+            l.color = [1.0, 0.86, 0.68];
+            *t = Transform::default().looking_at(DVec3::new(0.75, -0.42, 0.5), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(4900 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The alley: cobbles between the inn's back wall and a warehouse, the inn's back door
+    // with its step, barrels and crates stacked by it, a drain down the middle.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x6b645a),
+            ([30.0, 0.045, 0.3], DVec3::new(0.0, 0.025, -0.9), 0x4f4a44),
+        ],
+    );
+    let parts = vec![
+        // The inn's back wall behind them, its door and step, a shuttered window.
+        ([14.0, 4.4, 0.6], DVec3::new(0.0, 2.2, 4.4), 0x8e7c66),
+        ([1.2, 2.2, 0.08], DVec3::new(-1.6, 1.1, 4.06), 0x3e2b1c),
+        ([1.6, 0.18, 0.6], DVec3::new(-1.6, 0.09, 3.8), 0x7c7468),
+        ([1.0, 0.9, 0.08], DVec3::new(1.8, 2.0, 4.06), 0x4a3524),
+        // The warehouse wall at the far end (to the right of the picture) and the near
+        // corner (left).
+        ([0.6, 5.0, 12.0], DVec3::new(-5.6, 2.5, 0.0), 0x7d6f5e),
+        ([0.6, 3.6, 5.0], DVec3::new(5.8, 1.8, 2.2), 0x857563),
+        // Crates and a barrel by the door.
+        ([0.6, 0.6, 0.6], DVec3::new(-3.0, 0.3, 3.7), 0x7a5c3a),
+        ([0.5, 0.5, 0.5], DVec3::new(-3.0, 0.85, 3.7), 0x6e5232),
+        ([0.6, 0.6, 0.6], DVec3::new(-3.7, 0.3, 3.5), 0x735536),
+        ([0.55, 0.85, 0.55], DVec3::new(2.9, 0.42, 3.8), 0x5c4128),
+        ([0.55, 0.85, 0.55], DVec3::new(3.6, 0.42, 3.7), 0x634630),
+        // A cart's shaft against the wall, and a dropped halberd beside the guard.
+        ([0.08, 0.08, 2.0], DVec3::new(4.6, 0.6, 3.2), 0x4a3424),
+        ([2.0, 0.04, 0.04], DVec3::new(0.9, 0.05, 0.35), 0x5a4128),
+        ([0.06, 0.18, 0.22], DVec3::new(1.95, 0.07, 0.35), 0x9a9a9e),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The guard on his back across the alley, head to the right of the picture; the thief
+    // comes out of the inn's door behind him and kneels at his near shoulder.
+    let (thief_i, guard_i) = (6usize, 3usize);
+    let body_yaw = -FRAC_PI_2;
+    let r = Quat::from_rotation_y(body_yaw);
+    let body_at = DVec3::new(0.4, 0.0, 1.2);
+    let in_body = |v: Vec3| (r * v).as_dvec3();
+    let spot = body_at + in_body(STRIPPER_AT) * k(thief_i);
+    let thief_yaw = body_yaw + STRIPPER_TURN.to_radians();
+    let door = DVec3::new(-1.6, 0.0, 3.4);
+    let guard = spawn(&mut s, guard_i, body_at, body_yaw);
+    let thief = spawn(&mut s, thief_i, door, std::f32::consts::PI);
+    s.app
+        .world
+        .get_mut::<AnimationParams>(guard)
+        .unwrap()
+        .set(CLOAKED, 1.0);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK_IN: f64 = 2.8;
+    const STRIP_AT: f64 = 3.4;
+    let strip_end = STRIP_AT + STRIP_SECS as f64;
+    let taken = STRIP_AT + CLOAK_TAKEN_AT as f64;
+    // Then off along the alley to the left, the cloak in hand.
+    let away_at = strip_end + 0.5;
+    const AWAY: f64 = 3.0;
+    let away_dir = DVec3::new(-1.0, 0.0, 0.25).normalize();
+    let last = away_at + AWAY + 0.4;
+    let stills: Vec<(&str, f64)> = vec![
+        ("alley", 1.8),
+        ("kneel", STRIP_AT + 1.1),
+        ("shoulder", STRIP_AT + 2.0),
+        ("sleeve", STRIP_AT + 2.9),
+        ("rolled", STRIP_AT + 4.9),
+        ("across", STRIP_AT + 6.8),
+        ("taken", taken + 0.3),
+        ("held", strip_end + 0.3),
+        ("alley_after", last - 0.4),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            trigger(&mut s, guard, ON_STRETCHER);
+        }
+        // Out of the door and round to the guard's shoulder, turning to face him.
+        let u = ease((t - 0.4) / WALK_IN);
+        let mid = DVec3::new(spot.x - 0.8, 0.0, spot.z + 0.9);
+        let mut pos = door
+            .lerp(mid, (u / 0.6).min(1.0))
+            .lerp(spot, ((u - 0.6) / 0.4).max(0.0));
+        let mut yaw = std::f32::consts::PI + (thief_yaw - std::f32::consts::PI) * u as f32;
+        let w = ease((t - away_at) / 0.6) * (t - away_at - 0.3).max(0.0);
+        if t > away_at {
+            pos = spot + away_dir * (w * 1.0).min(AWAY * 1.0);
+            let turn = ease((t - away_at) / 0.6) as f32;
+            let away_yaw = (-away_dir.x as f32).atan2(-away_dir.z as f32);
+            yaw = thief_yaw + (away_yaw - thief_yaw) * turn;
+        }
+        {
+            let mut tr = s.app.world.get_mut::<Transform>(thief).unwrap();
+            tr.translation = pos;
+            tr.rotation = Quat::from_rotation_y(yaw);
+        }
+        if now(STRIP_AT) && !before {
+            trigger(&mut s, thief, STRIP_CLOAK);
+            trigger(&mut s, guard, CLOAK_STRIPPED);
+        }
+        if now(taken) && before {
+            // In a blink.
+            set(&mut s, guard, CLOAKED, 0.0);
+            set(&mut s, thief, HOLDING_CLOAK, 1.0);
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "cloak_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    body_at + DVec3::new(-1.6, 1.7, -3.6),
+                    body_at + DVec3::new(-0.2, 0.5, 0.6),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "alley" | "alley_after" => (
+                    body_at + DVec3::new(-1.0, 2.3, -5.4),
+                    body_at + DVec3::new(-0.4, 0.6, 1.2),
+                ),
+                // The roll: from the guard's feet, along him, his back to the thief.
+                "rolled" => (
+                    body_at + DVec3::new(2.6, 1.1, -1.2),
+                    body_at + DVec3::new(-0.2, 0.3, 0.2),
+                ),
+                // Close, across the guard from the thief.
+                _ => (
+                    body_at + DVec3::new(-0.9, 1.2, -2.5),
+                    body_at + DVec3::new(-0.2, 0.4, 0.3),
+                ),
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
