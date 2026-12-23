@@ -2012,6 +2012,54 @@ local BD_ASKS: { [string]: { string } } = {
 	is_bd_walker = { "is_bd_walker", "b" },
 }
 
+-- The harvest (Round 73, harvest.rs).
+local HV_GLOBAL: { [string]: { string } } = {
+	hv_asking = { "hv_asking", "b" },
+	hv_asked = { "hv_asked", "b" },
+	hv_boon_day = { "hv_boon_day", "b" },
+	hv_reaping = { "hv_reaping", "b" },
+	hv_ended = { "hv_ended", "b" },
+	hv_reeve = { "hv_reeve", "t" },
+	hv_hayward = { "hv_hayward", "t" },
+	hv_keeper = { "hv_keeper", "t" },
+	hv_sexton = { "hv_sexton", "t" },
+	hv_baker = { "hv_baker", "t" },
+	hv_eldest = { "hv_eldest", "t" },
+	hv_spokesman = { "hv_spokesman", "t" },
+	hv_acre = { "hv_acre", "t" },
+	hv_field = { "hv_field", "t" },
+	hv_you = { "hv_you", "t" },
+	hv_horn_h = { "hv_horn_h", "n" },
+	hv_glean_h = { "hv_glean_h", "n" },
+	hv_station = { "hv_station", "t" },
+	hv_cut = { "hv_cut", "n" },
+	hv_custom = { "hv_custom", "n" },
+	hv_per = { "hv_per", "n" },
+	hv_baked = { "hv_baked", "n" },
+	hv_keeper_here = { "hv_keeper_here", "b" },
+	hv_meal = { "hv_meal", "t" },
+	hv_tither = { "hv_tither", "t" },
+	hv_hidden = { "hv_hidden", "n" },
+	hv_owes_you = { "hv_owes_you", "b" },
+	hv_constable = { "hv_constable", "b" },
+	hv_tithe = { "hv_tithe", "t" },
+	hv_neck = { "hv_neck", "t" },
+	hv_reaped = { "hv_reaped", "b" },
+	hv_glean = { "hv_glean", "t" },
+	hv_poor = { "hv_poor", "t" },
+	hv_able = { "hv_able", "t" },
+	hv_fine = { "hv_fine", "n" },
+	hv_kept_n = { "hv_kept_n", "n" },
+}
+
+local HV_ASKS: { [string]: { string } } = {
+	is_hv_reeve = { "is_hv_reeve", "b" },
+	is_hv_hayward = { "is_hv_hayward", "b" },
+	is_hv_reaper = { "is_hv_reaper", "b" },
+	is_hv_gleaner = { "is_hv_gleaner", "b" },
+	is_hv_tither = { "is_hv_tither", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2278,6 +2326,16 @@ function Ops:call(name: string, ...: any): any
 		local row = BD_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("bounds", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif HV_GLOBAL[name] ~= nil then
+		local row = HV_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("harvest", nil, what), row[2])
+	elseif HV_ASKS[name] ~= nil then
+		local row = HV_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("harvest", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4178,6 +4236,30 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 			{ act = "ford", how = text_of(how), pass = text_of(pass) == "pass" },
 			false
 		)
+	end,
+	-- The harvest (Round 73, harvest.rs): `<<hv_ask>>` the player said they'd reap at the
+	-- boon; `<<hv_on_meal custom>>` (or share, strike, back) over the short bread;
+	-- `<<hv_on_tithe set pass>>` (or set fail; owed, constable, tell, blind) at the boughed
+	-- sheaves; `<<hv_cut_neck you>>` (or eldest); `<<hv_on_glean glean>>` (or off, carry,
+	-- leave). ok() false and why() when not.
+	hv_ask = function(c): any
+		return c:service("story.harvest", { act = "ask" }, false)
+	end,
+	hv_on_meal = function(c, how: any): any
+		return c:service("story.harvest", { act = "meal", how = text_of(how) }, false)
+	end,
+	hv_on_tithe = function(c, how: any, pass: any): any
+		return c:service(
+			"story.harvest",
+			{ act = "tithe", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	hv_cut_neck = function(c, how: any): any
+		return c:service("story.harvest", { act = "neck", how = text_of(how) }, false)
+	end,
+	hv_on_glean = function(c, how: any): any
+		return c:service("story.harvest", { act = "glean", how = text_of(how) }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

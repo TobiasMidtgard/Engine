@@ -1,0 +1,49 @@
+{
+  "id": "the_boon_reaping",
+  "title": "The Boon Reaping",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The lord's corn was reaped first, by boon: every house sent its hands, and the lord fed them in the field (Elton 1298: 329 reapers, 800 herrings on the second day; Holywell: three loaves to two men; Broughton 1291: sickles downed over short bread; research §79). The reeve calls the Valley's boon on the reeve's acre (harvest.rs, Round 73).",
+  "start_on": { "event": "hv_asked" },
+  "roles": [
+    { "id": "reeve", "event": "actor" }
+  ],
+  "from_game": {
+    "hv_began": "harvest.rs: the hayward's horn blew",
+    "hv_kept": "harvest.rs: the stations the player was at",
+    "hv_cut": "harvest.rs: of the acre cut, in hundredths",
+    "hv_meal": "harvest.rs: \"\", short, custom, shared, struck, back",
+    "hv_neck": "harvest.rs: \"\", you, eldest",
+    "hv_reaped": "harvest.rs: \"\", yes, no"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. {reeve} has called the boon: every house sends a hand to the reeve's acre at the horn, and the newcomer is a hand.",
+      "objectives": [
+        { "text": "Be at the reeve's acre when the hayward blows the horn", "at": "harvest.acre", "done_when": "($hv_began or false) == true" }
+      ],
+      "next": [ { "to": "reap", "when": "($hv_began or false) == true" } ],
+      "position": [0, 0]
+    },
+    {
+      "id": "reap",
+      "log": "STAND-IN. Reap the acre with the Valley, from the horn to the last handful, and eat at noon what the acre gives.",
+      "objectives": [
+        { "text": "Eat the boon meal in the field", "at": "harvest.acre", "done_when": "($hv_meal or \"\") != \"\"" },
+        { "text": "Reap the reeve's acre to the last handful", "at": "harvest.acre", "done_when": "($hv_neck or \"\") != \"\"" },
+        { "text": "Bring the harvest home to the market cross", "at": "village.cross", "done_when": "($hv_reaped or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "reaped", "when": "($hv_reaped or \"\") == \"yes\"" },
+        { "to": "missed", "when": "($hv_reaped or \"\") == \"no\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "reaped", "complete": true, "log": "STAND-IN. The acre reaped, the neck cried, the hock-cart home. The newcomer reaped with the Valley.", "position": [840, -60] },
+    { "id": "missed", "fail": true, "log": "STAND-IN. The Valley reaped the acre without its newest hand, or most of the day without.", "position": [840, 60] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

@@ -303,6 +303,10 @@ pub struct StoryWorld {
     /// (the places files' `bounds`, [`crate::bounds`]).
     #[serde(skip)]
     pub bounds: crate::bounds::BoundsDefs,
+    /// The harvest: the boon, the tithe, the last sheaf, the gleaners (the places files'
+    /// `harvest`, [`crate::harvest`]).
+    #[serde(skip)]
+    pub harvest: crate::harvest::HarvestDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -374,6 +378,7 @@ impl StoryWorld {
         self.constable = crate::constable::ConstableDefs::default();
         self.shrine_ale = crate::shrine_ale::AleDefs::default();
         self.bounds = crate::bounds::BoundsDefs::default();
+        self.harvest = crate::harvest::HarvestDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -435,6 +440,8 @@ impl StoryWorld {
                     shrine_ale: crate::shrine_ale::AleDefs,
                     #[serde(default)]
                     bounds: crate::bounds::BoundsDefs,
+                    #[serde(default)]
+                    harvest: crate::harvest::HarvestDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -462,6 +469,7 @@ impl StoryWorld {
                             constable,
                             shrine_ale,
                             bounds,
+                            harvest,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -482,6 +490,7 @@ impl StoryWorld {
                             self.constable.extend(constable);
                             self.shrine_ale.extend(shrine_ale);
                             self.bounds.extend(bounds);
+                            self.harvest.extend(harvest);
                             places
                         }
                     };

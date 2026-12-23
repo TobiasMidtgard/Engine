@@ -370,6 +370,7 @@ pub mod fish;
 pub mod graph;
 pub mod graph_board;
 pub mod guild;
+pub mod harvest;
 #[cfg(feature = "hotpatch")]
 pub mod hotpatch;
 pub mod lines;
@@ -766,6 +767,7 @@ impl Plugin for ScriptPlugin {
         constable::register(app);
         shrine_ale::register(app);
         bounds::register(app);
+        harvest::register(app);
         standing::register(app);
     }
 }

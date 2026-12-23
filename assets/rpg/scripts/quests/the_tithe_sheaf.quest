@@ -1,0 +1,33 @@
+{
+  "id": "the_tithe_sheaf",
+  "title": "The Tithe Sheaf",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The tithe was payable by the tenth sheaf, left in the field and marked with a green bough for the parson to take (Barrow, Suffolk; the Tithes Act 1548; research §79). At the harvest the player sees boughed sheaves in a holder's cart (harvest.rs, Round 73).",
+  "start_on": { "event": "hv_tithe_seen" },
+  "roles": [
+    { "id": "holder", "event": "actor" }
+  ],
+  "from_game": {
+    "hv_tithe": "harvest.rs: \"\", seen, set_out, told, hid"
+  },
+  "start": "seen",
+  "stages": [
+    {
+      "id": "seen",
+      "log": "STAND-IN. {holder} is carting sheaves with the shrine's green bough on them, with their own.",
+      "objectives": [
+        { "text": "Decide what to do about the boughed sheaves", "at": "harvest.ostrow", "done_when": "($hv_tithe or \"\") != \"seen\"" }
+      ],
+      "next": [
+        { "to": "whole", "when": "($hv_tithe or \"\") == \"set_out\" or ($hv_tithe or \"\") == \"told\"" },
+        { "to": "short", "when": "($hv_tithe or \"\") == \"hid\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "whole", "complete": true, "log": "STAND-IN. The shrine has its tenth.", "position": [420, -60] },
+    { "id": "short", "fail": true, "log": "STAND-IN. The shrine's tithe went home in somebody else's cart.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

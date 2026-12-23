@@ -3884,6 +3884,10 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "bounds" => {
                         crate::bounds::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // The harvest: the boon, the tithe, the neck, the gleaning (harvest.rs).
+                    "harvest" => {
+                        crate::harvest::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3957,6 +3961,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::constable::step(world);
     crate::shrine_ale::step(world);
     crate::bounds::step(world);
+    crate::harvest::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

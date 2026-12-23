@@ -96,6 +96,8 @@
     { "id": "bounds.long_stone", "name": "the long field's stone", "kind": "merestone", "region": "the Valley", "at": [110, 0, -72], "radius": 3 },
     { "id": "bounds.hedge", "name": "the old way onto the common", "kind": "way", "region": "the Valley", "at": [82, 0, -128], "radius": 5 },
     { "id": "bounds.ford", "name": "the ford", "kind": "ford", "region": "the Valley", "at": [50, 0, -182], "radius": 6 },
+    { "id": "harvest.acre", "name": "the reeve's acre", "kind": "field", "region": "the Valley", "at": [120, 0, -64], "radius": 8 },
+    { "id": "harvest.ostrow", "name": "Ostrow's strip", "kind": "field", "region": "the Valley", "at": [113, 0, -64], "radius": 6 },
     { "id": "westend.graves", "name": "the graves by the shrine", "kind": "graves", "region": "the Valley", "at": [-62.6, 0, 82.4], "radius": 4 },
     { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "the Valley", "at": [-62.4, 0, 52.4], "radius": 5, "height": 1.5 },
     { "id": "westend.gardens", "name": "the gardens", "kind": "gardens", "region": "the Valley", "at": [-84.8, 0, 58.7], "radius": 10 },
@@ -399,6 +401,26 @@
     "stone": { "by": "Hob Brisk", "wronged": "Ostrow", "feet": 9 },
     "hedge": { "who": "Merrit Penn" },
     "neighbour": { "place": "Halfbell", "keeper": "Imke Dunmore", "walkers": ["Pim Hale", "Corran Pike"], "strip": "the ford meadow" }
+  },
+  "harvest": {
+    "reeve": "Aldous Penn", "hayward": "Lark Marsh", "keeper": "Mother Agnet", "sexton": "Hob Marrow",
+    "baker": "Rolf Brisk", "eldest": "Fenwick Marsh", "spokesman": "Garr Holm",
+    "reapers": ["Corin Wainer", "Cobb Marsh", "Orm Saddler", "Tobb Lowe", "Harl Brand", "Ash Lowe"],
+    "binders": ["Hesse Holm", "Mira Wainer", "Pell Wainer"],
+    "acre": "the reeve's acre", "field": "the long field",
+    "day": 140, "ask_days": 2, "reaper_hours": 88, "meal_h": 1,
+    "stations": [
+      { "kind": "horn", "id": "horn", "at": "harvest.acre", "name": "the reeve's acre", "h": 6 },
+      { "kind": "meal", "id": "meal", "at": "harvest.acre", "name": "the boon meal", "h": 12 },
+      { "kind": "tithe", "id": "tithe", "at": "harvest.ostrow", "name": "Ostrow's strip", "h": 15 },
+      { "kind": "neck", "id": "neck", "at": "harvest.acre", "name": "the last handful", "h": 18 },
+      { "kind": "home", "id": "home", "at": "village.cross", "name": "the market cross", "h": 19 },
+      { "kind": "glean", "id": "glean", "at": "harvest.acre", "name": "the stubble", "h": 8, "day": 1 }
+    ],
+    "loaves": { "custom": 3, "per": 2, "baked": 2 },
+    "tithe": { "who": "Ostrow", "hidden": 4 },
+    "gleaners": ["Old Bryn Penn", "Una Vell", "Bee Lowe", "Pell Marrow"],
+    "able": "Ash Lowe", "fine": 1
   },
   "strangers": {
     "locals": ["valley_hand"],

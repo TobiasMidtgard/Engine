@@ -1,0 +1,220 @@
+// The harvest (harvest.rs, Round 73). The lord's corn was reaped first, by boon: every house
+// sent its hands and the lord fed them in the field (Elton 1298: 329 reapers; Holywell: three
+// loaves to two men; Broughton 1291: sickles downed over short bread). Every tenth sheaf was
+// marked with a green bough for the tithe (Barrow, Suffolk). The last handful was cut and
+// cried ("I have 'un! ... A neck!"), the hock-cart crowned and brought home (Herrick, 1648),
+// and the stubble gleaned only by those who could not earn a penny a day (Islip 1407).
+// hv_asking(), hv_asked(), hv_boon_day(), hv_reaping(), hv_ended(), hv_reeve(), hv_hayward(),
+// hv_keeper(), hv_sexton(), hv_baker(), hv_eldest(), hv_spokesman(), hv_acre(), hv_field(),
+// hv_you(), hv_horn_h(), hv_glean_h(), hv_station(), hv_cut(), hv_custom(), hv_per(),
+// hv_baked(), hv_keeper_here(), hv_meal(), hv_tither(), hv_hidden(), hv_owes_you(),
+// hv_constable(), hv_tithe(), hv_neck(), hv_reaped(), hv_glean(), hv_poor(), hv_able(),
+// hv_fine(), hv_kept_n(); of the speaker is_hv_reeve(), is_hv_hayward(), is_hv_reaper(),
+// is_hv_gleaner(), is_hv_tither().
+// `<<hv_ask>>`, `<<hv_on_meal custom>>` (or share, strike, back), `<<hv_on_tithe set pass>>`
+// (or set fail; owed, constable, tell, blind), `<<hv_cut_neck you>>` (or eldest),
+// `<<hv_on_glean glean>>` (or off, carry, leave).
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------- the asking
+
+title: HvAsks
+topic: About the boon...
+when: is_hv_reeve() and hv_asking()
+---
+_: The wheat's ripe on {hv_acre()}. The boon's called: every house sends a hand at the horn, and nobody carts a sheaf of their own till the acre's in. #line:a66b2a37
+_: You sleep under a Valley roof, so you're a hand. {hv_horn_h()} in the morning, at {hv_acre()}. #line:e12a2314
+-> I'll reap. #line:da1f47b1
+    <<hv_ask>>
+    _: Bring your back. The hayward will find you a sickle. #line:6acf34e5
+-> What's a boon? #line:4a36f2ba
+    _: The day's work every house owes the acre at harvest. You reap, and the acre feeds you at noon. That's the bargain, and it's older than me. #line:382990d3
+    <<hv_ask>>
+    _: So you'll be there. Good. #line:a6963e62
+-> I'm no reaper. #line:aaf40d13
+    _: Nobody is, at dawn. By noon everybody is. #line:5de84e3a
+===
+
+title: HvWhyAcre
+topic: Why your acre first?
+when: is_hv_reeve() and hv_reaping()
+---
+_: Because the lord's corn comes in before anybody's leaves the field, and I'm the lord's man in the Valley. Then your own, with the daylight that's left. #line:8a788d13
+===
+
+title: HvGleanerTalk
+topic: Gleaning today?
+when: is_hv_gleaner() and hv_glean() != ""
+---
+_: Every ear's a mouthful come winter. The bylaw keeps the stubble for us, when the hayward keeps the bylaw. #line:aab6521a
+===
+
+// ---------------------------------------------------------------------------- the boon
+
+title: HvHorn
+---
+_: Sickles up! To {hv_acre()}, every house a hand! #line:5bb17677
+===
+title: HvBoon
+---
+_: The acre first, then your own. One binder to four of you, and keep the swath straight! #line:5194184d
+===
+title: HvGrace
+---
+_: Bless the bread, and the hands that cut the corn. Eat. #line:fbad6a3e
+===
+title: HvShort
+---
+_: {hv_baked()} loaves to {hv_per()} of us? The custom's {hv_custom()} to {hv_per()}, and always was! #line:c8f125c8
+===
+title: HvReeveShort
+---
+_: {hv_baker()} baked what was baked. Eat it and get back to the corn. #line:243dc0a6
+===
+title: HvMeal
+---
+_: Short bread on a boon day. My grandfather downed sickles for less, and the old reeve sent for more. You're reaping with us. What do you say? #line:608db63e
+-> {hv_keeper()} keeps the Valley's custumal. Let the book say. <<if hv_keeper_here()>> #line:e2450985
+    <<hv_on_meal custom>>
+    <<if ok()>>
+        _: The keeper's reading it out... "{hv_custom()} loaves to every {hv_per()} reapers, and a cheese." There! {hv_reeve()}! Send to {hv_baker()} for the rest! #line:6dfb9f24
+    <<else>>
+        _: {why()} #line:56392a48
+    <<endif>>
+-> Have my loaf. It's not worth an afternoon. #line:a905b98b
+    <<hv_on_meal share>>
+    _: ...Your loaf, then. Fair's fair. Back to it, all of you. #line:0f3ed254
+-> Down sickles, then, till the bread comes. #line:db0642bf
+    <<hv_on_meal strike>>
+    _: That's it! Let the reeve watch the corn stand! #line:1ada58d8
+-> The reeve's word is the custom on this acre. Back to work. #line:714c6ee9
+    <<hv_on_meal back>>
+    _: The reeve's word. We'll remember whose. #line:e473e187
+===
+title: HvBread
+---
+_: The book's the book. {hv_baker()}! The rest of the loaves, and look sharp. #line:e42815f1
+===
+title: HvSickles
+---
+_: Sickles down, all of you! Not a stalk till the bread comes! #line:d90d73cc
+===
+title: HvGiveIn
+---
+_: Have it your way. {hv_baker()}, more bread! Now cut, or the rain will have it. #line:894b1ca2
+===
+
+// ------------------------------------------------------------------------------- the tithe
+
+title: HvBoughs
+---
+_: Every tenth sheaf has a green bough on it, for the shrine. Nobody carts a boughed sheaf! #line:36826bbd
+===
+title: HvTithe
+---
+_: What? The shrine's had its tenth. These {hv_hidden()} are mine. The wind blew the boughs onto them. #line:d7c441b9
+-> They've got the bough on them. Set them out for the shrine. #check:persuasion:9 #line:6cebcbc1
+    <<if passed()>>
+        <<hv_on_tithe set pass>>
+        _: ...All right. All right. Out they go. Don't tell {hv_keeper()} it took you to say it. #line:509893b7
+    <<else>>
+        <<hv_on_tithe set fail>>
+        _: My sheaves, my strip, my cart. Go and reap something. #line:39006abc
+    <<endif>>
+-> I gave you your barley back at Rogation. Set them out. <<if hv_owes_you()>> #line:ab6c77c2
+    <<hv_on_tithe owed>>
+    _: ...You did. Out they go, then. That's us square. #line:6a21fb69
+-> I'm the constable. Set them out. <<if hv_constable()>> #line:a8bb35ae
+    <<hv_on_tithe constable>>
+    _: The constable. Of course you are. Out they go. #line:7d92329a
+-> {hv_hayward()}! Over here. #line:c1f9acfe
+    <<hv_on_tithe tell>>
+    _: You'd call the hayward on a neighbour, for {hv_hidden()} sheaves? #line:66889eb7
+-> I didn't see anything. #line:eaf603a3
+    <<hv_on_tithe blind>>
+    _: Good. You've an eye for harvest. #line:6c9e49d1
+===
+title: HvFined
+---
+_: {hv_hidden()} of the shrine's sheaves in your cart, {hv_tither()}. That's for the view. #line:cd086111
+===
+
+// -------------------------------------------------------------------------------- the neck
+
+title: HvNeck
+---
+_: One handful left standing. Whoever cuts it cries the neck. You've reaped since the horn, so it's yours, if you'll take it. #line:fa19278d
+-> Give me the sickle. #line:f8e01b22
+    _: Cut it low, lift it high, and cry it so they hear you at the cross! #line:0cb83bf1
+    -> I have 'un! I have 'un! I have 'un! #line:5aee5d70
+        _: What have 'ee? What have 'ee? What have 'ee? #line:a396095f
+        -> A neck! A neck! A neck! #line:cb6bf100
+            <<hv_cut_neck you>>
+-> You cut it. You've cut more harvests than I've seen. #line:800d8f83
+    <<hv_cut_neck eldest>>
+    _: Sixty-one of them, and the arm's still good. Watch, then. #line:8786aeb2
+===
+title: HvHurrah
+---
+_: Hurrah! Hurrah for the neck! Hurrah for {hv_reeve()}! #line:254e07ef
+===
+title: HvHangIt
+---
+_: Plait it and hang it in the reeve's hall till next harvest. #line:3eea4bb9
+===
+title: HvNeckCry
+---
+_: I have 'un! I have 'un! I have 'un! #line:c9ee1616
+===
+title: HvNeckWhat
+---
+_: What have 'ee? What have 'ee? What have 'ee? #line:fe75dc1b
+===
+title: HvNeckNeck
+---
+_: A neck! A neck! A neck! #line:79e24a17
+===
+
+// -------------------------------------------------------------------------------- home
+
+title: HvHome
+---
+_: Fat beef and frumenty, and the ale's on the reeve! The harvest's home! #line:dc515806
+===
+title: HvHockCart
+---
+_: Crown the cart with boughs, and the neck on top! Some before and some behind! #line:9a143485
+===
+
+// ----------------------------------------------------------------------------- the gleaning
+
+title: HvBell
+---
+_: That's the gleaning bell! The stubble's open to them as can't reap! #line:974b2e96
+===
+title: HvGlean
+---
+_: Gleaning's for the old, the young, and them as can't earn a penny a day at the harvest. That's the bylaw. #line:dc7aa2e5
+_: {hv_able()} reaped for a penny a day all week, and there they are, bent double. And you're a hand yourself, not a gleaner. #line:0d71e9dd
+-> I'll glean anyway. The ears are just lying there. #line:b2dad53c
+    <<hv_on_glean glean>>
+    <<if ok()>>
+        _: Then that's {hv_fine()} chit to the view, and what you pick goes to {hv_poor()}. #line:c1b90cd1
+    <<else>>
+        _: {why()} #line:ea123428
+    <<endif>>
+-> {hv_able()} had their penny. Send them off. #line:cbfb369f
+    <<hv_on_glean off>>
+    _: {hv_able()}! Off the stubble. You know the bylaw. #line:26c27840
+-> I'll carry {hv_poor()}'s gleanings home for them. #line:93742c1f
+    <<hv_on_glean carry>>
+    _: That's kind. Their back's not what it was. #line:309c75aa
+-> Leave them all be. #line:cb8dca9d
+    <<hv_on_glean leave>>
+    _: Then I'll leave them be too, this once. #line:f4ca06c1
+===
+title: HvSentOff
+---
+_: A penny a day for a week bent double. Fine. I'm going. #line:acfded0e
+===

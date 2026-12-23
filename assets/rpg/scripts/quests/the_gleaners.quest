@@ -1,0 +1,29 @@
+{
+  "id": "the_gleaners",
+  "title": "The Gleaners",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Gleaning was kept for the old, the young and the poor: the bylaws barred anyone who could earn a penny a day at the harvest (Islip 1407, Wymeswold c.1425), and strangers, welcome as reapers, were barred as gleaners (Elton; research §79). The morning after the boon the gleaning bell rings (harvest.rs, Round 73).",
+  "start_on": { "event": "hv_glean_bell" },
+  "roles": [
+    { "id": "hayward", "event": "actor" }
+  ],
+  "from_game": {
+    "hv_glean": "harvest.rs: \"\", rung, gleaned, turned_out, carried, left"
+  },
+  "start": "bell",
+  "stages": [
+    {
+      "id": "bell",
+      "log": "STAND-IN. The gleaning bell has rung over the reeve's acre. {hayward} keeps the bylaw on the stubble.",
+      "objectives": [
+        { "text": "See to the gleaning", "at": "harvest.acre", "done_when": "($hv_glean or \"\") != \"rung\" and ($hv_glean or \"\") != \"\"" }
+      ],
+      "next": [ { "to": "gleaned", "when": "($hv_glean or \"\") != \"rung\" and ($hv_glean or \"\") != \"\"" } ],
+      "position": [0, 0]
+    },
+    { "id": "gleaned", "complete": true, "log": "STAND-IN. The stubble gleaned, and the bylaw kept, or not.", "position": [420, 0] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}
