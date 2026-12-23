@@ -95,10 +95,12 @@ fn apart(world: &mut World, look: &Look, piece: &KitPiece) {
     let mut plan = house::plan(piece, &house::traits(&piece.look));
     let eaves = plan.eaves;
     for p in &mut plan.parts {
-        let floor = (p.at.y / 2.8).floor().clamp(0.0, 3.0);
+        // (A bare wall may stand on its head.)
+        let foot = p.at.y + p.axes.y_axis.y.min(0.0) * 3.0;
+        let floor = (foot / 2.8 + 0.05).floor().clamp(0.0, 3.0);
         let out = p.axes.z_axis.with_y(0.0).normalize_or_zero();
         let mut shift = Vec3::Y * floor * 0.8;
-        if p.at.y > eaves - 0.8 {
+        if foot > eaves - 0.8 {
             shift += Vec3::Y * 2.4;
         }
         shift += match p.part {

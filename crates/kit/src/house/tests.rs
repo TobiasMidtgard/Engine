@@ -90,10 +90,12 @@ fn whole(p: &KitPiece) {
         let mut area = 0.0;
         for q in &plan.parts {
             let wall = ["wall", "door", "shop"].contains(&q.part) || q.part.starts_with("window");
-            if !wall || q.axes.z_axis.normalize().dot(out) < 0.9 || q.at.y > h - 0.1 {
+            let size = find(q.part).unwrap().size;
+            // (A bare wall may stand on its head.)
+            let foot = q.at.y.min(q.at.y + q.axes.y_axis.y * size[1]);
+            if !wall || q.axes.z_axis.normalize().dot(out) < 0.9 || foot > h - 0.1 {
                 continue;
             }
-            let size = find(q.part).unwrap().size;
             area += q.axes.x_axis.length() * size[0] * q.axes.y_axis.length() * size[1];
         }
         assert!(

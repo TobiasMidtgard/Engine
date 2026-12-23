@@ -473,6 +473,25 @@ impl Lay<'_> {
         }
     }
 
+    /// Lays the last part put down, a piece of bare wall, so that it is neither like the ones
+    /// beside it nor their mirror image, which would show that it is one piece over and over:
+    /// `k` counts along the wall and up it, every other piece stands on its head, and any may
+    /// be turned left to right.
+    fn unlike(&mut self, k: usize) {
+        let mirrored = self.chance(50);
+        let Some(p) = self.out.parts.last_mut() else {
+            return;
+        };
+        if mirrored {
+            p.axes.x_axis = -p.axes.x_axis;
+        }
+        if k % 2 == 1 {
+            let high = find(p.part).map_or(1.0, |part| part.size[1]);
+            p.at += p.axes.y_axis * high;
+            p.axes.y_axis = -p.axes.y_axis;
+        }
+    }
+
     /// Splits a wall into bays, no two quite as wide as each other.
     fn bays(&self, len: f32) -> Bays {
         let n = (len / BAY).round().max(1.0) as usize;
@@ -601,10 +620,10 @@ impl Lay<'_> {
 
     fn plain(&mut self, k: usize, f: usize, bays: &Bays) {
         let s = self.side(k, f);
-        for &(x, w) in bays {
+        for (b, &(x, w)) in bays.iter().enumerate() {
             let y = f as f32 * self.storey;
             self.on(&s, "wall", [x * s.len, y, 0.0], w * s.len, self.storey);
-            self.maybe_mirrored();
+            self.unlike(b + f);
             self.dress(f);
         }
     }
@@ -657,7 +676,7 @@ impl Lay<'_> {
                 self.maybe_mirrored();
             } else {
                 self.on(s, "wall", [x, 0.0, 0.0], w, self.storey);
-                self.maybe_mirrored();
+                self.unlike(b);
             }
             b += 1;
         }
@@ -673,7 +692,7 @@ impl Lay<'_> {
             let window = open[b] != self.chance(12) || balcony == Some(b);
             if !window {
                 self.on(s, "wall", [x, y, 0.0], w, self.storey);
-                self.maybe_mirrored();
+                self.unlike(b + f);
                 self.dress(f);
                 continue;
             }
@@ -1138,7 +1157,7 @@ impl Lay<'_> {
                     }
                     let wall = self.on(side, "wall", [x, self.size.y, 0.0], s.len / n, 3.0);
                     wall.cuts.push(Vec3::Y.extend(top - 0.02));
-                    self.maybe_mirrored();
+                    self.unlike(i);
                     self.on(side, "band", [x, top - 0.16, 0.0], s.len / n, 0.2);
                 }
                 let across = s.right * (s.len / n);
