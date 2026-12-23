@@ -42,6 +42,12 @@
 //!   belt held while the purse is tugged off it at [`PURSE_TAKEN_AT`] (its thong giving, the
 //!   coins inside), weighed in the hand with a chink or two, and up. The body's own
 //!   `patted_down` makes no sound.
+//! * **Wrists tied behind the back** (`tie_wrists`, [`TIE_S`]; anim's `tie.rs`): down on a
+//!   knee at the hip of a body lying on its face, the wrists taken and drawn up behind the
+//!   back ([`WRISTS_UP_AT`]), crossed and pinned under one hand ([`CROSSED_AT`]), the rope
+//!   run off its coil, wound three times round them through [`TIE_WIND`] (each turn rasping
+//!   over the sleeves), knotted, and pulled tight with a grunt and the rope creaking at
+//!   [`BOUND_TIGHT_AT`], and up. The body's own `wrists_tied` makes no sound (out cold).
 //!
 //! Who is heard: within [`RESCUE_M`]; the nearest [`MOST_GOING`] draggers, supported and
 //! stretchers for what goes on.
@@ -127,6 +133,17 @@ pub const AT_PURSE: f32 = 4.5;
 pub const PURSE_TAKEN_AT: f32 = 5.4;
 pub const WEIGHED_AT: f32 = 6.0;
 pub const FRISK_UP_AT: f32 = 6.5;
+/// Tying the wrists of a body lying on its face (`build/humanoid/tie.rs`), [`TIE_S`] long:
+/// the wrists taken from [`WRISTS_TAKEN_AT`], drawn up behind the back by [`WRISTS_UP_AT`]
+/// and crossed at [`CROSSED_AT`], three turns of rope through [`TIE_WIND`], the knot pulled
+/// tight at [`BOUND_TIGHT_AT`], up from [`TIE_UP_AT`].
+pub const TIE_S: f32 = 7.4;
+pub const WRISTS_TAKEN_AT: f32 = 1.2;
+pub const WRISTS_UP_AT: f32 = 1.9;
+pub const CROSSED_AT: f32 = 2.4;
+pub const TIE_WIND: (f32, f32) = (2.9, 4.8);
+pub const BOUND_TIGHT_AT: f32 = 5.4;
+pub const TIE_UP_AT: f32 = 5.8;
 
 // Each event inside its clip (copied from `anim::build::humanoid`: audio can't depend on anim).
 const _: () = assert!(GRABBED_AT < GRAB_S && LET_GO_AT < LET_GO_S && ROLLED_AT < ROLL_OVER_S);
@@ -143,6 +160,9 @@ const _: () = assert!(CHEST_PATS.1 < UNDER_COAT_AT && UNDER_COAT_AT < HIP_PATS.0
 const _: () = assert!(HIP_PATS.1 < AT_PURSE && AT_PURSE < PURSE_TAKEN_AT);
 const _: () = assert!(PURSE_TAKEN_AT < WEIGHED_AT && WEIGHED_AT < FRISK_UP_AT);
 const _: () = assert!(FRISK_UP_AT < PAT_DOWN_S);
+const _: () = assert!(WRISTS_TAKEN_AT < WRISTS_UP_AT && WRISTS_UP_AT < CROSSED_AT);
+const _: () = assert!(CROSSED_AT < TIE_WIND.0 && TIE_WIND.1 < BOUND_TIGHT_AT);
+const _: () = assert!(BOUND_TIGHT_AT < TIE_UP_AT && TIE_UP_AT < TIE_S);
 
 /// A hitch of a drag (about a backward step at Animation's 0.7 m/s), s.
 pub const DRAG_EVERY_S: f64 = 1.05;
@@ -207,6 +227,8 @@ pub enum Rescue {
     StripCloak,
     /// Patting a body on its back down and taking its purse.
     PatDown,
+    /// Tying the wrists of a body lying on its face behind its back.
+    TieWrists,
 }
 
 impl Rescue {
@@ -227,6 +249,7 @@ impl Rescue {
             Rescue::DrinkGiven => "rescue.drink_given",
             Rescue::StripCloak => "rescue.strip_cloak",
             Rescue::PatDown => "rescue.pat_down",
+            Rescue::TieWrists => "rescue.tie_wrists",
             Rescue::Supported => "rescue.supported",
             Rescue::LiftStretcher { .. } => "rescue.lift_stretcher",
             Rescue::Creak => "rescue.carrying_stretcher",
@@ -368,6 +391,96 @@ fn tug(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
         0.02,
     );
     b.grains = 0.6;
+}
+
+/// Rope drawn hard over cloth or rope: a grainy rasp round `hz`.
+fn rope_rasp(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, hz: f32, amp: f32) {
+    let fs = f.fs;
+    let hz = hz * rng.range(0.9, 1.1);
+    let b = f.burst(at, len, Biquad::bandpass(fs, hz, 0.8), amp, len * 0.3);
+    b.grains = 0.75;
+    b.wobble = 2.0;
+    b.glide = Some((hz * 0.85, hz * 1.2, 0.8));
+}
+
+/// The captor's side of tying the wrists (from taking them, after the knee is down; the
+/// grunt as the knot is pulled tight is the caller's).
+fn tie(m: &mut MomentSound, rec: &mut Rec, rng: &mut Noise) {
+    let fs = m.fs;
+    // The wrists taken at the body's sides and drawn up behind its back: the sleeves dragged
+    // over the coat.
+    rec.take(&mut m.foley, "cloth", WRISTS_TAKEN_AT, CLOTH_RMS * 0.8, 0.3);
+    if !rec.take(
+        &mut m.foley,
+        "cloth",
+        WRISTS_TAKEN_AT + 0.35,
+        CLOTH_RMS,
+        0.6,
+    ) {
+        sleeve(&mut m.foley, rec, WRISTS_TAKEN_AT + 0.35);
+    }
+    // Crossed and pinned under one hand: a soft thump on the small of the back.
+    m.foley
+        .burst(CROSSED_AT, 0.05, Biquad::lowpass(fs, 320.0, 0.9), 0.3, 0.03);
+    rec.take(
+        &mut m.foley,
+        "cloth",
+        CROSSED_AT + 0.02,
+        CLOTH_RMS * 0.5,
+        0.25,
+    );
+    // The rope run off its coil.
+    if !rec.take(&mut m.foley, "rope_handle", CROSSED_AT + 0.15, 0.014, 0.4) {
+        rope_rasp(&mut m.foley, rng, CROSSED_AT + 0.15, 0.3, 900.0, 0.025);
+    }
+    // Three turns round the crossed wrists: over the sleeves (a long rasp), under and back
+    // (a shorter one).
+    let turn = (TIE_WIND.1 - TIE_WIND.0) / 3.0;
+    for k in 0..3 {
+        let at = TIE_WIND.0 + turn * k as f32;
+        let a = 0.042 + 0.008 * k as f32;
+        rope_rasp(&mut m.foley, rng, at, turn * 0.5, 1_100.0, a);
+        rope_rasp(
+            &mut m.foley,
+            rng,
+            at + turn * 0.58,
+            turn * 0.3,
+            1_600.0,
+            a * 0.6,
+        );
+        rec.take(
+            &mut m.foley,
+            "cloth",
+            at + turn * 0.5,
+            CLOTH_RMS * 0.35,
+            0.15,
+        );
+    }
+    // The knot: the ends worked through and drawn.
+    if !rec.take(&mut m.foley, "rope_tie", TIE_WIND.1 + 0.05, 0.01, 0.45) {
+        rope_rasp(&mut m.foley, rng, TIE_WIND.1 + 0.05, 0.18, 1_300.0, 0.03);
+        rope_rasp(&mut m.foley, rng, TIE_WIND.1 + 0.3, 0.15, 1_500.0, 0.03);
+    }
+    // Pulled tight (and a grunt, by the caller): the rope's fibres creaking as they bite.
+    rope_rasp(&mut m.foley, rng, BOUND_TIGHT_AT - 0.08, 0.1, 1_400.0, 0.04);
+    m.foley.squeal(
+        BOUND_TIGHT_AT,
+        14,
+        rng.range(80.0, 110.0),
+        0.05,
+        modes(
+            fs,
+            rng.range(650.0, 850.0),
+            &[(1.0, 0.02, 1.0), (2.1, 0.012, 0.4), (3.3, 0.008, 0.2)],
+        ),
+    );
+    rec.take(
+        &mut m.foley,
+        "cloth",
+        BOUND_TIGHT_AT + 0.05,
+        CLOTH_RMS * 0.6,
+        0.25,
+    );
 }
 
 /// Hands patting clothes on a body, the two in turn every [`PAT_EVERY_S`] from `span.0` to
@@ -619,7 +732,11 @@ pub(crate) fn rescue_sound(
             breath(&mut m, SIT_UP_S - 0.4, 0.016);
             SIT_UP_S + 0.6
         }
-        Rescue::BindLeg | Rescue::GiveDrink | Rescue::StripCloak | Rescue::PatDown => {
+        Rescue::BindLeg
+        | Rescue::GiveDrink
+        | Rescue::StripCloak
+        | Rescue::PatDown
+        | Rescue::TieWrists => {
             // Down on a knee.
             scuff(&mut m.foley, &mut rec, 0.4, 0.6);
             kneel(&mut m.foley, &mut rec, &mut rng, 0.8);
@@ -699,6 +816,11 @@ pub(crate) fn rescue_sound(
                         coins(&mut m.foley, &mut rng, at, 3, 1.0);
                     }
                     (PAT_DOWN_S, FRISK_UP_AT)
+                }
+                Rescue::TieWrists => {
+                    tie(&mut m, &mut rec, &mut rng);
+                    grunt(&mut m, &mut rec, BOUND_TIGHT_AT - 0.15, 0.3, 0.25);
+                    (TIE_S, TIE_UP_AT)
                 }
                 _ => {
                     // The shoulder lifted, the right arm drawn out of its sleeve.
@@ -935,6 +1057,7 @@ pub(crate) fn rescue_sounds(
             "drink_given" => Rescue::DrinkGiven,
             "strip_cloak" => Rescue::StripCloak,
             "pat_down" => Rescue::PatDown,
+            "tie_wrists" => Rescue::TieWrists,
             _ => continue,
         };
         // What goes on starts a while after the clip that begins it.
@@ -1070,6 +1193,7 @@ mod tests {
             (Rescue::DrinkGiven, DRINK_S),
             (Rescue::StripCloak, STRIP_S),
             (Rescue::PatDown, PAT_DOWN_S),
+            (Rescue::TieWrists, TIE_S),
         ] {
             let (r, len) = rms(what);
             assert!(r > 1e-4, "{what:?} silent");

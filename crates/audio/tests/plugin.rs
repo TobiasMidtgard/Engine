@@ -8637,3 +8637,34 @@ fn rats_feeding_gnaw_and_squabble_and_one_bolts_with_a_squeak() {
     assert!(count("rat.squabble") >= 1, "{names:?}");
     assert_eq!(count("rat.bolt"), 1, "{names:?}");
 }
+
+#[test]
+fn wrists_tied_behind_the_back_are_heard_from_the_captor_only() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = app.world.spawn(Transform::from_xyz(0.5, 0.0, -2.5)).id();
+    let captor = app.world.spawn(Transform::from_xyz(1.0, 0.0, -2.4)).id();
+    for (who, name) in [(captor, "tie_wrists"), (body, "wrists_tied")] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("rescue"))
+                .map(|c| (c.name.clone(), c.position)),
+        );
+    }
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].0, "rescue.tie_wrists");
+    let at = heard[0].1.unwrap();
+    assert!((at.x - 1.0).abs() < 0.1, "{at:?}");
+}
