@@ -20,6 +20,7 @@ pub mod crafts;
 pub mod cut_free;
 pub mod delve;
 pub mod demo;
+pub mod dining;
 pub mod doors;
 pub mod drag;
 pub mod escort;
@@ -349,6 +350,8 @@ impl Plugin for AnimationPlugin {
                         greet::play_greet,
                         gestures::play_gestures,
                         gestures::ease_gestures,
+                        dining::play_meals,
+                        dining::dine,
                     )
                         .chain(),
                 )

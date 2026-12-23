@@ -802,6 +802,10 @@ fn main() {
         gestures(&models, &out, width, height);
         return;
     }
+    if mode == "meal" {
+        meal(&models, &out, width, height);
+        return;
+    }
     if mode == "aid_downed" {
         aid_downed(&models, &out, width, height);
         return;
@@ -18217,6 +18221,282 @@ fn gestures(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                     p + ahead * along + side * across + DVec3::new(0.0, 1.5, 0.0),
                     p + ahead * (along * 0.3) + DVec3::new(0.0, 1.25, 0.0),
                 )
+            };
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// The inn's yard of an afternoon: two men at a table, one eating stew while the other drinks,
+/// then the two raising their tankards to each other, clinking them and drinking; a third at
+/// his own table eating and drinking. `MEAL_OFF=1` plays what there was before: all three sat
+/// with their hands on their thighs.
+fn meal(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        AT_TABLE, BOWL_AT, CLINK_AT, DRINK_SEATED, EAT, SEAT_BACK, SEAT_HEIGHT, SIT, TABLE_DEPTH,
+        TABLE_HEIGHT, TABLE_NEAR, TANKARD_AT, TANKARD_TALL, TOAST_SEATED,
+    };
+    use engine_anim::dining::TANKARD_IN_HAND;
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("MEAL_OFF").is_ok();
+    let film = std::env::var("MEAL_FILM").is_ok();
+    let only = std::env::var("MEAL_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 6_500.0;
+            l.color = [1.0, 0.88, 0.74];
+            *t = Transform::default().looking_at(DVec3::new(0.5, -0.55, 0.65), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    // The yard: packed earth, the inn's back wall with a door and windows, a woodpile, barrels.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([30.0, 0.04, 30.0], DVec3::new(0.0, -0.02, 0.0), 0x8a7a62)],
+    );
+    let yard = vec![
+        ([9.0, 4.2, 0.4], DVec3::new(0.0, 2.1, 3.2), 0xcdb894),
+        ([1.0, 2.1, 0.1], DVec3::new(-2.6, 1.05, 2.98), 0x3a2a1c),
+        ([0.9, 0.8, 0.1], DVec3::new(0.2, 1.7, 2.98), 0x2a3440),
+        ([0.9, 0.8, 0.1], DVec3::new(2.4, 1.7, 2.98), 0x2a3440),
+        ([0.14, 0.14, 9.0], DVec3::new(0.0, 3.9, -0.6), 0x5a4128),
+        ([0.12, 3.9, 0.12], DVec3::new(-3.6, 1.95, -0.6), 0x5a4128),
+        ([0.12, 3.9, 0.12], DVec3::new(3.6, 1.95, -0.6), 0x5a4128),
+        ([1.8, 0.9, 0.5], DVec3::new(3.6, 0.45, 2.7), 0x6e5034),
+        ([0.55, 0.8, 0.55], DVec3::new(-3.9, 0.4, 2.4), 0x6a4a2e),
+        ([0.55, 0.8, 0.55], DVec3::new(-3.3, 0.4, 2.6), 0x6a4a2e),
+    ];
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &yard);
+    let solid = |s: &mut Stage, shape: Shape, colour: u32, at: DVec3, metal: bool| {
+        let t = Transform::from_translation(at);
+        let m = if metal {
+            StandardMaterial::hex(colour)
+                .with_metallic(0.9)
+                .with_roughness(0.35)
+        } else {
+            StandardMaterial::hex(colour).with_roughness(0.8)
+        };
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    let cyl = |r: f32, h: f32| Shape::Cylinder {
+        radius: r,
+        height: h,
+        segments: 24,
+    };
+    // (who, spot, facing): the pair across a table along x, the third facing the camera.
+    let pair_at = DVec3::new(-1.3, 0.0, 0.5);
+    let apart = (2.0 * TABLE_NEAR + TABLE_DEPTH) as f64;
+    let cast: [(usize, DVec3, f32); 3] = [
+        (1, pair_at, -FRAC_PI_2),
+        (6, pair_at + DVec3::new(apart, 0.0, 0.0), FRAC_PI_2),
+        (3, DVec3::new(1.5, 0.0, 0.9), 0.0),
+    ];
+    let mut cast_e = Vec::new();
+    let mut tankards = Vec::new();
+    for (n, &(i, p, yaw)) in cast.iter().enumerate() {
+        let r = Quat::from_rotation_y(yaw);
+        let c = |v: Vec3| p + (r * v).as_dvec3();
+        // The stool.
+        solid(
+            &mut s,
+            cyl(0.17, 0.04),
+            0x6b5036,
+            c(Vec3::new(0.0, SEAT_HEIGHT - 0.02, SEAT_BACK)),
+            false,
+        );
+        let legs: Vec<([f32; 3], DVec3, u32)> = [(-0.1f32, -0.1f32), (0.1, -0.1), (0.0, 0.12)]
+            .iter()
+            .map(|&(dx, dz)| {
+                (
+                    [0.035, SEAT_HEIGHT - 0.04, 0.035],
+                    DVec3::new(
+                        dx as f64,
+                        (SEAT_HEIGHT as f64 - 0.04) * 0.5,
+                        (SEAT_BACK + dz) as f64,
+                    ),
+                    0x6b5036,
+                )
+            })
+            .collect();
+        boxes(&mut s, p, yaw, false, &legs);
+        // The bowl of stew for the eaters, a tankard for everyone.
+        if n != 1 {
+            solid(
+                &mut s,
+                cyl(0.08, 0.06),
+                0x8a5a34,
+                c(BOWL_AT + Vec3::Y * 0.03),
+                false,
+            );
+            solid(
+                &mut s,
+                cyl(0.07, 0.01),
+                0x7a4a22,
+                c(BOWL_AT + Vec3::Y * 0.055),
+                false,
+            );
+        }
+        tankards.push((
+            solid(
+                &mut s,
+                cyl(0.042, TANKARD_TALL),
+                0x9a9a94,
+                DVec3::ZERO,
+                true,
+            ),
+            c(TANKARD_AT + Vec3::Y * (TANKARD_TALL * 0.5)),
+        ));
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(6300 + n as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = r;
+        cast_e.push(e);
+    }
+    // The tables: the pair's between them, the third's before him.
+    let top = TABLE_HEIGHT as f64;
+    let table = |middle: DVec3, size: [f32; 2]| {
+        let mut parts = vec![(
+            [size[0], 0.04, size[1]],
+            DVec3::new(0.0, top - 0.02, 0.0),
+            0x7a5a3a,
+        )];
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            parts.push((
+                [0.06, TABLE_HEIGHT - 0.04, 0.06],
+                DVec3::new(
+                    sx * (size[0] as f64 * 0.5 - 0.06),
+                    (top - 0.04) * 0.5,
+                    sz * (size[1] as f64 * 0.5 - 0.06),
+                ),
+                0x5c4128,
+            ));
+        }
+        (middle, parts)
+    };
+    let pair_mid = pair_at + DVec3::new(apart * 0.5, 0.0, 0.0);
+    let third_mid = cast[2].1 + DVec3::new(0.0, 0.0, -(TABLE_NEAR + TABLE_DEPTH * 0.5) as f64);
+    for (middle, parts) in [
+        table(pair_mid, [TABLE_DEPTH, 1.2]),
+        table(third_mid, [1.2, TABLE_DEPTH]),
+    ] {
+        boxes(&mut s, middle, 0.0, false, &parts);
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    // (who, when, what).
+    let toast_at = 8.4;
+    let plays: [(usize, f64, &str); 6] = [
+        (0, 2.4, EAT),
+        (1, 3.0, DRINK_SEATED),
+        (2, 2.6, EAT),
+        (2, 8.6, DRINK_SEATED),
+        (0, toast_at, TOAST_SEATED),
+        (1, toast_at, TOAST_SEATED),
+    ];
+    let last = 14.2;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 4.5),
+        ("dip", 2.6 + 0.85),
+        ("spoon", 2.6 + 1.7),
+        ("drink", 3.0 + 2.0),
+        ("rest", 8.3),
+        ("raise", toast_at + 1.25),
+        ("clink", toast_at + CLINK_AT as f64),
+        ("swig", toast_at + 3.0),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let film_from = 1.6;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for (n, &e) in cast_e.iter().enumerate() {
+            set(&mut s, e, SIT, 1.0);
+            if !before && t >= 1.8 {
+                set(&mut s, e, AT_TABLE, 1.0);
+            }
+            let held = s
+                .app
+                .world
+                .get::<AnimationParams>(e)
+                .unwrap()
+                .get(TANKARD_IN_HAND)
+                > 0.5;
+            let (tk, at) = tankards[n];
+            s.app.world.get_mut::<Transform>(tk).unwrap().translation =
+                if held { DVec3::new(0.0, -5.0, 0.0) } else { at };
+        }
+        if !before {
+            for &(n, at, what) in &plays {
+                if now(at) {
+                    trigger(&mut s, cast_e[n], what);
+                }
+            }
+        }
+        s.app.update();
+        let wide = (DVec3::new(0.0, 1.7, -4.4), DVec3::new(0.0, 0.85, 0.6));
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "meal_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    wide.0,
+                    wide.1,
+                );
+            }
+            continue;
+        }
+        for &(name, when) in &stills {
+            if !now(when) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let third = cast[2].1;
+            let (eye, target) = match name {
+                "yard" => wide,
+                "dip" | "spoon" | "rest" => (
+                    third + DVec3::new(-0.6, 1.4, -1.6),
+                    third + DVec3::new(0.0, 0.95, 0.05),
+                ),
+                _ => (
+                    pair_mid + DVec3::new(-0.1, 1.3, -1.75),
+                    pair_mid + DVec3::new(0.0, 0.98, 0.0),
+                ),
             };
             s.shoot(&out.join(format!("{name}.png")), eye, target);
             s.shoot(&out.join(format!("{name}.png")), eye, target);

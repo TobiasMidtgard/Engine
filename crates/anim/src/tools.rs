@@ -43,7 +43,7 @@ use crate::build::humanoid::{
 use crate::build::humanoid::{
     BAR_LENGTH, BAR_LIFT, COIL_LOOPS, COILING, DAGGER_BLADE, HAMMER_FACE, LOCKPICK_LENGTH,
     PESTLE_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, PIKE_LENGTH, PIKE_RIGHT_AT, ROPE_RADIUS,
-    SMITH_HAMMER_REACH, SNOWBALL_RADIUS, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
+    SMITH_HAMMER_REACH, SNOWBALL_RADIUS, SPOON_REACH, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
 };
 use crate::build::humanoid::{BELL_ROPE_TOP, HORN_HELD, HORN_LENGTH, LANTERN_HELD};
 use crate::build::humanoid::{DECOY_KEY, DECOY_MIDDLE, DECOY_RADIUS, TRAP_JAWS};
@@ -51,6 +51,7 @@ use crate::build::humanoid::{KEY_PINCH, KEY_REACH};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::delve::{LOCKPICKS_IN_HAND, LOOT_IN_HAND, MINE_PICK_IN_HAND, TORCH_IN_HAND};
+use crate::dining::{SPOON_IN_HAND, TANKARD_IN_HAND};
 use crate::doors::KEY_IN_HAND;
 use crate::grip::{GripPresets, HeldItems};
 use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
@@ -206,6 +207,8 @@ pub enum Tool {
     Loot,
     /// A door key in the right fist, its shaft on out of the thumb side to the keyhole.
     DoorKey,
+    /// A wooden spoon in the right fist, its bowl out along the thumb.
+    Spoon,
     /// A smith's tongs in the left fist holding a bar (glowing while `hot`), the hammer in the
     /// right.
     Smithing {
@@ -1362,6 +1365,31 @@ pub fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec
                 ),
             ]
         }
+        Tool::Spoon => {
+            // A wooden spoon along the thumb out of the fist, its bowl flat across the palm.
+            let a = HANDLE_AXIS.normalize();
+            let wood = || StandardMaterial::hex(0xa47a4a).with_roughness(0.7);
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.0055, SPOON_REACH),
+                    wood(),
+                    GRIP + a * (SPOON_REACH * 0.5 - 0.03),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::RoundedCuboid {
+                        size: [0.012, 0.036, 0.052],
+                        radius: 0.006,
+                        segments: 0,
+                    },
+                    wood(),
+                    GRIP + a * SPOON_REACH,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
         Tool::DoorKey => {
             // An iron key pinched between the thumb and the forefinger's side: its round bow
             // flat to the thumb, the shaft on along the fingers, the bit at its tip.
@@ -2054,7 +2082,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::Broom)
         } else if params.get(CLOTH_IN_HAND) > 0.5 {
             Some(Tool::Cloth)
-        } else if params.get(GIVING_WATER) > 0.5 || params.get(RAISING_CUP) > 0.5 {
+        } else if params.get(GIVING_WATER) > 0.5
+            || params.get(RAISING_CUP) > 0.5
+            || params.get(TANKARD_IN_HAND) > 0.5
+        {
             Some(Tool::Cup)
         } else if params.get(HOLDING_RING) > 0.5 {
             Some(Tool::Ring)
@@ -2130,6 +2161,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Lockpicks)
         } else if params.get(KEY_IN_HAND) > 0.5 {
             Some(Tool::DoorKey)
+        } else if params.get(SPOON_IN_HAND) > 0.5 {
+            Some(Tool::Spoon)
         } else if params.get(PIKE_IN_HAND) > 0.5 {
             Some(Tool::Pike)
         } else if params.get(HOOK_IN_HAND) > 0.5 {
@@ -2373,6 +2406,7 @@ pub(crate) fn take_up_tools(
                 | Tool::MinePick
                 | Tool::Lockpicks
                 | Tool::DoorKey
+                | Tool::Spoon
                 | Tool::Loot
                 | Tool::Smithing { .. }
                 | Tool::Pestle

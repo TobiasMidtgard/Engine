@@ -36,6 +36,7 @@ mod chores;
 mod crafts;
 mod cut_free;
 mod delve;
+mod dining;
 mod doors;
 mod drag;
 mod escort;
@@ -129,6 +130,12 @@ pub use delve::{
     PICK_SNAP_CLIP, PICK_SNAP_SECS, PICK_SNAPPED_AT, PICKING_LOCK, PULL_LEVER_CLIP,
     PULL_LEVER_SECS, SEAM_AHEAD, SEAM_HEIGHT, STRIKE, TORCH_CLIP, chest_hinge, chest_lid,
     lever_angle, lever_handle,
+};
+pub use dining::{
+    AT_TABLE, BOWL_AT, CLINK_AT, DINING, DRINK_SEATED, DRINK_SEATED_SECS, DRINK_SET_DOWN_AT, EAT,
+    EAT_SECS, MEALS, SPOON_LAID_AT, SPOON_REACH, SPOON_TAKEN_AT, TABLE_DEPTH, TABLE_HEIGHT,
+    TABLE_NEAR, TANKARD_AT, TANKARD_OUT, TANKARD_TAKEN_AT, TANKARD_TALL, TOAST_SEATED,
+    TOAST_SEATED_SECS, TOAST_SET_DOWN_AT,
 };
 pub use doors::{
     DOOR_AHEAD, DOOR_HINGE, DOOR_LET_GO, DOOR_OPEN, DOOR_PUSHED, DOOR_WIDTH, HANDLE_ALONG,
@@ -4804,6 +4811,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(doors::clips(s))
     .chain(greet::clips(s))
     .chain(gestures::clips(s))
+    .chain(dining::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))

@@ -592,7 +592,7 @@ pub(super) fn states() -> Vec<StateDef> {
     };
     vec![
         state(SIT_DOWN, NodeDef::one_shot(SIT_DOWN)),
-        state(SEATED, NodeDef::clip(SEATED)),
+        state(SEATED, super::dining::seated(NodeDef::clip(SEATED))),
         state(SIT_UP, NodeDef::one_shot(SIT_UP)),
         state(LIE_DOWN, NodeDef::one_shot(LIE_DOWN)),
         state(ASLEEP, NodeDef::clip(ASLEEP)),
