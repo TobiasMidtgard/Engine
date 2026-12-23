@@ -1,0 +1,120 @@
+{
+  "id": "the_christmas_hens",
+  "title": "The Christmas Hens",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Christmas was a rent day, and the bond tenants paid \"a fowl (or a penny)\" with it (Acklington); no works were owed in the Twelve Days (\"exceptis 12 diebus natalis\", Glastonbury; research §82). The hens are brought under the court oak on Christmas Eve, and a rent given grace at Martinmas comes due (christmas.rs, Round 76).",
+  "start_on": {
+    "event": "ch_hens"
+  },
+  "roles": [
+    {
+      "id": "debtor",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "ch_due": "christmas.rs: \"\", none, seen, paid, twelve, ploughed, pot, passed"
+  },
+  "start": "hens",
+  "stages": [
+    {
+      "id": "hens",
+      "log": "STAND-IN. Every house that holds brings a fowl to the court oak, or a penny for one. The roll has a rent on it from Martinmas.",
+      "objectives": [
+        {
+          "text": "See the Christmas hens brought",
+          "at": "michaelmas.court",
+          "done_when": "($ch_due or \"\") != \"\" and ($ch_due or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "counted",
+          "when": "($ch_due or \"\") == \"none\""
+        },
+        {
+          "to": "paid",
+          "when": "($ch_due or \"\") == \"paid\""
+        },
+        {
+          "to": "twelve",
+          "when": "($ch_due or \"\") == \"twelve\""
+        },
+        {
+          "to": "pot",
+          "when": "($ch_due or \"\") == \"pot\" or ($ch_due or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "counted",
+      "complete": true,
+      "log": "STAND-IN. Every fowl and every penny under the oak, and nothing owing on the roll.",
+      "position": [
+        440,
+        -120
+      ]
+    },
+    {
+      "id": "paid",
+      "complete": true,
+      "log": "STAND-IN. You paid {debtor}'s rent at Christmas, and it's struck off the roll.",
+      "position": [
+        440,
+        -40
+      ]
+    },
+    {
+      "id": "twelve",
+      "log": "STAND-IN. No distress in the Twelve Days: {debtor}'s rent waits till the plough goes out.",
+      "objectives": [
+        {
+          "text": "Be at the cross when the plough is drawn forth",
+          "at": "village.cross",
+          "done_when": "($ch_due or \"\") == \"ploughed\" or ($ch_due or \"\") == \"pot\" or ($ch_due or \"\") == \"passed\""
+        }
+      ],
+      "next": [
+        {
+          "to": "ploughed",
+          "when": "($ch_due or \"\") == \"ploughed\""
+        },
+        {
+          "to": "pot",
+          "when": "($ch_due or \"\") == \"pot\" or ($ch_due or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        220,
+        80
+      ]
+    },
+    {
+      "id": "ploughed",
+      "complete": true,
+      "log": "STAND-IN. The plough pennies gathered at the doors paid {debtor}'s rent.",
+      "position": [
+        440,
+        40
+      ]
+    },
+    {
+      "id": "pot",
+      "fail": true,
+      "log": "STAND-IN. The reeve took {debtor}'s brass pot for the rent, at Christmas.",
+      "position": [
+        440,
+        120
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

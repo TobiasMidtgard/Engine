@@ -1,0 +1,82 @@
+{
+  "id": "the_lords_dinner",
+  "title": "The Lord's Dinner",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. At Wells the lord's Christmas dinner gave \"two candles to burn one after the other 'while they sit and drink'\", and the poorer tenant took away \"all that is left on his own cloth\" (Gies); at Glastonbury each brought \"his own trencher, a mug\" and \"a napkin of some kind if he would eat off a cloth\" (Bennett; research §82). The poor house comes to the hall without a cloth (christmas.rs, Round 76).",
+  "start_on": {
+    "event": "ch_dinner"
+  },
+  "roles": [
+    {
+      "id": "poor",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "ch_cloth": "christmas.rs: \"\", seen, cloth, share, none, passed"
+  },
+  "start": "dinner",
+  "stages": [
+    {
+      "id": "dinner",
+      "log": "STAND-IN. The lord's dinner in the hall, two candles lit one after the other. {poor} has no cloth to eat off, and nothing to carry home.",
+      "objectives": [
+        {
+          "text": "Sit down to the lord's dinner",
+          "at": "christmas.hall",
+          "done_when": "($ch_cloth or \"\") != \"\" and ($ch_cloth or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "cloth",
+          "when": "($ch_cloth or \"\") == \"cloth\""
+        },
+        {
+          "to": "shared",
+          "when": "($ch_cloth or \"\") == \"share\""
+        },
+        {
+          "to": "door",
+          "when": "($ch_cloth or \"\") == \"none\" or ($ch_cloth or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "cloth",
+      "complete": true,
+      "log": "STAND-IN. {poor} took your cloth home with all that was left on it. The children eat till Twelfth Night.",
+      "position": [
+        440,
+        -80
+      ]
+    },
+    {
+      "id": "shared",
+      "complete": true,
+      "log": "STAND-IN. You and {poor} ate off one cloth by the fire.",
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "id": "door",
+      "fail": true,
+      "log": "STAND-IN. {poor} ate bread at the door end and carried nothing home.",
+      "position": [
+        440,
+        80
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

@@ -1,0 +1,122 @@
+{
+  "id": "the_yule_log",
+  "title": "The Yule Log",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. On the Glastonbury manors the tenants \"cut and carried logs for the Yule fire\", and each \"brought a faggot of brushwood\" to the lord's Christmas dinner (Bennett); the wood a tenant might take was dead wood, \"with hook and crook to lop and crop\" (the Bodmin petition; research §82). The keeper bids the player to the dinner and to carry the log out of the chase on Christmas Eve (christmas.rs, Round 76).",
+  "start_on": {
+    "event": "ch_asked"
+  },
+  "roles": [
+    {
+      "id": "keeper",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "ch_asked": "christmas.rs: the player said they'd come to the lord's dinner",
+    "ch_began": "christmas.rs: the Yule log was fetched",
+    "ch_station": "christmas.rs: the last station reached",
+    "ch_kept": "christmas.rs: how many stations the player was at",
+    "ch_yule": "christmas.rs: \"\", seen, dead, gerda, green, late, passed",
+    "ch_fire": "christmas.rs: the hall fire, \"\", bright, smoke, low",
+    "ch_ended": "christmas.rs: the Twelve Days are over"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. {keeper} wants every back at the chase on Christmas Eve, to carry the Yule log to the lord's hall.",
+      "objectives": [
+        {
+          "text": "Be at the chase on Christmas Eve",
+          "at": "christmas.chase",
+          "done_when": "($ch_began or false) == true"
+        }
+      ],
+      "next": [
+        {
+          "to": "log",
+          "when": "($ch_began or false) == true"
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "log",
+      "log": "STAND-IN. An old oak limb lies dead in the chase, heavy as a cart. The reeve's eye is on a straight young ash, standing.",
+      "objectives": [
+        {
+          "text": "Bring in the Yule log",
+          "at": "christmas.chase",
+          "done_when": "($ch_yule or \"\") != \"\" and ($ch_yule or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "custom",
+          "when": "($ch_yule or \"\") == \"dead\""
+        },
+        {
+          "to": "hook_crook",
+          "when": "($ch_yule or \"\") == \"gerda\""
+        },
+        {
+          "to": "green",
+          "when": "($ch_yule or \"\") == \"green\" or ($ch_yule or \"\") == \"passed\""
+        },
+        {
+          "to": "late",
+          "when": "($ch_yule or \"\") == \"late\""
+        }
+      ],
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "id": "custom",
+      "complete": true,
+      "log": "STAND-IN. The dead oak went to the hall on every back, yours among them. Custom's wood, and it burns like it.",
+      "position": [
+        440,
+        -120
+      ]
+    },
+    {
+      "id": "hook_crook",
+      "complete": true,
+      "log": "STAND-IN. The dead oak to the hall, and a faggot for the poor house off the dead wood, by hook or by crook.",
+      "position": [
+        440,
+        -40
+      ]
+    },
+    {
+      "id": "green",
+      "fail": true,
+      "log": "STAND-IN. The standing ash came down for the Yule fire. The lord's timber, on the hayward's roll, and green wood smokes.",
+      "position": [
+        440,
+        40
+      ]
+    },
+    {
+      "id": "late",
+      "fail": true,
+      "log": "STAND-IN. The oak came in late, a back short, and the hall fire burned low.",
+      "position": [
+        440,
+        120
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

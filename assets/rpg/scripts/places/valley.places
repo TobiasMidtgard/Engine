@@ -157,6 +157,8 @@
     { "id": "reeves_chase.oak", "name": "the woodmote oak", "kind": "court", "region": "the Valley", "at": [132, 0, 12], "radius": 6 },
     { "id": "martinmas.wood_gate", "name": "the chase gate", "kind": "gate", "region": "the Valley", "at": [126, 0, 6], "radius": 5 },
     { "id": "martinmas.pinfold", "name": "the pinfold", "kind": "pound", "region": "the Valley", "at": [118, 0, 0], "radius": 4 },
+    { "id": "christmas.chase", "name": "the dead oak in the chase", "kind": "wood", "region": "the Valley", "at": [142, 0, 16], "radius": 6 },
+    { "id": "christmas.hall", "name": "the lord's hall", "kind": "hall", "region": "the Valley", "at": [-54, 0, 92], "radius": 8 },
     { "id": "hollowfang_den", "name": "Hollowfang Den", "kind": "cave", "keywords": ["wolves"], "region": "the Valley", "at": [114, 0, -262], "radius": 22 },
     { "id": "hollowfang_den.mouth", "name": "the den's mouth", "kind": "mouth", "region": "the Valley", "at": [114.5, 0, -244.5], "radius": 4 },
     { "id": "smugglers_cut", "name": "the Smugglers' Cut", "kind": "cave", "keywords": ["smugglers"], "region": "the Valley", "at": [168, 0, -260], "radius": 24 },
@@ -465,6 +467,29 @@
     ],
     "ring_cost": 1, "pound_loose": 1, "rent": 4, "debt": 4, "poor": "Gerda Lowe",
     "mart": ["Corin Wainer", "Orm Saddler", "Wenna Kell", "Garr Holm"]
+  },
+  // Christmas (christmas.rs, Round 76): Christmas Eve is story day 278 (24 December), Christmas
+  // Day 279, and the plough goes out on 292 (7 January). The lord's hall is a STAND-IN site.
+  "christmas": {
+    "reeve": "Aldous Penn", "hayward": "Lark Marsh", "keeper": "Mother Agnet", "foreman": "Garr Holm",
+    "poor": "Gerda Lowe", "eve": 278, "day": 279, "plough_day": 292, "ask_days": 2,
+    "stations": [
+      { "kind": "yule", "id": "ch_yule", "at": "christmas.chase", "name": "the dead oak in the chase", "h": 9 },
+      { "kind": "hens", "id": "ch_hens", "at": "michaelmas.court", "name": "the Christmas hens under the oak", "h": 15 },
+      { "kind": "dinner", "id": "ch_dinner", "at": "christmas.hall", "name": "the lord's dinner in the hall", "h": 12 },
+      { "kind": "plough", "id": "ch_plough", "at": "village.cross", "name": "the plough drawn forth", "h": 8 }
+    ],
+    "houses": [
+      { "who": "Cobb Marsh", "hen": true },
+      { "who": "Orm Saddler", "hen": false },
+      { "who": "Corin Wainer", "hen": true },
+      { "who": "Wenna Kell", "hen": true },
+      { "who": "Gerda Lowe", "hen": true },
+      { "who": "Garr Holm", "hen": true }
+    ],
+    "hands": ["Cobb Marsh", "Orm Saddler", "Edric Holm", "Kit Fenn"],
+    "team": ["Kit Fenn", "Edric Holm", "Pell Wainer"],
+    "rent": 4, "candle_h": 1.0
   },
   "strangers": {
     "locals": ["valley_hand"],

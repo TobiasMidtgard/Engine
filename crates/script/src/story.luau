@@ -2163,6 +2163,52 @@ local MT_ASKS: { [string]: { string } } = {
 	mt_pigs_of = { "mt_pigs_of", "n" },
 }
 
+local CH_GLOBAL: { [string]: { string } } = {
+	ch_asking = { "ch_asking", "b" },
+	ch_asked = { "ch_asked", "b" },
+	ch_eve = { "ch_eve", "b" },
+	ch_christmas = { "ch_christmas", "b" },
+	ch_twelve = { "ch_twelve", "b" },
+	ch_season = { "ch_season", "b" },
+	ch_ended = { "ch_ended", "b" },
+	ch_reeve = { "ch_reeve", "t" },
+	ch_hayward = { "ch_hayward", "t" },
+	ch_keeper = { "ch_keeper", "t" },
+	ch_foreman = { "ch_foreman", "t" },
+	ch_poor = { "ch_poor", "t" },
+	ch_yule_h = { "ch_yule_h", "n" },
+	ch_hens_h = { "ch_hens_h", "n" },
+	ch_dinner_h = { "ch_dinner_h", "n" },
+	ch_plough_h = { "ch_plough_h", "n" },
+	ch_houses = { "ch_houses", "n" },
+	ch_hens = { "ch_hens", "n" },
+	ch_pennies = { "ch_pennies", "n" },
+	ch_pennies_for = { "ch_pennies_for", "t" },
+	ch_penny_house = { "ch_penny_house", "t" },
+	ch_yule = { "ch_yule", "t" },
+	ch_fire = { "ch_fire", "t" },
+	ch_faggot = { "ch_faggot", "b" },
+	ch_debtor = { "ch_debtor", "t" },
+	ch_debtor_poor = { "ch_debtor_poor", "b" },
+	ch_owed = { "ch_owed", "n" },
+	ch_due = { "ch_due", "t" },
+	ch_pot_taken = { "ch_pot_taken", "b" },
+	ch_cloth = { "ch_cloth", "t" },
+	ch_candle = { "ch_candle", "n" },
+	ch_hard_reeve = { "ch_hard_reeve", "b" },
+	ch_kept_n = { "ch_kept_n", "n" },
+}
+
+local CH_ASKS: { [string]: { string } } = {
+	is_ch_reeve = { "is_ch_reeve", "b" },
+	is_ch_hayward = { "is_ch_hayward", "b" },
+	is_ch_keeper = { "is_ch_keeper", "b" },
+	is_ch_foreman = { "is_ch_foreman", "b" },
+	is_ch_poor = { "is_ch_poor", "b" },
+	is_ch_team = { "is_ch_team", "b" },
+	ch_hen_of = { "ch_hen_of", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2459,6 +2505,16 @@ function Ops:call(name: string, ...: any): any
 		local row = MT_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("martinmas", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif CH_GLOBAL[name] ~= nil then
+		local row = CH_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("christmas", nil, what), row[2])
+	elseif CH_ASKS[name] ~= nil then
+		local row = CH_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("christmas", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4436,6 +4492,31 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	mt_on_share = function(c, how: any): any
 		return c:service("story.martinmas", { act = "share", how = text_of(how) }, false)
+	end,
+	-- Christmas (Round 76, christmas.rs): `<<ch_ask>>` the player said they'd come to the lord's
+	-- dinner; `<<ch_on_yule dead>>` (or gerda pass, gerda fail, green) at the chase;
+	-- `<<ch_on_due pay>>` (or twelve pass, twelve fail, leave) for the rent given grace at
+	-- Martinmas; `<<ch_on_cloth cloth>>` (or share, none) at the dinner. ok() false and why()
+	-- when not.
+	ch_ask = function(c): any
+		return c:service("story.christmas", { act = "ask" }, false)
+	end,
+	ch_on_yule = function(c, how: any, pass: any): any
+		return c:service(
+			"story.christmas",
+			{ act = "yule", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	ch_on_due = function(c, how: any, pass: any): any
+		return c:service(
+			"story.christmas",
+			{ act = "due", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	ch_on_cloth = function(c, how: any): any
+		return c:service("story.christmas", { act = "cloth", how = text_of(how) }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

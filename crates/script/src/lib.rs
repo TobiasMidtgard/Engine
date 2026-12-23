@@ -348,6 +348,7 @@ pub mod bout;
 pub mod camera_fit;
 pub mod case;
 pub mod chase;
+pub mod christmas;
 pub mod companion;
 pub mod constable;
 mod convert;
@@ -772,6 +773,7 @@ impl Plugin for ScriptPlugin {
         harvest::register(app);
         michaelmas::register(app);
         martinmas::register(app);
+        christmas::register(app);
         standing::register(app);
     }
 }

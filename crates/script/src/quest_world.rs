@@ -315,6 +315,10 @@ pub struct StoryWorld {
     /// [`crate::martinmas`]).
     #[serde(skip)]
     pub martinmas: crate::martinmas::MartinmasDefs,
+    /// Christmas: the Yule log, the Christmas hens, the lord's dinner and the plough (the
+    /// places files' `christmas`, [`crate::christmas`]).
+    #[serde(skip)]
+    pub christmas: crate::christmas::ChristmasDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -389,6 +393,7 @@ impl StoryWorld {
         self.harvest = crate::harvest::HarvestDefs::default();
         self.michaelmas = crate::michaelmas::MichaelmasDefs::default();
         self.martinmas = crate::martinmas::MartinmasDefs::default();
+        self.christmas = crate::christmas::ChristmasDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -456,6 +461,8 @@ impl StoryWorld {
                     michaelmas: crate::michaelmas::MichaelmasDefs,
                     #[serde(default)]
                     martinmas: crate::martinmas::MartinmasDefs,
+                    #[serde(default)]
+                    christmas: crate::christmas::ChristmasDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -486,6 +493,7 @@ impl StoryWorld {
                             harvest,
                             michaelmas,
                             martinmas,
+                            christmas,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -509,6 +517,7 @@ impl StoryWorld {
                             self.harvest.extend(harvest);
                             self.michaelmas.extend(michaelmas);
                             self.martinmas.extend(martinmas);
+                            self.christmas.extend(christmas);
                             places
                         }
                     };

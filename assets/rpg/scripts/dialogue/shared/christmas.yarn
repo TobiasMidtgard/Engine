@@ -1,0 +1,275 @@
+// Christmas (christmas.rs, Round 76). Christmas was a term day, and the bond tenants owed "a
+// fowl (or a penny)" with the rent (Acklington; "one fowl at Christmas, called le Wodehen",
+// 1281-2). No works were owed in the Twelve Days ("exceptis 12 diebus natalis", Glastonbury),
+// and on some manors the tenants dined in the lord's hall: they "cut and carried logs for the
+// Yule fire", and each "brought a faggot of brushwood as well as his own trencher, a mug" and
+// "a napkin of some kind if he would eat off a cloth" (Bennett). At Wells the lord gave "two
+// candles to burn one after the other 'while they sit and drink'", and the poorer tenant took
+// away "all that is left on his own cloth" (Gies). Wood was taken "with hook and crook to lop
+// and crop" (the Bodmin petition), and when the Twelve Days were done the plough was drawn
+// forth "with ale and food" (the forthdrawe, Bewley and Billingham 1296-7).
+// ch_asking(), ch_asked(), ch_eve(), ch_christmas(), ch_twelve(), ch_season(), ch_ended(),
+// ch_reeve(), ch_hayward(), ch_keeper(), ch_foreman(), ch_poor(), ch_yule_h(), ch_hens_h(),
+// ch_dinner_h(), ch_plough_h(), ch_houses(), ch_hens(), ch_pennies(), ch_pennies_for(),
+// ch_penny_house(),
+// ch_yule(), ch_fire(), ch_faggot(), ch_debtor(), ch_debtor_poor(), ch_owed(), ch_due(),
+// ch_pot_taken(), ch_cloth(), ch_candle(), ch_hard_reeve(), ch_kept_n(); of the speaker
+// is_ch_reeve(), is_ch_hayward(), is_ch_keeper(), is_ch_foreman(), is_ch_poor(),
+// is_ch_team(), ch_hen_of().
+// `<<ch_ask>>`, `<<ch_on_yule dead>>` (or gerda pass, gerda fail, green), `<<ch_on_due pay>>`
+// (or twelve pass, twelve fail, leave), `<<ch_on_cloth cloth>>` (or share, none).
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------- the asking
+
+title: ChAsks
+topic: About Christmas...
+when: is_ch_keeper() and ch_asking()
+---
+_: The lord gives the vill its dinner in the hall on Christmas Day, at {ch_dinner_h()} by the bell. Every house that holds of the lord sits down to it. #line:5edcccc1
+_: But the hall fire's ours to bring. On Christmas Eve we fetch the Yule log out of the chase, at {ch_yule_h()} in the morning, and every back is wanted. #line:76980fbe
+-> I'll carry the log, and I'll come to the dinner. #line:f33f5a58
+    <<ch_ask>>
+    _: Bring a faggot for the fire, your own dish and mug, and a cloth if you'd eat off one. The lord gives the meat, not the crockery. #line:63bf9de9
+-> What does the lord give? #line:33363eba
+    _: Bread and broth and ale for every house, and two kinds of meat for the holders. A stew of the Christmas hens, and the beef and bacon with mustard. #line:e89b0901
+    <<ch_ask>>
+    _: And two candles to burn one after the other while you sit and drink. When the second's out, so is the ale. #line:4c067f05
+-> Why should the vill carry the lord's firewood? #line:0d82111e
+    _: Because it's our fire we sit by. Twelve Days with no works owed, and a fire you'd carried yourself is a better fire. #line:6b09ffbe
+    <<ch_ask>>
+    _: Be at the chase on Christmas Eve. #line:d792c305
+===
+
+title: ChYuleTalk
+topic: Why only dead wood?
+when: is_ch_foreman() and ch_season()
+---
+_: The chase is the lord's. The timber standing in it is the lord's too, every stick, and the woodward knows them all. #line:3cc008a5
+_: What's down is ours, and what you can pull down with a hook or a crook. Lop and crop, and carry it home on your back. That's the custom, by hook or by crook. #line:4818fcca
+===
+
+title: ChHenTalk
+topic: Why a hen at Christmas?
+when: is_ch_hayward() and ch_season()
+---
+_: Christmas is a rent day like Martinmas, and every house that holds owes a fowl with it, or a penny if it's got no hen to spare. #line:4d276124
+_: The hens go to the lord's kitchen, and most of them come back to us in the stew on Christmas Day. The lord's not a fool. #line:c0aac5e6
+===
+
+title: ChCandleTalk
+topic: Why two candles?
+when: is_ch_keeper() and ch_season()
+---
+_: The custom says the lord gives two candles, to burn one after the other while they sit and drink. #line:d73c4c1b
+_: So the drinking's as long as two candles and no longer. I've seen folk try to blow on the second to slow it. It doesn't work. #line:702d3b66
+===
+
+title: ChPloughTalk
+topic: What happens when the Twelve Days are done?
+when: is_ch_team() and ch_season()
+---
+_: The plough comes out of the barn and we draw it forth round the vill, door to door. #line:7d5e445a
+_: A penny at every door for the plough, and ale and bread from the hall for the plough team. Then it's into the furrow, and the year starts over. #line:3b24d85b
+===
+
+title: ChPoorTalk
+topic: Will you come to the hall?
+when: is_ch_poor() and ch_season()
+---
+<<if ch_faggot()>>
+    _: I've a faggot for the fire now, thanks to you. I'll sit at the board like the rest. #line:154b5349
+<<else>>
+    _: Every house brings a faggot for the fire. I can't spare the wood, and the woodward watches the chase. #line:55abdf1a
+    _: I'll stand at the door end. They'll pass the broth down. #line:d8e02e46
+<<endif>>
+===
+
+// ------------------------------------------------------------------------- the Yule log
+
+title: ChYuleOpen
+---
+_: There she lies, the old oak limb, down since the autumn gales. Ropes on her, every back to the rope. #line:4d4bd425
+===
+title: ChAshWord
+---
+_: Leave that rotten old limb. The ash by the gate's straight and sound. Two strokes and we're home. #line:3a386db3
+===
+title: ChHookCrook
+---
+_: Dead wood, or what a hook or a crook pulls down. Nothing standing. #line:552fd888
+===
+title: ChYule
+---
+_: She's heavy, the old limb. Six of us and she'll go, slow. One more back and we'll have her in the hall by noon. #line:ca0a4d50
+<<if ch_hard_reeve()>>
+    _: The reeve wants the standing ash down instead. Quick and easy. And the lord's. #line:885e666f
+<<endif>>
+-> Ropes on the dead oak. I'll take a rope. #line:0f76e61f
+    <<ch_on_yule dead>>
+    _: Heave, then! #line:01f3c9aa
+-> And {ch_poor()} carries no faggot? We'll gather them one off the dead wood, by hook or by crook. #check:persuasion:9 #line:a8ba76b7
+    <<if passed()>>
+        <<ch_on_yule gerda pass>>
+        _: Fair. Hooks up, all of you, there's dead wood enough on the old limb for two. #line:69b81c44
+    <<else>>
+        <<ch_on_yule gerda fail>>
+        _: Every house brings its own. The log first. #line:9714403c
+    <<endif>>
+-> Fell the ash. It's quicker. #line:e64c9aed
+    <<ch_on_yule green>>
+    _: Your word. The woodward will have something to say about it. #line:9b5c34fa
+===
+title: ChFaggot
+---
+_: A faggot of my own for the hall fire. I'll sit at the board this year. #line:c90bfac1
+===
+title: ChPresentAsh
+---
+_: A standing ash, out of the lord's chase. That's going on my roll for the court. #line:fb2de5b5
+===
+
+// ---------------------------------------------------------------------- the Christmas hens
+
+title: ChHensOpen
+---
+_: The Christmas rent, and a fowl from every house that holds. To the hayward, one at a time. #line:626e68e7
+===
+title: ChHen
+---
+_: One hen, and a fat one. Don't let the lord's cook tell you otherwise. #line:be28dae2
+===
+title: ChPenny
+---
+_: The fox had my hens at Allhallows. Here's a penny for it. #line:3c850d4d
+===
+title: ChTally
+---
+_: {ch_houses()} houses: {ch_hens()} hens and {ch_pennies_for()}. That's the Christmas fowl. #line:54fcabf6
+===
+title: ChDueNow
+---
+_: And there's the rent written on the roll at Martinmas: {ch_debtor()}, {ch_owed()} pennies, by Christmas. It's Christmas. #line:8ace3922
+===
+title: ChCantYet
+---
+_: I haven't got it. Not yet. Not at Christmas. #line:74eca0da
+===
+title: ChDue
+---
+_: {ch_debtor()} had their grace at Martinmas. Grace was till Christmas, and the roll says so. #line:065d0ad5
+<<if ch_hard_reeve()>>
+    _: The brass pot's worth the rent and more. That goes to the lord's kitchen till it's paid. #line:1051c5a2
+<<else>>
+    _: I'll take the brass pot, and hold it till they pay. I don't like it either. #line:a9de28ca
+<<endif>>
+-> I'll pay the {ch_owed()} pennies. #line:a108a515
+    <<ch_on_due pay>>
+    <<if ok()>>
+        _: Paid, and struck off the roll. Merry Christmas to you both. #line:eac4d721
+    <<else>>
+        _: {why()} #line:670ec658
+        <<ch_on_due leave>>
+        _: Then the pot comes with me. #line:26e87ecb
+    <<endif>>
+-> No works are owed in the Twelve Days. Take no distress in them either. Wait till the plough goes out. #check:persuasion:9 #line:198ca0a1
+    <<if passed()>>
+        <<ch_on_due twelve pass>>
+        _: Till the plough goes out, then. Not an hour after. #line:3ecd36a8
+    <<else>>
+        <<ch_on_due twelve fail>>
+        _: The Twelve Days are for the plough, not for rents. The pot. #line:a27b521d
+    <<endif>>
+-> It's your office. #line:ef332eb4
+    <<ch_on_due leave>>
+    _: It is. #line:c3a836e1
+===
+title: ChPaidFor
+---
+_: My rent paid? At Christmas? I'll not forget it. #line:a5b73dbb
+===
+title: ChTwelveGrace
+---
+_: Written on the roll: {ch_debtor()}, {ch_owed()} pennies, when the plough goes out. #line:16732658
+===
+title: ChPot
+---
+_: My pot. What do I cook the broth in now? #line:bd94eccf
+===
+
+// ----------------------------------------------------------------------- the lord's dinner
+
+title: ChDinnerOpen
+---
+_: Faggots on the fire, dishes on the board, and sit. The lord gives you Christmas. #line:b648e4cf
+===
+title: ChFireBright
+---
+_: Look at the old oak burn. That'll last the Twelve Days. #line:4c48abb3
+===
+title: ChFireSmoke
+---
+_: Green ash. It hisses and it smokes, and the lord's hall weeps for it. #line:ae117c2e
+===
+title: ChFireLow
+---
+_: The log came late and the fire's low. Eat close to it. #line:93fa3ef4
+===
+title: ChCandle
+---
+_: The first candle's lit. While it burns, and the second after it, you sit and drink. #line:1af09db3
+===
+title: ChCloth
+---
+<<if ch_pot_taken()>>
+    _: No pot, no dish. I brought a mug. They'll let me dip bread in the broth at the door end. #line:dd9e1b6c
+<<else>>
+    _: I brought my dish and my mug. I've no cloth to put it on. #line:baebf5b6
+<<endif>>
+_: Them with a cloth take home what's left on it. The children have bread off mine for a week, when I have one. #line:837733cb
+-> Take my cloth. What's left on it goes home with you. #line:1ac142d4
+    <<ch_on_cloth cloth>>
+    _: Yours? Then the children eat till Twelfth Night. #line:03a80bad
+-> Sit with me. We'll eat off mine together. #line:05129dcb
+    <<ch_on_cloth share>>
+    _: I'll sit with you, then. Thank you. #line:359ed20c
+-> Bring one next year. #line:cd822d32
+    <<ch_on_cloth none>>
+    _: Next year. #line:d3c44750
+===
+title: ChLeftOnCloth
+---
+_: All that is left on their own cloth they take away. That's the custom, and I'll see the meat's left on it. #line:e69d4c32
+===
+title: ChSecond
+---
+_: The first candle's down. I light the second. #line:7fd17544
+===
+title: ChCandleOut
+---
+_: The candle's out, and so is the ale. Christmas to every house. #line:7fdb43df
+===
+
+// -------------------------------------------------------------------------- the plough
+
+title: ChForth
+---
+_: Forth the plough! A penny at the door for the plough! #line:2c799b78
+===
+title: ChPloughAle
+---
+_: Ale and bread from the hall for the plough team, as the custom is. #line:f7cd3365
+===
+title: ChPloughPays
+---
+_: The plough pennies are counted. Enough for the plough light and {ch_owed()} over, for {ch_debtor()}'s rent. #line:9c46c6b2
+===
+title: ChThanks
+---
+_: Paid off the plough. I'll walk behind it every year I live. #line:995e9d06
+===
+title: ChTwelveDone
+---
+_: The Twelve Days are done. The plough's out, and the works start Monday. #line:f033c06e
+===
