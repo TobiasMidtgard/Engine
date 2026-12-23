@@ -278,6 +278,32 @@
    ]
   },
   {
+   "id": "home_chest",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "list": "coins_poor"
+    },
+    {
+     "level": 1,
+     "list": "food_farm"
+    },
+    {
+     "level": 1,
+     "list": "tools_farm"
+    },
+    {
+     "level": 1,
+     "list": "potions_common"
+    },
+    {
+     "level": 1,
+     "item": "good_coat"
+    }
+   ]
+  },
+  {
    "id": "bandit_body",
    "use_all": true,
    "entries": [

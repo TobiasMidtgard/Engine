@@ -7567,7 +7567,189 @@ fn steps() -> Vec<Step> {
             frames: 92,
             check: None,
         },
+        Step {
+            name: "346_steal_from_the_marshes",
+            // Ten in the morning in the Marshes' cottage, the field hands out at the gardens:
+            // their chest is the household's now ("Steal from Chest"), and the hero empties
+            // it, the household's one good coat with the rest (round 38).
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crate::hide::out_at_once(w);
+                if let Some(b) = w.get_resource::<TourHide>().and_then(|t| t.searcher) {
+                    w.despawn(b);
+                }
+                w.insert_resource(TourHide::default());
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                clear_highwaymen(w);
+                to_hour(w, 10.0);
+                // Away along the lane, toward their gardens.
+                for (id, x) in [("cobb", 26.0), ("lark", 28.0)] {
+                    let p = marsh_point(w, x, 9.0);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": id, "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                do_soon(w, 2, |w| {
+                    let n = crate::owned::adopt_now(w);
+                    tracing::info!("tour: chests given to their households: {n}");
+                });
+                do_soon(w, 3, |w| {
+                    let Some(c) = named(w, MARSH_CHEST) else {
+                        tracing::warn!("tour: no Marsh chest");
+                        return;
+                    };
+                    let Some(t) = w.get::<Transform>(c).copied() else {
+                        return;
+                    };
+                    let floor = t.translation - DVec3::Y * 0.25;
+                    let into = marsh_into(w);
+                    hero_at(w, floor + into * 0.95, -into.as_vec3(), 2.2, -0.32);
+                });
+                do_soon(w, 8, |w| {
+                    let (Some(h), Some(c)) = (hero(w), named(w, MARSH_CHEST)) else {
+                        return;
+                    };
+                    let from = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+                    w.write_message(engine::world::interact::Interact {
+                        actor: h,
+                        target: c,
+                        from,
+                    });
+                });
+                do_soon(w, 10, |w| turn_camera(w, 0.6, 2.2, -0.34));
+                do_soon(w, 60, |w| log_owned(w, "346"));
+            },
+            frames: 64,
+            check: None,
+        },
+        Step {
+            name: "347_the_chest_found_emptied",
+            // A quarter past twelve: Cobb in from the gardens for his dinner goes to the chest
+            // and finds it emptied ("Someone's been at our chest!"); the house knows it was
+            // robbed and word of the coat goes to the watch.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                to_hour(w, 12.25);
+                let inside = marsh_point(w, 1.4, 1.2);
+                let chest = marsh_point(w, -2.7, 1.975);
+                hero_at(w, inside, (chest - inside).as_vec3(), 2.2, -0.24);
+                crouch_soon(w);
+                do_soon(w, 3, |w| {
+                    let Some(cobb) = named(w, "Cobb Marsh") else {
+                        tracing::warn!("tour: no Cobb Marsh");
+                        return;
+                    };
+                    let at = marsh_point(w, -2.0, 1.4);
+                    let chest = marsh_point(w, -2.7, 1.975);
+                    if let Some(mut t) = w.get_mut::<Transform>(cobb) {
+                        t.translation = at;
+                        if let Some(q) = crate::alarm::facing_turn((chest - at).as_vec3()) {
+                            t.rotation = q;
+                        }
+                    }
+                });
+                do_soon(w, 5, |w| turn_camera(w, 0.3, 2.4, -0.22));
+                do_soon(w, 66, |w| log_owned(w, "347"));
+            },
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "348_known_on_you",
+            // Gone one, out in the lane in the Marshes' one good coat: Lark coming out of the
+            // cottage for the gardens knows it on the hero at once ("That's our one good coat!
+            // Thief!") and raises the hue.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                to_hour(w, 13.3);
+                call(w, "rpg.equip", json!({"item": "good_coat"}));
+                let door = marsh_door(w);
+                let out = marsh_out(w);
+                hero_at(w, door + out * 6.5, -out.as_vec3(), 3.4, -0.12);
+                for k in 0..12 {
+                    do_soon(w, 4 + k * 4, lark_at_the_door);
+                }
+                do_soon(w, 6, |w| turn_camera(w, 0.35, 3.4, -0.12));
+                do_soon(w, 84, |w| log_owned(w, "348"));
+            },
+            frames: 88,
+            check: None,
+        },
     ]
+}
+
+/// The Marshes' chest (round 38).
+const MARSH_CHEST: &str = "westend marsh chest";
+
+/// A point of the Marshes' cottage (its own frame: front toward +Z), world.
+fn marsh_point(w: &World, x: f64, z: f64) -> DVec3 {
+    let Some(h) = crate::village::HOUSES.iter().find(|h| h.id == "marsh") else {
+        return DVec3::ZERO;
+    };
+    w.resource::<stage::Site>().at(h.point(x, 0.0, z))
+}
+
+/// Out of the Marshes' front door toward the lane, world.
+fn marsh_out(w: &World) -> DVec3 {
+    (marsh_point(w, 0.0, 1.0) - marsh_point(w, 0.0, 0.0))
+        .with_y(0.0)
+        .normalize_or(DVec3::Z)
+}
+
+/// From the Marshes' chest (against the front wall) into the room, world.
+fn marsh_into(w: &World) -> DVec3 {
+    -marsh_out(w)
+}
+
+/// Outside the Marshes' door, a step out, world.
+fn marsh_door(w: &World) -> DVec3 {
+    let Some(h) = crate::village::HOUSES.iter().find(|h| h.id == "marsh") else {
+        return DVec3::ZERO;
+    };
+    w.resource::<stage::Site>().at(h.doorstep())
+}
+
+/// Lark out of the Marshes' door, facing the hero.
+fn lark_at_the_door(w: &mut World) {
+    let (Some(lark), Some(h)) = (named(w, "Lark Marsh"), hero(w)) else {
+        return;
+    };
+    let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+    let at = marsh_door(w) + marsh_out(w) * 1.2;
+    if let Some(mut t) = w.get_mut::<Transform>(lark) {
+        t.translation = DVec3::new(at.x, t.translation.y.max(at.y), at.z);
+        if let Some(q) = crate::alarm::facing_turn((me - at).as_vec3()) {
+            t.rotation = q;
+        }
+    }
+}
+
+/// What the tour's theft has come to (round 38).
+fn log_owned(w: &mut World, tag: &str) {
+    let owner = named(w, MARSH_CHEST)
+        .and_then(|c| w.get::<engine_rpg::ItemContainer>(c))
+        .map(|c| (c.owner.clone(), c.rolled, c.is_empty()));
+    let coat = hero(w)
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .and_then(|b| b.stacks.iter().find(|s| s.item == "good_coat").cloned())
+        .map(|s| (s.stolen_from, s.worn));
+    let gaps: Vec<bool> = w
+        .query::<(&crate::traces::Trace, &crate::owned::Missing)>()
+        .iter(w)
+        .map(|(t, _)| t.found)
+        .collect();
+    let word = w
+        .get_resource::<crate::owned::Word>()
+        .map_or(0, |x| x.goods.len());
+    tracing::info!(
+        "tour {tag}: Marsh chest {owner:?}; coat {coat:?}; gaps found {gaps:?}; word {word}"
+    );
 }
 
 /// The tour's searcher of the hiding places (round 37).

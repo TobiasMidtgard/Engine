@@ -86,6 +86,7 @@ mod map;
 mod mill;
 mod mirror;
 mod notices;
+mod owned;
 mod party;
 mod patrols;
 mod people;
@@ -414,6 +415,7 @@ fn main() {
     horsethief::register(&mut app);
     hearing::register(&mut app);
     traces::register(&mut app);
+    owned::register(&mut app);
     strikes::register(&mut app);
     power::register(&mut app);
     archery::register(&mut app);

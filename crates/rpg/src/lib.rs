@@ -583,6 +583,33 @@ pub enum RpgEvent {
     },
 }
 
+/// Whose a thing is, in words: an owner as the rules keep it ("household.marsh",
+/// "faction.village_watch", "npc.brannoc", "imke_dunmore", "Halfbell") as a sentence says it
+/// ("the Marsh household", "the village watch", "Brannoc", "Imke Dunmore", "Halfbell").
+pub fn owner_words(owner: &str) -> String {
+    fn words(s: &str) -> String {
+        s.split(['_', ' '])
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                let mut c = w.chars();
+                c.next()
+                    .map(|f| f.to_uppercase().chain(c).collect::<String>())
+                    .unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+    match owner.split_once('.') {
+        Some(("household", rest)) => format!("the {} household", words(rest)),
+        Some(("faction", rest)) => format!("the {}", rest.replace('_', " ")),
+        Some((_, rest)) => words(rest),
+        None if owner.contains('_') || owner.starts_with(|c: char| c.is_lowercase()) => {
+            words(owner)
+        }
+        None => owner.to_string(),
+    }
+}
+
 impl RpgEvent {
     /// One line for a toast.
     pub fn text(&self, records: &RpgRecords) -> String {
@@ -624,7 +651,7 @@ impl RpgEvent {
                 }
             }
             RpgEvent::Stole { item, owner, .. } => {
-                format!("Stolen from {owner}: {}", item_name(item))
+                format!("Stolen from {}: {}", owner_words(owner), item_name(item))
             }
             RpgEvent::Locked { lock, .. } => format!("Locked ({})", lock_word(*lock)),
             RpgEvent::Breakthrough {

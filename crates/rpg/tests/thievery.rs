@@ -200,7 +200,7 @@ fn a_locked_strongbox_wants_its_key_or_the_pins_and_stays_open() {
     assert!(learnt(&app, e, "lockcraft") > before, "picking teaches");
     assert_eq!(
         app.world.get::<Interactable>(chest).unwrap().verb,
-        "Search Strongbox"
+        "Steal from Strongbox"
     );
     // Someone's lock picked is a crime (if anyone saw).
     assert!(

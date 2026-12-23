@@ -26,8 +26,9 @@
 //!   so, ring the alarm if a bell is near, and the story hears `watch_missing` (actor the missing
 //!   one, target the searcher). A watchman's tell-tale clock did this for the night watch of
 //!   the 1800s: a round not punched on time was a round not walked.
-//! * **A burgled house.** A home stolen from, a body found in it, a sleeper there woken by a
-//!   stranger or a door of it found open that was shut ([`burgle`]): for [`BURGLED_DAYS`] its
+//! * **A burgled house.** A home found stolen from ([`crate::owned`]), a body found in it, a
+//!   sleeper there woken by a stranger or a door of it found open that was shut ([`burgle`]):
+//!   for [`BURGLED_DAYS`] its
 //!   outer doors are locked at night (a [`Lock`] fitted, [`BURGLED_LOCK`], picked like any), its
 //!   casements shut and latched, and its lamps kept burning all night. Houses burgled once are
 //!   burgled again soonest (four times the risk in the weeks after, the Kirkholt study: Forrester,
@@ -41,7 +42,7 @@ use engine::world::{GameClock, StoryEvent};
 use engine_anim::build::humanoid::{LOOK_ROUND_CLIP, LOOK_ROUND_SECS};
 use engine_npc::days::Resident;
 use engine_npc::{Animal, NpcBrain};
-use engine_rpg::{Lock, RpgEvent};
+use engine_rpg::Lock;
 use engine_ui::screens::ScreenRegistry;
 use engine_ui::toast::{self, ToastKind};
 use serde::{Deserialize, Serialize};
@@ -227,7 +228,7 @@ fn keeps_watch(world: &World, e: Entity) -> bool {
 }
 
 /// `e` is watchful till their watch ends (`why`: `searched`, `found`, `roused`, `trace`,
-/// `alarm`, `told`, `taken`).
+/// `alarm`, `told`, `taken`, `robbed`, `goods`).
 pub fn watchful(world: &mut World, e: Entity, why: &'static str) {
     if !keeps_watch(world, e) || world.get_entity(e).is_err() {
         return;
@@ -356,11 +357,7 @@ fn at(world: &World, e: Option<Entity>) -> Option<DVec3> {
 
 /// What the village sees and hears that leaves them watchful, a search to make, or a house to
 /// lock up (`Update`).
-fn hear(
-    world: &mut World,
-    mut stories: Local<MessageCursor<StoryEvent>>,
-    mut rpg: Local<MessageCursor<RpgEvent>>,
-) {
+fn hear(world: &mut World, mut stories: Local<MessageCursor<StoryEvent>>) {
     let evs: Vec<StoryEvent> = world
         .get_resource::<Messages<StoryEvent>>()
         .map(|m| stories.read(m).cloned().collect())
@@ -386,6 +383,12 @@ fn hear(
                     watchful(world, e, "found");
                 }
                 if let Some(room) = at(world, ev.actor).and_then(|p| home_at(world, p)) {
+                    burgle(world, &room);
+                }
+            }
+            // A household that finds its chest emptied knows it was burgled.
+            "theft_found" => {
+                if let Some(room) = at(world, ev.target).and_then(|p| home_at(world, p)) {
                     burgle(world, &room);
                 }
             }
@@ -417,22 +420,6 @@ fn hear(
                 }
             }
             _ => {}
-        }
-    }
-    let stole: Vec<Entity> = world
-        .get_resource::<Messages<RpgEvent>>()
-        .map(|m| {
-            rpg.read(m)
-                .filter_map(|e| match e {
-                    RpgEvent::Stole { who, .. } => Some(*who),
-                    _ => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    for who in stole {
-        if let Some(room) = at(world, Some(who)).and_then(|p| home_at(world, p)) {
-            burgle(world, &room);
         }
     }
 }

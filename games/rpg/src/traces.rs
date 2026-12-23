@@ -17,8 +17,12 @@
 //! * **Then**: they go over and look ([`crate::hearing::go_look`]) and put it right: shut the
 //!   door, light the lamp. Prints they follow, a few at a time, to the last one, where the
 //!   place is roused as a found body rouses it, for a quarter of the time.
+//! * **Things missing** ([`TraceKind::Missing`]): a household's chest emptied, a thing of
+//!   theirs gone from where it lay ([`crate::owned`]). Only those it was taken from know
+//!   anything is missing, and only from near ([`MISSING_SCALE`]), at any hour; what they do
+//!   then is [`crate::owned`]'s.
 //! * Story event `trace_found` (actor the finder, target the door, lamp or print; item door,
-//!   lamp or prints); a toast when it is near you.
+//!   lamp, prints or missing); a toast when it is near you.
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
@@ -53,6 +57,8 @@ const FOLLOW_LOOK_S: f32 = 0.5;
 pub const LAMP_SCALE: f64 = 1.2;
 pub const DOOR_SCALE: f64 = 0.9;
 pub const PRINT_SCALE: f64 = 0.45;
+/// A gap where something was is seen only from near: a quarter of the bodies' reach.
+pub const MISSING_SCALE: f64 = 0.25;
 /// How often the people about look round, s.
 const LOOK_EVERY_S: f32 = 0.5;
 /// How many of the newest prints are looked for each time.
@@ -63,6 +69,7 @@ pub enum TraceKind {
     Door,
     Lamp,
     Prints,
+    Missing,
 }
 
 impl TraceKind {
@@ -71,6 +78,7 @@ impl TraceKind {
             TraceKind::Door => "door",
             TraceKind::Lamp => "lamp",
             TraceKind::Prints => "prints",
+            TraceKind::Missing => "missing",
         }
     }
 
@@ -79,6 +87,7 @@ impl TraceKind {
             TraceKind::Door => DOOR_SCALE,
             TraceKind::Lamp => LAMP_SCALE,
             TraceKind::Prints => PRINT_SCALE,
+            TraceKind::Missing => MISSING_SCALE,
         }
     }
 }
@@ -386,6 +395,7 @@ fn keep_traces(world: &mut World, mut next: Local<f32>) {
             TraceKind::Door => world.get::<Portal>(t.of).is_none_or(|p| p.open <= 0.5),
             TraceKind::Lamp => world.get::<Doused>(t.of).is_none(),
             TraceKind::Prints => now - t.made_h > PRINT_HOURS,
+            TraceKind::Missing => crate::owned::gap_gone(world, e, &t, now),
         };
         if gone && world.get_entity(e).is_ok() {
             world.despawn(e);
@@ -454,6 +464,8 @@ fn look_for_traces(world: &mut World, mut next: Local<f32>) {
             .filter(|(_, fp)| fp.distance(point) <= FIND_M * scale + 1.0)
             .map(|(f, _)| *f)
             .filter(|f| world.get::<Curious>(*f).is_none())
+            // What is missing is known only to those it was taken from.
+            .filter(|f| t.kind != TraceKind::Missing || crate::owned::knows_gap(world, *f, e))
             .collect();
         if near.is_empty() {
             continue;
@@ -506,10 +518,22 @@ fn found(world: &mut World, finder: Entity, e: Entity, t: Trace) {
         item: t.kind.id().into(),
         ..Default::default()
     });
+    if t.kind == TraceKind::Missing {
+        go_look_for(
+            world,
+            finder,
+            t.at,
+            "missing",
+            Then::Nothing,
+            crate::hearing::LOOK_S,
+        );
+        crate::owned::missed(world, finder, e, t);
+        return;
+    }
     let then = match t.kind {
         TraceKind::Door => Then::ShutDoor(t.of),
         TraceKind::Lamp => Then::Relight(t.of),
-        TraceKind::Prints => Then::Follow(e),
+        TraceKind::Prints | TraceKind::Missing => Then::Follow(e),
     };
     let look_s = if t.kind == TraceKind::Prints {
         FOLLOW_LOOK_S
@@ -541,6 +565,8 @@ fn found(world: &mut World, finder: Entity, e: Entity, t: Trace) {
                 "They are following them.".to_string(),
             )
         }
+        // Said by crate::owned.
+        TraceKind::Missing => return,
     };
     note(world, &title, &text);
 }

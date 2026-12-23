@@ -230,6 +230,9 @@ pub fn container_verb(c: &ItemContainer, locked: bool) -> String {
         format!("Unlock {label}")
     } else if c.is_empty() {
         format!("{label} (empty)")
+    } else if c.owner.is_some() {
+        // Someone's: what is taken from it is stolen.
+        format!("Steal from {label}")
     } else {
         format!("Search {label}")
     }
