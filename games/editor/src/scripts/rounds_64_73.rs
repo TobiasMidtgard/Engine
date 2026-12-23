@@ -10950,3 +10950,1799 @@ fn sa_before_moments() -> Vec<LiveMoment> {
         ),
     ]
 }
+
+// ------------------------------------------------------------------------------------------
+// Round 72: beating the bounds (bounds.rs). On Rogation Monday the Valley walks its bounds
+// behind its cross, banners and bells: the gospel read under the oak and the boys switched,
+// the long field's stone found crept into Ostrow's barley and the newcomer bumped on it, a
+// new hedge across the old way thrown down, and at the ford Halfbell's walk met on the meadow
+// both claim; then bread and ale at the cross.
+
+const BD_YARN: &str = "dialogue/shared/bounds.yarn";
+const BD_DAY: u64 = 24;
+/// The walk's stations (SHOT-ONLY: laid out on a meadow beyond the yard and sent with the act
+/// "at"): the cross on the ale's green by the shrine, the oak east of it, the long field's
+/// stone at the barley's head, the old way where the new hedge crosses it, the ford meadow.
+const BD_CROSS: DVec3 = DVec3::new(11.8, 0.0, 14.7);
+const BD_OAK: DVec3 = DVec3::new(32.0, 0.0, 13.6);
+const BD_STONE: DVec3 = DVec3::new(40.4, 0.0, 29.5);
+const BD_HEDGE: DVec3 = DVec3::new(24.0, 0.0, 36.2);
+const BD_FORD: DVec3 = DVec3::new(23.4, 0.0, 47.2);
+/// The oak's trunk; the thorn on the balk the stone stood by, where it stood, and where it
+/// stands now (nine feet into Ostrow's barley).
+const BD_OAK_TREE: DVec3 = DVec3::new(33.8, 0.0, 11.0);
+const BD_THORN: DVec3 = DVec3::new(37.95, 0.0, 31.05);
+const BD_STONE_TRUE: DVec3 = DVec3::new(38.55, 0.0, 31.15);
+const BD_STONE_CREPT: DVec3 = DVec3::new(41.29, 0.0, 31.15);
+/// The headland track along the barley's head, the strips (Brisks', Ostrow's, another's)
+/// and where their ridges begin.
+const BD_HEADLAND_Z: f64 = 29.4;
+const BD_STRIPS: [(f64, f64); 3] = [(32.4, 37.6), (38.9, 44.0), (44.4, 49.6)];
+const BD_STRIP_Z: (f64, f64) = (30.6, 47.0);
+const BD_RIDGE_Z0: f64 = 31.8;
+/// The old way south to the ford, the new hedge across it, the stream (east to west).
+const BD_WAY_X: f64 = 24.0;
+const BD_HEDGE_Z: f64 = 38.6;
+const BD_HEDGE_X: (f64, f64) = (19.4, 30.6);
+const BD_STREAM_Z: f64 = 53.6;
+const BD_STREAM_HALF: f64 = 2.1;
+/// The stone on the ford meadow the two walks set a foot on.
+const BD_FORD_STONE: DVec3 = DVec3::new(23.5, 0.0, 48.75);
+/// The bread and ale on a cloth by the shrine, after.
+const BD_CLOTH: DVec3 = DVec3::new(11.0, 0.0, 16.6);
+
+/// The folk the yard lacks for the walk (talkers with stand-in bodies), parked off-shot.
+const BD_FOLK: [(&str, &str, u32); 5] = [
+    ("Fenwick Marsh", "field_hand", 0x9a9488),
+    ("Aldous Penn", "reeve", 0x4a3a2a),
+    ("Garr Holm", "smith", 0x5a4a40),
+    ("Corin Wainer", "carpenter", 0x6a5a3a),
+    ("Merrit Penn", "shepherd", 0x6a6a4a),
+];
+
+fn bd_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in BD_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(170.0 + 2.0 * i as f64, 0.0, 96.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// A flat piece of ground (SHOT-ONLY) from `x0`..`x1` by `z0`..`z1`, at `y`.
+fn bd_ground(
+    world: &mut World,
+    name: &str,
+    x: (f64, f64),
+    z: (f64, f64),
+    y: f64,
+    m: StandardMaterial,
+) {
+    necro_part(
+        world,
+        name,
+        DVec3::new((x.0 + x.1) * 0.5, y, (z.0 + z.1) * 0.5),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Plane {
+            size: [(x.1 - x.0) as f32, (z.1 - z.0) as f32],
+            subdivisions: 1,
+        },
+        m,
+    );
+}
+
+/// A tree (SHOT-ONLY) `h` meters high: a trunk and a crown of leafy balls, turned by its
+/// name; `water` a willow or alder by the stream (paler, drooping).
+fn bd_tree(world: &mut World, name: &str, at: DVec3, h: f64, water: bool) {
+    use engine::render::MaterialPreset;
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    let trunk_h = h * 0.55;
+    let r = (h * 0.032).max(0.1);
+    necro_part(
+        world,
+        &format!("{name} trunk"),
+        at + DVec3::Y * (trunk_h * 0.5),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: r as f32,
+            height: trunk_h as f32,
+            segments: 0,
+        },
+        bark,
+    );
+    let crown = h * 0.3;
+    let c = at + DVec3::Y * (h - crown * 0.95);
+    let balls: [(f64, f64, f64, f64); 6] = [
+        (0.0, 0.2, 0.0, 0.85),
+        (0.6, -0.1, 0.25, 0.68),
+        (-0.55, -0.05, -0.3, 0.7),
+        (0.15, -0.2, -0.62, 0.64),
+        (-0.3, 0.05, 0.6, 0.62),
+        (0.35, 0.4, -0.2, 0.55),
+    ];
+    let seed = name.bytes().map(|b| b as usize).sum::<usize>();
+    let turn = seed as f64 * 0.37;
+    let (s, co) = turn.sin_cos();
+    let willow = [0x8a9a5c, 0x7e9254, 0x96a466];
+    for (i, (dx, dy, dz, k)) in balls.iter().enumerate() {
+        let (x, z) = (dx * co - dz * s, dx * s + dz * co);
+        let m = if water {
+            StandardMaterial::hex(willow[(i + seed) % 3]).with_roughness(0.85)
+        } else {
+            sa_leaf(i + seed)
+        };
+        let sy = if water { 1.3 } else { 0.92 };
+        necro_part(
+            world,
+            &format!("{name} crown {i}"),
+            c + DVec3::new(x * crown, dy * crown * sy, z * crown),
+            Quat::IDENTITY,
+            Vec3::new(1.0, sy as f32, 1.0),
+            Shape::Sphere {
+                radius: (k * crown) as f32,
+                segments: 0,
+            },
+            m,
+        );
+    }
+}
+
+/// The oak the gospel is read under (SHOT-ONLY): a thick trunk, four limbs and a broad crown.
+fn bd_oak(world: &mut World) {
+    use engine::render::MaterialPreset;
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    let o = BD_OAK_TREE;
+    necro_part(
+        world,
+        "Bd land oak trunk",
+        o + DVec3::Y * 1.7,
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: 0.5,
+            height: 3.4,
+            segments: 0,
+        },
+        bark,
+    );
+    for (i, (dx, dz)) in [(2.3, 1.1), (-2.1, 1.5), (1.4, -2.2), (-1.6, -1.8)]
+        .into_iter()
+        .enumerate()
+    {
+        sa_rod(
+            world,
+            &format!("Bd land oak limb {}", i + 1),
+            o + DVec3::Y * 2.7,
+            o + DVec3::new(dx, 4.7, dz),
+            0.2,
+            bark,
+        );
+    }
+    let oaks = [0x3e5e26, 0x4a6a2c, 0x36561f, 0x52722f];
+    let balls: [(f64, f64, f64, f64); 10] = [
+        (0.0, 6.4, 0.0, 2.2),
+        (2.4, 5.4, 1.0, 1.8),
+        (-2.3, 5.5, 1.4, 1.8),
+        (1.5, 5.6, -2.3, 1.7),
+        (-1.7, 5.3, -2.0, 1.7),
+        (0.4, 5.0, 2.5, 1.6),
+        (3.0, 4.9, -0.8, 1.4),
+        (-3.0, 4.8, -0.2, 1.4),
+        (0.9, 7.0, 1.1, 1.5),
+        (-0.8, 6.9, -1.0, 1.5),
+    ];
+    for (i, (dx, dy, dz, r)) in balls.into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Bd land oak crown {i}"),
+            o + DVec3::new(dx, dy, dz),
+            Quat::IDENTITY,
+            Vec3::new(1.0, 0.82, 1.0),
+            Shape::Sphere {
+                radius: r as f32,
+                segments: 0,
+            },
+            StandardMaterial::hex(oaks[i % oaks.len()]).with_roughness(0.85),
+        );
+    }
+}
+
+/// The hawthorn on the balk (SHOT-ONLY), white with May blossom.
+fn bd_thorn(world: &mut World) {
+    let t = BD_THORN;
+    let leaf = StandardMaterial::hex(0x3c5a28).with_roughness(0.85);
+    for (i, (dx, y, dz, r)) in [
+        (0.0, 0.55, 0.0, 0.5),
+        (0.25, 0.95, -0.1, 0.4),
+        (-0.22, 0.85, 0.15, 0.36),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("Bd land thorn {i}"),
+            t + DVec3::new(dx, y, dz),
+            Quat::IDENTITY,
+            Vec3::new(1.0, 0.9, 1.0),
+            Shape::Sphere {
+                radius: r,
+                segments: 0,
+            },
+            leaf,
+        );
+    }
+    let bloom = StandardMaterial::hex(0xf2eee2).with_roughness(0.8);
+    for i in 0..26 {
+        let a = i as f64 * 2.399;
+        let up = 0.45 + (i % 5) as f64 * 0.13;
+        let r = 0.42 - (up - 0.45) * 0.25;
+        necro_part(
+            world,
+            &format!("Bd land thorn bloom {i}"),
+            t + DVec3::new(a.cos() * r, up + 0.08, a.sin() * r),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Sphere {
+                radius: 0.08,
+                segments: 0,
+            },
+            bloom,
+        );
+    }
+}
+
+/// The meadow beyond the yard and what is on it (SHOT-ONLY), the same before this round:
+/// grass in three pieces round the stream, tracks to the oak, along the barley's head and
+/// down the old way to the ford, the barley strips, the oak, the thorn, the stream with its
+/// banks and the ford's gravel, trees along the water and woods round about.
+fn bd_props_base(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Bd land meadow 1").is_some() {
+        return;
+    }
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    let (n, s) = (BD_STREAM_Z - BD_STREAM_HALF, BD_STREAM_Z + BD_STREAM_HALF);
+    // The meadow in tiles of at most 30 metres (one plane hundreds of metres across goes
+    // unseen), round the yard and the green, either side of the stream.
+    let mut tile = 0;
+    for (x, z) in [
+        ((19.9, 160.0), (-70.0, 20.4)),
+        ((-70.0, 160.0), (20.4, n)),
+        ((-70.0, 160.0), (s, 160.0)),
+    ] {
+        let nx = ((x.1 - x.0) / 30.0_f64).ceil() as usize;
+        let nz = ((z.1 - z.0) / 30.0_f64).ceil() as usize;
+        let (wx, wz) = ((x.1 - x.0) / nx as f64, (z.1 - z.0) / nz as f64);
+        for i in 0..nx {
+            for k in 0..nz {
+                tile += 1;
+                let x0 = x.0 + wx * i as f64;
+                let z0 = z.0 + wz * k as f64;
+                bd_ground(
+                    world,
+                    &format!("Bd land meadow {tile}"),
+                    (x0, x0 + wx),
+                    (z0, z0 + wz),
+                    0.03,
+                    preset(MaterialPreset::Grass),
+                );
+            }
+        }
+    }
+    let way = |x: f64, z: f64, w: f64, l: f64, along_x: bool| {
+        if along_x {
+            ((x - l * 0.5, x + l * 0.5), (z - w * 0.5, z + w * 0.5))
+        } else {
+            ((x - w * 0.5, x + w * 0.5), (z - l * 0.5, z + l * 0.5))
+        }
+    };
+    for (i, (x, z, w, l, along_x)) in [
+        (25.6, 14.7, 1.6, 11.4, true),
+        (35.6, 21.9, 1.6, 13.0, false),
+        (36.0, BD_HEADLAND_Z, 2.0, 32.0, true),
+        (BD_WAY_X, 40.95, 1.8, 21.1, false),
+        (BD_WAY_X, 76.0, 1.8, 40.8, false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (xs, zs) = way(x, z, w, l, along_x);
+        bd_ground(
+            world,
+            &format!("Bd land track {}", i + 1),
+            xs,
+            zs,
+            0.036,
+            preset(MaterialPreset::ForestSoil),
+        );
+    }
+    // The strips: a ploughed bed each, five ridges of young barley from a little below the
+    // head (the plough turned short of the stone).
+    let barley = [0x3c5421, 0x435a24, 0x36491d, 0x475e27];
+    for (k, (x0, x1)) in BD_STRIPS.into_iter().enumerate() {
+        bd_ground(
+            world,
+            &format!("Bd land strip {}", k + 1),
+            (x0, x1),
+            BD_STRIP_Z,
+            0.04,
+            preset(MaterialPreset::ForestSoil),
+        );
+        let ridges = 5;
+        let w = (x1 - x0) / ridges as f64;
+        let (z0, z1) = (BD_RIDGE_Z0, BD_STRIP_Z.1);
+        let l = (z1 - z0) / 3.0;
+        for r in 0..ridges {
+            for q in 0..3 {
+                let h = 0.26 + ((k * 7 + r * 3 + q * 5) % 4) as f64 * 0.025;
+                necro_part(
+                    world,
+                    &format!("Bd land barley {}{}{}", k + 1, r + 1, q + 1),
+                    DVec3::new(
+                        x0 + w * (r as f64 + 0.5),
+                        0.03 + h * 0.5,
+                        z0 + l * (q as f64 + 0.5),
+                    ),
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                    Shape::RoundedCuboid {
+                        size: [(w * 0.8) as f32, h as f32, (l - 0.05) as f32],
+                        radius: 0.11,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(barley[(k + r + q) % 4]).with_roughness(0.95),
+                );
+            }
+        }
+    }
+    bd_oak(world);
+    bd_thorn(world);
+    // The stream: banks of earth half under the water, a bed, the ford's gravel shallows
+    // where the old way crosses, and the water.
+    for k in 0..8 {
+        let x = -70.0 + 28.75 * (k as f64 + 0.5);
+        for (i, z) in [n, s].into_iter().enumerate() {
+            necro_part(
+                world,
+                &format!("Bd land bank {}{}", k + 1, i + 1),
+                DVec3::new(x, -0.2, z),
+                Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                Vec3::new(0.25, 1.0, 1.0),
+                Shape::Capsule {
+                    radius: 1.0,
+                    height: 30.0,
+                    segments: 0,
+                },
+                preset(MaterialPreset::ForestSoil),
+            );
+        }
+        bd_ground(
+            world,
+            &format!("Bd land stream bed {}", k + 1),
+            (x - 14.4, x + 14.4),
+            (n - 0.5, s + 0.5),
+            -0.85,
+            preset(MaterialPreset::Gravel),
+        );
+    }
+    bd_ground(
+        world,
+        "Bd land ford shallows",
+        (BD_WAY_X - 2.2, BD_WAY_X + 2.2),
+        (n - 0.3, s + 0.3),
+        -0.3,
+        preset(MaterialPreset::Gravel),
+    );
+    fish_water(
+        world,
+        "Bd land stream",
+        DVec3::new(45.0, FISH_WATER_Y, BD_STREAM_Z),
+        engine_water::WaterExtent::Rect {
+            half_size: [115.0, (BD_STREAM_HALF + 0.4) as f32],
+        },
+        engine_water::WaterOptics::stream(),
+        [0.45, 0.0],
+    );
+    // The willow on the near bank, alders along the water.
+    for (i, (x, z, h)) in [
+        (19.6, 50.9, 6.0),
+        (31.2, 51.0, 5.2),
+        (7.5, 50.8, 5.6),
+        (15.8, 56.6, 5.4),
+        (29.4, 56.9, 6.2),
+        (41.0, 56.5, 5.0),
+        (47.0, 50.9, 5.8),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        bd_tree(
+            world,
+            &format!("Bd land alder {}", i + 1),
+            DVec3::new(x, 0.0, z),
+            h,
+            true,
+        );
+    }
+    // Woods round the fields: east beyond the strips, north beyond the oak, south over the
+    // water; a lone ash at the headland's end.
+    let mut trees: Vec<(f64, f64, f64)> = Vec::new();
+    for (i, z) in [-10.0, -2.5, 5.0, 12.0, 19.5, 27.0, 34.5, 42.0, 49.0]
+        .into_iter()
+        .enumerate()
+    {
+        trees.push((66.0 + (i % 3) as f64 * 3.1, z, 7.0 + (i % 4) as f64 * 0.9));
+    }
+    for (i, x) in [24.0, 31.0, 38.5, 46.0, 53.0, 60.0].into_iter().enumerate() {
+        trees.push((x, -9.0 - (i % 2) as f64 * 3.4, 6.5 + (i % 3) as f64 * 1.0));
+    }
+    for (i, x) in [-6.0, 4.0, 14.0, 25.0, 36.0, 47.0, 58.0]
+        .into_iter()
+        .enumerate()
+    {
+        trees.push((x, 78.0 + (i % 3) as f64 * 3.0, 7.5 + (i % 2) as f64 * 1.3));
+    }
+    trees.push((20.4, 26.9, 6.2));
+    trees.push((52.0, 24.0, 5.6));
+    for (i, (x, z, h)) in trees.into_iter().enumerate() {
+        bd_tree(
+            world,
+            &format!("Bd land tree {}", i + 1),
+            DVec3::new(x, 0.0, z),
+            h,
+            false,
+        );
+    }
+    bd_stone(world, false);
+    bd_hedge(world, false);
+}
+
+/// The long field's stone (SHOT-ONLY): crept into Ostrow's barley, a pale scar on the balk
+/// by the thorn where it stood; `set` back by the thorn, fresh earth where it was.
+fn bd_stone(world: &mut World, set: bool) {
+    arms_despawn(world, "Bd merestone");
+    let (at, was) = if set {
+        (BD_STONE_TRUE, BD_STONE_CREPT)
+    } else {
+        (BD_STONE_CREPT, BD_STONE_TRUE)
+    };
+    necro_part(
+        world,
+        "Bd merestone",
+        at + DVec3::Y * 0.2,
+        Quat::from_rotation_y(0.3),
+        Vec3::ONE,
+        Shape::Rock {
+            size: [0.48, 1.0, 0.32],
+            seed: 72,
+            detail: 0,
+        },
+        StandardMaterial::preset(engine::render::MaterialPreset::Rock).with_triplanar_world(),
+    );
+    necro_part(
+        world,
+        "Bd merestone scar",
+        was + DVec3::Y * 0.047,
+        Quat::IDENTITY,
+        Vec3::new(1.0, 1.0, 0.75),
+        Shape::Cylinder {
+            radius: 0.3,
+            height: 0.008,
+            segments: 0,
+        },
+        StandardMaterial::hex(if set { 0x4a3a28 } else { 0xb4a27a }).with_roughness(1.0),
+    );
+}
+
+/// The new hedge across the old way (SHOT-ONLY): thorn brush between stakes and a rail;
+/// `down` the middle torn out and thrown aside, the way open.
+fn bd_hedge(world: &mut World, down: bool) {
+    use engine::render::MaterialPreset;
+    arms_despawn(world, "Bd hedge");
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let brush = [0x4b5a2c, 0x5a6634, 0x3f5028];
+    let (x0, x1) = BD_HEDGE_X;
+    let z = BD_HEDGE_Z;
+    let n = 16;
+    let step = (x1 - x0) / n as f64;
+    let gap = |x: f64| down && (x - BD_WAY_X).abs() < 2.4;
+    for i in 0..n {
+        let x = x0 + step * (i as f64 + 0.5);
+        let j = ((i * 7919) % 13) as f64 / 13.0 - 0.5;
+        let m = StandardMaterial::hex(brush[i % 3]).with_roughness(0.9);
+        if gap(x) {
+            let side = if x < BD_WAY_X { -1.0 } else { 1.0 };
+            necro_part(
+                world,
+                &format!("Bd hedge brush {i}"),
+                DVec3::new(x + side * (1.3 + j.abs()), 0.16, z + 1.2 + j * 1.4),
+                Quat::from_rotation_y(j as f32 * 2.0) * Quat::from_rotation_z(0.3 * side as f32),
+                Vec3::new(1.5, 0.35, 0.85),
+                Shape::Sphere {
+                    radius: 0.42,
+                    segments: 0,
+                },
+                StandardMaterial::hex(0x5c5634).with_roughness(0.95),
+            );
+        } else {
+            necro_part(
+                world,
+                &format!("Bd hedge brush {i}"),
+                DVec3::new(x, 0.42, z + j * 0.12),
+                Quat::IDENTITY,
+                Vec3::new(1.0, 1.0, 0.8),
+                Shape::Sphere {
+                    radius: 0.44,
+                    segments: 0,
+                },
+                m,
+            );
+            necro_part(
+                world,
+                &format!("Bd hedge brush top {i}"),
+                DVec3::new(x + j * 0.2, 0.76, z),
+                Quat::IDENTITY,
+                Vec3::new(1.0, 0.8, 0.75),
+                Shape::Sphere {
+                    radius: 0.32,
+                    segments: 0,
+                },
+                m,
+            );
+        }
+        if i % 2 == 0 {
+            let at = DVec3::new(x0 + step * i as f64 + 0.1, 0.0, z + 0.32);
+            if gap(at.x) {
+                // A stake pulled and thrown down on the way.
+                sa_rod(
+                    world,
+                    &format!("Bd hedge stake {i}"),
+                    DVec3::new(at.x - 0.4, 0.04, z + 1.9 + j),
+                    DVec3::new(at.x + 0.5, 0.04, z + 1.6 + j),
+                    0.035,
+                    wood,
+                );
+            } else {
+                sa_rod(
+                    world,
+                    &format!("Bd hedge stake {i}"),
+                    at,
+                    at + DVec3::Y * 1.0,
+                    0.035,
+                    wood,
+                );
+            }
+        }
+    }
+    let rail = |world: &mut World, name: &str, a: f64, b: f64| {
+        sa_rod(
+            world,
+            name,
+            DVec3::new(a, 0.78, z + 0.32),
+            DVec3::new(b, 0.78, z + 0.32),
+            0.025,
+            StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world(),
+        );
+    };
+    if down {
+        rail(world, "Bd hedge rail west", x0, BD_WAY_X - 2.4);
+        rail(world, "Bd hedge rail east", BD_WAY_X + 2.4, x1);
+        sa_rod(
+            world,
+            "Bd hedge rail broken",
+            DVec3::new(BD_WAY_X - 1.6, 0.05, z + 2.3),
+            DVec3::new(BD_WAY_X + 1.2, 0.3, z + 1.4),
+            0.025,
+            wood,
+        );
+    } else {
+        rail(world, "Bd hedge rail", x0, x1);
+    }
+}
+
+/// Who carries what on the walk (SHOT-ONLY): the keeper the cross, two banners, the bells;
+/// Halfbell's keeper their cross and one banner.
+const BD_CARRY: [(&str, &str); 7] = [
+    ("Mother Agnet", "cross"),
+    ("Garr Holm", "banner red"),
+    ("Harl Brand", "banner blue"),
+    ("Pell Wainer", "bell"),
+    ("Edric Holm", "bell"),
+    ("Imke Dunmore", "cross"),
+    ("Pim Hale", "banner green"),
+];
+
+/// Where `who` stands, faces and has their right hand (none when parked off-shot).
+fn bd_frame(world: &mut World, who: &str) -> Option<(DVec3, DVec3, DVec3, Quat)> {
+    let e = named_entity(world, who)?;
+    let t = world.get::<Transform>(e)?;
+    if t.translation.y < -100.0 {
+        return None;
+    }
+    let fwd = (t.rotation * Vec3::NEG_Z).as_dvec3();
+    let right = (t.rotation * Vec3::X).as_dvec3();
+    Some((t.translation, fwd, right, t.rotation))
+}
+
+/// The walk's cross, banners and bells in their bearers' hands (SHOT-ONLY), the crosses
+/// dipped when `lowered`; the willow wands in Fenwick Marsh's hand when `wands`.
+fn bd_carry(world: &mut World, lowered: bool, wands: bool) {
+    use engine::render::MaterialPreset;
+    arms_despawn(world, "Bd walk");
+    if case_before(world) {
+        return;
+    }
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let gilt = StandardMaterial::hex(0xd0a640)
+        .with_metallic(0.7)
+        .with_roughness(0.35);
+    for (who, what) in BD_CARRY {
+        let Some((feet, fwd, right, rot)) = bd_frame(world, who) else {
+            continue;
+        };
+        let name = |part: &str| format!("Bd walk {who} {part}");
+        match what {
+            "cross" => {
+                let up = if lowered {
+                    (fwd * 0.8 + DVec3::Y * 0.6).normalize()
+                } else {
+                    DVec3::Y
+                };
+                let foot = feet + right * 0.34 + fwd * 0.14 + DVec3::Y * 0.22;
+                let top = foot + up * 1.6;
+                sa_rod(world, &name("cross staff"), foot, top, 0.022, wood);
+                sa_rod(
+                    world,
+                    &name("cross upright"),
+                    top,
+                    top + up * 0.36,
+                    0.026,
+                    gilt,
+                );
+                let arm = top + up * 0.24;
+                sa_rod(
+                    world,
+                    &name("cross arm"),
+                    arm - right * 0.14,
+                    arm + right * 0.14,
+                    0.024,
+                    gilt,
+                );
+            }
+            banner if banner.starts_with("banner") => {
+                let cloth = match banner {
+                    "banner red" => 0x8e2222,
+                    "banner blue" => 0x27407a,
+                    _ => 0x2f5a2c,
+                };
+                let foot = feet + right * 0.34 + fwd * 0.1 + DVec3::Y * 0.2;
+                let top = foot + DVec3::Y * 1.9;
+                sa_rod(world, &name("banner staff"), foot, top, 0.02, wood);
+                sa_rod(
+                    world,
+                    &name("banner bar"),
+                    top - DVec3::Y * 0.06 - right * 0.32,
+                    top - DVec3::Y * 0.06 + right * 0.32,
+                    0.014,
+                    wood,
+                );
+                let mid = top - DVec3::Y * 0.42 + fwd * 0.03;
+                necro_part(
+                    world,
+                    &name("banner cloth"),
+                    mid,
+                    rot,
+                    Vec3::ONE,
+                    Shape::Cuboid {
+                        size: [0.6, 0.68, 0.015],
+                    },
+                    StandardMaterial::hex(cloth).with_roughness(0.9),
+                );
+                // A gold cross worked on the cloth.
+                for (k, size) in [[0.07, 0.42, 0.01], [0.32, 0.07, 0.01]]
+                    .into_iter()
+                    .enumerate()
+                {
+                    necro_part(
+                        world,
+                        &name(&format!("banner mark {k}")),
+                        mid + fwd * 0.012 + DVec3::Y * if k == 1 { 0.07 } else { 0.0 },
+                        rot,
+                        Vec3::ONE,
+                        Shape::Cuboid { size },
+                        gilt,
+                    );
+                }
+            }
+            "bell" => {
+                let hand = feet + right * 0.33 + fwd * 0.22 + DVec3::Y * 0.66;
+                necro_part(
+                    world,
+                    &name("bell"),
+                    hand,
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                    Shape::Cone {
+                        radius: 0.055,
+                        height: 0.09,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0xa8843c)
+                        .with_metallic(0.8)
+                        .with_roughness(0.3),
+                );
+                sa_rod(
+                    world,
+                    &name("bell handle"),
+                    hand + DVec3::Y * 0.04,
+                    hand + DVec3::Y * 0.14,
+                    0.012,
+                    wood,
+                );
+            }
+            _ => {}
+        }
+    }
+    if wands && let Some((feet, fwd, right, _)) = bd_frame(world, "Fenwick Marsh") {
+        let hand = feet + right * 0.3 + fwd * 0.2 + DVec3::Y * 0.62;
+        let leaf = StandardMaterial::hex(0x6e8a3a).with_roughness(0.85);
+        for k in 0..3 {
+            let tip = hand
+                + fwd * 0.62
+                + DVec3::Y * (0.32 + k as f64 * 0.07)
+                + right * ((k as f64 - 1.0) * 0.07);
+            sa_rod(
+                world,
+                &format!("Bd walk wand {k}"),
+                hand,
+                tip,
+                0.012,
+                StandardMaterial::hex(0x7a7a44).with_roughness(0.8),
+            );
+            necro_part(
+                world,
+                &format!("Bd walk wand leaves {k}"),
+                tip,
+                Quat::IDENTITY,
+                Vec3::new(1.0, 1.6, 1.0),
+                Shape::Sphere {
+                    radius: 0.05,
+                    segments: 0,
+                },
+                leaf,
+            );
+        }
+    }
+}
+
+/// The bread and ale on a cloth by the shrine (SHOT-ONLY).
+fn bd_feast(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Bd feast cloth").is_some() || case_before(world) {
+        return;
+    }
+    let c = BD_CLOTH;
+    necro_part(
+        world,
+        "Bd feast cloth",
+        c + DVec3::Y * 0.03,
+        Quat::from_rotation_y(0.2),
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [1.5, 0.01, 0.95],
+        },
+        StandardMaterial::hex(0xe6dfcc).with_roughness(0.95),
+    );
+    let bread = StandardMaterial::hex(0x9a6a34).with_roughness(0.8);
+    for (i, (dx, dz)) in [(-0.45, -0.2), (-0.2, 0.22), (0.3, -0.25), (0.5, 0.15)]
+        .into_iter()
+        .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("Bd feast loaf {i}"),
+            c + DVec3::new(dx, 0.08, dz),
+            Quat::from_rotation_y(i as f32),
+            Vec3::new(1.3, 0.6, 1.0),
+            Shape::Sphere {
+                radius: 0.085,
+                segments: 0,
+            },
+            bread,
+        );
+    }
+    let pot = StandardMaterial::hex(0x8a5a3a).with_roughness(0.7);
+    for (i, (dx, dz, r, h)) in [
+        (0.05, -0.05, 0.06, 0.2),
+        (0.18, 0.28, 0.05, 0.17),
+        (-0.55, 0.25, 0.03, 0.06),
+        (0.62, -0.32, 0.03, 0.06),
+        (-0.1, -0.33, 0.03, 0.06),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("Bd feast pot {i}"),
+            c + DVec3::new(dx, 0.035 + h * 0.5, dz),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: r,
+                height: h as f32,
+                segments: 0,
+            },
+            pot,
+        );
+    }
+    necro_part(
+        world,
+        "Bd feast cheese",
+        c + DVec3::new(-0.15, 0.07, -0.05),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: 0.11,
+            height: 0.07,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xd8c070).with_roughness(0.7),
+    );
+    necro_part(
+        world,
+        "Bd feast cask",
+        c + DVec3::new(1.05, 0.24, 0.1),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: 0.2,
+            height: 0.48,
+            segments: 0,
+        },
+        StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world(),
+    );
+}
+
+/// Where the walk stands at each station (SHOT-ONLY: their walks between skipped), what they
+/// face, and the player.
+struct BdSpot {
+    folk: &'static [(&'static str, DVec3)],
+    face: DVec3,
+    /// Those who face someone else, and whom.
+    turned: &'static [(&'static str, DVec3)],
+    me: DVec3,
+    me_face: DVec3,
+}
+
+const BD_AT_CROSS: BdSpot = BdSpot {
+    folk: &[
+        ("Pell Wainer", DVec3::new(16.4, 0.0, 14.0)),
+        ("Edric Holm", DVec3::new(16.4, 0.0, 15.4)),
+        ("Garr Holm", DVec3::new(14.9, 0.0, 13.9)),
+        ("Harl Brand", DVec3::new(14.9, 0.0, 15.5)),
+        ("Mother Agnet", DVec3::new(13.4, 0.0, 14.7)),
+        ("Aldous Penn", DVec3::new(11.9, 0.0, 14.0)),
+        ("Fenwick Marsh", DVec3::new(11.9, 0.0, 15.4)),
+        ("Kit Fenn", DVec3::new(10.4, 0.0, 14.1)),
+        ("Ostrow", DVec3::new(10.4, 0.0, 15.5)),
+        ("Corin Wainer", DVec3::new(9.0, 0.0, 14.8)),
+    ],
+    face: DVec3::new(30.0, 0.0, 14.7),
+    turned: &[("Mother Agnet", DVec3::new(9.0, 0.0, 14.7))],
+    me: DVec3::new(12.6, 0.6, 16.7),
+    me_face: DVec3::new(13.4, 0.6, 14.7),
+};
+
+/// Under the oak: the keeper by the trunk, the walk in a horseshoe open to the south.
+const BD_AT_OAK: BdSpot = BdSpot {
+    folk: &[
+        ("Mother Agnet", DVec3::new(32.6, 0.0, 12.4)),
+        ("Garr Holm", DVec3::new(30.2, 0.0, 12.4)),
+        ("Pell Wainer", DVec3::new(29.9, 0.0, 13.6)),
+        ("Aldous Penn", DVec3::new(30.2, 0.0, 14.8)),
+        ("Corin Wainer", DVec3::new(30.8, 0.0, 15.9)),
+        ("Edric Holm", DVec3::new(34.9, 0.0, 12.6)),
+        ("Harl Brand", DVec3::new(35.2, 0.0, 13.8)),
+        ("Ostrow", DVec3::new(34.9, 0.0, 15.0)),
+        ("Fenwick Marsh", DVec3::new(34.0, 0.0, 15.9)),
+        ("Kit Fenn", DVec3::new(33.1, 0.0, 16.45)),
+    ],
+    face: DVec3::new(32.6, 0.0, 12.4),
+    turned: &[
+        ("Mother Agnet", DVec3::new(32.6, 0.0, 16.0)),
+        ("Fenwick Marsh", DVec3::new(33.1, 0.0, 16.45)),
+        ("Kit Fenn", DVec3::new(32.3, 0.0, 17.2)),
+    ],
+    me: DVec3::new(30.9, 0.6, 16.6),
+    me_face: DVec3::new(32.6, 0.6, 12.4),
+};
+
+const BD_AT_STONE: BdSpot = BdSpot {
+    folk: &[
+        ("Fenwick Marsh", DVec3::new(40.6, 0.0, 30.5)),
+        ("Ostrow", DVec3::new(42.75, 0.0, 30.95)),
+        ("Mother Agnet", DVec3::new(38.9, 0.0, 28.6)),
+        ("Aldous Penn", DVec3::new(37.8, 0.0, 29.6)),
+        ("Garr Holm", DVec3::new(37.5, 0.0, 28.4)),
+        ("Harl Brand", DVec3::new(36.4, 0.0, 29.6)),
+        ("Corin Wainer", DVec3::new(36.6, 0.0, 28.3)),
+        ("Kit Fenn", DVec3::new(43.8, 0.0, 29.4)),
+        ("Pell Wainer", DVec3::new(44.6, 0.0, 30.4)),
+        ("Edric Holm", DVec3::new(45.2, 0.0, 29.1)),
+    ],
+    face: BD_STONE_CREPT,
+    turned: &[("Fenwick Marsh", DVec3::new(41.9, 0.0, 29.9))],
+    me: DVec3::new(41.9, 0.6, 29.9),
+    me_face: DVec3::new(40.6, 0.6, 30.5),
+};
+
+/// The stone set back by the thorn: the keeper's cross raised beside it for the curse.
+const BD_AT_SET: BdSpot = BdSpot {
+    folk: &[
+        ("Mother Agnet", DVec3::new(39.9, 0.0, 30.9)),
+        ("Fenwick Marsh", DVec3::new(37.5, 0.0, 30.5)),
+        ("Ostrow", DVec3::new(39.7, 0.0, 31.9)),
+        ("Aldous Penn", DVec3::new(36.9, 0.0, 29.3)),
+        ("Garr Holm", DVec3::new(37.9, 0.0, 28.6)),
+        ("Harl Brand", DVec3::new(42.8, 0.0, 29.6)),
+        ("Corin Wainer", DVec3::new(36.2, 0.0, 28.4)),
+        ("Kit Fenn", DVec3::new(41.4, 0.0, 30.2)),
+        ("Pell Wainer", DVec3::new(36.3, 0.0, 30.8)),
+        ("Edric Holm", DVec3::new(42.2, 0.0, 31.0)),
+    ],
+    face: BD_STONE_TRUE,
+    turned: &[],
+    me: DVec3::new(40.9, 0.6, 29.2),
+    me_face: DVec3::new(38.55, 0.6, 31.15),
+};
+
+const BD_AT_HEDGE: BdSpot = BdSpot {
+    folk: &[
+        ("Fenwick Marsh", DVec3::new(24.0, 0.0, 37.85)),
+        ("Aldous Penn", DVec3::new(22.4, 0.0, 37.4)),
+        ("Mother Agnet", DVec3::new(22.9, 0.0, 36.0)),
+        ("Kit Fenn", DVec3::new(26.8, 0.0, 37.9)),
+        ("Pell Wainer", DVec3::new(20.9, 0.0, 38.0)),
+        ("Edric Holm", DVec3::new(28.4, 0.0, 38.2)),
+        ("Garr Holm", DVec3::new(19.8, 0.0, 36.4)),
+        ("Harl Brand", DVec3::new(24.6, 0.0, 35.0)),
+        ("Ostrow", DVec3::new(28.4, 0.0, 37.6)),
+        ("Corin Wainer", DVec3::new(20.6, 0.0, 37.6)),
+    ],
+    face: DVec3::new(24.0, 0.0, BD_HEDGE_Z),
+    turned: &[
+        ("Fenwick Marsh", DVec3::new(25.4, 0.0, 37.1)),
+        ("Aldous Penn", DVec3::new(24.0, 0.0, 37.85)),
+    ],
+    me: DVec3::new(25.4, 0.6, 37.1),
+    me_face: DVec3::new(24.0, 0.6, 37.85),
+};
+
+/// The hedge thrown down: the boys and Garr in the gap with the brush.
+const BD_AT_DOWN: BdSpot = BdSpot {
+    folk: &[
+        ("Kit Fenn", DVec3::new(24.0, 0.0, 39.0)),
+        ("Pell Wainer", DVec3::new(22.8, 0.0, 39.3)),
+        ("Garr Holm", DVec3::new(25.3, 0.0, 39.25)),
+        ("Fenwick Marsh", DVec3::new(23.4, 0.0, 37.4)),
+        ("Aldous Penn", DVec3::new(21.0, 0.0, 36.6)),
+        ("Mother Agnet", DVec3::new(22.9, 0.0, 36.0)),
+        ("Edric Holm", DVec3::new(27.6, 0.0, 37.4)),
+        ("Harl Brand", DVec3::new(24.6, 0.0, 35.0)),
+        ("Ostrow", DVec3::new(27.2, 0.0, 38.4)),
+        ("Corin Wainer", DVec3::new(20.6, 0.0, 37.6)),
+    ],
+    face: DVec3::new(24.0, 0.0, 40.0),
+    turned: &[
+        ("Kit Fenn", DVec3::new(24.9, 0.0, 40.0)),
+        ("Pell Wainer", DVec3::new(22.6, 0.0, 40.3)),
+        ("Garr Holm", DVec3::new(25.6, 0.0, 40.2)),
+        ("Aldous Penn", DVec3::new(18.0, 0.0, 36.0)),
+    ],
+    me: DVec3::new(26.4, 0.6, 37.5),
+    me_face: DVec3::new(24.0, 0.6, 39.0),
+};
+
+const BD_AT_FORD: BdSpot = BdSpot {
+    folk: &[
+        ("Mother Agnet", DVec3::new(23.3, 0.0, 47.5)),
+        ("Fenwick Marsh", DVec3::new(22.2, 0.0, 47.3)),
+        ("Aldous Penn", DVec3::new(21.2, 0.0, 47.0)),
+        ("Ostrow", DVec3::new(20.2, 0.0, 47.5)),
+        ("Garr Holm", DVec3::new(22.6, 0.0, 46.0)),
+        ("Harl Brand", DVec3::new(24.1, 0.0, 45.9)),
+        ("Corin Wainer", DVec3::new(21.4, 0.0, 45.8)),
+        ("Kit Fenn", DVec3::new(24.9, 0.0, 46.9)),
+        ("Pell Wainer", DVec3::new(20.6, 0.0, 46.2)),
+        ("Edric Holm", DVec3::new(25.3, 0.0, 46.0)),
+        ("Imke Dunmore", DVec3::new(23.4, 0.0, 50.1)),
+        ("Pim Hale", DVec3::new(22.0, 0.0, 50.5)),
+        ("Corran Pike", DVec3::new(24.8, 0.0, 50.4)),
+    ],
+    face: DVec3::new(23.4, 0.0, 51.0),
+    turned: &[
+        ("Imke Dunmore", DVec3::new(23.4, 0.0, 46.0)),
+        ("Pim Hale", DVec3::new(22.0, 0.0, 46.0)),
+        ("Corran Pike", DVec3::new(24.8, 0.0, 46.0)),
+    ],
+    me: DVec3::new(25.9, 0.6, 47.9),
+    me_face: DVec3::new(23.3, 0.6, 47.5),
+};
+
+/// One gospel for both: the two keepers either side of the stone, the crosses dipped.
+const BD_AT_FOOT: BdSpot = BdSpot {
+    folk: &[
+        ("Mother Agnet", DVec3::new(23.5, 0.0, 48.2)),
+        ("Imke Dunmore", DVec3::new(23.5, 0.0, 49.3)),
+        ("Fenwick Marsh", DVec3::new(22.2, 0.0, 47.3)),
+        ("Aldous Penn", DVec3::new(21.2, 0.0, 47.0)),
+        ("Ostrow", DVec3::new(20.2, 0.0, 47.5)),
+        ("Garr Holm", DVec3::new(22.6, 0.0, 46.0)),
+        ("Harl Brand", DVec3::new(24.1, 0.0, 45.9)),
+        ("Corin Wainer", DVec3::new(21.4, 0.0, 45.8)),
+        ("Kit Fenn", DVec3::new(24.9, 0.0, 46.9)),
+        ("Pell Wainer", DVec3::new(20.6, 0.0, 46.2)),
+        ("Edric Holm", DVec3::new(25.3, 0.0, 46.0)),
+        ("Pim Hale", DVec3::new(21.6, 0.0, 50.3)),
+        ("Corran Pike", DVec3::new(26.2, 0.0, 50.2)),
+    ],
+    face: BD_FORD_STONE,
+    turned: &[
+        ("Mother Agnet", DVec3::new(23.5, 0.0, 50.0)),
+        ("Imke Dunmore", DVec3::new(23.5, 0.0, 47.0)),
+    ],
+    me: DVec3::new(25.9, 0.6, 47.9),
+    me_face: BD_FORD_STONE,
+};
+
+/// Back at the cross: the walk round the cloth, open toward the camera.
+const BD_AT_HOME: BdSpot = BdSpot {
+    folk: &[
+        ("Ostrow", DVec3::new(12.45, 0.0, 16.99)),
+        ("Kit Fenn", DVec3::new(12.15, 0.0, 17.56)),
+        ("Edric Holm", DVec3::new(11.63, 0.0, 17.97)),
+        ("Pell Wainer", DVec3::new(11.0, 0.0, 18.1)),
+        ("Fenwick Marsh", DVec3::new(10.37, 0.0, 17.97)),
+        ("Harl Brand", DVec3::new(9.85, 0.0, 17.56)),
+        ("Aldous Penn", DVec3::new(9.55, 0.0, 16.99)),
+        ("Corin Wainer", DVec3::new(9.53, 0.0, 16.35)),
+        ("Garr Holm", DVec3::new(9.77, 0.0, 15.75)),
+        ("Mother Agnet", DVec3::new(10.37, 0.0, 15.24)),
+    ],
+    face: BD_CLOTH,
+    turned: &[],
+    me: DVec3::new(12.8, 0.6, 16.2),
+    me_face: BD_CLOTH,
+};
+
+/// The walk put at `spot` (SHOT-ONLY), everyone else parked and errands off, the cross,
+/// banners and bells in hand. Before this round nobody walks: the place is empty but for the
+/// player.
+fn bd_put(world: &mut World, spot: &BdSpot, lowered: bool, wands: bool) -> bool {
+    fence_put_player(world, spot.me, spot.me_face);
+    if case_before(world) {
+        necro_park(world, &[]);
+        return true;
+    }
+    let keep: Vec<&str> = spot.folk.iter().map(|(n, _)| *n).collect();
+    necro_park(world, &keep);
+    for (who, at) in spot.folk {
+        let face = spot
+            .turned
+            .iter()
+            .find(|(n, _)| n == who)
+            .map_or(spot.face, |(_, f)| *f);
+        stranger_put(world, who, *at, face);
+    }
+    offices_keep(world, &keep);
+    bd_carry(world, lowered, wands);
+    true
+}
+
+fn bd_api(world: &mut World, args: Value) -> Value {
+    call_api(world, "story.bounds", args).unwrap_or(Value::Null)
+}
+
+fn bd_quiet(world: &mut World, quiet: bool) {
+    bd_api(world, json!({"act": "quiet", "quiet": quiet}));
+}
+
+fn bd_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        BD_YARN
+    }
+}
+
+/// The sky at `hour` of a Rogation Monday in mid-May (an English latitude, as in R71).
+fn bd_sky(world: &mut World, hour: f64) {
+    let climate = world
+        .resource::<TypeRegistry>()
+        .resource("Climate")
+        .map(|r| r.patch);
+    if let Some(patch) = climate {
+        let _ = patch(world, json!({"latitude_deg": 52.0}));
+    }
+    let sky = world
+        .resource::<TypeRegistry>()
+        .resource("Sky")
+        .map(|r| r.patch);
+    if let Some(patch) = sky {
+        let _ = patch(
+            world,
+            json!({"hour": hour, "day_of_year": 132.0, "hours_per_second": 0.0}),
+        );
+    }
+}
+
+/// A jump (once per moment) to `hour` of `day`: the story stopped and hushed, the walk held
+/// till the folk are put, the sky at the hour.
+fn bd_jump(world: &mut World, day: u64, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    bd_quiet(world, true);
+    bd_api(world, json!({"act": "hush"}));
+    purge_pass_until(world, day as f64 * 24.0 + hour);
+    bd_sky(world, hour);
+    stranger_settle(world);
+}
+
+/// Two days before the walk (once): Mother Agnet by the shrine, the player before her.
+fn bd_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        necro_park(world, &["Mother Agnet"]);
+        stranger_put(world, "Mother Agnet", SA_AGNET_SHRINE, SA_AT_SHRINE);
+        offices_keep(world, &["Mother Agnet"]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, SA_AT_SHRINE, SA_AGNET_SHRINE + DVec3::Y * 0.6);
+    let file = bd_file(world);
+    fence_talk(world, "Mother Agnet", file);
+    world.resource_mut::<OfficesShot>().with = "Mother Agnet".into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The walk's stations in order, and where each puts the walk.
+const BD_SPOTS: [&BdSpot; 6] = [
+    &BD_AT_CROSS,
+    &BD_AT_OAK,
+    &BD_AT_STONE,
+    &BD_AT_HEDGE,
+    &BD_AT_FORD,
+    &BD_AT_HOME,
+];
+
+/// Station `i`'s hour on the walk's day (once): the jump, the walk put there, and the walk
+/// let go on to reach it.
+fn bd_station(world: &mut World, i: usize) -> bool {
+    static AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    if AT.load(std::sync::atomic::Ordering::SeqCst) <= i {
+        AT.store(i + 1, std::sync::atomic::Ordering::SeqCst);
+        bd_jump(world, BD_DAY, 8.02 + i as f64);
+        if i == 5 {
+            bd_feast(world);
+        }
+        bd_put(world, BD_SPOTS[i], false, false);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    bd_put(world, BD_SPOTS[i], false, false);
+    bd_quiet(world, false);
+    case_show(world, None)
+}
+
+/// The walk at station `i` once it is reached and its barks begun: put back after the
+/// errands the walk gave them (the walk held, its talk still to come).
+fn bd_at(world: &mut World, spot: &BdSpot, wands: bool, panel: bool) -> bool {
+    let pending = bd_api(world, json!({}))["pending"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if pending.is_empty() {
+        bd_quiet(world, true);
+    }
+    bd_put(world, spot, false, wands);
+    case_show(world, if panel { Some("bounds") } else { None })
+}
+
+/// Kit Fenn switched: bent under the wands, Fenwick Marsh over them.
+fn bd_ow(world: &mut World) -> bool {
+    bd_put(world, &BD_AT_OAK, false, true);
+    if let Some(e) = named_entity(world, "Kit Fenn")
+        && let Some(mut t) = world.get_mut::<Transform>(e)
+    {
+        t.rotation *= Quat::from_rotation_x(-0.6);
+    }
+    case_mark(world)
+}
+
+/// Up you go: the player held flat over the stone by Garr Holm and Ostrow, and down.
+fn bd_bumped(world: &mut World) -> bool {
+    bd_put(world, &BD_AT_STONE, false, false);
+    let s = BD_STONE_CREPT;
+    stranger_put(world, "Garr Holm", s - DVec3::X * 1.15, s);
+    stranger_put(world, "Ostrow", s + DVec3::X * 1.2, s);
+    stranger_put(world, "Kit Fenn", DVec3::new(43.4, 0.0, 30.2), s);
+    stranger_put(world, "Fenwick Marsh", DVec3::new(39.5, 0.0, 30.2), s);
+    bd_carry(world, false, false);
+    if let Some(me) = engine_script::quest_world::player(world)
+        && let Some(mut t) = world.get_mut::<Transform>(me)
+    {
+        *t = Transform::from_translation(s + DVec3::Y * 1.08)
+            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
+    }
+    true
+}
+
+/// On their feet again: the stone talk goes on.
+fn bd_unbumped(world: &mut World) -> bool {
+    bd_put(world, &BD_AT_STONE, false, false)
+}
+
+fn bd_set_back(world: &mut World) -> bool {
+    if !case_before(world) {
+        bd_stone(world, true);
+    }
+    bd_at(world, &BD_AT_SET, false, true)
+}
+
+fn bd_hedge_down(world: &mut World) -> bool {
+    bd_hedge(world, true);
+    bd_put(world, &BD_AT_DOWN, false, false);
+    case_mark(world)
+}
+
+fn bd_foot(world: &mut World) -> bool {
+    bd_put(world, &BD_AT_FOOT, true, false);
+    case_mark(world)
+}
+
+/// Whether the walk's talk at a station is open at its options.
+fn bd_talk_open(world: &mut World) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    bd_quiet(world, true);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The cross on the green from the north-east: the walk drawn up behind its bells, the
+/// shrine beyond.
+fn bd_cross_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(18.4, 2.8, 10.6), DVec3::new(12.8, 0.6, 15.0))
+}
+
+/// Under the oak from the south-west: the keeper reading, the walk round, the crown above.
+fn bd_oak_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(31.4, 2.6, 20.6), DVec3::new(32.5, 2.0, 12.4))
+}
+
+fn bd_ow_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(36.4, 1.6, 19.2), DVec3::new(33.5, 0.75, 16.1))
+}
+
+/// At the barley's head: Fenwick Marsh by the stone, the thorn beyond, the player.
+fn bd_stone_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(41.2, 3.0, 25.6), DVec3::new(40.9, 0.4, 30.9))
+}
+
+fn bd_bump_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(41.3, 2.3, 26.6), DVec3::new(41.3, 0.7, 31.1))
+}
+
+/// The thorn, the pale scar where the stone stood, the stone in the barley.
+fn bd_crept_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(39.6, 3.0, 26.2), DVec3::new(39.7, 0.25, 31.2))
+}
+
+fn bd_set_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(42.6, 2.6, 26.4), DVec3::new(38.7, 0.5, 31.0))
+}
+
+/// Down the old way to the hedge across it, the common and the ford beyond.
+fn bd_hedge_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(29.0, 3.2, 31.2), DVec3::new(24.0, 0.5, 38.6))
+}
+
+fn bd_reeve_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(19.0, 2.2, 33.0), DVec3::new(22.8, 0.7, 37.6))
+}
+
+fn bd_hedge_talk_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 2.7, 35.4), DVec3::new(23.9, 0.6, 38.3))
+}
+
+fn bd_down_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 3.0, 33.6), DVec3::new(24.0, 0.3, 39.2))
+}
+
+/// The ford meadow from above the Valley's walk: Halfbell's facing it, the stream behind them.
+fn bd_ford_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(27.6, 3.4, 43.4), DVec3::new(23.4, 0.5, 49.0))
+}
+
+fn bd_ford_talk_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.4, 2.6, 49.6), DVec3::new(23.4, 0.7, 48.4))
+}
+
+/// From over the water: the two keepers either side of the stone, the crosses dipped.
+fn bd_foot_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(27.6, 2.8, 53.2), DVec3::new(23.5, 0.6, 48.7))
+}
+
+/// Back at the cross: the bread and ale on the cloth by the shrine.
+fn bd_home_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(14.6, 2.2, 13.6), DVec3::new(10.9, 0.5, 16.9))
+}
+
+/// The round's shots (`bounds`), and the same places before it (`bounds_before`).
+pub fn bd_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            sa_folk(world, editor);
+            bd_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            sa_props_base(world);
+            bd_props_base(world);
+        }
+    };
+    let go = move |world: &mut World, ed: &mut Editor| {
+        // The editor's markers off: the walk is ten people and as many markers.
+        ed.icons = false;
+        let hour = 10.0;
+        let day = BD_DAY - 2;
+        bd_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 132.0 - BD_DAY as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        // Received a year ago into Imke Dunmore's household (SHOT-ONLY: R59's reception as
+        // done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+            "story.offices",
+            "story.arms",
+            "story.shrine_ale",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        // The dead and the barrow keep to their own rounds' shots; Hob Brisk's confession at
+        // the grave (R69) stands, not yet set right (SHOT-ONLY).
+        for q in ["story.revenant", "story.necromancer"] {
+            let _ = call_api(world, q, json!({"act": "begin", "day": day as i64 + 60}));
+        }
+        if let Some(mut r) = world.get_resource_mut::<engine_script::revenant::Revenant>() {
+            r.confessed_h = (day as f64 - 9.0) * 24.0 + 23.4;
+            r.righted_h = -1.0;
+        }
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        bd_api(
+            world,
+            json!({"act": "at", "stations": {
+                "cross": at(BD_CROSS), "oak": at(BD_OAK), "long_stone": at(BD_STONE),
+                "hedge": at(BD_HEDGE), "ford": at(BD_FORD), "home": at(BD_CROSS)}}),
+        );
+        fence_put_player(world, SA_AT_SHRINE, SA_SHRINE);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        bd_before_moments()
+    } else {
+        bd_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(12.6, 2.05, 13.4), DVec3::new(8.9, 1.0, 17.5)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The walk's shots' moments (round 72).
+fn bd_moments() -> Vec<LiveMoment> {
+    vec![
+        // Two days before: Mother Agnet by the shrine asks.
+        sa_moment!("", |w| law_clock(w) > 3.0 && bd_morning(w), sa_shrine_view),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "About Rogation Monday", None))
+                    || case_since(w) > 25.0
+            },
+            sa_shrine_view
+        ),
+        sa_moment!(
+            "r72_00_about_rogation_monday",
+            |w| case_options(w),
+            sa_shrine_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "I'll walk with you.", None) || case_since(w) > 25.0,
+            sa_shrine_view
+        ),
+        sa_moment!(
+            "",
+            |w| stranger_said(w, "Then be at", 16.0) && case_since(w) > 1.5,
+            sa_shrine_view
+        ),
+        // Rogation Monday, eight: the walk drawn up at the cross.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && bd_station(w, 0),
+            bd_cross_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Bells first") && bd_at(w, &BD_AT_CROSS, false, true))
+                    || case_since(w) > 40.0
+            },
+            bd_cross_view
+        ),
+        sa_moment!("r72_01_bells_first", |w| case_since(w) > 1.0, bd_cross_view),
+        // Nine: the gospel under the oak, the boys switched.
+        sa_moment!("", |w| case_since(w) > 2.0 && bd_station(w, 1), bd_oak_view),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "He causeth the grass") && bd_at(w, &BD_AT_OAK, false, true))
+                    || case_since(w) > 40.0
+            },
+            bd_oak_view
+        ),
+        sa_moment!(
+            "r72_02_the_gospel_under_the_oak",
+            |w| case_since(w) > 1.0,
+            bd_oak_view
+        ),
+        sa_moment!(
+            "",
+            |w| (sa_barked(w, "Ow! I'll remember it") && bd_ow(w)) || case_since(w) > 40.0,
+            bd_ow_view
+        ),
+        sa_moment!("r72_03_ow", |w| case_since(w) > 0.6, bd_ow_view),
+        // Ten: the long field's stone; the newcomer bumped, the stone found crept.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && bd_station(w, 2),
+            bd_stone_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (bd_talk_open(w) && bd_at(w, &BD_AT_STONE, false, false)) || case_since(w) > 40.0
+            },
+            bd_stone_view
+        ),
+        sa_moment!(
+            "r72_04_a_new_face_on_the_stone",
+            |w| case_options(w),
+            bd_stone_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "Bump me, then.", None) || case_since(w) > 25.0,
+            bd_bump_view
+        ),
+        sa_moment!(
+            "r72_05_up_you_go",
+            |w| stranger_said(w, "Ha! Up you go", 16.0) && bd_bumped(w) && case_since(w) > 1.2,
+            bd_bump_view
+        ),
+        sa_moment!("", |w| bd_unbumped(w) && case_mark(w), bd_crept_view),
+        sa_moment!(
+            "r72_06_its_crept_nine_feet",
+            |w| case_options(w),
+            bd_crept_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "Hob Brisk moved it", None) || case_since(w) > 25.0,
+            bd_crept_view
+        ),
+        sa_moment!(
+            "",
+            |w| (sa_barked(w, "Cursed be he") && bd_set_back(w)) || case_since(w) > 40.0,
+            bd_set_view
+        ),
+        sa_moment!("r72_07_cursed_be_he", |w| case_since(w) > 1.0, bd_set_view),
+        // Eleven: the new hedge across the old way.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 3.0 && bd_station(w, 3),
+            bd_hedge_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "That hedge wasn't here") && bd_at(w, &BD_AT_HEDGE, false, true))
+                    || case_since(w) > 40.0
+            },
+            bd_hedge_view
+        ),
+        sa_moment!(
+            "r72_08_that_hedge_wasnt_here",
+            |w| case_since(w) > 1.0,
+            bd_hedge_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "That's Merrit Penn's") && bd_at(w, &BD_AT_HEDGE, false, false))
+                    || case_since(w) > 40.0
+            },
+            bd_reeve_view
+        ),
+        sa_moment!("r72_09_leave_it", |w| case_since(w) > 1.0, bd_reeve_view),
+        sa_moment!(
+            "",
+            |w| bd_talk_open(w) || case_since(w) > 40.0,
+            bd_hedge_talk_view
+        ),
+        sa_moment!(
+            "r72_10_throw_it_down",
+            |w| case_options(w),
+            bd_hedge_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "The way's the way", None) || case_since(w) > 25.0,
+            bd_hedge_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| (sa_barked(w, "Down it comes") && bd_hedge_down(w)) || case_since(w) > 40.0,
+            bd_down_view
+        ),
+        sa_moment!(
+            "r72_11_down_it_comes",
+            |w| case_since(w) > 1.0,
+            bd_down_view
+        ),
+        // Noon: Halfbell's walk on the ford meadow.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && bd_station(w, 4),
+            bd_ford_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "This side of the water's") && bd_at(w, &BD_AT_FORD, false, true))
+                    || case_since(w) > 40.0
+            },
+            bd_ford_view
+        ),
+        sa_moment!(
+            "r72_12_two_walks_one_meadow",
+            |w| case_since(w) > 1.0,
+            bd_ford_view
+        ),
+        sa_moment!(
+            "",
+            |w| bd_talk_open(w) || case_since(w) > 40.0,
+            bd_ford_talk_view
+        ),
+        sa_moment!(
+            "r72_13_lower_the_cross",
+            |w| case_options(w),
+            bd_ford_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "Lower the cross", Some(true)) || case_since(w) > 25.0,
+            bd_ford_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "A foot each on the stone, and one gospel") && bd_foot(w))
+                    || case_since(w) > 40.0
+            },
+            bd_foot_view
+        ),
+        sa_moment!(
+            "r72_14_a_foot_each_on_the_stone",
+            |w| case_since(w) > 1.0,
+            bd_foot_view
+        ),
+        // One: bread and ale at the cross.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && bd_station(w, 5),
+            bd_home_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Bread and ale") && bd_at(w, &BD_AT_HOME, false, true))
+                    || case_since(w) > 40.0
+            },
+            bd_home_view
+        ),
+        sa_moment!(
+            "r72_15_bread_and_ale",
+            |w| case_since(w) > 1.0,
+            bd_home_view
+        ),
+    ]
+}
+
+/// The same places and hours before this round.
+fn bd_before_moments() -> Vec<LiveMoment> {
+    vec![
+        sa_moment!("", |w| law_clock(w) > 3.0 && bd_morning(w), sa_shrine_view),
+        sa_moment!(
+            "r72b_00_nothing_about_rogation",
+            |w| standing_greeted(w) && case_since(w) > 3.0,
+            sa_shrine_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && bd_station(w, 0),
+            bd_cross_view
+        ),
+        sa_moment!(
+            "r72b_01_rogation_monday_at_eight",
+            |w| case_since(w) > 10.0,
+            bd_cross_view
+        ),
+        sa_moment!("", |w| case_since(w) > 1.0 && bd_station(w, 2), bd_set_view),
+        sa_moment!(
+            "r72b_02_the_stone_in_the_barley",
+            |w| case_since(w) > 10.0,
+            bd_set_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && bd_station(w, 3),
+            bd_hedge_view
+        ),
+        sa_moment!(
+            "r72b_03_the_hedge_across_the_way",
+            |w| case_since(w) > 10.0,
+            bd_hedge_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && bd_station(w, 4),
+            bd_ford_view
+        ),
+        sa_moment!(
+            "r72b_04_the_ford_at_noon",
+            |w| case_since(w) > 10.0,
+            bd_ford_view
+        ),
+    ]
+}

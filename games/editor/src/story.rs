@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 25] = [
+    let sections: [Section; 26] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2823,6 +2823,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         rev_panel,
         con_panel,
         sa_panel,
+        bd_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -13019,6 +13020,298 @@ fn con_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              who hear it. Downham court rolls: three men presented for not keeping the watch \
              after the constable's summons (1363); two constables amerced for gathering money \
              for stocks and keeping it (1412).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// Beating the bounds (Round 72): the walk's stations as a track, what came of each (the
+/// bump and the crept stone, the hedge, the ford), and whether the player kept up.
+fn bd_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::bounds::{Bounds, asking, defs};
+    let Some(s) = world.get_resource::<Bounds>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.asked && !s.began && !s.ended && !asking(world)) {
+        return;
+    }
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Beating the bounds")).response;
+    if tab.scroll_to.as_deref() == Some("bounds") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let leaf = Color32::from_rgb(0x8c, 0xc0, 0x6a);
+    let stone_col = Color32::from_rgb(0xb8, 0xb0, 0xa0);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    frame(
+        Color32::from_rgb(0x10, 0x12, 0x0e),
+        Color32::from_rgb(0x6a, 0x7a, 0x52),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("The Valley's bounds")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new("walked behind the cross every Rogation Monday")
+                    .size(12.5)
+                    .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            let at = s
+                .reached
+                .last()
+                .and_then(|id| d.stations.iter().find(|st| &st.id == id))
+                .map(|st| st.name.clone())
+                .unwrap_or_default();
+            let (t, c) = if s.ended && s.walked {
+                ("walked: the bounds beaten".to_string(), ODDS_GOOD)
+            } else if s.ended {
+                ("beaten without you".to_string(), ODDS_BAD)
+            } else if s.began {
+                (format!("walking: at {at}"), WHEN)
+            } else if s.asked {
+                ("you said you'd walk".to_string(), leaf)
+            } else {
+                ("the keeper is asking".to_string(), theme::TEXT_DIM)
+            };
+            pill(ui, &t, c);
+        });
+        ui.label(
+            RichText::new(format!(
+                "Day {}, from {} at {}, a station every {}; the keeper {}, the reeve {}, the \
+                 eldest {}.",
+                d.day,
+                d.stations
+                    .first()
+                    .map(|st| st.name.clone())
+                    .unwrap_or_default(),
+                engine_script::case::hour_words(d.start_h()),
+                if d.pace_h() == 1.0 {
+                    "hour".to_string()
+                } else {
+                    format!("{} hours", d.pace_h())
+                },
+                d.keeper,
+                d.reeve,
+                d.eldest
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        // The walk as a track: a stone for each station, filled once reached (bright where the
+        // player was there), ringed in gold for the next.
+        ui.add_space(6.0);
+        let n = d.stations.len().max(1);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        let p = ui.painter();
+        let x_of = |i: usize| {
+            rect.left() + 11.0 + (rect.width() - 22.0) * i as f32 / (n.max(2) - 1) as f32
+        };
+        let y = rect.center().y;
+        p.line_segment(
+            [egui::pos2(x_of(0), y), egui::pos2(x_of(n - 1), y)],
+            egui::Stroke::new(2.0, Color32::from_rgb(0x4a, 0x44, 0x36)),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let c = egui::pos2(x_of(i), y);
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            if reached {
+                if i > 0 {
+                    p.line_segment(
+                        [egui::pos2(x_of(i - 1), y), c],
+                        egui::Stroke::new(2.0, leaf.gamma_multiply(0.7)),
+                    );
+                }
+                p.circle_filled(
+                    c,
+                    7.0,
+                    if kept {
+                        leaf
+                    } else {
+                        Color32::from_rgb(0x5a, 0x56, 0x4a)
+                    },
+                );
+            } else {
+                p.circle_filled(c, 7.0, Color32::from_rgb(0x1a, 0x1a, 0x16));
+                p.circle_stroke(
+                    c,
+                    7.0,
+                    egui::Stroke::new(
+                        if i == s.next && !s.ended { 2.0 } else { 1.0 },
+                        if i == s.next && !s.ended {
+                            WHEN
+                        } else {
+                            theme::TEXT_DIM
+                        },
+                    ),
+                );
+            }
+        }
+        ui.label(
+            RichText::new(format!(
+                "You were at {} of {} stations (miss one and you still walked them).",
+                s.kept.len(),
+                d.stations.len()
+            ))
+            .size(11.5)
+            .color(theme::TEXT_DIM),
+        );
+    });
+    // Station by station.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x12, 0x11, 0x0e),
+        Color32::from_rgb(0x6a, 0x60, 0x48),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Station by station")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            let hour = engine_script::case::hour_words(d.at_h(i));
+            let what: String = match st.kind.as_str() {
+                "start" => "bells first, then the banners, then the cross".into(),
+                "gospel" => "the gospel read; the boys switched and given halfpence".into(),
+                "stone" => {
+                    let bump = match s.bumped.as_str() {
+                        "you" => "you were bumped on it like the boys",
+                        "paid" => "a boy took your bump for a chit",
+                        "refused" => "you wouldn't be bumped",
+                        _ => "the newcomer is bumped on it",
+                    };
+                    let stone = match (s.stone.as_str(), s.stone_told) {
+                        ("true", _) => "it stands true".to_string(),
+                        ("wrong", _) => format!(
+                            "it has crept {} feet into {}'s ground",
+                            d.stone.feet, d.stone.wronged
+                        ),
+                        ("set_back", true) => format!(
+                            "you named {}; set back {} feet under the curse",
+                            d.stone.by, d.stone.feet
+                        ),
+                        ("set_back", false) => {
+                            format!(
+                                "set back {} feet where {} remembers it",
+                                d.stone.feet, d.eldest
+                            )
+                        }
+                        _ => String::new(),
+                    };
+                    if stone.is_empty() {
+                        bump.to_string()
+                    } else {
+                        format!("{bump}; {stone}")
+                    }
+                }
+                "hedge" => match s.hedge.as_str() {
+                    "down" => format!("{}'s hedge thrown down; the old way open", d.hedge.who),
+                    "left" => format!(
+                        "{}'s hedge left standing on {}'s word",
+                        d.hedge.who, d.reeve
+                    ),
+                    "merrit" => format!("you said you'd go to {}", d.hedge.who),
+                    "taken" => format!("{} will take the hedge up", d.hedge.who),
+                    "kept" => format!("{} keeps the hedge", d.hedge.who),
+                    "standing" => format!("a new hedge across the old way: {}'s", d.hedge.who),
+                    _ => "the old way onto the common".into(),
+                },
+                "neighbour" => match s.ford.as_str() {
+                    "shared" => "the crosses lowered; one gospel, a foot each on the stone".into(),
+                    "settled" => format!("{} said where the bound ran", d.eldest),
+                    "peace" => "the constable kept the peace".into(),
+                    "ours" => format!("{}'s walk pushed back over the water", d.neighbour.place),
+                    "theirs" => format!(
+                        "a bloody nose, and {} {}'s",
+                        d.neighbour.strip, d.neighbour.place
+                    ),
+                    "fought" => "blows at the ford, and nothing settled".into(),
+                    _ => format!("{}'s walk, and {}", d.neighbour.place, d.neighbour.strip),
+                },
+                "drink" => "bread and ale".into(),
+                _ => String::new(),
+            };
+            let (mark, col) = if kept {
+                ("✔", ODDS_GOOD)
+            } else if reached {
+                ("×", theme::TEXT_DIM)
+            } else if i == s.next && s.began {
+                ("»", WHEN)
+            } else {
+                ("·", theme::TEXT_DIM)
+            };
+            let name = if reached || kept {
+                st.name.clone()
+            } else {
+                format!("{} ({hour})", st.name)
+            };
+            let col = if st.kind == "stone" && s.stone == "wrong" {
+                stone_col
+            } else {
+                col
+            };
+            row(ui, mark, col, &name, &what);
+        }
+    });
+    ui.label(
+        RichText::new(
+            "In Rogation week the parish walked its bounds behind its cross and bells, reading \
+             the gospel at marked trees and stones; the boys were switched or bumped so they \
+             would remember them, hedges across the way were thrown down, and where two walks \
+             met they lowered their crosses, or fought (Mirk 1483; Yardley 1495; Coleby 1616; \
+             Runwell 1578; Turnworth 1747).",
         )
         .italics()
         .size(11.5)

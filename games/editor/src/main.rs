@@ -393,6 +393,8 @@ fn main() {
             Some("constable_before") => scripts::con_shots(dir, true),
             Some("shrine_ale") => scripts::sa_shots(dir, false),
             Some("shrine_ale_before") => scripts::sa_shots(dir, true),
+            Some("bounds") => scripts::bd_shots(dir, false),
+            Some("bounds_before") => scripts::bd_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
