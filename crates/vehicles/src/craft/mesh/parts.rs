@@ -3597,22 +3597,97 @@ fn envelope(d: &mut Drawn, p: &Params, paint: Paint) {
             .map(|i| {
                 let s = i as f32 / 16.0;
                 let y = yn - l * 0.006 + (back - (yn - l * 0.006)) * s * s.sqrt();
-                let r = lathe_radius(&st, y) * 1.002 + 0.025;
-                let half = (0.16 / r).min(0.18) * (1.0 - 0.4 * s);
-                (0..=2)
+                let rs = lathe_radius(&st, y) * 1.002;
+                let half = (0.2 / rs).min(0.2) * (1.0 - 0.35 * s);
+                // A low crowned strip: edges on the skin, its middle raised.
+                (0..=4)
                     .map(|j| {
-                        let b = a + half * (j as f32 - 1.0);
+                        let f = j as f32 / 2.0 - 1.0;
+                        let b = a + half * f;
+                        let r = rs + 0.01 + 0.05 * (1.0 - f * f);
                         Vec3::new(b.cos() * r, y, -b.sin() * r)
                     })
                     .collect()
             })
             .collect();
         let mut m = toolkit::grid(&rows, false, false, |i, j| {
-            Vec2::new(j as f32 * 0.5, i as f32 / 16.0)
+            Vec2::new(j as f32 * 0.25, i as f32 / 16.0)
         });
         orient(&mut m, |q| Vec3::new(q.x, 0.0, q.z));
-        d.add(Mat::Satin(paint.trim), m);
+        // Covered in the envelope's own fabric, a shade darker where it stands proud.
+        d.add(Mat::Satin(shade(paint.own, 0.86)), m);
     }
+    // Fittings: a helium valve on top, two air valves for the ballonets underneath, a
+    // white strobe on the crown and red and green lamps either side at the widest point.
+    let mid = st
+        .iter()
+        .copied()
+        .fold((0.0f32, 0.0f32), |a, s| if s.1 > a.1 { s } else { a });
+    let (ym, rm) = mid;
+    // A valve disc standing on the skin at station `y`, on top (up = 1, part +Z) or
+    // underneath (up = −1).
+    let disc = |y: f32, up: f32, r: f32, mat: Mat, d: &mut Drawn| {
+        let rr = lathe_radius(&st, y);
+        d.add(
+            mat,
+            placed(
+                revolve(
+                    &[(0.0, r), (0.04, r * 0.96), (0.07, r * 0.6), (0.08, 0.0)],
+                    32,
+                    0.0,
+                    40.0,
+                ),
+                Quat::from_rotation_arc(Vec3::Y, Vec3::Z * up),
+                Vec3::new(0.0, y, up * (rr - 0.01)),
+            ),
+        );
+    };
+    disc(
+        ym + l * 0.12,
+        1.0,
+        (rm * 0.06).clamp(0.2, 0.5),
+        Mat::Aluminium,
+        d,
+    );
+    disc(
+        ym + l * 0.05,
+        -1.0,
+        (rm * 0.05).clamp(0.18, 0.4),
+        Mat::Aluminium,
+        d,
+    );
+    disc(
+        ym - l * 0.2,
+        -1.0,
+        (rm * 0.05).clamp(0.18, 0.4),
+        Mat::Aluminium,
+        d,
+    );
+    let crown = lathe_radius(&st, ym - l * 0.05);
+    d.add(
+        Mat::Glow(0xffffff),
+        placed(
+            revolve(&[(0.0, 0.09), (0.12, 0.08), (0.16, 0.0)], 16, 0.0, 40.0),
+            Quat::from_rotation_arc(Vec3::Y, Vec3::Z),
+            Vec3::new(0.0, ym - l * 0.05, crown - 0.01),
+        ),
+    );
+    for (sx, c) in [(1.0f32, 0x2aff5a), (-1.0, 0xff2a1a)] {
+        d.add(
+            Mat::Glow(c),
+            placed(
+                revolve(&[(0.0, 0.1), (0.1, 0.09), (0.14, 0.0)], 16, 0.0, 40.0),
+                Quat::from_rotation_arc(Vec3::Y, Vec3::X * sx),
+                Vec3::new(sx * (rm - 0.01), ym, 0.0),
+            ),
+        );
+    }
+}
+
+/// `c` with each channel scaled by `k`.
+fn shade(c: u32, k: f32) -> u32 {
+    let ch = |s: u32| ((((c >> s) & 0xff) as f32 * k).round().clamp(0.0, 255.0) as u32) << s;
+    ch(16) | ch(8) | ch(0)
 }
 
 // ------------------------------------------------------------------------ utility
