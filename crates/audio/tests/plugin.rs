@@ -6407,6 +6407,49 @@ fn a_hunter_skinning_and_a_cold_villager_are_heard_but_the_players_own_cold_is_l
 }
 
 #[test]
+fn a_coat_taken_off_the_fallen_is_cloth_and_buttons_not_a_knife_and_a_hide() {
+    use engine_world::Appearance;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut p = AnimationParams::default();
+    p.set("skin", 1.0);
+    let hero = app
+        .world
+        .spawn((p, Transform::from_xyz(-1.0, 0.0, -2.0)))
+        .id();
+    // The fallen one lies before the knees, its feet (its root) a metre off.
+    app.world
+        .spawn((Appearance::default(), Transform::from_xyz(-1.0, 0.0, -3.1)));
+    let mut heard: Vec<String> = Vec::new();
+    for k in 0..300 {
+        if k == 280 {
+            app.world.write_message(AnimationTrigger {
+                entity: hero,
+                name: "take_hide".into(),
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("afield"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert!(heard.iter().any(|n| n == "afield.unbutton"), "{heard:?}");
+    assert!(heard.iter().any(|n| n == "afield.coat_taken"), "{heard:?}");
+    assert!(
+        !heard
+            .iter()
+            .any(|n| n == "afield.skin" || n == "afield.take_hide"),
+        "{heard:?}"
+    );
+}
+
+#[test]
 fn a_known_culprit_is_scorned_once_a_minute_and_sanctuary_carries_across_the_town() {
     use engine_world::StoryEvent;
     let mut app = app();

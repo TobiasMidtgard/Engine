@@ -8,6 +8,10 @@
 //!   then the edge scraping the membrane.
 //! * **The hide taken up** (trigger `take_hide`): the hide rolled up in heavy flops of leather
 //!   and fur, heaved onto the shoulder with a grunt and a slap, and up onto the feet.
+//! * **A coat taken off the fallen** (the same kneel and take-up, the RPG's `strip.rs`, at a
+//!   person lying there rather than a kill): the coat tugged loose, buttons slipped, the body
+//!   rolled a little to pull an arm out of its sleeve; then pulled free, shaken out and
+//!   bundled, and up onto the feet. No knife, no hide.
 //! * **A track read** (trigger `study_track`): down on a knee in the grass and leaves, a finger
 //!   brushing the print's crumbs of earth, a sniff, a thoughtful "hm", and up again.
 //! * **Warming the hands** (param `warm_hands`): the palms rubbed briskly together, and now
@@ -25,8 +29,8 @@ use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
-use engine_world::StoryEvent;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
+use engine_world::{Appearance, StoryEvent};
 
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
@@ -62,6 +66,9 @@ const CHILL_HEARD: f32 = 0.15;
 /// The animation's skinning round (s) and its knife strokes in it (`anim`'s `SKIN_SECS`,
 /// `KNIFE_CUTS`).
 const SKIN_ROUND_S: f32 = 4.0;
+/// A person this near the kneeler's hands is who is knelt at, not a kill (m; the RPG kneels the
+/// hero at a fallen one's chest, whose root is at its feet 1.1 m down the body).
+pub const PERSON_KNELT_AT_M: f64 = 1.5;
 const KNIFE_CUTS: [f32; 3] = [0.75, 2.0, 3.25];
 /// When in its clip the yawn opens the mouth (s, `anim`'s `YAWN_AT`), less the breath in.
 const YAWN_DELAY_S: f32 = 0.45;
@@ -87,10 +94,15 @@ pub enum Afield {
     Shiver(u8),
     /// A yawn.
     Yawn,
+    /// Knelt at a fallen person, not a kill (the RPG takes coats off the fallen with the
+    /// skinning kneel): the coat worked loose, buttons undone, the arms pulled out of it.
+    Unbutton,
+    /// The coat pulled free and bundled up, not a hide rolled.
+    CoatTaken,
 }
 
 impl Afield {
-    pub const ALL: [Afield; 7] = [
+    pub const ALL: [Afield; 9] = [
         Afield::Skin,
         Afield::TakeHide,
         Afield::StudyTrack,
@@ -98,7 +110,18 @@ impl Afield {
         Afield::Shiver(2),
         Afield::Shiver(5),
         Afield::Yawn,
+        Afield::Unbutton,
+        Afield::CoatTaken,
     ];
+
+    /// What it is when the one knelt at is a person, not a kill.
+    fn at_a_person(self) -> Self {
+        match self {
+            Afield::Skin => Afield::Unbutton,
+            Afield::TakeHide => Afield::CoatTaken,
+            x => x,
+        }
+    }
 
     fn cue(self) -> &'static str {
         match self {
@@ -108,6 +131,8 @@ impl Afield {
             Afield::WarmHands => "afield.warm_hands",
             Afield::Shiver(_) => "afield.shiver",
             Afield::Yawn => "afield.yawn",
+            Afield::Unbutton => "afield.unbutton",
+            Afield::CoatTaken => "afield.coat_taken",
         }
     }
 
@@ -119,13 +144,14 @@ impl Afield {
             Afield::StudyTrack => 6.0,
             Afield::WarmHands => 7.0,
             Afield::Shiver(_) | Afield::Yawn => 3.0,
+            Afield::Unbutton | Afield::CoatTaken => 5.0,
         }
     }
 
     /// Heard within this, m.
     pub fn reach(self) -> f32 {
         match self {
-            Afield::Skin | Afield::TakeHide => 14.0,
+            Afield::Skin | Afield::TakeHide | Afield::Unbutton | Afield::CoatTaken => 14.0,
             Afield::StudyTrack => 10.0,
             Afield::WarmHands => 9.0,
             Afield::Shiver(_) => 10.0,
@@ -136,8 +162,8 @@ impl Afield {
     /// Where on the body it is heard, above the feet (m).
     fn height(self) -> f64 {
         match self {
-            Afield::Skin | Afield::StudyTrack => 0.4,
-            Afield::TakeHide => 0.9,
+            Afield::Skin | Afield::StudyTrack | Afield::Unbutton => 0.4,
+            Afield::TakeHide | Afield::CoatTaken => 0.9,
             Afield::WarmHands => 1.1,
             Afield::Shiver(_) | Afield::Yawn => 1.6,
         }
@@ -355,6 +381,57 @@ fn take_hide(m: &mut MomentSound, rng: &mut Noise, rec: &mut Rec, throat: Throat
     m.len = 2.8;
 }
 
+/// A round of working a coat off a body: tugs at the cloth, the buttons, the body's weight
+/// shifted to pull an arm free of its sleeve.
+fn unbutton(m: &mut MomentSound, rng: &mut Noise, rec: &mut Rec) -> f32 {
+    let fs = m.fs;
+    for (k, t) in [0.3, 1.4, 2.6].into_iter().enumerate() {
+        let t = t + rng.range(-0.08, 0.08);
+        if !rec.take(&mut m.foley, "cloth", t, 0.02, 0.7) {
+            rustle(&mut m.foley, rng, rec, t, 0.5, 0.03);
+        }
+        // Buttons slipped: little horn or brass ticks.
+        for b in 0..2 {
+            m.foley.strike(
+                t + 0.35 + 0.18 * b as f32 + rng.range(0.0, 0.05),
+                0.0006,
+                rng.range(0.03, 0.06),
+                modes(fs, rng.range(2_400.0, 3_400.0), &[(1.0, 0.012, 1.0)]),
+            );
+        }
+        // The body rolled a little to pull an arm out: its weight on the ground.
+        if k == 1 {
+            m.foley
+                .burst(t + 0.8, 0.2, Biquad::lowpass(fs, 220.0, 0.7), 0.12, 0.04);
+            let _ = rec.take(&mut m.foley, "cloth", t + 0.85, 0.025, 0.6);
+            breath(&mut m.foley, t + 0.6, 0.5, 900.0, 0.8, 0.02, 0.1);
+        }
+    }
+    SKIN_ROUND_S
+}
+
+/// The coat pulled free with a long drag of cloth, shaken out, bundled under the arm.
+fn coat_taken(m: &mut MomentSound, rng: &mut Noise, rec: &mut Rec) {
+    if !rec.take(&mut m.foley, "cloth", 0.1, 0.03, 0.9) {
+        rustle(&mut m.foley, rng, rec, 0.1, 0.8, 0.04);
+    }
+    let fs = m.fs;
+    // Shaken out once: a flap.
+    m.foley.whoosh(HIDE_UP_S - 0.2, 0.25, 300.0, 140.0, 0.12);
+    let _ = rec.take(&mut m.foley, "cloth", HIDE_UP_S, 0.025, 0.5);
+    // A button knocking on the buckle as it is folded.
+    m.foley.strike(
+        HIDE_UP_S + 0.3,
+        0.0006,
+        0.05,
+        modes(fs, rng.range(1_800.0, 2_600.0), &[(1.0, 0.015, 1.0)]),
+    );
+    // Up onto the feet.
+    rustle(&mut m.foley, rng, rec, 1.7, 0.7, 0.03);
+    leaves(&mut m.foley, rng, 1.75, 0.35, 0.02);
+    m.len = 2.8;
+}
+
 /// A track read: knelt to, the print touched, a sniff and a "hm", up again.
 fn study_track(m: &mut MomentSound, rng: &mut Noise, rec: &mut Rec, throat: Throat, base: f32) {
     // Down on the left knee ...
@@ -497,6 +574,15 @@ pub(crate) fn afield_sound(
                 m.len
             }
             Afield::WarmHands => warm_hands(&mut m, &mut rng, &mut rec),
+            Afield::Unbutton => {
+                let n = unbutton(&mut m, &mut rng, &mut rec);
+                m.len = n + 0.6;
+                n
+            }
+            Afield::CoatTaken => {
+                coat_taken(&mut m, &mut rng, &mut rec);
+                m.len
+            }
             Afield::Shiver(_) | Afield::Yawn => 0.0,
         }
     };
@@ -536,7 +622,7 @@ pub struct Afielders {
 /// What each kind of stretch keys its timer by.
 fn slot(what: Afield) -> u8 {
     match what {
-        Afield::Skin => 0,
+        Afield::Skin | Afield::Unbutton => 0,
         Afield::WarmHands => 1,
         Afield::Shiver(_) => 2,
         _ => 3,
@@ -550,7 +636,7 @@ fn place(t: &GlobalTransform, what: Afield) -> DVec3 {
     let ahead = ahead.normalize_or_zero();
     let reach = match what {
         // The kill before the knees, the hands held out to the fire.
-        Afield::Skin => 0.45,
+        Afield::Skin | Afield::Unbutton => 0.45,
         Afield::WarmHands => 0.35,
         Afield::StudyTrack => 0.4,
         _ => 0.0,
@@ -567,6 +653,7 @@ pub(crate) fn afield_sounds(
     mut triggers: MessageReader<AnimationTrigger>,
     mut stories: MessageReader<StoryEvent>,
     bodies: Query<(Entity, &GlobalTransform, &AnimationParams)>,
+    people: Query<(Entity, &GlobalTransform), With<Appearance>>,
     looks: Looks,
     mut state: ResMut<Afielders>,
     mut recordings: ResMut<Recordings>,
@@ -583,6 +670,20 @@ pub(crate) fn afield_sounds(
     }
     st.players.retain(|_, t| now - *t < PLAYER_HELD_S);
     let player = |e: Entity| st.players.contains_key(&e);
+    // Knelt at a person lying there (within [`PERSON_KNELT_AT_M`] of the hands), not a kill.
+    let at_a_person = |who: Entity, p: DVec3| {
+        people.iter().any(|(e, t)| {
+            e != who && (t.translation() - p).with_y(0.0).length() < PERSON_KNELT_AT_M
+        })
+    };
+    let as_knelt = |who: Entity, t: &GlobalTransform, what: Afield| {
+        let p = place(t, Afield::Skin);
+        if matches!(what, Afield::Skin | Afield::TakeHide) && at_a_person(who, p) {
+            what.at_a_person()
+        } else {
+            what
+        }
+    };
     // What is heard: where, what, the body, whether a stretch (timed) and its delay.
     let mut moments: Vec<(DVec3, Afield, Entity, bool, f32)> = Vec::new();
     for t in triggers.read() {
@@ -593,9 +694,10 @@ pub(crate) fn afield_sounds(
             _ => continue,
         };
         if let Ok((e, at, _)) = bodies.get(t.entity) {
+            let what = as_knelt(e, at, what);
             moments.push((place(at, what), what, e, false, delay));
             // The skinning is over once the hide is taken up.
-            if what == Afield::TakeHide {
+            if matches!(what, Afield::TakeHide | Afield::CoatTaken) {
                 st.next.remove(&(e, slot(Afield::Skin)));
             }
         }
@@ -624,6 +726,7 @@ pub(crate) fn afield_sounds(
             }
             // Until its length is known, below.
             *next = now + 3.0;
+            let what = as_knelt(e, t, what);
             moments.push((place(t, what), what, e, true, 0.0));
         }
     }
