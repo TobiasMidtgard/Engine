@@ -46,6 +46,7 @@ mod beyond;
 mod blame;
 mod bodies;
 mod body;
+mod bound;
 mod brews;
 mod builder;
 mod cave;
@@ -411,6 +412,7 @@ fn main() {
     helped::register(&mut app);
     strip::register(&mut app);
     frisk::register(&mut app);
+    bound::register(&mut app);
     bearers::register(&mut app);
     dogs::register(&mut app);
     turn_over::register(&mut app);

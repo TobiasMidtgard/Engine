@@ -16,9 +16,23 @@
    "board": "halfbell",
    "sort": "bounty",
    "title": "Wanted: the Burnt Mill gang",
-   "text": "STAND-IN. The woman called Old Sorrel and those with her, who stop carts on the Bell Road from the Burnt Mill by the falls. Four marks for an end to it, brought to any warden of the Seal.",
+   "text": "STAND-IN. The woman called Old Sorrel and those with her, who stop carts on the Bell Road from the Burnt Mill by the falls. Four marks for an end to it. Brought to the watch at Halfbell, alive and tied or dead, each is paid for.",
    "from": "By order of the Seal",
-   "reward": 40
+   "reward": 40,
+   "heads": [
+    {
+     "who": "old_sorrel",
+     "name": "Old Sorrel",
+     "alive": 60,
+     "dead": 25
+    },
+    {
+     "who": "faction.bandit",
+     "name": "Any of her gang",
+     "alive": 15,
+     "dead": 6
+    }
+   ]
   },
   {
    "id": "hollowfang_bounty",

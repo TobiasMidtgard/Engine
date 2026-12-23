@@ -565,6 +565,12 @@ fn wake_them(world: &mut World) {
             }
             w.beside_s += dt;
         }
+        if w.beside_s >= WAKE_S && crate::bound::bound(world, w.body) {
+            // Tied (bound.rs): untied and shaken awake, or left so by one not of their kind.
+            stop_waking(world, f, w);
+            crate::bound::found_tied(world, f, w.body);
+            continue;
+        }
         if w.beside_s >= WAKE_S {
             engine_rpg::potions::rouse(world, w.body, "out_cold");
             engine_rpg::potions::rouse(world, w.body, "asleep");
@@ -930,7 +936,7 @@ fn liftable(world: &mut World, h: Entity) -> Option<Entity> {
             DVec2::new(d.x, d.z).length() <= HIDE_REACH_M
                 && d.y.abs() < 1.2
                 && person(world, *e)
-                && body(world, *e).is_some()
+                && (body(world, *e).is_some() || crate::bound::bound(world, *e))
                 && !hidden(world, *e)
         })
         .min_by(|a, b| a.1.distance(me).total_cmp(&b.1.distance(me)))
@@ -1117,6 +1123,10 @@ fn feet_of(world: &World, h: Entity) -> Option<(DVec3, Vec3)> {
 /// How `body` lies, as the carry's [`carry_clip::LIES`] counts: on its side (out cold, a
 /// choke's or a sleeper's), face down (a knockout's), or dead on its side.
 fn lies_as(world: &World, body: Entity) -> usize {
+    // Tied on its face (bound.rs), awake or not.
+    if crate::bound::lies_on_face(world, body) {
+        return 1;
+    }
     // On its face (a knockout's, a kill from above, one rolled over or let go after a drag):
     // lifted as one out cold on its face is, dead or not (the animation's round 80).
     if crate::drag::face_down(world, body) {
@@ -1302,8 +1312,8 @@ fn carry(world: &mut World) {
             b.order = Some(NpcOrder::Hold { at: p });
         }
     };
-    // Awake again on the shoulder: they wriggle free.
-    let awake = body(world, c.body).is_none();
+    // Awake again on the shoulder: they wriggle free (not with their wrists tied, bound.rs).
+    let awake = body(world, c.body).is_none() && !crate::bound::bound(world, c.body);
     let dead = body(world, c.body) == Some("dead");
     match c.phase {
         CarryPhase::Lifting => {
@@ -1331,6 +1341,7 @@ fn carry(world: &mut World) {
                 // Laid on their side, their root where that lying puts it.
                 ride(world, carry_clip::put_down_root(dead));
                 on_their_side(world, c.body);
+                crate::bound::laid_on_side(world, c.body);
                 let held = world.get::<crate::takedown::TakenDown>(c.body).is_some();
                 if !held
                     && let Some(mut b) = world.get_mut::<NpcBrain>(c.body)

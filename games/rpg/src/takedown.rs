@@ -670,6 +670,11 @@ pub(crate) fn come_to(world: &mut World) {
         if dead(world, e) {
             continue;
         }
+        // Tied while out (bound.rs): they come to where they lie, and lie on.
+        if crate::bound::bound(world, e) {
+            crate::bound::came_to(world, e);
+            continue;
+        }
         if td.in_bed {
             // Awake and out of bed, held until the clip has them standing.
             rouse_from_bed(world, e, td.order);
@@ -690,19 +695,7 @@ pub(crate) fn come_to(world: &mut World) {
             world.entity_mut(e).insert(p);
             trigger(world, e, COME_TO_SITTING);
         } else if td.lying {
-            let up = if td.how == How::Knockout {
-                // Face down with the hips ahead of the feet: the root moved under them first.
-                let s = scale(world, e);
-                if let Some(mut t) = world.get_mut::<Transform>(e) {
-                    let ahead = Vec3::new(0.0, 0.0, KO_LIES_AT.z - GET_UP_FRONT_HIPS.z) * s;
-                    let d = (t.rotation * ahead).with_y(0.0);
-                    t.translation += d.as_dvec3();
-                }
-                "get_up_front"
-            } else {
-                "get_up_back"
-            };
-            trigger(world, e, up);
+            get_up(world, e, td.how == How::Knockout);
         }
         if let Some(mut b) = world.get_mut::<NpcBrain>(e)
             && matches!(b.order, Some(NpcOrder::Hold { .. }))
@@ -710,6 +703,23 @@ pub(crate) fn come_to(world: &mut World) {
             b.order = td.order;
         }
     }
+}
+
+/// One lying in a takedown's pose gets up: from their face (a knockout's, the root moved under
+/// the hips first, which lie ahead of the feet) or from their side.
+pub(crate) fn get_up(world: &mut World, e: Entity, face_down: bool) {
+    let up = if face_down {
+        let s = scale(world, e);
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            let ahead = Vec3::new(0.0, 0.0, KO_LIES_AT.z - GET_UP_FRONT_HIPS.z) * s;
+            let d = (t.rotation * ahead).with_y(0.0);
+            t.translation += d.as_dvec3();
+        }
+        "get_up_front"
+    } else {
+        "get_up_back"
+    };
+    trigger(world, e, up);
 }
 
 /// Someone getting out of bed as the animation's `get_out_of_bed` plays: held for

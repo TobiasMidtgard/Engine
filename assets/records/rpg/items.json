@@ -5295,6 +5295,17 @@
    "stack": 1
   },
   {
+   "id": "cord",
+   "name": "Length of cord",
+   "category": "tool",
+   "type": "Tool",
+   "weight_kg": 0.05,
+   "value_chits": 2,
+   "rarity": "Common",
+   "effect": "Ties a pair of wrists, a sack's neck, a bundle. A coil of rope cuts into six",
+   "stack": 20
+  },
+  {
    "id": "compass_and_maps",
    "name": "Compass and maps",
    "category": "tool",

@@ -405,6 +405,7 @@ pub fn poster(owed: &Owed, board: &str, l: &Likeness) -> Notice {
         reward: owed.chits.min(u64::from(u32::MAX)) as u32,
         quest: None,
         dungeon: None,
+        heads: Vec::new(),
     }
 }
 

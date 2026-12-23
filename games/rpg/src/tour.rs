@@ -8237,6 +8237,321 @@ fn steps() -> Vec<Step> {
             frames: 110,
             check: None,
         },
+        Step {
+            name: "370_sorrel_taken_down",
+            // Round 43, bound and brought in. Old Sorrel of the mill gang, come down the West
+            // End lane, knocked out from behind and lying on her face; the hero crouched at
+            // her hips with cord in the pack: "Tie Old Sorrel's wrists".
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_hour(w, 16.9);
+                plain_for_tour(w);
+                cords_for_tour(w);
+                if named(w, SORREL).is_none() {
+                    let p = lane_at(w, -6.0, 30.0);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": "old_sorrel", "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                do_soon(w, 3, sorrel_in_the_lane);
+                do_soon(w, 30, |w| {
+                    if let Some(v) = named(w, SORREL) {
+                        crate::takedown::tour(w, v, engine_rpg::takedowns::How::Knockout);
+                    }
+                });
+                do_soon(w, 72, |w| {
+                    crate::takedown::finish_now(w);
+                    crouch(w, false);
+                    if let Some(v) = named(w, SORREL) {
+                        let spec = engine_rpg::potions::EffectSpec {
+                            effect: "out_cold".into(),
+                            hours: 10.0,
+                            ..Default::default()
+                        };
+                        engine_rpg::potions::affect(w, v, spec, None, 0.0);
+                    }
+                });
+                do_soon(w, 76, |w| {
+                    let Some(v) = named(w, SORREL) else { return };
+                    let (Some(hips), Some(t)) =
+                        (crate::frisk::hips(w, v), w.get::<Transform>(v).copied())
+                    else {
+                        return;
+                    };
+                    let head = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::Z);
+                    let right = head.cross(Vec3::Y).as_dvec3();
+                    hero_at(w, hips + right * 1.0, (-right).as_vec3(), 2.6, -0.24);
+                    crouch_soon(w);
+                });
+                do_soon(w, 82, |w| turn_camera(w, -0.9, 2.6, -0.26));
+                do_soon(w, 106, |w| log_bound(w, "370"));
+            },
+            frames: 110,
+            check: None,
+        },
+        Step {
+            name: "371_tie_her_wrists",
+            // Knelt at her right hip, the hero draws her wrists up behind her back and winds
+            // the cord round them, the coil in hand (the animation's tie, round 86).
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    crouch(w, false);
+                    let Some(v) = named(w, SORREL) else { return };
+                    if !crate::bound::begin(w, v) {
+                        tracing::warn!("tour: Sorrel not tied");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.8, 2.3, -0.32));
+                do_soon(w, 80, |w| log_bound(w, "371"));
+            },
+            frames: 84,
+            check: None,
+        },
+        Step {
+            name: "372_knot_pulled_tight",
+            // The knot pulled tight: "Old Sorrel is tied. Wanted: 60 chits brought in alive."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 40, |w| log_bound(w, "372"));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "373_comes_to_tied",
+            // She comes to tied and can't get up: "Untie me and I'll forget your face."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(v) = named(w, SORREL) else { return };
+                    let Some(t) = w.get::<Transform>(v).copied() else {
+                        return;
+                    };
+                    let head = (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::Z);
+                    let right = head.cross(Vec3::Y).as_dvec3();
+                    let hips = crate::frisk::hips(w, v).unwrap_or(t.translation);
+                    let me = hips + right * 1.6 + head.as_dvec3() * 0.6;
+                    hero_at(w, me, (hips - me).as_vec3(), 2.4, -0.3);
+                    engine_rpg::potions::rouse(w, v, "out_cold");
+                });
+                do_soon(w, 6, |w| turn_camera(w, 0.6, 2.4, -0.28));
+                do_soon(w, 56, |w| log_bound(w, "373"));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "374_on_the_shoulder",
+            // Lifted onto the shoulder, still tied, still swearing.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    if let Some(v) = named(w, SORREL) {
+                        crate::bodies::lift(w, v);
+                    }
+                });
+                do_soon(w, 8, |w| turn_camera(w, 2.4, 3.0, -0.16));
+                do_soon(w, 76, |w| log_bound(w, "374"));
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "375_brought_to_the_watch",
+            // Carried down the lane to Edda Brand of the watch: "Hand Old Sorrel over to the
+            // watch".
+            enter: |w| {
+                close_menus(w);
+                let Some(edda) = named(w, "Edda Brand") else {
+                    tracing::warn!("tour: no Edda Brand");
+                    return;
+                };
+                let post = lane_at(w, -7.0, 16.0);
+                let up = lane_at(w, -7.0, 26.0) - post;
+                stand(w, edda, post, up);
+                let me = post + up.normalize_or(DVec3::Z) * 2.6;
+                hero_at(w, me, (post - me).as_vec3(), 3.2, -0.14);
+                do_soon(w, 4, |w| turn_camera(w, -1.1, 3.4, -0.14));
+                do_soon(w, 26, |w| log_bound(w, "375"));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "376_bounty_paid",
+            // Set down at her feet: "Old Sorrel, trussed like a goose! The board says 60
+            // chits. Here." Bounty paid.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(edda) = named(w, "Edda Brand") else {
+                        return;
+                    };
+                    if !crate::bound::hand_over(w, edda) {
+                        tracing::warn!("tour: Sorrel not handed over");
+                    }
+                });
+                do_soon(w, 6, |w| turn_camera(w, -1.3, 3.2, -0.16));
+                do_soon(w, 86, |w| log_bound(w, "376"));
+            },
+            frames: 90,
+            check: None,
+        },
+        Step {
+            name: "377_walked_to_the_lockup",
+            // Stood up with the cord still on her wrists and walked off toward Halfbell's
+            // lockup, Edda at her back.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 50, |w| turn_camera(w, 0.6, 4.2, -0.12));
+                do_soon(w, 116, |w| log_bound(w, "377"));
+            },
+            frames: 120,
+            check: None,
+        },
+        Step {
+            name: "378_sorrel_in_the_lockup",
+            // In Halfbell's lockup beside Orm, the cord on her wrists till she is let out.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                crate::blame::in_the_cell_now(w);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-0.3, 0.0, -9.4],
+                    [1.0, 0.0, -0.25],
+                    1.6,
+                    -0.12,
+                );
+                do_soon(w, 4, |w| {
+                    // Side by side behind the bars, facing out.
+                    let site = *w.resource::<stage::Site>();
+                    let cell = crate::halfbell::HALFBELL + crate::blame::CELL_AT;
+                    let Some(h) = hero(w) else { return };
+                    let me = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+                    for (name, dz) in [(SORREL, -0.5), (ORM, 0.5)] {
+                        let Some(e) = named(w, name) else { continue };
+                        let at = site.at(cell + DVec3::new(0.15, 0.0, dz));
+                        if let Some(mut t) = w.get_mut::<Transform>(e) {
+                            t.translation = DVec3::new(at.x, t.translation.y, at.z);
+                            if let Some(q) =
+                                crate::alarm::facing_turn((me - t.translation).as_vec3())
+                            {
+                                t.rotation = q;
+                            }
+                        }
+                    }
+                });
+                do_soon(w, 36, |w| log_bound(w, "378"));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "379_tied_in_the_lane",
+            // Wenna Kell knocked out in the lane and tied where she fell; come to, she shouts:
+            // "Help! Somebody cut me loose!" Hild Saddler, coming down the lane, hears and
+            // runs to her: "Hold on! I'm coming!"
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                if named(w, WENNA).is_none() {
+                    let p = lane_at(w, -7.0, 8.5);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": "innkeeper", "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                if named(w, "Hild Saddler").is_none() {
+                    let p = lane_at(w, -4.0, 40.0);
+                    call(
+                        w,
+                        "game.people",
+                        json!({"spawn": "hild", "at": [p.x, p.y, p.z]}),
+                    );
+                }
+                do_soon(w, 3, |w| {
+                    // Hild well up the lane, her back to it, till Wenna shouts.
+                    if let Some(hild) = named(w, "Hild Saddler") {
+                        let at = lane_at(w, -4.0, 40.0);
+                        let away = lane_at(w, -4.0, 50.0) - at;
+                        stand(w, hild, at, away);
+                    }
+                    wenna_in_the_lane(w);
+                });
+                do_soon(w, 10, |w| {
+                    if let Some(v) = named(w, WENNA) {
+                        crate::takedown::tour(w, v, engine_rpg::takedowns::How::Knockout);
+                    }
+                });
+                do_soon(w, 52, |w| {
+                    crate::takedown::finish_now(w);
+                    crouch(w, false);
+                    let Some(v) = named(w, WENNA) else { return };
+                    let spec = engine_rpg::potions::EffectSpec {
+                        effect: "out_cold".into(),
+                        hours: 10.0,
+                        ..Default::default()
+                    };
+                    engine_rpg::potions::affect(w, v, spec, None, 0.0);
+                });
+                do_soon(w, 56, |w| {
+                    // Tied as she lies (the body's side of the tie plays out).
+                    let Some(v) = named(w, WENNA) else { return };
+                    w.write_message(engine::world::animation::AnimationTrigger {
+                        entity: v,
+                        name: engine_anim::build::humanoid::WRISTS_TIED.into(),
+                    });
+                    crate::bound::tie(w, None, v);
+                    let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
+                    let me = lane_at(w, -4.2, 3.5);
+                    hero_at(w, me, (at - me).as_vec3(), 3.6, -0.14);
+                });
+                do_soon(w, 200, |w| {
+                    let Some(v) = named(w, WENNA) else { return };
+                    engine_rpg::potions::rouse(w, v, "out_cold");
+                    // Hild nearer, facing down the lane toward her, free to come.
+                    let at = w.get::<Transform>(v).map_or(DVec3::ZERO, |t| t.translation);
+                    if let Some(hild) = named(w, "Hild Saddler") {
+                        let from = at + (lane_at(w, -4.0, 40.0) - at).normalize_or(DVec3::Z) * 13.0;
+                        if let Some(mut t) = w.get_mut::<Transform>(hild) {
+                            t.translation = DVec3::new(from.x, t.translation.y, from.z);
+                            if let Some(q) = crate::alarm::facing_turn((at - from).as_vec3()) {
+                                t.rotation = q;
+                            }
+                        }
+                        w.entity_mut(hild).remove::<engine_npc::errands::Errand>();
+                    }
+                });
+                do_soon(w, 204, |w| turn_camera(w, 0.5, 4.6, -0.14));
+                do_soon(w, 246, |w| log_bound(w, "379"));
+            },
+            frames: 250,
+            check: None,
+        },
+        Step {
+            name: "380_cut_free",
+            // Hild kneels and cuts the cord; Wenna gets up: "Thank you. Whoever did this will
+            // answer for it."
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 60, |w| turn_camera(w, 0.9, 3.4, -0.16));
+                do_soon(w, 186, |w| log_bound(w, "380"));
+            },
+            frames: 190,
+            check: None,
+        },
     ]
 }
 
@@ -8298,6 +8613,60 @@ fn log_frisk(w: &mut World, tag: &str) {
         on(w, wenna),
         searched,
         wenna.is_some_and(|v| w.get::<crate::frisk::OnBack>(v).is_some()),
+    );
+}
+
+/// Round 43's outlaw.
+const SORREL: &str = "Old Sorrel";
+
+/// Cord in the hero's pack (round 43).
+fn cords_for_tour(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    let records = w.resource::<engine_rpg::RpgRecords>().clone();
+    if let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(h)
+        && b.count(crate::bound::CORD) < 3
+    {
+        let _ = b.add(&records, crate::bound::CORD, 3, None);
+    }
+}
+
+/// Old Sorrel walking down the West End lane, calmed for the tour, her back to the hero
+/// crouched behind her (round 43).
+fn sorrel_in_the_lane(w: &mut World) {
+    let Some(v) = named(w, SORREL) else {
+        tracing::warn!("tour: no {SORREL}");
+        return;
+    };
+    w.write_message(engine::world::MindEffect {
+        target: v,
+        kind: engine::world::MindKind::Calm,
+        secs: 900.0,
+        source: None,
+    });
+    let post = lane_at(w, -6.0, 30.0);
+    let away = lane_at(w, -6.0, 40.0) - post;
+    let face = away.with_y(0.0).normalize_or(DVec3::Z);
+    stand(w, v, post, away);
+    hero_at(w, post - face * 1.0, face.as_vec3(), 3.0, -0.1);
+    crouch_soon(w);
+}
+
+/// What the tying and the bounty left (round 43).
+fn log_bound(w: &mut World, tag: &str) {
+    let h = hero(w);
+    let reach = h.and_then(|h| crate::bound::reachable(w, h));
+    let chits = h
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map_or(0, |b| b.chits);
+    let cords = h
+        .and_then(|h| w.get::<engine_rpg::Belongings>(h))
+        .map_or(0, |b| b.count(crate::bound::CORD));
+    let summary = crate::bound::summary(w);
+    let blame = crate::blame::summary(w);
+    tracing::info!(
+        "tour {tag}: bound reach {reach:?}, carrying {:?}, {summary}; hero chits {chits}, \
+         cords {cords}; blame {blame}",
+        crate::bodies::carrying(w),
     );
 }
 

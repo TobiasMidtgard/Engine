@@ -53,6 +53,21 @@ pub struct Notice {
     /// A bounty on a dungeon: done when it is cleared, paid at the board, put up again when
     /// it fills.
     pub dungeon: Option<String>,
+    /// A bounty on people: what the watch pays for each brought in, alive or dead (bound.rs).
+    pub heads: Vec<Head>,
+}
+
+/// Who a bounty names and what each is worth brought in to the watch.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Head {
+    /// A person record's id, or `faction.<id>` for any of a faction (`faction.bandit`).
+    pub who: String,
+    /// As the sheet names them.
+    pub name: String,
+    /// Chits, brought in alive (tied) and dead.
+    pub alive: u32,
+    pub dead: u32,
 }
 
 impl Notice {
@@ -131,7 +146,7 @@ pub fn records(world: &World) -> Vec<Notice> {
 }
 
 /// Every notice there is: the records and what the story pinned.
-fn all_notices(world: &World) -> Vec<Notice> {
+pub(crate) fn all_notices(world: &World) -> Vec<Notice> {
     let state = world.get_resource::<Notices>();
     let pinned = state.map(|s| s.pinned.clone()).unwrap_or_default();
     let mut out: Vec<Notice> = records(world)
@@ -602,6 +617,25 @@ fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
                     .margin([4.0, 0.0, 0.0, 0.0])
             })
             .pick_ignore(),
+        );
+    }
+    for h in &n.heads {
+        // What each is worth to the watch, alive and dead.
+        let line = format!(
+            "{}: {} alive, {} dead",
+            h.name,
+            engine_rpg::items::money_text(u64::from(h.alive)),
+            engine_rpg::items::money_text(u64::from(h.dead))
+        );
+        card = card.child(
+            El::text(line)
+                .text_style(|t| t.bold())
+                .with_style(|s| {
+                    s.font_size(14.0)
+                        .font_family(BOOK_FONT)
+                        .color(Color::hex(INK_RED))
+                })
+                .pick_ignore(),
         );
     }
     card = card.child(

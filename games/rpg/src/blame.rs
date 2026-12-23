@@ -677,6 +677,48 @@ fn blame(world: &mut World, i: &mut Inquiry, who: Entity, found: &[String], now:
     i.step = Step::Taking { who, since: now };
 }
 
+/// The watch walks `who` to Halfbell's lockup without a search: one brought in tied for a
+/// bounty (bound.rs). Held there [`HELD_H`] as the rest are.
+pub fn take_in(world: &mut World, watch: Entity, who: Entity) {
+    let now = secs(world);
+    let at = pos(world, who).unwrap_or_default();
+    let cell = cell_at(world);
+    cell_door(world, true);
+    errand(
+        world,
+        who,
+        Task::GoTo {
+            at: cell,
+            facing: None,
+            action: String::new(),
+        },
+        TAKEN,
+    );
+    errand(
+        world,
+        watch,
+        Task::Follow {
+            whom: Whom::entity(who),
+            gap: 1.8,
+        },
+        WALK,
+    );
+    world
+        .get_resource_or_insert_with(Inquiries::default)
+        .open
+        .push(Inquiry {
+            owner: String::new(),
+            goods: Vec::new(),
+            at,
+            chest: None,
+            room: String::new(),
+            watch,
+            step: Step::Taking { who, since: now },
+            since: now,
+            queue: Vec::new(),
+        });
+}
+
 /// Hands up and open before the chest, patting the air (animation's `placate`), or not.
 fn placate(world: &mut World, who: Entity, on: f32) {
     if let Some(mut p) = world.get_mut::<AnimationParams>(who) {
