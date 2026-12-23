@@ -98,6 +98,9 @@ const OVERLAYS: &[(&str, &str, f32, f32)] = &[
     (clips::EAT, clips::EAT, 0.3, 0.35),
     (clips::DRINK_SEATED, clips::DRINK_SEATED, 0.3, 0.35),
     (clips::TOAST_SEATED, clips::TOAST_SEATED, 0.3, 0.35),
+    // At a chopping block: a stroke of the axe, the split wood gathered up (woodcut.rs).
+    ("chop", clips::CHOP_CLIP, 0.15, 0.25),
+    ("gather_logs", clips::GATHER_CLIP, 0.25, 0.3),
 ];
 /// Triggers whose clip a parameter picks: a body lifted from its back, front or side
 /// ([`clips::LIFT_FROM`]), the left or right leg splinted.
@@ -134,6 +137,9 @@ const LAYERS: &[(&str, &str, bool)] = &[
     (clips::MENACE, clips::MENACING, true),
     // Sat at a table, the forearms on it (dining.rs).
     (clips::AT_TABLE, clips::DINING, false),
+    // The axe in both hands at the block, the split wood in the arms (woodcut.rs).
+    (clips::AXE, clips::HOLDING_AXE, false),
+    (clips::CARRY_LOGS, clips::CARRYING_LOGS, true),
 ];
 /// Parameters that only pick how an act plays.
 const CHOOSERS: &[&str] = &[

@@ -132,6 +132,7 @@ mod view;
 mod village;
 mod wanted;
 mod watch;
+mod woodcut;
 mod wounded;
 mod wounds;
 
@@ -402,6 +403,7 @@ fn main() {
     dice::register(&mut app);
     dining::register(&mut app);
     reactions::register(&mut app);
+    woodcut::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

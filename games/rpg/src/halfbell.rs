@@ -54,6 +54,13 @@ pub const WATCH: &str = "the Halfbell watch";
 /// The lockup's keeper (a person record), who sleeps on the cot in the guard's room.
 pub const KEEPER: &str = "npc.corran";
 
+/// Halfbell's woodpile (the middle of its foot, against the north wall behind the farrier's
+/// corner) and its chopping block (its foot), in the yard's frame (woodcut.rs).
+pub const WOODPILE_AT: [f64; 3] = [10.7, 0.0, 10.61];
+pub const CHOPPING_BLOCK: [f64; 3] = [10.7, 0.0, 9.4];
+/// Who pays for the wood split at Halfbell.
+const WOOD_PAYER: &str = "Imke Dunmore";
+
 /// The yard wall: inside half sizes, height, thickness.
 const YX: f64 = 14.0;
 const YZ: f64 = 11.0;
@@ -1938,6 +1945,22 @@ fn work(b: &mut Builder) {
         HOUSEHOLD,
         "cook",
         YARD,
+    );
+    // Firewood: split wood stacked against the north wall, its ends out, the chopping block
+    // before it with the axe in its top ("Split firewood", woodcut.rs).
+    crate::woodcut::woodpile(
+        b,
+        "halfbell woodpile",
+        WOODPILE_AT,
+        Vec3::new(3.4, 1.25, 0.62),
+        Vec3::NEG_Z,
+    );
+    crate::woodcut::block(
+        b,
+        "halfbell chopping block",
+        CHOPPING_BLOCK,
+        Vec3::Z,
+        WOOD_PAYER,
     );
     // The guards' posts inside the gate, looking out at the road.
     for (k, z) in [-3.0, 3.0].into_iter().enumerate() {

@@ -3808,6 +3808,20 @@
    "where": "Charcoal burners, a chit a sack"
   },
   {
+   "id": "firewood",
+   "name": "Split firewood",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "fuel"
+   ],
+   "weight_kg": 1.5,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "where": "Split at a chopping block; Halfbell pays two chits a log stacked"
+  },
+  {
    "id": "cloth",
    "name": "Linen cloth",
    "category": "material",

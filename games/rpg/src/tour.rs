@@ -9446,7 +9446,7 @@ fn steps() -> Vec<Step> {
                         tracing::warn!("tour: no knock at the Lowes'");
                     }
                 });
-                do_soon(w, 4, |w| turn_camera(w, 1.1, 2.4, -0.08));
+                do_soon(w, 4, |w| turn_camera(w, 0.5, 3.0, -0.1));
                 do_soon(w, 22, |w| log_door(w, "412"));
             },
             frames: 24,
@@ -9458,7 +9458,7 @@ fn steps() -> Vec<Step> {
             // "Yes? What is it?"
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 60, |w| turn_camera(w, 0.45, 3.2, -0.08));
+                do_soon(w, 60, |w| turn_camera(w, -0.5, 3.2, -0.08));
                 do_soon(w, 156, |w| log_door(w, "413"));
             },
             frames: 158,
@@ -9485,7 +9485,7 @@ fn steps() -> Vec<Step> {
                         tracing::warn!("tour: the Holms' door not pushed");
                     }
                 });
-                do_soon(w, 4, |w| turn_camera(w, 1.3, 2.6, -0.1));
+                do_soon(w, 4, |w| turn_camera(w, -0.5, 3.0, -0.1));
                 do_soon(w, 28, |w| log_door(w, "414"));
             },
             frames: 30,
@@ -9496,7 +9496,7 @@ fn steps() -> Vec<Step> {
             // Let go, it swings on open by itself.
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 2, |w| turn_camera(w, 0.5, 3.0, -0.1));
+                do_soon(w, 2, |w| turn_camera(w, -0.55, 3.0, -0.1));
                 do_soon(w, 32, |w| log_door(w, "415"));
             },
             frames: 34,
@@ -9533,7 +9533,7 @@ fn steps() -> Vec<Step> {
                         tracing::warn!("tour: the Tulls' door not unlocked by hand");
                     }
                 });
-                do_soon(w, 5, |w| turn_camera(w, 1.2, 1.9, -0.05));
+                do_soon(w, 5, |w| turn_camera(w, -0.45, 2.6, -0.06));
                 do_soon(w, 34, |w| log_door(w, "416"));
             },
             frames: 36,
@@ -9544,7 +9544,7 @@ fn steps() -> Vec<Step> {
             // ... then the latch, and the door pushed open.
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 4, |w| turn_camera(w, 0.7, 2.8, -0.1));
+                do_soon(w, 4, |w| turn_camera(w, -0.6, 2.8, -0.1));
                 do_soon(w, 78, |w| log_door(w, "417"));
             },
             frames: 80,
@@ -10321,6 +10321,127 @@ fn steps() -> Vec<Step> {
             frames: 62,
             check: None,
         },
+        Step {
+            name: "449_firewood",
+            // Round 53, splitting firewood. Afternoon at Halfbell: split wood stacked against
+            // the yard's north wall behind the farrier's corner, the chopping block before it
+            // with the axe sunk in its top: "Split firewood". Vessa Thorn along.
+            enter: |w| {
+                close_menus(w);
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                to_hour(w, 16.2);
+                let me = wood_spot(w, 0.0, -0.9);
+                hero_at(w, me, Vec3::Z, 3.4, -0.16);
+                vessa_along(w);
+                if let Some(v) = named(w, VESSA) {
+                    heal_arm(w, v);
+                }
+                do_soon(w, 4, |w| turn_camera(w, -0.5, 3.4, -0.16));
+                do_soon(w, 28, |w| log_wood(w, "449"));
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "450_the_axe",
+            // E at the block: stood square to it, the axe out of the block and in both hands,
+            // its head resting on the block's top.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let (Some(h), Some(b)) = (hero(w), named(w, WOOD_BLOCK)) else {
+                        tracing::warn!("tour: no hero or {WOOD_BLOCK}");
+                        return;
+                    };
+                    if !crate::woodcut::start(w, h, b) {
+                        tracing::warn!("tour: not splitting at {WOOD_BLOCK}");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, -1.15, 2.6, -0.12));
+                do_soon(w, 16, |w| log_wood(w, "450"));
+            },
+            frames: 18,
+            check: None,
+        },
+        Step {
+            name: "451_the_swing",
+            // A log stood on the block as the axe goes up, and the axe over the head.
+            enter: |w| {
+                do_soon(w, 1, crate::woodcut::stroke_now);
+                do_soon(w, 2, |w| turn_camera(w, -1.35, 2.8, -0.04));
+                do_soon(w, 9, |w| log_wood(w, "451"));
+            },
+            frames: 10,
+            check: None,
+        },
+        Step {
+            name: "452_split",
+            // Down into the block: the log splits, its halves jumping off either side.
+            enter: |w| {
+                do_soon(w, 1, |w| turn_camera(w, -0.45, 2.8, -0.16));
+                do_soon(w, 6, |w| log_wood(w, "452"));
+            },
+            frames: 7,
+            check: None,
+        },
+        Step {
+            name: "453_a_knotty_one",
+            // Stroke after stroke, the split wood lying round the block; the third log is
+            // knotty and only takes the bit: "Knotty one. Again."
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, -0.8, 2.7, -0.26));
+                do_soon(w, 86, |w| log_wood(w, "453"));
+            },
+            frames: 88,
+            check: None,
+        },
+        Step {
+            name: "454_gathered_up",
+            // Enough: the axe back in the block, and down to gather the split wood up.
+            enter: |w| {
+                do_soon(w, 1, crate::woodcut::stop);
+                do_soon(w, 2, |w| turn_camera(w, -1.2, 2.5, -0.14));
+                do_soon(w, 43, |w| log_wood(w, "454"));
+            },
+            frames: 45,
+            check: None,
+        },
+        Step {
+            name: "455_an_armful",
+            // Up with it: an armful of split wood across the forearms, the keys back.
+            enter: |w| {
+                do_soon(w, 2, |w| turn_camera(w, -1.45, 2.4, -0.1));
+                do_soon(w, 42, |w| log_wood(w, "455"));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "456_stacked",
+            // At the pile, E: the armful laid on top, Imke pays for it, and Vessa likes an
+            // honest job of work.
+            enter: |w| {
+                close_menus(w);
+                let me = wood_spot(w, 1.0, 1.0);
+                if let Some(h) = hero(w) {
+                    flow::place_hero(w, h, me, Vec3::Z);
+                }
+                do_soon(w, 3, |w| {
+                    let (Some(h), Some(p)) = (hero(w), named(w, WOOD_PILE)) else {
+                        tracing::warn!("tour: no hero or {WOOD_PILE}");
+                        return;
+                    };
+                    if !crate::woodcut::stack(w, h, p) {
+                        tracing::warn!("tour: nothing stacked on {WOOD_PILE}");
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.6, 3.4, -0.16));
+                do_soon(w, 34, |w| log_wood(w, "456"));
+            },
+            frames: 36,
+            check: None,
+        },
     ]
 }
 
@@ -10451,6 +10572,28 @@ fn log_night(w: &mut World, tag: &str) {
     let screen = engine_ui::screens::find_screen(w, crate::hud::wait::SCREEN).is_some();
     let beds = crate::beds::summary(w);
     tracing::info!("tour {tag}: hour {hour:?}, sleep screen {screen}; {beds}");
+}
+
+/// Halfbell's chopping block and woodpile (round 53).
+const WOOD_BLOCK: &str = "halfbell chopping block";
+const WOOD_PILE: &str = "halfbell woodpile";
+
+/// A point in Halfbell's yard by the chopping block: `across` m east of where one splitting
+/// on it stands, `along` m on toward the block and the pile (north, +) or back (−).
+fn wood_spot(w: &World, across: f64, along: f64) -> DVec3 {
+    let [x, _, z] = crate::halfbell::CHOPPING_BLOCK;
+    let stand = z - f64::from(engine_anim::build::humanoid::BLOCK_AHEAD);
+    w.resource::<stage::Site>()
+        .at(crate::halfbell::HALFBELL + DVec3::new(x + across, 0.0, stand + along))
+}
+
+/// The hero at the block, the split wood and the pile (round 53).
+fn log_wood(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let wood = crate::woodcut::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {wood}");
 }
 
 /// Round 48's companion.
