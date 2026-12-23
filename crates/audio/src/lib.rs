@@ -169,6 +169,7 @@ pub mod wolves;
 pub mod woods;
 pub mod work;
 pub mod worship;
+pub mod wounded;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -320,6 +321,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<door_hands::DoorHands>()
             .init_resource::<canisters::Canisters>()
             .init_resource::<collapse::Collapses>()
+            .init_resource::<wounded::Woundings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -516,8 +518,11 @@ impl Plugin for AudioPlugin {
                             creeks::creek_sounds,
                             fireworks::show_sounds,
                             door_hands::door_hand_sounds,
-                            canisters::canister_sounds,
-                            collapse::collapse_sounds,
+                            (
+                                canisters::canister_sounds,
+                                collapse::collapse_sounds,
+                                wounded::wounded_sounds,
+                            ),
                                     ),
                                 ),
                             ),
@@ -1018,7 +1023,8 @@ pub struct AudioSettings {
     pub shouldered: bool,
     /// The hurt tended: a body dragged clear by the armpits, turned over, helped up and walked
     /// on, carried on a stretcher (`rescue.rs`); captives hauled up, marched off and cut free
-    /// (`captives.rs`).
+    /// (`captives.rs`); the badly hurt sinking down, breathing hard, dying and getting up
+    /// (`wounded.rs`).
     pub rescue: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).

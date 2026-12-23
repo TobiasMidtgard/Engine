@@ -9340,3 +9340,58 @@ fn a_faint_and_a_sleepers_drop_are_heard_and_a_knockout_and_a_slumped_sleeper_ar
     );
     assert_eq!(app.world.resource::<Collapses>().heard().len(), 3);
 }
+
+#[test]
+fn the_badly_hurt_sink_breathe_hard_and_get_up_and_one_helped_up_is_left_to_the_helper() {
+    use engine_audio::wounded::{Wounded, Woundings};
+    use engine_world::Appearance;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let person = |app: &mut App, x: f64| {
+        app.world
+            .spawn((
+                Appearance::default(),
+                AnimationParams::default(),
+                Transform::from_xyz(x, 0.0, -3.0),
+            ))
+            .id()
+    };
+    let alone = person(&mut app, 1.0);
+    let helped = person(&mut app, -1.0);
+    app.update();
+    let set = |app: &mut App, e: Entity, v: f32| {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set("slumped", v);
+    };
+    set(&mut app, alone, 1.0);
+    set(&mut app, helped, 1.0);
+    // Sat there six seconds: two sinkings, then breathing hard.
+    for _ in 0..(6 * 30) {
+        app.update();
+    }
+    let heard = app.world.resource::<Woundings>().heard().to_vec();
+    assert_eq!(&heard[..2], &[Wounded::Down, Wounded::Down]);
+    assert!(
+        heard[2..].iter().all(|w| *w == Wounded::Breath) && heard.len() >= 4,
+        "{heard:?}"
+    );
+    // Both up: one alone, one helped up by a neighbour.
+    set(&mut app, alone, 0.0);
+    set(&mut app, helped, 0.0);
+    app.world.write_message(AnimationTrigger {
+        entity: helped,
+        name: "help_up".into(),
+    });
+    let n = heard.len();
+    for _ in 0..(3 * 30) {
+        app.update();
+    }
+    assert_eq!(
+        &app.world.resource::<Woundings>().heard()[n..],
+        &[Wounded::Up]
+    );
+}
