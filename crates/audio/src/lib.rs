@@ -77,6 +77,7 @@ pub mod haul;
 pub mod hawkers;
 pub mod hearths;
 pub mod hiding;
+pub mod hobbled;
 pub mod hollow;
 pub mod homes;
 pub mod hunt;
@@ -324,6 +325,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<collapse::Collapses>()
             .init_resource::<wounded::Woundings>()
             .init_resource::<greet::Greetings>()
+            .init_resource::<hobbled::Hobblings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -525,6 +527,7 @@ impl Plugin for AudioPlugin {
                                 collapse::collapse_sounds,
                                 wounded::wounded_sounds,
                                 greet::greet_sounds,
+                                hobbled::hobbled_sounds,
                             ),
                                     ),
                                 ),
@@ -1043,7 +1046,8 @@ pub struct AudioSettings {
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step; a squad's smoke canisters landing and
-    /// hissing (`canisters.rs`).
+    /// hissing (`canisters.rs`); a leg cut out from under a fighter and the knee
+    /// dragged on (`hobbled.rs`).
     pub combat: bool,
     /// Wind in the vegetation around the listener: leaves, conifers, grass, creaking trunks.
     pub woods: bool,

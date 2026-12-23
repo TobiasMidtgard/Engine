@@ -9423,3 +9423,51 @@ fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
         &[Greeting::Handshake]
     );
 }
+
+#[test]
+fn a_hamstrung_fighter_drops_to_the_knee_and_drags_on_and_a_limp_body_does_not() {
+    use engine_audio::hobbled::{Hobbled, Hobblings};
+    use engine_world::animation::Ragdoll;
+    use engine_world::combat::{BodyInjuries, BodyZone};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let fighter = app
+        .world
+        .spawn((BodyInjuries::default(), Transform::from_xyz(1.0, 0.0, -4.0)))
+        .id();
+    let dead = app
+        .world
+        .spawn((
+            BodyInjuries::default(),
+            Ragdoll { weight: 1.0 },
+            Transform::from_xyz(-1.0, 0.0, -4.0),
+        ))
+        .id();
+    app.update();
+    for e in [fighter, dead] {
+        app.world
+            .get_mut::<BodyInjuries>(e)
+            .unwrap()
+            .get_mut(BodyZone::KneeR)
+            .wound = 0.8;
+    }
+    // Then two seconds dragging 1.2 m.
+    app.update();
+    for _ in 0..60 {
+        app.world
+            .get_mut::<Transform>(fighter)
+            .unwrap()
+            .translation
+            .x -= 0.02;
+        app.update();
+    }
+    let heard = app.world.resource::<Hobblings>().heard();
+    assert_eq!(heard[0], Hobbled::GivesOut);
+    let hitches = heard[1..]
+        .iter()
+        .filter(|h| matches!(h, Hobbled::Hitch { .. }))
+        .count();
+    assert_eq!(hitches, 3, "{heard:?}");
+    assert_eq!(heard.len(), 4);
+}
