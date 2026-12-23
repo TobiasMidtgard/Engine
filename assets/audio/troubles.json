@@ -317,6 +317,51 @@
      "rms": 0.044799
     }
    ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/troubles/inspectorj_wood_352208.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.95,
+     "rms": 0.128167
+    }
+   ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/troubles/zimbot_wood_89391.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.0,
+     "rms": 0.082853
+    }
+   ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/troubles/jorickhoofd_wood_178593.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.77,
+     "rms": 0.067673
+    }
+   ]
   }
  ]
 }

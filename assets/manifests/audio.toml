@@ -12268,3 +12268,166 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/owly-bee/sounds/415353/"
 author = "owly-bee"
 
+
+# More takes for spell impacts (fire, stone, water, light) and smashed wood
+# Variety (fire): A flaming torch swung past the microphone, one flame whoosh.
+[[file]]
+path = "audio/foley/spells/kev_durr_fire_426209.ogg"
+url = "https://cdn.freesound.org/previews/426/426209_5415774-hq.ogg"
+sha256 = "f622501f706461459da5f6b8fa4df592ca5cd90349235321f2a4e7d02031e315"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kev_durr/sounds/426209/"
+author = "kev_durr"
+# Variety (fire): A flaming torch moved past the microphone, several flame whooshes.
+[[file]]
+path = "audio/foley/spells/craigsmith_fire_483322.ogg"
+url = "https://cdn.freesound.org/previews/483/483322_2524442-hq.ogg"
+sha256 = "a993a3264632ed456abdcb8c2efe440a54dd9558023da475b17700d177e715ba"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483322/"
+author = "craigsmith"
+# Variety (fire): A real fireball burst recorded outdoors.
+[[file]]
+path = "audio/foley/spells/misosound_fire_251759.ogg"
+url = "https://cdn.freesound.org/previews/251/251759_960618-hq.ogg"
+sha256 = "2229ae9607d324b2772bf44fc97770f7c9cc8d18db2cdb4c9132e39a40ea2d5f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/misosound/sounds/251759/"
+author = "misosound"
+# Variety (fire_long): A propane roofing burner roaring.
+[[file]]
+path = "audio/foley/spells/nickpeeters_fire_long_243763.ogg"
+url = "https://cdn.freesound.org/previews/243/243763_877079-hq.ogg"
+sha256 = "33f741a2e4ca1a034d77b4147ce587aaf8cd4918e6792e1d4c974a3e83f80dc7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/NickPeeters/sounds/243763/"
+author = "NickPeeters"
+# Variety (fire_long): A strong gas-torch roar.
+[[file]]
+path = "audio/foley/spells/aegersum_fire_long_387924.ogg"
+url = "https://cdn.freesound.org/previews/387/387924_4082837-hq.ogg"
+sha256 = "a49807eb22c6654f8700069c07a408d6853e1a54901780420f8e02fbcefc2927"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Aegersum/sounds/387924/"
+author = "Aegersum"
+# Variety (stone): A stone landing on the ground and breaking.
+[[file]]
+path = "audio/foley/spells/soundcollectah_stone_109360.ogg"
+url = "https://cdn.freesound.org/previews/109/109360_1868848-hq.ogg"
+sha256 = "de0d24a54234908a56dc4ca4d8f13ad3ba132d090e16360660a83b626990545c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SoundCollectah/sounds/109360/"
+author = "SoundCollectah"
+# Variety (water): A rock thrown into a lake.
+[[file]]
+path = "audio/foley/spells/lurpsis_water_444017.ogg"
+url = "https://cdn.freesound.org/previews/444/444017_1744434-hq.ogg"
+sha256 = "465fd29146266f14e8164a407ab43994dd7dcadc29fca3c71133ead042012ca4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lurpsis/sounds/444017/"
+author = "lurpsis"
+# Variety (water): A rock thrown into a large lake.
+[[file]]
+path = "audio/foley/spells/tim_kahn_water_628480.ogg"
+url = "https://cdn.freesound.org/previews/628/628480_7037-hq.ogg"
+sha256 = "e56157d9ba8a0c6a4de951d3b848c0ff45420dfe1c0c57cf53d81c264b2630e1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/tim.kahn/sounds/628480/"
+author = "tim.kahn"
+# Variety (water): A heavy rock splashing into a creek.
+[[file]]
+path = "audio/foley/spells/fission9_water_583348.ogg"
+url = "https://cdn.freesound.org/previews/583/583348_9395330-hq.ogg"
+sha256 = "8406938e4c32e325f9b9064b1eaacf054ce8bd0611ed7728aa914b0e0e65a2d2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Fission9/sounds/583348/"
+author = "Fission9"
+# Variety (water): A rock tossed into a mountain lake.
+[[file]]
+path = "audio/foley/spells/rocktopus_water_233426.ogg"
+url = "https://cdn.freesound.org/previews/233/233426_40561-hq.ogg"
+sha256 = "4aceae22f42a0c34663ee74c6e8c871103539979105d6e19e2ec84ef3617a5e3"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Rocktopus/sounds/233426/"
+author = "Rocktopus"
+# Variety (light): A wine glass rim plucked, many ringing pings.
+[[file]]
+path = "audio/foley/spells/zott820_light_209581.ogg"
+url = "https://cdn.freesound.org/previews/209/209581_2558531-hq.ogg"
+sha256 = "738982f6390b329c458b7bf26a8a5deecee6d27e9b1bdb8f1f5ff52e50812ca7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Zott820/sounds/209581/"
+author = "Zott820"
+# Variety (light): Wine glasses toasted together, one clear ping.
+[[file]]
+path = "audio/foley/spells/traveler_light_15297.ogg"
+url = "https://cdn.freesound.org/previews/15/15297_22613-hq.ogg"
+sha256 = "dbc0decc87489d8139080ac49140ca399c38b4fea717d7d6002f953456d2225f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Traveler/sounds/15297/"
+author = "Traveler"
+# Variety (light): A chime bar struck with metal and wooden mallets.
+[[file]]
+path = "audio/foley/spells/the_very_real_horst_light_207556.ogg"
+url = "https://cdn.freesound.org/previews/207/207556_3597112-hq.ogg"
+sha256 = "27bd0c449802f9c92ddfa21d045a3c5806c1e2814fd7f464ce5213ac7befa3ee"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/the_very_Real_Horst/sounds/207556/"
+author = "the_very_Real_Horst"
+# Variety (light): Two metal brandy glasses struck together.
+[[file]]
+path = "audio/foley/spells/tomlija_light_101246.ogg"
+url = "https://cdn.freesound.org/previews/101/101246_1163166-hq.ogg"
+sha256 = "65fc92749811fffc7ad2a96b2958d3a2fdd3e205a93fa42be1adb2bfc3ff25c8"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/101246/"
+author = "Tomlija"
+# Variety (light_long): A singing wine glass played with a wet finger.
+[[file]]
+path = "audio/foley/spells/juskiddink_light_long_62052.ogg"
+url = "https://cdn.freesound.org/previews/62/62052_649468-hq.ogg"
+sha256 = "328463851a624d2d7183f2fcf2f55e84bae2e85d88a52c831c9695446dc6e8b0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/62052/"
+author = "juskiddink"
+# Variety (light_long): A wine glass sung with a wet finger.
+[[file]]
+path = "audio/foley/spells/herbertboland_light_long_30162.ogg"
+url = "https://cdn.freesound.org/previews/30/30162_129090-hq.ogg"
+sha256 = "5b9448625cad6ed99ec3b5ef84ebc1d113ee1f0383647691ebfbd1c8b9fdffc3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/HerbertBoland/sounds/30162/"
+author = "HerbertBoland"
+# Variety (light_long): A Tibetan singing bowl sung with a soft mallet.
+[[file]]
+path = "audio/foley/spells/steffcaffrey_light_long_449950.ogg"
+url = "https://cdn.freesound.org/previews/449/449950_1844073-hq.ogg"
+sha256 = "182536b088e8ea926eb0582db2db608f31a8118d5805f2680e95cf54900f06d3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/steffcaffrey/sounds/449950/"
+author = "steffcaffrey"
+# Variety (wood): Wooden fence panels smashed.
+[[file]]
+path = "audio/foley/troubles/inspectorj_wood_352208.ogg"
+url = "https://cdn.freesound.org/previews/352/352208_5121236-hq.ogg"
+sha256 = "73cde29e0b52850fb83450fa54690b0ff9621adea0578f0874d9403b28228f49"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/352208/"
+author = "InspectorJ"
+# Variety (wood): Wood smashed with a hammer, pieces falling.
+[[file]]
+path = "audio/foley/troubles/zimbot_wood_89391.ogg"
+url = "https://cdn.freesound.org/previews/89/89391_1449999-hq.ogg"
+sha256 = "a4cac586befe28023efbc0e38886646fc457f45d5d80fa882ef6db6afd6fc2ea"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/zimbot/sounds/89391/"
+author = "zimbot"
+# Variety (wood): A wooden plank breaking.
+[[file]]
+path = "audio/foley/troubles/jorickhoofd_wood_178593.ogg"
+url = "https://cdn.freesound.org/previews/178/178593_2888453-hq.ogg"
+sha256 = "6fdf3230b2f7dbef1a71e8e544bfabef4de3a99a241bc09c197488c4032d6a03"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jorickhoofd/sounds/178593/"
+author = "jorickhoofd"
+
