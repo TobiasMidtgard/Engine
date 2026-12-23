@@ -632,7 +632,14 @@ impl Mb {
 
     /// A round bar along `path` with radius `r(t)` (t from 0 to 1 along the path), smooth
     /// normals, optional end caps.
-    fn sweep(&mut self, path: &[Vec3], r: &dyn Fn(f32) -> f32, sides: u32, col: Vec3, caps: bool) {
+    pub(crate) fn sweep(
+        &mut self,
+        path: &[Vec3],
+        r: &dyn Fn(f32) -> f32,
+        sides: u32,
+        col: Vec3,
+        caps: bool,
+    ) {
         if path.len() < 2 {
             return;
         }
@@ -711,7 +718,7 @@ impl Mb {
     }
 
     /// A small sphere.
-    fn ball(&mut self, c: Vec3, r: f32, sides: u32, col: Vec3) {
+    pub(crate) fn ball(&mut self, c: Vec3, r: f32, sides: u32, col: Vec3) {
         let rings = (sides / 2).max(3);
         let profile: Vec<Vec2> = (0..=rings)
             .map(|i| {
@@ -723,7 +730,7 @@ impl Mb {
     }
 
     /// A lumpy blob (plants), smooth normals; small ones are 20 triangles.
-    fn blob(&mut self, c: Vec3, r: Vec3, col: Vec3, seed: u64) {
+    pub(crate) fn blob(&mut self, c: Vec3, r: Vec3, col: Vec3, seed: u64) {
         let fine = !self.far && r.max_element() > 0.06;
         let (verts, idx) = crate::meshgen::icosphere(if fine { 1 } else { 0 });
         let b = self.mesh.vertices.len() as u32;

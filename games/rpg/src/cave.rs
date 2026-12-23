@@ -97,6 +97,11 @@ const BED: f32 = 0.9;
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct CavePart(pub &'static str);
 
+/// Den pieces from [`showcase::bonekit`] waiting for their cave to be seated: they become a
+/// [`showcase::cottage::Cottage`] once it is raised, so their meshes go down at its height.
+#[derive(Component)]
+pub struct DenKit(pub Option<showcase::outbuilding::Kit>);
+
 /// A cave's chest, filled again when the cave fills.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct CaveChest(pub &'static str);
@@ -1182,30 +1187,31 @@ fn contents(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef) {
     }
     // A den is strewn with what its wolves brought home.
     if def.foes.iter().any(|f| f.foe.starts_with("wolf")) {
-        for c in &cave.chambers {
-            for k in 0..(c.size[0] * c.size[1] / 3.0) as u32 {
-                let a = hash01(k as i64, 3, 1, s.id.len() as u64 + 5) * std::f32::consts::TAU;
-                let r = hash01(k as i64, 4, 1, 11).sqrt() * c.size[0].min(c.size[1]) * 0.6;
-                let p = v3(c.at) + Vec3::new(a.cos() * r, 0.05, a.sin() * r);
-                prop(
-                    b.c,
-                    "den bone",
-                    Transform::from_translation(b.p(
-                        f64::from(p.x),
-                        f64::from(p.y),
-                        f64::from(p.z),
-                    ))
-                    .with_rotation(Quat::from_rotation_y(a * 1.7) * Quat::from_rotation_z(1.5)),
-                    Shape::Capsule {
-                        radius: 0.025 + 0.015 * hash01(k as i64, 5, 1, 2),
-                        height: 0.22 + 0.2 * hash01(k as i64, 6, 1, 2),
-                        segments: 6,
-                    },
-                    StandardMaterial::hex(0xd6cbb0).with_roughness(0.85),
-                );
-            }
+        for (i, c) in cave.chambers.iter().enumerate() {
+            let n = (c.size[0] * c.size[1] / 3.0) as usize;
+            let seed = s.id.len() as u64 * 31 + i as u64;
+            den_kit(b, "den bones", v3(c.at), 0.0, |k| {
+                showcase::bonekit::bone_scatter(k, c.size[0] * 1.2, c.size[1] * 1.2, n, seed);
+            });
         }
     }
+}
+
+/// Spawn a den piece from [`showcase::bonekit`] at `at` in the cave's frame, turned `yaw`.
+fn den_kit(
+    b: &mut Builder,
+    name: &str,
+    at: Vec3,
+    yaw: f32,
+    f: impl FnOnce(&mut showcase::outbuilding::Kit),
+) {
+    let mut k = showcase::outbuilding::Kit::new();
+    f(&mut k);
+    b.c.spawn((
+        Name::new(name.to_string()),
+        Transform::from_translation(wp(b, at)).with_rotation(b.turn() * Quat::from_rotation_y(yaw)),
+        DenKit(Some(k)),
+    ));
 }
 
 // --- The look: what the rock dropped and what its keepers left lying -----------------------
@@ -1604,64 +1610,26 @@ fn roots(b: &mut Builder, cave: &CaveDef, carving: &Carving, salt: u64) {
 fn den_leavings(b: &mut Builder, cave: &CaveDef, salt: u64) {
     use std::f32::consts::TAU;
     let r = |k: u32, j: i64| hash01(i64::from(k), j, 13, salt);
-    let sphere = Shape::Sphere {
-        radius: 1.0,
-        segments: 14,
-    };
     if let Some(c) = cave.chamber("bed") {
-        for k in 0..5u32 {
-            let a = r(k, 0) * TAU;
-            let f = 0.2 + 0.45 * r(k, 1);
+        // Three beds round the chamber, each a ring of dragged-in straw trodden hollow.
+        for k in 0..3u32 {
+            let a = (k as f32 + r(k, 0) * 0.6) / 3.0 * TAU;
+            let f = 0.35 + 0.25 * r(k, 1);
             let p = v3(c.at) + Vec3::new(a.cos() * c.size[0] * f, 0.0, a.sin() * c.size[1] * f);
-            lay(
-                b,
-                "den bedding",
-                p,
-                Quat::from_rotation_y(r(k, 2) * TAU),
-                Vec3::new(0.7 + 0.35 * r(k, 3), 0.09, 0.5 + 0.25 * r(k, 4)),
-                sphere,
-                mat(MaterialPreset::Grass, [0.66, 0.55, 0.36]).with_roughness(1.0),
-            );
+            let size = 1.15 + 0.35 * r(k, 3);
+            den_kit(b, "den bedding", p, r(k, 2) * TAU, |kit| {
+                showcase::bonekit::den_bed(kit, size, salt.wrapping_add(u64::from(k)));
+            });
         }
     }
     let Some(c) = cave.chamber("bonepit").or_else(|| cave.chambers.first()) else {
         return;
     };
-    let wool = cloth(0xd8d0bf);
-    let p = v3(c.at) + Vec3::new(c.size[0] * 0.35, 0.0, -c.size[1] * 0.3);
-    lay(
-        b,
-        "den fleece",
-        p,
-        Quat::from_rotation_y(0.7),
-        Vec3::new(0.55, 0.07, 0.42),
-        sphere,
-        wool,
-    );
-    lay(
-        b,
-        "den sheep skull",
-        p + Vec3::new(0.7, 0.07, 0.25),
-        Quat::from_rotation_y(2.1) * Quat::from_rotation_z(0.3),
-        Vec3::new(0.075, 0.07, 0.13),
-        sphere,
-        StandardMaterial::hex(0xd6cbb0).with_roughness(0.85),
-    );
-    for k in 0..14u32 {
-        let a = r(k, 20) * TAU;
-        let f = 0.3 + 0.6 * r(k, 21);
-        let q = v3(c.at) + Vec3::new(a.cos() * c.size[0] * f, 0.0, a.sin() * c.size[1] * f);
-        let w = 0.04 + 0.06 * r(k, 22);
-        lay(
-            b,
-            "den wool tuft",
-            q + Vec3::Y * (w * 0.3),
-            Quat::from_rotation_y(a),
-            Vec3::new(w, w * 0.55, w * 0.8),
-            sphere,
-            wool,
-        );
-    }
+    // The kills: a picked ribcage, the ewe's skull and jaw, her fleece, bones all round.
+    let (w, d) = (c.size[0] * 1.1, c.size[1] * 1.1);
+    den_kit(b, "den bone pit", v3(c.at), 0.4, |kit| {
+        showcase::bonekit::bone_pit(kit, w, d, salt ^ 0x77);
+    });
 }
 
 /// The smugglers' goods along the walls: barrels and crates at the landing and in the store,
@@ -2951,6 +2919,26 @@ pub fn seat(world: &mut World) {
             if part.0 == s.id && parent.is_none() {
                 t.translation.y += dy;
             }
+        }
+        let mut dens = world.query::<(Entity, &CavePart, &mut DenKit)>();
+        let ready: Vec<(Entity, showcase::outbuilding::Kit)> = dens
+            .iter_mut(world)
+            .filter(|(_, part, _)| part.0 == s.id)
+            .filter_map(|(e, _, mut k)| k.0.take().map(|k| (e, k)))
+            .collect();
+        for (e, k) in ready {
+            world
+                .entity_mut(e)
+                .remove::<DenKit>()
+                .insert(showcase::cottage::Cottage {
+                    parts: k.finish(),
+                    look: showcase::cottage::CottageLook {
+                        plaster: 0,
+                        timber: 0,
+                        roof: 0,
+                        slate: false,
+                    },
+                });
         }
         if !rock.tris.is_empty() {
             let meshes = meshes(&rock, &sk, s.id.len() as u64 * 977);

@@ -38,6 +38,7 @@
 //! ships a `demo::spawn_demo` (see `zones.rs`); `TEST_CASES.md` lists every test case and its
 //! owner.
 
+pub mod bonekit;
 mod build;
 mod camera;
 mod census;
