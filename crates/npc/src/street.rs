@@ -14,9 +14,19 @@
 //! * **The cook stand.** On a dry, mild day ([`COOK_IN_100`]), from its hour ([`COOK_H`], home from
 //!   the day's work, before supper) one of the household who is at home and free (the one who
 //!   keeps house first) cooks the supper out of doors: at the stand's front over the pot (param
-//!   `cook`, the ladle stirring, as at a hearth) for a while ([`COOK_S`]), then goes in to eat.
-//!   A neighbour going by may say so ([`BarkLine::SmellsGood`]). Story words `cook_out` and
-//!   `cooked`.
+//!   `cook`, the ladle stirring, as at a hearth) for a while ([`COOK_S`]). A neighbour going by
+//!   may say so ([`BarkLine::SmellsGood`]). Story words `cook_out` and `cooked`.
+//! * **Supper out of doors.** The supper cooked, the household eats it out before the door: a
+//!   trestle table set up a step out from the stand where there is room ([`TABLE_OUT_M`]),
+//!   along the wall, a bench down each side, a bowl and a tankard at each place and the pot in
+//!   the middle. The cook sits down to it first, and the rest of the household come out as
+//!   they are home and free ([`GATHER_MOST_S`]; two at the least, else the cook eats in, four
+//!   at the most) and sit across from each other (`sit`, then `at_table`: the
+//!   forearms on the table), eat (trigger `eat`, a spoonful from the bowl, every
+//!   [`BITE_S`]) and drink (`drink_seated`, every [`DRINK_EVERY`]th), talk by turns with
+//!   their hands, and once in the meal the two at the head drink each other's health (both
+//!   `toast_seated` at once, "Your health!"). After [`SUPPER_S`] (or at the rain) they get up
+//!   and the table is taken in. Story words `supper_out` and `supper_done`.
 //!
 //! In the old towns the street was the household's yard: benches by the doors for sitting
 //! out, tubs and pails on the step, and in the warm months suppers cooked on braziers and
@@ -25,6 +35,7 @@
 //! every house). In the games: the villagers of Kingdom Come: Deliverance on their benches.
 
 use engine_core::prelude::*;
+use engine_render::{MeshRenderer, Shape, StandardMaterial};
 use engine_world::StoryEvent;
 use engine_world::animation::AnimationParams;
 
@@ -64,6 +75,41 @@ pub const GOING_MOST_S: f64 = 60.0;
 /// A neighbour this near (m) may remark on the cooking, this many in a hundred, once a day.
 pub const REMARK_M: f64 = 6.0;
 pub const REMARK_IN_100: u64 = 40;
+/// The supper table as the animation lays it (its `TABLE_HEIGHT`, `TABLE_NEAR`,
+/// `TABLE_DEPTH`, `BOWL_AT`, `TANKARD_AT`): its top this high (m), its near edge this far
+/// before one sat at it (where it stands to sit), this deep; the bowl and the tankard at
+/// these places in the sitter's frame (x right, -z ahead). And how long it is (m).
+pub const TABLE_H: f64 = 0.74;
+pub const TABLE_NEAR_M: f64 = 0.1;
+pub const TABLE_DEPTH_M: f64 = 0.55;
+pub const TABLE_LEN_M: f64 = 1.5;
+pub const BOWL_AT: DVec3 = DVec3::new(0.0, TABLE_H, -0.14);
+pub const TANKARD_AT: DVec3 = DVec3::new(0.25, TABLE_H, -0.1);
+/// The places along the table from its middle (m), two to a side.
+pub const PLACE_ALONG_M: f64 = 0.42;
+/// The table's middle this far out before the stand's front (m), tried in turn, and this far
+/// along the wall either way.
+pub const TABLE_OUT_M: [f64; 3] = [1.6, 2.2, 2.8];
+pub const TABLE_ALONG_M: [f64; 3] = [0.0, 1.4, -1.4];
+/// The supper lasts this long (s, between); those not at the table by this long after it is
+/// laid (s) stay in.
+pub const SUPPER_S: [f64; 2] = [300.0, 480.0];
+pub const GATHER_MOST_S: f64 = 90.0;
+/// Seconds those sat at a supper table wait on after the last came out, for any more.
+pub const WAIT_MORE_S: f64 = 8.0;
+/// Each takes a spoonful this often (s, between), a drink every this many; the animation's
+/// `EAT_SECS`, `DRINK_SEATED_SECS`, `TOAST_SEATED_SECS` (s).
+pub const BITE_S: [f64; 2] = [6.0, 14.0];
+pub const DRINK_EVERY: u32 = 3;
+pub const EAT_SECS: f64 = 5.4;
+pub const DRINK_SECS: f64 = 4.2;
+pub const TOAST_SECS: f64 = 5.4;
+/// The health is drunk this far into the meal.
+pub const TOAST_AT: f64 = 0.3;
+/// Sat down this long (s) before the forearms go on the table.
+pub const SETTLE_S: f64 = 1.2;
+/// Each talks this long at a turn (s, between).
+pub const TALK_S: [f64; 2] = [2.5, 6.0];
 
 fn mix(parts: impl std::hash::Hash) -> u64 {
     crate::errands::mix(parts)
@@ -285,15 +331,86 @@ pub struct Cookout {
     pub face: DVec3,
 }
 
+/// One at a supper out of doors.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Diner {
+    pub who: Entity,
+    pub id: String,
+    /// Where it stands to sit, and the way it faces (the table).
+    pub at: DVec3,
+    pub face: DVec3,
+    /// Sat since when.
+    pub sat: Option<f64>,
+    /// Its next spoonful; spoonfuls and drinks taken; at a spoonful, a drink or a toast till.
+    next: f64,
+    bites: u32,
+    busy_until: f64,
+}
+
+/// Where a supper out of doors is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Meal {
+    /// The table laid, the household coming out to it.
+    Gathering { since: f64 },
+    /// Eating, till then.
+    Eating { since: f64, until: f64 },
+}
+
+/// What is drawn at a supper table's places: (diner, its tankard while on the table, its
+/// bowl).
+type Tankards = Vec<(Entity, Option<Entity>, Entity)>;
+
+/// A household's supper out of doors.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Supper {
+    pub home: String,
+    /// The table's middle on the ground, along its length, and out from the wall.
+    pub table: DVec3,
+    pub along: DVec3,
+    pub out: DVec3,
+    pub diners: Vec<Diner>,
+    pub meal: Meal,
+    pub toasted: bool,
+    /// Who talks (an index into `diners`), and till when.
+    pub talker: Option<usize>,
+    talk_until: f64,
+    turns: u64,
+}
+
+impl Supper {
+    /// The `k`th place at a table (where one stands to sit, the way it faces): across from
+    /// each other in pairs, the first two at the head end.
+    pub fn place(table: DVec3, along: DVec3, out: DVec3, k: usize) -> (DVec3, DVec3) {
+        let side = if k.is_multiple_of(2) { -1.0 } else { 1.0 };
+        let a = if k < 2 { -PLACE_ALONG_M } else { PLACE_ALONG_M };
+        let off = TABLE_DEPTH_M * 0.5 + TABLE_NEAR_M;
+        (table + along * a + out * (side * off), out * -side)
+    }
+
+    pub fn diner(&self, who: Entity) -> Option<&Diner> {
+        self.diners.iter().find(|d| d.who == who)
+    }
+}
+
 /// The town's suppers cooked out of doors.
 #[derive(Resource, Debug, Default)]
 pub struct Cookouts {
     /// Nobody cooks out.
     pub quiet: bool,
-    /// Instead of [`COOK_IN_100`], and of each home's own hour.
+    /// The supper eaten indoors, as before suppers out (a film's before).
+    pub eat_in: bool,
+    /// Instead of [`COOK_IN_100`], and of each home's own hour; instead of [`COOK_S`] and
+    /// [`SUPPER_S`].
     pub cook_in_100: Option<u64>,
     pub start_h: Option<f64>,
+    pub cook_s: Option<f64>,
+    pub supper_s: Option<f64>,
     pub jobs: Vec<Cookout>,
+    pub suppers: Vec<Supper>,
+    /// Animation triggers this step: (who, trigger).
+    pub triggers: Vec<(Entity, &'static str)>,
+    /// Drawn: each supper's table (by home), and the tankards on it (diner, tankard).
+    drawn: Vec<(String, Entity, Tankards)>,
     pub said: Vec<(Entity, DVec3, BarkLine)>,
     left: Vec<Entity>,
     begun: Vec<String>,
@@ -307,8 +424,13 @@ impl Cookouts {
         self.jobs.iter().find(|j| j.cook == who)
     }
 
+    /// The supper out of doors `who` is at.
+    pub fn supper_of(&self, who: Entity) -> Option<&Supper> {
+        self.suppers.iter().find(|s| s.diner(who).is_some())
+    }
+
     pub fn busy(&self, who: Entity) -> bool {
-        self.of(who).is_some()
+        self.of(who).is_some() || self.supper_of(who).is_some()
     }
 
     pub fn let_go(&mut self) -> Vec<Entity> {
@@ -329,9 +451,11 @@ impl Cookouts {
         hour: f64,
         fair: bool,
         now: f64,
+        clear: &mut dyn FnMut(DVec3) -> bool,
         events: &mut Vec<StoryEvent>,
     ) {
         self.now = now;
+        self.triggers.clear();
         if self.day != day {
             self.day = day;
             self.begun.clear();
@@ -384,6 +508,7 @@ impl Cookouts {
         }
         let body = |who: Entity| folk.iter().find(|f| f.who == who);
         let mut gone = Vec::new();
+        let mut cooked: Vec<(String, Entity)> = Vec::new();
         for (k, j) in self.jobs.iter_mut().enumerate() {
             let me = body(j.cook);
             let calm = me.is_some_and(|m| m.calm);
@@ -393,7 +518,9 @@ impl Cookouts {
                     if !calm || !fair || self.quiet || now - since > GOING_MOST_S {
                         gone.push(k);
                     } else if there {
-                        let secs = between(mix((&j.home, day, "cooking")), COOK_S);
+                        let secs = self
+                            .cook_s
+                            .unwrap_or_else(|| between(mix((&j.home, day, "cooking")), COOK_S));
                         j.stage = Stage::Cooking { until: now + secs };
                     }
                 }
@@ -402,6 +529,9 @@ impl Cookouts {
                         gone.push(k);
                     } else if now >= until || !fair {
                         events.push(said("cooked", j.cook, &j.home));
+                        if fair {
+                            cooked.push((j.home.clone(), j.cook));
+                        }
                         gone.push(k);
                     }
                 }
@@ -411,6 +541,86 @@ impl Cookouts {
             let j = self.jobs.remove(k);
             self.left.push(j.cook);
         }
+        // The supper cooked: out to the table with it.
+        for (home, cook) in cooked {
+            if self.eat_in || self.quiet {
+                continue;
+            }
+            let Some(stand) = street.of(&home, PieceKind::CookStand) else {
+                continue;
+            };
+            let mut diners: Vec<&Homebody> = folk
+                .iter()
+                .filter(|f| f.home == home && f.calm && (f.free || f.who == cook))
+                .filter(|f| self.supper_of(f.who).is_none())
+                .collect();
+            diners.sort_by_key(|f| (f.who != cook, mix((&f.id, &home, "place"))));
+            diners.truncate(4);
+            // (The cook sets the table and waits for the rest as they come home; one who
+            // lives alone eats in.)
+            let household = folk.iter().filter(|f| f.home == home && f.calm).count();
+            if diners.is_empty() || household < 2 {
+                continue;
+            }
+            let along = stand.side();
+            let out = stand.front();
+            let Some(table) = TABLE_OUT_M
+                .iter()
+                .flat_map(|&o| TABLE_ALONG_M.iter().map(move |&a| (o, a)))
+                .map(|(o, a)| stand.at + out * (stand.half.y + o) + along * a)
+                .find(|&t| {
+                    // Room for the table, the benches and those sat on them.
+                    let reach = TABLE_DEPTH_M * 0.5 + TABLE_NEAR_M + SEAT_BACK_M + 0.15;
+                    let half = TABLE_LEN_M * 0.5;
+                    [-half, 0.0, half].iter().all(|&x| {
+                        [-reach, 0.0, reach].iter().all(|&z| {
+                            let q = t + along * x + out * z;
+                            !street.near(q, 0.1) && clear(q)
+                        })
+                    })
+                })
+            else {
+                continue;
+            };
+            let diners: Vec<Diner> = diners
+                .iter()
+                .enumerate()
+                .map(|(k, f)| {
+                    let (at, face) = Supper::place(table, along, out, k);
+                    Diner {
+                        who: f.who,
+                        id: f.id.clone(),
+                        at,
+                        face,
+                        sat: None,
+                        next: 0.0,
+                        bites: 0,
+                        busy_until: 0.0,
+                    }
+                })
+                .collect();
+            events.push(StoryEvent {
+                kind: "supper_out".into(),
+                actor: Some(cook),
+                item: "supper".into(),
+                place: home.clone(),
+                amount: diners.len() as f64,
+                ..Default::default()
+            });
+            self.suppers.push(Supper {
+                home,
+                table,
+                along,
+                out,
+                diners,
+                meal: Meal::Gathering { since: now },
+                toasted: false,
+                talker: None,
+                talk_until: 0.0,
+                turns: 0,
+            });
+        }
+        self.tend_suppers(folk, day, fair, now, events);
         // Neighbours going by say so.
         let cooking: Vec<(String, DVec3, Entity)> = self
             .jobs
@@ -436,10 +646,370 @@ impl Cookouts {
         }
     }
 
-    /// Held at the pot once there (where, facing).
+    /// The suppers out of doors this step: sitting down, the meal, getting up.
+    fn tend_suppers(
+        &mut self,
+        folk: &[Homebody],
+        day: u64,
+        fair: bool,
+        now: f64,
+        events: &mut Vec<StoryEvent>,
+    ) {
+        let body = |who: Entity| folk.iter().find(|f| f.who == who);
+        let mut done: Vec<usize> = Vec::new();
+        let (left, said, triggers) = (&mut self.left, &mut self.said, &mut self.triggers);
+        let (quiet, supper_s) = (self.quiet, self.supper_s);
+        // Those at any table (one sits at one table).
+        let taken: Vec<Entity> = self
+            .suppers
+            .iter()
+            .flat_map(|s| s.diners.iter().map(|d| d.who))
+            .collect();
+        for (k, s) in self.suppers.iter_mut().enumerate() {
+            // Those called away or frightened leave the table.
+            s.diners.retain(|d| {
+                let stay = body(d.who).is_some_and(|f| f.calm);
+                if !stay {
+                    left.push(d.who);
+                }
+                stay
+            });
+            for d in &mut s.diners {
+                if d.sat.is_none() && body(d.who).is_some_and(|f| flat(f.pos, d.at) < 0.35) {
+                    d.sat = Some(now);
+                }
+            }
+            let gathering = matches!(s.meal, Meal::Gathering { .. });
+            if !fair || quiet || s.diners.is_empty() || (!gathering && s.diners.len() < 2) {
+                done.push(k);
+                continue;
+            }
+            match s.meal {
+                Meal::Gathering { since } => {
+                    // The rest of the household out to it as they come home and are free.
+                    let coming: Vec<&Homebody> = folk
+                        .iter()
+                        .filter(|f| {
+                            f.home == s.home && f.calm && f.free && s.diner(f.who).is_none()
+                        })
+                        .collect();
+                    for f in coming {
+                        if s.diners.len() >= 4 || taken.contains(&f.who) {
+                            break;
+                        }
+                        let (at, face) = Supper::place(s.table, s.along, s.out, s.diners.len());
+                        s.diners.push(Diner {
+                            who: f.who,
+                            id: f.id.clone(),
+                            at,
+                            face,
+                            sat: None,
+                            next: 0.0,
+                            bites: 0,
+                            busy_until: 0.0,
+                        });
+                    }
+                    let home_folk = folk
+                        .iter()
+                        .filter(|f| f.home == s.home && f.calm)
+                        .count()
+                        .min(4);
+                    // All sat: begun once the whole household is there, or none has come
+                    // a while (those busy or not home yet sup later, indoors).
+                    let last = s
+                        .diners
+                        .iter()
+                        .filter_map(|d| d.sat)
+                        .fold(f64::MIN, f64::max);
+                    let all = s.diners.iter().all(|d| d.sat.is_some())
+                        && (s.diners.len() >= home_folk || now - last > WAIT_MORE_S);
+                    if all || now - since > GATHER_MOST_S {
+                        // Those not come by now stay in.
+                        s.diners.retain(|d| {
+                            if d.sat.is_none() {
+                                left.push(d.who);
+                            }
+                            d.sat.is_some()
+                        });
+                        let secs = supper_s
+                            .unwrap_or_else(|| between(mix((&s.home, day, "supper")), SUPPER_S));
+                        s.meal = Meal::Eating {
+                            since: now,
+                            until: now + secs,
+                        };
+                        for (n, d) in s.diners.iter_mut().enumerate() {
+                            // The first spoonful once the forearms are on the table.
+                            d.next = now + SETTLE_S + 1.0 + 1.5 * n as f64;
+                        }
+                    }
+                }
+                Meal::Eating { since, until } => {
+                    if now >= until {
+                        done.push(k);
+                        continue;
+                    }
+                    // The health, once, the two at the head drinking to each other.
+                    if !s.toasted
+                        && now >= since + (until - since) * TOAST_AT
+                        && s.diners.len() >= 2
+                        && s.diners[..2].iter().all(|d| now >= d.busy_until)
+                    {
+                        s.toasted = true;
+                        for d in &mut s.diners[..2] {
+                            triggers.push((d.who, "toast_seated"));
+                            d.busy_until = now + TOAST_SECS;
+                            d.next = d.next.max(d.busy_until + 1.0);
+                        }
+                        let first = &s.diners[0];
+                        said.push((first.who, first.at, BarkLine::Cheers));
+                    }
+                    // Spoonfuls and drinks, each at its own pace.
+                    for (n, d) in s.diners.iter_mut().enumerate() {
+                        if now < d.next || now < d.busy_until {
+                            continue;
+                        }
+                        d.bites += 1;
+                        let drink = d.bites.is_multiple_of(DRINK_EVERY);
+                        triggers.push((d.who, if drink { "drink_seated" } else { "eat" }));
+                        d.busy_until = now + if drink { DRINK_SECS } else { EAT_SECS };
+                        let h = mix((&s.home, n, d.bites, day, "bite"));
+                        d.next = d.busy_until + between(h, BITE_S);
+                    }
+                    // Talk by turns, one at a time, between mouthfuls.
+                    if now >= s.talk_until {
+                        s.turns += 1;
+                        let h = mix((&s.home, s.turns, day, "talk"));
+                        let n = s.diners.len() as u64;
+                        s.talker = (h % 5 != 0).then_some(((h >> 8) % n) as usize);
+                        s.talk_until = now + between(h >> 16, TALK_S);
+                    }
+                }
+            }
+        }
+        for k in done.into_iter().rev() {
+            let s = self.suppers.remove(k);
+            if let Some(d) = s.diners.first() {
+                events.push(StoryEvent {
+                    kind: "supper_done".into(),
+                    actor: Some(d.who),
+                    item: "supper".into(),
+                    place: s.home.clone(),
+                    ..Default::default()
+                });
+            }
+            self.left.extend(s.diners.iter().map(|d| d.who));
+        }
+    }
+
+    /// Held at the pot once there, or on its place at the supper table (where, facing).
     pub fn held(&self, who: Entity, pos: DVec3) -> Option<(DVec3, DVec3)> {
+        if let Some(d) = self.supper_of(who).and_then(|s| s.diner(who)) {
+            return (flat(pos, d.at) < HOLD_M).then_some((d.at, d.face));
+        }
         let j = self.of(who)?;
         (flat(pos, j.at) < HOLD_M).then_some((j.at, j.face))
+    }
+
+    /// The supper tables: the trestle table, the benches, the pot, and at each place a bowl
+    /// and a tankard (the tankard taken away while it is in the hand: `in_hand`).
+    pub(crate) fn show(&mut self, commands: &mut Commands, in_hand: &dyn Fn(Entity) -> bool) {
+        let wood = StandardMaterial::hex(0x7a5a3a).with_roughness(0.85);
+        let dark = StandardMaterial::hex(0x5a4028).with_roughness(0.9);
+        let crock = StandardMaterial::hex(0x9a6a48).with_roughness(0.7);
+        let pewter = StandardMaterial::hex(0x8c8f92)
+            .with_roughness(0.45)
+            .with_metallic(0.6);
+        let iron = StandardMaterial::hex(0x2c2a28).with_roughness(0.6);
+        let laid: Vec<&Supper> = self.suppers.iter().collect();
+        self.drawn.retain(|(home, root, mugs)| {
+            let keep = laid.iter().any(|s| &s.home == home);
+            if !keep {
+                for (_, m, _) in mugs {
+                    if let Some(m) = m
+                        && let Ok(mut ec) = commands.get_entity(*m)
+                    {
+                        ec.despawn();
+                    }
+                }
+                if let Ok(mut ec) = commands.get_entity(*root) {
+                    ec.despawn();
+                }
+            }
+            keep
+        });
+        let boxed = |commands: &mut Commands,
+                     parent: Entity,
+                     at: DVec3,
+                     half: Vec3,
+                     m: StandardMaterial| {
+            commands.spawn((
+                Transform::from_translation(at),
+                MeshRenderer::new(
+                    Shape::Cuboid {
+                        size: (half * 2.0).to_array(),
+                    },
+                    m,
+                ),
+                ChildOf(parent),
+            ));
+        };
+        for s in &laid {
+            let yaw = (s.out.x as f32).atan2(s.out.z as f32);
+            if !self.drawn.iter().any(|d| d.0 == s.home) {
+                let root = commands
+                    .spawn((
+                        Name::new("supper table"),
+                        Transform {
+                            translation: s.table,
+                            rotation: Quat::from_rotation_y(yaw),
+                            ..Default::default()
+                        },
+                    ))
+                    .id();
+                // In the table's frame: x along it, z out from the wall.
+                let (hl, hd) = (TABLE_LEN_M * 0.5, TABLE_DEPTH_M * 0.5);
+                boxed(
+                    commands,
+                    root,
+                    DVec3::new(0.0, TABLE_H - 0.02, 0.0),
+                    Vec3::new(hl as f32, 0.02, hd as f32),
+                    wood,
+                );
+                // Trestles at the ends, and the stretcher between.
+                for x in [-hl + 0.18, hl - 0.18] {
+                    boxed(
+                        commands,
+                        root,
+                        DVec3::new(x, (TABLE_H - 0.04) * 0.5, 0.0),
+                        Vec3::new(0.03, ((TABLE_H - 0.04) * 0.5) as f32, (hd - 0.06) as f32),
+                        dark,
+                    );
+                }
+                boxed(
+                    commands,
+                    root,
+                    DVec3::new(0.0, 0.25, 0.0),
+                    Vec3::new((hl - 0.2) as f32, 0.025, 0.025),
+                    dark,
+                );
+                // A bench down each side, under the hips of those sat.
+                let seat_h = 0.45;
+                let off = hd + TABLE_NEAR_M + SEAT_BACK_M;
+                for z in [-off, off] {
+                    boxed(
+                        commands,
+                        root,
+                        DVec3::new(0.0, seat_h - 0.025, z),
+                        Vec3::new((hl - 0.05) as f32, 0.025, 0.15),
+                        wood,
+                    );
+                    for x in [-hl + 0.2, hl - 0.2] {
+                        boxed(
+                            commands,
+                            root,
+                            DVec3::new(x, (seat_h - 0.05) * 0.5, z),
+                            Vec3::new(0.025, ((seat_h - 0.05) * 0.5) as f32, 0.12),
+                            dark,
+                        );
+                    }
+                }
+                // The pot from the stand at the far end, clear of the places.
+                commands.spawn((
+                    Transform::from_translation(DVec3::new(hl - 0.24, TABLE_H + 0.07, 0.0)),
+                    MeshRenderer::new(
+                        Shape::Cylinder {
+                            radius: 0.11,
+                            height: 0.14,
+                            segments: 16,
+                        },
+                        iron,
+                    ),
+                    ChildOf(root),
+                ));
+                self.drawn.push((s.home.clone(), root, Vec::new()));
+            }
+            // The tankards: on the table, or in the hand.
+            let Some(entry) = self.drawn.iter_mut().find(|d| d.0 == s.home) else {
+                continue;
+            };
+            entry.2.retain(|(who, m, bowl)| {
+                let keep = s.diner(*who).is_some();
+                if !keep {
+                    for e in m.iter().chain([bowl]) {
+                        if let Ok(mut ec) = commands.get_entity(*e) {
+                            ec.despawn();
+                        }
+                    }
+                }
+                keep
+            });
+            // A bowl at each place, laid as each sits down to it.
+            for d in &s.diners {
+                if entry.2.iter().any(|x| x.0 == d.who) {
+                    continue;
+                }
+                let right = DVec3::new(-d.face.z, 0.0, d.face.x);
+                let w = d.at + right * BOWL_AT.x - d.face * BOWL_AT.z;
+                let rel = w - s.table;
+                let bowl = commands
+                    .spawn((
+                        Transform::from_translation(DVec3::new(
+                            rel.dot(s.along),
+                            BOWL_AT.y + 0.03,
+                            rel.dot(s.out),
+                        )),
+                        MeshRenderer::new(
+                            Shape::Cylinder {
+                                radius: 0.075,
+                                height: 0.06,
+                                segments: 14,
+                            },
+                            crock,
+                        ),
+                        ChildOf(entry.1),
+                    ))
+                    .id();
+                entry.2.push((d.who, None, bowl));
+            }
+            for (who, mug, _) in &mut entry.2 {
+                let Some(d) = s.diner(*who) else {
+                    continue;
+                };
+                let held = in_hand(*who);
+                match (held, *mug) {
+                    (true, Some(m)) => {
+                        if let Ok(mut ec) = commands.get_entity(m) {
+                            ec.despawn();
+                        }
+                        *mug = None;
+                    }
+                    (false, None) => {
+                        let right = DVec3::new(-d.face.z, 0.0, d.face.x);
+                        let w = d.at + right * TANKARD_AT.x - d.face * TANKARD_AT.z;
+                        let id = commands
+                            .spawn((
+                                Name::new("tankard"),
+                                Transform::from_translation(DVec3::new(
+                                    w.x,
+                                    s.table.y + TANKARD_AT.y + 0.065,
+                                    w.z,
+                                )),
+                                MeshRenderer::new(
+                                    Shape::Cylinder {
+                                        radius: 0.045,
+                                        height: 0.13,
+                                        segments: 12,
+                                    },
+                                    pewter,
+                                ),
+                            ))
+                            .id();
+                        *mug = Some(id);
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 }
 
@@ -453,9 +1023,24 @@ fn poses(anim: Option<&mut AnimationParams>, cook: bool) {
     }
 }
 
-/// Off with the cook's ladle.
-pub(crate) fn calm(anim: Option<&mut AnimationParams>) {
-    poses(anim, false);
+/// Off with the cook's ladle; up from the supper table.
+pub(crate) fn calm(mut anim: Option<&mut AnimationParams>) {
+    poses(anim.as_deref_mut(), false);
+    seated(anim.as_deref_mut(), false, false);
+    crate::chat::hands(anim, 0.0, 0);
+}
+
+/// Sat (`sit`), and the forearms on the table (`at_table`); set only when they change.
+fn seated(anim: Option<&mut AnimationParams>, sit: bool, table: bool) {
+    let Some(an) = anim else {
+        return;
+    };
+    for (n, on) in [("sit", sit), ("at_table", table)] {
+        let v = if on { 1.0 } else { 0.0 };
+        if an.get(n) != v {
+            an.set(n, v);
+        }
+    }
 }
 
 /// What one cooking out wants this step.
@@ -464,6 +1049,36 @@ pub(crate) fn cookout_want(
     a: &Around,
     anim: Option<&mut AnimationParams>,
 ) -> Option<Want> {
+    if let Some(s) = c.supper_of(a.me) {
+        let k = s.diners.iter().position(|d| d.who == a.me)?;
+        let d = &s.diners[k];
+        let sat = d.sat.is_some_and(|t| a.now - t >= 0.25);
+        let table = d.sat.is_some_and(|t| a.now - t >= SETTLE_S);
+        let mut anim = anim;
+        poses(anim.as_deref_mut(), false);
+        seated(anim.as_deref_mut(), sat, table);
+        // Its hands while it talks (not with a spoon or a tankard in them).
+        let talking =
+            matches!(s.meal, Meal::Eating { .. }) && s.talker == Some(k) && a.now >= d.busy_until;
+        let kind = (mix((&s.home, s.turns)) % 5) as u8;
+        crate::chat::hands(anim, if talking { 0.7 } else { 0.0 }, kind);
+        let talker = s
+            .talker
+            .and_then(|t| s.diners.get(t))
+            .filter(|t| t.who != a.me);
+        let across = s.diners.get(k ^ 1).filter(|o| o.who != a.me);
+        let look = talker
+            .or(across)
+            .map(|o| o.at + DVec3::Y * 1.15)
+            .unwrap_or(s.table + DVec3::Y * TABLE_H);
+        return Some(Want {
+            activity: Activity::Chore,
+            at: Some(d.at),
+            facing: Some(d.face.as_vec3()),
+            look: Some(look),
+            ..Default::default()
+        });
+    }
     let j = c.of(a.me)?;
     let cooking = matches!(j.stage, Stage::Cooking { .. }) && flat(a.pos, j.at) < THERE_M;
     poses(anim, cooking);
@@ -550,6 +1165,79 @@ mod tests {
     }
 
     #[test]
+    fn a_household_lays_a_table_clear_of_the_stand_and_sits_across_it() {
+        let mut street = Street::default();
+        street.add(piece(
+            PieceKind::CookStand,
+            DVec3::new(0.0, 0.0, 2.0),
+            "t.h",
+        ));
+        let body = |n: u32, x: f64| Homebody {
+            who: e(n),
+            id: format!("p{n}"),
+            pos: DVec3::new(x, 0.0, 0.0),
+            home: "t.h".into(),
+            homemaker: n == 1,
+            child: false,
+            free: true,
+            calm: true,
+        };
+        for eat_in in [false, true] {
+            let mut c = Cookouts {
+                cook_in_100: Some(100),
+                start_h: Some(17.4),
+                cook_s: Some(10.0),
+                eat_in,
+                ..Default::default()
+            };
+            let mut folk = vec![body(1, 0.0), body(2, 1.0), body(3, -1.0)];
+            let mut ev = Vec::new();
+            let mut laid = None;
+            let dt = 1.0 / 30.0;
+            for k in 0..(30 * 120) {
+                let now = k as f64 * dt;
+                c.tend(
+                    &folk,
+                    &street,
+                    1,
+                    17.398 + now / 3600.0,
+                    true,
+                    now,
+                    // The stand's own ground taken.
+                    &mut |q| flat(q, DVec3::new(0.0, 0.0, 2.0)) > 1.0,
+                    &mut ev,
+                );
+                for f in &mut folk {
+                    let to = c
+                        .supper_of(f.who)
+                        .and_then(|s| s.diner(f.who))
+                        .map(|d| d.at)
+                        .or(c.of(f.who).map(|j| j.at));
+                    if let Some(to) = to {
+                        f.pos += (to - f.pos).clamp_length_max(1.4 * dt);
+                    }
+                }
+                laid = laid.or(c.suppers.first().cloned());
+            }
+            if eat_in {
+                assert!(laid.is_none(), "eat_in: in to eat as before");
+                continue;
+            }
+            let s = laid.expect("no table laid");
+            assert_eq!(s.diners.len(), 3);
+            assert!(flat(s.table, DVec3::new(0.0, 0.0, 2.0)) > 1.0);
+            // Two sides of the table, each facing across it.
+            let side = |d: &Diner| (d.at - s.table).dot(s.out).signum();
+            assert_ne!(side(&s.diners[0]), side(&s.diners[1]));
+            for d in &s.diners {
+                assert!(d.face.dot(s.table - d.at) > 0.0);
+            }
+            let kinds: Vec<&str> = ev.iter().map(|e| e.kind.as_str()).collect();
+            assert!(kinds.contains(&"supper_out"), "{kinds:?}");
+        }
+    }
+
+    #[test]
     fn on_a_dry_evening_the_supper_is_cooked_at_the_stand_then_taken_in() {
         let mut street = Street::default();
         street.add(piece(
@@ -595,6 +1283,7 @@ mod tests {
                 hour,
                 true,
                 now,
+                &mut |_| true,
                 &mut ev,
             );
             if let Some(j) = c.of(e(1)) {
@@ -628,7 +1317,16 @@ mod tests {
             start_h: Some(17.4),
             ..Default::default()
         };
-        wet.tend(&[cook.clone()], &street, 2, 17.45, false, 0.0, &mut ev);
+        wet.tend(
+            &[cook.clone()],
+            &street,
+            2,
+            17.45,
+            false,
+            0.0,
+            &mut |_| true,
+            &mut ev,
+        );
         assert!(!wet.busy(e(1)));
     }
 }

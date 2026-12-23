@@ -31,6 +31,9 @@
 //!   listening in the street fold their arms or put their hands on their hips, by their habit
 //!   ([`stance`]), shifting as the talk goes on; so do those standing about, watching a show
 //!   or hearing the crier, and a shopkeeper at its board with nobody to serve.
+//! * **Fidgets.** Everyone awake and out of a talk has the animation's idle fidgets on
+//!   ([`fidget`]): standing still they look round, roll their shoulders, rub their hands now
+//!   and then; in a talk they are off (the nods and gestures are the talk's).
 //!
 //! A handshake and an embrace among equals, a nod (or a bow, a doffed hat) to the rest:
 //! Bremmer & Roodenburg (eds.), *A Cultural History of Gesture* (1991), Roodenburg's chapter
@@ -254,6 +257,20 @@ pub(crate) fn hands_full(an: &AnimationParams) -> bool {
         || an.values.get("chill").copied().unwrap_or(0.0) > 0.3
 }
 
+/// The animation's idle fidgets (`fidget`, 0 or 1: looking round, rolling the shoulders,
+/// rubbing the hands, shading the eyes, brushing a sleeve, a yawn, now and then while
+/// standing still with nothing else played over): up for the ambient, off in a talk (set
+/// only when it changes).
+pub(crate) fn fidget(anim: Option<&mut AnimationParams>, on: bool) {
+    let Some(an) = anim else {
+        return;
+    };
+    let v = if on { 1.0 } else { 0.0 };
+    if an.values.get("fidget").copied().unwrap_or(0.0) != v {
+        an.set("fidget", v);
+    }
+}
+
 /// Sets the stance params (only when they change: setting one allocates).
 pub(crate) fn set_stance(anim: Option<&mut AnimationParams>, s: Stance) {
     let Some(an) = anim else {
@@ -317,6 +334,8 @@ pub struct Chats {
     pub quiet: bool,
     /// Talk without greeting each other, gestures, nods or stances (a film's "before").
     pub bare: bool,
+    /// Nobody fidgets standing about (a film's "before"; see [`fidget`]).
+    pub still: bool,
     /// Animation triggers this step: (who, trigger).
     pub(crate) triggers: Vec<(Entity, &'static str)>,
     /// Nods and head shakes to come: (who, when, trigger).

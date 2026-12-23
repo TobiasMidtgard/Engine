@@ -1314,6 +1314,103 @@ fn at_supper_a_household_cooks_at_its_stand_and_nobody_walks_through_the_furnitu
 }
 
 #[test]
+fn the_supper_cooked_out_is_eaten_out_at_a_table_before_the_door() {
+    use engine_npc::street::{Cookouts, Meal};
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    // At supper (17.5 to 18.5, each keeping it up to 21 minutes early or late): all home.
+    let (mut app, folk) = lagoon_of(furnished(), 17.86, 1.0, 8);
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    {
+        let mut c = app.world.resource_mut::<Cookouts>();
+        c.cook_in_100 = Some(100);
+        c.start_h = Some(17.87);
+        c.cook_s = Some(15.0);
+        c.supper_s = Some(70.0);
+    }
+    let mut cursor = app
+        .world
+        .resource::<Messages<AnimationTrigger>>()
+        .get_cursor();
+    let mut fired: Vec<(Entity, String)> = Vec::new();
+    let (mut most_sat, mut at_table, mut tabled, mut through) = (0usize, false, false, None);
+    for f in 0..(60 * 260) {
+        app.update();
+        fired.extend(
+            cursor
+                .read(app.world.resource::<Messages<AnimationTrigger>>())
+                .map(|t| (t.entity, t.name.clone())),
+        );
+        if f % 15 != 0 {
+            continue;
+        }
+        through = through.or(inside_a_piece(&app, &folk));
+        let c = app.world.resource::<Cookouts>();
+        for s in &c.suppers {
+            let sat: Vec<Entity> = s
+                .diners
+                .iter()
+                .filter(|d| d.sat.is_some() && flat(pos(&app, d.who), d.at) < 0.15)
+                .map(|d| d.who)
+                .collect();
+            most_sat = most_sat.max(sat.len());
+            if matches!(s.meal, Meal::Eating { .. }) {
+                at_table |= sat.iter().all(|&e| {
+                    app.world
+                        .get::<AnimationParams>(e)
+                        .is_some_and(|a| a.get("sit") > 0.5 && a.get("at_table") > 0.5)
+                }) && sat.len() >= 2;
+                // Across from each other at the table, facing it.
+                for d in &s.diners {
+                    let to = (s.table - d.at).with_y(0.0);
+                    assert!(to.length() < 0.9 && to.normalize().dot(d.face) > 0.5);
+                }
+            }
+        }
+        let laid = app
+            .world
+            .query::<&Name>()
+            .iter(&app.world)
+            .any(|n| n.as_str() == "supper table");
+        tabled |= laid && !app.world.resource::<Cookouts>().suppers.is_empty();
+    }
+    let count = |n: &str| fired.iter().filter(|f| f.1 == n).count();
+    eprintln!(
+        "sat {most_sat}; eat {}, drink {}, toast {}",
+        count("eat"),
+        count("drink_seated"),
+        count("toast_seated")
+    );
+    assert!(
+        !told(&app, "supper_out").is_empty(),
+        "never out to the table"
+    );
+    assert!(most_sat >= 2, "nobody sat down to it together");
+    assert!(at_table, "forearms not on the table");
+    assert!(tabled, "no table laid");
+    assert!(count("eat") >= 4 && count("drink_seated") >= 1);
+    // The health, both at once.
+    assert_eq!(count("toast_seated"), 2);
+    assert!(!told(&app, "supper_done").is_empty(), "never done");
+    seconds(&mut app, 1.0);
+    assert!(app.world.resource::<Cookouts>().suppers.is_empty());
+    assert!(
+        !app.world
+            .query::<&Name>()
+            .iter(&app.world)
+            .any(|n| n.as_str() == "supper table" || n.as_str() == "tankard"),
+        "the table left out"
+    );
+    for &e in &folk {
+        if let Some(a) = app.world.get::<AnimationParams>(e) {
+            assert_eq!(a.get("at_table"), 0.0, "still at the table");
+        }
+    }
+    assert_eq!(through, None, "walked through a piece");
+}
+
+#[test]
 fn of_a_fine_evening_a_household_with_a_bench_sits_out_on_it() {
     use engine_npc::evening::Evenings;
     let (mut app, folk) = lagoon_of(furnished(), 18.4, 1.0, 0);

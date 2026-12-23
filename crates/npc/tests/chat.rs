@@ -6,6 +6,7 @@
 //! greet each other as they come up (kin of other households embrace, other grown folk mostly
 //! shake hands, face to face at the greeting's distance); listening, they nod and fold their
 //! arms by habit, the one talking shrugs or points now and then, and they part with a wave.
+//! Standing about they fidget, but not while they talk.
 
 mod town;
 
@@ -572,4 +573,44 @@ fn listening_they_nod_and_fold_their_arms_the_talker_shrugs_and_they_part_with_a
         assert_eq!(param(&app, e, "cross_arms"), 0.0);
         assert_eq!(param(&app, e, "hands_on_hips"), 0.0);
     }
+}
+
+#[test]
+fn standing_about_they_fidget_but_not_while_they_talk() {
+    let mut app = green();
+    let (ia, ib) = pair(true);
+    let a = walker(
+        &mut app,
+        &ia,
+        DVec3::new(-14.0, 0.0, 0.0),
+        DVec3::new(14.0, 0.0, 0.4),
+    );
+    let b = walker(
+        &mut app,
+        &ib,
+        DVec3::new(14.0, 0.0, 0.3),
+        DVec3::new(-14.0, 0.0, 0.0),
+    );
+    // Waiting at their spots before ten: idle, so they look about, rub their hands...
+    seconds(&mut app, 0.5);
+    assert_eq!(param(&app, a, "fidget"), 1.0, "idle and still");
+    assert_eq!(param(&app, b, "fidget"), 1.0);
+    // ...but not once they stop to talk (they gesture instead).
+    let mut met = false;
+    for _ in 0..60 * 20 {
+        app.update();
+        if state(&app, a).chat.is_some() && state(&app, b).chat.is_some() {
+            met = true;
+            break;
+        }
+    }
+    assert!(met, "they never stopped to talk");
+    seconds(&mut app, 0.5);
+    assert_eq!(param(&app, a, "fidget"), 0.0, "fidgeting in a talk");
+    assert_eq!(param(&app, b, "fidget"), 0.0);
+    // Kept still (the film's before), none.
+    app.world.resource_mut::<chat::Chats>().still = true;
+    seconds(&mut app, CHAT_S[1] + 25.0);
+    assert!(state(&app, a).chat.is_none());
+    assert_eq!(param(&app, a, "fidget"), 0.0);
 }

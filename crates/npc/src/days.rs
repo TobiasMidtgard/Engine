@@ -4750,16 +4750,40 @@ pub(crate) fn live_days(
                     f
                 })
                 .collect();
-            law.cookouts
-                .tend(&cooks, &law.street, day, hour, fine, now, &mut events);
+            // (The grid bound only when a supper table is looked for a place for.)
+            let mut clear = |q: DVec3| w.nav.ctx(&w.world, &w.ground, &w.water).walkable(q);
+            law.cookouts.tend(
+                &cooks,
+                &law.street,
+                day,
+                hour,
+                fine,
+                now,
+                &mut clear,
+                &mut events,
+            );
             for (who, at, line) in std::mem::take(&mut law.cookouts.said) {
                 law.barks.say_quietly(now, who, line, at);
+            }
+            for (who, name) in std::mem::take(&mut law.cookouts.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
             }
             for e in law.cookouts.let_go() {
                 if let Ok(mut i) = residents.get_mut(e) {
                     crate::street::calm(i.7.as_deref_mut());
                 }
             }
+            law.cookouts.show(&mut commands, &|e| {
+                residents
+                    .get(e)
+                    .ok()
+                    .and_then(|i| i.7.map(|a| a.get("tankard_in_hand")))
+                    .unwrap_or(0.0)
+                    > 0.5
+            });
         }
         // Fine evenings out of doors: sat by the door, a neighbour over, the children out to
         // play until they are called in.
@@ -7270,6 +7294,10 @@ pub(crate) fn live_days(
                 Stance::Down
             };
             crate::chat::set_stance(anim.as_deref_mut(), s);
+            crate::chat::fidget(
+                anim.as_deref_mut(),
+                !law.chats.still && st.chat.is_none() && st.activity != Activity::Sleep,
+            );
         }
         let on_round = law.night.round_of(me).is_some() && wanted.activity == Activity::Guard;
         // After dark a lantern, out of doors on the move or on watch, at the door or asking.

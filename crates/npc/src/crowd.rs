@@ -1344,6 +1344,15 @@ pub(crate) fn move_crowds(
                 ("clap", clap),
                 ("warm_hands", if warming { 1.0 } else { 0.0 }),
                 ("chill", hunch),
+                // Idle fidgets standing about, calm and not in a talk.
+                (
+                    "fidget",
+                    if matches!(a.mood, Mood::Calm) && !matches!(a.errand, Errand::Chat { .. }) {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                ),
             ] {
                 if an.values.get(name).copied().unwrap_or(0.0) != value {
                     an.set(name, value);
