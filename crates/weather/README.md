@@ -27,7 +27,7 @@ and moves toward the player with the wind. You see the towers on the horizon fir
 picks up as the gust front arrives, then the rain starts, and later it clears again. Clouds,
 rain and the numbers in `WeatherState` all come from one function (`WeatherSim::regime_at`), so
 what you see is what falls. Presets: `clear`, `partly_cloudy`, `overcast`, `showers`, `rain`, `storm`,
-`snow`, `blizzard`, `fog`, `sandstorm`. `Weather::auto` picks new weather by itself; `Weather::forecast`
+`snow`, `blizzard`, `fog`, `sandstorm`, `thunderheads`. `Weather::auto` picks new weather by itself; `Weather::forecast`
 queues changes.
 
 **Air.** Temperature follows the season, the time of day, cloud cover (clouds keep nights
@@ -115,6 +115,25 @@ stays as built, so the fog in its streets ends where they do), and `strength` mu
 light, to hold its own against a stylised night (the Second City, built at about an eighth,
 looks right at `town_scale` 8 and `strength` 2; much over that and the sky lights the town
 more than its lamps do, and from a dark roof the night reads as dusk).
+
+**Thunderheads.** `thunderheads` (also `anvils`, `cumulonimbus`) is a fair, hot day on which
+single thunderstorms stand far apart in the sky, each over its own patch of country, as they
+do over a steppe or a summer sea. A storm is a `StormCell` (`cells.rs`) with a life of about
+an hour: a heap towers up for a quarter of it, reaches the tropopause and spreads an anvil
+that the wind aloft draws out ahead of it (25 km long after half an hour, up to 48), rains
+from the downwind half of its base, and when the rain's own downdraft has choked it the
+tower dissolves from below while the anvil drifts on for three quarters of an hour, fibrous,
+its rain drying up on the way down (virga). Mammatus hang under the anvil a few kilometers
+downwind in the storm's prime. The cells ride the cloud pattern, stand in a moat of clear
+sky, and are painted into the cloud map and a second map for the anvils, so they cast
+shadows, flash, rain on the ground under them and can be watched for an hour from thirty
+kilometers off as from underneath. The anvil is ice: thin by the measure of a water cloud,
+firm and knuckled where it is young, combed into streaks along the wind where it is old.
+`weather.cells` lists them, raises one where a game wants it (a bearing, a distance and an
+age: a spell's storm, a storm over a far city) and clears them. Setting the cloud cover or
+the rain by hand switches them off. Auto weather turns a partly cloudy summer day into
+thunderheads now and then. Far towers and decks also take the low sun on their flanks now:
+the march's long strides used to land inside them, in the dark. Tour stop 32.
 
 **What the weather hides.** The sea of fog and a sandstorm's dust register themselves in
 `engine_world::Obscurance` (`sight.rs`; layers `fog_sea` and `sandstorm`), as they are drawn
@@ -210,6 +229,7 @@ Components: `SunLight`, `MoonLight`, `WeatherShelter` (cover without a collider)
 | `weather.ground` | Set the ground directly: dry, wetness, puddle depth, snow depth (covered ground stays as it is) |
 | `weather.lightning` | Strike at a position, to the ground or inside the cloud; `force: false` throws nothing and starts no fire; answers with where the bolt ends |
 | `weather.sea` | The sea of fog in the low country: on or off, how full, its level and depth, how far one sees in it |
+| `weather.cells` | Thunderstorm cells: list them, raise one by bearing, distance and age, clear them |
 | `weather.glow` | The town's glow on clouds, rain and fog: on or off, its strength, the share of lamp light that goes up, the size of the town it stands for |
 | `weather.presets` | List presets and what they mean |
 
@@ -232,6 +252,10 @@ environment map), `weather precipitation` (rain, snow, splashes, bolts) and `wea
 (puddles, wet ground and snow cover).
 
 ## Known gaps
+
+- A thunderstorm cell has no overshooting dome, pileus or flanking line of its own, and its
+  gust front throws up no shelf cloud (a front's squall line does). Its anvil scatters like
+  a water cloud (ice scatters a little more evenly). Up to eight cells at a time.
 
 - The sea of fog has one level for the whole view, the basin's the player is in: a valley
   beyond the ridge fills to the same height. The sun is dimmed for the whole scene by the fog

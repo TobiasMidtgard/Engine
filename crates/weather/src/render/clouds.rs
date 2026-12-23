@@ -44,6 +44,10 @@ fn precipitation_veil(temperature_c: f32) -> [f32; 4] {
     [at(0), at(1), snow, 0.0]
 }
 
+/// The top of a thunderstorm's anvil over the cloud base, meters (`ANVIL_TOP_M` in
+/// clouds.wgsl).
+const ANVIL_TOP_M: f32 = 9300.0;
+
 /// How far out the air over a lit town is drawn, meters (the glow map's half side).
 const GLOW_AIR_REACH_M: f32 = 4000.0;
 
@@ -122,6 +126,9 @@ struct CloudUniform {
     /// How many times as wide the town it stands for is (`GlowSettings::town_scale`), and
     /// the middle of its lamps from the camera, x and z (m).
     glow_scale: [f32; 4],
+    /// Thunderstorm cells (cells.rs): the way the wind aloft draws their anvils out (world
+    /// x, z), unused, and 1 if the storm map holds an anvil.
+    cells: [f32; 4],
 }
 
 #[repr(C)]
@@ -587,6 +594,8 @@ struct Gpu {
     uniform: wgpu::Buffer,
     celestial: wgpu::Buffer,
     map: wgpu::Texture,
+    /// What thunderstorm cells add over each of the map's texels (`CloudMap::storm`).
+    storm: wgpu::Texture,
     /// The light the lamps send up (glow.rs), with its smaller copies as mip levels.
     glow: wgpu::Texture,
     group: wgpu::BindGroup,
@@ -630,6 +639,8 @@ pub struct CloudFeature {
     noise_ready: bool,
     map_revision: u64,
     glow_revision: u64,
+    /// Whether the storm map holds an anvil.
+    anvils: bool,
     active: bool,
     replace_sky: bool,
     top_m: f32,
@@ -856,6 +867,21 @@ impl RenderFeature for CloudFeature {
             view_formats: &[],
         });
         let map_view = map.create_view(&Default::default());
+        let storm = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("cloud storm map"),
+            size: wgpu::Extent3d {
+                width: crate::cloudmap::MAP_SIZE,
+                height: crate::cloudmap::MAP_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let storm_view = storm.create_view(&Default::default());
         let glow = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("town glow"),
             size: wgpu::Extent3d {
@@ -933,6 +959,7 @@ impl RenderFeature for CloudFeature {
                 float_tex(2, wgpu::TextureViewDimension::D3),
                 float_tex(3, wgpu::TextureViewDimension::D2),
                 float_tex(4, wgpu::TextureViewDimension::D2),
+                float_tex(5, wgpu::TextureViewDimension::D2),
             ],
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -958,6 +985,10 @@ impl RenderFeature for CloudFeature {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(&glow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&storm_view),
                 },
             ],
         });
@@ -1192,6 +1223,7 @@ impl RenderFeature for CloudFeature {
             uniform,
             celestial,
             map,
+            storm,
             glow,
             glow_view,
             glow_air,
@@ -1364,6 +1396,25 @@ impl RenderFeature for CloudFeature {
                     depth_or_array_layers: 1,
                 },
             );
+            gpu.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &g.storm,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                bytemuck::cast_slice(&map.storm),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(map.size * 4),
+                    rows_per_image: Some(map.size),
+                },
+                wgpu::Extent3d {
+                    width: map.size,
+                    height: map.size,
+                    depth_or_array_layers: 1,
+                },
+            );
             let max_type = map
                 .texels
                 .iter()
@@ -1373,6 +1424,11 @@ impl RenderFeature for CloudFeature {
                 .unwrap_or(0) as f32
                 / 255.0;
             self.top_m = cloud_thickness_m(max_type.max(map.background.y));
+            // An anvil with no tower left under it still stands at the tropopause.
+            if map.anvils {
+                self.top_m = self.top_m.max(ANVIL_TOP_M + 100.0);
+            }
+            self.anvils = map.anvils;
             self.map_wet = map.texels.iter().any(|t| t[2] > 0);
         }
 
@@ -1612,6 +1668,10 @@ impl RenderFeature for CloudFeature {
                         (glow.lamps_y - origin.y) as f32,
                     ]
                 }),
+            cells: {
+                let aloft = sim.frame.dir_to_world(sim.wind_aloft());
+                [aloft.x, aloft.y, 0.0, if self.anvils { 1.0 } else { 0.0 }]
+            },
             glow_scale: world.get_resource::<crate::glow::TownGlow>().map_or(
                 [1.0, 0.0, 0.0, 0.0],
                 |glow| {

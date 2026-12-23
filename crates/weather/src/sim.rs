@@ -12,6 +12,7 @@ use engine_core::math::{DQuat, DVec2, DVec3, Rng, Vec2, Vec3, damp, smoothstep};
 use engine_core::prelude::*;
 use engine_world::{FocusPoints, PrecipitationKind, WeatherState, WorldShift};
 
+use crate::cells::StormCell;
 use crate::climate::{self, Climate};
 use crate::presets::{DUST_HEAD, Regime, WeatherPreset, cloud_thickness_m, dust_extinction};
 
@@ -337,6 +338,8 @@ const FRONT_FOLLOWS_WIND: f32 = 0.77;
 /// Fronts are merged into the background once they are this far past where they formed.
 const FRONT_DONE_M: f64 = 220_000.0;
 const MAX_FRONTS: usize = 4;
+/// How far the wind at the tropopause is turned from the wind at the ground, radians.
+const ALOFT_VEER_RAD: f32 = 0.35;
 
 /// The weather at one spot of the cloud map.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -351,6 +354,15 @@ pub struct CloudCell {
     pub density: f32,
     /// Thunderstorm activity 0..1.
     pub storm: f32,
+    /// A thunderstorm's anvil over this spot, 0..1 of a full sheet (cells.rs): ice cloud
+    /// under the tropopause, whatever the cloud below it is.
+    pub anvil: f32,
+    /// How combed out by the wind the anvil is here, 0 firm and thick .. 1 thin fibres.
+    pub fibrous: f32,
+    /// Mammatus hanging under the anvil here, 0..1.
+    pub mammatus: f32,
+    /// The share of the rain here that evaporates before it reaches the ground, 0..1.
+    pub virga: f32,
 }
 
 impl CloudCell {
@@ -465,6 +477,8 @@ pub struct WeatherSim {
     pub base_preset: WeatherPreset,
     /// Fronts in the order they formed (newest last).
     pub fronts: Vec<Front>,
+    /// The single thunderstorm cells standing in the sky (cells.rs).
+    pub cells: Vec<StormCell>,
     /// Weather time, seconds (game time × `Weather::time_scale`).
     pub time_s: f64,
     /// The preset the last front carries (what `Weather::preset` was when it formed).
@@ -503,6 +517,9 @@ pub struct WeatherSim {
     /// The next step sets the air (temperature, humidity, pressure, cloud base) straight to
     /// the regime's instead of easing toward it: the weather was switched everywhere at once.
     snap_air: bool,
+    /// The next step fills the sky with thunderstorm cells of every age, if the weather
+    /// asks for any: it was switched everywhere at once.
+    seed_cells: bool,
 }
 
 impl Default for WeatherSim {
@@ -518,6 +535,7 @@ impl WeatherSim {
             base: regime,
             base_preset: weather.preset,
             fronts: Vec::new(),
+            cells: Vec::new(),
             time_s: 0.0,
             target: weather.preset,
             next_change_s: f64::INFINITY,
@@ -537,6 +555,7 @@ impl WeatherSim {
             squall_lines: weather.squall_lines,
             initialized: false,
             snap_air: false,
+            seed_cells: false,
         }
     }
 
@@ -590,7 +609,59 @@ impl WeatherSim {
                 }
             }
         }
+        if self.has_cells() {
+            let aloft = self.wind_aloft();
+            let d = q - self.cloud_drift;
+            for c in &self.cells {
+                c.paint(&mut cell, d, self.time_s, aloft);
+            }
+        }
         cell
+    }
+
+    /// Cover or rain set by hand holds over the thunderstorm cells too.
+    fn has_cells(&self) -> bool {
+        !self.cells.is_empty()
+            && self.tweaks.cloud_cover.is_none()
+            && self.tweaks.precipitation_mm_h.is_none()
+    }
+
+    /// The way the wind at the tropopause blows (unit, pattern frame): the wind at the
+    /// ground, veered a little as winds do with height. Anvils are drawn out this way.
+    pub fn wind_aloft(&self) -> Vec2 {
+        let (sin, cos) = ALOFT_VEER_RAD.sin_cos();
+        let w = self.air.wind_dir.normalize_or(Vec2::X);
+        Vec2::new(w.x * cos - w.y * sin, w.x * sin + w.y * cos)
+    }
+
+    /// A thunderstorm cell `distance_m` from world X/Z `from` on compass bearing
+    /// `bearing_deg` (0 north = +Z, 90 east = -X), `age_s` old now.
+    pub fn raise_cell(
+        &mut self,
+        from: DVec2,
+        bearing_deg: f32,
+        distance_m: f32,
+        age_s: f32,
+    ) -> StormCell {
+        let b = bearing_deg.to_radians() as f64;
+        let at = from + DVec2::new(-b.sin(), b.cos()) * distance_m as f64;
+        let seed = self.rng.next_u32();
+        let cell = StormCell::new(
+            self.frame.to_pattern(at) - self.cloud_drift,
+            self.time_s,
+            age_s,
+            seed,
+        );
+        if self.cells.len() >= crate::cells::MAX_CELLS {
+            self.cells.remove(0);
+        }
+        self.cells.push(cell);
+        cell
+    }
+
+    /// Where a cell's tower stands now, world X/Z.
+    pub fn cell_place(&self, cell: &StormCell) -> DVec2 {
+        self.frame.to_world(cell.at + self.cloud_drift)
     }
 
     /// Cover or rain set by hand holds over the line too.
@@ -751,6 +822,7 @@ impl WeatherSim {
             self.fronts.clear();
             // Snow switched on at once falls as snow now, not as rain while the air cools.
             self.snap_air = true;
+            self.seed_cells = true;
             return;
         }
         let blowing = self.air.wind_dir.normalize_or(toward);
@@ -849,6 +921,7 @@ pub fn cloud_cell(r: &Regime, drifted: DVec2, seed: u64) -> CloudCell {
         precipitation_mm_h: (r.precipitation_mm_h * rainy * intensity).max(0.0),
         density: r.cloud_density,
         storm: r.storm * smoothstep(0.3, 0.8, cellness.max(1.0 - towering)) * rainy,
+        ..Default::default()
     }
 }
 
@@ -879,6 +952,7 @@ impl WeatherSim {
         self.base_preset = weather.preset;
         self.target = weather.preset;
         self.fronts.clear();
+        self.seed_cells = true;
         self.next_change_s = schedule_next(self, weather);
     }
 }
@@ -930,6 +1004,15 @@ pub fn step(
     sim.retire_fronts();
     sim.tweaks = weather.tweaks;
     sim.squall_lines = weather.squall_lines;
+
+    // Thunderstorm cells: a sky switched to them at once (or begun in them) holds cells of
+    // every age; after that they rise one by one as the old ones die.
+    let asked = sim.regime_at_pattern(focus_q).cells;
+    let drifted = focus_q - sim.cloud_drift;
+    if std::mem::take(&mut sim.seed_cells) {
+        crate::cells::seed(&mut sim.cells, asked, drifted, sim.time_s, &mut sim.rng);
+    }
+    crate::cells::tend(&mut sim.cells, asked, drifted, sim.time_s, &mut sim.rng);
 
     // The weather at the player.
     let regime = sim.regime_at_pattern(focus_q);
@@ -1106,6 +1189,7 @@ fn pick_auto(sim: &mut WeatherSim, climate: &Climate, day_of_year: f32) -> Weath
             (Showers, 1.5),
             (Storm, 1.5),
             (Rain, 1.0),
+            (Thunderheads, 1.0),
         ],
         Showers => &[
             (PartlyCloudy, 3.0),
@@ -1132,6 +1216,8 @@ fn pick_auto(sim: &mut WeatherSim, climate: &Climate, day_of_year: f32) -> Weath
         Fog => &[(Clear, 3.0), (PartlyCloudy, 3.0), (Overcast, 1.0)],
         // A sandstorm is asked for (a desert's game, a spell): it blows itself out.
         Sandstorm => &[(Clear, 2.0), (PartlyCloudy, 3.0)],
+        // An afternoon's storms die with the evening, or grow together into a front.
+        Thunderheads => &[(PartlyCloudy, 3.0), (Clear, 2.0), (Storm, 1.0)],
     };
     let total: f32 = weights.iter().map(|w| w.1).sum();
     let mut pick = sim.rng.f32() * total;
@@ -1148,6 +1234,8 @@ fn pick_auto(sim: &mut WeatherSim, climate: &Climate, day_of_year: f32) -> Weath
         (Storm, true) => Blizzard,
         (Snow, false) => Rain,
         (Blizzard, false) => Storm,
+        // Thunderstorms want a warm day.
+        (Thunderheads, true) => PartlyCloudy,
         (p, _) => p,
     }
 }

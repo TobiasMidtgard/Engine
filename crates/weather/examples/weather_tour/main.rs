@@ -499,6 +499,31 @@ fn shots() -> Vec<Shot> {
             frames: 16,
             face_moon: false,
         },
+        // One thunderstorm 26 km off to the north-east in the last hour of sun: the tower's
+        // sunlit flank, the anvil drawn out to the south by the wind aloft with mammatus
+        // under it, over fair-weather heaps.
+        Shot {
+            name: "32_a_thunderhead_in_the_evening_sun",
+            setup: vec![
+                dry(),
+                (
+                    "weather.set",
+                    json!({"preset": "thunderheads", "transition_s": 0, "wind_from_deg": 0}),
+                ),
+                hour(17.5),
+                advance(60.0),
+                (
+                    "weather.cells",
+                    json!({"clear": true, "raise": {
+                        "bearing_deg": 60, "distance_km": 26, "age_min": 40, "life_min": 70
+                    }}),
+                ),
+            ],
+            eye: DVec3::new(0.0, 30.0, 0.0),
+            target: DVec3::new(-20000.0, 6200.0, 6500.0),
+            frames: 16,
+            face_moon: false,
+        },
     ]
 }
 
@@ -1006,9 +1031,18 @@ fn main() {
                 .unwrap_or_default();
             let glow = call_api(&mut app.world, "weather.glow", json!({})).unwrap_or_default();
             let get = call_api(&mut app.world, "weather.get", json!({})).unwrap_or_default();
+            let sun = app
+                .world
+                .resource::<engine_weather::sky::SkyLights>()
+                .sun_dir;
             println!(
-                "  ev100 {ev}, sun {}°, lamps {} sending up {} lm, sea of fog {}",
-                get["sun_elevation_deg"], glow["lamps"], glow["up_lm"], get["fog_sea"]["fill"]
+                "  ev100 {ev}, sun {}° toward x{:+.2} z{:+.2}, lamps {} sending up {} lm, sea of fog {}",
+                get["sun_elevation_deg"],
+                sun.x,
+                sun.z,
+                glow["lamps"],
+                glow["up_lm"],
+                get["fog_sea"]["fill"]
             );
         }
         if std::env::var("TOUR_GPU").is_ok() {

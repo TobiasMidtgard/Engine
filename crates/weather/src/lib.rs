@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod api;
+pub mod cells;
 pub mod climate;
 pub mod cloudmap;
 pub mod demo;
@@ -359,6 +360,61 @@ mod tests {
         assert!(!names(&app).iter().any(|n| n == sight::FOG_SEA));
     }
 
+    /// Thunderheads: the weather raises single storms, the cloud map holds their anvils,
+    /// a game can raise one where it wants it, and a cover set by hand switches them off.
+    #[test]
+    fn thunderheads_stand_as_single_storms_with_anvils() {
+        let mut app = app();
+        app.update_n(3);
+        call_api(
+            &mut app.world,
+            "weather.set",
+            json!({"preset": "thunderheads", "transition_s": 0}),
+        )
+        .unwrap();
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 60})).unwrap();
+        let listed = call_api(&mut app.world, "weather.cells", json!({})).unwrap();
+        let seeded = listed["cells"].as_array().unwrap().len();
+        assert!((3..=8).contains(&seeded), "{listed}");
+        assert!(app.world.resource::<cloudmap::CloudMap>().anvils);
+
+        // One raised by hand stands where it was asked for.
+        let out = call_api(
+            &mut app.world,
+            "weather.cells",
+            json!({"clear": true, "raise": {"bearing_deg": 90.0, "distance_km": 20.0, "age_min": 30.0}}),
+        )
+        .unwrap();
+        let cells = out["cells"].as_array().unwrap();
+        assert_eq!(cells.len(), 1, "{out}");
+        assert!(
+            (cells[0]["bearing_deg"].as_f64().unwrap() - 90.0).abs() < 0.5,
+            "{out}"
+        );
+        assert!(
+            (cells[0]["distance_km"].as_f64().unwrap() - 20.0).abs() < 0.1,
+            "{out}"
+        );
+        assert_eq!(cells[0]["doing"], "in its prime");
+        // East is -X: a tower stands there, under the anvil's own map, and it rains under it.
+        let sim = app.world.resource::<WeatherSim>();
+        let tower = sim.cell_at(DVec2::new(-20_000.0, 0.0));
+        assert!(tower.coverage > 0.9 && tower.cloud_type > 0.9, "{tower:?}");
+        assert!(tower.anvil > 0.5, "{tower:?}");
+        let map = app.world.resource::<cloudmap::CloudMap>();
+        assert!(map.anvils);
+        assert!(map.storm.iter().any(|t| t[0] > 128));
+        // The player, 20 km off, stands in the dry.
+        assert_eq!(sim.cell_at(DVec2::ZERO).precipitation_mm_h, 0.0);
+
+        // A cloud cover set by hand is the whole sky's: no cells in it.
+        call_api(&mut app.world, "weather.tune", json!({"cloud_cover": 0.1})).unwrap();
+        call_api(&mut app.world, "weather.advance", json!({"seconds": 5})).unwrap();
+        let sim = app.world.resource::<WeatherSim>();
+        assert_eq!(sim.cell_at(DVec2::new(-20_000.0, 0.0)).anvil, 0.0);
+        assert!(!app.world.resource::<cloudmap::CloudMap>().anvils);
+    }
+
     /// Prints the humidity and the mist each preset gives through a day (for tuning).
     #[test]
     #[ignore]
@@ -486,7 +542,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len()
-                == 10
+                == 11
         );
     }
 
@@ -756,7 +812,7 @@ mod tests {
             (cover["set"].as_f64().unwrap() - 0.15).abs() < 1e-6,
             "{cover}"
         );
-        assert_eq!(panel["presets"].as_array().unwrap().len(), 10);
+        assert_eq!(panel["presets"].as_array().unwrap().len(), 11);
         let out = call_api(w, "weather.advance", json!({"seconds": 60})).unwrap();
         // The storm's preset is still in, but the sky and the air are as set.
         assert_eq!(out["here"], "storm", "{out}");

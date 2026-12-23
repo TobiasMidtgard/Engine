@@ -29,6 +29,8 @@ struct Clouds {
                             // its side (m; 0 = no light), the height its lamps stand at over the camera (m)
     glow_scale: vec4<f32>,  // how many times as wide the town it stands for is; the middle of
                             // its lamps from the camera, x and z (m)
+    cells: vec4<f32>,       // thunderstorm cells (cells.rs): the way the wind aloft draws their anvils out (x, z),
+                            // unused, w = 1 if the storm map holds an anvil
 };
 
 @group(1) @binding(0) var<uniform> clouds: Clouds;
@@ -36,6 +38,7 @@ struct Clouds {
 @group(1) @binding(2) var detail_noise: texture_3d<f32>;
 @group(1) @binding(3) var weather_map: texture_2d<f32>;
 @group(1) @binding(4) var town_glow: texture_2d<f32>;
+@group(1) @binding(5) var storm_map: texture_2d<f32>;
 
 fn remap(v: f32, l0: f32, h0: f32, l1: f32, h1: f32) -> f32 {
     return l1 + (v - l0) * (h1 - l1) / (h0 - l0);
@@ -174,9 +177,85 @@ fn shelf_density(p: vec3<f32>, h: f32) -> f32 {
     return smoothstep(0.0, 0.1, roof - up) * smoothstep(0.0, 0.04, up) * SHELF_DENSITY * clouds.front.w;
 }
 
+// --- The anvil of a thunderstorm ---
+// A storm's tower stops at the tropopause and spreads there: a sheet of ice cloud two
+// kilometers deep by the tower, flat on top, that the wind aloft draws out tens of
+// kilometers downwind, thinner and more combed out the farther it has gone. Under it, a few
+// kilometers from the tower, the mammatus hang. The weather's storm cells say where
+// (cells.rs, the storm map: anvil cover, how fibrous, mammatus, virga).
+
+// The anvil's top over the cloud base, meters: the tallest towers' turrets (10 km) stand
+// a few hundred meters over it, as a storm's overshooting top does.
+const ANVIL_TOP_M: f32 = 9300.0;
+// How deep it is by the tower, and at its thin far end, meters.
+const ANVIL_DEEP_M: f32 = 2600.0;
+const ANVIL_THIN_M: f32 = 500.0;
+const ANVIL_FLARE_M: f32 = 1100.0;
+const ANVIL_SHEET: f32 = 0.7;
+// How far the mammatus hang below its underside, meters.
+const MAMMATUS_HANG_M: f32 = 480.0;
+// Ice is thin stuff: the anvil's density by the tower, of a water cloud's 1 (measured: 20
+// per km by a storm's core against a water cloud's 50 to 100, an optical depth of some
+// fifty through it: the sun does not shine through), and at its far end (3 per km, an
+// optical depth of one or two: the sun shows as through a veil).
+const ANVIL_DENSE: f32 = 0.22;
+const ANVIL_FAINT: f32 = 0.035;
+
+// What the storm cells add over camera-relative `xz`.
+fn storm_at(xz: vec2<f32>) -> vec4<f32> {
+    let u = map_uv(xz);
+    if (clouds.map.w < 0.5 || u.z <= 0.0) { return vec4<f32>(0.0); }
+    return textureSampleLevel(storm_map, linear_clamp, u.xy, 0.0) * smoothstep(0.0, 0.04, u.z);
+}
+
+fn anvil_density(p: vec3<f32>, h: f32) -> f32 {
+    if (clouds.cells.w < 0.5) { return 0.0; }
+    // Meters under the anvil's top.
+    let below = clouds.layer.x + ANVIL_TOP_M - h;
+    if (below <= 0.0 || below >= 1.3 * ANVIL_DEEP_M + ANVIL_FLARE_M + MAMMATUS_HANG_M + 100.0) { return 0.0; }
+    let a = storm_at(p.xz);
+    if (a.r <= 0.004) { return 0.0; }
+    let world = p + clouds.noise.xyz;
+    let np = world / clouds.noise.w;
+    // Lumps a few kilometers across break the map's smooth outline; streaks many times
+    // longer than wide, lying along the wind aloft, comb it out where it is old.
+    let lump = textureSampleLevel(shape_noise, linear_repeat, vec3<f32>(np.x, 0.43, np.z) * 0.31 + vec3(0.61, 0.0, 0.27), 0.0).g;
+    let wind = clouds.cells.xy;
+    let along = dot(world.xz, wind);
+    let across = dot(world.xz, vec2<f32>(-wind.y, wind.x));
+    let fibres = textureSampleLevel(shape_noise, linear_repeat,
+        vec3<f32>(along * 0.09, below * 0.6, across * 0.9) / clouds.noise.w + vec3(0.13, 0.77, 0.41), 0.0);
+    let streak = fibres.g * 0.55 + fibres.b * 0.45;
+    // Where it is young its rim stands in knuckles a kilometer or two across.
+    let knuckle = textureSampleLevel(shape_noise, linear_repeat, np * 1.3 + vec3(0.57, 0.21, 0.83), 0.0).b;
+    let rough = mix(lump * 0.6 + knuckle * 0.4, streak, a.g);
+    // The map's cover says the sheet up to ANVIL_SHEET and the tower's flare above it.
+    let flare = saturate((a.r - ANVIL_SHEET) / (1.0 - ANVIL_SHEET));
+    let c = saturate(a.r / ANVIL_SHEET) + (rough - 0.5) * mix(0.45, 1.1, a.g);
+    // A firm rim where it is young, a frayed one where it is old.
+    let body = smoothstep(0.1, mix(0.3, 0.55, a.g), c);
+    if (body <= 0.0) { return 0.0; }
+    var deep = mix(ANVIL_THIN_M, ANVIL_DEEP_M, smoothstep(0.2, 0.9, c) * (1.0 - 0.6 * a.g));
+    // Its underside is no table: it hangs in swells, and in long furrows where it is combed.
+    deep *= 0.7 + 0.6 * rough;
+    // The tower flares into it like a trumpet's bell.
+    deep += ANVIL_FLARE_M * flare * flare * (0.7 + 0.6 * lump);
+    // Mammatus: the underside sags in pouches a kilometer or two across, smooth and round.
+    var soft = 260.0;
+    if (a.b > 0.02) {
+        let pouch = textureSampleLevel(shape_noise, linear_repeat, vec3<f32>(np.x, 0.19, np.z) * 0.62 + vec3(0.33, 0.0, 0.58), 0.0).g;
+        deep += a.b * MAMMATUS_HANG_M * smoothstep(0.3, 0.8, pouch);
+        soft = mix(soft, 70.0, saturate(a.b * 2.0));
+    }
+    let top = smoothstep(0.0, 140.0, below);
+    let bottom = 1.0 - smoothstep(deep - soft, deep, below);
+    let texture = mix(0.75 + 0.5 * lump, 0.35 + 1.3 * streak, a.g);
+    return mix(ANVIL_FAINT, ANVIL_DENSE, smoothstep(0.25, 0.9, c) * (1.0 - 0.5 * a.g)) * body * top * bottom * texture;
+}
+
 // Cloud density (0..1, times the map's density) at camera-relative `p` with altitude `h`.
 fn cloud_density(p: vec3<f32>, h: f32, w: vec4<f32>, with_detail: bool) -> f32 {
-    return max(cloud_body_density(p, h, w, with_detail), shelf_density(p, h));
+    return max(max(cloud_body_density(p, h, w, with_detail), shelf_density(p, h)), anvil_density(p, h));
 }
 
 // The clouds the weather map holds (all but a front's shelf cloud).
@@ -445,18 +524,48 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
             // map's cheaper 2-sample march sees as much cloud toward the light as the screen
             // does (it used to reach only 120 m).
             let first = 1240.0 / (exp2(f32(light_steps)) - 1.0);
+            // Far off the march strides hundreds of meters, and a tower is opaque within
+            // twenty: the sample lands deep inside, where no sunlight is, though what the eye
+            // sees is the tower's skin, in full sun. So a stride many optical depths long
+            // stands for its slab seen from outside. The light is asked for where the ray
+            // came into the cloud (found by halving the stride four times), not at the
+            // sample: asked for at the sample, the lit face came out in terraces, one to
+            // each shell of samples. What is left of the stride between that point and the
+            // skin is not counted against the light (`own`), and the slab returns what a lit
+            // surface of it would (half, for light and eye on the same side).
+            // Without it a thunderhead's flank toward a low sun was as grey as its far side.
+            let slab = smoothstep(1.0, 4.0, sigma * dt);
+            var lp = p;
+            var lh = h;
+            var own_m = dt;
+            if (slab > 0.0 && r.transmittance > 0.3) {
+                var lo = t - dt;
+                var hi = t;
+                for (var k = 0; k < 4; k++) {
+                    let m = 0.5 * (lo + hi);
+                    let pm = dir * m;
+                    if (cloud_density(pm, planet_height(pm), weather_at_smooth(pm.xz), false) > 0.0) {
+                        hi = m;
+                    } else {
+                        lo = m;
+                    }
+                }
+                lp = dir * hi;
+                lh = planet_height(lp);
+                own_m = dt * 0.0625;
+            }
             var od = 0.0;
             var lt = 0.0;
             for (var j = 0; j < light_steps; j++) {
                 let ls = first * exp2(f32(j));
-                let q = p + ldir * (lt + ls * 0.5);
+                let q = lp + ldir * (lt + ls * 0.5);
                 lt += ls;
                 od += cloud_density(q, planet_height(q), weather_at(q.xz), j < 2) * ls;
             }
             // Two coarse samples further out: towers kilometers thick shade themselves.
             for (var j = 0; j < 2; j++) {
                 let ls = 1500.0 * f32(j + 1);
-                let q = p + ldir * (lt + ls * 0.5);
+                let q = lp + ldir * (lt + ls * 0.5);
                 lt += ls;
                 od += cloud_density(q, planet_height(q), weather_at(q.xz), false) * ls * 0.7;
             }
@@ -469,8 +578,9 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
             // The march toward the light skips most detail noise and thins its far samples, so
             // it sees about half the cloud really there: without the doubling, heaps lit from
             // the side or seen from above looked evenly bright, with no shaded flanks.
-            let shade = od * SELF_SHADOW;
-            var light = exp(-shade) * cloud_phase(cos_t, 1.0);
+            let own = min(od, sigma * own_m) * slab;
+            let shade = (od - own) * SELF_SHADOW;
+            var light = exp(-shade) * cloud_phase(cos_t, 1.0) * (1.0 - 0.5 * slab);
             var oa = 0.25;
             var ob = 1.2;
             var oc = 0.5;
@@ -495,7 +605,15 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
             light = max(light, saturate(ldir.y + 0.05) * INV_PI / (1.0 + 0.11 * od) * aureole);
             // Dark edges facing the light ("powder"): fewer photons scattered back out.
             let powder = 1.0 - 0.45 * exp(-sigma * 150.0);
-            let h01 = saturate((h - base) / type_thickness(w.g));
+            // (Heights are the lit point's, as the light is.)
+            var h01 = saturate((lh - base) / type_thickness(w.g));
+            // An anvil hangs kilometers over the heaps the map holds under it: what counts
+            // for its light is how high a sample stands in the sheet, not over those heaps
+            // (taken as over them, all of it was a cloud top under the open sky, and its
+            // underside shone white).
+            if (clouds.cells.w > 0.5 && lh - base > type_thickness(w.g)) {
+                h01 = saturate(1.0 - (base + ANVIL_TOP_M - lh) / ANVIL_DEEP_M);
+            }
             // Rain clouds have dark bellies.
             let belly = 1.0 - 0.55 * saturate(w.b * 6.0) * (1.0 - h01);
             let cover = saturate(w.r * 1.2);
@@ -512,8 +630,8 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
             // On a face turned from the sun that is all the relief there is: without it a storm
             // tower's shaded side was one smooth dark dome.
             let up = normalize(p - frame.planet.xyz);
-            let above = cloud_density(p + up * 120.0, h + 120.0, w, false)
-                + cloud_density(p + up * 360.0, h + 360.0, w, false);
+            let above = cloud_density(lp + up * 120.0, lh + 120.0, w, false)
+                + cloud_density(lp + up * 360.0, lh + 360.0, w, false);
             let sky_seen = mix(0.3, 1.0, exp(-1.5 * above));
             var s = key * light * powder * mix(belly, 1.0, 0.4)
                 + mix(ground_below, sky * sky_seen, sqrt(h01)) * belly * (0.5 + 0.5 * h01) + fill
@@ -695,6 +813,49 @@ fn rain_extinction(w: vec4<f32>, snow: f32) -> f32 {
     return mix(0.00025 * pow(mm_h, 0.65), 0.003 * pow(mm_h, 0.7), snow) * saturate(mm_h * 10.0);
 }
 
+// How far downwind of where it now hangs a streak of rain left the cloud, per meter fallen:
+// the storm travels with the wind aloft and the rain under it lags behind, so its streaks
+// lean.
+const SHAFT_LEAN: f32 = 0.45;
+// How much of the sunlight falling on a storm's rain shaft comes back out of it, over what
+// one scattering gives (drops scatter many times and absorb nothing).
+const RAIN_SUN: f32 = 1.6;
+
+// The rain `t` along `dir` (the weather over it in rgb+a as `weather_at` gives it, and its
+// extinction in the fifth place, here `.w` of the second vector). Under thunderstorm cells
+// the rain hangs in streaks that lean back from the storm's way, thick and thin side by
+// side, and from a dying cell it dries up on the way down (virga); under every other
+// cloud it is the even veil the map says.
+struct RainAt {
+    w: vec4<f32>,
+    sigma: f32,
+}
+
+fn rain_at(dir: vec3<f32>, t: f32, h0: f32, base: f32, snow: f32) -> RainAt {
+    var xz = dir.xz * t;
+    if (clouds.cells.w < 0.5) {
+        let w = weather_at(xz);
+        return RainAt(w, rain_extinction(w, snow));
+    }
+    let h = h0 + dir.y * t;
+    let fallen = clamp(base - h, 0.0, base);
+    xz += clouds.cells.xy * (SHAFT_LEAN * fallen);
+    let w = weather_at(xz);
+    var sigma = rain_extinction(w, snow);
+    if (sigma > 0.0) {
+        let streak = textureSampleLevel(shape_noise, linear_repeat,
+            vec3<f32>(xz.x + clouds.noise.x, 0.0, xz.y + clouds.noise.z) / 5200.0 + vec3(0.21, 0.37, 0.69), 0.0);
+        // (Thinner than the map's even rain by two thirds: a single shaft is seen from the side,
+        // and at the full figure it stood as a solid slab with ruled edges.)
+        sigma *= 0.3 * max(2.8 * (streak.g * 0.6 + streak.b * 0.4) - 0.7, 0.04);
+        let virga = storm_at(xz).a;
+        if (virga > 0.0) {
+            sigma *= mix(1.0, smoothstep(0.25, 0.9, saturate(h / base)), virga);
+        }
+    }
+    return RainAt(w, sigma);
+}
+
 // Rain or snow falling below the clouds: grey curtains in the distance, and in snowfall a
 // white-out a few hundred meters away. Starts a little away from the camera (`clouds.veil`):
 // rain right around the player is particles and fog, snow only the flakes close by.
@@ -752,8 +913,9 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     // line's core is narrower than a far step, and as the steps slid along the rays from one
     // row of pixels to the next, a single sample fell in and out of it: the curtain under a
     // far front came out in level bands.
-    var w_a = weather_at(dir.xz * t0);
-    var s_a = rain_extinction(w_a, snow) * below_base;
+    let first = rain_at(dir, t0, h0, base, snow);
+    var w_a = first.w;
+    var s_a = first.sigma * below_base;
     // The rain the camera sees, each step by its share of `seen`: the weather over it, how
     // far out it is (in meters of rain) and how much of the air in front of it the sun
     // reaches. Its light is worked out from these. Taken at the one spot where the veil
@@ -768,10 +930,12 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
         let a = shaft_edge(i, near, steps, t0, tn, t1, origin, stride);
         let b = shaft_edge(i + 1, near, steps, t0, tn, t1, origin, stride);
         reach[i + 1] = veil_reach(b);
-        let w_m = weather_at(dir.xz * (0.5 * (a + b)));
-        let w_b = weather_at(dir.xz * b);
-        let s_m = rain_extinction(w_m, snow) * below_base;
-        let s_b = rain_extinction(w_b, snow) * below_base;
+        let mid = rain_at(dir, 0.5 * (a + b), h0, base, snow);
+        let end = rain_at(dir, b, h0, base, snow);
+        let w_m = mid.w;
+        let w_b = end.w;
+        let s_m = mid.sigma * below_base;
+        let s_b = end.sigma * below_base;
         let sigma = 0.25 * (s_a + 2.0 * s_m + s_b);
         let open = (1.0 - 0.9 * saturate(w_m.r * 1.2)) * (b - a);
         od[i] = 0.0;
@@ -830,7 +994,30 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     // Under a deck the rain sees the deck above and the darker ground below: a little
     // darker than the deck's underside, less so over fresh snow.
     let below = mix(0.7, 0.9, saturate(frame.surface_open.z * SURFACE_SNOW_SCALE_M * 10.0));
-    let lit = mix(open_sky, deck.rgb * below + frame.ambient.rgb, deck.a);
+    var lit = mix(open_sky, deck.rgb * below + frame.ambient.rgb, deck.a);
+    // The rain shaft of a single storm stands in the open: a low sun shines in under the
+    // anvil and lights it from the side (pale against the dark base, with the sun behind
+    // the eye; a glowing veil, looking toward the sun). A high sun leaves it in the storm's
+    // own shadow, slate grey.
+    if (clouds.cells.w > 0.5) {
+        let at = dir * at_t;
+        let h_at = h0 + dir.y * at_t;
+        let l = clouds.light_dir.xyz;
+        let run = l.xz / max(l.y, 0.03);
+        // Where the light's ray to that rain comes down through the cloud base, and
+        // through the anvils' height.
+        let under = weather_at(at.xz + run * max(base - h_at, 0.0)).r;
+        let anvil = storm_at(at.xz + run * max(base + ANVIL_TOP_M - 0.5 * ANVIL_DEEP_M - h_at, 0.0)).r;
+        let sunlit = (1.0 - smoothstep(0.35, 0.8, under)) * (1.0 - smoothstep(0.1, 0.5, anvil));
+        let phase = 0.6 * 0.0796 + 0.4 * hg(dot(dir, l), 0.7);
+        lit += clouds.light.rgb * key_transmittance(at + vec3<f32>(0.0, 50.0, 0.0)) * (sunlit * phase * RAIN_SUN);
+        // A shaft is streaks side by side, some catching more light than others: lit
+        // evenly, it stood under the storm as a sheet of card.
+        let fell = at.xz + clouds.cells.xy * (SHAFT_LEAN * clamp(base - h_at, 0.0, base));
+        let fine = textureSampleLevel(shape_noise, linear_repeat,
+            vec3<f32>(fell.x + clouds.noise.x, 0.0, fell.y + clouds.noise.z) / 1900.0 + vec3(0.63, 0.11, 0.29), 0.0);
+        lit *= 0.62 + 0.76 * (fine.g * 0.5 + fine.b * 0.5);
+    }
     r.radiance = lit * seen;
     // The air in front dims the veil and adds its own light. Under the deck that air is lit
     // as the veil is, by the deck's grey (dimming alone turned far rain and snow tan); the

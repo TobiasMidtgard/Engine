@@ -32,11 +32,14 @@ pub enum WeatherPreset {
     /// A wall of dust driven by a gale over dry ground (a haboob): day turns to a brown dusk
     /// and you see a street's length.
     Sandstorm,
+    /// A hot afternoon's thunderstorms: single towers with anvils, each raining under
+    /// itself, standing far apart in a sky of small heaps and blue.
+    Thunderheads,
 }
 
 impl WeatherPreset {
     /// Every preset, in a stable order (API listings, UI).
-    pub const ALL: [WeatherPreset; 10] = [
+    pub const ALL: [WeatherPreset; 11] = [
         WeatherPreset::Clear,
         WeatherPreset::PartlyCloudy,
         WeatherPreset::Overcast,
@@ -47,6 +50,7 @@ impl WeatherPreset {
         WeatherPreset::Blizzard,
         WeatherPreset::Fog,
         WeatherPreset::Sandstorm,
+        WeatherPreset::Thunderheads,
     ];
 
     /// Lowercase name used by the API (`"partly_cloudy"`).
@@ -62,6 +66,7 @@ impl WeatherPreset {
             WeatherPreset::Blizzard => "blizzard",
             WeatherPreset::Fog => "fog",
             WeatherPreset::Sandstorm => "sandstorm",
+            WeatherPreset::Thunderheads => "thunderheads",
         }
     }
 
@@ -78,6 +83,7 @@ impl WeatherPreset {
             WeatherPreset::Blizzard => "Blizzard",
             WeatherPreset::Fog => "Fog",
             WeatherPreset::Sandstorm => "Sandstorm",
+            WeatherPreset::Thunderheads => "Thunderheads",
         }
     }
 
@@ -100,6 +106,9 @@ impl WeatherPreset {
             "blizzard" => WeatherPreset::Blizzard,
             "fog" | "foggy" | "mist" => WeatherPreset::Fog,
             "sandstorm" | "duststorm" | "dust" | "haboob" => WeatherPreset::Sandstorm,
+            "thunderheads" | "thunderhead" | "heatstorms" | "anvils" | "cumulonimbus" => {
+                WeatherPreset::Thunderheads
+            }
             _ => return None,
         })
     }
@@ -254,6 +263,23 @@ impl WeatherPreset {
                 dust: 1.0,
                 ..base
             },
+            // The weather between the storms is a fine hot day: the cells bring their own
+            // cloud, rain and lightning (cells.rs).
+            WeatherPreset::Thunderheads => Regime {
+                cloud_cover: 0.23,
+                cloud_density: 0.8,
+                cloud_type: 0.52,
+                precipitation_mm_h: 0.0,
+                wind_speed: 4.0,
+                gustiness: 0.5,
+                temperature_offset_c: 3.0,
+                humidity: 0.5,
+                pressure_offset_hpa: -3.0,
+                fog: 0.0,
+                storm: 0.0,
+                cells: 1.0,
+                ..base
+            },
         }
     }
 }
@@ -289,6 +315,9 @@ pub struct Regime {
     /// Dust and sand the wind carries, 0 clear air .. 1 a sandstorm (see
     /// [`dust_extinction`]).
     pub dust: f32,
+    /// Single thunderstorm cells rising in this weather, 0 none .. 1 a handful in sight at
+    /// any time (cells.rs).
+    pub cells: f32,
 }
 
 impl Default for Regime {
@@ -307,6 +336,7 @@ impl Default for Regime {
             fog: 0.0,
             storm: 0.0,
             dust: 0.0,
+            cells: 0.0,
         }
     }
 }
@@ -330,6 +360,7 @@ impl Regime {
             fog: l(self.fog, other.fog),
             storm: l(self.storm, other.storm),
             dust: l(self.dust, other.dust),
+            cells: l(self.cells, other.cells),
         }
     }
 }

@@ -1,6 +1,6 @@
 //! `weather.*` API functions: what the console, scripts and AI agents call.
 
-use engine_core::math::DVec3;
+use engine_core::math::{DVec2, DVec3};
 use engine_core::prelude::*;
 use engine_world::{FocusPoints, HeatField, SurfaceLayers, WeatherState, WindField};
 use serde_json::{Value, json};
@@ -553,6 +553,80 @@ pub(crate) fn register(app: &mut App) {
                 "max_depth_m": settings.max_depth_m,
                 "sea": sea_status(&sea),
             }))
+        },
+    )
+    .register_api(
+        "weather.cells",
+        "Thunderstorm cells: single storms with a tower, an anvil drawn out downwind and \
+         their own rain and lightning, standing far apart in the sky (the \"thunderheads\" \
+         preset raises them by itself). raise adds one: bearing_deg (compass, 0 north, 90 \
+         east) and distance_km from the player, age_min how long it has been growing (0 a \
+         first tower, 25 in its prime under a long anvil, 50 dying), and optionally \
+         life_min and strength (0..1). clear removes them all. Returns the cells: bearing \
+         and distance from the player, age, life, and what each is doing.",
+        r#"{"raise": {"bearing_deg": 250, "distance_km": 25, "age_min": 25}}"#,
+        |world, args| {
+            let focus = world.resource::<FocusPoints>().primary();
+            let from = DVec2::new(focus.x, focus.z);
+            let mut changed = false;
+            if args.get("clear").and_then(Value::as_bool).unwrap_or(false) {
+                world.resource_mut::<WeatherSim>().cells.clear();
+                changed = true;
+            }
+            if let Some(raise) = args.get("raise") {
+                let bearing = f32_arg(raise, "bearing_deg").unwrap_or(0.0);
+                let far = f32_arg(raise, "distance_km").unwrap_or(25.0).clamp(0.0, 60.0);
+                let age = f32_arg(raise, "age_min").unwrap_or(25.0).clamp(0.0, 180.0);
+                // Before the first step the weather has not begun: begin it, so the cell
+                // is laid out on the pattern the clouds will have.
+                {
+                    let weather = world.resource::<Weather>().clone();
+                    world.resource_mut::<WeatherSim>().begin(&weather);
+                }
+                let mut sim = world.resource_mut::<WeatherSim>();
+                sim.raise_cell(from, bearing, far * 1000.0, age * 60.0);
+                let cell = sim.cells.last_mut().expect("just raised");
+                if let Some(life) = f32_arg(raise, "life_min") {
+                    cell.life_s = life.clamp(10.0, 240.0) * 60.0;
+                }
+                if let Some(strength) = f32_arg(raise, "strength") {
+                    cell.strength = strength.clamp(0.0, 1.0);
+                }
+                changed = true;
+            }
+            if changed {
+                // Seen at once, also while the world's time stands still.
+                world.resource_scope(|world, mut map: Mut<crate::cloudmap::CloudMap>| {
+                    crate::cloudmap::build(&mut map, world.resource::<WeatherSim>());
+                });
+            }
+            let sim = world.resource::<WeatherSim>();
+            let cells: Vec<Value> = sim
+                .cells
+                .iter()
+                .map(|c| {
+                    let to = sim.cell_place(c) - from;
+                    let stage = c.stage(sim.time_s);
+                    let doing = if stage.standing <= 0.1 {
+                        "an anvil drifting off"
+                    } else if stage.fed_s <= 0.0 {
+                        "towering up"
+                    } else if stage.virga > 0.5 {
+                        "raining itself out"
+                    } else {
+                        "in its prime"
+                    };
+                    json!({
+                        "bearing_deg": (-to.x).atan2(to.y).to_degrees().rem_euclid(360.0),
+                        "distance_km": to.length() / 1000.0,
+                        "age_min": c.age_s(sim.time_s) / 60.0,
+                        "life_min": c.life_s / 60.0,
+                        "strength": c.strength,
+                        "doing": doing,
+                    })
+                })
+                .collect();
+            Ok(json!({ "cells": cells }))
         },
     )
     .register_api(

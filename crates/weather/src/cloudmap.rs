@@ -34,6 +34,11 @@ pub struct CloudMap {
     /// Weather time when built.
     pub built_at_s: f64,
     pub texels: Vec<[u8; 4]>,
+    /// What thunderstorm cells add over each texel (cells.rs): anvil cover, how fibrous the
+    /// anvil is, mammatus under it, the share of the rain that evaporates on the way down.
+    pub storm: Vec<[u8; 4]>,
+    /// Whether any texel of [`Self::storm`] holds an anvil.
+    pub anvils: bool,
     /// Weather far beyond the map (coverage, type, precipitation, density).
     pub background: Vec4,
     /// Increases every rebuild (the renderer re-uploads when it changes).
@@ -49,6 +54,8 @@ impl Default for CloudMap {
             drift_at_build: DVec2::ZERO,
             built_at_s: f64::NEG_INFINITY,
             texels: vec![[0; 4]; (MAP_SIZE * MAP_SIZE) as usize],
+            storm: vec![[0; 4]; (MAP_SIZE * MAP_SIZE) as usize],
+            anvils: false,
             background: Vec4::new(0.3, 0.5, 0.0, 0.7),
             revision: 0,
         }
@@ -59,14 +66,23 @@ fn unorm(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 
-fn texel(sim: &WeatherSim, p: DVec2) -> [u8; 4] {
+/// The map's texel and its storm texel for world X/Z `p`.
+fn texel(sim: &WeatherSim, p: DVec2) -> ([u8; 4], [u8; 4]) {
     let c = sim.cell_at(p);
-    [
-        unorm(c.coverage),
-        unorm(c.cloud_type),
-        unorm(c.precipitation_mm_h / MAP_PRECIP_SCALE),
-        unorm(c.density),
-    ]
+    (
+        [
+            unorm(c.coverage),
+            unorm(c.cloud_type),
+            unorm(c.precipitation_mm_h / MAP_PRECIP_SCALE),
+            unorm(c.density),
+        ],
+        [
+            unorm(c.anvil),
+            unorm(c.fibrous),
+            unorm(c.mammatus),
+            unorm(c.virga),
+        ],
+    )
 }
 
 /// Rebuild the map centered on the player.
@@ -83,6 +99,7 @@ pub(crate) struct Rebuild {
     drift: DVec2,
     time_s: f64,
     texels: Vec<[u8; 4]>,
+    storm: Vec<[u8; 4]>,
     next_row: usize,
     /// The map's revision when this started: a newer map (built at once after a world shift)
     /// makes it stale, since its rows were laid out on the old axes.
@@ -101,6 +118,7 @@ impl Rebuild {
             drift: sim.cloud_drift,
             time_s: sim.time_s,
             texels: vec![[0; 4]; size * size],
+            storm: vec![[0; 4]; size * size],
             next_row: 0,
             after: map.revision,
         }
@@ -113,27 +131,29 @@ impl Rebuild {
         let last = (first + rows).min(size);
         self.next_row = last;
         let (origin, cell) = (self.origin, MAP_CELL_M as f64);
-        let texels = &mut self.texels[first * size..last * size];
-        engine_core::tasks::par_chunks_mut(texels, size * 4, |chunk, texels| {
+        // Both texels of a cell side by side while they are filled.
+        let mut both = vec![([0u8; 4], [0u8; 4]); (last - first) * size];
+        engine_core::tasks::par_chunks_mut(&mut both, size * 4, |chunk, texels| {
             for (i, t) in texels.iter_mut().enumerate() {
                 let index = first * size + chunk * size * 4 + i;
                 let (x, y) = ((index % size) as f64, (index / size) as f64);
                 *t = texel(sim, origin + DVec2::new(x + 0.5, y + 0.5) * cell);
             }
         });
+        for (i, (t, s)) in both.into_iter().enumerate() {
+            self.texels[first * size + i] = t;
+            self.storm[first * size + i] = s;
+        }
     }
 
     /// Fill every row left on this thread (a worker's: no fan-out to the frame's pool).
     fn rows_serial(&mut self, sim: &WeatherSim, size: usize) {
         let (origin, cell) = (self.origin, MAP_CELL_M as f64);
-        for (index, t) in self
-            .texels
-            .iter_mut()
-            .enumerate()
-            .skip(self.next_row * size)
-        {
+        for index in self.next_row * size..self.texels.len() {
             let (x, y) = ((index % size) as f64, (index / size) as f64);
-            *t = texel(sim, origin + DVec2::new(x + 0.5, y + 0.5) * cell);
+            let (t, s) = texel(sim, origin + DVec2::new(x + 0.5, y + 0.5) * cell);
+            self.texels[index] = t;
+            self.storm[index] = s;
         }
         self.next_row = size;
     }
@@ -155,6 +175,8 @@ impl Rebuild {
         map.drift_at_build = self.drift;
         map.built_at_s = self.time_s;
         map.texels = self.texels;
+        map.anvils = self.storm.iter().any(|s| s[0] > 0);
+        map.storm = self.storm;
         map.background = background;
         map.revision += 1;
     }
