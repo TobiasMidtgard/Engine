@@ -471,6 +471,7 @@ impl Plugin for AudioPlugin {
                                     knitting::knitting_sounds,
                                     (
                                         torches::torch_sounds,
+                                        torches::torch_burns,
                                         punts::punt_sounds,
                                         floes::floe_sounds,
                                         gates::gate_bars,

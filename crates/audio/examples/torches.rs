@@ -1,8 +1,8 @@
 //! Torches (sound only), at night in a village lane. You hold a pitch torch in your left hand:
 //! you stand (0 to 4 s), walk on down the lane and the flame flares (4 to 8 s), swing it three
-//! times at a wolf (8 to 11 s) and stand again. At 12 s a watchman carrying a torch walks past
+//! times at a wolf (8 to 11 s), the last one into its hide, and stand again. At 12 s a watchman carrying a torch walks past
 //! 3 m off. At 16 s he lights the torch in a wall bracket 4 m ahead of you and walks on; at
-//! 21 s your own torch burns out. `--before`: without the torch sounds.
+//! 21 s your own torch gutters and goes out. `--before`: without the torch sounds.
 //!
 //! ```text
 //! cargo run -p engine_audio --release --example torches -- [out.wav] [--before]
@@ -122,6 +122,7 @@ fn main() {
         vigor: 0.0,
         seed: 3,
     };
+    let wolf = app.world.spawn(Transform::from_xyz(0.4, 0.0, -7.2)).id();
     let mut last_mine = DVec3::ZERO;
     let mut last_his = DVec3::ZERO;
     let mut started = false;
@@ -178,6 +179,15 @@ fn main() {
                 true,
                 dt,
             );
+        }
+        if (t - 10.15).abs() < 0.5 / fps {
+            app.world.write_message(engine_world::StoryEvent {
+                kind: "torch_burned".into(),
+                actor: Some(me),
+                target: Some(wolf),
+                item: "torch".into(),
+                ..Default::default()
+            });
         }
         started = true;
         app.update();

@@ -14,6 +14,11 @@
 //! Recorded takes (`assets/audio/torches.json`): `torch_burn` (a torch burning, close) plays
 //! as a crossfaded bed under the synthesis, `torch_swing` as each swing, `torch_light` as a
 //! torch catches.
+//!
+//! A torch going out (its light dark, or gone: burned down, or put out and away) gutters in a
+//! few sputters and a resin pop, goes with a breathy fwump (`snuff`) and its embers hiss a
+//! moment. A torch thrust into a beast or a man (the RPG's story event `torch_burned`, the
+//! one burned the target) flares with a whoomp and sizzles on hair and hide (`sizzle`).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -46,6 +51,10 @@ const SYNTH_UNDER: f32 = 0.45;
 const SWING_RMS: f32 = 0.04;
 /// A torch catching, RMS.
 const LIGHT_RMS: f32 = 0.06;
+/// A torch going out, its last fwump (RMS).
+const OUT_RMS: f32 = 0.03;
+/// Hair and hide singed by a torch (RMS).
+const SINGE_RMS: f32 = 0.04;
 
 /// Recorded takes (`assets/audio/torches.json`).
 pub fn takes() -> &'static [TakeFile] {
@@ -202,6 +211,52 @@ pub(crate) fn light_sound(fs: f32, seed: u64, rec: &mut Rec) -> Foley {
     f
 }
 
+/// A torch going out: the flame guttering in sputters and a resin pop, a breathy fwump as it
+/// goes, the embers hissing a moment.
+pub(crate) fn out_sound(fs: f32, seed: u64, rec: &mut Rec) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x4f55_5447));
+    let mut t = 0.0;
+    let sputters = rng.range(3.0, 5.0) as usize;
+    for k in 0..sputters {
+        f.burst(
+            t,
+            rng.range(0.05, 0.1),
+            Biquad::lowpass(fs, rng.range(500.0, 900.0), 0.7),
+            0.12 * (1.0 - 0.15 * k as f32),
+            0.01,
+        );
+        t += rng.range(0.07, 0.16);
+    }
+    f.strike(
+        rng.range(0.05, t),
+        0.0008,
+        0.1,
+        crate::foley::modes(fs, rng.range(1_100.0, 1_600.0), &[(1.0, 0.01, 1.0)]),
+    );
+    if !rec.take(&mut f, "snuff", t, OUT_RMS, 0.8) {
+        f.whoosh(t, 0.35, 320.0, 120.0, 0.2);
+    }
+    let h = f.burst(t + 0.1, 0.7, Biquad::highpass(fs, 3_000.0, 0.7), 0.015, 0.2);
+    h.grains = 0.3;
+    f.last(t + 1.0);
+    f
+}
+
+/// A torch thrust into a body: the flame flaring with a whoomp, hair and hide sizzling.
+pub(crate) fn burn_sound(fs: f32, seed: u64, rec: &mut Rec) -> Foley {
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x4255_524e));
+    if !rec.take(&mut f, "torch_swing", 0.0, SWING_RMS * 0.6, 0.5) {
+        f.whoosh(0.0, 0.3, 260.0, 480.0, 0.25);
+    }
+    if !rec.take(&mut f, "sizzle", 0.05, SINGE_RMS, 0.9) {
+        let s = f.burst(0.05, 0.8, Biquad::highpass(fs, 2_500.0, 0.7), 0.05, 0.02);
+        s.grains = 0.6;
+    }
+    f.last(1.1);
+    f
+}
+
 /// One torch heard.
 struct Heard {
     id: VoiceId,
@@ -266,6 +321,7 @@ pub(crate) fn torch_sounds(
     };
     // Every torch light: one rising from dark near the ears is catching.
     let mut caught: Vec<DVec3> = Vec::new();
+    let mut outs: Vec<DVec3> = Vec::new();
     let mut near: Vec<(f64, Entity, DVec3, f32)> = Vec::new();
     for (e, t, l, f, n) in &lights {
         let brazier = n.is_some_and(|n| n.as_str().to_ascii_lowercase().contains("brazier"));
@@ -276,6 +332,9 @@ pub(crate) fn torch_sounds(
         let d = at.distance(ears);
         let lit = l.intensity_lm > 1.0;
         let was = state.lit.insert(e, (lit, now));
+        if !lit && d < REACH_M && was.is_some_and(|w| w.0) {
+            outs.push(at);
+        }
         if !lit || d >= REACH_M {
             continue;
         }
@@ -362,6 +421,10 @@ pub(crate) fn torch_sounds(
         if keep.contains(e) {
             return true;
         }
+        // Gone while burning near the ears: burned down, or put out and away.
+        if lights.get(*e).is_err() && h.last.distance(ears) < REACH_M {
+            outs.push(h.last);
+        }
         audio.stop(h.id, 0.4);
         false
     });
@@ -369,6 +432,7 @@ pub(crate) fn torch_sounds(
         .into_iter()
         .map(|(at, full)| (at, full, "torch.swing", 0.1))
         .chain(caught.into_iter().map(|at| (at, 1.0, "torch.light", 0.1)))
+        .chain(outs.into_iter().map(|at| (at, 1.0, "torch.out", 0.05)))
     {
         let seed = audio.next_seed();
         let mut rec = Rec {
@@ -376,10 +440,10 @@ pub(crate) fn torch_sounds(
             wait,
             rng: Noise::new(seed ^ 0x5245_4321),
         };
-        let f = if name == "torch.swing" {
-            swing_sound(fs, seed, full, &mut rec)
-        } else {
-            light_sound(fs, seed, &mut rec)
+        let f = match name {
+            "torch.swing" => swing_sound(fs, seed, full, &mut rec),
+            "torch.out" => out_sound(fs, seed, &mut rec),
+            _ => light_sound(fs, seed, &mut rec),
         };
         let id = audio.play_boxed(
             Box::new(f),
@@ -391,6 +455,61 @@ pub(crate) fn torch_sounds(
                 position: Some(at),
                 name: name.into(),
                 loudness: loud,
+            });
+        }
+    }
+}
+
+/// Torches thrust into beasts and men heard (the RPG's `torch_burned`).
+pub(crate) fn torch_burns(
+    mut audio: ResMut<Audio>,
+    settings: Res<AudioSettings>,
+    mut stories: MessageReader<engine_world::StoryEvent>,
+    places: Query<&GlobalTransform>,
+    mut recordings: ResMut<Recordings>,
+    mut cues: MessageWriter<AudioCue>,
+) {
+    if !audio.is_running() || !settings.torches {
+        stories.clear();
+        return;
+    }
+    let ears = audio.listener_position();
+    let fs = audio.sample_rate();
+    let wait = audio.is_offline();
+    for s in stories.read() {
+        if s.kind != "torch_burned" {
+            continue;
+        }
+        let Some(at) = s
+            .target
+            .or(s.actor)
+            .and_then(|e| places.get(e).ok())
+            .map(|t| t.translation() + DVec3::Y * 1.0)
+        else {
+            continue;
+        };
+        if at.distance(ears) >= REACH_M * 2.0 {
+            continue;
+        }
+        let seed = audio.next_seed();
+        let mut rec = Rec {
+            recordings: &mut recordings,
+            wait,
+            rng: Noise::new(seed ^ 0x5349_5a5a),
+        };
+        let f = burn_sound(fs, seed, &mut rec);
+        let id = audio.play_boxed(
+            Box::new(f),
+            PlayOptions::at(at)
+                .range(1.0, 2.0 * REACH_M as f32)
+                .reverb(0.15),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: "torch.burned".into(),
+                loudness: 0.15,
             });
         }
     }
@@ -427,6 +546,30 @@ mod tests {
         out.set_param("vigor", 0.0);
         let gone = rms(&render(&mut out, 2.0)[(FS as usize)..]);
         assert!(gone < quiet * 0.05, "{gone}");
+    }
+
+    #[test]
+    fn a_torch_going_out_and_one_burning_a_beast_are_heard_and_none_clip() {
+        let mut recordings = Recordings::default();
+        for k in 0..2 {
+            let mut rec = Rec {
+                recordings: &mut recordings,
+                wait: false,
+                rng: Noise::new(5),
+            };
+            let mut f = if k == 0 {
+                out_sound(FS, 7, &mut rec)
+            } else {
+                burn_sound(FS, 7, &mut rec)
+            };
+            let mut buf = vec![0.0f32; (2.5 * FS) as usize];
+            let n = f.fill(&mut buf);
+            let peak = buf[..n].iter().fold(0.0f32, |a, v| a.max(v.abs()));
+            assert!(
+                n > (0.5 * FS) as usize && peak > 0.01 && peak < 0.99,
+                "{k}: {n} {peak}"
+            );
+        }
     }
 
     #[test]
