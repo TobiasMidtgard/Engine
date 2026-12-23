@@ -380,6 +380,181 @@
      "rms": 0.13459
     }
    ]
+  },
+  {
+   "species": "applause",
+   "calls": [
+    "applause"
+   ],
+   "file": "audio/foley/buskers/thaighaudio_applause_478411.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2,
+     "end": 6,
+     "rms": 0.041571
+    },
+    {
+     "start": 7,
+     "end": 11,
+     "rms": 0.049037
+    },
+    {
+     "start": 11,
+     "end": 15,
+     "rms": 0.035577
+    }
+   ]
+  },
+  {
+   "species": "applause",
+   "calls": [
+    "applause"
+   ],
+   "file": "audio/foley/buskers/thaighaudio_applause_478414.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.6,
+     "end": 5.6,
+     "rms": 0.028356
+    },
+    {
+     "start": 5.6,
+     "end": 9.6,
+     "rms": 0.040644
+    }
+   ]
+  },
+  {
+   "species": "applause",
+   "calls": [
+    "applause"
+   ],
+   "file": "audio/foley/buskers/joedeshon_applause_119024.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.9,
+     "end": 4.9,
+     "rms": 0.095034
+    },
+    {
+     "start": 6,
+     "end": 10,
+     "rms": 0.06157
+    },
+    {
+     "start": 12,
+     "end": 16,
+     "rms": 0.058166
+    }
+   ]
+  },
+  {
+   "species": "applause",
+   "calls": [
+    "applause"
+   ],
+   "file": "audio/foley/buskers/tomlija_applause_100904.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 4,
+     "rms": 0.135084
+    },
+    {
+     "start": 4,
+     "end": 8,
+     "rms": 0.050445
+    },
+    {
+     "start": 8,
+     "end": 12,
+     "rms": 0.036836
+    }
+   ]
+  },
+  {
+   "species": "kids_laugh",
+   "calls": [
+    "kids_laugh"
+   ],
+   "file": "audio/foley/buskers/craigsmith_kids_laugh_479837.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 1.6,
+     "rms": 0.042077
+    },
+    {
+     "start": 3.7,
+     "end": 6.9,
+     "rms": 0.055432
+    },
+    {
+     "start": 7.6,
+     "end": 9.3,
+     "rms": 0.055686
+    },
+    {
+     "start": 9.8,
+     "end": 11.5,
+     "rms": 0.032019
+    }
+   ]
+  },
+  {
+   "species": "kids_laugh",
+   "calls": [
+    "kids_laugh"
+   ],
+   "file": "audio/foley/buskers/medyk3d_kids_laugh_616085.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.8,
+     "rms": 0.099008
+    },
+    {
+     "start": 2.9,
+     "end": 4.45,
+     "rms": 0.074005
+    }
+   ]
+  },
+  {
+   "species": "kids_laugh",
+   "calls": [
+    "kids_laugh"
+   ],
+   "file": "audio/foley/buskers/medyk3d_kids_laugh_616086.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.1,
+     "end": 3.0,
+     "rms": 0.08093
+    }
+   ]
+  },
+  {
+   "species": "kids_laugh",
+   "calls": [
+    "kids_laugh"
+   ],
+   "file": "audio/foley/buskers/medyk3d_kids_laugh_616087.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 2.9,
+     "rms": 0.05389
+    }
+   ]
   }
  ]
 }

@@ -636,6 +636,46 @@
      "rms": 0.021357
     }
    ]
+  },
+  {
+   "species": "quench",
+   "calls": [
+    "quench"
+   ],
+   "file": "audio/foley/crafting/jorickhoofd_quench_170736.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.55,
+     "rms": 0.075332
+    },
+    {
+     "start": 0.65,
+     "end": 2.8,
+     "rms": 0.030414
+    },
+    {
+     "start": 3.4,
+     "end": 3.95,
+     "rms": 0.062049
+    },
+    {
+     "start": 4.1,
+     "end": 4.9,
+     "rms": 0.08171
+    },
+    {
+     "start": 5.05,
+     "end": 5.9,
+     "rms": 0.070963
+    },
+    {
+     "start": 6.8,
+     "end": 7.36,
+     "rms": 0.070136
+    }
+   ]
   }
  ]
 }

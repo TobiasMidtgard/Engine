@@ -715,6 +715,66 @@
      "rms": 0.019
     }
    ]
+  },
+  {
+   "species": "arrow_hit",
+   "calls": [
+    "arrow_hit"
+   ],
+   "file": "audio/foley/shots/ali_6868_arrow_hit_384911.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 1.0,
+     "rms": 0.098089
+    }
+   ]
+  },
+  {
+   "species": "arrow_hit",
+   "calls": [
+    "arrow_hit"
+   ],
+   "file": "audio/foley/shots/ali_6868_arrow_hit_384912.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.5,
+     "rms": 0.05122
+    }
+   ]
+  },
+  {
+   "species": "arrow_hit",
+   "calls": [
+    "arrow_hit"
+   ],
+   "file": "audio/foley/shots/ali_6868_arrow_hit_384913.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.08,
+     "end": 0.375,
+     "rms": 0.076389
+    }
+   ]
+  },
+  {
+   "species": "bow_draw",
+   "calls": [
+    "bow_draw"
+   ],
+   "file": "audio/foley/shots/brendan89_bow_draw_321554.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 2.3,
+     "rms": 0.004868
+    }
+   ]
   }
  ]
 }

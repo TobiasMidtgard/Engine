@@ -779,6 +779,156 @@
      "crest": 9.3
     }
    ]
+  },
+  {
+   "species": "punch_body",
+   "calls": [
+    "punch_body"
+   ],
+   "file": "audio/foley/merry/kinoton_punch_body_586841.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.52,
+     "end": 1.0,
+     "rms": 0.079314
+    },
+    {
+     "start": 2.54,
+     "end": 3.01,
+     "rms": 0.094578
+    },
+    {
+     "start": 4.54,
+     "end": 5.02,
+     "rms": 0.102637
+    },
+    {
+     "start": 6.54,
+     "end": 7.02,
+     "rms": 0.088446
+    },
+    {
+     "start": 8.52,
+     "end": 9.0,
+     "rms": 0.114602
+    },
+    {
+     "start": 10.56,
+     "end": 11.04,
+     "rms": 0.099104
+    },
+    {
+     "start": 12.53,
+     "end": 12.97,
+     "rms": 0.099225
+    }
+   ]
+  },
+  {
+   "species": "punch_body",
+   "calls": [
+    "punch_body"
+   ],
+   "file": "audio/foley/merry/craigsmith_punch_body_483272.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 1.2,
+     "rms": 0.047226
+    },
+    {
+     "start": 3.05,
+     "end": 3.55,
+     "rms": 0.058037
+    },
+    {
+     "start": 5.45,
+     "end": 5.95,
+     "rms": 0.050924
+    },
+    {
+     "start": 7.9,
+     "end": 8.4,
+     "rms": 0.046012
+    }
+   ]
+  },
+  {
+   "species": "punch_body",
+   "calls": [
+    "punch_body"
+   ],
+   "file": "audio/foley/merry/soleilmadrid_punch_body_344394.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.458,
+     "rms": 0.140616
+    }
+   ]
+  },
+  {
+   "species": "punch_body",
+   "calls": [
+    "punch_body"
+   ],
+   "file": "audio/foley/merry/iesp_punch_body_340036.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 4.02,
+     "end": 4.5,
+     "rms": 0.036848
+    },
+    {
+     "start": 7.54,
+     "end": 7.9,
+     "rms": 0.018394
+    },
+    {
+     "start": 8.2,
+     "end": 8.57,
+     "rms": 0.023315
+    },
+    {
+     "start": 10.55,
+     "end": 10.9,
+     "rms": 0.018255
+    },
+    {
+     "start": 14.02,
+     "end": 14.5,
+     "rms": 0.016236
+    },
+    {
+     "start": 18.1,
+     "end": 18.4,
+     "rms": 0.022353
+    },
+    {
+     "start": 21.3,
+     "end": 21.78,
+     "rms": 0.018709
+    },
+    {
+     "start": 25.0,
+     "end": 25.4,
+     "rms": 0.034175
+    },
+    {
+     "start": 25.74,
+     "end": 26.03,
+     "rms": 0.02012
+    },
+    {
+     "start": 26.04,
+     "end": 26.41,
+     "rms": 0.028709
+    }
+   ]
   }
  ],
  "_about": "Merry room takes (engine_audio::merry): toast_clink, toast_cheer, fight_crowd (a bed), fight_ooh, fight_roar, punch_body, bodyfall_wood, small_applause. Cut by scratchpad r122/cut.py; transient species (clinks, punches, falls) store rms = peak/10."

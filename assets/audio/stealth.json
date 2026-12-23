@@ -529,6 +529,121 @@
      "rms": 0.053428
     }
    ]
+  },
+  {
+   "species": "laugh_f",
+   "calls": [
+    "laugh_f"
+   ],
+   "file": "audio/foley/stealth/moxobna_laugh_f_72695.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.92,
+     "end": 2.39,
+     "rms": 0.127483
+    },
+    {
+     "start": 6.66,
+     "end": 7.91,
+     "rms": 0.069634
+    },
+    {
+     "start": 8.88,
+     "end": 10.38,
+     "rms": 0.10568
+    },
+    {
+     "start": 14.04,
+     "end": 16.09,
+     "rms": 0.126313
+    },
+    {
+     "start": 24.16,
+     "end": 25.88,
+     "rms": 0.090301
+    },
+    {
+     "start": 26.62,
+     "end": 29.2,
+     "rms": 0.07224
+    },
+    {
+     "start": 31.22,
+     "end": 33.31,
+     "rms": 0.062491
+    },
+    {
+     "start": 36.61,
+     "end": 37.68,
+     "rms": 0.03304
+    },
+    {
+     "start": 41.31,
+     "end": 42.66,
+     "rms": 0.062222
+    },
+    {
+     "start": 43.84,
+     "end": 45.48,
+     "rms": 0.038894
+    },
+    {
+     "start": 46.1,
+     "end": 48.38,
+     "rms": 0.087243
+    },
+    {
+     "start": 49.35,
+     "end": 50.86,
+     "rms": 0.117587
+    },
+    {
+     "start": 56.68,
+     "end": 58.63,
+     "rms": 0.088766
+    },
+    {
+     "start": 75.74,
+     "end": 77.21,
+     "rms": 0.112466
+    }
+   ]
+  },
+  {
+   "species": "laugh_f",
+   "calls": [
+    "laugh_f"
+   ],
+   "file": "audio/foley/stealth/craigsmith_laugh_f_482812.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 2.35,
+     "rms": 0.038556
+    },
+    {
+     "start": 2.9,
+     "end": 5.7,
+     "rms": 0.05319
+    }
+   ]
+  },
+  {
+   "species": "laugh_f",
+   "calls": [
+    "laugh_f"
+   ],
+   "file": "audio/foley/stealth/craigsmith_laugh_f_482813.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.95,
+     "rms": 0.049748
+    }
+   ]
   }
  ]
 }

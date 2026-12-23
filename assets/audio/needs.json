@@ -515,6 +515,36 @@
      "rms": 0.13235
     }
    ]
+  },
+  {
+   "species": "yawn_m",
+   "calls": [
+    "yawn_m"
+   ],
+   "file": "audio/foley/needs/fer_t_yawn_m_94294.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 3.6,
+     "rms": 0.026714
+    }
+   ]
+  },
+  {
+   "species": "relief_m",
+   "calls": [
+    "relief_m"
+   ],
+   "file": "audio/foley/needs/iceofdoom_relief_m_575723.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.5,
+     "rms": 0.121147
+    }
+   ]
   }
  ]
 }

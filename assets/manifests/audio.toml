@@ -12431,3 +12431,182 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/jorickhoofd/sounds/178593/"
 author = "jorickhoofd"
 
+
+# More takes for punches, arrow hits, bow draws, applause, laughter, yawns, quenching and sighs
+# Variety (punch_body): Body impacts layered from kick recordings, 7 separate hits.
+[[file]]
+path = "audio/foley/merry/kinoton_punch_body_586841.ogg"
+url = "https://cdn.freesound.org/previews/586/586841_2247456-hq.ogg"
+sha256 = "4958a1b65c090f1693ab14aba49948c6af6a77606bd8d6065a8347d6fff2f171"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/586841/"
+author = "Kinoton"
+# Variety (punch_body): Four big separate punches.
+[[file]]
+path = "audio/foley/merry/craigsmith_punch_body_483272.ogg"
+url = "https://cdn.freesound.org/previews/483/483272_2524442-hq.ogg"
+sha256 = "695b8115fd5e1752d33f4e3d52039157478836fa236467432429adb843018049"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483272/"
+author = "craigsmith"
+# Variety (punch_body): One foley punch.
+[[file]]
+path = "audio/foley/merry/soleilmadrid_punch_body_344394.ogg"
+url = "https://cdn.freesound.org/previews/344/344394_2396590-hq.ogg"
+sha256 = "0014c30148e4fde008826b40b371b35b725e7e5b62b2ee4c074f12f7536e2de8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/soleilmadrid/sounds/344394/"
+author = "soleilmadrid"
+# Variety (punch_body): Gloved punches hitting a punching bag, many hits.
+[[file]]
+path = "audio/foley/merry/iesp_punch_body_340036.ogg"
+url = "https://cdn.freesound.org/previews/340/340036_5984982-hq.ogg"
+sha256 = "226fd4c4b3b77ce968c8d7015273ec7ac4d9b41ac21db0b2aa9b5508015c9df7"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/IESP/sounds/340036/"
+author = "IESP"
+# Variety (arrow_hit): An arrow hitting its target.
+[[file]]
+path = "audio/foley/shots/ali_6868_arrow_hit_384913.ogg"
+url = "https://cdn.freesound.org/previews/384/384913_984733-hq.ogg"
+sha256 = "27c2d3f3283818ecc6e835737615fc2aec1d5b982d748c855300fca43dff3876"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ali_6868/sounds/384913/"
+author = "Ali_6868"
+# Variety (arrow_hit): An arrow hitting its target.
+[[file]]
+path = "audio/foley/shots/ali_6868_arrow_hit_384912.ogg"
+url = "https://cdn.freesound.org/previews/384/384912_984733-hq.ogg"
+sha256 = "7804c7c7fba9f21ceb5755b10d2f6d63b5bb8f10dc8e06531a3842b70a0aeae1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ali_6868/sounds/384912/"
+author = "Ali_6868"
+# Variety (arrow_hit): An arrow hitting its target, with a longer tail.
+[[file]]
+path = "audio/foley/shots/ali_6868_arrow_hit_384911.ogg"
+url = "https://cdn.freesound.org/previews/384/384911_984733-hq.ogg"
+sha256 = "5c83162e83f892947e29d3fb1eb0088d7ce4378f60d177b2ef1948ca40bb6893"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ali_6868/sounds/384911/"
+author = "Ali_6868"
+# Variety (bow_draw): A wooden bow drawn slowly and shot.
+[[file]]
+path = "audio/foley/shots/brendan89_bow_draw_321554.ogg"
+url = "https://cdn.freesound.org/previews/321/321554_5488813-hq.ogg"
+sha256 = "fc30dee6033ca0cfa098b236037c8640a62682ebb549b162a3a2f210e8f83b4a"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/brendan89/sounds/321554/"
+author = "brendan89"
+# Variety (applause): Concert audience applause.
+[[file]]
+path = "audio/foley/buskers/thaighaudio_applause_478411.ogg"
+url = "https://cdn.freesound.org/previews/478/478411_2205380-hq.ogg"
+sha256 = "cd49da96e116b8112621e648c23364729c95901fc537ad9413039efc0d41fb96"
+license = "CC0-1.0"
+source = "https://freesound.org/people/thaighaudio/sounds/478411/"
+author = "thaighaudio"
+# Variety (applause): Hesitant, quieter concert applause.
+[[file]]
+path = "audio/foley/buskers/thaighaudio_applause_478414.ogg"
+url = "https://cdn.freesound.org/previews/478/478414_2205380-hq.ogg"
+sha256 = "661afeca7781bca1b3283ed0e2566365e0bd5482a56fbcf1f03c7e018039a5d0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/thaighaudio/sounds/478414/"
+author = "thaighaudio"
+# Variety (applause): Polite applause from a small audience.
+[[file]]
+path = "audio/foley/buskers/joedeshon_applause_119024.ogg"
+url = "https://cdn.freesound.org/previews/119/119024_1218676-hq.ogg"
+sha256 = "9b705c7d8b33b4f01fe43bce8614818e9eddbe6e9aa6d0df26cdb173256ed791"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/joedeshon/sounds/119024/"
+author = "joedeshon"
+# Variety (applause): A small crowd clapping and cheering after a gig.
+[[file]]
+path = "audio/foley/buskers/tomlija_applause_100904.ogg"
+url = "https://cdn.freesound.org/previews/100/100904_1163166-hq.ogg"
+sha256 = "2eb4d49e3d112278f28fa786d6dbdbb94a7b1da91da48aae30c5d4c2215eac98"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/100904/"
+author = "Tomlija"
+# Variety (kids_laugh): Two children laughing up close.
+[[file]]
+path = "audio/foley/buskers/craigsmith_kids_laugh_479837.ogg"
+url = "https://cdn.freesound.org/previews/479/479837_2524442-hq.ogg"
+sha256 = "3c150da6e0262dd22558656d0f3b883a00b5b1af1740813b5b83faacfa4f6dfe"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479837/"
+author = "craigsmith"
+# Variety (kids_laugh): A child laughing.
+[[file]]
+path = "audio/foley/buskers/medyk3d_kids_laugh_616085.ogg"
+url = "https://cdn.freesound.org/previews/616/616085_11433369-hq.ogg"
+sha256 = "3e2e2a45ed8ea4a8e99cc7c37bf45a706c66275f187f0970806057c8de369d78"
+license = "CC0-1.0"
+source = "https://freesound.org/people/medyk3D/sounds/616085/"
+author = "medyk3D"
+# Variety (kids_laugh): A child laughing.
+[[file]]
+path = "audio/foley/buskers/medyk3d_kids_laugh_616086.ogg"
+url = "https://cdn.freesound.org/previews/616/616086_11433369-hq.ogg"
+sha256 = "cfcab5d52bc5b89090c8dc03826bf5b7552eb518552bacbed09e7cfcd5be81ad"
+license = "CC0-1.0"
+source = "https://freesound.org/people/medyk3D/sounds/616086/"
+author = "medyk3D"
+# Variety (kids_laugh): A child laughing.
+[[file]]
+path = "audio/foley/buskers/medyk3d_kids_laugh_616087.ogg"
+url = "https://cdn.freesound.org/previews/616/616087_11433369-hq.ogg"
+sha256 = "c02fc364027f8e765aefe04b5a18e5757d558da27fadc42e647d29692219cc58"
+license = "CC0-1.0"
+source = "https://freesound.org/people/medyk3D/sounds/616087/"
+author = "medyk3D"
+# Variety (laugh_f): A woman laughing in many different ways.
+[[file]]
+path = "audio/foley/stealth/moxobna_laugh_f_72695.ogg"
+url = "https://cdn.freesound.org/previews/72/72695_43834-hq.ogg"
+sha256 = "f62326ae27d96d17cfd7adc9c24a19de9f532b2b665fb4150717f70cbd8cde7c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/moxobna/sounds/72695/"
+author = "moxobna"
+# Variety (laugh_f): A woman's hearty laugh.
+[[file]]
+path = "audio/foley/stealth/craigsmith_laugh_f_482813.ogg"
+url = "https://cdn.freesound.org/previews/482/482813_2524442-hq.ogg"
+sha256 = "743615e9c9386d2de3b9f91935a1639e0d3de6c90e4aff55ffe1690be7b52340"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/482813/"
+author = "craigsmith"
+# Variety (laugh_f): A young woman's breathy guffaw ending in a giggle.
+[[file]]
+path = "audio/foley/stealth/craigsmith_laugh_f_482812.ogg"
+url = "https://cdn.freesound.org/previews/482/482812_2524442-hq.ogg"
+sha256 = "c2c0888b6a532d9be29ea98ca7cc3ac21e75202577697271ac9473a0e1a019da"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/482812/"
+author = "craigsmith"
+# Variety (yawn_m): A man yawning wide.
+[[file]]
+path = "audio/foley/needs/fer_t_yawn_m_94294.ogg"
+url = "https://cdn.freesound.org/previews/94/94294_1559080-hq.ogg"
+sha256 = "58ab209795432e02480c8cc21fd8f0728e4dcf19ea1221a016ebd5a32f9e4ee0"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/fer_t/sounds/94294/"
+author = "fer_t"
+# Variety (quench): Cold water drops on a hot plate, separate steam hisses.
+[[file]]
+path = "audio/foley/crafting/jorickhoofd_quench_170736.ogg"
+url = "https://cdn.freesound.org/previews/170/170736_2888453-hq.ogg"
+sha256 = "3657034011574581cddbdd4f48d5b605140df1ad39ea8dc34d59b9ebb5f2f66e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jorickhoofd/sounds/170736/"
+author = "jorickhoofd"
+# Variety (relief_m): A relieved male phew.
+[[file]]
+path = "audio/foley/needs/iceofdoom_relief_m_575723.ogg"
+url = "https://cdn.freesound.org/previews/575/575723_1265752-hq.ogg"
+sha256 = "01b95b2a2630a5db609f622af3fc1302cebdd87f48d741bb4726fcadbb0cb430"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Iceofdoom/sounds/575723/"
+author = "Iceofdoom"
+
