@@ -4,7 +4,7 @@
 //! a mesh (lights, cameras, empties, module demos).
 
 use engine::prelude::*;
-use engine::render::{Mesh, ResolvedMesh};
+use engine::render::{Mesh, MeshInstances, ResolvedMesh};
 use engine_anim::skin::{SkinPose, SkinnedMesh, SkinnedMeshRenderer, skin_on_cpu};
 
 use crate::scene_ops::EditorOnly;
@@ -15,13 +15,20 @@ pub fn pick_mesh(world: &mut World, origin: DVec3, dir: Vec3) -> Option<(Entity,
 }
 
 /// [`pick_mesh`], skipping entities `skip` names.
+///
+/// An entity that draws a crowd of copies ([`MeshInstances`]: a meadow's thousands of tufts) is
+/// never hit. Its own mesh is one copy, and it stands where the crowd is counted from: the
+/// meadow's travels with the camera, a single tuft right in front of the lens that took clicks
+/// meant for what is behind it.
 pub fn pick_mesh_except(
     world: &mut World,
     origin: DVec3,
     dir: Vec3,
     skip: &dyn Fn(Entity) -> bool,
 ) -> Option<(Entity, f64)> {
-    let mut q = world.query_filtered::<(Entity, &GlobalTransform, &ResolvedMesh, &MeshRenderer), Without<EditorOnly>>();
+    type Alone = (Without<EditorOnly>, Without<MeshInstances>);
+    let mut q =
+        world.query_filtered::<(Entity, &GlobalTransform, &ResolvedMesh, &MeshRenderer), Alone>();
     let meshes = world.get_resource::<Assets<Mesh>>()?;
     let mut best: Option<(Entity, f64)> = None;
     for (entity, global, resolved, renderer) in q.iter(world) {
@@ -230,5 +237,31 @@ mod tests {
             GlobalTransform::from(Transform::from_translation(far).with_uniform_scale(3.0));
         let d = ray_mesh(&global, &mesh, far + DVec3::new(0.0, 0.0, 20.0), -Vec3::Z).unwrap();
         assert!((d - 17.0).abs() < 0.05, "{d}");
+    }
+
+    #[test]
+    fn a_click_looks_through_the_meadow() {
+        let mut world = World::new();
+        world.insert_resource(Assets::<engine_anim::skin::SkinnedMesh>::default());
+        let mut meshes = Assets::<Mesh>::default();
+        let mesh = meshes.add(engine::render::mesh::cuboid(Vec3::ONE));
+        world.insert_resource(meshes);
+        let mut materials = Assets::<StandardMaterial>::default();
+        let material = materials.add(StandardMaterial::hex(0x808080));
+        world.insert_resource(materials);
+        let mut put = |at: DVec3| {
+            let renderer = MeshRenderer::new(MeshRef::Handle(mesh), MaterialRef::Handle(material));
+            let at = GlobalTransform::from(Transform::from_translation(at));
+            world
+                .spawn((at, ResolvedMesh { mesh, material }, renderer))
+                .id()
+        };
+        // A tuft in front of the lens, the anchor of a whole meadow, and the house behind it.
+        let tuft = put(DVec3::new(0.0, 0.0, -1.0));
+        let house = put(DVec3::new(0.0, 0.0, -9.0));
+        world.entity_mut(tuft).insert(MeshInstances::default());
+        let (hit, far) = pick_mesh(&mut world, DVec3::ZERO, Vec3::NEG_Z).unwrap();
+        assert_eq!(hit, house);
+        assert!((far - 8.5).abs() < 1e-6, "{far}");
     }
 }

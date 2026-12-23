@@ -586,7 +586,7 @@ pub fn line(p: &KitPiece, b: &mut Builder) {
     if p.flags & LINE_POSTS != 0 {
         for q in [a, e] {
             let foot = q - Vec3::Y * LINE_HIGH;
-            b.vary(0.12);
+            b.outdoors(p.paint.beams > 0, 0.15);
             b.post(Mat::Beam, 0.055, 0.045, LINE_HIGH + 0.12, foot, 7);
             let half = Vec3::Y * LINE_HIGH * 0.5;
             let size = Vec3::new(0.11, LINE_HIGH, 0.11);

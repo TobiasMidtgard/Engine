@@ -70,7 +70,7 @@ fn span(b: &mut Builder, len: f32, rise: f32, w: f32) {
             );
         }
     }
-    // Bents: two tarred piles, a cap beam across them and a brace, slimed at the water line.
+    // Bents: two weathered piles, a cap beam across them and a brace, slimed at the water line.
     let bents = ((len / 3.4).round() as usize).max(2) - 1;
     for k in 1..=bents {
         let x = -half + len * k as f32 / (bents + 1) as f32;
@@ -80,8 +80,8 @@ fn span(b: &mut Builder, len: f32, rise: f32, w: f32) {
             let lean = Vec3::new(b.rng.s() * 0.07, 0.0, e * 0.12 + b.rng.s() * 0.05);
             let foot = Vec3::new(x, -WATER - 2.4, e * zp) + lean;
             let head = Vec3::new(x, top, e * zp);
-            b.vary(0.08);
-            b.rod(Mat::Lacquer, foot, head, 0.12, 8);
+            b.outdoors(false, 0.2);
+            b.rod(Mat::Beam, foot, head, 0.12, 8);
             let wet = foot.lerp(head, (2.4 - 0.12) / (head.y - foot.y));
             b.plain();
             b.post(Mat::Algae, 0.135, 0.13, 0.3, wet, 8);
@@ -230,8 +230,9 @@ pub fn pile_walk(p: &KitPiece, b: &mut Builder) {
         for k in 0..posts {
             let x = -len * 0.5 + len * (k as f32 + 0.5) / posts as f32 + b.rng.s() * 0.4;
             let at = Vec3::new(x, -0.3, w * 0.5 + 0.1);
+            b.outdoors(false, 0.2);
+            b.post(Mat::Beam, 0.11, 0.1, 1.15, at, 8);
             b.plain();
-            b.post(Mat::Lacquer, 0.11, 0.1, 1.15, at, 8);
             b.post(Mat::Iron, 0.12, 0.12, 0.05, at + Vec3::Y * 1.15, 8);
             b.solid(
                 Mat::Lacquer,
@@ -277,7 +278,7 @@ pub fn quay_heads(p: &KitPiece) -> Vec<(f32, f32, f32, f32)> {
 pub fn quay_piles(p: &KitPiece, b: &mut Builder) {
     let len = p.size().x.max(1.0);
     let heads = quay_heads(p);
-    b.vary(0.1);
+    b.tinted(super::boats::GREY * b.rng.range(0.55, 0.8));
     b.cube(
         Mat::Boards,
         Vec3::new(len - 0.04, 0.2, 0.07),
@@ -292,8 +293,7 @@ pub fn quay_piles(p: &KitPiece, b: &mut Builder) {
     for &(x, out, r, h) in &heads {
         let foot = Vec3::new(x + b.rng.s() * 0.12, -WATER - 1.8, out + b.rng.f() * 0.14);
         let head = Vec3::new(x, h, out);
-        let grey = 0.62 + b.rng.f() * 0.3;
-        b.tinted(Vec3::new(grey, grey * 0.96, grey * 0.9));
+        b.outdoors(false, 0.2);
         b.rod(Mat::Beam, foot, head, r, 7);
         // Worn round at the top, where the end grain shows pale.
         if h > 0.1 {

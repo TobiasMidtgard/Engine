@@ -487,10 +487,11 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_triplanar()
             .with_tint_hex(0x9a2a1e)
             .with_roughness(0.34),
-        // Weathered to grey-brown by sun and swamp water.
+        // Weathered to a pale grey-brown by sun and swamp water: a walk is lighter than the
+        // roofs beside it, and reads from the air.
         Mat::Deck => preset(P::WoodPlanks)
             .with_triplanar()
-            .with_tint_hex(0x626a6b)
+            .with_tint_hex(0x93a3ab)
             .with_roughness(0.82),
         Mat::Ceramic => hex(0xdcd6c6).with_roughness(0.22),
         Mat::Rope | Mat::LineRope => hex(0x9b8358).with_roughness(0.95),

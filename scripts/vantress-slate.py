@@ -22,12 +22,16 @@ from PIL import Image, ImageFilter
 # How much of its light each house's walls keep (red, green, blue). The rich ward's stone stays
 # pale; poor timber is dark with tar and smoke.
 TIMBER = (0.74, 0.66, 0.6)
-STONE = (0.86, 0.83, 0.82)
+STONE = (0.7, 0.67, 0.65)
+# The prison is a grey block of wet stone, the halls are old and smoke-stained: they came out
+# of the generator nearly white, and shone out of the city at dusk.
+PRISON, HALL = (0.46, 0.43, 0.42), (0.56, 0.49, 0.42)
 HOUSES = {
     'fisher_hut': TIMBER, 'house_crooked': TIMBER, 'house_narrow': TIMBER,
     'lodging_house': TIMBER, 'row_houses': TIMBER, 'shop_house': TIMBER, 'tavern': TIMBER,
     'tenement': TIMBER, 'warehouse': TIMBER, 'workshop': TIMBER, 'town_house': (0.8, 0.74, 0.7),
     'mansion': STONE, 'villa': STONE,
+    'prison': PRISON, 'gilded_ledger': HALL, 'hall_of_seals': HALL,
 }
 # Slate: what a roof's brightness is turned into, and how far.
 SLATE, SLATED = np.array([0.72, 0.9, 1.22], np.float32), 0.82

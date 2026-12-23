@@ -150,15 +150,17 @@ const PLAIN_ROOFS: [Aged; 3] = [
     aged([1.12, 1.06, 0.98], 0.05),
 ];
 
-/// Blue slates, wet black ones, brown shingles, a mossy one, bleached ones, and one so old that
-/// nobody can say.
-const OAK_ROOFS: [Aged; 6] = [
+/// Mostly slates, from pale to nearly black, as the city's picture has them; among them a
+/// roof of brown shingles, a mossy one, and one so old that nobody can say.
+const OAK_ROOFS: [Aged; 8] = [
     aged([1.0, 1.0, 1.0], 0.2),
-    aged([0.58, 0.58, 0.6], 0.25),
-    aged([1.12, 0.88, 0.66], 0.15),
-    aged([0.82, 0.86, 0.74], 0.8),
-    aged([1.3, 1.24, 1.14], 0.05),
-    aged([0.78, 0.68, 0.58], 0.55),
+    aged([0.42, 0.43, 0.47], 0.2),
+    aged([0.72, 0.76, 0.84], 0.35),
+    aged([1.35, 1.34, 1.3], 0.05),
+    aged([0.55, 0.54, 0.55], 0.4),
+    aged([1.3, 0.92, 0.6], 0.15),
+    aged([0.68, 0.7, 0.58], 0.8),
+    aged([0.85, 0.67, 0.52], 0.5),
 ];
 
 impl Default for Traits {

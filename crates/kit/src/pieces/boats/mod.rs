@@ -57,7 +57,7 @@ const fn coloured(r: f32, g: f32, b: f32) -> Vec3 {
 }
 
 /// Wood that has been in the sun and the wet for years.
-const GREY: Vec3 = coloured(0.15, 0.124, 0.094);
+pub(super) const GREY: Vec3 = coloured(0.15, 0.124, 0.094);
 /// Oiled, and not so old.
 const OAK: Vec3 = coloured(0.115, 0.068, 0.036);
 /// Tarred.

@@ -418,8 +418,7 @@ fn ground_hit(
     skip: &HashSet<Entity>,
 ) -> Option<DVec3> {
     let (origin, dir) = view.ray(pos);
-    let grass = crate::town::growth(world);
-    let skips = |e: Entity| skip.contains(&e) || grass.contains(&e);
+    let skips = |e: Entity| skip.contains(&e);
     crate::picking::surface_and_normal(world, origin, dir, &skips)
         .map(|(p, _)| p)
         .or_else(|| {
@@ -509,7 +508,7 @@ pub fn brush(
     if ctrl {
         clear_ghost(world, &mut editor.build.lines);
         let (origin, dir) = view.ray(pos);
-        let picked = crate::town::pick(world, origin, dir)
+        let picked = crate::picking::pick_mesh(world, origin, dir)
             .and_then(|(e, _)| crate::town::piece_of(world, e));
         editor.build.doomed = picked;
         if let Some(e) = picked

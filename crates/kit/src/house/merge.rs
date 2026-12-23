@@ -144,7 +144,7 @@ fn age(at: Vec3, p: &Placed, plan: &Plan) -> Vec3 {
     let off = Vec3::new(plan.lean[0], plan.sag, plan.lean[1]) * 90.0;
     let patches = waves(at * 1.1 + off) * 0.6 + waves(at * 2.7 - off) * 0.4;
     let up = ((at.y - plan.eaves) / (plan.ridge - plan.eaves).max(0.5)).clamp(0.0, 1.0);
-    let moss = ((patches + 0.55 - up * 0.9) * 1.6).clamp(0.0, 1.0) * plan.aged.moss;
+    let moss = ((patches + 0.5 - up * 0.9) * 2.4).clamp(0.0, 1.0) * plan.aged.moss;
     let streaks = 1.0 + 0.1 * waves(Vec3::new(at.x * 3.4, 0.0, at.z * 3.4) + off);
     let soot = plan
         .flues
@@ -156,7 +156,7 @@ fn age(at: Vec3, p: &Placed, plan: &Plan) -> Vec3 {
         5..10 => Vec3::splat(0.82),
         _ => Vec3::ONE,
     };
-    let green = Vec3::new(0.98, 1.0, 0.42);
+    let green = Vec3::new(0.92, 0.98, 0.42);
     plan.aged.tint * mended * streaks * (1.0 - 0.4 * soot) * Vec3::ONE.lerp(green, moss)
 }
 

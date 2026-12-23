@@ -1,8 +1,9 @@
 //! Vantress's waterfront: long piers out from the city's edge with boats tied up on both sides
-//! of them, boats alongside its quays and more under way between its islands. The boats are
-//! the kit's, put together from parts ([`engine_kit::pieces::boats`]); like the galleries they
-//! come after everything else and go only where nothing is in their way
-//! (`VANTRESS_WATERFRONT=off`: the city without them, for a picture of before).
+//! of them, short jetties with a rowing boat along its channels, boats alongside its quays and
+//! more under way between its islands. The boats are the kit's, put together from parts
+//! ([`engine_kit::pieces::boats`]); like the galleries they come after everything else and go
+//! only where nothing is in their way (`VANTRESS_WATERFRONT=off`: the city without them, for a
+//! picture of before).
 
 use engine_kit::house::Space;
 use engine_kit::pieces::boats::{self, MAST_DOWN, OFF_QUAY, TIED_RIGHT};
@@ -31,6 +32,9 @@ pub(super) struct Pier {
     roll: u32,
 }
 
+/// How far out the plank walks along the quays reach.
+const SKIRT: f64 = 2.3;
+
 /// How deep the stage at a pier's end is.
 const STAGE: f64 = 3.4;
 
@@ -56,6 +60,10 @@ const DESIGNS: &[Design] = &[
     ("market_boat", [6.4, 1.7], 1, false),
     ("market_boat", [6.0, 1.6], 2, false),
     ("market_boat", [6.8, 1.8], 6, false),
+    ("rowing_boat", [4.6, 1.5], 0, false),
+    ("rowing_boat", [4.2, 1.4], 2, false),
+    ("rowing_boat", [5.0, 1.6], 5, false),
+    ("rowing_boat", [4.6, 1.5], 9, false),
 ];
 
 fn wanted() -> bool {
@@ -113,6 +121,11 @@ impl Berth {
 }
 
 impl Pier {
+    /// Whether it is a jetty: a short walk as wide at its end as at its foot.
+    fn small(&self) -> bool {
+        self.stage <= self.wide
+    }
+
     /// Its walk and its stage: the middle of each, half its size along and across.
     fn floors(&self) -> [(DVec3, [f64; 2]); 2] {
         [
@@ -140,7 +153,8 @@ impl Pier {
 
 /// What is in the way out here.
 struct Water {
-    /// Each with whether it is a plank walk along a quay, which a pier may cross at its foot.
+    /// Each with whether it belongs to a quay's edge, a plank walk or a row of piles: those a
+    /// pier may cross at its foot ([`open_quay`]).
     stands: Vec<(bool, Space)>,
     air: Vec<Strung>,
     slips: Vec<(i32, i32)>,
@@ -152,7 +166,10 @@ impl Water {
             stands: SET.with(|s| {
                 s.borrow()
                     .iter()
-                    .map(|s| (s.what == "pile_walk", s.space()))
+                    .map(|s| {
+                        let edge = matches!(s.what.as_str(), "pile_walk" | "quay_piles");
+                        (edge, s.space())
+                    })
                     .collect()
             }),
             air: strung(),
@@ -185,7 +202,7 @@ impl Water {
         open && !seen && self.clear(space, false)
     }
 
-    /// Whether nothing stands in `space` or hangs in it (but `over` the walks along the quays).
+    /// Whether nothing stands in `space` or hangs in it (but `over` a quay's edge).
     fn clear(&self, space: &Space, over: bool) -> bool {
         !self
             .stands
@@ -349,6 +366,58 @@ pub(super) fn planned_waterfront(
         piers.push(pier);
     }
 
+    // Jetties: short walks out from the quays, in the channels too, each with a small boat at
+    // it and water enough beyond its end to row past.
+    for &side in sides.iter().filter(|_| !stamping()) {
+        let ((i, j), (di, dj)) = side;
+        let h = dice(side, 205);
+        let letter = cell(i, j);
+        if letter == b'A' || h % 100 >= 85 {
+            continue;
+        }
+        let out = v(di as f64, 0.0, dj as f64);
+        let along = v(-dj as f64, 0.0, di as f64);
+        let hand = if h & 0x100 == 0 { 1.0 } else { -1.0 };
+        let half = half_of(dj) - 1.0;
+        let slides = (0..9).map(|n| {
+            let t = ((h >> 10) as usize + n * 4) % 9;
+            half * (t as f64 / 4.0 - 1.0)
+        });
+        let jetty = slides
+            .flat_map(|slide| [4.4, 3.2, 1.8].map(|long| (slide, long)))
+            .map(|(slide, long)| Pier {
+                foot: centre(i, j) + out * half_of(di) + along * slide,
+                out,
+                long,
+                wide: 1.5,
+                stage: 1.5,
+                letter,
+                roll: h,
+            })
+            .find(|jetty| {
+                // Room from beyond the plank walk that runs along most quays.
+                let reach = jetty.long + STAGE + 2.0 - SKIRT;
+                let room = Space {
+                    at: jetty.foot + out * (SKIRT + reach * 0.5) + along * hand - DVec3::Y * 0.9,
+                    yaw: (-out.z).atan2(out.x),
+                    half: [reach * 0.5, 1.9],
+                    tall: 3.4,
+                };
+                water.free(&room, 0.0) && water.clear(&jetty.spaces()[0], true)
+            });
+        let Some(jetty) = jetty else { continue };
+        water.take(jetty.spaces());
+        let far = jetty.long + STAGE;
+        let edge = jetty.foot + out * (SKIRT + 2.5) + along * (hand * jetty.wide * 0.5);
+        let kinds = ["rowing_boat", "rowing_boat", "market_boat"];
+        let boat = tied_up(&water, &kinds, h >> 7, edge, along * -hand, far - 1.2);
+        if let Some(berth) = boat {
+            water.take(berth.spaces());
+            berths.push(berth);
+        }
+        piers.push(jetty);
+    }
+
     // Alongside the quays, wherever there is room beside what already lies there.
     for &side in &sides {
         let ((i, j), (di, dj)) = side;
@@ -363,8 +432,8 @@ pub(super) fn planned_waterfront(
             continue;
         }
         let out = v(di as f64, 0.0, dj as f64);
-        // (Off the deck's edge, or off the plank skirt before it.)
-        let berth = [0.0, 1.3, 1.9].into_iter().find_map(|step| {
+        // (Off the deck's edge, off its piles, or off the plank skirt before it.)
+        let berth = [0.0, 0.4, 1.3, 1.9].into_iter().find_map(|step| {
             let edge = centre(i, j) + out * (half_of(di) + step);
             tied_up(&water, trades(letter), h >> 8, edge, -out, 12.0)
         });
@@ -386,7 +455,9 @@ pub(super) fn planned_waterfront(
         if ring(1) || !ring(3) {
             continue;
         }
-        let design = &DESIGNS[(h >> 8) as usize % DESIGNS.len()];
+        // (A rowing boat under way would want somebody at her oars.)
+        let decked = DESIGNS.partition_point(|d| d.0 != "rowing_boat");
+        let design = &DESIGNS[(h >> 8) as usize % decked];
         let level = (-3..=3).filter(|a| present(i + a, j)).count();
         let heading = if level > 0 { FRAC_PI_2 } else { 0.0 }
             + if h & 0x40 == 0 {
@@ -406,6 +477,56 @@ pub(super) fn planned_waterfront(
         }
     }
     (piers, berths, moored)
+}
+
+/// Opens the rows of old piles along the quays where a pier starts: what is left of a row on
+/// either side of its foot is laid anew.
+fn open_quay(world: &mut World, piers: &[Pier]) {
+    /// From pile to pile, as they were laid.
+    const APART: f64 = 1.95;
+    let mut q = world.query::<(Entity, &KitPiece, &Transform)>();
+    let rows: Vec<(Entity, KitPiece, DVec3, DVec3, f64)> = q
+        .iter(world)
+        .filter(|(_, piece, _)| piece.piece == "quay_piles")
+        .map(|(e, piece, t)| {
+            let along = (t.rotation * Vec3::X).as_dvec3();
+            let yaw = (-along.z).atan2(along.x);
+            (e, piece.clone(), t.translation, along, yaw)
+        })
+        .collect();
+    for (e, row, at, along, yaw) in rows {
+        let half = row.size[0] as f64 * 0.5;
+        let mut gaps: Vec<(f64, f64)> = piers
+            .iter()
+            .filter_map(|p| {
+                let rel = p.foot - at;
+                let (t, wide) = (rel.dot(along), p.wide * 0.5 + 0.2);
+                let here = along.dot(p.out).abs() < 0.1 && rel.dot(p.out).abs() < 1.0;
+                (here && t.abs() < half + wide).then_some((t, wide))
+            })
+            .collect();
+        if gaps.is_empty() {
+            continue;
+        }
+        world.entity_mut(e).despawn();
+        SET.with(|s| {
+            s.borrow_mut()
+                .retain(|q| q.what != "quay_piles" || q.at.distance(at) > 0.1);
+        });
+        gaps.push((half, 0.0));
+        gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut from = -half;
+        for (mid, wide) in gaps {
+            let room = mid - wide - from;
+            let run = (room / APART).floor() * APART;
+            if run > 0.0 {
+                let mut piece = row.clone();
+                piece.size[0] = run as f32;
+                kit(world, piece, at + along * (from + room * 0.5), yaw);
+            }
+            from = from.max(mid + wide);
+        }
+    }
 }
 
 /// Builds a pier: its walk and stage on piles, lanterns at its corners, and what is landed,
@@ -440,6 +561,29 @@ fn pier(world: &mut World, p: &Pier) {
             .seed((p.roll >> k) % 6 * 25);
         kit(world, piece, at - low * 1.5, turn);
     };
+    if p.small() {
+        // A lantern on a pole at one corner of its end, and something landed beside it.
+        let side = if p.roll & 0x100 == 0 { -1.0 } else { 1.0 };
+        let end = stage + p.out * (broad[0] - 0.25);
+        if p.roll & 3 != 0 {
+            let pole = KitPiece::new("boat_lamp", L)
+                .sized([0.7, 2.3, 0.3])
+                .seed((p.roll >> 4) % 4 * 25)
+                .flags(if p.roll & 1 == 0 { rafts::STORM } else { 0 });
+            kit(
+                world,
+                pole,
+                end + along * (side * 0.6) - low * 1.5,
+                (-p.out.z).atan2(p.out.x),
+            );
+        }
+        if p.roll & 0x30 != 0 {
+            let at = end - p.out * 0.75 + along * (side * 0.42);
+            let name = ["cask", "basket", "crate_empty", "rice_sack"][(p.roll >> 6) as usize % 4];
+            part(world, name, at - low * 1.5, (p.roll >> 9) as f64, 1.0);
+        }
+        return;
+    }
     // Lanterns on poles: at the stage's outer corners, and one halfway out.
     for (n, at) in [
         stage + p.out * (broad[0] - 0.25) + along * (broad[1] - 0.25),
@@ -496,6 +640,7 @@ pub(super) fn waterfront(world: &mut World, cells: &[(i32, i32)], quays: &Quays)
         return [0; 3];
     }
     let (piers, berths, moored) = planned_waterfront(cells, quays);
+    open_quay(world, &piers);
     for p in &piers {
         pier(world, p);
     }
@@ -564,12 +709,18 @@ mod tests {
             .collect();
         let before = Water::now(&quays);
         let (piers, berths, moored) = planned_waterfront(&cells, &quays);
+        let jetties = piers.iter().filter(|p| p.small()).count();
         println!(
-            "{} piers, {moored} boats tied up, {} under way",
-            piers.len(),
+            "{} piers, {jetties} jetties, {moored} boats tied up, {} under way",
+            piers.len() - jetties,
             berths.len() - moored
         );
-        assert!(piers.len() >= 8, "{} piers", piers.len());
+        assert!(
+            piers.len() - jetties >= 8,
+            "{} piers",
+            piers.len() - jetties
+        );
+        assert!(jetties >= 18, "{jetties} jetties");
         assert!(moored >= 45, "{moored} boats tied up");
         let mut all: Vec<(usize, Space)> = Vec::new();
         for (n, berth) in berths.iter().enumerate() {

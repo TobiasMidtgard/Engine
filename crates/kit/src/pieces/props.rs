@@ -249,11 +249,12 @@ pub fn fence(p: &KitPiece, b: &mut Builder) {
     let half = len * 0.5;
     match p.style {
         Style::Timber => {
+            let picked = p.paint.beams > 0;
             let n = ((len / 2.0).round() as usize).max(1);
             let xs: Vec<f32> = (0..=n).map(|i| -half + len * i as f32 / n as f32).collect();
             for &x in &xs {
                 let x = x.clamp(-half + 0.06, half - 0.06);
-                b.vary(0.1);
+                b.outdoors(picked, 0.15);
                 b.bevel(
                     Mat::Beam,
                     Vec3::new(0.13, 1.25, 0.13),
@@ -265,7 +266,7 @@ pub fn fence(p: &KitPiece, b: &mut Builder) {
             for w in xs.windows(2) {
                 for y in [0.38f32, 0.72, 1.06] {
                     let sag = b.rng.range(-0.03, 0.03);
-                    b.vary(0.12);
+                    b.outdoors(picked, 0.15);
                     b.beam(
                         Mat::Beam,
                         Vec3::new(w[0] + 0.04, y + sag, 0.08),

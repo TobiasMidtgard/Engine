@@ -7,7 +7,7 @@
 
 use bevy_ecs::prelude::*;
 use engine_assets::Assets;
-use engine_core::math::{DVec3, Quat, Vec3};
+use engine_core::math::{DVec3, Quat, Vec3, smoothstep};
 use engine_core::prelude::*;
 use engine_render::{FogShape, FogVolume, Image, MaterialRef, MeshRenderer, PointLight};
 use engine_world::{FocusPoints, WeatherState};
@@ -129,9 +129,11 @@ impl Habits {
     }
 }
 
-/// How dark it is for whoever sits by a window: 0 noon, 1 night, and a storm in between.
+/// How dark it is for whoever sits by a window: 0 noon, 1 night, and a storm in between. Under
+/// a closed grey sky people light their lamps earlier, though not at noon.
 pub(crate) fn dark(w: &WeatherState) -> f32 {
-    1.0 - w.daylight() * (1.0 - 0.75 * w.storm)
+    let grey = 0.35 * smoothstep(0.6, 0.9, w.cloud_cover);
+    1.0 - w.daylight() * (1.0 - grey.max(0.75 * w.storm))
 }
 
 /// Lights the windows and puts them out.
@@ -441,6 +443,23 @@ mod tests {
         assert!(lit(3.0, 1.0) < 0.02, "{} at three", lit(3.0, 1.0));
         let early = lit(5.9, 0.95);
         assert!(early > 0.05 && early < 0.35, "{early} before dawn");
+    }
+
+    #[test]
+    fn lamps_are_lit_earlier_under_a_grey_sky() {
+        let at = |sun: f32, cloud_cover: f32| {
+            let mut w = WeatherState::default();
+            (w.sun_direction, w.cloud_cover, w.storm) =
+                (Vec3::new(1.0, sun, 0.0), cloud_cover, 0.0);
+            dark(&w)
+        };
+        // The sun five degrees up, with a clear sky and a closed one.
+        assert!(at(0.08, 0.2) < 0.55, "{}", at(0.08, 0.2));
+        assert!(at(0.08, 0.95) > 0.65, "{}", at(0.08, 0.95));
+        // At noon nobody lights one because of a few clouds, nor in houses of parts, where it
+        // counts as 0.2 darker.
+        assert!(at(0.8, 1.0) + 0.2 < 0.6, "{}", at(0.8, 1.0));
+        assert!(at(-0.3, 0.0) > 0.99);
     }
 
     #[test]

@@ -6263,7 +6263,7 @@ fn build(world: &mut World) {
     );
     let [piers, moored, way] = waterfront::waterfront(world, &cells, &quays);
     engine::core::log::info!(
-        "vantress: {piers} long piers, {moored} boats of parts tied up, {way} under way"
+        "vantress: {piers} piers and jetties, {moored} boats of parts tied up, {way} under way"
     );
     let share = peopled();
     if share > 0 {
@@ -6425,6 +6425,29 @@ const SKIN: engine_water::WaterScum = engine_water::WaterScum {
     litter: 0.35,
 };
 
+/// The skin for the views of the whole city: from there the duckweed that lies thin round the
+/// hulls runs together into meadows, which the city's picture has none of.
+const FAR_SKIN: engine_water::WaterScum = engine_water::WaterScum {
+    duckweed: 0.06,
+    scum: 0.06,
+    oil: 0.3,
+    litter: 0.2,
+};
+
+/// The water's skin for a view from the city, or from `far` off (`VANTRESS_SKIN`: the same for
+/// both).
+fn skin(far: bool) -> engine_water::WaterScum {
+    let usual = if far { FAR_SKIN } else { SKIN };
+    match std::env::var("VANTRESS_SKIN").as_deref() {
+        Ok("clean" | "kit") => engine_water::WaterScum::CLEAN,
+        Ok("sump") => engine_water::WaterScum::sump(),
+        Ok("swamp") => engine_water::WaterScum::swamp(),
+        Ok("harbour") => engine_water::WaterScum::harbour(),
+        Ok(list) => skin_of(list).unwrap_or(usual),
+        Err(_) => usual,
+    }
+}
+
 /// "weed,scum,oil,litter" in hundredths (`VANTRESS_SKIN`).
 fn skin_of(list: &str) -> Option<engine_water::WaterScum> {
     let mut parts = list.split(',').map(|v| {
@@ -6476,14 +6499,7 @@ pub(crate) fn sump_water(world: &mut World) {
             refraction: 0.15,
         }
     };
-    let skin = match std::env::var("VANTRESS_SKIN").as_deref() {
-        Ok("clean" | "kit") => engine_water::WaterScum::CLEAN,
-        Ok("sump") => engine_water::WaterScum::sump(),
-        Ok("swamp") => engine_water::WaterScum::swamp(),
-        Ok("harbour") => engine_water::WaterScum::harbour(),
-        Ok(list) => skin_of(list).unwrap_or(SKIN),
-        Err(_) => SKIN,
-    };
+    let skin = skin(false);
     let mut bodies = world.query::<&mut engine_water::WaterBody>();
     for mut body in bodies.iter_mut(world) {
         body.optics = optics;
@@ -6539,11 +6555,17 @@ fn far_view(world: &mut World, reach: Option<f32>) {
     let far = reach.is_some();
     let mut smokes = world.query::<(&Smoke, &mut FogVolume)>();
     for (smoke, mut body) in smokes.iter_mut(world) {
-        body.density = if far && !smoke.far {
-            0.0
-        } else {
-            smoke.density
-        };
+        // (And those thinner: a plume is a few pixels wide there, a blob if it is as thick.)
+        body.density = smoke.density
+            * match (far, smoke.far) {
+                (true, false) => 0.0,
+                (true, true) => 0.3,
+                _ => 1.0,
+            };
+    }
+    let mut waters = world.query::<&mut engine_water::WaterBody>();
+    for mut water in waters.iter_mut(world) {
+        water.scum = skin(far);
     }
     // From the air a bank of mist shows the grid the renderer marches its fog on: the far
     // views go without (`VANTRESS_AIR_MIST`, hundredths of its density, brings some back).
@@ -6603,6 +6625,8 @@ struct Take {
     /// the air the light in between lies over the city as a thin veil, and a photographer
     /// takes it off again.
     contrast: Option<f32>,
+    /// How strong the picture's colours are where the take sets it (the renderer's own is 1).
+    color: Option<f32>,
 }
 
 impl Take {
@@ -6620,14 +6644,15 @@ impl Take {
             tint: None,
             rods: None,
             contrast: None,
+            color: None,
         }
     }
 
     /// The takes an environment variable asks for, else `usual`: "1660" or "1852:90:300" or
     /// "1500:::-150" or "1848:100:600::60" or "1838:35:800:-60:35:-150:0:130", the hour, then
     /// the cloud cover, the lanterns' strength, the stops from the meter, the lanterns' reach,
-    /// the white balance, the colour dim things lose and the contrast, all in hundredths;
-    /// several with commas between.
+    /// the white balance, the colour dim things lose, the contrast and the strength of the
+    /// colours, all in hundredths; several with commas between.
     fn list(name: &str, usual: Take) -> Vec<Take> {
         let list: Vec<Take> = std::env::var(name)
             .unwrap_or_default()
@@ -6645,6 +6670,7 @@ impl Take {
                     tint: parts.next().flatten().or(usual.tint),
                     rods: parts.next().flatten().or(usual.rods),
                     contrast: parts.next().flatten().or(usual.contrast),
+                    color: parts.next().flatten().or(usual.color),
                 })
             })
             .collect();
@@ -6668,8 +6694,11 @@ impl Take {
         let contrast = self
             .contrast
             .map_or(String::new(), |c| format!("_c{:.0}", c * 100.0));
+        let color = self
+            .color
+            .map_or(String::new(), |c| format!("_s{:.0}", c * 100.0));
         format!(
-            "_at_{:.0}_{:.0}_{:.0}{stops}{reach}{tint}{rods}{contrast}",
+            "_at_{:.0}_{:.0}_{:.0}{stops}{reach}{tint}{rods}{contrast}{color}",
             self.hour * 100.0,
             self.clouds * 100.0,
             self.lamps * 100.0
@@ -6682,15 +6711,43 @@ impl Take {
 #[derive(Resource)]
 struct LampGain(f32, f32);
 
-/// The picture's white balance, the colour dim things lose and the contrast, as the scene had
-/// them before any take set its own.
+/// The picture's white balance, the colour dim things lose, the contrast and the strength of
+/// the colours, as the scene had them before any take set its own.
 #[derive(Resource, Clone, Copy)]
-struct Grade(f32, f32, f32);
+struct Grade(f32, f32, f32, f32);
 
 /// The weather the pictures are taken in (`VANTRESS_WEATHER`: "rain", "storm", "fog",
 /// "clouds"); unset, the dry evening air the views were found in.
 fn asked_air() -> Option<crate::town_mood::Air> {
     crate::town_mood::Air::named(&std::env::var("VANTRESS_WEATHER").ok()?)
+}
+
+/// How many times their own strength everything that shines by itself (lit windows, lanterns)
+/// shines now, of those that have a material of their own.
+#[derive(Resource)]
+struct ShineGain(f32);
+
+/// Lets everything that shines by itself shine `times` as strongly as in the streets: from
+/// high in the air a lit window is a pixel or two of its whole wall, and would drown in it.
+fn shine(world: &mut World, times: f32) {
+    let was = world.get_resource::<ShineGain>().map_or(1.0, |g| g.0);
+    if (times - was).abs() < 1e-3 {
+        return;
+    }
+    let Some(mut materials) = world.get_resource_mut::<Assets<StandardMaterial>>() else {
+        return;
+    };
+    let shining: Vec<_> = materials
+        .iter()
+        .filter(|(_, m)| m.emissive_strength > 0.0 && m.emissive != [0.0; 3])
+        .map(|(h, _)| h)
+        .collect();
+    for h in shining {
+        if let Some(m) = materials.get_mut(h) {
+            m.emissive_strength *= times / was;
+        }
+    }
+    world.insert_resource(ShineGain(times));
 }
 
 /// How much cooler a take under a closed sky is balanced.
@@ -6758,6 +6815,7 @@ fn light(world: &mut World, take: Take, far: bool) {
             settings.white_balance,
             settings.night_desaturation,
             settings.contrast,
+            settings.saturation,
         ));
         // (Under a closed sky everything is lit by grey cloud, which the renderer's own
         // balance, set for sunlight, shows as yellow: a photographer cools it.)
@@ -6769,11 +6827,18 @@ fn light(world: &mut World, take: Take, far: bool) {
         settings.white_balance = take.tint.unwrap_or(usual);
         settings.night_desaturation = take.rods.unwrap_or(own.1);
         settings.contrast = take.contrast.unwrap_or(own.2);
+        settings.saturation = take.color.unwrap_or(own.3);
         grade = Some(own);
     }
     if let (None, Some(grade)) = (found, grade) {
         world.insert_resource(grade);
     }
+    // (`VANTRESS_AIR_SHINE`, hundredths.)
+    let from_afar = std::env::var("VANTRESS_AIR_SHINE")
+        .ok()
+        .and_then(|s| s.parse::<f32>().ok())
+        .map_or(3.0, |n| n / 100.0);
+    shine(world, if far { from_afar } else { 1.0 });
     // Lamps cast no shadows from afar, so a long reach lights roofs through the houses and
     // the whole city glows alike: a take from the air burns them brighter over a shorter
     // reach, as pools on the decks.
@@ -6942,15 +7007,17 @@ impl Run {
 /// `VANTRESS_ONLY` ("380,390") picks shots, `VANTRESS_WAIT` the frames before each,
 /// `VANTRESS_DAY` the day's hour in hundredths (1400), `VANTRESS_DUSK` the evening's (1860;
 /// several with commas are each taken), `VANTRESS_AIR_DAY` and `VANTRESS_AIR_DUSK` the takes
-/// of the two views of the whole city (see `Take::list`), `VANTRESS_WATER=slate` the cleaner
-/// water the city had before,
-/// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from above the
-/// roofs are taken by day and in the evening, in tenths of a stop (-13, -7; the streets'
-/// `VANTRESS_STREET_EV`, 0; `VANTRESS_AIR_EV`,
-/// 14, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
-/// `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the channels' twin masts
-/// out, `VANTRESS_SWAMP=off` the swamp's banks; `VANTRESS_TRY` takes trial views (520 on,
-/// 570 on).
+/// of the two views of the whole city (see `Take::list`), `VANTRESS_AIR_VIEW`
+/// ("x y z x y z lens") where those are taken from, `VANTRESS_AIR_HAZE` how thick the air
+/// is in them (12; the streets' `VANTRESS_HAZE`, 40), `VANTRESS_AIR_SHINE` how strongly
+/// lit windows shine in them (300, hundredths), `VANTRESS_WATER=slate` the cleaner
+/// water the city had before, and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the
+/// meter the views from above the roofs are taken by day and in the evening, in tenths of a
+/// stop (-13, -7; the streets' `VANTRESS_STREET_EV`, 0; `VANTRESS_AIR_EV`, 14, for the
+/// whole city in a take that names no stops of its own). `VANTRESS_HIGH=off` leaves the
+/// high road out, `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the
+/// channels' twin masts out, `VANTRESS_SWAMP=off` the swamp's banks; `VANTRESS_TRY` takes
+/// trial views (520 on, 570 on).
 /// `VANTRESS_WEAR=off` builds it with new decks and bare doorsteps (no stains, repairs,
 /// moss, sedge or puddles; no benches, tubs, eel pots, nets, timber, cooks or shop signs);
 /// views 506 to 509 (556 to 559 at dusk) are of those. `VANTRESS_BOATS=dark` leaves the
@@ -7000,31 +7067,30 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     // and lanes their depth, as a photograph from the air has them. (At 14 h and 15 h the sun
     // glares off the water on the right of the picture.)
     let air_days = Take::list("VANTRESS_AIR_DAY", Take::at(16.4));
-    // The whole city in the evening is taken in the blue hour, a few minutes after the
-    // streets' dusk: the sun is eight degrees down, so the walls are as dark as their wood
-    // and what shows the lanes is lantern light on the walls and decks, the windows and the
-    // boats' lanterns, over water that still holds the sky's blue. It is taken as a
-    // photograph is: well over the meter (see `air_dusk`), a little cool, the colour of dim
-    // things kept, and the lanterns a little under their strength on the streets, since so
-    // far over the meter they would burn out. (Earlier, at 18.4 to 18.5 h, the glow of the
-    // sunset lies on every wall that faces it: the houses come out pale and ten times as
-    // bright as the water, whatever the lanterns do. Later, or nearer the meter, the water
-    // and the swamp go black.)
+    // The whole city in the evening is taken as its own picture has it: under a closed sky with
+    // the sun still just up, so the light is grey and comes from everywhere, and the lamps,
+    // brighter than on the streets and over a shorter reach, show as points along the walks. It
+    // is taken a stop over the meter, which reads the pale swamp round the city. All that wet
+    // wood and slate mirrors the grey sky, a pale sheen that a photographer takes off with a
+    // filter: here the contrast does (and as that strengthens the colours too, they are taken
+    // back). In the blue hour after that everything but the lamps comes out blue, whatever the
+    // balance.
     let air_dusks = Take::list(
         "VANTRESS_AIR_DUSK",
         Take {
-            hour: 18.65,
-            clouds: 0.35,
-            lamps: 0.85,
-            stops: None,
-            reach: Some(1.0),
-            tint: Some(-0.5),
+            hour: 17.55,
+            clouds: Take::OVERCAST,
+            lamps: 14.0,
+            stops: Some(1.0),
+            reach: Some(0.5),
+            tint: Some(-0.7),
             rods: Some(0.0),
-            contrast: None,
+            contrast: Some(2.05),
+            color: Some(0.48),
         },
     );
     let haze = env("VANTRESS_HAZE", 40) as f32 * 1e-6;
-    let air_haze = env("VANTRESS_AIR_HAZE", 40) as f32 * 1e-6;
+    let air_haze = env("VANTRESS_AIR_HAZE", 12) as f32 * 1e-6;
     // From the air the meter reads mostly water, darker than the roofs, and would wash the
     // city out: both are taken under it, by day well under (at half a stop the houses and
     // trees came out pale as frost).
@@ -7033,8 +7099,8 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     // The streets are taken at the meter; in the rain at dusk it reads the lanterns and the
     // sky's last light, and would leave the houses between them black.
     let street = stops("VANTRESS_STREET_EV", 0);
-    // In the blue hour the meter reads the lanterns and would leave the water and the swamp
-    // black: the whole city is taken a stop and a half over it.
+    // Takes in the blue hour: there the meter reads the lanterns and would leave the water and
+    // the swamp black, so the whole city is taken a stop and a half over it.
     let air_dusk = stops("VANTRESS_AIR_EV", 14);
     let only = std::env::var("VANTRESS_ONLY").unwrap_or_default();
     let mut steps = vec![
@@ -7430,16 +7496,25 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             wait,
             "a_ladder_up_to_a_higher_roof_in_reedwalk",
         ),
-        // The frame of the city's own picture: the wards from shore to shore, the swamp
-        // round the edges.
+        // The frame of the city's own picture: the wards fill it from side to side, the swamp
+        // only shows round the edges.
         (
-            41.0,
-            v(-14.0, 150.0, 226.0),
-            v(-8.0, 0.0, 14.0),
+            36.0,
+            v(-8.0, 165.0, 205.0),
+            v(-8.0, 0.0, 22.0),
             wait * 3,
             "vantress_as_its_picture_has_it",
         ),
     ];
+    // `VANTRESS_AIR_VIEW` ("x y z x y z lens") looks at the whole city from somewhere else.
+    let asked: Vec<f64> = std::env::var("VANTRESS_AIR_VIEW")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    if let (&[ex, ey, ez, tx, ty, tz, lens], Some(last)) = (asked.as_slice(), views.last_mut()) {
+        (last.0, last.1, last.2) = (lens as f32, v(ex, ey, ez), v(tx, ty, tz));
+    }
     // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees, and
     // if need be the frames to settle) takes trial views, numbered from 520 by day and from
     // 570 at dusk: for finding a camera without a build in between.

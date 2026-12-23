@@ -455,7 +455,7 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
         Vec3::new(0.0, -0.4, 0.0),
         Quat::IDENTITY,
     );
-    // Rim beam with a red band.
+    // Rim beam, weathered like the planks, with a red band.
     for (size, at) in [
         (
             Vec3::new(lx + 0.3, 0.3, 0.16),
@@ -468,8 +468,9 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
         (Vec3::new(0.16, 0.3, lz), Vec3::new(hx + 0.08, -0.08, 0.0)),
         (Vec3::new(0.16, 0.3, lz), Vec3::new(-hx - 0.08, -0.08, 0.0)),
     ] {
-        b.vary(0.05);
-        b.bevel(Mat::Lacquer, size, at, Quat::IDENTITY);
+        let (shade, warm) = (b.rng.range(0.42, 0.62), b.rng.s() * 0.08);
+        b.tinted(super::boats::GREY * shade * Vec3::new(1.0 + warm, 1.0, 1.0 - warm));
+        b.bevel(Mat::Boards, size, at, Quat::IDENTITY);
         b.plain();
         // (On its outer face only: on the inner one it showed red between the floor's boards.)
         let out = if size.x > size.z { Vec3::Z } else { Vec3::X };
@@ -492,7 +493,7 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
             let r = b.rng.range(0.085, 0.12);
             let lean =
                 Quat::from_rotation_x(b.rng.s() * 0.06) * Quat::from_rotation_z(b.rng.s() * 0.06);
-            b.vary(0.16);
+            b.outdoors(false, 0.2);
             let post = posts.iter().find(|post| (post.0, post.1) == (k, n));
             if let Some(&(_, _, at, h)) = post {
                 b.add(

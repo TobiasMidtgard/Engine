@@ -3100,7 +3100,7 @@ pub fn clear_ghost(world: &mut World, tool: &mut BuildTool) {
 }
 
 pub(crate) fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
-    let mut out = growth(world);
+    let mut out = HashSet::new();
     if let Some((g, _)) = tool.ghost {
         let mut stack = vec![g];
         while let Some(e) = stack.pop() {
@@ -3111,22 +3111,6 @@ pub(crate) fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
         }
     }
     out
-}
-
-/// The meadow's grass and flowers: thousands of tufts drawn by one entity that travels with the
-/// camera. A ray through the cursor is tested against that entity's own mesh, a single tuft
-/// right in front of the lens, so what grows has to be looked through or the outline is lost.
-pub(crate) fn growth(world: &World) -> HashSet<Entity> {
-    world
-        .try_query_filtered::<Entity, With<engine::render::MeshInstances>>()
-        .map(|mut q| q.iter(world).collect())
-        .unwrap_or_default()
-}
-
-/// What the cursor is over, through the grass.
-pub(crate) fn pick(world: &mut World, origin: DVec3, dir: Vec3) -> Option<(Entity, f64)> {
-    let grass = growth(world);
-    crate::picking::pick_mesh_except(world, origin, dir, &|e| grass.contains(&e))
 }
 
 /// Water bodies placed or moved while editing: the water module takes them in on its fixed
@@ -3205,7 +3189,8 @@ fn look(world: &mut World, editor: &mut Editor, view: &ViewInfo, response: &egui
         return;
     };
     let (origin, dir) = view.ray(pos);
-    let house = pick(world, origin, dir).and_then(|(e, _)| crate::town_dress::house_of(world, e));
+    let house = crate::picking::pick_mesh(world, origin, dir)
+        .and_then(|(e, _)| crate::town_dress::house_of(world, e));
     if let Some(b) = house {
         crate::town_dress::outline(world, b);
     }
@@ -3272,7 +3257,7 @@ pub fn brush(
     if ctrl {
         editor.build.hover = None;
         clear_ghost(world, &mut editor.build);
-        let picked = pick(world, origin, dir)
+        let picked = crate::picking::pick_mesh(world, origin, dir)
             .and_then(|(e, _)| piece_of(world, e).or_else(|| model_of(world, e)));
         editor.build.doomed = picked;
         if let Some(e) = picked {
@@ -3652,34 +3637,6 @@ mod tests {
         assert!((foot.y - 0.7).abs() < 1e-3, "{foot}");
         assert!(eave(DVec3::new(0.0, 3.0, -1.5), eye, &mut under).is_none());
         assert!(eave(DVec3::new(4.0, 0.0, 6.0), eye, &mut under).is_none());
-    }
-
-    #[test]
-    fn the_cursor_looks_through_the_grass() {
-        use engine::render::{MeshInstances, ResolvedMesh};
-        let mut world = World::new();
-        world.insert_resource(Assets::<engine_anim::skin::SkinnedMesh>::default());
-        let mut meshes = Assets::<Mesh>::default();
-        let mesh = meshes.add(engine::render::mesh::cuboid(Vec3::ONE));
-        world.insert_resource(meshes);
-        let mut materials = Assets::<StandardMaterial>::default();
-        let material = materials.add(StandardMaterial::hex(0x808080));
-        world.insert_resource(materials);
-        let mut put = |at: DVec3| {
-            let renderer = MeshRenderer::new(MeshRef::Handle(mesh), MaterialRef::Handle(material));
-            let at = GlobalTransform::from(Transform::from_translation(at));
-            world
-                .spawn((at, ResolvedMesh { mesh, material }, renderer))
-                .id()
-        };
-        // A tuft in front of the lens, the anchor of a whole meadow, and the house behind it.
-        let tuft = put(DVec3::new(0.0, 0.0, -1.0));
-        let house = put(DVec3::new(0.0, 0.0, -9.0));
-        world.entity_mut(tuft).insert(MeshInstances::default());
-        let (hit, far) = pick(&mut world, DVec3::ZERO, Vec3::NEG_Z).unwrap();
-        assert_eq!(hit, house);
-        assert!((far - 8.5).abs() < 1e-6, "{far}");
-        assert!(ghost_parts(&world, &BuildTool::default()).contains(&tuft));
     }
 
     #[test]

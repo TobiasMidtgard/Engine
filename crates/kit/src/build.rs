@@ -171,6 +171,21 @@ impl Builder {
         self
     }
 
+    /// Beams that stand outside (for `Mat::Beam`), somewhere between brown and the silver
+    /// grey that sun and rain leave. With a stain `picked` for them they only vary.
+    pub fn outdoors(&mut self, picked: bool, amount: f32) -> &mut Self {
+        if picked {
+            return self.vary(amount);
+        }
+        // (Beams come out this colour by themselves.)
+        let own = Vec3::new(0.0273, 0.0102, 0.004);
+        let brown = Vec3::new(0.075, 0.047, 0.028);
+        let grey = Vec3::new(0.15, 0.125, 0.096);
+        let old = 0.35 + 0.65 * self.rng.f();
+        let light = 1.0 + self.rng.s() * amount;
+        self.tinted(brown.lerp(grey, old) / own * light)
+    }
+
     /// An exact tint for what follows.
     pub fn tinted(&mut self, t: Vec3) -> &mut Self {
         self.tint = t;
