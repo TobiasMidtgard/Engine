@@ -14,6 +14,7 @@ pub mod footing;
 pub mod garden;
 pub mod hall;
 pub mod home;
+pub mod hung;
 pub mod landmarks;
 pub mod layers;
 pub mod mill;
@@ -62,6 +63,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "counter" => home::counter(p, b),
         "stall" => square::stall(p, b),
         "wares" => square::wares(p, b),
+        "wall_things" => hung::wall_things(p, b),
         "barrel" => square::barrel(p, b),
         "crate" => square::crate_box(p, b),
         "lamp" => square::lamp(p, b),

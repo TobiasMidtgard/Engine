@@ -407,6 +407,7 @@ pub fn lay_out(
         Kind::Camp => site.camp(size, middle, yaw),
     }
     site.leavings();
+    site.hang_out();
     site.plan
 }
 

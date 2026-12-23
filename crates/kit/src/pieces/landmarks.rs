@@ -232,10 +232,12 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
             8,
         );
         b.plain();
+        b.tinted(Vec3::new(0.62, 0.55, 0.47));
         for (y, r) in [(-0.05, 0.042), (0.012, 0.045)] {
             let at = c + Vec3::Y * y;
             b.rod(Mat::Rope, at, at + Vec3::Y * 0.036, r, 8);
         }
+        b.plain();
         b.solids.push(crate::build::Solid {
             center: b.point(foot + Vec3::Y * eave * 0.5),
             rot: Quat::IDENTITY,

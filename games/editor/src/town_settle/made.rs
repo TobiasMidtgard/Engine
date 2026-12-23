@@ -58,6 +58,29 @@ impl Site<'_> {
             .flags(flags)
     }
 
+    /// Hangs on the bare walls of the houses of parts what their people hang there: washing,
+    /// ladders, nets, ivy ([`house::hangings`]).
+    pub(super) fn hang_out(&mut self) {
+        let mut out = Vec::new();
+        for (piece, at) in self.plan.loose.iter().filter(|(p, _)| p.piece == "house") {
+            let plan = house::plan(piece, &house::traits(&piece.look));
+            let salt = self.rng.below(1 << 20);
+            let dice = |k: u32| {
+                let h = (salt ^ k.wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b);
+                (h ^ (h >> 13)).wrapping_mul(0xc2b2_ae35) >> 8
+            };
+            for (thing, own) in house::hangings(&plan, 45, dice) {
+                let there = Transform {
+                    translation: at.translation + at.rotation.as_dquat() * own.translation,
+                    rotation: at.rotation * own.rotation,
+                    ..*at
+                };
+                out.push((thing, there));
+            }
+        }
+        self.plan.loose.extend(out);
+    }
+
     /// The homes of a walled town: rows wall to wall down both sides of its main street and of
     /// its lanes, as far as the walls about `middle`, `r` meters off, leave room.
     pub(super) fn closed_rows(

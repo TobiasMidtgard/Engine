@@ -15,6 +15,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::path::PathBuf;
 
 use engine::prelude::*;
+use engine_kit::house;
 use engine_kit::pieces::{
     crossings as spans, garden as beds, landmarks, layers, rain, street, sump as mats,
     water as rafts,
@@ -1012,6 +1013,23 @@ fn made_at(world: &mut World, made: &Made, at: DVec3, yaw: f64) -> Entity {
     shots_kit::kit(world, made.piece.clone(), at, yaw)
 }
 
+/// Hangs on the bare walls of a house what its people hang there ([`house::hangings`]): most in
+/// the poor wards by the water, next to nothing in Argent Heights.
+fn hang_out(world: &mut World, made: &Made, at: DVec3, yaw: f64, letter: u8, h: u32) {
+    let share = match letter {
+        b'Y' | b'F' | b'R' | b'W' => 62,
+        b'A' => 10,
+        _ => 48,
+    };
+    let dice = |k: u32| roll_of(h as i32, k as i32, 193);
+    let turn = DQuat::from_rotation_y(yaw);
+    for (piece, own) in house::hangings(&made.plan, share, dice) {
+        let out = own.rotation * Vec3::Z;
+        let at = at + turn * own.translation;
+        shots_kit::kit(world, piece, at, yaw + (out.x as f64).atan2(out.z as f64));
+    }
+}
+
 /// [`part_at`], for a model nobody asks back for.
 fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) {
     part_at(world, name, at, yaw, scale);
@@ -1335,6 +1353,7 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
         let at = local(c, turns, v(x + w * 0.5, 0.0, -depth * 0.5 + back + d * 0.5));
         if let Some(made) = &lot.made {
             made_at(world, made, at, yaw);
+            hang_out(world, made, at, yaw, letter, hash(i * 5 + k, j, 192));
         } else if let Some(e) = part_at(world, name, at, yaw, s as f32) {
             // Three houses in ten keep the model's own colours.
             const WEAR: [usize; 10] = [0, 0, 0, 1, 1, 2, 3, 4, 5, 6];

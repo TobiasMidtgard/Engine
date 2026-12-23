@@ -471,12 +471,11 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
         b.vary(0.05);
         b.bevel(Mat::Lacquer, size, at, Quat::IDENTITY);
         b.plain();
-        let band = Vec3::new(
-            if size.x > 1.0 { size.x } else { size.x + 0.01 },
-            0.05,
-            if size.z > 1.0 { size.z } else { size.z + 0.01 },
-        );
-        b.cube(Mat::LacquerRed, band, at + Vec3::Y * 0.02);
+        // (On its outer face only: on the inner one it showed red between the floor's boards.)
+        let out = if size.x > size.z { Vec3::Z } else { Vec3::X };
+        let out = out * at.dot(out).signum() * 0.006;
+        let band = Vec3::new(size.x, 0.05, size.z);
+        b.cube(Mat::LacquerRed, band, at + Vec3::Y * 0.02 + out);
     }
     // Mooring posts in a cluster at every corner ([`raft_posts`]): weathered, none quite
     // upright or the same height, rope wound round their heads and slung between them. The

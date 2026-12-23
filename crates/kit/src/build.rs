@@ -314,12 +314,31 @@ impl Builder {
 
     /// A cylinder (cone when `top` is 0) standing from `base` up `h`.
     pub fn post(&mut self, mat: Mat, bottom: f32, top: f32, h: f32, base: Vec3, segs: u32) {
-        self.add(
-            mat,
-            &cylinder(bottom, top, h, segs.max(3)),
-            base + Vec3::Y * (h * 0.5),
-            Quat::IDENTITY,
-        );
+        let mid = base + Vec3::Y * (h * 0.5);
+        let (mat, mesh) = self.round(mat, [bottom, top], h, segs, mid);
+        self.add(mat, &mesh, mid, Quat::IDENTITY);
+    }
+
+    /// A cylinder (its middle at `at`) and what it is made of: a pole of wood has its grain
+    /// along it, as a beam has. (A thick or a short one, a tub or a table's top, is planks.)
+    fn round(&self, mat: Mat, r: [f32; 2], len: f32, segs: u32, at: Vec3) -> (Mat, Mesh) {
+        let mut mesh = cylinder(r[0], r[1], len, segs.max(3));
+        let wide = r[0].max(r[1]);
+        let Some(sawn) = mat.sawn().filter(|_| wide < 0.24 && len > wide * 5.0) else {
+            return (mat, mesh);
+        };
+        let from = Grain::from(self.point(at));
+        let wood = crate::grain::LENGTH;
+        for v in &mut mesh.vertices {
+            let (n, q) = (Vec3::from(v.normal), Vec3::from(v.position));
+            let on = if n.y.abs() > 0.9 {
+                Vec2::new(q.x, q.z * 0.1)
+            } else {
+                Vec2::new(v.uv[0] * std::f32::consts::TAU * wide, q.y)
+            };
+            v.uv = (from + on / wood).to_array();
+        }
+        (sawn, mesh)
     }
 
     /// A cylinder of radius `r` from `a` to `b`.
@@ -330,8 +349,9 @@ impl Builder {
             return;
         }
         let rot = Quat::from_rotation_arc(Vec3::Y, d / len);
-        self.next_is(Kind::Rod)
-            .add(mat, &cylinder(r, r, len, segs.max(3)), (a + b) * 0.5, rot);
+        let mid = (a + b) * 0.5;
+        let (mat, mesh) = self.round(mat, [r, r], len, segs, mid);
+        self.next_is(Kind::Rod).add(mat, &mesh, mid, rot);
     }
 
     /// A box `w` wide and `d` deep from `a` to `b`, its width kept level where it can be.
@@ -508,15 +528,20 @@ impl Grain {
         if across * 2.0 > Self::WIDEST && !matches!(mat, Mat::Sawn(_)) {
             return None;
         }
-        // (From where it stands, so that a piece comes out the same every time.)
-        let from = |a: Vec3| (p.dot(a) * 7.13 + 0.37).rem_euclid(1.0);
         Some(Self {
             along,
-            from: Vec2::new(
-                from(Vec3::new(0.91, 1.7, 1.31)),
-                from(Vec3::new(1.23, 0.57, 0.83)),
-            ),
+            from: Self::from(p),
         })
+    }
+
+    /// The stretch of wood a timber at `p` in its piece is cut from: told from where it
+    /// stands, so that a piece comes out the same every time.
+    fn from(p: Vec3) -> Vec2 {
+        let from = |a: Vec3| (p.dot(a) * 7.13 + 0.37).rem_euclid(1.0);
+        Vec2::new(
+            from(Vec3::new(0.91, 1.7, 1.31)),
+            from(Vec3::new(1.23, 0.57, 0.83)),
+        )
     }
 
     /// Where a point of the timber (in the box's own frame) lies on the picture.

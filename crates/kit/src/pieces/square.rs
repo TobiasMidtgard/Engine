@@ -575,7 +575,7 @@ pub fn stall(p: &KitPiece, b: &mut Builder) {
             tray(b, at, 0.45, 0.36, |b| goods(b, trade, kind + 1, 0.45, 0.36));
         }
     }
-    hung(b, trade, high - 0.06, back);
+    hung(b, trade, 7, high - 0.06, back);
     // At the seller's feet: crates one on the other, a sack.
     for (x, y, z, turn) in [
         (0.92f32, 0.0f32, -0.36f32, 0.1f32),
@@ -765,10 +765,16 @@ fn balance(b: &mut Builder, at: Vec3) {
     }
 }
 
+/// `n` strings of onions, or of fish, from a pole at (`y`, `z`): what a household hangs up.
+pub(super) fn strung(b: &mut Builder, roll: u32, n: usize, y: f32, z: f32) {
+    let trade = [Trade::Greens, Trade::Fish][roll as usize % 2];
+    hung(b, trade, n, y, z);
+}
+
 /// What hangs from the rail behind the seller.
-fn hung(b: &mut Builder, trade: Trade, y: f32, z: f32) {
-    for i in 0..7 {
-        let x = -0.9 + 0.3 * i as f32 + b.rng.s() * 0.05;
+fn hung(b: &mut Builder, trade: Trade, n: usize, y: f32, z: f32) {
+    for i in 0..n {
+        let x = 0.3 * (i as f32 - (n - 1) as f32 * 0.5) + b.rng.s() * 0.05;
         let at = Vec3::new(x, y, z + 0.03);
         b.plain();
         match trade {
