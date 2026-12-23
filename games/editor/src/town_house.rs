@@ -83,6 +83,7 @@ fn label(look: &str) -> String {
     match look {
         "oak" => "Vantress, dark oak".into(),
         "orath" => "Orath, pale stone".into(),
+        "arena" => "Arena City, white marble".into(),
         "" => "Plain".into(),
         other => other.replace('_', " "),
     }

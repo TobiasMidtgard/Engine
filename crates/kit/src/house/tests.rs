@@ -73,6 +73,16 @@ fn a_wall_has_no_holes_and_nothing_twice() {
     }
 }
 
+/// So it is in every town's look, the ones without a file too.
+#[test]
+fn other_towns_walls_are_whole_too() {
+    for p in all().into_iter().filter(|p| p.seed % 4 == 0) {
+        for look in ["orath", "arena", ""] {
+            whole(&p.clone().look(look));
+        }
+    }
+}
+
 fn whole(p: &KitPiece) {
     let plan = laid(p);
     let [w, h, _] = p.size;

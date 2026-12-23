@@ -79,7 +79,7 @@ fn lay_out(world: &mut World, look: &Look) {
             // (On its back on the cobbles, whatever of it is behind the wall's face.)
             let back = mesh.vertices.iter().map(|v| v.position[2]);
             let up = -back.fold(0.0, f32::min) as f64;
-            let at = LAID_OUT + DVec3::new(-(x + (WIDE - full) * 0.5), up + 0.11, z);
+            let at = LAID_OUT + DVec3::new(-(x + (WIDE - full) * 0.5), up + 0.16, z);
             let mesh = world.resource_mut::<Assets<Mesh>>().add((**mesh).clone());
             world.spawn((
                 Name::new(part.name),

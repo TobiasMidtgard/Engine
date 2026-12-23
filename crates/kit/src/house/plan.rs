@@ -193,6 +193,25 @@ pub fn traits(look: &str) -> Traits {
             ],
             ..Traits::default()
         },
+        // The arena city: white marble below and white plaster above, red tiles, all of it plumb.
+        "arena" => Traits {
+            pitch: [20.0, 28.0],
+            hipped: 35,
+            fronted: 10,
+            flat: 15,
+            overhang: 0.35,
+            windows: [80, 30, 40],
+            skins: [2, 2],
+            flowered: &[1],
+            crooked: 0.0,
+            tones: &[
+                [1.0, 1.0, 1.0],
+                [0.95, 0.94, 0.92],
+                [1.04, 1.0, 0.95],
+                [0.93, 0.95, 0.97],
+            ],
+            ..Traits::default()
+        },
         _ => Traits::default(),
     }
 }
