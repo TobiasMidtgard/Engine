@@ -2088,6 +2088,16 @@ fn panel(d: &mut Drawn, kind: PartKind, p: &Params, paint: Paint) {
     } else {
         0.0
     };
+    // A light aircraft's straight wing (not a jet's swept one or one carrying stores).
+    if kind == PartKind::Wing
+        && p.choice("control") == 1
+        && winglet <= 0.01
+        && span_len < 9.0
+        && p.get("sweep_deg") < 20.0
+        && p.choice("stores") == 0
+    {
+        light_wing_details(d, &le, &te, up, thick, camber);
+    }
     if winglet > 0.01 {
         // A winglet turning up off the tip: a tight bend, then a canted blade that tapers
         // and sweeps back. Its thickness turns with it.
@@ -2473,6 +2483,13 @@ fn gear(d: &mut Drawn, p: &Params, paint: Paint) {
                 sr * 0.2,
             ),
         );
+        // Light fixed gear wears a spat over its wheel (not a steered one).
+        if !heavy && wr < 0.3 && h < 1.0 && p.get("steer") < 0.5 {
+            d.add(
+                Mat::Panels(paint.own),
+                wheel_spat(Vec3::new(0.0, -h, 0.0), wr, w * 0.5 + sr * 1.1),
+            );
+        }
         wheel_pieces(wr, w, 2, false)
     };
     d.movers.push(Mover::Wheel {
@@ -2480,6 +2497,85 @@ fn gear(d: &mut Drawn, p: &Params, paint: Paint) {
         pieces,
         max_travel: (h * 0.2).clamp(0.08, 0.5),
     });
+}
+
+/// A light aircraft's main wing dressing: the black non-slip walkway on the root's top
+/// surface, a fuel filler cap, and the navigation light lens at the tip.
+fn light_wing_details(
+    d: &mut Drawn,
+    le: &dyn Fn(f32) -> Vec3,
+    te: &dyn Fn(f32) -> Vec3,
+    up: Vec3,
+    thick: f32,
+    camber: f32,
+) {
+    let surf = |x: f32, t: f32, lift: f32| {
+        let (a, b) = (le(t), te(t));
+        let ch = (b - a).length().max(1e-4);
+        let dir = (b - a) / ch;
+        let (_, yu, _) = toolkit::naca_at(x.clamp(0.0, 1.0), thick, camber, 0.4, 0.004);
+        a + dir * (x * ch) + up * (yu * ch + lift)
+    };
+    let rows: Vec<Vec<Vec3>> = (0..=3)
+        .map(|i| {
+            let t = 0.005 + 0.085 * i as f32 / 3.0;
+            (0..=10)
+                .map(|j| surf(0.1 + 0.52 * j as f32 / 10.0, t, 0.004))
+                .collect()
+        })
+        .collect();
+    let mut walk = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(i as f32 * 0.1, j as f32 * 0.1)
+    });
+    orient(&mut walk, |_| up);
+    d.add(Mat::Satin(0x2b2d30), walk);
+    let cap = surf(0.32, 0.42, 0.0);
+    d.add(Mat::Chrome, rod(cap, cap + up * 0.012, 0.045, 16));
+    // The tip light: a clear lens over a lamp, faired into the leading edge.
+    let span = (le(1.0) - le(0.0)).normalize_or(Vec3::X);
+    let (a, b) = (le(1.0), te(1.0));
+    let ch = (b - a).length();
+    let dir = (b - a) / ch.max(1e-4);
+    let half = thick * ch * 0.42;
+    let c0 = a + dir * (ch * 0.02) + span * 0.012;
+    let c1 = a + dir * (ch * 0.22) + span * 0.012;
+    d.add(
+        Mat::Glow(0xfff1dc),
+        rod(c0 + dir * 0.03, c1 - dir * 0.05, half * 0.45, 12),
+    );
+    d.add(Mat::LampLens, rod(c0, c1, half, 16));
+}
+
+/// A wheel spat: a teardrop fairing round a fixed gear's wheel, open underneath so the tyre
+/// shows, nose forward (−Z).
+fn wheel_spat(center: Vec3, wr: f32, half_w: f32) -> Mesh {
+    let (front, back) = (wr * 1.35, wr * 2.1);
+    let n = 18;
+    let rows: Vec<Vec<Vec3>> = (0..=n)
+        .map(|i| {
+            let u = i as f32 / n as f32;
+            let z = -front + (front + back) * u;
+            // Blunt nose, long tapering tail.
+            let f = if u < 0.38 {
+                (1.0 - ((0.38 - u) / 0.38).powi(2)).max(0.0).sqrt()
+            } else {
+                1.0 - 0.82 * ((u - 0.38) / 0.62).powf(1.6)
+            }
+            .max(0.04);
+            let (rx, ry) = (half_w * f, wr * 1.12 * f);
+            (0..=16)
+                .map(|j| {
+                    let th = -2.25 + 4.5 * j as f32 / 16.0;
+                    center + Vec3::new(rx * th.sin(), ry * th.cos() + wr * 0.12 * f, z)
+                })
+                .collect()
+        })
+        .collect();
+    let mut m = toolkit::grid(&rows, false, false, |i, j| {
+        Vec2::new(i as f32 * 0.1, j as f32 * 0.1)
+    });
+    orient(&mut m, |p| Vec3::new(p.x - center.x, p.y - center.y, 0.0));
+    m
 }
 
 /// A small sphere at `at` (pin heads and joints).
