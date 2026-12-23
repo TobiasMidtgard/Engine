@@ -336,6 +336,10 @@ pub const CATALOG: &[PieceInfo] = &[
     // Layers and lines: the ways between a city's levels, sized for runners.
     p("gallery", "Gallery", "☰", LAYERS, Snap::Edge, true, [4.0, 1.0, 1.2],
         "A plank walk on brackets along the outside of a wall, with a red rail: run it round a storey for a street one floor up. Flag 1 leaves the rail off for an open edge to leap from."),
+    p("long_gallery", "Long gallery", "🏠", LAYERS, Snap::Free, false, [5.6, 2.86, 1.05],
+        "A heavy timber gallery along the front of a house, one floor up: braces, boards, a railing, washing, flowers, a net drying. Put it down at the wall's foot. R rolls the railing and what is kept there (x = length, y = how high it hangs, z = how far it stands out). Flag 1 gives it a roof on its posts. 2 / 4: it runs on past the wall's left / right end, open at the back, for an outside stair to come up. From 0x100 on: the bay with a door onto it."),
+    p("outside_stair", "Outside stair", "📶", LAYERS, Snap::Free, false, [3.0, 2.86, 1.0],
+        "Wooden steps up the outside of a wall to a gallery or a door (x = run, y = rise, z = width); a cask or sacks under it. Put it down at the wall's foot; it goes up to the right as one looks at the wall. Flag 1: to the left."),
     p("catwalk", "Catwalk", "⬌", LAYERS, Snap::Free, false, [6.0, 0.2, 0.9],
         "A plank bridge between two buildings, any length up to a running leap (8 m) and beyond with a rail. 0.5 m wide or less it is a bare balance beam."),
     p("scaffold", "Bamboo scaffold", "🔲", LAYERS, Snap::Edge, false, [4.0, 6.0, 1.2],
@@ -509,6 +513,14 @@ pub fn span_size(key: &str, len: f32, rise: f32) -> [f32; 3] {
 /// a washing line, a string of lanterns or a zip line). Empty for a piece of one kind.
 pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
     match key {
+        "long_gallery" => &[
+            ("Open to the sky", 0),
+            ("With a roof", 1),
+            ("With a roof and a door", 1 | (2 << 8)),
+            ("For a stair on the left", 2),
+            ("For a stair on the right", 4),
+        ],
+        "outside_stair" => &[("Up to the right", 0), ("Up to the left", 1)],
         "line" => &[
             ("Tightrope", 0),
             ("Washing line", 1),

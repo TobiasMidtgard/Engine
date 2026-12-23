@@ -407,7 +407,7 @@ pub fn lay_out(
         Kind::Camp => site.camp(size, middle, yaw),
     }
     site.leavings();
-    site.hang_out();
+    site.dress_fronts();
     site.plan
 }
 
@@ -2225,6 +2225,14 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
         }
     }
     for (piece, at) in &plan.loose {
+        // (On the walls of ruins nothing hangs any more.)
+        let hung = matches!(
+            piece.piece.as_str(),
+            "wall_things" | "long_gallery" | "outside_stair"
+        );
+        if fallen && hung {
+            continue;
+        }
         let (e, cmd) = town::spawn_kit(world, piece, *at, None);
         commands.push(cmd);
         if piece.piece == "house" {

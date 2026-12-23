@@ -11,6 +11,7 @@ pub mod crown;
 pub mod dam;
 pub mod eaves;
 pub mod footing;
+pub mod gallery;
 pub mod garden;
 pub mod hall;
 pub mod home;
@@ -64,6 +65,8 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "stall" => square::stall(p, b),
         "wares" => square::wares(p, b),
         "wall_things" => hung::wall_things(p, b),
+        "long_gallery" => gallery::long_gallery(p, b),
+        "outside_stair" => gallery::outside_stair(p, b),
         "barrel" => square::barrel(p, b),
         "crate" => square::crate_box(p, b),
         "lamp" => square::lamp(p, b),

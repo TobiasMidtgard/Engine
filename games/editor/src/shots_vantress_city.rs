@@ -30,10 +30,14 @@ use engine_water::{OutfallMouth, Waste, WaterOutfall};
 
 use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{self, hold_hour, lake, viewport_only};
-use crate::shots_vantress::{hash as roll_of, rope_line};
+use crate::shots_vantress::hash as roll_of;
 use crate::vantress_eaves::{EAVES, Hook};
 use crate::vantress_houses::{self as parted, Made};
 use crate::vantress_roofs::{CELLS, ROOFS};
+
+mod galleries;
+
+use galleries::rope_line;
 
 const L: Style = Style::Lacquer;
 /// A raft's deck, east to west and north to south: wider than it is deep, so the rows of
@@ -1013,23 +1017,6 @@ fn made_at(world: &mut World, made: &Made, at: DVec3, yaw: f64) -> Entity {
     shots_kit::kit(world, made.piece.clone(), at, yaw)
 }
 
-/// Hangs on the bare walls of a house what its people hang there ([`house::hangings`]): most in
-/// the poor wards by the water, next to nothing in Argent Heights.
-fn hang_out(world: &mut World, made: &Made, at: DVec3, yaw: f64, letter: u8, h: u32) {
-    let share = match letter {
-        b'Y' | b'F' | b'R' | b'W' => 62,
-        b'A' => 10,
-        _ => 48,
-    };
-    let dice = |k: u32| roll_of(h as i32, k as i32, 193);
-    let turn = DQuat::from_rotation_y(yaw);
-    for (piece, own) in house::hangings(&made.plan, share, dice) {
-        let out = own.rotation * Vec3::Z;
-        let at = at + turn * own.translation;
-        shots_kit::kit(world, piece, at, yaw + (out.x as f64).atan2(out.z as f64));
-    }
-}
-
 /// [`part_at`], for a model nobody asks back for.
 fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) {
     part_at(world, name, at, yaw, scale);
@@ -1353,7 +1340,6 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
         let at = local(c, turns, v(x + w * 0.5, 0.0, -depth * 0.5 + back + d * 0.5));
         if let Some(made) = &lot.made {
             made_at(world, made, at, yaw);
-            hang_out(world, made, at, yaw, letter, hash(i * 5 + k, j, 192));
         } else if let Some(e) = part_at(world, name, at, yaw, s as f32) {
             // Three houses in ten keep the model's own colours.
             const WEAR: [usize; 10] = [0, 0, 0, 1, 1, 2, 3, 4, 5, 6];
@@ -5539,6 +5525,11 @@ fn rainwork(world: &mut World, houses: &[House], quays: &Quays) -> [usize; 4] {
         let h = hash(n as i32, 9, 153);
         let own = |x: f64, z: f64| s.at + DQuat::from_rotation_y(s.yaw) * v(x, 0.0, z);
         match s.what.as_str() {
+            // (A gallery over the stove keeps the rain off as well.)
+            "cook_stand"
+                if set
+                    .iter()
+                    .any(|g| g.what == "long_gallery" && g.blocks(own(0.1, -0.5), 1.0, 2.75)) => {}
             "cook_stand" => {
                 let up = KitPiece::new("umbrella", L)
                     .sized([2.3, 2.75, 2.3])
@@ -5697,6 +5688,7 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
     };
     WARD.with(|w| *w.borrow_mut() = Some(ward));
     SET.with(|s| s.borrow_mut().clear());
+    galleries::clear_the_air();
     decks(world, &cells, &[]);
     let mut houses = Vec::new();
     let mut masts = Vec::new();
@@ -5712,6 +5704,7 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
     );
     strings(world, &houses);
     high_road(world, &sizes, &houses, &masts, &[]);
+    galleries::dress_fronts(world, &houses, &Quays::default());
     rainwork(world, &houses, &Quays::default());
     WARD.with(|w| *w.borrow_mut() = None);
     Some(houses.len())
@@ -6196,6 +6189,7 @@ fn build(world: &mut World) {
         .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
         .collect();
     SET.with(|s| s.borrow_mut().clear());
+    galleries::clear_the_air();
     // The ways over the water, and the decks with their landings kept clear.
     let ways = crossings(&sizes);
     decks(world, &cells, &ways);
@@ -6256,6 +6250,10 @@ fn build(world: &mut World) {
     sump(world, &sizes, &cells);
     strings(world, &houses);
     let (walks, ropes, lines) = high_road(world, &sizes, &houses, &masts, &quays.twins);
+    let [long, roofed, climbed] = galleries::dress_fronts(world, &houses, &quays);
+    engine::core::log::info!(
+        "vantress: {long} long galleries, {roofed} of them roofed, {climbed} with a stair outside"
+    );
     let [chains, barrels, gutters, umbrellas] = rainwork(world, &houses, &quays);
     engine::core::log::info!(
         "vantress: {chains} rain chains, {barrels} of them into barrels, {gutters} gutters, \
@@ -7963,7 +7961,7 @@ mod tests {
     }
 
     /// The city's houses, masts and high road as `build` lays them out.
-    fn planned() -> (Sizes, Vec<House>, Vec<Mast>, High, Vec<Rope>) {
+    pub(super) fn planned() -> (Sizes, Vec<House>, Vec<Mast>, High, Vec<Rope>) {
         let sizes = real();
         let mut world = World::new();
         world.insert_resource(TypeRegistry::default());

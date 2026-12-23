@@ -2112,8 +2112,11 @@ pub fn counter(p: &KitPiece, b: &mut Builder) {
 
 /// A cask standing on the current frame's origin: staves bellied in the middle, each its own
 /// shade, iron hoops and a sunk head at each end.
+/// (One of a dozen staves or less is for a place nobody gets close to: its curve is made of
+/// fewer steps, and its hoops have no rivets.)
 pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
-    const STEPS: usize = 8;
+    let near = staves > 12;
+    let steps = if near { 8 } else { 4 };
     let belly = |t: f32| r * (0.84 + 0.16 * (1.0 - (2.0 * t - 1.0).powi(2)));
     for i in 0..staves {
         let (a0, a1) = (
@@ -2123,8 +2126,8 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
         let gap = 0.006 / r.max(0.05) * 0.5;
         let (a0, a1) = (a0 + gap, a1 - gap);
         let mut mesh = Mesh::default();
-        for k in 0..=STEPS {
-            let t = k as f32 / STEPS as f32;
+        for k in 0..=steps {
+            let t = k as f32 / steps as f32;
             let rr = belly(t);
             let slope = 0.16 * r * 4.0 * (2.0 * t - 1.0) / h;
             for a in [a0, a1] {
@@ -2138,7 +2141,7 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
                 ));
             }
         }
-        for k in 0..STEPS as u32 {
+        for k in 0..steps as u32 {
             let q = k * 2;
             mesh.indices
                 .extend_from_slice(&[q, q + 2, q + 1, q + 1, q + 2, q + 3]);
@@ -2148,9 +2151,9 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
     }
     // Dark seams show between the staves; the chime stands proud of the heads.
     b.tinted(Vec3::splat(0.35));
-    let core: Vec<_> = (0..=STEPS)
+    let core: Vec<_> = (0..=steps)
         .map(|k| {
-            let t = k as f32 / STEPS as f32;
+            let t = k as f32 / steps as f32;
             [belly(t) - 0.006, t * h]
         })
         .collect();
@@ -2171,12 +2174,13 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
             );
             let arc = |x: f32| (rr * rr - x * x).max(0.0).sqrt();
             let mut poly = Vec::new();
-            for k in 0..=5 {
-                let x = x0 + (x1 - x0) * k as f32 / 5.0;
+            let cuts = if near { 5 } else { 2 };
+            for k in 0..=cuts {
+                let x = x0 + (x1 - x0) * k as f32 / cuts as f32;
                 poly.push(Vec2::new(x, -arc(x)));
             }
-            for k in (0..=5).rev() {
-                let x = x0 + (x1 - x0) * k as f32 / 5.0;
+            for k in (0..=cuts).rev() {
+                let x = x0 + (x1 - x0) * k as f32 / cuts as f32;
                 poly.push(Vec2::new(x, arc(x)));
             }
             grain(b, 0.75, 1.05);
@@ -2228,12 +2232,18 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
                     [belly(t1) + e, t1 * h],
                     [belly(t1), t1 * h],
                 ],
-                (staves as u32 * 2).max(20),
+                if near {
+                    (staves as u32 * 2).max(20)
+                } else {
+                    16
+                },
             ),
             Vec3::ZERO,
             Quat::IDENTITY,
         );
-        b.ball(Mat::Iron, 0.008, Vec3::new(belly(t) + e, t * h, 0.0), 6);
+        if near {
+            b.ball(Mat::Iron, 0.008, Vec3::new(belly(t) + e, t * h, 0.0), 6);
+        }
     }
     b.plain();
 }

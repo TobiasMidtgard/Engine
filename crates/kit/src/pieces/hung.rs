@@ -9,7 +9,7 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use engine_core::math::{Quat, Vec2, Vec3};
-use engine_render::mesh::{cylinder, torus, uv_sphere};
+use engine_render::mesh::{Mesh, Vertex, cylinder, torus, uv_sphere};
 
 use super::home::{bowl, grain, jug};
 use super::landmarks::cloth;
@@ -77,6 +77,17 @@ fn washing(b: &mut Builder, half: f32) {
         );
     }
     b.plain();
+    line_of_washing(b, Vec3::new(0.0, y, z), half);
+}
+
+/// The line itself, its middle at `at` and its ends `half` to either side, and what is on it.
+pub(super) fn line_of_washing(b: &mut Builder, at: Vec3, half: f32) {
+    b.at(at.with_y(0.0).with_z(0.0), Quat::IDENTITY, |b| {
+        pegged(b, half, at.y, at.z);
+    });
+}
+
+fn pegged(b: &mut Builder, half: f32, y: f32, z: f32) {
     let sag = 0.06 + 0.03 * b.rng.f();
     let line = |x: f32| Vec3::new(x, y - sag * (1.0 - (x / half).powi(2)), z);
     for i in 0..8 {
@@ -217,7 +228,7 @@ fn coil(b: &mut Builder, at: Vec3, r: f32) {
 }
 
 /// A net hung up to dry over its pegs, floats along its head.
-fn net(b: &mut Builder, half: f32) {
+pub(super) fn net(b: &mut Builder, half: f32) {
     let top = 2.08;
     let pegs = 3;
     let k = b.rng.range(0.0, TAU);
@@ -236,28 +247,52 @@ fn net(b: &mut Builder, half: f32) {
         let y = top - sag * (1.0 - 0.5 * t) - (0.92 + low) * t;
         Vec3::new(x, y, 0.07 + 0.03 * (u * 13.0 + t * 4.0 + k).sin())
     };
+    for r in 0..=ROWS {
+        let row: Vec<Vec3> = (0..=cols).map(|i| knot(i, r)).collect();
+        cord(b, &row, if r == 0 { 0.011 } else { 0.005 });
+    }
     for i in 0..=cols {
-        for r in 0..=ROWS {
-            b.tinted(Vec3::new(0.3, 0.24, 0.18) * b.rng.range(0.8, 1.2));
-            if r < ROWS {
-                b.rod(Mat::Rope, knot(i, r), knot(i, r + 1), 0.005, 3);
-            }
-            if i < cols {
-                let thick = if r == 0 { 0.011 } else { 0.005 };
-                b.rod(Mat::Rope, knot(i, r), knot(i + 1, r), thick, 3);
-            }
-        }
+        let fall: Vec<Vec3> = (0..=ROWS).map(|r| knot(i, r)).collect();
+        cord(b, &fall, 0.005);
         if i % 2 == 1 {
             let paint = [Vec3::new(0.42, 0.09, 0.06), Vec3::new(0.66, 0.6, 0.48)][(i / 2) % 2];
             b.tinted(paint);
             b.add(
                 Mat::Linen,
-                &uv_sphere(0.036, 7),
+                &uv_sphere(0.036, 6),
                 knot(i, 0) + Vec3::Z * 0.03,
                 Quat::IDENTITY,
             );
         }
     }
+}
+
+/// A thin cord of radius `r` along `points`, which lie flat along a wall: three-sided and open
+/// at its ends, for nobody sees more of it.
+fn cord(b: &mut Builder, points: &[Vec3], r: f32) {
+    let mut mesh = Mesh::default();
+    for (i, &p) in points.iter().enumerate() {
+        let way = (points[(i + 1).min(points.len() - 1)] - points[i.saturating_sub(1)]).normalize();
+        let side = way.cross(Vec3::Z).normalize_or_zero();
+        for k in 0..3 {
+            let (sin, cos) = (k as f32 * TAU / 3.0).sin_cos();
+            let n = side * cos + Vec3::Z * sin;
+            mesh.vertices.push(Vertex::new(
+                p + n * r,
+                n,
+                Vec2::new(k as f32 / 3.0, i as f32 * 0.17),
+            ));
+        }
+        if i > 0 {
+            let at = i as u32 * 3;
+            for k in 0..3 {
+                let (a, c) = (at + k, at + (k + 1) % 3);
+                mesh.indices.extend([a - 3, a, c - 3, a, c, c - 3]);
+            }
+        }
+    }
+    b.tinted(Vec3::new(0.3, 0.24, 0.18) * b.rng.range(0.8, 1.2));
+    b.add(Mat::Rope, &mesh, Vec3::ZERO, Quat::IDENTITY);
 }
 
 /// Ivy from the foot of the wall up, thinner the higher it has got.
@@ -362,28 +397,33 @@ fn shelf(b: &mut Builder, half: f32) {
                 }
             }
             _ => {
-                // A clay pot, geraniums or something that was one.
-                b.tinted(Vec3::new(1.0, 0.72, 0.55) * b.rng.range(0.8, 1.1));
-                b.add(
-                    Mat::ClayTile,
-                    &cylinder(0.06, 0.082, 0.14, 12),
-                    at + Vec3::Y * 0.07,
-                    Quat::IDENTITY,
-                );
-                for s in 0..3 {
-                    let turn = Quat::from_rotation_y(s as f32 * 2.1 + x);
-                    let art = Art::Posy(b.rng.pick(3) as u8);
-                    b.card(
-                        art,
-                        at + Vec3::Y * 0.24,
-                        turn,
-                        Vec2::new(0.27, 0.24),
-                        b.rng.range(0.85, 1.15),
-                    );
-                }
+                flower_pot(b, at, 1.0);
             }
         }
     }
+}
+
+/// A clay pot, geraniums or something that was one, `big` times a sill's.
+pub(super) fn flower_pot(b: &mut Builder, at: Vec3, big: f32) {
+    b.tinted(Vec3::new(1.0, 0.72, 0.55) * b.rng.range(0.8, 1.1));
+    b.add(
+        Mat::ClayTile,
+        &cylinder(0.06 * big, 0.082 * big, 0.14 * big, 12),
+        at + Vec3::Y * 0.07 * big,
+        Quat::IDENTITY,
+    );
+    for s in 0..3 {
+        let turn = Quat::from_rotation_y(s as f32 * 2.1 + at.x);
+        let art = Art::Posy(b.rng.pick(3) as u8);
+        b.card(
+            art,
+            at + Vec3::Y * 0.24 * big,
+            turn,
+            Vec2::new(0.27, 0.24) * big,
+            b.rng.range(0.85, 1.15),
+        );
+    }
+    b.plain();
 }
 
 /// A pair of oars and a boat hook stood in their pegs, a coil of rope beside them.

@@ -7,6 +7,7 @@
 //! another town. The origin is the middle of its floor, its front looks along +Z. A bay that
 //! somebody chose himself is one of its [`Swap`]s: a door for a window, a shop, a balcony.
 
+pub mod gallery;
 pub mod hang;
 pub mod look;
 pub mod merge;
@@ -28,6 +29,7 @@ use crate::build::{Builder, Solid};
 use crate::evening::{self, Habits, KitGlow};
 use crate::{KitPart, KitPiece, KitSettings};
 
+pub use gallery::{Gallery, Space, galleries};
 pub use hang::hangings;
 pub use look::{Look, Looks, Ready};
 pub use plan::{
