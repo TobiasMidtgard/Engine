@@ -45,6 +45,7 @@ pub mod daze;
 pub mod delve;
 pub mod demo;
 pub mod dice;
+pub mod dining;
 pub mod disarmed;
 pub mod disguise;
 pub mod doings;
@@ -342,6 +343,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<cowering::Fears>()
             .init_resource::<counting::Counts>()
             .init_resource::<smoky::Smokes>()
+            .init_resource::<dining::Dinings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -552,6 +554,7 @@ impl Plugin for AudioPlugin {
                                 cowering::fear_sounds,
                                 counting::counting_sounds,
                                 smoky::smoky_sounds,
+                                dining::dining_sounds,
                             ),
                                     ),
                                 ),
@@ -834,7 +837,8 @@ pub struct AudioSettings {
     /// coughing, creaking, answering and the sanctus bell (`worship.rs`).
     pub worship: bool,
     /// Households at table: benches, bowls, spoons, cups, bread, grace (`table.rs`, from NPC
-    /// AI's meals: param `sit` in a home).
+    /// AI's meals: param `sit` in a home); one person's spoon and tankard and a toast across a
+    /// table, in time with Animation's meal clips (`dining.rs`).
     pub tables: bool,
     /// Goods carried by hand: crates, sacks and kegs lifted, carried and set down (`haul.rs`,
     /// from NPC AI's hauling at the quay).

@@ -74,7 +74,7 @@ pub fn is_household(name: &str) -> bool {
 }
 
 /// A wooden spoon in a bowl: a knock or two on the bowl's side and a scrape round it.
-fn spoonful(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
+pub(crate) fn spoonful(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
     if rec.take(f, "spoon_bowl", at, 0.012, 1.4) {
         return;
     }
@@ -108,7 +108,7 @@ fn spoonful(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
 }
 
 /// A bowl or trencher set down on the boards.
-fn bowl_down(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
+pub(crate) fn bowl_down(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
     if rec.take(f, "bowl_down", at, 0.03, 0.8) {
         return;
     }

@@ -9654,6 +9654,34 @@ fn one_getting_out_through_smoke_coughs_into_the_sleeve_and_breathes_through_it(
 }
 
 #[test]
+fn a_toast_across_a_table_is_one_clink_for_the_pair_and_a_spoonful_is_heard() {
+    use engine_audio::dining::{Dining, Dinings};
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.2, 0.0)));
+    let at = |app: &mut App, z: f64| app.world.spawn(Transform::from_xyz(0.0, 0.0, z)).id();
+    let (a, b) = (at(&mut app, -1.3), at(&mut app, -2.3));
+    app.update();
+    for (e, name) in [(a, "toast_seated"), (b, "toast_seated")] {
+        app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    }
+    app.update();
+    app.world.write_message(AnimationTrigger {
+        entity: a,
+        name: "eat".into(),
+    });
+    app.update();
+    assert_eq!(
+        app.world.resource::<Dinings>().heard(),
+        &[Dining::Toast { pair: true }, Dining::Eat]
+    );
+}
+
+#[test]
 fn a_handshake_is_heard_once_for_the_pair_and_one_across_the_square_is_not() {
     use engine_audio::greet::{Greeting, Greetings};
     use engine_world::animation::AnimationTrigger;
