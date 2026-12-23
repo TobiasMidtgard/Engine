@@ -490,12 +490,62 @@ pub fn plan_people(plan: &TownPlan) -> Vec<Person> {
             work_at: door(inn),
         });
     }
+    // Where there is a church, a beggar sleeps rough in its porch and asks alms at its door
+    // ([`crate::alms`]).
+    if let Some(church) = plan
+        .houses
+        .iter()
+        .find(|h| h.use_ == Use::Temple && alms_places(plan, h).is_some())
+    {
+        let hh = mix((plan.seed, &church.id, "beggar"));
+        folk.push(Person {
+            id: format!("npc.{t}.{}.beggar", church.id),
+            name: format!(
+                "{} {}",
+                FIRST[(hh % FIRST.len() as u64) as usize],
+                LAST[(hh / 1000 % LAST.len() as u64) as usize]
+            ),
+            role: "beggar".into(),
+            home: porch_of(t, church),
+            work: String::new(),
+            groups: Vec::new(),
+            at: door(church),
+            work_at: door(church),
+        });
+    }
     if plan.most > 0 && folk.len() > plan.most {
         // Keep those nearest the market.
         folk.sort_by(|a, b| flat(a.at, market).total_cmp(&flat(b.at, market)));
         folk.truncate(plan.most);
     }
     folk
+}
+
+/// The church porch a beggar sleeps in (its home: a room of its own, so the church's own
+/// spots are not its).
+pub fn porch_of(town: &str, church: &PlanHouse) -> String {
+    format!("{}.porch", room_of(town, church))
+}
+
+/// Beside a church's door: where its beggar sits to ask alms (facing out from the wall)
+/// and where it lies down at night on the door's other side (along the wall), on the walks
+/// with room before it for the bowl and a giver, clear of the lamps. `None` with no room.
+pub fn alms_places(plan: &TownPlan, h: &PlanHouse) -> Option<((DVec3, Vec3), (DVec3, Vec3))> {
+    let lamps: Vec<DVec3> = lamp_places(plan).into_iter().map(|l| l.0).collect();
+    let ok = |p: DVec3| {
+        (plan.walks.is_empty() || on_walk(plan, p)) && lamps.iter().all(|l| flat(*l, p) > 1.2)
+    };
+    let f = front(h);
+    let along = Quat::from_rotation_y(h.yaw) * Vec3::X;
+    let z = h.half.y + 0.8;
+    [1.7, -1.7, 2.4, -2.4, 1.3, -1.3]
+        .iter()
+        .find_map(|&x: &f64| {
+            let sit = local(h, x, 0.0, z);
+            let bed = local(h, -x, 0.0, h.half.y + 0.5);
+            (ok(sit) && ok(sit + f.as_dvec3() * 1.4) && ok(bed))
+                .then_some(((sit, f), (bed, along * x.signum() as f32)))
+        })
 }
 
 /// The yard a stall stands in: the one whose box holds it, else the market.
@@ -1078,6 +1128,22 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
                     SpotKind::Altar,
                     priest.as_deref().unwrap_or(""),
                 );
+                // Its beggar's: the pitch by the door, the porch it sleeps in.
+                let porch = porch_of(t, h);
+                if let Some(beggar) = folk.iter().find(|p| p.home == porch)
+                    && let Some(((sit, out_from), (bed, lie))) = alms_places(plan, h)
+                {
+                    spot(
+                        world,
+                        sit,
+                        out_from,
+                        SpotKind::Other(crate::alms::PITCH_KIND.into()),
+                        &beggar.id,
+                        &porch,
+                    );
+                    spot(world, bed, lie, SpotKind::Bed, &beggar.id, &porch);
+                    out.spots += 2;
+                }
             }
             Use::Hall => {
                 let crew = format!("faction.{room}");

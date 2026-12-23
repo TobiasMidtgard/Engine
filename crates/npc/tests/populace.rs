@@ -2201,3 +2201,87 @@ fn smoke_in_the_market_puts_strollers_down_where_they_walk_and_they_stroll_on_af
 fn r_now(app: &App) -> f64 {
     app.world.resource::<Time>().elapsed_secs_f64()
 }
+
+#[test]
+fn by_day_the_beggar_sits_by_the_church_door_and_folk_going_by_drop_coins_in_its_bowl() {
+    use engine_npc::alms::Alms;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    // The store a church; the day of rest, as the town walks to church past the beggar sat
+    // by its door.
+    let mut p = plan();
+    let store = p.houses.iter_mut().find(|h| h.id == "store").unwrap();
+    store.id = "church".into();
+    store.use_ = Use::Temple;
+    let rest = engine_npc::trades::REST_DAY as u64;
+    let (from, _) = Alms::hours("npc.raft.church.beggar", rest + 7);
+    let start = from.max(8.8);
+    let (mut app, folk) = lagoon_of(p, start, 1.0, 0);
+    app.insert_resource(GameClock {
+        timescale: 1.0,
+        ..GameClock::at(rest + 7, start)
+    });
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world.resource_mut::<Alms>().give_in_100 = Some(100);
+    let beggar = *folk
+        .iter()
+        .find(|&&e| {
+            app.world
+                .get::<Resident>(e)
+                .is_some_and(|r| r.groups.iter().any(|g| g == "trade.beggar"))
+        })
+        .expect("a beggar where there is a church");
+    let mut cursor = app
+        .world
+        .resource::<Messages<AnimationTrigger>>()
+        .get_cursor();
+    let mut fired: Vec<(Entity, String)> = Vec::new();
+    let (mut sat_down, mut bowl) = (false, false);
+    let mut through = None;
+    for f in 0..(60 * 300) {
+        app.update();
+        fired.extend(
+            cursor
+                .read(app.world.resource::<Messages<AnimationTrigger>>())
+                .map(|t| (t.entity, t.name.clone())),
+        );
+        if f % 30 != 0 {
+            continue;
+        }
+        through = through.or(inside_a_piece(&app, &folk));
+        let a = app.world.resource::<Alms>();
+        if let Some(b) = a.beggar(beggar)
+            && b.sat.is_some()
+        {
+            sat_down |= flat(pos(&app, beggar), b.pitch.at) < 0.3
+                && app
+                    .world
+                    .get::<AnimationParams>(beggar)
+                    .is_some_and(|p| p.get("sit_ground") > 0.5);
+        }
+        bowl |= app
+            .world
+            .query::<&Name>()
+            .iter(&app.world)
+            .any(|n| n.as_str() == "beggar's bowl");
+    }
+    let count = |n: &str| fired.iter().filter(|f| f.1 == n).count();
+    let asked = told(&app, "alms_asked").len();
+    let given = told(&app, "alms_given").len();
+    eprintln!(
+        "asked {asked}, given {given}; held out {}, tossed {}",
+        count("warm_hands_seated"),
+        count("toss_coin")
+    );
+    assert!(sat_down, "never sat down at its pitch");
+    assert!(bowl, "no bowl before it");
+    assert!(asked >= 1, "asked nobody");
+    assert!(given >= 1 && count("toss_coin") >= 1, "nobody gave");
+    let coins = app
+        .world
+        .query::<&Name>()
+        .iter(&app.world)
+        .filter(|n| n.as_str() == "coin")
+        .count();
+    assert!(coins >= 1, "no coin in the bowl");
+    assert_eq!(through, None, "walked through a piece");
+}

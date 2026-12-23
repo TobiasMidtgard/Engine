@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod aim;
+pub mod alms;
 pub mod animal_body;
 mod api;
 pub mod art;
@@ -215,6 +216,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<street::Street>()
             .init_resource::<street::Cookouts>()
             .init_resource::<daybench::Daybench>()
+            .init_resource::<alms::Alms>()
             .init_resource::<cold::Cold>()
             .init_resource::<catch::Catch>()
             .init_resource::<snow::Snow>()

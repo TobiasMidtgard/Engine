@@ -240,12 +240,29 @@ fn cutpurse_day(home: &str) -> Schedule {
     }
 }
 
+/// A beggar sleeping rough in the church porch: up at first light, about the porch all day
+/// (where [`crate::alms`] sits it down by the door to ask alms in the daylight hours),
+/// every day alike.
+fn beggar_day(home: &str) -> Schedule {
+    use Activity::*;
+    Schedule {
+        blocks: vec![
+            Block::new(21.5, 6.5, Sleep).in_room(home),
+            Block::new(6.5, 21.5, Wander).in_room(home),
+        ],
+        week: 7,
+    }
+}
+
 /// A day for someone of `role` who lives in `home` and works in `work` (room names or
 /// place ids; empty work: wherever their spots are). The rest day and the market day come
 /// first, so they win on their days.
 pub fn day(role: &str, home: &str, work: &str) -> Schedule {
     if crate::cutpurse::is_cutpurse(role) {
         return cutpurse_day(home);
+    }
+    if crate::alms::is_beggar(role) {
+        return beggar_day(home);
     }
     let trade = Trade::of(role);
     use Activity::*;
