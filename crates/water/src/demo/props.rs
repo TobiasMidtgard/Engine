@@ -6379,27 +6379,31 @@ pub fn bottle(seed: u64) -> Vec<Part> {
 pub fn sack(seed: u64) -> Vec<Part> {
     let mut rng = Rng::new(hash_u64(seed ^ 0x5ac4));
     let (sx, sz) = (rng.range(0.25, 0.4), rng.range(0.18, 0.28));
-    let prof: Vec<Vec2> = (0..=10)
+    let prof: Vec<Vec2> = (0..=16)
         .map(|i| {
-            let a = -FRAC_PI_2 + PI * i as f32 / 10.0;
+            let a = -FRAC_PI_2 + PI * i as f32 / 16.0;
             Vec2::new(a.cos(), a.sin())
         })
         .collect();
     let mut m = Mesh::default();
-    lathe(&mut m, &prof, 16, 1.0, 0.0, &|_| Vec4::ONE);
+    lathe(&mut m, &prof, 24, 1.0, 0.0, &|_| Vec4::ONE);
     let lump = hash_u64(seed ^ 0x1f);
+    // Mostly under: only its folds and the humps of what is in it break the water, the rest a
+    // dark shape just below. (A smooth dome standing out of the water read from a boat as a
+    // pale plate, its slime line a hole in it where the dome dipped.)
     for v in &mut m.vertices {
         let p = Vec3::from(v.position);
-        let k = 1.0 + 0.18 * fbm3(p * 2.5, lump, 2);
-        let q = Vec3::new(p.x * sx, p.y * 0.07 - 0.04, p.z * sz) * k;
-        let n = Vec3::from(v.normal) / Vec3::new(sx, 0.07, sz);
+        let k = 1.0 + 0.15 * fbm3(p * 2.0, lump, 2);
+        let fold = 0.022 * fbm3(p * Vec3::new(5.0, 1.0, 7.0), lump ^ 7, 3);
+        let top = p.y.max(0.0);
+        let q = Vec3::new(p.x * sx * k, p.y * 0.06 + fold * top - 0.034, p.z * sz * k);
         v.position = q.into();
-        v.normal = n.normalize_or(Vec3::Y).into();
     }
+    m.compute_normals();
     let base = [
-        Vec3::new(0.62, 0.52, 0.38),
-        Vec3::new(0.5, 0.48, 0.44),
-        Vec3::new(0.42, 0.33, 0.25),
+        Vec3::new(0.5, 0.42, 0.31),
+        Vec3::new(0.4, 0.38, 0.35),
+        Vec3::new(0.34, 0.27, 0.2),
     ];
     soak(&mut m, base[(seed % 3) as usize], seed);
     vec![Part::new(m, Surface::Fabric)]
@@ -6461,6 +6465,247 @@ pub fn floating_crate(seed: u64) -> Vec<Part> {
     }
     soak(&mut m, timber(seed ^ 3) * 1.05, seed);
     vec![Part::new(m, Surface::Pine)]
+}
+
+/// A fish lying dead on its side, bloated and floating high, its silver flank up: `len`
+/// meters long, drawn into `m` at `xf` (the fish's middle at the origin, its head along +x,
+/// the water at y = 0). Back dark, belly pale, a clouded eye and the red of the gill slit.
+fn one_dead_fish(m: &mut Mesh, len: f32, seed: u64, xf: Mat4) {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xf15));
+    // Deep-bodied (a roach or a bream) or slim (a dace), swollen.
+    let high = len * rng.range(0.2, 0.3);
+    let wide = len * rng.range(0.11, 0.14);
+    // Its outline from tail to head: (along 0..1, half its depth as a share of the most).
+    let shape = [
+        (0.0, 0.0),
+        (0.005, 0.1),
+        (0.1, 0.16),
+        (0.25, 0.5),
+        (0.45, 0.92),
+        (0.58, 1.0),
+        (0.75, 0.88),
+        (0.88, 0.62),
+        (0.96, 0.32),
+        (0.995, 0.1),
+        (1.0, 0.0),
+    ];
+    let prof: Vec<Vec2> = shape
+        .iter()
+        .map(|&(t, r)| Vec2::new(r, (t - 0.5) * len))
+        .collect();
+    let dull = rng.range(0.85, 1.0);
+    // (Dull silver going grey: a dead fish loses its sheen. The dark of its back reaches down
+    // its flank, so from above it reads as a fish and not as a pale pebble.)
+    let back = Vec3::new(0.1, 0.12, 0.1) * rng.range(0.8, 1.2);
+    let flank = Vec3::new(0.5, 0.52, 0.5) * dull;
+    let belly = Vec3::new(0.74, 0.72, 0.66) * dull;
+    let mut body = Mesh::default();
+    lathe(&mut body, &prof, 16, 1.0, 0.0, &|p| {
+        let r = (p.x * p.x + p.z * p.z).sqrt().max(1e-4);
+        let up = p.x / r;
+        let t = p.y / len + 0.5;
+        let mut c = flank
+            .lerp(back, smooth(-0.05, 0.45, up))
+            .lerp(belly, smooth(-0.45, -0.85, up));
+        // The gill slit behind the head, red going brown.
+        let gill = (1.0 - smooth(0.0, 0.012, (t - 0.77).abs())) * smooth(0.6, 0.3, up.abs());
+        c = c.lerp(Vec3::new(0.42, 0.13, 0.1), gill * 0.8);
+        // The eye: a dark rim round a milky clouded middle.
+        let e = Vec2::new((t - 0.88) / 0.045, (p.x - 0.22) / 0.2).length();
+        if p.z.abs() > 0.4 && e < 1.0 {
+            c = Vec3::new(0.04, 0.04, 0.04).lerp(Vec3::new(0.6, 0.6, 0.56), smooth(0.75, 0.4, e));
+        }
+        rgba(c)
+    });
+    // On its side: its depth lies across the water, its width stands up, a third of it out.
+    let y0 = -wide * 0.15;
+    for v in &mut body.vertices {
+        let p = Vec3::from(v.position);
+        let n = Vec3::from(v.normal);
+        v.position = Vec3::new(p.y, p.z * wide * 0.5 + y0, p.x * high * 0.5).into();
+        v.normal = Vec3::new(n.y, n.z / (wide * 0.5), n.x / (high * 0.5))
+            .normalize_or(Vec3::Y)
+            .into();
+    }
+    // The tail: two lobes splayed flat on the water; the fin along its back, dark; the fins
+    // under it dull grey-pink.
+    let fin = rgba(Vec3::new(0.42, 0.34, 0.32));
+    for s in [-1.0f32, 1.0] {
+        chamfer_box(
+            &mut body,
+            Vec3::new(len * 0.11, 0.0015, len * 0.045),
+            0.001,
+            Mat4::from_translation(Vec3::new(-len * 0.58, y0, s * len * 0.055))
+                * Mat4::from_rotation_y(-s * 0.55),
+            fin,
+        );
+    }
+    chamfer_box(
+        &mut body,
+        Vec3::new(len * 0.1, 0.0015, len * 0.05),
+        0.001,
+        Mat4::from_translation(Vec3::new(len * 0.02, y0, high * 0.5 + len * 0.03)),
+        rgba(Vec3::new(0.12, 0.13, 0.11)),
+    );
+    chamfer_box(
+        &mut body,
+        Vec3::new(len * 0.05, 0.0015, len * 0.035),
+        0.001,
+        Mat4::from_translation(Vec3::new(-len * 0.05, y0, -high * 0.5 - len * 0.02)),
+        fin,
+    );
+    body.transform(&xf);
+    m.merge(&body);
+}
+
+/// Dead fish, killed by the drains' filth: one alone, or a few drifted together. (Skin's
+/// texture: matt enough that a fish seen low across the water isn't a white mirror of the
+/// sky, as on the gloss of a boat's gelcoat.)
+pub fn dead_fish(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xdead));
+    let n = [1, 4, 8][(seed % 3) as usize];
+    let mut m = Mesh::default();
+    for i in 0..n {
+        let len = rng.range(0.14, 0.3);
+        let at = if i == 0 {
+            Vec3::ZERO
+        } else {
+            Vec3::new(rng.range(-0.45, 0.45), 0.0, rng.range(-0.3, 0.3))
+        };
+        let xf = Mat4::from_translation(at) * Mat4::from_rotation_y(rng.range(0.0, TAU));
+        one_dead_fish(&mut m, len, seed * 31 + i as u64, xf);
+    }
+    vec![Part::new(m, Surface::Skin)]
+}
+
+/// A ball of `radius` with lumps of a share `lumpy`, coloured by `color` (given the point on the
+/// unit ball), its middle at `at`.
+fn lump_ball(
+    m: &mut Mesh,
+    radius: f32,
+    lumpy: f32,
+    at: Vec3,
+    seed: u64,
+    color: &dyn Fn(Vec3) -> Vec4,
+) {
+    let prof: Vec<Vec2> = (0..=10)
+        .map(|i| {
+            let a = -FRAC_PI_2 + PI * i as f32 / 10.0;
+            Vec2::new(a.cos(), a.sin())
+        })
+        .collect();
+    let mut b = Mesh::default();
+    lathe(&mut b, &prof, 14, 1.0, 0.0, color);
+    for v in &mut b.vertices {
+        let p = Vec3::from(v.position);
+        let k = 1.0 + lumpy * fbm3(p * 2.2, seed, 2);
+        v.position = (at + p * radius * k).into();
+    }
+    m.merge(&b);
+}
+
+/// Refuse thrown from the market quays: a rotting cabbage shedding its outer leaves, two of
+/// them, or a scatter of turnips and onions.
+pub fn refuse(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xcab));
+    let mut m = Mesh::default();
+    let rot = hash_u64(seed ^ 0x707);
+    let cabbage = |m: &mut Mesh, rng: &mut Rng, at: Vec3| {
+        let r = rng.range(0.07, 0.1);
+        let fresh = rng.range(0.0, 1.0);
+        lump_ball(m, r, 0.12, at + Vec3::new(0.0, -r * 0.35, 0.0), rot, &|p| {
+            let n = fbm3(p * 3.0, rot ^ 9, 3);
+            let green = Vec3::new(0.5, 0.58, 0.26).lerp(Vec3::new(0.62, 0.6, 0.3), fresh);
+            rgba(green.lerp(Vec3::new(0.27, 0.2, 0.09), smooth(-0.05, 0.35, n)))
+        });
+        // Its outer leaves, loosened and lying out on the water round it, browner.
+        let leaves = rng.range(2.0, 5.0) as usize;
+        for k in 0..leaves {
+            let a = k as f32 / leaves as f32 * TAU + rng.range(-0.4, 0.4);
+            let out = Vec3::new(a.cos(), 0.0, -a.sin()) * r * 1.25;
+            let mut leaf = Mesh::default();
+            lump_ball(&mut leaf, 1.0, 0.15, Vec3::ZERO, rot ^ k as u64, &|p| {
+                let n = fbm3(p * 4.0, rot ^ 3, 2);
+                rgba(
+                    Vec3::new(0.36, 0.38, 0.15)
+                        .lerp(Vec3::new(0.22, 0.15, 0.07), smooth(-0.2, 0.3, n)),
+                )
+            });
+            for v in &mut leaf.vertices {
+                let p = Vec3::from(v.position);
+                let n = Vec3::from(v.normal);
+                let s = Vec3::new(r * 1.1, 0.006, r * 0.8);
+                v.position = (p * s).into();
+                v.normal = (n / s).normalize_or(Vec3::Y).into();
+            }
+            leaf.transform(
+                &(Mat4::from_translation(at + out + Vec3::new(0.0, -0.002, 0.0))
+                    * Mat4::from_rotation_y(a)
+                    * Mat4::from_rotation_z(rng.range(-0.15, 0.15))),
+            );
+            m.merge(&leaf);
+        }
+    };
+    match seed % 3 {
+        0 => cabbage(&mut m, &mut rng, Vec3::ZERO),
+        1 => {
+            cabbage(&mut m, &mut rng, Vec3::new(-0.13, 0.0, 0.02));
+            cabbage(&mut m, &mut rng, Vec3::new(0.14, 0.0, -0.05));
+        }
+        _ => {
+            for _ in 0..rng.range(5.0, 9.0) as usize {
+                let r = rng.range(0.025, 0.045);
+                let at = Vec3::new(rng.range(-0.3, 0.3), -r * 0.4, rng.range(-0.18, 0.18));
+                let c = if rng.range(0.0, 1.0) < 0.5 {
+                    Vec3::new(0.6, 0.45, 0.55)
+                } else {
+                    Vec3::new(0.62, 0.5, 0.28)
+                };
+                lump_ball(&mut m, r, 0.1, at, rot ^ at.x.to_bits() as u64, &move |p| {
+                    rgba(c.lerp(Vec3::new(0.72, 0.68, 0.55), smooth(-0.6, -1.0, p.y)))
+                });
+            }
+        }
+    }
+    vec![Part::new(m, Surface::Skin)]
+}
+
+/// Straw from a stable, a split thatch bundle or a dropped load of rushes: stalks drifted
+/// into a loose mat, the same way mostly, some strays, soaked darker where they lie under.
+pub fn straw(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0x57a3));
+    let n = rng.range(26.0, 46.0) as usize;
+    let lie = rng.range(0.0, TAU);
+    let pale = Vec3::new(0.78, 0.66, 0.4);
+    let wet = Vec3::new(0.42, 0.34, 0.18);
+    let mut m = Mesh::default();
+    for _ in 0..n {
+        let len = rng.range(0.15, 0.32);
+        let r = rng.range(0.002, 0.0035);
+        let stray = rng.range(0.0, 1.0) < 0.2;
+        let yaw = lie
+            + if stray {
+                rng.range(-1.2, 1.2)
+            } else {
+                rng.range(-0.3, 0.3)
+            };
+        let at = Vec3::new(
+            rng.range(-0.3, 0.3),
+            rng.range(-0.004, 0.002),
+            rng.range(-0.12, 0.12),
+        );
+        let c = pale.lerp(wet, rng.range(0.0, 1.0) * rng.range(0.3, 1.0));
+        chamfer_box(
+            &mut m,
+            Vec3::new(len * 0.5, r, r * 1.2),
+            r * 0.6,
+            Mat4::from_rotation_y(lie)
+                * Mat4::from_translation(at)
+                * Mat4::from_rotation_y(yaw - lie),
+            rgba(c),
+        );
+    }
+    vec![Part::new(m, Surface::Planks)]
 }
 
 #[cfg(test)]

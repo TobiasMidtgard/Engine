@@ -2,7 +2,8 @@
 //!
 //! A sump's skin ([`WaterScum`](crate::body::WaterScum)) is drawn by the water shader: weed,
 //! scum, oil and small litter lie flat on the surface. What sticks out of it, a loose plank,
-//! a branch, a cask on its side, a bottle, a sodden sack, an empty crate, is a mesh: it
+//! a branch, a cask on its side, a bottle, a sodden sack, an empty crate, dead fish on their sides,
+//! a rotting cabbage from the market, a drift of straw, is a mesh: it
 //! rides the waves, throws a shadow, shows in the reflections and parts the light.
 //!
 //! The pieces stand on a grid of [`CELL_M`] cells within [`REACH_M`] of the camera, over the
@@ -58,7 +59,7 @@ struct Kind {
     half_len: f32,
 }
 
-const KINDS: [Kind; 7] = [
+const KINDS: [Kind; 10] = [
     Kind {
         make: props::plank,
         weight: 0.26,
@@ -94,10 +95,26 @@ const KINDS: [Kind; 7] = [
         weight: 0.08,
         half_len: 0.35,
     },
+    Kind {
+        make: props::dead_fish,
+        weight: 0.2,
+        half_len: 0.55,
+    },
+    Kind {
+        make: props::refuse,
+        weight: 0.12,
+        half_len: 0.3,
+    },
+    Kind {
+        make: props::straw,
+        weight: 0.12,
+        half_len: 0.35,
+    },
 ];
 
-const SURFACES: [Surface; 7] = [
+const SURFACES: [Surface; 8] = [
     Surface::Planks,
+    Surface::Skin,
     Surface::Bark,
     Surface::EndGrain,
     Surface::PaintedMetal,
@@ -108,6 +125,15 @@ const SURFACES: [Surface; 7] = [
 
 static OFF: LazyLock<bool> =
     LazyLock::new(|| std::env::var_os("ENGINE_WATER_NO_FLOTSAM").is_some());
+/// How many of the [`KINDS`] drift, from the first: `ENGINE_WATER_FLOTSAM_KINDS=n` keeps only
+/// the first n (to compare a picture with and without the kinds added last).
+static KINDS_USED: LazyLock<usize> = LazyLock::new(|| {
+    std::env::var("ENGINE_WATER_FLOTSAM_KINDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(KINDS.len())
+        .clamp(1, KINDS.len())
+});
 
 /// Meshes and textures being made, then made.
 struct Made {
@@ -184,15 +210,16 @@ fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
 
 /// The kind a draw of 0..1 picks, by weight.
 fn pick(u: f32) -> usize {
-    let total: f32 = KINDS.iter().map(|k| k.weight).sum();
+    let kinds = &KINDS[..*KINDS_USED];
+    let total: f32 = kinds.iter().map(|k| k.weight).sum();
     let mut acc = 0.0;
-    for (i, k) in KINDS.iter().enumerate() {
+    for (i, k) in kinds.iter().enumerate() {
         acc += k.weight / total;
         if u < acc {
             return i;
         }
     }
-    KINDS.len() - 1
+    kinds.len() - 1
 }
 
 /// Where a piece wanders round its spot at water time `t` (s): a slow loop.
