@@ -393,6 +393,7 @@ pub mod road;
 pub mod rumour;
 mod runtime;
 pub mod scenes;
+pub mod shrine_ale;
 pub mod sick;
 pub mod sneak;
 pub mod spots;
@@ -762,6 +763,7 @@ impl Plugin for ScriptPlugin {
         necromancer::register(app);
         revenant::register(app);
         constable::register(app);
+        shrine_ale::register(app);
         standing::register(app);
     }
 }

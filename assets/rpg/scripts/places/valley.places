@@ -68,6 +68,12 @@
 // house for new stocks (Gerda Lowe won't pay), made by Corin Wainer for six chits; Hild Saddler
 // raises the hue on Bee Lowe for a purse dropped in the bean rows on the way up (Cobb Marsh saw
 // them stop there), the neighbours turn out but Garr Holm stays at the forge; the fines in chits.
+// `shrine_ale` (shrine_ale.rs Round 71, STAND-IN): the shrine's ale on the West End green on
+// the Rest day of day 41 for the shrine's roof (40 chits); Mother Agnet and Orm Saddler the
+// wardens ask six houses for malt or a penny (Gerda Lowe gives nothing, Imke Dunmore three) and
+// for boughs from the woodline for the bower; the young name a King at noon (Tam Kell if not
+// the player), who takes the box to Halfbell; Tam keeps the butts at two, Ostrow the ring and
+// the ram at three (Brannoc Tull to beat), and the young kick a bladder by the trestles at four.
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -86,6 +92,7 @@
     { "id": "westend", "name": "the West End", "kind": "lane", "region": "the Valley", "at": [-75, 0, 70], "radius": 38 },
     { "id": "westend.green", "name": "the West End green", "kind": "green", "region": "the Valley", "at": [-71.1, 0, 75.2], "radius": 6 },
     { "id": "westend.shrine", "name": "the shrine on the green", "kind": "shrine", "region": "the Valley", "at": [-65.0, 0, 78.5], "radius": 3 },
+    { "id": "westend.butts", "name": "the butts by the green", "kind": "butts", "region": "the Valley", "at": [-78.4, 0, 70.6], "radius": 3 },
     { "id": "westend.graves", "name": "the graves by the shrine", "kind": "graves", "region": "the Valley", "at": [-62.6, 0, 82.4], "radius": 4 },
     { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "the Valley", "at": [-62.4, 0, 52.4], "radius": 5, "height": 1.5 },
     { "id": "westend.gardens", "name": "the gardens", "kind": "gardens", "region": "the Valley", "at": [-84.8, 0, 58.7], "radius": 10 },
@@ -351,6 +358,27 @@
       "saw": "Cobb Marsh", "follow": ["Orm Saddler", "Brannoc Tull", "Corin Wainer", "Gerda Lowe"],
       "idle": "Garr Holm", "after_days": 1, "hour": 10, "crime": "theft"
     }
+  },
+  "shrine_ale": {
+    "wardens": ["Mother Agnet", "Orm Saddler"], "at": "westend.green", "shrine": "westend.shrine",
+    "boughs": "woodline", "day": 41, "open_h": 11, "close_h": 19, "ask_days": 3,
+    "houses": [
+      { "who": "Garr Holm", "gives": "malt" },
+      { "who": "Wenna Kell", "gives": "malt" },
+      { "who": "Corin Wainer", "gives": "penny" },
+      { "who": "Harl Brand", "gives": "penny" },
+      { "who": "Gerda Lowe", "gives": "nothing" },
+      { "who": "Imke Dunmore", "gives": "more" }
+    ],
+    "malt_quarts": 10, "base_quarts": 12, "price": 1, "sell_h": 4, "roof": 40,
+    "king": { "at_h": 12, "instead": "Tam Kell", "box": 6 },
+    "gather": {
+      "at": "halfbell.common", "teller": "Pim Hale",
+      "givers": [ { "who": "Pim Hale", "gives": 3 }, { "who": "Corran Pike", "gives": 2 }, { "who": "Maddy Croft", "gives": 2 } ]
+    },
+    "butts": { "keeper": "Tam Kell", "rival": "Tam Kell", "at": "westend.butts", "h": 14, "fee": 1, "prize": 5 },
+    "ring": { "keeper": "Ostrow", "rival": "Brannoc Tull", "at": "westend.green", "h": 15, "fee": 1, "prize": 8 },
+    "football": { "who": ["Kit Fenn", "Pell Wainer", "Edric Holm"], "h": 16, "spill": 8, "wait_h": 0.5 }
   },
   "strangers": {
     "locals": ["valley_hand"],

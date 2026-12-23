@@ -1,0 +1,35 @@
+{
+  "id": "king_of_the_ale",
+  "title": "King of the Ale",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Parish ales chose a King for the day, and the Robin Hood ales sent their Robin with a gathering to the next parishes to collect for the church (research §77). The young name the player King of the shrine ale if they did the most for it, and the King carries the box to Halfbell (shrine_ale.rs, Round 71).",
+  "start_when": "($sa_king or \"\") == \"you\"",
+  "from_game": {
+    "sa_king": "shrine_ale.rs: \"you\", the other King's name, or \"\"",
+    "sa_box": "shrine_ale.rs: chits in the King's box",
+    "sa_hand": "shrine_ale.rs: \"\", all, short",
+    "sa_roof": "shrine_ale.rs: \"\", mended, half"
+  },
+  "start": "crowned",
+  "stages": [
+    {
+      "id": "crowned",
+      "log": "STAND-IN. The young ones crowned me King of the ale with a garland of leaves. The King carries the box to Halfbell for the roof.",
+      "objectives": [
+        { "text": "Take the King's box round Halfbell", "at": "halfbell.common", "done_when": "($sa_box or 0) >= 7 or ($sa_hand or \"\") != \"\"" },
+        { "text": "Hand the box to Mother Agnet", "at": "Mother Agnet", "done_when": "($sa_hand or \"\") != \"\" or ($sa_roof or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "honest", "when": "($sa_hand or \"\") == \"all\"" },
+        { "to": "short", "when": "($sa_hand or \"\") == \"short\" or (($sa_roof or \"\") != \"\" and ($sa_hand or \"\") == \"\" and ($sa_box or 0) > 0)" },
+        { "to": "honest", "when": "($sa_roof or \"\") != \"\" and ($sa_box or 0) == 0" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "honest", "complete": true, "log": "STAND-IN. Every penny Halfbell gave went into the roof. Being King was the easy part.", "position": [420, -60] },
+    { "id": "short", "fail": true, "log": "STAND-IN. Halfbell knew what it put in the box, and now the whole Valley knows what came out of it.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

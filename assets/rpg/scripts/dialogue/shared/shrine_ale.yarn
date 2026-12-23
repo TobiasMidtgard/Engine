@@ -1,0 +1,241 @@
+// The shrine ale (shrine_ale.rs, Round 71). The later medieval parish paid for its church's
+// fabric with ales: the wardens gathered malt and pence, brewed, and sold the ale at a feast on
+// the green, with games, a bower of green boughs and a King for the day (the Berkshire
+// churchwardens' accounts: elms bought "to bushy Robin Hood's bower"; the Robin Hood ales from
+// Exeter 1426-27, whose Robin led a gathering to the next parishes). Edward III had men shoot
+// at the butts on holy days and in 1363 forbade football on them.
+// sa_warden(), sa_warden2(), sa_you(), sa_asking(), sa_open(), sa_counted(), sa_asked_n(),
+// sa_houses_n(), sa_houses_left(), sa_malt(), sa_pence(), sa_boughs_cut(), sa_bower(),
+// sa_king(), sa_king_you(), sa_king_named(), sa_instead(), sa_box_n(), sa_box_short(),
+// sa_box_left(), sa_handed(), sa_quarts_left(), sa_price(), sa_roof_need(), sa_total(),
+// sa_roof(), sa_mended(), sa_spilled(), sa_given(), sa_who(), sa_game_open(game),
+// sa_result(game), sa_fee(game), sa_prize(game), sa_rival(game), sa_kicking(), sa_constable(),
+// sa_young(), sa_teller(); of the speaker is_sa_warden(), is_sa_house(), sa_asked_me(),
+// sa_gives(), is_sa_giver(), sa_gave_me(), sa_my_gift(), is_sa_butts(), is_sa_ring(),
+// is_sa_young().
+// `<<sa_ask>>`, `<<sa_boughs>>`, `<<sa_quart>>`, `<<sa_box>>`, `<<sa_hand all>>` (or short),
+// `<<sa_game butts won>>` (or lost; ring), `<<sa_football stop>>` (or join).
+// STAND-IN LINES.
+#status:stand_in
+
+// ----------------------------------------------------------------------------- the gathering
+
+title: SaAsks
+topic: About the shrine ale...
+when: is_sa_warden() and sa_asking()
+---
+_: The shrine's roof lets the rain in on the altar. We hold an ale on the green on Rest day, as every year, and every penny goes to the thatcher. #line:da054183
+<<if sa_houses_left() > 0>>
+    _: Go round the houses for us, would you? A measure of malt or a penny, whatever they'll give. {sa_houses_left()} not asked yet. #line:c09b13bc
+<<endif>>
+<<if not sa_bower()>>
+    _: And we want green boughs for the bower. The woodline's full of them, if you've a knife. #line:40fdef8c
+<<endif>>
+_: Whoever does the most for the ale, the young ones like to make King of it. #line:319a63a2
+===
+
+title: SaHouse
+topic: For the shrine ale.
+when: sa_asking() and is_sa_house() and not sa_asked_me()
+---
+<<if sa_gives() == "malt">>
+    _: For the roof? Take a measure of malt, then. Better ale than pennies. #line:89cd2186
+<<elseif sa_gives() == "more">>
+    _: Three pence. And tell Mother Agnet I want that roof done before the winter. #line:cd2f8b1e
+<<elseif sa_gives() == "nothing">>
+    _: The shrine's roof never kept the rain off mine. Not a penny. #line:c05d2a17
+<<else>>
+    _: A penny. There. Don't drink it all in one place. #line:65768143
+<<endif>>
+<<sa_ask>>
+===
+
+title: SaBoughs
+topic: The boughs for the bower.
+when: is_sa_warden() and sa_boughs_cut() and not sa_bower()
+---
+<<sa_boughs>>
+_: Beech and hazel, and green as you like. The bower goes up by the shrine. #line:a576f1e4
+_: Somebody will sit under it all afternoon and think they're a lord. #line:8dc00de8
+===
+
+// ---------------------------------------------------------------------------------- the day
+
+title: SaOpens
+---
+_: The shrine ale's open! A penny a quart, and every penny for the roof! #line:e99ed764
+===
+
+title: SaQuart
+topic: A quart of the shrine's ale.
+when: is_sa_warden() and sa_open() and sa_quarts_left() > 0
+---
+<<sa_quart>>
+<<if ok()>>
+    _: A penny for the roof. Mind the froth. #line:1f78565a
+<<else>>
+    _: {why()} #line:6156db68
+<<endif>>
+===
+
+// ---------------------------------------------------------------------------------- the King
+
+title: SaKing
+---
+<<if sa_king_you()>>
+    _: The young ones name {sa_you()} King of the ale! Crown them, somebody. The King carries the box to Halfbell. #line:48b65bfd
+<<else>>
+    _: {sa_king()} is King of the ale this year! Crown them, somebody, before they crown themselves. #line:994d835a
+<<endif>>
+===
+
+title: SaKingAsk
+topic: What does the King do?
+when: is_sa_warden() and sa_king_you() and sa_handed() == ""
+---
+_: The King rules the ale, which means nothing, and carries the box, which means everything. #line:823821dc
+_: Take it down to Halfbell. {sa_box_left()} there will put in for the roof. Then bring it back to me. #line:908337c2
+===
+
+title: SaBox
+topic: For the shrine's box.
+when: sa_king_you() and is_sa_giver() and not sa_gave_me() and sa_handed() == ""
+---
+_: The King of the ale, at my door! #line:5a679a5d
+<<sa_box>>
+_: {sa_my_gift()} chits for the roof. I'll ask Mother Agnet if it got there. #line:10c1ff9b
+===
+
+title: SaHand
+topic: The King's box.
+when: is_sa_warden() and sa_king_you() and sa_box_n() > 0 and sa_handed() == ""
+---
+_: Well, King? What did Halfbell give? #line:c753a4fa
+-> All of it: {sa_box_n()} chits. #line:28747e23
+    <<sa_hand all>>
+    _: Bless them. And you. #line:14a93ad1
+-> {sa_box_short()} chits. Halfbell was thin this year. #line:a889d32c
+    <<sa_hand short>>
+    _: Thin? Well. Every penny's a nail. #line:89dc4985
+-> Not yet. #line:980c2e94
+===
+
+// --------------------------------------------------------------------------------- the games
+
+title: SaButtsCalled
+---
+_: To the butts! A penny a shot, three arrows at the clout, and {sa_prize("butts")} chits to whoever beats me! #line:61749fda
+===
+
+title: SaRingCalled
+---
+_: The ring! A penny to wrestle, and the ram to whoever throws {sa_rival("ring")}! #line:dbce9b8d
+===
+
+title: SaButts
+topic: I'll shoot at the butts.
+when: is_sa_butts() and sa_game_open("butts")
+---
+_: A penny to the wardens, three arrows at the clout. Closer than mine and the {sa_prize("butts")} chits are yours. #line:71d27eeb
+-> Three arrows. #check:bows:9 #line:9b7a2459
+    <<if passed()>>
+        <<sa_game butts won>>
+        <<if ok()>>
+            _: Two in the white and one on the pin! That's yours, and I'll hear about it all year. #line:330fba09
+        <<else>>
+            _: {why()} #line:c199300f
+        <<endif>>
+    <<else>>
+        <<sa_game butts lost>>
+        <<if ok()>>
+            _: In the grass, that last one. Better luck next year. #line:b024b065
+        <<else>>
+            _: {why()} #line:24830d1d
+        <<endif>>
+    <<endif>>
+-> Not today. #line:b880aa3a
+===
+
+title: SaRing
+topic: I'll wrestle for the ram.
+when: is_sa_ring() and sa_game_open("ring")
+---
+_: A penny to the wardens. Throw {sa_rival("ring")} on their back and the ram goes home with you. #line:9bc8781d
+-> Take hold. #check:unarmed:9 #line:8f69378c
+    <<if passed()>>
+        <<sa_game ring won>>
+        <<if ok()>>
+            _: Over they go! The ram's yours. {sa_rival("ring")} will want a word, and the word's "again". #line:bfc6b7de
+        <<else>>
+            _: {why()} #line:80e87eae
+        <<endif>>
+    <<else>>
+        <<sa_game ring lost>>
+        <<if ok()>>
+            _: Flat on your back. The ram stays where it is. #line:4013df79
+        <<else>>
+            _: {why()} #line:eba7ae57
+        <<endif>>
+    <<endif>>
+-> Not today. #line:a82a3314
+===
+
+// --------------------------------------------------------------------------------- football
+
+title: SaFootball
+---
+_: Football! Pell, here! Over the trestle! #line:82a87406
+===
+
+title: SaFootballStop
+topic: Not on the green. Not today.
+when: is_sa_young() and sa_kicking() == "kicking"
+---
+<<if sa_constable()>>
+    _: The constable. Right, right. We'll take it down the lane. #line:1bf84a78
+    <<sa_football stop>>
+<<else>>
+    _: Who says? You're not the constable. #line:9dbd6a00
+    -> Kick it once more and you'll answer for it at the view. #check:intimidation:8 #line:1c72f135
+        <<if passed()>>
+            <<sa_football stop>>
+            _: All right! All right. The lane, then. #line:fb6607cc
+        <<else>>
+            _: Ha! Go and have a quart. #line:2f3fea41
+        <<endif>>
+    -> Fair enough. #line:c5892060
+<<endif>>
+===
+
+title: SaFootballJoin
+topic: Kick it here!
+when: is_sa_young() and sa_kicking() == "kicking"
+---
+<<sa_football join>>
+_: Ha! Here it comes! #line:e38732ff
+===
+
+title: SaSpilled
+---
+<<if sa_spilled() > 0>>
+    _: The trestle! {sa_spilled()} quarts in the grass, and every one of them a nail for the roof! #line:aaabac68
+<<else>>
+    _: The trestle's over! Lucky for them the barrel was already dry. #line:aef54419
+<<endif>>
+===
+
+// --------------------------------------------------------------------------------- the count
+
+title: SaCount
+---
+<<if sa_mended()>>
+    _: {sa_total()} chits. The roof's paid for, and a candle for the altar besides. #line:6f3b6199
+<<else>>
+    _: {sa_total()} chits. Half a roof. The rain can have the other half till next year. #line:3d15ea5b
+<<endif>>
+===
+
+title: SaBoxShort
+---
+_: Halfbell put {sa_given()} in that box. I watched every one of them go in. #line:45adda36
+===

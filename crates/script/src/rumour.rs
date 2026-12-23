@@ -1059,6 +1059,19 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would take the pennies off a dead man's eyes",
             ],
         ),
+        "shrine_box_short" => (
+            -2,
+            vec![
+                "carried {what} as King of the ale and handed in half, {when}",
+                "kept back pence from the shrine's box",
+                "{hard}",
+            ],
+            vec![
+                "would rob the shrine's own roof",
+                "was King for a day and a thief by evening",
+                "counts the shrine's pence into their own purse",
+            ],
+        ),
         "owes_bot" => (
             -1,
             vec![

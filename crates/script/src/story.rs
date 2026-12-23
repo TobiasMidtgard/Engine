@@ -3876,6 +3876,10 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "constable" => {
                         crate::constable::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // The shrine ale: the gathering, the King, the games (shrine_ale.rs).
+                    "shrine_ale" => {
+                        crate::shrine_ale::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3947,6 +3951,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::necromancer::step(world);
     crate::revenant::step(world);
     crate::constable::step(world);
+    crate::shrine_ale::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

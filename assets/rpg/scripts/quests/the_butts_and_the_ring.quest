@@ -1,0 +1,33 @@
+{
+  "id": "the_butts_and_the_ring",
+  "title": "The Butts and the Ring",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Edward III had men practise at the butts on Sundays and holy days, and in 1363 forbade football on them; parish ales had their games, wrestling and quoits on the green (research §77). Tam Kell keeps the butts at the shrine ale, and Ostrow puts up a ram for whoever throws Brannoc Tull (shrine_ale.rs, Round 71).",
+  "start_on": { "event": "sa_opened" },
+  "from_game": {
+    "sa_butts": "shrine_ale.rs: \"\", won, lost",
+    "sa_ring": "shrine_ale.rs: \"\", won, lost",
+    "sa_roof": "shrine_ale.rs: \"\", mended, half"
+  },
+  "start": "games",
+  "stages": [
+    {
+      "id": "games",
+      "log": "STAND-IN. A penny a go: three arrows at the butts against Tam Kell from two, and a ram for whoever throws Brannoc Tull in the ring from three.",
+      "objectives": [
+        { "text": "Shoot at the butts against Tam Kell", "optional": true, "at": "westend.butts", "done_when": "($sa_butts or \"\") != \"\"" },
+        { "text": "Wrestle Brannoc Tull for the ram", "optional": true, "at": "westend.green", "done_when": "($sa_ring or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "champion", "when": "($sa_butts or \"\") == \"won\" and ($sa_ring or \"\") == \"won\"" },
+        { "to": "done", "when": "(($sa_butts or \"\") != \"\" and ($sa_ring or \"\") != \"\") or ($sa_roof or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "champion", "complete": true, "log": "STAND-IN. The prize from the butts and the ram from the ring. Tam and Brannoc are already planning next year.", "position": [420, -60] },
+    { "id": "done", "complete": true, "log": "STAND-IN. The games are over. Win or lose, the pennies went to the roof.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

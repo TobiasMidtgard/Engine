@@ -1914,6 +1914,62 @@ local CON_ASKS: { [string]: { string } } = {
 	con_asked_me = { "con_asked_me", "b" },
 }
 
+-- The shrine ale (Round 71, shrine_ale.rs): sa_game_open("butts") asks "sa_game_open:butts".
+local SA_GLOBAL: { [string]: { string } } = {
+	sa_warden = { "sa_warden", "t" },
+	sa_warden2 = { "sa_warden2", "t" },
+	sa_you = { "sa_you", "t" },
+	sa_asking = { "sa_asking", "b" },
+	sa_open = { "sa_open", "b" },
+	sa_counted = { "sa_counted", "b" },
+	sa_asked_n = { "sa_asked_n", "n" },
+	sa_houses_n = { "sa_houses_n", "n" },
+	sa_houses_left = { "sa_houses_left", "n" },
+	sa_malt = { "sa_malt", "n" },
+	sa_pence = { "sa_pence", "n" },
+	sa_boughs_cut = { "sa_boughs_cut", "b" },
+	sa_bower = { "sa_bower", "b" },
+	sa_king = { "sa_king", "t" },
+	sa_king_you = { "sa_king_you", "b" },
+	sa_king_named = { "sa_king_named", "b" },
+	sa_instead = { "sa_instead", "t" },
+	sa_box_n = { "sa_box_n", "n" },
+	sa_box_short = { "sa_box_short", "n" },
+	sa_box_left = { "sa_box_left", "n" },
+	sa_handed = { "sa_handed", "t" },
+	sa_quarts_left = { "sa_quarts_left", "n" },
+	sa_price = { "sa_price", "n" },
+	sa_roof_need = { "sa_roof_need", "n" },
+	sa_total = { "sa_total", "n" },
+	sa_roof = { "sa_roof", "t" },
+	sa_mended = { "sa_mended", "b" },
+	sa_spilled = { "sa_spilled", "n" },
+	sa_given = { "sa_given", "n" },
+	sa_who = { "sa_who", "t" },
+	sa_game_open = { "sa_game_open", "b" },
+	sa_result = { "sa_result", "t" },
+	sa_fee = { "sa_fee", "n" },
+	sa_prize = { "sa_prize", "n" },
+	sa_rival = { "sa_rival", "t" },
+	sa_kicking = { "sa_kicking", "t" },
+	sa_constable = { "sa_constable", "b" },
+	sa_young = { "sa_young", "t" },
+	sa_teller = { "sa_teller", "t" },
+}
+
+local SA_ASKS: { [string]: { string } } = {
+	is_sa_warden = { "is_sa_warden", "b" },
+	is_sa_house = { "is_sa_house", "b" },
+	sa_asked_me = { "sa_asked_me", "b" },
+	sa_gives = { "sa_gives", "t" },
+	is_sa_giver = { "is_sa_giver", "b" },
+	sa_gave_me = { "sa_gave_me", "b" },
+	sa_my_gift = { "sa_my_gift", "n" },
+	is_sa_butts = { "is_sa_butts", "b" },
+	is_sa_ring = { "is_sa_ring", "b" },
+	is_sa_young = { "is_sa_young", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2160,6 +2216,16 @@ function Ops:call(name: string, ...: any): any
 		local row = CON_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("constable", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif SA_GLOBAL[name] ~= nil then
+		local row = SA_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("shrine_ale", nil, what), row[2])
+	elseif SA_ASKS[name] ~= nil then
+		local row = SA_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("shrine_ale", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4003,6 +4069,36 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	con_done = function(c): any
 		return c:service("story.constable", { act = "presents_done" }, false)
+	end,
+	-- The shrine ale (Round 71, shrine_ale.rs): `<<sa_ask>>` the speaker asked for malt or a
+	-- penny; `<<sa_boughs>>` the boughs brought for the bower; `<<sa_quart>>` a quart bought;
+	-- `<<sa_box>>` the speaker's pence in the King's box; `<<sa_hand all>>` (or short) the box
+	-- handed in; `<<sa_game butts won>>` (or lost; ring); `<<sa_football stop>>` (or join).
+	-- ok() false and why() when not.
+	sa_ask = function(c): any
+		return c:service("story.shrine_ale", { act = "ask", who = c.owner and c.owner.name }, false)
+	end,
+	sa_boughs = function(c): any
+		return c:service("story.shrine_ale", { act = "boughs" }, false)
+	end,
+	sa_quart = function(c): any
+		return c:service("story.shrine_ale", { act = "quart" }, false)
+	end,
+	sa_box = function(c): any
+		return c:service("story.shrine_ale", { act = "box", who = c.owner and c.owner.name }, false)
+	end,
+	sa_hand = function(c, how: any): any
+		return c:service("story.shrine_ale", { act = "hand", how = text_of(how) }, false)
+	end,
+	sa_game = function(c, which: any, how: any): any
+		return c:service(
+			"story.shrine_ale",
+			{ act = "game", game = text_of(which), won = text_of(how) == "won" },
+			false
+		)
+	end,
+	sa_football = function(c, how: any): any
+		return c:service("story.shrine_ale", { act = "football", how = text_of(how) }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

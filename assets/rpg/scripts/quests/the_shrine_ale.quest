@@ -1,0 +1,49 @@
+{
+  "id": "the_shrine_ale",
+  "title": "The Shrine Ale",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The later medieval parish paid for its church's roof and windows with ales: the churchwardens gathered malt and pence, brewed, and sold the ale at a feast on the green with games and a bower of green boughs (research §77: the Berkshire churchwardens' accounts, the Robin Hood ales from Exeter 1426-27). The Valley's shrine lets the rain in; Mother Agnet and Orm Saddler hold an ale on the West End green on Rest day (shrine_ale.rs, Round 71).",
+  "start_on": { "event": "sa_begun" },
+  "roles": [
+    { "id": "warden", "event": "actor" }
+  ],
+  "from_game": {
+    "sa_asked": "shrine_ale.rs: houses asked for malt or a penny",
+    "sa_bower": "shrine_ale.rs: the boughs brought and the bower up",
+    "sa_open": "shrine_ale.rs: the ale open on the green",
+    "sa_football": "shrine_ale.rs: \"\", kicking, stopped, joined, over",
+    "sa_roof": "shrine_ale.rs: \"\", mended, half"
+  },
+  "start": "gather",
+  "stages": [
+    {
+      "id": "gather",
+      "log": "STAND-IN. The shrine's roof lets the rain in on the altar. {warden} is holding an ale on the green on Rest day, and wants malt and pence from the houses, and green boughs for a bower.",
+      "objectives": [
+        { "text": "Ask the West End houses for malt or a penny", "optional": true, "done_when": "($sa_asked or 0) >= 6 or ($sa_open or false) == true" },
+        { "text": "Cut green boughs at the woodline and bring them to {warden}", "optional": true, "at": "@warden", "done_when": "($sa_bower or false) == true or ($sa_open or false) == true" },
+        { "text": "Go to the shrine ale on the West End green on Rest day", "at": "westend.green", "done_when": "($sa_open or false) == true" }
+      ],
+      "next": [ { "to": "day", "when": "($sa_open or false) == true" } ],
+      "position": [0, 0]
+    },
+    {
+      "id": "day",
+      "log": "STAND-IN. The ale's open on the green: a penny a quart, games in the afternoon, and the wardens count it all at seven.",
+      "objectives": [
+        { "text": "Keep the young ones' football away from the trestles", "optional": true, "done_when": "($sa_football or \"\") == \"stopped\"" },
+        { "text": "Be there when the wardens count", "at": "westend.green", "done_when": "($sa_roof or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "mended", "when": "($sa_roof or \"\") == \"mended\"" },
+        { "to": "half", "when": "($sa_roof or \"\") == \"half\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "mended", "complete": true, "log": "STAND-IN. Enough for the whole roof, and a candle besides. The rain will have to find another altar.", "position": [840, -60] },
+    { "id": "half", "fail": true, "log": "STAND-IN. Half a roof. The thatcher starts at the altar end and stops in the middle, and the rain keeps the rest.", "position": [840, 60] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}
