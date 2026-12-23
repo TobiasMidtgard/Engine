@@ -69,7 +69,7 @@ fn lying(at: f32, knee: f32, head: f32) -> Key {
 }
 
 /// The helper kneeling, leant `pitch` over the body, the hips `y` high and `z` forward (−).
-fn leant(at: f32, pitch: f32, y: f32, z: f32, effort: f32) -> Key {
+pub(super) fn leant(at: f32, pitch: f32, y: f32, z: f32, effort: f32) -> Key {
     let mut k = kneeling(at, effort);
     let bend = (pitch * 0.2).min(0.0);
     // Sat lower toward the heel or leant out over the body, the front ankle bends so its toes
@@ -122,7 +122,7 @@ fn standing(at: f32) -> Key {
 }
 
 /// Down onto one knee, the keys between (s, as phases of `secs`), and up again.
-fn kneel_through(secs: f32, between: Vec<Key>, up_from: f32) -> Vec<Key> {
+pub(super) fn kneel_through(secs: f32, between: Vec<Key>, up_from: f32) -> Vec<Key> {
     let ph = |t: f32| t / secs;
     let mut keys = vec![
         Key {
@@ -347,7 +347,12 @@ fn give() -> Pair {
 }
 
 /// A curve 1 from `on` to `off` (s) of a clip `secs` long.
-fn window(c: AnimationClip, name: &str, secs: f32, (from, to): (f32, f32)) -> AnimationClip {
+pub(super) fn window(
+    c: AnimationClip,
+    name: &str,
+    secs: f32,
+    (from, to): (f32, f32),
+) -> AnimationClip {
     let samples = (secs * 30.0) as usize + 1;
     c.with_curve(name, samples, move |ph| {
         let t = ph * secs;

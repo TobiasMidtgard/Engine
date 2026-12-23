@@ -30,6 +30,7 @@ pub mod first_aid;
 pub mod first_person;
 pub mod footwork;
 pub mod freeflow;
+pub mod frisk;
 pub mod fur_coat;
 pub mod graph;
 pub mod grip;
@@ -326,6 +327,8 @@ impl Plugin for AnimationPlugin {
                     (strip::play_strip, strip::note_cloak).chain(),
                     // First aid: binding a thigh, giving water; the bandage stays tied.
                     (first_aid::play_first_aid, first_aid::note_bandage).chain(),
+                    // Patting down a body on its back; the purse changes hands.
+                    (frisk::play_frisk, frisk::note_purse).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.
@@ -456,8 +459,13 @@ impl Plugin for AnimationPlugin {
                 validate::add_pose_checks.in_set(AnimSet::Output),
                 // Unordered too: a tool taken up shows from the next frame.
                 tools::take_up_tools.in_set(AnimSet::Output),
-                // And a cloak worn or bundled in the hand; a bandage, its roll, a flask.
-                (strip::dress_cloaks, first_aid::dress_aid).in_set(AnimSet::Output),
+                // And a cloak worn or bundled in the hand; a bandage, its roll, a flask; a purse.
+                (
+                    strip::dress_cloaks,
+                    first_aid::dress_aid,
+                    frisk::dress_purses,
+                )
+                    .in_set(AnimSet::Output),
                 shift::follow_world_shifts.in_set(engine_world::WorldShiftSet::Apply),
             ),
         );

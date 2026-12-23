@@ -216,6 +216,12 @@
 //!   head and gives him water from a flask. Stills at their own moments (`AID_ONLY=a,b` for
 //!   some), or with `AID_FILM=1` frames at 30 fps; `AID_OFF=1` plays what there was before
 //!   (the helpers stand over them and the bandage appears in a blink).
+//! * `frisk`: on a forest road of an evening, a pedlar lies knocked down on his back by his
+//!   tipped handcart; a footpad comes out of the trees, kneels at his hip, pats down his chest,
+//!   slips a hand under his coat, pats his hips, finds the purse at his belt, tugs it free,
+//!   weighs it and goes back into the wood. Stills at their own moments (`PURSE_ONLY=a,b`
+//!   for some), or with `PURSE_FILM=1` frames at 30 fps; `PURSE_OFF=1` plays what there was
+//!   before (the footpad stands over him and the purse jumps into his hand).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -741,6 +747,10 @@ fn main() {
     }
     if mode == "first_aid" {
         first_aid(&models, &out, width, height);
+        return;
+    }
+    if mode == "frisk" {
+        frisk(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -15984,7 +15994,7 @@ fn first_aid(models: &std::path::Path, out: &std::path::Path, width: u32, height
         ([2.0, 0.025, 0.95], DVec3::new(1.7, 0.013, 1.0), 0x4e5a62),
     ];
     boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
-    // Both on their backs across the yard, heads to the left of the picture; the helpers come
+    // Both on their backs across the yard, heads to the right of the picture; the helpers come
     // out of the tent behind and kneel on their far sides.
     let (hurt, helpers) = ([3usize, 5usize], [1usize, 7usize]);
     let body_yaw = -FRAC_PI_2;
@@ -16117,6 +16127,238 @@ fn first_aid(models: &std::path::Path, out: &std::path::Path, width: u32, height
                 _ => (
                     bodies_at[1] + DVec3::new(-1.6, 1.0, -1.8),
                     bodies_at[1] + DVec3::new(-0.6, 0.35, 0.3),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A forest road of an evening: a footpad pats down a pedlar knocked down beside his
+/// handcart and takes the purse from his belt. `PURSE_OFF=1` plays what there was before: the
+/// footpad stands over him and the purse jumps from the belt into his hand.
+fn frisk(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        FRISK_TURN, FRISKER_AT, ON_STRETCHER, PAT_DOWN, PAT_DOWN_SECS, PATTED_DOWN, PURSE_TAKEN_AT,
+    };
+    use engine_anim::frisk::{HOLDING_PURSE, PURSE_ON_BELT};
+    use engine_world::animation::AnimationTrigger;
+    use std::f32::consts::FRAC_PI_2;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("PURSE_OFF").is_ok();
+    let film = std::env::var("PURSE_FILM").is_ok();
+    let only = std::env::var("PURSE_ONLY").ok();
+    let mut s = stage(width, height);
+    // A low evening sun through the trees from the right, golden.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 5_000.0;
+            l.color = [1.0, 0.8, 0.58];
+            *t = Transform::default().looking_at(DVec3::new(-0.8, -0.35, 0.45), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(5100 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // The road: a rutted track through the wood, leaf litter either side.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([40.0, 0.04, 40.0], DVec3::new(0.0, 0.02, 0.0), 0x434a2a),
+            ([40.0, 0.045, 3.2], DVec3::new(0.0, 0.025, 0.6), 0x6e5e46),
+            ([40.0, 0.05, 0.25], DVec3::new(0.0, 0.03, 0.0), 0x5e5040),
+            ([40.0, 0.05, 0.25], DVec3::new(0.0, 0.03, 1.3), 0x5e5040),
+        ],
+    );
+    let mut parts = vec![
+        // The pedlar's handcart tipped on its side, its pack spilled, a wheel off.
+        ([1.6, 0.08, 0.9], DVec3::new(-2.4, 0.45, 0.4), 0x6a4c30),
+        ([1.6, 0.5, 0.06], DVec3::new(-2.4, 0.25, -0.05), 0x5c4128),
+        ([0.9, 0.9, 0.08], DVec3::new(-1.3, 0.05, 1.5), 0x4a3424),
+        ([0.06, 0.06, 1.4], DVec3::new(-3.6, 0.35, 0.9), 0x4a3424),
+        ([0.5, 0.35, 0.4], DVec3::new(-1.7, 0.18, -0.4), 0x8a7a5a),
+        ([0.3, 0.12, 0.3], DVec3::new(-1.2, 0.07, -0.6), 0xa08a5e),
+        ([0.2, 0.2, 0.25], DVec3::new(-2.0, 0.1, -0.9), 0x7a6848),
+        // A fallen log at the road's edge behind.
+        ([3.2, 0.4, 0.4], DVec3::new(1.4, 0.2, 3.0), 0x4e3c2a),
+    ];
+    // The trees: trunks either side, dark canopy blocks over the far side.
+    for (x, z, w) in [
+        (-5.0, 3.6, 0.5),
+        (-2.6, 4.4, 0.4),
+        (-0.4, 3.9, 0.6),
+        (2.2, 4.6, 0.45),
+        (4.6, 3.8, 0.55),
+        (6.4, 4.8, 0.4),
+        (-6.4, -3.6, 0.5),
+        (5.4, -3.4, 0.45),
+        (-3.6, 6.4, 0.5),
+        (1.0, 6.8, 0.55),
+        (4.0, 7.2, 0.5),
+    ] {
+        parts.push(([w, 9.0, w], DVec3::new(x, 4.5, z), 0x3e3226));
+        parts.push(([w * 6.0, 2.2, w * 6.0], DVec3::new(x, 7.4, z), 0x2e3e22));
+    }
+    // Brush along the wood's edge.
+    for (x, z) in [(-4.0, 3.0), (-1.4, 3.2), (3.2, 3.3), (5.8, 3.1), (0.6, 3.6)] {
+        parts.push(([1.2, 0.7, 0.9], DVec3::new(x, 0.35, z), 0x3a4a28));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // The pedlar on his back across the road, head to the right of the picture; the footpad
+    // comes out of the trees behind and kneels at his far hip.
+    let (thief_i, hurt_i) = (5usize, 1usize);
+    let body_yaw = -FRAC_PI_2;
+    let r = Quat::from_rotation_y(body_yaw);
+    let body_at = DVec3::new(0.2, 0.0, 0.7);
+    let in_body = |v: Vec3| (r * v).as_dvec3();
+    let spot = body_at + in_body(FRISKER_AT) * k(thief_i);
+    let thief_yaw = body_yaw + FRISK_TURN.to_radians();
+    let wood = DVec3::new(1.8, 0.0, 3.6);
+    let hurt = spawn(&mut s, hurt_i, body_at, body_yaw);
+    let thief = spawn(&mut s, thief_i, wood, thief_yaw);
+    s.app
+        .world
+        .get_mut::<AnimationParams>(hurt)
+        .unwrap()
+        .set(PURSE_ON_BELT, 1.0);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    const WALK_IN: f64 = 2.6;
+    const PAT_AT: f64 = 3.3;
+    let pat_end = PAT_AT + PAT_DOWN_SECS as f64;
+    let taken = PAT_AT + PURSE_TAKEN_AT as f64;
+    // Then off back into the wood, the purse in hand.
+    let away_at = pat_end + 0.4;
+    const AWAY: f64 = 3.0;
+    let away_dir = DVec3::new(0.45, 0.0, 1.0).normalize();
+    let last = away_at + AWAY + 0.4;
+    let stills: Vec<(&str, f64)> = vec![
+        ("road", 1.6),
+        ("chest", PAT_AT + 1.8),
+        ("coat", PAT_AT + 3.1),
+        ("hips", PAT_AT + 4.0),
+        ("purse", PAT_AT + 5.0),
+        ("tug", taken - 0.1),
+        ("weigh", PAT_AT + 6.1),
+        ("road_after", last - 0.6),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let film_from = 0.6;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 1 {
+            trigger(&mut s, hurt, ON_STRETCHER);
+        }
+        // Out of the trees and round behind the pedlar to his hip.
+        let u = ease((t - 0.3) / WALK_IN);
+        let mid = DVec3::new(spot.x + 0.6, 0.0, spot.z + 0.7);
+        let mut pos = wood
+            .lerp(mid, (u / 0.6).min(1.0))
+            .lerp(spot, ((u - 0.6) / 0.4).max(0.0));
+        let mut yaw = thief_yaw;
+        if t > away_at {
+            let w = ease((t - away_at) / 0.6) * (t - away_at - 0.3).max(0.0);
+            pos = spot + away_dir * (w * 1.3).min(AWAY * 1.3);
+            let turn = ease((t - away_at) / 0.6) as f32;
+            let away_yaw = (-away_dir.x as f32).atan2(-away_dir.z as f32);
+            let mut d = away_yaw - thief_yaw;
+            if d > std::f32::consts::PI {
+                d -= std::f32::consts::TAU;
+            } else if d < -std::f32::consts::PI {
+                d += std::f32::consts::TAU;
+            }
+            yaw = thief_yaw + d * turn;
+        }
+        {
+            let mut tr = s.app.world.get_mut::<Transform>(thief).unwrap();
+            tr.translation = pos;
+            tr.rotation = Quat::from_rotation_y(yaw);
+        }
+        if now(PAT_AT) && !before {
+            trigger(&mut s, thief, PAT_DOWN);
+            trigger(&mut s, hurt, PATTED_DOWN);
+        }
+        if now(taken) && before {
+            // In a blink.
+            set(&mut s, hurt, PURSE_ON_BELT, 0.0);
+            set(&mut s, thief, HOLDING_PURSE, 1.0);
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= film_from {
+                s.shoot(
+                    &out.join(format!(
+                        "purse_{:03}.png",
+                        (f - (film_from / STEP).round() as usize) / 2
+                    )),
+                    body_at + DVec3::new(0.8, 1.6, -3.4),
+                    body_at + DVec3::new(0.0, 0.5, 0.6),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "road" | "road_after" => (
+                    body_at + DVec3::new(0.6, 2.2, -5.0),
+                    body_at + DVec3::new(0.0, 0.6, 1.2),
+                ),
+                // The purse: low, across the pedlar's belly from the footpad.
+                "purse" | "tug" => (
+                    body_at + DVec3::new(0.2, 0.9, -1.5),
+                    body_at + DVec3::new(0.0, 0.25, 0.3),
+                ),
+                // Close, across the pedlar from the footpad.
+                _ => (
+                    body_at + DVec3::new(0.6, 1.2, -2.2),
+                    body_at + DVec3::new(-0.1, 0.4, 0.3),
                 ),
             };
             if !warmed {

@@ -969,6 +969,18 @@ compresses and stretches.
   stays on the right thigh while `bandaged_leg` is 1 (the game may set or clear it).
   `generated_shots first_aid <rocketbox dir>` is the yard of a field hospital (`AID_OFF`
   puts the bandage on in a blink, `AID_ONLY`, `AID_FILM`).
+- **Patting down a body and taking its purse (`frisk.rs`, `build/humanoid/frisk.rs`).**
+  Kneel the thief at `FRISKER_AT` by the right hip of a body on its back, turned
+  `FRISK_TURN`, and fire `pat_down` on the thief and `patted_down` on the body
+  (`PAT_DOWN_SECS`; the body's root stays): both hands pat down the chest in turn, the right
+  slips in under the coat while the left lifts its edge, both pat the hips, the left holds the
+  belt and the right tugs the purse off the far hip (`purse_taken` at `PURSE_TAKEN_AT`; the
+  body rocks toward the thief), and the thief sits back weighing it and stands. It ends as
+  `on_stretcher`. A leather purse hangs at the left hip of a body with `purse_on_belt` 1 and
+  sits in the right hand with `holding_purse` 1; at the tug the first drops to 0 and the
+  second goes to 1 (the game clears it). `generated_shots frisk <rocketbox dir>` is a forest
+  road by a tipped handcart (`PURSE_OFF` jumps the purse into the hand, `PURSE_ONLY`,
+  `PURSE_FILM`).
 - **Turning the fallen over, and coming round (`fallen.rs`, `build/humanoid/fallen.rs`).**
   A body on its side (`OUT_COLD_SIDE`, `DEAD_ON_SIDE`, in `ROLL_LIES` order) is rolled onto
   its face: the roller stands at `ROLL_FROM` behind its back, sets `roll_from` and fires

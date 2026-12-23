@@ -42,6 +42,7 @@ mod fields;
 mod fire;
 mod first_aid;
 mod fright;
+mod frisk;
 mod from_above;
 mod haul;
 mod hawk;
@@ -149,6 +150,10 @@ pub use first_aid::{
     DRINK_GIVEN, DRINK_SECS, GIVE_DRINK, LEG_BOUND, THIGH_BOUND, WATERER_AT,
 };
 pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
+pub use frisk::{
+    FRISK_TURN, FRISKER_AT, PAT_DOWN, PAT_DOWN_SECS, PATTED_DOWN, PURSE_GRABBED, PURSE_OFF,
+    PURSE_TAKEN_AT,
+};
 pub use from_above::{
     DEAD_FACE_DOWN, DROP_DOWN_AT, DROP_ENDS_AT, DROP_FROM, DROP_HEIGHT, DROP_HIT_AT,
     DROP_LETHAL_SECS, DROP_SECS, DROP_SHEATHED_AT, DROP_STAB_AT, DROPPED_ON, PAIRS as DROP_PAIRS,
@@ -4760,6 +4765,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(loading::clips(s))
     .chain(strip::clips(s))
     .chain(first_aid::clips(s))
+    .chain(frisk::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
     .chain(pike::clips(s))
@@ -5269,6 +5275,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(loading::states())
             .chain(strip::states())
             .chain(first_aid::states())
+            .chain(frisk::states())
             .chain(alarm::states())
             .chain(carry::states())
             .chain(prone::states())
@@ -5438,6 +5445,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(loading::transitions())
             .chain(strip::transitions())
             .chain(first_aid::transitions())
+            .chain(frisk::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),
