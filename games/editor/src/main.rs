@@ -395,6 +395,8 @@ fn main() {
             Some("shrine_ale_before") => scripts::sa_shots(dir, true),
             Some("bounds") => scripts::bd_shots(dir, false),
             Some("bounds_before") => scripts::bd_shots(dir, true),
+            Some("harvest") => scripts::hv_shots(dir, false),
+            Some("harvest_before") => scripts::hv_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),

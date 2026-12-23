@@ -12746,3 +12746,2175 @@ fn bd_before_moments() -> Vec<LiveMoment> {
         ),
     ]
 }
+
+// ----------------------------------------------------------------- round 73: the harvest
+
+const HV_YARN: &str = "dialogue/shared/harvest.yarn";
+/// The boon's day in the places files: Lammas week, 8 August, on the shots' calendar.
+const HV_DAY: u64 = 140;
+const HV_DAY_OF_YEAR: f64 = 220.0;
+/// The reeve's acre (SHOT-ONLY): a broad strip of the long field east of R72's three, reaped
+/// from the headland southward; the stretch its rows run over and how many ridges.
+const HV_ACRE_X: (f64, f64) = (50.0, 61.0);
+const HV_ACRE_Z: (f64, f64) = (30.6, 47.0);
+const HV_ROWS_Z: (f64, f64) = (30.8, 46.8);
+const HV_RIDGES: usize = 8;
+/// The headland at the acre's head (the horn), the boon meal's cloth on the grass beside it,
+/// the foot of Ostrow's strip and Ostrow's cart, the last handful, the stubble.
+const HV_HEAD: DVec3 = DVec3::new(55.5, 0.0, 29.4);
+const HV_CLOTH: DVec3 = DVec3::new(57.2, 0.0, 26.3);
+const HV_TITHE: DVec3 = DVec3::new(41.4, 0.0, 29.4);
+const HV_CART: DVec3 = DVec3::new(42.6, 0.0, 27.9);
+const HV_NECK: DVec3 = DVec3::new(55.5, 0.0, 45.0);
+const HV_STUBBLE: DVec3 = DVec3::new(55.5, 0.0, 37.5);
+/// The hock-cart drawn up on the green short of the cross, its shafts to the west.
+const HV_HOCK: DVec3 = DVec3::new(15.9, 0.0, 16.9);
+/// Where the reeve asks, two days before, and the player before them.
+const HV_REEVE_ASKS: DVec3 = DVec3::new(54.4, 0.0, 30.1);
+const HV_AT_ASKS: DVec3 = DVec3::new(54.7, 0.6, 28.1);
+
+/// The boon's hands (the spokesman first) and its binders.
+const HV_HANDS: [&str; 7] = [
+    "Garr Holm",
+    "Corin Wainer",
+    "Cobb Marsh",
+    "Orm Saddler",
+    "Tobb Lowe",
+    "Harl Brand",
+    "Ash Lowe",
+];
+const HV_BINDERS: [&str; 3] = ["Hesse Holm", "Mira Wainer", "Pell Wainer"];
+
+/// The harvest's folk the yard has no body for yet (stand-in bodies).
+const HV_FOLK: [(&str, &str, u32); 11] = [
+    ("Lark Marsh", "hayward", 0x56603a),
+    ("Rolf Brisk", "baker", 0x8a8070),
+    ("Hob Marrow", "sexton", 0x3c3a40),
+    ("Tobb Lowe", "field_hand", 0x6a5a40),
+    ("Ash Lowe", "field_hand", 0x7a6446),
+    ("Hesse Holm", "field_hand", 0x7e5446),
+    ("Mira Wainer", "field_hand", 0x64485a),
+    ("Old Bryn Penn", "elder", 0x6c685e),
+    ("Pell Marrow", "field_hand", 0x76664a),
+    ("Una Vell", "healer", 0x6a5a6a),
+    ("Bee Lowe", "field_hand", 0x7a5a4a),
+];
+
+fn hv_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in HV_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(170.0 + 2.0 * i as f64, 0.0, 100.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// Ripe wheat, gold going to straw (a third darker than it reads: hex colours render bright).
+fn hv_ripe(k: usize) -> StandardMaterial {
+    let golds = [0x7c6a36, 0x84703a, 0x766432, 0x8a763e];
+    StandardMaterial::hex(golds[k % golds.len()])
+        .with_roughness(0.92)
+        .with_detail(0.8, 0.03)
+        .with_detail_in_world()
+}
+
+/// The wheat's stalks under the ears, darker.
+fn hv_stalk(k: usize) -> StandardMaterial {
+    let stalks = [0x665628, 0x6e5c2c, 0x5f5025, 0x72602f];
+    StandardMaterial::hex(stalks[k % stalks.len()])
+        .with_roughness(0.9)
+        .with_detail(0.6, 0.02)
+        .with_detail_in_world()
+}
+
+/// Bound straw: a sheaf's stalks.
+fn hv_straw(k: usize) -> StandardMaterial {
+    let straws = [0x8c7842, 0x84703e, 0x927e48];
+    StandardMaterial::hex(straws[k % straws.len()])
+        .with_roughness(0.85)
+        .with_detail(0.45, 0.03)
+}
+
+/// A field's ripe corn (SHOT-ONLY) over `x` by `z` in `ridges` ridges, standing from `from`
+/// to the field's end: each ridge a body of stalks under a softer band of ears, a fringe of
+/// stalks along the face; pale stubble under all of it.
+fn hv_corn(world: &mut World, name: &str, x: (f64, f64), z: (f64, f64), ridges: usize, from: f64) {
+    let w = (x.1 - x.0) / ridges as f64;
+    let stubble = StandardMaterial::hex(0x5e5232)
+        .with_roughness(0.95)
+        .with_detail(0.7, 0.03)
+        .with_detail_in_world();
+    let z0 = from.max(z.0);
+    let len = z.1 - z0;
+    for r in 0..ridges {
+        let cx = x.0 + w * (r as f64 + 0.5);
+        necro_part(
+            world,
+            &format!("{name} stubble {}", r + 1),
+            DVec3::new(cx, 0.065, (z.0 + z.1) * 0.5),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::RoundedCuboid {
+                size: [(w * 0.99) as f32, 0.05, (z.1 - z.0) as f32],
+                radius: 0.01,
+                segments: 0,
+            },
+            stubble,
+        );
+        if len < 0.1 {
+            continue;
+        }
+        let h = 0.8 + ((r * 5) % 4) as f64 * 0.03;
+        let mid = z0 + len * 0.5;
+        necro_part(
+            world,
+            &format!("{name} barley {}", r + 1),
+            DVec3::new(cx, 0.04 + (h - 0.12) * 0.5, mid),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::RoundedCuboid {
+                size: [(w * 0.97) as f32, (h - 0.12) as f32, len as f32],
+                radius: 0.03,
+                segments: 0,
+            },
+            hv_stalk(r),
+        );
+        necro_part(
+            world,
+            &format!("{name} ears {}", r + 1),
+            DVec3::new(cx, 0.04 + h - 0.09, mid),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::RoundedCuboid {
+                size: [(w * 0.93) as f32, 0.18, (len - 0.04).max(0.05) as f32],
+                radius: 0.08,
+                segments: 0,
+            },
+            hv_ripe(r),
+        );
+        // A fringe of stalks along the face, a little ragged.
+        for k in 0..5 {
+            let fx = cx + w * (k as f64 - 2.0) * 0.18;
+            let lean = ((r * 7 + k * 3) % 5) as f64 * 0.025;
+            let base = DVec3::new(fx, 0.08, z0 + 0.02);
+            let top = DVec3::new(
+                fx + lean - 0.05,
+                0.04 + h + 0.02 + (k % 3) as f64 * 0.03,
+                z0 - 0.05 - lean,
+            );
+            sa_rod(
+                world,
+                &format!("{name} fringe {}-{k}", r + 1),
+                base,
+                top,
+                0.012,
+                hv_stalk(r + k),
+            );
+            let d = (top - base).normalize();
+            necro_part(
+                world,
+                &format!("{name} fringe ear {}-{k}", r + 1),
+                top + d * 0.04,
+                Quat::from_rotation_arc(Vec3::Y, d.as_vec3()),
+                Vec3::new(1.0, 2.2, 1.0),
+                Shape::Sphere {
+                    radius: 0.03,
+                    segments: 0,
+                },
+                hv_ripe(r + k),
+            );
+        }
+    }
+}
+
+/// A sheaf (SHOT-ONLY) from its butt at `base` to its ears at `top`, bound at the middle.
+fn hv_sheaf(world: &mut World, name: &str, base: DVec3, top: DVec3, k: usize) {
+    let d = (top - base).normalize();
+    sa_rod(
+        world,
+        &format!("{name} stalks"),
+        base,
+        top,
+        0.1,
+        hv_straw(k),
+    );
+    necro_part(
+        world,
+        &format!("{name} ears"),
+        top + d * 0.04,
+        Quat::from_rotation_arc(Vec3::Y, d.as_vec3()),
+        Vec3::new(1.0, 1.3, 1.0),
+        Shape::Sphere {
+            radius: 0.12,
+            segments: 0,
+        },
+        hv_ripe(k + 1),
+    );
+    let band = base + (top - base) * 0.55;
+    sa_rod(
+        world,
+        &format!("{name} band"),
+        band - d * 0.025,
+        band + d * 0.025,
+        0.108,
+        StandardMaterial::hex(0x5e4e2a).with_roughness(0.9),
+    );
+}
+
+/// A green bough (SHOT-ONLY) stuck in at `at`: the shrine's tenth.
+fn hv_bough(world: &mut World, name: &str, at: DVec3) {
+    sa_rod(
+        world,
+        &format!("{name} twig"),
+        at - DVec3::Y * 0.15,
+        at + DVec3::new(0.05, 0.28, 0.02),
+        0.012,
+        StandardMaterial::hex(0x4a3a26),
+    );
+    for (i, (dx, dy, dz, r)) in [
+        (0.0, 0.27, 0.0, 0.11),
+        (0.09, 0.19, 0.05, 0.09),
+        (-0.08, 0.16, -0.04, 0.09),
+        (0.03, 0.1, -0.09, 0.08),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("{name} leaves {i}"),
+            at + DVec3::new(dx, dy, dz),
+            Quat::from_rotation_y(i as f32),
+            Vec3::new(1.0, 0.8, 1.0),
+            Shape::Sphere {
+                radius: r,
+                segments: 0,
+            },
+            sa_leaf(i),
+        );
+    }
+}
+
+/// A stook (SHOT-ONLY): six sheaves leant together ears up, a green bough in its top if it
+/// holds the shrine's sheaf.
+fn hv_stook(world: &mut World, name: &str, at: DVec3, turn: f64, bough: bool) {
+    for i in 0..6 {
+        let a = turn + i as f64 * std::f64::consts::TAU / 6.0;
+        let out = DVec3::new(a.cos(), 0.0, a.sin());
+        hv_sheaf(
+            world,
+            &format!("{name} sheaf {i}"),
+            at + out * 0.3 + DVec3::Y * 0.04,
+            at + out * 0.08 + DVec3::Y * 0.78,
+            i,
+        );
+    }
+    if bough {
+        hv_bough(world, &format!("{name} bough"), at + DVec3::Y * 0.82);
+    }
+}
+
+/// A two-wheeled harvest cart (SHOT-ONLY) at `at`, its shafts toward `turn` (0 = north) and
+/// resting on the ground, loaded `layers` deep with sheaves laid crosswise, ears inward.
+/// Returns the cart's forward and right.
+fn hv_cart(world: &mut World, name: &str, at: DVec3, turn: f32, layers: usize) -> (DVec3, DVec3) {
+    use engine::render::MaterialPreset;
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let dark = StandardMaterial::hex(0x4a3824).with_roughness(0.8);
+    let rot = Quat::from_rotation_y(turn);
+    let f = (rot * Vec3::NEG_Z).as_dvec3();
+    let r = (rot * Vec3::X).as_dvec3();
+    let bed = 0.95;
+    necro_part(
+        world,
+        &format!("{name} bed"),
+        at + DVec3::Y * bed,
+        rot,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [1.3, 0.08, 2.5],
+        },
+        wood,
+    );
+    let axle = rot * Vec3::X;
+    for (s, side) in [(-1.0, "left"), (1.0, "right")] {
+        for (k, y) in [0.28, 0.55].into_iter().enumerate() {
+            necro_part(
+                world,
+                &format!("{name} rail {side} {k}"),
+                at + r * (0.66 * s) + DVec3::Y * (bed + y),
+                rot,
+                Vec3::ONE,
+                Shape::Cuboid {
+                    size: [0.05, 0.06, 2.6],
+                },
+                wood,
+            );
+        }
+        for k in 0..5 {
+            let p = at + r * (0.66 * s) + f * (-1.1 + 0.55 * k as f64);
+            sa_rod(
+                world,
+                &format!("{name} stave {side} {k}"),
+                p + DVec3::Y * bed,
+                p + DVec3::Y * (bed + 0.6),
+                0.025,
+                wood,
+            );
+        }
+        let hub = at + r * (0.84 * s) + DVec3::Y * 0.62;
+        necro_part(
+            world,
+            &format!("{name} wheel {side}"),
+            hub,
+            Quat::from_rotation_arc(Vec3::Y, axle),
+            Vec3::ONE,
+            Shape::Torus {
+                radius: 0.58,
+                tube: 0.045,
+                segments: 32,
+            },
+            dark,
+        );
+        necro_part(
+            world,
+            &format!("{name} hub {side}"),
+            hub,
+            Quat::from_rotation_arc(Vec3::Y, axle),
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: 0.09,
+                height: 0.22,
+                segments: 0,
+            },
+            dark,
+        );
+        for k in 0..8 {
+            let a = k as f64 * std::f64::consts::TAU / 8.0;
+            let rim = hub + (f * a.cos() + DVec3::Y * a.sin()) * 0.56;
+            sa_rod(
+                world,
+                &format!("{name} spoke {side} {k}"),
+                hub,
+                rim,
+                0.02,
+                dark,
+            );
+        }
+        sa_rod(
+            world,
+            &format!("{name} shaft {side}"),
+            at + r * (0.48 * s) + f * 1.2 + DVec3::Y * (bed - 0.02),
+            at + r * (0.42 * s) + f * 3.3 + DVec3::Y * 0.12,
+            0.035,
+            wood,
+        );
+    }
+    sa_rod(
+        world,
+        &format!("{name} axle"),
+        at - r * 0.84 + DVec3::Y * 0.62,
+        at + r * 0.84 + DVec3::Y * 0.62,
+        0.04,
+        dark,
+    );
+    for layer in 0..layers {
+        let y = bed + 0.12 + layer as f64 * 0.2;
+        // Built out over the rails, then drawn in to a ridge.
+        let out = match layer {
+            0..=2 => 0.72 + 0.05 * layer as f64,
+            3 => 0.7,
+            _ => 0.55,
+        };
+        let rows = if layer >= 4 { 7 } else { 9 };
+        for k in 0..rows {
+            let along = (k as f64 - (rows - 1) as f64 * 0.5) * 0.28;
+            for s in [-1.0, 1.0] {
+                let side = if s < 0.0 { "l" } else { "r" };
+                hv_sheaf(
+                    world,
+                    &format!("{name} load {layer} {k} {side}"),
+                    at + f * along + r * (out * s) + DVec3::Y * y,
+                    at + f * along + r * (0.06 * s) + DVec3::Y * (y + 0.03),
+                    k + layer,
+                );
+            }
+        }
+    }
+    (f, r)
+}
+
+/// The last handful left standing (SHOT-ONLY), a few stalks with their ears.
+fn hv_handful(world: &mut World) {
+    let c = HV_NECK;
+    for i in 0..14 {
+        let a = i as f64 * 2.4;
+        let r = 0.03 + (i % 4) as f64 * 0.035;
+        let (dx, dz) = (a.cos() * r, a.sin() * r);
+        let base = c + DVec3::new(dx, 0.08, dz);
+        let top = c + DVec3::new(dx * 1.8, 0.88 + (i % 3) as f64 * 0.05, dz * 1.8);
+        sa_rod(
+            world,
+            &format!("Hv acre handful {i}"),
+            base,
+            top,
+            0.022,
+            hv_straw(i),
+        );
+        let d = (top - base).normalize();
+        necro_part(
+            world,
+            &format!("Hv acre handful ear {i}"),
+            top + d * 0.06,
+            Quat::from_rotation_arc(Vec3::Y, d.as_vec3()),
+            Vec3::new(1.0, 2.2, 1.0),
+            Shape::Sphere {
+                radius: 0.045,
+                segments: 0,
+            },
+            hv_ripe(i),
+        );
+    }
+}
+
+/// The acre's ground and the long field's other strips (SHOT-ONLY), the corn ripe: R72's
+/// young barley taken up, the headland run on along the acre, the merestone back by the thorn
+/// (R72's walk as done).
+fn hv_props_base(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Hv land acre bed").is_some() {
+        return;
+    }
+    let soil = StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world();
+    arms_despawn(world, "Bd land barley");
+    bd_ground(world, "Hv land acre bed", HV_ACRE_X, HV_ACRE_Z, 0.04, soil);
+    bd_ground(
+        world,
+        "Hv land headland",
+        (HV_ACRE_X.0, HV_ACRE_X.1 + 1.0),
+        (28.4, 30.4),
+        0.036,
+        soil,
+    );
+    hv_corn(
+        world,
+        "Hv land strip 1",
+        BD_STRIPS[0],
+        (31.0, 46.6),
+        5,
+        31.0,
+    );
+    bd_stone(world, true);
+}
+
+/// A view of the harvest's state, as the field shows it.
+struct HvSeen {
+    cut: f64,
+    neck: String,
+    ended: bool,
+    next: usize,
+    tithe: String,
+    meal: String,
+}
+
+fn hv_seen(world: &mut World) -> HvSeen {
+    let s = if case_before(world) {
+        Value::Null
+    } else {
+        hv_api(world, json!({}))
+    };
+    let text = |k: &str| s[k].as_str().unwrap_or_default().to_string();
+    HvSeen {
+        cut: s["cut"].as_f64().unwrap_or(0.0),
+        neck: text("neck"),
+        ended: s["ended"].as_bool().unwrap_or(false),
+        next: s["next"].as_u64().unwrap_or(0) as usize,
+        tithe: text("tithe"),
+        meal: text("meal"),
+    }
+}
+
+/// How far south the reaping has come.
+fn hv_front(cut: f64) -> f64 {
+    HV_ROWS_Z.0 + cut * (HV_ROWS_Z.1 - HV_ROWS_Z.0)
+}
+
+/// The fields as the harvest stands (SHOT-ONLY), redrawn when it changes: the acre standing
+/// south of the reaping's front, stubble and stooks behind it (carted once the harvest's
+/// home), the last handful till it's cut; the strips reaped earlier in the week stooked, the
+/// shrine's sheaves boughed; Ostrow's cart on the headland in the afternoon, the boughed
+/// sheaves in it till they're set out; the boon meal at noon; the hock-cart and the supper on
+/// the green. Before this round nobody reaps: the corn stands everywhere.
+fn hv_field(world: &mut World) {
+    static KEY: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    let before = case_before(world);
+    let s = hv_seen(world);
+    let key = format!(
+        "{before} {} {} {} {} {} {}",
+        (s.cut * 40.0).floor(),
+        s.neck,
+        s.ended,
+        s.next,
+        s.tithe,
+        s.meal
+    );
+    {
+        let Ok(mut k) = KEY.lock() else {
+            return;
+        };
+        if *k == key {
+            return;
+        }
+        *k = key;
+    }
+    arms_despawn(world, "Hv acre");
+    let front = if before { HV_ROWS_Z.0 } else { hv_front(s.cut) };
+    hv_corn(world, "Hv acre", HV_ACRE_X, HV_ROWS_Z, HV_RIDGES, front);
+    if !before && s.cut >= 0.999 && s.neck.is_empty() {
+        hv_handful(world);
+    }
+    if !before && !s.ended {
+        for (k, z) in [32.0, 34.5, 37.0, 39.5, 42.0, 44.5].into_iter().enumerate() {
+            if z + 1.2 >= front {
+                continue;
+            }
+            for (i, x) in [51.4, 54.1, 56.9, 59.6].into_iter().enumerate() {
+                let at = DVec3::new(x, 0.0, z);
+                if DVec3::new(x - HV_NECK.x, 0.0, z - HV_NECK.z).length() < 2.8 {
+                    continue;
+                }
+                hv_stook(
+                    world,
+                    &format!("Hv acre stook {k}{i}"),
+                    at,
+                    (k * 4 + i) as f64 * 0.7,
+                    (k + i) % 3 == 1,
+                );
+            }
+        }
+    }
+    // The strips reaped earlier in the week, Ostrow's (2) and the next (3).
+    for (n, strip) in [(2, BD_STRIPS[1]), (3, BD_STRIPS[2])] {
+        let name = format!("Hv acre strip {n}");
+        if before {
+            hv_corn(world, &name, strip, (31.0, 46.6), 5, 31.0);
+            continue;
+        }
+        hv_corn(world, &name, strip, (31.0, 46.6), 5, 46.6);
+        let w = strip.1 - strip.0;
+        for (k, z) in [32.4, 34.9, 37.4, 39.9, 42.4, 44.9].into_iter().enumerate() {
+            for (i, x) in [strip.0 + w * 0.25, strip.0 + w * 0.75]
+                .into_iter()
+                .enumerate()
+            {
+                hv_stook(
+                    world,
+                    &format!("{name} stook {k}{i}"),
+                    DVec3::new(x, 0.0, z),
+                    (k * 2 + i + n) as f64 * 0.9,
+                    (k + i + n) % 3 == 0,
+                );
+            }
+        }
+    }
+    if before {
+        return;
+    }
+    // Ostrow's cart, from the tithe till the neck.
+    if s.next == 3 {
+        let set_out = s.tithe == "set_out" || s.tithe == "told";
+        let (f, r) = hv_cart(
+            world,
+            "Hv acre cart",
+            HV_CART,
+            std::f32::consts::FRAC_PI_2,
+            2,
+        );
+        let top = HV_CART + DVec3::Y * (0.95 + 0.12 + 2.0 * 0.2 + 0.02);
+        if set_out {
+            for i in 0..4 {
+                let at = DVec3::new(41.7 + 0.62 * i as f64, 0.0, 31.0);
+                hv_sheaf(
+                    world,
+                    &format!("Hv acre set out {i}"),
+                    at + DVec3::Y * 0.04,
+                    at + DVec3::Y * 0.86,
+                    i,
+                );
+                hv_bough(
+                    world,
+                    &format!("Hv acre set out bough {i}"),
+                    at + DVec3::Y * 0.9,
+                );
+            }
+        } else {
+            for (i, (along, side)) in [(-0.85, 0.5), (-0.25, -0.45), (0.35, 0.55), (0.9, -0.5)]
+                .into_iter()
+                .enumerate()
+            {
+                hv_bough(
+                    world,
+                    &format!("Hv acre cart bough {i}"),
+                    top + f * along + r * side,
+                );
+            }
+        }
+    }
+    // The boon meal on its cloth, from noon till the tithe; the rest of the bread once the
+    // custumal's read.
+    if s.next == 2 {
+        hv_meal(world);
+    }
+    // The hock-cart and the harvest supper on the green.
+    if s.next >= 4 {
+        hv_hock(world);
+    }
+}
+
+/// The boon meal (SHOT-ONLY): a cloth on the grass by the headland, too few loaves, a cheese,
+/// the ale.
+fn hv_meal(world: &mut World) {
+    use engine::render::MaterialPreset;
+    let c = HV_CLOTH;
+    necro_part(
+        world,
+        "Hv acre meal cloth",
+        c + DVec3::Y * 0.035,
+        Quat::from_rotation_y(0.1),
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [1.5, 0.01, 0.95],
+        },
+        StandardMaterial::hex(0xe6dfcc).with_roughness(0.95),
+    );
+    let bread = StandardMaterial::hex(0x9a6a34).with_roughness(0.8);
+    for (i, (dx, dz)) in [(-0.45, -0.18), (0.1, 0.2)].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("Hv acre meal loaf {i}"),
+            c + DVec3::new(dx, 0.085, dz),
+            Quat::from_rotation_y(i as f32),
+            Vec3::new(1.3, 0.62, 1.0),
+            Shape::Sphere {
+                radius: 0.09,
+                segments: 0,
+            },
+            bread,
+        );
+    }
+    necro_part(
+        world,
+        "Hv acre meal cheese",
+        c + DVec3::new(-0.12, 0.075, -0.05),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: 0.11,
+            height: 0.07,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xc8b064).with_roughness(0.7),
+    );
+    let pot = StandardMaterial::hex(0x8a5a3a).with_roughness(0.7);
+    for (i, (dx, dz, r, h)) in [
+        (0.62, -0.3, 0.07, 0.24),
+        (-0.62, -0.32, 0.03, 0.07),
+        (0.0, -0.36, 0.03, 0.07),
+        (-0.3, 0.36, 0.03, 0.07),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("Hv acre meal pot {i}"),
+            c + DVec3::new(dx, 0.035 + h * 0.5, dz),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: r,
+                height: h as f32,
+                segments: 0,
+            },
+            pot,
+        );
+    }
+    necro_part(
+        world,
+        "Hv acre meal cask",
+        c + DVec3::new(1.15, 0.27, -0.1),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: 0.22,
+            height: 0.5,
+            segments: 0,
+        },
+        StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world(),
+    );
+}
+
+/// The hock-cart (SHOT-ONLY) on the green: the last load piled high, crowned with green
+/// boughs, the neck on top; the harvest supper laid by the cross.
+fn hv_hock(world: &mut World) {
+    let (f, r) = hv_cart(
+        world,
+        "Hv acre hock",
+        HV_HOCK,
+        std::f32::consts::FRAC_PI_2,
+        6,
+    );
+    let top = HV_HOCK + DVec3::Y * (0.95 + 0.12 + 6.0 * 0.2);
+    for k in 0..7 {
+        let along = (k as f64 - 3.0) * 0.36;
+        let side = if k % 2 == 0 { 0.22 } else { -0.22 };
+        hv_bough(
+            world,
+            &format!("Hv acre hock bough {k}"),
+            top + f * along + r * side,
+        );
+    }
+    // The neck: the last handful plaited, tied with a red ribbon, set up on the load.
+    let neck = top + DVec3::Y * 0.2;
+    sa_rod(
+        world,
+        "Hv acre hock neck stalks",
+        neck,
+        neck + DVec3::Y * 0.55,
+        0.035,
+        hv_straw(1),
+    );
+    necro_part(
+        world,
+        "Hv acre hock neck ears",
+        neck + DVec3::Y * 0.66,
+        Quat::IDENTITY,
+        Vec3::new(1.0, 2.0, 1.0),
+        Shape::Sphere {
+            radius: 0.08,
+            segments: 0,
+        },
+        hv_ripe(2),
+    );
+    sa_rod(
+        world,
+        "Hv acre hock neck ribbon",
+        neck + DVec3::Y * 0.3,
+        neck + DVec3::Y * 0.36,
+        0.045,
+        StandardMaterial::hex(0x8e2222).with_roughness(0.7),
+    );
+    bd_feast(world);
+    necro_part(
+        world,
+        "Hv acre supper beef",
+        BD_CLOTH + DVec3::new(-0.18, 0.1, 0.28),
+        Quat::from_rotation_y(0.4),
+        Vec3::ONE,
+        Shape::RoundedCuboid {
+            size: [0.34, 0.16, 0.24],
+            radius: 0.06,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x5e3420).with_roughness(0.6),
+    );
+}
+
+/// Where `who` stands and how they're turned (none when parked off-shot); "you" the player.
+fn hv_body(world: &mut World, who: &str) -> Option<(DVec3, Quat)> {
+    let e = if who == "you" {
+        engine_script::quest_world::player(world)?
+    } else {
+        named_entity(world, who)?
+    };
+    let t = world.get::<Transform>(e)?;
+    if t.translation.y < -100.0 {
+        return None;
+    }
+    let feet = if who == "you" {
+        t.translation - DVec3::Y * 0.6
+    } else {
+        t.translation
+    };
+    Some((feet, t.rotation))
+}
+
+/// A sickle (SHOT-ONLY) in the right hand of someone at `feet` turned `rot`: low and
+/// forward as they reap, or raised high (`up`) for the neck.
+fn hv_sickle(world: &mut World, name: &str, feet: DVec3, rot: Quat, up: bool) {
+    let steel = StandardMaterial::hex(0x7d8186)
+        .with_metallic(0.8)
+        .with_roughness(0.35);
+    let wood = StandardMaterial::hex(0x5a4028).with_roughness(0.8);
+    let w = |v: Vec3| feet + (rot * v).as_dvec3();
+    let (hand, a, b) = if up {
+        (Vec3::new(0.33, 1.55, -0.05), Vec3::Y, Vec3::NEG_X)
+    } else {
+        (Vec3::new(0.36, 0.9, -0.26), Vec3::NEG_Z, Vec3::NEG_X)
+    };
+    let end = hand + a * 0.14;
+    sa_rod(
+        world,
+        &format!("{name} handle"),
+        w(hand - a * 0.04),
+        w(end),
+        0.022,
+        wood,
+    );
+    // The blade: a crescent from the handle's end, out and round toward the hand.
+    let n = a.cross(b);
+    let c = end + a * 0.07 + b * 0.18;
+    let v0 = (end - c).normalize() * 0.19;
+    let mut prev = end;
+    for k in 1..=6 {
+        let p = c + Quat::from_axis_angle(n, k as f32 / 6.0 * 3.3) * v0;
+        sa_rod(
+            world,
+            &format!("{name} blade {k}"),
+            w(prev),
+            w(p),
+            0.017 - k as f32 * 0.0017,
+            steel,
+        );
+        prev = p;
+    }
+}
+
+/// The tools of the day in their hands (SHOT-ONLY): sickles, the hayward's horn, the
+/// custumal, the gleaning bell, the baker's basket, the neck held up.
+fn hv_carry(world: &mut World, carry: &[(&str, &str)], line: bool) {
+    arms_despawn(world, "Hv hand");
+    if case_before(world) {
+        return;
+    }
+    let mut all: Vec<(&str, &str)> = carry.to_vec();
+    if line {
+        all.extend(HV_HANDS.iter().map(|h| (*h, "sickle")));
+    }
+    for (who, what) in all {
+        let Some((feet, rot)) = hv_body(world, who) else {
+            continue;
+        };
+        let name = format!("Hv hand {who} {what}");
+        let w = |v: Vec3| feet + (rot * v).as_dvec3();
+        match what {
+            "sickle" | "sickle up" => hv_sickle(world, &name, feet, rot, what == "sickle up"),
+            "horn" => {
+                // An ox horn at the mouth, its bell up and out.
+                let mouth = Vec3::new(0.06, 1.02, -0.3);
+                let d = rot * Vec3::new(-0.7, 0.6, -0.45).normalize();
+                necro_part(
+                    world,
+                    &name,
+                    w(mouth) + d.as_dvec3() * 0.27,
+                    Quat::from_rotation_arc(Vec3::Y, -d),
+                    Vec3::ONE,
+                    Shape::Cone {
+                        radius: 0.1,
+                        height: 0.55,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x8a7a5c).with_roughness(0.5),
+                );
+            }
+            "book" => {
+                // Held open before them, its two leaves in a shallow V, tipped to be read.
+                for (k, s) in [(0, -1.0f32), (1, 1.0)] {
+                    let leaf = rot * Quat::from_rotation_x(0.6) * Quat::from_rotation_z(s * 0.22);
+                    let at = w(Vec3::new(s * 0.11, 1.02, -0.42));
+                    necro_part(
+                        world,
+                        &format!("{name} board {k}"),
+                        at - DVec3::Y * 0.012,
+                        leaf,
+                        Vec3::ONE,
+                        Shape::Cuboid {
+                            size: [0.22, 0.014, 0.3],
+                        },
+                        StandardMaterial::hex(0x4a2e1e).with_roughness(0.7),
+                    );
+                    necro_part(
+                        world,
+                        &format!("{name} leaf {k}"),
+                        at,
+                        leaf,
+                        Vec3::ONE,
+                        Shape::Cuboid {
+                            size: [0.2, 0.012, 0.28],
+                        },
+                        StandardMaterial::hex(0xb8ad94).with_roughness(0.9),
+                    );
+                }
+            }
+            "bread" => {
+                // The rest of the loaves on the cloth, and a second cheese.
+                let c = HV_CLOTH;
+                for (i, (dx, dz)) in [(-0.15, 0.22), (0.38, -0.22), (0.55, 0.12), (-0.5, 0.2)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    necro_part(
+                        world,
+                        &format!("{name} loaf {i}"),
+                        c + DVec3::new(dx, 0.085, dz),
+                        Quat::from_rotation_y(i as f32 + 2.0),
+                        Vec3::new(1.3, 0.62, 1.0),
+                        Shape::Sphere {
+                            radius: 0.09,
+                            segments: 0,
+                        },
+                        StandardMaterial::hex(0x9a6a34).with_roughness(0.8),
+                    );
+                }
+                necro_part(
+                    world,
+                    &format!("{name} cheese"),
+                    c + DVec3::new(0.3, 0.075, -0.02),
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                    Shape::Cylinder {
+                        radius: 0.11,
+                        height: 0.07,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0xc8b064).with_roughness(0.7),
+                );
+            }
+            "bell" => {
+                // Rung at the shoulder, clear of the body (the stand-ins are 1.2 m capsules:
+                // anything held higher floats over their heads).
+                let hand = w(Vec3::new(0.44, 0.92, -0.1));
+                sa_rod(
+                    world,
+                    &format!("{name} handle"),
+                    hand,
+                    hand + DVec3::Y * 0.22,
+                    0.028,
+                    StandardMaterial::hex(0x4a3824),
+                );
+                necro_part(
+                    world,
+                    &format!("{name} cup"),
+                    hand - DVec3::Y * 0.1,
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                    Shape::Cone {
+                        radius: 0.13,
+                        height: 0.22,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0xa07c34)
+                        .with_metallic(0.8)
+                        .with_roughness(0.35),
+                );
+            }
+            "basket" => {
+                let at = w(Vec3::new(0.0, 0.85, -0.38));
+                necro_part(
+                    world,
+                    &format!("{name} wicker"),
+                    at,
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                    Shape::Cylinder {
+                        radius: 0.22,
+                        height: 0.18,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x6a5030).with_roughness(0.9),
+                );
+                for (i, (dx, dz)) in [(-0.08, -0.05), (0.08, 0.04), (0.0, 0.1)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    necro_part(
+                        world,
+                        &format!("{name} loaf {i}"),
+                        at + DVec3::new(dx, 0.11, dz),
+                        Quat::from_rotation_y(i as f32),
+                        Vec3::new(1.3, 0.62, 1.0),
+                        Shape::Sphere {
+                            radius: 0.085,
+                            segments: 0,
+                        },
+                        StandardMaterial::hex(0x9a6a34).with_roughness(0.8),
+                    );
+                }
+            }
+            "neck" => {
+                // Held up from the shoulder, the ears over the head.
+                let hand = w(Vec3::new(0.32, 1.62, -0.05));
+                sa_rod(
+                    world,
+                    &format!("{name} stalks"),
+                    hand - DVec3::Y * 0.12,
+                    hand + DVec3::Y * 0.42,
+                    0.035,
+                    hv_straw(0),
+                );
+                necro_part(
+                    world,
+                    &format!("{name} ears"),
+                    hand + DVec3::Y * 0.52,
+                    Quat::IDENTITY,
+                    Vec3::new(1.0, 2.0, 1.0),
+                    Shape::Sphere {
+                        radius: 0.08,
+                        segments: 0,
+                    },
+                    hv_ripe(1),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `who` bent over by `a` radians (after they're put).
+fn hv_bend(world: &mut World, who: &str, a: f32) {
+    if let Some(e) = named_entity(world, who)
+        && let Some(mut t) = world.get_mut::<Transform>(e)
+        && t.translation.y > -100.0
+    {
+        t.rotation *= Quat::from_rotation_x(-a);
+    }
+}
+
+/// The hands in their line at the reaping's front, bent to the corn (the player among them
+/// when `me`), the binders behind them tying sheaves.
+fn hv_line(world: &mut World, me: bool) {
+    let z = hv_front(hv_seen(world).cut);
+    let slots = if me { 8 } else { 7 };
+    let x0 = HV_ACRE_X.0 + 0.9;
+    let dx = (HV_ACRE_X.1 - HV_ACRE_X.0 - 1.8) / (slots - 1) as f64;
+    let mut k = 0;
+    for i in 0..slots {
+        let at = DVec3::new(x0 + dx * i as f64, 0.0, z - 0.45);
+        if me && i == 5 {
+            fence_put_player(world, at + DVec3::Y * 0.6, at + DVec3::new(0.0, 0.6, 3.0));
+            continue;
+        }
+        let who = HV_HANDS[k];
+        k += 1;
+        stranger_put(world, who, at, at + DVec3::Z * 3.0);
+        hv_bend(world, who, 0.45 + (i % 3) as f32 * 0.09);
+    }
+    for (i, who) in HV_BINDERS.iter().enumerate() {
+        let at = DVec3::new(HV_ACRE_X.0 + 2.2 + 3.3 * i as f64, 0.0, z - 2.0);
+        stranger_put(world, who, at, at + DVec3::new(0.6, 0.0, 1.0));
+        // A capsule tips at its feet: past a third of a radian it reads as fallen, not stooped.
+        hv_bend(world, who, 0.3);
+    }
+}
+
+/// Where the harvest stands at a moment (SHOT-ONLY: their walks between skipped): the folk,
+/// what they face, who's bent and what's in hand, the player.
+struct HvSpot {
+    folk: &'static [(&'static str, DVec3)],
+    extra: &'static [(&'static str, DVec3)],
+    face: DVec3,
+    turned: &'static [(&'static str, DVec3)],
+    bent: &'static [(&'static str, f32)],
+    carry: &'static [(&'static str, &'static str)],
+    me: DVec3,
+    me_face: DVec3,
+    /// The hands reaping in their line at the front (the player among them when `me_in_line`).
+    line: bool,
+    me_in_line: bool,
+}
+
+const HV_SICKLES: &[(&str, &str)] = &[
+    ("Garr Holm", "sickle"),
+    ("Corin Wainer", "sickle"),
+    ("Cobb Marsh", "sickle"),
+    ("Orm Saddler", "sickle"),
+    ("Tobb Lowe", "sickle"),
+    ("Harl Brand", "sickle"),
+    ("Ash Lowe", "sickle"),
+];
+
+/// Six in the morning: the hayward at the wheat's edge with the horn, the reeve by them,
+/// the boon's hands drawn up on the headland.
+const HV_AT_HORN: HvSpot = HvSpot {
+    folk: &[
+        ("Lark Marsh", DVec3::new(55.0, 0.0, 30.4)),
+        ("Aldous Penn", DVec3::new(56.6, 0.0, 30.6)),
+        ("Garr Holm", DVec3::new(53.0, 0.0, 28.5)),
+        ("Corin Wainer", DVec3::new(54.2, 0.0, 28.1)),
+        ("Cobb Marsh", DVec3::new(55.5, 0.0, 27.9)),
+        ("Orm Saddler", DVec3::new(56.8, 0.0, 28.2)),
+        ("Tobb Lowe", DVec3::new(58.0, 0.0, 28.7)),
+        ("Harl Brand", DVec3::new(53.6, 0.0, 27.0)),
+        ("Ash Lowe", DVec3::new(57.4, 0.0, 26.9)),
+        ("Hesse Holm", DVec3::new(52.4, 0.0, 27.4)),
+        ("Mira Wainer", DVec3::new(58.8, 0.0, 27.4)),
+        ("Pell Wainer", DVec3::new(59.4, 0.0, 28.4)),
+        ("Fenwick Marsh", DVec3::new(55.0, 0.0, 26.5)),
+    ],
+    extra: &[],
+    face: DVec3::new(55.0, 0.0, 30.4),
+    turned: &[
+        ("Lark Marsh", DVec3::new(55.5, 0.0, 27.0)),
+        ("Aldous Penn", DVec3::new(55.5, 0.0, 27.0)),
+    ],
+    bent: &[],
+    carry: &[
+        ("Lark Marsh", "horn"),
+        ("Garr Holm", "sickle"),
+        ("Corin Wainer", "sickle"),
+        ("Cobb Marsh", "sickle"),
+        ("Orm Saddler", "sickle"),
+        ("Tobb Lowe", "sickle"),
+        ("Harl Brand", "sickle"),
+        ("Ash Lowe", "sickle"),
+    ],
+    me: DVec3::new(56.3, 0.6, 27.3),
+    me_face: DVec3::new(55.0, 0.6, 30.4),
+    line: false,
+    me_in_line: false,
+};
+
+/// Mid-morning: the line across the acre, the reeve and the hayward on the headland watching,
+/// Fenwick Marsh among the first stooks.
+const HV_AT_LINE: HvSpot = HvSpot {
+    folk: &[
+        ("Aldous Penn", DVec3::new(53.4, 0.0, 29.7)),
+        ("Lark Marsh", DVec3::new(58.2, 0.0, 29.9)),
+        ("Fenwick Marsh", DVec3::new(60.3, 0.0, 31.6)),
+    ],
+    extra: &[],
+    face: DVec3::new(55.5, 0.0, 36.0),
+    turned: &[],
+    bent: &[],
+    carry: &[],
+    me: HV_AT_ASKS,
+    me_face: HV_HEAD,
+    line: true,
+    me_in_line: true,
+};
+
+/// Noon: the boon round its cloth by the headland.
+const HV_MEAL_FOLK: &[(&str, DVec3)] = &[
+    ("Garr Holm", DVec3::new(58.65, 0.0, 26.3)),
+    ("Cobb Marsh", DVec3::new(58.31, 0.0, 25.56)),
+    ("Mother Agnet", DVec3::new(57.2, 0.0, 25.15)),
+    ("Corin Wainer", DVec3::new(56.09, 0.0, 25.56)),
+    ("Aldous Penn", DVec3::new(55.75, 0.0, 26.3)),
+    ("Orm Saddler", DVec3::new(56.09, 0.0, 27.04)),
+    ("Tobb Lowe", DVec3::new(58.31, 0.0, 27.04)),
+    ("Harl Brand", DVec3::new(55.0, 0.0, 24.8)),
+    ("Ash Lowe", DVec3::new(56.2, 0.0, 24.1)),
+    ("Hesse Holm", DVec3::new(57.8, 0.0, 23.9)),
+    ("Mira Wainer", DVec3::new(59.0, 0.0, 24.4)),
+    ("Pell Wainer", DVec3::new(54.4, 0.0, 26.0)),
+    ("Lark Marsh", DVec3::new(59.8, 0.0, 25.6)),
+    ("Fenwick Marsh", DVec3::new(54.6, 0.0, 27.2)),
+];
+
+const HV_ME_MEAL: DVec3 = DVec3::new(57.2, 0.6, 27.45);
+
+const HV_AT_MEAL: HvSpot = HvSpot {
+    folk: HV_MEAL_FOLK,
+    extra: &[],
+    face: HV_CLOTH,
+    turned: &[("Garr Holm", HV_ME_MEAL)],
+    bent: &[],
+    carry: &[],
+    me: HV_ME_MEAL,
+    me_face: DVec3::new(57.2, 0.6, 26.3),
+    line: false,
+    me_in_line: false,
+};
+
+/// The keeper reading the custumal out.
+const HV_AT_READ: HvSpot = HvSpot {
+    carry: &[("Mother Agnet", "book")],
+    ..HV_AT_MEAL
+};
+
+/// The baker come up with the rest of the bread.
+const HV_AT_BREAD: HvSpot = HvSpot {
+    extra: &[("Rolf Brisk", DVec3::new(59.0, 0.0, 27.35))],
+    turned: &[("Garr Holm", HV_ME_MEAL), ("Rolf Brisk", HV_CLOTH)],
+    carry: &[
+        ("Mother Agnet", "book"),
+        ("Rolf Brisk", "basket"),
+        ("Rolf Brisk", "bread"),
+    ],
+    ..HV_AT_MEAL
+};
+
+/// Three in the afternoon: Ostrow by the cart on the headland, the hayward and the reeve
+/// along it, the line reaping on in the acre beyond.
+const HV_ME_TITHE: DVec3 = DVec3::new(39.6, 0.6, 30.4);
+
+const HV_AT_TITHE: HvSpot = HvSpot {
+    folk: &[
+        ("Ostrow", DVec3::new(41.2, 0.0, 29.9)),
+        ("Lark Marsh", DVec3::new(46.4, 0.0, 29.5)),
+        ("Aldous Penn", DVec3::new(48.6, 0.0, 29.9)),
+    ],
+    extra: &[],
+    face: HV_ME_TITHE,
+    turned: &[
+        ("Lark Marsh", DVec3::new(42.6, 0.0, 28.6)),
+        ("Aldous Penn", DVec3::new(55.5, 0.0, 40.0)),
+    ],
+    bent: &[],
+    carry: &[],
+    me: HV_ME_TITHE,
+    me_face: DVec3::new(41.2, 0.6, 29.9),
+    line: true,
+    me_in_line: false,
+};
+
+/// Six in the evening: everyone in a ring round the last handful, open to the north, the
+/// eldest by it.
+const HV_RING: &[(&str, DVec3)] = &[
+    ("Aldous Penn", DVec3::new(57.19, 0.0, 43.59)),
+    ("Garr Holm", DVec3::new(57.61, 0.0, 44.38)),
+    ("Corin Wainer", DVec3::new(57.68, 0.0, 45.28)),
+    ("Cobb Marsh", DVec3::new(57.39, 0.0, 46.13)),
+    ("Hesse Holm", DVec3::new(56.78, 0.0, 46.79)),
+    ("Orm Saddler", DVec3::new(55.96, 0.0, 47.15)),
+    ("Mira Wainer", DVec3::new(55.06, 0.0, 47.16)),
+    ("Tobb Lowe", DVec3::new(54.23, 0.0, 46.8)),
+    ("Harl Brand", DVec3::new(53.62, 0.0, 46.14)),
+    ("Pell Wainer", DVec3::new(53.32, 0.0, 45.29)),
+    ("Ash Lowe", DVec3::new(53.39, 0.0, 44.39)),
+    ("Lark Marsh", DVec3::new(53.81, 0.0, 43.6)),
+    ("Fenwick Marsh", DVec3::new(56.25, 0.0, 45.55)),
+];
+
+const HV_ME_NECK: DVec3 = DVec3::new(54.6, 0.6, 44.1);
+
+const HV_AT_NECK: HvSpot = HvSpot {
+    folk: HV_RING,
+    extra: &[],
+    face: HV_NECK,
+    turned: &[("Fenwick Marsh", HV_ME_NECK)],
+    bent: &[],
+    carry: HV_SICKLES,
+    me: HV_ME_NECK,
+    me_face: DVec3::new(55.5, 0.6, 45.0),
+    line: false,
+    me_in_line: false,
+};
+
+/// The neck cried: held up high, sickles up all round.
+const HV_AT_CRY: HvSpot = HvSpot {
+    face: HV_ME_NECK,
+    turned: &[],
+    carry: &[
+        ("you", "neck"),
+        ("Garr Holm", "sickle up"),
+        ("Corin Wainer", "sickle up"),
+        ("Cobb Marsh", "sickle up"),
+        ("Orm Saddler", "sickle up"),
+        ("Tobb Lowe", "sickle up"),
+        ("Harl Brand", "sickle up"),
+        ("Ash Lowe", "sickle up"),
+    ],
+    ..HV_AT_NECK
+};
+
+/// Seven: the hock-cart on the green, two at its shafts, the boon before and behind it, the
+/// reeve at the cross, the keeper by the supper.
+const HV_AT_HOME: HvSpot = HvSpot {
+    folk: &[
+        ("Garr Holm", DVec3::new(13.2, 0.0, 16.5)),
+        ("Harl Brand", DVec3::new(13.2, 0.0, 17.3)),
+        ("Pell Wainer", DVec3::new(14.6, 0.0, 15.4)),
+        ("Fenwick Marsh", DVec3::new(16.2, 0.0, 15.3)),
+        ("Corin Wainer", DVec3::new(17.4, 0.0, 15.6)),
+        ("Cobb Marsh", DVec3::new(18.2, 0.0, 16.3)),
+        ("Orm Saddler", DVec3::new(18.4, 0.0, 17.4)),
+        ("Tobb Lowe", DVec3::new(17.4, 0.0, 18.3)),
+        ("Ash Lowe", DVec3::new(19.0, 0.0, 18.5)),
+        ("Hesse Holm", DVec3::new(19.5, 0.0, 16.8)),
+        ("Mira Wainer", DVec3::new(15.4, 0.0, 18.6)),
+        ("Aldous Penn", DVec3::new(12.0, 0.0, 15.1)),
+        ("Mother Agnet", DVec3::new(10.3, 0.0, 15.7)),
+        ("Lark Marsh", DVec3::new(11.4, 0.0, 18.0)),
+    ],
+    extra: &[],
+    face: DVec3::new(11.0, 0.0, 16.6),
+    turned: &[
+        ("Aldous Penn", HV_HOCK),
+        ("Mother Agnet", HV_HOCK),
+        ("Lark Marsh", HV_HOCK),
+    ],
+    bent: &[],
+    carry: &[],
+    me: DVec3::new(13.8, 0.6, 14.6),
+    me_face: DVec3::new(15.9, 0.6, 16.9),
+    line: false,
+    me_in_line: false,
+};
+
+/// The next morning: the sexton's bell on the headland, the hayward, the gleaners bent in the
+/// carted stubble.
+const HV_ME_GLEAN: DVec3 = DVec3::new(55.0, 0.6, 33.4);
+
+const HV_AT_GLEAN: HvSpot = HvSpot {
+    folk: &[
+        ("Lark Marsh", DVec3::new(57.4, 0.0, 30.8)),
+        ("Hob Marrow", DVec3::new(53.8, 0.0, 30.2)),
+        ("Old Bryn Penn", DVec3::new(52.6, 0.0, 35.4)),
+        ("Una Vell", DVec3::new(56.6, 0.0, 38.8)),
+        ("Bee Lowe", DVec3::new(60.0, 0.0, 34.2)),
+        ("Pell Marrow", DVec3::new(53.2, 0.0, 42.2)),
+        ("Ash Lowe", DVec3::new(60.6, 0.0, 40.0)),
+    ],
+    extra: &[],
+    face: HV_STUBBLE,
+    turned: &[
+        ("Lark Marsh", HV_ME_GLEAN),
+        ("Old Bryn Penn", DVec3::new(51.0, 0.0, 37.0)),
+        ("Una Vell", DVec3::new(57.6, 0.0, 40.4)),
+        ("Bee Lowe", DVec3::new(61.4, 0.0, 33.0)),
+        ("Pell Marrow", DVec3::new(51.6, 0.0, 43.2)),
+        ("Ash Lowe", DVec3::new(61.8, 0.0, 41.8)),
+    ],
+    bent: &[
+        ("Old Bryn Penn", 0.28),
+        ("Una Vell", 0.34),
+        ("Bee Lowe", 0.36),
+        ("Pell Marrow", 0.3),
+        ("Ash Lowe", 0.36),
+    ],
+    carry: &[("Hob Marrow", "bell")],
+    me: HV_ME_GLEAN,
+    me_face: DVec3::new(57.4, 0.6, 30.8),
+    line: false,
+    me_in_line: false,
+};
+
+/// Ash Lowe sent off the stubble, upright and walking out.
+const HV_AT_OFF: HvSpot = HvSpot {
+    folk: &[
+        ("Lark Marsh", DVec3::new(57.4, 0.0, 30.8)),
+        ("Hob Marrow", DVec3::new(53.8, 0.0, 30.2)),
+        ("Old Bryn Penn", DVec3::new(52.6, 0.0, 35.4)),
+        ("Una Vell", DVec3::new(56.6, 0.0, 38.8)),
+        ("Bee Lowe", DVec3::new(60.0, 0.0, 34.2)),
+        ("Pell Marrow", DVec3::new(53.2, 0.0, 42.2)),
+        ("Ash Lowe", DVec3::new(52.4, 0.0, 32.2)),
+    ],
+    turned: &[
+        ("Lark Marsh", DVec3::new(52.4, 0.0, 32.2)),
+        ("Old Bryn Penn", DVec3::new(51.0, 0.0, 37.0)),
+        ("Una Vell", DVec3::new(57.6, 0.0, 40.4)),
+        ("Bee Lowe", DVec3::new(61.4, 0.0, 33.0)),
+        ("Pell Marrow", DVec3::new(51.6, 0.0, 43.2)),
+        ("Ash Lowe", DVec3::new(49.6, 0.0, 28.4)),
+    ],
+    bent: &[
+        ("Old Bryn Penn", 0.28),
+        ("Una Vell", 0.34),
+        ("Bee Lowe", 0.36),
+        ("Pell Marrow", 0.3),
+    ],
+    ..HV_AT_GLEAN
+};
+
+/// The harvest's stations in order: where each puts everyone, its day from the boon's and the
+/// hour the shots jump to.
+const HV_STATIONS: [(&HvSpot, u64, f64); 6] = [
+    (&HV_AT_HORN, 0, 6.02),
+    (&HV_AT_MEAL, 0, 12.02),
+    (&HV_AT_TITHE, 0, 15.02),
+    (&HV_AT_NECK, 0, 18.02),
+    (&HV_AT_HOME, 0, 19.02),
+    (&HV_AT_GLEAN, 1, 8.02),
+];
+
+/// Everyone put at `spot` (SHOT-ONLY), everyone else parked and errands off, the field drawn
+/// as the harvest stands, the day's tools in hand. Before this round nobody's there but the
+/// player.
+fn hv_put(world: &mut World, spot: &HvSpot) -> bool {
+    hv_field(world);
+    fence_put_player(world, spot.me, spot.me_face);
+    if case_before(world) {
+        necro_park(world, &[]);
+        hv_carry(world, &[], false);
+        return true;
+    }
+    let mut keep: Vec<&str> = spot
+        .folk
+        .iter()
+        .chain(spot.extra.iter())
+        .map(|(n, _)| *n)
+        .collect();
+    if spot.line {
+        keep.extend(HV_HANDS);
+        keep.extend(HV_BINDERS);
+    }
+    necro_park(world, &keep);
+    for (who, at) in spot.folk.iter().chain(spot.extra.iter()) {
+        let face = spot
+            .turned
+            .iter()
+            .find(|(n, _)| n == who)
+            .map_or(spot.face, |(_, f)| *f);
+        stranger_put(world, who, *at, face);
+    }
+    if spot.line {
+        hv_line(world, spot.me_in_line);
+    }
+    for (who, a) in spot.bent {
+        hv_bend(world, who, *a);
+    }
+    offices_keep(world, &keep);
+    hv_carry(world, spot.carry, spot.line);
+    true
+}
+
+fn hv_api(world: &mut World, args: Value) -> Value {
+    call_api(world, "story.harvest", args).unwrap_or(Value::Null)
+}
+
+fn hv_quiet(world: &mut World, quiet: bool) {
+    hv_api(world, json!({"act": "quiet", "quiet": quiet}));
+}
+
+fn hv_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        HV_YARN
+    }
+}
+
+/// The sky at `hour` of the boon's week (Lammas, early August, an English latitude as in R71).
+fn hv_sky(world: &mut World, day_of_year: f64, hour: f64) {
+    let climate = world
+        .resource::<TypeRegistry>()
+        .resource("Climate")
+        .map(|r| r.patch);
+    if let Some(patch) = climate {
+        let _ = patch(world, json!({"latitude_deg": 52.0}));
+    }
+    let sky = world
+        .resource::<TypeRegistry>()
+        .resource("Sky")
+        .map(|r| r.patch);
+    if let Some(patch) = sky {
+        let _ = patch(
+            world,
+            json!({"hour": hour, "day_of_year": day_of_year, "hours_per_second": 0.0}),
+        );
+    }
+}
+
+/// A jump (once per moment) to `hour` of `day`: the story stopped and hushed, the harvest held
+/// till everyone's put, the sky at the hour.
+fn hv_jump(world: &mut World, day: u64, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    hv_quiet(world, true);
+    hv_api(world, json!({"act": "hush"}));
+    purge_pass_until(world, day as f64 * 24.0 + hour);
+    hv_sky(world, HV_DAY_OF_YEAR + day as f64 - HV_DAY as f64, hour);
+    stranger_settle(world);
+}
+
+/// Two days before the boon (once): the reeve at the acre's head, the player before them.
+fn hv_asking(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        hv_field(world);
+        necro_park(world, &["Aldous Penn"]);
+        stranger_put(world, "Aldous Penn", HV_REEVE_ASKS, HV_AT_ASKS);
+        offices_keep(world, &["Aldous Penn"]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, HV_AT_ASKS, HV_REEVE_ASKS + DVec3::Y * 0.6);
+    let file = hv_file(world);
+    fence_talk(world, "Aldous Penn", file);
+    world.resource_mut::<OfficesShot>().with = "Aldous Penn".into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Station `i`'s hour (once): the jump, everyone put there, and the harvest let go on to
+/// reach it.
+fn hv_station(world: &mut World, i: usize) -> bool {
+    static AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let (spot, day, hour) = HV_STATIONS[i];
+    if AT.load(std::sync::atomic::Ordering::SeqCst) <= i {
+        AT.store(i + 1, std::sync::atomic::Ordering::SeqCst);
+        hv_jump(world, HV_DAY + day, hour);
+        hv_put(world, spot);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    hv_put(world, spot);
+    hv_quiet(world, false);
+    case_show(world, None)
+}
+
+/// Half past nine (once): the jump, and the acre let reap from the horn till now.
+fn hv_reaping(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        hv_jump(world, HV_DAY, 9.5);
+        hv_put(world, &HV_AT_LINE);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    hv_put(world, &HV_AT_LINE);
+    hv_quiet(world, false);
+    case_show(world, None)
+}
+
+/// Everyone at `spot` once a station's reached and its barks begun: the harvest held unless a
+/// talk is still to come.
+fn hv_at(world: &mut World, spot: &HvSpot, panel: Option<&'static str>) -> bool {
+    let pending = hv_api(world, json!({}))["pending"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if pending.is_empty() {
+        hv_quiet(world, true);
+    }
+    hv_put(world, spot);
+    case_show(world, panel)
+}
+
+/// Whether a line or bark with `needle` in it is in the air or has been said.
+fn hv_heard(world: &mut World, needle: &str) -> bool {
+    if sa_barked(world, needle) {
+        return true;
+    }
+    call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["all"].as_array().cloned())
+        .is_some_and(|runs| {
+            runs.iter().any(|r| {
+                r["lines"].as_array().is_some_and(|ls| {
+                    ls.iter()
+                        .any(|l| l["text"].as_str().is_some_and(|t| t.contains(needle)))
+                })
+            })
+        })
+}
+
+/// Whether a station's talk is open at its options.
+fn hv_talk_open(world: &mut World) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    // The station's barks done with: the talk's shot shows the talk.
+    offices_hush(world);
+    hv_quiet(world, true);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// At the acre's head from the north-east: the reeve before the ripe wheat.
+fn hv_ask_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(57.6, 2.4, 25.0), DVec3::new(54.3, 1.0, 30.2))
+}
+
+/// Over the boon drawn up on the headland: the hayward with the horn at the wheat's edge.
+fn hv_horn_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(60.6, 3.6, 22.4), DVec3::new(55.4, 0.9, 29.4))
+}
+
+/// From the acre's corner: the line coming on, stubble and stooks behind it.
+fn hv_line_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(61.6, 3.0, 30.8), DVec3::new(55.0, 0.6, 36.6))
+}
+
+/// The boon round its cloth from the north, the half-reaped acre beyond.
+fn hv_meal_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(58.6, 3.8, 20.2), DVec3::new(57.2, 0.5, 27.4))
+}
+
+fn hv_meal_talk_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(60.4, 3.0, 22.6), DVec3::new(57.6, 0.8, 27.2))
+}
+
+/// From the headland over the cloth: the keeper with the custumal open.
+fn hv_read_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(57.6, 3.0, 29.8), DVec3::new(57.2, 1.0, 25.2))
+}
+
+/// Across the stooked strips from the south-west: the boughs, Ostrow's cart on the headland,
+/// the acre being reaped beyond.
+fn hv_boughs_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(35.8, 3.2, 39.2), DVec3::new(41.8, 0.6, 31.4))
+}
+
+fn hv_tithe_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(38.4, 3.6, 36.6), DVec3::new(41.8, 0.8, 29.8))
+}
+
+/// The last handful in its ring, from the north.
+fn hv_neck_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(57.0, 3.6, 38.4), DVec3::new(55.4, 0.6, 45.0))
+}
+
+fn hv_cry_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(52.8, 3.4, 40.2), DVec3::new(55.0, 1.2, 44.8))
+}
+
+/// The green from the north-east: the hock-cart drawn up, the cross and the supper beyond.
+fn hv_home_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(20.6, 3.4, 11.0), DVec3::new(14.2, 0.9, 16.8))
+}
+
+/// From the headland's north-west corner: the sexton's bell, the hayward and the gleaners
+/// stooped in the carted stubble.
+fn hv_glean_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(49.8, 3.0, 25.6), DVec3::new(56.2, 0.5, 36.2))
+}
+
+fn hv_glean_talk_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(50.6, 2.4, 26.6), DVec3::new(56.8, 0.9, 33.4))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script harvest` (`harvest_before`):
+/// round 73, the harvest, in R72's countryside east of the green, the corn ripe (SHOT-ONLY).
+/// Two days before, the reeve asks the player to reap at the boon. At six the hayward's horn
+/// calls the boon to the reeve's acre; the line reaps across it; at noon the bread comes short
+/// and the hands' spokesman asks the player what to do (the keeper reads the custumal and the
+/// baker brings the rest); at three Ostrow is carting the shrine's boughed sheaves (set out on
+/// what Ostrow owes the player from Rogation); at six the eldest offers the player the last
+/// handful and they cry the neck; at seven the hock-cart comes to the cross; the next morning
+/// the gleaning bell rings and the hayward sends an able reaper off the stubble. Before this
+/// round the corn stands and nobody comes.
+pub fn hv_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            sa_folk(world, editor);
+            bd_folk(world, editor);
+            hv_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            sa_props_base(world);
+            bd_props_base(world);
+            hv_props_base(world);
+        }
+    };
+    let go = move |world: &mut World, ed: &mut Editor| {
+        // The editor's markers off: the boon is twenty people and as many markers.
+        ed.icons = false;
+        let hour = 10.0;
+        let day = HV_DAY - 2;
+        hv_sky(world, HV_DAY_OF_YEAR - 2.0, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: HV_DAY_OF_YEAR - HV_DAY as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        // Received a year ago into Imke Dunmore's household (SHOT-ONLY: R59's reception as
+        // done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        // Rogation walked with the Valley, the stone set back into the wronged strip and its
+        // mover named (SHOT-ONLY: R72's walk as done): Ostrow owes the player.
+        let stations: Vec<String> = ["cross", "oak", "long_stone", "hedge", "ford", "home"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::bounds::restore(
+            world,
+            engine_script::bounds::Bounds {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                stone: "set_back".into(),
+                stone_told: true,
+                ford: "shared".into(),
+                ended: true,
+                walked: true,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+            "story.offices",
+            "story.arms",
+            "story.shrine_ale",
+            "story.constable",
+            "story.bounds",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        for q in ["story.revenant", "story.necromancer"] {
+            let _ = call_api(world, q, json!({"act": "begin", "day": day as i64 + 60}));
+        }
+        if let Some(mut r) = world.get_resource_mut::<engine_script::revenant::Revenant>() {
+            r.confessed_h = (day as f64 - 9.0) * 24.0 + 23.4;
+            r.righted_h = -1.0;
+        }
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        hv_api(
+            world,
+            json!({"act": "at", "stations": {
+                "horn": at(HV_HEAD), "meal": at(HV_CLOTH), "tithe": at(HV_TITHE),
+                "neck": at(HV_NECK), "home": at(BD_CROSS), "glean": at(HV_STUBBLE)}}),
+        );
+        fence_put_player(world, HV_AT_ASKS, HV_REEVE_ASKS + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        hv_before_moments()
+    } else {
+        hv_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(57.6, 2.4, 25.0), DVec3::new(54.3, 1.0, 30.2)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The harvest shots' moments (round 73).
+fn hv_moments() -> Vec<LiveMoment> {
+    vec![
+        // Two days before: the reeve at the acre's head asks.
+        sa_moment!("", |w| law_clock(w) > 3.0 && hv_asking(w), hv_ask_view),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "About the boon", None))
+                    || case_since(w) > 25.0
+            },
+            hv_ask_view
+        ),
+        sa_moment!("r73_00_about_the_boon", |w| case_options(w), hv_ask_view),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "I'll reap.", None) || case_since(w) > 25.0,
+            hv_ask_view
+        ),
+        sa_moment!(
+            "",
+            |w| stranger_said(w, "Bring your back", 16.0) && case_since(w) > 1.5,
+            hv_ask_view
+        ),
+        // The boon day, six: the hayward's horn.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && hv_station(w, 0),
+            hv_horn_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Sickles up") && hv_at(w, &HV_AT_HORN, None)) || case_since(w) > 40.0
+            },
+            hv_horn_view
+        ),
+        sa_moment!("r73_01_sickles_up", |w| case_since(w) > 1.0, hv_horn_view),
+        // Half past nine: the line across the acre.
+        sa_moment!("", |w| case_since(w) > 2.0 && hv_reaping(w), hv_line_view),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 3.0 && hv_at(w, &HV_AT_LINE, None),
+            hv_line_view
+        ),
+        sa_moment!(
+            "r73_02_the_reaping_line",
+            |w| case_since(w) > 1.5,
+            hv_line_view
+        ),
+        // Noon: the boon meal comes short.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && hv_station(w, 1),
+            hv_meal_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "loaves to") && hv_at(w, &HV_AT_MEAL, None)) || case_since(w) > 40.0
+            },
+            hv_meal_view
+        ),
+        sa_moment!(
+            "r73_03_the_customs_three_to_two",
+            |w| case_since(w) > 1.0,
+            hv_meal_view
+        ),
+        sa_moment!(
+            "",
+            |w| (hv_talk_open(w) && hv_at(w, &HV_AT_MEAL, None)) || case_since(w) > 60.0,
+            hv_meal_talk_view
+        ),
+        sa_moment!(
+            "r73_04_short_bread_on_a_boon_day",
+            |w| case_options(w),
+            hv_meal_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (case_choose(w, "Mother Agnet keeps", None) && hv_at(w, &HV_AT_READ, None))
+                    || case_since(w) > 25.0
+            },
+            hv_read_view
+        ),
+        sa_moment!(
+            "r73_05_the_keepers_reading_it_out",
+            |w| stranger_said(w, "The keeper's reading", 16.0),
+            hv_read_view
+        ),
+        // The reeve's word follows the talk at once: the shot waits on it said, not in the air.
+        sa_moment!(
+            "",
+            |w| {
+                (hv_heard(w, "The book's the book") && hv_at(w, &HV_AT_BREAD, None))
+                    || case_since(w) > 25.0
+            },
+            hv_meal_view
+        ),
+        sa_moment!(
+            "r73_06_the_books_the_book",
+            |w| case_since(w) > 0.6,
+            hv_meal_view
+        ),
+        // Three: Ostrow's cart and the shrine's sheaves.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && hv_station(w, 2),
+            hv_boughs_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Every tenth sheaf") && hv_at(w, &HV_AT_TITHE, None))
+                    || case_since(w) > 40.0
+            },
+            hv_boughs_view
+        ),
+        sa_moment!(
+            "r73_07_every_tenth_sheaf",
+            |w| case_since(w) > 1.0,
+            hv_boughs_view
+        ),
+        sa_moment!(
+            "",
+            |w| (hv_talk_open(w) && hv_at(w, &HV_AT_TITHE, None)) || case_since(w) > 60.0,
+            hv_tithe_view
+        ),
+        sa_moment!(
+            "r73_08_the_wind_blew_the_boughs_on",
+            |w| case_options(w),
+            hv_tithe_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "I gave you your barley back", None) || case_since(w) > 25.0,
+            hv_tithe_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (stranger_said(w, "...You did", 16.0) && {
+                    offices_hush(w);
+                    hv_at(w, &HV_AT_TITHE, None)
+                }) || case_since(w) > 25.0
+            },
+            hv_tithe_view
+        ),
+        sa_moment!("r73_09_out_they_go", |w| case_since(w) > 1.2, hv_tithe_view),
+        // Six: the last handful.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && hv_station(w, 3),
+            hv_neck_view
+        ),
+        sa_moment!(
+            "",
+            |w| (hv_talk_open(w) && hv_at(w, &HV_AT_NECK, None)) || case_since(w) > 60.0,
+            hv_neck_view
+        ),
+        sa_moment!(
+            "r73_10_one_handful_left_standing",
+            |w| case_options(w),
+            hv_neck_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "Give me the sickle", None) || case_since(w) > 25.0,
+            hv_neck_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "I have 'un", None) || case_since(w) > 25.0,
+            hv_neck_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "A neck!", None) || case_since(w) > 25.0,
+            hv_neck_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Hurrah! Hurrah for the neck") && hv_at(w, &HV_AT_CRY, None))
+                    || case_since(w) > 40.0
+            },
+            hv_cry_view
+        ),
+        sa_moment!(
+            "r73_11_hurrah_for_the_neck",
+            |w| case_since(w) > 1.0,
+            hv_cry_view
+        ),
+        // Seven: the hock-cart at the cross.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && hv_station(w, 4),
+            hv_home_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Fat beef and frumenty") && hv_at(w, &HV_AT_HOME, None))
+                    || case_since(w) > 40.0
+            },
+            hv_home_view
+        ),
+        sa_moment!(
+            "r73_12_the_harvests_home",
+            |w| case_since(w) > 1.0,
+            hv_home_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Crown the cart") && hv_at(w, &HV_AT_HOME, Some("harvest")))
+                    || case_since(w) > 40.0
+            },
+            hv_home_view
+        ),
+        sa_moment!(
+            "r73_13_crown_the_cart",
+            |w| case_since(w) > 1.0,
+            hv_home_view
+        ),
+        // The next morning: the gleaning.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && hv_station(w, 5),
+            hv_glean_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "That's the gleaning bell") && hv_at(w, &HV_AT_GLEAN, None))
+                    || case_since(w) > 40.0
+            },
+            hv_glean_view
+        ),
+        sa_moment!(
+            "r73_14_the_gleaning_bell",
+            |w| case_since(w) > 1.0,
+            hv_glean_view
+        ),
+        sa_moment!(
+            "",
+            |w| (hv_talk_open(w) && hv_at(w, &HV_AT_GLEAN, None)) || case_since(w) > 60.0,
+            hv_glean_talk_view
+        ),
+        sa_moment!(
+            "r73_15_gleanings_for_the_old",
+            |w| case_options(w),
+            hv_glean_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "Ash Lowe had their penny", None) || case_since(w) > 25.0,
+            hv_glean_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "A penny a day for a week") && hv_at(w, &HV_AT_OFF, Some("harvest")))
+                    || case_since(w) > 40.0
+            },
+            hv_glean_view
+        ),
+        sa_moment!(
+            "r73_16_off_the_stubble",
+            |w| case_since(w) > 1.0,
+            hv_glean_view
+        ),
+    ]
+}
+
+/// The same places and hours before this round.
+fn hv_before_moments() -> Vec<LiveMoment> {
+    vec![
+        sa_moment!("", |w| law_clock(w) > 3.0 && hv_asking(w), hv_ask_view),
+        sa_moment!(
+            "r73b_00_nothing_about_a_boon",
+            |w| standing_greeted(w) && case_since(w) > 3.0,
+            hv_ask_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && hv_station(w, 0),
+            hv_horn_view
+        ),
+        sa_moment!(
+            "r73b_01_the_acre_at_six",
+            |w| case_since(w) > 10.0,
+            hv_horn_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && hv_station(w, 1),
+            hv_meal_view
+        ),
+        sa_moment!("r73b_02_noon", |w| case_since(w) > 10.0, hv_meal_view),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && hv_station(w, 3),
+            hv_neck_view
+        ),
+        sa_moment!(
+            "r73b_03_six_in_the_evening",
+            |w| case_since(w) > 10.0,
+            hv_neck_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && hv_station(w, 5),
+            hv_glean_view
+        ),
+        sa_moment!(
+            "r73b_04_the_next_morning",
+            |w| case_since(w) > 10.0,
+            hv_glean_view
+        ),
+    ]
+}

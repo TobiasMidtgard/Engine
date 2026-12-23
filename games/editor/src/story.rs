@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 26] = [
+    let sections: [Section; 27] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2824,6 +2824,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         con_panel,
         sa_panel,
         bd_panel,
+        hv_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -13312,6 +13313,298 @@ fn bd_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              would remember them, hedges across the way were thrown down, and where two walks \
              met they lowered their crosses, or fought (Mirk 1483; Yardley 1495; Coleby 1616; \
              Runwell 1578; Turnworth 1747).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// The harvest (Round 73): the boon's stations as a track, the acre's corn cut (the player's
+/// share in it), what came of the meal, the tithe and the neck, and the gleaning after.
+fn hv_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::harvest::{Harvest, asking, defs};
+    let Some(s) = world.get_resource::<Harvest>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.asked && !s.began && !s.ended && !asking(world)) {
+        return;
+    }
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The harvest")).response;
+    if tab.scroll_to.as_deref() == Some("harvest") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let straw = Color32::from_rgb(0xd8, 0xb8, 0x5a);
+    let corn = Color32::from_rgb(0xa8, 0x8a, 0x3a);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    frame(
+        Color32::from_rgb(0x14, 0x11, 0x0a),
+        Color32::from_rgb(0x8a, 0x74, 0x3a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            let acre = if d.acre.is_empty() {
+                "The boon".to_string()
+            } else {
+                let mut c = d.acre.chars();
+                c.next()
+                    .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                    .unwrap_or_default()
+            };
+            ui.label(RichText::new(acre).strong().size(14.0).color(SPEAKER));
+            ui.label(
+                RichText::new("reaped by boon: every house a hand, the acre first")
+                    .size(12.5)
+                    .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            let (t, c) = if s.ended && s.reaped {
+                ("reaped: the harvest home".to_string(), ODDS_GOOD)
+            } else if s.ended {
+                ("home without you".to_string(), ODDS_BAD)
+            } else if s.neck_cut() {
+                ("the neck cried; the hock-cart next".to_string(), straw)
+            } else if s.began {
+                (format!("reaping: {}% cut", s.cut_pct()), WHEN)
+            } else if s.asked {
+                ("you said you'd reap".to_string(), straw)
+            } else {
+                ("the reeve is asking".to_string(), theme::TEXT_DIM)
+            };
+            pill(ui, &t, c);
+            if !s.glean.is_empty() {
+                let g = match s.glean.as_str() {
+                    "gleaned" => "you gleaned, and were fined",
+                    "turned_out" => "an able gleaner sent off",
+                    "carried" => "you carried the poorest's gleanings",
+                    "left" => "the gleaners left be",
+                    _ => "the gleaning bell rang",
+                };
+                pill(ui, g, corn);
+            }
+        });
+        ui.label(
+            RichText::new(format!(
+                "Day {}, from the hayward's horn at {}; the reeve {}, the hayward {}, the eldest \
+                 {}; {} reapers and {} binders.",
+                d.day,
+                engine_script::case::hour_words(d.h("horn", 6.0)),
+                d.reeve,
+                d.hayward,
+                d.eldest,
+                d.hands().len(),
+                d.binders.len()
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        // The acre as a bar: the corn cut (the player's share brighter), the rest standing.
+        ui.add_space(6.0);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 16.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, 3.0, Color32::from_rgb(0x5a, 0x4a, 0x1e));
+        let cut = s.cut.clamp(0.0, 1.0) as f32;
+        let mine = (s.mine.clamp(0.0, 1.0) as f32).min(cut);
+        let stubble = Color32::from_rgb(0xe8, 0xd8, 0xa0);
+        p.rect_filled(
+            egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * cut, rect.height())),
+            3.0,
+            stubble.gamma_multiply(0.55),
+        );
+        p.rect_filled(
+            egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * mine, rect.height())),
+            3.0,
+            stubble,
+        );
+        p.rect_stroke(
+            rect,
+            3.0,
+            egui::Stroke::new(1.0, corn),
+            egui::StrokeKind::Inside,
+        );
+        ui.label(
+            RichText::new(format!(
+                "{}% of the acre cut, {}% of it by you. Eight hands cut it by six; fewer, or a \
+                 strike, and the last handful stands later.",
+                s.cut_pct(),
+                (s.mine.clamp(0.0, 1.0) * 100.0).round() as i64
+            ))
+            .size(11.5)
+            .color(theme::TEXT_DIM),
+        );
+        // The stations as a track.
+        ui.add_space(6.0);
+        let n = d.stations.len().max(1);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        let p = ui.painter();
+        let x_of = |i: usize| {
+            rect.left() + 11.0 + (rect.width() - 22.0) * i as f32 / (n.max(2) - 1) as f32
+        };
+        let y = rect.center().y;
+        p.line_segment(
+            [egui::pos2(x_of(0), y), egui::pos2(x_of(n - 1), y)],
+            egui::Stroke::new(2.0, Color32::from_rgb(0x4a, 0x40, 0x26)),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let c = egui::pos2(x_of(i), y);
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            if reached {
+                if i > 0 {
+                    p.line_segment(
+                        [egui::pos2(x_of(i - 1), y), c],
+                        egui::Stroke::new(2.0, straw.gamma_multiply(0.7)),
+                    );
+                }
+                p.circle_filled(
+                    c,
+                    7.0,
+                    if kept {
+                        straw
+                    } else {
+                        Color32::from_rgb(0x5a, 0x52, 0x40)
+                    },
+                );
+            } else {
+                p.circle_filled(c, 7.0, Color32::from_rgb(0x1a, 0x18, 0x12));
+                let next = i == s.next;
+                p.circle_stroke(
+                    c,
+                    7.0,
+                    egui::Stroke::new(
+                        if next { 2.0 } else { 1.0 },
+                        if next { WHEN } else { theme::TEXT_DIM },
+                    ),
+                );
+            }
+        }
+    });
+    // Station by station.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x6a, 0x5c, 0x40),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Station by station")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            let hour = engine_script::case::hour_words(st.h);
+            let what: String = match st.kind.as_str() {
+                "horn" => "the hayward's horn: every house a hand at the acre".into(),
+                "meal" => match s.meal.as_str() {
+                    "short" => format!(
+                        "{} loaves to {}, the custom {}: eaten short",
+                        d.loaves.baked, d.loaves.per, d.loaves.custom
+                    ),
+                    "custom" => format!(
+                        "the custumal read: {} loaves to every {}; more bread sent for",
+                        d.loaves.custom, d.loaves.per
+                    ),
+                    "shared" => "you gave your own loaf".into(),
+                    "struck" => "sickles downed over the bread; an hour lost".into(),
+                    "back" => format!("back to work on {}'s word", d.reeve),
+                    _ => "the boon meal in the field".into(),
+                },
+                "tithe" => {
+                    let n = d.tithe.hidden;
+                    let who = &d.tithe.who;
+                    match s.tithe.as_str() {
+                        "seen" => format!("{n} boughed sheaves in {who}'s cart"),
+                        "set_out" => format!("{who} set the {n} boughed sheaves out"),
+                        "told" => format!("the hayward fined {who} for {n} of the shrine's"),
+                        "hid" => format!("{n} of the shrine's sheaves went home with {who}"),
+                        _ => "every tenth sheaf boughed for the shrine".into(),
+                    }
+                }
+                "neck" => match s.neck.as_str() {
+                    "you" => "you cut the last handful and cried the neck".into(),
+                    "eldest" => format!("{} cut it and cried the neck", d.eldest),
+                    _ => "the last handful, when the acre's cut".into(),
+                },
+                "home" => "the hock-cart crowned; beef, frumenty and ale".into(),
+                "glean" => match s.glean.as_str() {
+                    "gleaned" => format!("you gleaned and paid {} a chit", d.hayward),
+                    "turned_out" => format!("{} sent off the stubble by the bylaw", d.able),
+                    "carried" => format!("you carried {}'s gleanings home", d.poor()),
+                    "left" => "the gleaners left be".into(),
+                    "rung" => "the gleaning bell: the bylaw and the stubble".into(),
+                    _ => "the gleaning bell, the morning after".into(),
+                },
+                _ => String::new(),
+            };
+            let (mark, col) = if kept {
+                ("✔", ODDS_GOOD)
+            } else if reached {
+                ("×", theme::TEXT_DIM)
+            } else if i == s.next && s.began {
+                ("»", WHEN)
+            } else {
+                ("·", theme::TEXT_DIM)
+            };
+            let name = if reached || kept {
+                st.name.clone()
+            } else {
+                format!("{} ({hour})", st.name)
+            };
+            row(ui, mark, col, &name, &what);
+        }
+    });
+    ui.label(
+        RichText::new(
+            "The lord's corn was reaped first, by boon, the reapers fed in the field; every \
+             tenth sheaf was marked with a green bough for the tithe; the last handful was cut \
+             and cried; and the stubble was gleaned only by those who could not earn a penny a \
+             day (Elton 1298; Broughton 1291; Islip 1407; Herrick 1648).",
         )
         .italics()
         .size(11.5)
