@@ -491,6 +491,122 @@ const INK_DIM: u32 = 0x6e5838;
 const INK_RED: u32 = 0x8e2716;
 const INK_GREEN: u32 = 0x3d5a26;
 
+/// A sheet's head: its sort in small capitals, the title, a printer's rule.
+fn sheet_head(label: &str, label_ink: u32, title: &str) -> El {
+    El::new()
+        .class("col")
+        .with_style(|s| s.gap(5.0).align_items(Align::Center))
+        .pick_ignore()
+        .child(
+            El::text(label)
+                .text_style(|t| t.bold().nowrap().caps(0.22))
+                .with_style(move |s| {
+                    s.font_size(12.0)
+                        .font_family(TITLE_FONT)
+                        .color(Color::hex(label_ink))
+                        .align_self(Align::Center)
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::text(title)
+                .text_style(|t| t.bold().center())
+                .with_style(|s| {
+                    s.font_size(21.0)
+                        .font_family(DISPLAY_FONT)
+                        .color(Color::hex(INK))
+                        .align_self(Align::Center)
+                })
+                .pick_ignore(),
+        )
+        // A printer's rule under the title.
+        .child(
+            El::new()
+                .with_style(|s| {
+                    s.height(1.0)
+                        .width(Val::Percent(70.0))
+                        .align_self(Align::Center)
+                        .background(Color::hexa(0x2b1d1166))
+                        .margin([2.0, 0.0, 4.0, 0.0])
+                })
+                .pick_ignore(),
+        )
+}
+
+/// A printer's rule across the sheet, `w` thick.
+fn ink_rule(w: f32, above: f32, below: f32) -> El {
+    El::new()
+        .with_style(move |s| {
+            s.height(w)
+                .width(Val::Percent(100.0))
+                .background(Color::hexa(0x2b1d11d0))
+                .margin([above, 0.0, below, 0.0])
+        })
+        .pick_ignore()
+}
+
+/// The wanted bill's head: WANTED across the top in the printer's heaviest letters between
+/// two rules, the likeness in a ruled frame under it, and what for.
+fn bill_head(title: &str) -> El {
+    let rule = |w: f32, top: f32| ink_rule(w, top, 0.0);
+    El::new()
+        .class("col")
+        .with_style(|s| s.gap(0.0).align_items(Align::Center))
+        .pick_ignore()
+        .child(rule(2.0, 0.0))
+        .child(rule(0.8, 2.0))
+        .child(
+            El::text("WANTED")
+                .text_style(|t| t.bold().nowrap().caps(0.16))
+                .with_style(|s| {
+                    s.font_size(44.0)
+                        .font_family(DISPLAY_FONT)
+                        .color(Color::hex(INK))
+                        .margin([2.0, 0.0, -2.0, 0.0])
+                })
+                .pick_ignore(),
+        )
+        .child(rule(0.8, 0.0))
+        .child(rule(2.0, 2.0))
+        // The likeness, as the witness told it to the watch's cutter: an inked block in a
+        // double rule.
+        .child(
+            El::new()
+                .with_style(|s| {
+                    s.padding(3.0)
+                        .border(1.6, Color::hexa(0x2b1d11e0))
+                        .margin([12.0, 0.0, 8.0, 0.0])
+                })
+                .pick_ignore()
+                .child(
+                    El::new()
+                        .with_style(|s| {
+                            s.padding(2.0)
+                                .border(0.8, Color::hexa(0x2b1d11b0))
+                                .background(Color::hexa(0xf4ead21c))
+                        })
+                        .pick_ignore()
+                        .child(
+                            El::icon("portrait:hood_ink")
+                                .icon_tint(Color::WHITE)
+                                .with_style(|s| s.size(196.0, 196.0))
+                                .pick_ignore(),
+                        ),
+                ),
+        )
+        .child(
+            El::text(title)
+                .text_style(|t| t.bold().nowrap().caps(0.26))
+                .with_style(|s| {
+                    s.font_size(19.0)
+                        .font_family(TITLE_FONT)
+                        .color(Color::hex(INK_RED))
+                        .margin([0.0, 0.0, 6.0, 0.0])
+                })
+                .pick_ignore(),
+        )
+}
+
 /// A pinned sheet: its sort, title, text, who put it up, the reward, and Take for a job (or
 /// Collect, for a dungeon bounty done). Cream paper on the dark board, a brass tack at the
 /// top; a wanted poster is printed, work and news are written in a hand.
@@ -514,11 +630,13 @@ fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
         (0xe3d3ac, 0xcab48a),
     ][i % 4];
     let text = n.text.trim_start_matches("STAND-IN. ").to_string();
+    // The watch's bill on the one it wants (the player): printed big, with the likeness.
+    let bill = n.sort == "wanted";
     let mut card = El::new()
         .class("col")
         .id(format!("notice_{}", n.id))
         .with_style(move |s| {
-            s.width(252.0)
+            s.width(if bill { 300.0 } else { 252.0 })
                 .padding([12.0, 18.0, 14.0, 18.0])
                 .gap(5.0)
                 .rotate_deg(tilt)
@@ -551,40 +669,11 @@ fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
                 })
                 .pick_ignore(),
         )
-        .child(
-            El::text(label)
-                .text_style(|t| t.bold().nowrap().caps(0.22))
-                .with_style(move |s| {
-                    s.font_size(12.0)
-                        .font_family(TITLE_FONT)
-                        .color(Color::hex(label_ink))
-                        .align_self(Align::Center)
-                })
-                .pick_ignore(),
-        )
-        .child(
-            El::text(&n.title)
-                .text_style(|t| t.bold().center())
-                .with_style(|s| {
-                    s.font_size(21.0)
-                        .font_family(DISPLAY_FONT)
-                        .color(Color::hex(INK))
-                        .align_self(Align::Center)
-                })
-                .pick_ignore(),
-        )
-        // A printer's rule under the title.
-        .child(
-            El::new()
-                .with_style(|s| {
-                    s.height(1.0)
-                        .width(Val::Percent(70.0))
-                        .align_self(Align::Center)
-                        .background(Color::hexa(0x2b1d1166))
-                        .margin([2.0, 0.0, 4.0, 0.0])
-                })
-                .pick_ignore(),
-        )
+        .child(if bill {
+            bill_head(&n.title)
+        } else {
+            sheet_head(label, label_ink, &n.title)
+        })
         .child(if printed {
             El::text(text)
                 .with_style(|s| {
@@ -603,7 +692,41 @@ fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
                 .text_style(|t| t.line_height(1.05))
                 .pick_ignore()
         });
-    if reward > 0 {
+    if reward > 0 && bill {
+        // The bill's reward, set big between rules as the printer sets the price on a head.
+        card = card.child(
+            El::new()
+                .class("col")
+                .with_style(|s| {
+                    s.gap(0.0)
+                        .align_items(Align::Center)
+                        .margin([6.0, 0.0, 2.0, 0.0])
+                })
+                .pick_ignore()
+                .child(ink_rule(1.2, 0.0, 5.0))
+                .child(
+                    El::text("Reward")
+                        .text_style(|t| t.bold().nowrap().caps(0.3))
+                        .with_style(|s| {
+                            s.font_size(13.0)
+                                .font_family(TITLE_FONT)
+                                .color(Color::hex(INK))
+                        })
+                        .pick_ignore(),
+                )
+                .child(
+                    El::text(engine_rpg::items::money_text(u64::from(reward)))
+                        .text_style(|t| t.bold().nowrap())
+                        .with_style(|s| {
+                            s.font_size(28.0)
+                                .font_family(DISPLAY_FONT)
+                                .color(Color::hex(INK_RED))
+                        })
+                        .pick_ignore(),
+                )
+                .child(ink_rule(1.2, 3.0, 0.0)),
+        );
+    } else if reward > 0 {
         card = card.child(
             El::text(format!(
                 "Reward: {}",
@@ -700,27 +823,72 @@ fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
     card
 }
 
+/// About how tall a sheet stands on the board, to share them out between the columns.
+fn sheet_height(n: &Notice, how: Hanging) -> f32 {
+    let bill = n.sort == "wanted";
+    let lines = (n.text.len() as f32 / if bill { 36.0 } else { 30.0 }).ceil();
+    let mut h = 130.0 + lines * 21.0 + n.heads.len() as f32 * 38.0;
+    if bill {
+        h += 330.0;
+    }
+    if n.reward > 0 {
+        h += 24.0;
+    }
+    if matches!(how, Hanging::Collect(_)) || n.can_take() {
+        h += 44.0;
+    }
+    h + 26.0
+}
+
 /// The board on the screen: its name in gilt over a dark oak board in a gilt frame, the
 /// sheets pinned on it.
 pub fn content(world: &World, board: &str) -> El {
     let notices = hanging(world, board);
+    // Pinned in columns, each sheet under the one before it as a busy board fills, up to
+    // five across; a crowded board scrolls inside its frame so its name and the way back
+    // always show.
+    let cols = notices.len().clamp(1, 5);
+    let mut columns: Vec<El> = (0..cols)
+        .map(|_| {
+            El::new()
+                .class("col")
+                .with_style(|s| s.gap(26.0).align_items(Align::Center))
+        })
+        .collect();
+    // Each sheet goes up in the shortest column so far, by a rough measure of its height.
+    let mut tall = vec![0.0_f32; cols];
+    for (i, (n, how)) in notices.iter().enumerate() {
+        let c = (0..cols)
+            .min_by(|a, b| tall[*a].total_cmp(&tall[*b]))
+            .unwrap_or(0);
+        tall[c] += sheet_height(n, *how);
+        let col = &mut columns[c];
+        *col = std::mem::take(col).child(sheet(n, *how, reward(world, n), i));
+    }
     let mut sheets = El::new().class("row").with_style(|s| {
-        s.wrap(true)
-            .gap(24.0)
+        s.gap(24.0)
             .justify(engine_ui::style::Justify::Center)
             .align_items(Align::Start)
-            .max_width(1180.0)
     });
-    for (i, (n, how)) in notices.iter().enumerate() {
-        sheets = sheets.child(sheet(n, *how, reward(world, n), i));
-    }
     if notices.is_empty() {
         sheets = sheets.child(
             El::text("Nothing pinned up but old nail holes.")
                 .with_style(|s| s.font_size(17.0).color(Colors::text_dim()))
                 .pick_ignore(),
         );
+    } else {
+        for c in columns {
+            sheets = sheets.child(c);
+        }
     }
+    let sheets = El::new()
+        .class("scroll")
+        .id("notices_scroll")
+        .with_style(|s| {
+            s.max_height(Val::Px(800.0))
+                .padding([16.0, 18.0, 22.0, 18.0])
+        })
+        .child(sheets);
     let jobs = notices.iter().filter(|(n, _)| n.can_take()).count();
     let note = match jobs {
         0 => "Nothing to take up today".to_string(),
@@ -731,7 +899,7 @@ pub fn content(world: &World, board: &str) -> El {
     let oak = El::new()
         .class("col")
         .with_style(|s| {
-            s.padding([30.0, 30.0, 30.0, 30.0])
+            s.padding([12.0, 12.0, 8.0, 12.0])
                 .align_items(Align::Center)
                 .radius(Corners::all(2.0))
                 .background(Fill::vertical(Color::hex(0x3a2717), Color::hex(0x24170d)))

@@ -348,6 +348,44 @@ fn roofs_near(world: &mut World, at: DVec3, drawn: &[MapFeature]) -> Vec<MapFeat
         .collect()
 }
 
+/// The free-standing walls near `at` (a yard's wall round Halfbell, a town's wall, a garden
+/// wall): any solid box named as a wall that stands tall and thin, drawn as a wall line on the
+/// maps. A house's own walls are left out (its roof is drawn from its rooms).
+fn walls_near(world: &mut World, at: DVec3) -> Vec<MapFeature> {
+    use engine::world::physics::{Collider, ColliderShape};
+    let mut out = Vec::new();
+    let mut q = world.query::<(&Name, &GlobalTransform, &Collider)>();
+    for (name, t, col) in q.iter(world) {
+        let n = name.as_str();
+        if !n.contains("wall") || n.contains("house") || col.sensor {
+            continue;
+        }
+        let ColliderShape::Cuboid { half_extents: h } = col.shape else {
+            continue;
+        };
+        let c = t.translation();
+        if DVec2::new(c.x - at.x, c.z - at.z).length() > AROUND_PLAYER {
+            continue;
+        }
+        let (long, thick, along) = if h.x >= h.z {
+            (h.x, h.z, Vec3::X)
+        } else {
+            (h.z, h.x, Vec3::Z)
+        };
+        // Tall and thin: a wall, not a plinth, a step or a slab.
+        if h.y < 0.6 || thick > 0.7 || long < 0.5 {
+            continue;
+        }
+        let d = (t.rotation() * along * long).as_dvec3();
+        out.push(MapFeature::line(
+            FeatureKind::Wall,
+            vec![[c.x - d.x, c.z - d.z], [c.x + d.x, c.z + d.z]],
+            (thick * 2.0).max(0.5),
+        ));
+    }
+    out
+}
+
 /// The player's place and heading, the trees and the farmer now and then, and M for the map
 /// (`Update`).
 pub fn update(world: &mut World) {
@@ -552,6 +590,7 @@ fn refresh(world: &mut World) {
     if let Some(at) = player {
         features.extend(roads_near(world, at));
         features.extend(roofs_near(world, at, &features));
+        features.extend(walls_near(world, at));
     }
     let near = |p: DVec3| {
         let d = p - site.origin;

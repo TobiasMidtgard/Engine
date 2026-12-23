@@ -224,6 +224,61 @@ def portrait_hood():
     return svg(256, body, defs)
 
 
+def portrait_hood_ink():
+    """The same face as the watch's printer cut it for a wanted poster: the painting turned
+    to iron-gall ink on bare paper, dark where it was dark, the paper showing through the
+    light, with a printer's stipple, a cross-hatched ground behind and the edges worn."""
+    painted = portrait_hood()
+    head, rest = painted.split("<defs>\n", 1)
+    defs, body = rest.split("\n</defs>\n", 1)
+    body = body.rsplit("</svg>", 1)[0]
+    # No painted ground, glow or canvas: the paper and the cutter's hatching stand behind.
+    for part in (
+        '<rect width="256" height="256" fill="url(#bg)"/>',
+        '<ellipse cx="200" cy="70" rx="70" ry="70" fill="#c89a58" opacity="0.34" filter="url(#b12)"/>',
+        '<rect width="256" height="256" filter="url(#mottle)" opacity="0.3"/>',
+        '<rect width="256" height="256" filter="url(#grain)" opacity="0.35"/>',
+        '<rect width="256" height="256" fill="url(#vig)"/>',
+    ):
+        assert part in body, part
+        body = body.replace(part, "")
+    ink = (
+        # Ink by darkness: the painting's lightness picks how much ink covers (deep shadow
+        # solid, the lit hood and skin bare paper), in the ink's colour, only where it painted.
+        '<filter id="ink" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'
+        '<feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0  0.3 0.59 0.11 0 0  '
+        '0.3 0.59 0.11 0 0  0 0 0 0 1"/>'
+        '<feComponentTransfer><feFuncR type="table" tableValues="0.96 0.8 0.48 0.2 0.07 0.02 0 0 0 0"/>'
+        "</feComponentTransfer>"
+        '<feColorMatrix type="matrix" values="0 0 0 0 0.17  0 0 0 0 0.11  0 0 0 0 0.065  '
+        '1 0 0 0 0"/>'
+        '<feComposite in2="SourceGraphic" operator="in"/>'
+        "</filter>",
+        # The press: the ink breaks up a little, more in the light parts.
+        '<filter id="stipple" x="0" y="0" width="100%" height="100%">'
+        '<feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="1" seed="3"/>'
+        '<feColorMatrix values="0 0 0 0 0.93  0 0 0 0 0.89  0 0 0 0 0.78  0 0 0 -2.6 1.45"/>'
+        "</filter>",
+        '<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" '
+        'patternTransform="rotate(35)"><path d="M0 0 V5" stroke="#2b1d11" stroke-width="1.1"/></pattern>',
+        '<pattern id="hatch2" width="5" height="5" patternUnits="userSpaceOnUse" '
+        'patternTransform="rotate(-35)"><path d="M0 0 V5" stroke="#2b1d11" stroke-width="0.8"/></pattern>',
+        '<radialGradient id="worn" cx="0.5" cy="0.46" r="0.62">'
+        '<stop offset="0.6" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>'
+        "</radialGradient>",
+        '<mask id="edge"><rect width="256" height="256" fill="url(#worn)"/></mask>',
+    )
+    out = f"""
+<g mask="url(#edge)">
+<rect width="256" height="256" fill="url(#hatch)" opacity="0.55"/>
+<rect width="256" height="256" fill="url(#hatch2)" opacity="0.22"/>
+<g filter="url(#ink)">{body}</g>
+<rect width="256" height="256" filter="url(#stipple)" opacity="0.38"/>
+</g>
+"""
+    return svg(256, out, defs + "\n" + "\n".join(ink))
+
+
 # --------------------------------------------------------------------------------- metal
 
 
@@ -972,6 +1027,7 @@ def write(root, rel, text):
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else HERE
     write(root, "portraits/hood.svg", portrait_hood())
+    write(root, "portraits/hood_ink.svg", portrait_hood_ink())
     write(root, "icons/gilt_portrait_frame.svg", portrait_frame())
     write(root, "icons/gilt_ring.svg", map_ring())
     write(root, "icons/gilt_marker.svg", marker(True))
