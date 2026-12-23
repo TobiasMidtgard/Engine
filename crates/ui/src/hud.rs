@@ -1161,7 +1161,24 @@ fn markers_update(world: &mut World) {
         {
             n.style.opacity = Some(opacity);
         }
+        // A gilt marker pushed to the screen's edge shows only its diamond, its arrow and its
+        // distance: its words would run off the screen.
+        let gilt = screens::subtree(world, e)
+            .iter()
+            .any(|c| world.get::<crate::gilt::GiltDiamond>(*c).is_some());
         for c in screens::subtree(world, e) {
+            if gilt
+                && world.get::<MarkerDistance>(c).is_none()
+                && (world.get::<Text>(c).is_some()
+                    || world.get::<crate::gilt::GiltSmoke>(c).is_some())
+                && let Some(mut n) = world.get_mut::<Node>(c)
+            {
+                let op = if clamped { Some(0.0) } else { None };
+                if n.style.opacity != op {
+                    n.style.opacity = op;
+                }
+                continue;
+            }
             if world.get::<MarkerDistance>(c).is_some() {
                 let text = if show {
                     format_distance(distance as f64)
@@ -1860,9 +1877,125 @@ pub fn marker_el(m: &Marker) -> El {
     )
 }
 
+/// A world marker in the gilt look (the RPG's Meridian preset): the picture in a gilt diamond
+/// (a quest's mark drawn in gilt itself, a plain dot as a small jewel), the name in the book
+/// serif over a soft band of smoke, what it is in gold capitals, and the distance in tan. A
+/// marker whose colour is not a warm gold (a roll's green or red, a fallback's blue) keeps
+/// it on its diamond and its line.
+pub fn marker_el_gilt(m: &Marker) -> El {
+    use crate::gilt::{GiltDiamond, GiltSmoke, gold, gold_light, ivory, tan};
+    use crate::text::{BOOK_FONT, TITLE_FONT};
+    let c = m.color;
+    let warm = c.r >= c.g * 0.95 && c.g >= c.b && c.r - c.b > 0.15 && c.g > c.r * 0.6;
+    let accent = if warm { gold() } else { c };
+    let (icon, size) = match m.icon.as_str() {
+        "marker_quest" => ("gilt_quest_mark".to_string(), 46.0),
+        "dot" | "" => (String::new(), 18.0),
+        other => (other.to_string(), 38.0),
+    };
+    let tint = if icon.starts_with("gilt_") {
+        (!warm).then_some(c)
+    } else if warm {
+        Some(gold_light())
+    } else {
+        Some(c.lerp(Color::WHITE, 0.25))
+    };
+    let mut col = El::new()
+        .class("col")
+        .attach("Marker", m)
+        .with_style(|s| s.align_items(Align::Center).gap(2.0).pick(Pick::Ignore))
+        .child(
+            El::icon("ui_arrow_up")
+                .attach("MarkerArrow", &MarkerArrow)
+                .with_style(move |s| {
+                    s.size(16.0, 16.0)
+                        .color(accent)
+                        .opacity(0.0)
+                        .transition(0.15)
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::new()
+                .paint("gilt_diamond")
+                .attach(
+                    "GiltDiamond",
+                    &GiltDiamond {
+                        icon,
+                        lit: true,
+                        tint,
+                    },
+                )
+                .with_style(move |s| s.size(size, size).pick(Pick::Ignore)),
+        );
+    let mut words = El::new().class("col").with_style(|s| {
+        s.align_items(Align::Center)
+            .gap(1.0)
+            .padding([3.0, 10.0])
+            .pick(Pick::Ignore)
+    });
+    let mut any = false;
+    // The distance first, under the diamond: at the screen's edge only these two show.
+    words = words.child(
+        El::text("")
+            .attach("MarkerDistance", &MarkerDistance)
+            .text_style(|t| t.tabular().nowrap().shadow())
+            .with_style(|s| s.font_size(13.0).font_family(BOOK_FONT).color(tan())),
+    );
+    if !m.title.is_empty() {
+        any = true;
+        words = words.child(
+            El::text(m.title.clone())
+                .text_style(|t| t.semibold().nowrap().shadow())
+                .with_style(|s| s.font_size(17.0).font_family(BOOK_FONT).color(ivory())),
+        );
+    }
+    if !m.subtitle.is_empty() {
+        any = true;
+        words = words.child(
+            El::text(m.subtitle.to_uppercase())
+                .text_style(|t| t.nowrap().caps(0.1).shadow())
+                .with_style(move |s| {
+                    s.font_size(11.5).font_family(TITLE_FONT).color(if warm {
+                        gold_light()
+                    } else {
+                        accent
+                    })
+                }),
+        );
+    }
+    if any {
+        // Smoke under the words so they read on a bright sky; no box round them.
+        words = El::new()
+            .with_style(|s| s.pick(Pick::Ignore))
+            .child(
+                El::new()
+                    .paint("gilt_smoke")
+                    .attach("GiltSmoke", &GiltSmoke::new(0, 0.42, 0))
+                    .with_style(|s| {
+                        s.position(Position::Absolute)
+                            .left(-26.0)
+                            .right(-26.0)
+                            .top(-6.0)
+                            .bottom(-6.0)
+                            .pick(Pick::Ignore)
+                    }),
+            )
+            .child(words);
+    }
+    col = col.child(words);
+    col
+}
+
 /// Spawn a world marker at `anchor`; returns its root.
 pub fn spawn_marker(world: &mut World, m: &Marker, anchor: WorldAnchor) -> Result<Entity, String> {
-    let sp = el::spawn(world, None, &marker_el(m))?;
+    let gilt = crate::kit::active(world) == crate::kit::Preset::Meridian;
+    let el = if gilt && m.style != "speech" && m.style != "map" {
+        marker_el_gilt(m)
+    } else {
+        marker_el(m)
+    };
+    let sp = el::spawn(world, None, &el)?;
     let root = sp.root.ok_or("empty marker")?;
     world
         .entity_mut(root)
