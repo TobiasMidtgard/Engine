@@ -97,6 +97,7 @@ mod roads;
 mod saves;
 mod screens;
 mod searches;
+mod seen;
 mod sheepfold;
 mod smithy;
 mod sneak;

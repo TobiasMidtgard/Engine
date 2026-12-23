@@ -292,7 +292,8 @@ pub fn fits(world: &World, chest: Entity) -> bool {
 
 // ---------------------------------------------------------------- found
 
-/// Whether `finder` sees the body at `p` (lying; its light `vis` 0..1).
+/// Whether `finder` sees the body at `p` (lying; its light `vis` 0..1): less through smoke, in
+/// tall cover from the side, and the hero by what they wear ([`crate::seen`]).
 pub(crate) fn sees(
     world: &World,
     finder: Entity,
@@ -311,10 +312,22 @@ pub(crate) fn sees(
     let eye = t.translation + DVec3::Y * 1.6;
     let to = p - eye;
     let flat = to.with_y(0.0);
+    // Smoke, fog and dust between, the ground's cover from the side, and the hero's clothes
+    // (seen.rs).
+    let haze = crate::seen::haze(world, eye, p);
+    if haze < crate::seen::HAZE_BLIND {
+        return false;
+    }
+    let vis = (vis + crate::seen::clothes_lift(world, body)).clamp(0.0, 1.0);
+    let hidden = crate::seen::hidden_from(world, body, eye);
     // The watchful (watch.rs) see further and further round.
     let (keen, cone) = crate::watch::find_reach(world, finder).unwrap_or((1.0, FIND_CONE));
-    let reach =
-        keen * scale * FIND_M * (FIND_DARK + (1.0 - FIND_DARK) * f64::from(vis.clamp(0.0, 1.0)));
+    let reach = keen
+        * scale
+        * FIND_M
+        * (FIND_DARK + (1.0 - FIND_DARK) * f64::from(vis))
+        * f64::from(1.0 - crate::seen::COVER_HIDES * hidden)
+        * f64::from(haze);
     if flat.length() > reach {
         return false;
     }

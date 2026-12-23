@@ -9,7 +9,9 @@
 //! measured as Splinter Cell measured it, at the body rather than painted on the map.
 //!
 //! The measure is written on the player's body as [`LightOnBody`], the engine's contract that
-//! the guards' eyes read: seen sooner in the light, later in the dark.
+//! the guards' eyes read: seen sooner in the light, later in the dark. What is worn and what
+//! grows round you go into it too ([`crate::seen`]: a dark coat hides, mail catches a lamp, tall
+//! grass hides the crouched from the side), and the eye says which, on a line of its own.
 //!
 //! Under the light bar the eye has a sound bar: how far your footsteps carry now (the rules'
 //! [`Loudness`]), bright for what is heard and faint for what the rain, a crowd or a mill wheel
@@ -37,18 +39,49 @@ use crate::flow::hero;
 pub const EYE_SCREEN: &str = "rpg_eye";
 
 /// The light on the player's body, measured each few frames.
-#[derive(Resource, Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct LightOnYou {
     /// Illuminance at the body, lux.
     pub lux: f32,
-    /// 0 (dark) .. 1 (a lit room, day).
+    /// 0 (dark) .. 1 (a lit room, day), from the light alone.
     pub visibility: f32,
     /// Of the lux: the sun and moon direct, the sky, the lamps.
     pub direct: f32,
     pub sky: f32,
     pub lamps: f32,
+    /// How much the clothes scale the light, their shine by lamplight in it ([`crate::seen`]).
+    pub look: f32,
+    /// The light with the clothes in it, as visibility (what someone near sees by).
+    pub lit: f32,
+    /// How much of the body the ground's cover hides from the side, 0..1, and what grows there.
+    pub cover: f32,
+    pub cover_kind: engine::world::CoverKind,
+    /// The light, the clothes and the cover from the side, as visibility: what the eye shows
+    /// and the watch's eyes go by.
+    pub seen: f32,
+    /// What helps or gives the body away, in words, if anything does.
+    pub words: Option<&'static str>,
     /// Seconds to the next measure.
     next: f32,
+}
+
+impl Default for LightOnYou {
+    fn default() -> Self {
+        Self {
+            lux: 0.0,
+            visibility: 0.0,
+            direct: 0.0,
+            sky: 0.0,
+            lamps: 0.0,
+            look: 1.0,
+            lit: 0.0,
+            cover: 0.0,
+            cover_kind: engine::world::CoverKind::Bare,
+            seen: 0.0,
+            words: None,
+            next: 0.0,
+        }
+    }
 }
 
 /// Lux as visibility, as the guards judge it (the [`LightOnBody`] contract): a moonless night
@@ -59,11 +92,10 @@ pub fn visibility(lux: f32) -> f32 {
     LightOnBody { lux }.visibility()
 }
 
-/// The light on `who` as visibility (the measure, or the sun's height alone before one).
+/// The light on `who` as visibility, their clothes in it (the measure, or the sun's height
+/// alone before one).
 pub fn light_on(world: &World, _who: Entity) -> f32 {
-    world
-        .get_resource::<LightOnYou>()
-        .map_or(0.5, |l| l.visibility)
+    world.get_resource::<LightOnYou>().map_or(0.5, |l| l.lit)
 }
 
 /// Where light is measured on a body: its chest, lower when crouched.
@@ -134,9 +166,29 @@ pub fn measure(world: &mut World) {
     now.lamps = lamps;
     now.lux = direct + sky + lamps;
     now.visibility = visibility(now.lux);
+    // The clothes (a lamp catching mail), and the ground's cover from the side (seen.rs).
+    let look = crate::seen::look_of(world, h);
+    let glint = crate::seen::glint(&look, lamps, now.lux);
+    now.look = look.factor * (1.0 + glint);
+    now.lit = visibility(now.lux * now.look);
+    let (cover, kind) = crate::seen::feet_of(world, h)
+        .map_or((0.0, engine::world::CoverKind::Bare), |feet| {
+            crate::seen::cover_at(world, feet, crate::seen::eye_m(world, h))
+        });
+    now.cover = cover;
+    now.cover_kind = kind;
+    now.seen = now.lit * (1.0 - crate::seen::COVER_HIDES * cover);
+    now.words = crate::seen::words(&look, glint, cover, kind);
     world.insert_resource(now);
-    // For the guards' eyes.
-    let lit = LightOnBody { lux: now.lux };
+    // For the guards' eyes: the light as it shows on what is worn, less what the cover hides.
+    let worn = now.lux * now.look;
+    let lit = LightOnBody {
+        lux: if now.cover > 0.0 {
+            crate::seen::lux_of(now.seen, worn)
+        } else {
+            worn
+        },
+    };
     if world.get::<LightOnBody>(h) != Some(&lit) {
         world.entity_mut(h).insert(lit);
     }
@@ -272,9 +324,7 @@ pub fn sound_words(l: &Loudness) -> String {
 
 /// `rpg_eye {}`: the sneak eye over play.
 pub fn build_eye(world: &mut World, _args: &Value) -> Result<Entity, String> {
-    let v = world
-        .get_resource::<LightOnYou>()
-        .map_or(0.0, |l| l.visibility);
+    let v = world.get_resource::<LightOnYou>().map_or(0.0, |l| l.seen);
     let eye = El::new()
         .id("rpg_eye")
         .class("col")
@@ -366,6 +416,17 @@ pub fn build_eye(world: &mut World, _args: &Value) -> Result<Entity, String> {
                 })
                 .pick_ignore(),
         )
+        .child(
+            El::text("")
+                .id("rpg_eye_hid")
+                .text_style(|t| t.nowrap().caps(0.18).shadow())
+                .with_style(|s| {
+                    s.font_size(11.0)
+                        .font_family(BOOK_FONT)
+                        .color(Color::hexa(0xf2d27acc))
+                })
+                .pick_ignore(),
+        )
         .pick_ignore();
     let layer = El::new()
         .with_style(|s| {
@@ -415,9 +476,9 @@ pub fn eye(world: &mut World) {
     };
     let crouched = world.get::<MoveIntent>(h).is_some_and(|m| m.crouch);
     let shown = crouched && !crate::flow::menu_open(world);
-    let v = world
+    let (v, hid) = world
         .get_resource::<LightOnYou>()
-        .map_or(0.0, |l| l.visibility);
+        .map_or((0.0, None), |l| (l.seen, l.words));
     let find = |world: &World, id: &str| screens::find_in(world, root, id);
     if let Some(e) = find(world, "rpg_eye")
         && let Some(mut n) = world.get_mut::<Node>(e)
@@ -476,6 +537,14 @@ pub fn eye(world: &mut World) {
         && let Some(mut t) = world.get_mut::<engine_ui::node::Text>(e)
     {
         let words = sound_words(&loud);
+        if t.text != words {
+            t.text = words;
+        }
+    }
+    if let Some(e) = find(world, "rpg_eye_hid")
+        && let Some(mut t) = world.get_mut::<engine_ui::node::Text>(e)
+    {
+        let words = hid.unwrap_or_default().to_uppercase();
         if t.text != words {
             t.text = words;
         }

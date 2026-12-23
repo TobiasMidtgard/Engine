@@ -7755,7 +7755,211 @@ fn steps() -> Vec<Step> {
             frames: 80,
             check: None,
         },
+        Step {
+            name: "352_in_the_tall_grass",
+            // An afternoon in the tall grass near Halfbell, crouched in plain work clothes: a
+            // watchman walks past eight meters off and never sees them, the grass hiding them
+            // from the side; the eye half shut, "IN THE TALL GRASS" under it (round 40).
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                settle_the_law(w);
+                to_hour(w, 15.5);
+                plain_for_tour(w);
+                match grass_spot(w) {
+                    Some((spot, to_farm)) => {
+                        hero_at(w, spot, to_farm.as_vec3(), 2.6, -0.06);
+                        crouch_soon(w);
+                        do_soon(w, 4, |w| walker_passes(w, "352"));
+                    }
+                    None => tracing::warn!("tour: no tall grass near Halfbell"),
+                }
+                do_soon(w, 8, |w| turn_camera(w, 0.5, 2.6, -0.06));
+                do_soon(w, 40, light_note);
+                do_soon(w, 76, |w| {
+                    light_note(w);
+                    log_walker(w, "352");
+                });
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "353_crouched_in_the_open",
+            // The same, crouched on the bare ground a few steps out of the grass: the eye wide
+            // open, and the watchman turns his head as he passes.
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                to_hour(w, 15.6);
+                plain_for_tour(w);
+                if let Some((spot, to_farm)) = grass_spot(w) {
+                    let open = open_ground_near(w, spot, 4.0, 30.0).unwrap_or(spot);
+                    hero_at(w, open, to_farm.as_vec3(), 2.6, -0.06);
+                    crouch_soon(w);
+                    do_soon(w, 4, |w| walker_passes(w, "353"));
+                }
+                do_soon(w, 8, |w| turn_camera(w, 0.5, 2.6, -0.06));
+                do_soon(w, 76, |w| {
+                    light_note(w);
+                    log_walker(w, "353");
+                });
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "354_mail_catches_the_lamp",
+            // Night, crouched under Halfbell's gate lantern in a mail shirt and coif: the rings
+            // catch the lamp, the eye wide, "ARMOUR CATCHES THE LIGHT".
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                to_hour(w, 23.0);
+                for item in ["good_coat", "plain_hood"] {
+                    call(w, "rpg.unequip", json!({"item": item}));
+                }
+                for item in ["mail_shirt", "mail_coif"] {
+                    wear_for_tour(w, item);
+                }
+                crouch_soon(w);
+                under_the_gate_lamp(w);
+                do_soon(w, 56, light_note);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "355_dark_coat_under_the_lamp",
+            // The same lamp in the dark blue coat with the hood up: the eye half shut, "DARK
+            // CLOTHES".
+            enter: |w| {
+                close_menus(w);
+                stick_off(w);
+                for item in ["mail_shirt", "mail_coif"] {
+                    call(w, "rpg.unequip", json!({"item": item}));
+                }
+                for item in ["good_coat", "plain_hood"] {
+                    wear_for_tour(w, item);
+                }
+                crouch_soon(w);
+                under_the_gate_lamp(w);
+                do_soon(w, 56, light_note);
+            },
+            frames: 60,
+            check: None,
+        },
     ]
+}
+
+/// Plain work clothes and nothing over them (round 40).
+fn plain_for_tour(w: &mut World) {
+    for item in ["good_coat", "plain_hood", "mail_shirt", "mail_coif"] {
+        call(w, "rpg.unequip", json!({"item": item}));
+    }
+    wear_for_tour(w, "work_clothes");
+}
+
+/// The ground at `p`'s x and z.
+fn on_ground(w: &World, mut p: DVec3) -> DVec3 {
+    if let Some(h) = w
+        .get_resource::<engine::world::Ground>()
+        .and_then(|g| g.0.height(DVec3::new(p.x, p.y + 1000.0, p.z)))
+    {
+        p.y = h;
+    }
+    p
+}
+
+/// The tallest cover within 120 m of Halfbell's yard, and the way from it to the farm (round
+/// 40).
+fn grass_spot(w: &World) -> Option<(DVec3, DVec3)> {
+    let farm = w.resource::<stage::Site>().at(crate::halfbell::HALFBELL);
+    let spot = on_ground(w, crate::seen::tall_cover_near(w, farm, 120.0)?);
+    let to_farm = (farm - spot).with_y(0.0).normalize_or(DVec3::X);
+    Some((spot, to_farm))
+}
+
+/// The nearest open ground (nothing that hides a crouched body) `from`..`to` m from `around`.
+fn open_ground_near(w: &World, around: DVec3, from: f64, to: f64) -> Option<DVec3> {
+    let cover = w.get_resource::<engine::world::GroundCover>()?;
+    let g = &cover.grid;
+    let mut best: Option<(f64, DVec3)> = None;
+    for z in 0..g.height {
+        for x in 0..g.width {
+            let cell = g.data[(z * g.width + x) as usize];
+            if cell.hides(1.0) > 0.05 {
+                continue;
+            }
+            let c = g.origin + (DVec2::new(f64::from(x), f64::from(z)) + 0.5) * f64::from(g.cell);
+            let p = DVec3::new(c.x, around.y, c.y);
+            let d = p.distance(around);
+            if d < from || d > to || best.is_some_and(|(b, _)| d >= b) {
+                continue;
+            }
+            best = Some((d, p));
+        }
+    }
+    best.map(|(_, p)| on_ground(w, p))
+}
+
+/// A watchman walks past the hero eight meters off, across their front (round 40).
+fn walker_passes(w: &mut World, tag: &str) {
+    let Some(h) = hero(w) else { return };
+    let Some(feet) = crate::seen::feet_of(w, h) else {
+        return;
+    };
+    let Some((_, ahead)) = grass_spot(w) else {
+        return;
+    };
+    let across = DVec3::new(-ahead.z, 0.0, ahead.x);
+    let from = on_ground(w, feet + ahead * 8.0 - across * 9.0);
+    let to = on_ground(w, feet + ahead * 8.0 + across * 12.0);
+    let e = named(w, WALKER).or_else(|| watchman(w, WALKER, from, to - from));
+    let Some(e) = e else {
+        tracing::warn!("tour: {tag}: no watchman");
+        return;
+    };
+    if let Some(mut t) = w.get_mut::<Transform>(e) {
+        t.translation = from;
+    }
+    if let Some(mut b) = w.get_mut::<engine_npc::NpcBrain>(e) {
+        b.order = Some(engine_npc::NpcOrder::MoveTo { at: to });
+    }
+}
+
+/// The watchman of round 40's walk past.
+const WALKER: &str = "Aldo Fenn";
+
+/// Whether the watchman walking past took any notice, in the log.
+fn log_walker(w: &mut World, tag: &str) {
+    let Some(e) = named(w, WALKER) else { return };
+    let alert = w
+        .get::<engine_npc::NpcBrain>(e)
+        .map(|b| format!("{:?}", b.alert))
+        .unwrap_or_default();
+    let (lux, seen) = (
+        hero(w)
+            .and_then(|h| w.get::<engine::world::LightOnBody>(h))
+            .map_or(-1.0, |l| l.lux),
+        w.get_resource::<crate::sneak::LightOnYou>()
+            .map_or(-1.0, |l| l.seen),
+    );
+    tracing::info!(
+        "tour: {tag}: {WALKER} alert {alert}; light on body {lux:.2} lx, seen {seen:.2}"
+    );
+}
+
+/// Crouched under Halfbell's gate lantern, looking in (round 40).
+fn under_the_gate_lamp(w: &mut World) {
+    at_place_pitched(
+        w,
+        crate::halfbell::HALFBELL,
+        [-12.75, 0.0, 2.05],
+        [1.0, 0.0, -0.3],
+        2.2,
+        -0.1,
+    );
 }
 
 /// Pardons every region the law holds a bounty in (round 39's shots start clean).
@@ -9723,12 +9927,18 @@ fn guard_at_gate(w: &mut World) {
 fn light_note(w: &mut World) {
     if let Some(l) = w.get_resource::<crate::sneak::LightOnYou>() {
         tracing::info!(
-            "tour: light on you {:.2} lx (direct {:.2}, sky {:.2}, lamps {:.2}): visibility {:.2}",
+            "tour: light on you {:.2} lx (direct {:.2}, sky {:.2}, lamps {:.2}): visibility {:.2}; \
+             clothes x{:.2}, cover {:.2} ({:?}): seen {:.2} {:?}",
             l.lux,
             l.direct,
             l.sky,
             l.lamps,
-            l.visibility
+            l.visibility,
+            l.look,
+            l.cover,
+            l.cover_kind,
+            l.seen,
+            l.words
         );
     }
 }
