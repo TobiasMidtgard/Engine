@@ -496,7 +496,8 @@ pub(crate) fn brew_sounds(
             "acid" => (ev.target.or(ev.actor), Brew::AcidPoured),
             "lock_eaten" => (ev.target.or(ev.actor), Brew::LockEaten),
             "fell_asleep" => (ev.actor, Brew::FellAsleep),
-            "woke" => (ev.actor, Brew::Woke),
+            // Shaken awake in bed, the actor the waker: sleepers.rs hears it getting up.
+            "woke" if ev.item != "shaken" => (ev.actor, Brew::Woke),
             "blackroot_death" => (ev.actor, Brew::Blackroot),
             _ => continue,
         };

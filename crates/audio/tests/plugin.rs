@@ -8209,3 +8209,71 @@ fn a_whistling_arrow_howls_in_flight_a_fire_arrow_burns_and_a_water_arrow_bursts
     heard.sort();
     assert_eq!(heard, ["arrow.burst", "arrow.flame", "arrow.whistle"]);
 }
+
+#[test]
+fn a_sleeper_is_heard_lying_down_and_getting_up_and_one_shaken_awake_gasps_not_the_waker() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let sleep = |v: f32| {
+        let mut p = AnimationParams::default();
+        p.set("sleep", v);
+        p
+    };
+    let up = app
+        .world
+        .spawn((sleep(0.0), Transform::from_xyz(2.0, 0.0, -2.0)))
+        .id();
+    let abed = app
+        .world
+        .spawn((sleep(1.0), Transform::from_xyz(-2.0, 0.0, -2.0)))
+        .id();
+    let waker = app.world.spawn(Transform::from_xyz(-1.5, 0.0, -1.5)).id();
+    let mut heard: Vec<String> = Vec::new();
+    for f in 0..240 {
+        if f == 10 {
+            app.world
+                .get_mut::<AnimationParams>(up)
+                .unwrap()
+                .set("sleep", 1.0);
+        }
+        if f == 20 {
+            app.world
+                .get_mut::<AnimationParams>(abed)
+                .unwrap()
+                .set("sleep", 0.0);
+            app.world.write_message(StoryEvent {
+                kind: "woke".into(),
+                actor: Some(waker),
+                target: Some(abed),
+                item: "shaken".into(),
+                ..Default::default()
+            });
+        }
+        if f == 150 {
+            app.world
+                .get_mut::<AnimationParams>(up)
+                .unwrap()
+                .set("sleep", 0.0);
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .map(|c| c.name.clone())
+                .filter(|n| n.starts_with("sleep.") || n.starts_with("brews.")),
+        );
+    }
+    let n = |name: &str| heard.iter().filter(|h| *h == name).count();
+    assert_eq!(n("sleep.lay_down"), 1, "{heard:?}");
+    assert_eq!(n("sleep.shaken_up"), 1, "{heard:?}");
+    assert_eq!(n("sleep.got_up"), 1, "{heard:?}");
+    assert_eq!(
+        n("brews.woke"),
+        0,
+        "the gasp is the sleeper's, not the waker's: {heard:?}"
+    );
+}

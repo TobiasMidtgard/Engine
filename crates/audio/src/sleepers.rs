@@ -15,6 +15,15 @@
 //!   coat's rustle where a bed would creak) until it runs out, when they wake with a snort
 //!   and a sniff, or until a blow ([`DamageEvent`]) jerks them awake with a snort and a gasp.
 //!
+//! * **Into bed and out of it** (`sleep` crossing a half within [`BED_M`]): lying down (anim
+//!   `lie_down`, [`LIE_DOWN_S`]) is a weight dropped onto the straw tick, the frame taking it,
+//!   the legs up, the blanket pulled over and a sigh, and the breathing of sleep only from
+//!   [`ASLEEP_AFTER_S`] on; getting up (`get_out_of_bed`, [`OUT_OF_BED_S`]) is a snort and a
+//!   sniff, the blanket thrown back, the frame as they come up and swing the legs out, bare
+//!   feet on the boards, the bed let go and often a yawn. Shaken awake (the RPG's `woke`, item
+//!   `shaken`: the hero or a villager rousing the house) it starts with the bed rocked under
+//!   the waker's hands and a gasp, and ends in a hard breath, not a yawn.
+//!
 //! As the inns and cottages of Kingdom Come: Deliverance at night.
 
 use std::sync::OnceLock;
@@ -22,7 +31,7 @@ use std::sync::OnceLock;
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::animation::AnimationParams;
-use engine_world::{DamageEvent, MindEffect, MindKind};
+use engine_world::{DamageEvent, MindEffect, MindKind, StoryEvent};
 
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
@@ -39,6 +48,27 @@ pub const SLEEP_M: f64 = 14.0;
 pub const DROP_OFF_S: f64 = 2.5;
 /// At most this many sleepers heard at once (the nearest).
 pub const MOST_SLEEPERS: usize = 3;
+/// Getting in and out of bed heard within this, m.
+pub const BED_M: f64 = 12.0;
+/// Getting out of bed (anim's `get_out_of_bed`, `OUT_OF_BED_SECS`), s.
+pub const OUT_OF_BED_S: f32 = 2.0;
+/// Lying down (anim's `lie_down`), s.
+pub const LIE_DOWN_S: f32 = 2.4;
+/// One just lain down is heard breathing as the asleep do from this long after, s.
+pub const ASLEEP_AFTER_S: f64 = 3.4;
+/// Getting up waits this long for the story event saying they were shaken, s.
+const SHAKEN_WAIT_S: f64 = 0.12;
+/// No second getting in or out of bed for the same one within this, s.
+const BED_AGAIN_S: f64 = 3.0;
+// Getting up within the clip: up on the elbows, sat with the legs over, the feet down.
+const ON_ELBOWS_AT: f32 = 0.44;
+const LEGS_OUT_AT: f32 = 1.15;
+const FEET_DOWN_AT: [f32; 2] = [1.42, 1.62];
+const _: () = assert!(ON_ELBOWS_AT < LEGS_OUT_AT && FEET_DOWN_AT[1] < OUT_OF_BED_S);
+// Lying down: sat on the mattress (anim key 0.35 of 2.4 s), lying (2.4 s).
+const SAT_ON_BED_AT: f32 = 0.84;
+const _: () = assert!(SAT_ON_BED_AT < LIE_DOWN_S && (LIE_DOWN_S as f64) < ASLEEP_AFTER_S);
+
 /// Laid out this long in one voice (another follows while they sleep on), s.
 const LAID_S: f32 = 40.0;
 
@@ -255,6 +285,191 @@ pub(crate) fn waking_sound(fs: f32, who: u64, seed: u64, jerked: bool) -> Foley 
     f
 }
 
+/// A bed frame's joint creaking under a shift of weight, synthesized: `len` s, `amp` loud.
+fn creak(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, amp: f32) {
+    let fs = f.fs;
+    let rate = rng.range(30.0, 55.0);
+    f.squeal(
+        at,
+        ((len * rate) as u32).max(3),
+        rate,
+        amp,
+        modes(
+            fs,
+            rng.range(240.0, 420.0),
+            &[(1.0, 0.05, 1.0), (2.3, 0.03, 0.5)],
+        ),
+    );
+}
+
+/// The bedding: a recorded rustle, else straw and wool shoved about.
+fn bedding(f: &mut Foley, rec: &mut Rec, at: f32, rms: f32, max_s: f32) {
+    if !rec.take(f, "bed_turn", at, rms, max_s) {
+        let fs = f.fs;
+        let s = f.burst(
+            at,
+            max_s.min(1.0),
+            Biquad::bandpass(fs, 1_700.0, 0.6),
+            rms * 2.0,
+            0.15,
+        );
+        s.grains = 0.65;
+    }
+}
+
+/// The frame: a recorded creak, else a synthesized one.
+fn frame(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, rms: f32, max_s: f32) {
+    if !rec.take(f, "bed_creak", at, rms, max_s) {
+        creak(f, rng, at, max_s.min(0.6), rms * 2.5);
+    }
+}
+
+/// A bare foot set down on floorboards: a soft low thud and the board's tap.
+fn foot_down(f: &mut Foley, at: f32, amp: f32) {
+    let fs = f.fs;
+    f.burst(at, 0.09, Biquad::lowpass(fs, 220.0, 0.8), amp, 0.004);
+    f.burst(
+        at,
+        0.03,
+        Biquad::bandpass(fs, 1_100.0, 1.0),
+        amp * 0.15,
+        0.002,
+    );
+}
+
+/// Getting out of bed ([`OUT_OF_BED_S`] from `sleep` going down): woken of themselves, a snort
+/// and a sniff, the blanket thrown back, the frame as they come up and swing the legs out,
+/// bare feet on the boards, the bed let go, and often a yawn; `shaken` awake, the bed rocked
+/// under the waker's hands and a gasp first, and a hard breath out at the end.
+pub(crate) fn rise_sound(
+    fs: f32,
+    who: u64,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+    shaken: bool,
+    male: bool,
+) -> Foley {
+    let sleep = Sleep::of(who);
+    let mut t = Throat::of(sleep, who);
+    t.loud = t.loud.max(0.7);
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x5249_5345));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x6265_6473),
+    };
+    // A last snore cut off in a snort.
+    snore_in(&mut f, 0.0, 0.25, &t, &mut rng);
+    f.burst(0.24, 0.06, Biquad::lowpass(fs, 500.0, 0.8), 0.22, 0.005);
+    if shaken {
+        // Hands on the shoulder rocking it: the bedding shoved, the frame knocking.
+        for k in 0..3 {
+            let at = 0.05 + k as f32 * 0.2;
+            let s = f.burst(at, 0.15, Biquad::bandpass(fs, 1_400.0, 0.7), 0.05, 0.03);
+            s.grains = 0.6;
+            creak(&mut f, &mut rng, at + 0.03, 0.12, 0.035);
+        }
+        if !rec.take(&mut f, "gasp", 0.36, 0.035, 0.8) {
+            let g = f.burst(0.36, 0.35, Biquad::bandpass(fs, 1_600.0, 0.9), 0.14, 0.03);
+            g.glide = Some((1_300.0, 2_000.0, 0.9));
+        }
+    } else {
+        for k in 0..2 {
+            let s = f.burst(
+                0.45 + k as f32 * 0.17,
+                0.1,
+                Biquad::bandpass(fs, 2_600.0, 1.2),
+                0.05,
+                0.02,
+            );
+            s.wobble = 0.2;
+        }
+    }
+    // The blanket thrown back, up on the elbows, the legs swung out over the side.
+    bedding(&mut f, &mut rec, 0.15, 0.024, 1.1);
+    frame(&mut f, &mut rec, &mut rng, ON_ELBOWS_AT, 0.02, 0.8);
+    frame(&mut f, &mut rec, &mut rng, LEGS_OUT_AT, 0.016, 0.6);
+    // Bare feet on the boards, and the bed let go as they stand.
+    for at in FEET_DOWN_AT {
+        foot_down(&mut f, at + rng.range(-0.03, 0.03), 0.11);
+    }
+    creak(&mut f, &mut rng, OUT_OF_BED_S - 0.1, 0.35, 0.04);
+    if shaken {
+        // A hard breath out, wide awake.
+        let b = f.burst(
+            OUT_OF_BED_S + 0.1,
+            0.5,
+            Biquad::bandpass(fs, 900.0, 0.8),
+            0.05,
+            0.05,
+        );
+        b.glide = Some((1_000.0, 700.0, 0.8));
+        f.last(3.5);
+    } else if rng.range(0.0, 1.0) < 0.75 {
+        let at = OUT_OF_BED_S + 0.25;
+        let (own, other) = if male {
+            ("yawn_m", "yawn")
+        } else {
+            ("yawn", "yawn_f")
+        };
+        if !rec.take(&mut f, own, at, 0.026, 3.5) && !rec.take(&mut f, other, at, 0.026, 3.5) {
+            let low = if male { 1.0 } else { 1.5 };
+            let s = f.burst(at, 1.5, Biquad::bandpass(fs, 500.0 * low, 0.8), 0.045, 0.6);
+            s.glide = Some((450.0 * low, 900.0 * low, 0.7));
+            let s = f.burst(
+                at + 1.4,
+                1.1,
+                Biquad::bandpass(fs, 700.0 * low, 0.8),
+                0.035,
+                0.15,
+            );
+            s.glide = Some((800.0 * low, 400.0 * low, 0.6));
+        }
+        f.last(6.0);
+    } else {
+        f.last(3.0);
+    }
+    f
+}
+
+/// Lying down ([`LIE_DOWN_S`] from `sleep` going up): sat down on the straw tick with the frame
+/// taking the weight, the legs up and lying back, the blanket pulled over, and a sigh.
+pub(crate) fn lie_sound(
+    fs: f32,
+    who: u64,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let t = Throat::of(Sleep::of(who), who);
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x4c49_4544));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x7469_636b),
+    };
+    // Sat down: the weight on the tick, the straw crunching, the frame.
+    f.burst(
+        SAT_ON_BED_AT,
+        0.14,
+        Biquad::lowpass(fs, 200.0, 0.8),
+        0.12,
+        0.01,
+    );
+    bedding(&mut f, &mut rec, SAT_ON_BED_AT, 0.024, 0.9);
+    frame(&mut f, &mut rec, &mut rng, SAT_ON_BED_AT + 0.05, 0.02, 0.9);
+    // The legs up, lying back.
+    creak(&mut f, &mut rng, 1.75, 0.4, 0.035);
+    // The blanket pulled over, settled, and a sigh.
+    bedding(&mut f, &mut rec, LIE_DOWN_S - 0.3, 0.018, 1.4);
+    sigh(&mut f, LIE_DOWN_S + 0.4, &t);
+    f.last(4.6);
+    f
+}
+
 /// Turning over: the bed creaks, the bedding rustles.
 fn turn(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
     let fs = f.fs;
@@ -367,6 +582,14 @@ pub(crate) struct Sleepers {
     /// Those put to sleep: from when they sleep, and until when.
     spelled: Vec<(Entity, f64, f64)>,
     played: u64,
+    /// Those near with a `sleep` parameter: abed by it, and since when.
+    beds: Vec<(Entity, bool, f64)>,
+    /// Out of bed: from when, waiting on word that they were shaken.
+    rising: Vec<(Entity, f64)>,
+    /// Shaken awake (the RPG's `woke`, item `shaken`): when.
+    shaken: Vec<(Entity, f64)>,
+    /// Just lain down: when.
+    lain: Vec<(Entity, f64)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -376,7 +599,9 @@ pub(crate) fn sleeper_sounds(
     time: Res<Time>,
     mut minds: MessageReader<MindEffect>,
     mut blows: MessageReader<DamageEvent>,
+    mut stories: MessageReader<StoryEvent>,
     abed: Query<(Entity, Option<&AnimationParams>, &GlobalTransform)>,
+    looks: crate::speech::Looks,
     mut state: ResMut<Sleepers>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
@@ -476,8 +701,99 @@ pub(crate) fn sleeper_sounds(
             });
         }
     }
+    // Into bed and out of it.
+    for s in stories.read() {
+        if s.kind == "woke"
+            && s.item == "shaken"
+            && let Some(e) = s.target
+        {
+            state.shaken.push((e, now));
+        }
+    }
+    state.shaken.retain(|s| now - s.1 < 1.5);
+    state.lain.retain(|l| now - l.1 < ASLEEP_AFTER_S);
+    let mut beds: Vec<(Entity, bool, f64)> = Vec::new();
+    if running {
+        for (who, p, t) in &abed {
+            let Some(p) = p else { continue };
+            if t.translation().distance(ears) > BED_M {
+                continue;
+            }
+            let lying = p.get("sleep") > 0.5;
+            let mut since = now - BED_AGAIN_S;
+            if let Some(&(_, was, at)) = state.beds.iter().find(|b| b.0 == who) {
+                since = at;
+                if was != lying && now - at >= BED_AGAIN_S {
+                    since = now;
+                    if lying {
+                        state.lain.push((who, now));
+                        let seed = audio.next_seed();
+                        let f = lie_sound(fs, who.to_bits(), seed, &mut recordings, wait);
+                        let at = t.translation() + DVec3::Y * 0.5;
+                        let id = audio.play_boxed(
+                            Box::new(f),
+                            PlayOptions::at(at)
+                                .range(1.0, BED_M as f32 * 1.2)
+                                .follow(who),
+                        );
+                        if !id.is_none() {
+                            cues.write(AudioCue {
+                                voice: id,
+                                position: Some(at),
+                                name: "sleep.lay_down".into(),
+                                loudness: 0.08,
+                            });
+                        }
+                    } else {
+                        state.rising.push((who, now));
+                    }
+                } else if was != lying {
+                    // Too soon again: taken as it is, heard next time.
+                    since = at;
+                }
+            }
+            beds.push((who, lying, since));
+        }
+    }
+    state.beds = beds;
+    let rising = std::mem::take(&mut state.rising);
+    for (who, from) in rising {
+        if now - from < SHAKEN_WAIT_S {
+            state.rising.push((who, from));
+            continue;
+        }
+        let Ok((_, _, t)) = abed.get(who) else {
+            continue;
+        };
+        let shaken = state.shaken.iter().any(|s| s.0 == who);
+        let male = crate::speech::look_of(&looks, who)
+            .map_or(who.to_bits().is_multiple_of(2), |(sex, _)| sex >= 0.5);
+        let seed = audio.next_seed();
+        let f = rise_sound(fs, who.to_bits(), seed, &mut recordings, wait, shaken, male);
+        let at = t.translation() + DVec3::Y * 0.5;
+        let id = audio.play_boxed(
+            Box::new(f),
+            PlayOptions::at(at)
+                .range(1.0, BED_M as f32 * 1.2)
+                .gain_db(if shaken { 2.0 } else { 0.0 })
+                .follow(who),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: if shaken {
+                    "sleep.shaken_up"
+                } else {
+                    "sleep.got_up"
+                }
+                .into(),
+                loudness: 0.08,
+            });
+        }
+    }
     for (_, who, at, bed) in near {
-        if state.heard.iter().any(|h| h.0 == who) {
+        if state.heard.iter().any(|h| h.0 == who) || state.lain.iter().any(|l| l.0 == who) {
             continue;
         }
         let seed = audio.next_seed();
