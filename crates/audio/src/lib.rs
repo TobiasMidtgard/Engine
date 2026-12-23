@@ -91,6 +91,7 @@ pub mod landing;
 pub mod laundry;
 pub mod layers;
 pub mod limewash;
+pub mod limping;
 pub mod market;
 pub mod merry;
 pub mod mighty;
@@ -330,6 +331,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<hobbled::Hobblings>()
             .init_resource::<disarmed::Drops>()
             .init_resource::<bleeding::Bleedings>()
+            .init_resource::<limping::Limps>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -534,6 +536,7 @@ impl Plugin for AudioPlugin {
                                 hobbled::hobbled_sounds,
                                 disarmed::dropped_sounds,
                                 bleeding::bleeding_sounds,
+                                limping::limp_sounds,
                             ),
                                     ),
                                 ),
@@ -1037,7 +1040,7 @@ pub struct AudioSettings {
     /// The hurt tended: a body dragged clear by the armpits, turned over, helped up and walked
     /// on, carried on a stretcher (`rescue.rs`); captives hauled up, marched off and cut free
     /// (`captives.rs`); the badly hurt sinking down, breathing hard, dying and getting up
-    /// (`wounded.rs`).
+    /// (`wounded.rs`); a bad leg's foot scuffing as it limps (`limping.rs`).
     pub rescue: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).

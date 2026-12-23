@@ -9549,3 +9549,37 @@ fn a_bleeding_body_drips_close_by_until_it_clots_and_one_far_off_is_not_heard() 
     }
     assert_eq!(app.world.resource::<Bleedings>().heard(), 0);
 }
+
+#[test]
+fn only_the_bad_legs_steps_scuff() {
+    use engine_audio::limping::Limps;
+    use engine_world::animation::{AnimationEvent, AnimationParams};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut lame = AnimationParams::default();
+    lame.set("lame_r", 1.0);
+    let limper = app
+        .world
+        .spawn((lame, Transform::from_xyz(1.0, 0.0, -2.0)))
+        .id();
+    let walker = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(-1.0, 0.0, -2.0),
+        ))
+        .id();
+    app.update();
+    for k in 0..6 {
+        for who in [limper, walker] {
+            app.world.write_message(AnimationEvent {
+                entity: who,
+                name: "footstep".into(),
+                bone: Some(if k % 2 == 0 { "foot_l" } else { "foot_r" }.into()),
+            });
+        }
+        app.update();
+    }
+    assert_eq!(app.world.resource::<Limps>().heard(), 3);
+}
