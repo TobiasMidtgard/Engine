@@ -36,6 +36,9 @@ pub enum FootKind {
     None,
 }
 
+/// A walker never steps off a drop deeper than this (meters): it keeps to the edge.
+pub const LEDGE_M: f64 = 1.2;
+
 /// Footstep settings for the fallback mover.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -301,9 +304,10 @@ pub(crate) fn fallback_move(
             new_pos =
                 world.resolve_overlap(pos, new_pos, motor.radius, motor.height, motor.step_height);
             let mut surface = world.surface_height(new_pos, pos.y, motor.step_height, &ground);
-            // Not off the edge into deep water by walking: at a deck's, a bridge's or a quay's
-            // lip it slides along the edge (or stops), as a careful walker does. (A blow or a
-            // dash may still put it in; one already swimming swims.)
+            // Not off the edge into deep water, nor off a drop deeper than a ledge, by walking:
+            // at a deck's, a bridge's or a quay's lip it slides along the edge (or stops), as a
+            // careful walker does. (A blow or a dash may still put it over; one already
+            // swimming swims.)
             if surface < pos.y - motor.step_height as f64
                 && !dashing
                 && shove == Vec3::ZERO
@@ -315,10 +319,11 @@ pub(crate) fn fallback_move(
                         .is_some_and(|w| w.surface_height - s > motor.height as f64 * 0.5)
                 };
                 let swimming = water.submersion(pos + DVec3::Y * (motor.height as f64 * 0.6)) > 0.0;
-                if !swimming && deep(new_pos, surface) {
+                let over = |p: DVec3, s: f64| deep(p, s) || pos.y - s > LEDGE_M;
+                if !swimming && over(new_pos, surface) {
                     let floor = |p: DVec3| {
                         let s = world.surface_height(p, pos.y, motor.step_height, &ground);
-                        (s >= pos.y - motor.step_height as f64 || !deep(p, s)).then_some(s)
+                        (s >= pos.y - motor.step_height as f64 || !over(p, s)).then_some(s)
                     };
                     let along_x = DVec3::new(new_pos.x, pos.y, pos.z);
                     let along_z = DVec3::new(pos.x, pos.y, new_pos.z);

@@ -370,3 +370,40 @@ fn a_promenade_on_a_ring_keeps_its_strollers_along_the_curve_and_at_its_own_stal
         .count();
     assert!(walked >= 12, "{walked} of 24 strolled along");
 }
+
+#[test]
+fn on_a_deck_high_over_the_street_nobody_walks_off_its_edge_not_even_in_a_fright() {
+    let mut app = app();
+    // A deck 40 by 6 m with its top 12 m up, no railing that stops anyone; the crowd's box
+    // runs right to its edges, and its ways out are down in the street either side. The
+    // player watches from the street 90 m off (the crowd steers less often out there).
+    app.world.spawn((
+        Transform::from_xyz(0.0, 11.75, 0.0),
+        engine_world::physics::Collider::cuboid(Vec3::new(20.0, 0.25, 3.0)),
+    ));
+    app.world.spawn((
+        Transform::from_xyz(0.0, 12.0, 0.0),
+        CrowdDistrict {
+            name: "deck".into(),
+            half: DVec2::new(19.0, 2.6),
+            count: 30,
+            seed: 5,
+            exits: vec![DVec3::new(0.0, 0.0, -30.0), DVec3::new(0.0, 0.0, 30.0)],
+            ..Default::default()
+        },
+    ));
+    player(&mut app, DVec3::new(0.0, 1.7, 90.0));
+    app.update_n(2);
+    assert_eq!(people(&mut app).len(), 30);
+    app.update_n(60 * 30);
+    let fell = |app: &mut App| people(app).iter().filter(|p| p.1.y < 11.0).count();
+    assert_eq!(fell(&mut app), 0, "walked off the deck");
+    // A shot: they run for the ways out, and stop at the edge.
+    app.world.write_message(NoiseEvent {
+        position: DVec3::new(0.0, 13.0, 0.0),
+        radius: 120.0,
+        source: None,
+    });
+    app.update_n(60 * 15);
+    assert_eq!(fell(&mut app), 0, "ran off the deck");
+}

@@ -92,6 +92,8 @@ const ARC_STROLL_M: f64 = 45.0;
 /// it steps up or down there (stairs are less).
 const EDGE_LOOK_M: [f32; 2] = [0.6, 1.1];
 const EDGE_STEP_M: f64 = 0.75;
+/// ... and what it may step up onto there (the mover's step, m).
+const STEP_UP_M: f32 = 0.4;
 
 /// Grid chunks the edge check may work out a step (the rest wait: nobody steps where the
 /// ground isn't known).
@@ -108,11 +110,19 @@ fn footing(w: &mut CrowdWorld, builds: &mut usize, from: DVec3, to: DVec3) -> bo
         w.nav.ctx(&w.world, &w.ground, &w.water).sample(probe);
         got = w.nav.peek(probe);
     }
+    // (The grid's cell may still be the deck's where its edge cuts through it: the very
+    // surface underfoot there, as the mover finds it.)
     got.is_some_and(|(h, _)| (h - from.y).abs() <= EDGE_STEP_M)
+        && w.world
+            .surface_height_with(to, from.y, STEP_UP_M, &w.ground, &mut w.near)
+            >= from.y - EDGE_STEP_M
 }
 
 /// The stalls a district's strollers go to: those in it or this near it (m).
 const STALL_OUT_M: f64 = 10.0;
+/// ... and at most this far above or below its floor (m): a counter in the street under a
+/// deck is no stall for those on it.
+const STALL_RISE_M: f64 = 2.5;
 /// Path plans a step at most (the rest wait their turn).
 const PLANS_PER_STEP: usize = 6;
 
@@ -659,6 +669,8 @@ pub(crate) struct CrowdWorld<'w, 's> {
     storm: Option<Res<'w, crate::storm::Storm>>,
     showers: Option<Res<'w, crate::showers::Showers>>,
     spells: Query<'w, 's, &'static crate::minds::Spellbound>,
+    /// Scratch for the obstacles under a footing.
+    near: Local<'s, Vec<u32>>,
 }
 
 type AgentItem<'a> = (
@@ -1073,7 +1085,10 @@ pub(crate) fn move_crowds(
                                 .then(|| {
                                     stalls
                                         .iter()
-                                        .filter(|(p, _)| district.outside(center, *p) < STALL_OUT_M)
+                                        .filter(|(p, _)| {
+                                            district.outside(center, *p) < STALL_OUT_M
+                                                && (p.y - center.y).abs() < STALL_RISE_M
+                                        })
                                         .collect::<Vec<_>>()
                                 })
                                 .filter(|n| !n.is_empty())

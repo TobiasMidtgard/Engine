@@ -739,13 +739,25 @@ impl TacticalWorld {
     /// high above the ground (an upper floor, a bridge, a loft). Obstacles more than `climb`
     /// meters above `feet` are ignored.
     pub fn surface_height(&self, p: DVec3, feet: f64, climb: f32, ground: &Ground) -> f64 {
+        self.surface_height_with(p, feet, climb, ground, &mut Vec::new())
+    }
+
+    /// [`Self::surface_height`], with a scratch list kept by the caller (no allocation once
+    /// it has grown).
+    pub fn surface_height_with(
+        &self,
+        p: DVec3,
+        feet: f64,
+        climb: f32,
+        ground: &Ground,
+        near: &mut Vec<u32>,
+    ) -> f64 {
         let g = ground
             .height(DVec3::new(p.x, feet + climb as f64 + 0.01, p.z))
             .unwrap_or(feet);
         let mut h = g;
-        let mut near = Vec::new();
-        self.obstacles_near(DVec2::new(p.x, p.z), DVec2::new(p.x, p.z), &mut near);
-        for &i in &near {
+        self.obstacles_near(DVec2::new(p.x, p.z), DVec2::new(p.x, p.z), near);
+        for &i in near.iter() {
             if let Some((top, bottom)) = self.obstacles[i as usize].vertical_span(p.x, p.z)
                 && top > h
                 && top <= feet + climb as f64 + 0.01
