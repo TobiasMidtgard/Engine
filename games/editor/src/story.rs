@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 24] = [
+    let sections: [Section; 25] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2822,6 +2822,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         necro_panel,
         rev_panel,
         con_panel,
+        sa_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -13018,6 +13019,353 @@ fn con_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              who hear it. Downham court rolls: three men presented for not keeping the watch \
              after the constable's summons (1363); two constables amerced for gathering money \
              for stocks and keeping it (1412).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// The shrine ale (Round 71): the roof and what is in hand toward it, the houses asked, the
+/// day on the green (the barrels, the King, the games, the football), the King's box, the
+/// count.
+fn sa_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::shrine_ale::{ShrineAle, asking, defs, short_chits};
+    let Some(s) = world.get_resource::<ShrineAle>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.began && s.asked.is_empty() && !s.opened && !asking(world)) {
+        return;
+    }
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The shrine ale")).response;
+    if tab.scroll_to.as_deref() == Some("shrine_ale") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let malt = Color32::from_rgb(0xd8, 0xa8, 0x5a);
+    let leaf = Color32::from_rgb(0x8c, 0xc0, 0x6a);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    // The roof: what is in hand toward it, as a bar.
+    let so_far = s.so_far(&d);
+    frame(
+        Color32::from_rgb(0x14, 0x12, 0x0c),
+        Color32::from_rgb(0x8a, 0x74, 0x46),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("The shrine's roof")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "lets the rain in on the altar; the thatcher wants {} chits",
+                    d.roof
+                ))
+                .size(12.5)
+                .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            let (t, c) = match (s.counted, s.roof.as_str()) {
+                (true, "mended") => ("counted: the roof paid for", ODDS_GOOD),
+                (true, _) => ("counted: half a roof", ODDS_BAD),
+                _ if s.opened => ("the ale open on the green", malt),
+                _ => ("gathering for the ale", WHEN),
+            };
+            pill(ui, t, c);
+        });
+        ui.label(
+            RichText::new(format!(
+                "On the green on day {}, {} to {}; the wardens {}.",
+                d.day,
+                engine_script::case::hour_words(d.open_h()),
+                engine_script::case::hour_words(d.close_h()),
+                d.wardens.join(" and ")
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        ui.add_space(4.0);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 16.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, 3.0, Color32::from_rgb(0x2a, 0x24, 0x1a));
+        let part = |n: u64| (n as f32 / d.roof.max(1) as f32).min(1.0) * rect.width();
+        let mut x = rect.left();
+        for (n, col) in [
+            (s.pence, Color32::from_rgb(0xc8, 0xb0, 0x70)),
+            (s.takings(&d), malt),
+            (s.fees, Color32::from_rgb(0x9a, 0x8a, 0xc8)),
+            (
+                if s.counted {
+                    s.total.saturating_sub(s.pence + s.takings(&d) + s.fees)
+                } else {
+                    s.handed_chits
+                },
+                leaf,
+            ),
+        ] {
+            let wpx = part(n).min(rect.right() - x);
+            if wpx > 0.0 {
+                p.rect_filled(
+                    egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(wpx, 16.0)),
+                    2.0,
+                    col,
+                );
+                x += wpx;
+            }
+        }
+        p.rect_stroke(
+            rect,
+            3.0,
+            egui::Stroke::new(1.0, Color32::from_rgb(0x8a, 0x74, 0x46)),
+            egui::StrokeKind::Inside,
+        );
+        ui.label(
+            RichText::new(format!(
+                "{so_far} of {} chits: {} pence from the houses, {} from the ale, {} from the \
+                 games, {} from the King's box",
+                d.roof,
+                s.pence,
+                s.takings(&d),
+                s.fees,
+                if s.counted {
+                    s.total.saturating_sub(s.pence + s.takings(&d) + s.fees)
+                } else {
+                    s.handed_chits
+                }
+            ))
+            .size(11.5)
+            .color(theme::TEXT_DIM),
+        );
+    });
+    // Round the houses.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x6a, 0x5a, 0x3a),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Round the houses for malt and pence")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for h in &d.houses {
+            let (mark, col, words) = if s.refused.contains(&h.who) {
+                ("×", ODDS_BAD, "gave nothing".to_string())
+            } else if s.asked.contains(&h.who) {
+                let w = match h.gives.as_str() {
+                    "malt" => format!("a measure of malt ({} quarts more)", d.malt_quarts),
+                    "more" => "three pence".to_string(),
+                    _ => "a penny".to_string(),
+                };
+                ("✔", ODDS_GOOD, w)
+            } else {
+                ("·", theme::TEXT_DIM, "not asked".to_string())
+            };
+            row(ui, mark, col, &h.who, &words);
+        }
+        let (mark, col, words) = if s.bower {
+            ("✔", leaf, "green boughs cut and the bower up on the green")
+        } else if s.boughs_cut {
+            ("·", leaf, "green boughs cut; bring them to the wardens")
+        } else {
+            (
+                "·",
+                theme::TEXT_DIM,
+                "green boughs for the bower, at the woodline",
+            )
+        };
+        row(ui, mark, col, "", words);
+    });
+    // The day on the green.
+    if s.opened {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x10, 0x12, 0x0c),
+            Color32::from_rgb(0x6a, 0x7a, 0x3a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("The day on the green")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            row(
+                ui,
+                "·",
+                malt,
+                "",
+                &format!(
+                    "{} quarts brewed: {} sold, {} to you, {} spilled, {} left",
+                    d.brew(s.malt),
+                    s.sold,
+                    s.bought,
+                    s.spilled,
+                    s.left(&d)
+                ),
+            );
+            match s.king.as_str() {
+                "" => row(
+                    ui,
+                    "·",
+                    theme::TEXT_DIM,
+                    "",
+                    "the King not named yet (noon)",
+                ),
+                "you" => row(
+                    ui,
+                    "»",
+                    SPEAKER,
+                    "",
+                    "you are King of the ale, crowned with leaves",
+                ),
+                k => row(ui, "»", ink, k, "King of the ale"),
+            }
+            for (which, words) in [("butts", "at the butts"), ("ring", "in the ring")] {
+                let Some(g) = d.game(which) else { continue };
+                let result = if which == "butts" { &s.butts } else { &s.ring };
+                let (mark, col, t) = match result.as_str() {
+                    "won" => ("✔", ODDS_GOOD, format!("you beat {} {words}", g.rival)),
+                    "lost" => ("×", ODDS_BAD, format!("{} beat you {words}", g.rival)),
+                    _ => (
+                        "·",
+                        theme::TEXT_DIM,
+                        format!(
+                            "{words} from {}: a penny, {} chits to whoever beats {}",
+                            engine_script::case::hour_words(g.h),
+                            g.prize,
+                            g.rival
+                        ),
+                    ),
+                };
+                row(ui, mark, col, "", &t);
+            }
+            let (mark, col, t) = match s.football.as_str() {
+                "kicking" => ("!", WHEN, "football by the trestles"),
+                "stopped" => ("✔", ODDS_GOOD, "you sent the football off the green"),
+                "joined" => ("×", ODDS_BAD, "you kicked it, and the trestle went over"),
+                "over" => ("×", ODDS_BAD, "the football put the trestle over"),
+                _ => ("·", theme::TEXT_DIM, "the young, and their bladder ball"),
+            };
+            row(ui, mark, col, "", t);
+        });
+    }
+    // The King's box.
+    if s.king_you() {
+        ui.add_space(6.0);
+        frame(
+            Color32::from_rgb(0x0e, 0x12, 0x10),
+            Color32::from_rgb(0x4a, 0x7a, 0x5a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("The King's box, round Halfbell")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            for g in &d.gather.givers {
+                let given = s.box_given.contains(&g.who);
+                row(
+                    ui,
+                    if given { "✔" } else { "·" },
+                    if given { ODDS_GOOD } else { theme::TEXT_DIM },
+                    &g.who,
+                    &if given {
+                        format!("put {} in the box", g.gives)
+                    } else {
+                        "not asked".to_string()
+                    },
+                );
+            }
+            let (mark, col, t) = match s.handed.as_str() {
+                "all" => (
+                    "✔",
+                    ODDS_GOOD,
+                    format!("you handed in all {} chits", s.handed_chits),
+                ),
+                "short" => (
+                    "×",
+                    ODDS_BAD,
+                    format!(
+                        "you handed in {} and kept {}{}",
+                        s.handed_chits,
+                        s.kept,
+                        if s.short_known {
+                            "; Halfbell knew what it gave"
+                        } else {
+                            ""
+                        }
+                    ),
+                ),
+                _ => (
+                    "·",
+                    theme::TEXT_DIM,
+                    format!(
+                        "{} in the box; hand it to {} (or {} and keep the rest)",
+                        s.box_chits,
+                        d.warden(),
+                        short_chits(&s)
+                    ),
+                ),
+            };
+            row(ui, mark, col, "", &t);
+        });
+    }
+    ui.label(
+        RichText::new(
+            "Churchwardens paid for the church's fabric with ales: malt and pence gathered, \
+             ale sold on the green with games, a bower of green boughs and a King for the day \
+             (Berkshire churchwardens' accounts; the Robin Hood ales, Exeter 1426-27). Edward \
+             III had men shoot at the butts on holy days and forbade football in 1363.",
         )
         .italics()
         .size(11.5)

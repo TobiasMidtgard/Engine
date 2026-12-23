@@ -9100,3 +9100,1853 @@ fn con_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------------------------------------------
+// Round 71: the shrine ale (shrine_ale.rs). The wardens go round the houses for malt and pence
+// and want green boughs for a bower; on Rest day the ale is sold on the green with a garland
+// pole, the young crown a King of the ale who carries the box round Halfbell, a penny at the
+// butts and the ring, football by the trestles, and at seven the count against the shrine's
+// roof.
+
+const SA_YARN: &str = "dialogue/shared/shrine_ale.yarn";
+/// The green laid over the yard's open south-east corner (SHOT-ONLY), and its size.
+const SA_GREEN: DVec3 = DVec3::new(13.2, 0.0, 14.6);
+const SA_GREEN_SIZE: (f64, f64) = (13.4, 11.6);
+/// The shrine on the green's west edge, its thatch letting the rain in (SHOT-ONLY); Mother
+/// Agnet beside it and the player before her.
+const SA_SHRINE: DVec3 = DVec3::new(8.4, 0.0, 17.6);
+const SA_AGNET_SHRINE: DVec3 = DVec3::new(11.05, 0.0, 16.1);
+const SA_AT_SHRINE: DVec3 = DVec3::new(10.0, 0.6, 15.15);
+/// The ale's trestle on the green's north edge, the barrels behind it, the wardens.
+const SA_TRESTLE: DVec3 = DVec3::new(11.2, 0.0, 11.3);
+const SA_AGNET: DVec3 = DVec3::new(10.8, 0.0, 10.55);
+const SA_ORM: DVec3 = DVec3::new(12.15, 0.0, 10.6);
+const SA_AT_TRESTLE: DVec3 = DVec3::new(11.15, 0.6, 12.45);
+/// The bower of green boughs, east, the King's seat under it; where the boughs are brought.
+const SA_BOWER: DVec3 = DVec3::new(15.9, 0.0, 12.3);
+const SA_KING_AT: DVec3 = DVec3::new(15.75, 0.6, 12.75);
+const SA_AGNET_BOUGHS: DVec3 = DVec3::new(14.45, 0.0, 15.6);
+const SA_AT_BOUGHS: DVec3 = DVec3::new(13.25, 0.6, 14.75);
+/// The garland pole toward the green's south-west, by the shrine (its ribbons clear of the
+/// games' sight lines).
+const SA_POLE: DVec3 = DVec3::new(11.2, 0.0, 18.6);
+/// The butts in the far corner (facing the mark), and the mark the archers shoot from.
+const SA_BUTTS: DVec3 = DVec3::new(18.6, 0.0, 19.0);
+const SA_MARK: DVec3 = DVec3::new(15.3, 0.0, 16.1);
+/// The wrestling ring, west.
+const SA_RING: DVec3 = DVec3::new(9.4, 0.0, 14.4);
+const SA_RING_R: f64 = 1.9;
+/// Where the young kick the bladder, by the trestle's end.
+/// The bladder ball in the air between Kit and Pell (a kick caught), and where it lies after.
+const SA_BALL: DVec3 = DVec3::new(12.9, 0.55, 12.85);
+const SA_BALL_DOWN: DVec3 = DVec3::new(12.55, 0.14, 13.45);
+const SA_DAY: u64 = 41;
+/// Where the Valley stands on the green on the ale's day (SHOT-ONLY: their walks skipped),
+/// and what they face.
+const SA_CROWD: [(&str, DVec3, DVec3); 12] = [
+    ("Garr Holm", DVec3::new(10.15, 0.0, 12.75), SA_TRESTLE),
+    ("Wenna Kell", DVec3::new(12.75, 0.0, 12.6), SA_TRESTLE),
+    ("Harl Brand", DVec3::new(10.8, 0.0, 13.95), SA_TRESTLE),
+    ("Corin Wainer", DVec3::new(14.1, 0.0, 13.7), SA_POLE),
+    ("Imke Dunmore", DVec3::new(15.1, 0.0, 14.3), SA_BOWER),
+    ("Gerda Lowe", DVec3::new(8.5, 0.0, 12.2), SA_TRESTLE),
+    ("Kit Fenn", DVec3::new(10.2, 0.0, 16.55), SA_POLE),
+    ("Pell Wainer", DVec3::new(12.6, 0.0, 16.85), SA_POLE),
+    ("Edric Holm", DVec3::new(11.45, 0.0, 16.2), SA_POLE),
+    ("Tam Kell", DVec3::new(16.5, 0.0, 16.9), SA_BUTTS),
+    ("Ostrow", DVec3::new(8.6, 0.0, 15.6), SA_RING),
+    ("Brannoc Tull", DVec3::new(10.3, 0.0, 15.75), SA_RING),
+];
+/// The folk the yard lacks (talkers with stand-in bodies), parked off-shot.
+const SA_FOLK: [(&str, &str, u32); 14] = [
+    ("Mother Agnet", "keeper", 0x5a4a6a),
+    ("Orm Saddler", "saddler", 0x7a5a3a),
+    ("Wenna Kell", "innkeeper", 0x8a5a5a),
+    ("Harl Brand", "carter", 0x5a6a7a),
+    ("Imke Dunmore", "householder", 0x9a8a6a),
+    ("Tam Kell", "archer", 0x4a6a3a),
+    ("Pim Hale", "householder", 0x7a6a4a),
+    ("Corran Pike", "watch", 0x4a4a5a),
+    ("Maddy Croft", "brewer", 0xa07050),
+    ("Ostrow", "farmer", 0x6a5a3a),
+    ("Kit Fenn", "youth", 0xa04a3a),
+    ("Pell Wainer", "youth", 0x3a6aa0),
+    ("Edric Holm", "youth", 0xb09a3a),
+    ("Brannoc Tull", "potter", 0x7a5a44),
+];
+
+fn sa_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in SA_FOLK.iter().enumerate() {
+        if named_entity(world, name).is_some() {
+            continue;
+        }
+        let feet = DVec3::new(170.0 + 2.0 * i as f64, 0.0, 70.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// A rod from `a` to `b` (SHOT-ONLY): a post, a rope, a ribbon, an arrow.
+fn sa_rod(world: &mut World, name: &str, a: DVec3, b: DVec3, r: f32, m: StandardMaterial) {
+    let d = b - a;
+    let len = d.length().max(1e-3);
+    necro_part(
+        world,
+        name,
+        (a + b) * 0.5,
+        Quat::from_rotation_arc(Vec3::Y, (d / len).as_vec3()),
+        Vec3::ONE,
+        Shape::Cylinder {
+            radius: r,
+            height: len as f32,
+            segments: 0,
+        },
+        m,
+    );
+}
+
+fn sa_leaf(i: usize) -> StandardMaterial {
+    let greens = [0x4a7a2e, 0x5c8a34, 0x3c6a28, 0x6a9a3c, 0x527e30];
+    StandardMaterial::hex(greens[i % greens.len()]).with_roughness(0.85)
+}
+
+/// The green and the shrine (SHOT-ONLY), there before the ale: grass over the yard's corner, a
+/// stone shrine with a cross under a little gabled thatch, a hole torn in its south side.
+fn sa_props_base(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The ale's green").is_some() {
+        return;
+    }
+    let grass = StandardMaterial::preset(MaterialPreset::Grass).with_triplanar_world();
+    let rock = StandardMaterial::preset(MaterialPreset::Rock).with_triplanar_world();
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let thatch = StandardMaterial::hex(0x8a7448).with_roughness(1.0);
+    let one = Vec3::ONE;
+    let cube = |x: f64, y: f64, z: f64| Shape::Cuboid {
+        size: [x as f32, y as f32, z as f32],
+    };
+    let (gx, gz) = SA_GREEN_SIZE;
+    necro_part(
+        world,
+        "The ale's green",
+        SA_GREEN + DVec3::Y * 0.012,
+        Quat::IDENTITY,
+        one,
+        cube(gx, 0.02, gz),
+        grass,
+    );
+    let s = SA_SHRINE;
+    necro_part(
+        world,
+        "The ale's shrine",
+        s + DVec3::Y * 0.6,
+        Quat::IDENTITY,
+        one,
+        cube(0.8, 1.2, 0.55),
+        rock,
+    );
+    necro_part(
+        world,
+        "The ale's shrine altar",
+        s + DVec3::new(0.0, 0.42, -0.42),
+        Quat::IDENTITY,
+        one,
+        cube(0.7, 0.08, 0.3),
+        rock,
+    );
+    // Four corner posts holding the thatch over the stone.
+    for (i, (dx, dz)) in [(-0.62, -0.42), (0.62, -0.42), (-0.62, 0.62), (0.62, 0.62)]
+        .into_iter()
+        .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("The ale's shrine post {}", i + 1),
+            s + DVec3::new(dx, 0.85, dz),
+            Quat::IDENTITY,
+            one,
+            cube(0.08, 1.7, 0.08),
+            wood,
+        );
+    }
+    // The thatch: two halves of three pieces each, the north half's middle piece gone.
+    for side in [-1.0f64, 1.0] {
+        for k in 0..3 {
+            if side < 0.0 && k == 1 {
+                continue;
+            }
+            let x = -0.5 + k as f64 * 0.5;
+            necro_part(
+                world,
+                &format!(
+                    "The ale's shrine thatch {}{}",
+                    if side > 0.0 { "s" } else { "n" },
+                    k
+                ),
+                s + DVec3::new(x, 1.93, 0.1 + side * 0.36),
+                Quat::from_rotation_x(side as f32 * 0.62),
+                one,
+                cube(0.5, 0.09, 0.86),
+                thatch,
+            );
+        }
+    }
+    // The torn edge hanging into the hole, and the wet stone under it.
+    necro_part(
+        world,
+        "The ale's shrine thatch, torn",
+        s + DVec3::new(0.05, 1.72, -0.38),
+        Quat::from_rotation_x(-1.2) * Quat::from_rotation_z(0.3),
+        one,
+        cube(0.32, 0.05, 0.3),
+        thatch,
+    );
+    necro_part(
+        world,
+        "The ale's shrine, wet",
+        s + DVec3::new(0.0, 0.465, -0.44),
+        Quat::IDENTITY,
+        one,
+        cube(0.4, 0.005, 0.22),
+        StandardMaterial::hex(0x2a2a2e).with_roughness(0.15),
+    );
+    necro_part(
+        world,
+        "The ale's shrine cross",
+        s + DVec3::new(0.0, 1.45, 0.0),
+        Quat::IDENTITY,
+        one,
+        cube(0.07, 0.5, 0.07),
+        wood,
+    );
+    necro_part(
+        world,
+        "The ale's shrine cross arm",
+        s + DVec3::new(0.0, 1.56, 0.0),
+        Quat::IDENTITY,
+        one,
+        cube(0.32, 0.06, 0.07),
+        wood,
+    );
+}
+
+/// The bower of green boughs (SHOT-ONLY): four peeled posts, a roof of leafy boughs heaped on
+/// a frame, boughs hanging at the sides, the King's bench under it.
+fn sa_bower(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The bower post 1").is_some() {
+        return;
+    }
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let b = SA_BOWER;
+    for (i, (dx, dz)) in [(-1.0, -0.85), (1.0, -0.85), (-1.0, 0.85), (1.0, 0.85)]
+        .into_iter()
+        .enumerate()
+    {
+        sa_rod(
+            world,
+            &format!("The bower post {}", i + 1),
+            b + DVec3::new(dx, 0.0, dz),
+            b + DVec3::new(dx, 2.35, dz),
+            0.06,
+            bark,
+        );
+    }
+    for (i, (a, c)) in [
+        (DVec3::new(-1.0, 2.3, -0.85), DVec3::new(1.0, 2.3, -0.85)),
+        (DVec3::new(-1.0, 2.3, 0.85), DVec3::new(1.0, 2.3, 0.85)),
+        (DVec3::new(-1.0, 2.3, -0.85), DVec3::new(-1.0, 2.3, 0.85)),
+        (DVec3::new(1.0, 2.3, -0.85), DVec3::new(1.0, 2.3, 0.85)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        sa_rod(
+            world,
+            &format!("The bower rail {}", i + 1),
+            b + a,
+            b + c,
+            0.045,
+            bark,
+        );
+    }
+    // The boughs heaped on the roof: clumps of leaves, uneven, overhanging the rails.
+    let mut n = 0;
+    for ix in 0..7 {
+        for iz in 0..5 {
+            let h = (ix * 7 + iz * 13) % 11;
+            let x = -1.15 + ix as f64 * 0.38 + (h % 3) as f64 * 0.05;
+            let z = -1.0 + iz as f64 * 0.5 + (h % 4) as f64 * 0.04;
+            let r = 0.26 + (h % 5) as f64 * 0.035;
+            necro_part(
+                world,
+                &format!("The bower's boughs {n}"),
+                b + DVec3::new(x, 2.38 + (h % 4) as f64 * 0.05, z),
+                Quat::from_rotation_y(h as f32 * 0.9) * Quat::from_rotation_x(0.2),
+                Vec3::new(r as f32 * 1.15, r as f32 * 0.7, r as f32),
+                Shape::Sphere {
+                    radius: 1.0,
+                    segments: 14,
+                },
+                sa_leaf(h),
+            );
+            n += 1;
+        }
+    }
+    // Boughs hanging over the rails at the back and the sides, lighter at the tips.
+    for (i, (dx, dz)) in [
+        (-0.75, -0.98),
+        (-0.1, -1.0),
+        (0.6, -0.97),
+        (-1.12, -0.45),
+        (-1.12, 0.35),
+        (1.12, -0.35),
+        (1.12, 0.45),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let k = i as f64;
+        necro_part(
+            world,
+            &format!("The bower's hanging bough {}", i + 1),
+            b + DVec3::new(dx, 1.95 - (i % 3) as f64 * 0.12, dz),
+            Quat::from_rotation_y(if dz.abs() > 0.9 {
+                0.0
+            } else {
+                std::f32::consts::FRAC_PI_2
+            }) * Quat::from_rotation_z((0.1 * (k - 3.0)) as f32),
+            Vec3::new(0.3, 0.5, 0.16),
+            Shape::Sphere {
+                radius: 1.0,
+                segments: 14,
+            },
+            sa_leaf(i + 1),
+        );
+    }
+    necro_part(
+        world,
+        "The bower bench",
+        b + DVec3::new(0.0, 0.46, -0.45),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [1.4, 0.07, 0.36],
+        },
+        wood,
+    );
+    for (i, dx) in [-0.6f64, 0.6].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("The bower bench leg {}", i + 1),
+            b + DVec3::new(dx, 0.22, -0.45),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Cuboid {
+                size: [0.07, 0.44, 0.3],
+            },
+            wood,
+        );
+    }
+}
+
+/// The ale's day (SHOT-ONLY): the trestle with jugs and cups and the barrels behind it, the
+/// garland pole with its ribbons and garlands, the butts with their target, the wrestling ring
+/// of stakes and rope.
+fn sa_props_day(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "The ale's trestle").is_some() {
+        return;
+    }
+    let wood = StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let soil = StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world();
+    let grass = StandardMaterial::preset(MaterialPreset::Grass).with_triplanar_world();
+    let oak = StandardMaterial::hex(0x7a5634).with_roughness(0.75);
+    let hoop = StandardMaterial::hex(0x3a3430)
+        .with_metallic(0.6)
+        .with_roughness(0.5);
+    let clay = StandardMaterial::hex(0x9a5f3c).with_roughness(0.6);
+    let peeled = StandardMaterial::hex(0xd8c8a4).with_roughness(0.7);
+    let rope = StandardMaterial::hex(0xb09a6a).with_roughness(0.95);
+    let one = Vec3::ONE;
+    let cube = |x: f64, y: f64, z: f64| Shape::Cuboid {
+        size: [x as f32, y as f32, z as f32],
+    };
+    let t = SA_TRESTLE;
+    necro_part(
+        world,
+        "The ale's trestle",
+        t + DVec3::Y * 0.78,
+        Quat::IDENTITY,
+        one,
+        cube(2.4, 0.06, 0.78),
+        wood,
+    );
+    for (i, dx) in [-0.95f64, 0.95].into_iter().enumerate() {
+        for (j, lean) in [-0.28f32, 0.28].into_iter().enumerate() {
+            necro_part(
+                world,
+                &format!("The ale's trestle leg {}{}", i + 1, j + 1),
+                t + DVec3::new(dx, 0.38, lean as f64 * 0.55),
+                Quat::from_rotation_x(lean),
+                one,
+                cube(0.07, 0.8, 0.07),
+                wood,
+            );
+        }
+    }
+    // The barrels on their sides behind the trestle, one standing with its tap.
+    for (i, (dx, standing)) in [(-0.9f64, false), (0.75, true)].into_iter().enumerate() {
+        let at = t + DVec3::new(dx, 0.0, -1.15);
+        let (rot, centre) = if standing {
+            (Quat::IDENTITY, at + DVec3::Y * 0.42)
+        } else {
+            (
+                Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                at + DVec3::Y * 0.33,
+            )
+        };
+        necro_part(
+            world,
+            &format!("The ale's barrel {}", i + 1),
+            centre,
+            rot,
+            Vec3::new(1.0, 1.0, 1.0),
+            Shape::Cylinder {
+                radius: 0.33,
+                height: 0.84,
+                segments: 0,
+            },
+            oak,
+        );
+        for (k, off) in [-0.3f32, 0.3].into_iter().enumerate() {
+            let along = if standing {
+                DVec3::Y * off as f64
+            } else {
+                DVec3::Z * off as f64
+            };
+            necro_part(
+                world,
+                &format!("The ale's barrel {} hoop {}", i + 1, k + 1),
+                centre + along,
+                rot,
+                one,
+                Shape::Cylinder {
+                    radius: 0.342,
+                    height: 0.05,
+                    segments: 0,
+                },
+                hoop,
+            );
+        }
+    }
+    // Jugs and cups on the trestle.
+    for (i, (dx, dz, big)) in [
+        (-0.85, 0.1, true),
+        (-0.55, -0.12, false),
+        (-0.2, 0.15, false),
+        (0.3, -0.05, true),
+        (0.62, 0.18, false),
+        (0.9, -0.15, false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (r, h) = if big { (0.085, 0.24) } else { (0.045, 0.1) };
+        necro_part(
+            world,
+            &format!("The ale's jug {}", i + 1),
+            t + DVec3::new(dx, 0.81 + h * 0.5, dz),
+            Quat::IDENTITY,
+            one,
+            Shape::Cylinder {
+                radius: r as f32,
+                height: h as f32,
+                segments: 0,
+            },
+            clay,
+        );
+    }
+    // The garland pole: peeled ash, two garlands, ribbons down to pegs, leaves at the top.
+    let p = SA_POLE;
+    sa_rod(
+        world,
+        "The garland pole",
+        p,
+        p + DVec3::Y * 4.6,
+        0.075,
+        peeled,
+    );
+    necro_part(
+        world,
+        "The pole's leaves",
+        p + DVec3::Y * 4.68,
+        Quat::IDENTITY,
+        Vec3::new(0.34, 0.42, 0.34),
+        Shape::Sphere {
+            radius: 1.0,
+            segments: 16,
+        },
+        sa_leaf(1),
+    );
+    for (i, (y, r)) in [(4.05f64, 0.42f32), (3.2, 0.6)].into_iter().enumerate() {
+        necro_part(
+            world,
+            &format!("The pole's garland {}", i + 1),
+            p + DVec3::Y * y,
+            Quat::IDENTITY,
+            one,
+            Shape::Torus {
+                radius: r,
+                tube: 0.075,
+                segments: 32,
+            },
+            sa_leaf(i),
+        );
+        // Flowers in the garland.
+        for k in 0..8 {
+            let a = k as f64 * std::f64::consts::TAU / 8.0 + i as f64 * 0.3;
+            let col = [0xd8c040, 0xe8e0d0, 0xc03838, 0xd8c040][k % 4];
+            necro_part(
+                world,
+                &format!("The pole's garland {} flower {}", i + 1, k + 1),
+                p + DVec3::new(a.cos() * r as f64, y + 0.05, a.sin() * r as f64),
+                Quat::IDENTITY,
+                one,
+                Shape::Sphere {
+                    radius: 0.055,
+                    segments: 10,
+                },
+                StandardMaterial::hex(col).with_roughness(0.6),
+            );
+        }
+    }
+    for (i, col) in [
+        0xb03030u32,
+        0xd8b030,
+        0xe8e0d0,
+        0x3050a0,
+        0x40803a,
+        0xb03030,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let a = i as f64 * std::f64::consts::TAU / 6.0 + 0.25;
+        let top = p + DVec3::new(a.cos() * 0.08, 4.35, a.sin() * 0.08);
+        let foot = p + DVec3::new(a.cos() * 1.75, 0.05, a.sin() * 1.75);
+        sa_rod(
+            world,
+            &format!("The pole's ribbon {}", i + 1),
+            top,
+            foot,
+            0.018,
+            StandardMaterial::hex(col).with_roughness(0.55),
+        );
+        necro_part(
+            world,
+            &format!("The pole's ribbon peg {}", i + 1),
+            foot + DVec3::Y * 0.06,
+            Quat::IDENTITY,
+            one,
+            cube(0.05, 0.14, 0.05),
+            wood,
+        );
+    }
+    // The butts: an earth bank turfed over, the straw target on its face toward the mark.
+    let u = SA_BUTTS;
+    let face = (SA_MARK - u).normalize();
+    let yaw = f64::atan2(face.x, face.z) as f32;
+    necro_part(
+        world,
+        "The butts bank",
+        u + DVec3::Y * 0.6,
+        Quat::from_rotation_y(yaw),
+        one,
+        cube(2.6, 1.2, 0.9),
+        soil,
+    );
+    necro_part(
+        world,
+        "The butts turf",
+        u + DVec3::Y * 1.22,
+        Quat::from_rotation_y(yaw),
+        one,
+        cube(2.7, 0.06, 1.0),
+        grass,
+    );
+    let target = u + face * 0.47 + DVec3::Y * 0.78;
+    for (i, (r, col)) in [
+        (0.46f32, 0xd8c890u32),
+        (0.34, 0x262220),
+        (0.22, 0xe8e0d0),
+        (0.09, 0xb03030),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        necro_part(
+            world,
+            &format!("The butts target {}", i + 1),
+            target + face * (i as f64 * 0.012),
+            Quat::from_rotation_arc(Vec3::Y, face.as_vec3()),
+            one,
+            Shape::Cylinder {
+                radius: r,
+                height: 0.06,
+                segments: 0,
+            },
+            StandardMaterial::hex(col).with_roughness(0.9),
+        );
+    }
+    // The ring: eight stakes and a rope round, the turf scuffed inside.
+    let c = SA_RING;
+    necro_part(
+        world,
+        "The ring's scuffed turf",
+        c + DVec3::Y * 0.025,
+        Quat::IDENTITY,
+        one,
+        Shape::Cylinder {
+            radius: (SA_RING_R - 0.15) as f32,
+            height: 0.01,
+            segments: 0,
+        },
+        soil,
+    );
+    let stake = |k: usize| {
+        let a = k as f64 * std::f64::consts::TAU / 8.0;
+        c + DVec3::new(a.cos() * SA_RING_R, 0.0, a.sin() * SA_RING_R)
+    };
+    for k in 0..8 {
+        sa_rod(
+            world,
+            &format!("The ring stake {}", k + 1),
+            stake(k),
+            stake(k) + DVec3::Y * 0.8,
+            0.04,
+            wood,
+        );
+        sa_rod(
+            world,
+            &format!("The ring rope {}", k + 1),
+            stake(k) + DVec3::Y * 0.62,
+            stake((k + 1) % 8) + DVec3::Y * 0.62,
+            0.016,
+            rope,
+        );
+    }
+}
+
+/// The King's garland of leaves and flowers on the player's head (SHOT-ONLY).
+fn sa_crown(world: &mut World) -> bool {
+    if case_before(world) || named_entity(world, "The King's garland").is_some() {
+        return true;
+    }
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return true;
+    };
+    let ring = world
+        .spawn((
+            Name::new("The King's garland"),
+            Transform::from_xyz(0.0, 0.47, 0.0),
+            MeshRenderer::new(
+                Shape::Torus {
+                    radius: 0.245,
+                    tube: 0.055,
+                    segments: 28,
+                },
+                sa_leaf(1),
+            ),
+            ChildOf(me),
+        ))
+        .id();
+    for k in 0..6 {
+        let a = k as f64 * std::f64::consts::TAU / 6.0;
+        let col = [0xd8c040u32, 0xe8e0d0, 0xc03838][k % 3];
+        world.spawn((
+            Name::new(format!("The King's garland flower {}", k + 1)),
+            Transform::from_xyz(a.cos() * 0.245, 0.05, a.sin() * 0.245),
+            MeshRenderer::new(
+                Shape::Sphere {
+                    radius: 0.045,
+                    segments: 10,
+                },
+                StandardMaterial::hex(col).with_roughness(0.6),
+            ),
+            ChildOf(ring),
+        ));
+    }
+    true
+}
+
+/// Three arrows in the target, two in the white and one on the pin (SHOT-ONLY).
+fn sa_arrows(world: &mut World) -> bool {
+    if case_before(world) || named_entity(world, "Arrow 1").is_some() {
+        return true;
+    }
+    let u = SA_BUTTS;
+    let face = (SA_MARK - u).normalize();
+    let side = DVec3::new(face.z, 0.0, -face.x);
+    let target = u + face * 0.5 + DVec3::Y * 0.78;
+    for (i, (s, y, tilt)) in [
+        (0.02f64, 0.01f64, 0.05f64),
+        (-0.17, 0.12, -0.08),
+        (0.15, -0.14, 0.1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let tip = target + side * s + DVec3::Y * y;
+        let back = tip + (face + side * tilt + DVec3::Y * 0.06).normalize() * 0.62;
+        sa_rod(
+            world,
+            &format!("Arrow {}", i + 1),
+            tip,
+            back,
+            0.007,
+            StandardMaterial::hex(0xb89a6a).with_roughness(0.7),
+        );
+        necro_part(
+            world,
+            &format!("Arrow {} fletching", i + 1),
+            back - (back - tip).normalize() * 0.06,
+            Quat::from_rotation_arc(Vec3::Y, (back - tip).normalize().as_vec3()),
+            Vec3::ONE,
+            Shape::Cuboid {
+                size: [0.06, 0.11, 0.005],
+            },
+            StandardMaterial::hex(0xe8e0d0).with_roughness(0.8),
+        );
+    }
+    true
+}
+
+/// The bladder ball by the trestle at `at` (SHOT-ONLY), or gone down the lane.
+fn sa_ball(world: &mut World, at: Option<DVec3>) -> bool {
+    arms_despawn(world, "The bladder ball");
+    if let Some(at) = at.filter(|_| !case_before(world)) {
+        necro_part(
+            world,
+            "The bladder ball",
+            at,
+            Quat::IDENTITY,
+            Vec3::new(1.0, 0.9, 1.0),
+            Shape::Sphere {
+                radius: 0.14,
+                segments: 16,
+            },
+            StandardMaterial::hex(0xd8c8a0).with_roughness(0.5),
+        );
+    }
+    true
+}
+
+/// The takings counted out on the trestle in the evening (SHOT-ONLY): three piles of pence by
+/// the King's box.
+fn sa_coins(world: &mut World) {
+    if case_before(world) || named_entity(world, "The takings 1").is_some() {
+        return;
+    }
+    let brass = StandardMaterial::hex(0xb08a3a)
+        .with_metallic(0.8)
+        .with_roughness(0.35);
+    let t = SA_TRESTLE + DVec3::Y * 0.81;
+    let mut n = 0;
+    for (px, pz, h) in [(-0.35f64, 0.05f64, 9), (-0.12, -0.08, 7), (0.08, 0.1, 11)] {
+        for k in 0..h {
+            n += 1;
+            necro_part(
+                world,
+                &format!("The takings {n}"),
+                t + DVec3::new(px + (k % 2) as f64 * 0.004, k as f64 * 0.0065, pz),
+                Quat::IDENTITY,
+                Vec3::ONE,
+                Shape::Cylinder {
+                    radius: 0.022,
+                    height: 0.006,
+                    segments: 0,
+                },
+                brass,
+            );
+        }
+    }
+    necro_part(
+        world,
+        "The King's box",
+        t + DVec3::new(0.42, 0.09, -0.05),
+        Quat::from_rotation_y(0.3),
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [0.3, 0.18, 0.2],
+        },
+        StandardMaterial::hex(0x6a4a2a).with_roughness(0.7),
+    );
+}
+
+fn sa_api(world: &mut World, args: Value) {
+    let _ = call_api(world, "story.shrine_ale", args);
+}
+
+fn sa_quiet(world: &mut World, quiet: bool) {
+    sa_api(world, json!({"act": "quiet", "quiet": quiet}));
+}
+
+fn sa_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        SA_YARN
+    }
+}
+
+/// The shots' talk with `who`, the player put at `me` before them.
+fn sa_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, me, at);
+    let file = sa_file(world);
+    fence_talk(world, who, file);
+    world.resource_mut::<OfficesShot>().with = who.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The Valley on the green (SHOT-ONLY: their walks skipped), the wardens behind the trestle,
+/// everyone's errands off; `only` some of the crowd (all when empty). Before this round
+/// nobody is out on the green.
+fn sa_crowd(world: &mut World, only: &[&str]) -> bool {
+    if case_before(world) {
+        necro_park(world, &[]);
+        return true;
+    }
+    let mut keep: Vec<&str> = vec!["Mother Agnet", "Orm Saddler"];
+    stranger_put(world, "Mother Agnet", SA_AGNET, SA_AT_TRESTLE);
+    stranger_put(
+        world,
+        "Orm Saddler",
+        SA_ORM,
+        SA_AT_TRESTLE + DVec3::new(1.0, 0.0, 0.0),
+    );
+    for (who, at, face) in SA_CROWD {
+        if only.is_empty() || only.contains(&who) {
+            stranger_put(world, who, at, face);
+            keep.push(who);
+        }
+    }
+    offices_keep(world, &keep);
+    true
+}
+
+/// Whether a bark with `needle` anywhere in it is in the air.
+fn sa_barked(world: &mut World, needle: &str) -> bool {
+    call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["barks"].as_array().cloned())
+        .is_some_and(|b| {
+            b.iter()
+                .any(|x| x["text"].as_str().is_some_and(|t| t.contains(needle)))
+        })
+}
+
+/// The sky at `hour` of a day at the end of May, when parishes held their Whitsun ales (light
+/// till past eight).
+fn sa_sky(world: &mut World, hour: f64) {
+    // An English latitude (the records are English): at the yard's default 35 degrees the sun
+    // sets at seven in late May, and the count would be filmed in the dark.
+    let climate = world
+        .resource::<TypeRegistry>()
+        .resource("Climate")
+        .map(|r| r.patch);
+    if let Some(patch) = climate {
+        let _ = patch(world, json!({"latitude_deg": 52.0}));
+    }
+    let sky = world
+        .resource::<TypeRegistry>()
+        .resource("Sky")
+        .map(|r| r.patch);
+    if let Some(patch) = sky {
+        let _ = patch(
+            world,
+            json!({"hour": hour, "day_of_year": 146.0, "hours_per_second": 0.0}),
+        );
+    }
+}
+
+/// A jump (once per moment) to `hour` of `day`: the story stopped and hushed, the ale's steps
+/// held till the folk are put, the sky at the hour.
+fn sa_jump(world: &mut World, day: u64, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    sa_quiet(world, true);
+    purge_pass_until(world, day as f64 * 24.0 + hour);
+    sa_sky(world, hour);
+    stranger_settle(world);
+}
+
+/// Corin Wainer and Imke Dunmore gone to sit under the bower (out of the games' shots).
+fn sa_bower_folk(world: &mut World) {
+    stranger_put(
+        world,
+        "Corin Wainer",
+        DVec3::new(16.95, 0.0, 12.05),
+        SA_POLE,
+    );
+    stranger_put(
+        world,
+        "Imke Dunmore",
+        DVec3::new(16.35, 0.0, 12.95),
+        SA_POLE,
+    );
+    offices_keep(world, &["Corin Wainer", "Imke Dunmore"]);
+}
+
+/// Two days before the ale (once): Mother Agnet by the shrine, the player before her.
+fn sa_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        necro_park(world, &["Mother Agnet"]);
+        stranger_put(world, "Mother Agnet", SA_AGNET_SHRINE, SA_AT_SHRINE);
+        offices_keep(world, &["Mother Agnet"]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_talk(world, "Mother Agnet", SA_AT_SHRINE)
+}
+
+/// By the shrine: its stone and its torn thatch, Mother Agnet beside it, the player.
+fn sa_shrine_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(12.6, 2.05, 13.4), DVec3::new(8.9, 1.0, 17.5))
+}
+
+fn sa_to_garr(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        necro_park(world, &["Garr Holm"]);
+        stranger_put(world, "Garr Holm", WOUNDS_GARR, WOUNDS_AT_ANVIL);
+        offices_keep(world, &["Garr Holm"]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_talk(world, "Garr Holm", WOUNDS_AT_ANVIL)
+}
+
+fn sa_to_gerda(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        necro_park(world, &["Gerda Lowe"]);
+        stranger_put(world, "Gerda Lowe", OFFICES_GERDA, OFFICES_BY_GERDA);
+        offices_keep(world, &["Gerda Lowe"]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_talk(world, "Gerda Lowe", OFFICES_BY_GERDA)
+}
+
+/// The eve of the ale (once): the other houses asked (SHOT-ONLY: off-shot), the boughs cut
+/// at the woodline (SHOT-ONLY: the act for the walk there); Mother Agnet on the empty green.
+fn sa_boughs_eve(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        for who in ["Wenna Kell", "Corin Wainer", "Harl Brand", "Imke Dunmore"] {
+            sa_api(world, json!({"act": "ask", "who": who}));
+        }
+        sa_api(world, json!({"act": "cut"}));
+        sa_jump(world, SA_DAY - 1, 16.5);
+        necro_park(world, &["Mother Agnet"]);
+        stranger_put(world, "Mother Agnet", SA_AGNET_BOUGHS, SA_AT_BOUGHS);
+        offices_keep(world, &["Mother Agnet"]);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_quiet(world, false);
+    sa_talk(world, "Mother Agnet", SA_AT_BOUGHS)
+}
+
+/// The bower goes up once the boughs are brought (SHOT-ONLY: its building skipped).
+fn sa_bower_up(world: &mut World) -> bool {
+    let up = call_api(world, "story.shrine_ale", json!({}))
+        .map(|s| s["bower"] == true)
+        .unwrap_or(false);
+    if up {
+        sa_bower(world);
+    }
+    true
+}
+
+/// From the south-west of the two: Mother Agnet before the bower's place, the player.
+fn sa_boughs_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(12.0, 2.1, 17.8), DVec3::new(15.0, 1.1, 13.4))
+}
+
+/// Rest day, eleven (once): the ale's things out on the green, the Valley come to it.
+fn sa_ale_day(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sa_jump(world, SA_DAY, 11.02);
+        if !case_before(world) {
+            sa_props_day(world);
+        }
+        necro_park(world, &[]);
+        fence_put_player(world, DVec3::new(9.1, 0.6, 10.2), SA_POLE);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_crowd(world, &[]);
+    sa_quiet(world, false);
+    case_show(world, None)
+}
+
+/// The green from the north-west over the trestle: the barrels, the bower, the garland pole,
+/// the ring, the butts in the far corner, the shrine.
+fn sa_green_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(6.4, 3.5, 7.2), DVec3::new(13.6, 0.7, 15.4))
+}
+
+/// The folk clear of the camera's line to the trestle (the ones by it gone to the games).
+const SA_AWAY_FROM_TRESTLE: [&str; 9] = [
+    "Corin Wainer",
+    "Imke Dunmore",
+    "Gerda Lowe",
+    "Kit Fenn",
+    "Pell Wainer",
+    "Edric Holm",
+    "Tam Kell",
+    "Ostrow",
+    "Brannoc Tull",
+];
+
+fn sa_to_trestle(world: &mut World) -> bool {
+    necro_park(world, &[]);
+    sa_crowd(world, &SA_AWAY_FROM_TRESTLE);
+    sa_talk(world, "Mother Agnet", SA_AT_TRESTLE)
+}
+
+/// At the trestle from the green: the jugs, the barrels behind, the wardens.
+fn sa_trestle_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(13.3, 1.9, 13.75), DVec3::new(11.05, 0.9, 11.25))
+}
+
+/// Noon (once): the player under the bower; the young are to name the King.
+fn sa_noon(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sa_jump(world, SA_DAY, 12.02);
+        fence_put_player(world, SA_KING_AT, SA_TRESTLE + DVec3::Y * 0.6);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_noon_put(world);
+    sa_quiet(world, false);
+    case_show(world, None)
+}
+
+/// Mother Agnet come over to the bower to cry the King (SHOT-ONLY), the player under it.
+const SA_AGNET_KING: DVec3 = DVec3::new(14.75, 0.0, 13.35);
+
+fn sa_noon_put(world: &mut World) -> bool {
+    sa_crowd(world, &[]);
+    if !case_before(world) {
+        stranger_put(world, "Mother Agnet", SA_AGNET_KING, SA_KING_AT);
+        stranger_put(
+            world,
+            "Imke Dunmore",
+            DVec3::new(13.9, 0.0, 14.35),
+            SA_KING_AT,
+        );
+        stranger_put(
+            world,
+            "Corin Wainer",
+            DVec3::new(13.35, 0.0, 13.3),
+            SA_KING_AT,
+        );
+        offices_keep(world, &["Mother Agnet", "Imke Dunmore", "Corin Wainer"]);
+        fence_put_player(world, SA_KING_AT, SA_AGNET_KING + DVec3::Y * 0.6);
+    }
+    true
+}
+
+/// The King under the bower from the green's south side (clear of the pole's ribbons),
+/// crowned with leaves, Mother Agnet crying it.
+fn sa_king_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(16.75, 1.8, 16.4), DVec3::new(15.35, 1.05, 12.7))
+}
+
+/// Pim Hale at their door "at Halfbell" (the yard's lane door, SHOT-ONLY).
+fn sa_to_pim(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        stranger_put(world, "Pim Hale", REV_AMA, REV_AT_DOOR);
+        offices_keep(world, &["Pim Hale"]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_talk(world, "Pim Hale", REV_AT_DOOR)
+}
+
+/// The rest of Halfbell gives (SHOT-ONLY: off-shot); back to the warden with the box.
+fn sa_to_hand(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        offices_hush(world);
+        for who in ["Corran Pike", "Maddy Croft"] {
+            sa_api(world, json!({"act": "box", "who": who}));
+        }
+        stranger_put(world, "Pim Hale", DVec3::new(170.0, 0.0, 90.0), SA_POLE);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_to_trestle(world)
+}
+
+/// Two o'clock (once): Tam Kell at the mark, the player beside them.
+fn sa_butts_time(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sa_jump(world, SA_DAY, 14.02);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_butts_put(world);
+    sa_quiet(world, false);
+    case_show(world, None)
+}
+
+const SA_TAM_MARK: DVec3 = DVec3::new(15.95, 0.0, 15.55);
+const SA_AT_MARK: DVec3 = DVec3::new(14.75, 0.6, 16.55);
+
+fn sa_butts_put(world: &mut World) -> bool {
+    sa_crowd(world, &[]);
+    if !case_before(world) {
+        sa_bower_folk(world);
+        stranger_put(world, "Tam Kell", SA_TAM_MARK, SA_BUTTS);
+        offices_keep(world, &["Tam Kell"]);
+        fence_put_player(world, SA_AT_MARK, SA_BUTTS + DVec3::Y * 0.8);
+    }
+    true
+}
+
+/// Behind the mark toward the butts: Tam Kell and the player, the target on its bank.
+fn sa_butts_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(12.6, 2.35, 13.5), DVec3::new(17.6, 0.8, 18.4))
+}
+
+fn sa_to_tam(world: &mut World) -> bool {
+    sa_butts_put(world);
+    sa_talk(world, "Tam Kell", SA_AT_MARK)
+}
+
+/// The target close: the arrows in it, the mark behind.
+fn sa_target_view(_: &mut World) -> (DVec3, DVec3) {
+    let u = SA_BUTTS;
+    let face = (SA_MARK - u).normalize();
+    let side = DVec3::new(face.z, 0.0, -face.x);
+    (
+        u + face * 3.3 + side * 1.3 + DVec3::Y * 1.45,
+        u + face * 0.45 + DVec3::Y * 0.8,
+    )
+}
+
+/// Three o'clock (once): Brannoc Tull in the ring, Ostrow at the rope crying it.
+fn sa_ring_time(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sa_jump(world, SA_DAY, 15.02);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_ring_put(world);
+    sa_quiet(world, false);
+    case_show(world, None)
+}
+
+fn sa_ring_put(world: &mut World) -> bool {
+    sa_crowd(world, &[]);
+    if !case_before(world) {
+        let c = SA_RING;
+        stranger_put(
+            world,
+            "Brannoc Tull",
+            c + DVec3::new(0.35, 0.0, 0.3),
+            c + DVec3::X * 3.0,
+        );
+        stranger_put(world, "Ostrow", c + DVec3::new(1.5, 0.0, -1.55), SA_GREEN);
+        offices_keep(world, &["Brannoc Tull", "Ostrow"]);
+        fence_put_player(world, c + DVec3::new(2.9, 0.6, 0.9), c + DVec3::Y * 0.6);
+    }
+    true
+}
+
+/// From the green toward the ring: Brannoc Tull inside the rope, Ostrow at it, the player.
+fn sa_ring_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(13.6, 2.4, 12.9), DVec3::new(9.5, 0.6, 14.6))
+}
+
+/// Four o'clock (once): the ring done (SHOT-ONLY: thrown off-shot); the young kick a bladder
+/// by the trestle.
+fn sa_football_time(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sa_api(world, json!({"act": "game", "game": "ring", "won": false}));
+        sa_jump(world, SA_DAY, 16.02);
+        sa_ball(world, Some(SA_BALL));
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_young_put(world);
+    sa_quiet(world, false);
+    case_show(world, None)
+}
+
+const SA_YOUNG: [(&str, DVec3); 3] = [
+    ("Kit Fenn", DVec3::new(12.25, 0.0, 12.95)),
+    ("Pell Wainer", DVec3::new(13.55, 0.0, 12.75)),
+    ("Edric Holm", DVec3::new(13.1, 0.0, 13.75)),
+];
+const SA_AT_KIT: DVec3 = DVec3::new(12.0, 0.6, 14.3);
+
+/// The folk clear of the young's game: the wardens behind the trestle, the rest at the ring,
+/// the butts and the far side.
+const SA_CLEAR_OF_BALL: [&str; 5] = [
+    "Garr Holm",
+    "Gerda Lowe",
+    "Tam Kell",
+    "Ostrow",
+    "Brannoc Tull",
+];
+
+fn sa_young_put(world: &mut World) -> bool {
+    necro_park(world, &[]);
+    sa_crowd(world, &SA_CLEAR_OF_BALL);
+    if !case_before(world) {
+        sa_bower_folk(world);
+        for (who, at) in SA_YOUNG {
+            stranger_put(world, who, at, SA_BALL);
+        }
+        offices_keep(world, &["Kit Fenn", "Pell Wainer", "Edric Holm"]);
+        fence_put_player(world, DVec3::new(15.0, 0.6, 12.4), SA_BALL);
+    }
+    true
+}
+
+/// From the green toward the trestle: the young about the ball, the jugs and barrels behind.
+fn sa_football_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(16.2, 2.8, 15.4), DVec3::new(12.2, 0.4, 12.2))
+}
+
+fn sa_to_kit(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sa_ball(world, Some(SA_BALL_DOWN));
+    }
+    sa_young_put(world);
+    sa_talk(world, "Kit Fenn", SA_AT_KIT)
+}
+
+/// The young down the lane (SHOT-ONLY: their walk skipped) and the ball with them.
+fn sa_young_gone(world: &mut World) -> bool {
+    for (i, (who, _)) in SA_YOUNG.iter().enumerate() {
+        stranger_put(
+            world,
+            who,
+            DVec3::new(172.0 + 2.0 * i as f64, 0.0, 92.0),
+            SA_POLE,
+        );
+    }
+    sa_ball(world, None)
+}
+
+/// Seven (once): the ale done, the takings on the trestle; the wardens count.
+fn sa_count_time(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sa_jump(world, SA_DAY, 19.02);
+        sa_coins(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    sa_count_put(world);
+    sa_quiet(world, false);
+    case_show(world, Some("shrine_ale"))
+}
+
+fn sa_count_put(world: &mut World) -> bool {
+    sa_crowd(
+        world,
+        &[
+            "Garr Holm",
+            "Wenna Kell",
+            "Harl Brand",
+            "Corin Wainer",
+            "Imke Dunmore",
+            "Tam Kell",
+        ],
+    );
+    if !case_before(world) {
+        stranger_put(world, "Tam Kell", DVec3::new(13.4, 0.0, 12.9), SA_TRESTLE);
+        offices_keep(world, &["Tam Kell"]);
+        fence_put_player(
+            world,
+            SA_AT_TRESTLE + DVec3::new(0.55, 0.0, 0.15),
+            SA_TRESTLE + DVec3::Y * 0.8,
+        );
+    }
+    true
+}
+
+/// The trestle in the evening: the pence counted out in piles, the wardens, the Valley.
+fn sa_count_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(12.9, 2.1, 14.5), DVec3::new(11.2, 0.85, 11.1))
+}
+
+/// The round's shots (`shrine_ale`), and the same places before it (`shrine_ale_before`).
+pub fn sa_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            sa_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            sa_props_base(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.6;
+        let day = SA_DAY - 2;
+        sa_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 84.0 - day as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        // Received a year ago into Imke Dunmore's household (SHOT-ONLY: R59's reception as
+        // done).
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+            "story.offices",
+            "story.arms",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        // The dead and the barrow keep to their own rounds' shots.
+        for q in ["story.revenant", "story.necromancer"] {
+            let _ = call_api(world, q, json!({"act": "begin", "day": day as i64 + 60}));
+        }
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        sa_api(
+            world,
+            json!({"act": "at", "green": at(SA_GREEN), "butts": at(SA_MARK),
+                   "ring": at(SA_RING)}),
+        );
+        fence_put_player(world, SA_AT_SHRINE, SA_SHRINE);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        sa_before_moments()
+    } else {
+        sa_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(12.6, 2.05, 13.4), DVec3::new(8.9, 1.0, 17.5)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// A moment's shape: its name ("" for a step without a picture), when, and its camera.
+macro_rules! sa_moment {
+    ($name:expr, $when:expr, $camera:expr) => {
+        LiveMoment {
+            name: $name,
+            when: $when,
+            camera: $camera,
+            layout: story_layout,
+        }
+    };
+}
+
+/// The shrine ale shots' moments (round 71).
+fn sa_moments() -> Vec<LiveMoment> {
+    vec![
+        // Two days before: Mother Agnet by the shrine.
+        sa_moment!("", |w| law_clock(w) > 3.0 && sa_morning(w), sa_shrine_view),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "About the shrine ale", None))
+                    || case_since(w) > 25.0
+            },
+            sa_shrine_view
+        ),
+        sa_moment!(
+            "r71_00_the_shrines_roof",
+            |w| stranger_said(w, "Whoever does the most for the ale", 20.0) && case_since(w) > 1.2,
+            sa_shrine_view
+        ),
+        // Round the houses.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_to_garr(w),
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "For the shrine ale.", None))
+                    || case_since(w) > 25.0
+            },
+            offices_talk_view
+        ),
+        sa_moment!(
+            "r71_01_a_measure_of_malt",
+            |w| stranger_said(w, "For the roof? Take a measure of malt", 16.0)
+                && case_since(w) > 1.2,
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_to_gerda(w),
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "For the shrine ale.", None))
+                    || case_since(w) > 25.0
+            },
+            offices_talk_view
+        ),
+        sa_moment!(
+            "r71_02_not_a_penny",
+            |w| stranger_said(w, "The shrine's roof never kept", 16.0) && case_since(w) > 1.2,
+            offices_talk_view
+        ),
+        // The boughs on the eve; the bower goes up.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_boughs_eve(w),
+            sa_boughs_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "The boughs for the bower.", None))
+                    || case_since(w) > 25.0
+            },
+            sa_boughs_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                stranger_said(w, "Somebody will sit under it", 16.0)
+                    && sa_bower_up(w)
+                    && case_show(w, Some("shrine_ale"))
+            },
+            sa_boughs_view
+        ),
+        sa_moment!(
+            "r71_03_the_boughs_for_the_bower",
+            |w| case_since(w) > 1.2,
+            sa_boughs_view
+        ),
+        // Rest day: the ale open on the green.
+        sa_moment!("", |w| case_since(w) > 2.0 && sa_ale_day(w), sa_green_view),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "The shrine ale's open!") && sa_crowd(w, &[]) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            sa_green_view
+        ),
+        sa_moment!(
+            "r71_04_the_shrine_ale_is_open",
+            |w| case_since(w) > 1.0,
+            sa_green_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_to_trestle(w),
+            sa_trestle_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "A quart of the shrine's ale.", None))
+                    || case_since(w) > 25.0
+            },
+            sa_trestle_view
+        ),
+        sa_moment!(
+            "r71_05_a_penny_for_the_roof",
+            |w| stranger_said(w, "A penny for the roof.", 16.0) && case_since(w) > 1.2,
+            sa_trestle_view
+        ),
+        // Noon: King of the ale.
+        sa_moment!("", |w| case_since(w) > 2.0 && sa_noon(w), sa_king_view),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "King of the ale!") && sa_crown(w) && sa_noon_put(w) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            sa_king_view
+        ),
+        sa_moment!(
+            "r71_06_king_of_the_ale",
+            |w| case_since(w) > 1.0,
+            sa_king_view
+        ),
+        // The King's box round Halfbell.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.5 && sa_to_pim(w),
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "For the shrine's box.", None))
+                    || case_since(w) > 25.0
+            },
+            offices_talk_view
+        ),
+        sa_moment!(
+            "r71_07_for_the_shrines_box",
+            |w| stranger_said(w, "3 for the roof.", 16.0) && case_since(w) > 1.2,
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_to_hand(w),
+            sa_trestle_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "The King's box.", None))
+                    || case_since(w) > 25.0
+            },
+            sa_trestle_view
+        ),
+        sa_moment!("r71_08_the_kings_box", |w| case_options(w), sa_trestle_view),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "All of it", None) || case_since(w) > 25.0,
+            sa_trestle_view
+        ),
+        sa_moment!(
+            "",
+            |w| stranger_said(w, "Bless them. And you.", 16.0),
+            sa_trestle_view
+        ),
+        // The butts at two.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_butts_time(w),
+            sa_butts_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "To the butts!") && sa_butts_put(w) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            sa_butts_view
+        ),
+        sa_moment!(
+            "r71_09_to_the_butts",
+            |w| case_since(w) > 1.0,
+            sa_butts_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_to_tam(w),
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "I'll shoot at the butts.", None))
+                    || case_since(w) > 25.0
+            },
+            offices_talk_view
+        ),
+        sa_moment!(
+            "r71_10_three_arrows",
+            |w| case_options(w),
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "Three arrows.", Some(true)) || case_since(w) > 25.0,
+            sa_target_view
+        ),
+        sa_moment!(
+            "r71_11_two_in_the_white",
+            |w| {
+                stranger_said(w, "Two in the white", 16.0) && sa_arrows(w) && case_since(w) > 1.2
+            },
+            sa_target_view
+        ),
+        // The ring at three.
+        sa_moment!("", |w| case_since(w) > 2.0 && sa_ring_time(w), sa_ring_view),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "The ring!") && sa_ring_put(w) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            sa_ring_view
+        ),
+        sa_moment!("r71_12_the_ring", |w| case_since(w) > 1.0, sa_ring_view),
+        // Football at four.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_football_time(w),
+            sa_football_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (sa_barked(w, "Football!") && sa_young_put(w) && case_mark(w))
+                    || case_since(w) > 40.0
+            },
+            sa_football_view
+        ),
+        sa_moment!("r71_13_football", |w| case_since(w) > 1.0, sa_football_view),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_to_kit(w),
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "Not on the green.", None))
+                    || case_since(w) > 25.0
+            },
+            offices_talk_view
+        ),
+        sa_moment!(
+            "r71_14_not_on_the_green",
+            |w| case_options(w),
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_choose(w, "Kick it once more", Some(true)) || case_since(w) > 25.0,
+            offices_talk_view
+        ),
+        sa_moment!(
+            "",
+            |w| stranger_said(w, "All right! All right.", 16.0) && sa_young_gone(w),
+            offices_talk_view
+        ),
+        // Seven: the count.
+        sa_moment!(
+            "",
+            |w| case_since(w) > 2.0 && sa_count_time(w),
+            sa_count_view
+        ),
+        sa_moment!(
+            "",
+            |w| {
+                ((sa_barked(w, "chits. The roof's paid for") || sa_barked(w, "chits. Half a roof"))
+                    && sa_count_put(w)
+                    && case_show(w, Some("shrine_ale")))
+                    || case_since(w) > 40.0
+            },
+            sa_count_view
+        ),
+        sa_moment!(
+            "r71_15_the_roof_paid_for",
+            |w| case_since(w) > 1.0,
+            sa_count_view
+        ),
+    ]
+}
+
+/// The same places and hours before this round.
+fn sa_before_moments() -> Vec<LiveMoment> {
+    vec![
+        sa_moment!("", |w| law_clock(w) > 3.0 && sa_morning(w), sa_shrine_view),
+        sa_moment!(
+            "r71b_00_nothing_to_ask_for",
+            |w| standing_greeted(w) && case_since(w) > 3.0,
+            sa_shrine_view
+        ),
+        sa_moment!("", |w| case_since(w) > 1.0 && sa_ale_day(w), sa_green_view),
+        sa_moment!(
+            "r71b_01_rest_day_on_the_green",
+            |w| case_since(w) > 10.0,
+            sa_green_view
+        ),
+        sa_moment!("", |w| case_since(w) > 1.0 && sa_noon(w), sa_king_view),
+        sa_moment!(
+            "r71b_02_noon_nobody",
+            |w| case_since(w) > 10.0,
+            sa_king_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && sa_football_time(w),
+            sa_football_view
+        ),
+        sa_moment!(
+            "r71b_03_four_oclock_quiet",
+            |w| case_since(w) > 10.0,
+            sa_football_view
+        ),
+        sa_moment!(
+            "",
+            |w| case_since(w) > 1.0 && sa_count_time(w),
+            sa_count_view
+        ),
+        sa_moment!(
+            "r71b_04_the_shrine_still_leaks",
+            |w| case_since(w) > 10.0,
+            sa_count_view
+        ),
+    ]
+}
