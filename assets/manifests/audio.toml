@@ -11378,3 +11378,86 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/Paul368/sounds/410610/"
 author = "Paul368"
 
+
+# Open wounds: drops on the ground and spurts (bleeding.rs)
+# Bleeding (drip): Water dropped from about 5 ft onto linoleum, separate drops.
+[[file]]
+path = "audio/foley/bleeding/marth8880_drip_380375.ogg"
+url = "https://cdn.freesound.org/previews/380/380375_2196083-hq.ogg"
+sha256 = "56c702f23112856e50be6fa09c94a4fab86b4dc9f24b22e858edf3fc7564a912"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Marth8880/sounds/380375/"
+author = "Marth8880"
+# Bleeding (drip): A single blood drip for horror games.
+[[file]]
+path = "audio/foley/bleeding/littlerobotsoundfactory_drip_270481.ogg"
+url = "https://cdn.freesound.org/previews/270/270481_5123851-hq.ogg"
+sha256 = "15a1037254ae908f528605ff3b1baf6d483a1652e63909f02ccc652218cb8fbd"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270481/"
+author = "LittleRobotSoundFactory"
+# Bleeding (drip): A single blood drip for horror games.
+[[file]]
+path = "audio/foley/bleeding/littlerobotsoundfactory_drip_270485.ogg"
+url = "https://cdn.freesound.org/previews/270/270485_5123851-hq.ogg"
+sha256 = "d58401848396102f1880fba8245268bdd669b4068e784c40a6bc87f05786f117"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270485/"
+author = "LittleRobotSoundFactory"
+# Bleeding (drip): A single blood drip for horror games.
+[[file]]
+path = "audio/foley/bleeding/littlerobotsoundfactory_drip_270488.ogg"
+url = "https://cdn.freesound.org/previews/270/270488_5123851-hq.ogg"
+sha256 = "fe27bdece132074293860d4f85ec664c6c6d6ef43a753d56ff7c4a62dd303177"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270488/"
+author = "LittleRobotSoundFactory"
+# Bleeding (drip): A single drop of liquid with slight reverb.
+[[file]]
+path = "audio/foley/bleeding/lunardrive_drip_22438.ogg"
+url = "https://cdn.freesound.org/previews/22/22438_120830-hq.ogg"
+sha256 = "a91cb897ad676d742fe846d5ed60990ee0a3f01cbec548cd131378b64675d44f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Lunardrive/sounds/22438/"
+author = "Lunardrive"
+# Bleeding (drip): Meltwater from icicles dripping onto bare sandstone.
+[[file]]
+path = "audio/foley/bleeding/kvgarlic_drip_217410.ogg"
+url = "https://cdn.freesound.org/previews/217/217410_1050391-hq.ogg"
+sha256 = "adbfe5188835818798abe78e6e971c5cd6decfefc5d689216bd46b5b477fdf12"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kvgarlic/sounds/217410/"
+author = "kvgarlic"
+# Bleeding (spurt): A grapefruit squeezed like blood spurting from an artery.
+[[file]]
+path = "audio/foley/bleeding/clif_creates_spurt_345985.ogg"
+url = "https://cdn.freesound.org/previews/345/345985_3530854-hq.ogg"
+sha256 = "db8eac271245486dc3cadff9efdf76b6f3f7e4fe87b6295505e95ade0d3c2256"
+license = "CC0-1.0"
+source = "https://freesound.org/people/clif_creates/sounds/345985/"
+author = "clif_creates"
+# Bleeding (spurt): Watermelon innards squeezed, gushing and squelching.
+[[file]]
+path = "audio/foley/bleeding/sillygrizzlies_spurt_635042.ogg"
+url = "https://cdn.freesound.org/previews/635/635042_5756735-hq.ogg"
+sha256 = "f833fc54e815b2f2c67f41d885f4a3776987b51baf0d76eb705f199e53a47b39"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sillygrizzlies/sounds/635042/"
+author = "sillygrizzlies"
+# Bleeding (spurt): A short squelchy squirt.
+[[file]]
+path = "audio/foley/bleeding/drminky_spurt_167073.ogg"
+url = "https://cdn.freesound.org/previews/167/167073_3034894-hq.ogg"
+sha256 = "4184c5397940ec9cd30134e0fe4a45a538f59cc8e5b19d179e2019851f29f83d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DrMinky/sounds/167073/"
+author = "DrMinky"
+# Bleeding (spurt): Water hitting the ground, for blood in a game.
+[[file]]
+path = "audio/foley/bleeding/altfuture_spurt_174637.ogg"
+url = "https://cdn.freesound.org/previews/174/174637_3015949-hq.ogg"
+sha256 = "aa44fb705940cfcda4073cef83c2c5ffde4cf107b57d092937473fbcd3e1ead1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/altfuture/sounds/174637/"
+author = "altfuture"
+

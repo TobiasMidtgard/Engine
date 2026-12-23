@@ -12,14 +12,42 @@
 //! when the bleeding stops.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::combat::BodyInjuries;
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::Held;
 use crate::dsp::{Biquad, Noise};
+use crate::foley::Foley;
 use crate::mixer::{Sound, VoiceId};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
+
+/// Recorded takes (`assets/audio/bleeding.json`): `blood_drip`, one drop landing on hard
+/// ground, and `blood_spurt`, a wet squirt splattering.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/bleeding.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/bleeding.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// How loud a recorded drop plays (RMS, a tenth of its peak), and at most how long (s); a
+/// spurt at its hardest.
+pub const DRIP: (f32, f32) = (0.012, 0.35);
+pub const SPURT: (f32, f32) = (0.02, 0.6);
 
 /// Drops a second for each fully bleeding part, and the most a second.
 pub const DROPS_PER_BLEED: f32 = 5.0;
@@ -67,6 +95,11 @@ pub struct DripSound {
     since_spurt: f32,
     level: f32,
     ending: bool,
+    /// Recorded: the drops and spurts, played into `f` (whose clock runs with this sound's).
+    drips: Held,
+    spurts: Held,
+    f: Foley,
+    mix: Vec<f32>,
 }
 
 impl DripSound {
@@ -88,12 +121,95 @@ impl DripSound {
             since_spurt: SPURT_S,
             level: 0.0,
             ending: false,
+            drips: Held::default(),
+            spurts: Held::default(),
+            f: Foley::new(fs, Noise::new(seed ^ 0x6472_6970)),
+            mix: Vec::new(),
         }
+    }
+
+    /// As [`DripSound::new`], dropping and spurting with recorded takes where there are any.
+    pub fn recorded(fs: f32, seed: u64, rate: f32, spurt: f32, drips: Held, spurts: Held) -> Self {
+        let mut s = Self::new(fs, seed, rate, spurt);
+        s.drips = drips;
+        s.spurts = spurts;
+        s
+    }
+
+    /// Whether it drips with recorded drops.
+    pub fn is_recorded(&self) -> bool {
+        !self.drips.is_empty()
+    }
+
+    fn fill_recorded(&mut self, out: &mut [f32]) -> usize {
+        let fs = self.fs;
+        let dt = 1.0 / fs;
+        let n = out.len();
+        let t0 = self.f.t;
+        // What lands in this block, at its sample.
+        for i in 0..n {
+            let at = (t0 + i as u32) as f32 / fs;
+            if self.ending {
+                break;
+            }
+            if self.rng.chance(self.rate * dt) {
+                let loud = self.rng.range(0.5, 1.0);
+                self.drips
+                    .play(&mut self.f, &mut self.rng, at, DRIP.0 * loud, DRIP.1);
+            }
+            if self.spurt > 0.01 {
+                self.since_spurt += dt;
+                if self.since_spurt >= SPURT_S {
+                    self.since_spurt = 0.0;
+                    let hard = SPURT.0 * self.spurt;
+                    if !self
+                        .spurts
+                        .play(&mut self.f, &mut self.rng, at, hard, SPURT.1)
+                    {
+                        self.splash_env = self.spurt;
+                    }
+                }
+            }
+        }
+        // Let the finished takes go, so they don't pile up over a long bleed.
+        let end = t0 + n as u32;
+        self.f
+            .takes
+            .retain(|(start, t)| start + (t.secs(fs) * fs) as u32 + (0.1 * fs) as u32 > t0);
+        self.f.last(end as f32 / fs + 1.0);
+        self.mix.clear();
+        self.mix.resize(n, 0.0);
+        let got = self.f.fill(&mut self.mix);
+        self.mix[got..].fill(0.0);
+        if self.f.t < end {
+            self.f.t = end;
+        }
+        let splash_fall = (-dt / 0.05).exp();
+        for (i, o) in out.iter_mut().enumerate() {
+            let target = if self.ending { 0.0 } else { 1.0 };
+            self.level += (target - self.level) * (dt / 0.3);
+            if self.ending && self.level < 1e-3 {
+                return i;
+            }
+            // A modelled splash where there's no recorded spurt.
+            let grain = if self.splash_env > 1e-4 && self.rng.chance(0.25) {
+                self.rng.white()
+            } else {
+                0.0
+            };
+            let splash = self.splash.process(grain) * self.splash_env * 0.35;
+            self.splash_env *= splash_fall;
+            *o = (self.mix[i] + splash) * self.level;
+        }
+        n
     }
 }
 
 impl Sound for DripSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
+        if self.is_recorded() {
+            return self.fill_recorded(out);
+        }
         let fs = self.fs;
         let dt = 1.0 / fs;
         let tick_fall = (-dt / 0.004).exp();
@@ -176,6 +292,7 @@ pub(crate) fn bleeding_sounds(
     settings: Res<AudioSettings>,
     bodies: Query<(Entity, &BodyInjuries, &GlobalTransform)>,
     mut state: ResMut<Bleedings>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     let st = &mut *state;
@@ -215,8 +332,11 @@ pub(crate) fn bleeding_sounds(
         }
         st.played += 1;
         let seed = 0x424c_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let wait = audio.is_offline();
+        let drips = Held::gather(&mut recordings, wait, "blood_drip");
+        let spurts = Held::gather(&mut recordings, wait, "blood_spurt");
         let id = audio.play_boxed(
-            Box::new(DripSound::new(fs, seed, rate, spurt)),
+            Box::new(DripSound::recorded(fs, seed, rate, spurt, drips, spurts)),
             PlayOptions::at(at)
                 .range(0.8, BLEED_M)
                 .gain_db(-2.0)
@@ -286,5 +406,47 @@ mod tests {
         inj.get_mut(BodyZone::ShinR).bleeding = 1.0;
         let (rate, spurt) = bleeding_of(&inj);
         assert!(rate > 5.0 && spurt == 1.0, "{rate} {spurt}");
+    }
+
+    #[test]
+    fn recorded_drops_and_spurts_follow_the_bleeding_and_end() {
+        use std::path::PathBuf;
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        let mut rec = Recordings::with_root(root);
+        let drips = Held::gather(&mut rec, true, "blood_drip");
+        let spurts = Held::gather(&mut rec, true, "blood_spurt");
+        if drips.is_empty() || spurts.is_empty() {
+            // The fetched recordings aren't here (fetch-assets not run): nothing to hear.
+            return;
+        }
+        let rms = |b: &[f32]| (b.iter().map(|v| v * v).sum::<f32>() / b.len() as f32).sqrt();
+        let render = |rate: f32, spurt: f32| {
+            let mut s = DripSound::recorded(FS, 5, rate, spurt, drips.clone(), spurts.clone());
+            assert!(s.is_recorded());
+            let mut buf = vec![0.0f32; (4.0 * FS) as usize];
+            for b in buf.chunks_mut(512) {
+                assert_eq!(s.fill(b), b.len());
+            }
+            buf
+        };
+        let slow = rms(&render(2.0, 0.0));
+        let fast = rms(&render(12.0, 0.0));
+        let stump = render(12.0, 1.0);
+        assert!(slow > 1e-4 && fast > slow * 1.3, "{slow} {fast}");
+        assert!(rms(&stump) > fast, "{fast} {}", rms(&stump));
+        let peak = stump.iter().fold(0.0f32, |a, v| a.max(v.abs()));
+        assert!(peak < 0.99, "{peak}");
+        let mut s = DripSound::recorded(FS, 5, 6.0, 0.0, drips, spurts);
+        let mut buf = vec![0.0f32; 512];
+        s.fill(&mut buf);
+        s.set_param("end", 1.0);
+        let mut ended = false;
+        for _ in 0..400 {
+            if s.fill(&mut buf) < buf.len() {
+                ended = true;
+                break;
+            }
+        }
+        assert!(ended);
     }
 }

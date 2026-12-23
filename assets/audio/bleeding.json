@@ -1,0 +1,530 @@
+{
+ "_about": "Open wounds (bleeding.rs): single drops landing on the ground, and wet spurts. Cut by the audio thread from the manifest's audio/foley/bleeding files.",
+ "files": [
+  {
+   "species": "blood_drip",
+   "calls": [
+    "blood_drip"
+   ],
+   "file": "audio/foley/bleeding/marth8880_drip_380375.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.51,
+     "end": 0.74,
+     "rms": 0.026221
+    },
+    {
+     "start": 0.95,
+     "end": 1.29,
+     "rms": 0.058357
+    },
+    {
+     "start": 2.43,
+     "end": 2.72,
+     "rms": 0.078778
+    },
+    {
+     "start": 2.61,
+     "end": 2.82,
+     "rms": 0.012598
+    },
+    {
+     "start": 4.85,
+     "end": 5.08,
+     "rms": 0.03835
+    },
+    {
+     "start": 6.06,
+     "end": 6.27,
+     "rms": 0.024618
+    },
+    {
+     "start": 6.19,
+     "end": 6.4,
+     "rms": 0.024618
+    },
+    {
+     "start": 7.1,
+     "end": 7.32,
+     "rms": 0.035408
+    },
+    {
+     "start": 8.08,
+     "end": 8.3,
+     "rms": 0.017654
+    },
+    {
+     "start": 8.62,
+     "end": 8.92,
+     "rms": 0.027033
+    },
+    {
+     "start": 9.33,
+     "end": 9.67,
+     "rms": 0.05994
+    },
+    {
+     "start": 10.78,
+     "end": 11.06,
+     "rms": 0.02501
+    },
+    {
+     "start": 11.55,
+     "end": 11.77,
+     "rms": 0.023409
+    },
+    {
+     "start": 12.31,
+     "end": 12.62,
+     "rms": 0.028677
+    },
+    {
+     "start": 12.99,
+     "end": 13.33,
+     "rms": 0.031029
+    },
+    {
+     "start": 14.01,
+     "end": 14.23,
+     "rms": 0.02507
+    },
+    {
+     "start": 14.3,
+     "end": 14.64,
+     "rms": 0.028426
+    },
+    {
+     "start": 14.97,
+     "end": 15.18,
+     "rms": 0.006947
+    },
+    {
+     "start": 16.04,
+     "end": 16.38,
+     "rms": 0.032587
+    },
+    {
+     "start": 16.44,
+     "end": 16.78,
+     "rms": 0.065373
+    },
+    {
+     "start": 17.28,
+     "end": 17.62,
+     "rms": 0.036957
+    },
+    {
+     "start": 18.83,
+     "end": 19.17,
+     "rms": 0.028349
+    },
+    {
+     "start": 19.74,
+     "end": 20.06,
+     "rms": 0.015314
+    },
+    {
+     "start": 20.99,
+     "end": 21.23,
+     "rms": 0.057041
+    },
+    {
+     "start": 21.99,
+     "end": 22.21,
+     "rms": 0.038957
+    },
+    {
+     "start": 22.54,
+     "end": 22.84,
+     "rms": 0.034779
+    },
+    {
+     "start": 23.64,
+     "end": 23.92,
+     "rms": 0.027412
+    },
+    {
+     "start": 24.54,
+     "end": 24.76,
+     "rms": 0.054118
+    },
+    {
+     "start": 25.29,
+     "end": 25.61,
+     "rms": 0.033715
+    },
+    {
+     "start": 26.97,
+     "end": 27.18,
+     "rms": 0.030977
+    },
+    {
+     "start": 27.61,
+     "end": 27.83,
+     "rms": 0.032479
+    },
+    {
+     "start": 28.22,
+     "end": 28.44,
+     "rms": 0.028891
+    },
+    {
+     "start": 29.17,
+     "end": 29.38,
+     "rms": 0.023954
+    },
+    {
+     "start": 29.98,
+     "end": 30.2,
+     "rms": 0.043349
+    },
+    {
+     "start": 30.12,
+     "end": 30.34,
+     "rms": 0.043349
+    },
+    {
+     "start": 31.59,
+     "end": 31.88,
+     "rms": 0.027012
+    },
+    {
+     "start": 32.71,
+     "end": 32.93,
+     "rms": 0.030259
+    },
+    {
+     "start": 34.03,
+     "end": 34.25,
+     "rms": 0.04791
+    },
+    {
+     "start": 35.16,
+     "end": 35.39,
+     "rms": 0.05401
+    }
+   ]
+  },
+  {
+   "species": "blood_drip",
+   "calls": [
+    "blood_drip"
+   ],
+   "file": "audio/foley/bleeding/littlerobotsoundfactory_drip_270481.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.22,
+     "rms": 0.039118
+    }
+   ]
+  },
+  {
+   "species": "blood_drip",
+   "calls": [
+    "blood_drip"
+   ],
+   "file": "audio/foley/bleeding/littlerobotsoundfactory_drip_270485.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.448,
+     "rms": 0.046294
+    }
+   ]
+  },
+  {
+   "species": "blood_drip",
+   "calls": [
+    "blood_drip"
+   ],
+   "file": "audio/foley/bleeding/littlerobotsoundfactory_drip_270488.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.439,
+     "rms": 0.057943
+    }
+   ]
+  },
+  {
+   "species": "blood_drip",
+   "calls": [
+    "blood_drip"
+   ],
+   "file": "audio/foley/bleeding/lunardrive_drip_22438.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.45,
+     "rms": 0.082663
+    }
+   ]
+  },
+  {
+   "species": "blood_drip",
+   "calls": [
+    "blood_drip"
+   ],
+   "file": "audio/foley/bleeding/kvgarlic_drip_217410.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 2.28,
+     "end": 2.46,
+     "rms": 0.015279
+    },
+    {
+     "start": 20.23,
+     "end": 20.42,
+     "rms": 0.025574
+    },
+    {
+     "start": 20.59,
+     "end": 20.82,
+     "rms": 0.038402
+    },
+    {
+     "start": 25.08,
+     "end": 25.3,
+     "rms": 0.021621
+    },
+    {
+     "start": 26.59,
+     "end": 26.78,
+     "rms": 0.027053
+    },
+    {
+     "start": 28.3,
+     "end": 28.55,
+     "rms": 0.033106
+    },
+    {
+     "start": 31.17,
+     "end": 31.35,
+     "rms": 0.024944
+    },
+    {
+     "start": 36.02,
+     "end": 36.2,
+     "rms": 0.0255
+    },
+    {
+     "start": 43.71,
+     "end": 43.89,
+     "rms": 0.015745
+    },
+    {
+     "start": 54.85,
+     "end": 55.03,
+     "rms": 0.026292
+    },
+    {
+     "start": 58.73,
+     "end": 58.91,
+     "rms": 0.029946
+    }
+   ]
+  },
+  {
+   "species": "blood_spurt",
+   "calls": [
+    "blood_spurt"
+   ],
+   "file": "audio/foley/bleeding/clif_creates_spurt_345985.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 5.55,
+     "end": 6.5,
+     "rms": 0.110566
+    },
+    {
+     "start": 6.5,
+     "end": 7.05,
+     "rms": 0.115279
+    },
+    {
+     "start": 7.05,
+     "end": 8.0,
+     "rms": 0.091664
+    },
+    {
+     "start": 8.35,
+     "end": 9.15,
+     "rms": 0.045438
+    },
+    {
+     "start": 3.75,
+     "end": 4.95,
+     "rms": 0.037854
+    }
+   ]
+  },
+  {
+   "species": "blood_spurt",
+   "calls": [
+    "blood_spurt"
+   ],
+   "file": "audio/foley/bleeding/sillygrizzlies_spurt_635042.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 5.91,
+     "end": 6.31,
+     "rms": 0.048859
+    },
+    {
+     "start": 21.53,
+     "end": 22.15,
+     "rms": 0.020137
+    },
+    {
+     "start": 22.98,
+     "end": 23.54,
+     "rms": 0.051828
+    },
+    {
+     "start": 23.46,
+     "end": 23.71,
+     "rms": 0.051828
+    },
+    {
+     "start": 24.15,
+     "end": 24.48,
+     "rms": 0.032511
+    },
+    {
+     "start": 25.07,
+     "end": 25.53,
+     "rms": 0.058715
+    },
+    {
+     "start": 28.64,
+     "end": 28.92,
+     "rms": 0.014823
+    },
+    {
+     "start": 29.18,
+     "end": 29.53,
+     "rms": 0.051383
+    },
+    {
+     "start": 30.4,
+     "end": 30.64,
+     "rms": 0.026765
+    },
+    {
+     "start": 31.56,
+     "end": 31.89,
+     "rms": 0.052501
+    },
+    {
+     "start": 32.68,
+     "end": 32.92,
+     "rms": 0.054031
+    },
+    {
+     "start": 33.4,
+     "end": 33.66,
+     "rms": 0.024803
+    },
+    {
+     "start": 34.74,
+     "end": 35.01,
+     "rms": 0.018996
+    },
+    {
+     "start": 35.67,
+     "end": 36.29,
+     "rms": 0.055533
+    },
+    {
+     "start": 38.25,
+     "end": 38.5,
+     "rms": 0.035641
+    },
+    {
+     "start": 39.56,
+     "end": 39.86,
+     "rms": 0.015988
+    },
+    {
+     "start": 39.99,
+     "end": 40.27,
+     "rms": 0.032461
+    },
+    {
+     "start": 41.13,
+     "end": 41.71,
+     "rms": 0.039152
+    },
+    {
+     "start": 42.38,
+     "end": 42.73,
+     "rms": 0.052179
+    },
+    {
+     "start": 44.01,
+     "end": 44.32,
+     "rms": 0.028667
+    },
+    {
+     "start": 49.93,
+     "end": 50.22,
+     "rms": 0.01914
+    }
+   ]
+  },
+  {
+   "species": "blood_spurt",
+   "calls": [
+    "blood_spurt"
+   ],
+   "file": "audio/foley/bleeding/drminky_spurt_167073.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.5,
+     "rms": 0.014483
+    }
+   ]
+  },
+  {
+   "species": "blood_spurt",
+   "calls": [
+    "blood_spurt"
+   ],
+   "file": "audio/foley/bleeding/altfuture_spurt_174637.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.18,
+     "end": 0.7,
+     "rms": 0.053514
+    },
+    {
+     "start": 1.73,
+     "end": 2.6,
+     "rms": 0.088195
+    },
+    {
+     "start": 3.6,
+     "end": 4.35,
+     "rms": 0.085667
+    },
+    {
+     "start": 5.13,
+     "end": 5.95,
+     "rms": 0.072526
+    }
+   ]
+  }
+ ]
+}
