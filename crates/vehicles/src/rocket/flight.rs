@@ -194,6 +194,9 @@ pub struct Rocket {
     /// Folding fins asked out, and how far out they are, 0 to 1.
     pub fins_out: bool,
     pub fins: f32,
+    /// A winged piece's speedbrake, gear and drag chute, and what its wing does
+    /// ([`super::glide`]).
+    pub wing: super::glide::WingRun,
     pub telemetry: RocketTelemetry,
     /// Attitude SAS holds (world).
     #[serde(skip)]
@@ -1161,6 +1164,15 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
     if dt <= 0.0 {
         return;
     }
+    // A winged piece light enough for its wing flies on the wing's air, not its shape's.
+    let wing_part = super::glide::wing_of(rocket);
+    let wing_cap = match wing_part {
+        Some(i) => super::glide::wing_air(rocket, i, &f, forces),
+        None => {
+            rocket.wing.flying = false;
+            Vec3::ZERO
+        }
+    };
     let design = &rocket.design;
     let n = design.parts.len();
     let mask = rocket.mask();
@@ -1305,9 +1317,18 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
             let nose = f.rotation * Vec3::Y;
             let swing = (Quat::from_rotation_arc(nose, direction.normalize_or(nose)) * f.rotation)
                 .normalize();
+            // A wing's elevons and rudder turn it too: without them the rate profile planned
+            // on the thrusters alone rolled the gliding orbiter at 1.4°/s, and its bank
+            // trailed the asked one by 50 to 78° all down the outer glide slope.
             let authority = forces_authority(rocket, &f, com_local, q, mach);
-            let point = rate_toward(f.rotation, swing, max_rate, inertia, authority);
-            let roll = rate_toward(swing, target, max_rate, inertia, authority);
+            let point = rate_toward(
+                f.rotation,
+                swing,
+                max_rate,
+                inertia,
+                authority + wing_cap.x.min(wing_cap.z),
+            );
+            let roll = rate_toward(swing, target, max_rate, inertia, authority + wing_cap.y);
             Some(point + Vec3::Y * roll.y)
         }
     };
@@ -1328,6 +1349,12 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         .sum();
     if wheel > 0.0 {
         let t = want.clamp(Vec3::splat(-wheel), Vec3::splat(wheel));
+        torque_b += t;
+        want -= t;
+    }
+    // A wing's elevons and rudder.
+    if wing_cap != Vec3::ZERO && rocket.controlled {
+        let t = want.clamp(-wing_cap, wing_cap);
         torque_b += t;
         want -= t;
     }
@@ -1476,7 +1503,19 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
     if rcs_cap > 0.0 && want.length_squared() > 1.0 && rocket.controlled {
         let mono = rocket.rcs_propellant_kg();
         if mono > 0.0 {
-            let t = want.clamp(Vec3::splat(-rcs_cap), Vec3::splat(rcs_cap));
+            // Jets fire only for a turn rate off by more than a deadband (the Shuttle's
+            // autopilot held 0.2°/s in orbit). Without one they answered every step's
+            // rounding: the orbiter's 1.6 t of RCS propellant went in 4 minutes of holding
+            // still for its deorbit burn (the pointing loop chattering ±0.1°/s about its
+            // pitch axis), and it fell into the air tail first.
+            let band = inertia * (RCS_RATE_DEADBAND_DEG_S.to_radians() / 0.25);
+            let fire = |w: f32, b: f32| if w.abs() > b { w } else { 0.0 };
+            let want_rcs = Vec3::new(
+                fire(want.x, band.x),
+                fire(want.y, band.y),
+                fire(want.z, band.z),
+            );
+            let t = want_rcs.clamp(Vec3::splat(-rcs_cap), Vec3::splat(rcs_cap));
             torque_b += t;
             want -= t;
             // Propellant for that torque: force = torque / lever, burned at the RCS Isp.
@@ -1545,7 +1584,7 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         .fold(0.0f32, f32::max)
         .max(0.01);
     let mut alpha_deg = 0.0;
-    if q > 0.01 && speed > 0.5 {
+    if wing_part.is_none() && q > 0.01 && speed > 0.5 {
         let cos_a = (airspeed.dot(axis) / speed).clamp(-1.0, 1.0);
         alpha_deg = cos_a.acos().to_degrees();
         let nose_first = cos_a >= 0.0;
@@ -1758,6 +1797,7 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         .iter()
         .map(|&i| rocket.engines[i].thrust_n)
         .sum();
+    let wing_alpha = rocket.wing.alpha_deg;
     let t = &mut rocket.telemetry;
     t.mass_kg = mass;
     t.thrust_n = thrust;
@@ -1765,7 +1805,11 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
     t.mach = mach;
     t.q_pa = q;
     t.max_q_pa = t.max_q_pa.max(q);
-    t.alpha_deg = alpha_deg;
+    t.alpha_deg = if wing_part.is_some() {
+        wing_alpha
+    } else {
+        alpha_deg
+    };
     t.pressure_pa = pressure;
     t.altitude_m = air.altitude_m;
     t.axial_g = forces.force.dot(axis) / mass / G0;
@@ -1849,6 +1893,9 @@ pub fn point_rotation(direction: Vec3, up: Vec3, current: Quat) -> Quat {
     let x = y.cross(z);
     Quat::from_mat3(&Mat3::from_cols(x, y, z)).normalize()
 }
+
+/// Turn-rate error the attitude jets let pass, °/s.
+const RCS_RATE_DEADBAND_DEG_S: f32 = 0.2;
 
 /// Body-axis turn rate that brings `current` to `target`: as fast as the torque on hand can
 /// stop it again (a bang-bang profile), at most `max_rate`.

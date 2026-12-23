@@ -35,6 +35,7 @@ mod juno_mesh;
 mod lm_mesh;
 mod map;
 mod msl_mesh;
+mod shuttle_mesh;
 mod starship_mesh;
 mod visual;
 mod webb_mesh;
@@ -171,6 +172,7 @@ fn main() {
         .add_plugins((
             rocket_range::apollo::ApolloPlugin,
             rocket_range::apollo::ApolloUpPlugin,
+            rocket_range::shuttle::ShuttlePlugin,
         ))
         .add_systems(
             Update,
@@ -183,6 +185,9 @@ fn main() {
                 webb_mesh::dress_webb,
                 lm_mesh::dress_apollo,
                 lm_mesh::tranquility_props,
+                shuttle_mesh::dress_shuttle,
+                shuttle_mesh::runway_dressing,
+                shuttle_mesh::pad_39a,
             ),
         )
         .add_systems(
@@ -193,6 +198,7 @@ fn main() {
                 juno_mesh::juno_motion,
                 starship_mesh::arms_motion,
                 webb_mesh::webb_motion,
+                shuttle_mesh::shuttle_motion,
                 starship_site,
             ),
         )
@@ -220,6 +226,7 @@ fn main() {
                 controls,
                 visual::dress_parts,
                 visual::dress_plasma,
+                shuttle_mesh::dress_orbiter_plasma,
                 visual::dress_canopies,
                 visual::canopy_visuals,
                 visual::capsule_glow_onset.after(engine_vehicles::visuals::plasma_visuals),
@@ -237,6 +244,7 @@ fn main() {
                     hud::update_webb,
                     hud::update_mars,
                     hud::update_apollo,
+                    hud::update_shuttle,
                 )
                     .chain(),
                 follow_crew,
@@ -350,9 +358,17 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
     // Earth's ground: a coastal plain with the pad on it and the sea a few km east, as at
     // the Cape.
     let pad = rocket_range::range_pad();
+    // Round the Kennedy Space Center: Merritt Island's scrub and marsh, the beach, Banana
+    // Creek and the Shuttle Landing Facility's runway 15/33 (the ground the Shuttle lands on).
     let earth = PlanetTerrain::earthlike(7)
         .with_radius(6_371_000.0)
-        .with_pad(pad);
+        .with_pad(pad)
+        .with_overlay(
+            rocket_range::cape::REACH_M,
+            rocket_range::cape::BLEND_M,
+            rocket_range::cape::height,
+        )
+        .with_overlay_paint(rocket_range::cape::paint);
     commands.entity(bodies["Earth"]).insert((
         Name::new("Earth"),
         earth.home_transform(pad),
@@ -808,10 +824,16 @@ fn starship_site(
     range: Res<Range>,
     site: Query<Entity, With<rocket_range::starship::StarshipSite>>,
     mut service: Query<&mut Transform, With<ServiceTower>>,
+    shuttles: Query<(), With<rocket_range::shuttle::ShuttleFlight>>,
 ) {
     let picked = range.pick == STARSHIP_PICK;
-    // The other rockets' service tower steps aside (under the ground) for Starship's own.
-    let y = if picked { -1_000.0 } else { 60.0 };
+    // The other rockets' service tower steps aside (under the ground) for Starship's own, and
+    // for the Shuttle's (pad 39A's towers, `shuttle_mesh::pad_39a`).
+    let y = if picked || !shuttles.is_empty() {
+        -1_000.0
+    } else {
+        60.0
+    };
     for mut tf in &mut service {
         if tf.translation.y != y {
             tf.translation.y = y;

@@ -242,8 +242,16 @@ pub fn crash_events_system(
             continue;
         }
         for (me, sign) in [(c.a, -1.0f32), (c.b, 1.0)] {
-            let Ok((_, forces)) = vehicles.get(me) else {
+            let Ok((vehicle, forces)) = vehicles.get(me) else {
                 continue;
+            };
+            // A body spawned this step (a stage just let go) has no frame yet (no step, a mass of
+            // 1 kg), and its first resting contact looked like a 763 m/s crash whose blast threw
+            // both of Eagle's stages off the Moon. Its design's mass stands in.
+            let mass = if forces.frame.dt > 0.0 {
+                forces.frame.mass
+            } else {
+                vehicle.mass_kg
             };
             let other = if me == c.a { c.b } else { c.a };
             if people.contains(other) {
@@ -262,12 +270,12 @@ pub fn crash_events_system(
                 }
                 continue;
             }
-            let dv = c.impulse / forces.frame.mass.max(1.0);
+            let dv = c.impulse / mass.max(1.0);
             // Below ~4 m/s change of speed it's a bump, not a crash.
             if dv < 4.0 {
                 continue;
             }
-            let energy = 0.5 * forces.frame.mass * dv * dv;
+            let energy = 0.5 * mass * dv * dv;
             impulses.write(WorldImpulse {
                 center: c.point,
                 // A crash stirs the air and debris around it, not the sky: capped, so a
@@ -471,5 +479,52 @@ pub fn engine_and_wheel_state_system(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_world::physics::{ContactEvent, ContactPhase};
+
+    /// A stage just let go rests on the ground on its first step, before its frame is filled
+    /// in: its contact is no crash.
+    #[test]
+    fn a_body_spawned_this_step_resting_on_the_ground_is_no_crash() {
+        let mut app = App::new();
+        app.add_message::<ContactEvent>()
+            .add_message::<WorldImpulse>()
+            .add_message::<DamageEvent>()
+            .add_systems(Update, crash_events_system);
+        let stage = app
+            .world
+            .spawn((
+                Transform::default(),
+                Vehicle {
+                    name: "descent stage".into(),
+                    kind: VehicleKind::Spacecraft,
+                    mass_kg: 2_534.0,
+                    inertia: Vec3::ONE,
+                    center_of_mass: Vec3::ZERO,
+                },
+                VehicleForces::default(),
+            ))
+            .id();
+        let ground = app.world.spawn(Transform::default()).id();
+        // One step of its weight on the Moon, the contact's impulse (Eagle's came to 763 N·s).
+        app.world.write_message(ContactEvent {
+            phase: ContactPhase::Started,
+            a: stage,
+            b: ground,
+            point: DVec3::ZERO,
+            normal: Vec3::Y,
+            impulse: 763.0,
+            sensor: false,
+        });
+        let mut cursor = app.world.resource::<Messages<WorldImpulse>>().get_cursor();
+        app.update();
+        let m = app.world.resource::<Messages<WorldImpulse>>();
+        let blasts: Vec<_> = cursor.read(m).copied().collect();
+        assert!(blasts.is_empty(), "{blasts:?}");
     }
 }

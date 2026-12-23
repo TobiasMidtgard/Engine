@@ -10,6 +10,7 @@ pub mod deploy;
 pub mod design;
 pub mod docking;
 pub mod flight;
+pub mod glide;
 pub mod guidance;
 pub mod landing;
 pub mod presets;
@@ -25,7 +26,10 @@ pub use design::{
 };
 pub use flight::{
     CUT_AWAY_RATIO, ChuteRun, Rocket, RocketTelemetry, SpawnedRocket, Steer, axial_cd, blunt_cd,
-    spawn,
+    point_rotation, spawn,
+};
+pub use glide::{
+    GearSpec, GlideEvent, GlideGuidance, GlidePhase, GlideSample, Landing, WingRun, WingSpec,
 };
 pub use guidance::{AscentEvent, AscentGuidance, AscentPhase, AscentSample};
 pub use landing::{

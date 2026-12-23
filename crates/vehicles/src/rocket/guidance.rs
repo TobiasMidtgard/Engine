@@ -146,6 +146,14 @@ pub struct AscentGuidance {
     /// an engine, the upper stage's). An Atlas V steers its booster closed-loop from the
     /// solids' jettison on.
     pub guided_from_press: Option<usize>,
+    /// Make the press that lets the clamps go this many seconds after the first, whatever
+    /// the thrust (0: when the thrust is up). The Shuttle's main engines lit 6.6 s before its
+    /// solid boosters, which lit with the hold-down release: alone they could never lift it.
+    pub ignition_hold_s: f32,
+    /// Roll over to fly the other side up this long after liftoff, s (0: never). The Shuttle
+    /// climbed heads down, the orbiter under its tank, and rolled heads up at about 5:47 for
+    /// the tracking stations' antennas.
+    pub heads_up_s: f64,
     pub phase: AscentPhase,
     pub steering: Steering,
     /// Seconds since liftoff.
@@ -194,6 +202,8 @@ impl Default for AscentGuidance {
             tower_clear_m: 130.0,
             reserve_kg: 0.0,
             guided_from_press: None,
+            ignition_hold_s: 0.0,
+            heads_up_s: 0.0,
             phase: AscentPhase::Prelaunch,
             steering: Steering::default(),
             elapsed_s: 0.0,
@@ -357,7 +367,10 @@ pub fn ascent_system(
                 controls.throttle = 1.0;
                 let next_has_clamp = next_press_has(rocket, PartKind::LaunchClamp);
                 if rocket.clamped && next_has_clamp {
-                    if rocket.telemetry.thrust_n >= weight * g.release_twr {
+                    let held = g.ignition_hold_s > 0.0;
+                    if (!held && rocket.telemetry.thrust_n >= weight * g.release_twr)
+                        || (held && g.timers.phase_time >= g.ignition_hold_s)
+                    {
                         press = true;
                     }
                 } else if rocket.telemetry.thrust_n > weight {
@@ -405,9 +418,22 @@ pub fn ascent_system(
                 }
                 controls.throttle = 0.0;
             }
-            // Staging.
+            // Staging, unless what is left is only the spacecraft's own engine: then the climb
+            // ends on the spent stage, and the craft's engine makes up the rest at apogee. (The
+            // Shuttle's tank ran dry 14 m/s short and the climb went on 90 s on the OMS,
+            // dropping the tank on the way.)
             if auto_stage_due(rocket, g.timers.since_press) {
-                press = true;
+                if g.phase == AscentPhase::Guided
+                    && remaining_stages(rocket, f.gravity.length()).is_empty()
+                {
+                    controls.throttle = 0.0;
+                    g.phase = AscentPhase::Orbit;
+                    log_event(g, "cut-off, propellant spent", rocket, &f, &body, &gravity);
+                    rocket.steer = Steer::Manual;
+                    rocket.hold = None;
+                } else {
+                    press = true;
+                }
             }
         }
         let alt_over_pad = (f.com - g.pad).dot(up);
@@ -584,6 +610,14 @@ pub fn ascent_system(
             }
             _ => {}
         }
+        // Heads up: the same pointing, rolled over.
+        if g.heads_up_s > 0.0
+            && g.elapsed_s >= g.heads_up_s
+            && matches!(g.phase, AscentPhase::GravityTurn | AscentPhase::Guided)
+            && let Steer::Point { up, .. } = &mut rocket.steer
+        {
+            *up = -*up;
+        }
         if press {
             rocket.stage();
             g.timers.since_press = 0.0;
@@ -748,6 +782,14 @@ fn auto_stage_due(rocket: &Rocket, since_press: f32) -> bool {
         .any(|&i| d.parts[i].engine.is_some() && burning(i));
     let any_burning = rocket.parts.iter().any(|&i| burning(i));
     let drops_engines = dropped.iter().any(|&i| d.parts[i].engine.is_some());
+    // A tank still feeding the engines that burn (the Shuttle's external tank) goes only
+    // once they have stopped.
+    let feeding = dropped
+        .iter()
+        .any(|&i| d.parts[i].tank.is_some() && rocket.fuel.get(i).is_some_and(|&f| f > 1.0));
+    if feeding && any_burning {
+        return false;
+    }
     let lights = slots.iter().any(|&s| d.parts[s].engine.is_some());
     if !drops_engines && !lights {
         // A payload is let go when its flight plan says, not on the way up.
@@ -840,8 +882,10 @@ fn remaining_stages(rocket: &Rocket, g: f32) -> Vec<BurnStage> {
 /// Below this thrust over mass a stage is a spacecraft's own engine (a crew ship's 3 kN on
 /// its 8 t, 0.4 m/s²), not one that flies to orbit: the ascent plans without it and those
 /// after it. Planned with it, the burn to orbit counted on a 40-minute last stage, never cut
-/// off and climbed to a 6 000 km apoapsis.
-const ASCENT_STAGE_MIN_ACCEL: f64 = 0.5;
+/// off and climbed to a 6 000 km apoapsis. The Shuttle's two OMS engines push its 106 t at
+/// 0.5 m/s²: counted, the solver planned 300 s of them after main engine cut-off, could not
+/// meet the target and stood the stack on its tail.
+const ASCENT_STAGE_MIN_ACCEL: f64 = 1.0;
 
 fn stages_from(plan: &[StageStats]) -> Vec<BurnStage> {
     plan.iter()
@@ -1248,6 +1292,30 @@ fn lower_stages(
             )
         })
         .collect();
+    // Engines lit on the pad that keep burning when the next press lights more (the
+    // Shuttle's main engines, lit before its boosters): stage_stats burns them one press after
+    // another, but they fly together from liftoff, on the first press's mass, for as long as
+    // the second burns.
+    let mut k = 0;
+    while k + 1 < out.len() {
+        let (a, b) = (out[k].0, out[k + 1].0);
+        let a_end = a.mass_kg - a.flow_kg_s * a.burn_s;
+        if (a_end - b.mass_kg).abs() < 1.0 && a.burn_s > b.burn_s {
+            let sl = out[k].1 + out[k + 1].1;
+            out[k] = (
+                BurnStage {
+                    thrust_n: a.thrust_n + b.thrust_n,
+                    flow_kg_s: a.flow_kg_s + b.flow_kg_s,
+                    burn_s: b.burn_s,
+                    mass_kg: a.mass_kg,
+                },
+                sl,
+            );
+            out.remove(k + 1);
+        } else {
+            k += 1;
+        }
+    }
     // The last of them stops with its reserve on board.
     if let Some((last, _)) = out.last_mut()
         && reserve_kg > 0.0

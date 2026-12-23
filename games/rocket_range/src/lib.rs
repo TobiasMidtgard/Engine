@@ -6,6 +6,7 @@
 //! headless proof runs; the game adds cameras, the HUD and the map on top.
 
 pub mod apollo;
+pub mod cape;
 pub mod crew_return;
 pub mod entry;
 pub mod juno;
@@ -14,6 +15,7 @@ pub mod mars_trip;
 pub mod mission;
 pub mod recovery;
 pub mod rendezvous;
+pub mod shuttle;
 pub mod starship;
 pub mod webb;
 

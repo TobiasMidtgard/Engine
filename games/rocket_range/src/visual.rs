@@ -163,7 +163,7 @@ pub fn dress_parts(
         // A part from the vehicle creator has the creator's own model hung on it.
         let Some(mesh) = part_mesh(spec).filter(|_| spec.catalog.is_empty()) else {
             // Nothing to draw: mark it so it isn't looked at again.
-            commands.entity(e).insert(
+            commands.entity(e).try_insert(
                 MeshRenderer::new(
                     Shape::Sphere {
                         radius: 0.0,
@@ -175,9 +175,10 @@ pub fn dress_parts(
             );
             continue;
         };
+        // (try: the film despawns a scene's rockets between shots, parts and all.)
         commands
             .entity(e)
-            .insert(MeshRenderer::new(meshes.add(mesh), material(spec.kind)));
+            .try_insert(MeshRenderer::new(meshes.add(mesh), material(spec.kind)));
     }
 }
 
@@ -185,22 +186,22 @@ pub fn dress_parts(
 
 /// The hottest gas, nearest the shield and in the wake's core: orange-white. Farther out
 /// the air glows orange-pink (Apollo's crews saw orange, then a pale pink-violet wake).
-const HOT_COLOR: [f32; 3] = [1.0, 0.68, 0.42];
-const SHEATH_COLOR: [f32; 3] = [1.0, 0.5, 0.45];
-const WAKE_COLOR: [f32; 3] = [0.92, 0.45, 0.62];
+pub(crate) const HOT_COLOR: [f32; 3] = [1.0, 0.68, 0.42];
+pub(crate) const SHEATH_COLOR: [f32; 3] = [1.0, 0.5, 0.45];
+pub(crate) const WAKE_COLOR: [f32; 3] = [0.92, 0.45, 0.62];
 /// Shock-layer shells over the heat shield, inside out: standoff from its face (m) and
 /// opacity at its centre.
 const SHEATH_HOT: [(f32, f32); 3] = [(0.08, 0.16), (0.2, 0.13), (0.36, 0.1)];
 const SHEATH_OUTER: [(f32, f32); 3] = [(0.55, 0.07), (0.8, 0.05), (1.1, 0.035)];
 /// Wake shells: (radius where it leaves, radius at its end, opacity, cooling rate), in units
 /// of the wake's radius and length.
-const WAKE_OUTER: [(f32, f32, f32, f32); 4] = [
+pub(crate) const WAKE_OUTER: [(f32, f32, f32, f32); 4] = [
     (1.0, 2.4, 0.03, 1.8),
     (0.85, 2.0, 0.035, 2.1),
     (0.7, 1.6, 0.04, 2.4),
     (0.55, 1.3, 0.045, 2.8),
 ];
-const WAKE_CORE: [(f32, f32, f32, f32); 4] = [
+pub(crate) const WAKE_CORE: [(f32, f32, f32, f32); 4] = [
     (0.45, 1.0, 0.05, 3.2),
     (0.35, 0.8, 0.06, 3.8),
     (0.25, 0.6, 0.07, 4.4),
@@ -218,7 +219,7 @@ type Undressed = (With<HeatShield>, Without<PlasmaDressed>);
 pub struct PlasmaDressed;
 
 /// Glowing gas: unlit, blended, both sides.
-fn glow_material(color: [f32; 3], strength: f32) -> StandardMaterial {
+pub(crate) fn glow_material(color: [f32; 3], strength: f32) -> StandardMaterial {
     let mut m = StandardMaterial::color(0.0, 0.0, 0.0).with_emissive(color, strength);
     m.unlit = true;
     m.alpha_mode = AlphaMode::Blend;
@@ -292,7 +293,12 @@ fn sheath_mesh(
 /// the glow a column of hot gas of its radius shows side on, so the wake reads as one soft
 /// volume; it fades in over its first few percent and out as each shell cools, streaked
 /// along its length.
-fn wake_mesh(shells: &[(f32, f32, f32, f32)], cols: usize, rows: usize, neck: f32) -> Mesh {
+pub(crate) fn wake_mesh(
+    shells: &[(f32, f32, f32, f32)],
+    cols: usize,
+    rows: usize,
+    neck: f32,
+) -> Mesh {
     let radius = |r0: f32, r1: f32, t: f32| r0 * neck + (r1 - r0 * neck) * t.powf(0.7);
     let half = |t: f32| {
         shells
@@ -346,6 +352,15 @@ pub fn dress_plasma(
     q: Query<(Entity, &Rocket), Undressed>,
 ) {
     for (e, rocket) in &q {
+        // The Shuttle's orbiter has its own shock layer under its belly (`shuttle_mesh`).
+        if rocket
+            .design
+            .parts
+            .iter()
+            .any(|p| p.catalog == "sts:orbiter")
+        {
+            continue;
+        }
         let parts: Vec<&PartSpec> = rocket
             .parts
             .iter()

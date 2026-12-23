@@ -85,6 +85,7 @@ impl Plugin for VehiclesPlugin {
                         rocket::guidance::ascent_system,
                         rocket::landing::landing_system,
                         rocket::bellyflop::bellyflop_system,
+                        rocket::glide::glide_system,
                         rocket::rendezvous::hold_lvlh_system,
                         rocket::rendezvous::proximity_system,
                     )
@@ -99,6 +100,7 @@ impl Plugin for VehiclesPlugin {
                         craft::compile::antigravity_system,
                         ship::spacecraft_system,
                         rocket::flight::rocket_forces_system,
+                        rocket::glide::runway_gear_system,
                         ship::heating_system,
                         rocket::flight::radiative_heating_system,
                         chassis::apply_forces,
@@ -162,6 +164,7 @@ impl Plugin for VehiclesPlugin {
         engine_world::WorldShiftAppExt::shift_components::<rocket::AscentGuidance>(app);
         engine_world::WorldShiftAppExt::shift_components::<rocket::LandingGuidance>(app);
         engine_world::WorldShiftAppExt::shift_components::<rocket::BellyflopGuidance>(app);
+        engine_world::WorldShiftAppExt::shift_components::<rocket::GlideGuidance>(app);
         register_types(app);
         api::register(app);
         drive::register(app);

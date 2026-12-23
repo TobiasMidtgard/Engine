@@ -80,6 +80,8 @@ pub struct Film {
     juno: bool,
     /// Filming Apollo 11's landing at Tranquility Base and the flight back to Columbia.
     apollo: bool,
+    /// Filming STS-133: Discovery's climb to orbit and her landing day.
+    shuttle: bool,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -200,6 +202,7 @@ impl Film {
         let starship = args.iter().any(|a| a == "--film-starship");
         let webb = args.iter().any(|a| a == "--film-webb");
         let apollo = args.iter().any(|a| a == "--film-apollo");
+        let shuttle = args.iter().any(|a| a == "--film-shuttle");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -212,6 +215,7 @@ impl Film {
                 || a == "--film-starship"
                 || a == "--film-webb"
                 || a == "--film-apollo"
+                || a == "--film-shuttle"
         })?;
         Some(Film {
             home,
@@ -221,6 +225,7 @@ impl Film {
             starship,
             webb,
             apollo,
+            shuttle,
             on_pad: 0,
             moon,
             landing,
@@ -231,7 +236,13 @@ impl Film {
                 .get(i + 1)
                 .cloned()
                 .unwrap_or_else(|| "screenshots/rocket_range".into()),
-            shot: 0,
+            // `--film-from N`: start at the Nth shot (the Shuttle's landing day is shot 10).
+            shot: args
+                .iter()
+                .position(|a| a == "--film-from")
+                .and_then(|j| args.get(j + 1))
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0),
             frames: 0,
             waited: 0,
             launched: false,
@@ -250,7 +261,9 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.apollo {
+        if self.shuttle {
+            app.insert_resource(self).add_systems(Update, run_shuttle);
+        } else if self.apollo {
             app.insert_resource(self)
                 .add_systems(Update, run_apollo.after(rocket_range::apollo::warp_up));
         } else if self.webb {
@@ -3287,6 +3300,425 @@ fn run_apollo(
         } else {
             None
         };
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
+        view.pair = None;
+    }
+}
+
+// ---------------------------------------------------------------- the Space Shuttle
+
+/// What a picture of STS-133 is taken on: the flight up, then landing day.
+struct ShuttleSeen<'a> {
+    up: Option<&'a rocket_range::shuttle::ShuttleFlight>,
+    down: Option<&'a rocket_range::shuttle::ShuttleReturn>,
+    glide: Option<&'a engine_vehicles::rocket::GlideGuidance>,
+    clock: f64,
+    frames: u64,
+}
+
+impl ShuttleSeen<'_> {
+    /// Mission elapsed time (from liftoff), or the time to it before.
+    fn met(&self) -> f64 {
+        self.up
+            .and_then(|s| s.liftoff_clock)
+            .map_or(self.clock - rocket_range::shuttle::launch_t(), |c| {
+                self.clock - c
+            })
+    }
+
+    fn up_since(&self, what: &str) -> Option<f64> {
+        let s = self.up?;
+        s.liftoff_clock?;
+        s.at(what).map(|t| self.met() - t)
+    }
+
+    fn down_since(&self, what: &str) -> Option<f64> {
+        self.down?.at(what).map(|c| self.clock - c)
+    }
+
+    fn glided(&self) -> Option<&engine_vehicles::rocket::GlideSample> {
+        self.glide?.track.last()
+    }
+
+    fn gliding(&self, phase: engine_vehicles::rocket::GlidePhase) -> bool {
+        self.glide.is_some_and(|g| g.phase == phase)
+    }
+}
+
+/// Where a picture of the Shuttle is taken from.
+enum Eye {
+    /// Going with the orbiter (or the stack).
+    With(fn(&mut RangeCamera, &mut ViewState)),
+    /// Standing on the ground at a fixed spot (world, the pad's frame).
+    At(fn() -> DVec3),
+    /// Standing on the ground near the orbiter: along the runway, across it (right of a
+    /// landing on 15) and up, m.
+    Near(DVec3),
+}
+
+struct ShuttleShot {
+    name: &'static str,
+    when: fn(&ShuttleSeen) -> bool,
+    eye: Eye,
+}
+
+/// Pictures before this one are of the flight up; the rest of landing day.
+const SHUTTLE_DOWN_FROM: usize = 10;
+
+/// A spot by runway 15: `s` along from its threshold, `c` across, `h` over the ground.
+fn by_the_runway(s: f64, c: f64, h: f64) -> DVec3 {
+    rocket_range::cape::strip().point(s, c, h)
+}
+
+fn shuttle_shots() -> Vec<ShuttleShot> {
+    use engine_vehicles::rocket::GlidePhase as P;
+    let with = |name, when, view| ShuttleShot {
+        name,
+        when,
+        eye: Eye::With(view),
+    };
+    let at = |name, when, spot| ShuttleShot {
+        name,
+        when,
+        eye: Eye::At(spot),
+    };
+    vec![
+        // The flight up, 24 February 2011, 21:53:24 UTC: the Sun low in the west-south-west.
+        at(
+            "d01_discovery_on_pad_39a",
+            |s| s.frames > 40 && s.met() >= -8.4,
+            || DVec3::new(-250.0, 26.0, 175.0),
+        ),
+        at(
+            "d02_main_engine_start",
+            |s| s.met() >= -2.5,
+            || DVec3::new(-95.0, 7.0, 118.0),
+        ),
+        at(
+            "d03_liftoff",
+            |s| s.met() >= 3.0,
+            || DVec3::new(-150.0, 5.0, 150.0),
+        ),
+        at(
+            "d04_roll_program",
+            |s| s.met() >= 15.0,
+            || DVec3::new(-950.0, 25.0, 760.0),
+        ),
+        with(
+            "d05_max_q",
+            |s| s.met() >= 58.0,
+            |c, v| chase(c, v, 170.0, 2.4, 0.06),
+        ),
+        with(
+            "d06_booster_separation",
+            |s| s.met() >= 126.5,
+            |c, v| chase(c, v, 190.0, 1.9, 0.22),
+        ),
+        with(
+            "d07_heads_up_over_the_atlantic",
+            |s| s.met() >= 352.0,
+            |c, v| sunlit(c, v, 120.0, 0.9, 0.22),
+        ),
+        with(
+            "d08_main_engine_cut_off",
+            |s| s.up_since("MECO").is_some_and(|t| t >= 3.0),
+            |c, v| chase(c, v, 95.0, 2.6, 0.3),
+        ),
+        with(
+            "d09_tank_separation",
+            |s| {
+                s.up_since("external tank separation")
+                    .is_some_and(|t| t >= 9.0)
+            },
+            |c, v| chase(c, v, 150.0, 1.2, 0.45),
+        ),
+        with(
+            "d10_oms_2",
+            |s| s.up_since("OMS-2 ignition").is_some_and(|t| t >= 25.0),
+            |c, v| sunlit(c, v, 48.0, 2.6, 0.15),
+        ),
+        // Landing day, 9 March 2011.
+        with(
+            "d11_deorbit_burn",
+            |s| {
+                s.down_since("deorbit burn ignition")
+                    .is_some_and(|t| t >= 60.0)
+            },
+            |c, v| sunlit(c, v, 46.0, 2.4, 0.15),
+        ),
+        with(
+            "d12_nose_up_for_entry",
+            |s| s.gliding(P::Coast) && s.glided().is_some_and(|x| x.altitude_m < 132_000.0),
+            |c, v| sunlit(c, v, 52.0, 1.0, 0.25),
+        ),
+        with(
+            "d13_entry_plasma",
+            |s| {
+                s.glided()
+                    .is_some_and(|x| x.altitude_m < 76_000.0 && x.speed > 7_000.0)
+            },
+            |c, v| chase(c, v, 44.0, 0.5, -0.35),
+        ),
+        with(
+            "d14_first_bank",
+            |s| {
+                s.down_since("first bank, right")
+                    .or_else(|| s.down_since("first bank, left"))
+                    .is_some_and(|t| t >= 25.0)
+            },
+            |c, v| chase(c, v, 62.0, 3.0, 0.2),
+        ),
+        with(
+            "d15_over_central_america",
+            |s| s.glided().is_some_and(|x| x.mach < 19.0),
+            |c, v| chase(c, v, 130.0, 2.8, 0.55),
+        ),
+        with(
+            "d16_roll_reversal_over_the_gulf",
+            |s| s.glided().is_some_and(|x| x.mach < 9.0),
+            |c, v| chase(c, v, 70.0, 2.2, 0.3),
+        ),
+        with(
+            "d17_taem_over_florida",
+            |s| s.down_since("TAEM interface").is_some_and(|t| t >= 25.0),
+            |c, v| chase(c, v, 150.0, 3.0, 0.6),
+        ),
+        with(
+            "d18_round_the_hac_over_the_cape",
+            |s| {
+                s.gliding(P::Taem)
+                    && s.glide.is_some_and(|g| g.on_hac())
+                    && s.glided().is_some_and(|x| x.height_m < 7_000.0)
+            },
+            |c, v| chase(c, v, 240.0, 2.6, 0.85),
+        ),
+        with(
+            "d19_outer_glide_slope",
+            |s| s.gliding(P::Approach) && s.glided().is_some_and(|x| x.height_m < 2_600.0),
+            |c, v| chase(c, v, 65.0, 3.05, 0.12),
+        ),
+        // (Close in: from beside the runway she was a dot a few kilometres out.)
+        with(
+            "d20_preflare",
+            |s| s.down_since("preflare").is_some_and(|t| t >= 3.0),
+            |c, v| chase(c, v, 70.0, 2.2, 0.02),
+        ),
+        with(
+            "d21_gear_down",
+            |s| s.down_since("gear down").is_some_and(|t| t >= 2.0),
+            |c, v| chase(c, v, 42.0, 1.9, -0.06),
+        ),
+        at(
+            "d22_main_gear_touchdown",
+            |s| {
+                s.down_since("main gear touchdown")
+                    .is_some_and(|t| t >= 0.5)
+            },
+            || by_the_runway(850.0, 95.0, 1.6),
+        ),
+        with(
+            "d23_drag_chute",
+            |s| s.down_since("drag chute out").is_some_and(|t| t >= 4.5),
+            |c, v| chase(c, v, 80.0, 2.5, 0.12),
+        ),
+        with(
+            "d24_nose_gear_down",
+            |s| {
+                s.down_since("nose gear touchdown")
+                    .is_some_and(|t| t >= 2.0)
+            },
+            |c, v| chase(c, v, 58.0, 1.2, 0.07),
+        ),
+        ShuttleShot {
+            name: "d25_wheel_stop",
+            when: |s| s.down_since("wheel stop").is_some_and(|t| t >= 3.0),
+            eye: Eye::Near(DVec3::new(45.0, 70.0, 1.7)),
+        },
+    ]
+}
+
+/// STS-133's film: Discovery from pad 39A to orbit, then landing day from the deorbit burn
+/// to wheel stop on runway 15.
+#[allow(clippy::too_many_arguments)]
+fn run_shuttle(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    ups: Query<(Entity, &rocket_range::shuttle::ShuttleFlight)>,
+    downs: Query<(
+        Entity,
+        &rocket_range::shuttle::ShuttleReturn,
+        Option<&engine_vehicles::rocket::GlideGuidance>,
+        Has<rocket_range::shuttle::OrbitStart>,
+    )>,
+    rockets: Query<(&Transform, &Rocket)>,
+    all: Query<Entity, With<Rocket>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+) {
+    use rocket_range::shuttle::{
+        DownPhase, LANDING_DAY_LEAD_S, ShuttleFlight, UpPhase, launch_t, shuttle_ascent,
+        shuttle_design, spawn_last_orbit, sts133, utc,
+    };
+    film.frames += 1;
+    if film.frames > 2_000_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    let list = shuttle_shots();
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let up = ups.iter().next();
+    let down = downs.iter().next();
+    let want_down = film.shot >= SHUTTLE_DOWN_FROM;
+    // The stack on the pad nine seconds before liftoff (a few frames in: the range's own
+    // rocket, despawned on the first, still had its prompt to be fitted and the queued insert
+    // panicked on the gone entity).
+    if !want_down && up.is_none() && !film.windowed && film.frames >= 5 {
+        film.windowed = true;
+        for e in &all {
+            commands.entity(e).despawn();
+        }
+        clock.seconds = launch_t() - 9.0;
+        clock.warp = 1.0;
+        commands.queue(|world: &mut World| {
+            engine_space::travel_home(world, 0.05);
+        });
+        let s = engine_vehicles::rocket::spawn(
+            &mut commands,
+            &shuttle_design(),
+            Transform::from_xyz(0.0, 0.05, 0.0),
+        );
+        commands.entity(s.body).insert((
+            engine::world::SimulationFocus::default(),
+            ShuttleFlight::default(),
+        ));
+        range.ship = Some(s.body);
+        film.on_pad = 0;
+        return;
+    }
+    // Landing day: the clock to five minutes before the burn, then Discovery on her last
+    // orbit a few frames later (the spawn reads the Earth's turn from the space state).
+    if want_down && down.is_none() {
+        commands.insert_resource(RenderPaused);
+        clock.warp = 1.0;
+        let target = utc(sts133::DEORBIT_UTC) - LANDING_DAY_LEAD_S;
+        if film.frames % 30 == 10 {
+            clock.seconds = target;
+        }
+        if film.frames.is_multiple_of(30) && (clock.seconds - target).abs() < 5.0 {
+            for e in &all {
+                commands.entity(e).despawn();
+            }
+            range.ship = None;
+            commands.queue(|world: &mut World| {
+                if spawn_last_orbit(world).is_none() {
+                    engine::core::log::info!("film: Discovery not on her last orbit yet");
+                }
+            });
+        }
+        return;
+    }
+    film.on_pad += 1;
+    let ship = if want_down {
+        down.map(|d| d.0)
+    } else {
+        up.map(|u| u.0)
+    };
+    if let Some(e) = ship.filter(|e| rockets.contains(*e)) {
+        range.ship = Some(e);
+    }
+    // The ascent's guidance from main engine start (T−6.6 s).
+    if let Some((e, _)) = up
+        && !film.launched
+        && clock.seconds >= launch_t() - 6.6
+    {
+        film.launched = true;
+        commands.entity(e).insert(shuttle_ascent());
+    }
+    let seen = ShuttleSeen {
+        up: up.map(|u| u.1),
+        down: down.map(|d| d.1),
+        glide: down.and_then(|d| d.2),
+        clock: clock.seconds,
+        frames: film.on_pad,
+    };
+    if up.is_some_and(|u| u.1.phase == UpPhase::Failed)
+        || down.is_some_and(|d| d.1.phase == DownPhase::Failed)
+    {
+        engine::core::log::warn!("film: STS-133 failed at {}", shot.name);
+        exit.write(AppExit::Success);
+        return;
+    }
+    if film.frames.is_multiple_of(20_000) {
+        engine::core::log::info!(
+            "film: STS-133 shot {} at {}",
+            shot.name,
+            rocket_range::shuttle::utc_text(clock.seconds)
+        );
+    }
+    let due = (shot.when)(&seen);
+    time.set_source(TimeSource::Manual {
+        step_secs: if due { SETTLE_S } else { 1.0 / 60.0 },
+    });
+    if !due {
+        commands.insert_resource(RenderPaused);
+        // Coasts on rails at ten times: up to apogee before OMS-2, round the last orbit to
+        // the burn, and from the burn down to the top of the air.
+        let r = ship.and_then(|e| rockets.get(e).ok()).map(|(_, r)| r);
+        let quiet = r.is_some_and(|r| r.telemetry.thrust_n == 0.0);
+        let high = r.is_some_and(|r| r.telemetry.altitude_m > 140_000.0);
+        let coast_up = up.is_some_and(|u| u.1.phase == UpPhase::ToApogee && u.1.t_phase > 30.0);
+        let coast_down = down.is_some_and(|d| match d.1.phase {
+            // Not before she is set moving on her orbit: the rails would take her still
+            // body's zero speed, and she fell straight down from 350 km.
+            DownPhase::Wait => !d.3 && clock.seconds < utc(sts133::DEORBIT_UTC) - 40.0,
+            DownPhase::Glide => d.2.is_some_and(|g| g.elapsed_s > 60.0),
+            _ => false,
+        });
+        clock.warp = if quiet && high && (coast_up || coast_down) {
+            10.0
+        } else {
+            1.0
+        };
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            match &shot.eye {
+                Eye::With(view_fn) => view_fn(&mut c, &mut view),
+                Eye::At(spot) => {
+                    chase(&mut c, &mut view, 60.0, 0.0, 0.0);
+                    view.fixed_at = Some(spot());
+                }
+                Eye::Near(off) => {
+                    chase(&mut c, &mut view, 60.0, 0.0, 0.0);
+                    if let Some((tf, _)) = range.ship.and_then(|s| rockets.get(s).ok()) {
+                        let strip = rocket_range::cape::strip();
+                        let (along, across) = strip.local(tf.translation.x, tf.translation.z);
+                        view.fixed_at = Some(strip.point(along + off.x, across + off.y, off.z));
+                    }
+                }
+            }
+        }
     }
     film.waited += 1;
     if film.waited == MOON_SETTLE_FRAMES {

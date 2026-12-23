@@ -2393,36 +2393,9 @@ pub fn warp_up(
 /// The flight back up's systems.
 pub struct ApolloUpPlugin;
 
-/// The descent stage Eagle leaves behind stands as the launch pad it was: fixed to the ground
-/// from the moment the stages part.
-fn pad_stays(
-    missions: Query<&LunarAscent>,
-    mut new: Query<(&Rocket, &mut RigidBody, &mut Velocity), Added<Rocket>>,
-) {
-    if !missions.iter().any(|m| m.phase == UpPhase::Ascent) {
-        return;
-    }
-    for (rocket, mut rb, mut v) in &mut new {
-        let descent = rocket.parts.iter().any(|&i| {
-            rocket.design.parts[i].part == part::DESCENT && rocket.design.name.contains("Eagle")
-        });
-        if descent {
-            rb.kind = engine::world::physics::BodyKind::Static;
-            v.linear = Vec3::ZERO;
-            v.angular = Vec3::ZERO;
-        }
-    }
-}
-
 impl Plugin for ApolloUpPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
-            FixedUpdate,
-            pad_stays
-                .after(engine_vehicles::VehicleSet::Events)
-                .before(SimSet::Physics),
-        )
-        .add_systems(
             FixedUpdate,
             fly_up
                 .in_set(engine_vehicles::VehicleSet::Controls)

@@ -491,6 +491,12 @@ pub struct PartSpec {
     pub legs: Option<LegSpec>,
     pub guidance: Option<GuidanceSpec>,
     pub decoupler: Option<DecouplerSpec>,
+    /// A winged craft's wing and landing gear (an orbiter's), see [`super::glide`].
+    pub wing: Option<super::glide::WingSpec>,
+    /// A decoupler that passes propellant while it holds, as the Shuttle's 17-inch
+    /// disconnects fed the orbiter's main engines from the external tank: the parts either
+    /// side share one supply until it fires.
+    pub umbilical: bool,
 }
 
 impl Default for PartSpec {
@@ -519,6 +525,8 @@ impl Default for PartSpec {
             legs: None,
             guidance: None,
             decoupler: None,
+            wing: None,
+            umbilical: false,
         }
     }
 }
@@ -742,8 +750,11 @@ impl Assembly {
         }
         for (i, l) in self.link.iter().enumerate() {
             let Some(p) = *l else { continue };
-            // A decoupler passes no propellant to either side.
-            if design.parts[i].decoupler.is_some() || design.parts[p].decoupler.is_some() {
+            // A decoupler passes no propellant to either side (an umbilical does, while it
+            // holds; once fired the link is gone anyway).
+            let blocks =
+                |k: usize| design.parts[k].decoupler.is_some() && !design.parts[k].umbilical;
+            if blocks(i) || blocks(p) {
                 continue;
             }
             let (a, b) = (find(&mut group, i), find(&mut group, p));
@@ -896,7 +907,12 @@ fn burn_phase(
         let drops = (0..n).any(|i| drop[i] && design.parts[i].engine.is_some());
         // A payload stays on until the burn is over.
         let payload = (0..n).any(|i| drop[i] && design.parts[i].kind.is_payload());
-        if !lights && !drops && !payload {
+        // Nor does a tank still holding propellant (the Shuttle's external tank feeds the
+        // orbiter's engines through its umbilical until it is let go): planned as coming at
+        // once, the orbit solver saw only the orbiter's 53 kN manoeuvring engines left, never
+        // converged and steered the stack into the sea.
+        let full_tank = (0..n).any(|i| drop[i] && design.parts[i].tank.is_some() && fuel[i] > 1.0);
+        if !lights && !drops && !payload && !full_tank {
             let m = mass(fuel);
             let thrust: f32 = (0..n)
                 .filter(|&i| attached[i] && lit[i] && design.parts[i].engine.is_some())

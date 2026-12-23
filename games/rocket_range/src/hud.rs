@@ -1026,3 +1026,119 @@ pub fn update_webb(
         set(&mut data, &format!("log{i}"), line);
     }
 }
+
+fn glide_phase(p: engine_vehicles::rocket::GlidePhase) -> &'static str {
+    use engine_vehicles::rocket::GlidePhase as P;
+    match p {
+        P::Coast => "nose up at 40°, waiting for the air",
+        P::Entry => "entry: banking to bleed off the energy",
+        P::Taem => "terminal area energy management",
+        P::Approach => "on the outer glide slope",
+        P::Flare => "the flare",
+        P::Rollout => "rolling out",
+        P::Stopped => "wheel stop",
+        P::Failed => "the landing has failed",
+    }
+}
+
+/// The right-hand panel for STS-133: mission time (or UTC on landing day), the phase, the
+/// numbers that matter in it, and the last log lines.
+pub fn update_shuttle(
+    clock: Res<SpaceClock>,
+    mut data: ResMut<UiData>,
+    ups: Query<(&rocket_range::shuttle::ShuttleFlight, &Rocket)>,
+    downs: Query<(
+        &rocket_range::shuttle::ShuttleReturn,
+        &Rocket,
+        Option<&engine_vehicles::rocket::GlideGuidance>,
+    )>,
+) {
+    use rocket_range::shuttle::{DownPhase, UpPhase, met_text, utc_text};
+    use serde_json::json;
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    let notes: Vec<String> = if let Some((m, r)) = ups.iter().next() {
+        set(&mut data, "title", "STS-133: Discovery to orbit".into());
+        let phase = match m.phase {
+            UpPhase::Ascent if m.liftoff_clock.is_none() => "on pad 39A",
+            UpPhase::Ascent => "climbing",
+            UpPhase::Meco => "main engines cut off",
+            UpPhase::TankAway => "the external tank away",
+            UpPhase::ToApogee => "coasting up to OMS-2",
+            UpPhase::Oms2 => "OMS-2 burn",
+            UpPhase::Orbit => "in orbit",
+            UpPhase::Failed => "the ascent has failed",
+        };
+        set(
+            &mut data,
+            "phase",
+            format!("{}   {}", met_text(clock.seconds), capital(phase)),
+        );
+        let t = &r.telemetry;
+        set(
+            &mut data,
+            "next",
+            format!(
+                "{:.1} km up, Mach {:.1}, {:.2} g, {:.0} t",
+                t.altitude_m / 1e3,
+                t.mach,
+                t.axial_g,
+                t.mass_kg / 1e3
+            ),
+        );
+        m.notes
+            .iter()
+            .map(|(at, w)| format!("T+{}  {w}", clock_text(*at)))
+            .collect()
+    } else if let Some((m, r, g)) = downs.iter().next() {
+        set(
+            &mut data,
+            "title",
+            "STS-133: Discovery home to Florida".into(),
+        );
+        let phase = match (m.phase, g) {
+            (DownPhase::Wait, _) => "heads down, tail first, waiting for the burn",
+            (DownPhase::Deorbit, _) => "deorbit burn",
+            (DownPhase::Glide, Some(g)) => glide_phase(g.phase),
+            (DownPhase::Glide, None) => "falling to the air",
+            (DownPhase::Stopped, _) => "wheel stop on runway 15",
+            (DownPhase::Failed, _) => "the landing has failed",
+        };
+        set(
+            &mut data,
+            "phase",
+            format!("{} UTC   {}", utc_text(clock.seconds), capital(phase)),
+        );
+        let next = match g.and_then(|g| g.track.last()) {
+            Some(x) => format!(
+                "{:.1} km up, Mach {:.1}, {:.0} KEAS, {:.0} km to go, α {:.0}°, bank {:.0}°",
+                x.altitude_m / 1e3,
+                x.mach,
+                x.eas_kt,
+                x.to_go_m / 1e3,
+                x.alpha_deg,
+                x.bank_deg
+            ),
+            None => format!(
+                "{:.0} km up, {:.0} t",
+                r.telemetry.altitude_m / 1e3,
+                r.telemetry.mass_kg / 1e3
+            ),
+        };
+        set(&mut data, "next", next);
+        m.notes
+            .iter()
+            .map(|(at, w)| format!("{}  {w}", utc_text(*at)))
+            .collect()
+    } else {
+        return;
+    };
+    let n = notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| notes.get(k))
+            .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
