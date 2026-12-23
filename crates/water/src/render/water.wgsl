@@ -1189,6 +1189,14 @@ const WINDROW_STEP_M: f32 = 0.25;
 const FLECK_COVER: f32 = 0.12;
 // How much of a row its froth covers from afar, where its clots are averaged (`floating_at`).
 const ROW_FAR_COVER: f32 = 0.55;
+// From afar: how often along the wind (1/m) a row swells and thins, and how broad it swells
+// (times its half width); how often it breaks into lengths (1/m); how far its faint cast of
+// loose froth reaches (times the swollen half width) and how much of it that covers.
+const ROW_SWELL_FREQ: f32 = 0.05;
+const ROW_SWELL_MAX: f32 = 3.2;
+const ROW_GAP_FREQ: f32 = 0.04;
+const ROW_CAST_W: f32 = 3.5;
+const ROW_CAST_COVER: f32 = 0.22;
 // Near, a row's dense core and the band its loose flecks are strewn over, as shares of its
 // half width.
 const ROW_CORE: f32 = 0.55;
@@ -1403,7 +1411,19 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         let fl_th = mix(0.6, 0.78, saturate((off_m - ROW_CORE * half_w) / ((ROW_SPREAD - ROW_CORE) * half_w)));
         let strewn = band * (1.0 - core) * mix(FLECK_COVER * 1.2, smoothstep(fl_th - 0.03, fl_th + 0.03, fleck_n), fleck_seen);
         let row_near = max(core * smoothstep(0.3, 0.55, lump), strewn * smoothstep(0.15, 0.4, lump));
-        let row = mix(line * ROW_FAR_COVER * streak, row_near, lump_seen);
+        // From afar a row is not one even thread: it swells into broad soft patches and thins
+        // to nothing, broken into lengths with open water between, a faint ragged cast of loose
+        // froth either side. (Drawn as one line of the same width the length of a reach, the
+        // rows read from the roofs as ropes laid on the water.)
+        let along = dot(p, wind_dir);
+        let swell = value_noise2(vec2<f32>(along * ROW_SWELL_FREQ, a * 0.08) + vec2<f32>(7.3, 2.9));
+        let half_far = half_w * mix(0.45, ROW_SWELL_MAX, swell * swell);
+        let rag_far = (value_noise2(TURN_C * p * 0.45 + vec2<f32>(6.2, 3.3)) - 0.5) * half_far * 1.6;
+        let core_far = 1.0 - smoothstep(half_far * 0.5 - edge, half_far + edge, off_m + 0.4 * rag_far);
+        let cast_far = 1.0 - smoothstep(half_far, half_far * ROW_CAST_W + edge, off_m + rag_far);
+        let lengths = smoothstep(0.22, 0.42, value_noise2(vec2<f32>(along * ROW_GAP_FREQ, a * 0.2) + vec2<f32>(1.9, 8.4)));
+        let row_far = (core_far * ROW_FAR_COVER * mix(0.55, 1.0, swell) + (cast_far - core_far * cast_far) * ROW_CAST_COVER) * lengths * mix(1.0, streak, 0.4);
+        let row = mix(row_far, row_near, lump_seen);
         // The froth catches on a mat's edge, a ragged tan rim.
         // (Thin, and fainter from afar: a wide tan rim round every mat read from the air as
         // the sand round a bank.)
