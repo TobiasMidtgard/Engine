@@ -18440,6 +18440,7 @@ fn meal(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
         ("raise", toast_at + 1.25),
         ("clink", toast_at + CLINK_AT as f64),
         ("swig", toast_at + 3.0),
+        ("stoop", 2.6 + 0.5),
     ];
     let frames = (last / STEP).round() as usize;
     let film_from = 1.6;
@@ -18497,6 +18498,10 @@ fn meal(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
             let third = cast[2].1;
             let (eye, target) = match name {
                 "yard" => wide,
+                "stoop" => (
+                    third + DVec3::new(1.9, 1.2, 0.0),
+                    third + DVec3::new(0.0, 0.9, 0.0),
+                ),
                 "dip" | "spoon" | "rest" => (
                     third + DVec3::new(-0.6, 1.4, -1.6),
                     third + DVec3::new(0.0, 0.95, 0.05),

@@ -1037,8 +1037,9 @@ compresses and stretches.
   `TABLE_NEAR` ahead of the spot (eased into `dining`). Fire `eat` (spoonfuls from a bowl at
   `BOWL_AT`, the left hand steadying it), `drink_seated` (the tankard at `TANKARD_AT` up to
   the lips and back) or `toast_seated` (two facing across a table `TABLE_DEPTH` deep fire it
-  together: both lean in, the tankards meet at `CLINK_AT`, both drink). They play over the
-  seat and key only the trunk, arms and head. `spoon_in_hand` / `tankard_in_hand` say when
+  together: both sit forward onto the seat's edge and reach out, heads up and looking at each
+  other, the tankards meet at `CLINK_AT`, both drink). They play over the seat and key only
+  the trunk, arms and head (the toast the hips too, to sit forward). `spoon_in_hand` / `tankard_in_hand` say when
   the spoon or tankard is in the hand (hide the table's tankard then).
   `generated_shots meal <rocketbox dir>` is an inn's yard (`MEAL_OFF` leaves them sitting
   with their hands on their thighs, `MEAL_ONLY`, `MEAL_FILM`).

@@ -58,7 +58,19 @@ const SIT_FEET: [Vec3; 2] = [Vec3::new(-0.12, 0.08, -0.04), Vec3::new(0.12, 0.08
 const MOUTH_UPRIGHT: Vec3 = Vec3::new(0.0, 1.17, 0.23);
 const MOUTH_LEANT: Vec3 = Vec3::new(0.0, 1.128, 0.166);
 /// The tankards' middles at the clink, the raiser's own (across the table they meet).
-const TOASTING: Vec3 = Vec3::new(-0.03, 1.02, -0.4);
+const TOASTING: Vec3 = Vec3::new(-0.03, 1.1, -0.4);
+/// The toast keys the hips as well as the upper body, to sit forward on the seat.
+const TOAST_BONES: [&str; 13] = {
+    let mut b = ["hips"; 13];
+    let mut i = 0;
+    while i < 12 {
+        b[i + 1] = UPPER[i];
+        i += 1;
+    }
+    b
+};
+/// How far the toast brings the hips forward and up on the seat to reach across.
+const SCOOT: Vec3 = Vec3::new(0.0, 0.03, -0.12);
 
 /// Seated, the trunk leant `lean` forward over the table and the head `nod` degrees down.
 fn seat(at: f32, lean: f32, nod: f32) -> Key {
@@ -204,7 +216,7 @@ fn eat(s: &Skeleton) -> AnimationClip {
         )
     };
     let mut right = vec![resting(0.0, 1.0), dip(SPOON_TAKEN_AT), dip(0.85)];
-    let mut keys = vec![seat(0.0, 1.0, 0.0), seat(k(0.8), 1.2, 6.0)];
+    let mut keys = vec![seat(0.0, 1.0, 0.0), seat(k(0.8), 1.1, 1.0)];
     for bite in [1.6, 3.0, 4.2] {
         right.extend([
             lifted(bite - 0.4),
@@ -218,7 +230,7 @@ fn eat(s: &Skeleton) -> AnimationClip {
         keys.extend([
             seat(k(bite - 0.1), 1.0, -2.0),
             seat(k(bite + 0.3), 1.0, -2.0),
-            seat(k(bite + 0.8), 1.2, 6.0),
+            seat(k(bite + 0.8), 1.1, 1.0),
         ]);
     }
     right.extend([
@@ -313,11 +325,21 @@ fn toast_seated(s: &Skeleton) -> AnimationClip {
         resting(secs, 1.0),
     ];
     // Leant in to reach across, the head up to the other's face.
-    let leant = |at: f32| Key {
-        spine: [-36.0, -36.0, -20.0, 55.0],
-        ..seat(at, 1.0, 0.0)
+    // Rather than fold over at the waist (an imported body ends up with its head on the
+    // table), sit forward a little, lead with the right shoulder and reach it out.
+    let leant = |at: f32| {
+        let mut k = Key {
+            spine: [-26.0, -26.0, -14.0, 26.0],
+            turn: [-5.0, -5.0, -4.0, 12.0],
+            ..seat(at, 1.0, 0.0)
+        };
+        // Up off the seat's back onto its front edge.
+        k.hips += SCOOT;
+        k.arm[1].protract = 22.0;
+        k
     };
-    clip(
+    let [l, r] = [vec![resting(0.0, -1.0), resting(secs, -1.0)], right];
+    super::market::reach(
         s,
         TOAST_SEATED,
         secs,
@@ -332,7 +354,9 @@ fn toast_seated(s: &Skeleton) -> AnimationClip {
             seat(k(4.3), 1.0, 2.0),
             seat(1.0, 1.0, 0.0),
         ],
-        [vec![resting(0.0, -1.0), resting(secs, -1.0)], right],
+        [Some(l), Some(r)],
+        [Vec3::new(-0.6, -1.0, 0.3), Vec3::new(0.6, -1.0, 0.3)],
+        &TOAST_BONES,
     )
     .with_curve(
         "grip",
@@ -416,6 +440,16 @@ mod tests {
             "drinking lips {}",
             mouth(head)
         );
+        // Reaching across to clink, the head stays well up off the table (leant far enough
+        // to fold an imported body over onto it, it read as two asleep on the table).
+        let (_, head) = hand(clip(TOAST_SEATED), CLINK_AT);
+        let (_, sat) = hand(clip(TOAST_SEATED), 0.0);
+        assert!(
+            head.t.y > sat.t.y - 0.06,
+            "the head dips to {} from {}",
+            head.t.y,
+            sat.t.y
+        );
         // Across the table the other's tankard stands mirrored: the two meet.
         let other = Vec3::new(
             -TOASTING.x,
@@ -424,13 +458,15 @@ mod tests {
         );
         let gap = TOASTING.distance(other);
         assert!((0.06..0.11).contains(&gap), "tankards {gap} apart");
-        // The meals key the trunk, the arms and the head only, so they play over the seat.
+        // The meals key the trunk, the arms and the head only (the toast the hips too, to sit
+        // forward), so they play over the seat.
         for c in MEALS {
             assert!(
                 clip(c)
                     .tracks
                     .iter()
-                    .all(|t| UPPER.contains(&t.bone.as_str())),
+                    .all(|t| UPPER.contains(&t.bone.as_str())
+                        || (c == TOAST_SEATED && t.bone == "hips")),
                 "{c}"
             );
         }
