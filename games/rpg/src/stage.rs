@@ -968,7 +968,7 @@ fn shed(commands: &mut Commands) {
         .enumerate()
     {
         let y = if i == 2 { 1.05 } else { 0.4 };
-        prop(
+        let bale = prop(
             commands,
             "hay bale",
             Transform::from_translation(at(*x, y, *z))
@@ -980,6 +980,8 @@ fn shed(commands: &mut Commands) {
             },
             hay,
         );
+        // Drawn as the hay heap (`shed_stores`); the bale stays, for the torch to catch.
+        commands.entity(bale).remove::<MeshRenderer>();
     }
     container(
         commands,
@@ -999,7 +1001,7 @@ fn shed(commands: &mut Commands) {
         0.0,
     );
     // A chopping block with a hatchet by the shed.
-    block(
+    let chopping = block(
         commands,
         "chopping block",
         at(3.6, 0.3, 1.6),
@@ -1007,6 +1009,8 @@ fn shed(commands: &mut Commands) {
         0.0,
         mat(MaterialPreset::Bark, [0.8, 0.7, 0.6]),
     );
+    commands.entity(chopping).remove::<MeshRenderer>();
+    shed_stores(commands, Vec3::new(cx as f32, 0.0, cz as f32));
     item(
         commands,
         "block hatchet",
@@ -1261,6 +1265,34 @@ fn shed_timber(commands: &mut Commands, c: Vec3) {
         );
     });
     spawn_kit(commands, "shed timber", k);
+}
+
+/// What the shed keeps, at `c`: a heap of hay against its back (where the bales' solids are),
+/// straw trodden over its floor, a hay fork against the boards, two sacks by the tool crate,
+/// and the chopping block as a sawn stump with chips round it.
+fn shed_stores(commands: &mut Commands, c: Vec3) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::{roomkit as rk, tradekit as tk};
+    let mut k = Kit::new();
+    k.place(ob::at(c + Vec3::new(-1.0, 0.0, -1.15), 0.3), |k| {
+        tk::haycock(k, 0.95, 1.4, 0x5ead_0101)
+    });
+    k.place(ob::at(c + Vec3::new(-0.4, 0.0, -0.5), 0.0), |k| {
+        rk::straw_litter(k, 3.4, 2.4, 380, 0x5ead_0102)
+    });
+    k.place(ob::at(c + Vec3::new(0.35, 0.0, -1.98), 0.0), |k| {
+        tk::pitchfork(k, 1.75, 0x5ead_0103)
+    });
+    for (i, (x, z, yaw)) in [(2.35f32, -1.55f32, 0.4f32), (2.0, -0.95, -0.6)]
+        .into_iter()
+        .enumerate()
+    {
+        k.place(ob::at(c + Vec3::new(x, 0.0, z), yaw), |k| {
+            rk::sack(k, 0.42, 0.62, 0x5ead_0110 + i as u64)
+        });
+    }
+    ob::log_post(&mut k, c + Vec3::new(3.6, 0.0, 1.6), 0.6, 0.3, 0x5ead_0120);
+    spawn_kit(commands, "shed stores", k);
 }
 
 /// The fence as split-log posts and riven rails from post to post, and the well as a round

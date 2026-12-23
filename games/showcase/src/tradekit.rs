@@ -954,6 +954,15 @@ pub fn mortar(k: &mut Kit, seed: u64) {
 /// Fresh and old straw for hay.
 const HAY_FRESH: Vec3 = Vec3::new(0.74, 0.62, 0.34);
 const HAY_OLD: Vec3 = Vec3::new(0.5, 0.43, 0.29);
+/// Hay and reed are drawn on the thatch part (its straw texture, golden); its tint is about
+/// this much brighter than the straw's own colour.
+const ON_THATCH: Vec3 = Vec3::new(1.0, 0.97, 0.88);
+
+/// A stalk's colour on the thatch part: fresh to old, old less often.
+fn hay(rng: &mut Rng) -> Vec3 {
+    let c = HAY_FRESH.lerp(HAY_OLD, rng.range(0.0, 1.0f32).powi(2));
+    c * ON_THATCH / HAY_FRESH.max_element() * 0.95
+}
 
 /// A haycock on y = 0, `r` round and `h` high: a lumpy dome of hay, its skin bristling with
 /// loose stalks lying every way, a few pulled out round its foot.
@@ -970,8 +979,8 @@ pub fn haycock(k: &mut Kit, r: f32, h: f32, seed: u64) {
             )
         })
         .collect();
-    let m = k.get(Part::Plaster);
-    m.lathe(Vec3::new(0.0, -0.02, 0.0), &prof, 18, HAY_OLD * 1.05, 0.0);
+    let m = k.get(Part::Thatch);
+    m.lathe(Vec3::new(0.0, -0.02, 0.0), &prof, 18, ON_THATCH * 0.82, 0.0);
     // Its skin: stalks over the dome, lying mostly down its slope.
     let count = (r * r * 900.0) as usize;
     for _ in 0..count {
@@ -988,7 +997,7 @@ pub fn haycock(k: &mut Kit, r: f32, h: f32, seed: u64) {
         let dir = (down * turn.cos() + side * turn.sin()).normalize_or(down);
         let l = rng.range(0.12, 0.32);
         let lift = rng.range(0.0, 0.025);
-        let col = HAY_FRESH.lerp(HAY_OLD, rng.range(0.0, 1.0f32).powi(2)) * rng.range(0.82, 1.12);
+        let col = hay(&mut rng) * rng.range(0.82, 1.12);
         let c = out * rr + Vec3::Y * y + normal * (0.01 + lift);
         let ax2 = normal.cross(dir).normalize_or(Vec3::X);
         m.cbox(
@@ -1012,7 +1021,7 @@ pub fn haycock(k: &mut Kit, r: f32, h: f32, seed: u64) {
             [dir, Vec3::Y, dir.cross(Vec3::Y)],
             Vec3::new(l * 0.5, 0.0014, 0.0026),
             0.0,
-            HAY_FRESH.lerp(HAY_OLD, rng.range(0.0, 1.0)) * rng.range(0.85, 1.1),
+            hay(&mut rng) * rng.range(0.85, 1.1),
             0,
         );
     }
@@ -1064,7 +1073,7 @@ pub fn hay_rack(k: &mut Kit, len: f32, top: f32, seed: u64) {
         );
     }
     // The hay in it: stalks heaped in the rack's trough, some hanging out through the slats.
-    let m = k.get(Part::Plaster);
+    let m = k.get(Part::Thatch);
     for i in 0..(len * 260.0) as usize {
         let x = rng.range(-hl + 0.05, hl - 0.05);
         let u = rng.range(0.1, 0.95f32);
@@ -1088,7 +1097,7 @@ pub fn hay_rack(k: &mut Kit, len: f32, top: f32, seed: u64) {
             [dir, side, dir.cross(side)],
             Vec3::new(l * 0.5, 0.0026, 0.0014),
             0.0,
-            HAY_FRESH.lerp(HAY_OLD, rng.range(0.0, 1.0f32).powi(2)) * rng.range(0.82, 1.1),
+            hay(&mut rng) * rng.range(0.82, 1.1),
             0,
         );
     }
@@ -1130,8 +1139,6 @@ pub fn pitchfork(k: &mut Kit, len: f32, seed: u64) {
 
 /// Fresh-sawn oak, pale before the weather greys it (over the grey stain).
 const SAWN: Vec3 = Vec3::new(0.86, 0.72, 0.55);
-/// Cut reed for thatch, dried.
-const REED: Vec3 = Vec3::new(0.66, 0.55, 0.33);
 
 /// A builder's stack of sawn timber from its middle on y = 0, the planks along Z: two bearers
 /// across under it (along X, at z = ±0.7), then `layers` layers of four planks 0.36 wide and
@@ -1188,7 +1195,7 @@ pub fn timber_stack(k: &mut Kit, len: f32, layers: usize, seed: u64) {
 /// standing out of its skin and loose at the butt.
 pub fn thatch_bundle(k: &mut Kit, len: f32, r: f32, seed: u64) {
     let mut rng = Rng::new(seed ^ 0x7ac4_0000);
-    let m = k.get(Part::Plaster);
+    let m = k.get(Part::Thatch);
     let hl = len * 0.5;
     let base = Vec3::new(-hl, r * 0.92, 0.0);
     let prof = [
@@ -1200,7 +1207,14 @@ pub fn thatch_bundle(k: &mut Kit, len: f32, r: f32, seed: u64) {
         Vec2::new(r * 0.5, len * 0.92),
         Vec2::new(0.0, len),
     ];
-    m.lathe_axis(base, Vec3::X, &prof, 12, REED * 0.9, rng.range(0.0, 1.0));
+    m.lathe_axis(
+        base,
+        Vec3::X,
+        &prof,
+        12,
+        ON_THATCH * 0.85,
+        rng.range(0.0, 1.0),
+    );
     // The butts: the cut ends, a darker disc of stalk ends.
     m.lathe_axis(
         base - Vec3::X * 0.004,
@@ -1211,7 +1225,7 @@ pub fn thatch_bundle(k: &mut Kit, len: f32, r: f32, seed: u64) {
             Vec2::new(r * 0.94, 0.003),
         ],
         12,
-        REED * 0.62,
+        ON_THATCH * 0.5,
         0.0,
     );
     // Stalks along its skin, lying with the bundle.
@@ -1233,7 +1247,7 @@ pub fn thatch_bundle(k: &mut Kit, len: f32, r: f32, seed: u64) {
             [dir, side, dir.cross(side)],
             Vec3::new(l * 0.5, 0.0028, 0.0016),
             0.0,
-            REED * rng.range(0.78, 1.15),
+            ON_THATCH * rng.range(0.7, 1.0),
             0,
         );
     }
