@@ -19329,8 +19329,11 @@ fn ford(
     ride: bool,
 ) {
     use engine_anim::build::humanoid::{
-        CHILD_ON_SHOULDERS, HOLD_HANDS, ON_SHOULDERS, WADE, WAIST_DEEP, ride_root,
+        CHILD_LIFT_FROM, CHILD_ON_SHOULDERS, HOLD_HANDS, LIFT_CHILD, LIFT_CHILD_SECS, LIFTED_UP,
+        ON_SHOULDERS, SET_DOWN, SET_DOWN_CHILD, WADE, WAIST_DEEP, lift_root, ride_root,
+        set_down_root,
     };
+    use engine_world::animation::AnimationTrigger;
     std::fs::create_dir_all(out).expect("output directory");
     let mode = if ride {
         "SHOULDERS"
@@ -19595,7 +19598,19 @@ fn ford(
     // slows its waders the same way).
     let pace = |wade: f64| 1.35 - (1.35 - 0.5) * (wade / WAIST_DEEP as f64).clamp(0.0, 1.0);
     let mut xs: Vec<f64> = cast.iter().map(|w| w.x).collect();
-    let last = 21.0;
+    let last = if riding { 24.5 } else { 21.0 };
+    // The ride: the father lifts his son at LIFT_AT, sets off when he is up, and sets him
+    // down a little after reaching the far bank at STOP_X.
+    const LIFT_AT: f64 = 0.8;
+    const STOP_X: f64 = -5.2;
+    let lift_secs = LIFT_CHILD_SECS as f64;
+    let mut arrived: Option<f64> = None;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
     // (still, who, when it gets to x along its way, eye and target offsets in its frame:
     // ahead, left, up).
     let stills = if lead {
@@ -19645,12 +19660,43 @@ fn ford(
                     (t.translation, t.rotation)
                 };
                 let e = cast_e[n];
-                let root = turn * ride_root(1.8, 1.18);
-                s.app.world.get_mut::<Transform>(e).unwrap().translation = at + root.as_dvec3();
-                set(&mut s, e, ON_SHOULDERS, 1.0);
+                let (a, c) = (1.8, 1.18);
+                let down_at = arrived.map(|t| t + 0.6);
+                let tick = |when: f64| (t - when).abs() < STEP * 0.5;
+                if tick(LIFT_AT) {
+                    trigger(&mut s, carrier, LIFT_CHILD);
+                    trigger(&mut s, e, LIFTED_UP);
+                    set(&mut s, e, ON_SHOULDERS, 1.0);
+                    set(&mut s, carrier, CHILD_ON_SHOULDERS, 1.0);
+                }
+                if down_at.is_some_and(tick) {
+                    trigger(&mut s, carrier, SET_DOWN_CHILD);
+                    trigger(&mut s, e, SET_DOWN);
+                }
+                let up = ((t - LIFT_AT) / lift_secs) as f32;
+                let down = down_at.map_or(-1.0, |d| ((t - d) / lift_secs) as f32);
+                let root = if down >= 1.0 {
+                    set(&mut s, e, ON_SHOULDERS, 0.0);
+                    set(&mut s, carrier, CHILD_ON_SHOULDERS, 0.0);
+                    CHILD_LIFT_FROM * a / 1.8
+                } else if down >= 0.0 {
+                    set_down_root(down, a, c)
+                } else if up < 0.0 {
+                    CHILD_LIFT_FROM * a / 1.8
+                } else if up < 1.0 {
+                    lift_root(up, a, c)
+                } else {
+                    ride_root(a, c)
+                };
+                // On the ground (before and after) its feet are on the bank.
+                let mut p = at + (turn * root).as_dvec3();
+                if !(0.0..1.0).contains(&up) && (up < 0.0 || down >= 1.0) {
+                    p.y = bed(p.x);
+                }
+                s.app.world.get_mut::<Transform>(e).unwrap().translation = p;
+                s.app.world.get_mut::<Transform>(e).unwrap().rotation = turn;
                 set(&mut s, e, HOLD_HANDS, 0.0);
                 set(&mut s, e, WADE, 0.0);
-                set(&mut s, carrier, CHILD_ON_SHOULDERS, 1.0);
                 set(&mut s, carrier, HOLD_HANDS, 0.0);
                 continue;
             }
@@ -19660,6 +19706,13 @@ fn ford(
                 _ => pace(wade),
             };
             let held = w.pause.is_some_and(|(_, until)| t < until);
+            // The father waits for his son to be up, and stops on the far bank.
+            let carrying = riding && w.who == 1;
+            let held = held
+                || (carrying && (t < LIFT_AT + lift_secs + 0.2 || x * w.dir >= STOP_X * w.dir));
+            if carrying && x * w.dir >= STOP_X * w.dir && arrived.is_none() {
+                arrived = Some(t);
+            }
             if t >= w.go && !held && f > 0 {
                 xs[n] = x + w.dir * slowest * STEP;
             }
@@ -19683,17 +19736,72 @@ fn ford(
         if film {
             if f % 2 == 0 {
                 let name = if lead { "lead" } else { "ford" };
-                s.shoot(
-                    &out.join(format!("{name}_{:03}.png", f / 2)),
-                    wide.0,
-                    wide.1,
-                );
+                // The ride follows the father from his son's side, ahead of them.
+                let (eye, target) = if riding {
+                    let p = DVec3::new(xs[2], top.min(bed(xs[2]) + 0.6), cast[2].z);
+                    let (ahead, left) = (DVec3::X * cast[2].dir, DVec3::NEG_Z * cast[2].dir);
+                    (
+                        p + ahead * 3.2 - left * 2.4 + DVec3::Y * 1.9,
+                        p + ahead * 0.3 + DVec3::Y * 1.2,
+                    )
+                } else {
+                    wide
+                };
+                s.shoot(&out.join(format!("{name}_{:03}.png", f / 2)), eye, target);
             }
             continue;
         }
         let mut wanted: Vec<(String, DVec3, DVec3)> = Vec::new();
         if f == (7.0 / STEP).round() as usize {
             wanted.push((if lead { "lead" } else { "ford" }.into(), wide.0, wide.1));
+        }
+        // The lift and the set-down, from the son's side of his father.
+        if riding {
+            let father = 2;
+            let p = DVec3::new(xs[father], bed(xs[father]), cast[father].z);
+            let dir = cast[father].dir;
+            let (ahead, left) = (DVec3::X * dir, DVec3::NEG_Z * dir);
+            let o = |v: [f64; 3]| p + ahead * v[0] + left * v[1] + DVec3::Y * v[2];
+            let mut at = vec![
+                (
+                    "lift_low",
+                    LIFT_AT + 0.33 * lift_secs,
+                    [2.2, -1.4, 1.3],
+                    [0.2, 0.0, 1.0],
+                ),
+                (
+                    "lift_high",
+                    LIFT_AT + 0.7 * lift_secs,
+                    [2.4, -1.6, 1.6],
+                    [0.1, 0.0, 1.5],
+                ),
+                (
+                    "lifted",
+                    LIFT_AT + 1.0 * lift_secs + 0.1,
+                    [2.2, 1.4, 1.7],
+                    [0.0, 0.0, 1.5],
+                ),
+            ];
+            if let Some(a) = arrived {
+                let d = a + 0.6;
+                at.push((
+                    "set_down",
+                    d + 0.45 * lift_secs,
+                    [2.2, -1.6, 1.6],
+                    [0.1, 0.0, 1.3],
+                ));
+                at.push((
+                    "down",
+                    d + lift_secs + 0.4,
+                    [2.4, -1.4, 1.2],
+                    [0.2, 0.0, 0.8],
+                ));
+            }
+            for (name, when, eye, target) in at {
+                if (t - when).abs() < STEP * 0.5 {
+                    wanted.push((name.into(), o(eye), o(target)));
+                }
+            }
         }
         if asked && f == (1.5 / STEP).round() as usize {
             wanted.push((

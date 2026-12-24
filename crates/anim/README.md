@@ -1089,7 +1089,13 @@ compresses and stretches.
   at `ride_root(carrier height, child height)` in the carrier's frame each frame: the child
   sits astride the neck with its hands on the carrier's head, swaying and looking about, and
   the carrier's hands come up to hold its shins over whatever the legs do (walking, wading).
-  `generated_shots shoulders <rocketbox dir>` is a father carrying his son across the ford.
+  To get it up there, fire `lift_child` on the carrier and `lifted_onto_shoulders` on the
+  child together, the child standing `CHILD_LIFT_FROM` ahead, and move its root along
+  `lift_root(phase, ..)`: the carrier bends, takes it under the arms, swings it up over its
+  head and seats it, the hands sliding down to its shins (event `child_up`).
+  `set_down_child` with `set_down_from_shoulders` is the same backwards (`set_down_root`,
+  event `child_down`). `generated_shots shoulders <rocketbox dir>` is a father lifting his
+  son, carrying him across the ford and setting him down on the far bank.
 - **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
   with the body standing at a stream or a pond, facing it, and it goes down on the right
   knee and then the left (`kneel_down`), kneels up with the hands on the thighs

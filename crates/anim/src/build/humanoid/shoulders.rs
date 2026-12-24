@@ -9,11 +9,34 @@
 //!   and back. While it rides, the game puts its root at [`ride_root`] in the carrier's frame
 //!   each frame (same yaw), which seats its hips on the carrier's shoulders whatever their
 //!   heights.
+//! * **Up and down**: fire [`LIFT_CHILD`] on the carrier and [`LIFTED_UP`] on the child
+//!   together, standing [`CHILD_LIFT_FROM`] ahead of the carrier facing the same way (and set both
+//!   params to 1): the carrier bends, takes it under the arms, swings it up over its head and
+//!   down astride the neck, its hands sliding down to the shins ([`LIFT_CHILD_SECS`], event
+//!   `child_up` at [`CHILD_UP_AT`]). While it plays the game moves the child's root along
+//!   [`lift_root`] (phase 0..1; at 1 it is [`ride_root`]). [`SET_DOWN_CHILD`] with
+//!   [`SET_DOWN`] is the same backwards ([`set_down_root`]; `child_down` at
+//!   [`CHILD_DOWN_AT`]): drop both params when it ends.
 //! * Character frame, a 1.8 m body (the game scales by height / 1.8).
 
 use super::camp::through;
 use super::*;
 
+/// The carrier's triggers (overlays) and the child's (states) that lift it up and set it down.
+pub const LIFT_CHILD: &str = "lift_child";
+pub const SET_DOWN_CHILD: &str = "set_down_child";
+pub const LIFTED_UP: &str = "lifted_onto_shoulders";
+pub const SET_DOWN: &str = "set_down_from_shoulders";
+pub const LIFT_CHILD_SECS: f32 = 2.4;
+/// When the child sits down on the shoulders (s into the lift), and when its feet touch the
+/// ground again (s into the set-down).
+pub const CHILD_UP_AT: f32 = 2.1;
+pub const CHILD_DOWN_AT: f32 = 2.1;
+/// Where the child stands to be lifted (and is set down), ahead of the carrier (its frame,
+/// a 1.8 m carrier; scale by its height / 1.8).
+pub const CHILD_LIFT_FROM: Vec3 = Vec3::new(0.0, 0.0, -0.34);
+/// The overlays [`crate::shoulders`] plays on the carrier's triggers.
+pub const SHOULDER_LIFTS: [&str; 2] = [LIFT_CHILD, SET_DOWN_CHILD];
 /// The carrier's param (0/1) and its eased layer weight.
 pub const CHILD_ON_SHOULDERS: &str = "child_on_shoulders";
 pub const SHOULDER_RIDE: &str = "shoulder_ride";
@@ -35,6 +58,172 @@ const NOMINAL: f32 = 1.8 / 1.3;
 pub fn ride_root(carrier_height: f32, rider_height: f32) -> Vec3 {
     let (a, c) = (carrier_height / 1.8, rider_height / 1.8);
     SEAT * a - RIDER_HIPS * c
+}
+
+/// The child's root while it is lifted (`phase` 0..1 through [`LIFT_CHILD_SECS`]), the
+/// carrier's frame (m): standing at [`CHILD_LIFT_FROM`], then up in the carrier's hands, over its
+/// head and down onto the shoulders at [`ride_root`].
+pub fn lift_root(phase: f32, carrier_height: f32, rider_height: f32) -> Vec3 {
+    let a = carrier_height / 1.8;
+    let (start, end) = (CHILD_LIFT_FROM * a, ride_root(carrier_height, rider_height));
+    let keys = [
+        (0.0, start),
+        (0.25, start),
+        (0.55, Vec3::new(0.0, end.y * 0.55, -0.24 * a)),
+        (0.78, Vec3::new(0.0, end.y + 0.12 * a, -0.05 * a)),
+        (0.92, end + Vec3::new(0.0, 0.02 * a, 0.0)),
+        (1.0, end),
+    ];
+    keyed_path(phase, &keys)
+}
+
+/// The child's root while it is set down: the lift backwards.
+pub fn set_down_root(phase: f32, carrier_height: f32, rider_height: f32) -> Vec3 {
+    lift_root(1.0 - phase, carrier_height, rider_height)
+}
+
+fn keyed_path(phase: f32, keys: &[(f32, Vec3)]) -> Vec3 {
+    for w in keys.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if phase <= b.0 {
+            let u = ((phase - a.0) / (b.0 - a.0).max(1e-6)).clamp(0.0, 1.0);
+            return a.1.lerp(b.1, u * u * (3.0 - 2.0 * u));
+        }
+    }
+    keys.last().map_or(Vec3::ZERO, |k| k.1)
+}
+
+/// The nominal rider's height for the lift's hands (the carrier's are made for it).
+const NOMINAL_RIDER: f32 = 1.3;
+const LIFT_KEYS: usize = 25;
+const STAND_FEET: [Vec3; 2] = [Vec3::new(-0.12, 0.07, 0.0), Vec3::new(0.12, 0.07, 0.0)];
+
+fn smooth(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// How far `phase` is from `a` to `b`, eased.
+fn between(phase: f32, a: f32, b: f32) -> f32 {
+    smooth((phase - a) / (b - a))
+}
+
+/// The carrier lifting the child (`phase` 0..1).
+fn lifting(phase: f32) -> Key {
+    let c = NOMINAL_RIDER / 1.8;
+    let root = lift_root(phase, 1.8, NOMINAL_RIDER);
+    // Bent at the start of the grip, up again with the child in the air.
+    let bend = between(phase, 0.05, 0.25) * (1.0 - between(phase, 0.3, 0.55));
+    let up = between(phase, 0.45, 0.78) * (1.0 - between(phase, 0.82, 1.0));
+    // The hands: from hanging, under the child's arms (its ribs), then down to its shins.
+    let ribs = |side: f32| root + Vec3::new(0.14 * side, 1.2 * c, 0.03);
+    let hand = |i: usize, side: f32| {
+        let rest = Vec3::new(0.2 * side, 0.85, -0.05);
+        let to_ribs = between(phase, 0.04, 0.24);
+        let to_shins = between(phase, 0.8, 0.97);
+        rest.lerp(ribs(side), to_ribs).lerp(GRIPS[i], to_shins)
+    };
+    Key {
+        at: phase,
+        hips: Vec3::new(0.0, HIPS_HEIGHT - 0.008 - 0.22 * bend, 0.1 * bend),
+        pitch: -26.0 * bend + 4.0 * up,
+        spine: [
+            -1.0 - 8.0 * bend,
+            -4.0 * bend,
+            1.0 + 3.0 * bend,
+            -1.0 + 10.0 * bend - 12.0 * up,
+        ],
+        plant: [
+            Some(hand(0, -1.0)),
+            Some(hand(1, 1.0)),
+            Some(STAND_FEET[0]),
+            Some(STAND_FEET[1]),
+        ],
+        knee: [Vec3::new(-0.2, 0.2, -1.0), Vec3::new(0.2, 0.2, -1.0)],
+        elbow: [Vec3::new(-0.6, -1.0, 0.2), Vec3::new(0.6, -1.0, 0.2)],
+        effort: 0.3 + 0.6 * between(phase, 0.25, 0.5) * (1.0 - between(phase, 0.85, 1.0)),
+        ..Key::STAND
+    }
+}
+
+/// The child being lifted (`phase` 0..1): standing, its arms a little up, then lifted with
+/// its knees tucked, spread over the head and seated as [`riding`].
+fn lifted(phase: f32) -> Key {
+    let ride = riding(phase, 0.0, 0.0);
+    let seat = between(phase, 0.86, 1.0);
+    let off = between(phase, 0.24, 0.32);
+    let tuck = between(phase, 0.28, 0.5) * (1.0 - between(phase, 0.6, 0.8));
+    let spread = between(phase, 0.55, 0.8);
+    let arms = between(phase, 0.05, 0.24);
+    let stand_hips = Vec3::new(0.0, HIPS_HEIGHT - 0.008, 0.0);
+    let k = Key {
+        at: phase,
+        hips: stand_hips.lerp(RIDER_HIPS, off),
+        pitch: -6.0 * tuck,
+        spine: [-1.0 - 4.0 * tuck, -2.0 * tuck, 1.0, -1.0 + 4.0 * spread],
+        arm: [
+            Arm {
+                abduct: -15.0 + 22.0 * arms,
+                flex: 25.0 * arms,
+                elbow: 10.0 + 55.0 * arms,
+                ..RELAXED
+            },
+            Arm {
+                abduct: -15.0 + 22.0 * arms,
+                flex: 25.0 * arms,
+                elbow: 10.0 + 55.0 * arms,
+                ..RELAXED
+            },
+        ],
+        leg: [
+            [
+                55.0 * tuck + 80.0 * spread,
+                35.0 * spread,
+                75.0 * tuck + 70.0 * spread,
+                10.0,
+            ],
+            [
+                55.0 * tuck + 80.0 * spread,
+                35.0 * spread,
+                75.0 * tuck + 70.0 * spread,
+                10.0,
+            ],
+        ],
+        // On its feet until the hands take it.
+        plant: if off < 0.5 {
+            [None, None, Some(STAND_FEET[0]), Some(STAND_FEET[1])]
+        } else {
+            [None; 4]
+        },
+        effort: 0.2,
+        ..Key::STAND
+    };
+    if seat <= 0.0 {
+        return k;
+    }
+    // Into the seat: the riding pose (with its plants) once there.
+    if seat >= 0.999 {
+        return Key { at: phase, ..ride };
+    }
+    Key {
+        at: phase,
+        hips: k.hips.lerp(ride.hips, seat),
+        spine: std::array::from_fn(|i| k.spine[i] + (ride.spine[i] - k.spine[i]) * seat),
+        plant: if seat > 0.5 { ride.plant } else { k.plant },
+        knee: ride.knee,
+        elbow: ride.elbow,
+        ..k
+    }
+}
+
+fn keys_of(f: impl Fn(f32) -> Key, backwards: bool) -> Vec<Key> {
+    (0..LIFT_KEYS)
+        .map(|i| {
+            let at = i as f32 / (LIFT_KEYS - 1) as f32;
+            let k = f(if backwards { 1.0 - at } else { at });
+            Key { at, ..k }
+        })
+        .collect()
 }
 
 /// On the carrier, in the rider's frame (1.8 m body) for the nominal pair.
@@ -107,6 +296,44 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         ),
         through(
             s,
+            LIFT_CHILD,
+            LIFT_CHILD_SECS,
+            false,
+            keys_of(lifting, false),
+            2.0,
+            2.0,
+        )
+        .with_event(CHILD_UP_AT / LIFT_CHILD_SECS, "child_up", None),
+        through(
+            s,
+            SET_DOWN_CHILD,
+            LIFT_CHILD_SECS,
+            false,
+            keys_of(lifting, true),
+            2.0,
+            2.0,
+        )
+        .with_event(CHILD_DOWN_AT / LIFT_CHILD_SECS, "child_down", None),
+        through(
+            s,
+            LIFTED_UP,
+            LIFT_CHILD_SECS,
+            false,
+            keys_of(lifted, false),
+            0.28,
+            1.0,
+        ),
+        through(
+            s,
+            SET_DOWN,
+            LIFT_CHILD_SECS,
+            false,
+            keys_of(lifted, true),
+            0.0,
+            0.72,
+        ),
+        through(
+            s,
             CARRY_CHILD_CLIP,
             3.0,
             true,
@@ -132,16 +359,23 @@ pub(super) fn layers(base: NodeDef) -> NodeDef {
 }
 
 pub(super) fn states() -> Vec<StateDef> {
-    vec![StateDef {
-        name: RIDING_SHOULDERS.into(),
-        node: NodeDef::clip(RIDING_SHOULDERS),
+    let state = |name: &str, node: NodeDef| StateDef {
+        name: name.into(),
+        node,
         speed: 1.0,
         speed_param: None,
-    }]
+    };
+    vec![
+        state(RIDING_SHOULDERS, NodeDef::clip(RIDING_SHOULDERS)),
+        state(LIFTED_UP, NodeDef::one_shot(LIFTED_UP)),
+        state(SET_DOWN, NodeDef::one_shot(SET_DOWN)),
+    ]
 }
 
 pub(super) fn transitions() -> Vec<TransitionDef> {
     vec![
+        // (The lift's trigger first: the game raises `on_shoulders` as it fires it.)
+        TransitionDef::new("move", LIFTED_UP, Condition::trigger(LIFTED_UP), 0.15),
         TransitionDef::new(
             "move",
             RIDING_SHOULDERS,
@@ -155,6 +389,14 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
             0.3,
         )
         .inertialize(),
+        TransitionDef::new(LIFTED_UP, RIDING_SHOULDERS, Condition::Finished, 0.1),
+        TransitionDef::new(
+            RIDING_SHOULDERS,
+            SET_DOWN,
+            Condition::trigger(SET_DOWN),
+            0.1,
+        ),
+        TransitionDef::new(SET_DOWN, "move", Condition::Finished, 0.2).inertialize(),
     ]
 }
 
@@ -204,6 +446,33 @@ mod tests {
                 "{hand} at {h} holds the shin above {f}"
             );
         }
+        // Lifting: the carrier's feet stay put and its hands keep hold of the child's ribs
+        // while it is in the air; the child's root ends where it rides.
+        let lift = clip(LIFT_CHILD);
+        for i in 0..=20 {
+            let ph = i as f32 / 20.0;
+            let m = posed(&s, lift, ph * LIFT_CHILD_SECS);
+            for foot in ["foot_l", "foot_r"] {
+                let f = at(&m, foot);
+                assert!(
+                    f.y < 0.12 * k && f.z.abs() < 0.08 * k,
+                    "{foot} at {f} ({ph})"
+                );
+            }
+            if (0.3..0.75).contains(&ph) {
+                let root = lift_root(ph, 1.8, 1.3) * k;
+                for (hand, side) in [("hand_l", -1.0), ("hand_r", 1.0)] {
+                    let want = root + Vec3::new(0.14 * side, 1.2 * c, 0.03) * k;
+                    let got = at(&m, hand);
+                    assert!(
+                        got.distance(want) < 0.08 * k,
+                        "{hand} at {got} for {want} ({ph})"
+                    );
+                }
+            }
+        }
+        assert!(lift_root(1.0, 1.75, 1.2).distance(ride_root(1.75, 1.2)) < 1e-5);
+        assert!(set_down_root(1.0, 1.75, 1.2).distance(CHILD_LIFT_FROM * 1.75 / 1.8) < 1e-5);
         // Its hands on the carrier's head.
         for hand in ["hand_l", "hand_r"] {
             let h = on(hand);
