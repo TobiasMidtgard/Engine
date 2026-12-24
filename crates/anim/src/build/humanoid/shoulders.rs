@@ -48,7 +48,7 @@ pub const RIDING_SHOULDERS: &str = "riding_shoulders";
 /// neck.
 const SEAT: Vec3 = Vec3::new(0.0, 1.56, 0.05);
 /// The rider's hips in its own clip, its frame (1.8 m body).
-const RIDER_HIPS: Vec3 = Vec3::new(0.0, 0.9, 0.0);
+pub(super) const RIDER_HIPS: Vec3 = Vec3::new(0.0, 0.9, 0.0);
 /// How much bigger the carrier is than the rider, as the rider's pose is made for (a 1.8 m
 /// grown-up and a 1.3 m child): its shins and hands reach this far on the carrier.
 const NOMINAL: f32 = 1.8 / 1.3;
@@ -82,7 +82,7 @@ pub fn set_down_root(phase: f32, carrier_height: f32, rider_height: f32) -> Vec3
     lift_root(1.0 - phase, carrier_height, rider_height)
 }
 
-fn keyed_path(phase: f32, keys: &[(f32, Vec3)]) -> Vec3 {
+pub(super) fn keyed_path(phase: f32, keys: &[(f32, Vec3)]) -> Vec3 {
     for w in keys.windows(2) {
         let (a, b) = (w[0], w[1]);
         if phase <= b.0 {
@@ -96,15 +96,15 @@ fn keyed_path(phase: f32, keys: &[(f32, Vec3)]) -> Vec3 {
 /// The nominal rider's height for the lift's hands (the carrier's are made for it).
 const NOMINAL_RIDER: f32 = 1.3;
 const LIFT_KEYS: usize = 25;
-const STAND_FEET: [Vec3; 2] = [Vec3::new(-0.12, 0.07, 0.0), Vec3::new(0.12, 0.07, 0.0)];
+pub(super) const STAND_FEET: [Vec3; 2] = [Vec3::new(-0.12, 0.07, 0.0), Vec3::new(0.12, 0.07, 0.0)];
 
-fn smooth(u: f32) -> f32 {
+pub(super) fn smooth(u: f32) -> f32 {
     let u = u.clamp(0.0, 1.0);
     u * u * (3.0 - 2.0 * u)
 }
 
 /// How far `phase` is from `a` to `b`, eased.
-fn between(phase: f32, a: f32, b: f32) -> f32 {
+pub(super) fn between(phase: f32, a: f32, b: f32) -> f32 {
     smooth((phase - a) / (b - a))
 }
 

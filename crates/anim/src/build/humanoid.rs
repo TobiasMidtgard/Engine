@@ -64,6 +64,7 @@ mod market;
 mod merry;
 mod missed;
 mod nip;
+mod piggyback;
 mod pike;
 mod quay;
 mod ride;
@@ -271,6 +272,11 @@ pub use missed::{
 pub use nip::{
     BELT_PURSE, CAUGHT_HANDS_UP, CUT_CLIPS, CUT_SECS, HANDS_RAISED, KNIFE_OUT, PAT_PURSE_CLIP,
     PAT_SECS, PICK_SIDE, PURSE_AT, PURSE_CUT, PURSE_TUCKED,
+};
+pub use piggyback::{
+    CHILD_ON_BACK, CLIMB_FROM, CLIMB_ON_BACK, LET_DOWN_RIDER, OFF_BACK_AT, ON_BACK_AT,
+    ON_CARRIER_BACK, PIGGYBACK, PIGGYBACK_MOVES, PIGGYBACK_ON_SECS, RIDING_PIGGYBACK,
+    SLIDE_OFF_BACK, STOOP_FOR_RIDER, back_root, climb_root, slide_off_root,
 };
 pub use pike::{
     HEAVE, HEAVE_AT, HEAVE_REACH, HEAVE_SECS, HEAVE_THRUST, PIKE_ANGLE, PIKE_ANGLE_DEFAULT,
@@ -4853,6 +4859,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         wade::clips(s),
         stream::clips(s),
         shoulders::clips(s),
+        piggyback::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5259,6 +5266,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = carry::layers(leaning);
     // A child on the shoulders, its shins held at the chest, walking or wading.
     let leaning = shoulders::layers(leaning);
+    // A child on the back, its legs held under the knees, walking or wading.
+    let leaning = piggyback::layers(leaning);
     // Leaning on a helper's shoulders, or holding one up, walking or standing.
     let leaning = support::layers(leaning);
     // A captive's tied arms; its captor's hold marching it along.
@@ -5384,6 +5393,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(swim::states())
             .chain(stream::states())
             .chain(shoulders::states())
+            .chain(piggyback::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5535,6 +5545,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(swim::transitions())
             .chain(stream::transitions())
             .chain(shoulders::transitions())
+            .chain(piggyback::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())

@@ -1082,7 +1082,8 @@ compresses and stretches.
   `farmer`, `elder`) and two children (`girl`, `boy`). Asked for a height under
   `CHILD_HEIGHT` (1.5 m), it gets a child; otherwise a grown-up within 8 cm of the height.
   Either way it is drawn at the height asked, rounded to `HEIGHT_STEP` (4 cm) so a crowd
-  shares a few loaded copies. `generated_shots families <rocketbox dir>` is the ford with
+  shares a few loaded copies; within 2 cm of their own, at their own (always given to the
+  import: the children's files stand at a grown-up's height). `generated_shots families <rocketbox dir>` is the ford with
   parents and children asked for by height alone, and people watching from the bank.
 - **On the shoulders (`shoulders.rs`, `build/humanoid/shoulders.rs`).** Set
   `child_on_shoulders` on a grown-up and `on_shoulders` on a child, and put the child's root
@@ -1096,6 +1097,19 @@ compresses and stretches.
   `set_down_child` with `set_down_from_shoulders` is the same backwards (`set_down_root`,
   event `child_down`). `generated_shots shoulders <rocketbox dir>` is a father lifting his
   son, carrying him across the ford and setting him down on the far bank.
+- **Piggyback (`piggyback.rs`, `build/humanoid/piggyback.rs`).** Set `child_on_back` on a
+  grown-up and `on_carrier_back` on a child, and put the child's root at
+  `back_root(carrier height, child height)` in the carrier's frame each frame: the child
+  rides on the back with its arms round the carrier's neck, its head over the right
+  shoulder and its legs round the waist, and the carrier leans a little with its hands
+  under the child's knees, over whatever the legs do. To get it on, stand the child
+  `CLIMB_FROM` behind, fire `stoop_for_rider` on the carrier and `climb_on_back` on the
+  child together and move its root along `climb_root(phase, ..)`: the carrier bends its
+  knees and reaches back, the child crouches and jumps up, and the carrier stands with it
+  (event `on_back`). `let_down_rider` with `slide_off_back` is the same backwards
+  (`slide_off_root`, event `off_back`). `generated_shots piggyback <rocketbox dir>` is the
+  ford with the mother carrying her daughter across on her back too (`PIGGYBACK_OFF=1`:
+  hand in hand, as before).
 - **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
   with the body standing at a stream or a pond, facing it, and it goes down on the right
   knee and then the left (`kneel_down`), kneels up with the hands on the thighs

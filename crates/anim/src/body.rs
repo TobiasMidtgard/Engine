@@ -884,9 +884,7 @@ fn person(request: &BodyRequest) -> (Option<HumanModel>, Outfit) {
             .and_then(|s| s.to_str())
             .unwrap_or_default();
         if let Some(&(name, outfit, own)) = PEOPLE.iter().find(|p| p.0 == stem) {
-            let height = request
-                .height
-                .filter(|h| (h - own).abs() > HEIGHT_STEP * 0.5);
+            let height = drawn_height(request.height, own);
             return (
                 character_model(name).map(|m| HumanModel { height, ..m }),
                 outfit,
@@ -973,8 +971,17 @@ fn pick_person(
         None => of_age,
     };
     let &(name, outfit, own) = near[request.seed as usize % near.len()];
-    let height = want.filter(|h| (h - own).abs() > HEIGHT_STEP * 0.5);
-    (name, outfit, height)
+    (name, outfit, drawn_height(want, own))
+}
+
+/// The height to draw a fetched person at: the height asked when it is off their own, else
+/// their own. (Always given: some files stand at another height, the children's at a
+/// grown-up's.)
+fn drawn_height(want: Option<f32>, own: f32) -> Option<f32> {
+    Some(
+        want.filter(|h| (h - own).abs() > HEIGHT_STEP * 0.5)
+            .unwrap_or(own),
+    )
 }
 
 /// The imported horse, scaled to the requested shoulder height, if fetched.
@@ -1068,19 +1075,23 @@ mod tests {
             }
             // No height asked: always a grown-up at their own height.
             let (name, h) = pick(None, seed);
-            assert!(own(name) >= CHILD_HEIGHT && h.is_none(), "{name} {h:?}");
+            assert!(
+                own(name) >= CHILD_HEIGHT && h == Some(own(name)),
+                "{name} {h:?}"
+            );
             // A grown-up's height: a grown-up near it, scaled to it.
             let (name, h) = pick(Some(1.6), seed);
             assert!(own(name) >= CHILD_HEIGHT && (own(name) - 1.6).abs() <= HEIGHT_PICK);
             assert!(h.is_some_and(|h| (h - 1.6).abs() < 1e-4), "{name} {h:?}");
         }
-        // Both children answer, by seed; the girl's own height draws her as she is.
+        // Both children answer, by seed; at the girl's own height she is drawn at it (her
+        // file stands at a grown-up's).
         let names: Vec<_> = (0..8).map(|s| pick(Some(1.28), s).0).collect();
         assert!(
             names.contains(&"girl") && names.contains(&"boy"),
             "{names:?}"
         );
         let girl = (0..8).map(|s| pick(Some(1.32), s)).find(|p| p.0 == "girl");
-        assert_eq!(girl, Some(("girl", None)));
+        assert_eq!(girl, Some(("girl", Some(1.32))));
     }
 }

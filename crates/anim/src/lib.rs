@@ -63,6 +63,7 @@ pub mod muscle;
 pub mod nip;
 pub mod paired;
 pub mod parkour;
+pub mod piggyback;
 pub mod pike;
 pub mod procedural;
 pub mod props;
@@ -316,6 +317,8 @@ impl Plugin for AnimationPlugin {
                     (carry::play_carry, carry::ease_carry).chain(),
                     // A child on the shoulders: the carrier's hands up to its shins.
                     (shoulders::play_shoulders, shoulders::ease_shoulders).chain(),
+                    // A child on the back: the carrier's lean and hands under its knees.
+                    (piggyback::play_piggyback, piggyback::ease_piggyback).chain(),
                     // Dragging a body clear by the armpits: the dragger's grab and let-go.
                     drag::play_drag,
                     // Rolling a body on its side over onto its face.

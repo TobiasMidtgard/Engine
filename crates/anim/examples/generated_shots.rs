@@ -815,19 +815,23 @@ fn main() {
         return;
     }
     if mode == "lead" {
-        ford(&models, &out, width, height, true, false, false);
+        ford(&models, &out, width, height, true, false, false, false);
         return;
     }
     if mode == "families" {
-        ford(&models, &out, width, height, true, true, false);
+        ford(&models, &out, width, height, true, true, false, false);
         return;
     }
     if mode == "shoulders" {
-        ford(&models, &out, width, height, true, true, true);
+        ford(&models, &out, width, height, true, true, true, false);
+        return;
+    }
+    if mode == "piggyback" {
+        ford(&models, &out, width, height, true, true, true, true);
         return;
     }
     if mode == "ford" {
-        ford(&models, &out, width, height, false, false, false);
+        ford(&models, &out, width, height, false, false, false, false);
         return;
     }
     if mode == "stream" {
@@ -19318,7 +19322,10 @@ fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
 /// for by height alone, as the town asks (no model named): the children at 1.3 and 1.18 m,
 /// and a few more watching from the bank with no height asked. With `ride` too (mode
 /// `shoulders`) the father carries his son across on his shoulders; `SHOULDERS_OFF=1` has
-/// them hand in hand as before (`SHOULDERS_ONLY`, `SHOULDERS_FILM`).
+/// them hand in hand as before (`SHOULDERS_ONLY`, `SHOULDERS_FILM`). With `piggy` too (mode
+/// `piggyback`) the mother carries her daughter across on her back as well; `PIGGYBACK_OFF=1`
+/// has those two hand in hand as before (`PIGGYBACK_ONLY`, `PIGGYBACK_FILM`).
+#[allow(clippy::too_many_arguments)]
 fn ford(
     models: &std::path::Path,
     out: &std::path::Path,
@@ -19327,15 +19334,22 @@ fn ford(
     lead: bool,
     asked: bool,
     ride: bool,
+    piggy: bool,
 ) {
     use engine_anim::build::humanoid::{
         CHILD_LIFT_FROM, CHILD_ON_SHOULDERS, HOLD_HANDS, LIFT_CHILD, LIFT_CHILD_SECS, LIFTED_UP,
         ON_SHOULDERS, SET_DOWN, SET_DOWN_CHILD, WADE, WAIST_DEEP, lift_root, ride_root,
         set_down_root,
     };
+    use engine_anim::build::humanoid::{
+        CHILD_ON_BACK, CLIMB_FROM, CLIMB_ON_BACK, LET_DOWN_RIDER, ON_CARRIER_BACK,
+        PIGGYBACK_ON_SECS, SLIDE_OFF_BACK, STOOP_FOR_RIDER, back_root, climb_root, slide_off_root,
+    };
     use engine_world::animation::AnimationTrigger;
     std::fs::create_dir_all(out).expect("output directory");
-    let mode = if ride {
+    let mode = if piggy {
+        "PIGGYBACK"
+    } else if ride {
         "SHOULDERS"
     } else if lead {
         "LEAD"
@@ -19344,7 +19358,14 @@ fn ford(
     };
     let off = std::env::var(format!("{mode}_OFF")).is_ok();
     // Without the ride they wade hand in hand; the ford's own before doesn't wade.
-    let (before, riding) = if ride { (false, !off) } else { (off, false) };
+    // With the piggyback the father always rides his son; the mother's carry is what changes.
+    let (before, riding, piggy_on) = if piggy {
+        (false, true, !off)
+    } else if ride {
+        (false, !off, false)
+    } else {
+        (off, false, false)
+    };
     let film = std::env::var(format!("{mode}_FILM")).is_ok();
     let only = std::env::var(format!("{mode}_ONLY")).ok();
     let mut s = stage(width, height);
@@ -19605,6 +19626,11 @@ fn ford(
     const STOP_X: f64 = -5.2;
     let lift_secs = LIFT_CHILD_SECS as f64;
     let mut arrived: Option<f64> = None;
+    // The piggyback: the daughter climbs on at PIGGY_AT, the mother sets off once she is up
+    // and lets her down a little after reaching the far bank.
+    const PIGGY_AT: f64 = 0.5;
+    let piggy_secs = PIGGYBACK_ON_SECS as f64;
+    let mut landed: Option<f64> = None;
     let trigger = |s: &mut Stage, e: Entity, name: &str| {
         s.app.world.write_message(AnimationTrigger {
             entity: e,
@@ -19652,6 +19678,53 @@ fn ford(
             let x = was[n];
             let wade = depth(n, x);
             // On the shoulders: the son rides his father (who comes first in the cast).
+            if piggy_on && w.who == 4 {
+                let carrier = cast_e[n - 1];
+                let (at, turn) = {
+                    let t = s.app.world.get::<Transform>(carrier).unwrap();
+                    (t.translation, t.rotation)
+                };
+                let e = cast_e[n];
+                let (a, c) = (people[cast[n - 1].who].1, 1.3);
+                let off_at = landed.map(|t| t + 0.6);
+                let tick = |when: f64| (t - when).abs() < STEP * 0.5;
+                if tick(PIGGY_AT) {
+                    trigger(&mut s, carrier, STOOP_FOR_RIDER);
+                    trigger(&mut s, e, CLIMB_ON_BACK);
+                    set(&mut s, e, ON_CARRIER_BACK, 1.0);
+                    set(&mut s, carrier, CHILD_ON_BACK, 1.0);
+                }
+                if off_at.is_some_and(tick) {
+                    trigger(&mut s, carrier, LET_DOWN_RIDER);
+                    trigger(&mut s, e, SLIDE_OFF_BACK);
+                }
+                let up = ((t - PIGGY_AT) / piggy_secs) as f32;
+                let down = off_at.map_or(-1.0, |d| ((t - d) / piggy_secs) as f32);
+                let ground = up < 0.0 || down >= 1.0;
+                let root = if down >= 1.0 {
+                    set(&mut s, e, ON_CARRIER_BACK, 0.0);
+                    set(&mut s, carrier, CHILD_ON_BACK, 0.0);
+                    CLIMB_FROM * a / 1.8
+                } else if down >= 0.0 {
+                    slide_off_root(down, a, c)
+                } else if up < 0.0 {
+                    CLIMB_FROM * a / 1.8
+                } else if up < 1.0 {
+                    climb_root(up, a, c)
+                } else {
+                    back_root(a, c)
+                };
+                let mut p = at + (turn * root).as_dvec3();
+                if ground {
+                    p.y = bed(p.x);
+                }
+                s.app.world.get_mut::<Transform>(e).unwrap().translation = p;
+                s.app.world.get_mut::<Transform>(e).unwrap().rotation = turn;
+                set(&mut s, e, HOLD_HANDS, 0.0);
+                set(&mut s, e, WADE, 0.0);
+                set(&mut s, carrier, HOLD_HANDS, 0.0);
+                continue;
+            }
             let rider = riding && w.who == 11;
             if rider {
                 let carrier = cast_e[n - 1];
@@ -19701,17 +19774,23 @@ fn ford(
                 continue;
             }
             // A pair goes at the pace of the one deeper in (a carrier at its own).
+            let carrying = riding && w.who == 1;
+            let piggying = piggy_on && w.who == 0;
             let slowest = match w.with {
-                Some(o) if !(riding && w.who == 1) => pace(wade).min(pace(depth(o, was[o]))),
+                Some(o) if !(carrying || piggying) => pace(wade).min(pace(depth(o, was[o]))),
                 _ => pace(wade),
             };
             let held = w.pause.is_some_and(|(_, until)| t < until);
-            // The father waits for his son to be up, and stops on the far bank.
-            let carrying = riding && w.who == 1;
+            // A carrier waits for its child to be up, and stops on the far bank.
+            let across = x * w.dir >= -STOP_X;
             let held = held
-                || (carrying && (t < LIFT_AT + lift_secs + 0.2 || x * w.dir >= STOP_X * w.dir));
-            if carrying && x * w.dir >= STOP_X * w.dir && arrived.is_none() {
+                || (carrying && (t < LIFT_AT + lift_secs + 0.2 || across))
+                || (piggying && (t < PIGGY_AT + piggy_secs + 0.2 || across));
+            if carrying && across && arrived.is_none() {
                 arrived = Some(t);
+            }
+            if piggying && across && landed.is_none() {
+                landed = Some(t);
             }
             if t >= w.go && !held && f > 0 {
                 xs[n] = x + w.dir * slowest * STEP;
@@ -19722,7 +19801,7 @@ fn ford(
             if !before {
                 set(&mut s, e, WADE, wade as f32);
             }
-            if lead && !(riding && w.who == 1) {
+            if lead && !(carrying || piggying) {
                 set(&mut s, e, HOLD_HANDS, 1.0);
             }
         }
@@ -19738,8 +19817,10 @@ fn ford(
                 let name = if lead { "lead" } else { "ford" };
                 // The ride follows the father from his son's side, ahead of them.
                 let (eye, target) = if riding {
-                    let p = DVec3::new(xs[2], top.min(bed(xs[2]) + 0.6), cast[2].z);
-                    let (ahead, left) = (DVec3::X * cast[2].dir, DVec3::NEG_Z * cast[2].dir);
+                    // (The piggyback follows the mother.)
+                    let k = if piggy { 0 } else { 2 };
+                    let p = DVec3::new(xs[k], top.min(bed(xs[k]) + 0.6), cast[k].z);
+                    let (ahead, left) = (DVec3::X * cast[k].dir, DVec3::NEG_Z * cast[k].dir);
                     (
                         p + ahead * 3.2 - left * 2.4 + DVec3::Y * 1.9,
                         p + ahead * 0.3 + DVec3::Y * 1.2,
@@ -19755,8 +19836,62 @@ fn ford(
         if f == (7.0 / STEP).round() as usize {
             wanted.push((if lead { "lead" } else { "ford" }.into(), wide.0, wide.1));
         }
+        // Getting on and off, from behind the mother and from her side.
+        if piggy {
+            let mother = 0;
+            let p = DVec3::new(xs[mother], bed(xs[mother]), cast[mother].z);
+            let dir = cast[mother].dir;
+            let (ahead, left) = (DVec3::X * dir, DVec3::NEG_Z * dir);
+            let o = |v: [f64; 3]| p + ahead * v[0] + left * v[1] + DVec3::Y * v[2];
+            let mut at = vec![
+                (
+                    "climb_low",
+                    PIGGY_AT + 0.3 * piggy_secs,
+                    [-1.2, 2.2, 1.3],
+                    [-0.2, 0.0, 0.9],
+                ),
+                (
+                    "climb_up",
+                    PIGGY_AT + 0.45 * piggy_secs,
+                    [-1.0, 2.3, 1.4],
+                    [-0.15, 0.0, 1.0],
+                ),
+                (
+                    "climbed",
+                    PIGGY_AT + 1.0 * piggy_secs + 0.15,
+                    [1.6, 1.9, 1.5],
+                    [0.0, 0.0, 1.1],
+                ),
+                (
+                    "piggy_back",
+                    PIGGY_AT + 1.0 * piggy_secs + 0.6,
+                    [-1.9, 1.3, 1.6],
+                    [0.0, 0.0, 1.1],
+                ),
+            ];
+            if let Some(a) = landed {
+                let d = a + 0.6;
+                at.push((
+                    "slide_off",
+                    d + 0.55 * piggy_secs,
+                    [-1.0, 2.3, 1.4],
+                    [-0.15, 0.0, 0.95],
+                ));
+                at.push((
+                    "off",
+                    d + piggy_secs + 0.4,
+                    [1.0, 2.4, 1.3],
+                    [-0.2, 0.0, 0.85],
+                ));
+            }
+            for (name, when, eye, target) in at {
+                if (t - when).abs() < STEP * 0.5 {
+                    wanted.push((name.into(), o(eye), o(target)));
+                }
+            }
+        }
         // The lift and the set-down, from the son's side of his father.
-        if riding {
+        if riding && !piggy {
             let father = 2;
             let p = DVec3::new(xs[father], bed(xs[father]), cast[father].z);
             let dir = cast[father].dir;
