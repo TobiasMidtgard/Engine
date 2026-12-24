@@ -1020,6 +1020,41 @@
      "rms": 0.021357
     }
    ]
+  },
+  {
+   "species": "loaf",
+   "calls": [
+    "loaf"
+   ],
+   "file": "audio/foley/shops/amanda_polito_loaf_444462.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.57,
+     "end": 0.97,
+     "rms": 0.083066
+    },
+    {
+     "start": 2.93,
+     "end": 3.33,
+     "rms": 0.087091
+    },
+    {
+     "start": 5.3,
+     "end": 5.7,
+     "rms": 0.108131
+    },
+    {
+     "start": 8.07,
+     "end": 8.47,
+     "rms": 0.101373
+    },
+    {
+     "start": 10.75,
+     "end": 11.15,
+     "rms": 0.105879
+    }
+   ]
   }
  ]
 }

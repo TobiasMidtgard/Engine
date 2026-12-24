@@ -871,6 +871,51 @@
      "rms": 0.06992
     }
    ]
+  },
+  {
+   "species": "flesh",
+   "calls": [
+    "flesh"
+   ],
+   "file": "audio/foley/crafting/dutchlady_flesh_360796.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.44,
+     "end": 1.27,
+     "rms": 0.043792
+    },
+    {
+     "start": 2.23,
+     "end": 2.94,
+     "rms": 0.041304
+    },
+    {
+     "start": 4.07,
+     "end": 5.02,
+     "rms": 0.040536
+    },
+    {
+     "start": 5.75,
+     "end": 6.7,
+     "rms": 0.03396
+    },
+    {
+     "start": 7.8,
+     "end": 8.75,
+     "rms": 0.036671
+    },
+    {
+     "start": 9.37,
+     "end": 10.31,
+     "rms": 0.029645
+    },
+    {
+     "start": 11.05,
+     "end": 11.876,
+     "rms": 0.029031
+    }
+   ]
   }
  ]
 }

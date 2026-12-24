@@ -14499,3 +14499,181 @@ sha256 = "a9776f44044d5d71031583de2c70a084e282e6bb74485da8f2fa0cda35cdf04b"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/molkko/sounds/474253/"
 author = "molkko"
+
+# More takes for retching, sighs, yawns, disgust, muskets, distant shots, ricochets, steam whistles, ducks and pigeons taking off, meat and sacks
+# Variety (retch): A woman retching, several heaves.
+[[file]]
+path = "audio/foley/needs/loveburd_retch_343385.ogg"
+url = "https://cdn.freesound.org/previews/343/343385_5735740-hq.ogg"
+sha256 = "0740eca7f62457f29a5b4544faf94a5b4d3458c3ed0ccddd18d29c26ce0b26b1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LOVEBURD/sounds/343385/"
+author = "LOVEBURD"
+# Variety (retch_m): A man retching.
+[[file]]
+path = "audio/foley/needs/d_jones_retch_m_528790.ogg"
+url = "https://cdn.freesound.org/previews/528/528790_11431915-hq.ogg"
+sha256 = "1fb34e73214cc586ac6b218c912d14d345f2d924f95f19a0599b6a89a06122c8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/D.jones/sounds/528790/"
+author = "D.jones"
+# Variety (retch_m): Gurgling dry heaves.
+[[file]]
+path = "audio/foley/needs/soundsexciting_retch_m_204362.ogg"
+url = "https://cdn.freesound.org/previews/204/204362_3279490-hq.ogg"
+sha256 = "aa2b54e1654589cc871fc9c1792e5e1f01f4662a6dd3a11823f3e5b034893dea"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SoundsExciting/sounds/204362/"
+author = "SoundsExciting"
+# Variety (retch_m): A man being sick.
+[[file]]
+path = "audio/foley/needs/vikuserro_retch_m_246308.ogg"
+url = "https://cdn.freesound.org/previews/246/246308_2833408-hq.ogg"
+sha256 = "bcc76fd78b14a771b6cb47e607039c32b8934abfa737f5df7932585665b8eddc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/vikuserro/sounds/246308/"
+author = "vikuserro"
+# Variety (relief_f): A woman's wordless relieved sighs.
+[[file]]
+path = "audio/foley/needs/suddendice_relief_f_572042.ogg"
+url = "https://cdn.freesound.org/previews/572/572042_11464399-hq.ogg"
+sha256 = "fd94b407ae47ac5ee7284f053ac7e2410de737c9531fd28cc9156770b26d301b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SuddenDice/sounds/572042/"
+author = "SuddenDice"
+# Variety (relief_f): A woman's wordless relieved sighs, second voice.
+[[file]]
+path = "audio/foley/needs/suddendice_relief_f_568740.ogg"
+url = "https://cdn.freesound.org/previews/568/568740_11464399-hq.ogg"
+sha256 = "ec9c660f112a1b108af5d0443ca0eb463c437b416b32032692698f792b686648"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SuddenDice/sounds/568740/"
+author = "SuddenDice"
+# Variety (yawn): Many different yawns.
+[[file]]
+path = "audio/foley/needs/safadancer_yawn_182031.ogg"
+url = "https://cdn.freesound.org/previews/182/182031_3394736-hq.ogg"
+sha256 = "b34d61ffbd5417ca03d0b0a747a848cd94782c0130acb0e843541375ae1fcd72"
+license = "CC0-1.0"
+source = "https://freesound.org/people/safadancer/sounds/182031/"
+author = "safadancer"
+# Variety (yawn): A man yawning, close.
+[[file]]
+path = "audio/foley/needs/bradht_yawn_538413.ogg"
+url = "https://cdn.freesound.org/previews/538/538413_8292597-hq.ogg"
+sha256 = "d566707dac6df3c7cb43eca2c0d2ec340d67fe1163572283b100e839441af55a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BradHT/sounds/538413/"
+author = "BradHT"
+# Variety (yawn): A man yawning.
+[[file]]
+path = "audio/foley/needs/aldenroth2_yawn_272030.ogg"
+url = "https://cdn.freesound.org/previews/272/272030_5165013-hq.ogg"
+sha256 = "bf8d708b2d4a11bc5a054292b48534f504832915f2229192517b5c53ab61de54"
+license = "CC0-1.0"
+source = "https://freesound.org/people/aldenroth2/sounds/272030/"
+author = "aldenroth2"
+# Variety (disgust_m): A man's wordless disgusted sounds.
+[[file]]
+path = "audio/foley/trifles/suddendice_disgust_m_558507.ogg"
+url = "https://cdn.freesound.org/previews/558/558507_11464399-hq.ogg"
+sha256 = "1f52ec597f6184a56385f2238a3862f6dd096cdc588ebe5dbe6f8732875f0215"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SuddenDice/sounds/558507/"
+author = "SuddenDice"
+# Variety (musket_shot): An old musket fired, close.
+[[file]]
+path = "audio/foley/powder/bruno_auzet_musket_shot_538795.ogg"
+url = "https://cdn.freesound.org/previews/538/538795_11519060-hq.ogg"
+sha256 = "46d6b374b8d4ab102271e78f15cf596dd0068ec6196c91a6daf2914fc21968fa"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bruno.auzet/sounds/538795/"
+author = "bruno.auzet"
+# Variety (gun_far): Distant gunshots in a forest.
+[[file]]
+path = "audio/foley/shots/dobroide_gun_far_384689.ogg"
+url = "https://cdn.freesound.org/previews/384/384689_8043-hq.ogg"
+sha256 = "48f242356d31ead8e4cd116ddef3bfc29574fd6898ac86e08e6fc4324408bd96"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/384689/"
+author = "dobroide"
+# Variety (gun_far): Shotguns at a shoot, at various distances.
+[[file]]
+path = "audio/foley/shots/moosegravy_gun_far_435407.ogg"
+url = "https://cdn.freesound.org/previews/435/435407_6138164-hq.ogg"
+sha256 = "6f1e78c5093140b0c5bb45b972845fc72e8ea70a79acec7063a696f01f4a1d3d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/moosegravy/sounds/435407/"
+author = "moosegravy"
+# Variety (gun_far): Distant shotgun shots.
+[[file]]
+path = "audio/foley/shots/dobroide_gun_far_25037.ogg"
+url = "https://cdn.freesound.org/previews/25/25037_8043-hq.ogg"
+sha256 = "096190991ac102852e462687824600aff62362c69c253e7eb8add406e695d4b3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/25037/"
+author = "dobroide"
+# Variety (gun_far): Gunshots far away.
+[[file]]
+path = "audio/foley/shots/mtovar24_gun_far_494331.ogg"
+url = "https://cdn.freesound.org/previews/494/494331_10496796-hq.ogg"
+sha256 = "c877a5f529d3f2390aa2fc28f6b6ab686ff5d38c3633c1f8f21662d90a3d7a62"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/mtovar24/sounds/494331/"
+author = "mtovar24"
+# Variety (ricochet): Incoming bullet ricochets and whizzes.
+[[file]]
+path = "audio/foley/shots/rakurka_ricochet_187533.ogg"
+url = "https://cdn.freesound.org/previews/187/187533_1911810-hq.ogg"
+sha256 = "7c34a681d72ec9780a71cd6f2b5ff1630cf8b65f83872937bf7540ec47c93f11"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rakurka/sounds/187533/"
+author = "rakurka"
+# Variety (steam_whistle): A mill engine's steam whistle.
+[[file]]
+path = "audio/foley/building/james2nd_steam_whistle_344526.ogg"
+url = "https://cdn.freesound.org/previews/344/344526_5029555-hq.ogg"
+sha256 = "572701f0b413456071085f4691f1ebe11a6f295fdd6255b02b4af97333bad1a5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/James2nd/sounds/344526/"
+author = "James2nd"
+# Variety (duck_takeoff): Mallards taking off in alarm.
+[[file]]
+path = "audio/foley/wings/aguasonic_duck_takeoff_52193.ogg"
+url = "https://cdn.freesound.org/previews/52/52193_610919-hq.ogg"
+sha256 = "396b11b7d1dbfe295129a07400581dc9adf973bd78fb7939714a5c3cb64e69d4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/aguasonic/sounds/52193/"
+author = "aguasonic"
+# Variety (duck_takeoff): A duck taking off from water.
+[[file]]
+path = "audio/foley/wings/bruno_auzet_duck_takeoff_525085.ogg"
+url = "https://cdn.freesound.org/previews/525/525085_11519060-hq.ogg"
+sha256 = "02cce24883396e7614ae73280c2153f4952b59d6b714316a666c22677f821aa9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bruno.auzet/sounds/525085/"
+author = "bruno.auzet"
+# Variety (pigeon_flush): A flock of pigeons flying off.
+[[file]]
+path = "audio/foley/roofs/trp_pigeon_flush_616623.ogg"
+url = "https://cdn.freesound.org/previews/616/616623_97550-hq.ogg"
+sha256 = "80f57cb179bf7a683db8620d9d6309b1bbf7060c4f9b21d8b4ef4893d6411b3b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TRP/sounds/616623/"
+author = "TRP"
+# Variety (flesh): Cutting meat on a board.
+[[file]]
+path = "audio/foley/crafting/dutchlady_flesh_360796.ogg"
+url = "https://cdn.freesound.org/previews/360/360796_6606253-hq.ogg"
+sha256 = "b6bf1308c45aaf20cb4166559b0e15a2476820a1ecd369a53c0529a6d7640d99"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dutchlady/sounds/360796/"
+author = "dutchlady"
+# Variety (loaf): A bag of rice dropped, soft thuds.
+[[file]]
+path = "audio/foley/shops/amanda_polito_loaf_444462.ogg"
+url = "https://cdn.freesound.org/previews/444/444462_9196974-hq.ogg"
+sha256 = "7d158a57f6658632c9965cc8aef514c7e377a6b0c7eefa6497074c1d83303782"
+license = "CC0-1.0"
+source = "https://freesound.org/people/amanda.polito/sounds/444462/"
+author = "amanda.polito"

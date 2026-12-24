@@ -524,6 +524,21 @@
      "rms": 0.11951
     }
    ]
+  },
+  {
+   "species": "musket_shot",
+   "calls": [
+    "musket_shot"
+   ],
+   "file": "audio/foley/powder/bruno_auzet_musket_shot_538795.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 2.5,
+     "rms": 0.064075
+    }
+   ]
   }
  ]
 }

@@ -624,6 +624,26 @@
      "rms": 0.150852
     }
    ]
+  },
+  {
+   "species": "steam_whistle",
+   "calls": [
+    "steam_whistle"
+   ],
+   "file": "audio/foley/building/james2nd_steam_whistle_344526.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 3.2,
+     "end": 7.0,
+     "rms": 0.244103
+    },
+    {
+     "start": 15.1,
+     "end": 18.9,
+     "rms": 0.244814
+    }
+   ]
   }
  ]
 }

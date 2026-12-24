@@ -680,6 +680,266 @@
      "rms": 0.097008
     }
    ]
+  },
+  {
+   "species": "retch",
+   "calls": [
+    "retch"
+   ],
+   "file": "audio/foley/needs/loveburd_retch_343385.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 6.01,
+     "end": 6.7,
+     "rms": 0.062809
+    },
+    {
+     "start": 7.1,
+     "end": 7.9,
+     "rms": 0.046524
+    },
+    {
+     "start": 8.36,
+     "end": 9.4,
+     "rms": 0.050862
+    },
+    {
+     "start": 12.24,
+     "end": 13.89,
+     "rms": 0.141956
+    },
+    {
+     "start": 14.47,
+     "end": 15.16,
+     "rms": 0.048075
+    },
+    {
+     "start": 20.93,
+     "end": 22.58,
+     "rms": 0.044935
+    },
+    {
+     "start": 22.9,
+     "end": 24.07,
+     "rms": 0.071807
+    },
+    {
+     "start": 34.84,
+     "end": 35.51,
+     "rms": 0.036831
+    }
+   ]
+  },
+  {
+   "species": "retch_m",
+   "calls": [
+    "retch_m"
+   ],
+   "file": "audio/foley/needs/d_jones_retch_m_528790.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.8,
+     "end": 2.9,
+     "rms": 0.084504
+    },
+    {
+     "start": 2.8,
+     "end": 3.9,
+     "rms": 0.022214
+    }
+   ]
+  },
+  {
+   "species": "retch_m",
+   "calls": [
+    "retch_m"
+   ],
+   "file": "audio/foley/needs/soundsexciting_retch_m_204362.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.0,
+     "rms": 0.020685
+    },
+    {
+     "start": 2.05,
+     "end": 2.9,
+     "rms": 0.026326
+    },
+    {
+     "start": 3.65,
+     "end": 4.5,
+     "rms": 0.025943
+    }
+   ]
+  },
+  {
+   "species": "retch_m",
+   "calls": [
+    "retch_m"
+   ],
+   "file": "audio/foley/needs/vikuserro_retch_m_246308.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.6,
+     "rms": 0.288775
+    }
+   ]
+  },
+  {
+   "species": "relief_f",
+   "calls": [
+    "relief_f"
+   ],
+   "file": "audio/foley/needs/suddendice_relief_f_568740.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.3,
+     "rms": 0.100743
+    },
+    {
+     "start": 2.95,
+     "end": 3.6,
+     "rms": 0.054745
+    },
+    {
+     "start": 4.5,
+     "end": 5.6,
+     "rms": 0.121376
+    },
+    {
+     "start": 6.35,
+     "end": 7.2,
+     "rms": 0.102613
+    },
+    {
+     "start": 8.5,
+     "end": 9.5,
+     "rms": 0.102462
+    },
+    {
+     "start": 10.65,
+     "end": 11.4,
+     "rms": 0.106867
+    },
+    {
+     "start": 12.45,
+     "end": 13.1,
+     "rms": 0.092742
+    },
+    {
+     "start": 14.9,
+     "end": 16.0,
+     "rms": 0.054953
+    }
+   ]
+  },
+  {
+   "species": "relief_f",
+   "calls": [
+    "relief_f"
+   ],
+   "file": "audio/foley/needs/suddendice_relief_f_572042.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.55,
+     "end": 1.9,
+     "rms": 0.061041
+    },
+    {
+     "start": 4.2,
+     "end": 5.7,
+     "rms": 0.023402
+    },
+    {
+     "start": 15.25,
+     "end": 16.3,
+     "rms": 0.024994
+    }
+   ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/safadancer_yawn_182031.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 23.11,
+     "end": 24.86,
+     "rms": 0.080154
+    },
+    {
+     "start": 36.28,
+     "end": 39.88,
+     "rms": 0.066139
+    },
+    {
+     "start": 42.52,
+     "end": 46.12,
+     "rms": 0.04821
+    },
+    {
+     "start": 47.08,
+     "end": 48.73,
+     "rms": 0.142708
+    },
+    {
+     "start": 52.01,
+     "end": 55.61,
+     "rms": 0.041617
+    }
+   ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/bradht_yawn_538413.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 4.5,
+     "rms": 0.026431
+    },
+    {
+     "start": 11.4,
+     "end": 14.7,
+     "rms": 0.03025
+    },
+    {
+     "start": 28.1,
+     "end": 31.8,
+     "rms": 0.032098
+    }
+   ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/aldenroth2_yawn_272030.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.6,
+     "rms": 0.029959
+    }
+   ]
   }
  ]
 }
