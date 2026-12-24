@@ -1930,6 +1930,11 @@ pub fn localmap_system(world: &mut World) {
     }
 }
 
+/// Whether two boxes share any area.
+fn overlaps(a: &Rect, b: &Rect) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1963,9 +1968,4 @@ mod tests {
         assert_eq!(f.kind, FeatureKind::Building);
         assert_eq!(f.label, "Farmhouse");
     }
-}
-
-/// Whether two boxes share any area.
-fn overlaps(a: &Rect, b: &Rect) -> bool {
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
