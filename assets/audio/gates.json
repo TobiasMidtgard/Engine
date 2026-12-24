@@ -465,6 +465,81 @@
      "rms": 0.122643
     }
    ]
+  },
+  {
+   "species": "gate_grind",
+   "calls": [
+    "gate_grind"
+   ],
+   "file": "audio/foley/gates/celadon_noise_gate_grind_399445.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 2.6,
+     "rms": 0.180369
+    }
+   ]
+  },
+  {
+   "species": "gate_grind",
+   "calls": [
+    "gate_grind"
+   ],
+   "file": "audio/foley/gates/delonow_gate_grind_491072.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.0,
+     "rms": 0.049837
+    }
+   ]
+  },
+  {
+   "species": "gate_grind",
+   "calls": [
+    "gate_grind"
+   ],
+   "file": "audio/foley/gates/rimmer_gate_grind_614403.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.7,
+     "end": 5.3,
+     "rms": 0.006823
+    },
+    {
+     "start": 7.5,
+     "end": 10.0,
+     "rms": 0.010482
+    },
+    {
+     "start": 11.1,
+     "end": 12.5,
+     "rms": 0.008095
+    }
+   ]
+  },
+  {
+   "species": "gate_grind",
+   "calls": [
+    "gate_grind"
+   ],
+   "file": "audio/foley/gates/viaaico2013_gate_grind_263532.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.2,
+     "end": 3.8,
+     "rms": 0.071634
+    },
+    {
+     "start": 5.5,
+     "end": 8.1,
+     "rms": 0.102127
+    }
+   ]
   }
  ]
 }

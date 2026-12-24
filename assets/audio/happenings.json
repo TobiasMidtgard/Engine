@@ -704,6 +704,181 @@
      "rms": 0.051789
     }
    ]
+  },
+  {
+   "species": "shovel_gravel",
+   "calls": [
+    "shovel_gravel"
+   ],
+   "file": "audio/foley/building/craigsmith_shovel_gravel_487077.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.73,
+     "end": 1.27,
+     "rms": 0.032314
+    },
+    {
+     "start": 3.05,
+     "end": 3.64,
+     "rms": 0.037711
+    },
+    {
+     "start": 5.61,
+     "end": 6.19,
+     "rms": 0.03033
+    },
+    {
+     "start": 7.89,
+     "end": 8.39,
+     "rms": 0.027377
+    },
+    {
+     "start": 10.17,
+     "end": 11.19,
+     "rms": 0.045924
+    },
+    {
+     "start": 12.97,
+     "end": 13.74,
+     "rms": 0.028237
+    },
+    {
+     "start": 15.39,
+     "end": 15.96,
+     "rms": 0.02912
+    },
+    {
+     "start": 17.52,
+     "end": 18.61,
+     "rms": 0.042748
+    }
+   ]
+  },
+  {
+   "species": "shovel_gravel",
+   "calls": [
+    "shovel_gravel"
+   ],
+   "file": "audio/foley/building/guyburns_shovel_gravel_558413.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.36,
+     "end": 0.85,
+     "rms": 0.046393
+    },
+    {
+     "start": 2.02,
+     "end": 2.86,
+     "rms": 0.089383
+    },
+    {
+     "start": 3.76,
+     "end": 4.47,
+     "rms": 0.034772
+    },
+    {
+     "start": 5.4,
+     "end": 6.3,
+     "rms": 0.040293
+    },
+    {
+     "start": 7.13,
+     "end": 7.92,
+     "rms": 0.043849
+    },
+    {
+     "start": 8.68,
+     "end": 9.52,
+     "rms": 0.056494
+    },
+    {
+     "start": 14.51,
+     "end": 15.7,
+     "rms": 0.059417
+    }
+   ]
+  },
+  {
+   "species": "shovel_gravel",
+   "calls": [
+    "shovel_gravel"
+   ],
+   "file": "audio/foley/building/wormletter_shovel_gravel_513866.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.04,
+     "end": 0.51,
+     "rms": 0.022496
+    },
+    {
+     "start": 1.87,
+     "end": 2.41,
+     "rms": 0.02009
+    },
+    {
+     "start": 3.91,
+     "end": 4.4,
+     "rms": 0.01572
+    },
+    {
+     "start": 5.76,
+     "end": 6.25,
+     "rms": 0.021643
+    },
+    {
+     "start": 7.79,
+     "end": 8.26,
+     "rms": 0.020971
+    },
+    {
+     "start": 9.52,
+     "end": 10.03,
+     "rms": 0.020741
+    },
+    {
+     "start": 11.52,
+     "end": 12.03,
+     "rms": 0.039645
+    },
+    {
+     "start": 13.32,
+     "end": 13.84,
+     "rms": 0.019018
+    }
+   ]
+  },
+  {
+   "species": "shovel_gravel",
+   "calls": [
+    "shovel_gravel"
+   ],
+   "file": "audio/foley/building/troutpack_shovel_gravel_590113.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.44,
+     "end": 2.34,
+     "rms": 0.013768
+    },
+    {
+     "start": 9.29,
+     "end": 10.11,
+     "rms": 0.01596
+    },
+    {
+     "start": 14.56,
+     "end": 15.3,
+     "rms": 0.016575
+    },
+    {
+     "start": 22.45,
+     "end": 23.2,
+     "rms": 0.025895
+    }
+   ]
   }
  ]
 }

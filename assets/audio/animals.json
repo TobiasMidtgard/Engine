@@ -3366,6 +3366,60 @@
      "rms": 0.111643
     }
    ]
+  },
+  {
+   "species": "bear",
+   "calls": [
+    "growl",
+    "roar",
+    "snarl"
+   ],
+   "file": "audio/animals/bear/nivatius_bear_519518.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.05,
+     "end": 3.6,
+     "rms": 0.033281
+    },
+    {
+     "start": 3.61,
+     "end": 5.27,
+     "rms": 0.02075
+    },
+    {
+     "start": 89.02,
+     "end": 91.57,
+     "rms": 0.151714
+    }
+   ]
+  },
+  {
+   "species": "bear",
+   "calls": [
+    "growl",
+    "roar",
+    "snarl"
+   ],
+   "file": "audio/animals/bear/craigsmith_bear_479825.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.0,
+     "rms": 0.065167
+    },
+    {
+     "start": 3.25,
+     "end": 5.8,
+     "rms": 0.038609
+    },
+    {
+     "start": 6.9,
+     "end": 9.0,
+     "rms": 0.03531
+    }
+   ]
   }
  ]
 }

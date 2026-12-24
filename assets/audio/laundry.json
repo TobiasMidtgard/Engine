@@ -895,6 +895,21 @@
      "rms": 0.019647
     }
    ]
+  },
+  {
+   "species": "peg",
+   "calls": [
+    "peg"
+   ],
+   "file": "audio/foley/laundry/16fpanskalelkova_veronika_peg_497176.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 2.3,
+     "rms": 0.039174
+    }
+   ]
   }
  ]
 }

@@ -1551,6 +1551,101 @@
      "rms": 0.015766
     }
    ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/roofdog_bite_79241.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 0.95,
+     "rms": 0.111399
+    }
+   ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/anthousai_bite_398755.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.75,
+     "rms": 0.064903
+    }
+   ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/antumdeluge_bite_584290.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.12,
+     "end": 0.7,
+     "rms": 0.095789
+    }
+   ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/urkki69_bite_628260.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.95,
+     "end": 1.6,
+     "rms": 0.108929
+    }
+   ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/775noise_bite_494568.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.2,
+     "end": 3.95,
+     "rms": 0.050486
+    }
+   ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/mshahen_bite_185452.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.72,
+     "end": 1.35,
+     "rms": 0.064616
+    },
+    {
+     "start": 3.83,
+     "end": 4.5,
+     "rms": 0.119076
+    }
+   ]
   }
  ]
 }

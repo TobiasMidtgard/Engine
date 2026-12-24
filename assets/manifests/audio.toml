@@ -15565,3 +15565,442 @@ sha256 = "4dec9915e873bd97926a161572fb168d6868ee7e2342f19f2579dacb549f4a86"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/Tewkesound/sounds/140150/"
 author = "Tewkesound"
+
+# More takes for landed fish, bites, snuffles, pegs, wicker, spoons, dice, knockers, bones, shovels, chairs, mugs, tarps, small doors, iron gates and bears
+# Variety (fish_out): A caught fish writhing on snow, picked up and dropped.
+# Variety (fish_out): A caught fish writhing while a hook is removed.
+# Variety (bite): A full bite into an apple.
+[[file]]
+path = "audio/foley/pack/roofdog_bite_79241.ogg"
+url = "https://cdn.freesound.org/previews/79/79241_1227539-hq.ogg"
+sha256 = "5145e2c9e658025a7a1e6e8b1bd8df6a4f95bc4ab5ef90c20d145dd8c1bf8eaa"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RoofDog/sounds/79241/"
+author = "RoofDog"
+# Variety (bite): An apple bite.
+[[file]]
+path = "audio/foley/pack/anthousai_bite_398755.ogg"
+url = "https://cdn.freesound.org/previews/398/398755_5923045-hq.ogg"
+sha256 = "c91ddf37dac3d4ed80fe693555759b301741b35e35d9340c7e2ae9a9f1ee535f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/398755/"
+author = "Anthousai"
+# Variety (bite): An apple bite.
+[[file]]
+path = "audio/foley/pack/antumdeluge_bite_584290.ogg"
+url = "https://cdn.freesound.org/previews/584/584290_3403708-hq.ogg"
+sha256 = "1ec327df5ae806b6d81f9c2a7dad8a85b90e1837777380f1f30edcec7e87b14a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AntumDeluge/sounds/584290/"
+author = "AntumDeluge"
+# Variety (bite): Biting a green apple.
+[[file]]
+path = "audio/foley/pack/urkki69_bite_628260.ogg"
+url = "https://cdn.freesound.org/previews/628/628260_12244617-hq.ogg"
+sha256 = "d3e3c54b0ef63528f57a4d50267d32562ccd251f8aac0ecb86e9ab11f7766c0e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Urkki69/sounds/628260/"
+author = "Urkki69"
+# Variety (bite): Biting into an apple with a crunch.
+[[file]]
+path = "audio/foley/pack/775noise_bite_494568.ogg"
+url = "https://cdn.freesound.org/previews/494/494568_3489769-hq.ogg"
+sha256 = "e9051ca9bf8cad7ff60328ebf8bb75907186eaf7f4f163b69b60e405a2abbb43"
+license = "CC0-1.0"
+source = "https://freesound.org/people/775noise/sounds/494568/"
+author = "775noise"
+# Variety (bite): Two bites of a green apple.
+[[file]]
+path = "audio/foley/pack/mshahen_bite_185452.ogg"
+url = "https://cdn.freesound.org/previews/185/185452_2679905-hq.ogg"
+sha256 = "6bb1133c1edbeecbbbc271f0860b3c453fe46948d45d8dbde6c505f9ba939f85"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/mshahen/sounds/185452/"
+author = "mshahen"
+# Variety (snuffle): A horse snort.
+[[file]]
+path = "audio/foley/grazing/black_trillium_snuffle_397236.ogg"
+url = "https://cdn.freesound.org/previews/397/397236_4889106-hq.ogg"
+sha256 = "9eb4726726b5dd6e1cc61ab1bbce15ec25f07ba1a5bd986731cfec3bda9eecdf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/black_trillium/sounds/397236/"
+author = "black_trillium"
+# Variety (snuffle): A horse snorting and breathing out.
+[[file]]
+path = "audio/foley/grazing/craigsmith_snuffle_479676.ogg"
+url = "https://cdn.freesound.org/previews/479/479676_2524442-hq.ogg"
+sha256 = "db3bef2c5b409a06eac274b0dd2fee71ccb01bb49268fe0626952e7a8e494bb5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479676/"
+author = "craigsmith"
+# Variety (snuffle): Cows snorting and puffing at a gate.
+[[file]]
+path = "audio/foley/grazing/spurioustransients_snuffle_513560.ogg"
+url = "https://cdn.freesound.org/previews/513/513560_2898771-hq.ogg"
+sha256 = "42131e0199fefa471eb3f4b9ed13c73313955db8001385c92755a839c4a1acc6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/spurioustransients/sounds/513560/"
+author = "spurioustransients"
+# Variety (peg): Clothespins picked up.
+# Variety (peg): A clothes peg dropped on tiles.
+[[file]]
+path = "audio/foley/laundry/16fpanskalelkova_veronika_peg_497176.ogg"
+url = "https://cdn.freesound.org/previews/497/497176_10801705-hq.ogg"
+sha256 = "d5d05ae82b886c7a6a0eb12a87356cd41b647a94b1f753d93af8b02ab9fe8951"
+license = "CC0-1.0"
+source = "https://freesound.org/people/16FPanskaLelkova_Veronika/sounds/497176/"
+author = "16FPanskaLelkova_Veronika"
+# Variety (wicker): A small wicker basket with a creaky handle.
+[[file]]
+path = "audio/foley/shops/matucha_wicker_439442.ogg"
+url = "https://cdn.freesound.org/previews/439/439442_739478-hq.ogg"
+sha256 = "fc5108ec95d5ce3a80b8bf4c3ab8c591154ec7ba81458c60adfdf38d01bce9ca"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/matucha/sounds/439442/"
+author = "matucha"
+# Variety (wicker): A wicker basket opened, closed and stretched.
+[[file]]
+path = "audio/foley/shops/sheepfilms_wicker_202965.ogg"
+url = "https://cdn.freesound.org/previews/202/202965_1027757-hq.ogg"
+sha256 = "44d54775334e02223764cb7f17890170bd9d84e157e56726f98f022202cce5fa"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sheepfilms/sounds/202965/"
+author = "sheepfilms"
+# Variety (wicker): A wicker basket moved.
+[[file]]
+path = "audio/foley/shops/jenfarrow_wicker_514103.ogg"
+url = "https://cdn.freesound.org/previews/514/514103_3622314-hq.ogg"
+sha256 = "c733a29d16e38cf35bc2779de6a839019db758896d878b13bac0d79547be3c30"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JenFarrow/sounds/514103/"
+author = "JenFarrow"
+# Variety (wicker): A wicker lid opened and closed, creaking.
+[[file]]
+path = "audio/foley/shops/f_m_audio_wicker_551985.ogg"
+url = "https://cdn.freesound.org/previews/551/551985_7805242-hq.ogg"
+sha256 = "da32a1ba54b1b7b307301a917916483fb5ad64c613933cb5aaef458bbce35a53"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/F.M.Audio/sounds/551985/"
+author = "F.M.Audio"
+# Variety (wicker): A wicker case opened.
+[[file]]
+path = "audio/foley/shops/toefur_wicker_280238.ogg"
+url = "https://cdn.freesound.org/previews/280/280238_34567-hq.ogg"
+sha256 = "d7805e8a3751beea8b2987c1b1dfd2ded48aa8600b0a845084bf972940768347"
+license = "CC0-1.0"
+source = "https://freesound.org/people/toefur/sounds/280238/"
+author = "toefur"
+# Variety (spoon_bowl): A wooden spoon scraping a wooden bowl.
+[[file]]
+path = "audio/foley/table/craigsmith_spoon_bowl_481837.ogg"
+url = "https://cdn.freesound.org/previews/481/481837_2524442-hq.ogg"
+sha256 = "2b2255728850c2383ad0a3d59aa5eb4f91c0afde0dccf3720cb9f5b3f169e896"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481837/"
+author = "craigsmith"
+# Variety (spoon_bowl): A metal spoon scraping a ceramic bowl.
+[[file]]
+path = "audio/foley/table/anthousai_spoon_bowl_447857.ogg"
+url = "https://cdn.freesound.org/previews/447/447857_5923045-hq.ogg"
+sha256 = "f68673aebe984b88e45efc43751f739a4f27398d050fcdb68aa7b15974c0d110"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/447857/"
+author = "Anthousai"
+# Variety (spoon_bowl): A metal spoon scraping a ceramic bowl, take 3.
+[[file]]
+path = "audio/foley/table/anthousai_spoon_bowl_447861.ogg"
+url = "https://cdn.freesound.org/previews/447/447861_5923045-hq.ogg"
+sha256 = "4f9743c1f54e9369cf396917261cd89b84f0859adf3165c9137191cb9b6d7a99"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/447861/"
+author = "Anthousai"
+# Variety (spoon_bowl): A spoon stirring in a ceramic bowl.
+[[file]]
+path = "audio/foley/table/minnymelody_spoon_bowl_624746.ogg"
+url = "https://cdn.freesound.org/previews/624/624746_13800927-hq.ogg"
+sha256 = "6bcd6fa62311e66acf682519bc2129a156a7b5dbaf65798af7b95cf3b2018836"
+license = "CC0-1.0"
+source = "https://freesound.org/people/MinnyMelody/sounds/624746/"
+author = "MinnyMelody"
+# Variety (dice_single): Two dice rolled onto a wooden table.
+# Variety (dice_single): Five dice rolled from a cup onto a table.
+[[file]]
+path = "audio/foley/dice/mick_gibbs_dice_single_202986.ogg"
+url = "https://cdn.freesound.org/previews/202/202986_1079667-hq.ogg"
+sha256 = "43e8cc2d3eef5484933a7d0b9939df34395dbc0b228017f0c0476243cd642567"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Mick%20Gibbs/sounds/202986/"
+author = "Mick Gibbs"
+# Variety (dice_single): Two dice rolling on a wooden table.
+[[file]]
+path = "audio/foley/dice/viniciusvpenna_dice_single_574078.ogg"
+url = "https://cdn.freesound.org/previews/574/574078_11971457-hq.ogg"
+sha256 = "b7f698adc73ede21bc0b617537abba538f80c81ccec233f6eecc03a967985952"
+license = "CC0-1.0"
+source = "https://freesound.org/people/viniciusvpenna/sounds/574078/"
+author = "viniciusvpenna"
+# Variety (dice_single): Three dice rolled onto a wooden table.
+[[file]]
+path = "audio/foley/dice/zaxtor99_dice_single_147531.ogg"
+url = "https://cdn.freesound.org/previews/147/147531_2641011-hq.ogg"
+sha256 = "55c509c1a683a5c3194bc3314c8889516c72badabeb03ce1c0be652097081dd7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Zaxtor99/sounds/147531/"
+author = "Zaxtor99"
+# Variety (door_knocker): A brass knocker on a wooden front door.
+[[file]]
+path = "audio/foley/outcast/trp_door_knocker_570995.ogg"
+url = "https://cdn.freesound.org/previews/570/570995_97550-hq.ogg"
+sha256 = "8ab83ac8f29cfd21d33177afdd3d007d24f9e46a0235c8da7165c101e358147c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TRP/sounds/570995/"
+author = "TRP"
+# Variety (door_knocker): An iron knocker on an old door.
+[[file]]
+path = "audio/foley/outcast/cormi_door_knocker_83910.ogg"
+url = "https://cdn.freesound.org/previews/83/83910_1267745-hq.ogg"
+sha256 = "e1ebf1846673130b15cead7a307eb6ddd2798d7e6fb0199d7e98b40088ad9403"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cormi/sounds/83910/"
+author = "cormi"
+# Variety (door_knocker): An old door knocker.
+[[file]]
+path = "audio/foley/outcast/thulitt_door_knocker_610987.ogg"
+url = "https://cdn.freesound.org/previews/610/610987_2698133-hq.ogg"
+sha256 = "04bafb5cddaaa5017cc1a15f8c133e611cff56d42610d4a3863358c73fa34a34"
+license = "CC0-1.0"
+source = "https://freesound.org/people/thulitt/sounds/610987/"
+author = "thulitt"
+# Variety (door_knocker): A letterbox door knocker, heard from inside.
+[[file]]
+path = "audio/foley/outcast/jmdh_door_knocker_136544.ogg"
+url = "https://cdn.freesound.org/previews/136/136544_2417094-hq.ogg"
+sha256 = "1f57d3d9525001c654097fd5f413dc8eb0b52af65412b57f8379851574266d5b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jmdh/sounds/136544/"
+author = "jmdh"
+# Variety (bone_crack): Small chicken bones snapping.
+[[file]]
+path = "audio/foley/blood/productionnow_bone_crack_234235.ogg"
+url = "https://cdn.freesound.org/previews/234/234235_3646900-hq.ogg"
+sha256 = "b2b2aef4e53c008f0a688e22daf52f19b5fe8f87f91162b6db3b08c7a8d1166a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ProductionNow/sounds/234235/"
+author = "ProductionNow"
+# Variety (bone_crack): A celery bone crack.
+[[file]]
+path = "audio/foley/blood/afilion_bone_crack_185147.ogg"
+url = "https://cdn.freesound.org/previews/185/185147_3348500-hq.ogg"
+sha256 = "1b7aa3671537387ade10536b58f2d3b6144da45d4d00ab8e9bc698f64bb846b6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Afilion/sounds/185147/"
+author = "Afilion"
+# Variety (bone_crack): A celery bone break.
+[[file]]
+path = "audio/foley/blood/xrtdumper_bone_crack_362964.ogg"
+url = "https://cdn.freesound.org/previews/362/362964_5984127-hq.ogg"
+sha256 = "1f38e4947867bdc93e0ecb77cf4b5626a3133edd1534b9ea919886c8e36ec665"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/XRTdumper/sounds/362964/"
+author = "XRTdumper"
+# Variety (bone_crack): A celery bone crack.
+[[file]]
+path = "audio/foley/blood/daniramo5_bone_crack_469250.ogg"
+url = "https://cdn.freesound.org/previews/469/469250_9699142-hq.ogg"
+sha256 = "759f4d056b0576d88c4bb93970dea4a8fbbf05886625d9ce40115323b386186c"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Daniramo5/sounds/469250/"
+author = "Daniramo5"
+# Variety (bone_crack): Celery cracks for bones.
+# Variety (shovel_gravel): Shovelling gravel and dirt.
+[[file]]
+path = "audio/foley/building/guyburns_shovel_gravel_558413.ogg"
+url = "https://cdn.freesound.org/previews/558/558413_5454234-hq.ogg"
+sha256 = "d75e2280f587e293085fa6277f14d74aa0a51796a21a223de3a53e46e05cb75d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/guyburns/sounds/558413/"
+author = "guyburns"
+# Variety (shovel_gravel): A metal shovel digging dirt and gravel.
+[[file]]
+path = "audio/foley/building/wormletter_shovel_gravel_513866.ogg"
+url = "https://cdn.freesound.org/previews/513/513866_774227-hq.ogg"
+sha256 = "2d3310e0675384f56eb7481e9848118cef355488f2e60515b4689233fdced4c5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wormletter/sounds/513866/"
+author = "wormletter"
+# Variety (shovel_gravel): A metal shovel digging loose dirt.
+[[file]]
+path = "audio/foley/building/craigsmith_shovel_gravel_487077.ogg"
+url = "https://cdn.freesound.org/previews/487/487077_2524442-hq.ogg"
+sha256 = "1d87e47178e532afcedf0578d59c95d8bac6b0b9d8f7b57a99d021ef4cc44217"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/487077/"
+author = "craigsmith"
+# Variety (shovel_gravel): Shovelling dirt outside.
+[[file]]
+path = "audio/foley/building/troutpack_shovel_gravel_590113.ogg"
+url = "https://cdn.freesound.org/previews/590/590113_699945-hq.ogg"
+sha256 = "2fd7337868c387adf76094735191cc35bd21fc3c08ff13c068d3832a61e5dd4c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Troutpack/sounds/590113/"
+author = "Troutpack"
+# Variety (bench_scrape): A wooden bench dragged across a stone patio.
+[[file]]
+path = "audio/foley/table/lolamadeus_bench_scrape_161227.ogg"
+url = "https://cdn.freesound.org/previews/161/161227_544580-hq.ogg"
+sha256 = "50e295faf34b855ac6ca91ec87dd6efdfe782201d6723fa2e18c37414978befd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lolamadeus/sounds/161227/"
+author = "lolamadeus"
+# Variety (bench_scrape): A wooden chair dragged across a wooden floor.
+[[file]]
+path = "audio/foley/table/harrietniamh_bench_scrape_219677.ogg"
+url = "https://cdn.freesound.org/previews/219/219677_4061049-hq.ogg"
+sha256 = "dc214b78784f1dd2376008c7d26474aafecf488cbef826938f6df5d4631c2824"
+license = "CC0-1.0"
+source = "https://freesound.org/people/harrietniamh/sounds/219677/"
+author = "harrietniamh"
+# Variety (bench_scrape): A wooden chair dragged across a kitchen floor.
+[[file]]
+path = "audio/foley/table/trevornau22fv_bench_scrape_94649.ogg"
+url = "https://cdn.freesound.org/previews/94/94649_1481393-hq.ogg"
+sha256 = "9cc6d9ff0c7b76082ea5c428bab49f0ed5940bb99630e7931b877b6ded4b0e53"
+license = "CC0-1.0"
+source = "https://freesound.org/people/trevornau22fv/sounds/94649/"
+author = "trevornau22fv"
+# Variety (bench_scrape): A wooden chair scraping the floor.
+[[file]]
+path = "audio/foley/table/dannydandanshababaloo_bench_scrape_593180.ogg"
+url = "https://cdn.freesound.org/previews/593/593180_12165093-hq.ogg"
+sha256 = "7428dcc3b2aae6e9c506ea582ce13466b414080f87b0ab307b0f72c65a7536d6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dannydandanshababaloo/sounds/593180/"
+author = "dannydandanshababaloo"
+# Variety (bench_scrape): A chair dragged across a wooden floor.
+[[file]]
+path = "audio/foley/table/joao_janz_bench_scrape_485141.ogg"
+url = "https://cdn.freesound.org/previews/485/485141_9961300-hq.ogg"
+sha256 = "b3d25284a0f6bc12b5d62ffb6fbc74591a5e251be1f0e2853509c85bbfa23190"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Joao_Janz/sounds/485141/"
+author = "Joao_Janz"
+# Variety (jug_down): A mug put down on a table.
+[[file]]
+path = "audio/foley/shops/lartti_jug_down_513775.ogg"
+url = "https://cdn.freesound.org/previews/513/513775_1654547-hq.ogg"
+sha256 = "6b5a54e91552e7c70b5e1529a0e0233466ef2ca5dd06a2ba892beb9829a29c44"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lartti/sounds/513775/"
+author = "lartti"
+# Variety (jug_down): A ceramic mug set down on a table.
+[[file]]
+path = "audio/foley/shops/f4ngy_jug_down_240782.ogg"
+url = "https://cdn.freesound.org/previews/240/240782_4107740-hq.ogg"
+sha256 = "d8beaaee3e96b4b7a81f66c5227134c83eb7fcd0387ef488c00202cb8e0a1b91"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/f4ngy/sounds/240782/"
+author = "f4ngy"
+# Variety (jug_down): A mug placed on a wooden desk.
+[[file]]
+path = "audio/foley/shops/mohomran_jug_down_179997.ogg"
+url = "https://cdn.freesound.org/previews/179/179997_3318838-hq.ogg"
+sha256 = "42614b6e6eb76d073c8cc782007dcc7075025035918399e70399a086d1fbdbcb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mohomran/sounds/179997/"
+author = "mohomran"
+# Variety (tarp_flap): Canvas flapping in wind.
+[[file]]
+path = "audio/foley/trapping/kelsey_w_tarp_flap_467037.ogg"
+url = "https://cdn.freesound.org/previews/467/467037_4176737-hq.ogg"
+sha256 = "d912a394de861a8296f1b26a8f8daee85ad131362cd8e2f1cb8d109dcc83900e"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/kelsey_w/sounds/467037/"
+author = "kelsey_w"
+# Variety (tarp_flap): A tarp shaken like flapping in wind.
+[[file]]
+path = "audio/foley/trapping/huggy13ear_tarp_flap_138981.ogg"
+url = "https://cdn.freesound.org/previews/138/138981_1394014-hq.ogg"
+sha256 = "7f07c1cddc429c33ec01e74ac58a697fe7afad6219f7332c0843b0cd1db63a03"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Huggy13ear/sounds/138981/"
+author = "Huggy13ear"
+# Variety (tarp_flap): Tent fabric flapping in light wind.
+[[file]]
+path = "audio/foley/trapping/bmacphail_tarp_flap_569537.ogg"
+url = "https://cdn.freesound.org/previews/569/569537_12816528-hq.ogg"
+sha256 = "dad6ff306cc2636dc92519fd49ca134010a89ff6271ef51c88b3f6a18ef45a82"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bmacphail/sounds/569537/"
+author = "bmacphail"
+# Variety (lantern_door): A small door with a metal latch.
+[[file]]
+path = "audio/foley/lamps/nicstage_lantern_door_462271.ogg"
+url = "https://cdn.freesound.org/previews/462/462271_1198-hq.ogg"
+sha256 = "b8ebf1ed9ba4beb0fb2677174008afac1763f8a6e29c1e741b096a4a43d6c8c1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/nicStage/sounds/462271/"
+author = "nicStage"
+# Variety (lantern_door): A cast-iron stove door, hinge squeak and rattle.
+[[file]]
+path = "audio/foley/lamps/roscoetoon_lantern_door_26923.ogg"
+url = "https://cdn.freesound.org/previews/26/26923_186469-hq.ogg"
+sha256 = "d03ec5e4b16c15fd17f2c26486045f85e997dac027813859e17fb542ff29a5fb"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/roscoetoon/sounds/26923/"
+author = "roscoetoon"
+# Variety (lantern_door): An old iron stove door opened and closed.
+[[file]]
+path = "audio/foley/lamps/babuhr_lantern_door_513337.ogg"
+url = "https://cdn.freesound.org/previews/513/513337_992150-hq.ogg"
+sha256 = "0d66e08bac09f98a1d26176cebaee29957131af3a58b1ef4997eb86f61f9f41d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/babuhr/sounds/513337/"
+author = "babuhr"
+# Variety (gate_grind): A heavy wrought-iron gate, groaning hinges.
+[[file]]
+path = "audio/foley/gates/celadon_noise_gate_grind_399445.ogg"
+url = "https://cdn.freesound.org/previews/399/399445_1835119-hq.ogg"
+sha256 = "ecd2b39477c9fef1d1a771cf0026ab6affb3f9b94c02f595c96f756be2ee178c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/celadon_noise/sounds/399445/"
+author = "celadon_noise"
+# Variety (gate_grind): A rusty gate slowly opened.
+[[file]]
+path = "audio/foley/gates/delonow_gate_grind_491072.ogg"
+url = "https://cdn.freesound.org/previews/491/491072_10602522-hq.ogg"
+sha256 = "3d42079b181f795e291b932379b1eef6f93b1a013a16ea86e27568beee327a85"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DelonOW/sounds/491072/"
+author = "DelonOW"
+# Variety (gate_grind): A rusty graveyard gate opened and closed.
+[[file]]
+path = "audio/foley/gates/rimmer_gate_grind_614403.ogg"
+url = "https://cdn.freesound.org/previews/614/614403_11944544-hq.ogg"
+sha256 = "01ef77fa091bad11c3156be6fd224217f3b088cd21d69d5fe4ab67dd6fab5af0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rimmer/sounds/614403/"
+author = "Rimmer"
+# Variety (gate_grind): An iron gate opening and closing.
+[[file]]
+path = "audio/foley/gates/viaaico2013_gate_grind_263532.ogg"
+url = "https://cdn.freesound.org/previews/263/263532_3573540-hq.ogg"
+sha256 = "82f796f081a955d9af77e94817a72aabeb39e2e95cda9c0baed35e3fb48e6241"
+license = "CC0-1.0"
+source = "https://freesound.org/people/viaaico2013/sounds/263532/"
+author = "viaaico2013"
+# Variety (bear): Grizzly bear vocalizations, Yellowstone.
+[[file]]
+path = "audio/animals/bear/nivatius_bear_519518.ogg"
+url = "https://cdn.freesound.org/previews/519/519518_7143328-hq.ogg"
+sha256 = "3bc4de723727b6d524829b96932395268facb18a0fa960c4eb769de447841e1d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nivatius/sounds/519518/"
+author = "Nivatius"
+# Variety (bear): Bear roars, archive recording.
+[[file]]
+path = "audio/animals/bear/craigsmith_bear_479825.ogg"
+url = "https://cdn.freesound.org/previews/479/479825_2524442-hq.ogg"
+sha256 = "e1c7967972b303eec41035f594c6910917d276f6a42eb3a52892689ada0a4386"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479825/"
+author = "craigsmith"

@@ -1055,6 +1055,226 @@
      "rms": 0.105879
     }
    ]
+  },
+  {
+   "species": "wicker",
+   "calls": [
+    "wicker"
+   ],
+   "file": "audio/foley/shops/matucha_wicker_439442.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.53,
+     "end": 1.38,
+     "rms": 0.05963
+    },
+    {
+     "start": 2.48,
+     "end": 3.33,
+     "rms": 0.026579
+    },
+    {
+     "start": 4.64,
+     "end": 5.49,
+     "rms": 0.071694
+    },
+    {
+     "start": 6.41,
+     "end": 7.26,
+     "rms": 0.025318
+    },
+    {
+     "start": 9.16,
+     "end": 10.01,
+     "rms": 0.091082
+    },
+    {
+     "start": 11.53,
+     "end": 12.38,
+     "rms": 0.028847
+    },
+    {
+     "start": 14.06,
+     "end": 14.91,
+     "rms": 0.070978
+    },
+    {
+     "start": 18.61,
+     "end": 19.46,
+     "rms": 0.04948
+    }
+   ]
+  },
+  {
+   "species": "wicker",
+   "calls": [
+    "wicker"
+   ],
+   "file": "audio/foley/shops/sheepfilms_wicker_202965.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.83,
+     "end": 3.68,
+     "rms": 0.026028
+    },
+    {
+     "start": 21.79,
+     "end": 22.62,
+     "rms": 0.013919
+    },
+    {
+     "start": 49.58,
+     "end": 50.43,
+     "rms": 0.019528
+    },
+    {
+     "start": 57.03,
+     "end": 57.88,
+     "rms": 0.013837
+    },
+    {
+     "start": 61.41,
+     "end": 62.26,
+     "rms": 0.036251
+    },
+    {
+     "start": 65.39,
+     "end": 65.9,
+     "rms": 0.030763
+    }
+   ]
+  },
+  {
+   "species": "wicker",
+   "calls": [
+    "wicker"
+   ],
+   "file": "audio/foley/shops/jenfarrow_wicker_514103.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.12,
+     "end": 2.65,
+     "rms": 0.028149
+    },
+    {
+     "start": 5.51,
+     "end": 6.36,
+     "rms": 0.043193
+    },
+    {
+     "start": 10.21,
+     "end": 10.74,
+     "rms": 0.039904
+    },
+    {
+     "start": 11.8,
+     "end": 12.15,
+     "rms": 0.026352
+    },
+    {
+     "start": 12.39,
+     "end": 12.82,
+     "rms": 0.029143
+    },
+    {
+     "start": 13.57,
+     "end": 14.42,
+     "rms": 0.036519
+    }
+   ]
+  },
+  {
+   "species": "wicker",
+   "calls": [
+    "wicker"
+   ],
+   "file": "audio/foley/shops/f_m_audio_wicker_551985.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.8,
+     "rms": 0.018071
+    },
+    {
+     "start": 0.8,
+     "end": 1.75,
+     "rms": 0.06679
+    },
+    {
+     "start": 3.8,
+     "end": 4.9,
+     "rms": 0.045938
+    }
+   ]
+  },
+  {
+   "species": "wicker",
+   "calls": [
+    "wicker"
+   ],
+   "file": "audio/foley/shops/toefur_wicker_280238.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.3,
+     "end": 2.3,
+     "rms": 0.021331
+    },
+    {
+     "start": 2.55,
+     "end": 3.7,
+     "rms": 0.046587
+    }
+   ]
+  },
+  {
+   "species": "jug_down",
+   "calls": [
+    "jug_down"
+   ],
+   "file": "audio/foley/shops/lartti_jug_down_513775.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 1.3,
+     "rms": 0.105597
+    }
+   ]
+  },
+  {
+   "species": "jug_down",
+   "calls": [
+    "jug_down"
+   ],
+   "file": "audio/foley/shops/f4ngy_jug_down_240782.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.729,
+     "rms": 0.026302
+    }
+   ]
+  },
+  {
+   "species": "jug_down",
+   "calls": [
+    "jug_down"
+   ],
+   "file": "audio/foley/shops/mohomran_jug_down_179997.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.352,
+     "rms": 0.127698
+    }
+   ]
   }
  ]
 }

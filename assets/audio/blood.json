@@ -514,6 +514,76 @@
      "rms": 0.092256
     }
    ]
+  },
+  {
+   "species": "bone_crack",
+   "calls": [
+    "bone_crack"
+   ],
+   "file": "audio/foley/blood/productionnow_bone_crack_234235.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.1,
+     "end": 1.6,
+     "rms": 0.128905
+    },
+    {
+     "start": 2.7,
+     "end": 3.2,
+     "rms": 0.059851
+    }
+   ]
+  },
+  {
+   "species": "bone_crack",
+   "calls": [
+    "bone_crack"
+   ],
+   "file": "audio/foley/blood/afilion_bone_crack_185147.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.95,
+     "end": 1.6,
+     "rms": 0.078319
+    }
+   ]
+  },
+  {
+   "species": "bone_crack",
+   "calls": [
+    "bone_crack"
+   ],
+   "file": "audio/foley/blood/xrtdumper_bone_crack_362964.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.18,
+     "end": 1.6,
+     "rms": 0.037278
+    },
+    {
+     "start": 3.5,
+     "end": 3.86,
+     "rms": 0.10243
+    }
+   ]
+  },
+  {
+   "species": "bone_crack",
+   "calls": [
+    "bone_crack"
+   ],
+   "file": "audio/foley/blood/daniramo5_bone_crack_469250.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.3,
+     "end": 2.9,
+     "rms": 0.012
+    }
+   ]
   }
  ]
 }

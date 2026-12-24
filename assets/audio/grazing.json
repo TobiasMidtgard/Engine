@@ -405,6 +405,66 @@
      "rms": 0.0182
     }
    ]
+  },
+  {
+   "species": "snuffle",
+   "calls": [
+    "snuffle"
+   ],
+   "file": "audio/foley/grazing/black_trillium_snuffle_397236.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.6,
+     "rms": 0.004001
+    }
+   ]
+  },
+  {
+   "species": "snuffle",
+   "calls": [
+    "snuffle"
+   ],
+   "file": "audio/foley/grazing/craigsmith_snuffle_479676.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.9,
+     "end": 2.3,
+     "rms": 0.039503
+    },
+    {
+     "start": 5.6,
+     "end": 7.0,
+     "rms": 0.041272
+    },
+    {
+     "start": 10.3,
+     "end": 11.7,
+     "rms": 0.040614
+    }
+   ]
+  },
+  {
+   "species": "snuffle",
+   "calls": [
+    "snuffle"
+   ],
+   "file": "audio/foley/grazing/spurioustransients_snuffle_513560.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2.0,
+     "end": 5.0,
+     "rms": 0.004915
+    },
+    {
+     "start": 8.4,
+     "end": 10.5,
+     "rms": 0.00569
+    }
+   ]
   }
  ]
 }

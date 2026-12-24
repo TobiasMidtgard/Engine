@@ -599,6 +599,156 @@
      "rms": 0.08361
     }
    ]
+  },
+  {
+   "species": "tarp_flap",
+   "calls": [
+    "tarp_flap"
+   ],
+   "file": "audio/foley/trapping/huggy13ear_tarp_flap_138981.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 6.8,
+     "end": 8.3,
+     "rms": 0.017409
+    },
+    {
+     "start": 8.3,
+     "end": 9.8,
+     "rms": 0.021148
+    },
+    {
+     "start": 9.8,
+     "end": 11.3,
+     "rms": 0.026469
+    },
+    {
+     "start": 11.3,
+     "end": 12.8,
+     "rms": 0.022527
+    },
+    {
+     "start": 12.8,
+     "end": 14.3,
+     "rms": 0.024089
+    },
+    {
+     "start": 14.3,
+     "end": 15.8,
+     "rms": 0.02684
+    },
+    {
+     "start": 15.8,
+     "end": 17.3,
+     "rms": 0.022415
+    },
+    {
+     "start": 17.3,
+     "end": 18.8,
+     "rms": 0.017557
+    }
+   ]
+  },
+  {
+   "species": "tarp_flap",
+   "calls": [
+    "tarp_flap"
+   ],
+   "file": "audio/foley/trapping/bmacphail_tarp_flap_569537.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2.0,
+     "end": 4.0,
+     "rms": 0.005436
+    },
+    {
+     "start": 4.0,
+     "end": 6.0,
+     "rms": 0.005031
+    },
+    {
+     "start": 6.0,
+     "end": 8.0,
+     "rms": 0.004587
+    },
+    {
+     "start": 8.0,
+     "end": 10.0,
+     "rms": 0.004244
+    },
+    {
+     "start": 10.0,
+     "end": 12.0,
+     "rms": 0.003179
+    },
+    {
+     "start": 12.0,
+     "end": 14.0,
+     "rms": 0.005049
+    },
+    {
+     "start": 14.0,
+     "end": 16.0,
+     "rms": 0.006763
+    },
+    {
+     "start": 16.0,
+     "end": 18.0,
+     "rms": 0.003966
+    }
+   ]
+  },
+  {
+   "species": "tarp_flap",
+   "calls": [
+    "tarp_flap"
+   ],
+   "file": "audio/foley/trapping/kelsey_w_tarp_flap_467037.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.5,
+     "rms": 0.001552
+    },
+    {
+     "start": 1.5,
+     "end": 3.0,
+     "rms": 0.000764
+    },
+    {
+     "start": 3.0,
+     "end": 4.5,
+     "rms": 0.000807
+    },
+    {
+     "start": 4.5,
+     "end": 6.0,
+     "rms": 0.001014
+    },
+    {
+     "start": 6.0,
+     "end": 7.5,
+     "rms": 0.001197
+    },
+    {
+     "start": 7.5,
+     "end": 9.0,
+     "rms": 0.001669
+    },
+    {
+     "start": 9.0,
+     "end": 10.5,
+     "rms": 0.00104
+    },
+    {
+     "start": 10.5,
+     "end": 12.0,
+     "rms": 0.000675
+    }
+   ]
   }
  ]
 }

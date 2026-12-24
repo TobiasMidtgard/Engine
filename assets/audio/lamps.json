@@ -345,6 +345,121 @@
      "rms": 0.042523
     }
    ]
+  },
+  {
+   "species": "lantern_door",
+   "calls": [
+    "lantern_door"
+   ],
+   "file": "audio/foley/lamps/nicstage_lantern_door_462271.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.27,
+     "end": 0.69,
+     "rms": 0.04289
+    },
+    {
+     "start": 1.56,
+     "end": 2.26,
+     "rms": 0.065659
+    },
+    {
+     "start": 4.96,
+     "end": 5.44,
+     "rms": 0.079786
+    },
+    {
+     "start": 6.82,
+     "end": 7.26,
+     "rms": 0.089105
+    },
+    {
+     "start": 7.89,
+     "end": 8.32,
+     "rms": 0.053022
+    },
+    {
+     "start": 8.67,
+     "end": 9.25,
+     "rms": 0.083743
+    },
+    {
+     "start": 10.19,
+     "end": 10.61,
+     "rms": 0.08652
+    },
+    {
+     "start": 13.54,
+     "end": 14.072,
+     "rms": 0.083712
+    }
+   ]
+  },
+  {
+   "species": "lantern_door",
+   "calls": [
+    "lantern_door"
+   ],
+   "file": "audio/foley/lamps/roscoetoon_lantern_door_26923.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 2.5,
+     "rms": 0.323888
+    },
+    {
+     "start": 6.1,
+     "end": 7.0,
+     "rms": 0.102483
+    },
+    {
+     "start": 7.0,
+     "end": 7.8,
+     "rms": 0.069764
+    }
+   ]
+  },
+  {
+   "species": "lantern_door",
+   "calls": [
+    "lantern_door"
+   ],
+   "file": "audio/foley/lamps/babuhr_lantern_door_513337.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.49,
+     "end": 2.44,
+     "rms": 0.063311
+    },
+    {
+     "start": 4.15,
+     "end": 4.94,
+     "rms": 0.050985
+    },
+    {
+     "start": 7.95,
+     "end": 8.37,
+     "rms": 0.02015
+    },
+    {
+     "start": 10.16,
+     "end": 11.11,
+     "rms": 0.051993
+    },
+    {
+     "start": 16.17,
+     "end": 17.12,
+     "rms": 0.065738
+    },
+    {
+     "start": 19.3,
+     "end": 20.14,
+     "rms": 0.043624
+    }
+   ]
   }
  ]
 }

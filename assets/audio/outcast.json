@@ -499,6 +499,116 @@
      "rms": 0.037739
     }
    ]
+  },
+  {
+   "species": "door_knocker",
+   "calls": [
+    "door_knocker"
+   ],
+   "file": "audio/foley/outcast/trp_door_knocker_570995.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.22,
+     "end": 1.75,
+     "rms": 0.094441
+    },
+    {
+     "start": 3.5,
+     "end": 5.41,
+     "rms": 0.087308
+    },
+    {
+     "start": 7.86,
+     "end": 9.09,
+     "rms": 0.082883
+    },
+    {
+     "start": 11.09,
+     "end": 12.64,
+     "rms": 0.08562
+    },
+    {
+     "start": 14.95,
+     "end": 16.23,
+     "rms": 0.083504
+    },
+    {
+     "start": 18.58,
+     "end": 19.78,
+     "rms": 0.064614
+    }
+   ]
+  },
+  {
+   "species": "door_knocker",
+   "calls": [
+    "door_knocker"
+   ],
+   "file": "audio/foley/outcast/cormi_door_knocker_83910.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.75,
+     "end": 2.4,
+     "rms": 0.027535
+    },
+    {
+     "start": 3.7,
+     "end": 5.3,
+     "rms": 0.026383
+    }
+   ]
+  },
+  {
+   "species": "door_knocker",
+   "calls": [
+    "door_knocker"
+   ],
+   "file": "audio/foley/outcast/thulitt_door_knocker_610987.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 1.9,
+     "rms": 0.066446
+    },
+    {
+     "start": 4.45,
+     "end": 6.1,
+     "rms": 0.099483
+    }
+   ]
+  },
+  {
+   "species": "door_knocker",
+   "calls": [
+    "door_knocker"
+   ],
+   "file": "audio/foley/outcast/jmdh_door_knocker_136544.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 1.9,
+     "rms": 0.07086
+    },
+    {
+     "start": 4.2,
+     "end": 5.1,
+     "rms": 0.072229
+    },
+    {
+     "start": 6.8,
+     "end": 7.4,
+     "rms": 0.093228
+    },
+    {
+     "start": 9.7,
+     "end": 10.9,
+     "rms": 0.072422
+    }
+   ]
   }
  ]
 }

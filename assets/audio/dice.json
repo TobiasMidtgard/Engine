@@ -620,6 +620,86 @@
      "rms": 0.04944
     }
    ]
+  },
+  {
+   "species": "dice_single",
+   "calls": [
+    "dice_single"
+   ],
+   "file": "audio/foley/dice/mick_gibbs_dice_single_202986.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.39,
+     "end": 2.44,
+     "rms": 0.077139
+    },
+    {
+     "start": 5.22,
+     "end": 7.27,
+     "rms": 0.125747
+    },
+    {
+     "start": 10.17,
+     "end": 12.22,
+     "rms": 0.101975
+    },
+    {
+     "start": 14.05,
+     "end": 15.08,
+     "rms": 0.082098
+    },
+    {
+     "start": 23.4,
+     "end": 24.18,
+     "rms": 0.097801
+    },
+    {
+     "start": 24.35,
+     "end": 26.4,
+     "rms": 0.071887
+    },
+    {
+     "start": 30.23,
+     "end": 31.16,
+     "rms": 0.073521
+    },
+    {
+     "start": 31.88,
+     "end": 33.36,
+     "rms": 0.037585
+    }
+   ]
+  },
+  {
+   "species": "dice_single",
+   "calls": [
+    "dice_single"
+   ],
+   "file": "audio/foley/dice/viniciusvpenna_dice_single_574078.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.9,
+     "rms": 0.07763
+    }
+   ]
+  },
+  {
+   "species": "dice_single",
+   "calls": [
+    "dice_single"
+   ],
+   "file": "audio/foley/dice/zaxtor99_dice_single_147531.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.69,
+     "rms": 0.212267
+    }
+   ]
   }
  ]
 }
