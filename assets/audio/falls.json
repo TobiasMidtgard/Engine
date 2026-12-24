@@ -559,6 +559,86 @@
      "rms": 0.105886
     }
    ]
+  },
+  {
+   "species": "tree_creak",
+   "calls": [
+    "tree_creak"
+   ],
+   "file": "audio/foley/falls/suz_soundcreations_tree_creak_180543.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.2,
+     "rms": 0.022522
+    },
+    {
+     "start": 2.7,
+     "end": 4.7,
+     "rms": 0.01649
+    },
+    {
+     "start": 4.5,
+     "end": 6.5,
+     "rms": 0.02022
+    },
+    {
+     "start": 6.5,
+     "end": 8.5,
+     "rms": 0.014083
+    }
+   ]
+  },
+  {
+   "species": "tree_creak",
+   "calls": [
+    "tree_creak"
+   ],
+   "file": "audio/foley/doings/pooleside_bark_82028.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.07,
+     "end": 1.32,
+     "rms": 0.034114
+    },
+    {
+     "start": 2.99,
+     "end": 3.89,
+     "rms": 0.074668
+    },
+    {
+     "start": 7.75,
+     "end": 9.02,
+     "rms": 0.060668
+    },
+    {
+     "start": 9.52,
+     "end": 10.6,
+     "rms": 0.077802
+    },
+    {
+     "start": 12.28,
+     "end": 14.83,
+     "rms": 0.039414
+    },
+    {
+     "start": 20.41,
+     "end": 22.08,
+     "rms": 0.073429
+    },
+    {
+     "start": 22.55,
+     "end": 25.09,
+     "rms": 0.077017
+    },
+    {
+     "start": 26.22,
+     "end": 27.74,
+     "rms": 0.05659
+    }
+   ]
   }
  ]
 }

@@ -691,6 +691,51 @@
      "rms": 0.037403
     }
    ]
+  },
+  {
+   "species": "scrape",
+   "calls": [
+    "scrape"
+   ],
+   "file": "audio/foley/crafting/rutgermuller_scrape_104008.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.2,
+     "rms": 0.031599
+    },
+    {
+     "start": 2.6,
+     "end": 2.99,
+     "rms": 0.020901
+    }
+   ]
+  },
+  {
+   "species": "scrape",
+   "calls": [
+    "scrape"
+   ],
+   "file": "audio/foley/crafting/rutgermuller_scrape_104013.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.7,
+     "rms": 0.110616
+    },
+    {
+     "start": 1.1,
+     "end": 2.05,
+     "rms": 0.036286
+    },
+    {
+     "start": 2.2,
+     "end": 3.5,
+     "rms": 0.029957
+    }
+   ]
   }
  ]
 }

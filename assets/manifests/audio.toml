@@ -13142,3 +13142,86 @@ license = "CC-BY-3.0"
 source = "https://freesound.org/people/Yolande180138/sounds/445692/"
 author = "Yolande180138"
 
+
+# More takes for table slaps, creaking trees, scraping, planks and yawns
+# Variety (table_slap): Fist hits on a wooden table, several takes.
+[[file]]
+path = "audio/foley/outcast/p1llowt4lk_table_slap_443289.ogg"
+url = "https://cdn.freesound.org/previews/443/443289_5025395-hq.ogg"
+sha256 = "a5612bd0771a8c40ecbedeb1bddf7768374bfb43141a32e15828cc7749090aec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/p1llowt4lk/sounds/443289/"
+author = "p1llowt4lk"
+# Variety (table_slap): A fist slamming a wooden table, several slams.
+[[file]]
+path = "audio/foley/outcast/carlsburgh_table_slap_541886.ogg"
+url = "https://cdn.freesound.org/previews/541/541886_9140493-hq.ogg"
+sha256 = "b0333e39fb4971652faad2d6a771d0f76426d914c8f38921ec1fc376437314a2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/carlsburgh/sounds/541886/"
+author = "carlsburgh"
+# Variety (table_slap): A fist hitting a table, a few hits.
+[[file]]
+path = "audio/foley/outcast/filmfan87_table_slap_108396.ogg"
+url = "https://cdn.freesound.org/previews/108/108396_1817800-hq.ogg"
+sha256 = "d7c0151725940badd0014de6fd1dd00d790bd1844269e2e4f1ef95fbfa1654d1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/filmfan87/sounds/108396/"
+author = "filmfan87"
+# Variety (tree_creak): Pickups inside a tree as the wind moves it, close trunk creaks.
+[[file]]
+path = "audio/foley/falls/suz_soundcreations_tree_creak_180543.ogg"
+url = "https://cdn.freesound.org/previews/180/180543_3008184-hq.ogg"
+sha256 = "fc40fad4d967d6092ea668f7e31ed803c33b344279b07ef30b14f2d8a7732f38"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Suz_Soundcreations/sounds/180543/"
+author = "Suz_Soundcreations"
+# Variety (scrape): Scraping a wooden plank, a few strokes.
+[[file]]
+path = "audio/foley/crafting/rutgermuller_scrape_104008.ogg"
+url = "https://cdn.freesound.org/previews/104/104008_179538-hq.ogg"
+sha256 = "473e2ae88f651892cec5dfbf39fc0e00ec9b6ff6ce8e112464bb0a7be5f8be2a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RutgerMuller/sounds/104008/"
+author = "RutgerMuller"
+# Variety (scrape): Long scrape strokes on a wooden plank.
+[[file]]
+path = "audio/foley/crafting/rutgermuller_scrape_104013.ogg"
+url = "https://cdn.freesound.org/previews/104/104013_179538-hq.ogg"
+sha256 = "37e2342c4b2c260c83a570da67dc9a79100b0f93e796e4accc86d48083e97b02"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RutgerMuller/sounds/104013/"
+author = "RutgerMuller"
+# Variety (wood_plank): A pile of planks knocked over.
+[[file]]
+path = "audio/foley/homes/malexmedia_wood_plank_31815.ogg"
+url = "https://cdn.freesound.org/previews/31/31815_81339-hq.ogg"
+sha256 = "500b4d770555f5b2fe8a761a496d656d2663ab2bc880c8128de1b5a28009a72b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/malexmedia/sounds/31815/"
+author = "malexmedia"
+# Variety (wood_plank): A small wooden plank dropped onto a brick floor.
+[[file]]
+path = "audio/foley/homes/delonow_wood_plank_491073.ogg"
+url = "https://cdn.freesound.org/previews/491/491073_10602522-hq.ogg"
+sha256 = "2045c303f459dc6cb236e7d0c74c5a690fc56f0261e5312263425eb788f14e0d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DelonOW/sounds/491073/"
+author = "DelonOW"
+# Variety (yawn): A yawn.
+[[file]]
+path = "audio/foley/needs/kgatto_yawn_240271.ogg"
+url = "https://cdn.freesound.org/previews/240/240271_4214255-hq.ogg"
+sha256 = "128d4d2675e5929fdac4f8a56ff4ff60e0f3bef38ba4fb6a791c4e5736549688"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kgatto/sounds/240271/"
+author = "kgatto"
+# Variety (yawn): Two yawns, one big and one small.
+[[file]]
+path = "audio/foley/needs/cyweb_yawn_672450.ogg"
+url = "https://cdn.freesound.org/previews/672/672450_3119016-hq.ogg"
+sha256 = "118e96a915830145c7503850592d59cfc4d66a75a98116c069b5a3eff25fd8cc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CyWeb/sounds/672450/"
+author = "CyWeb"
+

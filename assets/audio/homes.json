@@ -739,6 +739,66 @@
      "rms": 0.025821
     }
    ]
+  },
+  {
+   "species": "wood_plank",
+   "calls": [
+    "wood_plank"
+   ],
+   "file": "audio/foley/homes/malexmedia_wood_plank_31815.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.7,
+     "rms": 0.112163
+    }
+   ]
+  },
+  {
+   "species": "wood_plank",
+   "calls": [
+    "wood_plank"
+   ],
+   "file": "audio/foley/homes/delonow_wood_plank_491073.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.44,
+     "rms": 0.127039
+    }
+   ]
+  },
+  {
+   "species": "wood_plank",
+   "calls": [
+    "wood_plank"
+   ],
+   "file": "audio/foley/building/manim8_beam_drop_577453.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.33,
+     "end": 1.2,
+     "rms": 0.068977
+    },
+    {
+     "start": 2.78,
+     "end": 3.6,
+     "rms": 0.109724
+    },
+    {
+     "start": 6.1,
+     "end": 7.1,
+     "rms": 0.143752
+    },
+    {
+     "start": 9.18,
+     "end": 10.2,
+     "rms": 0.105163
+    }
+   ]
   }
  ]
 }

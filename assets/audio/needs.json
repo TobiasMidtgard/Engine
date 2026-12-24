@@ -630,6 +630,41 @@
      "rms": 0.033044
     }
    ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/kgatto_yawn_240271.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 4.9,
+     "rms": 0.145742
+    }
+   ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/cyweb_yawn_672450.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.2,
+     "rms": 0.056664
+    },
+    {
+     "start": 5.5,
+     "end": 8.5,
+     "rms": 0.161555
+    }
+   ]
   }
  ]
 }

@@ -379,6 +379,126 @@
      "rms": 0.11239
     }
    ]
+  },
+  {
+   "species": "table_slap",
+   "calls": [
+    "table_slap"
+   ],
+   "file": "audio/foley/outcast/p1llowt4lk_table_slap_443289.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 3.78,
+     "end": 4.26,
+     "rms": 0.053218
+    },
+    {
+     "start": 5.13,
+     "end": 5.62,
+     "rms": 0.050413
+    },
+    {
+     "start": 6.38,
+     "end": 6.86,
+     "rms": 0.092188
+    },
+    {
+     "start": 7.41,
+     "end": 7.89,
+     "rms": 0.059013
+    },
+    {
+     "start": 8.49,
+     "end": 9.0,
+     "rms": 0.072102
+    },
+    {
+     "start": 9.48,
+     "end": 9.96,
+     "rms": 0.071714
+    },
+    {
+     "start": 11.63,
+     "end": 12.08,
+     "rms": 0.030631
+    },
+    {
+     "start": 12.52,
+     "end": 12.97,
+     "rms": 0.064745
+    },
+    {
+     "start": 13.57,
+     "end": 14.02,
+     "rms": 0.034678
+    },
+    {
+     "start": 14.44,
+     "end": 14.93,
+     "rms": 0.078314
+    }
+   ]
+  },
+  {
+   "species": "table_slap",
+   "calls": [
+    "table_slap"
+   ],
+   "file": "audio/foley/outcast/carlsburgh_table_slap_541886.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.62,
+     "rms": 0.029272
+    },
+    {
+     "start": 5.03,
+     "end": 5.61,
+     "rms": 0.1305
+    },
+    {
+     "start": 6.69,
+     "end": 7.25,
+     "rms": 0.123897
+    },
+    {
+     "start": 7.99,
+     "end": 8.62,
+     "rms": 0.080944
+    },
+    {
+     "start": 9.11,
+     "end": 9.74,
+     "rms": 0.089038
+    }
+   ]
+  },
+  {
+   "species": "table_slap",
+   "calls": [
+    "table_slap"
+   ],
+   "file": "audio/foley/outcast/filmfan87_table_slap_108396.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.9,
+     "end": 1.6,
+     "rms": 0.04902
+    },
+    {
+     "start": 2.78,
+     "end": 3.45,
+     "rms": 0.037339
+    },
+    {
+     "start": 4.8,
+     "end": 5.5,
+     "rms": 0.037739
+    }
+   ]
   }
  ]
 }
