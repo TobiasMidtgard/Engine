@@ -560,7 +560,8 @@ pub fn feel_the_air(world: &mut World, mut every: Local<u32>) {
         wind_ms: w.wind.length(),
         rain_mm_h: w.precipitation_mm_h,
         snow,
-        sheltered: indoors,
+        // Indoors, or in under a doorway's lintel (round 70).
+        sheltered: indoors || crate::shelter::under_a_lintel(world, at),
         fire_m,
         in_water,
         sun,

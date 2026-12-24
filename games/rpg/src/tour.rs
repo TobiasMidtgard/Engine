@@ -13188,6 +13188,124 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: Some(|w| log_doorstep(w, "610")),
         },
+        Step {
+            name: "620_caught_in_a_shower",
+            // Round 70, out of the weather. Home time on a working day and the rain comes on:
+            // those out in the lane run for the nearest doorway and wait it out under the
+            // lintel.
+            enter: |w| {
+                close_menus(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 17.75, 3);
+                homecomers(w);
+                if let Some(mut s) = w.get_resource_mut::<engine_npc::showers::Showers>() {
+                    s.quiet = false;
+                    s.in_100 = Some(100);
+                }
+                do_soon(w, 4, |w| {
+                    call(
+                        w,
+                        "weather.set",
+                        json!({"preset": "rain", "transition_s": 0}),
+                    );
+                });
+                hold(w, view_the_doorway, 1500, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_weather(w, "620")),
+        },
+        Step {
+            name: "621_shelter_in_the_doorway",
+            // "Shelter in the doorway": a step in under the lintel beside them, arms folded
+            // against the damp, out of the wet.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if w.resource::<crate::shelter::Shelter>().under.is_some() {
+                            return true;
+                        }
+                        before_the_doorway(w)
+                            && hero(w).is_some_and(|h| crate::shelter::shelter(w, h))
+                    },
+                    600,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 3.0, 3.0, 0.08));
+            },
+            frames: 24,
+            check: Some(|w| log_weather(w, "621")),
+        },
+        Step {
+            name: "622_where_did_that_come_from",
+            // One under the lintel with the hero: "Where did that come from?"
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::shelter::Shelter>()
+                            .under
+                            .as_ref()
+                            .is_some_and(|u| u.remarked)
+                    },
+                    600,
+                    STEP_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_weather(w, "622")),
+        },
+        Step {
+            name: "623_a_storm_brewing",
+            // The sky darkens and the wind gets up: each household sends one out to sheet its
+            // woodpile.
+            enter: |w| {
+                close_menus(w);
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "storm", "transition_s": 0}),
+                );
+                if let Some(mut s) = w.get_resource_mut::<engine_npc::storm::Storm>() {
+                    s.quiet = false;
+                }
+                hold(w, beside_the_sheeter, 1500, FAST_S);
+            },
+            frames: 20,
+            check: Some(|w| log_weather(w, "623")),
+        },
+        Step {
+            name: "624_help_sheet_the_woodpile",
+            // "Help sheet the woodpile": the sheet on and weighed down, and thanks for it.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if !w.resource::<crate::shelter::Shelter>().sheeted.is_empty() {
+                            return true;
+                        }
+                        beside_the_sheeter(w)
+                            && hero(w).is_some_and(|h| crate::shelter::sheet(w, h))
+                    },
+                    600,
+                    STEP_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 2.4, 3.2, 0.1));
+            },
+            frames: 30,
+            check: Some(|w| log_weather(w, "624")),
+        },
     ]
 }
 
@@ -13665,6 +13783,93 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The West End's folk on their way home from work when the rain comes on, spawned if the
+/// shots run without the villagers (round 70).
+fn homecomers(w: &mut World) {
+    craftsfolk(w);
+    for id in [
+        "cobb", "lark", "wat", "ash", "tobb", "bee", "fenwick", "edric", "pell",
+    ] {
+        if person(w, id).is_none() {
+            call(w, "game.people", json!({"spawn": id}));
+        }
+    }
+}
+
+/// A doorway with folk under its lintel and a place free there: the doorway and the place.
+fn a_doorway_in_use(w: &World) -> Option<(engine_npc::showers::Cover, DVec3)> {
+    use engine_npc::showers::{SLOTS, Showers, Stage};
+    let s = w.get_resource::<Showers>()?;
+    s.covers.iter().find_map(|c| {
+        let house = crate::shelter::house_of(c);
+        let under = s
+            .caught
+            .iter()
+            .filter(|x| x.door == house && matches!(x.stage, Stage::Under(_)))
+            .count();
+        if under == 0 {
+            return None;
+        }
+        let free = (0..SLOTS).map(|k| crate::shelter::place(c, k)).find(|at| {
+            s.caught
+                .iter()
+                .all(|x| (x.at - *at).with_y(0.0).length() > crate::shelter::TAKEN_M)
+        })?;
+        Some((c.clone(), free))
+    })
+}
+
+/// The hero out in the street before a doorway with folk sheltering in it, looking at them.
+fn view_the_doorway(w: &mut World) -> bool {
+    let Some((c, _)) = a_doorway_in_use(w) else {
+        return false;
+    };
+    let right = DVec3::new(-c.out.z, 0.0, c.out.x);
+    let me = c.door + c.out * 3.4 + right * 1.2;
+    let look = crate::shelter::place(&c, 0) + DVec3::Y * 1.0;
+    hero_at(w, me, (look - me).as_vec3(), 2.8, 0.06);
+    true
+}
+
+/// The hero a step or two out from that doorway, facing it.
+fn before_the_doorway(w: &mut World) -> bool {
+    let Some((c, _)) = a_doorway_in_use(w) else {
+        return false;
+    };
+    let me = c.door + c.out * 1.5;
+    let look = crate::shelter::place(&c, 0) + DVec3::Y * 1.0;
+    hero_at(w, me, (look - me).as_vec3(), 2.6, 0.08);
+    true
+}
+
+/// One sheeting a woodpile as the storm brews: who, where it stands and the way to the pile.
+fn sheeting_now(w: &World) -> Option<(Entity, DVec3, DVec3)> {
+    let s = w.get_resource::<engine_npc::storm::Storm>()?;
+    s.tasks.iter().find_map(|t| match t.job {
+        engine_npc::storm::Job::Cover { .. } if t.began.is_some() => Some((t.who, t.at, t.face)),
+        _ => None,
+    })
+}
+
+/// The hero beside one sheeting a woodpile, facing the pile with them.
+fn beside_the_sheeter(w: &mut World) -> bool {
+    let Some((_, at, face)) = sheeting_now(w) else {
+        return false;
+    };
+    let right = DVec3::new(-face.z, 0.0, face.x);
+    let me = at + right * 1.1 - face * 0.2;
+    hero_at(w, me, face.as_vec3(), 2.8, 0.1);
+    true
+}
+
+fn log_weather(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::shelter::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}");
 }
 
 /// The West End's craftsfolk and the households who sit out of an evening, spawned if the

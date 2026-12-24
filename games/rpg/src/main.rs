@@ -115,6 +115,7 @@ mod screens;
 mod searches;
 mod seen;
 mod sheepfold;
+mod shelter;
 mod shopfront;
 mod smithy;
 mod sneak;
@@ -437,6 +438,7 @@ fn main() {
     shopfront::register(&mut app);
     workfront::register(&mut app);
     doorstep::register(&mut app);
+    shelter::register(&mut app);
     washday::register(&mut app);
     alehouse::register(&mut app);
     riding::register(&mut app);
