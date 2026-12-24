@@ -732,7 +732,10 @@ pub fn feed(world: &mut World) {
                 let timer = &mut world.resource_mut::<FlightHud>().stage_timer;
                 *timer -= dt;
                 // On rails the craft's telemetry and tanks read empty: keep the last sums.
-                let due = *timer <= 0.0 && !rails;
+                // The warp is up a frame before the craft goes on rails, and its tanks read
+                // empty from then.
+                let still = !rails && warp <= 1.5;
+                let due = *timer <= 0.0 && still;
                 if due {
                     *timer = 0.5;
                 }
@@ -746,7 +749,7 @@ pub fn feed(world: &mut World) {
                 let twr = r.telemetry.thrust_n / (r.telemetry.mass_kg * g).max(1.0);
                 let dv = r.telemetry.total_delta_v_mps;
                 let mut hud = world.resource_mut::<FlightHud>();
-                if !rails {
+                if still {
                     hud.last_dv = Some(dv);
                 }
                 (stack, fuel, mono, Some(twr), hud.last_dv.or(Some(dv)))

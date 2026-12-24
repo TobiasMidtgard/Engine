@@ -69,8 +69,17 @@ fn leg_value(list: &[CelestialBody], centre: usize, leg: &Leg, now: f64) -> Opti
     // closed path that turns back inside the leg.
     let (t_low, _) = leg.lowest;
     let interior = |t: f64| t > leg.start + 1.0 && t < leg.end - 1.0;
-    let pe = interior(t_low).then(|| apsis(t_low)).flatten();
-    let ap = (leg.conic.eccentricity() < 1.0)
+    let closed = leg.conic.eccentricity() < 1.0;
+    let pe = if interior(t_low) {
+        apsis(t_low)
+    } else {
+        // A leg flown on its conic may keep its lowest at an end: the turn itself then.
+        closed
+            .then(|| moon_pilot::next_low_point(&leg.conic, leg.start))
+            .filter(|t| interior(*t))
+            .and_then(apsis)
+    };
+    let ap = closed
         .then(|| moon_pilot::next_high_point(&leg.conic, leg.start))
         .filter(|t| interior(*t))
         .and_then(apsis);
