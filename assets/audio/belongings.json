@@ -1406,6 +1406,76 @@
      "rms": 0.039637
     }
    ]
+  },
+  {
+   "species": "chew",
+   "calls": [
+    "chew"
+   ],
+   "file": "audio/foley/pack/inmotionaudio_chew_671788.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.38,
+     "end": 2.83,
+     "rms": 0.103282
+    },
+    {
+     "start": 6.94,
+     "end": 7.39,
+     "rms": 0.079366
+    },
+    {
+     "start": 13.59,
+     "end": 14.04,
+     "rms": 0.085023
+    },
+    {
+     "start": 14.18,
+     "end": 14.63,
+     "rms": 0.093897
+    },
+    {
+     "start": 16.18,
+     "end": 16.63,
+     "rms": 0.103885
+    }
+   ]
+  },
+  {
+   "species": "chew",
+   "calls": [
+    "chew"
+   ],
+   "file": "audio/foley/pack/monotraum_chew_257443.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.87,
+     "end": 1.32,
+     "rms": 0.081185
+    },
+    {
+     "start": 1.78,
+     "end": 2.23,
+     "rms": 0.033508
+    },
+    {
+     "start": 2.79,
+     "end": 3.24,
+     "rms": 0.03876
+    },
+    {
+     "start": 3.5,
+     "end": 3.95,
+     "rms": 0.014994
+    },
+    {
+     "start": 15.72,
+     "end": 16.17,
+     "rms": 0.100305
+    }
+   ]
   }
  ]
 }

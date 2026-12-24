@@ -269,6 +269,61 @@
      "rms": 0.09885
     }
    ]
+  },
+  {
+   "species": "groan_m",
+   "calls": [
+    "groan_m"
+   ],
+   "file": "audio/foley/blood/kentspublicdomain_groan_m_344681.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 8.4,
+     "end": 9.41,
+     "rms": 0.134437
+    },
+    {
+     "start": 13.26,
+     "end": 13.88,
+     "rms": 0.059904
+    },
+    {
+     "start": 14.36,
+     "end": 15.6,
+     "rms": 0.104886
+    },
+    {
+     "start": 17.39,
+     "end": 18.15,
+     "rms": 0.088951
+    },
+    {
+     "start": 19.01,
+     "end": 20.1,
+     "rms": 0.089907
+    },
+    {
+     "start": 30.14,
+     "end": 30.73,
+     "rms": 0.103844
+    },
+    {
+     "start": 31.69,
+     "end": 32.26,
+     "rms": 0.085136
+    },
+    {
+     "start": 44.64,
+     "end": 45.9,
+     "rms": 0.154247
+    },
+    {
+     "start": 46.27,
+     "end": 46.81,
+     "rms": 0.096568
+    }
+   ]
   }
  ]
 }

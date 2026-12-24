@@ -225,6 +225,21 @@
      "rms": 0.009377
     }
    ]
+  },
+  {
+   "species": "snore_deep",
+   "calls": [
+    "snore_deep"
+   ],
+   "file": "audio/foley/sleepers/shamewap_snore_389683.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 34.0,
+     "rms": 0.003216
+    }
+   ]
   }
  ]
 }

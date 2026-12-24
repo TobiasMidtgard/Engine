@@ -13589,3 +13589,141 @@ sha256 = "3c650d196faaeaded6bcd744e2d1a6bbeb2555ecdf533dc5833306c1a1837eeb"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/SilverIllusionist/sounds/735174/"
 author = "SilverIllusionist"
+
+# More takes for door shuts, anvils, thunder, snores, men's screams and groans, chewing and sipping
+# Variety (shut): A wooden door opened and shut several times.
+[[file]]
+path = "audio/foley/doors/nachtmahrtv_shut_571738.ogg"
+url = "https://cdn.freesound.org/previews/571/571738_5620304-hq.ogg"
+sha256 = "5f625ca41e0d60db9fbb91df81e6ec9a21fa1ac9a74a9dcd672d8a0fdc75af22"
+license = "CC0-1.0"
+source = "https://freesound.org/people/NachtmahrTV/sounds/571738/"
+author = "NachtmahrTV"
+# Variety (shut): A wooden door shut.
+[[file]]
+path = "audio/foley/doors/nachtmahrtv_shut_571797.ogg"
+url = "https://cdn.freesound.org/previews/571/571797_5620304-hq.ogg"
+sha256 = "5b384589ff6a2e2c096f6816f3638193bb67b99dd6def887c741f458369c20ef"
+license = "CC0-1.0"
+source = "https://freesound.org/people/NachtmahrTV/sounds/571797/"
+author = "NachtmahrTV"
+# Variety (shut): A wooden door in an old village house shut fast.
+[[file]]
+path = "audio/foley/doors/unfa_shut_160482.ogg"
+url = "https://cdn.freesound.org/previews/160/160482_1038806-hq.ogg"
+sha256 = "f424e8bc000582bf5156d80e07d985899a8ad87ff2222cb0079b504a12d3b98c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/unfa/sounds/160482/"
+author = "unfa"
+# Variety (anvil): A hammer on an anvil, many blows.
+[[file]]
+path = "audio/foley/work/draftcraft_anvil_434339.ogg"
+url = "https://cdn.freesound.org/previews/434/434339_6599148-hq.ogg"
+sha256 = "cfc93036a88c5cf470aad494da2d3ee906295eb83df6cbcb498a8eff5e82f976"
+license = "CC0-1.0"
+source = "https://freesound.org/people/draftcraft/sounds/434339/"
+author = "draftcraft"
+# Variety (anvil): A hammer on steel on a heavy anvil, four blows.
+[[file]]
+path = "audio/foley/work/ldezem_anvil_386128.ogg"
+url = "https://cdn.freesound.org/previews/386/386128_1655965-hq.ogg"
+sha256 = "139cf675d804bf23c79646e13cfb8df24c82070e3a1b56ac705fba57e5d1fda7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ldezem/sounds/386128/"
+author = "ldezem"
+# Variety (anvil): A hammer shaping a knife blade on a small anvil.
+[[file]]
+path = "audio/foley/work/benboncan_anvil_60648.ogg"
+url = "https://cdn.freesound.org/previews/60/60648_634166-hq.ogg"
+sha256 = "58aecafcdc6a06c989fde2780d481e380556dd5809c886383de8542da25d2245"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/60648/"
+author = "Benboncan"
+# Variety (thunder_near): A sharp dry thunder crack and rumble.
+[[file]]
+path = "audio/weather/thunder/cognito_perceptu_thunder_near_536903.ogg"
+url = "https://cdn.freesound.org/previews/536/536903_57789-hq.ogg"
+sha256 = "f280fca4a15a6454808f236f187ae652b8d2b3ce45bf70fc17b7b8fbf6240ddc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cognito%20perceptu/sounds/536903/"
+author = "cognito perceptu"
+# Variety (thunder_near): A close crackling thunder peal.
+[[file]]
+path = "audio/weather/thunder/bastipictures_thunder_near_243778.ogg"
+url = "https://cdn.freesound.org/previews/243/243778_997601-hq.ogg"
+sha256 = "af4e47d7c3fa865a9228378bb4c1cc626b6071bc84fc4edf902649eba3f10c96"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bastipictures/sounds/243778/"
+author = "bastipictures"
+# Variety (thunder_far): A distant thunder peal, one long roll.
+[[file]]
+path = "audio/weather/thunder/bastipictures_thunder_far_243782.ogg"
+url = "https://cdn.freesound.org/previews/243/243782_997601-hq.ogg"
+sha256 = "8b58a964ffa75edb00ec27bdca172cf8a5036fcaf7deeb33a5ddba5900c4044d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bastipictures/sounds/243782/"
+author = "bastipictures"
+# Variety (snore): A man asleep, snoring loudly.
+[[file]]
+path = "audio/foley/sleepers/shamewap_snore_389683.ogg"
+url = "https://cdn.freesound.org/previews/389/389683_6861640-hq.ogg"
+sha256 = "0aa587f1f11804c03e5c22ac1537d1820d94f67957689247d073472428c09d61"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Shamewap/sounds/389683/"
+author = "Shamewap"
+# Variety (scream_m): A man's screams of pain and fear.
+[[file]]
+path = "audio/foley/fright/archeos_scream_m_325548.ogg"
+url = "https://cdn.freesound.org/previews/325/325548_2826150-hq.ogg"
+sha256 = "122169bf37fd5056e4141627f035502b4582423c73b0b058f159c545e16a3459"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Archeos/sounds/325548/"
+author = "Archeos"
+# Variety (scream_m): A man's screams of pain and horror, four takes.
+[[file]]
+path = "audio/foley/fright/gtrempe_scream_m_542128.ogg"
+url = "https://cdn.freesound.org/previews/542/542128_318949-hq.ogg"
+sha256 = "a916aa9108881268fb678d2efdd3c615c60d3da121788c014997684d9bf51a2c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/gtrempe/sounds/542128/"
+author = "gtrempe"
+# Variety (scream_m): Several male screams of agony and fear.
+[[file]]
+path = "audio/foley/fright/johnsonbrandediting_scream_m_173944.ogg"
+url = "https://cdn.freesound.org/previews/173/173944_3229685-hq.ogg"
+sha256 = "1ca75bfa2f1ef815a209ba90b96cbc85d0bdffc25a3e0a7b90294e454d1e8674"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JohnsonBrandEditing/sounds/173944/"
+author = "JohnsonBrandEditing"
+# Variety (groan_m): A man groaning in pain, many groans.
+[[file]]
+path = "audio/foley/blood/kentspublicdomain_groan_m_344681.ogg"
+url = "https://cdn.freesound.org/previews/344/344681_5583936-hq.ogg"
+sha256 = "d4d1926b771003be7f591d6f1d74301da7490c14da9934cbbacea3918ac748f4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kentspublicdomain/sounds/344681/"
+author = "kentspublicdomain"
+# Variety (chew): Toast bitten and chewed, four takes.
+[[file]]
+path = "audio/foley/pack/inmotionaudio_chew_671788.ogg"
+url = "https://cdn.freesound.org/previews/671/671788_14083205-hq.ogg"
+sha256 = "221832e2384fc5c39d10dcf3d4959fad299617160d76948695706f29712348ab"
+license = "CC0-1.0"
+source = "https://freesound.org/people/InMotionAudio/sounds/671788/"
+author = "InMotionAudio"
+# Variety (chew): Crunchy crispbread eaten close up.
+[[file]]
+path = "audio/foley/pack/monotraum_chew_257443.ogg"
+url = "https://cdn.freesound.org/previews/257/257443_1756543-hq.ogg"
+sha256 = "f5eacb670329a085ef741526360168f16b4fe59da8c72d1ce7a9c400fffab971"
+license = "CC0-1.0"
+source = "https://freesound.org/people/monotraum/sounds/257443/"
+author = "monotraum"
+# Variety (sip): Slow and fast sips of water and milk.
+[[file]]
+path = "audio/foley/crafting/cueckermann_sip_444817.ogg"
+url = "https://cdn.freesound.org/previews/444/444817_8292600-hq.ogg"
+sha256 = "4d9f56e817a6bab95d43ccc3254def2deeac9b3f747da3d12b24c6f7f0df06af"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CUeckermann/sounds/444817/"
+author = "CUeckermann"

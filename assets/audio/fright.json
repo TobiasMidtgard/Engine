@@ -359,6 +359,106 @@
      "rms": 0.088046
     }
    ]
+  },
+  {
+   "species": "scream_m",
+   "calls": [
+    "scream_m"
+   ],
+   "file": "audio/foley/fright/archeos_scream_m_325548.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 3.0,
+     "rms": 0.151855
+    },
+    {
+     "start": 4.6,
+     "end": 6.9,
+     "rms": 0.118961
+    },
+    {
+     "start": 10.3,
+     "end": 12.1,
+     "rms": 0.152179
+    },
+    {
+     "start": 14.0,
+     "end": 16.4,
+     "rms": 0.140164
+    },
+    {
+     "start": 19.1,
+     "end": 21.8,
+     "rms": 0.151686
+    },
+    {
+     "start": 24.4,
+     "end": 27.0,
+     "rms": 0.123142
+    }
+   ]
+  },
+  {
+   "species": "scream_m",
+   "calls": [
+    "scream_m"
+   ],
+   "file": "audio/foley/fright/gtrempe_scream_m_542128.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.4,
+     "end": 5.9,
+     "rms": 0.076527
+    },
+    {
+     "start": 8.2,
+     "end": 11.5,
+     "rms": 0.089611
+    },
+    {
+     "start": 14.3,
+     "end": 17.6,
+     "rms": 0.06289
+    },
+    {
+     "start": 18.9,
+     "end": 22.0,
+     "rms": 0.063814
+    }
+   ]
+  },
+  {
+   "species": "scream_m",
+   "calls": [
+    "scream_m"
+   ],
+   "file": "audio/foley/fright/johnsonbrandediting_scream_m_173944.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 3.4,
+     "rms": 0.033036
+    },
+    {
+     "start": 7.0,
+     "end": 9.7,
+     "rms": 0.025721
+    },
+    {
+     "start": 18.1,
+     "end": 20.5,
+     "rms": 0.037934
+    },
+    {
+     "start": 21.4,
+     "end": 23.1,
+     "rms": 0.046652
+    }
+   ]
   }
  ]
 }

@@ -994,6 +994,141 @@
      "rms": 0.055587
     }
    ]
+  },
+  {
+   "species": "anvil",
+   "calls": [
+    "anvil"
+   ],
+   "file": "audio/foley/work/draftcraft_anvil_434339.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.37,
+     "end": 3.4,
+     "rms": 0.097632
+    },
+    {
+     "start": 4.15,
+     "end": 5.18,
+     "rms": 0.131924
+    },
+    {
+     "start": 5.72,
+     "end": 6.75,
+     "rms": 0.109368
+    },
+    {
+     "start": 8.93,
+     "end": 9.96,
+     "rms": 0.024622
+    },
+    {
+     "start": 10.48,
+     "end": 11.51,
+     "rms": 0.052679
+    },
+    {
+     "start": 12.14,
+     "end": 13.17,
+     "rms": 0.070657
+    },
+    {
+     "start": 13.75,
+     "end": 14.78,
+     "rms": 0.087077
+    },
+    {
+     "start": 15.42,
+     "end": 16.45,
+     "rms": 0.043625
+    },
+    {
+     "start": 16.98,
+     "end": 18.01,
+     "rms": 0.044851
+    },
+    {
+     "start": 18.66,
+     "end": 19.643,
+     "rms": 0.098944
+    }
+   ]
+  },
+  {
+   "species": "anvil",
+   "calls": [
+    "anvil"
+   ],
+   "file": "audio/foley/work/ldezem_anvil_386128.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.0,
+     "rms": 0.121129
+    },
+    {
+     "start": 2.97,
+     "end": 3.97,
+     "rms": 0.112477
+    },
+    {
+     "start": 5.97,
+     "end": 6.97,
+     "rms": 0.113558
+    },
+    {
+     "start": 8.98,
+     "end": 9.98,
+     "rms": 0.120001
+    }
+   ]
+  },
+  {
+   "species": "anvil",
+   "calls": [
+    "anvil"
+   ],
+   "file": "audio/foley/work/benboncan_anvil_60648.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 6.37,
+     "end": 7.2,
+     "rms": 0.087858
+    },
+    {
+     "start": 9.4,
+     "end": 9.95,
+     "rms": 0.057517
+    },
+    {
+     "start": 11.33,
+     "end": 11.68,
+     "rms": 0.092501
+    },
+    {
+     "start": 18.37,
+     "end": 19.0,
+     "rms": 0.077811
+    },
+    {
+     "start": 21.5,
+     "end": 22.05,
+     "rms": 0.098861
+    },
+    {
+     "start": 22.08,
+     "end": 22.55,
+     "rms": 0.109115
+    },
+    {
+     "start": 23.94,
+     "end": 24.6,
+     "rms": 0.089477
+    }
+   ]
   }
  ]
 }

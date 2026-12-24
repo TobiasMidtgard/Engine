@@ -603,6 +603,61 @@
      "snr": 44.3
     }
    ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "shut"
+   ],
+   "file": "audio/foley/doors/nachtmahrtv_shut_571738.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.56,
+     "end": 3.31,
+     "rms": 0.061261
+    },
+    {
+     "start": 6.87,
+     "end": 7.62,
+     "rms": 0.048321
+    },
+    {
+     "start": 16.66,
+     "end": 17.41,
+     "rms": 0.03904
+    }
+   ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "shut"
+   ],
+   "file": "audio/foley/doors/nachtmahrtv_shut_571797.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.95,
+     "end": 1.8,
+     "rms": 0.121101
+    }
+   ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "shut"
+   ],
+   "file": "audio/foley/doors/unfa_shut_160482.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 3.25,
+     "end": 4.2,
+     "rms": 0.104091
+    }
+   ]
   }
  ]
 }

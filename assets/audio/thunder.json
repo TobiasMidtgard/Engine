@@ -334,6 +334,51 @@
      "crest": 6.2
     }
    ]
+  },
+  {
+   "species": "thunder_near",
+   "calls": [
+    "thunder_near"
+   ],
+   "file": "audio/weather/thunder/bastipictures_thunder_near_243778.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 15.0,
+     "rms": 0.076166
+    }
+   ]
+  },
+  {
+   "species": "thunder_near",
+   "calls": [
+    "thunder_near"
+   ],
+   "file": "audio/weather/thunder/cognito_perceptu_thunder_near_536903.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 2.1,
+     "end": 10.6,
+     "rms": 0.078425
+    }
+   ]
+  },
+  {
+   "species": "thunder_far",
+   "calls": [
+    "thunder_far"
+   ],
+   "file": "audio/weather/thunder/bastipictures_thunder_far_243782.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 4.2,
+     "end": 16.0,
+     "rms": 0.042792
+    }
+   ]
   }
  ]
 }
