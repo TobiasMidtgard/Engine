@@ -179,7 +179,12 @@ impl Job {
                     trim: 0x9aa0a6,
                     ..Default::default()
                 };
-                d.add(Part::new(kind), None);
+                let mut part = Part::new(kind);
+                if kind == PartKind::Propeller {
+                    // At their full reach thin blades leave the engine a speck.
+                    part.set("diameter", 1.3);
+                }
+                d.add(part, None);
                 let placed = craft::resolve(&d);
                 let (yaw, pitch) = match kind.def().category {
                     Category::Aero => (0.7, 0.75),
@@ -386,7 +391,11 @@ fn picture(
     let mut depth = vec![f32::MIN; sw * sh];
     if lo.x < hi.x {
         let ext = (hi - lo).max(Vec3::splat(1e-3));
-        let k = (sw as f32 * 0.88 / ext.x).min(sh as f32 * 0.88 / ext.y);
+        // Fitted to the frame, but nothing fills more than half of it: a slab stands beside a
+        // strut without looking twice its size.
+        let k = (sw as f32 * 0.88 / ext.x)
+            .min(sh as f32 * 0.88 / ext.y)
+            .min(((sw * sh) as f32 * 0.5 / (ext.x * ext.y)).sqrt());
         let mid = (lo + hi) * 0.5;
         let key_dir = (right * -0.5 + up * 0.72 + dir * 0.55).normalize();
         let rim_dir = (right * 0.8 + up * 0.25 - dir * 0.6).normalize();

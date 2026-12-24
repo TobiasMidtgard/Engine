@@ -12,6 +12,7 @@ use crate::cam::View;
 use crate::editor::{DESIGN_DIR, Editor};
 use crate::flight::Flight;
 use crate::icons::glyph;
+use crate::keep::{Piece, Pieces};
 use crate::panel::{CreatorUi, SWATCHES, TABS, chips, flow, heading};
 use crate::sections::caption;
 use crate::thumbs::{craft_key, part_key};
@@ -520,7 +521,7 @@ fn two_tabs(tree: bool, parts: usize) -> El {
         ])
 }
 
-pub fn build_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
+pub fn build_dock(ui: &CreatorUi, ed: &Editor, kept: &Pieces) -> Vec<El> {
     let mut out = vec![two_tabs(ui.tree, ed.placed.len())];
     if ui.tree {
         let mut kids = crate::partui::groups(ed);
@@ -539,19 +540,31 @@ pub fn build_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     out.push(crate::partui::search_box(ui));
     let searching = !ui.search.trim().is_empty();
     let n = Category::ALL.len();
-    let first = ui.cat.min(n - 1);
+    // One past the last category is what the player kept.
+    let own = ui.cat >= n;
+    let first = if own { 0 } else { ui.cat };
     let rail = El::new()
         .with_style(|s| s.column().gap(2.0).width(44.0).shrink(0.0))
         .children(Category::ALL.iter().enumerate().map(|(i, c)| {
             tool(
                 &format!("cat_{i}"),
                 format!("vc.cat:{i}"),
-                !searching && first == i,
+                !searching && !own && first == i,
                 c.name(),
                 &parts(CATALOG.iter().filter(|d| d.category == *c).count()),
             )
             .with_style(|s| s.width(44.0).height(44.0))
-        }));
+        }))
+        .child(
+            tool(
+                "star",
+                format!("vc.cat:{n}"),
+                !searching && own,
+                "Yours",
+                "Pieces you kept from your crafts.",
+            )
+            .with_style(|s| s.width(44.0).height(44.0)),
+        );
     let title = |text: String| {
         small(text, 15.0, 0xe4fbff)
             .with_style(|s| s.font_weight(700).margin([6.0, 0.0, 2.0, 2.0]).shrink(0.0))
@@ -568,6 +581,34 @@ pub fn build_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
             .children(parts.into_iter().map(tile))
     };
     let mut kids = Vec::new();
+    let find = ui.search.trim().to_lowercase();
+    let yours: Vec<&Piece> = kept
+        .all
+        .iter()
+        .filter(|p| p.design.name.to_lowercase().contains(&find))
+        .collect();
+    let mine = || {
+        let mut out = vec![title("Yours".to_string())];
+        if yours.is_empty() {
+            out.push(caption(
+                "Nothing here yet. Select a part of a craft and press the star on the right: it \
+                 is kept here with everything on it.",
+            ));
+        } else {
+            out.push(
+                El::new()
+                    .with_style(|s| {
+                        s.row()
+                            .wrap(true)
+                            .gap(7.0)
+                            .align_items(Align::Start)
+                            .shrink(0.0)
+                    })
+                    .children(yours.iter().map(|p| piece_tile(p))),
+            );
+        }
+        out
+    };
     if searching {
         let found: Vec<&PartDef> = CATALOG
             .iter()
@@ -579,7 +620,13 @@ pub fn build_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
             n => format!("{n} parts match"),
         }));
         kids.push(tiles(found));
+        if !yours.is_empty() {
+            kids.extend(mine());
+        }
     } else {
+        if own {
+            kids.extend(mine());
+        }
         // The chosen category on top, the others after it: the shelf holds every part.
         for k in 0..n {
             let c = Category::ALL[(first + k) % n];
@@ -588,6 +635,9 @@ pub fn build_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
                 kids.push(title(c.name().to_string()));
                 kids.push(tiles(parts));
             }
+        }
+        if !own && !yours.is_empty() {
+            kids.extend(mine());
         }
     }
     out.push(
@@ -628,6 +678,57 @@ fn tile(def: &PartDef) -> El {
                     ..t
                 })
                 .with_style(|s| s.font_size(12.5).width(95.0).font_weight(600)),
+        )
+}
+
+/// A kept piece on the shelf, with a small cross to take it off for good.
+fn piece_tile(p: &Piece) -> El {
+    El::new()
+        .class("card")
+        .on_click(format!("vc.piece:{}", p.id))
+        .drag(format!("vc.piece:{}", p.id))
+        .tooltip(&p.design.name, parts(p.design.parts.len()))
+        .focusable(false)
+        .with_style(|s| {
+            s.column()
+                .align_items(Align::Center)
+                .width(158.0)
+                .height(122.0)
+                .shrink(0.0)
+                .gap(2.0)
+                .padding([4.0, 4.0, 4.0, 4.0])
+        })
+        .child(picture(
+            &craft_key(&crate::keep::picture_name(&p.id)),
+            146.0,
+            82.0,
+        ))
+        .child(
+            El::text(&p.design.name)
+                .pick_ignore()
+                .text_style(|t| engine_ui::Text {
+                    align: engine_ui::TextAlign::Center,
+                    ..t
+                })
+                .with_style(|s| s.font_size(12.5).width(148.0).font_weight(600)),
+        )
+        .child(
+            El::new()
+                .class("list_item")
+                .on_click(format!("vc.forget:{}", p.id))
+                .tooltip("Take it off the shelf", "Crafts that use it keep theirs.")
+                .focusable(false)
+                .with_style(|s| {
+                    s.position(Position::Absolute)
+                        .right(3.0)
+                        .top(3.0)
+                        .width(24.0)
+                        .height(24.0)
+                        .center()
+                        .padding(0.0)
+                        .radius(Corners::all(6.0))
+                })
+                .child(icon("bin", 14.0).with_style(|s| s.color(Color::hex(DIM)))),
         )
 }
 
@@ -979,6 +1080,9 @@ fn tone(label: &str, value: &str) -> Option<u32> {
         "Static margin" => (0.0, 5.0),
         "Metacentric height GM" => (0.15, 0.3),
         "Rollover threshold" => (0.7, 0.9),
+        // Engines that swivel hold what the air would tumble.
+        "Stability margin" if value.contains("hold") => (f32::MIN, 0.0),
+        "Stability margin" => (0.0, 1.0),
         _ => return None,
     };
     (v < red)

@@ -253,6 +253,13 @@ impl Editor {
         self.refresh();
     }
 
+    /// Start with `d`, the craft of the last sitting: nothing to undo yet.
+    pub fn come_back(&mut self, d: CraftDesign) {
+        self.replace(d);
+        self.undo.clear();
+        self.note = "Your last craft is back. New and Open are at the top left.".into();
+    }
+
     pub fn undo(&mut self) {
         if let Some(d) = self.undo.pop() {
             self.redo.push(std::mem::replace(&mut self.design, d));
@@ -484,7 +491,7 @@ impl Editor {
     }
 
     /// The selection's parts with everything on them, tops without parents.
-    fn gather(&self) -> Vec<Part> {
+    pub fn gather(&self) -> Vec<Part> {
         let mut out = Vec::new();
         for top in self.tops() {
             for id in self.design.subtree(top) {

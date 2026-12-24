@@ -34,6 +34,7 @@ mod ground;
 mod hangar;
 mod hold;
 mod icons;
+mod keep;
 mod land;
 mod life;
 mod mission;
@@ -70,10 +71,16 @@ fn main() {
     }
     let plan = shots::ShotPlan::from_args();
     let headless = app.world.resource::<EngineConfig>().headless;
-    let start = std::env::args()
-        .skip_while(|a| a != "--preset")
-        .nth(1)
-        .unwrap_or_else(|| "heavy_launcher".into());
+    let asked = std::env::args().skip_while(|a| a != "--preset").nth(1);
+    let mut first = editor::Editor::new(asked.as_deref().unwrap_or("heavy_launcher"));
+    // The craft of the last sitting is still on the apron.
+    if asked.is_none()
+        && !headless
+        && plan.is_none()
+        && let Some(d) = keep::previous()
+    {
+        first.come_back(d);
+    }
     app.add_plugins(DefaultPlugins)
         .add_plugins((
             engine_physics::PhysicsPlugin,
@@ -86,7 +93,8 @@ fn main() {
         // Space flight (`space_flight`): rockets leave from the field set into the real-scale
         // Earth, with the Moon to fly to. Both modules sleep while there are no bodies.
         .add_plugins((engine_space::SpacePlugin, engine_terrain::TerrainPlugin))
-        .insert_resource(editor::Editor::new(&start))
+        .insert_resource(first)
+        .insert_resource(keep::Pieces::at_home())
         .insert_resource(tools::Tools::new())
         .init_resource::<cam::BuildCam>()
         .init_resource::<overlay::Seen>()
@@ -190,6 +198,7 @@ fn main() {
                 .chain()
                 .before(editor::rebuild),
         );
+        app.add_systems(Update, keep::autosave.after(editor::rebuild));
     }
     if ui || (!headless && !shooting) {
         app.world.resource_mut::<editor::Editor>().show_nodes = true;

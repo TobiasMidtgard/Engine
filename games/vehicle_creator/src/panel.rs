@@ -206,6 +206,7 @@ pub fn setup(world: &mut World) {
         }
         Err(e) => tracing::warn!("creator screens: {e}"),
     }
+    kept_pictures(world);
     world.insert_resource(ui);
     if let Some(mut t) = world.get_resource_mut::<crate::thumbs::Thumbs>() {
         t.parts();
@@ -774,7 +775,13 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             // A part dragged off the shelf goes into the hand; the view shows it there.
             UiEvent::DragStarted { payload } => payload
                 .strip_prefix("vc.part:")
-                .map(|k| format!("vc.drag:{k}")),
+                .map(|k| format!("vc.drag:{k}"))
+                .or_else(|| {
+                    Some(format!(
+                        "vc.piecedrag:{}",
+                        payload.strip_prefix("vc.piece:")?
+                    ))
+                }),
             // A picture dropped on a stage.
             UiEvent::Dropped { payload, slot, .. } => {
                 Some(format!("{slot}:{}", payload.strip_prefix("vc.fires:")?))
@@ -1093,7 +1100,8 @@ pub fn act(world: &mut World, action: &str) {
                     _ => {}
                 },
                 "cat" => {
-                    ui.cat = arg.parse().unwrap_or(0).min(Category::ALL.len() - 1);
+                    // One past the last is the shelf of kept pieces.
+                    ui.cat = arg.parse().unwrap_or(0).min(Category::ALL.len());
                     ui.search.clear();
                     ui.typing = false;
                 }
@@ -1202,7 +1210,7 @@ pub fn act(world: &mut World, action: &str) {
                 let parts = ed.clipboard.clone();
                 world.resource_scope(|world, mut ed: Mut<Editor>| {
                     let mut tools = world.resource_mut::<Tools>();
-                    hold::take_parts(&mut ed, &mut tools, parts);
+                    hold::take_parts(&mut ed, &mut tools, parts, false);
                 });
                 return;
             }
@@ -1832,16 +1840,7 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                 return true;
             };
             if verb == "drag" {
-                // The view draws the part itself: no picture on the cursor.
-                let ghost = world
-                    .get_resource_mut::<engine_ui::input::UiInputState>()
-                    .and_then(|mut u| u.drag.take())
-                    .and_then(|d| d.ghost);
-                if let Some(g) = ghost
-                    && let Ok(g) = world.get_entity_mut(g)
-                {
-                    g.despawn();
-                }
+                drop_ghost(world);
             }
             world.resource_scope(|world, mut ed: Mut<Editor>| {
                 let mut t = world.resource_mut::<Tools>();
@@ -1851,6 +1850,54 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                     k.def().name
                 );
             });
+        }
+        // A kept piece in hand, by a click or a drag.
+        "piece" | "piecedrag" => {
+            if verb == "piecedrag" {
+                drop_ghost(world);
+            }
+            let Some((name, parts)) = world
+                .resource::<crate::keep::Pieces>()
+                .get(arg)
+                .map(|p| (p.design.name.clone(), p.design.parts.clone()))
+            else {
+                return true;
+            };
+            world.resource_scope(|world, mut ed: Mut<Editor>| {
+                let mut t = world.resource_mut::<Tools>();
+                hold::take_parts(&mut ed, &mut t, parts, verb == "piecedrag");
+                ed.note = format!("{name} in hand · F flips it · X copies, M mirror · Esc lets go");
+            });
+        }
+        // The selected part and what is on it, onto the shelf.
+        "keep" => {
+            let (parts, kind, like) = {
+                let ed = world.resource::<Editor>();
+                (ed.gather(), ed.design.kind, ed.design.clone())
+            };
+            let kept = world
+                .resource_mut::<crate::keep::Pieces>()
+                .keep(&parts, kind, &like);
+            let note = match kept {
+                Ok(id) => {
+                    kept_pictures(world);
+                    let mut ui = world.resource_mut::<CreatorUi>();
+                    ui.tree = false;
+                    ui.search.clear();
+                    ui.cat = Category::ALL.len();
+                    let n = world.resource::<crate::keep::Pieces>();
+                    let name = n.get(&id).map_or("", |p| p.design.name.as_str());
+                    format!("Kept: {name}. It is on the shelf for any craft.")
+                }
+                Err(e) => e,
+            };
+            world.resource_mut::<Editor>().note = note;
+        }
+        "forget" => {
+            let gone = world.resource_mut::<crate::keep::Pieces>().forget(arg);
+            if let Some(name) = gone {
+                world.resource_mut::<Editor>().note = format!("{name} is off the shelf.");
+            }
         }
         // Scripted pictures: the cursor at a share of the view, a handle tugged by pixels.
         "at" | "tug" => {
@@ -1919,6 +1966,32 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
         ui.bump();
     }
     true
+}
+
+/// The view draws what is dragged itself: no picture on the cursor.
+fn drop_ghost(world: &mut World) {
+    let ghost = world
+        .get_resource_mut::<engine_ui::input::UiInputState>()
+        .and_then(|mut u| u.drag.take())
+        .and_then(|d| d.ghost);
+    if let Some(g) = ghost
+        && let Ok(g) = world.get_entity_mut(g)
+    {
+        g.despawn();
+    }
+}
+
+/// Draw the kept pieces' pictures.
+fn kept_pictures(world: &mut World) {
+    let named: Vec<_> = world
+        .resource::<crate::keep::Pieces>()
+        .all
+        .iter()
+        .map(|p| (crate::keep::picture_name(&p.id), p.design.clone()))
+        .collect();
+    if !named.is_empty() {
+        crate::thumbs::saved(world, named);
+    }
 }
 
 /// Stage numbers without holes, in the same order.
@@ -2026,7 +2099,16 @@ fn build_slots(world: &mut World) {
                 (
                     "vc_left",
                     if shelf {
-                        hash((ui.tab, ui.cat, &ui.search, ui.typing, ed.placed.len()))
+                        let kept: Vec<&str> = world
+                            .resource::<crate::keep::Pieces>()
+                            .all
+                            .iter()
+                            .map(|p| p.id.as_str())
+                            .collect();
+                        hash((
+                            (ui.tab, ui.cat, &ui.search, ui.typing),
+                            (ed.placed.len(), kept),
+                        ))
                     } else {
                         hash((craft, ui.tab, ui.rev, ui.tree))
                     },
@@ -2099,7 +2181,7 @@ fn build_slots(world: &mut World) {
             match slot {
                 "vc_top" => dock::top_bar(ui, ed, f),
                 "vc_left" => match dock::space(ui.tab) {
-                    Space::Build => dock::build_dock(ui, ed),
+                    Space::Build => dock::build_dock(ui, ed, world.resource()),
                     Space::Paint => dock::paint_dock(ui, ed),
                     Space::Analyse => {
                         dock::analyse_dock(ui.tab, study(ui, ed, world.resource::<TunnelLab>()))

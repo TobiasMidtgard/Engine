@@ -378,6 +378,12 @@ pub fn inspector(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
                     },
                     ed.clipboard.is_empty(),
                 ),
+                act(
+                    "star",
+                    "vc.keep",
+                    "Keep it on the shelf, with what's on it",
+                    false,
+                ),
                 act("frame", "vc.frame", "Look at it  F", false),
                 act("bin", "vc.delete", "Take it off  Del", false),
             ]),

@@ -2,7 +2,7 @@
 //! (names start with `ui_`, so they take the text colour of the button they sit on).
 
 /// Name and the shapes inside a 64 × 64 box: strokes 4.6 wide unless they say otherwise.
-const GLYPHS: [(&str, &str); 46] = [
+const GLYPHS: [(&str, &str); 47] = [
     // Tools.
     (
         "place",
@@ -23,6 +23,10 @@ const GLYPHS: [(&str, &str); 46] = [
     (
         "shape",
         r#"<path d="M12 40C12 16 52 16 52 40C52 54 12 54 12 40Z"/><path fill="FFF" stroke="none" d="M32 16a6 6 0 1 0 .1 0ZM12 34a6 6 0 1 0 .1 0ZM52 34a6 6 0 1 0 .1 0Z"/>"#,
+    ),
+    (
+        "star",
+        r#"<path d="M32 9L39 25L56 27L43 39L47 56L32 47L17 56L21 39L8 27L25 25Z"/>"#,
     ),
     // Settings of the tools.
     (

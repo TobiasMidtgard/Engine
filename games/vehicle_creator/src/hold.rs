@@ -54,6 +54,22 @@ pub struct Held {
     pub shown: u64,
 }
 
+impl Held {
+    /// Does something in hand sit on the end that would meet the attach point `node`?
+    fn end_taken(&self, node: &str) -> bool {
+        let Some(top) = self.parts.first() else {
+            return false;
+        };
+        let mut end = end_for(top.part, &top.all_params(), node, self.flip);
+        if end.is_empty() {
+            end = craft::catalog::default_child_node(top.part, node).into();
+        }
+        self.parts
+            .iter()
+            .any(|p| p.parent == Some(top.id) && p.attach.node == end)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Preview {
     pub design: CraftDesign,
@@ -88,12 +104,12 @@ pub fn take(ed: &mut Editor, tools: &mut Tools, kind: PartKind, by_drag: bool) {
 }
 
 /// Hold a copy of `parts` (a pasted or duplicated piece).
-pub fn take_parts(ed: &mut Editor, tools: &mut Tools, parts: Vec<Part>) {
+pub fn take_parts(ed: &mut Editor, tools: &mut Tools, parts: Vec<Part>, by_drag: bool) {
     if parts.is_empty() {
         return;
     }
     put_back(ed, tools);
-    hold(tools, parts, ed.design.clone(), None, false);
+    hold(tools, parts, ed.design.clone(), None, by_drag);
 }
 
 /// Pick part `id` up off the craft, with what is on it.
@@ -363,6 +379,8 @@ fn find_spot(ed: &Editor, tools: &mut Tools, lens: &Lens, scale: f32, px: Vec2, 
                     || points
                         .iter()
                         .any(|q| (q.0, q.1) != (p.source, p.copy) && q.3.distance(at) < 0.01)
+                    // The end that would meet it carries a nose or an engine already.
+                    || held.end_taken(n.name)
                 {
                     continue;
                 }
@@ -508,7 +526,7 @@ fn preview(held: &Held, ed: &Editor) -> Option<Preview> {
         Some(s) => {
             top.attach = s.attach.clone();
             top.symmetry = s.symmetry;
-            if held.before.is_none() && s.radius > 0.01 {
+            if held.fresh && s.radius > 0.01 {
                 for key in ["radius", "radius_top", "radius_bottom"] {
                     if top.part.def().param(key).is_some() {
                         top.set(key, s.radius);
@@ -810,6 +828,41 @@ mod tests {
         ed.undo();
         ed.undo();
         assert_eq!(ed.design.parts.len(), 1);
+    }
+
+    /// A kept booster keeps its size, and its nose keeps it off the end of a stack: it goes on
+    /// the side instead.
+    #[test]
+    fn a_piece_with_a_nose_goes_on_the_side() {
+        let mut ed = Editor::new("heavy_launcher");
+        let booster = ed
+            .design
+            .parts
+            .iter()
+            .find(|p| p.part == PartKind::Booster)
+            .unwrap()
+            .clone();
+        ed.select(booster.id, false);
+        let parts = ed.gather();
+        assert!(parts.len() > 1, "the booster has a nose");
+        let mut d = CraftDesign::new("t", craft::CraftKind::Rocket);
+        d.add(Part::new(PartKind::Tank).with("length", 20.0), None);
+        ed.replace(d);
+        let mut tools = Tools::new();
+        take_parts(&mut ed, &mut tools, parts, false);
+        let l = lens(DVec3::new(0.0, 0.0, 60.0), DVec3::ZERO);
+        let tank = ed.placed[0].clone();
+        let end = geometry::nodes(tank.kind, &tank.params)
+            .into_iter()
+            .find(|n| n.name == "bottom")
+            .unwrap();
+        let px = l.px(tank.to_craft(end.pos) + Vec3::Y * 0.5).unwrap();
+        carry(&mut ed, &mut tools, &l, 1.0, px, false, false);
+        let s = tools.held.as_ref().unwrap().spot.clone().unwrap();
+        assert_eq!(s.attach.node, "surface");
+        put_down(&mut ed, &mut tools, false, false);
+        let now = ed.selected_part().unwrap();
+        assert_eq!(now.param("radius"), booster.param("radius"));
     }
 
     /// Held over a tank's side, a fin seats itself where the cursor is, in even turns, with
