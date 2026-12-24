@@ -116,15 +116,17 @@ pub(super) fn cushion(size: Vec3, pinch: f32, lumps: f32, k: f32, n: usize) -> M
 
 /// A board's own shade of its wood for what follows, `lo..hi` of the material's colour.
 pub(super) fn grain(b: &mut Builder, lo: f32, hi: f32) {
-    let t = b.rng.range(lo, hi);
-    let warm = b.rng.s() * 0.06;
     // (Oak and elm that have been handled for years: browner than the fresh boards of
     // [`Mat::Planks`].)
-    b.tinted(Vec3::new(
-        t * 0.8 * (1.0 + warm),
-        t * 0.9,
-        t * 1.0 * (1.0 - warm),
-    ));
+    grain_of(b, HANDLED, lo, hi);
+}
+
+const HANDLED: Vec3 = Vec3::new(0.8, 0.9, 1.0);
+
+fn grain_of(b: &mut Builder, wood: Vec3, lo: f32, hi: f32) {
+    let t = b.rng.range(lo, hi);
+    let warm = b.rng.s() * 0.06;
+    b.tinted(wood * Vec3::new(1.0 + warm, 1.0, 1.0 - warm) * t);
 }
 
 /// Flames `w` wide and `h` tall standing on `at`, across the line at `turn` about the
@@ -2115,6 +2117,11 @@ pub fn counter(p: &KitPiece, b: &mut Builder) {
 /// (One of a dozen staves or less is for a place nobody gets close to: its curve is made of
 /// fewer steps, and its hoops have no rivets.)
 pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
+    cask_of(b, HANDLED, r, h, staves);
+}
+
+/// The same with the colour of its wood, as a tint of [`Mat::Planks`].
+pub(super) fn cask_of(b: &mut Builder, wood: Vec3, r: f32, h: f32, staves: usize) {
     let near = staves > 12;
     let steps = if near { 8 } else { 4 };
     let belly = |t: f32| r * (0.84 + 0.16 * (1.0 - (2.0 * t - 1.0).powi(2)));
@@ -2146,7 +2153,7 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
             mesh.indices
                 .extend_from_slice(&[q, q + 2, q + 1, q + 1, q + 2, q + 3]);
         }
-        grain(b, 0.72, 1.08);
+        grain_of(b, wood, 0.72, 1.08);
         b.add(Mat::Planks, &mesh, Vec3::ZERO, Quat::IDENTITY);
     }
     // Dark seams show between the staves; the chime stands proud of the heads.
@@ -2183,7 +2190,7 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
                 let x = x0 + (x1 - x0) * k as f32 / cuts as f32;
                 poly.push(Vec2::new(x, arc(x)));
             }
-            grain(b, 0.75, 1.05);
+            grain_of(b, wood, 0.75, 1.05);
             let face = if up { -FRAC_PI_2 } else { FRAC_PI_2 };
             b.prism(
                 Mat::Planks,
@@ -2195,7 +2202,7 @@ pub(super) fn cask_body(b: &mut Builder, r: f32, h: f32, staves: usize) {
         }
         // The chime's inside.
         let (lo, hi) = if up { (y, h) } else { (0.0, y) };
-        b.tinted(Vec3::splat(0.75));
+        b.tinted(wood / HANDLED * 0.75);
         let rim = [[rr - 0.004, hi], [rr - 0.004, lo]];
         b.add(
             Mat::Planks,

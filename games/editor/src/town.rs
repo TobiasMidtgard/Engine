@@ -837,7 +837,8 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
     }
     let (e, cmd) = if let Some(made) = &p.made {
         editor.build.house.next();
-        let (e, mut all) = crate::town_house::put_up(world, &[(made.clone(), p.local)]);
+        let lived = editor.build.house.lived;
+        let (e, mut all) = crate::town_house::put_up(world, &[(made.clone(), p.local)], lived);
         let Some(cmd) = all.pop() else { return e };
         commands.extend(all);
         (e?, cmd)
@@ -1413,11 +1414,12 @@ pub fn span(world: &mut World, editor: &mut Editor, a: DVec3, b: DVec3) -> Optio
 /// Builds the row of houses drawn from `a` to `b`, as one undo step; how many there are.
 pub fn house_row(world: &mut World, editor: &mut Editor, a: DVec3, b: DVec3) -> usize {
     let tool = &editor.build;
+    let lived = tool.house.lived;
     let row = tool.house.row_of(tool.style, a, b, tool.house.eye);
     if row.is_empty() {
         return 0;
     }
-    let (_, commands) = crate::town_house::put_up(world, &row);
+    let (_, commands) = crate::town_house::put_up(world, &row, lived);
     editor.build.house.next();
     let t = editor::now(world);
     let label = format!("Build a row of {} houses", row.len());

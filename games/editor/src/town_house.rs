@@ -9,12 +9,14 @@ use std::path::Path;
 
 use engine::core::math::{DVec2, DVec3, Vec3};
 use engine::core::prelude::*;
-use engine_kit::house::{self, BALCONY, FLAT, HIPPED, PARTY_LEFT, PARTY_RIGHT, SHOP};
+use engine_kit::house::{
+    self, BALCONY, FLAT, Gallery, HIPPED, PARTY_LEFT, PARTY_RIGHT, SHOP, Space,
+};
 use engine_kit::pieces::footing;
-use engine_kit::{KitPiece, Style};
+use engine_kit::{Cover, KitPiece, Style};
 
 use crate::scene_ops::InScene;
-use crate::town_settle::{self, Rect};
+use crate::town_settle::{self, Rect, made};
 use crate::undo::Command;
 use crate::{theme, vantress_houses};
 
@@ -54,6 +56,9 @@ pub struct HouseMade {
     pub few: bool,
     /// Where one looks from: a row's fronts are turned that way.
     pub eye: DVec3,
+    /// Its people have hung their washing out: things on its walls and its roof, now and then a
+    /// gallery on its front ([`dressed`]).
+    pub lived: bool,
     /// The roll of the dice that decides the rest.
     pub roll: u32,
 }
@@ -73,6 +78,7 @@ impl Default for HouseMade {
             row: false,
             few: false,
             eye: DVec3::ZERO,
+            lived: true,
             roll: 1,
         }
     }
@@ -246,8 +252,9 @@ pub fn beside(world: &mut World, made: KitPiece, at: Transform) -> (KitPiece, Tr
 }
 
 /// The houses whose side the house `made` at `at` stands against are told so: their wall there
-/// has no windows from now on.
-pub fn share(world: &mut World, made: &KitPiece, at: &Transform) -> Vec<Command> {
+/// has no windows from now on. Those of them that are lived in are given back undressed, for
+/// [`dress`] once the new house stands.
+fn share(world: &mut World, made: &KitPiece, at: &Transform) -> (Vec<Command>, Vec<Entity>) {
     let mine = made.size();
     let mut q = world
         .query_filtered::<(Entity, &KitPiece, &Transform), (With<InScene>, Without<ChildOf>)>();
@@ -269,11 +276,149 @@ pub fn share(world: &mut World, made: &KitPiece, at: &Transform) -> Vec<Command>
             told.push((e, piece.clone().flags(piece.flags | flag), *t));
         }
     }
-    let mut commands = Vec::new();
+    let (mut commands, mut undressed) = (Vec::new(), Vec::new());
     for (e, piece, t) in told {
+        let lived = !dressing(world, e).is_empty();
         commands.push(crate::town::despawn_piece(world, e));
-        commands.push(crate::town::spawn_kit(world, &piece, t, None).1);
+        let (e, cmd) = crate::town::spawn_kit(world, &piece, t, None);
+        commands.push(cmd);
+        if lived {
+            undressed.push(e);
+        }
     }
+    (commands, undressed)
+}
+
+/// What stands on a house and hangs on it, by the names of the pieces.
+const DRESSING: [&str; 4] = [
+    "wall_things",
+    "roof_things",
+    "long_gallery",
+    "outside_stair",
+];
+
+/// Where a thing in the frame of the house at `at` is.
+pub fn there(at: &Transform, own: &Transform) -> Transform {
+    Transform {
+        translation: at.translation + at.rotation.as_dquat() * own.translation,
+        rotation: at.rotation * own.rotation,
+        ..*at
+    }
+}
+
+/// What the people of a house have put on it, each thing in the house's own frame: a gallery on
+/// its front where the dice want one and it `fits` (given back too), washing, ladders, nets and
+/// ivy on its bare walls, and on its roof what they keep up there. How much of it depends on
+/// whose parts the house is made of. `roof` covers the gallery; `salt` are the dice.
+pub fn dressed(
+    piece: &KitPiece,
+    roof: Cover,
+    salt: u32,
+    fits: impl FnMut(&Gallery) -> bool,
+) -> (Vec<(KitPiece, Transform)>, Option<Gallery>) {
+    // Out of a hundred: fronts with a gallery, ridges with something on them.
+    let (fronts, ridges) = match piece.look.as_str() {
+        "oak" => (60, 56),
+        "orath" => (34, 36),
+        // (Nobody nails timber to marble.)
+        "arena" => (0, 0),
+        _ => (25, 36),
+    };
+    let plan = house::plan(piece, &house::traits(&piece.look));
+    let dice = |k: u32| {
+        let h = (salt ^ k.wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b);
+        (h ^ (h >> 13)).wrapping_mul(0xc2b2_ae35) >> 8
+    };
+    let gallery = (dice(900) % 100 < fronts)
+        .then(|| {
+            house::galleries(&plan, roof, |k| dice(901 + k))
+                .into_iter()
+                .find(fits)
+        })
+        .flatten();
+    let mut all: Vec<_> = gallery.iter().flat_map(|g| g.pieces.clone()).collect();
+    let things = house::hangings(&plan, 45, dice).into_iter();
+    all.extend(things.filter(|(_, own)| gallery.as_ref().is_none_or(|g| !g.hides(own))));
+    all.extend(house::toppings(&plan, ridges, |k| dice(2000 + k)));
+    (all, gallery)
+}
+
+/// What stands on the house `e` and hangs on it.
+fn dressing(world: &World, e: Entity) -> Vec<Entity> {
+    let on = world.get::<Children>(e).into_iter().flat_map(|c| c.iter());
+    on.filter(|&c| {
+        world
+            .get::<KitPiece>(c)
+            .is_some_and(|p| DRESSING.contains(&p.piece.as_str()))
+    })
+    .collect()
+}
+
+/// Puts on the house `e` what its people have there, as parts of it that go where it goes. The
+/// same house on the same spot gets the same things.
+pub fn dress(world: &mut World, e: Entity) -> Vec<Command> {
+    let Some((piece, at)) = world
+        .get::<KitPiece>(e)
+        .cloned()
+        .zip(world.get::<Transform>(e).copied())
+    else {
+        return Vec::new();
+    };
+    // What stands about it, and what stands on that.
+    let mut q =
+        world.query_filtered::<(Entity, &KitPiece, &Transform, Option<&ChildOf>), With<InScene>>();
+    let near: Vec<Space> = q
+        .iter(world)
+        .filter(|(other, _, _, of)| *other != e && of.is_none_or(|of| of.parent() != e))
+        .filter_map(|(_, p, t, of)| {
+            let t = match of {
+                Some(of) => there(world.get::<Transform>(of.parent())?, t),
+                None => *t,
+            };
+            let near = t.translation.distance(at.translation) < 30.0;
+            near.then(|| made::space(&(p.clone(), t)))
+        })
+        .collect();
+    let mut felt = HashMap::new();
+    let mut ground = town_settle::felt_ground(world, &mut felt, at.translation.y);
+    let spot = at.translation * 4.0;
+    let salt = piece_salt(piece.seed, spot.x.round() as i64, spot.z.round() as i64);
+    let (all, _) = dressed(&piece, piece.cover, salt, |g| {
+        g.spaces(at.translation, made::yaw(&at)).iter().all(|s| {
+            let up = at.translation.y;
+            let stands = s.at.y > up + 0.5
+                || town_settle::lie(&mut ground, &made::under(s))
+                    .is_some_and(|(low, high)| low > up - 0.3 && high < up + 0.12);
+            stands && !near.iter().any(|t| t.meets(s))
+        })
+    });
+    drop(ground);
+    all.iter()
+        .map(|(thing, own)| crate::town::spawn_kit(world, thing, *own, Some(e)).1)
+        .collect()
+}
+
+fn piece_salt(seed: u32, x: i64, z: i64) -> u32 {
+    let mut h = seed.wrapping_mul(7919);
+    for k in [x, z] {
+        h = (h ^ k as u32).wrapping_mul(0x9e37_79b1);
+        h ^= h >> 15;
+    }
+    h
+}
+
+/// Dresses the house `e` anew after a change of its walls, if it was dressed: nothing hangs
+/// over a new window.
+pub fn dress_again(world: &mut World, e: Entity) -> Vec<Command> {
+    let old = dressing(world, e);
+    if old.is_empty() {
+        return Vec::new();
+    }
+    let mut commands: Vec<Command> = old
+        .into_iter()
+        .map(|c| crate::town::despawn_piece(world, c))
+        .collect();
+    commands.extend(dress(world, e));
     commands
 }
 
@@ -349,22 +494,32 @@ pub fn seated(
 }
 
 /// Puts houses up, each on its footing, and what stands beside them told of the walls they
-/// share. The first of them, and what takes them all back.
+/// share; `lived` in, if they are. The first of them, and what takes them all back.
 pub fn put_up(
     world: &mut World,
     houses: &[(KitPiece, Transform)],
+    lived: bool,
 ) -> (Option<Entity>, Vec<Command>) {
     let mut commands = Vec::new();
-    let mut first = None;
+    let (mut first, mut bare) = (None, Vec::new());
     for (piece, at) in houses {
-        commands.extend(share(world, piece, at));
+        let (told, undressed) = share(world, piece, at);
+        commands.extend(told);
+        bare.extend(undressed);
         let (at, under) = sit(world, piece, *at);
         let (e, cmd) = crate::town::spawn_kit(world, piece, at, None);
         commands.push(cmd);
         first = first.or(Some(e));
+        if lived {
+            bare.push(e);
+        }
         for (piece, at) in under {
             commands.push(crate::town::spawn_kit(world, &piece, at, None).1);
         }
+    }
+    // (Once all of them stand: a gallery goes round no neighbour.)
+    for e in bare {
+        commands.extend(dress(world, e));
     }
     (first, commands)
 }
@@ -416,6 +571,11 @@ pub fn rows(ui: &mut egui::Ui, assets: &Path, made: &mut HouseMade) {
             .on_hover_text("The roof slopes on all four sides");
         ui.selectable_value(&mut made.top, Top::Flat, "Flat");
     });
+    ui.checkbox(&mut made.lived, "Lived in").on_hover_text(
+        "Washing, ladders and ivy on its walls, a gallery on some fronts, and on the roof what \
+         people keep there: pigeon lofts, rain casks, a terrace, a weather vane. It belongs to \
+         the house and moves with it",
+    );
     ui.checkbox(&mut made.row, "A whole row").on_hover_text(
         "Two clicks: where the row starts and where it ends. Houses of about this size fill it \
          wall to wall, their fronts toward you, no two alike",
@@ -516,5 +676,64 @@ mod tests {
         );
         assert_eq!(alone.flags, 0);
         assert_eq!(there.translation, near + DVec3::X * 30.0);
+    }
+
+    /// A house that is lived in wears its things as parts of itself: they go when it goes, a
+    /// neighbour that moves up to it hangs nothing on the wall they share, and the same house on
+    /// the same spot gets the same things.
+    #[test]
+    fn a_house_is_lived_in_and_its_things_belong_to_it() {
+        let mut app = App::new();
+        app.register_component::<KitPiece>("A piece of the building kit");
+        let world = &mut app.world;
+        let on = |world: &World, e: Entity| -> Vec<(KitPiece, Transform)> {
+            let kids = dressing(world, e).into_iter();
+            kids.map(|c| {
+                let piece = world.get::<KitPiece>(c).unwrap().clone();
+                (piece, *world.get::<Transform>(c).unwrap())
+            })
+            .collect()
+        };
+        let mut worn = 0;
+        for roll in 1..9 {
+            let made = HouseMade {
+                roll,
+                ..Default::default()
+            };
+            let at = Transform::from_translation(DVec3::new(40.0 * roll as f64, 0.0, 0.0));
+            let house = (made.piece(Style::Timber), at);
+            let (e, commands) = put_up(world, std::slice::from_ref(&house), true);
+            let e = e.unwrap();
+            let things = on(world, e);
+            worn += things.len();
+            assert_eq!(commands.len(), 1 + things.len());
+            // (Dressed again it wears the same.)
+            dress_again(world, e);
+            assert_eq!(on(world, e), things, "roll {roll}");
+            // A neighbour to its right: nothing is left on that wall.
+            let next = HouseMade {
+                roll: roll + 100,
+                ..Default::default()
+            };
+            let near = Transform::from_translation(at.translation + DVec3::X * 6.3);
+            let next = beside(world, next.piece(Style::Timber), near);
+            put_up(world, &[next], true);
+            let mut q = world.query::<(Entity, &KitPiece, &Transform)>();
+            let first = q
+                .iter(world)
+                .find(|(_, p, t)| p.piece == "house" && t.translation == at.translation)
+                .map(|(e, p, _)| (e, p.flags));
+            let (e, flags) = first.unwrap();
+            assert_eq!(flags & PARTY_RIGHT, PARTY_RIGHT);
+            for (piece, own) in on(world, e) {
+                let shared = piece.piece != "roof_things" && own.translation.x > 2.9;
+                assert!(!shared, "{piece:?} at {own:?}");
+            }
+            world.despawn(e);
+        }
+        assert!(worn > 16, "only {worn} things on eight houses");
+        let bare = HouseMade::default().piece(Style::Timber);
+        let (e, _) = put_up(world, &[(bare, Transform::default())], false);
+        assert!(on(world, e.unwrap()).is_empty());
     }
 }

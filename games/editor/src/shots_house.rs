@@ -2,7 +2,8 @@
 //! a house with its parts drawn apart (971) and merged (972), eight houses out of the same
 //! parts (973), a street of them (974), at its doors (975), at dusk (976), its roofs
 //! (977), and the house apart beside itself (978). `HOUSE_ONLY` "970,974", `HOUSE_LOOK`
-//! ("oak"), `HOUSE_WAIT` frames a view, `HOUSE_HOUR`, `HOUSE_TRY` "x y z x y z hour; ..." trial
+//! ("oak"), `HOUSE_LIVED` "off" (bare walls and roofs), `HOUSE_WAIT` frames a view,
+//! `HOUSE_HOUR`, `HOUSE_TRY` "x y z x y z hour; ..." trial
 //! views from 980 on.
 
 use std::path::PathBuf;
@@ -138,6 +139,7 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
     let look = std::env::var("HOUSE_LOOK").unwrap_or_else(|_| "oak".into());
     let (first_look, then_look) = (look.clone(), look);
     let turned = std::f64::consts::PI;
+    let lived = std::env::var("HOUSE_LIVED").as_deref() != Ok("off");
     let mut steps = vec![
         Step::Do(Box::new(move |world, editor| {
             viewport_only(world);
@@ -152,7 +154,7 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             editor.icons = false;
             editor.tool = crate::editor::Tool::Select;
             let look = first_look.as_str();
-            kit(world, house(look, SIZE, 1, 0), MERGED, turned);
+            let mut homes = vec![kit(world, house(look, SIZE, 1, 0), MERGED, turned)];
             for k in 0..8 {
                 // (In a shallow bow round who looks at them.)
                 let from_middle = k as f64 - 3.5;
@@ -170,7 +172,7 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
                 ][k as usize];
                 let size = [w, h as f32 * 2.8, 8.0];
                 let flags = [0, SHOP, BALCONY, 0, SHOP, BALCONY, 0, 0][k as usize];
-                kit(world, house(look, size, 11 + k, flags), at, yaw);
+                homes.push(kit(world, house(look, size, 11 + k, flags), at, yaw));
             }
             // A street: two rows wall to wall, no two houses of one size or height.
             let widths = [6.0f32, 4.0, 5.8, 7.8, 4.0, 6.0, 4.0, 5.8];
@@ -196,8 +198,13 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
                     }
                     let at = STREET + v(x + w as f64 * 0.5, 0.0, z);
                     let piece = house(look, [w, h, 8.0], 30 + k as u32 + side * 10, flags);
-                    kit(world, piece, at, yaw);
+                    homes.push(kit(world, piece, at, yaw));
                     x += w as f64;
+                }
+            }
+            if lived {
+                for e in homes {
+                    crate::town_house::dress(world, e);
                 }
             }
             // Cobbles between them, under the parts and before the houses that stand alone.

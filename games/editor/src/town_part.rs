@@ -194,9 +194,11 @@ pub fn change(world: &mut World, editor: &mut Editor, root: Entity, at: Spot, ro
     };
     if let Some(command) = town::set_component(world, root, "KitPiece", value) {
         let what = to.map_or("As it was", word);
+        let mut commands = vec![command];
+        commands.extend(crate::town_house::dress_again(world, root));
         editor.history.record(
             world,
-            Command::Group(format!("{what} on a house"), vec![command]),
+            Command::Group(format!("{what} on a house"), commands),
             t,
         );
         editor.info(

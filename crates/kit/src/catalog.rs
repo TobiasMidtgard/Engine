@@ -217,6 +217,8 @@ pub const CATALOG: &[PieceInfo] = &[
         "Sawn planks seasoning in layers on bearers, offcuts at the end (x = the planks' length). With a sawhorse: a plank half cut on a trestle before it."),
     p("wall_things", "Things on a wall", "👕", STREET, Snap::Free, false, [1.6, 2.4, 0.4],
         "What people hang on the outside of a house: washing on a line, a ladder on hooks, a net with its floats, ivy, onions or fish on a pole, pots on a shelf, oars and rope, baskets. Put it down at the wall's foot. R rolls the next one (x = how much of the wall it takes)."),
+    p("roof_things", "Things on a roof", "🐦", ROOFS, Snap::Free, false, [1.6, 1.0, 1.6],
+        "What people keep on their roofs: a pigeon loft, a rain cask on a stand, a roof window, boards nailed over a leak, a stove's pipe, and for the ridge a terrace with washing on it, a weather vane, a stork's nest. R rolls the next one; y is how steep the roof is under it (how far it falls in a meter, 0.01 for a flat one). It faces down the slope."),
     p("wares", "Goods for a counter", "🍞", STREET, Snap::Free, false, [2.3, 0.5, 0.7],
         "What a stall sells, laid out in trays: greens, bread, cheese, fish or pots, a balance to weigh them on, more on boxes behind. Set it on a counter, a table or a shelf that is there already. R rolls the trade (x = length, z = depth: on a narrow shelf the goods stand in one row)."),
     p("cook_stand", "Cook stand", "🍲", STREET, Snap::Free, false, [2.0, 2.3, 1.3],

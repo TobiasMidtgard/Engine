@@ -1,6 +1,7 @@
 //! The detailed pieces. Each builder lays its piece in the piece's own frame (see the crate
 //! docs for the grid and each module for its origin).
 
+pub mod aloft;
 pub mod arena;
 pub mod basin;
 pub mod boats;
@@ -67,6 +68,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "stall" => square::stall(p, b),
         "wares" => square::wares(p, b),
         "wall_things" => hung::wall_things(p, b),
+        "roof_things" => aloft::roof_things(p, b),
         "long_gallery" => gallery::long_gallery(p, b),
         "outside_stair" => gallery::outside_stair(p, b),
         "barrel" => square::barrel(p, b),

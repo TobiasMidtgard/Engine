@@ -8,7 +8,7 @@ use engine_kit::house::{self, BALCONY, Gallery, HIPPED, SHOP, Space};
 
 use super::quarter::width;
 use super::*;
-use crate::town_house::{HouseMade, STOREY};
+use crate::town_house::{self, HouseMade, STOREY};
 
 impl Kind {
     /// Whether its homes can be made of parts.
@@ -32,7 +32,7 @@ pub(super) fn door(piece: &KitPiece) -> Option<f64> {
     Some(door.at.x as f64)
 }
 
-fn yaw(at: &Transform) -> f64 {
+pub(crate) fn yaw(at: &Transform) -> f64 {
     let out = at.rotation * Vec3::Z;
     (out.x as f64).atan2(out.z as f64)
 }
@@ -50,7 +50,7 @@ fn stood(lot: &Lot) -> Option<(KitPiece, Transform)> {
 }
 
 /// The ground under a space.
-fn under(s: &Space) -> Rect {
+pub(crate) fn under(s: &Space) -> Rect {
     Rect {
         mid: DVec2::new(s.at.x, s.at.z),
         half: DVec2::new(s.half[0], s.half[1]),
@@ -59,7 +59,7 @@ fn under(s: &Space) -> Rect {
 }
 
 /// What a loose piece takes up.
-fn space((piece, at): &(KitPiece, Transform)) -> Space {
+pub(crate) fn space((piece, at): &(KitPiece, Transform)) -> Space {
     let size = piece.size().as_dvec3();
     // (A footing goes down from where it is.)
     let down = if piece.piece == "footing" {
@@ -108,21 +108,15 @@ impl Site<'_> {
 
     /// Puts long galleries on the fronts of some of the houses of parts, where nothing stands in
     /// their way ([`house::galleries`]), and hangs on the bare walls of all of them what their
-    /// people hang there: washing, ladders, nets, ivy ([`house::hangings`]).
+    /// people hang there: washing, ladders, nets, ivy ([`house::hangings`]). On their roofs
+    /// stands what people keep up there ([`house::toppings`]).
     pub(super) fn dress_fronts(&mut self) {
-        let share = match self.look.parts.as_str() {
-            "oak" => 60,
-            "orath" => 34,
-            // (Nobody nails timber to marble.)
-            "arena" => 0,
-            _ => 25,
-        };
         let mut homes: Vec<(KitPiece, Transform)> = Vec::new();
         homes.extend(self.plan.lots.iter().filter_map(stood));
         let rows = self.plan.loose.iter().filter(|(p, _)| p.piece == "house");
         homes.extend(rows.cloned());
         let mut stands: Vec<Space> = self.plan.loose.iter().map(space).collect();
-        // (How high a house is does not matter: nothing goes on its roof.)
+        // (How high a house is does not matter: only its own things go on its roof.)
         stands.extend(self.plan.lots.iter().map(|lot| Space {
             at: middle(lot),
             yaw: lot_yaw(lot),
@@ -130,31 +124,12 @@ impl Site<'_> {
             tall: 12.0,
         }));
         for (piece, at) in &homes {
-            let plan = house::plan(piece, &house::traits(&piece.look));
             let salt = self.rng.below(1 << 20);
-            let dice = |k: u32| {
-                let h = (salt ^ k.wrapping_mul(0x9e37_79b9)).wrapping_mul(0x85eb_ca6b);
-                (h ^ (h >> 13)).wrapping_mul(0xc2b2_ae35) >> 8
-            };
-            let gallery = (dice(900) % 100 < share)
-                .then(|| {
-                    house::galleries(&plan, self.look.roofs[0], |k| dice(901 + k))
-                        .into_iter()
-                        .find(|g| self.has_room(g, at, &stands))
-                })
-                .flatten();
-            let things = house::hangings(&plan, 45, dice);
-            let things = things
-                .into_iter()
-                .filter(|(_, own)| gallery.as_ref().is_none_or(|g| !g.hides(own)));
-            let all = gallery.iter().flat_map(|g| g.pieces.clone()).chain(things);
+            let roof = self.look.roofs[0];
+            let (all, gallery) =
+                town_house::dressed(piece, roof, salt, |g| self.has_room(g, at, &stands));
             for (thing, own) in all {
-                let there = Transform {
-                    translation: at.translation + at.rotation.as_dquat() * own.translation,
-                    rotation: at.rotation * own.rotation,
-                    ..*at
-                };
-                self.plan.loose.push((thing, there));
+                self.plan.loose.push((thing, town_house::there(at, &own)));
             }
             if let Some(g) = gallery {
                 for s in g.spaces(at.translation, yaw(at)) {
@@ -314,7 +289,10 @@ mod tests {
         for (what, plan) in all() {
             homes += plan.homes();
             let parts = ["long_gallery", "outside_stair"];
-            let ours = |p: &KitPiece| parts.contains(&p.piece.as_str()) || p.piece == "wall_things";
+            let ours = |p: &KitPiece| {
+                parts.contains(&p.piece.as_str())
+                    || ["wall_things", "roof_things"].contains(&p.piece.as_str())
+            };
             for (piece, at) in &plan.loose {
                 if !parts.contains(&piece.piece.as_str()) {
                     continue;

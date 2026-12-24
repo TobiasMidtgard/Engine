@@ -35,6 +35,7 @@ use crate::vantress_eaves::{EAVES, Hook};
 use crate::vantress_houses::{self as parted, Made};
 use crate::vantress_roofs::{CELLS, ROOFS};
 
+mod aloft;
 mod galleries;
 mod waterfront;
 
@@ -4102,6 +4103,25 @@ struct High {
 }
 
 impl High {
+    /// Where it goes over roofs: a stretch at each place it lands, and the ladders up slopes.
+    fn on_roofs(&self, houses: &[House]) -> Vec<(DVec3, DVec3)> {
+        let mut out = Vec::new();
+        for link in &self.roofs.links {
+            for k in [link.houses.0, link.houses.1] {
+                out.extend(link.landing(houses, k).iter().map(|&p| (p, p)));
+            }
+        }
+        out.extend(self.roofs.climbs.iter().map(|c| (c.from, c.to)));
+        out.extend(self.roofs.ups.iter().map(|up| {
+            let top = up.foot + DVec3::Y * up.tall;
+            (top, top - up.out * 1.2)
+        }));
+        for rope in self.ropes.iter().chain(&self.over) {
+            out.extend([(rope.from, rope.from), (rope.to, rope.to)]);
+        }
+        out
+    }
+
     /// Everything of it one could run into on another line of it.
     fn lines(&self, houses: &[House]) -> Vec<Line> {
         let mut out: Vec<Line> = self
@@ -4984,6 +5004,7 @@ fn high_road(
     }
     let tell = tell();
     let plan = high_plan(sizes, houses, masts, twins);
+    aloft::keep_free(plan.on_roofs(houses));
     if tell {
         for t in twins {
             let (a, b) = t.feet();
@@ -5706,6 +5727,7 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
     strings(world, &houses);
     high_road(world, &sizes, &houses, &masts, &[]);
     galleries::dress_fronts(world, &houses, &Quays::default());
+    aloft::dress_roofs(world, &houses);
     rainwork(world, &houses, &Quays::default());
     waterfront::waterfront(world, &cells, &Quays::default());
     WARD.with(|w| *w.borrow_mut() = None);
@@ -6255,6 +6277,19 @@ fn build(world: &mut World) {
     let [long, roofed, climbed] = galleries::dress_fronts(world, &houses, &quays);
     engine::core::log::info!(
         "vantress: {long} long galleries, {roofed} of them roofed, {climbed} with a stair outside"
+    );
+    let aloft = aloft::dress_roofs(world, &houses);
+    engine::core::log::info!(
+        "vantress: on the roofs {} pigeon lofts, {} casks, {} roof lights, {} patched leaks, \
+         {} stove pipes, {} terraces, {} vanes, {} storks' nests",
+        aloft[0],
+        aloft[1],
+        aloft[2],
+        aloft[3],
+        aloft[4],
+        aloft[5],
+        aloft[6],
+        aloft[7]
     );
     let [chains, barrels, gutters, umbrellas] = rainwork(world, &houses, &quays);
     engine::core::log::info!(
@@ -7017,7 +7052,7 @@ impl Run {
 /// whole city in a take that names no stops of its own). `VANTRESS_HIGH=off` leaves the
 /// high road out, `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the
 /// channels' twin masts out, `VANTRESS_SWAMP=off` the swamp's banks; `VANTRESS_TRY` takes
-/// trial views (520 on, 570 on).
+/// trial views (520 on, 570 on), `VANTRESS_TRY_TAKE` the takes of those (see `Take::list`).
 /// `VANTRESS_WEAR=off` builds it with new decks and bare doorsteps (no stains, repairs,
 /// moss, sedge or puddles; no benches, tubs, eel pots, nets, timber, cooks or shop signs);
 /// views 506 to 509 (556 to 559 at dusk) are of those. `VANTRESS_BOATS=dark` leaves the
@@ -7566,6 +7601,9 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                 _ => street,
             };
             let takes = match (far, pass) {
+                (false, _) if name.starts_with("trial") => {
+                    Take::list("VANTRESS_TRY_TAKE", Take::at(hour))
+                }
                 (false, _) => vec![Take::at(hour)],
                 (true, 0) => air_days.clone(),
                 (true, _) => air_dusks.clone(),

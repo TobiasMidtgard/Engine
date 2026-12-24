@@ -34,7 +34,7 @@ use crate::undo::Command;
 
 mod harbour;
 mod infill;
-mod made;
+pub(crate) mod made;
 mod places;
 mod quarter;
 
@@ -2314,7 +2314,7 @@ pub fn build(world: &mut World, editor: &mut Editor) -> usize {
         // (On the walls of ruins nothing hangs any more.)
         let hung = matches!(
             piece.piece.as_str(),
-            "wall_things" | "long_gallery" | "outside_stair"
+            "wall_things" | "roof_things" | "long_gallery" | "outside_stair"
         );
         if fallen && hung {
             continue;

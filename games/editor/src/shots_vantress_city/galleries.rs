@@ -90,7 +90,9 @@ fn wanted() -> bool {
 
 /// The dice of the houses of parts, one after another as they stand in their rafts' rows, each
 /// with its place in the list.
-fn homes(houses: &[House]) -> impl Iterator<Item = (usize, &House, &Made, impl Fn(u32) -> u32)> {
+pub(super) fn homes(
+    houses: &[House],
+) -> impl Iterator<Item = (usize, &House, &Made, impl Fn(u32) -> u32)> {
     let mut row = ((i32::MIN, 0), 0);
     houses.iter().enumerate().filter_map(move |(n, house)| {
         row = if row.0 == house.raft {
