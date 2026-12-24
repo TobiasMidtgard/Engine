@@ -3163,6 +3163,83 @@
      "snr": 72.1
     }
    ]
+  },
+  {
+   "species": "deer",
+   "calls": [
+    "bellow",
+    "roar"
+   ],
+   "file": "audio/animals/deer/robert_crosley_deer_776204.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.9,
+     "end": 4.0,
+     "rms": 0.063233
+    },
+    {
+     "start": 9.6,
+     "end": 12.0,
+     "rms": 0.083487
+    },
+    {
+     "start": 12.5,
+     "end": 13.9,
+     "rms": 0.049693
+    },
+    {
+     "start": 16.6,
+     "end": 20.0,
+     "rms": 0.079603
+    },
+    {
+     "start": 24.4,
+     "end": 27.3,
+     "rms": 0.04778
+    },
+    {
+     "start": 73.5,
+     "end": 75.8,
+     "rms": 0.050113
+    },
+    {
+     "start": 87.7,
+     "end": 89.1,
+     "rms": 0.028225
+    },
+    {
+     "start": 100.6,
+     "end": 102.9,
+     "rms": 0.049762
+    }
+   ]
+  },
+  {
+   "species": "deer",
+   "calls": [
+    "bellow",
+    "roar"
+   ],
+   "file": "audio/animals/deer/dobroide_deer_104656.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 4.6,
+     "rms": 0.205254
+    },
+    {
+     "start": 125.1,
+     "end": 127.8,
+     "rms": 0.17288
+    },
+    {
+     "start": 197.0,
+     "end": 198.8,
+     "rms": 0.063716
+    }
+   ]
   }
  ]
 }

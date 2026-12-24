@@ -634,6 +634,26 @@
      "rms": 0.025877
     }
    ]
+  },
+  {
+   "species": "war_horn",
+   "calls": [
+    "war_horn"
+   ],
+   "file": "audio/voices/alarm/benboncan_war_horn_72753.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.6,
+     "rms": 0.119904
+    },
+    {
+     "start": 2.05,
+     "end": 4.5,
+     "rms": 0.108789
+    }
+   ]
   }
  ]
 }

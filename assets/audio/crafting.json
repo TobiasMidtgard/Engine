@@ -776,6 +776,66 @@
      "rms": 0.009035
     }
    ]
+  },
+  {
+   "species": "bellows",
+   "calls": [
+    "bellows"
+   ],
+   "file": "audio/foley/crafting/lebosqui_bellows_157735.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.87,
+     "rms": 0.047813
+    },
+    {
+     "start": 2.38,
+     "end": 3.25,
+     "rms": 0.043793
+    },
+    {
+     "start": 3.56,
+     "end": 4.43,
+     "rms": 0.041497
+    },
+    {
+     "start": 4.7,
+     "end": 5.57,
+     "rms": 0.046311
+    },
+    {
+     "start": 18.71,
+     "end": 19.58,
+     "rms": 0.044085
+    },
+    {
+     "start": 19.94,
+     "end": 20.81,
+     "rms": 0.038268
+    },
+    {
+     "start": 21.12,
+     "end": 21.99,
+     "rms": 0.027134
+    },
+    {
+     "start": 22.14,
+     "end": 23.01,
+     "rms": 0.039039
+    },
+    {
+     "start": 23.33,
+     "end": 24.2,
+     "rms": 0.0251
+    },
+    {
+     "start": 24.18,
+     "end": 25.05,
+     "rms": 0.051117
+    }
+   ]
   }
  ]
 }

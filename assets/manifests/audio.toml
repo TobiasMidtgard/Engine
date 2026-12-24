@@ -13727,3 +13727,93 @@ sha256 = "4d9f56e817a6bab95d43ccc3254def2deeac9b3f747da3d12b24c6f7f0df06af"
 license = "CC-BY-3.0"
 source = "https://freesound.org/people/CUeckermann/sounds/444817/"
 author = "CUeckermann"
+
+# More takes for bellows, hand saws, men's laughs, deer roars, horns and cave drips
+# Variety (bellows): A hearth fire blown up with a hand bellows.
+[[file]]
+path = "audio/foley/crafting/lebosqui_bellows_157735.ogg"
+url = "https://cdn.freesound.org/previews/157/157735_543248-hq.ogg"
+sha256 = "3ddf3b6f99ceb31678b293bddd837e06d3360d5fe26a6d3f57b5f314e11629e6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/lebosqui/sounds/157735/"
+author = "lebosqui"
+# Variety (hand_saw): Sawing a piece of wood with a hand saw.
+[[file]]
+path = "audio/foley/homes/fennelliott_hand_saw_347843.ogg"
+url = "https://cdn.freesound.org/previews/347/347843_6207707-hq.ogg"
+sha256 = "b77df7db02916aadab8c90b27afc4eeee34a2cce037e77af7a5675d546487b51"
+license = "CC0-1.0"
+source = "https://freesound.org/people/fennelliott/sounds/347843/"
+author = "fennelliott"
+# Variety (hand_saw): A hand saw cutting wood, many strokes.
+[[file]]
+path = "audio/foley/homes/deleted_user_7146007_hand_saw_383725.ogg"
+url = "https://cdn.freesound.org/previews/383/383725_7146007-hq.ogg"
+sha256 = "762f5e46694b3fd95fd415b4271320f957851a454924dcf145b1670281e068b9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/deleted_user_7146007/sounds/383725/"
+author = "deleted_user_7146007"
+# Variety (laugh_m): A man laughing, giggles to guffaws.
+[[file]]
+path = "audio/foley/stealth/bvaudio_laugh_m_413666.ogg"
+url = "https://cdn.freesound.org/previews/413/413666_2883167-hq.ogg"
+sha256 = "cffbcd9d44d3e571cd18ac24afad0923372d5cd36cca3f64e5879514c5355378"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bvaudio/sounds/413666/"
+author = "bvaudio"
+# Variety (laugh_m): A man laughing heartily.
+[[file]]
+path = "audio/foley/stealth/craigsmith_laugh_m_481735.ogg"
+url = "https://cdn.freesound.org/previews/481/481735_2524442-hq.ogg"
+sha256 = "18918ec4076546e0a73270574968d6a04cec70cd6dee93004d3669ae146b63c2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481735/"
+author = "craigsmith"
+# Variety (laugh_m): A man laughing long and loud.
+[[file]]
+path = "audio/foley/stealth/stuxer_laugh_m_401214.ogg"
+url = "https://cdn.freesound.org/previews/401/401214_3867856-hq.ogg"
+sha256 = "f4b764ad5970ea3613ddd583a53b223fbef724a6a28ded614a64e9b7abba6ebf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/stuxer/sounds/401214/"
+author = "stuxer"
+# Variety (deer): Red deer stags roaring in the rut.
+[[file]]
+path = "audio/animals/deer/robert_crosley_deer_776204.ogg"
+url = "https://cdn.freesound.org/previews/776/776204_14006003-hq.ogg"
+sha256 = "15a5b5088cab9de7f26b9b1b9ba079d80f387f8d2dd1a14193a947463b9171c0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Robert.Crosley/sounds/776204/"
+author = "Robert.Crosley"
+# Variety (deer): A red deer stag roaring at night.
+[[file]]
+path = "audio/animals/deer/dobroide_deer_104656.ogg"
+url = "https://cdn.freesound.org/previews/104/104656_8043-hq.ogg"
+sha256 = "a387cb47a8c638937b54d96a8c7dd2d76e4bb53e7cd3b0cd403d1d582b1db708"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/104656/"
+author = "dobroide"
+# Variety (war_horn): A hunting horn blown outdoors.
+[[file]]
+path = "audio/voices/alarm/benboncan_war_horn_72753.ogg"
+url = "https://cdn.freesound.org/previews/72/72753_634166-hq.ogg"
+sha256 = "eb2bf696bfc88d64ebcaf96555c1961c7af28c68b79044421c52a90b2c6b216e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/72753/"
+author = "Benboncan"
+# Variety (cave_drip): Water dripping in a rock cavern, close.
+[[file]]
+path = "audio/foley/underground/iainmccurdy_cave_drip_816060.ogg"
+url = "https://cdn.freesound.org/previews/816/816060_3655844-hq.ogg"
+sha256 = "90fd1e292959dbd965d05f4c54ee8c6e134adfbcf9d11dfee5c06088f7743725"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/iainmccurdy/sounds/816060/"
+author = "iainmccurdy"
+# Variety (cave_drip): Water drops in an old stone crypt.
+[[file]]
+path = "audio/foley/underground/frederic_font_cave_drip_322268.ogg"
+url = "https://cdn.freesound.org/previews/322/322268_735175-hq.ogg"
+sha256 = "d27d7c530ad9caebd5dbd57ad7feafe633f0e1c889cd1fac8bf989a8611b06f4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/frederic.font/sounds/322268/"
+author = "frederic.font"

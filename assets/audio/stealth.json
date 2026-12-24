@@ -674,6 +674,96 @@
      "rms": 0.007807
     }
    ]
+  },
+  {
+   "species": "laugh_m",
+   "calls": [
+    "laugh_m"
+   ],
+   "file": "audio/foley/stealth/stuxer_laugh_m_401214.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.5,
+     "rms": 0.128224
+    },
+    {
+     "start": 2.9,
+     "end": 4.95,
+     "rms": 0.095865
+    },
+    {
+     "start": 5.05,
+     "end": 7.0,
+     "rms": 0.103297
+    },
+    {
+     "start": 7.25,
+     "end": 9.3,
+     "rms": 0.118643
+    },
+    {
+     "start": 9.4,
+     "end": 11.3,
+     "rms": 0.059689
+    }
+   ]
+  },
+  {
+   "species": "laugh_m",
+   "calls": [
+    "laugh_m"
+   ],
+   "file": "audio/foley/stealth/craigsmith_laugh_m_481735.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.55,
+     "end": 3.2,
+     "rms": 0.040791
+    },
+    {
+     "start": 4.0,
+     "end": 6.5,
+     "rms": 0.047183
+    }
+   ]
+  },
+  {
+   "species": "laugh_m",
+   "calls": [
+    "laugh_m"
+   ],
+   "file": "audio/foley/stealth/bvaudio_laugh_m_413666.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.14,
+     "end": 2.04,
+     "rms": 0.104175
+    },
+    {
+     "start": 25.37,
+     "end": 27.62,
+     "rms": 0.041434
+    },
+    {
+     "start": 29.64,
+     "end": 30.77,
+     "rms": 0.102414
+    },
+    {
+     "start": 34.22,
+     "end": 36.47,
+     "rms": 0.043736
+    },
+    {
+     "start": 71.04,
+     "end": 72.54,
+     "rms": 0.133742
+    }
+   ]
   }
  ]
 }

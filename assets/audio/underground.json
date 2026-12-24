@@ -135,6 +135,126 @@
      "rms": 0.05464
     }
    ]
+  },
+  {
+   "species": "cave_drip",
+   "calls": [
+    "cave_drip"
+   ],
+   "file": "audio/foley/underground/iainmccurdy_cave_drip_816060.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.97,
+     "rms": 0.012041
+    },
+    {
+     "start": 4.43,
+     "end": 5.35,
+     "rms": 0.010485
+    },
+    {
+     "start": 5.21,
+     "end": 6.13,
+     "rms": 0.04594
+    },
+    {
+     "start": 9.03,
+     "end": 9.75,
+     "rms": 0.008275
+    },
+    {
+     "start": 10.53,
+     "end": 11.45,
+     "rms": 0.032886
+    },
+    {
+     "start": 11.61,
+     "end": 12.53,
+     "rms": 0.01526
+    },
+    {
+     "start": 15.01,
+     "end": 15.93,
+     "rms": 0.013929
+    },
+    {
+     "start": 16.13,
+     "end": 17.05,
+     "rms": 0.015871
+    },
+    {
+     "start": 18.01,
+     "end": 18.93,
+     "rms": 0.01185
+    },
+    {
+     "start": 19.32,
+     "end": 20.24,
+     "rms": 0.010211
+    }
+   ]
+  },
+  {
+   "species": "cave_drip",
+   "calls": [
+    "cave_drip"
+   ],
+   "file": "audio/foley/underground/frederic_font_cave_drip_322268.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 2.5,
+     "rms": 0.012842
+    },
+    {
+     "start": 5.34,
+     "end": 6.24,
+     "rms": 0.010476
+    },
+    {
+     "start": 8.43,
+     "end": 9.17,
+     "rms": 0.034169
+    },
+    {
+     "start": 8.98,
+     "end": 9.79,
+     "rms": 0.011991
+    },
+    {
+     "start": 11.94,
+     "end": 12.61,
+     "rms": 0.015422
+    },
+    {
+     "start": 12.62,
+     "end": 13.5,
+     "rms": 0.011178
+    },
+    {
+     "start": 14.34,
+     "end": 15.17,
+     "rms": 0.010463
+    },
+    {
+     "start": 18.09,
+     "end": 18.9,
+     "rms": 0.011305
+    },
+    {
+     "start": 19.91,
+     "end": 20.8,
+     "rms": 0.011768
+    },
+    {
+     "start": 22.95,
+     "end": 23.87,
+     "rms": 0.021882
+    }
+   ]
   }
  ]
 }

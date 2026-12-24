@@ -799,6 +799,56 @@
      "rms": 0.105163
     }
    ]
+  },
+  {
+   "species": "hand_saw",
+   "calls": [
+    "hand_saw"
+   ],
+   "file": "audio/foley/homes/deleted_user_7146007_hand_saw_383725.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 8.75,
+     "end": 11.75,
+     "rms": 0.051709
+    },
+    {
+     "start": 11.5,
+     "end": 14.5,
+     "rms": 0.065824
+    },
+    {
+     "start": 17.55,
+     "end": 20.55,
+     "rms": 0.046875
+    },
+    {
+     "start": 31.7,
+     "end": 34.7,
+     "rms": 0.049694
+    },
+    {
+     "start": 36.5,
+     "end": 39.5,
+     "rms": 0.055573
+    }
+   ]
+  },
+  {
+   "species": "hand_saw",
+   "calls": [
+    "hand_saw"
+   ],
+   "file": "audio/foley/homes/fennelliott_hand_saw_347843.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 3.5,
+     "end": 6.5,
+     "rms": 0.009601
+    }
+   ]
   }
  ]
 }
