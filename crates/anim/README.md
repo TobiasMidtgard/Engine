@@ -1077,6 +1077,13 @@ compresses and stretches.
   each), not at the taller one's hip, and close round each other (`grip_l`/`grip_r`, which
   close one hand: `HOLD_GRIP`). `generated_shots lead <rocketbox dir>` is two parents leading
   their children across the ford.
+- **Children and more people (`body.rs`).** A `human` request with no model gets one of ten
+  fetched Rocketbox people: the four paddock people, four more grown-ups (`woman`, `mother`,
+  `farmer`, `elder`) and two children (`girl`, `boy`). Asked for a height under
+  `CHILD_HEIGHT` (1.5 m), it gets a child; otherwise a grown-up within 8 cm of the height.
+  Either way it is drawn at the height asked, rounded to `HEIGHT_STEP` (4 cm) so a crowd
+  shares a few loaded copies. `generated_shots families <rocketbox dir>` is the ford with
+  parents and children asked for by height alone, and people watching from the bank.
 - **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
   with the body standing at a stream or a pond, facing it, and it goes down on the right
   knee and then the left (`kneel_down`), kneels up with the hands on the thighs

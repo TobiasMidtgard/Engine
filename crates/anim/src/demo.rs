@@ -1000,12 +1000,21 @@ pub fn moves(set: &str) -> Vec<String> {
         .collect()
 }
 
-/// One of the paddock's detailed people (`athlete`, `lifter`, `reacher`, `walker`) with its
+/// The fetched people who move like women (the female motion-capture set).
+const FEMALE: [&str; 4] = ["athlete", "woman", "mother", "girl"];
+
+/// Whether one of the detailed people has been fetched.
+pub fn character_fetched(name: &str) -> bool {
+    fetched_path(&format!("anim/characters/{name}.glb")).is_some()
+}
+
+/// One of the paddock's detailed people (`athlete`, `lifter`, `reacher`, `walker`; in town
+/// `woman`, `mother`, `farmer`, `elder`, and the children `girl` and `boy`) with its
 /// motion-capture locomotion, if they have been fetched (`cargo run -p fetch-assets --
 /// animation`).
 pub fn character_model(name: &str) -> Option<HumanModel> {
     let path = fetched_path(&format!("anim/characters/{name}.glb"))?;
-    let set = if name == "athlete" { "f" } else { "m" };
+    let set = if FEMALE.contains(&name) { "f" } else { "m" };
     let clip = |c: &str| fetched_path(&format!("anim/clips/{set}_{c}.glb")).unwrap_or_default();
     Some(HumanModel {
         idle: clip("idle_neutral_01"),

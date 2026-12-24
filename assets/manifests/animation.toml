@@ -5,6 +5,9 @@
 # FBX2glTF to GLB (meters, +Y up), materials rebuilt from the library's textures (roughness
 # from its specular maps), meshes Phong-tessellated x4 (28k-33k triangles) with the same
 # skeleton, UVs and weights, normal maps re-encoded as JPEG. Clips are 30 fps, one per file.
+# The town's people (woman, mother, farmer, elder, girl, boy) are converted with
+# `editor --convert` (ufbx), not tessellated, colour and normal maps JPEG, roughness from the
+# specular level maps, hair and lashes PNG with alpha.
 # Without these files the paddock's people fall back to their generated bodies.
 
 # Hammer athlete: tank top, track pants, ponytail.
@@ -46,6 +49,67 @@ license = "MIT"
 source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Male_Adult_16"
 author = "Microsoft"
 copyright = "Copyright (c) 2020 Microsoft"
+
+# Town girl, 1.32 m (asked heights under 1.5 m get a child, scaled to the height).
+[[file]]
+path = "anim/characters/girl.glb"
+url = "mirror"
+sha256 = "1de17a76c5a08f9554a6dfc6987c912cbfb34c38faf2b8491b11598217822d1a"
+license = "MIT"
+source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Children/Female_Child_01"
+author = "Microsoft"
+copyright = "Copyright (c) 2020 Microsoft"
+
+# Town boy, 1.25 m.
+[[file]]
+path = "anim/characters/boy.glb"
+url = "mirror"
+sha256 = "0c22e8207eaa6d444a677f23f6c24d8d8685601d278976a19a1e76ba87a9eb5c"
+license = "MIT"
+source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Children/Male_Child_01"
+author = "Microsoft"
+copyright = "Copyright (c) 2020 Microsoft"
+
+# Town woman, 1.66 m.
+[[file]]
+path = "anim/characters/woman.glb"
+url = "mirror"
+sha256 = "5548e84e21cd1401809ec0f2d3ee2714aca56b58e1e826f04014ca7bb40c3a98"
+license = "MIT"
+source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Female_Adult_01"
+author = "Microsoft"
+copyright = "Copyright (c) 2020 Microsoft"
+
+# Town woman, 1.70 m.
+[[file]]
+path = "anim/characters/mother.glb"
+url = "mirror"
+sha256 = "d1ec29c3f7ed6a905601d623aec585c6be829e84f1544d4aa1702f09a7e16e39"
+license = "MIT"
+source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Female_Adult_05"
+author = "Microsoft"
+copyright = "Copyright (c) 2020 Microsoft"
+
+# Town man, 1.80 m.
+[[file]]
+path = "anim/characters/farmer.glb"
+url = "mirror"
+sha256 = "7ead7297a63aad3893224533ade9afd9e9a2e3a0c6614523ca2e4c5e6470c775"
+license = "MIT"
+source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Male_Adult_01"
+author = "Microsoft"
+copyright = "Copyright (c) 2020 Microsoft"
+
+# Town man, 1.83 m.
+[[file]]
+path = "anim/characters/elder.glb"
+url = "mirror"
+sha256 = "0728db4e4756df69b6447cf45ad1f1867512480ce638b22908f94c316e78ff9b"
+license = "MIT"
+source = "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Avatars/Adults/Male_Adult_08"
+author = "Microsoft"
+copyright = "Copyright (c) 2020 Microsoft"
+
 
 [[file]]
 path = "anim/clips/f_idle_neutral_01.glb"

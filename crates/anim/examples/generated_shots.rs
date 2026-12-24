@@ -815,11 +815,15 @@ fn main() {
         return;
     }
     if mode == "lead" {
-        ford(&models, &out, width, height, true);
+        ford(&models, &out, width, height, true, false);
+        return;
+    }
+    if mode == "families" {
+        ford(&models, &out, width, height, true, true);
         return;
     }
     if mode == "ford" {
-        ford(&models, &out, width, height, false);
+        ford(&models, &out, width, height, false, false);
         return;
     }
     if mode == "stream" {
@@ -19306,8 +19310,17 @@ fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
 /// will be: each frame `wade` is the water's depth at the feet over the height. `FORD_OFF=1`
 /// plays what there was before: the same people walking upright through it. With `lead`
 /// (mode `lead`) a mother and her daughter and a father and his son cross hand in hand
-/// instead (`LEAD_ONLY`, `LEAD_FILM`).
-fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32, lead: bool) {
+/// instead (`LEAD_ONLY`, `LEAD_FILM`). With `asked` too (mode `families`) the people are asked
+/// for by height alone, as the town asks (no model named): the children at 1.3 and 1.18 m,
+/// and a few more watching from the bank with no height asked.
+fn ford(
+    models: &std::path::Path,
+    out: &std::path::Path,
+    width: u32,
+    height: u32,
+    lead: bool,
+    asked: bool,
+) {
     use engine_anim::build::humanoid::{HOLD_HANDS, WADE, WAIST_DEEP};
     std::fs::create_dir_all(out).expect("output directory");
     let mode = if lead { "LEAD" } else { "FORD" };
@@ -19510,15 +19523,47 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
     let mut cast_e = Vec::new();
     for (n, w) in cast.iter().enumerate() {
         let (path, h) = &people[w.who];
-        let e = s.person(
-            DVec3::new(w.x, bed(w.x), w.z),
+        // Asked by height alone, the children a little smaller than the models.
+        let request = if asked {
+            let h = match w.who {
+                4 => 1.3,
+                11 => 1.18,
+                _ => *h,
+            };
+            // (The daughter's seed picks the girl.)
+            let seed = 9900 + n as u64 + u64::from(w.who == 4);
+            BodyRequest::human(seed).with_height(h)
+        } else {
             BodyRequest::human(9900 + n as u64)
                 .with_model(path.clone())
-                .with_height(*h),
-        );
+                .with_height(*h)
+        };
+        let e = s.person(DVec3::new(w.x, bed(w.x), w.z), request);
         s.app.world.get_mut::<Transform>(e).unwrap().rotation =
             Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 * w.dir as f32);
         cast_e.push(e);
+    }
+    // Watching from the bank: whoever the town would get with no height asked, and a small
+    // child.
+    if asked {
+        for (n, (z, h)) in [
+            (3.2, None),
+            (3.9, None),
+            (4.6, Some(1.12)),
+            (5.3, None),
+            (6.1, None),
+            (2.5, None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut request = BodyRequest::human(9960 + n as u64 * 7);
+            request.height = h;
+            let x = -6.4 - (n % 2) as f64 * 0.5;
+            let e = s.person(DVec3::new(x, top, z), request);
+            s.app.world.get_mut::<Transform>(e).unwrap().rotation =
+                Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 + 0.3 * (n as f32 - 2.5) * 0.2);
+        }
     }
     s.ready();
     s.once = true;
@@ -19611,6 +19656,13 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
         let mut wanted: Vec<(String, DVec3, DVec3)> = Vec::new();
         if f == (7.0 / STEP).round() as usize {
             wanted.push((if lead { "lead" } else { "ford" }.into(), wide.0, wide.1));
+        }
+        if asked && f == (1.5 / STEP).round() as usize {
+            wanted.push((
+                "watchers".into(),
+                DVec3::new(-3.4, top + 1.3, 4.6),
+                DVec3::new(-6.6, top + 0.95, 4.3),
+            ));
         }
         for (i, &(name, who, at, eye, target)) in stills.iter().enumerate() {
             let w = &cast[who];

@@ -3,9 +3,11 @@
 //! module gives the entity the paddock's rigs and models, animates them from the entity's own
 //! motion, and takes them away again when the request goes.
 //!
-//! * `human`: one of the fetched Rocketbox people (picked by seed, or by height: the woman is
-//!   1.74 m, the men 1.81 m), with motion-capture locomotion; the generated person of the
-//!   same outfit when they aren't fetched. Speed blends idle, walk and run; turning leans.
+//! * `human`: one of the fetched Rocketbox people (eight grown-ups from 1.66 to 1.83 m, and a
+//!   girl and a boy), with motion-capture locomotion; the generated person of the same outfit
+//!   when they aren't fetched. With no height asked, a grown-up by seed at their own height;
+//!   asked for a height, a child under 1.5 m or a grown-up near it, by seed, drawn at the
+//!   height asked (to 4 cm). Speed blends idle, walk and run; turning leans.
 //! * `horse`: the imported horse when fetched (scaled to the requested shoulder height), else
 //!   the generated one; its gait picks walk, trot, canter and gallop from the motion. Also
 //!   `mare`, `stallion`, `gelding`, `pony` (1.3 m unless asked), `wild_horse` (or
@@ -89,13 +91,27 @@ use crate::xform::smoothing;
 use engine_assets::Assets;
 
 /// The fetched people: file name, the generated outfit that stands in for them, standing
-/// height (m).
-const PEOPLE: [(&str, Outfit, f32); 4] = [
+/// height (m). Below [`CHILD_HEIGHT`] they are children.
+const PEOPLE: [(&str, Outfit, f32); 10] = [
     ("walker", Outfit::Shirt, 1.81),
     ("athlete", Outfit::Athlete, 1.74),
     ("reacher", Outfit::Shirt, 1.82),
     ("lifter", Outfit::Lifter, 1.81),
+    ("woman", Outfit::Athlete, 1.66),
+    ("mother", Outfit::Athlete, 1.7),
+    ("farmer", Outfit::Shirt, 1.8),
+    ("elder", Outfit::Shirt, 1.83),
+    ("girl", Outfit::Athlete, 1.32),
+    ("boy", Outfit::Shirt, 1.25),
 ];
+/// Asked heights under this get a child, drawn at the height asked (m).
+pub const CHILD_HEIGHT: f32 = 1.5;
+/// How far from a person's own height a request may be and still pick them (m): the one
+/// picked is scaled to the height asked, to [`HEIGHT_STEP`].
+const HEIGHT_PICK: f32 = 0.08;
+/// Asked heights are drawn to the nearest this (m), so a crowd of slightly different heights
+/// shares a few loaded models, not one each.
+pub const HEIGHT_STEP: f32 = 0.04;
 /// Speed at which a person's effort (breathing, arm swing) is full, m/s.
 const EFFORT_SPEED: f32 = 4.0;
 /// Faster than this between two frames is a teleport, not motion, m/s.
@@ -867,8 +883,14 @@ fn person(request: &BodyRequest) -> (Option<HumanModel>, Outfit) {
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or_default();
-        if let Some(&(name, outfit, _)) = PEOPLE.iter().find(|p| p.0 == stem) {
-            return (character_model(name), outfit);
+        if let Some(&(name, outfit, own)) = PEOPLE.iter().find(|p| p.0 == stem) {
+            let height = request
+                .height
+                .filter(|h| (h - own).abs() > HEIGHT_STEP * 0.5);
+            return (
+                character_model(name).map(|m| HumanModel { height, ..m }),
+                outfit,
+            );
         }
         let model = fetched_path(path)
             .or_else(|| std::path::Path::new(path).exists().then(|| path.clone()))
@@ -891,20 +913,68 @@ fn person(request: &BodyRequest) -> (Option<HumanModel>, Outfit) {
         }
         return (model, Outfit::Shirt);
     }
-    // By height: the people closest to it (the woman, or one of the men).
-    let best = request.height.map(|h| {
-        PEOPLE
-            .iter()
-            .map(|p| p.2)
-            .min_by(|a, b| (a - h).abs().total_cmp(&(b - h).abs()))
-            .unwrap_or(1.8)
-    });
-    let candidates: Vec<_> = PEOPLE
+    let fetched: Vec<_> = PEOPLE
         .iter()
-        .filter(|p| best.is_none_or(|b| (p.2 - b).abs() < 0.02))
+        .filter(|p| crate::demo::character_fetched(p.0))
         .collect();
-    let &(name, outfit, _) = candidates[request.seed as usize % candidates.len()];
-    (character_model(name), outfit)
+    let (name, outfit, height) = pick_person(request, &fetched);
+    let model = character_model(name).map(|m| HumanModel { height, ..m });
+    (model, outfit)
+}
+
+/// Who answers a human request with no model, among the fetched people (all of them when
+/// none is, so the generated stand-in still follows the pick), and the height to draw them
+/// at (`None`: their own). A child for a height under [`CHILD_HEIGHT`] (any, by seed), else a
+/// grown-up by seed among those within [`HEIGHT_PICK`] of the height asked (or the nearest);
+/// either scaled to the height asked.
+fn pick_person(
+    request: &BodyRequest,
+    fetched: &[&(&'static str, Outfit, f32)],
+) -> (&'static str, Outfit, Option<f32>) {
+    let all: Vec<_> = PEOPLE.iter().collect();
+    let pool = if fetched.is_empty() {
+        &all[..]
+    } else {
+        fetched
+    };
+    let child = |h: f32| h < CHILD_HEIGHT;
+    let want = request
+        .height
+        .map(|h| (h / HEIGHT_STEP).round() * HEIGHT_STEP);
+    let of_age: Vec<_> = pool
+        .iter()
+        .filter(|p| child(p.2) == want.is_some_and(child))
+        .copied()
+        .collect();
+    let of_age = if of_age.is_empty() {
+        pool.to_vec()
+    } else {
+        of_age
+    };
+    let near: Vec<_> = match want {
+        // Any child will do for a child (they grow at all rates): scaled to it.
+        Some(h) if child(h) => of_age,
+        Some(h) => {
+            let close: Vec<_> = of_age
+                .iter()
+                .filter(|p| (p.2 - h).abs() <= HEIGHT_PICK)
+                .copied()
+                .collect();
+            if close.is_empty() {
+                let nearest = of_age
+                    .iter()
+                    .min_by(|a, b| (a.2 - h).abs().total_cmp(&(b.2 - h).abs()))
+                    .copied();
+                nearest.into_iter().collect()
+            } else {
+                close
+            }
+        }
+        None => of_age,
+    };
+    let &(name, outfit, own) = near[request.seed as usize % near.len()];
+    let height = want.filter(|h| (h - own).abs() > HEIGHT_STEP * 0.5);
+    (name, outfit, height)
 }
 
 /// The imported horse, scaled to the requested shoulder height, if fetched.
@@ -967,4 +1037,50 @@ fn strip(world: &mut World, entity: Entity) {
         crate::animal_model::AnimalModel,
         crate::animal_model::AppliedAnimalModel,
     )>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pick(height: Option<f32>, seed: u64) -> (&'static str, Option<f32>) {
+        let mut r = BodyRequest::human(seed);
+        r.height = height;
+        let (name, _, h) = pick_person(&r, &[]);
+        (name, h)
+    }
+
+    fn own(name: &str) -> f32 {
+        PEOPLE.iter().find(|p| p.0 == name).unwrap().2
+    }
+
+    #[test]
+    fn a_child_height_gets_a_child_drawn_at_that_height() {
+        for seed in 0..12 {
+            for asked in [1.12, 1.2, 1.3, 1.38] {
+                let (name, h) = pick(Some(asked), seed);
+                assert!(own(name) < CHILD_HEIGHT, "{asked} m picked {name}");
+                let drawn = h.unwrap_or(own(name));
+                assert!(
+                    (drawn - asked).abs() <= HEIGHT_STEP * 0.5 + 1e-4,
+                    "{name} at {drawn}"
+                );
+            }
+            // No height asked: always a grown-up at their own height.
+            let (name, h) = pick(None, seed);
+            assert!(own(name) >= CHILD_HEIGHT && h.is_none(), "{name} {h:?}");
+            // A grown-up's height: a grown-up near it, scaled to it.
+            let (name, h) = pick(Some(1.6), seed);
+            assert!(own(name) >= CHILD_HEIGHT && (own(name) - 1.6).abs() <= HEIGHT_PICK);
+            assert!(h.is_some_and(|h| (h - 1.6).abs() < 1e-4), "{name} {h:?}");
+        }
+        // Both children answer, by seed; the girl's own height draws her as she is.
+        let names: Vec<_> = (0..8).map(|s| pick(Some(1.28), s).0).collect();
+        assert!(
+            names.contains(&"girl") && names.contains(&"boy"),
+            "{names:?}"
+        );
+        let girl = (0..8).map(|s| pick(Some(1.32), s)).find(|p| p.0 == "girl");
+        assert_eq!(girl, Some(("girl", None)));
+    }
 }
