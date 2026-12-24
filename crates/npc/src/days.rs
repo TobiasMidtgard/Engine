@@ -2218,6 +2218,7 @@ pub(crate) struct LawWorld<'w, 's> {
     cookouts: ResMut<'w, crate::street::Cookouts>,
     daybench: ResMut<'w, crate::daybench::Daybench>,
     alms: ResMut<'w, crate::alms::Alms>,
+    hands: ResMut<'w, crate::hands::Hands>,
     /// The water disturbed by bathers, for the water module (when it runs).
     splashes: Option<ResMut<'w, Messages<engine_world::WaterDisturbance>>>,
     cold: ResMut<'w, crate::cold::Cold>,
@@ -6853,6 +6854,71 @@ pub(crate) fn live_days(
     law.town.scraps.clear();
     let scraps = law.catch.scraps(now).collect::<Vec<_>>();
     law.town.scraps.extend(scraps);
+    // Hand in hand: a grown-up and a child of one household walking the same way.
+    {
+        let walkers: Vec<crate::hands::Walker> = if law.hands.quiet {
+            Vec::new()
+        } else {
+            residents
+                .iter()
+                .filter(|i| {
+                    i.9.is_none_or(|n| !n.active)
+                        && !i.2.dead
+                        && i.2.phase == Phase::Going
+                        && !i.2.run
+                        && i.2.hold.is_none()
+                        && i.2.alarm.is_none()
+                        && i.2.fright.is_none()
+                        && i.2.hue.is_none()
+                        && !law.hurt.busy(i.0)
+                        && !law.weddings.busy(i.0)
+                        && !law.funerals.busy(i.0)
+                })
+                .filter_map(|(e, r, st, t, _, _, m, ..)| {
+                    Some(crate::hands::Walker {
+                        who: e,
+                        id: r.id.clone(),
+                        pos: t.translation,
+                        goal: st.target?,
+                        households: r
+                            .groups
+                            .iter()
+                            .filter(|g| g.starts_with("household."))
+                            .cloned()
+                            .collect(),
+                        child: crate::play::child(r),
+                        small: m.is_some_and(|m| m.height < crate::hands::SMALL_M),
+                    })
+                })
+                .collect()
+        };
+        law.hands.tend(&walkers, now);
+        let paired: Vec<(Entity, bool)> = law
+            .hands
+            .pairs
+            .iter()
+            .flat_map(|p| [(p.grown, p.joined()), (p.child, p.joined())])
+            .collect();
+        for (e, on) in paired {
+            if let Ok(mut i) = residents.get_mut(e)
+                && let Some(an) = i.7.as_deref_mut()
+            {
+                let v = if on { 1.0 } else { 0.0 };
+                if an.get("hold_hands") != v {
+                    an.set("hold_hands", v);
+                }
+            }
+        }
+        for e in law.hands.let_go() {
+            if !law.hands.busy(e)
+                && let Ok(mut i) = residents.get_mut(e)
+                && let Some(an) = i.7.as_deref_mut()
+                && an.get("hold_hands") != 0.0
+            {
+                an.set("hold_hands", 0.0);
+            }
+        }
+    }
     // The street this step: who is walking where, for stepping round and giving way.
     if !law.passing.quiet {
         let players: Vec<(Entity, DVec3, Vec3)> = law
@@ -8549,6 +8615,12 @@ pub(crate) fn live_days(
                                 );
                             }
                         }
+                    }
+                    // Hand in hand: the grown-up at the child's pace, the child at its side.
+                    v = law.hands.lead_velocity(me, v);
+                    if let Some((fv, way)) = law.hands.follow_velocity(me, pos, walk * 1.4) {
+                        v = fv;
+                        look = way.or(look);
                     }
                     *intent = MoveIntent {
                         direction: v / run,

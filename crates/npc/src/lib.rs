@@ -45,6 +45,7 @@ pub mod funeral;
 pub mod grenade;
 pub mod guard;
 pub mod habitat;
+pub mod hands;
 pub mod haul;
 pub mod hawker;
 pub mod hunt;
@@ -217,6 +218,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<street::Cookouts>()
             .init_resource::<daybench::Daybench>()
             .init_resource::<alms::Alms>()
+            .init_resource::<hands::Hands>()
             .init_resource::<cold::Cold>()
             .init_resource::<catch::Catch>()
             .init_resource::<snow::Snow>()
