@@ -686,6 +686,121 @@
      "rms": 0.015224
     }
    ]
+  },
+  {
+   "species": "slurp",
+   "calls": [
+    "slurp"
+   ],
+   "file": "audio/foley/table/vandale_slurp_512291.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 3.97,
+     "end": 4.47,
+     "rms": 0.002435
+    },
+    {
+     "start": 10.35,
+     "end": 10.86,
+     "rms": 0.003604
+    },
+    {
+     "start": 10.81,
+     "end": 11.3,
+     "rms": 0.00132
+    }
+   ]
+  },
+  {
+   "species": "slurp",
+   "calls": [
+    "slurp"
+   ],
+   "file": "audio/foley/table/anton_slurp_8632.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 6.06,
+     "end": 6.66,
+     "rms": 0.002609
+    },
+    {
+     "start": 6.51,
+     "end": 6.9,
+     "rms": 0.003972
+    },
+    {
+     "start": 12.91,
+     "end": 13.28,
+     "rms": 0.002075
+    },
+    {
+     "start": 13.75,
+     "end": 14.8,
+     "rms": 0.01982
+    }
+   ]
+  },
+  {
+   "species": "slurp",
+   "calls": [
+    "slurp"
+   ],
+   "file": "audio/foley/table/redcheek_slurp_251984.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 5.38,
+     "end": 6.52,
+     "rms": 0.00759
+    },
+    {
+     "start": 8.52,
+     "end": 9.03,
+     "rms": 0.018519
+    },
+    {
+     "start": 10.38,
+     "end": 10.85,
+     "rms": 0.013897
+    },
+    {
+     "start": 17.47,
+     "end": 18.2,
+     "rms": 0.004208
+    },
+    {
+     "start": 25.81,
+     "end": 26.67,
+     "rms": 0.00655
+    },
+    {
+     "start": 28.88,
+     "end": 29.35,
+     "rms": 0.01831
+    }
+   ]
+  },
+  {
+   "species": "slurp",
+   "calls": [
+    "slurp"
+   ],
+   "file": "audio/foley/table/fthgurdy_slurp_528195.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 0.85,
+     "rms": 0.002755
+    },
+    {
+     "start": 4.2,
+     "end": 4.8,
+     "rms": 0.004611
+    }
+   ]
   }
  ]
 }

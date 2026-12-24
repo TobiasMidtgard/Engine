@@ -1514,6 +1514,251 @@
      "rms": 0.044536
     }
    ]
+  },
+  {
+   "species": "chop",
+   "calls": [
+    "chop"
+   ],
+   "file": "audio/foley/combat/kyles_chop_452554.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.132652
+    }
+   ]
+  },
+  {
+   "species": "chop",
+   "calls": [
+    "chop"
+   ],
+   "file": "audio/foley/combat/eminyildirim_chop_553391.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.9,
+     "rms": 0.100775
+    },
+    {
+     "start": 2.15,
+     "end": 2.66,
+     "rms": 0.102302
+    }
+   ]
+  },
+  {
+   "species": "chop",
+   "calls": [
+    "chop"
+   ],
+   "file": "audio/foley/combat/yadronoff_chop_320377.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.31,
+     "end": 0.86,
+     "rms": 0.024085
+    },
+    {
+     "start": 2.55,
+     "end": 3.11,
+     "rms": 0.026605
+    },
+    {
+     "start": 3.7,
+     "end": 4.25,
+     "rms": 0.02154
+    },
+    {
+     "start": 4.83,
+     "end": 5.38,
+     "rms": 0.022502
+    },
+    {
+     "start": 5.93,
+     "end": 6.48,
+     "rms": 0.021925
+    },
+    {
+     "start": 8.23,
+     "end": 8.79,
+     "rms": 0.023743
+    }
+   ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/combat/thecrow_br_wood_574444.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.36,
+     "rms": 0.087316
+    },
+    {
+     "start": 0.35,
+     "end": 0.95,
+     "rms": 0.087036
+    },
+    {
+     "start": 0.95,
+     "end": 1.55,
+     "rms": 0.056586
+    },
+    {
+     "start": 1.57,
+     "end": 1.89,
+     "rms": 0.123162
+    }
+   ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/combat/worthahep88_wood_319217.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.42,
+     "end": 0.88,
+     "rms": 0.045841
+    },
+    {
+     "start": 2.12,
+     "end": 2.58,
+     "rms": 0.059396
+    },
+    {
+     "start": 3.7,
+     "end": 4.32,
+     "rms": 0.042526
+    },
+    {
+     "start": 5.42,
+     "end": 6.04,
+     "rms": 0.055774
+    },
+    {
+     "start": 8.34,
+     "end": 8.82,
+     "rms": 0.048599
+    },
+    {
+     "start": 10.32,
+     "end": 10.8,
+     "rms": 0.04436
+    },
+    {
+     "start": 11.94,
+     "end": 12.48,
+     "rms": 0.056986
+    },
+    {
+     "start": 13.51,
+     "end": 13.99,
+     "rms": 0.058659
+    },
+    {
+     "start": 15.43,
+     "end": 15.92,
+     "rms": 0.063288
+    },
+    {
+     "start": 17.41,
+     "end": 17.87,
+     "rms": 0.050642
+    },
+    {
+     "start": 19.16,
+     "end": 19.65,
+     "rms": 0.055029
+    },
+    {
+     "start": 20.95,
+     "end": 21.44,
+     "rms": 0.055756
+    }
+   ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/combat/danielardot_wood_608254.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.76,
+     "end": 2.2,
+     "rms": 0.081419
+    },
+    {
+     "start": 2.27,
+     "end": 2.69,
+     "rms": 0.035569
+    },
+    {
+     "start": 2.76,
+     "end": 3.21,
+     "rms": 0.084345
+    },
+    {
+     "start": 5.09,
+     "end": 5.53,
+     "rms": 0.088116
+    },
+    {
+     "start": 5.62,
+     "end": 6.05,
+     "rms": 0.08636
+    },
+    {
+     "start": 6.13,
+     "end": 6.58,
+     "rms": 0.089367
+    },
+    {
+     "start": 8.4,
+     "end": 8.85,
+     "rms": 0.090995
+    },
+    {
+     "start": 8.92,
+     "end": 9.33,
+     "rms": 0.026607
+    },
+    {
+     "start": 9.44,
+     "end": 9.88,
+     "rms": 0.051026
+    },
+    {
+     "start": 12.11,
+     "end": 12.55,
+     "rms": 0.042124
+    },
+    {
+     "start": 12.62,
+     "end": 13.07,
+     "rms": 0.047148
+    },
+    {
+     "start": 15.5,
+     "end": 15.95,
+     "rms": 0.083581
+    }
+   ]
   }
  ]
 }

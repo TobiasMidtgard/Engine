@@ -319,6 +319,86 @@
      "rms": 0.028639
     }
    ]
+  },
+  {
+   "species": "kneel",
+   "calls": [
+    "kneel"
+   ],
+   "file": "audio/foley/afield/josecruz98_kneel_393021.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.22,
+     "rms": 0.034004
+    }
+   ]
+  },
+  {
+   "species": "kneel",
+   "calls": [
+    "kneel"
+   ],
+   "file": "audio/foley/afield/usamah_kneel_464995.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 1.58,
+     "end": 2.45,
+     "rms": 0.005153
+    },
+    {
+     "start": 7.91,
+     "end": 8.98,
+     "rms": 0.002581
+    },
+    {
+     "start": 9.83,
+     "end": 10.68,
+     "rms": 0.003125
+    },
+    {
+     "start": 13.45,
+     "end": 14.27,
+     "rms": 0.004689
+    },
+    {
+     "start": 19.89,
+     "end": 20.82,
+     "rms": 0.004219
+    }
+   ]
+  },
+  {
+   "species": "kneel",
+   "calls": [
+    "kneel"
+   ],
+   "file": "audio/foley/afield/punpcklbw_kneel_195004.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.349,
+     "rms": 0.110691
+    }
+   ]
+  },
+  {
+   "species": "kneel",
+   "calls": [
+    "kneel"
+   ],
+   "file": "audio/foley/afield/juand20_kneel_392490.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.374,
+     "rms": 0.009085
+    }
+   ]
   }
  ]
 }

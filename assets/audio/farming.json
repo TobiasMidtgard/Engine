@@ -412,6 +412,96 @@
      "rms": 0.011056
     }
    ]
+  },
+  {
+   "species": "straw",
+   "calls": [
+    "straw"
+   ],
+   "file": "audio/foley/farming/craigsmith_straw_481857.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 0.94,
+     "rms": 0.024783
+    },
+    {
+     "start": 0.94,
+     "end": 1.42,
+     "rms": 0.031658
+    },
+    {
+     "start": 1.68,
+     "end": 2.16,
+     "rms": 0.036949
+    },
+    {
+     "start": 2.59,
+     "end": 3.07,
+     "rms": 0.0338
+    },
+    {
+     "start": 3.21,
+     "end": 3.61,
+     "rms": 0.040178
+    },
+    {
+     "start": 14.6,
+     "end": 15.06,
+     "rms": 0.023728
+    },
+    {
+     "start": 15.85,
+     "end": 16.33,
+     "rms": 0.023044
+    },
+    {
+     "start": 19.24,
+     "end": 19.67,
+     "rms": 0.036533
+    },
+    {
+     "start": 19.55,
+     "end": 20.03,
+     "rms": 0.03475
+    },
+    {
+     "start": 20.4,
+     "end": 20.82,
+     "rms": 0.033344
+    }
+   ]
+  },
+  {
+   "species": "straw",
+   "calls": [
+    "straw"
+   ],
+   "file": "audio/foley/farming/bonginkosimakhubu190225_straw_542690.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 3.12,
+     "end": 3.6,
+     "rms": 0.013758
+    },
+    {
+     "start": 7.66,
+     "end": 8.14,
+     "rms": 0.012874
+    },
+    {
+     "start": 12.44,
+     "end": 12.92,
+     "rms": 0.028645
+    },
+    {
+     "start": 15.32,
+     "end": 15.8,
+     "rms": 0.021308
+    }
+   ]
   }
  ]
 }

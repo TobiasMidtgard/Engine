@@ -275,6 +275,166 @@
      "rms": 0.040556
     }
    ]
+  },
+  {
+   "species": "tile_slide",
+   "calls": [
+    "tile_slide"
+   ],
+   "file": "audio/foley/roofs/onehugeeye_tile_slide_511334.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.92,
+     "end": 2.07,
+     "rms": 0.015082
+    },
+    {
+     "start": 4.17,
+     "end": 5.02,
+     "rms": 0.017693
+    },
+    {
+     "start": 6.3,
+     "end": 7.11,
+     "rms": 0.02611
+    },
+    {
+     "start": 8.36,
+     "end": 9.6,
+     "rms": 0.030786
+    },
+    {
+     "start": 10.65,
+     "end": 11.88,
+     "rms": 0.076237
+    },
+    {
+     "start": 13.84,
+     "end": 15.63,
+     "rms": 0.023545
+    },
+    {
+     "start": 17.13,
+     "end": 18.75,
+     "rms": 0.047506
+    },
+    {
+     "start": 20.22,
+     "end": 22.0,
+     "rms": 0.042595
+    }
+   ]
+  },
+  {
+   "species": "tile_slide",
+   "calls": [
+    "tile_slide"
+   ],
+   "file": "audio/foley/roofs/daenerys_tile_slide_260728.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 8.87,
+     "end": 9.57,
+     "rms": 0.015051
+    },
+    {
+     "start": 15.59,
+     "end": 16.2,
+     "rms": 0.056723
+    },
+    {
+     "start": 25.13,
+     "end": 25.76,
+     "rms": 0.029181
+    },
+    {
+     "start": 25.87,
+     "end": 26.73,
+     "rms": 0.127422
+    },
+    {
+     "start": 26.43,
+     "end": 27.08,
+     "rms": 0.127422
+    }
+   ]
+  },
+  {
+   "species": "tile_slide",
+   "calls": [
+    "tile_slide"
+   ],
+   "file": "audio/foley/roofs/mars_98_tile_slide_445039.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.64,
+     "end": 1.38,
+     "rms": 0.07705
+    },
+    {
+     "start": 4.81,
+     "end": 5.57,
+     "rms": 0.088191
+    },
+    {
+     "start": 5.16,
+     "end": 5.85,
+     "rms": 0.088191
+    },
+    {
+     "start": 8.75,
+     "end": 9.53,
+     "rms": 0.02415
+    },
+    {
+     "start": 11.59,
+     "end": 12.34,
+     "rms": 0.077697
+    },
+    {
+     "start": 11.94,
+     "end": 12.71,
+     "rms": 0.039598
+    },
+    {
+     "start": 15.49,
+     "end": 16.25,
+     "rms": 0.06999
+    },
+    {
+     "start": 19.36,
+     "end": 20.08,
+     "rms": 0.096658
+    },
+    {
+     "start": 23.44,
+     "end": 24.12,
+     "rms": 0.019582
+    },
+    {
+     "start": 26.17,
+     "end": 26.99,
+     "rms": 0.041895
+    }
+   ]
+  },
+  {
+   "species": "tile_slide",
+   "calls": [
+    "tile_slide"
+   ],
+   "file": "audio/foley/roofs/wim_tile_slide_25064.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 1.7,
+     "end": 3.0,
+     "rms": 0.038663
+    }
+   ]
   }
  ]
 }

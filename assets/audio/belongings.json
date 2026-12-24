@@ -1476,6 +1476,81 @@
      "rms": 0.100305
     }
    ]
+  },
+  {
+   "species": "bag",
+   "calls": [
+    "bag"
+   ],
+   "file": "audio/foley/pack/vintage2005_bag_435534.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.82,
+     "end": 1.32,
+     "rms": 0.001952
+    },
+    {
+     "start": 6.63,
+     "end": 7.3,
+     "rms": 0.003754
+    },
+    {
+     "start": 11.97,
+     "end": 12.68,
+     "rms": 0.002108
+    }
+   ]
+  },
+  {
+   "species": "bag",
+   "calls": [
+    "bag"
+   ],
+   "file": "audio/foley/pack/vckhaze_bag_380701.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.75,
+     "rms": 0.074186
+    },
+    {
+     "start": 0.8,
+     "end": 1.85,
+     "rms": 0.058054
+    }
+   ]
+  },
+  {
+   "species": "bag",
+   "calls": [
+    "bag"
+   ],
+   "file": "audio/foley/pack/gneube_bag_315838.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.87,
+     "rms": 0.018152
+    }
+   ]
+  },
+  {
+   "species": "bag",
+   "calls": [
+    "bag"
+   ],
+   "file": "audio/foley/pack/detamine_bag_458373.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.405,
+     "rms": 0.015766
+    }
+   ]
   }
  ]
 }

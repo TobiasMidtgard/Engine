@@ -336,6 +336,66 @@
      "rms": 0.127888
     }
    ]
+  },
+  {
+   "species": "sack_lift",
+   "calls": [
+    "sack_lift"
+   ],
+   "file": "audio/foley/haul/launchsite_sack_lift_623691.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 2.7,
+     "rms": 0.096532
+    }
+   ]
+  },
+  {
+   "species": "sack_lift",
+   "calls": [
+    "sack_lift"
+   ],
+   "file": "audio/foley/haul/launchsite_sack_lift_623692.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.85,
+     "end": 3.0,
+     "rms": 0.013961
+    }
+   ]
+  },
+  {
+   "species": "sack_lift",
+   "calls": [
+    "sack_lift"
+   ],
+   "file": "audio/foley/haul/f_m_audio_sack_lift_547583.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.9,
+     "rms": 0.053002
+    },
+    {
+     "start": 1.6,
+     "end": 2.5,
+     "rms": 0.048737
+    },
+    {
+     "start": 3.25,
+     "end": 4.3,
+     "rms": 0.08618
+    },
+    {
+     "start": 5.05,
+     "end": 5.58,
+     "rms": 0.10173
+    }
+   ]
   }
  ]
 }

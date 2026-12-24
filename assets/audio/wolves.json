@@ -28,6 +28,136 @@
      "snr": 13.9
     }
    ]
+  },
+  {
+   "species": "paws",
+   "calls": [
+    "paws"
+   ],
+   "file": "audio/foley/wolves/melle_teich_paws_628400.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.9,
+     "rms": 0.004843
+    },
+    {
+     "start": 1.9,
+     "end": 3.5,
+     "rms": 0.004548
+    },
+    {
+     "start": 3.5,
+     "end": 5.1,
+     "rms": 0.00491
+    },
+    {
+     "start": 5.1,
+     "end": 6.7,
+     "rms": 0.004287
+    },
+    {
+     "start": 6.7,
+     "end": 8.3,
+     "rms": 0.004437
+    },
+    {
+     "start": 8.3,
+     "end": 9.9,
+     "rms": 0.005447
+    },
+    {
+     "start": 9.9,
+     "end": 11.5,
+     "rms": 0.003866
+    },
+    {
+     "start": 11.5,
+     "end": 13.1,
+     "rms": 0.004358
+    },
+    {
+     "start": 13.1,
+     "end": 14.7,
+     "rms": 0.004271
+    },
+    {
+     "start": 14.7,
+     "end": 16.3,
+     "rms": 0.004192
+    }
+   ]
+  },
+  {
+   "species": "paws",
+   "calls": [
+    "paws"
+   ],
+   "file": "audio/foley/wolves/wintuh_paws_471837.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.1,
+     "rms": 0.010482
+    },
+    {
+     "start": 2.1,
+     "end": 3.7,
+     "rms": 0.004012
+    },
+    {
+     "start": 3.7,
+     "end": 5.3,
+     "rms": 0.004413
+    },
+    {
+     "start": 5.3,
+     "end": 6.9,
+     "rms": 0.003543
+    },
+    {
+     "start": 6.9,
+     "end": 8.5,
+     "rms": 0.00343
+    },
+    {
+     "start": 8.5,
+     "end": 10.1,
+     "rms": 0.001949
+    },
+    {
+     "start": 10.1,
+     "end": 11.7,
+     "rms": 0.005073
+    },
+    {
+     "start": 11.7,
+     "end": 13.3,
+     "rms": 0.002707
+    }
+   ]
+  },
+  {
+   "species": "paws",
+   "calls": [
+    "paws"
+   ],
+   "file": "audio/foley/wolves/ivolipa_paws_260248.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 1.4,
+     "end": 3.0,
+     "rms": 0.003486
+    },
+    {
+     "start": 3.0,
+     "end": 4.6,
+     "rms": 0.00745
+    }
+   ]
   }
  ]
 }

@@ -1065,6 +1065,96 @@
      "rms": 0.070166
     }
    ]
+  },
+  {
+   "species": "pant_m",
+   "calls": [
+    "pant_m"
+   ],
+   "file": "audio/foley/needs/artmasterrich_pant_m_345435.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.2,
+     "rms": 0.03823
+    },
+    {
+     "start": 2.2,
+     "end": 4.38,
+     "rms": 0.034709
+    }
+   ]
+  },
+  {
+   "species": "pant_m",
+   "calls": [
+    "pant_m"
+   ],
+   "file": "audio/foley/needs/artmasterrich_pant_m_345464.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.4,
+     "rms": 0.045983
+    },
+    {
+     "start": 3.4,
+     "end": 6.79,
+     "rms": 0.040928
+    }
+   ]
+  },
+  {
+   "species": "yawn_m",
+   "calls": [
+    "yawn_m"
+   ],
+   "file": "audio/foley/needs/drfortyseven_yawn_m_240139.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 3.0,
+     "rms": 0.095322
+    }
+   ]
+  },
+  {
+   "species": "yawn_m",
+   "calls": [
+    "yawn_m"
+   ],
+   "file": "audio/foley/needs/pfranzen_yawn_m_413545.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 2.0,
+     "rms": 0.02482
+    },
+    {
+     "start": 3.3,
+     "end": 5.3,
+     "rms": 0.012813
+    }
+   ]
+  },
+  {
+   "species": "yawn_m",
+   "calls": [
+    "yawn_m"
+   ],
+   "file": "audio/foley/needs/alegemaate_yawn_m_364695.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.86,
+     "rms": 0.08883
+    }
+   ]
   }
  ]
 }

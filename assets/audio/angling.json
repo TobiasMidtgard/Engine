@@ -635,6 +635,66 @@
      "rms": 0.033713
     }
    ]
+  },
+  {
+   "species": "cast",
+   "calls": [
+    "cast"
+   ],
+   "file": "audio/foley/angling/paulprit_cast_529665.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.11,
+     "rms": 0.040542
+    }
+   ]
+  },
+  {
+   "species": "cast",
+   "calls": [
+    "cast"
+   ],
+   "file": "audio/foley/angling/mrthenoronha_cast_371313.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.18,
+     "end": 0.71,
+     "rms": 0.014989
+    },
+    {
+     "start": 0.64,
+     "end": 1.18,
+     "rms": 0.017186
+    },
+    {
+     "start": 2.62,
+     "end": 3.21,
+     "rms": 0.061967
+    },
+    {
+     "start": 4.02,
+     "end": 4.58,
+     "rms": 0.028387
+    },
+    {
+     "start": 5.23,
+     "end": 5.8,
+     "rms": 0.07501
+    },
+    {
+     "start": 14.73,
+     "end": 15.27,
+     "rms": 0.017525
+    },
+    {
+     "start": 15.89,
+     "end": 16.47,
+     "rms": 0.02216
+    }
+   ]
   }
  ]
 }

@@ -14914,3 +14914,376 @@ sha256 = "9f9547c61672f2fa5ef87092dbdd035233ece5e7179f24ac4c3adc79a894a811"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/DelonOW/sounds/491071/"
 author = "DelonOW"
+
+# More takes for groans, slurps, sacks, paws, panting, yawns, casts, roof tiles, torches, pigeons, straw, axes, bags, staffs and kneeling
+# Variety (groan_m): A man groaning in pain.
+[[file]]
+path = "audio/foley/stealth/vmgraw_groan_m_257706.ogg"
+url = "https://cdn.freesound.org/previews/257/257706_4028838-hq.ogg"
+sha256 = "558898b242b2abd8941aa50d3f4a594d070c9b9c1cabf47867dbe864211b185e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vmgraw/sounds/257706/"
+author = "vmgraw"
+# Variety (groan_m): A long male groan.
+[[file]]
+path = "audio/foley/stealth/ivan_bjorkman_groan_m_457449.ogg"
+url = "https://cdn.freesound.org/previews/457/457449_8605152-hq.ogg"
+sha256 = "a4c6735c45ce9e84aca83fe4cdb3d20a5437ef48d7f9ce9bd1cbf61a7627a529"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ivan_Bjorkman/sounds/457449/"
+author = "Ivan_Bjorkman"
+# Variety (slurp): Slurping while drinking tea.
+[[file]]
+path = "audio/foley/table/vandale_slurp_512291.ogg"
+url = "https://cdn.freesound.org/previews/512/512291_1934086-hq.ogg"
+sha256 = "2bc5585fbf70a88d2f6d8e97771b3085320b497d3c3c4bb0877093d08d379389"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vandale/sounds/512291/"
+author = "vandale"
+# Variety (slurp): Slurping coffee.
+[[file]]
+path = "audio/foley/table/redcheek_slurp_251984.ogg"
+url = "https://cdn.freesound.org/previews/251/251984_3943504-hq.ogg"
+sha256 = "21ca9b7bc43cd0a2dc4b22d874425b007b8675240f7d2203925740bff62cbc63"
+license = "CC0-1.0"
+source = "https://freesound.org/people/redcheek/sounds/251984/"
+author = "redcheek"
+# Variety (slurp): A slurp of tea and a lip smack.
+[[file]]
+path = "audio/foley/table/fthgurdy_slurp_528195.ogg"
+url = "https://cdn.freesound.org/previews/528/528195_3302313-hq.ogg"
+sha256 = "4f044fa46e1966413f57ccde7bd810b2eaa7748c25c63da02e75f0fdda6b5745"
+license = "CC0-1.0"
+source = "https://freesound.org/people/fthgurdy/sounds/528195/"
+author = "fthgurdy"
+# Variety (slurp): A man slurping water, anechoic.
+[[file]]
+path = "audio/foley/table/anton_slurp_8632.ogg"
+url = "https://cdn.freesound.org/previews/8/8632_58-hq.ogg"
+sha256 = "5af0c13d429a7b9d2315cb6125f73a9099b9bda893fb0f8ccfb3227eb8b23b07"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Anton/sounds/8632/"
+author = "Anton"
+# Variety (sack_lift): A sandbag picked up and dropped.
+[[file]]
+path = "audio/foley/haul/launchsite_sack_lift_623691.ogg"
+url = "https://cdn.freesound.org/previews/623/623691_7281605-hq.ogg"
+sha256 = "ad3e893e93dae7e803422cfcc0fbe4471c46e749f978329de330724243986903"
+license = "CC0-1.0"
+source = "https://freesound.org/people/launchsite/sounds/623691/"
+author = "launchsite"
+# Variety (sack_lift): A sandbag dragged over stone.
+[[file]]
+path = "audio/foley/haul/launchsite_sack_lift_623692.ogg"
+url = "https://cdn.freesound.org/previews/623/623692_7281605-hq.ogg"
+sha256 = "d0941af6637a33b3d9a1fd1bd9fb57c45ec337ec2e8aa145b8403f346f51d81a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/launchsite/sounds/623692/"
+author = "launchsite"
+# Variety (sack_lift): A compost bag dropped on a floor.
+[[file]]
+path = "audio/foley/haul/f_m_audio_sack_lift_547583.ogg"
+url = "https://cdn.freesound.org/previews/547/547583_7805242-hq.ogg"
+sha256 = "3191c6eb9862dac34d63e277f10d5929717bf6c1309684c8b0f18c0a8c2df1da"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/F.M.Audio/sounds/547583/"
+author = "F.M.Audio"
+# Variety (paws): Animal paw steps on dry forest leaves.
+[[file]]
+path = "audio/foley/wolves/melle_teich_paws_628400.ogg"
+url = "https://cdn.freesound.org/previews/628/628400_12013381-hq.ogg"
+sha256 = "f0427a475964599cc839ae4418fd449c5b5c1237168115b006ad2147ad1238f4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/melle_teich/sounds/628400/"
+author = "melle_teich"
+# Variety (paws): Foley paws walking in dirt.
+[[file]]
+path = "audio/foley/wolves/wintuh_paws_471837.ogg"
+url = "https://cdn.freesound.org/previews/471/471837_9930452-hq.ogg"
+sha256 = "59615491b70f708fa9237a91eda2af2036a8093c5bbce65da535f0ba00010a86"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wintuh/sounds/471837/"
+author = "wintuh"
+# Variety (paws): A dog sniffing and walking in grass.
+[[file]]
+path = "audio/foley/wolves/ivolipa_paws_260248.ogg"
+url = "https://cdn.freesound.org/previews/260/260248_3474310-hq.ogg"
+sha256 = "d8a26ccbb8a2932b0b8bf4ddbf71e75ec10ec8409c233c0602185ba5a531e647"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ivolipa/sounds/260248/"
+author = "ivolipa"
+# Variety (paws): A fox's steps on grass.
+# Variety (pant_m): A man panting heavily.
+# Variety (pant_m): A man panting fast.
+[[file]]
+path = "audio/foley/needs/artmasterrich_pant_m_345435.ogg"
+url = "https://cdn.freesound.org/previews/345/345435_4038846-hq.ogg"
+sha256 = "2e97ae030123a6b696ac67167ecb95cf887ab0e46b4f8cb114d3273c2ebd49b8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Artmasterrich/sounds/345435/"
+author = "Artmasterrich"
+# Variety (pant_m): A man panting, medium pace.
+[[file]]
+path = "audio/foley/needs/artmasterrich_pant_m_345464.ogg"
+url = "https://cdn.freesound.org/previews/345/345464_4038846-hq.ogg"
+sha256 = "283a930f2edc42fb038765dcaa359f7d0420dc5b9a7ccb27cdd48e477a5d540c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Artmasterrich/sounds/345464/"
+author = "Artmasterrich"
+# Variety (yawn_m): A tired man yawning.
+[[file]]
+path = "audio/foley/needs/drfortyseven_yawn_m_240139.ogg"
+url = "https://cdn.freesound.org/previews/240/240139_729251-hq.ogg"
+sha256 = "7582a890c7f8c0f5b2b3d1e7199105f3c84355c41e14f63ff92666b9002a0466"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DrFortyseven/sounds/240139/"
+author = "DrFortyseven"
+# Variety (yawn_m): A man yawning on waking.
+[[file]]
+path = "audio/foley/needs/pfranzen_yawn_m_413545.ogg"
+url = "https://cdn.freesound.org/previews/413/413545_3482490-hq.ogg"
+sha256 = "ff176f3b5ead94c89f408be27fabb7a378e44a9880c0a77197684e7018eb86a8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/pfranzen/sounds/413545/"
+author = "pfranzen"
+# Variety (yawn_m): A short yawn.
+[[file]]
+path = "audio/foley/needs/alegemaate_yawn_m_364695.ogg"
+url = "https://cdn.freesound.org/previews/364/364695_2531187-hq.ogg"
+sha256 = "814428b47c2a80e3a88d9500e0bb2e4e7eed90ba40814b39dfee4036a98e545f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alegemaate/sounds/364695/"
+author = "alegemaate"
+# Variety (cast): A fly-rod cast.
+[[file]]
+path = "audio/foley/angling/paulprit_cast_529665.ogg"
+url = "https://cdn.freesound.org/previews/529/529665_8682843-hq.ogg"
+sha256 = "1c43cc1ebf30c099ae282092c0b9ca0cb96d2b594c6813f5aa67e597e0c72d61"
+license = "CC0-1.0"
+source = "https://freesound.org/people/paulprit/sounds/529665/"
+author = "paulprit"
+# Variety (cast): Swings of a bamboo fishing rod.
+[[file]]
+path = "audio/foley/angling/mrthenoronha_cast_371313.ogg"
+url = "https://cdn.freesound.org/previews/371/371313_2402876-hq.ogg"
+sha256 = "7eb0ef75c59aa1a2e9b8de38e76c1c4a912d1a6f916c7c51d7439ce08c20a82a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mrthenoronha/sounds/371313/"
+author = "Mrthenoronha"
+# Variety (tile_slide): Two ceramic tiles scraped over each other.
+[[file]]
+path = "audio/foley/roofs/onehugeeye_tile_slide_511334.ogg"
+url = "https://cdn.freesound.org/previews/511/511334_562829-hq.ogg"
+sha256 = "fdbca1deb30a71d09346e64a888d59e5617d69713c8f151b363bdd90d340c71b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/onehugeeye/sounds/511334/"
+author = "onehugeeye"
+# Variety (tile_slide): Slate pieces moved and scraped.
+[[file]]
+path = "audio/foley/roofs/daenerys_tile_slide_260728.ogg"
+url = "https://cdn.freesound.org/previews/260/260728_1571715-hq.ogg"
+sha256 = "dcdec20ab010e6a54eb90734f472f27bb6946dcdfb7501876166e680471fde49"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/daenerys/sounds/260728/"
+author = "daenerys"
+# Variety (tile_slide): Two roof tiles dropped on wood.
+[[file]]
+path = "audio/foley/roofs/mars_98_tile_slide_445039.ogg"
+url = "https://cdn.freesound.org/previews/445/445039_8288383-hq.ogg"
+sha256 = "3ce95b5cf754bfd4dd1af524448edf85bf87b31d8a51eb53bb2f49d1ebb9b48e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/mars_98/sounds/445039/"
+author = "mars_98"
+# Variety (tile_slide): Old roof tiles thrown into a container.
+[[file]]
+path = "audio/foley/roofs/wim_tile_slide_25064.ogg"
+url = "https://cdn.freesound.org/previews/25/25064_22241-hq.ogg"
+sha256 = "c5fbcbe71ed2c6290cd8a68a1bc4c6301acb9a3e2201f04177a7f4246ebcb88d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/WIM/sounds/25064/"
+author = "WIM"
+# Variety (torch_light): Whoosh of a fire being lit.
+[[file]]
+path = "audio/foley/torch/kingsrow_torch_light_181577.ogg"
+url = "https://cdn.freesound.org/previews/181/181577_1857065-hq.ogg"
+sha256 = "b8fb2ad933f0f317995b5ae33f1112fa7ec5eaab494a7499876aa9f1762d00b3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kingsrow/sounds/181577/"
+author = "kingsrow"
+# Variety (torch_light): A torch lit with a match.
+[[file]]
+path = "audio/foley/torch/sidequesting_torch_light_491178.ogg"
+url = "https://cdn.freesound.org/previews/491/491178_10247258-hq.ogg"
+sha256 = "15169e4daaf2baf5761bdbe46bc543ba943a59594dd50c9a397525379bf680ef"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sidequesting/sounds/491178/"
+author = "sidequesting"
+# Variety (torch_light): Fire whoosh takes.
+[[file]]
+path = "audio/foley/torch/eminyildirim_torch_light_608895.ogg"
+url = "https://cdn.freesound.org/previews/608/608895_10912485-hq.ogg"
+sha256 = "8f14055d9a4cc23eff54660cb078c7d302dbd328fbce5f0179333ef9ccdd61d4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/608895/"
+author = "EminYILDIRIM"
+# Variety (torch_light): A flame flaring up on a cardboard box.
+[[file]]
+path = "audio/foley/torch/grimgrum_torch_light_412558.ogg"
+url = "https://cdn.freesound.org/previews/412/412558_6031117-hq.ogg"
+sha256 = "9de3909d8e5a45b7d3abdf203a74f21e02996ab2ef5a938f61140684ceadefa6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/GrimGrum/sounds/412558/"
+author = "GrimGrum"
+# Variety (pigeon_pass): A single pigeon flying, wing whistle.
+[[file]]
+path = "audio/foley/wings/5ro4_pigeon_pass_611106.ogg"
+url = "https://cdn.freesound.org/previews/611/611106_1629501-hq.ogg"
+sha256 = "e87a33a896545d21388d6eedbad446e9606ee13af0f99609f83fbf6fd81a40f7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/5ro4/sounds/611106/"
+author = "5ro4"
+# Variety (pigeon_pass): Pigeons flying.
+[[file]]
+path = "audio/foley/wings/mcmikai_pigeon_pass_532180.ogg"
+url = "https://cdn.freesound.org/previews/532/532180_9735871-hq.ogg"
+sha256 = "961db1cb74a2abbf3fb9e446f449189e682d2c9d93fada4f8f8e864dfbf84b12"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mcmikai/sounds/532180/"
+author = "mcmikai"
+# Variety (pigeon_pass): Pigeons fluttering in a plaza.
+[[file]]
+path = "audio/foley/wings/dobroide_pigeon_pass_24640.ogg"
+url = "https://cdn.freesound.org/previews/24/24640_8043-hq.ogg"
+sha256 = "e930b5e93d65e4266ff6729c0a8b4a41a82b791cdbc83e51c516092a03da693d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/24640/"
+author = "dobroide"
+# Variety (straw): Straw handled, crackles.
+[[file]]
+path = "audio/foley/farming/craigsmith_straw_481857.ogg"
+url = "https://cdn.freesound.org/previews/481/481857_2524442-hq.ogg"
+sha256 = "4ce5a489fa7f1bed08132acb3512dda0e537d852634bbf4d261cefb33876bad9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481857/"
+author = "craigsmith"
+# Variety (straw): A foot rubbing a straw-leaf bush.
+[[file]]
+path = "audio/foley/farming/bonginkosimakhubu190225_straw_542690.ogg"
+url = "https://cdn.freesound.org/previews/542/542690_10965995-hq.ogg"
+sha256 = "e1f80f3c520a229e05e0fff28c9f1c06b6f4f7b45abbcd9667ce4a49cb352bb1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BonginkosiMakhubu190225/sounds/542690/"
+author = "BonginkosiMakhubu190225"
+# Variety (chop): A single axe chop into wood.
+[[file]]
+path = "audio/foley/combat/kyles_chop_452554.ogg"
+url = "https://cdn.freesound.org/previews/452/452554_612689-hq.ogg"
+sha256 = "f93ab7ea1dde5fbf4c1fb2df14888d822796f8ea3ad0d158a502494288d98f68"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/452554/"
+author = "kyles"
+# Variety (chop): Axe chopping wood.
+[[file]]
+path = "audio/foley/combat/eminyildirim_chop_553391.ogg"
+url = "https://cdn.freesound.org/previews/553/553391_10912485-hq.ogg"
+sha256 = "0c579916ce51dc3c268d2d3aedbc878dca9c63295170d644dd7a5a28d25c36c6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/553391/"
+author = "EminYILDIRIM"
+# Variety (chop): A few axe hits.
+[[file]]
+path = "audio/foley/combat/yadronoff_chop_320377.ogg"
+url = "https://cdn.freesound.org/previews/320/320377_4808818-hq.ogg"
+sha256 = "dae6d7153b112816a75f250b202837d501d28f6929d930f50d3d89328c023cff"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/yadronoff/sounds/320377/"
+author = "yadronoff"
+# Variety (chop): A hatchet striking a log.
+# Variety (bag): A leather bag dropped and picked up.
+[[file]]
+path = "audio/foley/pack/vintage2005_bag_435534.ogg"
+url = "https://cdn.freesound.org/previews/435/435534_4807538-hq.ogg"
+sha256 = "4ba28739c1b5b700b9542384e5be55aec476dde8ad2a8525c547d40feba4724d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vintage2005/sounds/435534/"
+author = "vintage2005"
+# Variety (bag): A canvas bag with metal buckles moved on dirt.
+[[file]]
+path = "audio/foley/pack/vckhaze_bag_380701.ogg"
+url = "https://cdn.freesound.org/previews/380/380701_167075-hq.ogg"
+sha256 = "63c46d089469810bd90262fba39a6258f86ac4f9374ac8ee25292ff470e24da8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vckhaze/sounds/380701/"
+author = "vckhaze"
+# Variety (bag): A leather bag dropped.
+[[file]]
+path = "audio/foley/pack/gneube_bag_315838.ogg"
+url = "https://cdn.freesound.org/previews/315/315838_5370566-hq.ogg"
+sha256 = "2dfcaceb8162ccc7f9955d7a4de930520e9bfc186358c2eeb3bd01234feed2e0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/gneube/sounds/315838/"
+author = "gneube"
+# Variety (bag): A cloth bag thump.
+[[file]]
+path = "audio/foley/pack/detamine_bag_458373.ogg"
+url = "https://cdn.freesound.org/previews/458/458373_6475289-hq.ogg"
+sha256 = "e1d0e60108ba1a72565fe897fed377d36bdb8ad6186027beaf609855e444062d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/detamine/sounds/458373/"
+author = "detamine"
+# Variety (wood): A quarterstaff hit.
+[[file]]
+path = "audio/foley/combat/thecrow_br_wood_574444.ogg"
+url = "https://cdn.freesound.org/previews/574/574444_12965133-hq.ogg"
+sha256 = "56997a53e46b334eb83ea2498a4d2465e1db831d7aa7b31d7ca822757516370e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/thecrow_br/sounds/574444/"
+author = "thecrow_br"
+# Variety (wood): Sticks hitting each other.
+[[file]]
+path = "audio/foley/combat/worthahep88_wood_319217.ogg"
+url = "https://cdn.freesound.org/previews/319/319217_3443504-hq.ogg"
+sha256 = "c447b0787b9be05dc6be2f160c712b1a9d1ccd1fcf823eafbc1ad5ec09fddc8a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/worthahep88/sounds/319217/"
+author = "worthahep88"
+# Variety (wood): Two wooden sticks hit together.
+[[file]]
+path = "audio/foley/combat/danielardot_wood_608254.ogg"
+url = "https://cdn.freesound.org/previews/608/608254_13213515-hq.ogg"
+sha256 = "7a672cee1289668e15e1699c4dfd9120d027116f47c799891a39fda72804ab2f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Danielardot/sounds/608254/"
+author = "Danielardot"
+# Variety (kneel): A soldier kneeling down.
+[[file]]
+path = "audio/foley/afield/josecruz98_kneel_393021.ogg"
+url = "https://cdn.freesound.org/previews/393/393021_7070690-hq.ogg"
+sha256 = "8e67fa91c3598067faa8297cb5cf6024c988f4e690429361db8b09d2fc620680"
+license = "CC0-1.0"
+source = "https://freesound.org/people/josecruz98/sounds/393021/"
+author = "josecruz98"
+# Variety (kneel): Crouching and standing in a long dress.
+[[file]]
+path = "audio/foley/afield/usamah_kneel_464995.ogg"
+url = "https://cdn.freesound.org/previews/464/464995_3765329-hq.ogg"
+sha256 = "9718208e9aadc56b6841b60bfc45f84f6473a4edb74891da2377bbd58878eedf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/usamah/sounds/464995/"
+author = "usamah"
+# Variety (kneel): A crouch with worn equipment.
+[[file]]
+path = "audio/foley/afield/punpcklbw_kneel_195004.ogg"
+url = "https://cdn.freesound.org/previews/195/195004_3628012-hq.ogg"
+sha256 = "e10af11f2f156f8b1244e3013f186ae7299ee011f924a8e905db94e362e276f1"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/punpcklbw/sounds/195004/"
+author = "punpcklbw"
+# Variety (kneel): A quick crouch.
+[[file]]
+path = "audio/foley/afield/juand20_kneel_392490.ogg"
+url = "https://cdn.freesound.org/previews/392/392490_7301889-hq.ogg"
+sha256 = "f1fce2f1829e4c3593ecefafd9e8766d40d2c78755bcfd2a6c19d02b5117db87"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JuanD20/sounds/392490/"
+author = "JuanD20"

@@ -335,6 +335,51 @@
      "rms": 0.050076
     }
    ]
+  },
+  {
+   "species": "pigeon_pass",
+   "calls": [
+    "pigeon_pass"
+   ],
+   "file": "audio/foley/wings/5ro4_pigeon_pass_611106.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.71,
+     "rms": 0.140594
+    }
+   ]
+  },
+  {
+   "species": "pigeon_pass",
+   "calls": [
+    "pigeon_pass"
+   ],
+   "file": "audio/foley/wings/mcmikai_pigeon_pass_532180.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 2.6,
+     "rms": 0.015586
+    }
+   ]
+  },
+  {
+   "species": "pigeon_pass",
+   "calls": [
+    "pigeon_pass"
+   ],
+   "file": "audio/foley/wings/dobroide_pigeon_pass_24640.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.5,
+     "end": 4.4,
+     "rms": 0.147079
+    }
+   ]
   }
  ]
 }

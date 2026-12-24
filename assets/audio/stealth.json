@@ -914,6 +914,36 @@
      "rms": 0.001501
     }
    ]
+  },
+  {
+   "species": "groan_m",
+   "calls": [
+    "groan_m"
+   ],
+   "file": "audio/foley/stealth/vmgraw_groan_m_257706.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 3.5,
+     "rms": 0.009211
+    }
+   ]
+  },
+  {
+   "species": "groan_m",
+   "calls": [
+    "groan_m"
+   ],
+   "file": "audio/foley/stealth/ivan_bjorkman_groan_m_457449.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.5,
+     "rms": 0.071132
+    }
+   ]
   }
  ]
 }

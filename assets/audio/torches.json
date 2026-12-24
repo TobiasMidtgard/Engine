@@ -324,6 +324,91 @@
      "rms": 0.05276
     }
    ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torch/kingsrow_torch_light_181577.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.6,
+     "end": 3.2,
+     "rms": 0.102781
+    }
+   ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torch/sidequesting_torch_light_491178.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.85,
+     "end": 3.0,
+     "rms": 0.101868
+    }
+   ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torch/eminyildirim_torch_light_608895.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.34,
+     "end": 1.48,
+     "rms": 0.015519
+    },
+    {
+     "start": 2.14,
+     "end": 4.19,
+     "rms": 0.026369
+    },
+    {
+     "start": 26.22,
+     "end": 26.97,
+     "rms": 0.037714
+    },
+    {
+     "start": 30.32,
+     "end": 31.22,
+     "rms": 0.027622
+    },
+    {
+     "start": 33.53,
+     "end": 34.54,
+     "rms": 0.040274
+    },
+    {
+     "start": 36.43,
+     "end": 38.38,
+     "rms": 0.076284
+    }
+   ]
+  },
+  {
+   "species": "torch_light",
+   "calls": [
+    "torch_light"
+   ],
+   "file": "audio/foley/torch/grimgrum_torch_light_412558.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 1.5,
+     "rms": 0.117085
+    }
+   ]
   }
  ]
 }
