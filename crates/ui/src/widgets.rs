@@ -500,6 +500,14 @@ pub struct Slider {
     /// Decimals shown in the value label (-1 = hide the label).
     pub decimals: i32,
     pub suffix: String,
+    /// What a double-click puts back (None: the value it first showed).
+    pub reset: Option<f32>,
+    /// The value label's width as last drawn (screen px): a click there types a number.
+    #[serde(skip)]
+    pub label_px: f32,
+    /// When the track was last clicked (real seconds), for the double-click.
+    #[serde(skip)]
+    pub clicked_at: f64,
 }
 
 impl Default for Slider {
@@ -512,21 +520,57 @@ impl Default for Slider {
             bind: String::new(),
             decimals: 2,
             suffix: String::new(),
+            reset: None,
+            label_px: 0.0,
+            clicked_at: -1.0,
         }
     }
 }
 
-/// Drag and keyboard adjustment of sliders; keeps them in sync with their bindings.
+impl Slider {
+    /// The value as its label shows it ("1200 kg/s").
+    pub fn label(&self) -> String {
+        format!(
+            "{:.*}{}",
+            self.decimals.max(0) as usize,
+            self.value,
+            self.suffix
+        )
+    }
+
+    /// The number in what was typed ("1200", "1,200 kg/s", "-0.5"), if any.
+    fn parse(typed: &str) -> Option<f32> {
+        let t: String = typed
+            .trim()
+            .chars()
+            .filter(|c| *c != ',' && *c != '_')
+            .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))
+            .collect();
+        t.parse::<f32>().ok().filter(|v| v.is_finite())
+    }
+}
+
+/// Drag and keyboard adjustment of sliders; keeps them in sync with their bindings. A click
+/// on the value label types an exact number (Enter keeps it, Escape drops it); a
+/// double-click on the track puts the first value back (or [`Slider::reset`]).
 pub fn sliders_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
-    let (pressed, cursor) = {
+    let (pressed, hit, cursor) = {
         let st = world.resource::<UiInputState>();
         (
             st.pressed.map(|(e, _)| e),
+            st.hit,
             world
                 .get_resource::<engine_input::Mouse>()
                 .and_then(|m| m.position),
         )
     };
+    let clicked = world
+        .get_resource::<engine_input::ButtonInput<engine_input::MouseButton>>()
+        .is_some_and(|b| b.just_pressed(engine_input::MouseButton::Left));
+    let now = world.resource::<Time>().real_elapsed_secs_f64();
+    let typing_in = world
+        .get_resource::<crate::gilt::field::Typing>()
+        .and_then(|t| t.field);
     let adjusts: Vec<(Entity, i32)> = crate::input::read_events(world, &mut seen)
         .iter()
         .filter_map(|e| match e {
@@ -548,13 +592,58 @@ pub fn sliders_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>
             value = v as f32;
         }
         let mut changed = false;
+        if s.reset.is_none()
+            && let Some(mut sl) = world.get_mut::<Slider>(e)
+        {
+            sl.reset = Some(value);
+        }
+        // Typing done (Enter, Escape or a click away): the number typed, if any, is kept.
+        if typing_in != Some(e)
+            && let Some(t) = world.get::<crate::gilt::field::TextField>(e).cloned()
+        {
+            world
+                .entity_mut(e)
+                .remove::<crate::gilt::field::TextField>();
+            if let Some(v) = Slider::parse(&t.value) {
+                value = v.clamp(s.min, s.max);
+                changed = true;
+            }
+        }
+        // Where the press landed: the value label (type a number) or the track.
+        let over_label = cursor
+            .zip(world.get::<ComputedNode>(e))
+            .is_some_and(|(p, c)| {
+                s.decimals >= 0 && s.label_px > 0.0 && p.x >= c.rect.x + c.rect.w - s.label_px
+            });
+        if clicked && hit == Some(e) && typing_in != Some(e) {
+            if over_label {
+                let shown = Slider { value, ..s.clone() };
+                let text = format!("{:.*}", shown.decimals.max(0) as usize, shown.value);
+                world.entity_mut(e).insert(crate::gilt::field::TextField {
+                    value: text,
+                    max_len: 16,
+                    ..Default::default()
+                });
+                crate::gilt::field::start_typing(world, e);
+            } else if now - s.clicked_at < 0.35 {
+                value = s.reset.unwrap_or(value).clamp(s.min, s.max);
+                changed = true;
+            }
+            if let Some(mut sl) = world.get_mut::<Slider>(e) {
+                sl.clicked_at = if over_label { -1.0 } else { now };
+            }
+        }
         if pressed == Some(e)
+            && !over_label
+            && typing_in != Some(e)
             && let Some(p) = cursor
             && let Some(c) = world.get::<ComputedNode>(e)
         {
             let px = world.resource::<crate::layout::UiViewport>().scale * c.scale;
             let track = content_rect(c, px);
-            let t = ((p.x - track.x) / track.w.max(1.0)).clamp(0.0, 1.0);
+            // The track stops short of the value label (as drawn).
+            let w = (track.w - s.label_px).max(1.0);
+            let t = ((p.x - track.x) / w).clamp(0.0, 1.0);
             let mut v = s.min + t * (s.max - s.min);
             if s.step > 0.0 {
                 v = (v / s.step).round() * s.step;
@@ -598,7 +687,40 @@ fn paint_slider(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let accent = world.resource::<Theme>().palette.accent;
     let c = world.get::<ComputedNode>(e).cloned().unwrap_or_default();
     let inner = content_rect(&c, ctx.px);
-    let label_w = if s.decimals >= 0 { 56.0 * ctx.px } else { 0.0 };
+    // The value label as wide as its words need ("1200 kg/s"), at least 56 px; while a
+    // number is typed, the typed words in a well with a caret.
+    let typed = world
+        .get::<crate::gilt::field::TextField>(e)
+        .map(|t| t.value.clone());
+    let blink = world
+        .get_resource::<crate::gilt::field::Typing>()
+        .filter(|t| t.field == Some(e))
+        .map(|t| t.blink);
+    let text = typed.clone().unwrap_or_else(|| s.label());
+    let label_w = if s.decimals >= 0 {
+        let w = ctx
+            .measure(&crate::text::TextSpec {
+                text: if text.is_empty() {
+                    "0".into()
+                } else {
+                    text.clone()
+                },
+                size: 14.0 * ctx.px,
+                weight: 600,
+                wrap: false,
+                rich: false,
+                ..Default::default()
+            })
+            .x;
+        (w + 14.0 * ctx.px).max(56.0 * ctx.px).min(inner.w * 0.6)
+    } else {
+        0.0
+    };
+    if let Some(mut sl) = world.get_mut::<Slider>(e)
+        && (sl.label_px - label_w).abs() > 0.5
+    {
+        sl.label_px = label_w;
+    }
     let track_w = (inner.w - label_w).max(10.0);
     let y = inner.center().y;
     let h = 6.0 * ctx.px;
@@ -645,15 +767,49 @@ fn paint_slider(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         accent,
     );
     if s.decimals >= 0 {
-        let text = format!("{:.*}{}", s.decimals as usize, s.value, s.suffix);
-        ctx.text(
-            &text,
-            14.0,
-            600,
-            Color::hex(0xdfe6f2),
-            Vec2::new(inner.x + inner.w, y),
-            Vec2::new(1.0, 0.5),
-        );
+        let right = inner.x + inner.w;
+        if typed.is_some() {
+            let well = Rect::new(
+                right - label_w + 4.0 * ctx.px,
+                y - 12.0 * ctx.px,
+                label_w - 4.0 * ctx.px,
+                24.0 * ctx.px,
+            );
+            ctx.rect(
+                well,
+                Color::hexa(0x05080ef0),
+                4.0 * ctx.px,
+                1.2 * ctx.px,
+                accent,
+            );
+            let end = ctx.text(
+                &text,
+                14.0,
+                600,
+                Color::hex(0xf4f1ea),
+                Vec2::new(right - 6.0 * ctx.px, y),
+                Vec2::new(1.0, 0.5),
+            );
+            if blink.is_some_and(|b| (b * 2.0).fract() < 0.6) {
+                let x = end.x + end.w + 1.5 * ctx.px;
+                ctx.line(
+                    Vec2::new(x, y - 8.0 * ctx.px),
+                    Vec2::new(x, y + 8.0 * ctx.px),
+                    1.5 * ctx.px,
+                    accent,
+                    0.0,
+                );
+            }
+        } else {
+            ctx.text(
+                &text,
+                14.0,
+                600,
+                Color::hex(0xdfe6f2),
+                Vec2::new(right, y),
+                Vec2::new(1.0, 0.5),
+            );
+        }
     }
 }
 
@@ -996,4 +1152,30 @@ pub fn radius(r: f32) -> Corners {
 /// JSON for an `El` attaching `Bar` (for JSON layouts written in Rust tests and docs).
 pub fn bar_json(bind: &str, bind_max: &str) -> Value {
     json!({"class": "bar_track", "paint": "bar", "components": {"Bar": {"bind": bind, "bind_max": bind_max}}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typed_value_reads_its_number_and_ignores_its_unit() {
+        assert_eq!(Slider::parse("1200"), Some(1200.0));
+        assert_eq!(Slider::parse(" 1,200 kg/s"), Some(1200.0));
+        assert_eq!(Slider::parse("-0.5"), Some(-0.5));
+        assert_eq!(Slider::parse("0.13 of chord"), Some(0.13));
+        assert_eq!(Slider::parse("fast"), None);
+        assert_eq!(Slider::parse(""), None);
+    }
+
+    #[test]
+    fn the_label_carries_its_unit() {
+        let s = Slider {
+            value: 1200.0,
+            decimals: 0,
+            suffix: " kg/s".into(),
+            ..Default::default()
+        };
+        assert_eq!(s.label(), "1200 kg/s");
+    }
 }

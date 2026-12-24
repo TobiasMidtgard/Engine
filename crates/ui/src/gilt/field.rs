@@ -53,6 +53,19 @@ pub fn typing(world: &World) -> bool {
         .is_some_and(|t| t.field.is_some())
 }
 
+/// Starts typing in `e` (any entity with a [`TextField`], such as a slider whose value was
+/// clicked): the keys go to it until Enter, Escape or a click elsewhere.
+pub(crate) fn start_typing(world: &mut World, e: Entity) {
+    let before = world
+        .get::<TextField>(e)
+        .map(|t| t.value.clone())
+        .unwrap_or_default();
+    let mut t = world.resource_mut::<Typing>();
+    t.before = before;
+    t.field = Some(e);
+    t.blink = 0.0;
+}
+
 /// A text field of `width` x 46 px: `id` for its events, the words in italic while empty,
 /// `bind` a data path to keep the words in, `submit` an action sent on Enter.
 pub fn field(id: &str, width: f32, placeholder: &str, bind: &str, submit: &str) -> El {
