@@ -3906,6 +3906,30 @@
    "stack": 99
   },
   {
+   "id": "clay_pot",
+   "name": "Clay pot",
+   "category": "misc",
+   "type": "Misc",
+   "effect": "Thrown on a West End wheel: holds a stew, or a day's water",
+   "weight_kg": 0.9,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "wool_yarn",
+   "name": "Skein of yarn",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "cloth"
+   ],
+   "weight_kg": 0.2,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
    "id": "cloudwater",
    "name": "Cloudwater",
    "category": "material",

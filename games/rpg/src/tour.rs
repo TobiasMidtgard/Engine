@@ -12953,6 +12953,241 @@ fn steps() -> Vec<Step> {
             frames: 24,
             check: Some(|w| log_boards(w, "595")),
         },
+        Step {
+            name: "600_crafts_before_the_doors",
+            // Round 69, crafts before the door. A fair working morning: the potter throws at
+            // his wheel before the door, the pots drying by the wall.
+            enter: |w| {
+                close_menus(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                call(w, "rpg.give", json!({"item": "chit", "count": 20}));
+                to_weekday(w, 9.4, 2);
+                craftsfolk(w);
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::crafts::Crafts>() {
+                    c.quiet = false;
+                    c.out_in_100 = Some(100);
+                    c.watch_in_100 = Some(0);
+                }
+                hold(
+                    w,
+                    |w| potter_at_work(w) && view_work(w, engine_npc::crafts::Craft::Potter, 4.6),
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_crafts(w, "600")),
+        },
+        Step {
+            name: "601_buy_a_pot",
+            // Before the pots by the wall with the potter at his wheel: "Buy a pot (3 chits)".
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| potter_at_work(w) && at_the_goods(w, engine_npc::crafts::Craft::Potter),
+                    600,
+                    FAST_S,
+                );
+            },
+            frames: 16,
+            check: Some(|w| log_crafts(w, "601")),
+        },
+        Step {
+            name: "602_made_this_morning",
+            // Paid, and a pot handed over: "There you are. Made this morning."
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if !w
+                            .resource::<crate::workfront::Workfront>()
+                            .bought
+                            .is_empty()
+                        {
+                            return true;
+                        }
+                        hero(w).is_some_and(|h| crate::workfront::buy(w, h))
+                    },
+                    600,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.8, 2.6, 0.08));
+            },
+            frames: 30,
+            check: Some(|w| log_crafts(w, "602")),
+        },
+        Step {
+            name: "603_the_carpenters_trestles",
+            // Along the lane the carpenter saws at his trestles, the boards done stacked by
+            // the wall.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        carpenter_at_work(w) && view_work(w, engine_npc::crafts::Craft::Joiner, 4.2)
+                    },
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 16,
+            check: Some(|w| log_crafts(w, "603")),
+        },
+        Step {
+            name: "604_the_other_end_of_the_saw",
+            // Across the trestles from him, "Take the other end of the saw": the two of them
+            // at it.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if w.resource::<crate::workfront::Workfront>().sawing.is_some() {
+                            return true;
+                        }
+                        carpenter_at_work(w)
+                            && at_the_saw(w)
+                            && hero(w).is_some_and(|h| crate::workfront::saw(w, h))
+                    },
+                    600,
+                    STEP_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 2.2, 3.0, 0.12));
+            },
+            frames: 40,
+            check: Some(|w| log_crafts(w, "604")),
+        },
+        Step {
+            name: "605_a_chit_for_it",
+            // Through: a board more by the wall, and a chit for the hand.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| !w.resource::<crate::workfront::Workfront>().sawn.is_empty(),
+                    600,
+                    FAST_S,
+                );
+            },
+            frames: 12,
+            check: Some(|w| log_crafts(w, "605")),
+        },
+        Step {
+            name: "606_while_hes_at_his_dinner",
+            // Noon: the potter in at his dinner, his pots left out by the wall. "Take a pot".
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 11.8);
+                hold(
+                    w,
+                    |w| {
+                        if !w
+                            .resource::<crate::workfront::Workfront>()
+                            .lifted
+                            .is_empty()
+                        {
+                            return true;
+                        }
+                        potter_at_dinner(w)
+                            && at_the_goods(w, engine_npc::crafts::Craft::Potter)
+                            && hero(w).is_some_and(|h| crate::workfront::lift(w, h))
+                    },
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 10,
+            check: Some(|w| log_crafts(w, "606")),
+        },
+        Step {
+            name: "607_whos_been_at_my_work",
+            // Back at his wheel, he sees one gone: "Who's been at my work? There's one gone!"
+            enter: |w| {
+                close_menus(w);
+                view_work(w, engine_npc::crafts::Craft::Potter, 5.0);
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::workfront::Workfront>()
+                            .lifted
+                            .iter()
+                            .any(|l| l.seen)
+                    },
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 24,
+            check: Some(|w| log_crafts(w, "607")),
+        },
+        Step {
+            name: "608_sitting_out",
+            // A fine evening: the West End's households out on the benches under their front
+            // windows, talking by turns.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 18.7);
+                craftsfolk(w);
+                if let Some(mut e) = w.get_resource_mut::<engine_npc::evening::Evenings>() {
+                    e.quiet = false;
+                    e.in_100 = Some(100);
+                    e.visits_in_100 = Some(0);
+                    e.stay_in_100 = Some(100);
+                }
+                hold(w, by_the_bench, 1500, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_doorstep(w, "608")),
+        },
+        Step {
+            name: "609_sit_out_with_them",
+            // "Sit out with ...": down on the free end of the bench. "Sit yourself down. Fine
+            // evening for it."
+            enter: |w| {
+                close_menus(w);
+                tell_of_col(w);
+                hold(
+                    w,
+                    |w| {
+                        if w.resource::<crate::doorstep::Doorstep>().sat.is_some() {
+                            return true;
+                        }
+                        by_the_bench(w) && hero(w).is_some_and(|h| crate::doorstep::sit_out(w, h))
+                    },
+                    900,
+                    FAST_S,
+                );
+                do_soon(w, 4, |w| turn_camera(w, 2.6, 3.2, 0.1));
+            },
+            frames: 30,
+            check: Some(|w| log_doorstep(w, "609")),
+        },
+        Step {
+            name: "610_the_news_by_the_door",
+            // The news, by turns: "They say Col Fenner had something that wasn't theirs."
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| !w.resource::<crate::doorstep::Doorstep>().heard.is_empty(),
+                    900,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_doorstep(w, "610")),
+        },
     ]
 }
 
@@ -13430,6 +13665,161 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The West End's craftsfolk and the households who sit out of an evening, spawned if the
+/// shots run without the villagers (round 69).
+fn craftsfolk(w: &mut World) {
+    for id in [
+        "brannoc", "ilse", "hesse", "garr", "corin", "mira", "bryn", "aldous", "gerda", "una",
+        "orm", "hild", "col",
+    ] {
+        if person(w, id).is_none() {
+            call(w, "game.people", json!({"spawn": id}));
+        }
+    }
+}
+
+/// A craft's work and its pitch, set out or not.
+fn work_of(
+    w: &World,
+    craft: engine_npc::crafts::Craft,
+) -> Option<(engine_npc::crafts::Work, engine_npc::crafts::Pitch)> {
+    let c = w.get_resource::<engine_npc::crafts::Crafts>()?;
+    c.works
+        .iter()
+        .filter(|x| x.craft == craft)
+        .find_map(|x| Some((x.clone(), c.pitches.get(&x.room)?.clone()?)))
+}
+
+/// A craft at work before its door, with `made` pieces by the wall at least (the shots can't
+/// wait the hours they take).
+fn at_work_with(w: &mut World, craft: engine_npc::crafts::Craft, made: u8) -> bool {
+    let Some((work, _)) = work_of(w, craft) else {
+        return false;
+    };
+    if !(work.laid && work.stage == engine_npc::crafts::Stage::Working) {
+        return false;
+    }
+    if let Some(mut c) = w.get_resource_mut::<engine_npc::crafts::Crafts>()
+        && let Some(x) = c.works.iter_mut().find(|x| x.room == work.room)
+    {
+        x.made = x.made.max(made.min(craft.most()));
+    }
+    true
+}
+
+fn potter_at_work(w: &mut World) -> bool {
+    at_work_with(w, engine_npc::crafts::Craft::Potter, 5)
+}
+
+fn carpenter_at_work(w: &mut World) -> bool {
+    at_work_with(w, engine_npc::crafts::Craft::Joiner, 3)
+}
+
+/// The potter's work left out while he is in at his dinner.
+fn potter_at_dinner(w: &mut World) -> bool {
+    work_of(w, engine_npc::crafts::Craft::Potter)
+        .is_some_and(|(x, _)| x.laid && x.made > 0 && x.stage == engine_npc::crafts::Stage::Inside)
+}
+
+/// The hero `back` m out from a craft's work and a step to one side, looking at it.
+fn view_work(w: &mut World, craft: engine_npc::crafts::Craft, back: f64) -> bool {
+    let Some((_, p)) = work_of(w, craft) else {
+        return false;
+    };
+    let right = DVec3::new(-p.out.z, 0.0, p.out.x) * p.side;
+    let look = (p.piece() + crate::workfront::goods(&p)) * 0.5;
+    let me = p.door + p.out * back + right * (engine_npc::crafts::PITCH_ALONG_M + 1.4);
+    hero_at(w, me, (look - me).as_vec3(), 2.8, 0.06);
+    true
+}
+
+/// The hero before what a craft has set by the wall, facing it.
+fn at_the_goods(w: &mut World, craft: engine_npc::crafts::Craft) -> bool {
+    let Some((_, p)) = work_of(w, craft) else {
+        return false;
+    };
+    let g = crate::workfront::goods(&p);
+    let me = DVec3::new(g.x, p.door.y, g.z) + p.out * 1.0;
+    hero_at(w, me, (g - me).as_vec3(), 2.4, 0.08);
+    true
+}
+
+/// The hero at the saw's far end across the carpenter's trestles.
+fn at_the_saw(w: &mut World) -> bool {
+    let Some((_, p)) = work_of(w, engine_npc::crafts::Craft::Joiner) else {
+        return false;
+    };
+    let (at, face) = crate::workfront::saw_end(&p);
+    hero_at(w, at, face.as_vec3(), 2.6, 0.08);
+    true
+}
+
+fn log_crafts(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::workfront::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}");
+}
+
+/// A house sat out with room on its bench: the house, the free seat and the way it faces.
+fn a_bench_with_room(w: &World) -> Option<(String, DVec3, DVec3)> {
+    crate::doorstep::sat_out(w)
+        .into_iter()
+        .find_map(|(house, v)| {
+            let (at, face) = crate::doorstep::free_seat(w, &house, &v)?;
+            Some((house, at, face))
+        })
+}
+
+/// The hero a little out before a bench with room on it, looking at the household sat out.
+fn by_the_bench(w: &mut World) -> bool {
+    let Some((_, at, face)) = a_bench_with_room(w) else {
+        return false;
+    };
+    let me = at + face * 1.3;
+    hero_at(w, me, (-face).as_vec3(), 3.0, 0.1);
+    true
+}
+
+/// One of the household on the bench by the hero has heard of Col Fenner's theft at the
+/// market, so the evening has news.
+fn tell_of_col(w: &mut World) {
+    let col = person(w, "col");
+    let sitter = {
+        let w: &World = w;
+        a_bench_with_room(w).and_then(|(house, ..)| {
+            crate::doorstep::sat_out(w)
+                .into_iter()
+                .find(|(h, _)| *h == house)
+                .and_then(|(_, v)| v.first().map(|s| s.who))
+        })
+    };
+    let (Some(col), Some(sitter)) = (col, sitter) else {
+        return;
+    };
+    let since = w.resource::<Time>().elapsed_secs_f64();
+    if let Some(mut word) = w.get_resource_mut::<engine_npc::word::Word>() {
+        word.learn(
+            sitter,
+            engine_npc::word::Known {
+                culprit: col,
+                crime: engine_npc::law::Crime::Theft,
+                firsthand: false,
+                since,
+            },
+        );
+    }
+}
+
+fn log_doorstep(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::doorstep::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}");
 }
 
 /// The bakers and the West End households who send round for bread, spawned if the shots run

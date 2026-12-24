@@ -62,6 +62,7 @@ mod dice;
 mod dining;
 mod dogs;
 mod doors;
+mod doorstep;
 mod down;
 mod drag;
 mod enchanter;
@@ -148,6 +149,7 @@ mod watch;
 mod wedding;
 mod wells;
 mod woodcut;
+mod workfront;
 mod wounded;
 mod wounds;
 
@@ -433,6 +435,8 @@ fn main() {
     busking::register(&mut app);
     cutpurse::register(&mut app);
     shopfront::register(&mut app);
+    workfront::register(&mut app);
+    doorstep::register(&mut app);
     washday::register(&mut app);
     alehouse::register(&mut app);
     riding::register(&mut app);
