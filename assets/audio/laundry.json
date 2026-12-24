@@ -850,6 +850,51 @@
      "rms": 0.029193
     }
    ]
+  },
+  {
+   "species": "flap_hard",
+   "calls": [
+    "flap_hard"
+   ],
+   "file": "audio/foley/laundry/felix_blume_flap_hard_434079.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 9.0,
+     "rms": 0.041001
+    },
+    {
+     "start": 30.0,
+     "end": 38.0,
+     "rms": 0.024286
+    },
+    {
+     "start": 60.0,
+     "end": 68.0,
+     "rms": 0.034559
+    },
+    {
+     "start": 100.0,
+     "end": 108.0,
+     "rms": 0.05915
+    },
+    {
+     "start": 150.0,
+     "end": 158.0,
+     "rms": 0.008987
+    },
+    {
+     "start": 200.0,
+     "end": 208.0,
+     "rms": 0.018116
+    },
+    {
+     "start": 240.0,
+     "end": 248.0,
+     "rms": 0.019647
+    }
+   ]
   }
  ]
 }

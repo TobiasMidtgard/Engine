@@ -239,6 +239,36 @@
      "rms": 0.01621
     }
    ]
+  },
+  {
+   "species": "gong",
+   "calls": [
+    "gong"
+   ],
+   "file": "audio/foley/blood/sgossner_gong_375531.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 9.0,
+     "rms": 0.01558
+    }
+   ]
+  },
+  {
+   "species": "gong",
+   "calls": [
+    "gong"
+   ],
+   "file": "audio/foley/blood/reinsamba_gong_46062.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 9.0,
+     "rms": 0.09885
+    }
+   ]
   }
  ]
 }

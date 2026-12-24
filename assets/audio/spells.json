@@ -1849,6 +1849,66 @@
      "rms": 0.125315
     }
    ]
+  },
+  {
+   "species": "arcane_long",
+   "calls": [
+    "arcane_long"
+   ],
+   "file": "audio/foley/spells/qvantor_arcane_long_877981.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 4.5,
+     "rms": 0.037266
+    }
+   ]
+  },
+  {
+   "species": "arcane_long",
+   "calls": [
+    "arcane_long"
+   ],
+   "file": "audio/foley/spells/qvantor_arcane_long_877983.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 3.3,
+     "rms": 0.035727
+    }
+   ]
+  },
+  {
+   "species": "arcane_long",
+   "calls": [
+    "arcane_long"
+   ],
+   "file": "audio/foley/spells/silverillusionist_arcane_long_735172.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.1,
+     "rms": 0.027543
+    }
+   ]
+  },
+  {
+   "species": "arcane_long",
+   "calls": [
+    "arcane_long"
+   ],
+   "file": "audio/foley/spells/silverillusionist_arcane_long_735174.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.1,
+     "rms": 0.023066
+    }
+   ]
   }
  ]
 }

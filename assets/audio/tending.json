@@ -394,6 +394,51 @@
      "rms": 0.070433
     }
    ]
+  },
+  {
+   "species": "strap_snap",
+   "calls": [
+    "strap_snap"
+   ],
+   "file": "audio/foley/tending/craigsmith_strap_snap_479926.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 5.56,
+     "end": 6.21,
+     "rms": 0.029143
+    },
+    {
+     "start": 6.94,
+     "end": 7.59,
+     "rms": 0.044419
+    },
+    {
+     "start": 8.67,
+     "end": 9.32,
+     "rms": 0.048587
+    },
+    {
+     "start": 9.76,
+     "end": 10.41,
+     "rms": 0.032587
+    },
+    {
+     "start": 10.91,
+     "end": 11.56,
+     "rms": 0.025358
+    },
+    {
+     "start": 11.51,
+     "end": 12.16,
+     "rms": 0.051763
+    },
+    {
+     "start": 13.98,
+     "end": 14.63,
+     "rms": 0.050179
+    }
+   ]
   }
  ]
 }

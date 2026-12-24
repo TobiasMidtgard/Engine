@@ -13507,3 +13507,85 @@ sha256 = "4478162e5a349fb6b048d8fd96c34bab7710740b0feb1a203342debe9ad8343a"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/TimoSchmied/sounds/530972/"
 author = "TimoSchmied"
+
+# More takes for gongs, flapping flags, whip cracks, plops and arcane beams
+# Variety (gong): A hard gong hit with its full ring.
+[[file]]
+path = "audio/foley/blood/sgossner_gong_375531.ogg"
+url = "https://cdn.freesound.org/previews/375/375531_2475994-hq.ogg"
+sha256 = "06b1d983e8ba0e749bdcb2c6c090362aea1425a96e171c0383db7c2fb10fca42"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sgossner/sounds/375531/"
+author = "sgossner"
+# Variety (gong): A small Chinese gong struck once, ringing out.
+[[file]]
+path = "audio/foley/blood/reinsamba_gong_46062.ogg"
+url = "https://cdn.freesound.org/previews/46/46062_18799-hq.ogg"
+sha256 = "dc2dc6961dc9d9496250ea80ecd4009ec04a08ceaa7e21757d695692c9612565"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/reinsamba/sounds/46062/"
+author = "reinsamba"
+# Variety (flap_hard): A flag flapping hard in the wind, close.
+[[file]]
+path = "audio/foley/laundry/felix_blume_flap_hard_434079.ogg"
+url = "https://cdn.freesound.org/previews/434/434079_1661766-hq.ogg"
+sha256 = "36b46900a4d8b63bca8cfd17760378e1ca58dc93da2f0a220a16d653dbb24a4c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/434079/"
+author = "felix.blume"
+# Variety (strap_snap): Loud whip cracks, several takes.
+[[file]]
+path = "audio/foley/tending/craigsmith_strap_snap_479926.ogg"
+url = "https://cdn.freesound.org/previews/479/479926_2524442-hq.ogg"
+sha256 = "b02723a3633908d751ced89756515ee570ec2f21f17170a8001ccff60e51ce67"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479926/"
+author = "craigsmith"
+# Variety (water_pop): Small stones dropped into a bucket of water, ten takes.
+[[file]]
+path = "audio/foley/arrows/vibe_crc_water_pop_50623.ogg"
+url = "https://cdn.freesound.org/previews/50/50623_333536-hq.ogg"
+sha256 = "58e2ca698fd3775a7b87be55927badb8f42f8d2b65719c55892af2a985aa59be"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vibe_crc/sounds/50623/"
+author = "vibe_crc"
+# Variety (water_pop): A stone plopping into a lake.
+[[file]]
+path = "audio/foley/arrows/alegemaate_water_pop_364700.ogg"
+url = "https://cdn.freesound.org/previews/364/364700_2531187-hq.ogg"
+sha256 = "832d9666d69d18c51f32be618a7fb135ad64d1d4aaea581e748124e77c887463"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alegemaate/sounds/364700/"
+author = "alegemaate"
+# Variety (arcane_long): A shimmering magic whoosh rising into echoes.
+[[file]]
+path = "audio/foley/spells/qvantor_arcane_long_877981.ogg"
+url = "https://cdn.freesound.org/previews/877/877981_19512113-hq.ogg"
+sha256 = "ed052b73f52f02fed8e639f9e1a5e0b78fbdd6655e740f5164cad941ccdd5108"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Qvantor/sounds/877981/"
+author = "Qvantor"
+# Variety (arcane_long): A swirling magic whoosh swelling around the listener.
+[[file]]
+path = "audio/foley/spells/qvantor_arcane_long_877983.ogg"
+url = "https://cdn.freesound.org/previews/877/877983_19512113-hq.ogg"
+sha256 = "f5f3092b84a63607fe547efc5d3aad53e6686f36de3d0538c5e55c7b21f7d068"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Qvantor/sounds/877983/"
+author = "Qvantor"
+# Variety (arcane_long): A shimmering vanishing spell.
+[[file]]
+path = "audio/foley/spells/silverillusionist_arcane_long_735172.ogg"
+url = "https://cdn.freesound.org/previews/735/735172_7395592-hq.ogg"
+sha256 = "631cafb995c10cd8fb21f137bac78a1eeb0d7c81fc4f4bb6bbccc18d156bb094"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/SilverIllusionist/sounds/735172/"
+author = "SilverIllusionist"
+# Variety (arcane_long): A shimmering vanishing spell, another take.
+[[file]]
+path = "audio/foley/spells/silverillusionist_arcane_long_735174.ogg"
+url = "https://cdn.freesound.org/previews/735/735174_7395592-hq.ogg"
+sha256 = "3c650d196faaeaded6bcd744e2d1a6bbeb2555ecdf533dc5833306c1a1837eeb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/SilverIllusionist/sounds/735174/"
+author = "SilverIllusionist"

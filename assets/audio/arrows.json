@@ -112,6 +112,81 @@
      "crest": 34.1
     }
    ]
+  },
+  {
+   "species": "water_pop",
+   "calls": [
+    "water_pop"
+   ],
+   "file": "audio/foley/arrows/vibe_crc_water_pop_50623.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.07,
+     "end": 0.45,
+     "rms": 0.020216
+    },
+    {
+     "start": 1.73,
+     "end": 2.11,
+     "rms": 0.101413
+    },
+    {
+     "start": 4.2,
+     "end": 4.58,
+     "rms": 0.010641
+    },
+    {
+     "start": 5.38,
+     "end": 5.76,
+     "rms": 0.049649
+    },
+    {
+     "start": 7.19,
+     "end": 7.57,
+     "rms": 0.021732
+    },
+    {
+     "start": 8.66,
+     "end": 9.04,
+     "rms": 0.024572
+    },
+    {
+     "start": 9.97,
+     "end": 10.35,
+     "rms": 0.020129
+    },
+    {
+     "start": 12.01,
+     "end": 12.39,
+     "rms": 0.102338
+    },
+    {
+     "start": 13.95,
+     "end": 14.33,
+     "rms": 0.012536
+    },
+    {
+     "start": 15.27,
+     "end": 15.65,
+     "rms": 0.011876
+    }
+   ]
+  },
+  {
+   "species": "water_pop",
+   "calls": [
+    "water_pop"
+   ],
+   "file": "audio/foley/arrows/alegemaate_water_pop_364700.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.62,
+     "rms": 0.116041
+    }
+   ]
   }
  ]
 }
