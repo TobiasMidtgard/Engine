@@ -1886,6 +1886,13 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                 }
             });
         }
+        // And what is in hand put down there.
+        "drop" => {
+            world.resource_scope(|world, mut ed: Mut<Editor>| {
+                let mut t = world.resource_mut::<Tools>();
+                hold::put_down(&mut ed, &mut t, false, false);
+            });
+        }
         // `stage_to:N:id,id`: those parts fire in stage N.
         "stage_to" => {
             if let Some((n, ids)) = arg.split_once(':')

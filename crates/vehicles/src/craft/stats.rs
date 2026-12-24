@@ -895,6 +895,10 @@ fn airship_stats(placed: &[Placed], s: &mut CraftStats) {
         s.warnings.push("No gas envelope: it cannot float.".into());
         return;
     }
+    if !placed.iter().any(|p| p.kind.is_engine()) {
+        s.warnings
+            .push("No engine: it drifts with the wind.".into());
+    }
     let net = gross + exotic - s.mass_kg;
     s.line("Gas volume", format!("{volume:.0} m³"));
     s.line("Gross lift", fmt_mass(gross));

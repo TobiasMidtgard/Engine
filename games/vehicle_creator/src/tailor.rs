@@ -1,6 +1,6 @@
 //! A new part comes made for the place it goes: an engine that lifts the stack on it, a wing
 //! lying flat that becomes a tail at the tail and a fin on top, landing gear under the craft
-//! with legs of one length. Only parts straight off the shelf: a copy keeps its own sizes.
+//! with legs of one length, propellers under the stern that push forward. Only parts straight off the shelf: a copy keeps its own sizes.
 
 use engine::prelude::*;
 use engine_vehicles::craft::catalog::PartKind;
@@ -22,6 +22,10 @@ pub fn fit(p: &mut Part, spot: &Spot, ed: &Editor) {
         PartKind::Wheel if node == "wheel_front" => p.set("steer", 1.0),
         PartKind::Wing if node == "surface" => wing(p, spot, ed),
         PartKind::Gear if node == "surface" => gear(p, spot, ed),
+        PartKind::Screw | PartKind::Rudder if node == "surface" => stern(p, spot, ed),
+        PartKind::Gondola | PartKind::Fin | PartKind::Propeller if node == "surface" => {
+            airship(p, spot, ed);
+        }
         _ => {}
     }
 }
@@ -168,8 +172,96 @@ fn gear(p: &mut Part, spot: &Spot, ed: &Editor) {
     }
 }
 
+/// Under a hull's stern: propellers in a pair either side of the keel (or one on it), and the
+/// rudder behind them.
+fn stern(p: &mut Part, spot: &Spot, ed: &Editor) {
+    let Some(hull) = parent(spot, ed).filter(|q| q.kind == PartKind::Hull) else {
+        return;
+    };
+    let beam = hull.params.get("beam");
+    p.attach.offset = Vec3::ZERO;
+    if p.part == PartKind::Rudder {
+        p.symmetry = Symmetry::NONE;
+        p.attach.along = 0.975;
+        p.attach.around_deg = 270.0;
+        p.set("span", beam * 0.2);
+        p.set("chord", beam * 0.145);
+        return;
+    }
+    let d = beam * 0.17;
+    p.set("diameter", d);
+    p.attach.along = 0.88;
+    p.attach.out_m = d * 0.67;
+    p.attach.around_deg = if p.symmetry.copies() > 1 {
+        282.0
+    } else {
+        270.0
+    };
+}
+
+/// What goes on an airship's envelope: the gondola hangs below, fins make a cross at the tail,
+/// propellers stand off the side of what they are on.
+fn airship(p: &mut Part, spot: &Spot, ed: &Editor) {
+    let Some(q) = parent(spot, ed).filter(|_| ed.design.kind == CraftKind::Airship) else {
+        return;
+    };
+    let hull = q.kind == PartKind::Envelope;
+    let (len, wide) = (q.params.get("length"), q.params.get("diameter"));
+    match p.part {
+        PartKind::Gondola if hull => {
+            p.symmetry = Symmetry::NONE;
+            p.attach.around_deg = 90.0;
+            p.set("length", len * 0.19);
+            p.set("width", wide * 0.17);
+            p.set("height", wide * 0.145);
+            // Its roof is let into the round belly.
+            p.attach.out_m = -0.02 * wide;
+        }
+        PartKind::Fin if hull => {
+            if p.attach.along < 0.35 {
+                p.symmetry = Symmetry::radial(4);
+                p.attach.around_deg = (p.attach.around_deg / 45.0).round() * 45.0;
+            }
+            p.set("span", wide * 0.28);
+            p.set("root_chord", len * 0.093);
+            p.set("tip_chord", len * 0.053);
+            p.set("sweep_deg", 35.0);
+            p.set("control", 1.0);
+            p.set("hinge", 0.3);
+            p.attach.out_m = -0.017 * wide;
+        }
+        PartKind::Propeller => p.attach.out_m = p.param("diameter") * 0.55,
+        _ => {}
+    }
+}
+
+/// Once the new part `id` is on: a craft's engines push it forward, and gear reaches the ground.
+pub fn settle(design: &mut CraftDesign, placed: &mut Vec<Placed>, id: u32, turn: Vec3) {
+    let Some(p) = design.part(id) else { return };
+    let pushes = matches!(
+        p.part,
+        PartKind::Jet | PartKind::Propeller | PartKind::Screw
+    );
+    if pushes && !design.kind.vertical() && design.root().is_some_and(|r| r.id != id) {
+        // Turns by hand come on top.
+        let set = |design: &mut CraftDesign, deg: Vec3| {
+            if let Some(p) = design.part_mut(id) {
+                p.attach.rotation_deg = deg;
+            }
+        };
+        set(design, Vec3::ZERO);
+        craft::presets::aim(design, id, Vec3::Y, Vec3::NEG_Z);
+        let ahead = design
+            .part(id)
+            .map_or(Vec3::ZERO, |p| p.attach.rotation_deg);
+        set(design, ahead + turn);
+        *placed = craft::resolve(design);
+    }
+    level(design, placed, id);
+}
+
 /// Give the new gear `id` legs that reach the ground with the gear already there.
-pub fn level(design: &mut CraftDesign, placed: &mut Vec<Placed>, id: u32) {
+fn level(design: &mut CraftDesign, placed: &mut Vec<Placed>, id: u32) {
     if design.part(id).is_none_or(|p| p.part != PartKind::Gear) {
         return;
     }

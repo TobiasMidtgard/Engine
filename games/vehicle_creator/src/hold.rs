@@ -174,6 +174,10 @@ fn fits(kind: PartKind, parent: PartKind, name: &str) -> bool {
             PartKind::RocketEngine | PartKind::Booster | PartKind::Jet
         );
     }
+    // Propellers go on the side of an airship's car, not through its floor.
+    if parent == PartKind::Gondola && kind == PartKind::Propeller {
+        return false;
+    }
     matches!(name, "top" | "bottom") && kind.def().stack
 }
 
@@ -556,7 +560,7 @@ fn preview(held: &Held, ed: &Editor) -> Option<Preview> {
     let mut placed = craft::resolve(&design);
     let top = *ids.first()?;
     if held.fresh && held.spot.is_some() {
-        crate::tailor::level(&mut design, &mut placed, top);
+        crate::tailor::settle(&mut design, &mut placed, top, held.turn);
     }
     Some(Preview {
         design,
@@ -913,6 +917,70 @@ mod tests {
             ed.stats.warnings,
             ed.stats.lines
         );
+    }
+
+    /// Propellers and a rudder dropped anywhere on a hull's stern go under it and push ahead;
+    /// an airship's fins make a cross at its tail and its gondola hangs below.
+    #[test]
+    fn boats_and_airships_come_together_from_the_shelf() {
+        use engine_vehicles::craft::presets;
+        for boat in [true, false] {
+            let mut ed = Editor::new("heavy_launcher");
+            let (like, kind) = if boat {
+                (presets::speedboat(), craft::CraftKind::Boat)
+            } else {
+                (presets::airship(), craft::CraftKind::Airship)
+            };
+            let mut d = CraftDesign::new("t", kind);
+            d.add(like.root().unwrap().clone(), None);
+            ed.replace(d);
+            let body = ed.placed[0].clone();
+            let mut tools = Tools::new();
+            let k = if boat { 1.0 } else { 9.0 };
+            let l = lens(DVec3::new(14.0 * k, 6.0 * k, 9.0 * k), DVec3::ZERO);
+            let mut drop = |ed: &mut Editor, kind, at: Vec3| -> Part {
+                take(ed, &mut tools, kind, false);
+                let px = l.px(at).unwrap();
+                carry(ed, &mut tools, &l, 1.0, px, false, false);
+                assert!(tools.held.as_ref().unwrap().spot.is_some(), "{kind:?}");
+                put_down(ed, &mut tools, false, false);
+                ed.selected_part().unwrap().clone()
+            };
+            let at = |along, around| {
+                body.to_craft(geometry::surface(body.kind, &body.params, along, around).0)
+            };
+            let push = if boat {
+                let screw = drop(&mut ed, PartKind::Screw, at(0.95, 0.0));
+                let rudder = drop(&mut ed, PartKind::Rudder, at(0.95, 0.0));
+                assert_eq!(rudder.symmetry.copies(), 1);
+                let (lo, _) = body.craft_bounds();
+                for q in ed.placed.iter().filter(|q| q.source == rudder.id) {
+                    assert!(q.craft_bounds().0.y < lo.y, "the rudder reaches down");
+                }
+                screw
+            } else {
+                let fin = drop(&mut ed, PartKind::Fin, at(0.1, 0.0));
+                assert_eq!(fin.symmetry.copies(), 4);
+                let car = drop(&mut ed, PartKind::Gondola, at(0.6, 0.0));
+                let q = ed
+                    .placed
+                    .iter()
+                    .find(|q| q.source == car.id)
+                    .unwrap()
+                    .clone();
+                let (lo, hi) = q.craft_bounds();
+                assert!(hi.y < 0.0 && (lo.x + hi.x).abs() < 0.1, "{lo} {hi}");
+                drop(
+                    &mut ed,
+                    PartKind::Propeller,
+                    Vec3::new(hi.x, (lo.y + hi.y) * 0.5, lo.z + 4.0),
+                )
+            };
+            for q in ed.placed.iter().filter(|q| q.source == push.id) {
+                assert!(q.dir_to_craft(Vec3::Y).z < -0.95, "{:?}", push.part);
+            }
+            assert!(ed.stats.warnings.is_empty(), "{:?}", ed.stats.warnings);
+        }
     }
 
     /// A booster picked off one of two decouplers stays two wherever it goes, and is one
