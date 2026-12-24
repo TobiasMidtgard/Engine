@@ -750,6 +750,10 @@ const PARTS: &[(&str, Parts)] = &[
         "vrymaa_rock_770084",
         &[(0.0, 22.6, Part::Walk), (22.8, 36.4, Part::Run)],
     ),
+    (
+        "vrymaa_770085",
+        &[(0.0, 14.6, Part::Walk), (15.3, 30.7, Part::Run)],
+    ),
     // Shuffling through a deep drift of leaves in the middle.
     (
         "splicesound_218305",

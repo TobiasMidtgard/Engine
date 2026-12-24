@@ -13341,3 +13341,93 @@ sha256 = "b174be2b7431a6dc408a7528dc9c8ab2cf9512ce75c75edf06a5cd56b48e00b5"
 license = "CC-BY-3.0"
 source = "https://freesound.org/people/Percy%20Duke/sounds/25903/"
 author = "Percy Duke"
+
+# Running footsteps
+# Footsteps (footsteps/path): Sneakers running on a slightly crunchy dirt road.
+[[file]]
+path = "audio/footsteps/path/taure_575316.ogg"
+url = "https://cdn.freesound.org/previews/575/575316_2940947-hq.ogg"
+sha256 = "75854877e498ec9ef7de43490ba5a09191935ffe5f260ca0b744cba72b09d884"
+license = "CC0-1.0"
+source = "https://freesound.org/people/taure/sounds/575316/"
+author = "taure"
+# Footsteps (footsteps/grass): Running through grass and leaves.
+[[file]]
+path = "audio/footsteps/grass/sillygrizzlies_635051.ogg"
+url = "https://cdn.freesound.org/previews/635/635051_5756735-hq.ogg"
+sha256 = "601993233041c0f9d8c51a922029e7a5fee3786cf8cfeddb67288b4927eeb07c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sillygrizzlies/sounds/635051/"
+author = "sillygrizzlies"
+# Footsteps (footsteps/grass): Running through dry grass and leaves.
+[[file]]
+path = "audio/footsteps/grass/taure_575317.ogg"
+url = "https://cdn.freesound.org/previews/575/575317_2940947-hq.ogg"
+sha256 = "a8c20915cd60bdf73ffcd2bdc89a67e3b4580eba704e634e828beea46f7d1aee"
+license = "CC0-1.0"
+source = "https://freesound.org/people/taure/sounds/575317/"
+author = "taure"
+# Footsteps (footsteps/wood): Brisk running on a wooden floor.
+[[file]]
+path = "audio/footsteps/wood/whitefire43_641385.ogg"
+url = "https://cdn.freesound.org/previews/641/641385_14113815-hq.ogg"
+sha256 = "13b2e2eb05d0f5677d82369066eaa57224e44200cc94a06ac2f932f18a513b7c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/WhiteFire43/sounds/641385/"
+author = "WhiteFire43"
+# Footsteps (footsteps/wood): Heavy boots running on an indoor hardwood floor.
+[[file]]
+path = "audio/footsteps/wood/taure_363470.ogg"
+url = "https://cdn.freesound.org/previews/363/363470_2940947-hq.ogg"
+sha256 = "53dc945cbc1d64aad78fe37ba4b0db724962757f7fa19f475db4c6cfe6bc9437"
+license = "CC0-1.0"
+source = "https://freesound.org/people/taure/sounds/363470/"
+author = "taure"
+# Footsteps (footsteps/concrete): Tennis shoes jogging back and forth on a sidewalk.
+[[file]]
+path = "audio/footsteps/concrete/dhallcomposer_505295.ogg"
+url = "https://cdn.freesound.org/previews/505/505295_7678208-hq.ogg"
+sha256 = "a633a99ae74675d9f612769062029d6dfe4d6686d532f55f754958c8a696cd3d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dhallcomposer/sounds/505295/"
+author = "dhallcomposer"
+# Footsteps (footsteps/concrete): Boots running on asphalt.
+[[file]]
+path = "audio/footsteps/concrete/yannsauvin_777606.ogg"
+url = "https://cdn.freesound.org/previews/777/777606_6921828-hq.ogg"
+sha256 = "72db0e619421a721848fdf3d6f70f1c3714bfce15a71a57fd36664a9c8ddcac6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/YannSauvin/sounds/777606/"
+author = "YannSauvin"
+# Footsteps (footsteps/gravel): Running shoes on gravel.
+[[file]]
+path = "audio/footsteps/gravel/florianreichelt_456038.ogg"
+url = "https://cdn.freesound.org/previews/456/456038_6253486-hq.ogg"
+sha256 = "62a50a14eef53ace1caa757bac7743c0b9dcfa634194682ce2ff5c4b76d64206"
+license = "CC0-1.0"
+source = "https://freesound.org/people/florianreichelt/sounds/456038/"
+author = "florianreichelt"
+# Footsteps (footsteps/gravel): Trainers running on a gravel country road.
+[[file]]
+path = "audio/footsteps/gravel/rjbrown85_156847.ogg"
+url = "https://cdn.freesound.org/previews/156/156847_2730748-hq.ogg"
+sha256 = "75bc2b6a1cde0194b45eb69d7b3709d83607e76504477a260ab0b29c9f836583"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/rjbrown85/sounds/156847/"
+author = "rjbrown85"
+# Footsteps (footsteps/snow): Trainers running in a few centimetres of snow.
+[[file]]
+path = "audio/footsteps/snow/inspectorj_421022.ogg"
+url = "https://cdn.freesound.org/previews/421/421022_5121236-hq.ogg"
+sha256 = "45715c97598e821ac7a5845a64600e462e7e619748278578762f677c892cc931"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/421022/"
+author = "InspectorJ"
+# Footsteps (footsteps/rock): Wet boots walking, then running, on rocky ground.
+[[file]]
+path = "audio/footsteps/rock/vrymaa_770085.ogg"
+url = "https://cdn.freesound.org/previews/770/770085_13973196-hq.ogg"
+sha256 = "184142979c57ea511f0c3f6e21a740a092a14f35eb4eeabce41780a73e1fbfef"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vrymaa/sounds/770085/"
+author = "Vrymaa"
