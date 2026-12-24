@@ -1470,6 +1470,8 @@ pub fn build(world: &mut World) {
     crate::alms::build(world);
     // The street players' pitches on the market square and their bench seats (busking.rs).
     crate::busking::build(world);
+    // The market cutpurse's lean by the square's south-east oak (cutpurse.rs).
+    crate::cutpurse::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

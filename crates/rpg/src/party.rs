@@ -42,7 +42,7 @@ pub const GRACE_H: f64 = 24.0;
 pub const SAME_DEED_S: f64 = 2.0;
 
 /// The deeds a member can like or dislike: (word, what a toast says, weight).
-pub const DEEDS: [(&str, &str, i32); 15] = [
+pub const DEEDS: [(&str, &str, i32); 16] = [
     ("theft", "theft", 1),
     ("lockpicking", "a lock picked", 1),
     ("trespass", "trespass", 1),
@@ -58,6 +58,7 @@ pub const DEEDS: [(&str, &str, i32); 15] = [
     ("merry", "a tune for the dance", 1),
     ("charity", "alms given", 1),
     ("help", "a hand lent", 1),
+    ("justice", "a thief caught", 1),
 ];
 
 /// A deed's words for a toast.
@@ -424,6 +425,8 @@ pub fn watch(
             "disguise_blown" | "impersonation" => seen.deeds.push((actor, "deceit".into())),
             // A coin in a beggar's bowl (NPC AI's alms, the game's "Give a chit").
             "alms_given" => seen.deeds.push((actor, "charity".into())),
+            // A cutpurse seized in the act (the game's "Seize the cutpurse").
+            "thief_caught" => seen.deeds.push((actor, "justice".into())),
             "quest_done" | "job_done" => seen.deeds.push((actor, "job".into())),
             "companion_leaves" => seen.left.push(actor),
             _ => {}

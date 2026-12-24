@@ -69,6 +69,11 @@ const HZ: f64 = 4.0;
 /// Inside faces of the timber walls and of the stone ones.
 const IX: f64 = 6.75;
 const IZ: f64 = 3.75;
+/// The common room's straw pallet (the market cutpurse's): its head end's middle (x, z),
+/// along +X, this long; its top over the floor (m).
+const PALLET: [f64; 2] = [-6.6, 2.25];
+const PALLET_LEN: f64 = 1.9;
+const PALLET_TOP: f64 = 0.14;
 /// A lodger's bed in a room to let stands this far east of the room's own (m), past its
 /// chest, by the partition.
 const LODGER_DX: f64 = 2.6;
@@ -1001,6 +1006,25 @@ fn common_room(b: &mut Builder, flue: DVec3) {
             },
         );
     }
+    // A straw pallet on the floor at the west end, before the stair's high end: the
+    // market's "tinker" sleeps on it once the house shuts (cutpurse.rs). Its spot is the
+    // sleeper's middle, the animation's mattress over it.
+    b.spot(
+        "tavern pallet",
+        [
+            PALLET[0] + PALLET_LEN * 0.5,
+            y + PALLET_TOP - crate::builder::MATTRESS,
+            PALLET[1],
+        ],
+        Vec3::X,
+        UseSpot {
+            kind: SpotKind::Bed,
+            owner: format!("npc.{}", crate::cutpurse::THIEF),
+            action: "sleep".into(),
+            room: COMMON.into(),
+            hours: [23.5, 8.0],
+        },
+    );
     // The stair to the rooms: up along the back wall, toward the west.
     let n = 15;
     let rise = (UPPER_Y - HALL_Y) / f64::from(n);
@@ -1200,6 +1224,31 @@ fn common_dressing(b: &mut Builder) {
             0xc033_0030,
         );
     });
+    // The pallet: a straw tick on the boards, a bolster and a worn blanket, his pack at
+    // its foot.
+    let (px0, pz) = (PALLET[0] as f32, PALLET[1] as f32);
+    let (plen, ptop) = (PALLET_LEN as f32, PALLET_TOP as f32);
+    k.place(ob::at(Vec3::new(px0, y, pz), FRAC_PI_2), |k| {
+        rk::straw_tick(k, 0.78, plen, ptop, 0xc033_0050);
+    });
+    k.place(
+        ob::at(Vec3::new(px0 + 0.17, y + ptop - 0.02, pz), FRAC_PI_2),
+        |k| {
+            rk::bolster(k, 0.62, 0.065);
+        },
+    );
+    k.place(
+        ob::at(Vec3::new(px0 + 0.4, y + ptop + 0.02, pz), FRAC_PI_2),
+        |k| {
+            rk::blanket(k, 0.8, plen - 0.55, 0.11, WOOLS[2] * 0.62, 0xc033_0051);
+        },
+    );
+    k.place(
+        ob::at(Vec3::new(px0 + plen + 0.3, y, pz + 0.15), 0.4),
+        |k| {
+            rk::sack_lying(k, 0.52, 0.34, 0.26, 0xc033_0052);
+        },
+    );
     // Cloaks and a hat on pegs by the door.
     k.place(ob::at(Vec3::new(-2.7, y, -iz + inset + 0.004), 0.0), |k| {
         let pegs = rk::peg_rail(k, 1.5, 1.65, 0.5);

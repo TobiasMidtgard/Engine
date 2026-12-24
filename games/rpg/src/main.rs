@@ -54,6 +54,7 @@ mod busking;
 mod cave;
 mod chapel;
 mod craft;
+mod cutpurse;
 mod dancing;
 mod delve;
 mod dice;
@@ -427,6 +428,7 @@ fn main() {
     raising::register(&mut app);
     alms::register(&mut app);
     busking::register(&mut app);
+    cutpurse::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

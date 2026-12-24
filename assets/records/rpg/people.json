@@ -483,6 +483,92 @@
    "stand_in": true
   },
   {
+   "id": "col",
+   "name": "Col Fenner",
+   "role": "Tinker",
+   "talk": "tinker",
+   "household": "",
+   "home": "tavern.common",
+   "work": "market",
+   "at": "market",
+   "spot": [
+    13.965,
+    0.2,
+    13.965
+   ],
+   "groups": [
+    "trade.cutpurse"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "chit",
+     "count": 3
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     27,
+     33
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.36,
+      0.31,
+      0.22
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.17,
+      0.16,
+      0.14
+     ],
+     "accent": [
+      0.3,
+      0.22,
+      0.14
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "hood"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 0,
+      "to": 8,
+      "activity": "sleep",
+      "room": "tavern.common"
+     },
+     {
+      "from": 8,
+      "to": 9,
+      "activity": "inn",
+      "room": "tavern"
+     },
+     {
+      "from": 9,
+      "to": 18,
+      "activity": "wander",
+      "spots": [
+       "lean"
+      ],
+      "room": "market.oak"
+     },
+     {
+      "from": 18,
+      "to": 24,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
    "id": "shepherd",
    "name": "Joss Arn",
    "role": "Shepherd",
@@ -5346,7 +5432,8 @@
      "paid",
      "pelting",
      "merry",
-     "charity"
+     "charity",
+     "justice"
     ],
     "dislikes": [
      "trespass",

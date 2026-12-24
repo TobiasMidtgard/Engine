@@ -12348,6 +12348,180 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: Some(|w| log_busking(w, "556")),
         },
+        Step {
+            name: "560_a_tinker_by_the_oak",
+            // Round 65, the cutpurse. Before ten on a working day: Col Fenner, who calls himself
+            // a tinker, leans on the planter of the oak at the square's south-east corner and
+            // watches the strollers.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                to_weekday(w, 9.5, 2);
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                crate::busking::fill(w);
+                players(w);
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::cutpurse::Cutpurses>() {
+                    c.felt_in_100 = Some(0);
+                }
+                let (a, r) = crate::cutpurse::LEAN;
+                let lean = market_at(w, a, r);
+                let middle = market_at(w, 0.0, 0.0);
+                if let Some(c) = col(w) {
+                    put(w, c, lean, middle);
+                }
+                let me = market_at(w, a + 22.0, r - 6.0);
+                let look = lean + DVec3::Y * 1.2;
+                hero_at(w, me, (look - me).as_vec3(), 2.8, 0.06);
+                hold(w, |w| col_does(w, "lean"), 900, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_cutpurse(w, "560")),
+        },
+        Step {
+            name: "561_at_the_back_of_the_ring",
+            // Ten: Wyn juggles and the strollers stand round. Col drifts over and stands at the
+            // back of the ring behind one of them, as if to watch too.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 9.99);
+                let (at, out) = pitch_of(w, 0);
+                let side = DVec3::new(-out.z, 0.0, out.x);
+                let me = at + out * 7.8 + side * 2.4;
+                let look = at + out * 3.0 + DVec3::Y * 1.2;
+                hero_at(w, me, (look - me).as_vec3(), 2.6, 0.08);
+                hold(
+                    w,
+                    |w| {
+                        matches!(
+                            col_job(w),
+                            Some(engine_npc::cutpurse::Job::Lingering { .. })
+                        )
+                    },
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_cutpurse(w, "561")),
+        },
+        Step {
+            name: "562_the_lift",
+            // At a gasp from the crowd his hand goes to the purse at the stroller's belt, a
+            // flick of the knife, and it is in his palm. The hero, a few steps off, sees it.
+            enter: |w| {
+                close_menus(w);
+                if let Some(engine_npc::cutpurse::Job::Lingering { stand, look, .. }) = col_job(w) {
+                    let ahead = (look - stand).with_y(0.0).normalize_or(DVec3::Z);
+                    let side = DVec3::new(-ahead.z, 0.0, ahead.x);
+                    let me = stand + side * 3.2 + ahead * 0.6;
+                    hero_at(w, me, (stand - me).as_vec3(), 2.2, 0.1);
+                }
+                hold(
+                    w,
+                    |w| {
+                        let now = w.resource::<Time>().elapsed_secs_f64();
+                        matches!(
+                            col_job(w),
+                            Some(engine_npc::cutpurse::Job::Lifting { since, .. }) if now - since >= 0.5
+                        )
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 6,
+            check: Some(|w| log_cutpurse(w, "562")),
+        },
+        Step {
+            name: "563_stop_thief",
+            // "Cry 'Stop, thief!'": the hero shouts it, the crowd turns, and those near take up
+            // the cry.
+            enter: |w| {
+                close_menus(w);
+                seen_it(w);
+                hold(
+                    w,
+                    |w| {
+                        w.get_resource::<crate::cutpurse::Witnessed>()
+                            .is_some_and(|x| x.cried)
+                            || hero(w).is_some_and(|h| crate::cutpurse::cry(w, h))
+                    },
+                    300,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.9, 3.0, 0.1));
+            },
+            frames: 24,
+            check: Some(|w| log_cutpurse(w, "563")),
+        },
+        Step {
+            name: "564_he_runs",
+            // He bolts through the crowd for the road with the hue at his back.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| matches!(col_job(w), Some(engine_npc::cutpurse::Job::Fleeing { .. })),
+                    300,
+                    FAST_S,
+                );
+                do_soon(w, 1, behind_col);
+            },
+            frames: 12,
+            check: Some(|w| log_cutpurse(w, "564")),
+        },
+        Step {
+            name: "565_seized",
+            // The hero catches him up and lays hands on him: "Seize the cutpurse". His hands go
+            // up. "All right, all right! I'll come quiet!"
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        behind_col(w);
+                        hero(w).is_some_and(|h| crate::cutpurse::seize(w, h))
+                    },
+                    300,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 2.4, 2.8, 0.1));
+            },
+            frames: 24,
+            check: Some(|w| log_cutpurse(w, "565")),
+        },
+        Step {
+            name: "566_in_the_stocks",
+            // Held a while, he is given over: the afternoon in the West End's stocks, the purse
+            // back with its owner.
+            enter: |w| {
+                close_menus(w);
+                let me = stocks_at(w, -1.0, 7.8);
+                let to = stocks_at(w, 0.0, 0.5);
+                hero_at(w, me, (to - me).as_vec3(), 3.4, -0.2);
+                hold(
+                    w,
+                    |w| {
+                        let c = person(w, crate::cutpurse::THIEF);
+                        crate::stocks::culprits(w).iter().any(|x| Some(x.who) == c)
+                    },
+                    2500,
+                    FAST_S,
+                );
+            },
+            frames: 60,
+            check: Some(|w| log_cutpurse(w, "566")),
+        },
     ]
 }
 
@@ -12825,6 +12999,80 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The market's cutpurse, spawned if the shots run without the villagers (round 65).
+fn col(w: &mut World) -> Option<Entity> {
+    if person(w, crate::cutpurse::THIEF).is_none() {
+        call(w, "game.people", json!({"spawn": crate::cutpurse::THIEF}));
+    }
+    person(w, crate::cutpurse::THIEF)
+}
+
+/// His animation param `name` is up (leaning).
+fn col_does(w: &mut World, name: &str) -> bool {
+    col(w)
+        .and_then(|e| {
+            w.get::<engine::world::animation::AnimationParams>(e)
+                .map(|p| p.get(name) >= 0.99)
+        })
+        .unwrap_or(false)
+}
+
+/// What he is at (NPC AI's cutpurse).
+fn col_job(w: &mut World) -> Option<engine_npc::cutpurse::Job> {
+    let c = col(w)?;
+    w.get_resource::<engine_npc::cutpurse::Cutpurses>()?.job(c)
+}
+
+/// The hero saw his lift (put so if the shot's angle missed it).
+fn seen_it(w: &mut World) {
+    if w.contains_resource::<crate::cutpurse::Witnessed>() {
+        return;
+    }
+    let Some(c) = col(w) else { return };
+    let mark = w
+        .get_resource::<engine_npc::cutpurse::Cutpurses>()
+        .and_then(|x| x.lifted.iter().rev().find(|l| l.0 == c).map(|l| l.1));
+    let Some(mark) = mark else {
+        tracing::warn!("tour: no lift to have seen");
+        return;
+    };
+    let at = w.resource::<Time>().elapsed_secs_f64();
+    w.insert_resource(crate::cutpurse::Witnessed {
+        thief: c,
+        mark,
+        at,
+        cried: false,
+    });
+}
+
+/// The hero a step behind him as he runs, facing the way he goes.
+fn behind_col(w: &mut World) {
+    let Some(c) = col(w) else { return };
+    let Some(at) = w.get::<Transform>(c).map(|t| t.translation) else {
+        return;
+    };
+    let to = match col_job(w) {
+        Some(engine_npc::cutpurse::Job::Fleeing { to, .. }) => to,
+        _ => return,
+    };
+    let ahead = (to - at).with_y(0.0).normalize_or(DVec3::Z);
+    let feet = w
+        .get_resource::<stage::Site>()
+        .map_or(at.y, |s| crate::busking::round(s, 0.0, 0.0).y);
+    let me = DVec3::new(at.x, feet, at.z) - ahead * 1.1;
+    hero_at(w, me, ahead.as_vec3(), 2.8, 0.1);
+}
+
+/// The cutpurse at work, the hue, and what the hero saw and did (round 65).
+fn log_cutpurse(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::cutpurse::summary(w);
+    let b = crate::busking::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}; {b}");
 }
 
 /// A point round the market's fountain (degrees round it, m out), on the paving (round 64).
