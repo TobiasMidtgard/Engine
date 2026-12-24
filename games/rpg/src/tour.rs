@@ -11972,6 +11972,186 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: Some(|w| log_raising(w, "536")),
         },
+        Step {
+            name: "540_asleep_in_the_porch",
+            // Round 63, a beggar at the chapel door. Before dawn on the rest day: Abel Moss,
+            // the West End's beggar, asleep on the porch's stone bench under its lantern, his
+            // bundle under his head.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 5.9, REST_DAY);
+                if let Some(a) = abel(w) {
+                    let bed = chapel_at(w, crate::alms::BED[0], crate::alms::BED[1]);
+                    let out = chapel_at(w, crate::alms::BED[0], 12.0);
+                    put(w, a, bed, out);
+                } else {
+                    tracing::warn!("tour: no beggar");
+                }
+                let me = chapel_at(w, -0.9, 10.4);
+                let look = chapel_at(w, 0.86, 7.1) + DVec3::Y * 0.55;
+                hero_at(w, me, (look - me).as_vec3(), 2.6, 0.12);
+                hold(w, |w| abel_does(w, "sleep"), 600, FAST_S);
+            },
+            frames: 50,
+            check: Some(|w| log_alms(w, "540")),
+        },
+        Step {
+            name: "541_down_by_the_door",
+            // Past eight: he has taken his rag and his wooden bowl out beside the porch and sits
+            // on the ground with his back to the wall, facing down the churchyard path.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 8.3);
+                asked_today(w, true);
+                let me = chapel_at(w, 1.4, 11.4);
+                let look = chapel_at(w, -1.9, 7.2) + DVec3::Y * 0.5;
+                hero_at(w, me, (look - me).as_vec3(), 3.4, 0.16);
+                hold(w, |w| crate::alms::sat(w).is_some(), 900, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_alms(w, "541")),
+        },
+        Step {
+            name: "542_a_coin_in_the_bowl",
+            // The bell rings them in: the churchgoers come up the path to the service, and he
+            // asks each as they pass; one steps over to his bowl and tosses a coin in.
+            enter: |w| {
+                close_menus(w);
+                if let Some(mut a) = w.get_resource_mut::<engine_npc::alms::Alms>() {
+                    a.give_in_100 = Some(100);
+                }
+                for id in ["garr", "hesse", "corin", "mira"] {
+                    call(w, "game.people", json!({"spawn": id}));
+                }
+                let door = chapel_at(w, 0.0, 6.0);
+                for (id, x, z) in [
+                    ("garr", 0.3, 12.6),
+                    ("hesse", -0.4, 13.4),
+                    ("corin", 0.5, 14.6),
+                    ("mira", -0.2, 15.4),
+                ] {
+                    let at = chapel_at(w, x, z);
+                    if let Some(e) = person(w, id) {
+                        put(w, e, at, door);
+                    } else {
+                        tracing::warn!("tour: no {id}");
+                    }
+                }
+                clock_to(w, 8.76);
+                asked_today(w, true);
+                let me = chapel_at(w, -4.2, 9.6);
+                let look = chapel_at(w, -1.4, 7.4) + DVec3::Y * 0.6;
+                hero_at(w, me, (look - me).as_vec3(), 3.0, 0.14);
+                hold(
+                    w,
+                    |w| {
+                        w.get_resource::<engine_npc::alms::Alms>()
+                            .and_then(|a| a.beggars.first())
+                            .is_some_and(|b| b.giver.is_some_and(|g| g.at_bowl.is_some()))
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 12,
+            check: Some(|w| log_alms(w, "542")),
+        },
+        Step {
+            name: "543_asked_for_a_chit",
+            // The hero comes up the path to him: he holds up his cupped hands. "Spare a chit,
+            // friend?"
+            enter: |w| {
+                close_menus(w);
+                asked_today(w, false);
+                if let Some(h) = hero(w)
+                    && let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(h)
+                    && b.chits < 5
+                {
+                    b.chits += 5;
+                    b.dirty = true;
+                }
+                let me = chapel_at(w, -1.2, 9.9);
+                let look = chapel_at(w, -1.9, 6.85) + DVec3::Y * 0.5;
+                hero_at(w, me, (look - me).as_vec3(), 2.4, 0.18);
+                hold(
+                    w,
+                    |w| !w.resource::<crate::alms::Asked>().by.is_empty(),
+                    300,
+                    FAST_S,
+                );
+            },
+            frames: 22,
+            check: Some(|w| log_alms(w, "543")),
+        },
+        Step {
+            name: "544_a_chit_in_the_bowl",
+            // "Give a chit": the hero stands before his bowl and tosses one in.
+            enter: |w| {
+                close_menus(w);
+                let me = chapel_at(w, -1.6, 8.6);
+                let look = chapel_at(w, -1.9, 6.85);
+                hero_at(w, me, (look - me).as_vec3(), 2.6, 0.18);
+                hold(
+                    w,
+                    |w| {
+                        w.contains_resource::<crate::alms::Tossing>()
+                            || hero(w).is_some_and(|h| crate::alms::give(w, h))
+                    },
+                    300,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 1.25, 2.6, 0.2));
+            },
+            frames: 12,
+            check: Some(|w| log_alms(w, "544")),
+        },
+        Step {
+            name: "545_bless_you",
+            // The coin in, he nods and blesses the hero with a hand to his chest; the first gift
+            // of the day leaves them blessed.
+            enter: |w| {
+                close_menus(w);
+                turn_camera(w, 0.45, 2.2, 0.12);
+            },
+            frames: 30,
+            check: Some(|w| log_alms(w, "545")),
+        },
+        Step {
+            name: "546_in_at_dusk",
+            // Dusk: the day's begging over, he has taken his rag and bowl in and sits on the
+            // porch bench under the lit lantern.
+            enter: |w| {
+                close_menus(w);
+                if let Some(mut a) = w.get_resource_mut::<engine_npc::alms::Alms>() {
+                    a.give_in_100 = None;
+                }
+                clock_to(w, 19.95);
+                let me = chapel_at(w, -0.9, 10.4);
+                let look = chapel_at(w, -0.5, 7.15) + DVec3::Y * 0.7;
+                hero_at(w, me, (look - me).as_vec3(), 3.0, 0.1);
+                hold(
+                    w,
+                    |w| crate::alms::sat(w).is_none() && abel_does(w, "sit"),
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_alms(w, "546")),
+        },
     ]
 }
 
@@ -12448,6 +12628,48 @@ fn log_wedding(w: &mut World, tag: &str) {
         .get_resource::<engine::world::GameClock>()
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The West End's beggar, spawned if the shots run without the villagers (round 63).
+fn abel(w: &mut World) -> Option<Entity> {
+    if person(w, crate::alms::BEGGAR).is_none() {
+        call(w, "game.people", json!({"spawn": crate::alms::BEGGAR}));
+    }
+    person(w, crate::alms::BEGGAR)
+}
+
+/// The beggar's animation param `name` is up (asleep, sat).
+fn abel_does(w: &mut World, name: &str) -> bool {
+    abel(w)
+        .and_then(|e| {
+            w.get::<engine::world::animation::AnimationParams>(e)
+                .map(|p| p.get(name) >= 0.99)
+        })
+        .unwrap_or(false)
+}
+
+/// The beggar has asked the hero today already (`already`), or will when they come up.
+fn asked_today(w: &mut World, already: bool) {
+    let day = w
+        .get_resource::<engine::world::GameClock>()
+        .map_or(0, |c| c.day());
+    let abel = person(w, crate::alms::BEGGAR);
+    let mut a = w.resource_mut::<crate::alms::Asked>();
+    a.day = day;
+    a.by = if already {
+        abel.into_iter().collect()
+    } else {
+        Vec::new()
+    };
+}
+
+/// The beggar at his pitch, what the hero gave and their blessing (round 63).
+fn log_alms(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::alms::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 

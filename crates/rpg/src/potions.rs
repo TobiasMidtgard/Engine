@@ -153,7 +153,7 @@ impl BrewDef {
 }
 
 /// Every effect: its id, its name, whether it harms, and what it does.
-pub const EFFECTS: [(&str, &str, bool, &str); 43] = [
+pub const EFFECTS: [(&str, &str, bool, &str); 44] = [
     ("strength", "Bull-strong", false, "Harder blows"),
     ("rage", "Raging", false, "More damage, less armour"),
     (
@@ -168,6 +168,12 @@ pub const EFFECTS: [(&str, &str, bool, &str); 43] = [
         "Steady hands",
         false,
         "Locks, aim and spells steadier",
+    ),
+    (
+        "blessed",
+        "Blessed",
+        false,
+        "A beggar's blessing: a steadier hand",
     ),
     ("numb", "Numbed", false, "Wounds don't slow you"),
     (
@@ -410,7 +416,7 @@ impl Effects {
 
     /// How steady hands are on a pick: 1 as they are, more steadied, less shaking.
     pub fn steadiness(&self) -> f32 {
-        (1.0 + self.power("steady"))
+        (1.0 + self.power("steady") + self.power("blessed"))
             * (1.0 - 0.5 * self.power("shaking").min(1.0))
             * (1.0 - 0.3 * self.power("sore_head").min(1.0))
     }

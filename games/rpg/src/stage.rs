@@ -1466,6 +1466,8 @@ pub fn build(world: &mut World) {
     // A building plot by the east road past the bakery, where the neighbours raise a
     // timber frame in a morning (raising.rs).
     crate::raising::build(world);
+    // The West End beggar's pitch by the chapel porch, his bed and seat in it (alms.rs).
+    crate::alms::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

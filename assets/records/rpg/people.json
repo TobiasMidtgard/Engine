@@ -3764,6 +3764,73 @@
    }
   },
   {
+   "id": "abel",
+   "name": "Abel Moss",
+   "role": "Beggar",
+   "talk": "beggar",
+   "home": "westend.chapel.porch",
+   "at": "westend.chapel.porch",
+   "groups": [
+    "trade.beggar"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "chit",
+     "count": 4
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     61,
+     69
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.33,
+      0.3,
+      0.24
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.2,
+      0.18,
+      0.15
+     ],
+     "accent": [
+      0.42,
+      0.36,
+      0.28
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "hood"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 21.5,
+      "to": 6.5,
+      "activity": "sleep",
+      "room": "westend.chapel.porch"
+     },
+     {
+      "from": 6.5,
+      "to": 21.5,
+      "activity": "wander",
+      "spots": [
+       "chair"
+      ],
+      "room": "westend.chapel.porch"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
    "id": "agnet",
    "name": "Mother Agnet",
    "role": "Keeper of the shrine",
@@ -5102,7 +5169,8 @@
      "bandits",
      "paid",
      "pelting",
-     "merry"
+     "merry",
+     "charity"
     ],
     "dislikes": [
      "trespass",

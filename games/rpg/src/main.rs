@@ -36,6 +36,7 @@ mod above;
 mod acts;
 mod ailments;
 mod alarm;
+mod alms;
 mod archery;
 mod arena;
 mod barrow;
@@ -423,6 +424,7 @@ fn main() {
     firepit::register(&mut app);
     suppers::register(&mut app);
     raising::register(&mut app);
+    alms::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);
