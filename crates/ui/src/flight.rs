@@ -25,6 +25,8 @@
 //! The ship's axes for the navball are [`FlightNavball::forward`] (the nose, the ball's
 //! middle; default +Y, a rocket's) and [`FlightNavball::top`] (up on the ball; default +Z).
 
+pub mod orbit;
+
 use bevy_ecs::prelude::*;
 use engine_core::math::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -1211,6 +1213,7 @@ pub fn add_painters(p: &mut Painters) {
     p.add("flight_gauges", paint_gauges);
     p.add("flight_warp", paint_warp);
     p.add("flight_rings", paint_rings);
+    p.add("flight_orbit_map", orbit::paint_orbit_map);
 }
 
 #[cfg(test)]

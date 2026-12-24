@@ -418,6 +418,126 @@ fn main() {
         shot(&mut app, "gilt_title.png");
         return;
     }
+    // The orbit map (FLIGHT_MAP): a trip to the Moon, from above and then tilted.
+    if std::env::var("FLIGHT_MAP").is_ok() {
+        use engine_core::math::Vec3;
+        use engine_ui::style::Position;
+        let arr = |v: Vec3| serde_json::json!([v.x, v.y, v.z]);
+        let on = |r: f32, a: f32| Vec3::new(r * a.cos(), 0.0, -r * a.sin());
+        let (re, rm, d_moon) = (6.371e6_f32, 1.737e6_f32, 3.844e8_f32);
+        let park = re + 180e3;
+        let burn_a = 0.6_f32;
+        // Transfer ellipse from the burn point out to the Moon.
+        let ra = d_moon * 0.99;
+        let (a, e) = ((park + ra) * 0.5, (ra - park) / (ra + park));
+        let moon_a = burn_a + std::f32::consts::PI - 0.035;
+        let moon = Vec3::new(d_moon * moon_a.cos(), 0.0, -d_moon * moon_a.sin());
+        let soi = 6.6e7_f32;
+        let mut earth_leg: Vec<Vec3> = (0..=12)
+            .map(|k| on(park, burn_a * k as f32 / 12.0))
+            .collect();
+        let mut th = 0.0_f32;
+        while th < 3.2 {
+            let r = a * (1.0 - e * e) / (1.0 + e * th.cos());
+            let p = on(r, burn_a + th);
+            earth_leg.push(p);
+            if (p - moon).length() < soi {
+                break;
+            }
+            th += if r < 3e7 { 0.02 } else { 0.006 };
+        }
+        // A fly-by round the Moon, closest 110 km over it.
+        let rp = rm + 110e3;
+        let eh = 1.9_f32;
+        let pl = rp * (1.0 + eh);
+        let entry = *earth_leg.last().unwrap();
+        let rel = entry - moon;
+        let phi_soi = ((pl / soi - 1.0) / eh).clamp(-1.0, 1.0).acos();
+        let rot = f32::atan2(-rel.z, rel.x) + phi_soi;
+        let mut moon_leg = Vec::new();
+        let mut phi = -phi_soi;
+        while phi <= phi_soi {
+            let r = pl / (1.0 + eh * phi.cos());
+            moon_leg.push(moon + on(r, rot + phi));
+            phi += 0.005;
+        }
+        let ship = on(park, 0.0);
+        {
+            let mut d = app.world.resource_mut::<UiData>();
+            d.set(
+                "flight.map.bodies",
+                serde_json::json!([
+                    {"name": "Earth", "pos": [0.0, 0.0, 0.0], "radius": re, "kind": "planet"},
+                    {"name": "Moon", "pos": arr(moon), "radius": rm, "kind": "moon"}
+                ]),
+            );
+            d.set(
+                "flight.map.ship",
+                serde_json::json!({"pos": arr(ship), "vel": [0.0, 0.0, -7790.0]}),
+            );
+            let pts = |v: &[Vec3]| serde_json::Value::Array(v.iter().map(|p| arr(*p)).collect());
+            let ap = on(ra, burn_a + std::f32::consts::PI);
+            let pe_moon = moon + on(rp, rot);
+            d.set(
+                "flight.map.legs",
+                serde_json::json!([
+                    {"body": "Earth", "points": pts(&earth_leg),
+                     "ap": {"pos": arr(ap), "height": ra - re, "in": 268_000.0},
+                     "pe": {"pos": arr(on(park, burn_a)), "height": 180e3, "in": 540.0}},
+                    {"body": "Moon", "points": pts(&moon_leg),
+                     "pe": {"pos": arr(pe_moon), "height": 110e3, "in": 262_000.0}}
+                ]),
+            );
+            d.set("flight.map.target", serde_json::json!({"name": "Moon"}));
+            d.set(
+                "flight.map.burns",
+                serde_json::json!([
+                    {"name": "Trans-lunar injection", "at": 540.0,
+                     "pos": arr(on(park, burn_a)), "dv": [3150.0, 0.0, 0.0]},
+                    {"name": "Lunar orbit insertion", "at": 262_000.0,
+                     "pos": arr(pe_moon), "dv": [0.0, 0.0, 860.0]}
+                ]),
+            );
+        }
+        let map = |pitch: f32, yaw: f32, selected: i32| engine_ui::flight::orbit::FlightOrbitMap {
+            pitch,
+            yaw,
+            selected,
+            ..Default::default()
+        };
+        let screen = |m: engine_ui::flight::orbit::FlightOrbitMap| {
+            El::new().class("screen").child(
+                El::new()
+                    .paint("flight_orbit_map")
+                    .attach("FlightOrbitMap", &m)
+                    .with_style(|s| {
+                        s.position(Position::Absolute)
+                            .left(370.0)
+                            .top(150.0)
+                            .size(1180.0, 760.0)
+                    }),
+            )
+        };
+        spawn(&mut app, "flight_map", 0, &screen(map(90.0, 0.0, 0)));
+        app.update_n(30);
+        shot(&mut app, "flight_map.png");
+        // Turn the same map: tilted with the Moon's burn picked, then closed in on the Moon.
+        let set = |app: &mut App, pitch: f32, yaw: f32, selected: i32, focus: &str| {
+            let mut q = app
+                .world
+                .query::<&mut engine_ui::flight::orbit::FlightOrbitMap>();
+            for mut m in q.iter_mut(&mut app.world) {
+                (m.pitch, m.yaw, m.selected, m.focus) = (pitch, yaw, selected, focus.into());
+            }
+        };
+        set(&mut app, 38.0, 24.0, 1, "");
+        app.update_n(30);
+        shot(&mut app, "flight_map_tilt.png");
+        set(&mut app, 70.0, 0.0, 1, "Moon");
+        app.update_n(30);
+        shot(&mut app, "flight_map_moon.png");
+        return;
+    }
     // Flight instruments (FLIGHT): a rocket climbing east, banked a little, at x5 warp.
     if std::env::var("FLIGHT").is_ok() {
         use engine_core::math::{Mat3, Quat, Vec3};
