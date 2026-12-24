@@ -636,7 +636,7 @@ fn refresh(world: &mut World) {
     map.features = features;
     map.places.retain(|p| {
         p.name != crate::farmer::FARMER
-            && !p.icon.starts_with("gilt_poi_")
+            && !TRADE_BADGES.contains(&p.icon.as_str())
             && !posts.iter().any(|q| q.name == p.name)
     });
     map.places.extend(posts);
@@ -948,6 +948,16 @@ fn badge_row(icon: &str, kind: &str) -> El {
         )
 }
 
+/// The badges [`trades_near`] puts on the map, taken off and set again each refresh (other
+/// gilt badges, such as the places heard of in rumours, stay).
+const TRADE_BADGES: [&str; 5] = [
+    "gilt_poi_trade",
+    "gilt_poi_smith",
+    "gilt_poi_inn",
+    "gilt_poi_train",
+    "gilt_poi_notice",
+];
+
 /// The places' kinds on the map now, in the legend's order, with their words.
 fn place_kinds(world: &World) -> Vec<(&'static str, &'static str)> {
     let have: Vec<String> = world
@@ -960,6 +970,10 @@ fn place_kinds(world: &World) -> Vec<(&'static str, &'static str)> {
         ("gilt_poi_inn", "Inn"),
         ("gilt_poi_train", "Trainer"),
         ("gilt_poi_notice", "Notice board"),
+        ("gilt_poi_barrow", "Barrow"),
+        ("gilt_poi_den", "Den"),
+        ("gilt_poi_cut", "Cave"),
+        ("gilt_poi_ruin", "Ruin"),
     ]
     .into_iter()
     .filter(|(i, _)| have.iter().any(|h| h == i))

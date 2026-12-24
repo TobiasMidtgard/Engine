@@ -94,7 +94,7 @@ pub static RUMOURS: [Rumour; 4] = [
     Rumour {
         id: crate::barrow::ID,
         name: "The Barrows of Ruthven",
-        icon: "marker_danger",
+        icon: "gilt_poi_barrow",
         at: crate::barrow::BARROW,
         old: true,
         inn: false,
@@ -106,7 +106,7 @@ pub static RUMOURS: [Rumour; 4] = [
     Rumour {
         id: "burnt_mill",
         name: "Old Sorrel's camp",
-        icon: "marker_danger",
+        icon: "gilt_poi_ruin",
         at: crate::mill::MILL,
         old: true,
         inn: false,
@@ -118,7 +118,7 @@ pub static RUMOURS: [Rumour; 4] = [
     Rumour {
         id: "hollowfang_den",
         name: "Hollowfang Den",
-        icon: "marker_cave",
+        icon: "gilt_poi_den",
         at: crate::cave::CAVES[0].at,
         old: false,
         inn: true,
@@ -130,7 +130,7 @@ pub static RUMOURS: [Rumour; 4] = [
     Rumour {
         id: "smugglers_cut",
         name: "The Smugglers' Cut",
-        icon: "marker_cave",
+        icon: "gilt_poi_cut",
         at: crate::cave::CAVES[1].at,
         old: false,
         inn: true,

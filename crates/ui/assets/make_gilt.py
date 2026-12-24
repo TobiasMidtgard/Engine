@@ -670,6 +670,27 @@ POI = {
     '<circle cx="32" cy="9" r="5.2" fill="K"/><circle cx="32" cy="9" r="2.6" fill="G"/></g>',
     # A trainer: two swords crossed.
     "train": ORDERS["attack"],
+    # A barrow: the long mound with its dark door, a standing stone over it.
+    "barrow": '<path d="M2 53 H62" stroke="G" stroke-width="3" stroke-linecap="round"/>'
+    '<path d="M5 51 C13 29 51 29 59 51 Z" fill="G"/>'
+    '<path d="M27.6 51 V43.6 A4.4 4.4 0 0 1 36.4 43.6 V51 Z" fill="K"/>'
+    '<path d="M15.6 36 L17.6 13 L24.4 12 L25.6 34 Z" fill="G"/>'
+    '<path d="M19 18 L23 17.6" stroke="K" stroke-width="1.4"/>',
+    # A den: a hill with a black mouth, fangs hanging in it.
+    "den": '<path d="M3 57 C7 31 21 13 32 13 C43 13 57 31 61 57 Z" fill="G"/>'
+    '<path d="M17 57 C17 40 23.6 31 32 31 C40.4 31 47 40 47 57 Z" fill="K"/>'
+    '<path d="M24.4 33.6 L27.4 45.6 L30 31.6 Z M34 31.6 L36.6 45.6 L39.6 33.6 Z" fill="G"/>',
+    # A cut: a cave mouth in the rock over the water's waves.
+    "cut": '<path d="M6 46 C8 26 20 11 34 11 C48 11 58 27 58 46 Z" fill="G"/>'
+    '<path d="M22 46 C22 34 27.6 27 34 27 C40.4 27 46 34 46 46 Z" fill="K"/>'
+    '<path d="M4 52 C10 48 14 56 20 52 C26 48 30 56 36 52 C42 48 46 56 52 52 C56 49.4 58 53 60 52" fill="none" stroke="G" stroke-width="3.2" stroke-linecap="round"/>'
+    '<path d="M10 59 C15 55.6 19 62 24 59 C29 55.6 33 62 38 59 C43 55.6 47 62 52 59" fill="none" stroke="G" stroke-width="2.6" stroke-linecap="round"/>',
+    # A ruin: broken walls with a dark window, smoke curling off.
+    "ruin": '<path d="M8 59 V30 L14 25 L18.6 32 L23 21 L28 30 V59 Z" fill="G"/>'
+    '<path d="M33 59 V38 L39 33 L43.4 40 L48 35 L56 42 V59 Z" fill="G"/>'
+    '<path d="M13.4 37.6 H22.6 V47.4 H13.4 Z" fill="K"/>'
+    '<path d="M39.6 46 H48.4 V59 H39.6 Z" fill="K"/>'
+    '<path d="M42 28 C35 21.6 46 17 39.4 7.4" fill="none" stroke="G" stroke-width="3" stroke-linecap="round"/>',
 }
 
 

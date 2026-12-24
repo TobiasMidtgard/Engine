@@ -152,8 +152,26 @@ fn village() -> LocalMap {
             2.6 + (i % 3) as f32 * 0.7,
         ));
     }
+    // Places in gilt badges: a trader and the inn in the village, and four places told of in
+    // the rumours round it.
+    let places = [
+        ("Merchant", "gilt_poi_trade", [12.0, 8.0]),
+        ("The Ram's Head", "gilt_poi_inn", [-14.0, 10.0]),
+        ("The Barrows of Ruthven", "gilt_poi_barrow", [30.0, -34.0]),
+        ("Hollowfang Den", "gilt_poi_den", [-38.0, -26.0]),
+        ("The Smugglers' Cut", "gilt_poi_cut", [44.0, 14.0]),
+        ("Old Sorrel's camp", "gilt_poi_ruin", [-30.0, 36.0]),
+    ]
+    .map(|(name, icon, at)| engine_ui::localmap::MapPlace {
+        name: name.into(),
+        icon: icon.into(),
+        at,
+        discovered: true,
+    })
+    .to_vec();
     LocalMap {
         features: f,
+        places,
         player: Some(MapPlayer {
             at: DVec3::ZERO,
             heading_deg: 0.0,
