@@ -13225,3 +13225,85 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/CyWeb/sounds/672450/"
 author = "CyWeb"
 
+
+# More footsteps on wooden floors, concrete and dry leaves
+# Footsteps (wood): Shoes walking on a hardwood floor, close studio foley.
+[[file]]
+path = "audio/footsteps/wood/ralph_whitehead_565716.ogg"
+url = "https://cdn.freesound.org/previews/565/565716_1971023-hq.ogg"
+sha256 = "e1de1b01996ef37eed9e55bed1db6941f04b20f645c578671cb43dc1240bae97"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ralph.whitehead/sounds/565716/"
+author = "ralph.whitehead"
+# Footsteps (wood): Rubber-soled shoes on a wooden floor, walking at varied speeds and jogging.
+[[file]]
+path = "audio/footsteps/wood/noted451_582202.ogg"
+url = "https://cdn.freesound.org/previews/582/582202_9818404-hq.ogg"
+sha256 = "b80f5a364fdbf4786be1fbe1f40f1b524b16f666960233db344f0737e3e13681"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Noted451/sounds/582202/"
+author = "Noted451"
+# Footsteps (wood): Boots walking on a large wooden table top.
+[[file]]
+path = "audio/footsteps/wood/sturmankin_273373.ogg"
+url = "https://cdn.freesound.org/previews/273/273373_4181170-hq.ogg"
+sha256 = "4215a293e37ad8af42e6736697341f02567e01ec26cefaed535952740b861599"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sturmankin/sounds/273373/"
+author = "sturmankin"
+# Footsteps (wood): Sneakers on a creaky hardwood floor.
+[[file]]
+path = "audio/footsteps/wood/sillygrizzlies_635058.ogg"
+url = "https://cdn.freesound.org/previews/635/635058_5756735-hq.ogg"
+sha256 = "10828f7ed182f12f488c8e3374f426c17047628e293b8ae2f8e75f04e2aefd47"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sillygrizzlies/sounds/635058/"
+author = "sillygrizzlies"
+# Footsteps (wood): Loafers walking down a wooden-floored hallway.
+[[file]]
+path = "audio/footsteps/wood/tomchikrec_274155.ogg"
+url = "https://cdn.freesound.org/previews/274/274155_5190882-hq.ogg"
+sha256 = "2260873adf5e6981694e95c25cf4eabd1787152b8446df6e2e8012bef32d7248"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TomchikRec/sounds/274155/"
+author = "TomchikRec"
+# Footsteps (wood): Shoes on an outdoor wooden deck, then down wooden stairs.
+[[file]]
+path = "audio/footsteps/wood/anthousai_398782.ogg"
+url = "https://cdn.freesound.org/previews/398/398782_5923045-hq.ogg"
+sha256 = "a732152b4ea2f802ff59ee40579dbbe3fdcf6cada21be914f392df3c9e0beb8c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/398782/"
+author = "Anthousai"
+# Footsteps (wood): Shoes on the wooden floor of a Lapland hut.
+[[file]]
+path = "audio/footsteps/wood/el_bee_318888.ogg"
+url = "https://cdn.freesound.org/previews/318/318888_1194189-hq.ogg"
+sha256 = "8bc4bac668b843357839c552f53c4c892d663af836d1621a6e5b262bf3d0720d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/el-bee/sounds/318888/"
+author = "Arto Koivisto (el-bee)"
+# Footsteps (concrete): Leather shoes, slow walk on a concrete floor, very close.
+[[file]]
+path = "audio/footsteps/concrete/yuval_205748.ogg"
+url = "https://cdn.freesound.org/previews/205/205748_770707-hq.ogg"
+sha256 = "5a8010ff098d0acb13f4fa7fe5e5b2de68f86acc142e3195fe2c007b90bf00ed"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Yuval/sounds/205748/"
+author = "Yuval"
+# Footsteps (concrete): Boots walking on an indoor concrete floor.
+[[file]]
+path = "audio/footsteps/concrete/alexmurphy53_542061.ogg"
+url = "https://cdn.freesound.org/previews/542/542061_5447302-hq.ogg"
+sha256 = "3affb32b6e0a608ca494cbf368268a00da8e49352e9aaff95a3118049ba57ce6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AlexMurphy53/sounds/542061/"
+author = "AlexMurphy53"
+# Footsteps (concrete): Shoes on stone pavement tiles, six steps.
+[[file]]
+path = "audio/footsteps/concrete/securesubset_784301.ogg"
+url = "https://cdn.freesound.org/previews/784/784301_16752880-hq.ogg"
+sha256 = "6bc9b2c89195209e7036bcfa1bb3747328373176e430f32056cc6d410a63e721"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SecureSubset/sounds/784301/"
+author = "SecureSubset"
