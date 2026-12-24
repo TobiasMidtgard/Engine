@@ -114,6 +114,7 @@ mod screens;
 mod searches;
 mod seen;
 mod sheepfold;
+mod shopfront;
 mod smithy;
 mod sneak;
 mod sounds;
@@ -431,6 +432,7 @@ fn main() {
     alms::register(&mut app);
     busking::register(&mut app);
     cutpurse::register(&mut app);
+    shopfront::register(&mut app);
     washday::register(&mut app);
     alehouse::register(&mut app);
     riding::register(&mut app);

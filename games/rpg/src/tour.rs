@@ -12819,6 +12819,140 @@ fn steps() -> Vec<Step> {
             frames: 40,
             check: Some(|w| log_alehouse(w, "587")),
         },
+        Step {
+            name: "590_the_bakers_board",
+            // Round 68, shop boards. Before seven on a working day: the bakery's shutter is
+            // down into a board, the night's loaves laid out on it, the baker at its end
+            // calling "What d'ye lack?" down the lane.
+            enter: |w| {
+                close_menus(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                call(w, "rpg.give", json!({"item": "chit", "count": 20}));
+                to_weekday(w, 6.7, 1);
+                bakers(w);
+                if let Some(mut s) = w.get_resource_mut::<engine_npc::shops::Shops>() {
+                    s.buy_in_100 = Some(100);
+                    s.browse_in_100 = Some(100);
+                }
+                hold(
+                    w,
+                    |w| baker_out(w) && view_bread_board(w, 5.5),
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_boards(w, "590")),
+        },
+        Step {
+            name: "591_buy_a_loaf",
+            // At the board with the baker free: "Buy a loaf (2 chits)".
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| at_the_bread_board(w, 1) && baker_out(w) && !baker_serving(w),
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 20,
+            check: Some(|w| log_boards(w, "591")),
+        },
+        Step {
+            name: "592_there_you_are",
+            // Paid, and a loaf handed over the board: "There you are."
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if !w.resource::<crate::shopfront::Boards>().bought.is_empty() {
+                            return true;
+                        }
+                        hero(w).is_some_and(|h| crate::shopfront::buy(w, h))
+                    },
+                    600,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.9, 2.4, 0.06));
+            },
+            frames: 30,
+            check: Some(|w| log_boards(w, "592")),
+        },
+        Step {
+            name: "593_while_shes_served",
+            // A neighbour come round for the day's bread, the baker busy handing it over:
+            // along the board, "Take a loaf".
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        let busy = baker_serving(w);
+                        if busy {
+                            at_the_bread_board(w, 2);
+                        }
+                        busy
+                    },
+                    2500,
+                    FAST_S,
+                );
+            },
+            frames: 8,
+            check: Some(|w| log_boards(w, "593")),
+        },
+        Step {
+            name: "594_a_loaf_lifted",
+            // Off the board and into the pack while her back is to it.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if !w.resource::<crate::shopfront::Boards>().lifted.is_empty() {
+                            return true;
+                        }
+                        hero(w).is_some_and(|h| crate::shopfront::lift(w, h))
+                    },
+                    600,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, -0.8, 2.4, 0.06));
+            },
+            frames: 14,
+            check: Some(|w| log_boards(w, "594")),
+        },
+        Step {
+            name: "595_whos_had_one",
+            // The neighbour gone, the baker looks over the board: "Who's had one off my
+            // board? Thief!"
+            enter: |w| {
+                close_menus(w);
+                view_bread_board(w, 4.0);
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::shopfront::Boards>()
+                            .lifted
+                            .iter()
+                            .any(|l| l.seen)
+                    },
+                    600,
+                    STEP_S,
+                );
+            },
+            frames: 24,
+            check: Some(|w| log_boards(w, "595")),
+        },
     ]
 }
 
@@ -13296,6 +13430,73 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The bakers and the West End households who send round for bread, spawned if the shots run
+/// without the villagers (round 68).
+fn bakers(w: &mut World) {
+    for id in ["rolf", "ama", "hesse", "mira", "bryn", "bee", "una"] {
+        if person(w, id).is_none() {
+            call(w, "game.people", json!({"spawn": id}));
+        }
+    }
+}
+
+/// The bakery's board, open with loaves on it, and its front.
+fn bread_board(w: &World) -> Option<(engine_npc::shops::Shop, engine_npc::shops::Front)> {
+    crate::shopfront::boards(w)
+        .into_iter()
+        .find(|(s, _)| s.ware == engine_npc::shops::Ware::Bread)
+}
+
+/// The hero `back` m out from the bakery's board and a step to one side, looking at it.
+fn view_bread_board(w: &mut World, back: f64) -> bool {
+    let Some((_, f)) = bread_board(w) else {
+        return false;
+    };
+    let right = DVec3::new(-f.out.z, 0.0, f.out.x) * f.side;
+    let me = f.board() + f.out * back + right * 1.2;
+    let look = f.wares();
+    hero_at(w, me, (look - me).as_vec3(), 2.6, 0.04);
+    true
+}
+
+/// The hero at a buyer's place `k` before the bakery's board, facing it.
+fn at_the_bread_board(w: &mut World, k: usize) -> bool {
+    let Some((_, f)) = bread_board(w) else {
+        return false;
+    };
+    let me = f.slot(k);
+    let look = f.wares();
+    hero_at(w, me, (look - me).as_vec3(), 2.4, 0.06);
+    true
+}
+
+/// The bakery's keeper stood at its board.
+fn baker_out(w: &mut World) -> bool {
+    bread_board(w).is_some_and(|(s, _)| s.stage == engine_npc::shops::KeepStage::Tending)
+}
+
+/// The bakery's keeper at its board handing another their loaf.
+fn baker_serving(w: &mut World) -> bool {
+    use engine_npc::shops::{BuyStage, Shops};
+    let Some((s, _)) = bread_board(w) else {
+        return false;
+    };
+    baker_out(w)
+        && w.get_resource::<Shops>().is_some_and(|x| {
+            x.buyers
+                .iter()
+                .any(|b| b.room == s.room && matches!(b.stage, BuyStage::Served { .. }))
+        })
+}
+
+fn log_boards(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::shopfront::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}");
 }
 
 /// The inn's evening drinkers (round 67): sat in the common room from seven or so till ten,

@@ -22,6 +22,7 @@ use engine::world::character::{AppearanceRequest, CharacterQuality};
 use engine::world::records::Records;
 use engine::world::{DamageKind, Died, Faction, Saved};
 use engine_character::{BuildOptions, BuiltCharacter, CharacterBuild};
+use engine_npc::NpcMotor;
 use engine_npc::days::{Resident, Schedule};
 use engine_rpg::{Belongings, Merchant, RpgRecords, Trainer};
 use engine_script::quest_world::Talk;
@@ -235,6 +236,32 @@ fn resident_of(def: &PersonDef, id: &str) -> Option<Resident> {
 
 /// The save id (and resident id) of `def`'s body called `name`: `npc.<id>` under the record's
 /// own name, `npc.<id>:<name>` for another body of the same record.
+/// Standing height of a child this old, m: about 1.04 at four, 1.34 at nine and 1.64 at
+/// fourteen (the middle of the growth charts). `None` from fifteen on: a grown body.
+fn child_height(age: f32) -> Option<f32> {
+    if age < 15.0 {
+        Some(0.8 + 0.06 * age.max(2.0))
+    } else {
+        None
+    }
+}
+
+/// A grown body's motor cut to a child's height: a stride as long as the legs (speed by the
+/// square root of height, as a walk's pace goes), a narrower body and a lower step.
+fn child_motor(m: NpcMotor, height: f32) -> NpcMotor {
+    let k = height / m.height;
+    let stride = k.sqrt();
+    NpcMotor {
+        walk_speed: m.walk_speed * stride,
+        run_speed: m.run_speed * stride,
+        sprint_speed: m.sprint_speed * stride,
+        radius: m.radius * k,
+        height,
+        step_height: m.step_height * k,
+        ..m
+    }
+}
+
 pub fn body_id(def: &PersonDef, name: Option<&str>) -> String {
     match name {
         Some(n) if !n.is_empty() && n != def.name => format!("{}:{n}", def.npc_id()),
@@ -265,6 +292,16 @@ pub fn spawn_as(
         ..def.look.clone()
     };
     let id = body_id(def, name);
+    // A child stands and strides as one (NPC AI wades fords and leads by the hand by height).
+    // The Valley's youngest are fifteen and up, grown, so nobody there is small yet.
+    let small = def
+        .look
+        .age
+        .and_then(|[lo, hi]| child_height((lo + hi) / 2.0));
+    let body = match small {
+        Some(h) => BodyRequest::new("human").with_seed(seed).with_height(h),
+        None => BodyRequest::new("human").with_seed(seed),
+    };
     // What they will think of the player: their faction, its outlook, their home's region.
     let home = [&def.home, &def.work, &def.at]
         .into_iter()
@@ -285,7 +322,7 @@ pub fn spawn_as(
         ),
         Transform::from_translation(feet),
         Person { id: def.id.clone() },
-        BodyRequest::new("human").with_seed(seed),
+        body,
         look,
         // A crowd's detail until [`rank_detail`] finds them near the camera: forty villagers
         // at mid detail would hold some 2.5 GB.
@@ -305,6 +342,10 @@ pub fn spawn_as(
             r = r.home(def.home.clone());
         }
         e.insert(r);
+        if let Some(h) = small {
+            let m = e.get::<NpcMotor>().copied().unwrap_or_default();
+            e.insert(child_motor(m, h));
+        }
     }
     if !def.talk.is_empty() {
         e.insert(Talk {
@@ -825,6 +866,17 @@ fn def_of(world: &mut World, id: &str) -> Result<PersonDef, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_child_is_small_and_strides_short() {
+        assert!(child_height(15.0).is_none());
+        let nine = child_height(9.0).unwrap();
+        assert!((1.25..1.45).contains(&nine), "{nine}");
+        let m = child_motor(NpcMotor::default(), 1.3);
+        assert!((m.height - 1.3).abs() < 1e-6);
+        let pace = m.walk_speed / NpcMotor::default().walk_speed;
+        assert!((0.82..0.88).contains(&pace), "{pace}");
+    }
 
     fn base() -> People {
         let file: Value = serde_json::from_str(BASE).unwrap();
