@@ -13510,7 +13510,7 @@ fn steps() -> Vec<Step> {
                 w.resource_mut::<crate::cries::Cries>().sent_on = day;
                 crate::cries::cry_notice(w, "smugglers_bounty");
                 in_the_west_end(w, 10.0);
-                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(w, wait_for_the_cry, 1500, FAST_S);
                 hold(
                     w,
                     |w| {
@@ -13660,7 +13660,7 @@ fn steps() -> Vec<Step> {
                 to_hour(w, 8.95);
                 homecomers(w);
                 in_the_west_end(w, 10.0);
-                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(w, wait_for_the_cry, 1500, FAST_S);
                 hold(
                     w,
                     |w| {
@@ -13732,7 +13732,7 @@ fn steps() -> Vec<Step> {
                     FAST_S,
                 );
                 clock_to(w, 11.9);
-                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(w, wait_for_the_cry, 1500, FAST_S);
                 hold(
                     w,
                     |w| {
@@ -13825,7 +13825,7 @@ fn steps() -> Vec<Step> {
                 w.resource_mut::<crate::cries::Cries>().sent_on = day;
                 clock_to(w, 11.9);
                 in_the_west_end(w, 10.0);
-                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(w, wait_for_the_cry, 1500, FAST_S);
                 hold(
                     w,
                     |w| {
@@ -14381,6 +14381,53 @@ fn log_goodword(w: &mut World, tag: &str) {
     let s = crate::goodword::summary(w);
     let c = crate::cries::summary(w);
     tracing::info!("tour {tag}: hour {hour:?}; {s}; cries: {c}");
+}
+
+/// Fenwick the crier kept three paces beside the West End's cross until his bell, so his
+/// walk to it is short; and an hour's cry that went by without one (nobody free to cry it,
+/// or the crier giving up on the way) is due again while its hour lasts (round 76).
+fn crier_by_the_cross(w: &mut World) {
+    use engine::world::smart::{SpotKind, UseSpot};
+    use engine_npc::crier::{CROSS_KIND, CRY_H, LATE_H};
+    let mut q = w.query::<(&UseSpot, &GlobalTransform)>();
+    let cross = q
+        .iter(w)
+        .find(|(s, _)| matches!(&s.kind, SpotKind::Other(k) if k == CROSS_KIND))
+        .map(|(_, t)| {
+            let f = t.forward();
+            let f = DVec3::new(f.x as f64, 0.0, f.z as f64).normalize_or(DVec3::Z);
+            (t.translation(), f)
+        });
+    if let Some((at, facing)) = cross
+        && let Some(f) = person(w, crate::goodword::CRIER)
+    {
+        let right = DVec3::new(-facing.z, 0.0, facing.x);
+        let me = on_ground(w, at + right * 3.0);
+        put(w, f, me, at + facing * 4.0);
+    }
+    let Some((day, hour)) = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()))
+    else {
+        return;
+    };
+    if let Some(mut c) = w.get_resource_mut::<engine_npc::crier::Criers>()
+        && c.cry.is_none()
+        && let Some(k) = (0..CRY_H.len()).find(|&k| (CRY_H[k]..CRY_H[k] + LATE_H).contains(&hour))
+        && c.cried.contains(&(day, k))
+    {
+        c.cried.retain(|&d| d != (day, k));
+    }
+}
+
+/// Waits for the crier's bell, Fenwick kept by the cross till then; then the hero at the
+/// back of the crowd (round 76).
+fn wait_for_the_cry(w: &mut World) -> bool {
+    if the_cry(w).is_some() {
+        return in_the_crowd(w);
+    }
+    crier_by_the_cross(w);
+    false
 }
 
 /// The crier's cry under way: where he stands and the way he faces (round 72).
@@ -18766,6 +18813,9 @@ struct Hold {
     most: u32,
 }
 
+/// A waiting hold logs the clock every this many frames.
+const HOLD_LOG_EVERY: u32 = 150;
+
 /// A step's holds after the one waiting, each with its pace: the next starts when the one
 /// before it is done (round 74).
 #[derive(Resource, Default)]
@@ -18962,6 +19012,18 @@ fn run(world: &mut World) {
     // Held: the frames count once what the step waits for has come (drawn small meanwhile).
     if let Some(h) = world.get_resource::<Hold>().copied() {
         if h.left > 0 && !(h.until)(world) {
+            // How it stands now and then, for the log (round 76).
+            if (h.most - h.left).is_multiple_of(HOLD_LOG_EVERY) {
+                let hour = world
+                    .get_resource::<engine::world::GameClock>()
+                    .map_or(-1.0, |c| c.hour());
+                tracing::info!(
+                    "tour: {}: waiting, {} frames in, hour {hour:.2}, cry {:?}",
+                    step.name,
+                    h.most - h.left,
+                    cry_stage(world)
+                );
+            }
             world.insert_resource(Hold {
                 left: h.left - 1,
                 ..h
