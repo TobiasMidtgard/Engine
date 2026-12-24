@@ -439,6 +439,86 @@
      "rms": 0.050179
     }
    ]
+  },
+  {
+   "species": "wood_splint",
+   "calls": [
+    "wood_splint"
+   ],
+   "file": "audio/foley/tending/designerschoice_wood_splint_811537.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.62,
+     "rms": 0.112801
+    },
+    {
+     "start": 1.85,
+     "end": 2.48,
+     "rms": 0.137922
+    },
+    {
+     "start": 4.37,
+     "end": 5.0,
+     "rms": 0.175648
+    },
+    {
+     "start": 6.6,
+     "end": 7.23,
+     "rms": 0.077623
+    },
+    {
+     "start": 8.96,
+     "end": 9.59,
+     "rms": 0.068032
+    },
+    {
+     "start": 12.4,
+     "end": 12.678,
+     "rms": 0.130588
+    }
+   ]
+  },
+  {
+   "species": "wood_splint",
+   "calls": [
+    "wood_splint"
+   ],
+   "file": "audio/foley/tending/wavecal22_wood_splint_537459.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.85,
+     "rms": 0.076365
+    }
+   ]
+  },
+  {
+   "species": "wood_splint",
+   "calls": [
+    "wood_splint"
+   ],
+   "file": "audio/foley/tending/shutup_outcast_wood_splint_367826.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 8.68,
+     "end": 9.51,
+     "rms": 0.04342
+    },
+    {
+     "start": 11.32,
+     "end": 11.99,
+     "rms": 0.116836
+    },
+    {
+     "start": 16.07,
+     "end": 16.9,
+     "rms": 0.084303
+    }
+   ]
   }
  ]
 }

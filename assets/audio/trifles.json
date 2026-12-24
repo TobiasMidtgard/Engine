@@ -404,6 +404,66 @@
      "rms": 0.097511
     }
    ]
+  },
+  {
+   "species": "letter_unfold",
+   "calls": [
+    "letter_unfold"
+   ],
+   "file": "audio/foley/trifles/lawrencefish_letter_unfold_704523.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.19,
+     "end": 1.05,
+     "rms": 0.016664
+    },
+    {
+     "start": 4.36,
+     "end": 5.32,
+     "rms": 0.019254
+    },
+    {
+     "start": 6.85,
+     "end": 7.67,
+     "rms": 0.013763
+    },
+    {
+     "start": 9.15,
+     "end": 10.25,
+     "rms": 0.027588
+    },
+    {
+     "start": 11.41,
+     "end": 12.64,
+     "rms": 0.014311
+    },
+    {
+     "start": 13.82,
+     "end": 14.94,
+     "rms": 0.019523
+    },
+    {
+     "start": 16.19,
+     "end": 17.62,
+     "rms": 0.020388
+    },
+    {
+     "start": 22.88,
+     "end": 24.54,
+     "rms": 0.040289
+    },
+    {
+     "start": 25.37,
+     "end": 26.05,
+     "rms": 0.012883
+    },
+    {
+     "start": 33.83,
+     "end": 34.65,
+     "rms": 0.011092
+    }
+   ]
   }
  ]
 }

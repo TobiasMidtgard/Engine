@@ -14005,3 +14005,141 @@ sha256 = "c0cac8b140a5c78f4a78ccd37e83b5171951f3cb6b44ae97761ec1bea3964487"
 license = "CC0-1.0"
 source = "https://freesound.org/people/MootMcnoodles/sounds/444405/"
 author = "MootMcnoodles"
+
+# More takes for hand bells, tearing and unfolding paper, pebbles, ice, snapping sticks, mallets, brushes and coins in a hat
+# Variety (handbell): An old school hand bell, close.
+[[file]]
+path = "audio/foley/crier/john_sauter_handbell_148609.ogg"
+url = "https://cdn.freesound.org/previews/148/148609_30078-hq.ogg"
+sha256 = "1292e006839b69818edce94ebbcd881a210ee6249da10a50ac15505abba31ad6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/John_Sauter/sounds/148609/"
+author = "John_Sauter"
+# Variety (paper_tear): Tearing up a piece of paper.
+[[file]]
+path = "audio/foley/powder/keweldog_paper_tear_181772.ogg"
+url = "https://cdn.freesound.org/previews/181/181772_3153523-hq.ogg"
+sha256 = "6c6587ce5456e1d5066a5561509d1007fec01bdecea2a65f83ae44491fea8e12"
+license = "CC0-1.0"
+source = "https://freesound.org/people/keweldog/sounds/181772/"
+author = "keweldog"
+# Variety (paper_tear): Tearing paper.
+[[file]]
+path = "audio/foley/powder/poligonstudio_paper_tear_392616.ogg"
+url = "https://cdn.freesound.org/previews/392/392616_7383104-hq.ogg"
+sha256 = "b76fd81fc3ce448d8dfda98dbe7ca6cc03222ef4cb581beea606922ee8be7cad"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Poligonstudio/sounds/392616/"
+author = "Poligonstudio"
+# Variety (paper_tear): Paper torn close to the mic.
+[[file]]
+path = "audio/foley/powder/birdofthenorth_paper_tear_613294.ogg"
+url = "https://cdn.freesound.org/previews/613/613294_12923717-hq.ogg"
+sha256 = "e3fc8dfd4f03cecb04d2146cf4ba4e3cada3170ca978706484f65d5bcd2c7b7a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/birdOfTheNorth/sounds/613294/"
+author = "birdOfTheNorth"
+# Variety (letter_unfold): Paper folded and unfolded.
+[[file]]
+path = "audio/foley/trifles/lawrencefish_letter_unfold_704523.ogg"
+url = "https://cdn.freesound.org/previews/704/704523_11070759-hq.ogg"
+sha256 = "eb2926d8e41bb3197b185413688d0d55d36243e5a40488a84d44944e6badc099"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lawrencefish/sounds/704523/"
+author = "lawrencefish"
+# Variety (pebbles): Rocks and stones dropped and rolling.
+[[file]]
+path = "audio/foley/climbing/iwanplays_pebbles_567250.ogg"
+url = "https://cdn.freesound.org/previews/567/567250_7108319-hq.ogg"
+sha256 = "76aa63b1326d1dbcbf4fbd21f5c9009d571ca14a9579fc2b5ca58631c7c4e0a9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/iwanPlays/sounds/567250/"
+author = "iwanPlays"
+# Variety (ice_chips): Digging into an ice block with a hammer.
+[[file]]
+path = "audio/foley/climbing/inspectorj_ice_chips_420876.ogg"
+url = "https://cdn.freesound.org/previews/420/420876_5121236-hq.ogg"
+sha256 = "f5141a0c4acc4a9923ba5d9bed46a110dbd510271c85244bc6bdc141521d498d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/420876/"
+author = "InspectorJ"
+# Variety (wood_splint): Sticks snapping.
+[[file]]
+path = "audio/foley/tending/shutup_outcast_wood_splint_367826.ogg"
+url = "https://cdn.freesound.org/previews/367/367826_6104883-hq.ogg"
+sha256 = "2989f0e9f9c3095343029e09fe7d69f07fd8b44efbf3168ff6d830d4fcac81eb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/shutup_outcast/sounds/367826/"
+author = "shutup_outcast"
+# Variety (wood_splint): Twigs snapping, close.
+[[file]]
+path = "audio/foley/tending/designerschoice_wood_splint_811537.ogg"
+url = "https://cdn.freesound.org/previews/811/811537_6951162-hq.ogg"
+sha256 = "4e79af8cf2dfe180c7695286a0823b932d71a5a0a3786b950f0511d3a1ea3549"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/designerschoice/sounds/811537/"
+author = "designerschoice"
+# Variety (wood_splint): Wood splintering with hand tools.
+[[file]]
+path = "audio/foley/tending/wavecal22_wood_splint_537459.ogg"
+url = "https://cdn.freesound.org/previews/537/537459_1068206-hq.ogg"
+sha256 = "62af35d3db0fc1d3b13e36b7676c317e65927118b044ddc7f833c9cc8fe9df0a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wavecal22/sounds/537459/"
+author = "wavecal22"
+# Variety (mallet_timber): A chisel struck with a wooden mallet.
+[[file]]
+path = "audio/foley/building/craigsmith_mallet_timber_675978.ogg"
+url = "https://cdn.freesound.org/previews/675/675978_2524442-hq.ogg"
+sha256 = "3a89bb4341236add76e86844f062a3be8573d1f5d1c087d17f2ad6f356abf9a0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/675978/"
+author = "craigsmith"
+# Variety (mallet_timber): Carving ash with a gouge and mallet.
+[[file]]
+path = "audio/foley/building/benboncan_mallet_timber_59961.ogg"
+url = "https://cdn.freesound.org/previews/59/59961_634166-hq.ogg"
+sha256 = "49c63a032361c4009efa60448b2b8514bd62d23e7fb8e7722d2e0a39b14e7e29"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/59961/"
+author = "Benboncan"
+# Variety (brush_wall): Paint brush strokes.
+[[file]]
+path = "audio/foley/limewash/acrober_brush_wall_86113.ogg"
+url = "https://cdn.freesound.org/previews/86/86113_1275447-hq.ogg"
+sha256 = "61e24140a116f8c7a8fa6faeb28d44af13741ffc05d649f190b3dba1a25f75b3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/acrober/sounds/86113/"
+author = "acrober"
+# Variety (coin_hat): Coins dropped into a ceramic bowl.
+[[file]]
+path = "audio/foley/buskers/tec_studio_coin_hat_367273.ogg"
+url = "https://cdn.freesound.org/previews/367/367273_1431924-hq.ogg"
+sha256 = "7d176f566a23cb16d3d9efbbe000b529724337181dcfdbb9ffdc6503d03a6af9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/tec_studio/sounds/367273/"
+author = "tec_studio"
+# Variety (coin_hat): Coins dropped in a jar.
+[[file]]
+path = "audio/foley/buskers/kklab5050_coin_hat_120020.ogg"
+url = "https://cdn.freesound.org/previews/120/120020_169053-hq.ogg"
+sha256 = "63c9db9f73c380f809b40067d6e90a2c24d377699e20b649937a66bed0385234"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/kklab5050/sounds/120020/"
+author = "kklab5050"
+# Variety (coin_hat): Coins dropped into a covered bowl.
+[[file]]
+path = "audio/foley/buskers/anthousai_coin_hat_336579.ogg"
+url = "https://cdn.freesound.org/previews/336/336579_5923045-hq.ogg"
+sha256 = "3771b9f7f915b668e5b34186f8dbb4ba3af5c53765f91b1c370ee3c27911d215"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/336579/"
+author = "Anthousai"
+# Variety (coin_hat): A few coins falling into a bowl.
+[[file]]
+path = "audio/foley/buskers/kumorikyou_coin_hat_607293.ogg"
+url = "https://cdn.freesound.org/previews/607/607293_8501581-hq.ogg"
+sha256 = "9780bac3119d116543148c55d99779a3b0cf2e4cd73f9324f1af089d0b187047"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kumorikyou/sounds/607293/"
+author = "kumorikyou"

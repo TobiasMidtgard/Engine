@@ -675,6 +675,21 @@
      "rms": 0.012431
     }
    ]
+  },
+  {
+   "species": "handbell",
+   "calls": [
+    "handbell"
+   ],
+   "file": "audio/foley/crier/john_sauter_handbell_148609.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "rms": 0.11385
+    }
+   ]
   }
  ]
 }

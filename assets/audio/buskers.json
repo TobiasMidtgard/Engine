@@ -555,6 +555,136 @@
      "rms": 0.05389
     }
    ]
+  },
+  {
+   "species": "coin_hat",
+   "calls": [
+    "coin_hat"
+   ],
+   "file": "audio/foley/buskers/anthousai_coin_hat_336579.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.63,
+     "rms": 0.039756
+    }
+   ]
+  },
+  {
+   "species": "coin_hat",
+   "calls": [
+    "coin_hat"
+   ],
+   "file": "audio/foley/buskers/kumorikyou_coin_hat_607293.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.02,
+     "end": 0.56,
+     "rms": 0.127416
+    },
+    {
+     "start": 0.57,
+     "end": 1.23,
+     "rms": 0.146903
+    }
+   ]
+  },
+  {
+   "species": "coin_hat",
+   "calls": [
+    "coin_hat"
+   ],
+   "file": "audio/foley/buskers/tec_studio_coin_hat_367273.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.78,
+     "rms": 0.138132
+    },
+    {
+     "start": 1.58,
+     "end": 2.32,
+     "rms": 0.194336
+    },
+    {
+     "start": 2.87,
+     "end": 3.69,
+     "rms": 0.141245
+    },
+    {
+     "start": 8.32,
+     "end": 9.14,
+     "rms": 0.147145
+    },
+    {
+     "start": 10.04,
+     "end": 10.76,
+     "rms": 0.120602
+    },
+    {
+     "start": 11.41,
+     "end": 12.156,
+     "rms": 0.181473
+    }
+   ]
+  },
+  {
+   "species": "coin_hat",
+   "calls": [
+    "coin_hat"
+   ],
+   "file": "audio/foley/buskers/kklab5050_coin_hat_120020.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.16,
+     "end": 1.98,
+     "rms": 0.117186
+    },
+    {
+     "start": 3.23,
+     "end": 4.05,
+     "rms": 0.1302
+    },
+    {
+     "start": 5.43,
+     "end": 6.2,
+     "rms": 0.129175
+    },
+    {
+     "start": 7.47,
+     "end": 8.29,
+     "rms": 0.124271
+    },
+    {
+     "start": 9.43,
+     "end": 10.25,
+     "rms": 0.126352
+    },
+    {
+     "start": 11.47,
+     "end": 12.25,
+     "rms": 0.132903
+    },
+    {
+     "start": 13.34,
+     "end": 14.16,
+     "rms": 0.123152
+    },
+    {
+     "start": 15.31,
+     "end": 16.09,
+     "rms": 0.129079
+    },
+    {
+     "start": 17.07,
+     "end": 17.89,
+     "rms": 0.114211
+    }
+   ]
   }
  ]
 }

@@ -638,6 +638,41 @@
      "rms": 0.004821
     }
    ]
+  },
+  {
+   "species": "pebbles",
+   "calls": [
+    "pebbles"
+   ],
+   "file": "audio/foley/climbing/iwanplays_pebbles_567250.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.15,
+     "rms": 0.100764
+    },
+    {
+     "start": 2.15,
+     "end": 3.5,
+     "rms": 0.0952
+    }
+   ]
+  },
+  {
+   "species": "ice_chips",
+   "calls": [
+    "ice_chips"
+   ],
+   "file": "audio/foley/climbing/inspectorj_ice_chips_420876.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.7,
+     "rms": 0.091081
+    }
+   ]
   }
  ]
 }

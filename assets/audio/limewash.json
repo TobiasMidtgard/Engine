@@ -35,6 +35,21 @@
      "rms": 0.03228
     }
    ]
+  },
+  {
+   "species": "brush_wall",
+   "calls": [
+    "brush_wall"
+   ],
+   "file": "audio/foley/limewash/acrober_brush_wall_86113.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "rms": 0.006438
+    }
+   ]
   }
  ]
 }

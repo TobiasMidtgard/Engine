@@ -504,6 +504,96 @@
      "rms": 0.133332
     }
    ]
+  },
+  {
+   "species": "mallet_timber",
+   "calls": [
+    "mallet_timber"
+   ],
+   "file": "audio/foley/building/craigsmith_mallet_timber_675978.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.1,
+     "rms": 0.044711
+    },
+    {
+     "start": 2.1,
+     "end": 3.9,
+     "rms": 0.034184
+    },
+    {
+     "start": 3.9,
+     "end": 5.7,
+     "rms": 0.046244
+    },
+    {
+     "start": 5.7,
+     "end": 7.5,
+     "rms": 0.043205
+    },
+    {
+     "start": 7.5,
+     "end": 9.3,
+     "rms": 0.041671
+    },
+    {
+     "start": 9.3,
+     "end": 11.1,
+     "rms": 0.043226
+    },
+    {
+     "start": 11.1,
+     "end": 12.9,
+     "rms": 0.03812
+    },
+    {
+     "start": 12.9,
+     "end": 14.7,
+     "rms": 0.039975
+    }
+   ]
+  },
+  {
+   "species": "mallet_timber",
+   "calls": [
+    "mallet_timber"
+   ],
+   "file": "audio/foley/building/benboncan_mallet_timber_59961.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2.79,
+     "end": 4.64,
+     "rms": 0.027325
+    },
+    {
+     "start": 6.59,
+     "end": 8.44,
+     "rms": 0.067507
+    },
+    {
+     "start": 25.26,
+     "end": 26.87,
+     "rms": 0.029906
+    },
+    {
+     "start": 58.92,
+     "end": 60.77,
+     "rms": 0.077122
+    },
+    {
+     "start": 66.54,
+     "end": 68.29,
+     "rms": 0.074262
+    },
+    {
+     "start": 69.55,
+     "end": 71.34,
+     "rms": 0.07072
+    }
+   ]
   }
  ]
 }
