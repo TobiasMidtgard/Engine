@@ -1,34 +1,41 @@
 //! Vehicle creator. `cargo run -p vehicle_creator --release` opens the creator on a launch
-//! apron: pick a part in the palette to add it to the selected part, click parts to select
-//! them, shape them with sliders, set symmetry, stages and paint, and read the craft's
-//! physics live (mass, delta-v per stage, thrust-to-weight, stability margin, draft, lift,
-//! 0–100). Left-drag orbits, right-drag pans, scroll zooms. Fly takes the design out as a
-//! real vehicle to its site on the test ground (circuit, harbour basin, runway, launch pad)
-//! with a test pilot, or you at the keys (Pilot); Fly again comes back.
+//! apron. Take a part from the shelf and it snaps onto the craft where the cursor goes; move,
+//! turn and size it by the handles in the view (keys 1 to 5, or G, R and S); order the
+//! stages in the column beside the craft; read its physics live (mass, delta-v per stage,
+//! thrust-to-weight, stability margin, draft, lift, 0-100). Build, Paint and Analyse are the
+//! three workspaces, F1 lists the keys. Launch takes the design out as a real vehicle to its
+//! site on the test ground (circuit, harbour basin, runway, launch pad) with a test pilot, or
+//! you at the keys, and the creator leaves the screen until the flight ends. EDITOR.md says
+//! how the editor is built and why.
 //!
 //! `cargo run -p vehicle_creator --release -- --headless --size 2560x1440 --shots <dir>`
 //! renders every preset from three views to `<dir>`; `--only coupe,missile` limits the
 //! designs, `--views 34,side` the views, `--design <file>` adds a saved design, `--ui` shows
 //! the panel and `--markers` the centre-of-mass, lift and thrust markers; the `fly` view
 //! shoots each design `--fly-s <seconds>` into a test flight (`--air 2` starts aircraft
-//! 600 m up).
+//! 600 m up). `--quick` leaves the scenery out for fast looks at the editor.
 
 mod airfield;
 mod apron;
 mod breakup;
+mod cam;
 mod comms;
 mod country;
 mod cutaway;
+mod dock;
 mod editor;
 mod entry;
 mod flight;
 mod float;
 mod ground;
 mod hangar;
+mod hold;
+mod icons;
 mod land;
 mod life;
 mod mission;
 mod orbit;
+mod overlay;
 mod panel;
 mod partui;
 mod power;
@@ -36,6 +43,8 @@ mod sections;
 mod shape;
 mod shots;
 mod structure;
+mod thumbs;
+mod tools;
 mod tunnel;
 mod vapour;
 mod weather;
@@ -64,14 +73,14 @@ fn main() {
             engine_physics::PhysicsPlugin,
             engine_vehicles::VehiclesPlugin,
             engine_vfx::VfxPlugin,
-            engine_water::WaterPlugin,
             // Engines and tyres are heard on test flights: vehicles write `EngineState` and
             // `WheelContacts`, Audio voices them.
             engine_audio::AudioPlugin,
-            // Real woods on the field's edges and out over the country (`country`).
-            engine_foliage::FoliagePlugin,
         ))
         .insert_resource(editor::Editor::new(&start))
+        .insert_resource(tools::Tools::new())
+        .init_resource::<cam::BuildCam>()
+        .init_resource::<overlay::Seen>()
         .init_resource::<flight::Flight>()
         .init_resource::<vapour::AirNow>()
         .init_resource::<tunnel::TunnelLab>()
@@ -93,6 +102,7 @@ fn main() {
                 flight::road_system,
                 flight::force_arrows,
                 editor::rebuild,
+                hold::ghost,
                 entry::glow,
                 orbit::thermal_paint,
                 structure::stress_paint,
@@ -103,14 +113,22 @@ fn main() {
                 tunnel::overlays,
                 editor::markers,
                 hangar::orbit_camera,
+                cam::build_camera,
+                overlay::look,
             )
                 .chain(),
         );
     let ui = std::env::args().any(|a| a == "--ui");
     let shooting = plan.is_some();
-    country::install(&mut app, shooting);
-    // Cumulus over the field (`weather`): lit by the hangar's sun, the air kept still.
-    weather::install(&mut app, shooting);
+    // `--quick`: pictures of the screens in a minute, without woods, grass, water and
+    // clouds.
+    if !std::env::args().any(|a| a == "--quick") {
+        // Real woods on the field's edges and out over the country (`country`).
+        app.add_plugins((engine_foliage::FoliagePlugin, engine_water::WaterPlugin));
+        country::install(&mut app, shooting);
+        // Cumulus over the field (`weather`): lit by the hangar's sun, the air kept still.
+        weather::install(&mut app, shooting);
+    }
     if shooting {
         // Picture sheets stay quick: no offline mixing.
         app.world
@@ -128,13 +146,14 @@ fn main() {
                 shots::run_shots,
             )
                 .chain()
-                .after(hangar::orbit_camera),
+                .after(overlay::look),
         );
     }
     if !headless && !shooting {
+        app.world.resource_mut::<cam::BuildCam>().on = true;
         app.add_systems(
             Update,
-            (shape::shape_tool, editor::pick)
+            (shape::shape_tool, tools::hands)
                 .chain()
                 .before(editor::rebuild),
         );
@@ -142,14 +161,34 @@ fn main() {
     if ui || (!headless && !shooting) {
         app.world.resource_mut::<editor::Editor>().show_nodes = true;
         app.add_plugins(engine_ui::UiPlugin)
+            .init_resource::<thumbs::Thumbs>()
             .add_systems(Startup, panel::setup.after(hangar::setup))
+            .add_systems(Update, thumbs::collect)
             .add_systems(
                 Update,
                 (panel::keys, panel::apply_actions, panel::sync)
                     .chain()
                     .before(editor::rebuild),
             );
-        engine_ui::kit::glass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
+        {
+            let mut theme = app.world.resource_mut::<engine_ui::Theme>();
+            engine_ui::kit::glass::install(&mut theme);
+            // Small print that reads against the sky.
+            for name in ["caption", "label_caps"] {
+                if let Some(c) = theme.classes.get_mut(name) {
+                    c.base.color = Some(engine_ui::Color::hex(0x9cc3d2));
+                    c.base.font_weight = Some(if name == "caption" { 500 } else { 700 });
+                }
+            }
+            if let Some(c) = theme.classes.get_mut("chip") {
+                c.base.color = Some(engine_ui::Color::hex(0xd3e9f0));
+                c.base.font_size = Some(13.0);
+            }
+        }
+        icons::install(&mut app.world.resource_mut::<engine_ui::IconLibrary>());
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.overlay", overlay::paint);
         app.world
             .resource_mut::<engine_ui::Painters>()
             .add("vc.comms_map", comms::paint_map);

@@ -8,21 +8,24 @@ cargo run -p vehicle_creator --release                 # the creator, heavy laun
 cargo run -p vehicle_creator --release -- --preset coupe
 ```
 
-- Left panel: presets, Undo/Redo/Save/Load (designs/<name>.json), and three tabs. **Parts**
-  adds a part to the selected one (stacked on a free node, mirrored onto wheel nodes, or on its
-  surface with the chosen symmetry) and lists the part tree. **Part** shapes the selection with
-  sliders and choices, moves it on its parent (along, around, out, offset, rotation), sets
-  symmetry, its stage and its paint slot. **Craft** sets the kind, starts a new design and picks
-  the livery.
-- Right panel: mass, dry mass, delta-v per stage (vacuum), thrust-to-weight, stability margin,
-  draft, lift, 0-100 and warnings.
-- **Fly** takes the design out to its site on the test ground and a test pilot flies it: a car
+- **Shelf** (left): every part with its picture, by category or search. Click one to take it
+  in hand, or drag it onto the craft; green rings show the joints it fits. The second tab is
+  the craft's own tree.
+- **Handles** (in the view): 1 place, 2 move, 3 turn, 4 size, 5 shape. G, R and S start at once,
+  X Y Z keep to an axis, numbers give an exact amount. Snapping, mirror and copies are in the
+  bar at the bottom.
+- **Right side**: the craft's vital figures, the selected part's settings, and the staging
+  column with delta-v and thrust-to-weight per stage; drag a part's picture to another stage.
+- **Build, Paint, Analyse** at the top are the workspaces. Analyse holds the wind tunnel and the
+  power, structure, entry, orbit, radio, life support and flotation studies.
+- F1 lists every key. [EDITOR.md](EDITOR.md) says how it is built and why.
+- **Launch** (Drive for a car) takes the design out to its site on the test ground and a test pilot flies it: a car
   laps the circuit (braking for the turns by stopping distance), a boat loops the harbour
   basin, a plane takes off down the 3 km runway (rotating a little above its stall speed,
   climbing at 8° nose up), an airship drops ballast and motors off, a rocket or missile lights
-  its first stage on the launch pad and stages each one as it burns out. The camera follows,
-  the right panel reads speed, height, throttle and stage; Fly again brings it back.
-- **Pilot: test / you** swaps the test pilot for your keys. Cars: W throttle, S brake, A/D
+  its first stage on the launch pad and stages each one as it burns out. The creator leaves
+  the screen while it flies; End flight brings it back.
+- The settings beside Launch choose the test pilot or your keys, the start and the weather. Cars: W throttle, S brake, A/D
   steer, Space handbrake. Boats: W/S ahead and astern, A/D helm. Aircraft and rockets:
   Shift/Ctrl throttle (Z full, X cut), W/S pitch (S pulls the nose up), A/D roll, Q/E yaw,
   Space stages, R/F drop ballast or vent gas.
@@ -31,15 +34,15 @@ cargo run -p vehicle_creator --release -- --preset coupe
   white kerbs and a chequered start line, a 460 x 660 m harbour basin (water from
   `engine_water`) with quay walls and a slipway, and a launch pad with a flame trench and a
   78 m service tower.
-- Click a part to select it. Left-drag orbits, right-drag pans, scroll zooms. Markers shows the
-  centre of mass (yellow), centre of lift (blue) and thrust line (orange).
+- Click a part to select it. Drag turns the view, middle-drag slides it, the wheel zooms. B shows
+  the centre of mass (yellow), centre of lift (blue) and thrust line (orange).
 
 Headless picture sheets (lavapipe works without a GPU):
 
 ```
 cargo run -p vehicle_creator --release -- --headless --size 2560x1440 --shots out/ \
     [--only coupe,missile] [--views 34,rear34,side,top,detail] [--design my.json] \
-    [--ui --tab Part --select rocket_engine] [--markers] [--views fly,ground --fly-s 12]
+    [--ui --select rocket_engine --do "tool:move"] [--quick] [--markers] [--views fly,ground --fly-s 12]
 ```
 
 The `fly` view shoots each design that many seconds into its test flight (defaults: car 20,

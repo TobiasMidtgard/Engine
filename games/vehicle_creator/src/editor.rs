@@ -3,7 +3,7 @@
 //! centre of mass (yellow), centre of lift (blue) and the thrust line (orange).
 
 use engine::prelude::*;
-use engine_vehicles::craft::catalog::{self, PartKind};
+use engine_vehicles::craft::catalog::PartKind;
 use engine_vehicles::craft::geometry::{self, Form};
 use engine_vehicles::craft::{
     self, Attach, CraftDesign, CraftKind, CraftStats, Part, Placed, Symmetry, mesh, presets,
@@ -39,8 +39,8 @@ pub struct Editor {
     pub show_markers: bool,
     /// The selected part's free attach nodes (green dots).
     pub show_nodes: bool,
-    /// A part being dragged along its parent (surface attachments).
-    pub drag_part: Option<u32>,
+    /// Bumped when the view should frame the craft again (a new, opened or example design).
+    pub frames: u64,
     /// The craft stands with its lowest point on the apron: this lift, metres.
     pub lift: f32,
     /// Shaping a fuselage in the view.
@@ -93,7 +93,7 @@ impl Editor {
             note: String::new(),
             show_markers: std::env::args().any(|a| a == "--markers"),
             show_nodes: false,
-            drag_part: None,
+            frames: 1,
             lift: 0.0,
             shape: Default::default(),
             bench: None,
@@ -193,6 +193,31 @@ impl Editor {
         }
     }
 
+    /// Put a change made with [`Editor::live`] on the undo list, `before` being the design it
+    /// started from.
+    pub fn commit_from(&mut self, before: CraftDesign) {
+        if before != self.design {
+            self.undo.push(before);
+            if self.undo.len() > HISTORY {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+        }
+    }
+
+    /// Take back a change begun with [`Editor::begin_live`] as if it never was.
+    pub fn undo_quietly(&mut self) {
+        if let Some(d) = self.undo.pop() {
+            self.design = d;
+            self.changed();
+        }
+    }
+
+    /// How many steps back and forward there are.
+    pub fn steps(&self) -> (usize, usize) {
+        (self.undo.len(), self.redo.len())
+    }
+
     /// Replace the whole design (preset, load).
     pub fn replace(&mut self, d: CraftDesign) {
         self.bench = None;
@@ -202,6 +227,7 @@ impl Editor {
         self.selected = self.design.root().map(|r| r.id);
         self.extra.clear();
         self.focus_shape();
+        self.frames += 1;
         self.symmetry = if self.design.kind.vertical() {
             Symmetry::radial(2)
         } else {
@@ -214,7 +240,7 @@ impl Editor {
         if let Some(s) = self.selected
             && self.design.part(s).is_none()
         {
-            self.selected = self.design.root().map(|r| r.id);
+            self.selected = None;
         }
         let d = &self.design;
         self.extra
@@ -1017,8 +1043,19 @@ impl Editor {
 #[derive(Component)]
 pub struct CraftBody;
 
+/// What [`rebuild`] drew last.
+#[derive(Default)]
+pub struct Drawn {
+    kind: Option<CraftKind>,
+    livery: Option<craft::Livery>,
+    body: Option<Entity>,
+    /// A view that repaints or cuts what is drawn: always drawn afresh.
+    special: bool,
+    placed: Vec<Placed>,
+}
+
 /// Redraw the craft after a change.
-pub fn rebuild(world: &mut World) {
+pub fn rebuild(world: &mut World, mut last: Local<Drawn>) {
     let (version, built, body) = {
         let e = world.resource::<Editor>();
         (e.version, e.built, e.body)
@@ -1037,6 +1074,10 @@ pub fn rebuild(world: &mut World) {
     if version == built && built != 0 {
         return;
     }
+    let special = {
+        let e = world.resource::<Editor>();
+        e.solo() || e.thermal.is_some() || e.cutaway || e.wiring || e.stress || e.bend
+    };
     let (design, placed, lift, pose) = {
         let e = world.resource::<Editor>();
         let pose = if e.entry_view && e.bench.is_none() {
@@ -1049,9 +1090,40 @@ pub fn rebuild(world: &mut World) {
             None => (e.design.clone(), e.placed.clone(), e.lift, pose),
         }
     };
-    mesh::despawn_visuals(world, body);
     let t = std::time::Instant::now();
-    mesh::spawn_now(world, body, &design, &placed);
+    // A part moved, turned or sized: draw only the parts that changed.
+    let same = built != 0
+        && last.kind == Some(design.kind)
+        && last.livery == Some(design.livery)
+        && last.body == Some(body)
+        && !last.special
+        && !special
+        && last.placed.len() == placed.len()
+        && last
+            .placed
+            .iter()
+            .zip(&placed)
+            .all(|(a, b)| a.source == b.source && a.kind == b.kind);
+    if same {
+        let which: Vec<bool> = last
+            .placed
+            .iter()
+            .zip(&placed)
+            .map(|(a, b)| a != b)
+            .collect();
+        mesh::despawn_some(world, body, &which);
+        mesh::spawn_some(world, body, &design, &placed, &which);
+    } else {
+        mesh::despawn_visuals(world, body);
+        mesh::spawn_now(world, body, &design, &placed);
+    }
+    *last = Drawn {
+        kind: Some(design.kind),
+        livery: Some(design.livery),
+        body: Some(body),
+        special,
+        placed: placed.clone(),
+    };
     if let Some(mut tf) = world.get_mut::<Transform>(body) {
         tf.translation = DVec3::new(0.0, lift as f64, 0.0);
         tf.rotation = pose;
@@ -1069,13 +1141,14 @@ pub fn rebuild(world: &mut World) {
 #[derive(Component)]
 pub struct Marker;
 
-/// Centre of mass, centre of lift and thrust markers, plus the selected part's attach
-/// nodes, redrawn when the design or selection changes.
+/// Centre of mass, centre of lift and thrust markers, and the cross-sections of a shaped
+/// fuselage while the Shape tool is in use, redrawn when the design or selection changes.
 pub fn markers(
     mut commands: Commands,
     editor: Res<Editor>,
     old: Query<Entity, With<Marker>>,
     flight: Res<crate::flight::Flight>,
+    tools: Res<crate::tools::Tools>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut last: Local<(u64, Option<u32>, bool, bool, usize, u64)>,
 ) {
@@ -1085,7 +1158,7 @@ pub fn markers(
         editor.version,
         editor.selected,
         editor.show_markers && !flying,
-        editor.show_nodes && !flying,
+        editor.show_nodes && !flying && tools.tool == crate::tools::Tool::Shape,
         editor.shape.station,
         editor.selection_key(),
     );
@@ -1144,7 +1217,7 @@ pub fn markers(
     if flying || editor.entry_view {
         return;
     }
-    if editor.show_nodes && !editor.wiring && !editor.stress && !editor.bend {
+    if key.3 && !editor.wiring && !editor.stress && !editor.bend {
         crate::shape::draw(&mut commands, &mut meshes, &editor, &unlit);
     }
     if editor.show_markers {
@@ -1180,78 +1253,6 @@ pub fn markers(
             );
         }
     }
-    // The selection: a thin box around every copy of every selected part, brighter on the
-    // main one.
-    if editor.show_nodes
-        && editor.bench.is_none()
-        && !editor.wiring
-        && !editor.stress
-        && !editor.bend
-    {
-        let sel = editor.selection();
-        let edge = (size * 0.05).clamp(0.006, 0.05);
-        let shown: Vec<&Placed> = editor
-            .placed
-            .iter()
-            .filter(|p| sel.contains(&p.source))
-            .take(400)
-            .collect();
-        for p in shown {
-            let (lo, hi) = Form::of(p.kind, &p.params).bounds();
-            let pad = (hi - lo).max_element() * 0.03 + 0.02;
-            let (lo, hi) = (lo - Vec3::splat(pad), hi + Vec3::splat(pad));
-            let corner = |k: usize| {
-                p.to_craft(Vec3::new(
-                    if k & 1 == 0 { lo.x } else { hi.x },
-                    if k & 2 == 0 { lo.y } else { hi.y },
-                    if k & 4 == 0 { lo.z } else { hi.z },
-                ))
-            };
-            let hex = if Some(p.source) == editor.selected {
-                0x35d3ff
-            } else {
-                0xffb23d
-            };
-            for (a, b) in [
-                (0, 1),
-                (2, 3),
-                (4, 5),
-                (6, 7),
-                (0, 2),
-                (1, 3),
-                (4, 6),
-                (5, 7),
-                (0, 4),
-                (1, 5),
-                (2, 6),
-                (3, 7),
-            ] {
-                rod(&mut commands, corner(a), corner(b), edge, hex);
-            }
-        }
-    }
-    // The selected part's free attach nodes (green dots).
-    if editor.show_nodes
-        && !editor.wiring
-        && let Some(sel) = editor.selected
-        && let Some(i) = editor
-            .placed
-            .iter()
-            .position(|p| p.source == sel && p.copy == 0)
-    {
-        let p = &editor.placed[i];
-        let taken: Vec<String> = editor
-            .design
-            .children(sel)
-            .map(|c| c.attach.node.clone())
-            .collect();
-        for n in geometry::nodes(p.kind, &p.params) {
-            if taken.iter().any(|t| t == n.name) || n.name == "side" {
-                continue;
-            }
-            ball(&mut commands, p.to_craft(n.pos), size * 0.5, 0x3ddc84);
-        }
-    }
 }
 
 /// Ray against a part's bounds box (part frame): distance along the ray.
@@ -1280,55 +1281,6 @@ fn hit_part(p: &Placed, origin: Vec3, dir: Vec3) -> Option<f32> {
         }
     }
     Some(t0)
-}
-
-/// Click a part to select it.
-#[allow(clippy::too_many_arguments)]
-pub fn pick(
-    mouse: Res<ButtonInput<MouseButton>>,
-    motion: Res<Mouse>,
-    window: Res<engine::core::window::Window>,
-    ui: Option<Res<engine_ui::input::UiInputState>>,
-    cams: Query<(&Transform, &Camera)>,
-    mut editor: ResMut<Editor>,
-    mut press: Local<Option<Vec2>>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
-) {
-    if ui.is_some_and(|u| u.hit.is_some()) || editor.shape.took_press || editor.solo() {
-        return;
-    }
-    let Some(px) = motion.position else {
-        return;
-    };
-    if mouse.just_pressed(MouseButton::Left) {
-        *press = Some(px);
-    }
-    // A click, not an orbit drag.
-    if !mouse.just_released(MouseButton::Left) || press.is_none_or(|p| p.distance(px) > 6.0) {
-        return;
-    }
-    let Ok((t, cam)) = cams.single() else {
-        return;
-    };
-    let (origin, dir, _) = crate::shape::cursor_ray(px, &window, t, cam, editor.lift);
-    if editor.sticking {
-        let up = t.rotation * Vec3::Y;
-        if !editor.stick_mark(origin, dir, up) {
-            editor.note = "That missed the craft: click on a part.".into();
-        }
-        return;
-    }
-    let best = editor
-        .placed
-        .iter()
-        .filter_map(|p| hit_part(p, origin, dir).map(|d| (d, p.source)))
-        .min_by(|a, b| a.0.total_cmp(&b.0));
-    // Shift-click adds a part to the selection (or takes it out).
-    let add = keys.is_some_and(|k| k.pressed(KeyCode::ShiftLeft) || k.pressed(KeyCode::ShiftRight));
-    if let Some((_, id)) = best {
-        editor.select(id, add);
-    }
-    let _ = catalog::CATALOG.len();
 }
 
 #[cfg(test)]

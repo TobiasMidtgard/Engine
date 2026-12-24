@@ -429,6 +429,10 @@ pub fn run_shots(
     for mut o in &mut cams {
         // The detail view aims low on rockets (the engines) and at the nose of others.
         let mut want = shot.orbit;
+        if std::env::args().any(|a| a == "--ui") && shot.fly_s.is_none() {
+            // Room for the panels round it.
+            want.zoom *= 1.28;
+        }
         if shot.file.ends_with("_detail.png") {
             let (lo, hi) = editor.world_bounds();
             let c = (lo + hi) * 0.5;
@@ -488,12 +492,19 @@ pub fn run_shots(
     }
     // The woods stream in around the camera; wait for them (a minute's frames at most).
     plan.frames += 1;
-    let trees_ready = trees.as_ref().is_none_or(|t| t.is_ready()) && plan.frames > 150;
+    let trees_ready = trees
+        .as_ref()
+        .is_none_or(|t| t.is_ready() && plan.frames > 150);
     if plan.settled >= SETTLE_FRAMES && !trees_ready && plan.tree_wait < 600 {
         plan.tree_wait += 1;
         return;
     }
-    if plan.settled >= SETTLE_FRAMES {
+    let settle = if std::env::args().any(|a| a == "--quick") {
+        9
+    } else {
+        SETTLE_FRAMES
+    };
+    if plan.settled >= settle {
         plan.tree_wait = 0;
         let _ = std::fs::create_dir_all(&plan.dir);
         let path = plan.dir.join(&shot.file);
@@ -504,7 +515,8 @@ pub fn run_shots(
 }
 
 /// `--do "scope:craft;mounts:6"`: panel actions (`vc.` verbs) run on each shot's design
-/// once it is up and selected, before its picture is taken (needs `--ui`).
+/// once it is up and selected, before its picture is taken (needs `--ui`). `|` between lists
+/// gives each picture its own.
 pub fn scripted(world: &mut World) {
     let Some(list) = arg("--do") else {
         return;
@@ -519,6 +531,8 @@ pub fn scripted(world: &mut World) {
     {
         return;
     }
+    let lists: Vec<&str> = list.split('|').collect();
+    let list = lists[next.min(lists.len() - 1)];
     for a in list.split(';').filter(|a| !a.trim().is_empty()) {
         crate::panel::act(world, &format!("vc.{}", a.trim()));
     }

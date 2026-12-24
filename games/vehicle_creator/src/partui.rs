@@ -1,18 +1,17 @@
-//! The Parts and Part tabs: the part palette (search and folding categories), the craft's
-//! part tree, the selection bar (pick a part, a branch, a kind, a group or the whole craft;
-//! duplicate, cut, copy, paste, delete, group) and the selected part's sections (info,
-//! specifications, material, colour, position, copies, engine mounts, what is on it, stage).
+//! The inspector and the craft's tree: what is selected and what can be done with it (pick a
+//! part, a branch, a kind, a group or the whole craft; duplicate, copy, pick up, delete), and
+//! the selected part's sections (specifications, material, colour, markings, exact position,
+//! copies, engine mounts, what is on it, stage).
 
 use engine_ui::style::Align;
 use engine_ui::{Color, El};
-use engine_vehicles::craft::catalog::{CATALOG, Category, PartDef, PartKind};
+use engine_vehicles::craft::catalog::{PartDef, PartKind};
 use engine_vehicles::craft::geometry::{self, Form};
 use engine_vehicles::craft::{self, engine as power, mounts, resolve};
 
 use crate::editor::Editor;
 use crate::panel::{
-    CreatorUi, MOVE_STEPS, SWATCHES, TURN_STEPS, chips, engine_section, flow, heading,
-    shape_section, slider,
+    CreatorUi, SWATCHES, chips, engine_section, flow, heading, shape_section, slider,
 };
 use crate::sections::{self, caption, row};
 
@@ -32,23 +31,8 @@ fn part_name(ed: &Editor, id: u32) -> String {
     })
 }
 
-/// The first clause of a blurb, short enough for a card.
-fn short(blurb: &str) -> String {
-    let end = blurb
-        .find(['.', ':', ';'])
-        .unwrap_or(blurb.len())
-        .min(blurb.len());
-    let s = blurb[..end].trim();
-    if s.chars().count() > 64 {
-        let cut: String = s.chars().take(61).collect();
-        format!("{}…", cut.trim_end())
-    } else {
-        s.to_string()
-    }
-}
-
 /// Does `def` match every word of `query`?
-fn matches(def: &PartDef, query: &str) -> bool {
+pub fn matches(def: &PartDef, query: &str) -> bool {
     let hay = format!(
         "{} {} {} {}",
         def.name,
@@ -60,22 +44,6 @@ fn matches(def: &PartDef, query: &str) -> bool {
     query
         .split_whitespace()
         .all(|w| hay.contains(&w.to_lowercase()))
-}
-
-/// A part card: its name and what it is; click adds it to the selected part.
-fn card(def: &PartDef) -> El {
-    El::new()
-        .class("list_item")
-        .on_click(format!("vc.add:{}", def.id))
-        .tooltip(def.name, def.blurb)
-        .with_style(|s| {
-            s.column()
-                .width(222.0)
-                .gap(2.0)
-                .padding([6.0, 8.0, 6.0, 8.0])
-        })
-        .child(El::text(def.name).pick_ignore())
-        .child(El::text(short(def.blurb)).class("caption").pick_ignore())
 }
 
 /// A section header that folds its section: arrow, name, and a note on the right.
@@ -108,7 +76,7 @@ fn fold_head(open: bool, name: &str, note: &str, action: String) -> El {
 }
 
 /// The search box: click to type, Esc to stop, the clear button empties it.
-fn search_box(ui: &CreatorUi) -> El {
+pub fn search_box(ui: &CreatorUi) -> El {
     let text = if ui.search.is_empty() {
         if ui.typing {
             "Type a part name or what it does…".to_string()
@@ -143,49 +111,10 @@ fn search_box(ui: &CreatorUi) -> El {
     bar
 }
 
-/// The palette: a search box, then the categories (open ones show their parts), or the
-/// parts matching the search.
-pub fn palette(ui: &CreatorUi) -> Vec<El> {
-    let mut out = vec![search_box(ui)];
-    if !ui.search.trim().is_empty() {
-        let found: Vec<&PartDef> = CATALOG.iter().filter(|d| matches(d, &ui.search)).collect();
-        out.push(caption(match found.len() {
-            0 => "No part matches: try fewer letters".to_string(),
-            1 => "1 part matches · click it to add it to the selected part".to_string(),
-            n => format!("{n} parts match · click one to add it to the selected part"),
-        }));
-        out.push(flow(found.into_iter().map(card)));
-        return out;
-    }
-    out.push(caption(
-        "Click a part to add it to the selected one · hover for what it does",
-    ));
-    for (i, c) in Category::ALL.iter().enumerate() {
-        let parts: Vec<&PartDef> = CATALOG.iter().filter(|d| d.category == *c).collect();
-        if parts.is_empty() {
-            continue;
-        }
-        let open = ui.open_cats & (1 << i) != 0;
-        out.push(fold_head(
-            open,
-            c.name(),
-            &format!("{}", parts.len()),
-            format!("vc.cat:{i}"),
-        ));
-        if open {
-            out.push(flow(parts.into_iter().map(card)));
-        }
-    }
-    out
-}
-
 /// The craft's part tree: fold a branch with its arrow, click a name to select it,
 /// shift-click to add it to the selection.
 pub fn tree(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
-    let mut out = vec![heading(&format!(
-        "This craft · {} parts",
-        ed.design.parts.len()
-    ))];
+    let mut out = Vec::new();
     let sel = ed.selection();
     let mut copies = std::collections::HashMap::new();
     for p in &ed.placed {
@@ -203,7 +132,23 @@ pub fn tree(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         let Some(p) = ed.design.part(id) else {
             return;
         };
-        let kids: Vec<u32> = ed.design.children(id).map(|c| c.id).collect();
+        // A stack of the same part again and again is one row.
+        let mut run = vec![id];
+        let mut last = id;
+        while let Some(k) = only_child(ed, last)
+            && ed
+                .design
+                .part(k)
+                .is_some_and(|q| q.part == p.part && q.label == p.label && q.stage == p.stage)
+        {
+            run.push(k);
+            last = k;
+        }
+        if run.len() < 4 {
+            run.truncate(1);
+            last = id;
+        }
+        let kids: Vec<u32> = ed.design.children(last).map(|c| c.id).collect();
         let folded = ui.folded.contains(&id);
         let n = copies.get(&id).copied().unwrap_or(1);
         let mut line = El::new()
@@ -232,8 +177,8 @@ pub fn tree(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
                     ))
             });
         let mut tags = Vec::new();
-        if n > 1 {
-            tags.push(format!("×{n}"));
+        if n * run.len() > 1 {
+            tags.push(format!("×{}", n * run.len()));
         }
         if let Some(s) = p.stage {
             tags.push(format!("stage {s}"));
@@ -242,31 +187,44 @@ pub fn tree(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
             tags.push("off".into());
         }
         if folded && !kids.is_empty() {
-            tags.push(format!("+{} under it", ed.design.subtree(id).len() - 1));
+            tags.push(format!("+{} under it", ed.design.subtree(last).len() - 1));
         }
         line = line.child(
             El::new()
                 .class("list_item")
-                .on_click(format!("vc.select:{id}"))
+                .on_click(pick(&run))
                 .selected(sel.contains(&id))
+                .focusable(false)
                 .with_style(|s| {
                     s.row()
                         .grow(1.0)
                         .gap(8.0)
-                        .padding([4.0, 8.0, 4.0, 8.0])
+                        .padding([2.0, 8.0, 2.0, 5.0])
                         .align_items(Align::Center)
                 })
+                .child(crate::dock::picture(
+                    &crate::thumbs::part_key(p.part),
+                    28.0,
+                    27.0,
+                ))
                 .child(
                     El::text(part_name(ed, id))
                         .pick_ignore()
                         .with_style(|s| s.grow(1.0)),
                 )
-                .child(El::text(tags.join(" · ")).class("caption").pick_ignore()),
+                .child(
+                    El::text(tags.join(" · "))
+                        .class("caption")
+                        .pick_ignore()
+                        .with_style(|s| s.shrink(0.0)),
+                ),
         );
         rows.push(line);
         if !folded {
+            // What goes on in one line keeps its place; branches step in.
+            let deeper = depth + (kids.len() > 1) as usize;
             for k in kids {
-                walk(ui, ed, sel, copies, k, depth + 1, rows);
+                walk(ui, ed, sel, copies, k, deeper, rows);
             }
         }
     }
@@ -276,69 +234,31 @@ pub fn tree(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     out
 }
 
-/// What is selected and what can be done with it, above the Parts and Part tabs.
-pub fn selection_bar(ed: &Editor) -> Vec<El> {
-    let mut out = Vec::new();
+/// The one part on `id`, if there is just one.
+fn only_child(ed: &Editor, id: u32) -> Option<u32> {
+    let mut kids = ed.design.children(id);
+    let k = kids.next()?.id;
+    kids.next().is_none().then_some(k)
+}
+
+/// The action that selects these parts.
+pub fn pick(ids: &[u32]) -> String {
+    let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+    if ids.len() == 1 {
+        format!("vc.select:{}", ids[0])
+    } else {
+        format!("vc.selmany:{}", ids.join(","))
+    }
+}
+
+/// Does `ids` name exactly the selection?
+fn same(sel: &[u32], ids: &[u32]) -> bool {
+    ids.len() == sel.len() && ids.iter().all(|i| sel.contains(i))
+}
+
+/// The groups: select one, make one of the selection, undo the one selected.
+pub fn groups(ed: &Editor) -> Vec<El> {
     let sel = ed.selection();
-    let Some(main) = ed.selected else {
-        return out;
-    };
-    let total = ed.design.parts.len();
-    let what = match sel.len() {
-        1 => format!("Selected: {}", part_name(ed, main)),
-        n if n == total => format!("Selected: the whole craft, {n} parts"),
-        n => format!("Selected: {n} parts · main {}", part_name(ed, main)),
-    };
-    out.push(El::text(what).with_style(|s| s.margin([6.0, 4.0, 0.0, 4.0])));
-    let kind = ed.design.part(main).map(|p| p.part);
-    let branch = ed.design.subtree(main);
-    let same = |ids: &[u32]| ids.len() == sel.len() && ids.iter().all(|i| sel.contains(i));
-    let of_kind: Vec<u32> = ed
-        .design
-        .parts
-        .iter()
-        .filter(|p| Some(p.part) == kind)
-        .map(|p| p.id)
-        .collect();
-    out.push(flow(
-        [
-            ("This part", "part", sel.len() == 1),
-            (
-                "With what's on it",
-                "branch",
-                branch.len() > 1 && same(&branch),
-            ),
-            (
-                "All of its kind",
-                "kind",
-                of_kind.len() > 1 && same(&of_kind),
-            ),
-            ("Whole craft", "craft", sel.len() == total && total > 1),
-        ]
-        .into_iter()
-        .map(|(label, scope, on)| {
-            El::button(label, format!("vc.scope:{scope}"))
-                .class("chip")
-                .selected(on)
-        }),
-    ));
-    out.push(flow([
-        El::button("Duplicate", "vc.dup").class("ghost"),
-        El::button("Cut", "vc.cut").class("ghost"),
-        El::button("Copy", "vc.copy").class("ghost"),
-        El::button(
-            if ed.clipboard.is_empty() {
-                "Paste".to_string()
-            } else {
-                format!("Paste {}", ed.clipboard.len())
-            },
-            "vc.paste",
-        )
-        .class("ghost")
-        .disabled(ed.clipboard.is_empty()),
-        El::button("Delete", "vc.delete").class("ghost"),
-    ]));
-    // Groups: select one, make one of the selection, undo the one selected.
     let mut g: Vec<El> = ed
         .design
         .groups
@@ -350,33 +270,161 @@ pub fn selection_bar(ed: &Editor) -> Vec<El> {
                 format!("vc.group:{i}"),
             )
             .class("chip")
-            .selected(same(&grp.parts))
+            .selected(same(&sel, &grp.parts))
         })
         .collect();
     if sel.len() > 1 {
         g.push(El::button("Group these", "vc.groupnew").class("chip"));
     }
-    if let Some(i) = ed.design.groups.iter().position(|grp| same(&grp.parts)) {
+    if let Some(i) = ed
+        .design
+        .groups
+        .iter()
+        .position(|grp| same(&sel, &grp.parts))
+    {
         g.push(El::button("Ungroup", format!("vc.ungroup:{i}")).class("chip"));
     }
-    if !g.is_empty() {
-        out.push(flow(g));
+    if g.is_empty() { g } else { vec![flow(g)] }
+}
+
+/// A square glyph button with a tooltip.
+fn act(name: &str, action: &str, title: &str, off: bool) -> El {
+    El::new()
+        .class("list_item")
+        .on_click(action)
+        .disabled(off)
+        .focusable(false)
+        .tooltip(title, "")
+        .with_style(|s| {
+            s.center()
+                .width(38.0)
+                .height(36.0)
+                .padding(0.0)
+                .shrink(0.0)
+                .radius(engine_ui::widgets::radius(8.0))
+                .bg(Color::hexa(0x02070d80))
+        })
+        .child(icon(&crate::icons::glyph(name), 19.0))
+}
+
+/// The right-hand panel: the selection, its actions, and the part's sections.
+pub fn inspector(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
+    let sel = ed.selection();
+    let Some(p) = ed.selected_part() else {
+        return vec![
+            El::text("Nothing selected").with_style(|s| s.font_size(17.0).font_weight(700)),
+            caption(
+                "Click a part of the craft to see and change it here, or take one from the \
+                 shelf on the left.",
+            ),
+            flow([
+                El::button("Select the whole craft", "vc.scope:craft").class("chip"),
+                El::button("Paste", "vc.pastehand")
+                    .class("chip")
+                    .disabled(ed.clipboard.is_empty()),
+            ]),
+        ];
+    };
+    let main = p.id;
+    let def = p.part.def();
+    let total = ed.design.parts.len();
+    let mut out = Vec::new();
+    // Its picture, name and what it is.
+    out.push(
+        El::new()
+            .tooltip(def.name, def.blurb)
+            .with_style(|s| {
+                s.row()
+                    .align_items(Align::Center)
+                    .gap(10.0)
+                    .shrink(0.0)
+                    .padding([4.0, 8.0, 4.0, 4.0])
+                    .radius(engine_ui::widgets::radius(10.0))
+                    .background(crate::dock::lit())
+            })
+            .child(crate::dock::picture(
+                &crate::thumbs::part_key(p.part),
+                66.0,
+                62.0,
+            ))
+            .child(
+                El::new()
+                    .pick_ignore()
+                    .with_style(|s| s.column().gap(1.0).shrink(1.0))
+                    .child(
+                        El::text(part_name(ed, main))
+                            .with_style(|s| s.font_size(19.0).font_weight(700)),
+                    )
+                    .child(caption(match sel.len() {
+                        1 => def.category.name().to_string(),
+                        n if n == total => format!("and the whole craft: {n} parts"),
+                        n => format!("and {} more selected", n - 1),
+                    })),
+            ),
+    );
+    out.push(
+        El::new()
+            .with_style(|s| s.row().gap(5.0).shrink(0.0))
+            .children([
+                act("copy", "vc.dup", "Duplicate  Ctrl+D", false),
+                act("grid", "vc.copy", "Copy  Ctrl+C", false),
+                act(
+                    "pick_up",
+                    "vc.pastehand",
+                    &match ed.clipboard.len() {
+                        0 => "Nothing to paste yet".to_string(),
+                        1 => "Take the copy in hand  Ctrl+V".to_string(),
+                        n => format!("Take the {n} copied parts in hand  Ctrl+V"),
+                    },
+                    ed.clipboard.is_empty(),
+                ),
+                act("frame", "vc.frame", "Look at it  F", false),
+                act("bin", "vc.delete", "Take it off  Del", false),
+            ]),
+    );
+    let branch = ed.design.subtree(main);
+    let of_kind: Vec<u32> = ed
+        .design
+        .parts
+        .iter()
+        .filter(|q| q.part == p.part)
+        .map(|q| q.id)
+        .collect();
+    let mut scopes = vec![("This part", "part", sel.len() == 1)];
+    if branch.len() > 1 {
+        scopes.push(("With what's on it", "branch", same(&sel, &branch)));
     }
-    out.push(caption(
-        "Shift-click adds parts · Ctrl+C, X, V copy, cut, paste · Ctrl+D duplicates · Del deletes",
-    ));
+    if of_kind.len() > 1 {
+        scopes.push(("All of its kind", "kind", same(&sel, &of_kind)));
+    }
+    if total > 1 {
+        scopes.push(("Whole craft", "craft", sel.len() == total));
+    }
+    let mut row: Vec<El> = scopes
+        .into_iter()
+        .map(|(label, scope, on)| {
+            El::button(label, format!("vc.scope:{scope}"))
+                .class("chip")
+                .selected(on)
+        })
+        .collect();
+    if p.parent.is_some() {
+        row.push(El::button("Its parent", "vc.parent").class("chip"));
+    }
+    out.push(flow(row));
+    out.extend(part_tab(ui, ed));
     out
 }
 
-/// A Part tab section header; `true` when the section is open.
+/// A section header; `true` when the section is open.
 fn section(ui: &CreatorUi, out: &mut Vec<El>, name: &str, note: &str) -> bool {
     let open = !ui.closed.contains(name);
     out.push(fold_head(open, name, note, format!("vc.sec:{name}")));
     open
 }
 
-/// The Part tab.
-pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
+/// The selected part's sections.
+fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     let mut out = Vec::new();
     let Some(p) = ed.selected_part() else {
         out.push(caption("Nothing selected: click a part."));
@@ -389,73 +437,6 @@ pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     let copies = placed.len().max(1);
     let parent = p.parent.and_then(|q| ed.design.part(q));
     let kids: Vec<u32> = ed.design.children(id).map(|c| c.id).collect();
-
-    out.push(
-        El::text(part_name(ed, id))
-            .class("title")
-            .with_style(|s| s.margin([8.0, 4.0, 0.0, 4.0])),
-    );
-    out.push(caption(def.blurb));
-    out.push(flow([
-        El::button("Select parent", "vc.parent")
-            .class("ghost")
-            .disabled(parent.is_none()),
-        El::button("Add a part to it", "vc.tab:0").class("ghost"),
-    ]));
-
-    // Info: what it is, where it is, what it weighs and does.
-    if section(ui, &mut out, "Info", def.category.name()) {
-        let (lo, hi) = Form::of(p.part, &params).bounds();
-        let size = hi - lo;
-        out.push(row(
-            "Size",
-            format!("{:.2} × {:.2} × {:.2} m", size.x, size.y, size.z),
-        ));
-        out.push(row(
-            "On the craft",
-            if copies > 1 {
-                format!("{copies} copies")
-            } else {
-                "1".into()
-            },
-        ));
-        out.push(row(
-            "Attached to",
-            match parent {
-                Some(q) => format!(
-                    "{} ({})",
-                    part_name(ed, q.id),
-                    if p.attach.node == "surface" {
-                        "on its skin".to_string()
-                    } else {
-                        format!("{} node", p.attach.node)
-                    }
-                ),
-                None => "nothing: the root part".into(),
-            },
-        ));
-        out.push(row(
-            "Made of",
-            params
-                .material
-                .as_ref()
-                .map_or("its usual build".to_string(), |m| m.name.clone()),
-        ));
-        out.push(row(
-            "Colour",
-            match p.color {
-                Some(c) => format!("own, #{c:06x}"),
-                None => {
-                    ["primary", "secondary", "accent", "trim"][p.paint.min(3) as usize].to_string()
-                }
-            },
-        ));
-        out.push(row(
-            "Parts on it",
-            format!("{}", ed.design.subtree(id).len() - 1),
-        ));
-        out.extend(sections::part_controls(p, &params, copies));
-    }
 
     // Specifications: the part's own sizes and choices.
     let custom = p.part == PartKind::Custom;
@@ -503,6 +484,26 @@ pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         }
     }
 
+    if def.stages
+        && section(
+            ui,
+            &mut out,
+            "Stage",
+            &p.stage
+                .map_or("always on".to_string(), |s| format!("stage {s}")),
+        )
+    {
+        out.push(flow([
+            El::button("Earlier", "vc.stage:-1").class("ghost"),
+            El::text(match p.stage {
+                Some(s) => format!("Stage {s}"),
+                None => "Always on".into(),
+            })
+            .class("caption"),
+            El::button("Later", "vc.stage:1").class("ghost"),
+            El::button("Always on", "vc.stage:none").class("ghost"),
+        ]));
+    }
     // Material.
     let mat_note = params
         .material
@@ -519,7 +520,7 @@ pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         "Colour",
         if p.color.is_some() { "own" } else { "livery" },
     ) {
-        out.push(caption("Livery colour (set the colours on the Craft tab)"));
+        out.push(caption("Livery colour (set them in the Paint workspace)"));
         let liv = ed.design.livery;
         out.push(flow(
             ["Primary", "Secondary", "Accent", "Trim"]
@@ -559,52 +560,11 @@ pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     if let Some(par) = parent {
         let on_ring =
             par.part == PartKind::EngineMount && mounts::ring_index(&p.attach.node).is_some();
-        // Position: nudge and turn buttons, then the exact sliders.
-        if section(ui, &mut out, "Position", "move and turn") {
-            out.push(caption("Move the selection"));
-            out.push(flow(MOVE_STEPS.iter().enumerate().map(|(i, m)| {
-                El::button(
-                    if *m < 1.0 {
-                        format!("{:.0} cm", m * 100.0)
-                    } else {
-                        format!("{m:.0} m")
-                    },
-                    format!("vc.mstep:{i}"),
-                )
-                .class("chip")
-                .selected(ui.move_step == i)
-            })));
-            out.push(flow(
-                [
-                    ("Left", "-x"),
-                    ("Right", "x"),
-                    ("Down", "-y"),
-                    ("Up", "y"),
-                    ("Back", "z"),
-                    ("Forward", "-z"),
-                ]
-                .into_iter()
-                .map(|(l, a)| El::button(l, format!("vc.move:{a}")).class("ghost")),
+        // Position: the handles in the view move it; these give the exact figures.
+        if section(ui, &mut out, "Position", "exact figures") {
+            out.push(caption(
+                "The arrows and rings in the view move it (2 and 3). Here it is in figures.",
             ));
-            out.push(caption("Turn it"));
-            out.push(flow(TURN_STEPS.iter().enumerate().map(|(i, d)| {
-                El::button(format!("{d:.0}°"), format!("vc.tstep:{i}"))
-                    .class("chip")
-                    .selected(ui.turn_step == i)
-            })));
-            out.push(flow(
-                [
-                    ("Pitch −", "0:-1"),
-                    ("Pitch +", "0:1"),
-                    ("Yaw −", "1:-1"),
-                    ("Yaw +", "1:1"),
-                    ("Roll −", "2:-1"),
-                    ("Roll +", "2:1"),
-                ]
-                .into_iter()
-                .map(|(l, a)| El::button(l, format!("vc.turn:{a}")).class("ghost")),
-            ));
-            out.push(caption("Exactly"));
             if p.attach.node == "surface" {
                 out.push(slider(
                     "Along the parent",
@@ -810,32 +770,66 @@ pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         })));
     }
 
-    if def.stages
-        && section(
-            ui,
-            &mut out,
-            "Stage",
-            &p.stage
-                .map_or("always on".to_string(), |s| format!("stage {s}")),
-        )
-    {
-        out.push(flow([
-            El::button("Earlier", "vc.stage:-1").class("ghost"),
-            El::text(match p.stage {
-                Some(s) => format!("Stage {s}"),
-                None => "Always on".into(),
-            })
-            .class("caption"),
-            El::button("Later", "vc.stage:1").class("ghost"),
-            El::button("Always on", "vc.stage:none").class("ghost"),
-        ]));
+    // Info: what it is, where it is, what it weighs and does.
+    if section(ui, &mut out, "Info", def.category.name()) {
+        let (lo, hi) = Form::of(p.part, &params).bounds();
+        let size = hi - lo;
+        out.push(row(
+            "Size",
+            format!("{:.2} × {:.2} × {:.2} m", size.x, size.y, size.z),
+        ));
+        out.push(row(
+            "On the craft",
+            if copies > 1 {
+                format!("{copies} copies")
+            } else {
+                "1".into()
+            },
+        ));
+        out.push(row(
+            "Attached to",
+            match parent {
+                Some(q) => format!(
+                    "{} ({})",
+                    part_name(ed, q.id),
+                    if p.attach.node == "surface" {
+                        "on its skin".to_string()
+                    } else {
+                        format!("{} node", p.attach.node)
+                    }
+                ),
+                None => "nothing: the root part".into(),
+            },
+        ));
+        out.push(row(
+            "Made of",
+            params
+                .material
+                .as_ref()
+                .map_or("its usual build".to_string(), |m| m.name.clone()),
+        ));
+        out.push(row(
+            "Colour",
+            match p.color {
+                Some(c) => format!("own, #{c:06x}"),
+                None => {
+                    ["primary", "secondary", "accent", "trim"][p.paint.min(3) as usize].to_string()
+                }
+            },
+        ));
+        out.push(row(
+            "Parts on it",
+            format!("{}", ed.design.subtree(id).len() - 1),
+        ));
+        out.extend(sections::part_controls(p, &params, copies));
     }
+
     out
 }
 
 /// The Markings section: pick a shape, its words, colours and size, then click the craft
 /// where it goes; the part's markings below, to change or take off.
-fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
+pub fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
     let mut out = Vec::new();
     let m = &ed.mark;
     out.push(caption(
@@ -976,7 +970,7 @@ fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
 }
 
 /// A colour square, ringed in white when it is the one in use.
-fn swatch(c: u32, px: f32, on: bool) -> El {
+pub fn swatch(c: u32, px: f32, on: bool) -> El {
     El::new().with_style(|s| {
         s.width(px)
             .height(px)

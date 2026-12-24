@@ -136,7 +136,7 @@ fn hit_skin(l: &Loft, o: Vec3, d: Vec3) -> Option<Vec3> {
 }
 
 /// Möller–Trumbore: distance along the ray to the triangle, either face.
-fn ray_triangle(o: Vec3, d: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+pub fn ray_triangle(o: Vec3, d: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
     let (e1, e2) = (b - a, c - a);
     let p = d.cross(e2);
     let det = e1.dot(p);
@@ -186,14 +186,16 @@ pub fn shape_tool(
     motion: Res<Mouse>,
     window: Res<engine::core::window::Window>,
     ui: Option<Res<engine_ui::input::UiInputState>>,
-    cams: Query<(&Transform, &Camera)>,
+    cams: Query<(&Transform, &Camera), With<crate::hangar::Orbit>>,
     flight: Res<crate::flight::Flight>,
+    tools: Res<crate::tools::Tools>,
     mut editor: ResMut<Editor>,
 ) {
     if !mouse.pressed(MouseButton::Left) {
         editor.shape.grab = None;
     }
-    if flight.active() {
+    if flight.active() || tools.tool != crate::tools::Tool::Shape || tools.held.is_some() {
+        editor.shape.took_press = false;
         return;
     }
     let Some(px) = motion.position else {

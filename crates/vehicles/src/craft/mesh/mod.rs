@@ -506,6 +506,46 @@ pub fn spawn_anchored(
     placed: &[Placed],
     anchors: &[Anchor],
 ) {
+    spawn_filtered(world, body, design, placed, anchors, &[]);
+}
+
+/// Draw only the parts of a craft marked in `which` (an editor's moved or held parts).
+pub fn spawn_some(
+    world: &mut World,
+    body: Entity,
+    design: &CraftDesign,
+    placed: &[Placed],
+    which: &[bool],
+) {
+    if which.iter().any(|w| *w) {
+        spawn_filtered(world, body, design, placed, &[], which);
+    }
+}
+
+/// Remove the drawn pieces of the parts marked in `which`.
+pub fn despawn_some(world: &mut World, body: Entity, which: &[bool]) {
+    let mut q = world.query::<(Entity, &CraftVisual, &ChildOf)>();
+    let doomed: Vec<Entity> = q
+        .iter(world)
+        .filter(|(_, v, c)| c.parent() == body && which.get(v.placed).copied().unwrap_or(true))
+        .map(|(e, _, _)| e)
+        .collect();
+    for e in doomed {
+        if let Ok(em) = world.get_entity_mut(e) {
+            em.despawn();
+        }
+    }
+}
+
+/// [`spawn_anchored`] for the parts marked in `which` (empty: all of them).
+fn spawn_filtered(
+    world: &mut World,
+    body: Entity,
+    design: &CraftDesign,
+    placed: &[Placed],
+    anchors: &[Anchor],
+    which: &[bool],
+) {
     // A craft-frame pose, made local to part i's anchor (or left on the body).
     let hang = |i: usize, tf: Transform| -> (Entity, Transform) {
         match anchors.get(i).copied().flatten() {
@@ -574,6 +614,9 @@ pub fn spawn_anchored(
             PartKind::Motor | PartKind::Propeller | PartKind::Jet | PartKind::Screw
         );
     for (i, p) in placed.iter().enumerate() {
+        if !which.is_empty() && !which.get(i).copied().unwrap_or(false) {
+            continue;
+        }
         let ctx = Context {
             waterline: if p.kind == PartKind::Hull {
                 waterline

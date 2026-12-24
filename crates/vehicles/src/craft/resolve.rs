@@ -190,7 +190,8 @@ pub fn seat_on_parent(
         n0
     };
     let q = turn_q * seat(&cn, n0, euler(a.rotation_deg), axial);
-    let p = pt + normal * a.out_m - q * cn.pos + a.offset;
+    // The shift turns with the copy: fins round a stage all move out, not all to one side.
+    let p = pt + normal * a.out_m - q * cn.pos + turn_q * a.offset;
     (p, q)
 }
 

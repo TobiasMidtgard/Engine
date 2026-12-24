@@ -149,8 +149,13 @@ pub fn orbit_camera(
     flight: Res<crate::flight::Flight>,
     bodies: Query<&Transform, Without<Orbit>>,
     mut cams: Query<(&mut Transform, &mut Orbit, &mut Camera)>,
+    build: Option<Res<crate::cam::BuildCam>>,
     mut dragging: Local<(bool, bool)>,
 ) {
+    // The editor's own camera holds the view while building in the window.
+    if !flight.active() && build.is_some_and(|b| b.on) {
+        return;
+    }
     let over_ui = ui.is_some_and(|u| u.hit.is_some());
     if mouse.just_pressed(MouseButton::Left) {
         dragging.0 = !over_ui;
@@ -196,7 +201,7 @@ pub fn orbit_camera(
             need
         };
         if !config.headless {
-            if dragging.0 && editor.drag_part.is_none() && !editor.shape.took_press {
+            if dragging.0 && !editor.shape.took_press {
                 orbit.yaw -= motion.delta.x * 0.006;
                 orbit.pitch = (orbit.pitch + motion.delta.y * 0.004).clamp(-0.2, 1.45);
             }

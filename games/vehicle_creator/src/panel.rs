@@ -1,16 +1,15 @@
-//! The creator's panels. Left: presets, undo and save, and three tabs: Parts (the palette
-//! by category, and the craft's part tree to select from), Part (the selected part's sliders
-//! and choices, where it sits, symmetry, stage, paint) and Craft (name, kind, livery).
-//! Right: the live readouts (mass, delta-v and thrust-to-weight per stage, stability,
-//! draft, lift, acceleration) and warnings.
+//! What the editor's screens do: every button's action ([`act`]), the keys, and keeping the
+//! screens ([`crate::dock`]) up to date with the design.
 //!
 //! Sliders write into `UiData` under `vc_part` (the selected part's parameters) and
 //! `vc_attach` (where it sits); [`sync`] carries edits into the design as undoable changes.
 
+use std::collections::HashMap;
+
 use bevy_ecs::message::MessageCursor;
 use engine::prelude::*;
 use engine_ui::input::read_events;
-use engine_ui::style::{Align, Overflow, Position, Val};
+use engine_ui::style::{Align, Display, Val};
 use engine_ui::widgets::{self, Slider};
 use engine_ui::{Color, El, Screen, UiData, UiEvent, el, screens};
 use engine_vehicles::craft::catalog::{Category, PartKind};
@@ -18,11 +17,15 @@ use engine_vehicles::craft::loft::{Skin, Station};
 use engine_vehicles::craft::{self, CraftKind, Livery, Params, Symmetry, engine as power, presets};
 use serde_json::{Map, Value};
 
+use crate::cam::{BuildCam, View};
+use crate::dock::{self, Pop, Space};
 use crate::editor::Editor;
+use crate::hold;
 use crate::sections::{self, MissionUi};
+use crate::tools::{self, MOVE_STEPS, Snap, TURN_STEPS, Tool, Tools};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 13] = [
+pub(crate) const TABS: [&str; 13] = [
     "Parts",
     "Part",
     "Craft",
@@ -39,7 +42,7 @@ const TABS: [&str; 13] = [
 ];
 
 /// Race numbers offered in the Craft tab (0 = none).
-const RACE_NUMBERS: [u16; 9] = [0, 3, 7, 11, 23, 42, 55, 88, 99];
+pub(crate) const RACE_NUMBERS: [u16; 9] = [0, 3, 7, 11, 23, 42, 55, 88, 99];
 
 /// Livery swatches (sRGB hex).
 pub(crate) const SWATCHES: [u32; 16] = [
@@ -47,19 +50,20 @@ pub(crate) const SWATCHES: [u32; 16] = [
     0x1d3f6e, 0x2f7d4f, 0x14532d, 0x6b4fa0, 0x0f7c8a, 0xd86a2a, 0x111214,
 ];
 
-/// What the panels were built for: design version, main selection, tab, shaped section,
-/// panel brush, the panel's own changes, and the whole selection.
-type Shown = (u64, Option<u32>, usize, usize, Option<Skin>, u64, u64);
-
+/// The screens' state: which tab and menu is open, what is typed, the studies' choices.
 #[derive(Resource, Debug)]
 pub struct CreatorUi {
-    tab: usize,
-    tabs: Option<Entity>,
-    left: Option<Entity>,
-    right: Option<Entity>,
-    /// What the panels show was built for this design version, selection, tab, shaped
-    /// section and panel brush.
-    shown: Shown,
+    pub(crate) tab: usize,
+    /// The nodes the content goes in ([`dock::SLOTS`]) and what each was built from.
+    slots: HashMap<&'static str, Entity>,
+    built: HashMap<&'static str, u64>,
+    root: Option<Entity>,
+    flying: Option<Entity>,
+    left_panel: Option<Entity>,
+    /// The nodes beside it ([`dock::BESIDE`]).
+    beside: Vec<Entity>,
+    /// The screens are hidden: a craft flies.
+    hidden: bool,
     data_version: u64,
     /// The Systems tab's sunlight choice.
     sun: usize,
@@ -72,55 +76,55 @@ pub struct CreatorUi {
     pub(crate) life: crate::life::LifeUi,
     pub(crate) float: crate::float::FloatUi,
     pub(crate) structure: crate::structure::StructUi,
-    /// The Parts tab's search text, and whether keys type into it.
+    /// The shelf's search text, and whether keys type into it.
     pub search: String,
     pub typing: bool,
-    /// Keys type the words of the marking (the Part tab's Markings section).
+    /// Keys type the words of the marking (the Markings section).
     pub typing_mark: bool,
-    /// Open part categories (bit per [`Category::ALL`] entry).
-    pub(crate) open_cats: u32,
+    /// The craft's name while it is typed.
+    pub(crate) typing_name: Option<String>,
+    /// The part category on the shelf (index into [`Category::ALL`]).
+    pub(crate) cat: usize,
+    /// The left panel shows the craft's tree, not the shelf.
+    pub(crate) tree: bool,
+    /// The menu open over the screens.
+    pub(crate) pop: Pop,
+    /// The saved designs, read when the crafts menu opens.
+    pub(crate) saved: Vec<(String, craft::CraftDesign)>,
     /// Branches of the craft's part tree folded shut.
     pub(crate) folded: std::collections::BTreeSet<u32>,
-    /// Part tab sections folded shut.
+    /// Inspector sections folded shut.
     pub(crate) closed: std::collections::BTreeSet<String>,
-    /// The example craft list is open.
-    pub(crate) examples: bool,
-    /// Move and turn steps (indices into [`MOVE_STEPS`], [`TURN_STEPS`]).
-    pub(crate) move_step: usize,
-    pub(crate) turn_step: usize,
-    /// Bumped by changes only the panel shows.
+    /// Bumped by changes only the screens show.
     rev: u64,
 }
 
-/// Steps the move buttons take, metres.
-pub(crate) const MOVE_STEPS: [f32; 4] = [0.05, 0.25, 1.0, 5.0];
-/// Steps the turn buttons take, degrees.
-pub(crate) const TURN_STEPS: [f32; 4] = [5.0, 15.0, 45.0, 90.0];
-
 impl CreatorUi {
-    /// Rebuild the panels on the next frame.
+    /// Rebuild the screens on the next frame.
     pub fn refresh(&mut self) {
-        self.shown.0 = 0;
+        self.rev += 1;
     }
 
-    /// Show a change only the panel holds.
+    /// Show a change only the screens hold.
     pub fn bump(&mut self) {
         self.rev += 1;
     }
 }
 
 pub fn setup(world: &mut World) {
-    let tab = std::env::args()
-        .skip_while(|a| a != "--tab")
-        .nth(1)
+    let tab = arg("--tab")
         .and_then(|t| TABS.iter().position(|n| n.eq_ignore_ascii_case(&t)))
         .unwrap_or(0);
-    world.insert_resource(CreatorUi {
+    let flag = |name: &str| std::env::args().any(|a| a == name);
+    let mut ui = CreatorUi {
         tab,
-        tabs: None,
-        left: None,
-        right: None,
-        shown: (0, None, usize::MAX, 0, None, 0, 0),
+        slots: HashMap::new(),
+        built: HashMap::new(),
+        root: None,
+        flying: None,
+        left_panel: None,
+        beside: Vec::new(),
+        hidden: false,
         data_version: 0,
         sun: 1,
         mission: MissionUi::new(),
@@ -133,116 +137,79 @@ pub fn setup(world: &mut World) {
         search: arg("--search").unwrap_or_default(),
         typing: false,
         typing_mark: false,
-        // The categories a new design most likely needs first.
-        open_cats: arg("--open")
-            .map(|list| {
+        typing_name: None,
+        // The shelf opens on the engines unless `--open` names another category.
+        cat: arg("--open")
+            .and_then(|n| {
+                let n = n.split(',').next().unwrap_or("").trim().to_lowercase();
                 Category::ALL
                     .iter()
-                    .enumerate()
-                    .filter(|(_, c)| {
-                        list.split(',').any(|n| {
-                            c.name()
-                                .to_lowercase()
-                                .starts_with(&n.trim().to_lowercase())
-                        })
-                    })
-                    .fold(0, |m, (i, _)| m | 1 << i)
+                    .position(|c| c.name().to_lowercase().starts_with(&n))
             })
-            .unwrap_or(1 << 3),
+            .unwrap_or(3),
+        tree: flag("--tree"),
+        pop: Pop::None,
+        saved: Vec::new(),
         folded: Default::default(),
         closed: arg("--closed")
             .map(|l| l.split(',').map(|s| s.trim().to_string()).collect())
-            .unwrap_or_default(),
-        examples: std::env::args().any(|a| a == "--examples"),
-        move_step: 1,
-        turn_step: 1,
+            .unwrap_or_else(|| {
+                // The long lists start folded: the part's settings come first.
+                [
+                    "Info",
+                    "Material",
+                    "Colour",
+                    "Markings",
+                    "Position",
+                    "Parts on it",
+                ]
+                .map(String::from)
+                .into()
+            }),
         rev: 0,
-    });
-    let left = El::new()
-        .class("panel")
-        .with_style(|s| {
-            s.position(Position::Absolute)
-                .left(20.0)
-                .top(20.0)
-                .bottom(20.0)
-                .width(500.0)
-                .gap(8.0)
-        })
-        .child(El::text("Vehicle creator").class("title"))
-        .child(El::text("{vc_status}").class("caption"))
-        .child(button_row(&[
-            ("Undo", "vc.undo"),
-            ("Redo", "vc.redo"),
-            ("Save", "vc.save"),
-            ("Load", "vc.load"),
-            ("Examples", "vc.examples"),
-        ]))
-        .child(button_row(&[
-            ("Fly", "vc.fly"),
-            ("{vc_pilot}", "vc.pilot"),
-            ("Markers", "vc.markers"),
-            ("Cutaway", "vc.cutaway"),
-        ]))
-        .child(
-            El::new()
-                .class("row")
-                .id("vc_tabs")
-                .with_style(|s| s.wrap(true).gap(6.0))
-                .children(tab_chips(tab)),
-        )
-        .child(
-            El::new()
-                .class("scroll")
-                .id("vc_left")
-                .with_style(|s| s.grow(1.0).overflow(Overflow::Scroll).gap(4.0)),
-        );
-    let right = El::new()
-        .class("panel")
-        .with_style(|s| {
-            s.position(Position::Absolute)
-                .right(20.0)
-                .top(20.0)
-                .width(400.0)
-                .gap(4.0)
-        })
-        .child(El::text("{vc_title}").class("title"))
-        .child(El::text("{vc_flight}").class("caption"))
-        .child(El::text("{vc_fdata}").class("caption"))
-        .child(El::text("{vc_car}").class("caption"))
-        .child(
-            El::new()
-                .id("vc_right")
-                .with_style(|s| s.column().gap(2.0).overflow(Overflow::Scroll)),
-        );
-    let screen = El::new().class("screen").child(left).child(right);
+    };
+    if flag("--examples") {
+        ui.pop = Pop::Open;
+    }
+    let root = El::new()
+        .class("screen")
+        .child(dock::screen())
+        .child(dock::flight_bar());
     match screens::spawn_screen(
         world,
         Screen {
             key: "vehicle_creator".into(),
+            modal: false,
+            closable: false,
             layer: 5,
             ..Default::default()
         },
-        &screen,
+        &root,
     ) {
         Ok(sp) => {
-            let mut ui = world.resource_mut::<CreatorUi>();
-            ui.left = sp.get("vc_left");
-            ui.tabs = sp.get("vc_tabs");
-            ui.right = sp.get("vc_right");
+            ui.root = sp.get("vc_root");
+            ui.flying = sp.get("vc_flying");
+            ui.left_panel = sp.get("vc_left_panel");
+            ui.beside = dock::BESIDE.iter().filter_map(|id| sp.get(id)).collect();
+            for id in dock::SLOTS {
+                if let Some(e) = sp.get(id) {
+                    ui.slots.insert(id, e);
+                }
+            }
         }
-        Err(e) => tracing::warn!("creator panel: {e}"),
+        Err(e) => tracing::warn!("creator screens: {e}"),
     }
-}
-
-fn tab_chips(tab: usize) -> Vec<El> {
-    TABS.iter()
-        .enumerate()
-        .map(|(i, t)| {
-            El::button(*t, format!("vc.tab:{i}"))
-                .class("chip")
-                .selected(i == tab)
-        })
-        .collect()
+    world.insert_resource(ui);
+    if let Some(mut t) = world.get_resource_mut::<crate::thumbs::Thumbs>() {
+        t.parts();
+        t.crafts(
+            presets::all()
+                .into_iter()
+                .map(|(n, d)| (n.to_string(), d))
+                .collect(),
+            false,
+        );
+    }
 }
 
 fn arg(name: &str) -> Option<String> {
@@ -278,213 +245,65 @@ pub(crate) fn chips(items: impl Iterator<Item = (String, String, bool)>) -> Vec<
 }
 
 pub(crate) fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, unit: &str) -> El {
-    widgets::slider_row(
-        &if unit.is_empty() {
-            label.to_string()
-        } else {
-            format!("{label} ({unit})")
-        },
-        Slider {
-            value: min,
-            min,
-            max,
-            step,
-            bind,
-            decimals: if step >= 1.0 {
-                0
-            } else if step >= 0.1 {
-                1
-            } else {
-                2
+    // The unit stands by the value, so the name keeps the row's width to itself.
+    let (label, unit) = if unit.starts_with("of ") {
+        (format!("{label}, {unit}"), "")
+    } else {
+        (label.to_string(), unit)
+    };
+    let slider = El::new()
+        .class("slider")
+        .focusable(true)
+        .paint("slider")
+        .attach("Adjustable", &engine_ui::input::Adjustable)
+        .with_style(|s| s.width(100.0).grow(1.0).height(26.0))
+        .attach(
+            "Slider",
+            &Slider {
+                value: min,
+                min,
+                max,
+                step,
+                bind,
+                decimals: if step >= 1.0 {
+                    0
+                } else if step >= 0.1 {
+                    1
+                } else {
+                    2
+                },
+                suffix: match unit {
+                    "" => String::new(),
+                    "deg" => "°".into(),
+                    u => format!(" {u}"),
+                },
             },
-            ..Default::default()
-        },
-    )
+        );
+    El::new()
+        .class("setting_row")
+        .with_style(|s| s.min_height(40.0).padding([4.0, 12.0]).gap(8.0))
+        .child(
+            El::text(label)
+                .class("caption")
+                .with_style(|s| s.width(118.0).shrink(0.0)),
+        )
+        .child(slider)
 }
 
-/// `fl`: the flight's air-start height and speed choices.
-fn left_content(
-    ui: &CreatorUi,
-    ed: &Editor,
-    fl: (usize, usize, usize, bool, bool, usize),
-    lab: &TunnelLab,
-) -> Vec<El> {
-    let mut out = Vec::new();
-    if ui.examples {
-        out.push(heading("Example craft"));
-        out.push(flow(presets::all().into_iter().map(|(n, d)| {
-            El::button(d.name.clone(), format!("vc.preset:{n}")).class("chip")
-        })));
-    }
+/// The study a tab of the Analyse workspace shows.
+fn study(ui: &CreatorUi, ed: &Editor, lab: &TunnelLab) -> Vec<El> {
     match TABS[ui.tab] {
-        "Tunnel" => out.extend(tunnel_section(ed, lab)),
-        "Systems" => out.extend(sections::systems_section(ed, ui.sun)),
-        "Mission" => out.extend(sections::mission_section(ed, &ui.mission)),
-        "Entry" => out.extend(crate::entry::section(ed, &ui.entry)),
-        "Orbit" => out.extend(crate::orbit::section(ed, &ui.orbit)),
-        "Comms" => out.extend(crate::comms::section(ed, &ui.comms)),
-        "Life" => out.extend(crate::life::section(ed, &ui.life)),
-        "Float" => out.extend(crate::float::section(ed, &ui.float)),
-        "Power" => out.extend(crate::power::section(ed)),
-        "Structure" => out.extend(crate::structure::section(ed, &ui.structure)),
-        "Parts" => {
-            out.extend(crate::partui::selection_bar(ed));
-            out.extend(crate::partui::palette(ui));
-            out.extend(crate::partui::tree(ui, ed));
-        }
-        "Part" => {
-            out.extend(crate::partui::selection_bar(ed));
-            out.extend(crate::partui::part_tab(ui, ed));
-        }
-        _ => {
-            out.push(heading("Test drive"));
-            out.push(button_row(&[
-                ("{vc_road}", "vc.road"),
-                ("{vc_crash}", "vc.crash"),
-                ("{vc_jump}", "vc.jump"),
-            ]));
-            out.push(heading("Kind"));
-            out.extend(chips(
-                [
-                    CraftKind::Rocket,
-                    CraftKind::Missile,
-                    CraftKind::Plane,
-                    CraftKind::Car,
-                    CraftKind::Boat,
-                    CraftKind::Airship,
-                    CraftKind::Spaceship,
-                ]
-                .into_iter()
-                .map(|k| {
-                    (
-                        format!("{k:?}"),
-                        format!("vc.kind:{k:?}"),
-                        ed.design.kind == k,
-                    )
-                }),
-            ));
-            if ed.design.kind == CraftKind::Plane {
-                out.push(heading("Test flight start"));
-                out.extend(chips(crate::flight::AIR_STARTS.iter().enumerate().map(
-                    |(i, h)| {
-                        (
-                            if *h == 0.0 {
-                                "Runway".to_string()
-                            } else if *h >= 5000.0 {
-                                format!("{:.1} km up", h / 1000.0)
-                            } else {
-                                format!("{h:.0} m up")
-                            },
-                            format!("vc.airstart:{i}"),
-                            fl.0 == i,
-                        )
-                    },
-                )));
-                out.extend(chips(crate::flight::AIR_SPEEDS.iter().enumerate().map(
-                    |(i, (k, name))| {
-                        (
-                            format!("{name} ({k}× stall)"),
-                            format!("vc.airspeed:{i}"),
-                            fl.1 == i,
-                        )
-                    },
-                )));
-                out.push(heading("The air"));
-                out.extend(chips(crate::vapour::HUMIDITY_ORDER.iter().map(|&i| {
-                    let (name, rh) = crate::vapour::HUMIDITY[i];
-                    (
-                        format!("{name} ({:.0}%)", rh * 100.0),
-                        format!("vc.humid:{i}"),
-                        fl.2 == i,
-                    )
-                })));
-                out.extend(chips(
-                    [
-                        ("Airshow smoke".to_string(), "vc.smoke".to_string(), fl.3),
-                        (
-                            "Lift and drag arrows".to_string(),
-                            "vc.arrows".to_string(),
-                            !fl.4,
-                        ),
-                    ]
-                    .into_iter(),
-                ));
-                out.push(heading("The sky"));
-                out.extend(chips(crate::weather::SKIES.iter().enumerate().map(
-                    |(i, sky)| {
-                        (
-                            format!("{} ({:.0}% cloud)", sky.label, sky.cover * 100.0),
-                            format!("vc.sky:{i}"),
-                            fl.5 == i,
-                        )
-                    },
-                )));
-                out.push(crate::sections::caption(
-                    "In humid air a hard pull draws white threads from the wingtips (the \
-                     vortex cores cool below the dew point) and a sheet of cloud over the \
-                     wings. Above about 8 km the jets leave contrails.",
-                ));
-            }
-            out.push(heading("New design"));
-            out.extend(chips(
-                [
-                    ("Rocket", "capsule"),
-                    ("Plane", "cockpit"),
-                    ("Car", "car_body"),
-                    ("Boat", "hull"),
-                    ("Airship", "envelope"),
-                    ("Missile", "seeker"),
-                ]
-                .into_iter()
-                .map(|(n, root)| (n.to_string(), format!("vc.new:{n}:{root}"), false)),
-            ));
-            let l = ed.design.livery;
-            // Livery first: the colour lists below are long.
-            if ed.design.kind == engine_vehicles::craft::CraftKind::Car {
-                out.push(heading("Stripes (accent colour)"));
-                out.extend(chips(
-                    engine_vehicles::craft::STRIPES
-                        .iter()
-                        .enumerate()
-                        .map(|(i, n)| {
-                            (
-                                n.to_string(),
-                                format!("vc.stripes:{i}"),
-                                l.stripes as usize == i,
-                            )
-                        }),
-                ));
-                out.push(heading("Race number"));
-                out.extend(chips(RACE_NUMBERS.iter().map(|&n| {
-                    (
-                        if n == 0 {
-                            "None".to_string()
-                        } else {
-                            n.to_string()
-                        },
-                        format!("vc.number:{n}"),
-                        l.number == n,
-                    )
-                })));
-            }
-            for (slot, name, now) in [
-                (0, "Primary", l.primary),
-                (1, "Secondary", l.secondary),
-                (2, "Accent", l.accent),
-                (3, "Trim", l.trim),
-            ] {
-                out.push(heading(&format!("{name} colour")));
-                out.extend(chips(SWATCHES.iter().map(|c| {
-                    (
-                        format!("#{c:06x}"),
-                        format!("vc.color:{slot}:{c:06x}"),
-                        *c == now,
-                    )
-                })));
-            }
-        }
+        "Tunnel" => tunnel_section(ed, lab),
+        "Systems" => sections::systems_section(ed, ui.sun),
+        "Mission" => sections::mission_section(ed, &ui.mission),
+        "Entry" => crate::entry::section(ed, &ui.entry),
+        "Orbit" => crate::orbit::section(ed, &ui.orbit),
+        "Comms" => crate::comms::section(ed, &ui.comms),
+        "Life" => crate::life::section(ed, &ui.life),
+        "Float" => crate::float::section(ed, &ui.float),
+        "Power" => crate::power::section(ed),
+        _ => crate::structure::section(ed, &ui.structure),
     }
-    out
 }
 
 /// The Tunnel tab: run length, Measure / Stop, progress, the measured numbers and the flow
@@ -679,27 +498,6 @@ fn shape_values(ed: &Editor) -> Value {
         m.insert(k.into(), Value::from(v as f64));
     }
     Value::Object(m)
-}
-
-fn right_content(ed: &Editor) -> Vec<El> {
-    let s = &ed.stats;
-    let mut out: Vec<El> = Vec::new();
-    for (k, v) in &s.lines {
-        if v.chars().count() > 22 {
-            // Too long for a row beside its label: the label over the value.
-            out.push(El::text(k.clone()).class("caption"));
-            out.push(El::text(v.clone()));
-        } else {
-            out.push(widgets::stat_row(k, v, None));
-        }
-    }
-    if !s.warnings.is_empty() {
-        out.push(heading("Check"));
-        for w in &s.warnings {
-            out.push(El::text(format!("• {w}")).class("caption"));
-        }
-    }
-    out
 }
 
 /// The engine designer: standard engines, what the design makes, its curve and notes.
@@ -965,6 +763,14 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
         .into_iter()
         .filter_map(|e| match e {
             UiEvent::Action { action, .. } => Some(action),
+            // A part dragged off the shelf goes into the hand; the view shows it there.
+            UiEvent::DragStarted { payload } => payload
+                .strip_prefix("vc.part:")
+                .map(|k| format!("vc.drag:{k}")),
+            // A picture dropped on a stage.
+            UiEvent::Dropped { payload, slot, .. } => {
+                Some(format!("{slot}:{}", payload.strip_prefix("vc.fires:")?))
+            }
             _ => None,
         })
         .collect();
@@ -989,14 +795,30 @@ pub fn act(world: &mut World, action: &str) {
             crate::flight::toggle(world);
             return;
         }
+        if act_screen(world, verb, arg) {
+            return;
+        }
         if verb == "pilot" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
-            f.manual = !f.manual;
+            f.manual = match arg {
+                "you" => true,
+                "test" => false,
+                _ => !f.manual,
+            };
             return;
         }
         if verb == "road" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
-            f.road = (f.road + 1) % crate::flight::ROADS.len();
+            f.road = arg
+                .parse()
+                .unwrap_or(f.road + 1)
+                .rem_euclid(crate::flight::ROADS.len());
+            return;
+        }
+        if verb == "lap" {
+            let mut f = world.resource_mut::<crate::flight::Flight>();
+            f.crash = false;
+            f.jump = false;
             return;
         }
         if verb == "crash" {
@@ -1040,7 +862,7 @@ pub fn act(world: &mut World, action: &str) {
                     f.hide_arrows = !f.hide_arrows;
                 }
             }
-            world.resource_mut::<CreatorUi>().shown.0 = 0;
+            world.resource_mut::<CreatorUi>().refresh();
             return;
         }
         if verb == "sky" {
@@ -1049,7 +871,7 @@ pub fn act(world: &mut World, action: &str) {
                 .unwrap_or(1)
                 .min(crate::weather::SKIES.len() - 1);
             crate::weather::set_sky(world, i);
-            world.resource_mut::<CreatorUi>().shown.0 = 0;
+            world.resource_mut::<CreatorUi>().refresh();
             return;
         }
         if verb == "airstart" || verb == "airspeed" {
@@ -1063,7 +885,7 @@ pub fn act(world: &mut World, action: &str) {
                 }
             }
             // Show the new choice.
-            world.resource_mut::<CreatorUi>().shown.0 = 0;
+            world.resource_mut::<CreatorUi>().refresh();
             return;
         }
         if verb == "tunnel" {
@@ -1245,15 +1067,11 @@ pub fn act(world: &mut World, action: &str) {
             ui.refresh();
             return;
         }
-        if matches!(
-            verb,
-            "examples" | "search" | "cat" | "fold" | "sec" | "mstep" | "tstep" | "mtype"
-        ) {
+        if matches!(verb, "search" | "cat" | "fold" | "sec" | "mtype") {
             let Some(mut ui) = world.get_resource_mut::<CreatorUi>() else {
                 return;
             };
             match verb {
-                "examples" => ui.examples = !ui.examples,
                 "mtype" => {
                     ui.typing_mark = !ui.typing_mark;
                     ui.typing = false;
@@ -1267,8 +1085,9 @@ pub fn act(world: &mut World, action: &str) {
                     _ => {}
                 },
                 "cat" => {
-                    let i: u32 = arg.parse().unwrap_or(0);
-                    ui.open_cats ^= 1 << i.min(31);
+                    ui.cat = arg.parse().unwrap_or(0).min(Category::ALL.len() - 1);
+                    ui.search.clear();
+                    ui.typing = false;
                 }
                 "fold" => {
                     if let Ok(id) = arg.parse::<u32>()
@@ -1277,23 +1096,30 @@ pub fn act(world: &mut World, action: &str) {
                         ui.folded.insert(id);
                     }
                 }
-                "sec" => {
+                _ => {
                     if !ui.closed.remove(arg) {
                         ui.closed.insert(arg.to_string());
                     }
                 }
-                "mstep" => ui.move_step = arg.parse().unwrap_or(1).min(MOVE_STEPS.len() - 1),
-                _ => ui.turn_step = arg.parse().unwrap_or(1).min(TURN_STEPS.len() - 1),
             }
             ui.bump();
             return;
         }
-        let (mstep, tstep) = world.get_resource::<CreatorUi>().map_or((0.25, 15.0), |u| {
-            (MOVE_STEPS[u.move_step], TURN_STEPS[u.turn_step])
-        });
         let shift = world
             .get_resource::<ButtonInput<KeyCode>>()
             .is_some_and(|k| k.pressed(KeyCode::ShiftLeft) || k.pressed(KeyCode::ShiftRight));
+        let (mstep, tstep) = world
+            .get_resource::<Tools>()
+            .map_or((0.1, 15.0), |t| (t.move_m(), t.turn_deg()));
+        // Shaping by button brings its tool out.
+        if matches!(verb, "station" | "brush")
+            && let Some(mut t) = world.get_resource_mut::<Tools>()
+        {
+            t.tool = Tool::Shape;
+        }
+        let holding = world
+            .get_resource::<Tools>()
+            .is_some_and(|t| t.held.is_some());
         let mut ed = world.resource_mut::<Editor>();
         let sel = ed.selected;
         match verb {
@@ -1325,7 +1151,10 @@ pub fn act(world: &mut World, action: &str) {
             "preset" => {
                 if let Some(d) = presets::by_name(arg) {
                     ed.replace(d);
+                    ed.note.clear();
                 }
+                close_pop(world);
+                return;
             }
             "add" => {
                 if let Some(k) = PartKind::from_id(arg) {
@@ -1360,6 +1189,15 @@ pub fn act(world: &mut World, action: &str) {
             "dup" => ed.duplicate(),
             "cut" => ed.cut_sel(),
             "paste" => ed.paste(),
+            // The clipboard, in hand.
+            "pastehand" => {
+                let parts = ed.clipboard.clone();
+                world.resource_scope(|world, mut ed: Mut<Editor>| {
+                    let mut tools = world.resource_mut::<Tools>();
+                    hold::take_parts(&mut ed, &mut tools, parts);
+                });
+                return;
+            }
             "move" => {
                 let (neg, axis) = match arg.strip_prefix('-') {
                     Some(a) => (-1.0, a),
@@ -1604,7 +1442,7 @@ pub fn act(world: &mut World, action: &str) {
                 }
             }
             "sym" | "mirror" => {
-                if sel.is_some() {
+                if sel.is_some() && !holding {
                     let n: u8 = arg.parse().unwrap_or(1);
                     let on = !ed.selected_part().is_some_and(|p| p.symmetry.mirror);
                     ed.edit_tops(|p| {
@@ -1618,7 +1456,9 @@ pub fn act(world: &mut World, action: &str) {
                         ed.symmetry = p.symmetry;
                     }
                 } else if verb == "sym" {
-                    ed.symmetry = Symmetry::radial(arg.parse().unwrap_or(1));
+                    ed.symmetry.count = arg.parse::<u8>().unwrap_or(1).max(1);
+                } else {
+                    ed.symmetry.mirror = !ed.symmetry.mirror;
                 }
             }
             "stage" => {
@@ -1687,12 +1527,16 @@ pub fn act(world: &mut World, action: &str) {
                         "Boat" => CraftKind::Boat,
                         "Airship" => CraftKind::Airship,
                         "Missile" => CraftKind::Missile,
+                        "Spaceship" => CraftKind::Spaceship,
                         _ => CraftKind::Rocket,
                     };
                     let mut d =
                         engine_vehicles::craft::CraftDesign::new(&format!("New {name}"), kind);
                     d.add(engine_vehicles::craft::Part::new(k), None);
                     ed.replace(d);
+                    ed.note = "Take parts from the shelf and put them on it.".into();
+                    close_pop(world);
+                    return;
                 }
             }
             _ => {}
@@ -1718,85 +1562,508 @@ pub fn act(world: &mut World, action: &str) {
     }
 }
 
+/// The buttons of the screens themselves: workspaces, menus, tools, views, parts in hand and
+/// stages. True when it was one of them.
+fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
+    match verb {
+        "launch" => {
+            close_pop(world);
+            {
+                let mut ed = world.resource_mut::<Editor>();
+                if ed.bench.is_some() {
+                    ed.toggle_bench();
+                }
+                ed.set_entry_view(false);
+                ed.sticking = false;
+            }
+            world.resource_scope(|world, mut ed: Mut<Editor>| {
+                if let Some(mut t) = world.get_resource_mut::<Tools>() {
+                    hold::put_back(&mut ed, &mut t);
+                    tools::keep(&mut t);
+                }
+            });
+            if !world.resource::<crate::flight::Flight>().active() {
+                let mut f = world.resource_mut::<crate::flight::Flight>();
+                f.pull = false;
+                f.report.clear();
+                crate::flight::start(world);
+            }
+        }
+        "report" => {
+            world.resource_mut::<crate::flight::Flight>().report.clear();
+        }
+        "space" => {
+            let tab = {
+                let ui = world.resource::<CreatorUi>();
+                match arg {
+                    "paint" => 2,
+                    "analyse" if dock::space(ui.tab) == Space::Analyse => ui.tab,
+                    "analyse" => {
+                        // The study the craft most likely needs.
+                        let first = match world.resource::<Editor>().design.kind {
+                            CraftKind::Boat => "Float",
+                            CraftKind::Spaceship => "Systems",
+                            CraftKind::Airship => "Power",
+                            _ => "Structure",
+                        };
+                        TABS.iter().position(|t| *t == first).unwrap_or(3)
+                    }
+                    _ => 0,
+                }
+            };
+            act(world, &format!("vc.tab:{tab}"));
+        }
+        "shelf" => {
+            let mut ui = world.resource_mut::<CreatorUi>();
+            ui.tree = arg == "tree";
+            ui.typing = false;
+            ui.bump();
+        }
+        "pop" | "examples" => {
+            let want = match arg {
+                "open" => Pop::Open,
+                "new" => Pop::New,
+                "launch" => Pop::Launch,
+                "keys" => Pop::Keys,
+                _ if verb == "examples" => Pop::Open,
+                _ => Pop::None,
+            };
+            let now = world.resource::<CreatorUi>().pop;
+            let want = if now == want { Pop::None } else { want };
+            if want == Pop::Open {
+                let saved = dock::saved();
+                if let Some(mut t) = world.get_resource_mut::<crate::thumbs::Thumbs>() {
+                    t.crafts(
+                        saved
+                            .iter()
+                            .map(|(n, d)| (format!("my.{n}"), d.clone()))
+                            .collect(),
+                        true,
+                    );
+                }
+                world.resource_mut::<CreatorUi>().saved = saved;
+            }
+            world.resource_mut::<CreatorUi>().pop = want;
+        }
+        "loadfile" => {
+            world.resource_mut::<Editor>().load(arg);
+            close_pop(world);
+        }
+        "name" => {
+            let name = world.resource::<Editor>().design.name.clone();
+            let mut ui = world.resource_mut::<CreatorUi>();
+            ui.typing_name = Some(name);
+            ui.typing = false;
+            ui.typing_mark = false;
+        }
+        "tool" => {
+            if let Some(t) = Tool::from_id(arg) {
+                let mut tools = world.resource_mut::<Tools>();
+                tools.tool = t;
+                let hint = Tool::ALL.iter().find(|x| x.0 == t).map_or("", |x| x.3);
+                world.resource_mut::<Editor>().note = hint.to_string();
+            }
+        }
+        "local" => {
+            let mut t = world.resource_mut::<Tools>();
+            t.local = !t.local;
+        }
+        "snapping" => {
+            let mut t = world.resource_mut::<Tools>();
+            t.snapping = !t.snapping;
+        }
+        "attach" => {
+            let mut t = world.resource_mut::<Tools>();
+            t.snap = match t.snap {
+                Snap::Auto => Snap::Nodes,
+                Snap::Nodes => Snap::Skin,
+                Snap::Skin => Snap::Auto,
+            };
+        }
+        "mstep" | "tstep" => {
+            let mut t = world.resource_mut::<Tools>();
+            let (now, n) = if verb == "mstep" {
+                (t.move_step, MOVE_STEPS.len())
+            } else {
+                (t.turn_step, TURN_STEPS.len())
+            };
+            let to = match arg {
+                "+" => now + 1,
+                "-" => now.saturating_sub(1),
+                _ => arg.parse().unwrap_or(now),
+            }
+            .min(n - 1);
+            if verb == "mstep" {
+                t.move_step = to;
+            } else {
+                t.turn_step = to;
+            }
+            t.snapping = true;
+        }
+        "symstep" => {
+            const COUNTS: [u8; 9] = [1, 2, 3, 4, 5, 6, 8, 10, 12];
+            // `x`: the key's round of the usual ones.
+            const ROUND: [u8; 6] = [1, 2, 3, 4, 6, 8];
+            let now = dock::symmetry_now(world.resource::<Editor>(), world.resource::<Tools>())
+                .count
+                .max(1);
+            let to = match arg {
+                "+" => COUNTS.into_iter().find(|c| *c > now).unwrap_or(12),
+                "-" => COUNTS.into_iter().rev().find(|c| *c < now).unwrap_or(1),
+                _ => ROUND.into_iter().find(|c| *c > now).unwrap_or(1),
+            };
+            act(world, &format!("vc.sym:{to}"));
+        }
+        "frame" | "view" => {
+            let aspect = world
+                .get_resource::<engine::core::window::Window>()
+                .map_or(16.0 / 9.0, |w| {
+                    w.width.max(1) as f32 / w.height.max(1) as f32
+                });
+            let (lo, hi) = {
+                let ed = world.resource::<Editor>();
+                let sel = ed.selection();
+                let of: Vec<_> = ed
+                    .placed
+                    .iter()
+                    .filter(|p| sel.contains(&p.source))
+                    .cloned()
+                    .collect();
+                if verb == "view" || arg == "craft" || of.is_empty() {
+                    ed.world_bounds()
+                } else {
+                    let (lo, hi) = craft::resolve::bounds(&of);
+                    let up = Vec3::Y * ed.lift;
+                    (lo + up, hi + up)
+                }
+            };
+            if let Some(mut cam) = world.get_resource_mut::<BuildCam>() {
+                if verb == "view"
+                    && let Some(v) = View::ALL
+                        .iter()
+                        .find(|v| v.1.eq_ignore_ascii_case(arg))
+                        .map(|v| v.0)
+                {
+                    cam.look(v);
+                }
+                cam.frame(lo, hi, aspect);
+            }
+        }
+        // A part off the shelf: by a click, or dragged.
+        "hold" | "drag" => {
+            let Some(k) = PartKind::from_id(arg) else {
+                return true;
+            };
+            if verb == "drag" {
+                // The view draws the part itself: no picture on the cursor.
+                let ghost = world
+                    .get_resource_mut::<engine_ui::input::UiInputState>()
+                    .and_then(|mut u| u.drag.take())
+                    .and_then(|d| d.ghost);
+                if let Some(g) = ghost
+                    && let Ok(g) = world.get_entity_mut(g)
+                {
+                    g.despawn();
+                }
+            }
+            world.resource_scope(|world, mut ed: Mut<Editor>| {
+                let mut t = world.resource_mut::<Tools>();
+                hold::take(&mut ed, &mut t, k, verb == "drag");
+                ed.note = format!(
+                    "{} in hand · W S A D Q E turn it · F flips it · X copies, M mirror · Esc lets go",
+                    k.def().name
+                );
+            });
+        }
+        // Scripted pictures: the cursor at a share of the view, a handle tugged by pixels.
+        "at" | "tug" => {
+            let Some(lens) = world
+                .get_resource::<crate::overlay::Seen>()
+                .and_then(|s| s.0)
+            else {
+                return true;
+            };
+            let v: Vec<f32> = arg.split(',').filter_map(|x| x.parse().ok()).collect();
+            let scale = world
+                .get_resource::<engine_ui::UiViewport>()
+                .map_or(1.0, |v| v.scale);
+            world.resource_scope(|world, mut ed: Mut<Editor>| {
+                let mut t = world.resource_mut::<Tools>();
+                if verb == "at" {
+                    let px = lens.size
+                        * Vec2::new(
+                            v.first().copied().unwrap_or(0.5),
+                            v.get(1).copied().unwrap_or(0.5),
+                        );
+                    tools::point(&mut ed, &mut t, &lens, scale, px);
+                } else {
+                    let name = arg.split(',').next().unwrap_or("");
+                    let by = Vec2::new(
+                        v.first().copied().unwrap_or(0.0),
+                        v.get(1).copied().unwrap_or(0.0),
+                    );
+                    tools::tug(&mut ed, &mut t, &lens, scale, name, by);
+                }
+            });
+        }
+        // `stage_to:N:id,id`: those parts fire in stage N.
+        "stage_to" => {
+            if let Some((n, ids)) = arg.split_once(':')
+                && let Ok(n) = n.parse::<u32>()
+            {
+                let ids: Vec<u32> = ids.split(',').filter_map(|i| i.parse().ok()).collect();
+                let mut ed = world.resource_mut::<Editor>();
+                ed.edit(|d| {
+                    for p in d.parts.iter_mut().filter(|p| ids.contains(&p.id)) {
+                        p.stage = Some(n);
+                    }
+                    close_gaps(d);
+                });
+            }
+        }
+        "selmany" => {
+            let mut ids = arg.split(',').filter_map(|i| i.parse().ok());
+            let mut ed = world.resource_mut::<Editor>();
+            if let Some(first) = ids.next() {
+                ed.select(first, false);
+                ed.extra = ids.collect();
+            }
+        }
+        _ => return false,
+    }
+    if let Some(mut ui) = world.get_resource_mut::<CreatorUi>() {
+        ui.bump();
+    }
+    true
+}
+
+/// Stage numbers without holes, in the same order.
+fn close_gaps(d: &mut craft::CraftDesign) {
+    let used: std::collections::BTreeSet<u32> = d.parts.iter().filter_map(|p| p.stage).collect();
+    let used: Vec<u32> = used.into_iter().collect();
+    for p in &mut d.parts {
+        if let Some(s) = p.stage {
+            p.stage = used.iter().position(|u| *u == s).map(|i| i as u32 + 1);
+        }
+    }
+}
+
+fn close_pop(world: &mut World) {
+    if let Some(mut ui) = world.get_resource_mut::<CreatorUi>() {
+        ui.pop = Pop::None;
+        ui.bump();
+    }
+}
+
+fn hash(v: impl std::hash::Hash) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut h = DefaultHasher::new();
+    v.hash(&mut h);
+    h.finish()
+}
+
+/// What the inspector was built from.
+fn right_key(world: &World) -> u64 {
+    let ed = world.resource::<Editor>();
+    let ui = world.resource::<CreatorUi>();
+    hash((
+        ed.version,
+        ed.selected,
+        ed.selection_key(),
+        ed.shape.station,
+        format!("{:?}", ed.shape.brush),
+        ed.clipboard.len(),
+        ed.bench,
+        ui.rev,
+    ))
+}
+
+/// Rebuild the parts of the screens whose content changed.
+fn build_slots(world: &mut World) {
+    let right = right_key(world);
+    // While a handle is dragged only the figures follow; the rest waits for the end. A study
+    // also waits for a slider to be let go: some take a while to work out.
+    let dragging = world.resource::<Tools>().drag.is_some();
+    let pressed = world
+        .get_resource::<ButtonInput<MouseButton>>()
+        .is_some_and(|m| m.pressed(MouseButton::Left));
+    let view = world
+        .get_resource::<BuildCam>()
+        .map_or(View::Free, |c| c.view);
+    let sky = world
+        .get_resource::<crate::weather::SkyNow>()
+        .map_or(1, |s| s.0);
+    let (keys, tab) = {
+        let ed = world.resource::<Editor>();
+        let ui = world.resource::<CreatorUi>();
+        let t = world.resource::<Tools>();
+        let f = world.resource::<crate::flight::Flight>();
+        let craft = (ed.version, ed.selected, ed.selection_key());
+        let fly = (
+            (f.manual, f.air_start, f.air_speed, f.road),
+            (f.crash, f.jump, f.humidity, f.smoke, f.hide_arrows),
+            sky,
+            ed.design.kind.name(),
+        );
+        let shelf = dock::space(ui.tab) == Space::Build && !ui.tree;
+        let sym = dock::symmetry_now(ed, t);
+        (
+            [
+                (
+                    "vc_top",
+                    hash((ed.version, ed.steps(), ui.tab, ui.pop, fly, &ui.typing_name)),
+                    false,
+                ),
+                (
+                    "vc_left",
+                    if shelf {
+                        hash((ui.tab, ui.cat, &ui.search, ui.typing, ed.placed.len()))
+                    } else {
+                        hash((craft, ui.tab, ui.rev, ui.tree))
+                    },
+                    !shelf && (dragging || pressed && dock::space(ui.tab) == Space::Analyse),
+                ),
+                (
+                    "vc_bar",
+                    hash((
+                        (t.tool.id(), t.drag.as_ref().map(|d| d.tool.id())),
+                        (t.local, t.snapping, t.move_step, t.turn_step),
+                        format!("{:?}", t.snap),
+                        (sym.count, sym.mirror),
+                        (ed.selected, dock::space(ui.tab) == Space::Analyse),
+                    )),
+                    false,
+                ),
+                (
+                    "vc_views",
+                    hash((ed.show_markers, ed.cutaway, format!("{view:?}"))),
+                    false,
+                ),
+                ("vc_vitals", hash((ed.version, ed.solo())), false),
+                ("vc_right", right, dragging),
+                ("vc_stages", hash((craft, ed.solo())), dragging),
+                ("vc_pop", hash((ui.pop, fly, ui.saved.len())), false),
+                ("vc_report", hash(&f.report), false),
+            ],
+            ui.tab,
+        )
+    };
+    for (slot, key, wait) in keys {
+        let (node, built) = {
+            let ui = world.resource::<CreatorUi>();
+            (ui.slots.get(slot).copied(), ui.built.get(slot).copied())
+        };
+        let Some(node) = node else { continue };
+        if wait || built == Some(key) {
+            continue;
+        }
+        if slot == "vc_right" {
+            // The selection's values, for the sliders.
+            let (vals, attach, sym) = part_values(world.resource::<Editor>());
+            let shape = shape_values(world.resource::<Editor>());
+            let mut data = world.resource_mut::<UiData>();
+            data.set("vc_part", vals);
+            data.set("vc_attach", attach);
+            data.set("vc_shape", shape);
+            data.set("vc_sym", sym);
+            let v = data.version;
+            world.resource_mut::<CreatorUi>().data_version = v;
+        }
+        if slot == "vc_left" {
+            if TABS[tab] == "Mission" {
+                world.resource_mut::<CreatorUi>().mission.plan();
+            }
+            let panel = world.resource::<CreatorUi>().left_panel;
+            if let Some(mut n) = panel.and_then(|e| world.get_mut::<engine_ui::Node>(e)) {
+                n.style.width = Some(Val::Px(dock::left_width(tab)));
+            }
+            for e in world.resource::<CreatorUi>().beside.clone() {
+                if let Some(mut n) = world.get_mut::<engine_ui::Node>(e) {
+                    n.style.left = Some(Val::Px(dock::beside(tab)));
+                }
+            }
+        }
+        let kids = {
+            let ed = world.resource::<Editor>();
+            let ui = world.resource::<CreatorUi>();
+            let f = world.resource::<crate::flight::Flight>();
+            match slot {
+                "vc_top" => dock::top_bar(ui, ed, f),
+                "vc_left" => match dock::space(ui.tab) {
+                    Space::Build => dock::build_dock(ui, ed),
+                    Space::Paint => dock::paint_dock(ui, ed),
+                    Space::Analyse => {
+                        dock::analyse_dock(ui.tab, study(ui, ed, world.resource::<TunnelLab>()))
+                    }
+                },
+                "vc_bar" => dock::tool_bar(
+                    ed,
+                    world.resource::<Tools>(),
+                    dock::space(ui.tab) == Space::Analyse,
+                ),
+                "vc_views" => dock::view_bar(ed, view),
+                "vc_vitals" => dock::vitals(ed, dock::staged(&ed.design)),
+                "vc_right" => crate::partui::inspector(ui, ed),
+                "vc_stages" => dock::stages(ed),
+                "vc_pop" => dock::pop(ui, ed, f, sky),
+                _ => dock::report(f),
+            }
+        };
+        if let Err(e) = el::replace_children(world, node, &kids) {
+            tracing::warn!("creator screens, {slot}: {e}");
+        }
+        world.resource_mut::<CreatorUi>().built.insert(slot, key);
+    }
+}
+
+/// Keep the screens showing the design, and carry the sliders into it. While a craft flies
+/// all of it is hidden.
 pub fn sync(world: &mut World) {
-    // Status line.
+    let flying = world.resource::<crate::flight::Flight>().active();
+    if world.resource::<CreatorUi>().hidden != flying {
+        let (root, bar) = {
+            let mut ui = world.resource_mut::<CreatorUi>();
+            ui.hidden = flying;
+            ui.typing = false;
+            ui.typing_mark = false;
+            ui.typing_name = None;
+            ui.pop = Pop::None;
+            ui.bump();
+            (ui.root, ui.flying)
+        };
+        for (e, show) in [(root, !flying), (bar, flying)] {
+            if let Some(mut n) = e.and_then(|e| world.get_mut::<engine_ui::Node>(e)) {
+                n.style.display = Some(if show { Display::Flex } else { Display::None });
+            }
+        }
+    }
     let status = {
         let ed = world.resource::<Editor>();
         if ed.note.is_empty() {
-            "Click a part to select it · left-drag orbit · right-drag pan · scroll zoom".to_string()
+            "Click a part to select it · drag to look round · wheel to come closer · F1 for the keys"
+                .to_string()
         } else {
             ed.note.clone()
         }
     };
-    let title = {
-        let ed = world.resource::<Editor>();
-        format!("{} · {} parts", ed.design.name, ed.placed.len())
+    let flight = {
+        let f = world.resource::<crate::flight::Flight>();
+        if flying {
+            f.readout.clone()
+        } else {
+            String::new()
+        }
     };
+    let tunnel_line = world.resource::<TunnelLab>().line.clone();
     {
         // Only on change: every set bumps the data version the sliders are watched by.
-        let (flight, fdata) = {
-            let f = world.resource::<crate::flight::Flight>();
-            if f.active() {
-                let air = world
-                    .get_resource::<crate::vapour::AirNow>()
-                    .map_or(String::new(), |a| a.line.clone());
-                let data = if air.is_empty() {
-                    f.data.clone()
-                } else if f.data.is_empty() {
-                    air
-                } else {
-                    format!("{} · {air}", f.data)
-                };
-                (f.readout.clone(), data)
-            } else {
-                (String::new(), String::new())
-            }
-        };
-        let pilot = if world.resource::<crate::flight::Flight>().manual {
-            "Pilot: you"
-        } else {
-            "Pilot: test"
-        }
-        .to_string();
-        let tunnel_line = world.resource::<TunnelLab>().line.clone();
-        let (road, crash, jump, car) = {
-            let f = world.resource::<crate::flight::Flight>();
-            (
-                format!(
-                    "Road: {}",
-                    crate::flight::ROADS[f.road.min(crate::flight::ROADS.len() - 1)].0
-                ),
-                if f.crash {
-                    format!("Crash test {:.0} km/h: on", crate::flight::CRASH_KMH)
-                } else {
-                    "Crash test: off".to_string()
-                },
-                if f.jump {
-                    format!("Jump test {:.0} km/h: on", crate::flight::JUMP_KMH)
-                } else {
-                    "Jump test: off".to_string()
-                },
-                if f.active() {
-                    f.car.clone()
-                } else {
-                    f.report.clone()
-                },
-            )
-        };
         let seen = world.resource::<CreatorUi>().data_version;
         let mut data = world.resource_mut::<UiData>();
         let before = data.version;
         for (k, v) in [
             ("vc_status", status),
-            ("vc_title", title),
             ("vc_flight", flight),
-            ("vc_fdata", fdata),
-            ("vc_pilot", pilot),
             ("vc_tunnel", tunnel_line),
-            ("vc_road", road),
-            ("vc_crash", crash),
-            ("vc_jump", jump),
-            ("vc_car", car.join("\n")),
         ] {
             if data.get(k).and_then(|x| x.as_str()) != Some(v.as_str()) {
                 data.set(k, v);
@@ -1808,79 +2075,11 @@ pub fn sync(world: &mut World) {
             world.resource_mut::<CreatorUi>().data_version = after;
         }
     }
-    let key: Shown = {
-        let ed = world.resource::<Editor>();
-        let ui = world.resource::<CreatorUi>();
-        (
-            ed.version,
-            ed.selected,
-            ui.tab,
-            ed.shape.station,
-            ed.shape.brush,
-            ui.rev,
-            ed.selection_key(),
-        )
-    };
-    let shown = world.resource::<CreatorUi>().shown;
-    let data_version = world.resource::<UiData>().version;
-    if shown != key {
-        // Rebuild the panels and write the selection's values for the sliders.
-        let (vals, attach, sym) = part_values(world.resource::<Editor>());
-        let shape = shape_values(world.resource::<Editor>());
-        {
-            let mut data = world.resource_mut::<UiData>();
-            data.set("vc_part", vals);
-            data.set("vc_attach", attach);
-            data.set("vc_shape", shape);
-            data.set("vc_sym", sym);
-        }
-        let (left, right, tabs, tab) = {
-            let ui = world.resource::<CreatorUi>();
-            (ui.left, ui.right, ui.tabs, ui.tab)
-        };
-        if let Some(t) = tabs
-            && let Err(e) = el::replace_children(world, t, &tab_chips(tab))
-        {
-            tracing::warn!("creator panel: {e}");
-        }
-        let fl = {
-            let f = world.resource::<crate::flight::Flight>();
-            (f.air_start, f.air_speed, f.humidity, f.smoke, f.hide_arrows)
-        };
-        let fl = (
-            fl.0,
-            fl.1,
-            fl.2,
-            fl.3,
-            fl.4,
-            world
-                .get_resource::<crate::weather::SkyNow>()
-                .map_or(1, |s| s.0),
-        );
-        world.resource_mut::<CreatorUi>().mission.plan();
-        let lc = left_content(
-            world.resource::<CreatorUi>(),
-            world.resource::<Editor>(),
-            fl,
-            world.resource::<TunnelLab>(),
-        );
-        let rc = right_content(world.resource::<Editor>());
-        if let Some(l) = left
-            && let Err(e) = el::replace_children(world, l, &lc)
-        {
-            tracing::warn!("creator panel: {e}");
-        }
-        if let Some(r) = right
-            && let Err(e) = el::replace_children(world, r, &rc)
-        {
-            tracing::warn!("creator panel: {e}");
-        }
-        let v = world.resource::<UiData>().version;
-        let mut ui = world.resource_mut::<CreatorUi>();
-        ui.shown = key;
-        ui.data_version = v;
+    if flying {
         return;
     }
+    build_slots(world);
+    let data_version = world.resource::<UiData>().version;
     if data_version == world.resource::<CreatorUi>().data_version {
         return;
     }
@@ -1972,20 +2171,44 @@ pub fn sync(world: &mut World) {
             }
         }
     });
-    // The panel stays as it is (its sliders already show the values).
-    let key = (
-        ed.version,
-        ed.selected,
-        ed.shape.station,
-        ed.shape.brush,
-        ed.selection_key(),
-    );
-    let mut ui = world.resource_mut::<CreatorUi>();
-    ui.shown = (key.0, key.1, ui.tab, key.2, key.3, ui.rev, key.4);
+    // The inspector stays as it is: its sliders already show the values.
+    let key = right_key(world);
+    world
+        .resource_mut::<CreatorUi>()
+        .built
+        .insert("vc_right", key);
 }
 
-/// Keys: typing into the part search while it has focus; otherwise Ctrl+C / X / V / D / Z / Y
-/// / G / A, Delete and Escape for the selection, and Ctrl+F (or /) to search.
+/// Type into `text`; true when a key ended it.
+fn type_keys(pressed: &[KeyCode], shift: bool, most: usize, text: &mut String) -> bool {
+    let mut done = false;
+    for key in pressed {
+        let c = match key {
+            KeyCode::Escape | KeyCode::Enter | KeyCode::NumpadEnter => {
+                done = true;
+                None
+            }
+            KeyCode::Backspace => {
+                text.pop();
+                None
+            }
+            KeyCode::Space => Some(' '),
+            KeyCode::Minus => Some('-'),
+            KeyCode::Period => Some('.'),
+            KeyCode::Slash => Some('/'),
+            other => key_char(*other).map(|c| if shift { c.to_ascii_uppercase() } else { c }),
+        };
+        if let Some(c) = c
+            && text.chars().count() < most
+        {
+            text.push(c);
+        }
+    }
+    done
+}
+
+/// Keys: into a text box while one is typed in; else for the part in hand, the drag under
+/// way, or the selection and the tools. All of them are the pilot's while a craft flies.
 pub fn keys(world: &mut World) {
     if world.resource::<crate::flight::Flight>().active() {
         return;
@@ -1998,31 +2221,13 @@ pub fn keys(world: &mut World) {
         return;
     }
     let ctrl = k.pressed(KeyCode::ControlLeft) || k.pressed(KeyCode::ControlRight);
-    if world
-        .get_resource::<CreatorUi>()
-        .is_some_and(|u| u.typing_mark)
-    {
+    let shift = k.pressed(KeyCode::ShiftLeft) || k.pressed(KeyCode::ShiftRight);
+    if world.get_resource::<CreatorUi>().is_none() {
+        return;
+    }
+    if world.resource::<CreatorUi>().typing_mark {
         let mut text = world.resource::<Editor>().mark.text.clone();
-        let mut done = false;
-        for key in pressed {
-            match key {
-                KeyCode::Escape | KeyCode::Enter | KeyCode::NumpadEnter => done = true,
-                KeyCode::Backspace => {
-                    text.pop();
-                }
-                KeyCode::Space => text.push(' '),
-                KeyCode::Minus => text.push('-'),
-                KeyCode::Period => text.push('.'),
-                KeyCode::Slash => text.push('/'),
-                other => {
-                    if let Some(c) = key_char(other)
-                        && text.chars().count() < 24
-                    {
-                        text.push(c.to_ascii_uppercase());
-                    }
-                }
-            }
-        }
+        let done = type_keys(&pressed, true, 24, &mut text);
         let mut ed = world.resource_mut::<Editor>();
         if ed.mark.text != text {
             ed.set_mark(|d| {
@@ -2031,67 +2236,209 @@ pub fn keys(world: &mut World) {
             });
         }
         let mut ui = world.resource_mut::<CreatorUi>();
-        if done {
-            ui.typing_mark = false;
-        }
+        ui.typing_mark &= !done;
         ui.bump();
         return;
     }
-    let typing = world.get_resource::<CreatorUi>().is_some_and(|u| u.typing);
-    if typing {
+    if let Some(mut text) = world.resource::<CreatorUi>().typing_name.clone() {
+        let done = type_keys(&pressed, shift, 32, &mut text);
+        let gave_up = pressed.contains(&KeyCode::Escape);
+        if done && !gave_up && !text.trim().is_empty() {
+            let name = text.trim().to_string();
+            world.resource_mut::<Editor>().edit(|d| d.name = name);
+        }
+        world.resource_mut::<CreatorUi>().typing_name = (!done).then_some(text);
+        return;
+    }
+    if world.resource::<CreatorUi>().typing {
         let mut ui = world.resource_mut::<CreatorUi>();
-        for key in pressed {
-            let c = match key {
-                KeyCode::Escape => {
-                    ui.search.clear();
-                    ui.typing = false;
-                    None
-                }
-                KeyCode::Enter | KeyCode::NumpadEnter => {
-                    ui.typing = false;
-                    None
-                }
-                KeyCode::Backspace => {
-                    ui.search.pop();
-                    None
-                }
-                KeyCode::Space => Some(' '),
-                KeyCode::Minus => Some('-'),
-                other => key_char(other),
-            };
-            if let Some(c) = c
-                && ui.search.chars().count() < 40
-            {
-                ui.search.push(c);
-            }
-        }
+        let mut text = ui.search.clone();
+        let done = type_keys(&pressed, false, 40, &mut text);
+        ui.typing = !done;
+        ui.search = if pressed.contains(&KeyCode::Escape) {
+            String::new()
+        } else {
+            text
+        };
         ui.bump();
         return;
     }
+    let (held, drag) = {
+        let t = world.resource::<Tools>();
+        (t.held.is_some(), t.drag.is_some())
+    };
     for key in pressed {
+        if held && !ctrl && held_key(world, key) || drag && drag_key(world, key, shift) {
+            continue;
+        }
+        if drag {
+            continue;
+        }
         let action = match (ctrl, key) {
             (true, KeyCode::C) => "vc.copy",
             (true, KeyCode::X) => "vc.cut",
-            (true, KeyCode::V) => "vc.paste",
+            (true, KeyCode::V) => "vc.pastehand",
             (true, KeyCode::D) => "vc.dup",
+            (true, KeyCode::Z) if shift => "vc.redo",
             (true, KeyCode::Z) => "vc.undo",
             (true, KeyCode::Y) => "vc.redo",
             (true, KeyCode::G) => "vc.groupnew",
             (true, KeyCode::A) => "vc.scope:craft",
             (true, KeyCode::S) => "vc.save",
+            (true, KeyCode::O) => "vc.pop:open",
+            (true, KeyCode::N) => "vc.pop:new",
             (true, KeyCode::F) | (false, KeyCode::Slash) => {
                 let mut ui = world.resource_mut::<CreatorUi>();
                 ui.tab = 0;
+                ui.tree = false;
                 ui.typing = true;
                 ui.bump();
                 continue;
             }
+            (true, _) => continue,
+            (false, KeyCode::Digit1) => "vc.tool:place",
+            (false, KeyCode::Digit2) => "vc.tool:move",
+            (false, KeyCode::Digit3) => "vc.tool:turn",
+            (false, KeyCode::Digit4) => "vc.tool:size",
+            (false, KeyCode::Digit5) => "vc.tool:shape",
+            (false, KeyCode::G) => {
+                start_modal(world, Tool::Move);
+                continue;
+            }
+            (false, KeyCode::R) => {
+                start_modal(world, Tool::Turn);
+                continue;
+            }
+            (false, KeyCode::S) => {
+                start_modal(world, Tool::Size);
+                continue;
+            }
+            (false, KeyCode::X) => "vc.symstep:x",
+            (false, KeyCode::M) => "vc.mirror",
+            (false, KeyCode::L) => "vc.local",
+            (false, KeyCode::N) => "vc.snapping",
+            (false, KeyCode::B) => "vc.markers",
+            (false, KeyCode::F) => "vc.frame",
+            (false, KeyCode::Home) => "vc.frame:craft",
+            (false, KeyCode::Numpad1) => "vc.view:front",
+            (false, KeyCode::Numpad3) => "vc.view:side",
+            (false, KeyCode::Numpad7) => "vc.view:top",
+            (false, KeyCode::Numpad5) => "vc.view:free",
+            (false, KeyCode::F1) => "vc.pop:keys",
             (false, KeyCode::Delete) => "vc.delete",
-            (false, KeyCode::Escape) => "vc.scope:part",
+            (false, KeyCode::Escape) => {
+                if world.resource::<CreatorUi>().pop != Pop::None {
+                    "vc.pop:none"
+                } else {
+                    let mut ed = world.resource_mut::<Editor>();
+                    if ed.sticking {
+                        ed.sticking = false;
+                    } else {
+                        ed.selected = None;
+                        ed.extra.clear();
+                    }
+                    world.resource_mut::<CreatorUi>().bump();
+                    continue;
+                }
+            }
             _ => continue,
         };
         act(world, action);
     }
+}
+
+/// A key while a part is in hand; true when it meant something to it.
+fn held_key(world: &mut World, key: KeyCode) -> bool {
+    let deg = world.resource::<Tools>().turn_deg();
+    let turn = match key {
+        KeyCode::W => Some((0, -deg)),
+        KeyCode::S => Some((0, deg)),
+        KeyCode::A => Some((1, deg)),
+        KeyCode::D => Some((1, -deg)),
+        KeyCode::Q => Some((2, deg)),
+        KeyCode::E => Some((2, -deg)),
+        _ => None,
+    };
+    if let Some((k, d)) = turn {
+        hold::turn(&mut world.resource_mut::<Tools>(), k, d);
+        return true;
+    }
+    match key {
+        KeyCode::F => hold::flip(&mut world.resource_mut::<Tools>()),
+        KeyCode::Escape => world.resource_scope(|world, mut ed: Mut<Editor>| {
+            hold::put_back(&mut ed, &mut world.resource_mut::<Tools>());
+            ed.note.clear();
+        }),
+        // These would work on what is selected behind it.
+        KeyCode::G | KeyCode::R | KeyCode::Delete => {}
+        _ => return false,
+    }
+    true
+}
+
+/// A key while a handle is dragged (or G, R, S is under way).
+fn drag_key(world: &mut World, key: KeyCode, shift: bool) -> bool {
+    match key {
+        KeyCode::Escape => {
+            world.resource_scope(|world, mut ed: Mut<Editor>| {
+                tools::drop_drag(&mut ed, &mut world.resource_mut::<Tools>());
+            });
+            return true;
+        }
+        KeyCode::Enter | KeyCode::NumpadEnter => {
+            tools::keep(&mut world.resource_mut::<Tools>());
+            return true;
+        }
+        _ => {}
+    }
+    let mut t = world.resource_mut::<Tools>();
+    if let Some(k) = [KeyCode::X, KeyCode::Y, KeyCode::Z]
+        .iter()
+        .position(|x| *x == key)
+    {
+        tools::to_axis(&mut t, k, shift);
+        return true;
+    }
+    let Some(d) = t.drag.as_mut() else {
+        return false;
+    };
+    match key {
+        KeyCode::Backspace => {
+            d.typed.pop();
+        }
+        KeyCode::Minus => {
+            // Either way round, wherever it is typed.
+            if let Some(rest) = d.typed.strip_prefix('-') {
+                d.typed = rest.to_string();
+            } else {
+                d.typed.insert(0, '-');
+            }
+        }
+        KeyCode::Period if !d.typed.contains('.') => d.typed.push('.'),
+        other => match key_char(other) {
+            Some(c) if c.is_ascii_digit() && d.typed.len() < 9 => d.typed.push(c),
+            _ => return false,
+        },
+    }
+    true
+}
+
+/// G, R or S: change the selection with the mouse alone.
+fn start_modal(world: &mut World, tool: Tool) {
+    let Some(lens) = world
+        .get_resource::<crate::overlay::Seen>()
+        .and_then(|s| s.0)
+    else {
+        return;
+    };
+    let scale = world
+        .get_resource::<engine_ui::UiViewport>()
+        .map_or(1.0, |v| v.scale);
+    world.resource_scope(|world, ed: Mut<Editor>| {
+        let mut t = world.resource_mut::<Tools>();
+        let Some(px) = t.cursor else { return };
+        tools::modal(&ed, &mut t, &lens, scale, tool, px);
+    });
 }
 
 /// The letter or digit a key types.

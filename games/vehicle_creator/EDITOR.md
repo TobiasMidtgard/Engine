@@ -1,0 +1,29 @@
+# How the editor works
+
+One rule: the hands stay on the craft. Anything about where a part is happens in the view;
+panels hold only what has no place in it.
+
+| File | What it does |
+| --- | --- |
+| `cam.rs` | The editor's camera: turn, slide, zoom, straight-on views, framing |
+| `tools.rs` | Selection, the move, turn and size handles, snapping, G/R/S with typed amounts |
+| `hold.rs` | A part in hand: joints it fits, sticking to surfaces, mirror and copies |
+| `overlay.rs` | Draws handles, joint rings, drag labels and the outline round the selection |
+| `dock.rs` | The screens: top bar, shelf, tool bar, staging column, figures, menus |
+| `partui.rs` | The selected part's settings and the craft's tree |
+| `thumbs.rs`, `icons.rs` | Part pictures rendered from the real meshes; the icon set |
+| `panel.rs` | State, keys, and every action by name (`vc.*`) |
+
+Choices worth keeping:
+
+- **A drag is one undo step**, however long it lasts. Escape or right-click puts the part back.
+- **Free joints outrank surfaces**, and only joints nothing sits on are offered. A new tank or
+  adapter takes the width of what it joins.
+- **Size handles pull real dimensions** (a tank's length, a wing's span), not a scale, so the
+  physics always knows what changed.
+- **Snapping is relative** to where the part was, so steps stay even; Ctrl turns it round.
+- **Nothing of the editor shows in flight.** `panel::sync` hides it while `Flight::active()`,
+  and the keys and handles return at once.
+- **Pictures can work the editor**: `--do "tool:move;tug:y,0,-60"` holds a handle mid-pull,
+  `hold:jet;at:0.5,0.5` carries a part, `space:paint`, `pop:open` and `shelf:tree` open
+  screens. `|` separates the lists of successive pictures.
