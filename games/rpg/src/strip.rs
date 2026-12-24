@@ -139,6 +139,13 @@ pub fn coat_of(world: &World, body: Entity) -> Option<String> {
         .filter(|(_, d)| d.disguise.is_some())
         .filter_map(|(id, d)| {
             let look = d.look.as_ref()?;
+            // A plain shirt is what one is left in, not a coat to take (the linen shirt off a
+            // washing line passes in a crowd, but nobody strips a man of it).
+            if look.top.as_deref() == Some("shirt")
+                && look.accent_on.as_deref().unwrap_or("none") == "none"
+            {
+                return None;
+            }
             if look.top.as_deref() != Some(o.top.as_str())
                 || look.accent_on.as_deref().unwrap_or("none") != o.accent_on.as_str()
             {

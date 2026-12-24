@@ -1317,6 +1317,9 @@
      "item": "chit",
      "count": 8
     }
+   ],
+   "groups": [
+    "trade.homemaker"
    ]
   },
   {
@@ -1908,6 +1911,9 @@
      "item": "chit",
      "count": 12
     }
+   ],
+   "groups": [
+    "trade.homemaker"
    ]
   },
   {
@@ -2653,6 +2659,9 @@
      "item": "chit",
      "count": 9
     }
+   ],
+   "groups": [
+    "trade.homemaker"
    ]
   },
   {
@@ -3293,7 +3302,8 @@
    "work": "westend.penn",
    "at": "westend.penn",
    "groups": [
-    "elder"
+    "elder",
+    "trade.homemaker"
    ],
    "faction": "villager",
    "look": {
@@ -3865,7 +3875,10 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "groups": [
+    "trade.homemaker"
+   ]
   },
   {
    "id": "una",
@@ -4023,7 +4036,10 @@
      "alchemy"
     ],
     "rank": 1
-   }
+   },
+   "groups": [
+    "trade.homemaker"
+   ]
   },
   {
    "id": "abel",

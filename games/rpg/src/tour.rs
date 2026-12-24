@@ -12523,6 +12523,149 @@ fn steps() -> Vec<Step> {
             check: Some(|w| log_cutpurse(w, "566")),
         },
         Step {
+            name: "570_wash_day",
+            // Round 66, wash day. The first morning of the week in the West End: those who keep
+            // house come out of their doors with the washing in a basket on the hip.
+            enter: |w| {
+                close_menus(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 7.4, 0);
+                homemakers(w);
+                let me = lane_at(w, 8.0, 0.5);
+                let look = lane_at(w, -6.0, 4.0) + DVec3::Y * 1.0;
+                hero_at(w, me, (look - me).as_vec3(), 3.0, 0.08);
+                hold(w, |w| wash_count(w, |_, _| true) >= 3, 1500, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_washday(w, "570")),
+        },
+        Step {
+            name: "571_at_the_well",
+            // Kneeling round the green's well, they wet the linen and beat it with the
+            // battledore.
+            enter: |w| {
+                close_menus(w);
+                let well = lane_at(w, -2.5, 6.5);
+                let me = lane_at(w, 3.0, 2.5);
+                let look = well + DVec3::Y * 0.6;
+                hero_at(w, me, (look - me).as_vec3(), 2.6, 0.12);
+                hold(w, |w| wash_count(w, |_, x| x.washing()) >= 2, 2000, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_washday(w, "571")),
+        },
+        Step {
+            name: "572_pegging_out",
+            // Back at the house, a line goes up between two posts and the washing is pegged
+            // out along it, a sheet, a shirt, a smock.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        let at = pegging_now(w);
+                        if let Some((_, line, out)) = at {
+                            view_line(w, line, out, 5.0);
+                        }
+                        at.is_some()
+                    },
+                    3000,
+                    FAST_S,
+                );
+            },
+            frames: 24,
+            check: Some(|w| log_washday(w, "572")),
+        },
+        Step {
+            name: "573_a_hand_with_the_pegs",
+            // "Help peg out the washing": the hero takes a piece from the basket and pegs it
+            // up beside her. "Many hands! Thank you, love."
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if !w.resource::<crate::washday::Washday>().helped.is_empty() {
+                            return true;
+                        }
+                        beside_the_washer(w);
+                        hero(w).is_some_and(|h| crate::washday::help(w, h))
+                    },
+                    2000,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 2.3, 2.6, 0.1));
+            },
+            frames: 30,
+            check: Some(|w| log_washday(w, "573")),
+        },
+        Step {
+            name: "574_washing_on_the_lines",
+            // By mid morning the West End's washing hangs out before the houses.
+            enter: |w| {
+                close_menus(w);
+                let me = lane_at(w, 19.0, 1.0);
+                let look = lane_at(w, -8.0, 0.0) + DVec3::Y * 1.5;
+                hero_at(w, me, (look - me).as_vec3(), 4.2, 0.22);
+                hold(w, |w| wash_count(w, |_, x| x.out()) >= 3, 3000, FAST_S);
+            },
+            frames: 40,
+            check: Some(|w| log_washday(w, "574")),
+        },
+        Step {
+            name: "575_a_shirt_off_the_line",
+            // Nobody at the line and nobody looking: "Take the shirt". It comes off its pegs
+            // and is the hero's, a linen shirt that passes in a crowd.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if !w.resource::<crate::washday::Washday>().taken.is_empty() {
+                            return true;
+                        }
+                        by_a_shirt(w);
+                        hero(w).is_some_and(|h| crate::washday::take(w, h))
+                    },
+                    1500,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 2.0, 2.6, 0.12));
+            },
+            frames: 24,
+            check: Some(|w| log_washday(w, "575")),
+        },
+        Step {
+            name: "576_wheres_our_shirt",
+            // Afternoon: the washing comes in piece by piece, and the washer finds a gap on
+            // the line. "Where's our shirt? Someone's had it off the line!"
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 15.4);
+                watch_the_taken_line(w);
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::washday::Washday>()
+                            .taken
+                            .iter()
+                            .any(|t| t.found)
+                    },
+                    3000,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_washday(w, "576")),
+        },
+        Step {
             name: "580_evening_at_the_inn",
             // Round 67, an evening at the inn. Twenty past eight: the common room full, the
             // fire lit, the day talked over the cups at the long tables. At the bar, "Stand a
@@ -13291,6 +13434,102 @@ fn log_alehouse(w: &mut World, tag: &str) {
         .map(|c| c.hour());
     let s = crate::alehouse::summary(w);
     tracing::info!("tour {tag}: hour {hour:?}; {s}");
+}
+
+/// The West End's homemakers, spawned if the shots run without the villagers (round 66).
+fn homemakers(w: &mut World) {
+    for id in crate::washday::HOMEMAKERS {
+        if person(w, id).is_none() {
+            call(w, "game.people", json!({"spawn": id}));
+        }
+    }
+}
+
+/// How many of the washes under way `keep`.
+fn wash_count(w: &mut World, keep: fn(&World, &engine_npc::laundry::Wash) -> bool) -> usize {
+    let w: &World = w;
+    w.get_resource::<engine_npc::laundry::Laundry>()
+        .map_or(0, |l| l.washes().iter().filter(|x| keep(w, x)).count())
+}
+
+/// A wash being pegged out: its washer, its line's ends and the way out from the house.
+fn pegging_now(w: &mut World) -> Option<(Entity, [DVec3; 2], DVec3)> {
+    let w: &World = w;
+    let l = w.get_resource::<engine_npc::laundry::Laundry>()?;
+    l.washes()
+        .iter()
+        .find(|x| crate::washday::pegging(w, x))
+        .and_then(|x| Some((x.washer, x.yard.line?, x.yard.out)))
+}
+
+/// The hero `back` m out from a line's middle, a little to one side, looking at it.
+fn view_line(w: &mut World, line: [DVec3; 2], out: DVec3, back: f64) {
+    let mid = (line[0] + line[1]) * 0.5;
+    let side = (line[1] - line[0]).with_y(0.0).normalize_or(DVec3::X);
+    let me =
+        DVec3::new(mid.x, mid.y - engine_npc::laundry::LINE_Y, mid.z) + out * back - side * 1.2;
+    let look = mid - DVec3::Y * 0.4;
+    hero_at(w, me, (look - me).as_vec3(), 2.8, 0.08);
+}
+
+/// The hero a step along the line from the one pegging out, facing the line.
+fn beside_the_washer(w: &mut World) {
+    let Some((washer, line, out)) = pegging_now(w) else {
+        return;
+    };
+    let Some(at) = w.get::<Transform>(washer).map(|t| t.translation) else {
+        return;
+    };
+    let side = (line[1] - line[0]).with_y(0.0).normalize_or(DVec3::X);
+    hero_at(w, at + side * 1.1, out.as_vec3(), 2.6, 0.1);
+}
+
+/// The hero at a shirt or smock on a line left out, facing it.
+fn by_a_shirt(w: &mut World) {
+    let at = {
+        let w: &World = w;
+        w.get_resource::<engine_npc::laundry::Laundry>()
+            .and_then(|l| {
+                l.washes().iter().filter(|x| x.out()).find_map(|x| {
+                    (0..x.hung.min(x.pieces.len()))
+                        .find(|&k| crate::washday::wearable(x.pieces[k].size))
+                        .map(|k| (x.pieces[k].at, x.yard.door.y, x.yard.out))
+                })
+            })
+    };
+    let Some((p, y, out)) = at else { return };
+    let me = DVec3::new(p.x, y, p.z) - out * 0.6;
+    hero_at(w, me, out.as_vec3(), 2.4, 0.1);
+}
+
+/// The hero across from the line the shirt was taken off, watching it come in.
+fn watch_the_taken_line(w: &mut World) {
+    let line = {
+        let w: &World = w;
+        let house = w
+            .get_resource::<crate::washday::Washday>()
+            .and_then(|d| d.taken.last().map(|t| t.house.clone()));
+        w.get_resource::<engine_npc::laundry::Laundry>()
+            .and_then(|l| {
+                l.washes()
+                    .iter()
+                    .find(|x| Some(&x.house) == house.as_ref())
+                    .and_then(|x| Some((x.yard.line?, x.yard.out)))
+            })
+    };
+    match line {
+        Some((line, out)) => view_line(w, line, out, 7.0),
+        None => tracing::warn!("tour: no line the shirt came off"),
+    }
+}
+
+/// Wash day: the washes, what the hero did (round 66).
+fn log_washday(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::washday::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 
 /// The market's cutpurse, spawned if the shots run without the villagers (round 65).

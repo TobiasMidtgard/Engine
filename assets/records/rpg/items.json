@@ -1218,6 +1218,36 @@
    }
   },
   {
+   "id": "linen_shirt",
+   "name": "Linen shirt",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 1,
+    "poise": 0
+   },
+   "weight_kg": 0.4,
+   "value_chits": 6,
+   "rarity": "Common",
+   "look": {
+    "top": "shirt",
+    "top_color": [
+     0.88,
+     0.85,
+     0.77
+    ]
+   },
+   "stack": 1,
+   "disguise": {
+    "what": "hood",
+    "base": 0.15
+   }
+  },
+  {
    "id": "plain_shoes",
    "name": "Plain shoes",
    "category": "clothing",

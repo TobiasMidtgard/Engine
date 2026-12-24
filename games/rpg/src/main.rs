@@ -142,6 +142,7 @@ mod veins;
 mod view;
 mod village;
 mod wanted;
+mod washday;
 mod watch;
 mod wedding;
 mod wells;
@@ -430,6 +431,7 @@ fn main() {
     alms::register(&mut app);
     busking::register(&mut app);
     cutpurse::register(&mut app);
+    washday::register(&mut app);
     alehouse::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
