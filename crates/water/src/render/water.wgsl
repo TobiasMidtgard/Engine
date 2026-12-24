@@ -2187,6 +2187,9 @@ fn mirror_reflection(rel: vec3<f32>, r: vec3<f32>, rough: f32) -> vec4<f32> {
 fn trace_reflection(rel: vec3<f32>, r: vec3<f32>, size: vec2<f32>, roughness: f32) -> vec4<f32> {
     if (roughness > 0.5) { return vec4<f32>(0.0); }
     let dist = length(rel);
+    // The first thing the ray went behind, standing up out of the water, where it met nothing
+    // the screen shows (`SSR_BEHIND_M`): its colour and weight.
+    var behind = vec4<f32>(0.0);
     var t_prev = 0.0;
     var t = 0.3 + dist * 0.01;
     for (var i = 0; i < 28; i++) {
@@ -2221,12 +2224,38 @@ fn trace_reflection(rel: vec3<f32>, r: vec3<f32>, size: vec2<f32>, roughness: f3
                 return vec4<f32>(textureSampleLevel(scene_color, linear_clamp, uh, 0.0).rgb, fade);
             }
             // Passed behind something: keep going, it may come out the other side.
+            // (What it went behind stands for what it would meet there, if nothing else
+            // answers: see `SSR_BEHIND_M`.)
+            // (Only what stands beyond the water point: a post between it and the eye hides
+            // the ray too, but the water there mirrors what is behind the post.)
+            if (behind.a <= 0.0 && ch.w - z_scene < SSR_BEHIND_M && z_scene > view_depth(rel)) {
+                let d = textureLoad(scene_depth, vec2<i32>(uh * size), 0);
+                let up = frame.inv_view_proj * vec4<f32>(uh.x * 2.0 - 1.0, 1.0 - uh.y * 2.0, d, 1.0);
+                if (up.y / up.w - rel.y > SSR_BEHIND_ABOVE_M) {
+                    let edge = min(min(uh.x, uh.y), min(1.0 - uh.x, 1.0 - uh.y));
+                    let fade = smoothstep(0.0, 0.08, edge) * (1.0 - roughness * 2.0);
+                    behind = vec4<f32>(textureSampleLevel(scene_color, linear_clamp, uh, 0.0).rgb * SSR_BEHIND_SHADE, fade * SSR_BEHIND_WEIGHT);
+                }
+            }
         }
         t_prev = t;
         t *= 1.32;
     }
-    return vec4<f32>(0.0);
+    return behind;
 }
+
+// From above, what still water mirrors is hidden: the reflected ray meets a tree's trunk and
+// the underside of its crown, a house's wall under its eaves, all behind what the eye sees of
+// them from up there (the crown's sunlit top, the roof), and the march found nothing and gave
+// the sky: a swamp seen from the air mirrored no trees at all, only pale sky right up to their
+// feet, a flat sheet with the stands pasted on it. Where the ray goes behind something that
+// stands up out of the water, less than this far (m) behind what the screen shows there, and
+// meets nothing the screen shows after, that thing stands in for what it hides, darkened as
+// its shaded side is (`SSR_BEHIND_SHADE`), at this share of a hit's weight.
+const SSR_BEHIND_M: f32 = 14.0;
+const SSR_BEHIND_ABOVE_M: f32 = 0.4;
+const SSR_BEHIND_SHADE: f32 = 0.5;
+const SSR_BEHIND_WEIGHT: f32 = 0.85;
 
 // Refraction: the view ray, bent down at the surface (`bent`, Snell), marched through the water
 // against the scene depth copy to what it meets. Under the water a point of the ray lies below
