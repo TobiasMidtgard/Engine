@@ -377,12 +377,17 @@ mod tests {
         let cuts: Vec<_> = takes().iter().flat_map(|t| t.cuts.iter()).collect();
         assert!(cuts.len() >= 40, "{}", cuts.len());
         assert!(cuts.iter().all(|c| c.end - c.start < 0.4));
-        for what in [
+        // Several seeds, so the takes drawn (which change as recordings are added) are not all
+        // the quiet ones.
+        for (what, seed) in [
             Rise::Gas { n: 1 },
             Rise::Gas { n: 4 },
             Rise::Fish { big: true },
-        ] {
-            let mut s = RiseSound::recorded(FS, what, 7, &mut rec, true);
+        ]
+        .into_iter()
+        .flat_map(|w| (0..12).map(move |s| (w, s)))
+        {
+            let mut s = RiseSound::recorded(FS, what, seed, &mut rec, true);
             let mut out = vec![0.0; (2.0 * FS) as usize];
             let n = s.fill(&mut out);
             assert!(n < (1.6 * FS) as usize, "{what:?} {n}");

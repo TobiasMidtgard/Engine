@@ -18,7 +18,7 @@ use engine_core::prelude::*;
 use engine_world::animation::AnimationParams;
 
 use crate::belongings::Bed;
-use crate::dsp::{Biquad, Noise};
+use crate::dsp::{Biquad, Limiter, Noise};
 use crate::foley::{Foley, modes};
 use crate::punts::PuntTakes;
 use crate::recordings::Recordings;
@@ -40,6 +40,8 @@ const KNOCK_RMS: f32 = 0.013;
 const LAP_RMS: f32 = 0.025;
 /// How loud the modelled pull and water play under recorded ones.
 const MODELLED_UNDER: f32 = 0.45;
+/// The crossing's peak ceiling.
+const LIMIT: f32 = 0.8;
 
 /// The rope ferry being hauled across. Params: `end` (1 fades it out).
 pub struct FerrySound {
@@ -62,6 +64,8 @@ pub struct FerrySound {
     takes: PuntTakes,
     laps: Bed,
     bed: Vec<f32>,
+    /// A pull's creak, knock and slap can land on a lap's crest: held under full scale.
+    limit: Limiter,
 }
 
 impl FerrySound {
@@ -91,6 +95,7 @@ impl FerrySound {
             laps: Bed::new(fs, takes.laps.clone(), 0.3, seed ^ 0x4645_5259),
             takes,
             bed: Vec::new(),
+            limit: Limiter::new(fs, LIMIT),
         }
     }
 
@@ -201,6 +206,8 @@ impl Sound for FerrySound {
             let n = self.rng.white();
             let water = (self.lap.process(n) * 0.09 + self.chuckle.process(n) * 0.05) * still;
             *o = (*o + water * self.way * surge) * self.level * GAIN + b * surge * GAIN;
+            let mut other = 0.0;
+            self.limit.process(o, &mut other);
             self.t += dt;
         }
         if self.ending {
@@ -338,16 +345,20 @@ mod tests {
         let mut rec = Recordings::with_root(root);
         let takes = PuntTakes::gather(&mut rec, true);
         let recorded = !takes.creaks.is_empty() && !takes.laps.is_empty();
-        let mut s = FerrySound::recorded(fs, 7, takes);
-        let mut buf = vec![0.0; 480];
-        let (mut peak, mut energy) = (0.0f32, 0.0f32);
-        for _ in 0..(8.0 * fs / 480.0) as usize {
-            assert_eq!(s.fill(&mut buf), 480);
-            peak = buf.iter().fold(peak, |p, x| p.max(x.abs()));
-            energy += buf.iter().map(|x| x * x).sum::<f32>();
+        // Several crossings, so the takes each draws (which change as recordings are added)
+        // are not all the quiet ones.
+        for seed in 0..12 {
+            let mut s = FerrySound::recorded(fs, seed, takes.clone());
+            let mut buf = vec![0.0; 480];
+            let (mut peak, mut energy) = (0.0f32, 0.0f32);
+            for _ in 0..(8.0 * fs / 480.0) as usize {
+                assert_eq!(s.fill(&mut buf), 480);
+                peak = buf.iter().fold(peak, |p, x| p.max(x.abs()));
+                energy += buf.iter().map(|x| x * x).sum::<f32>();
+            }
+            let rms = (energy / (8.0 * fs)).sqrt();
+            assert!(peak < 1.0 && rms > 0.01, "seed {seed}: {peak} {rms}");
+            assert_eq!(recorded, s.modelled(&s.takes.creaks) < 1.0);
         }
-        let rms = (energy / (8.0 * fs)).sqrt();
-        assert!(peak < 1.0 && rms > 0.01, "{peak} {rms}");
-        assert_eq!(recorded, s.modelled(&s.takes.creaks) < 1.0);
     }
 }
