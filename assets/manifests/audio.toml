@@ -13817,3 +13817,93 @@ sha256 = "d27d7c530ad9caebd5dbd57ad7feafe633f0e1c889cd1fac8bf989a8611b06f4"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/frederic.font/sounds/322268/"
 author = "frederic.font"
+
+# More takes for dropped weapons, chains, armour, saddles, panting, whispers, heartbeats, creaking doors and knots
+# Variety (weapon_drop): A metal blade hitting the ground, several drops.
+[[file]]
+path = "audio/voices/alarm/tim_verberne_weapon_drop_537758.ogg"
+url = "https://cdn.freesound.org/previews/537/537758_4838691-hq.ogg"
+sha256 = "88269cfed9475f76ed819eeaf3ae451cb8d3d0076a7ab25d4c053bf5ad36e72c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Tim_Verberne/sounds/537758/"
+author = "Tim_Verberne"
+# Variety (rings): Metal chains rattling against each other.
+[[file]]
+path = "audio/foley/combat/simosco_rings_235534.ogg"
+url = "https://cdn.freesound.org/previews/235/235534_4258636-hq.ogg"
+sha256 = "6f1cc195b592ce0ff3869d675fd5fc796ee679a3917881bc4bdad495fc95c99f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/simosco/sounds/235534/"
+author = "simosco"
+# Variety (plate): Armour clanking, many clanks.
+[[file]]
+path = "audio/foley/combat/artninja_plate_733951.ogg"
+url = "https://cdn.freesound.org/previews/733/733951_10996917-hq.ogg"
+sha256 = "09a0850565ca918e6d6c2d6f904499378a4638614e9dba367b1b16e12b5af45a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Artninja/sounds/733951/"
+author = "Artninja"
+# Variety (plate): Replica steel plate armour dropped.
+[[file]]
+path = "audio/foley/combat/sgossner_plate_209402.ogg"
+url = "https://cdn.freesound.org/previews/209/209402_2475994-hq.ogg"
+sha256 = "1c2dc4bf500cd4900aab3fafad086a9c84a45d4a761e46b150fa8232d2b34694"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/sgossner/sounds/209402/"
+author = "sgossner"
+# Variety (mount): Creaky leather bending, many creaks.
+[[file]]
+path = "audio/foley/riding/isbeorn_mount_388307.ogg"
+url = "https://cdn.freesound.org/previews/388/388307_2056159-hq.ogg"
+sha256 = "8a97a6988b2da2d6bc3e6311c24a2a8e1f7a6141556d2bf60ed10fc4a8de6e2e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/isbeorn/sounds/388307/"
+author = "isbeorn"
+# Variety (winded_m): A man breathing slow, then fast and gasping.
+[[file]]
+path = "audio/foley/winded/exe2be_winded_m_512741.ogg"
+url = "https://cdn.freesound.org/previews/512/512741_2587400-hq.ogg"
+sha256 = "151f221e92f2e4e2691905fb43992fc7649348521bc4ba3c0b0bee18a8071344"
+license = "CC0-1.0"
+source = "https://freesound.org/people/exe2be/sounds/512741/"
+author = "exe2be"
+# Variety (pant_f): A woman out of breath, short and longer sighs.
+[[file]]
+path = "audio/foley/winded/craigsmith_pant_f_482809.ogg"
+url = "https://cdn.freesound.org/previews/482/482809_2524442-hq.ogg"
+sha256 = "6ef45d20f70f0cbb143d4cb7bbfdc4c14005870d3b6b20e4cc8cecccd8fa7955"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/482809/"
+author = "craigsmith"
+# Variety (whisper): A crowd whispering, dry.
+[[file]]
+path = "audio/foley/blood/erdie_whisper_165617.ogg"
+url = "https://cdn.freesound.org/previews/165/165617_118241-hq.ogg"
+sha256 = "564276ae9175b3397ca4aa34e0b55ac437fccddf9ecab19aa8f393df05a2e6da"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Erdie/sounds/165617/"
+author = "Erdie"
+# Variety (whisper): Ghostly whispers.
+[[file]]
+path = "audio/foley/blood/dimbark1_whisper_316797.ogg"
+url = "https://cdn.freesound.org/previews/316/316797_2814648-hq.ogg"
+sha256 = "9de5bf1183ec194fe159c2538c7af43b3a9d9ec85f7fc7229625d4a5b3016017"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dimbark1/sounds/316797/"
+author = "dimbark1"
+# Variety (heartbeat): A human heartbeat through a stethoscope, 61 bpm.
+[[file]]
+path = "audio/foley/blood/benboncan_heartbeat_62912.ogg"
+url = "https://cdn.freesound.org/previews/62/62912_634166-hq.ogg"
+sha256 = "2686249515d564f9ce81f49d5979f347e4533939ee96ebccb994c6a9e7498515"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/62912/"
+author = "Benboncan"
+# Variety (shutter_open): A wooden door creaking open and shut.
+[[file]]
+path = "audio/foley/shops/mr_keybored_shutter_open_414493.ogg"
+url = "https://cdn.freesound.org/previews/414/414493_6417448-hq.ogg"
+sha256 = "b6fbaad2480de336d5371e48a6badf450be6442dbb817defdb53fd2832056ee2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mr_KeybOred/sounds/414493/"
+author = "Mr_KeybOred"

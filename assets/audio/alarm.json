@@ -654,6 +654,66 @@
      "rms": 0.108789
     }
    ]
+  },
+  {
+   "species": "weapon_drop",
+   "calls": [
+    "weapon_drop"
+   ],
+   "file": "audio/voices/alarm/tim_verberne_weapon_drop_537758.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.08,
+     "end": 0.96,
+     "rms": 0.09436
+    },
+    {
+     "start": 1.99,
+     "end": 2.87,
+     "rms": 0.056193
+    },
+    {
+     "start": 3.45,
+     "end": 4.33,
+     "rms": 0.098953
+    },
+    {
+     "start": 6.36,
+     "end": 7.24,
+     "rms": 0.094706
+    },
+    {
+     "start": 8.53,
+     "end": 9.41,
+     "rms": 0.096809
+    },
+    {
+     "start": 10.28,
+     "end": 11.16,
+     "rms": 0.099259
+    },
+    {
+     "start": 11.77,
+     "end": 12.65,
+     "rms": 0.083909
+    },
+    {
+     "start": 13.43,
+     "end": 14.31,
+     "rms": 0.096809
+    },
+    {
+     "start": 14.91,
+     "end": 15.79,
+     "rms": 0.098971
+    },
+    {
+     "start": 16.31,
+     "end": 17.19,
+     "rms": 0.10329
+    }
+   ]
   }
  ]
 }

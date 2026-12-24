@@ -1389,6 +1389,131 @@
      "rms": 0.113533
     }
    ]
+  },
+  {
+   "species": "rings",
+   "calls": [
+    "rings"
+   ],
+   "file": "audio/foley/combat/simosco_rings_235534.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 10.85,
+     "end": 11.3,
+     "rms": 0.034803
+    },
+    {
+     "start": 12.11,
+     "end": 12.63,
+     "rms": 0.030912
+    },
+    {
+     "start": 13.33,
+     "end": 13.55,
+     "rms": 0.022782
+    },
+    {
+     "start": 14.32,
+     "end": 14.63,
+     "rms": 0.030579
+    },
+    {
+     "start": 14.67,
+     "end": 15.15,
+     "rms": 0.021095
+    },
+    {
+     "start": 18.25,
+     "end": 18.77,
+     "rms": 0.029929
+    }
+   ]
+  },
+  {
+   "species": "plate",
+   "calls": [
+    "plate"
+   ],
+   "file": "audio/foley/combat/artninja_plate_733951.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 3.98,
+     "end": 4.7,
+     "rms": 0.068971
+    },
+    {
+     "start": 8.98,
+     "end": 9.64,
+     "rms": 0.11596
+    },
+    {
+     "start": 14.69,
+     "end": 15.41,
+     "rms": 0.055003
+    },
+    {
+     "start": 17.69,
+     "end": 18.37,
+     "rms": 0.059162
+    },
+    {
+     "start": 19.9,
+     "end": 20.62,
+     "rms": 0.088121
+    },
+    {
+     "start": 21.98,
+     "end": 22.57,
+     "rms": 0.071534
+    },
+    {
+     "start": 23.08,
+     "end": 23.71,
+     "rms": 0.098998
+    },
+    {
+     "start": 25.5,
+     "end": 26.17,
+     "rms": 0.049157
+    },
+    {
+     "start": 26.37,
+     "end": 27.09,
+     "rms": 0.109103
+    },
+    {
+     "start": 34.25,
+     "end": 34.92,
+     "rms": 0.069317
+    },
+    {
+     "start": 35.27,
+     "end": 35.99,
+     "rms": 0.085871
+    },
+    {
+     "start": 36.54,
+     "end": 37.24,
+     "rms": 0.083212
+    }
+   ]
+  },
+  {
+   "species": "plate",
+   "calls": [
+    "plate"
+   ],
+   "file": "audio/foley/combat/sgossner_plate_209402.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 1.4,
+     "rms": 0.044536
+    }
+   ]
   }
  ]
 }

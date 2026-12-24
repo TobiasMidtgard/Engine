@@ -324,6 +324,136 @@
      "rms": 0.096568
     }
    ]
+  },
+  {
+   "species": "whisper",
+   "calls": [
+    "whisper"
+   ],
+   "file": "audio/foley/blood/erdie_whisper_165617.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 3.7,
+     "rms": 0.018955
+    },
+    {
+     "start": 5.0,
+     "end": 7.7,
+     "rms": 0.018934
+    },
+    {
+     "start": 10.0,
+     "end": 12.7,
+     "rms": 0.023223
+    },
+    {
+     "start": 15.0,
+     "end": 17.7,
+     "rms": 0.020903
+    },
+    {
+     "start": 20.0,
+     "end": 22.7,
+     "rms": 0.020169
+    },
+    {
+     "start": 24.5,
+     "end": 27.2,
+     "rms": 0.006924
+    }
+   ]
+  },
+  {
+   "species": "whisper",
+   "calls": [
+    "whisper"
+   ],
+   "file": "audio/foley/blood/dimbark1_whisper_316797.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 2.3,
+     "end": 5.0,
+     "rms": 0.014413
+    },
+    {
+     "start": 5.0,
+     "end": 7.7,
+     "rms": 0.016887
+    },
+    {
+     "start": 7.7,
+     "end": 10.4,
+     "rms": 0.013397
+    },
+    {
+     "start": 10.4,
+     "end": 13.1,
+     "rms": 0.012407
+    },
+    {
+     "start": 13.1,
+     "end": 15.8,
+     "rms": 0.011445
+    },
+    {
+     "start": 15.8,
+     "end": 18.5,
+     "rms": 0.004758
+    }
+   ]
+  },
+  {
+   "species": "heartbeat",
+   "calls": [
+    "heartbeat"
+   ],
+   "file": "audio/foley/blood/benboncan_heartbeat_62912.ogg",
+   "highpass_hz": 25.0,
+   "cuts": [
+    {
+     "start": 1.48,
+     "end": 2.18,
+     "rms": 0.125302
+    },
+    {
+     "start": 2.44,
+     "end": 3.14,
+     "rms": 0.132822
+    },
+    {
+     "start": 3.43,
+     "end": 4.13,
+     "rms": 0.10929
+    },
+    {
+     "start": 4.44,
+     "end": 5.14,
+     "rms": 0.134041
+    },
+    {
+     "start": 5.43,
+     "end": 6.13,
+     "rms": 0.110427
+    },
+    {
+     "start": 7.4,
+     "end": 8.1,
+     "rms": 0.137253
+    },
+    {
+     "start": 8.37,
+     "end": 9.07,
+     "rms": 0.118209
+    },
+    {
+     "start": 9.35,
+     "end": 10.05,
+     "rms": 0.10559
+    }
+   ]
   }
  ]
 }

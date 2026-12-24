@@ -485,6 +485,56 @@
      "rms": 0.04543
     }
    ]
+  },
+  {
+   "species": "mount",
+   "calls": [
+    "mount"
+   ],
+   "file": "audio/foley/riding/isbeorn_mount_388307.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.0,
+     "rms": 0.072497
+    },
+    {
+     "start": 1.6,
+     "end": 2.4,
+     "rms": 0.051336
+    },
+    {
+     "start": 3.45,
+     "end": 4.25,
+     "rms": 0.066761
+    },
+    {
+     "start": 6.05,
+     "end": 6.85,
+     "rms": 0.052347
+    },
+    {
+     "start": 7.68,
+     "end": 8.48,
+     "rms": 0.08448
+    },
+    {
+     "start": 9.85,
+     "end": 10.65,
+     "rms": 0.102802
+    },
+    {
+     "start": 12.5,
+     "end": 13.3,
+     "rms": 0.097686
+    },
+    {
+     "start": 14.7,
+     "end": 15.5,
+     "rms": 0.062942
+    }
+   ]
   }
  ]
 }
