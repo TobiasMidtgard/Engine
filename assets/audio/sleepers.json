@@ -240,6 +240,46 @@
      "rms": 0.003216
     }
    ]
+  },
+  {
+   "species": "bed_turn",
+   "calls": [
+    "bed_turn"
+   ],
+   "file": "audio/foley/sleepers/vovere_bed_turn_388454.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 6.6,
+     "rms": 0.002567
+    },
+    {
+     "start": 7.8,
+     "end": 14.4,
+     "rms": 0.002021
+    },
+    {
+     "start": 17.7,
+     "end": 24.9,
+     "rms": 0.002097
+    }
+   ]
+  },
+  {
+   "species": "bed_turn",
+   "calls": [
+    "bed_turn"
+   ],
+   "file": "audio/foley/sleepers/mootmcnoodles_bed_turn_444405.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 6.0,
+     "rms": 0.003537
+    }
+   ]
   }
  ]
 }

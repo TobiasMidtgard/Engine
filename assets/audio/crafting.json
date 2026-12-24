@@ -836,6 +836,41 @@
      "rms": 0.051117
     }
    ]
+  },
+  {
+   "species": "sizzle",
+   "calls": [
+    "sizzle"
+   ],
+   "file": "audio/foley/crafting/timothyd4y_sizzle_468911.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.5,
+     "rms": 0.073258
+    },
+    {
+     "start": 3.5,
+     "end": 6.5,
+     "rms": 0.073078
+    },
+    {
+     "start": 6.5,
+     "end": 9.5,
+     "rms": 0.070029
+    },
+    {
+     "start": 9.5,
+     "end": 12.5,
+     "rms": 0.068224
+    },
+    {
+     "start": 12.5,
+     "end": 15.5,
+     "rms": 0.06992
+    }
+   ]
   }
  ]
 }

@@ -425,6 +425,86 @@
      "rms": 0.00241
     }
    ]
+  },
+  {
+   "species": "dog_pant",
+   "calls": [
+    "dog_pant"
+   ],
+   "file": "audio/foley/dog/savreese_dog_pant_595474.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.5,
+     "rms": 0.003065
+    },
+    {
+     "start": 2.5,
+     "end": 4.5,
+     "rms": 0.004316
+    },
+    {
+     "start": 4.5,
+     "end": 6.5,
+     "rms": 0.002785
+    },
+    {
+     "start": 6.5,
+     "end": 8.5,
+     "rms": 0.002888
+    },
+    {
+     "start": 8.5,
+     "end": 10.5,
+     "rms": 0.003124
+    },
+    {
+     "start": 10.5,
+     "end": 12.5,
+     "rms": 0.003422
+    }
+   ]
+  },
+  {
+   "species": "dog_pant",
+   "calls": [
+    "dog_pant"
+   ],
+   "file": "audio/foley/dog/craigsmith_dog_pant_479640.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 6.3,
+     "end": 8.3,
+     "rms": 0.014565
+    },
+    {
+     "start": 8.3,
+     "end": 10.3,
+     "rms": 0.021047
+    },
+    {
+     "start": 10.3,
+     "end": 12.3,
+     "rms": 0.020306
+    },
+    {
+     "start": 12.3,
+     "end": 14.3,
+     "rms": 0.016776
+    },
+    {
+     "start": 14.3,
+     "end": 16.3,
+     "rms": 0.017022
+    },
+    {
+     "start": 16.3,
+     "end": 18.3,
+     "rms": 0.022398
+    }
+   ]
   }
  ]
 }

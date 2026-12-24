@@ -13907,3 +13907,101 @@ sha256 = "b6fbaad2480de336d5371e48a6badf450be6442dbb817defdb53fd2832056ee2"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Mr_KeybOred/sounds/414493/"
 author = "Mr_KeybOred"
+
+# More takes for panting dogs, torches catching, frying, pouring, splashes, a potter's wheel, falling tiles, shouting gangs and turning in bed
+# Variety (dog_pant): A dog panting close to the mic on a hot day.
+[[file]]
+path = "audio/foley/dog/savreese_dog_pant_595474.ogg"
+url = "https://cdn.freesound.org/previews/595/595474_12672587-hq.ogg"
+sha256 = "9695cf52b00be4eca111897eb8a79a00bc97243f61a27d4e6bc377dd6c53c28a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SavReese/sounds/595474/"
+author = "SavReese"
+# Variety (dog_pant): A dog panting.
+[[file]]
+path = "audio/foley/dog/craigsmith_dog_pant_479640.ogg"
+url = "https://cdn.freesound.org/previews/479/479640_2524442-hq.ogg"
+sha256 = "55509ef64462e555c49d2d89f7e9b239c1f402e6e5627e326d8c2bbdf67d9b19"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479640/"
+author = "craigsmith"
+# Variety (sizzle): Bacon sizzling in a pan.
+[[file]]
+path = "audio/foley/crafting/timothyd4y_sizzle_468911.ogg"
+url = "https://cdn.freesound.org/previews/468/468911_288104-hq.ogg"
+sha256 = "5569e5a59998172d4cccdf04ab68d7de65d72bc15c2f9ca9147ff4a14149c8a8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/timothyd4y/sounds/468911/"
+author = "timothyd4y"
+# Variety (water_pour): A tub of icy water poured onto the ground.
+[[file]]
+path = "audio/foley/well/inspectorj_water_pour_421184.ogg"
+url = "https://cdn.freesound.org/previews/421/421184_5121236-hq.ogg"
+sha256 = "96b84f34fc63868beab3509e719d8547ddb7d59ba775e715449fee3b5af8e372"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/421184/"
+author = "InspectorJ"
+# Variety (water_pour): Water poured out of a bucket.
+[[file]]
+path = "audio/foley/well/breviceps_water_pour_508178.ogg"
+url = "https://cdn.freesound.org/previews/508/508178_9159316-hq.ogg"
+sha256 = "87f22846b51b349d0d2fc934eb13726d8a8037979cafacdc834f56b5f963d8d1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Breviceps/sounds/508178/"
+author = "Breviceps"
+# Variety (well_splash): A rock thrown into a lake, deep splash.
+[[file]]
+path = "audio/foley/well/tim_kahn_well_splash_628488.ogg"
+url = "https://cdn.freesound.org/previews/628/628488_7037-hq.ogg"
+sha256 = "04e87acbe167e88bfdb73160949c86109e322d880e2aba357a18bcdb82398266"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/tim.kahn/sounds/628488/"
+author = "tim.kahn"
+# Variety (well_splash): A bucket splashing into water, close.
+[[file]]
+path = "audio/foley/well/indirect_well_splash_448116.ogg"
+url = "https://cdn.freesound.org/previews/448/448116_6405049-hq.ogg"
+sha256 = "14d4b06d95c54f49e575ccd58e06faba5e587ef5f839c756b1cd9970152db109"
+license = "CC0-1.0"
+source = "https://freesound.org/people/indirect/sounds/448116/"
+author = "indirect"
+# Variety (potter_wheel): A pottery wheel starting, running and stopping.
+[[file]]
+path = "audio/foley/trades/vasifer_potter_wheel_262251.ogg"
+url = "https://cdn.freesound.org/previews/262/262251_4673209-hq.ogg"
+sha256 = "b19b5d62c607e1f74076fbea5bbf0f0d1ff16038fa8a9d47a125adcfd552ff66"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vasifer/sounds/262251/"
+author = "vasifer"
+# Variety (tile_break): Tiles, stone and metal crashing down.
+[[file]]
+path = "audio/foley/roofs/xkeril_tile_break_703247.ogg"
+url = "https://cdn.freesound.org/previews/703/703247_13504080-hq.ogg"
+sha256 = "862a8abdd92006d442a567efe13b9f759fe7f19c74c756ab49cd324e8b8634e6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/xkeril/sounds/703247/"
+author = "xkeril"
+# Variety (gang_shout): Men rioting, angry shouts.
+[[file]]
+path = "audio/voices/alarm/craigsmith_gang_shout_438414.ogg"
+url = "https://cdn.freesound.org/previews/438/438414_2524442-hq.ogg"
+sha256 = "268ce108046edcf4a699639c8e537b0a58b34bb2f1d2bf3aeb9f42789c0f160a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438414/"
+author = "craigsmith"
+# Variety (bed_turn): Moving about in bed under a blanket.
+[[file]]
+path = "audio/foley/sleepers/vovere_bed_turn_388454.ogg"
+url = "https://cdn.freesound.org/previews/388/388454_3122595-hq.ogg"
+sha256 = "597695c7b7f61a8c826429c247c4b41da1912c2242bcba5be0c7e5068112d214"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vovere/sounds/388454/"
+author = "vovere"
+# Variety (bed_turn): Sheets rustled on a bed.
+[[file]]
+path = "audio/foley/sleepers/mootmcnoodles_bed_turn_444405.ogg"
+url = "https://cdn.freesound.org/previews/444/444405_7231443-hq.ogg"
+sha256 = "c0cac8b140a5c78f4a78ccd37e83b5171951f3cb6b44ae97761ec1bea3964487"
+license = "CC0-1.0"
+source = "https://freesound.org/people/MootMcnoodles/sounds/444405/"
+author = "MootMcnoodles"

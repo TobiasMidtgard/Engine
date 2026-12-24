@@ -714,6 +714,46 @@
      "rms": 0.10329
     }
    ]
+  },
+  {
+   "species": "gang_shout",
+   "calls": [
+    "gang_shout"
+   ],
+   "file": "audio/voices/alarm/craigsmith_gang_shout_438414.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 5.7,
+     "end": 8.2,
+     "rms": 0.028806
+    },
+    {
+     "start": 8.2,
+     "end": 10.7,
+     "rms": 0.025079
+    },
+    {
+     "start": 10.7,
+     "end": 13.2,
+     "rms": 0.043065
+    },
+    {
+     "start": 13.2,
+     "end": 15.7,
+     "rms": 0.037058
+    },
+    {
+     "start": 15.7,
+     "end": 18.2,
+     "rms": 0.034663
+    },
+    {
+     "start": 18.2,
+     "end": 20.7,
+     "rms": 0.021932
+    }
+   ]
   }
  ]
 }

@@ -471,6 +471,121 @@
      "rms": 0.045211
     }
    ]
+  },
+  {
+   "species": "water_pour",
+   "calls": [
+    "water_pour"
+   ],
+   "file": "audio/foley/well/inspectorj_water_pour_421184.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.38,
+     "end": 1.95,
+     "rms": 0.054303
+    }
+   ]
+  },
+  {
+   "species": "water_pour",
+   "calls": [
+    "water_pour"
+   ],
+   "file": "audio/foley/well/breviceps_water_pour_508178.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.4,
+     "rms": 0.054647
+    },
+    {
+     "start": 1.0,
+     "end": 2.3,
+     "rms": 0.037981
+    },
+    {
+     "start": 2.7,
+     "end": 4.0,
+     "rms": 0.042851
+    },
+    {
+     "start": 7.7,
+     "end": 9.0,
+     "rms": 0.025556
+    },
+    {
+     "start": 8.7,
+     "end": 10.0,
+     "rms": 0.024812
+    }
+   ]
+  },
+  {
+   "species": "well_splash",
+   "calls": [
+    "well_splash"
+   ],
+   "file": "audio/foley/well/tim_kahn_well_splash_628488.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.27,
+     "rms": 0.039103
+    }
+   ]
+  },
+  {
+   "species": "well_splash",
+   "calls": [
+    "well_splash"
+   ],
+   "file": "audio/foley/well/indirect_well_splash_448116.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.93,
+     "end": 3.92,
+     "rms": 0.025618
+    },
+    {
+     "start": 3.53,
+     "end": 4.64,
+     "rms": 0.024653
+    },
+    {
+     "start": 4.2,
+     "end": 5.33,
+     "rms": 0.024653
+    },
+    {
+     "start": 8.54,
+     "end": 9.53,
+     "rms": 0.02064
+    },
+    {
+     "start": 9.24,
+     "end": 10.47,
+     "rms": 0.015121
+    },
+    {
+     "start": 15.09,
+     "end": 16.07,
+     "rms": 0.038945
+    },
+    {
+     "start": 15.78,
+     "end": 16.88,
+     "rms": 0.037282
+    },
+    {
+     "start": 18.74,
+     "end": 19.74,
+     "rms": 0.071128
+    }
+   ]
   }
  ]
 }

@@ -45,6 +45,26 @@
      "rms": 0.0107
     }
    ]
+  },
+  {
+   "species": "potter_wheel",
+   "calls": [
+    "potter_wheel"
+   ],
+   "file": "audio/foley/trades/vasifer_potter_wheel_262251.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.8,
+     "end": 4.3,
+     "rms": 0.139252
+    },
+    {
+     "start": 4.3,
+     "end": 7.8,
+     "rms": 0.134193
+    }
+   ]
   }
  ]
 }

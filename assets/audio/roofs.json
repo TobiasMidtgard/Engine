@@ -245,6 +245,21 @@
      "rms": 0.02849
     }
    ]
+  },
+  {
+   "species": "tile_break",
+   "calls": [
+    "tile_break"
+   ],
+   "file": "audio/foley/roofs/xkeril_tile_break_703247.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.4,
+     "rms": 0.072588
+    }
+   ]
   }
  ]
 }
