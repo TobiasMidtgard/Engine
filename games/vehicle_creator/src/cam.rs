@@ -110,6 +110,8 @@ pub struct BuildCam {
     pub view: View,
     /// The design last framed (its frame request number).
     framed: u64,
+    /// The craft's size when nothing was in hand last.
+    size: Vec3,
     drag: Drag,
 }
 
@@ -150,6 +152,7 @@ impl Default for BuildCam {
             goal: p,
             view: View::Free,
             framed: 0,
+            size: Vec3::ZERO,
             drag: Drag::None,
         }
     }
@@ -166,6 +169,20 @@ impl BuildCam {
             // The panels stand at both sides: fit what is left between them.
             aspect * 0.56,
         );
+    }
+
+    /// Step back when the craft grew out of a view that showed all of it. A close look at one
+    /// corner stays where it is.
+    fn follow(&mut self, lo: Vec3, hi: Vec3, aspect: f32) {
+        let (was, size) = (self.size, hi - lo);
+        self.size = size;
+        if !size.is_finite() || !size.cmpgt(was * 1.02 + 0.01).any() {
+            return;
+        }
+        let span = |s: Vec3| span_for(s * 0.5, self.goal.yaw, self.goal.pitch, aspect * 0.56);
+        if self.goal.span > span(was) * 0.75 && self.goal.span < span(size) {
+            self.frame(lo, hi, aspect);
+        }
     }
 
     /// Look from `v`; the free view keeps its last turn.
@@ -250,9 +267,17 @@ pub fn build_camera(
         cam.framed = editor.frames;
         let (lo, hi) = editor.world_bounds();
         cam.frame(lo, hi, aspect);
+        // A rocket's first part leaves room for what stacks under it.
+        if editor.placed.len() == 1 && editor.design.kind.vertical() {
+            cam.goal.span *= 1.9;
+        }
+        cam.size = hi - lo;
         if first {
             cam.settle();
         }
+    } else if tools.held.is_none() && tools.drag.is_none() {
+        let (lo, hi) = editor.world_bounds();
+        cam.follow(lo, hi, aspect);
     }
     let over_ui = ui.is_some_and(|u| u.hit.is_some());
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
@@ -349,6 +374,21 @@ mod tests {
         // A pixel to the side is `metres` away.
         let q = p + l.turn * Vec3::X * l.metres(p) * 10.0;
         assert!((l.px(q).unwrap().distance(px) - 10.0).abs() < 0.05);
+    }
+
+    #[test]
+    fn the_view_steps_back_only_from_a_craft_it_showed_whole() {
+        let half = |y: f32| Vec3::new(2.0, y, 2.0);
+        let mut c = BuildCam::default();
+        c.frame(-half(2.0), half(2.0), 1.78);
+        c.size = half(2.0) * 2.0;
+        let small = c.goal.span;
+        c.follow(-half(9.0), half(9.0), 1.78);
+        assert!(c.goal.span > small * 2.0);
+        // Close on a detail: a longer craft leaves the view alone.
+        c.goal.span = 1.0;
+        c.follow(-half(15.0), half(15.0), 1.78);
+        assert_eq!(c.goal.span, 1.0);
     }
 
     #[test]

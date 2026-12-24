@@ -235,11 +235,11 @@ pub(crate) fn flow(items: impl IntoIterator<Item = El>) -> El {
 }
 
 fn button_row(buttons: &[(&str, &str)]) -> El {
-    El::new().class("row").children(
-        buttons
-            .iter()
-            .map(|(label, action)| El::button(*label, *action).class("ghost")),
-    )
+    flow(buttons.iter().map(|(label, action)| {
+        El::button(*label, *action)
+            .class("ghost")
+            .with_style(|s| s.shrink(0.0))
+    }))
 }
 
 pub(crate) fn heading(text: &str) -> El {
@@ -1164,7 +1164,7 @@ pub fn act(world: &mut World, action: &str) {
                     ed.replace(d);
                     ed.note.clear();
                 }
-                close_pop(world);
+                fresh_craft(world);
                 return;
             }
             "add" => {
@@ -1543,10 +1543,46 @@ pub fn act(world: &mut World, action: &str) {
                     };
                     let mut d =
                         engine_vehicles::craft::CraftDesign::new(&format!("New {name}"), kind);
-                    d.add(engine_vehicles::craft::Part::new(k), None);
+                    d.add(first_part(kind, k), None);
                     ed.replace(d);
-                    ed.note = "Take parts from the shelf and put them on it.".into();
-                    close_pop(world);
+                    // The shelf opens at what comes next, and a line says what that is.
+                    let (shelf, next) = match kind {
+                        CraftKind::Rocket => (
+                            Category::Propellant,
+                            "Put a propellant tank under the capsule, then an engine under the tank.",
+                        ),
+                        CraftKind::Plane => (
+                            Category::Aero,
+                            "Put wings and a tail on the body, a propeller on its nose and gear under it.",
+                        ),
+                        CraftKind::Car => (
+                            Category::Ground,
+                            "Put wheels in the arches and a powertrain under the bonnet.",
+                        ),
+                        CraftKind::Boat => (
+                            Category::Water,
+                            "Put a ship propeller and a rudder at the stern.",
+                        ),
+                        CraftKind::Airship => (
+                            Category::Air,
+                            "Hang a gondola below, fins at the tail and propellers at its sides.",
+                        ),
+                        CraftKind::Missile => (
+                            Category::Propellant,
+                            "Stack a warhead and a solid booster behind the seeker, then add fins.",
+                        ),
+                        CraftKind::Spaceship => (
+                            Category::Structure,
+                            "Build out from the truss: modules, solar arrays, radiators, ports.",
+                        ),
+                    };
+                    ed.note = next.into();
+                    if let Some(mut ui) = world.get_resource_mut::<CreatorUi>() {
+                        ui.cat = Category::ALL.iter().position(|c| *c == shelf).unwrap_or(0);
+                        ui.tree = false;
+                        ui.search.clear();
+                    }
+                    fresh_craft(world);
                     return;
                 }
             }
@@ -1667,7 +1703,7 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
         }
         "loadfile" => {
             world.resource_mut::<Editor>().load(arg);
-            close_pop(world);
+            fresh_craft(world);
         }
         "name" => {
             let name = world.resource::<Editor>().design.name.clone();
@@ -1890,6 +1926,31 @@ fn close_gaps(d: &mut craft::CraftDesign) {
             p.stage = used.iter().position(|u| *u == s).map(|i| i as u32 + 1);
         }
     }
+}
+
+/// What a new craft of `kind` starts from: `usual`, or the body of the example of its kind,
+/// lying the way it goes and without markings.
+fn first_part(kind: CraftKind, usual: PartKind) -> engine_vehicles::craft::Part {
+    let like = match kind {
+        CraftKind::Plane => presets::prop_plane(),
+        CraftKind::Boat => presets::speedboat(),
+        CraftKind::Airship => presets::airship(),
+        _ => return engine_vehicles::craft::Part::new(usual),
+    };
+    let mut p = like
+        .root()
+        .cloned()
+        .unwrap_or_else(|| engine_vehicles::craft::Part::new(usual));
+    p.decals.clear();
+    p
+}
+
+/// Another craft is on the apron: the gallery shuts and the last one's test report goes.
+fn fresh_craft(world: &mut World) {
+    if let Some(mut f) = world.get_resource_mut::<crate::flight::Flight>() {
+        f.report.clear();
+    }
+    close_pop(world);
 }
 
 fn close_pop(world: &mut World) {

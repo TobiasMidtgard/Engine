@@ -332,7 +332,7 @@ pub fn top_bar(ui: &CreatorUi, ed: &Editor, fl: &Flight) -> Vec<El> {
                     .with_style(|s| s.font_size(18.0).font_weight(700)),
             )
             .child(small(
-                format!("{} · {} parts", ed.design.kind.name(), ed.placed.len()),
+                format!("{} · {}", ed.design.kind.name(), parts(ed.placed.len())),
                 12.0,
                 DIM,
             )),
@@ -545,7 +545,7 @@ pub fn build_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         let mut kids = crate::partui::groups(ed);
         kids.extend(crate::partui::tree(ui, ed));
         kids.push(heading("It is a"));
-        kids.extend(chips(KINDS.iter().map(|(k, _, _)| {
+        kids.extend(chips(KINDS.iter().map(|(k, ..)| {
             (
                 k.name().to_string(),
                 format!("vc.kind:{k:?}"),
@@ -567,10 +567,7 @@ pub fn build_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
                 format!("vc.cat:{i}"),
                 !searching && first == i,
                 c.name(),
-                &format!(
-                    "{} parts",
-                    CATALOG.iter().filter(|d| d.category == *c).count()
-                ),
+                &parts(CATALOG.iter().filter(|d| d.category == *c).count()),
             )
             .with_style(|s| s.width(44.0).height(44.0))
         }));
@@ -1024,12 +1021,18 @@ pub fn vitals(ed: &Editor, staged: bool) -> Vec<El> {
     let mut out = vec![head];
     let mut kids = Vec::new();
     for w in &s.warnings {
-        kids.push(small(w.clone(), 13.0, 0xffd591).with_style(|s| {
-            s.padding([5.0, 9.0, 5.0, 9.0])
-                .radius(Corners::all(7.0))
-                .bg(Color::hexa(0xffc04f1c))
-                .shrink(0.0)
-        }));
+        // The padding is a box's of its own: text measures its lines without it.
+        kids.push(
+            El::new()
+                .with_style(|s| {
+                    s.column()
+                        .padding([5.0, 9.0, 5.0, 9.0])
+                        .radius(Corners::all(7.0))
+                        .bg(Color::hexa(0xffc04f1c))
+                        .shrink(0.0)
+                })
+                .child(small(w.clone(), 13.0, 0xffd591)),
+        );
     }
     // What decides whether it flies, drives or floats, large.
     let heads: Vec<&(String, String)> = HEADLINES
@@ -1059,8 +1062,12 @@ pub fn vitals(ed: &Editor, staged: bool) -> Vec<El> {
                                 .bg(Color::hexa(0x5fe1ff14))
                         })
                         .child(
-                            small(v, 21.0, tone(k, v).unwrap_or(0xe4fbff))
-                                .with_style(|s| s.font_weight(700)),
+                            small(
+                                v,
+                                if v.len() > 12 { 15.0 } else { 21.0 },
+                                tone(k, v).unwrap_or(0xe4fbff),
+                            )
+                            .with_style(|s| s.font_weight(700)),
                         )
                         .child(small(more, 12.0, DIM))
                 })),
@@ -1279,40 +1286,53 @@ pub fn report(fl: &Flight) -> Vec<El> {
 // ---- Menus over the screens -------------------------------------------------------------
 
 /// What a new craft can be, and the first part it starts from.
-const KINDS: [(CraftKind, PartKind, &str); 7] = [
+/// "1 part", "7 parts".
+fn parts(n: usize) -> String {
+    format!("{n} part{}", if n == 1 { "" } else { "s" })
+}
+
+/// What a new craft can be: its first part, the example its card shows, and a line on it.
+const KINDS: [(CraftKind, PartKind, &str, &str); 7] = [
     (
         CraftKind::Rocket,
         PartKind::Capsule,
+        "crew_launcher",
         "Stacks up from the pad, in stages",
     ),
     (
         CraftKind::Plane,
-        PartKind::Cockpit,
+        PartKind::Fuselage,
+        "prop_plane",
         "Wings, tail, wheels and a runway",
     ),
     (
         CraftKind::Car,
         PartKind::CarBody,
+        "coupe",
         "Four wheels and the test track",
     ),
     (
         CraftKind::Boat,
         PartKind::Hull,
+        "speedboat",
         "Hull, screw and the harbour basin",
     ),
     (
         CraftKind::Airship,
         PartKind::Envelope,
+        "airship",
         "Lighter than air, slow and huge",
     ),
     (
         CraftKind::Missile,
         PartKind::Seeker,
+        "missile",
         "Small, quick and guided",
     ),
     (
         CraftKind::Spaceship,
         PartKind::Truss,
+        "orbital_station",
         "Never lands: built for orbit",
     ),
 ];
@@ -1384,7 +1404,7 @@ fn craft_card(key: &str, d: &CraftDesign, action: String) -> El {
                 .with_style(|s| s.font_size(15.0).font_weight(700)),
         )
         .child(small(
-            format!("{} · {} parts", d.kind.name(), d.parts.len()),
+            format!("{} · {}", d.kind.name(), parts(d.parts.len())),
             12.0,
             DIM,
         ))
@@ -1420,7 +1440,7 @@ pub fn pop(ui: &CreatorUi, ed: &Editor, fl: &Flight, sky: usize) -> Vec<El> {
             1010.0,
             vec![
                 caption("Pick what it is. It starts from one part, and the shelf is on the left."),
-                flow(KINDS.iter().map(|(k, root, what)| {
+                flow(KINDS.iter().map(|(k, root, like, what)| {
                     El::new()
                         .class("card")
                         .on_click(format!("vc.new:{k:?}:{}", root.id()))
@@ -1433,7 +1453,7 @@ pub fn pop(ui: &CreatorUi, ed: &Editor, fl: &Flight, sky: usize) -> Vec<El> {
                                 .gap(3.0)
                                 .padding(10.0)
                         })
-                        .child(picture(&part_key(*root), 120.0, 112.0))
+                        .child(picture(&craft_key(like), 208.0, 117.0))
                         .child(
                             El::text(k.name())
                                 .pick_ignore()

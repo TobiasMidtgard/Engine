@@ -228,10 +228,14 @@ impl Editor {
         self.extra.clear();
         self.focus_shape();
         self.frames += 1;
-        self.symmetry = if self.design.kind.vertical() {
+        // New parts come in pairs on what is built in pairs. A bare rocket starts with single
+        // ones: two tanks on a capsule's sides are not what anyone means first.
+        self.symmetry = if !self.design.kind.vertical() {
+            Symmetry::MIRROR
+        } else if self.design.parts.iter().any(|p| p.symmetry.count > 1) {
             Symmetry::radial(2)
         } else {
-            Symmetry::MIRROR
+            Symmetry::radial(1)
         };
         self.changed();
     }

@@ -43,6 +43,7 @@ mod sections;
 mod shape;
 mod shots;
 mod structure;
+mod tailor;
 mod thumbs;
 mod tools;
 mod tunnel;

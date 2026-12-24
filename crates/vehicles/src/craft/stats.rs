@@ -233,14 +233,16 @@ fn rocket_stats(design: &CraftDesign, placed: &[Placed], s: &mut CraftStats) {
             mass_start: st.mass_start_kg,
         });
     }
-    s.delta_v_vac = s.stages.iter().map(|l| l.delta_v_vac).sum();
+    // (An empty sum is minus zero.)
+    s.delta_v_vac = s.stages.iter().map(|l| l.delta_v_vac).sum::<f32>() + 0.0;
     // Atmosphere for the first burning stage, vacuum above.
     s.delta_v_sl = s
         .stages
         .iter()
         .enumerate()
         .map(|(i, l)| if i == 0 { l.delta_v_sl } else { l.delta_v_vac })
-        .sum();
+        .sum::<f32>()
+        + 0.0;
     if let Some(first) = s.stages.first().cloned() {
         s.thrust_n = first.twr_sl * first.mass_start * G0;
         s.line("Lift-off TWR", format!("{:.2}", first.twr_sl));
@@ -248,6 +250,15 @@ fn rocket_stats(design: &CraftDesign, placed: &[Placed], s: &mut CraftStats) {
             s.warnings
                 .push("Lift-off thrust is less than the weight: it will not leave the pad.".into());
         }
+    } else if design.kind != CraftKind::Spaceship {
+        let engine = placed
+            .iter()
+            .any(|p| matches!(p.kind, PartKind::RocketEngine | PartKind::Booster));
+        s.warnings.push(if engine {
+            "The engine has no propellant: put a tank above it.".into()
+        } else {
+            "No engine: it stays on the ground.".into()
+        });
     }
     s.line("Delta-v (vacuum)", format!("{:.0} m/s", s.delta_v_vac));
     s.line("Delta-v (from the pad)", format!("{:.0} m/s", s.delta_v_sl));
@@ -327,8 +338,23 @@ fn rocket_stats(design: &CraftDesign, placed: &[Placed], s: &mut CraftStats) {
         let c = cp.0 / cp.1;
         s.col = Some(Vec3::new(0.0, c.y, 0.0));
         let margin = (s.com.y - c.y) / (2.0 * body_r);
-        s.line("Stability margin", format!("{margin:.1} calibers"));
+        let steered = placed
+            .iter()
+            .any(|p| p.kind == PartKind::RocketEngine && p.params.get("gimbal_deg") > 0.0);
+        let held = margin < 0.0 && steered;
+        s.line(
+            "Stability margin",
+            format!(
+                "{margin:.1} calibers{}",
+                if held { ", engines hold it" } else { "" }
+            ),
+        );
         s.num("stability_calibers", margin);
+        if margin < 0.0 && !steered && s.thrust_n > 0.0 {
+            s.warnings.push(
+                "Unstable: it will tumble. Add fins at the tail or an engine that swivels.".into(),
+            );
+        }
         if design_has_fins(placed) && margin < 1.0 {
             s.warnings.push(
                 "The centre of pressure is less than one caliber behind the centre of mass: \
@@ -436,7 +462,7 @@ fn plane_stats(placed: &[Placed], s: &mut CraftStats) {
         .iter()
         .max_by(|a, b| a.0.area.total_cmp(&b.0.area))
         .map(|a| a.0);
-    let area: f32 = horizontal.iter().map(|a| a.0.area).sum();
+    let area = horizontal.iter().map(|a| a.0.area).sum::<f32>() + 0.0;
     let w = s.mass_kg * G0;
     s.line("Wing area", format!("{area:.1} m²"));
     s.num("wing_area", area);
@@ -463,14 +489,21 @@ fn plane_stats(placed: &[Placed], s: &mut CraftStats) {
         s.line("Static margin", format!("{:.0} % MAC", margin * 100.0));
         s.num("static_margin", margin);
         if margin < 0.0 {
+            // Elevators or elevons.
+            let tail = placed
+                .iter()
+                .any(|p| p.kind == PartKind::Wing && matches!(p.params.choice("control"), 2 | 4));
             s.warnings.push(
-                "The neutral point is ahead of the centre of mass: it will pitch up and flip. \
-                 Move the wings back or weight forward."
-                    .into(),
+                if tail {
+                    "It will pitch up and flip: move the wings back or weight forward."
+                } else {
+                    "It will pitch up and flip: put a second wing at the tail."
+                }
+                .into(),
             );
         } else if margin > 0.4 {
             s.warnings
-                .push("Very nose heavy: it will need a lot of elevator to rotate.".into());
+                .push("Very nose heavy: slow to lift its nose. Move the wings forward.".into());
         }
         let flap: f32 = horizontal.iter().map(|a| a.1).fold(0.0, f32::max);
         let clmax = 1.35;
@@ -525,6 +558,17 @@ fn plane_stats(placed: &[Placed], s: &mut CraftStats) {
     s.thrust_n = thrust;
     if thrust > 0.0 {
         s.cot = Some(moment / thrust);
+    } else {
+        s.warnings.push("No engine: it can only glide.".into());
+    }
+    if !placed.iter().any(|p| {
+        matches!(
+            p.kind,
+            PartKind::Gear | PartKind::Wheel | PartKind::Float | PartKind::Hull
+        )
+    }) {
+        s.warnings
+            .push("No landing gear: it cannot roll down the runway.".into());
     }
     s.line(
         "Thrust",
@@ -587,6 +631,13 @@ fn car_stats(placed: &[Placed], s: &mut CraftStats) {
     if wheels.len() < 3 {
         s.warnings.push("A car needs at least three wheels.".into());
         return;
+    }
+    if !placed
+        .iter()
+        .any(|p| p.kind == PartKind::Wheel && p.params.flag("steer"))
+    {
+        s.warnings
+            .push("No wheel steers: turn Steers on for the front ones.".into());
     }
     let ground = wheels
         .iter()

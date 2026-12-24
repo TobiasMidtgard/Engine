@@ -18,6 +18,12 @@ use crate::tools::{Snap, Tools, snap_to};
 
 /// A free attach point nearer the cursor than this takes the part, logical pixels.
 const NODE_PX: f32 = 46.0;
+/// The same for parts that stack (tanks, engines, decouplers).
+const STACK_PX: f32 = 120.0;
+/// The same for a car's powertrain.
+const MOTOR_PX: f32 = 600.0;
+/// How far beside a part the cursor may be to still put something on it.
+const NEAR_PX: f32 = 22.0;
 
 /// What is in hand.
 #[derive(Debug, Clone)]
@@ -28,6 +34,8 @@ pub struct Held {
     base: CraftDesign,
     /// It was on the craft: the design before it was picked up.
     before: Option<CraftDesign>,
+    /// Straight off the shelf: it takes on the size and turn that suit where it goes.
+    fresh: bool,
     /// Picked up by dragging (let go to put it down) or by a click (click to put it down).
     pub by_drag: bool,
     /// Turned by hand while held (this part's frame), degrees.
@@ -74,6 +82,9 @@ pub fn take(ed: &mut Editor, tools: &mut Tools, kind: PartKind, by_drag: bool) {
         part.stage = Some(ed.design.last_stage().max(1));
     }
     hold(tools, vec![part], ed.design.clone(), None, by_drag);
+    if let Some(h) = tools.held.as_mut() {
+        h.fresh = true;
+    }
 }
 
 /// Hold a copy of `parts` (a pasted or duplicated piece).
@@ -123,7 +134,8 @@ fn hold(
     by_drag: bool,
 ) {
     let turn = parts.first().map_or(Vec3::ZERO, |p| {
-        if before.is_some() {
+        // A copy off a skin lies on the next one as it did on the first.
+        if before.is_some() || p.attach.node == "surface" {
             p.attach.rotation_deg
         } else {
             Vec3::ZERO
@@ -136,6 +148,7 @@ fn hold(
         parts,
         base,
         before,
+        fresh: false,
         by_drag,
         turn,
         flip,
@@ -318,7 +331,16 @@ fn find_spot(ed: &Editor, tools: &mut Tools, lens: &Lens, scale: f32, px: Vec2, 
     let kind = top.part;
     let mut open = Vec::new();
     let mut spot: Option<Spot> = None;
-    let mut near = NODE_PX * scale;
+    // What stacks is nearly always meant for an end: it jumps there from further off.
+    let mut near = scale
+        * if snapping && kind == PartKind::Motor {
+            // A powertrain has one place in a car, wherever on the body it is dropped.
+            MOTOR_PX
+        } else if snapping && kind.def().stack && kind != PartKind::Booster {
+            STACK_PX
+        } else {
+            NODE_PX
+        };
     if mode != Snap::Skin {
         // Two attach points at one place are a joint already.
         let points: Vec<(u32, u32, &'static str, Vec3)> = placed
@@ -364,8 +386,18 @@ fn find_spot(ed: &Editor, tools: &mut Tools, lens: &Lens, scale: f32, px: Vec2, 
         }
     }
     if spot.is_none() && mode != Snap::Nodes {
-        let (o, d) = lens.ray(px);
-        if let Some(hit) = tools.hulls.cast(placed, o, d, |_| false) {
+        // Just beside a thin wing or strut counts as on it.
+        let ring = (0..8).map(|i| {
+            let a = i as f32 * std::f32::consts::FRAC_PI_4;
+            px + Vec2::new(a.cos(), a.sin()) * NEAR_PX * scale
+        });
+        let hit = std::iter::once(px)
+            .chain(ring.take(if snapping { 8 } else { 0 }))
+            .find_map(|px| {
+                let (o, d) = lens.ray(px);
+                tools.hulls.cast(placed, o, d, |_| false)
+            });
+        if let Some(hit) = hit {
             let p = &placed[hit.placed];
             let local = p.to_local(hit.at);
             let (mut along, mut around, _) = locate(p.kind, &p.params, local);
@@ -378,7 +410,14 @@ fn find_spot(ed: &Editor, tools: &mut Tools, lens: &Lens, scale: f32, px: Vec2, 
                 // Round the body in even turns, along it in even steps from its end, and
                 // onto its middle and ends when near them.
                 if round {
-                    around = snap_to(around, angle).rem_euclid(360.0);
+                    // A wing goes straight out, up or down unless the cursor is well between.
+                    let square = snap_to(around, 90.0);
+                    around = if kind == PartKind::Wing && (around - square).abs() < 36.0 {
+                        square
+                    } else {
+                        snap_to(around, angle)
+                    }
+                    .rem_euclid(360.0);
                 }
                 let len = if round {
                     hi.y - lo.y
@@ -472,11 +511,18 @@ fn preview(held: &Held, ed: &Editor) -> Option<Preview> {
                     }
                 }
             }
+            if held.fresh {
+                crate::tailor::fit(top, s, ed);
+            }
             (held.base.clone(), Some(s.parent))
         }
         None if held.base.parts.is_empty() => {
             // The first part of a craft: it stands where a craft stands.
             top.attach = Attach::default();
+            if !ed.design.kind.vertical() && top.part.def().stack {
+                // What stands in a rocket lies in a plane, nose forward.
+                top.attach.rotation_deg = Vec3::new(-90.0, 0.0, 0.0);
+            }
             top.symmetry = Symmetry::NONE;
             (held.base.clone(), None)
         }
@@ -507,8 +553,11 @@ fn preview(held: &Held, ed: &Editor) -> Option<Preview> {
         ids.push(id);
     }
     // A part that hangs under wings lies along the craft while it floats.
-    let placed = craft::resolve(&design);
+    let mut placed = craft::resolve(&design);
     let top = *ids.first()?;
+    if held.fresh && held.spot.is_some() {
+        crate::tailor::level(&mut design, &mut placed, top);
+    }
     Some(Preview {
         design,
         placed,
@@ -596,6 +645,16 @@ pub fn put_down(ed: &mut Editor, tools: &mut Tools, over_ui: bool, again: bool) 
             ed.select(pv.top, false);
             tools.copy = 0;
             ed.note = format!("Put the {name} on.");
+            if held.fresh
+                && let Some(p) = ed.selected_part()
+                && p.part == PartKind::RocketEngine
+                && p.attach.node == "bottom"
+            {
+                ed.note = format!(
+                    "Put the {name} on. It pushes {:.0} kN, enough for what stands on it now.",
+                    p.param("thrust_kn")
+                );
+            }
             if first {
                 ed.frames += 1;
             }
@@ -604,6 +663,7 @@ pub fn put_down(ed: &mut Editor, tools: &mut Tools, over_ui: bool, again: bool) 
                 hold(tools, held.parts, base, None, false);
                 if let Some(h) = tools.held.as_mut() {
                     h.turn = held.turn;
+                    h.fresh = held.fresh;
                     h.flip = held.flip;
                 }
             }
@@ -729,6 +789,21 @@ mod tests {
         let want = ed.design.root().unwrap().param("radius");
         let r = tank.param("radius");
         assert!((r - want).abs() < 0.02, "{r} for {want}");
+        // An engine under it lifts it, tank and all.
+        assert!(ed.stats.warnings.iter().any(|w| w.starts_with("No engine")));
+        let foot = ed.placed.iter().find(|p| p.kind == PartKind::Tank).unwrap();
+        let end = geometry::nodes(foot.kind, &foot.params)
+            .into_iter()
+            .find(|n| n.name == "bottom")
+            .unwrap();
+        let px = l.px(foot.to_craft(end.pos)).unwrap();
+        take(&mut ed, &mut tools, PartKind::RocketEngine, false);
+        carry(&mut ed, &mut tools, &l, 1.0, px, false, false);
+        put_down(&mut ed, &mut tools, false, false);
+        let twr = ed.stats.stages[0].twr_sl;
+        assert!((1.3..1.7).contains(&twr), "{twr}");
+        assert!(ed.stats.warnings.is_empty(), "{:?}", ed.stats.warnings);
+        ed.undo();
         ed.undo();
         assert_eq!(ed.design.parts.len(), 1);
     }
@@ -779,6 +854,65 @@ mod tests {
         assert_eq!(ed.design.parts.len(), 1);
         ed.undo();
         assert_eq!(ed.design, whole);
+    }
+
+    /// A plane from a bare body: each part dropped from the shelf comes made for its place, and
+    /// what comes out has nothing left to warn about.
+    #[test]
+    fn a_plane_built_from_the_shelf_flies() {
+        use engine_vehicles::craft::presets;
+        let mut ed = Editor::new("heavy_launcher");
+        let mut d = CraftDesign::new("t", craft::CraftKind::Plane);
+        d.add(presets::prop_plane().root().unwrap().clone(), None);
+        ed.replace(d);
+        let body = ed.placed[0].clone();
+        let mut tools = Tools::new();
+        let mut drop = |ed: &mut Editor, kind, eye: DVec3, at: Vec3| {
+            take(ed, &mut tools, kind, false);
+            let l = lens(eye, DVec3::ZERO);
+            let px = l.px(at).unwrap();
+            carry(ed, &mut tools, &l, 1.0, px, false, false);
+            assert!(tools.held.as_ref().unwrap().spot.is_some(), "{kind:?}");
+            put_down(ed, &mut tools, false, false);
+            ed.selected.unwrap()
+        };
+        let skin = |along: f32, around: f32| {
+            body.to_craft(geometry::surface(body.kind, &body.params, along, around).0)
+        };
+        let (above, below) = (DVec3::new(14.0, 9.0, 3.0), DVec3::new(14.0, -9.0, 3.0));
+        let wing = drop(&mut ed, PartKind::Wing, above, skin(0.8, 0.0));
+        let tail = drop(&mut ed, PartKind::Wing, above, skin(0.1, 0.0));
+        let fin = drop(&mut ed, PartKind::Wing, above, skin(0.1, 270.0));
+        let nose = drop(&mut ed, PartKind::Propeller, above, skin(1.0, 0.0));
+        let front = drop(&mut ed, PartKind::Gear, below, skin(0.9, 90.0));
+        let q = ed.placed.iter().find(|q| q.source == wing).unwrap().clone();
+        let root = q.to_craft(Vec3::new(1.2, 0.0, 0.3));
+        let main = drop(&mut ed, PartKind::Gear, above, root);
+        let get = |id: u32| ed.design.part(id).unwrap().clone();
+        for (id, control, copies) in [(wing, 1.0, 2), (tail, 2.0, 2), (fin, 3.0, 1)] {
+            let p = get(id);
+            assert_eq!(p.param("control"), control, "{p:?}");
+            assert_eq!(p.symmetry.copies(), copies, "{p:?}");
+        }
+        assert_eq!(get(nose).attach.node, "top");
+        assert_eq!(get(front).param("steer"), 1.0);
+        assert_eq!(get(main).param("steer"), 0.0);
+        let feet: Vec<f32> = ed
+            .placed
+            .iter()
+            .filter(|q| q.kind == PartKind::Gear)
+            .map(|q| q.craft_bounds().0.y)
+            .collect();
+        assert_eq!(feet.len(), 3);
+        assert!(feet.iter().all(|y| (y - feet[0]).abs() < 0.03), "{feet:?}");
+        let (lo, _) = craft::resolve::bounds(&ed.placed);
+        assert!((lo.y - feet[0]).abs() < 0.05, "stands on its wheels: {lo}");
+        assert!(
+            ed.stats.warnings.is_empty(),
+            "{:?} {:?}",
+            ed.stats.warnings,
+            ed.stats.lines
+        );
     }
 
     /// A booster picked off one of two decouplers stays two wherever it goes, and is one
