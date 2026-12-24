@@ -323,6 +323,10 @@ pub struct StoryWorld {
     /// lambing fold (the places files' `candlemas`, [`crate::candlemas`]).
     #[serde(skip)]
     pub candlemas: crate::candlemas::CandlemasDefs,
+    /// Lady Day and Easter: the spring sowing, the boon harrow, the rooks and the Easter
+    /// eggs (the places files' `lady_day`, [`crate::lady_day`]).
+    #[serde(skip)]
+    pub lady_day: crate::lady_day::LadyDayDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -399,6 +403,7 @@ impl StoryWorld {
         self.martinmas = crate::martinmas::MartinmasDefs::default();
         self.christmas = crate::christmas::ChristmasDefs::default();
         self.candlemas = crate::candlemas::CandlemasDefs::default();
+        self.lady_day = crate::lady_day::LadyDayDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -470,6 +475,8 @@ impl StoryWorld {
                     christmas: crate::christmas::ChristmasDefs,
                     #[serde(default)]
                     candlemas: crate::candlemas::CandlemasDefs,
+                    #[serde(default)]
+                    lady_day: crate::lady_day::LadyDayDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -502,6 +509,7 @@ impl StoryWorld {
                             martinmas,
                             christmas,
                             candlemas,
+                            lady_day,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -527,6 +535,7 @@ impl StoryWorld {
                             self.martinmas.extend(martinmas);
                             self.christmas.extend(christmas);
                             self.candlemas.extend(candlemas);
+                            self.lady_day.extend(lady_day);
                             places
                         }
                     };

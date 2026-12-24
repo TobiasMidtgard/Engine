@@ -1,0 +1,97 @@
+{
+  "id": "the_spring_sowing",
+  "title": "The Spring Sowing",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Oats and barley were \"the spring or etch corn\", sown with \"customary ploughing and harrowing services ... in winter and spring\" (VCH Wilts iv); behind the harrow a slinger keeps the crows off (Luttrell Psalter f.171; research §84). The boon harrow and the rooks on Lady Day (lady_day.rs, Round 78).",
+  "start_on": {
+    "event": "ld_asked"
+  },
+  "roles": [
+    {
+      "id": "hayward",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "ld_asked": "lady_day.rs: the player said they'd help with the spring sowing",
+    "ld_began": "lady_day.rs: the sowing began",
+    "ld_station": "lady_day.rs: the last station reached",
+    "ld_kept": "lady_day.rs: how many stations the player was at",
+    "ld_harrow": "lady_day.rs: \"\", seen, lent, hired, hand, passed",
+    "ld_crows": "lady_day.rs: \"\", seen, slung, paid, missed, left, passed",
+    "ld_field": "lady_day.rs: the spring field come harvest, \"\", sown, thin",
+    "ld_ended": "lady_day.rs: Easter is over"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. On Lady Day the spring field is sown with oats and barley and harrowed behind the sower. {hayward} wants another pair of hands.",
+      "objectives": [
+        {
+          "text": "Help sow and harrow the spring field on Lady Day",
+          "at": "lady_day.field",
+          "done_when": "($ld_harrow or \"\") != \"\" and ($ld_harrow or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "rooks",
+          "when": "($ld_harrow or \"\") != \"\" and ($ld_harrow or \"\") != \"seen\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "rooks",
+      "log": "STAND-IN. Rooks down on the sown strips, and the crow-keeper asleep under the hedge.",
+      "objectives": [
+        {
+          "text": "Keep the rooks off the seed",
+          "at": "lady_day.field",
+          "done_when": "($ld_crows or \"\") != \"\" and ($ld_crows or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "sown",
+          "when": "($ld_field or \"\") == \"sown\""
+        },
+        {
+          "to": "thin",
+          "when": "($ld_field or \"\") == \"thin\""
+        }
+      ],
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "id": "sown",
+      "complete": true,
+      "log": "STAND-IN. The spring field sown, harrowed and kept from the rooks.",
+      "position": [
+        880,
+        -40
+      ]
+    },
+    {
+      "id": "thin",
+      "fail": true,
+      "log": "STAND-IN. The spring field will come up thin: a strip unsown, or the rooks had the seed.",
+      "position": [
+        880,
+        40
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

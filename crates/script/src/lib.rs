@@ -375,6 +375,7 @@ pub mod guild;
 pub mod harvest;
 #[cfg(feature = "hotpatch")]
 pub mod hotpatch;
+pub mod lady_day;
 pub mod lines;
 pub mod live;
 pub mod loose_ends;
@@ -776,6 +777,7 @@ impl Plugin for ScriptPlugin {
         martinmas::register(app);
         christmas::register(app);
         candlemas::register(app);
+        lady_day::register(app);
         standing::register(app);
     }
 }

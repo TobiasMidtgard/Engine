@@ -1,0 +1,69 @@
+{
+  "id": "the_easter_eggs",
+  "title": "The Easter Eggs",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Food rents at Easter: \"At Easter, two thousand one hundred eggs\" from Frindsbury's 21 yokes (Rochester, c.1235), \"300 eggs at Easter\" from a hide at Walton (1297), and at Collingbourne Ducis \"an Easter payment called 'rental penny'\" (VCH Wilts iv; research §84). The eggs at the court under the oak (lady_day.rs, Round 78).",
+  "start_on": {
+    "event": "ld_eggs"
+  },
+  "roles": [
+    {
+      "id": "house",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "ld_eggs": "lady_day.rs: \"\", seen, given, pleaded, distrained, passed"
+  },
+  "start": "eggs",
+  "stages": [
+    {
+      "id": "eggs",
+      "log": "STAND-IN. A score of eggs a house at Easter, and the fox had {house}'s hens in Lent.",
+      "objectives": [
+        {
+          "text": "Be at the Easter court under the oak",
+          "at": "michaelmas.court",
+          "done_when": "($ld_eggs or \"\") != \"\" and ($ld_eggs or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "kept",
+          "when": "($ld_eggs or \"\") == \"given\" or ($ld_eggs or \"\") == \"pleaded\""
+        },
+        {
+          "to": "taken",
+          "when": "($ld_eggs or \"\") == \"distrained\" or ($ld_eggs or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "kept",
+      "complete": true,
+      "log": "STAND-IN. {house}'s eggs were made good, or let stand till Michaelmas.",
+      "position": [
+        440,
+        -40
+      ]
+    },
+    {
+      "id": "taken",
+      "fail": true,
+      "log": "STAND-IN. The reeve took {house}'s pot for the eggs short.",
+      "position": [
+        440,
+        40
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 10
+  },
+  "track": true
+}

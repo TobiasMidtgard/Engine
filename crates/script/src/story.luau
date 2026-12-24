@@ -2255,6 +2255,53 @@ local CM_ASKS: { [string]: { string } } = {
 	is_cm_horse_owner = { "is_cm_horse_owner", "b" },
 }
 
+local LD_GLOBAL: { [string]: { string } } = {
+	ld_asking = { "ld_asking", "b" },
+	ld_asked = { "ld_asked", "b" },
+	ld_day = { "ld_day", "b" },
+	ld_season = { "ld_season", "b" },
+	ld_easter = { "ld_easter", "b" },
+	ld_ended = { "ld_ended", "b" },
+	ld_reeve = { "ld_reeve", "t" },
+	ld_hayward = { "ld_hayward", "t" },
+	ld_horse_owner = { "ld_horse_owner", "t" },
+	ld_stable = { "ld_stable", "t" },
+	ld_poor = { "ld_poor", "t" },
+	ld_crow_keeper = { "ld_crow_keeper", "t" },
+	ld_short_house = { "ld_short_house", "t" },
+	ld_penny_house = { "ld_penny_house", "t" },
+	ld_amerced = { "ld_amerced", "t" },
+	ld_sow_h = { "ld_sow_h", "n" },
+	ld_harrow_h = { "ld_harrow_h", "n" },
+	ld_crows_h = { "ld_crows_h", "n" },
+	ld_eggs_h = { "ld_eggs_h", "n" },
+	ld_hire = { "ld_hire", "n" },
+	ld_seed_price = { "ld_seed_price", "n" },
+	ld_wage = { "ld_wage", "n" },
+	ld_eggs_due = { "ld_eggs_due", "n" },
+	ld_eggs_have = { "ld_eggs_have", "n" },
+	ld_egg_price = { "ld_egg_price", "n" },
+	ld_grudge = { "ld_grudge", "b" },
+	ld_seed = { "ld_seed", "t" },
+	ld_harrow = { "ld_harrow", "t" },
+	ld_bare = { "ld_bare", "b" },
+	ld_crows = { "ld_crows", "t" },
+	ld_field = { "ld_field", "t" },
+	ld_eggs = { "ld_eggs", "t" },
+	ld_eggs_kept = { "ld_eggs_kept", "b" },
+	ld_hard_reeve = { "ld_hard_reeve", "b" },
+	ld_kept_n = { "ld_kept_n", "n" },
+}
+
+local LD_ASKS: { [string]: { string } } = {
+	is_ld_reeve = { "is_ld_reeve", "b" },
+	is_ld_hayward = { "is_ld_hayward", "b" },
+	is_ld_horse_owner = { "is_ld_horse_owner", "b" },
+	is_ld_poor = { "is_ld_poor", "b" },
+	is_ld_crow_keeper = { "is_ld_crow_keeper", "b" },
+	is_ld_short_house = { "is_ld_short_house", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2571,6 +2618,16 @@ function Ops:call(name: string, ...: any): any
 		local row = CM_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("candlemas", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif LD_GLOBAL[name] ~= nil then
+		local row = LD_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("lady_day", nil, what), row[2])
+	elseif LD_ASKS[name] ~= nil then
+		local row = LD_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("lady_day", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4607,6 +4664,43 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 		return c:service(
 			"story.candlemas",
 			{ act = "count", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	-- Lady Day and Easter (Round 78, lady_day.rs): `<<ld_ask>>` the player said they'd help with
+	-- the spring sowing; `<<ld_on_seed lend pass>>` (or lend fail, buy, tell, leave) at the
+	-- sowing; `<<ld_on_harrow ask pass>>` (or ask fail, hire, hand) at the harrow;
+	-- `<<ld_on_crows sling pass>>` (or sling fail, pay, leave) on the sown strips;
+	-- `<<ld_on_eggs give>>` (or plead pass, plead fail, leave) at the Easter court. ok() false and
+	-- why() when not.
+	ld_ask = function(c): any
+		return c:service("story.lady_day", { act = "ask" }, false)
+	end,
+	ld_on_seed = function(c, how: any, pass: any): any
+		return c:service(
+			"story.lady_day",
+			{ act = "seed", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	ld_on_harrow = function(c, how: any, pass: any): any
+		return c:service(
+			"story.lady_day",
+			{ act = "harrow", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	ld_on_crows = function(c, how: any, pass: any): any
+		return c:service(
+			"story.lady_day",
+			{ act = "crows", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	ld_on_eggs = function(c, how: any, pass: any): any
+		return c:service(
+			"story.lady_day",
+			{ act = "eggs", how = text_of(how), pass = text_of(pass) == "pass" },
 			false
 		)
 	end,

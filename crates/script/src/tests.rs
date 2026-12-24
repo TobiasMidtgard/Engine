@@ -20,6 +20,7 @@ mod christmas;
 mod constable;
 mod curfew;
 mod harvest;
+mod lady_day;
 mod martinmas;
 mod michaelmas;
 mod necromancer;

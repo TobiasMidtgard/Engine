@@ -1,0 +1,69 @@
+{
+  "id": "the_seed_corn",
+  "title": "The Seed Corn",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The hayward \"ought to sow the lands, and be over the plowers and harrowers at the time of each sowing\", and the steward knew \"how much wheat, rye, barley, oats ... one ought by right to sow in each acre\" (Walter of Henley, c.1275; research §84). On Lady Day a house that ate its seed corn in Lent (lady_day.rs, Round 78).",
+  "start_on": {
+    "event": "ld_sow"
+  },
+  "roles": [
+    {
+      "id": "poor",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "ld_seed": "lady_day.rs: \"\", seen, lent, bought, told, unsown, passed"
+  },
+  "start": "seed",
+  "stages": [
+    {
+      "id": "seed",
+      "log": "STAND-IN. {poor} has no seed for their strip on the spring field: they ate it in Lent.",
+      "objectives": [
+        {
+          "text": "See {poor}'s strip sown",
+          "at": "lady_day.field",
+          "done_when": "($ld_seed or \"\") != \"\" and ($ld_seed or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "sown",
+          "when": "($ld_seed or \"\") == \"lent\" or ($ld_seed or \"\") == \"bought\""
+        },
+        {
+          "to": "bare",
+          "when": "($ld_seed or \"\") == \"told\" or ($ld_seed or \"\") == \"unsown\" or ($ld_seed or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "sown",
+      "complete": true,
+      "log": "STAND-IN. {poor}'s strip was sown with the rest, and nobody the wiser.",
+      "position": [
+        440,
+        -40
+      ]
+    },
+    {
+      "id": "bare",
+      "fail": true,
+      "log": "STAND-IN. {poor}'s strip was left bare, or sown from the lord's granary and {poor} amerced for it.",
+      "position": [
+        440,
+        40
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 10
+  },
+  "track": true
+}

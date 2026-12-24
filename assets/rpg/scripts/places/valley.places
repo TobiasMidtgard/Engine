@@ -162,6 +162,7 @@
     { "id": "candlemas.mead", "name": "the common meadow", "kind": "meadow", "region": "the Valley", "at": [66, 0, -160], "radius": 12 },
     { "id": "candlemas.gap", "name": "the gap in the meadow hedge", "kind": "hedge", "region": "the Valley", "at": [80, 0, -152], "radius": 4 },
     { "id": "candlemas.fold", "name": "the lambing fold", "kind": "fold", "region": "the Valley", "at": [92, 0, -140], "radius": 6 },
+    { "id": "lady_day.field", "name": "the spring field", "kind": "field", "region": "the Valley", "at": [132, 0, -48], "radius": 10 },
     { "id": "hollowfang_den", "name": "Hollowfang Den", "kind": "cave", "keywords": ["wolves"], "region": "the Valley", "at": [114, 0, -262], "radius": 22 },
     { "id": "hollowfang_den.mouth", "name": "the den's mouth", "kind": "mouth", "region": "the Valley", "at": [114.5, 0, -244.5], "radius": 4 },
     { "id": "smugglers_cut", "name": "the Smugglers' Cut", "kind": "cave", "keywords": ["smugglers"], "region": "the Valley", "at": [168, 0, -260], "radius": 24 },
@@ -508,6 +509,21 @@
         ],
         "houses": ["Cobb Marsh", "Orm Saddler", "Corin Wainer", "Wenna Kell", "Gerda Lowe", "Garr Holm"],
         "ewes": 30, "lambs": 11, "truss": 2, "pound": 1
+      },
+      // Lady Day and Easter (lady_day.rs, Round 78): story day 369 (25 March), Easter 385. The
+      // spring field is a STAND-IN site.
+      "lady_day": {
+        "reeve": "Aldous Penn", "hayward": "Lark Marsh", "horse_owner": "Ostrow", "stable": "Pim Hale",
+        "poor": "Gerda Lowe", "crow_keeper": "Kit Fenn", "short_house": "Garr Holm", "penny_house": "Orm Saddler",
+        "day": 369, "easter": 385, "ask_days": 2,
+        "stations": [
+          { "kind": "sow", "id": "ld_sow", "at": "lady_day.field", "name": "the sowing of the spring field", "h": 8 },
+          { "kind": "harrow", "id": "ld_harrow", "at": "lady_day.field", "name": "the boon harrow", "h": 9 },
+          { "kind": "crows", "id": "ld_crows", "at": "lady_day.field", "name": "the rooks on the sown strips", "h": 11 },
+          { "kind": "eggs", "id": "ld_eggs", "at": "michaelmas.court", "name": "the Easter eggs under the oak", "h": 10 }
+        ],
+        "houses": ["Cobb Marsh", "Corin Wainer", "Wenna Kell", "Gerda Lowe"],
+        "hire": 2, "seed": 1, "wage": 1, "eggs": 20, "short": 15, "egg_price": 1
       },
       "strangers": {
     "locals": ["valley_hand"],

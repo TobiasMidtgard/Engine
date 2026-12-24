@@ -1,0 +1,245 @@
+// Lady Day and Easter (lady_day.rs, Round 78). Oats and barley were "the spring or etch corn",
+// and the virgaters owed "customary ploughing and harrowing services for a few days in the year
+// in winter and spring" (VCH Wilts iv). The hayward "ought to sow the lands, and be over the
+// plowers and harrowers at the time of each sowing" (Walter of Henley, c.1275); behind the
+// harrow a slinger kept the crows off (Luttrell Psalter f.171). At Easter the tenants brought
+// eggs: "At Easter, two thousand one hundred eggs" from Frindsbury's 21 yokes (Rochester,
+// c.1235), and at Collingbourne Ducis "an Easter payment called 'rental penny'".
+// ld_asking(), ld_asked(), ld_day(), ld_season(), ld_easter(), ld_ended(), ld_reeve(),
+// ld_hayward(), ld_horse_owner(), ld_stable(), ld_poor(), ld_crow_keeper(), ld_short_house(),
+// ld_penny_house(), ld_amerced(), ld_sow_h(), ld_harrow_h(), ld_crows_h(), ld_eggs_h(),
+// ld_hire(), ld_seed_price(), ld_wage(), ld_eggs_due(), ld_eggs_have(), ld_egg_price(),
+// ld_grudge(), ld_seed(), ld_harrow(), ld_bare(), ld_crows(), ld_field(), ld_eggs(),
+// ld_eggs_kept(), ld_hard_reeve(), ld_kept_n(); of the speaker is_ld_reeve(), is_ld_hayward(),
+// is_ld_horse_owner(), is_ld_poor(), is_ld_crow_keeper(), is_ld_short_house().
+// `<<ld_ask>>`, `<<ld_on_seed lend pass>>` (or lend fail, buy, tell, leave), `<<ld_on_harrow
+// ask pass>>` (or ask fail, hire, hand), `<<ld_on_crows sling pass>>` (or sling fail, pay,
+// leave), `<<ld_on_eggs give>>` (or plead pass, plead fail, leave).
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------- the asking
+
+title: LdAsks
+topic: About Lady Day...
+when: is_ld_hayward() and ld_asking()
+---
+_: Lady Day, and the spring field's to be sown. Oats and barley, the etch corn. #line:d081a3d4
+_: I sow at {ld_sow_h()}, the harrow comes behind me, and then it's the rooks or us. Another pair of hands would help. #line:300a65cc
+-> I'll come and help with the sowing. #line:1894f5b6
+    <<ld_ask>>
+    _: Good. Wear something you don't mind the field on. #line:4cdac1b3
+-> Why does the hayward sow? #line:eca51b19
+    _: Because the hayward knows how thick to throw it. Four bushels of oats to the acre, no more, no less. #line:aa30b2de
+    <<ld_ask>>
+    _: Throw it thin and the weeds have the field. Throw it thick and the lord's granary is short. Come and see. #line:bafcf1aa
+-> What's the harrow for? #line:df21d0f6
+    _: To cover the seed. Seed that lies on top is the rooks' dinner. #line:41e10912
+    <<ld_ask>>
+    _: Come on the day. You'll see how fast they find it. #line:be4f5eea
+===
+title: LdCrowTalk
+topic: What does a crow-keeper do?
+when: is_ld_crow_keeper() and ld_season()
+---
+_: Stand in the field from first light with a sling and a bag of stones, and shout. #line:6d6f93e1
+_: A penny a day for the week the seed's in, if anyone pays it. Mostly they don't. #line:e67aad0b
+===
+title: LdEggTalk
+topic: What's owed at Easter?
+when: is_ld_reeve() and ld_season()
+---
+_: A score of eggs a house at Easter, brought to the court under the oak. That's the custom, and it's on the roll. #line:08bdd042
+_: A house with no hens pays the rental penny for them instead. #line:a7cfed95
+===
+
+// -------------------------------------------------------------------------------- the seed
+
+title: LdSowOpen
+---
+_: Lady Day. Four bushels to the acre, and the harrow behind me. #line:25b4dfb6
+===
+title: LdNoSeed
+---
+_: There's nothing for my strip. We ate the seed corn in Lent. There was nothing else to eat. #line:e29c0c8c
+===
+title: LdSeed
+---
+_: {ld_poor()} has no seed for their strip. They ate it in Lent, and half the vill did the same and won't say. #line:a6c54407
+-> Lend it from the lord's granary. I'll answer for it at harvest. #check:persuasion:9 #line:66950d0c
+    <<if passed()>>
+        <<ld_on_seed lend pass>>
+        _: On your word, then. A bushel, and a bushel back at harvest. #line:c5ae2d2a
+    <<else>>
+        <<ld_on_seed lend fail>>
+        _: It's the lord's seed, not mine to lend. The reeve will have to know. #line:a9cd4d13
+    <<endif>>
+-> I'll buy them a bushel. {ld_seed_price()} penny. #line:304e8458
+    <<ld_on_seed buy>>
+    _: That's a strip sown that would have stood bare. #line:ec240ae8
+-> Tell the reeve. #line:b2538eb6
+    <<ld_on_seed tell>>
+    _: The reeve will sow it from the granary, and amerce them for it. #line:789dc152
+-> Say nothing. #line:60fafad4
+    <<ld_on_seed leave>>
+    _: Then it stands bare, and the thistles have it. #line:f9af3b2d
+===
+title: LdSeedLent
+---
+_: I won't forget it. Not at harvest, and not after. #line:8bc1eaea
+===
+title: LdSeedTold
+---
+_: Sown from the lord's granary, and you're in the court roll for it. #line:02681e69
+===
+title: LdSeedNone
+---
+_: Well. Thistles grow without seed. #line:d5810865
+===
+
+// ------------------------------------------------------------------------------ the harrow
+
+title: LdHarrowOpen
+---
+_: The harrow behind the sower, before the rooks have it. {ld_horse_owner()}'s horse draws it, as every spring. #line:eb82a153
+===
+title: LdHorseLent
+---
+_: Take it. Mind the tines on the turn. #line:3c514518
+===
+title: LdHorseGrudge
+---
+<<if cm_horse() == "pound">>
+    _: A penny to the pinfold for my horse at Candlemas, and now you want it for your harrow? #line:b91e4c58
+<<else>>
+    _: You drove my horse off the meadow at Candlemas. Harrow with your teeth. #line:2cb5cb6f
+<<endif>>
+===
+title: LdHarrow
+---
+_: {ld_horse_owner()} won't lend the horse, and the seed's lying on top for every rook in the Valley. #line:58f0b835
+-> I'll ask {ld_horse_owner()} myself. #check:persuasion:9 #line:6ca64674
+    <<if passed()>>
+        <<ld_on_harrow ask pass>>
+        _: Well, the horse is coming. Whatever you said, say it again next year. #line:566560fc
+    <<else>>
+        <<ld_on_harrow ask fail>>
+        _: No. Then it's rakes. #line:fa4b4790
+    <<endif>>
+-> I'll hire {ld_stable()}'s horse for the day. {ld_hire()} pence. #line:a1de4b44
+    <<ld_on_harrow hire>>
+    _: Done, and the harrow goes on now. #line:6819c748
+-> We'll harrow it by hand. #line:b3dd0f36
+    <<ld_on_harrow hand>>
+    _: Rakes, then. It'll be noon before it's covered. #line:d761e349
+===
+title: LdHorseRelents
+---
+_: Take it, then. But I want it back fed. #line:2f8efce9
+===
+title: LdHorseHired
+---
+_: A hired horse on the boon harrow. There's a first. #line:2cb9d8d0
+===
+title: LdRakes
+---
+_: Rakes, all of you. Every clod broken and every seed under. #line:c790b940
+===
+
+// ------------------------------------------------------------------------------- the rooks
+
+title: LdRooksOpen
+---
+_: Rooks on the oats. Where's that crow-keeper? #line:c107d7d0
+===
+title: LdSeedBare
+---
+_: Raked by hand, and half the seed's still lying on top. They'll have a feast. #line:f556201a
+===
+title: LdCrowerAsleep
+---
+_: Mm? I was up before the light. I only shut my eyes. #line:dbe81ed9
+===
+title: LdCrows
+---
+_: There must be forty of them, and {ld_crow_keeper()} asleep under the hedge. Every one of those is a seed that won't come up. #line:5c4471c5
+-> Give me the sling. #check:bows:9 #line:5d75d223
+    <<if passed()>>
+        <<ld_on_crows sling pass>>
+        _: Between two of them! Look at them go. #line:0dca457f
+    <<else>>
+        <<ld_on_crows sling fail>>
+        _: Over the hedge, and they didn't even look up. #line:34ac7394
+    <<endif>>
+-> I'll pay {ld_crow_keeper()} for the week. {ld_wage()} penny. #line:c5e4d955
+    <<ld_on_crows pay>>
+    _: A penny for the week, and awake for it. #line:19ee2945
+-> Rooks have to eat too. #line:31edb012
+    <<ld_on_crows leave>>
+    _: They'll eat at harvest, then, out of a thin strip. #line:24e69cf7
+===
+title: LdSlung
+---
+_: That was a good stone. Can I have my sling back? #line:775944fa
+===
+title: LdMissed
+---
+_: You have to let go at the top. #line:4a99e9ba
+===
+title: LdCrowerPaid
+---
+_: A penny! I'll be out here every morning before they are. #line:2550f7e1
+===
+
+// -------------------------------------------------------------------------------- the eggs
+
+title: LdEggsOpen
+---
+_: Easter, and a score of eggs a house, as it stands on the roll. #line:989b98bf
+===
+title: LdRentalPenny
+---
+_: No hens at the saddler's, same as Christmas. Here's the rental penny for the eggs. #line:a4d94660
+===
+title: LdGapAmerced
+---
+_: And {ld_amerced()}, for the gap in the meadow hedge at Candlemas. Three pence. #line:dfc81177
+===
+title: LdFoxHens
+---
+_: The fox had my hens in Lent. {ld_eggs_have()} eggs, that's what there is. #line:86600b87
+===
+title: LdEggsHard
+---
+_: Short is short. I'll have something of yours for the rest. #line:41cc8120
+===
+title: LdEggs
+---
+_: {ld_short_house()} brings {ld_eggs_have()} eggs of the {ld_eggs_due()}. The fox, they say. The roll doesn't know any foxes. #line:b693cb02
+-> I'll make up the score. {ld_egg_price()} penny at the market. #line:ee415f23
+    <<ld_on_eggs give>>
+    _: A score, then. The roll's satisfied. #line:d7c361ab
+-> Let it stand till Michaelmas. The fox is no fault of theirs. <<if not ld_hard_reeve()>> #check:persuasion:9 #line:2adee6ab
+    <<if passed()>>
+        <<ld_on_eggs plead pass>>
+        _: Till Michaelmas, then. Pullets lay by summer. #line:a0119289
+    <<else>>
+        <<ld_on_eggs plead fail>>
+        _: The roll says a score. I'll take something for the rest. #line:8011c546
+    <<endif>>
+-> It's the reeve's business. #line:ab3f8084
+    <<ld_on_eggs leave>>
+    _: Then I'll take the pot for them. #line:bec593e4
+===
+title: LdEggsGiven
+---
+_: That's my eggs paid for, and I didn't even lay them. #line:b202b2f6
+===
+title: LdEggsPleaded
+---
+_: Till Michaelmas. Mark it on the roll. #line:e6db7cfd
+===
+title: LdDistrained
+---
+_: The pot, then, till the eggs are paid. #line:63e66e99
+===
