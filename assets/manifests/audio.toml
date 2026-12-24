@@ -13431,3 +13431,29 @@ sha256 = "184142979c57ea511f0c3f6e21a740a092a14f35eb4eeabce41780a73e1fbfef"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Vrymaa/sounds/770085/"
 author = "Vrymaa"
+
+# Steps on sand, metal and ice, and a dog on hard floors
+# Footsteps (footsteps/metal): Running on a metal plate.
+[[file]]
+path = "audio/footsteps/metal/oilcan03_786977.ogg"
+url = "https://cdn.freesound.org/previews/786/786977_15749354-hq.ogg"
+sha256 = "9dd951bfb69a89a23d6d0de677cdd93c1e7c3c41cfe7b125a47958f7187ec166"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Oilcan03/sounds/786977/"
+author = "Oilcan03"
+# Footsteps (footsteps/metal): Boots walking on metal.
+[[file]]
+path = "audio/footsteps/metal/alec_mackay_463666.ogg"
+url = "https://cdn.freesound.org/previews/463/463666_6551032-hq.ogg"
+sha256 = "dbd3b6a60cbd8a4617fc31a94ffee396d9f3460f55d2743c345ca9756ddd4bdc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alec_mackay/sounds/463666/"
+author = "alec_mackay"
+# Footsteps (footsteps/ice): Trainers running on thin cracked ice over gravel.
+[[file]]
+path = "audio/footsteps/ice/inspectorj_416967.ogg"
+url = "https://cdn.freesound.org/previews/416/416967_5121236-hq.ogg"
+sha256 = "9e2b04aaea29bef3bf7a020c9cef175758709252716b7ff2bb42da0a07fa1866"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/416967/"
+author = "InspectorJ"
