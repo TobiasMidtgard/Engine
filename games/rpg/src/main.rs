@@ -104,6 +104,7 @@ mod map;
 mod mill;
 mod mirror;
 mod notices;
+mod onguard;
 mod owned;
 mod party;
 mod patrols;
@@ -448,6 +449,7 @@ fn main() {
     cries::register(&mut app);
     goodturns::register(&mut app);
     goodword::register(&mut app);
+    onguard::register(&mut app);
     limewashing::register(&mut app);
     washday::register(&mut app);
     alehouse::register(&mut app);

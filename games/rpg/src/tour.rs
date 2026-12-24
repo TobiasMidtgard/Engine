@@ -13747,6 +13747,114 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: Some(|w| log_goodword(w, "651")),
         },
+        Step {
+            name: "660_a_quiet_night_in_the_lane",
+            // Round 75, thieves about. Before: a weekday night in the West End, the houses gone
+            // dark but for a lamp or two, the doors on the latch.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dining::get_up(w, h);
+                }
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                *w.resource_mut::<crate::onguard::OnGuard>() = Default::default();
+                to_weekday(w, 23.3, 2);
+                homecomers(w);
+                night_lane(w);
+            },
+            frames: 60,
+            check: Some(|w| log_onguard(w, "660")),
+        },
+        Step {
+            name: "661_thieves_about_on_the_board",
+            // Next morning: a chest found robbed at the Holms' and a purse cut at the market,
+            // two in a week, and the reeve's notice is up on Halfbell's board: "Thieves about".
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 10.0);
+                for id in [
+                    "dunmore_hands",
+                    "hollowfang_bounty",
+                    "smugglers_bounty",
+                    "barrow_bounty",
+                    "grey_mare",
+                ] {
+                    call(w, "game.notice", json!({"id": id, "remove": true}));
+                }
+                crate::onguard::heard_of(w, "theft_found", "westend.holm");
+                crate::onguard::heard_of(w, "cut_purse", "purse");
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-17.6, 0.0, 4.9],
+                    [1.0, 0.0, 0.45],
+                    2.4,
+                );
+                do_soon(w, 6, |w| {
+                    engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                    if let Err(e) = crate::notices::open(w, crate::halfbell::HALFBELL_NAME) {
+                        tracing::warn!("tour: notice board: {e}");
+                    }
+                });
+            },
+            frames: 40,
+            check: Some(|w| log_onguard(w, "661")),
+        },
+        Step {
+            name: "662_cried_at_the_cross",
+            // At the noon bell: "Hear the news: bar your doors at night, good people: there are
+            // thieves about in the West End!"
+            enter: |w| {
+                close_menus(w);
+                homecomers(w);
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::crier::Criers>() {
+                    c.quiet = false;
+                    c.news.retain(|n| n.word == crate::onguard::CRY);
+                }
+                let day = w
+                    .get_resource::<engine::world::GameClock>()
+                    .map(|c| c.day());
+                w.resource_mut::<crate::cries::Cries>().sent_on = day;
+                clock_to(w, 11.9);
+                in_the_west_end(w, 10.0);
+                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(
+                    w,
+                    |w| {
+                        in_the_crowd(w);
+                        w.resource::<crate::cries::Cries>()
+                            .cried
+                            .iter()
+                            .any(|c| c == crate::onguard::CRY)
+                            || cry_stage(w).starts_with("Closing")
+                    },
+                    1800,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_onguard(w, "662")),
+        },
+        Step {
+            name: "663_a_light_in_every_window",
+            // After: that night the whole lane has locked up, and every house keeps its lamps
+            // burning till dawn.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 23.3);
+                night_lane(w);
+            },
+            frames: 90,
+            check: Some(|w| log_onguard(w, "663")),
+        },
     ]
 }
 
@@ -14224,6 +14332,20 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The West End lane at night from its west end, looking up it past the houses (round 75).
+fn night_lane(w: &mut World) {
+    at_lane(w, [-27.0, 0.0], [1.0, 0.0], 3.4, -0.02);
+}
+
+fn log_onguard(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::onguard::summary(w);
+    let c = crate::cries::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}; cries: {c}");
 }
 
 /// The hero in the West End lane, `x` m up it, looking up it: near enough that the West End's

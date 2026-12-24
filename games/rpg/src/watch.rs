@@ -722,6 +722,12 @@ pub fn not_found(world: &mut World, searcher: Entity, missing_one: Entity) {
 /// The home `room` was burgled: locked up at night for [`BURGLED_DAYS`].
 pub fn burgle(world: &mut World, room: &str) {
     let until = now(world) + BURGLED_DAYS * 24.0;
+    guard_until(world, room, until);
+}
+
+/// `room` keeps its guard up as a burgled home does (locked at night, its lamps burning) until
+/// `until` (game hours), or longer if it was already (onguard.rs: thieves about).
+pub fn guard_until(world: &mut World, room: &str, until: f64) {
     let mut b = world.get_resource_or_insert_with(Burgled::default);
     if let Some(r) = b.rooms.iter_mut().find(|(r, _)| r == room) {
         r.1 = r.1.max(until);
