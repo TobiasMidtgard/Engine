@@ -307,6 +307,182 @@
    ]
   },
   {
+   "id": "wyn",
+   "name": "Wyn Quill",
+   "role": "Juggler",
+   "talk": "busker",
+   "household": "",
+   "home": "tavern.rooms",
+   "work": "market",
+   "at": "market",
+   "spot": [
+    10.497,
+    0.2,
+    6.06
+   ],
+   "groups": [
+    "trade.busker",
+    "busker.juggling",
+    "tavern.lodgers"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "chit",
+     "count": 7
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     24,
+     30
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.55,
+      0.16,
+      0.1
+     ],
+     "bottom": "hose",
+     "bottom_color": [
+      0.12,
+      0.2,
+      0.3
+     ],
+     "accent": [
+      0.85,
+      0.66,
+      0.2
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 7,
+      "activity": "sleep",
+      "room": "tavern.rooms"
+     },
+     {
+      "from": 7,
+      "to": 8.5,
+      "activity": "inn",
+      "room": "tavern"
+     },
+     {
+      "from": 8.5,
+      "to": 19,
+      "activity": "wander",
+      "spots": [
+       "chair"
+      ],
+      "room": "market.benches"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
+   "id": "yeva",
+   "name": "Yeva Tuck",
+   "role": "Puppeteer",
+   "talk": "busker",
+   "household": "",
+   "home": "tavern.rooms",
+   "work": "market",
+   "at": "market",
+   "spot": [
+    -2.105,
+    0.2,
+    11.936
+   ],
+   "groups": [
+    "trade.busker",
+    "busker.puppets",
+    "tavern.lodgers"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "chit",
+     "count": 9
+    }
+   ],
+   "look": {
+    "sex": 0.0,
+    "age": [
+     38,
+     46
+    ],
+    "outfit": {
+     "top": "shirt",
+     "top_color": [
+      0.18,
+      0.32,
+      0.2
+     ],
+     "bottom": "skirt",
+     "bottom_color": [
+      0.24,
+      0.12,
+      0.1
+     ],
+     "accent": [
+      0.82,
+      0.74,
+      0.52
+     ],
+     "accent_on": "collar"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 7,
+      "activity": "sleep",
+      "room": "tavern.rooms"
+     },
+     {
+      "from": 7,
+      "to": 8.5,
+      "activity": "inn",
+      "room": "tavern"
+     },
+     {
+      "from": 8.5,
+      "to": 19,
+      "activity": "wander",
+      "spots": [
+       "chair"
+      ],
+      "room": "market.benches"
+     },
+     {
+      "from": 19,
+      "to": 22,
+      "activity": "inn",
+      "room": "tavern"
+     }
+    ]
+   },
+   "stand_in": true
+  },
+  {
    "id": "shepherd",
    "name": "Joss Arn",
    "role": "Shepherd",

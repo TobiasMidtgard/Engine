@@ -12152,6 +12152,202 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: Some(|w| log_alms(w, "546")),
         },
+        Step {
+            name: "550_strollers_in_the_square",
+            // Round 64, street players on the market square. Half past nine on a working day:
+            // townsfolk stroll the square in twos and threes, stop at the stalls, and the two
+            // players who lodge at the tavern sit on the benches on its south side.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::threaten::put_away(w);
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 9.55, 2);
+                crate::busking::fill(w);
+                let middle = market_at(w, 0.0, 0.0);
+                for (e, (a, r)) in players(w).into_iter().zip(crate::busking::BENCHES) {
+                    let seat = market_at(w, a, r - 0.38);
+                    put(w, e, seat, middle);
+                }
+                let me = market_at(w, 10.0, 21.0);
+                let look = market_at(w, 105.0, 11.0) + DVec3::Y * 1.0;
+                hero_at(w, me, (look - me).as_vec3(), 3.2, 0.1);
+                hold(
+                    w,
+                    |w| strollers(w) >= 10 && players_sit(w) >= 1,
+                    600,
+                    FAST_S,
+                );
+            },
+            frames: 40,
+            check: Some(|w| log_busking(w, "550")),
+        },
+        Step {
+            name: "551_roll_up",
+            // Ten o'clock: Wyn the juggler walks to his pitch, sets his hat down before it and
+            // calls the passers-by. "Roll up! Roll up!"
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 9.99);
+                let (at, out) = pitch_of(w, 0);
+                let side = DVec3::new(-out.z, 0.0, out.x);
+                let me = at + out * 7.0 + side * 3.0;
+                let look = at + DVec3::Y * 1.3;
+                hero_at(w, me, (look - me).as_vec3(), 2.8, 0.1);
+                hold(
+                    w,
+                    |w| {
+                        show_of(w, engine_npc::busker::Act::Juggling).is_some_and(|s| {
+                            matches!(
+                                s.stage,
+                                engine_npc::busker::Stage::Calling { .. }
+                                    | engine_npc::busker::Stage::Playing { .. }
+                            )
+                        })
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 24,
+            check: Some(|w| log_busking(w, "551")),
+        },
+        Step {
+            name: "552_three_balls_up",
+            // He keeps three balls going; the strollers stop in a loose ring and gasp.
+            enter: |w| {
+                close_menus(w);
+                let (at, out) = pitch_of(w, 0);
+                let side = DVec3::new(-out.z, 0.0, out.x);
+                let me = at + out * 6.6 - side * 1.6;
+                let look = at + DVec3::Y * 1.6;
+                hero_at(w, me, (look - me).as_vec3(), 2.4, 0.08);
+                hold(
+                    w,
+                    |w| playing_for(w, engine_npc::busker::Act::Juggling) >= 25.0,
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_busking(w, "552")),
+        },
+        Step {
+            name: "553_the_puppet_booth",
+            // Before eleven: Yeva's striped booth at the other pitch; she has laid her hat and
+            // gone in, and her glove puppets play over the playboard to the children and the
+            // strollers standing round.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 10.69);
+                let (at, out) = pitch_of(w, 1);
+                let side = DVec3::new(-out.z, 0.0, out.x);
+                let me = at + out * 7.2 + side * 2.6;
+                let look = at + DVec3::Y * 1.7;
+                hero_at(w, me, (look - me).as_vec3(), 2.8, 0.08);
+                hold(
+                    w,
+                    |w| playing_for(w, engine_npc::busker::Act::Puppets) >= 20.0,
+                    1500,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_busking(w, "553")),
+        },
+        Step {
+            name: "554_clapping_at_the_bow",
+            // The hero stands in the ring; at the end Yeva comes out and bows, and they clap with
+            // the crowd.
+            enter: |w| {
+                close_menus(w);
+                let (at, out) = pitch_of(w, 1);
+                let (s, c) = 0.9f64.sin_cos();
+                let off = DVec3::new(out.x * c - out.z * s, 0.0, out.x * s + out.z * c);
+                let middle = at + out * 0.5;
+                let me = middle + off * 4.6;
+                hero_at(w, me, (middle - me).as_vec3(), 3.0, 0.12);
+                hold(
+                    w,
+                    |w| show_of(w, engine_npc::busker::Act::Puppets).is_some_and(|s| s.bowing()),
+                    900,
+                    FAST_S,
+                );
+                turn_camera(w, 1.1, 3.2, 0.1);
+            },
+            frames: 30,
+            check: Some(|w| log_busking(w, "554")),
+        },
+        Step {
+            name: "555_a_chit_in_the_hat",
+            // "Toss a coin in the hat": the hero steps up to it and tosses a chit in. "Thank ye
+            // kindly!"
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w)
+                    && let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(h)
+                    && b.chits < 5
+                {
+                    b.chits += 5;
+                    b.dirty = true;
+                }
+                if let Some(s) = show_of(w, engine_npc::busker::Act::Puppets) {
+                    let me = s.hat() + s.pitch.facing * 1.6;
+                    hero_at(w, me, (s.hat() - me).as_vec3(), 2.6, 0.18);
+                }
+                hold(
+                    w,
+                    |w| {
+                        crate::street::at_it(w)
+                            || hero(w).is_some_and(|h| {
+                                let puppets = show_of(w, engine_npc::busker::Act::Puppets);
+                                crate::street::hats(w)
+                                    .into_iter()
+                                    .find(|x| {
+                                        puppets.as_ref().is_some_and(|s| s.player == x.player)
+                                    })
+                                    .is_some_and(|hat| crate::street::toss(w, h, hat))
+                            })
+                    },
+                    300,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 1.25, 2.6, 0.2));
+            },
+            frames: 14,
+            check: Some(|w| log_busking(w, "555")),
+        },
+        Step {
+            name: "556_between_sets",
+            // Past noon: between his sets Wyn sits on the bench in the sun and watches the
+            // square.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 12.3);
+                let (a, r) = crate::busking::BENCHES[0];
+                let seat = market_at(w, a, r - 0.38);
+                let middle = market_at(w, 0.0, 0.0);
+                if let Some(&e) = players(w).first() {
+                    put(w, e, seat, middle);
+                }
+                let me = market_at(w, a + 14.0, r - 4.2);
+                let look = market_at(w, a, r) + DVec3::Y * 0.8;
+                hero_at(w, me, (look - me).as_vec3(), 2.6, 0.08);
+                hold(w, |w| players_sit(w) >= 1, 900, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_busking(w, "556")),
+        },
     ]
 }
 
@@ -12628,6 +12824,86 @@ fn log_wedding(w: &mut World, tag: &str) {
         .get_resource::<engine::world::GameClock>()
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
+    tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// A point round the market's fountain (degrees round it, m out), on the paving (round 64).
+fn market_at(w: &World, a_deg: f64, r: f64) -> DVec3 {
+    crate::busking::round(w.resource::<stage::Site>(), a_deg, r)
+}
+
+/// The market's street players, spawned if the shots run without the villagers: the juggler,
+/// the puppeteer.
+fn players(w: &mut World) -> Vec<Entity> {
+    crate::busking::PLAYERS
+        .iter()
+        .filter_map(|id| {
+            if person(w, id).is_none() {
+                call(w, "game.people", json!({"spawn": id}));
+            }
+            person(w, id)
+        })
+        .collect()
+}
+
+/// How many of the players sit (on a bench).
+fn players_sit(w: &mut World) -> usize {
+    players(w)
+        .into_iter()
+        .filter(|&e| {
+            w.get::<engine::world::animation::AnimationParams>(e)
+                .is_some_and(|p| p.get("sit") >= 0.99)
+        })
+        .count()
+}
+
+/// The strollers on the square.
+fn strollers(w: &mut World) -> usize {
+    w.query::<&engine_npc::crowd::CrowdAgent>().iter(w).count()
+}
+
+/// The market player `k`'s pitch (NPC AI hands them out in the order of the players' ids and
+/// of the pitches' spots): where, and the way out over its crowd.
+fn pitch_of(w: &mut World, k: usize) -> (DVec3, DVec3) {
+    let mut q = w.query::<(Entity, &Name, &GlobalTransform)>();
+    let mut pitches: Vec<(u32, DVec3, DVec3)> = q
+        .iter(w)
+        .filter(|(_, n, _)| n.as_str().starts_with(crate::busking::PITCH_NAME))
+        .map(|(e, _, g)| {
+            let f = (g.rotation() * Vec3::NEG_Z).as_dvec3().with_y(0.0);
+            (e.index_u32(), g.translation(), f.normalize_or(DVec3::Z))
+        })
+        .collect();
+    pitches.sort_by_key(|p| p.0);
+    pitches
+        .get(k % pitches.len().max(1))
+        .map_or((market_at(w, 90.0, 13.0), DVec3::NEG_Z), |p| (p.1, p.2))
+}
+
+/// The show of `act` under way, if one is.
+fn show_of(w: &World, act: engine_npc::busker::Act) -> Option<engine_npc::busker::Show> {
+    w.get_resource::<engine_npc::busker::Busking>()?
+        .shows
+        .iter()
+        .find(|s| s.act == act)
+        .cloned()
+}
+
+/// How long the show of `act` has played (s; 0 unless it is playing).
+fn playing_for(w: &World, act: engine_npc::busker::Act) -> f64 {
+    let now = w.resource::<Time>().elapsed_secs_f64();
+    match show_of(w, act).map(|s| s.stage) {
+        Some(engine_npc::busker::Stage::Playing { since }) => now - since,
+        _ => 0.0,
+    }
+}
+
+/// The square's shows, its strollers and the hero's chit (round 64).
+fn log_busking(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| (c.day(), c.hour()));
+    let s = crate::busking::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
 }
 

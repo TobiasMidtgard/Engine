@@ -1468,6 +1468,8 @@ pub fn build(world: &mut World) {
     crate::raising::build(world);
     // The West End beggar's pitch by the chapel porch, his bed and seat in it (alms.rs).
     crate::alms::build(world);
+    // The street players' pitches on the market square and their bench seats (busking.rs).
+    crate::busking::build(world);
 }
 
 /// Trees round the yard alone, from the foliage module (after its plugin has started); the

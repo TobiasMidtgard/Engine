@@ -50,6 +50,7 @@ mod body;
 mod bound;
 mod brews;
 mod builder;
+mod busking;
 mod cave;
 mod chapel;
 mod craft;
@@ -425,6 +426,7 @@ fn main() {
     suppers::register(&mut app);
     raising::register(&mut app);
     alms::register(&mut app);
+    busking::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

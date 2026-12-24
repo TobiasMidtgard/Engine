@@ -69,6 +69,9 @@ const HZ: f64 = 4.0;
 /// Inside faces of the timber walls and of the stone ones.
 const IX: f64 = 6.75;
 const IZ: f64 = 3.75;
+/// A lodger's bed in a room to let stands this far east of the room's own (m), past its
+/// chest, by the partition.
+const LODGER_DX: f64 = 2.6;
 const SX: f64 = 6.6;
 const SZ: f64 = 3.6;
 /// The partition between the common room and the kitchen, x.
@@ -1844,6 +1847,30 @@ fn bedrooms(b: &mut Builder) {
                 },
             );
         }
+        // The rooms to let have a second bed by the partition, a lodger's: the market's
+        // street players lodge here (busking.rs).
+        if k < 2 {
+            let x2 = x + LODGER_DX;
+            b.furniture(
+                "tavern lodger's bed",
+                [x2 - 0.5, y, z0],
+                [x2 + 0.5, y + 0.3, z1],
+                25.0,
+                true,
+            );
+            b.spot(
+                &format!("tavern lodger's bed {}", k + 1),
+                [x2, y, (z0 + z1) * 0.5],
+                Vec3::Z,
+                UseSpot {
+                    kind: SpotKind::Bed,
+                    owner: crate::busking::LODGERS.into(),
+                    action: "sleep".into(),
+                    room: UPSTAIRS.into(),
+                    hours: [21.0, 7.0],
+                },
+            );
+        }
         // A chest at the foot, a candle.
         b.furniture(
             "tavern room chest",
@@ -1922,9 +1949,18 @@ fn bedrooms_dressing(b: &mut Builder) {
             rk::joists(k, 2.0 * iz, 2.0 * ix, 0.7, 0.14, 0x7a3e_0005);
         },
     );
-    // The beds, heads to the front wall; a rug beside each but the cook's, past the chest.
+    // The beds, heads to the front wall; a rug beside each but the cook's and the lodgers',
+    // past the chest.
     let top = y + 0.5;
-    let beds = [(-5.6f32, 3usize), (-1.0, 2), (3.4, 1), (5.8, 4)];
+    let lodger = LODGER_DX as f32;
+    let beds = [
+        (-5.6f32, 3usize),
+        (-1.0, 2),
+        (3.4, 1),
+        (5.8, 4),
+        (-5.6 + lodger, 5),
+        (-1.0 + lodger, 0),
+    ];
     for (i, &(x, wool)) in beds.iter().enumerate() {
         let seed = 0x7a3e_0100 + i as u64 * 16;
         k.place(ob::at(Vec3::new(x, y + 0.3, -iz + 0.04), 0.0), |k| {
@@ -1936,7 +1972,7 @@ fn bedrooms_dressing(b: &mut Builder) {
         k.place(ob::at(Vec3::new(x, top + 0.03, -iz + 0.42), 0.0), |k| {
             rk::blanket(k, 0.98, 1.56, 0.24, WOOLS[wool], seed);
         });
-        if i != 3 {
+        if i < 3 {
             k.place(ob::at(Vec3::new(x + 0.95, y, -iz + 1.5), 0.0), |k| {
                 rk::rug(k, 0.7, 1.3, seed);
             });
