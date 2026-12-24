@@ -30,6 +30,12 @@
 //! * **Laid up.** It keeps to its bed [`ABED_H`] game hours (asleep or lying, not at work),
 //!   then is up and about again.
 //!
+//! * **Never a child.** A blow at a child ([`crate::play::child`]), or the game's `hurt` of one,
+//!   never knocks it down nor sits it down slumped: it cries out ([`BarkLine::Cry`]), cowers a
+//!   moment and runs home, frightened, and its household and those about are frightened by
+//!   the blow and go for it ([`crate::danger`]'s children first). Story word `child_struck`
+//!   (actor the child, target who struck it).
+//!
 //! Story words: `fell_hurt` (actor the hurt, target who struck them, item `flat` or
 //! `slumped`), `tended` (actor the helper, target the hurt), `helped_home` (actor the helper,
 //! target the hurt), `laid_up` (actor the hurt, amount hours) and `mended` (actor the hurt).
@@ -391,6 +397,8 @@ pub struct Hurt {
     pub(crate) knocked: Vec<Entity>,
     /// Died this step.
     pub(crate) died: Vec<Entity>,
+    /// Children struck at this step (never hurt: they run home): (who, from whom).
+    pub(crate) struck: Vec<(Entity, Option<Entity>)>,
     cases: Vec<Case>,
     /// Blows so far: (who, in all, the biggest, the last when).
     taken: Vec<(Entity, f64, f64, f64)>,
@@ -522,6 +530,34 @@ impl Hurt {
         // Blows add up.
         self.taken.retain(|t| now - t.3 <= MEND_S);
         let mut new: Vec<(Entity, How, Option<Entity>)> = Vec::new();
+        // A child is never hurt: it cries out and runs home.
+        let mut strike = |who: Entity, by: Option<Entity>, events: &mut Vec<StoryEvent>| {
+            if !of(who).is_some_and(|f| f.child) {
+                return false;
+            }
+            if !self.struck.iter().any(|s| s.0 == who) {
+                self.struck.push((who, by));
+                events.push(StoryEvent {
+                    kind: "child_struck".into(),
+                    actor: Some(who),
+                    target: by,
+                    ..Default::default()
+                });
+            }
+            true
+        };
+        let blows: Vec<_> = blows
+            .into_iter()
+            .filter(|&(who, _, by)| !strike(who, by, events))
+            .collect();
+        let heard: Vec<_> = heard
+            .into_iter()
+            .filter(|&(who, _)| !strike(who, None, events))
+            .collect();
+        let knocked: Vec<_> = knocked
+            .into_iter()
+            .filter(|&who| !strike(who, None, events))
+            .collect();
         for (who, amount, by) in blows {
             if self.busy(who) || of(who).is_none() {
                 continue;

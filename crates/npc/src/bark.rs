@@ -285,6 +285,8 @@ pub enum BarkLine {
     LeanOnMe,
     /// At the hurt one's door, letting go: "In you go. Rest now."
     RestNow,
+    /// A child struck at, crying out as it runs: "Ow! Ma! Mama!"
+    Cry,
 }
 
 impl BarkLine {
@@ -420,6 +422,7 @@ impl BarkLine {
             BarkLine::EasyNow => "easy_now",
             BarkLine::LeanOnMe => "lean_on_me",
             BarkLine::RestNow => "rest_now",
+            BarkLine::Cry => "cry",
         }
     }
 }
@@ -984,6 +987,12 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "You'll be right in a day or two.",
             "Mind the step. Off to bed with you.",
         ],
+        Cry => &[
+            "Ow! Ma! Mama!",
+            "Leave me alone!",
+            "Da! Da, help!",
+            "Ow! I'm telling!",
+        ],
         AfterChurch => &[
             "A fine sermon today.",
             "Did you hear, the miller's girl is to be wed.",
@@ -1094,7 +1103,7 @@ pub fn kind_of(line: BarkLine) -> LineKind {
 pub fn mood_of(line: BarkLine) -> &'static str {
     use BarkLine::*;
     match line {
-        Run | Murder | FoundDead | Mercy | TheWashing | ComeQuiet | HelpMe => "afraid",
+        Run | Murder | FoundDead | Mercy | TheWashing | ComeQuiet | HelpMe | Cry => "afraid",
         HueAndCry | FetchGuard | Halt | GetOut | WatchIt | NotOneOfUs | NoWatchman
         | WhatDidYouSay | AndStayDown | TakeItOutside | Jeer | EyeOnYou | PurseGone => "angry",
         Keen | Prayer => "sad",

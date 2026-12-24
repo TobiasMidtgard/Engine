@@ -6356,7 +6356,9 @@ pub(crate) fn live_days(
                 &mut law.barks,
             );
         }
-        // The hurt: down where they fell, seen to, walked home, abed.
+        // The hurt: down where they fell, seen to, walked home, abed. (Children struck at
+        // instead run home, below.)
+        let mut struck_kids: Vec<(Entity, Option<Entity>)> = Vec::new();
         if std::env::var("NOHURT").is_err() {
             let knocked = std::mem::take(&mut law.taverns.knocked_out);
             law.hurt.knocked.extend(knocked);
@@ -6449,6 +6451,7 @@ pub(crate) fn live_days(
                 clock.total_hours(),
                 &mut events,
             );
+            struck_kids = std::mem::take(&mut law.hurt.struck);
             for (who, at, line) in std::mem::take(&mut law.hurt.said) {
                 law.barks.say_quietly(now, who, line, at);
             }
@@ -6553,11 +6556,21 @@ pub(crate) fn live_days(
             .iter()
             .filter_map(|&(_, f)| Some((f, bodies.get(f).ok()?.translation)))
             .collect();
-        let blows: Vec<(Entity, DVec3)> = law
+        let mut blows: Vec<(Entity, DVec3)> = law
             .attacks
             .read()
             .filter_map(|a| Some((a.attacker, bodies.get(a.attacker).ok()?.translation)))
             .collect();
+        // A child struck at: a blow struck there, for its household and those about to run
+        // from and go for it.
+        for &(kid, by) in &struck_kids {
+            let from = by.unwrap_or(kid);
+            if let Ok(b) = bodies.get(from)
+                && !blows.iter().any(|x| x.0 == from)
+            {
+                blows.push((from, b.translation));
+            }
+        }
         crate::danger::sense_danger(
             &mut law.dangers,
             &mut residents,
@@ -6573,6 +6586,34 @@ pub(crate) fn live_days(
             &mut events,
             &mut law.barks,
         );
+        // The child itself: cries out, cowers a moment, and runs home.
+        for (kid, by) in struck_kids {
+            let at = by.and_then(|b| bodies.get(b).ok()).map(|b| b.translation);
+            let Ok(mut i) = residents.get_mut(kid) else {
+                continue;
+            };
+            let pos = i.3.translation;
+            law.barks
+                .say(now, kid, crate::bark::BarkLine::Cry, pos, &mut law.noise);
+            let f = i.2.fright.get_or_insert(crate::danger::Fright {
+                from: by.unwrap_or(kid),
+                kind: crate::danger::ThreatKind::Fight,
+                at: at.unwrap_or(pos),
+                near: now,
+                since: now,
+                cower_until: now,
+                goal: None,
+                inside: false,
+                sheltered: false,
+                fetch: None,
+                in_hand: false,
+                follow: None,
+                guard: false,
+            });
+            f.near = now;
+            f.cower_until = f.cower_until.max(now + crate::danger::COWER_S);
+            i.2.chat = None;
+        }
         {
             let night = &law.night;
             let vitals = &law.vitals;

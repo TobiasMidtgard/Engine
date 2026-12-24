@@ -355,3 +355,68 @@ fn one_the_game_holds_still_is_left_to_the_game() {
     assert!(told(&app, "fell_hurt").is_empty());
     assert!(app.world.resource::<Hurt>().case_of(wife).is_none());
 }
+
+#[test]
+fn a_child_struck_at_is_never_knocked_down_she_cries_out_and_runs_home_and_her_father_goes_for_her()
+{
+    let (mut app, people, girl) = market_with("girl", MARKET);
+    app.world
+        .get_mut::<engine_npc::days::Resident>(girl)
+        .unwrap()
+        .groups
+        .push("trade.child".into());
+    let farmer = who(&people, "farmer");
+    put(&mut app, farmer, MARKET + DVec3::new(-6.0, 0.0, 2.0));
+    seconds(&mut app, 0.3);
+    let from = pos(&app, girl);
+    // A blow that would knock anyone grown flat, then the game's own hurt.
+    blow(&mut app, girl, 60.0);
+    seconds(&mut app, 0.3);
+    app.world.write_message(engine_world::StoryEvent {
+        kind: "hurt".into(),
+        target: Some(girl),
+        amount: 1.0,
+        ..Default::default()
+    });
+    let (mut cried, mut cowered, mut fled, mut fetched) = (false, false, 0.0f64, false);
+    for _ in 0..(60 * 12) {
+        app.update();
+        assert_eq!(
+            param(&app, girl, "knocked_down"),
+            0.0,
+            "a child knocked flat"
+        );
+        assert_eq!(param(&app, girl, "slumped"), 0.0, "a child slumped");
+        assert!(
+            app.world.resource::<Hurt>().case_of(girl).is_none(),
+            "taken up as hurt"
+        );
+        cried |= said(&app, girl, BarkLine::Cry);
+        cowered |= param(&app, girl, "cower") > 0.5;
+        fled = fled.max(flat(pos(&app, girl), from));
+        fetched |= app
+            .world
+            .get::<ResidentState>(farmer)
+            .and_then(|s| s.fright)
+            .is_some_and(|f| f.fetch == Some(girl));
+    }
+    let struck = told(&app, "child_struck");
+    eprintln!(
+        "cried {cried}, cowered {cowered}, fled {fled:.1} m, fetched {fetched}, struck told {}",
+        struck.len()
+    );
+    assert!(told(&app, "fell_hurt").is_empty(), "nobody fell hurt");
+    assert!(!struck.is_empty() && struck[0].actor == Some(girl));
+    assert!(cried, "she didn't cry out");
+    assert!(cowered, "she didn't flinch");
+    assert!(
+        app.world
+            .get::<ResidentState>(girl)
+            .unwrap()
+            .fright
+            .is_some(),
+        "not frightened"
+    );
+    assert!(fled > 6.0, "ran off home: {fled:.1} m");
+    assert!(fetched, "her father didn't go for her");
+}
