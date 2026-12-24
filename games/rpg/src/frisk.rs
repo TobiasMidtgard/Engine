@@ -884,7 +884,19 @@ fn searched_content(world: &World, r: &Rifling) -> El {
         })
         .child(El::new().with_style(|_| widgets::scrim(0.6)))
         .child(plate)
-        .child(widgets::key_hint("Esc", "", "Leave the rest"))
+        // On a smoked strip, so the hint reads over a bright floor or bed.
+        .child(
+            El::new()
+                .with_style(|s| {
+                    s.padding([6.0, 14.0])
+                        .background(engine_ui::style::Fill::Solid(
+                            engine_ui::color::Color::hexa(0x0b0906d8),
+                        ))
+                        .radius(4.0)
+                        .pick(Pick::Ignore)
+                })
+                .child(widgets::key_hint("Esc", "", "Leave the rest")),
+        )
 }
 
 /// `rpg_searched {}` (the body in [`Rifling`]).
