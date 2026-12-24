@@ -12842,6 +12842,7 @@ fn steps() -> Vec<Step> {
                     s.buy_in_100 = Some(100);
                     s.browse_in_100 = Some(100);
                 }
+                in_the_west_end(w, 15.0);
                 hold(
                     w,
                     |w| baker_out(w) && view_bread_board(w, 5.5),
@@ -12976,6 +12977,7 @@ fn steps() -> Vec<Step> {
                     c.out_in_100 = Some(100);
                     c.watch_in_100 = Some(0);
                 }
+                in_the_west_end(w, 0.0);
                 hold(
                     w,
                     |w| potter_at_work(w) && view_work(w, engine_npc::crafts::Craft::Potter, 4.6),
@@ -13210,6 +13212,7 @@ fn steps() -> Vec<Step> {
                     s.quiet = false;
                     s.in_100 = Some(100);
                 }
+                in_the_west_end(w, 0.0);
                 do_soon(w, 4, |w| {
                     call(
                         w,
@@ -13326,6 +13329,7 @@ fn steps() -> Vec<Step> {
                 );
                 to_weekday(w, 9.4, 2);
                 old_folk(w);
+                in_the_west_end(w, -9.0);
                 if let Some(mut d) = w.get_resource_mut::<engine_npc::daybench::Daybench>() {
                     d.quiet = false;
                     d.in_100 = Some(100);
@@ -13502,6 +13506,7 @@ fn steps() -> Vec<Step> {
                     .map(|c| c.day());
                 w.resource_mut::<crate::cries::Cries>().sent_on = day;
                 crate::cries::cry_notice(w, "smugglers_bounty");
+                in_the_west_end(w, 10.0);
                 hold(w, in_the_crowd, 1500, FAST_S);
                 hold(
                     w,
@@ -13567,6 +13572,7 @@ fn steps() -> Vec<Step> {
                     l.wash_in_100 = Some(100);
                     l.start_h = Some(17.6);
                 }
+                in_the_west_end(w, 0.0);
                 hold(w, by_the_limewash, 1500, FAST_S);
                 hold(
                     w,
@@ -13647,6 +13653,7 @@ fn steps() -> Vec<Step> {
                 close_menus(w);
                 to_hour(w, 8.95);
                 homecomers(w);
+                in_the_west_end(w, 10.0);
                 hold(w, in_the_crowd, 1500, FAST_S);
                 hold(
                     w,
@@ -13664,6 +13671,75 @@ fn steps() -> Vec<Step> {
             },
             frames: 30,
             check: Some(|w| log_cries(w, "646")),
+        },
+        Step {
+            name: "650_pay_the_crier",
+            // Round 73, a good word cried. A loaf lifted off the baker's board is talked of
+            // about the West End; mid-morning Fenwick Marsh sits by the lane between his cries:
+            // "Pay Fenwick to cry your side (5 chits)".
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dining::get_up(w, h);
+                }
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 10.1, 3);
+                homecomers(w);
+                call(w, "rpg.give", json!({"item": "chit", "count": 10}));
+                call(
+                    w,
+                    "rpg.deed",
+                    json!({"kind": "theft", "text": "Took a loaf off the baker's board",
+                           "to": "Ilse Brisk", "known_by": 0}),
+                );
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::crier::Criers>() {
+                    c.quiet = false;
+                }
+                hold(w, by_fenwick, 900, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_goodword(w, "650")),
+        },
+        Step {
+            name: "651_your_side_cried",
+            // Paid, and at the noon bell: "Hear the news: the stranger at the inn says the tales
+            // told of them are false, and swears to keep the peace of the West End!"
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if !w.resource::<crate::goodword::GoodWord>().paid_on.is_empty() {
+                            return true;
+                        }
+                        by_fenwick(w) && hero(w).is_some_and(|h| crate::goodword::pay(w, h))
+                    },
+                    600,
+                    FAST_S,
+                );
+                clock_to(w, 11.9);
+                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(
+                    w,
+                    |w| {
+                        in_the_crowd(w);
+                        !w.resource::<crate::goodword::GoodWord>().cried.is_empty()
+                            || cry_stage(w).starts_with("Closing")
+                    },
+                    1800,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_goodword(w, "651")),
         },
     ]
 }
@@ -14142,6 +14218,41 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The hero in the West End lane, `x` m up it, looking up it: near enough that the West End's
+/// folk (and the market's, 100 m off) are not left at rest beyond the hero's range while a
+/// step waits on them; a tour started at the farm has the hero 230 m away (round 73).
+fn in_the_west_end(w: &mut World, x: f64) {
+    let me = on_ground(w, lane_pt(w, x, 0.0));
+    let ahead = lane_pt(w, x + 1.0, 0.0) - lane_pt(w, x, 0.0);
+    hero_at(w, me, ahead.as_vec3(), 3.0, 0.06);
+}
+
+/// The hero a pace and a half before Fenwick the crier, facing him (round 73).
+fn by_fenwick(w: &mut World) -> bool {
+    let Some(f) = person(w, crate::goodword::CRIER) else {
+        return false;
+    };
+    let Some(t) = w.get::<Transform>(f).copied() else {
+        return false;
+    };
+    let ahead = (t.rotation * Vec3::NEG_Z)
+        .as_dvec3()
+        .with_y(0.0)
+        .normalize_or(DVec3::Z);
+    let me = t.translation + ahead * 1.5;
+    hero_at(w, me, (-ahead).as_vec3(), 2.8, 0.06);
+    true
+}
+
+fn log_goodword(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::goodword::summary(w);
+    let c = crate::cries::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}; cries: {c}");
 }
 
 /// The crier's cry under way: where he stands and the way he faces (round 72).

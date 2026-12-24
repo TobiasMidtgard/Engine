@@ -79,6 +79,7 @@ mod footing;
 mod frisk;
 mod gates;
 mod goodturns;
+mod goodword;
 mod gunners;
 mod guns;
 mod haggle;
@@ -446,6 +447,7 @@ fn main() {
     rumours::register(&mut app);
     cries::register(&mut app);
     goodturns::register(&mut app);
+    goodword::register(&mut app);
     limewashing::register(&mut app);
     washday::register(&mut app);
     alehouse::register(&mut app);

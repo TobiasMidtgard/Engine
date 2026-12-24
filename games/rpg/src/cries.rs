@@ -136,7 +136,7 @@ fn now_h(world: &World) -> f64 {
 }
 
 /// Sends `words` to the crier as news of now (once: the same words already waiting are left).
-fn send(world: &mut World, words: String, place: Option<&'static str>) -> bool {
+pub fn send(world: &mut World, words: String, place: Option<&'static str>) -> bool {
     let at_h = now_h(world);
     let Some(mut c) = world.get_resource_mut::<Criers>() else {
         return false;
