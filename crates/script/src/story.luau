@@ -2209,6 +2209,52 @@ local CH_ASKS: { [string]: { string } } = {
 	ch_hen_of = { "ch_hen_of", "b" },
 }
 
+local CM_GLOBAL: { [string]: { string } } = {
+	cm_asking = { "cm_asking", "b" },
+	cm_asked = { "cm_asked", "b" },
+	cm_day = { "cm_day", "b" },
+	cm_season = { "cm_season", "b" },
+	cm_ended = { "cm_ended", "b" },
+	cm_reeve = { "cm_reeve", "t" },
+	cm_hayward = { "cm_hayward", "t" },
+	cm_keeper = { "cm_keeper", "t" },
+	cm_shepherd = { "cm_shepherd", "t" },
+	cm_poor = { "cm_poor", "t" },
+	cm_horse_owner = { "cm_horse_owner", "t" },
+	cm_gap_house = { "cm_gap_house", "t" },
+	cm_candles_h = { "cm_candles_h", "n" },
+	cm_mead_h = { "cm_mead_h", "n" },
+	cm_gap_h = { "cm_gap_h", "n" },
+	cm_fold_h = { "cm_fold_h", "n" },
+	cm_ewes = { "cm_ewes", "n" },
+	cm_ewes_left = { "cm_ewes_left", "n" },
+	cm_lambs = { "cm_lambs", "n" },
+	cm_truss = { "cm_truss", "n" },
+	cm_pound = { "cm_pound", "n" },
+	cm_unlit = { "cm_unlit", "t" },
+	cm_plough_light = { "cm_plough_light", "b" },
+	cm_horse = { "cm_horse", "t" },
+	cm_ewe = { "cm_ewe", "t" },
+	cm_gap = { "cm_gap", "t" },
+	cm_mead = { "cm_mead", "t" },
+	cm_fold = { "cm_fold", "t" },
+	cm_fostered = { "cm_fostered", "b" },
+	cm_at_fold = { "cm_at_fold", "b" },
+	cm_count = { "cm_count", "t" },
+	cm_hired = { "cm_hired", "b" },
+	cm_hard_reeve = { "cm_hard_reeve", "b" },
+	cm_kept_n = { "cm_kept_n", "n" },
+}
+
+local CM_ASKS: { [string]: { string } } = {
+	is_cm_reeve = { "is_cm_reeve", "b" },
+	is_cm_hayward = { "is_cm_hayward", "b" },
+	is_cm_keeper = { "is_cm_keeper", "b" },
+	is_cm_shepherd = { "is_cm_shepherd", "b" },
+	is_cm_poor = { "is_cm_poor", "b" },
+	is_cm_horse_owner = { "is_cm_horse_owner", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -2515,6 +2561,16 @@ function Ops:call(name: string, ...: any): any
 		local row = CH_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("christmas", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif CM_GLOBAL[name] ~= nil then
+		local row = CM_GLOBAL[name]
+		local arg = (...)
+		local what = if arg ~= nil then row[1] .. ":" .. text_of(arg) else row[1]
+		return guild_value(story_info("candlemas", nil, what), row[2])
+	elseif CM_ASKS[name] ~= nil then
+		local row = CM_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("candlemas", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -4517,6 +4573,42 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	ch_on_cloth = function(c, how: any): any
 		return c:service("story.christmas", { act = "cloth", how = text_of(how) }, false)
+	end,
+	-- Candlemas (Round 77, candlemas.rs): `<<cm_ask>>` the player said they'd help put the
+	-- meadow in defence; `<<cm_on_horse drive pass>>` (or drive fail, pound, leave) and
+	-- `<<cm_on_ewe truss>>` (or verge pass, verge fail, pound) at the meadow; `<<cm_on_gap stop>>`
+	-- (or present, leave) at the hedge; `<<cm_on_fold lantern>>` (or ewe, home) in the lambing
+	-- fold; `<<cm_on_count vouch>>` (or word pass, word fail, leave) at the count. ok() false and
+	-- why() when not.
+	cm_ask = function(c): any
+		return c:service("story.candlemas", { act = "ask" }, false)
+	end,
+	cm_on_horse = function(c, how: any, pass: any): any
+		return c:service(
+			"story.candlemas",
+			{ act = "horse", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	cm_on_ewe = function(c, how: any, pass: any): any
+		return c:service(
+			"story.candlemas",
+			{ act = "ewe", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
+	end,
+	cm_on_gap = function(c, how: any): any
+		return c:service("story.candlemas", { act = "gap", how = text_of(how) }, false)
+	end,
+	cm_on_fold = function(c, how: any): any
+		return c:service("story.candlemas", { act = "fold", how = text_of(how) }, false)
+	end,
+	cm_on_count = function(c, how: any, pass: any): any
+		return c:service(
+			"story.candlemas",
+			{ act = "count", how = text_of(how), pass = text_of(pass) == "pass" },
+			false
+		)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

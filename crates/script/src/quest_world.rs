@@ -319,6 +319,10 @@ pub struct StoryWorld {
     /// places files' `christmas`, [`crate::christmas`]).
     #[serde(skip)]
     pub christmas: crate::christmas::ChristmasDefs,
+    /// Candlemas: the candles, the meadow put in defence, the gap in the hedge and the
+    /// lambing fold (the places files' `candlemas`, [`crate::candlemas`]).
+    #[serde(skip)]
+    pub candlemas: crate::candlemas::CandlemasDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -394,6 +398,7 @@ impl StoryWorld {
         self.michaelmas = crate::michaelmas::MichaelmasDefs::default();
         self.martinmas = crate::martinmas::MartinmasDefs::default();
         self.christmas = crate::christmas::ChristmasDefs::default();
+        self.candlemas = crate::candlemas::CandlemasDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -463,6 +468,8 @@ impl StoryWorld {
                     martinmas: crate::martinmas::MartinmasDefs,
                     #[serde(default)]
                     christmas: crate::christmas::ChristmasDefs,
+                    #[serde(default)]
+                    candlemas: crate::candlemas::CandlemasDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -494,6 +501,7 @@ impl StoryWorld {
                             michaelmas,
                             martinmas,
                             christmas,
+                            candlemas,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -518,6 +526,7 @@ impl StoryWorld {
                             self.michaelmas.extend(michaelmas);
                             self.martinmas.extend(martinmas);
                             self.christmas.extend(christmas);
+                            self.candlemas.extend(candlemas);
                             places
                         }
                     };

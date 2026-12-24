@@ -346,6 +346,7 @@ pub mod bounds;
 pub mod bounty;
 pub mod bout;
 pub mod camera_fit;
+pub mod candlemas;
 pub mod case;
 pub mod chase;
 pub mod christmas;
@@ -774,6 +775,7 @@ impl Plugin for ScriptPlugin {
         michaelmas::register(app);
         martinmas::register(app);
         christmas::register(app);
+        candlemas::register(app);
         standing::register(app);
     }
 }

@@ -1,0 +1,91 @@
+{
+  "id": "the_lambing_fold",
+  "title": "The Lambing Fold",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Lambs died in numbers (1,051 of 2,418 lambs and yearlings on three manors in 1235), shepherds were paid in wages, grain and lambs (VCH Wilts iv), and lambs were to be \"treated kindly and without violence\" (Jean de Brie, 1379; research §83). A night in the lord's lambing fold, and the count at first light (candlemas.rs, Round 77).",
+  "start_on": {
+    "event": "cm_fold"
+  },
+  "roles": [
+    {
+      "id": "shepherd",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "cm_fold": "candlemas.rs: \"\", seen, lantern, ewe, home, passed",
+    "cm_count": "candlemas.rs: \"\", seen, vouched, believed, docked, passed"
+  },
+  "start": "fold",
+  "stages": [
+    {
+      "id": "fold",
+      "log": "STAND-IN. Two ewes down in the lambing fold, and {shepherd} alone with a lantern on a hurdle.",
+      "objectives": [
+        {
+          "text": "Sit up in the lambing fold",
+          "at": "candlemas.fold",
+          "done_when": "($cm_fold or \"\") != \"\" and ($cm_fold or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "count",
+          "when": "($cm_fold or \"\") != \"\" and ($cm_fold or \"\") != \"seen\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "count",
+      "log": "STAND-IN. At first light the reeve counts the lord's ewes for the roll, and one is short.",
+      "objectives": [
+        {
+          "text": "Be at the count at first light",
+          "at": "candlemas.fold",
+          "done_when": "($cm_count or \"\") != \"\" and ($cm_count or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "given",
+          "when": "($cm_count or \"\") == \"vouched\" or ($cm_count or \"\") == \"believed\""
+        },
+        {
+          "to": "docked",
+          "when": "($cm_count or \"\") == \"docked\" or ($cm_count or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "id": "given",
+      "complete": true,
+      "log": "STAND-IN. The dead ewe's fell went on the roll, and {shepherd} had their lamb of the year.",
+      "position": [
+        880,
+        -40
+      ]
+    },
+    {
+      "id": "docked",
+      "fail": true,
+      "log": "STAND-IN. {shepherd}'s lamb of the year was kept back for the ewe that died lambing.",
+      "position": [
+        880,
+        40
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

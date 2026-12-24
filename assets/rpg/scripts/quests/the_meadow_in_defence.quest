@@ -1,0 +1,89 @@
+{
+  "id": "the_meadow_in_defence",
+  "title": "The Meadow in Defence",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. On many manors the meadow was common from the hay harvest to Candlemas (at Eynsham \"in pratis post fenum levatum et asportatum usque ad festum purificacionis beate Marie\", 1369), then in \"defence\" till Lammas, \"hence the expression 'Lammas-meadow'\" (Vinogradoff; research §83). The hayward asks the player to help clear the meadow at Candlemas (candlemas.rs, Round 77).",
+  "start_on": {
+    "event": "cm_asked"
+  },
+  "roles": [
+    {
+      "id": "hayward",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "cm_asked": "candlemas.rs: the player said they'd help put the meadow in defence",
+    "cm_began": "candlemas.rs: the candles were blessed",
+    "cm_station": "candlemas.rs: the last station reached",
+    "cm_kept": "candlemas.rs: how many stations the player was at",
+    "cm_horse": "candlemas.rs: \"\", seen, driven, pound, left, passed",
+    "cm_ewe": "candlemas.rs: \"\", seen, truss, verge, pound, passed",
+    "cm_mead": "candlemas.rs: the meadow come Lammas, \"\", kept, bitten",
+    "cm_ended": "candlemas.rs: Candlemas is over"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. At Candlemas the meadow goes into defence till Lammas. {hayward} wants a second pair of hands to clear it.",
+      "objectives": [
+        {
+          "text": "Help clear the meadow at Candlemas",
+          "at": "candlemas.mead",
+          "done_when": "(($cm_horse or \"\") != \"\" and ($cm_horse or \"\") != \"seen\") and (($cm_ewe or \"\") != \"\" and ($cm_ewe or \"\") != \"seen\")"
+        }
+      ],
+      "next": [
+        {
+          "to": "bitten",
+          "when": "($cm_horse or \"\") == \"left\" or ($cm_horse or \"\") == \"passed\""
+        },
+        {
+          "to": "cleared",
+          "when": "($cm_ewe or \"\") == \"truss\" or ($cm_ewe or \"\") == \"verge\""
+        },
+        {
+          "to": "hard",
+          "when": "($cm_ewe or \"\") == \"pound\" or ($cm_ewe or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "cleared",
+      "complete": true,
+      "log": "STAND-IN. The meadow is in defence till Lammas, and the poor house's ewe has something to eat that isn't the hay.",
+      "position": [
+        440,
+        -80
+      ]
+    },
+    {
+      "id": "hard",
+      "complete": true,
+      "log": "STAND-IN. The meadow is in defence till Lammas. The poor house's ewe went to the pinfold, to be sold.",
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "id": "bitten",
+      "fail": true,
+      "log": "STAND-IN. The richest holder's horse grazed on in the meadow. There'll be less hay at Lammas, and everyone knows whose horse it was.",
+      "position": [
+        440,
+        80
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 15
+  },
+  "track": true
+}

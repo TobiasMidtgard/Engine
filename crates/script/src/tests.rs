@@ -15,6 +15,7 @@ use crate::{Script, ScriptActor, ScriptPlugin, ScriptRuntime, ScriptSettings};
 // tests/ (child modules see this file's helpers).
 mod arms;
 mod bounds;
+mod candlemas;
 mod christmas;
 mod constable;
 mod curfew;

@@ -3900,6 +3900,10 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "christmas" => {
                         crate::christmas::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // Candlemas: the candles, the meadow, the gap, the fold (candlemas.rs).
+                    "candlemas" => {
+                        crate::candlemas::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3977,6 +3981,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::michaelmas::step(world);
     crate::martinmas::step(world);
     crate::christmas::step(world);
+    crate::candlemas::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

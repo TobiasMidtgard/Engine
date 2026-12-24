@@ -1,0 +1,82 @@
+{
+  "id": "the_hedge_gap",
+  "title": "The Gap in the Hedge",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. A meadow in defence had its gaps stopped against the beasts till Lammas, each house keeping the stretch its land butted on (Vinogradoff; research §83). At Candlemas there's a gap in the meadow's hedge (candlemas.rs, Round 77).",
+  "start_on": {
+    "event": "cm_gap"
+  },
+  "roles": [
+    {
+      "id": "house",
+      "event": "actor"
+    }
+  ],
+  "from_game": {
+    "cm_gap": "candlemas.rs: \"\", seen, stopped, presented, left, passed"
+  },
+  "start": "gap",
+  "stages": [
+    {
+      "id": "gap",
+      "log": "STAND-IN. The hurdles in {house}'s stretch of the meadow hedge have rotted, and there's a gap a ewe could walk through.",
+      "objectives": [
+        {
+          "text": "See to the gap in the meadow hedge",
+          "at": "candlemas.mead",
+          "done_when": "($cm_gap or \"\") != \"\" and ($cm_gap or \"\") != \"seen\""
+        }
+      ],
+      "next": [
+        {
+          "to": "stopped",
+          "when": "($cm_gap or \"\") == \"stopped\""
+        },
+        {
+          "to": "presented",
+          "when": "($cm_gap or \"\") == \"presented\""
+        },
+        {
+          "to": "open",
+          "when": "($cm_gap or \"\") == \"left\" or ($cm_gap or \"\") == \"passed\""
+        }
+      ],
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "stopped",
+      "complete": true,
+      "log": "STAND-IN. You staked and lashed the hurdles yourself. {house} owes you a day at the hay.",
+      "position": [
+        440,
+        -80
+      ]
+    },
+    {
+      "id": "presented",
+      "complete": true,
+      "log": "STAND-IN. The gap went on the hayward's roll for the court. {house} will be amerced.",
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "id": "open",
+      "fail": true,
+      "log": "STAND-IN. The gap stayed open, and the beasts found it by night.",
+      "position": [
+        440,
+        80
+      ]
+    }
+  ],
+  "rewards": {
+    "xp": 10
+  },
+  "track": true
+}

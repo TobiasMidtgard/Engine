@@ -159,6 +159,9 @@
     { "id": "martinmas.pinfold", "name": "the pinfold", "kind": "pound", "region": "the Valley", "at": [118, 0, 0], "radius": 4 },
     { "id": "christmas.chase", "name": "the dead oak in the chase", "kind": "wood", "region": "the Valley", "at": [142, 0, 16], "radius": 6 },
     { "id": "christmas.hall", "name": "the lord's hall", "kind": "hall", "region": "the Valley", "at": [-54, 0, 92], "radius": 8 },
+    { "id": "candlemas.mead", "name": "the common meadow", "kind": "meadow", "region": "the Valley", "at": [66, 0, -160], "radius": 12 },
+    { "id": "candlemas.gap", "name": "the gap in the meadow hedge", "kind": "hedge", "region": "the Valley", "at": [80, 0, -152], "radius": 4 },
+    { "id": "candlemas.fold", "name": "the lambing fold", "kind": "fold", "region": "the Valley", "at": [92, 0, -140], "radius": 6 },
     { "id": "hollowfang_den", "name": "Hollowfang Den", "kind": "cave", "keywords": ["wolves"], "region": "the Valley", "at": [114, 0, -262], "radius": 22 },
     { "id": "hollowfang_den.mouth", "name": "the den's mouth", "kind": "mouth", "region": "the Valley", "at": [114.5, 0, -244.5], "radius": 4 },
     { "id": "smugglers_cut", "name": "the Smugglers' Cut", "kind": "cave", "keywords": ["smugglers"], "region": "the Valley", "at": [168, 0, -260], "radius": 24 },
@@ -491,7 +494,22 @@
     "team": ["Kit Fenn", "Edric Holm", "Pell Wainer"],
     "rent": 4, "candle_h": 1.0
   },
-  "strangers": {
+  // Candlemas (candlemas.rs, Round 77): story day 318 (2 February). The meadow, its gap and the
+      // lord's fold are STAND-IN sites.
+      "candlemas": {
+        "reeve": "Aldous Penn", "hayward": "Lark Marsh", "keeper": "Mother Agnet", "shepherd": "Joss Arn",
+        "poor": "Gerda Lowe", "horse_owner": "Ostrow", "gap_house": "Cobb Marsh", "day": 318, "ask_days": 2,
+        "stations": [
+          { "kind": "candles", "id": "cm_candles", "at": "westend.shrine", "name": "the candles at the shrine", "h": 8 },
+          { "kind": "mead", "id": "cm_mead", "at": "candlemas.mead", "name": "the meadow put in defence", "h": 10 },
+          { "kind": "gap", "id": "cm_gap", "at": "candlemas.gap", "name": "the gap in the meadow hedge", "h": 13 },
+          { "kind": "fold", "id": "cm_fold", "at": "candlemas.fold", "name": "the lambing fold", "h": 20 },
+          { "kind": "count", "id": "cm_count", "at": "candlemas.fold", "name": "the count at first light", "h": 7 }
+        ],
+        "houses": ["Cobb Marsh", "Orm Saddler", "Corin Wainer", "Wenna Kell", "Gerda Lowe", "Garr Holm"],
+        "ewes": 30, "lambs": 11, "truss": 2, "pound": 1
+      },
+      "strangers": {
     "locals": ["valley_hand"],
     "court": "village.cross",
     "reeve": "Aldous Penn",

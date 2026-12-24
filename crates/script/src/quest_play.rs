@@ -156,6 +156,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::christmas::Christmas>()
         .cloned()
         .unwrap_or_default();
+    let candlemas = world
+        .get_resource::<crate::candlemas::Candlemas>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -188,6 +192,7 @@ pub fn save_state(world: &World) -> Json {
         "michaelmas": michaelmas,
         "martinmas": martinmas,
         "christmas": christmas,
+        "candlemas": candlemas,
     })
 }
 
@@ -352,6 +357,9 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let christmas: crate::christmas::Christmas =
         serde_json::from_value(state["christmas"].clone()).unwrap_or_default();
     crate::christmas::restore(world, christmas);
+    let candlemas: crate::candlemas::Candlemas =
+        serde_json::from_value(state["candlemas"].clone()).unwrap_or_default();
+    crate::candlemas::restore(world, candlemas);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

@@ -1,0 +1,273 @@
+// Candlemas (candlemas.rs, Round 77). On many manors the meadow was common from the hay harvest
+// to Candlemas, the Purification: at Eynsham the tenants had common "in pratis post fenum
+// levatum et asportatum usque ad festum purificacionis beate Marie" (1369). Then it went into
+// "defence" till Lammas, "hence the expression 'Lammas-meadow'" (Vinogradoff). At Yatesbury the
+// ox pasture was common for the tenants' sheep from Martinmas to 2 February (1309). Lambing
+// came on in the fold, and many lambs died (1,051 of 2,418 lambs and yearlings on three of the
+// bishop of Winchester's manors in 1235); shepherds were paid in wages, grain and lambs (VCH
+// Wilts iv), and lambs were to be "treated kindly and without violence" (Jean de Brie, 1379).
+// cm_asking(), cm_asked(), cm_day(), cm_season(), cm_ended(), cm_reeve(), cm_hayward(),
+// cm_keeper(), cm_shepherd(), cm_poor(), cm_horse_owner(), cm_gap_house(), cm_candles_h(),
+// cm_mead_h(), cm_gap_h(), cm_fold_h(), cm_ewes(), cm_ewes_left(), cm_lambs(), cm_truss(),
+// cm_pound(), cm_unlit(), cm_plough_light(), cm_horse(), cm_ewe(), cm_gap(), cm_mead(),
+// cm_fold(), cm_fostered(), cm_at_fold(), cm_count(), cm_hired(), cm_hard_reeve(),
+// cm_kept_n(); of the speaker is_cm_reeve(), is_cm_hayward(), is_cm_keeper(),
+// is_cm_shepherd(), is_cm_poor(), is_cm_horse_owner().
+// `<<cm_ask>>`, `<<cm_on_horse drive pass>>` (or drive fail, pound, leave), `<<cm_on_ewe truss>>`
+// (or verge pass, verge fail, pound), `<<cm_on_gap stop>>` (or present, leave),
+// `<<cm_on_fold lantern>>` (or ewe, home), `<<cm_on_count vouch>>` (or word pass, word fail,
+// leave).
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------- the asking
+
+title: CmAsks
+topic: About Candlemas...
+when: is_cm_hayward() and cm_asking()
+---
+_: Candlemas is the day the meadow goes into defence. From the hay to Candlemas it's common, every beast on it. From Candlemas to Lammas, not a hoof. #line:cc92d33d
+_: I walk it at {cm_mead_h()} and clear it, and stop the gaps. A second pair of hands and a second pair of eyes would help. #line:40b2d002
+-> I'll come and help put it in defence. #line:536e95df
+    <<cm_ask>>
+    _: Good. Bring a stick. Some beasts don't know what day it is, and some owners don't want to. #line:32833106
+-> Why shut a meadow in February? #line:3d90fbac
+    _: Because the grass comes in March, and every blade a beast eats in spring is a forkful less hay at midsummer. #line:3170fab2
+    <<cm_ask>>
+    _: And a winter's hay is what keeps an ox alive to plough. Be at the meadow. #line:d293056a
+-> Who minds it after Candlemas? #line:f08db22f
+    _: I do. The hayward has the keeping of it, and the pinfold for any beast found in it. #line:1d74bd1c
+    <<cm_ask>>
+    _: Come on the day and see it done right the first time. #line:4ad5cfbc
+===
+title: CmCandleTalk
+topic: Why candles at Candlemas?
+when: is_cm_keeper() and cm_season()
+---
+_: It's the feast of the Purification. Every house brings a candle to be blessed, and takes it home lit. #line:79eaa723
+_: The plough light burns at the shrine from Candlemas to Lammas, out of the plough pennies. While the plough's in the furrow, the light's in the shrine. #line:f3faa8e8
+===
+title: CmFoldTalk
+topic: How's the lambing?
+when: is_cm_shepherd() and cm_season()
+---
+<<if cm_hired()>>
+    _: I've had the lord's ewes since Michaelmas, since I stood at the fair with the crook in my hat. They're mine to answer for now. #line:8ed2305d
+<<else>>
+    _: The lord's ewes are mine to answer for, every one on the reeve's roll. #line:ffec3fee
+<<endif>>
+_: {cm_lambs()} lambs dropped so far. The worst nights are still to come. A ewe that lambs in the dark with nobody by, you can lose them both. #line:9c8052e3
+===
+title: CmPoorTalk
+topic: How's your ewe?
+when: is_cm_poor() and (cm_season() or cm_ended())
+---
+<<if cm_ewe() == "truss">>
+    _: Eating the hay you bought. She'll lamb by Lady Day. #line:3ce1268c
+<<elseif cm_ewe() == "verge">>
+    _: On the verge by the lane. Nobody mows a verge. #line:253d9e30
+<<elseif cm_ewe() == "pound" or cm_ewe() == "passed">>
+    _: Gone to the market from the pinfold. The pound loose was more than I had. #line:8e4edc90
+<<else>>
+    _: Thin. Half your hay at Candlemas, they say, and I've none. She's been on the meadow all winter with everyone else's, and she's in lamb. #line:a1725102
+<<endif>>
+===
+// ------------------------------------------------------------------------------- the candles
+title: CmCandlesOpen
+---
+_: Candlemas. Every house a candle to the shrine, to be blessed and carried home alight. #line:a93f32a9
+===
+title: CmPloughLight
+---
+_: And the plough light, out of the plough pennies. It burns here till Lammas. #line:80289e32
+===
+title: CmNoCandle
+---
+_: No candle from me this year. The pot went at Christmas. #line:009f0016
+===
+title: CmHalfHay
+---
+_: Candlemas: half your wood and half your hay. Look in your loft tonight, and look at your beasts. #line:d9e2ec8d
+===
+// ------------------------------------------------------------------------------- the meadow
+title: CmMeadOpen
+---
+_: Candlemas, and the meadow goes into defence till Lammas. Every beast off it, and every gap stopped. #line:47aa2dba
+===
+title: CmHorseStays
+---
+_: My horse grazed it all winter. One more day won't make the hay any shorter. #line:074206e2
+===
+title: CmHorse
+---
+_: {cm_horse_owner()}'s horse is still on the meadow, and {cm_horse_owner()} isn't moving it. I'm one hayward, and that's a big horse. #line:d5de6e91
+-> I'll drive it off myself. #check:intimidation:9 #line:f5097b4f
+    <<if passed()>>
+        <<cm_on_horse drive pass>>
+        _: Off it goes. {cm_horse_owner()} won't forget whose stick that was. #line:7f453a0e
+    <<else>>
+        <<cm_on_horse drive fail>>
+        _: It's standing its ground, and so is {cm_horse_owner()}. #line:2c34bf1c
+    <<endif>>
+-> The pinfold, the same as anyone's beast. {cm_pound()} penny pound loose. #line:cadd40e9
+    <<cm_on_horse pound>>
+    _: The same as anyone's. Hup, there. #line:d0380cfb
+-> Leave it. It's {cm_horse_owner()}'s horse. #line:30f47f35
+    <<cm_on_horse leave>>
+    _: That's what everyone says. #line:81df6383
+===
+title: CmHorseDriven
+---
+_: You'll be wanting a favour of me one day. #line:ff6af8af
+===
+title: CmHorseDares
+---
+_: Touch my horse and see. #line:d5f00510
+===
+title: CmHorsePound
+---
+_: Into the pinfold. {cm_pound()} penny, {cm_horse_owner()}, and you can have your horse back. #line:63783933
+===
+title: CmEweStays
+---
+_: Mine stays too. I've no hay left for her. Half your hay at Candlemas, and I've none. #line:2ed0d50a
+===
+title: CmEwe
+---
+_: {cm_poor()}'s ewe, and no hay at home. The custom's the same for a ewe as a horse. #line:54dc77a7
+-> I'll buy you a truss of hay. Take the ewe home. #line:524ca98f
+    <<cm_on_ewe truss>>
+    <<if ok()>>
+        _: A truss. That's the spring got through. #line:1e07ea63
+    <<else>>
+        _: {why()} #line:16519537
+        <<cm_on_ewe pound>>
+    <<endif>>
+-> Let her graze the lane verge till the grass comes. Nobody mows a verge. #check:persuasion:9 #line:8d0d866b
+    <<if passed()>>
+        <<cm_on_ewe verge pass>>
+        _: The verge, then. Not the meadow. #line:c75a23c4
+    <<else>>
+        <<cm_on_ewe verge fail>>
+        _: The verge is the lord's road. The pinfold. #line:42a68fec
+    <<endif>>
+-> The custom's the custom. #line:88b224f0
+    <<cm_on_ewe pound>>
+    _: It is. #line:783bea5c
+===
+title: CmEweTruss
+---
+_: She's in lamb. Your truss gets the two of them through to the grass. #line:34795347
+===
+title: CmEweVerge
+---
+_: The verge by the lane, then. If she's on the meadow again, it's the pinfold. #line:39c0d032
+===
+title: CmEwePound
+---
+_: The pound loose is a penny I haven't got. They'll sell her at the market. #line:311275fc
+===
+// ------------------------------------------------------------------------------- the gap
+title: CmGapOpen
+---
+_: There's the gap where the hurdles should be, and the acre that butts on it is {cm_gap_house()}'s. #line:1266ef64
+===
+title: CmGapHouse
+---
+_: The hurdles rotted. I'll get to it after the ploughing. #line:14b91257
+===
+title: CmGap
+---
+_: After the ploughing, the beasts are in the meadow every night. It's {cm_gap_house()}'s stretch, and the custom is to keep it. #line:d86bb32f
+-> Give me the hurdles. I'll stop it myself. #line:333bd939
+    <<cm_on_gap stop>>
+    _: Stake them in a row and lash them. Top and bottom. #line:b27db193
+-> Present it at the court. It's their stretch. #line:8f62fcd6
+    <<cm_on_gap present>>
+    _: It goes on my roll for the court, then. #line:e6b1e07c
+-> Leave it. The beasts are off. #line:70093d3e
+    <<cm_on_gap leave>>
+    _: For tonight. #line:9866f058
+===
+title: CmGapStopped
+---
+_: Stopped, and not by me. I owe you a day at the hay. #line:b44a724c
+===
+title: CmGapPresented
+---
+_: {cm_gap_house()}, your stretch of the meadow hedge, open at Candlemas. That's for the court. #line:89eb3061
+===
+// ------------------------------------------------------------------------------- the fold
+title: CmFoldOpen
+---
+_: Two ewes down tonight, and one of them struggling. Bring the lantern close. #line:138851b0
+===
+title: CmEweDead
+---
+_: She's gone, and left a twin. And the other ewe's lamb was born dead. #line:198f69a0
+===
+title: CmFold
+---
+_: There's a way. Skin the dead lamb and tie its coat on the twin. She smells her own and lets it suck. #line:d6e89c6a
+_: But it wants two pairs of hands, and one of them holding the light. #line:cd28d864
+-> I'll hold the lantern. #line:fb69e070
+    <<cm_on_fold lantern>>
+    _: Lower. On the knot. There. #line:b517da60
+-> I'll hold the ewe while you tie it on. #line:bd5ce366
+    <<cm_on_fold ewe>>
+    _: Hold her head, gently. Not by the wool. #line:36480de2
+-> I'll leave you to it. #line:be3e00fc
+    <<cm_on_fold home>>
+    _: Then I'll do what one pair of hands can. #line:54313a3b
+===
+title: CmSuck
+---
+_: There. She's let it suck. That's one lamb more on the lord's roll. #line:d988d7c6
+===
+title: CmTwinDies
+---
+_: The twin's gone too. One pair of hands, and a lantern on a hurdle. #line:1677cffc
+===
+// ------------------------------------------------------------------------------- the count
+title: CmCountOpen
+---
+_: {cm_ewes()} ewes on the roll at Michaelmas, and I count {cm_ewes_left()}. Where's the other? #line:184cf29a
+===
+title: CmShepherdWord
+---
+_: She died lambing in the night. Her fell's on the hurdle. #line:93af0473
+===
+title: CmCountHard
+---
+_: A fell's easy come by. That's a ewe off your lamb of the year. #line:7613b8c0
+===
+title: CmCount
+---
+_: A ewe short on the roll, and the shepherd's lamb of the year to come out of the flock. The roll has to balance. #line:d3cdfaf7
+-> I was in the fold. I saw her die, and the fell's hers. <<if cm_at_fold()>> #line:144f0b6a
+    <<cm_on_count vouch>>
+    <<if ok()>>
+        _: Then she died, and the fell goes on the roll. #line:eab7658c
+    <<else>>
+        _: {why()} #line:c814db98
+    <<endif>>
+-> A shepherd loses ewes at lambing. {cm_shepherd()}'s word is good. #check:persuasion:9 #line:c8c0817c
+    <<if passed()>>
+        <<cm_on_count word pass>>
+        _: It's a hard month. The fell goes on the roll. #line:89b8a6a0
+    <<else>>
+        <<cm_on_count word fail>>
+        _: Words don't balance a roll. #line:f926a2d0
+    <<endif>>
+-> It's your roll. #line:1b420c79
+    <<cm_on_count leave>>
+    _: It is. #line:459ccb82
+===
+title: CmLambGiven
+---
+_: The fell on the roll, and the shepherd has their lamb of the year, as the custom is. #line:71dbadab
+===
+title: CmDocked
+---
+_: My lamb of the year, for a ewe that died lambing. Next year I'll lamb alone and keep my mouth shut. #line:a0879a14
+===
