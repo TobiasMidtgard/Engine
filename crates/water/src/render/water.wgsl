@@ -975,6 +975,12 @@ const PAW_GUST: f32 = 2.0;
 // slopes' fourth root, so cutting the slopes alone left it at 0.25 to 0.35 and the far water
 // a pale sheet of glitter still; at 0.15 it is a dark mirror with the trees in it.)
 const PAW_GLASS_ROUGH: f32 = 0.15;
+// Near the eye (pixels under this, m, fading out by four times it) a paw roughens the water
+// instead of steepening its drawn waves, by this mean square slope per unit of `paw` over 1.
+const PAW_NEAR_M: f32 = 0.015;
+const PAW_SHIVER_MSS: f32 = 0.006;
+// How much lower than elsewhere a filmed sump's drawn waves lie near the eye.
+const SUMP_NEAR_CALM: f32 = 0.45;
 
 // How much of the wind reaches body `bi`'s water at camera-relative `rel` (crate::shelter):
 // 0 in the lee of its banks and crags .. 1 in the open.
@@ -4344,7 +4350,16 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let sc = water.bodies[bi].scum;
     let filmed = 1.0 - SUMP_CALM * max(sc.y, sc.z);
     let calm = select(1.0, reach * (1.0 - 0.85 * film), sheltering) * filmed;
-    let tilt = mix(0.2, 1.0, calm) * sqrt(paw);
+    // Near the eye a patch of breeze on a filmed sump is a cat's paw: a dark shiver of
+    // ripples a few centimeters long, too fine to draw, not the drawn waves grown twice as
+    // steep (from a boat that made the wide water between the wards a choppy lake). There it
+    // roughens what the pixel holds (`slope_var` keeps `paw`), and the drawn waves keep their
+    // calm; from afar, where those fine ripples are the glitter, as before.
+    let paw_near = 1.0 - smoothstep(PAW_NEAR_M, PAW_NEAR_M * 4.0, pixel);
+    let paw_drawn = mix(paw, min(paw, 1.0), paw_near * swampy);
+    // (And the short waves it does draw there lie lower still under the film: a sump's wide
+    // water seen from a boat is a slow, oily heave with the houses in it, not a lake's chop.)
+    let tilt = mix(0.2, 1.0, calm) * sqrt(paw_drawn) * (1.0 - SUMP_NEAR_CALM * paw_near * swampy);
     var n = normalize(vec3<f32>(w.normal.x * tilt, w.normal.y, w.normal.z * tilt));
     // Where a drain pours in it froths (and the froth parts the weed).
     var foam = fall.y * (0.55 + 0.45 * value_noise2(wp * 5.0 + vec2<f32>(time_s() * 2.3, 0.0)));
@@ -4412,7 +4427,9 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // waves averaged away by the mips, and ripples under 2 cm.
     var slope_var = w.slope_var * tilt * tilt + (fine.variance * gust * gust + bd.w * calm * calm) * slick * slick * skin * skin;
     slope_var *= paw;
-    g *= sqrt(paw);
+    g *= sqrt(paw_drawn);
+    // (What the drawn ripples give up near the eye in a paw, the pixel's roughness takes.)
+    slope_var += PAW_SHIVER_MSS * max(paw - paw_drawn, 0.0) * skin * skin;
     let rain_mm = rain_at(in.rest);
     g += rain_gradient(wp, rain_mm, saturate(1.0 - pixel / 0.02), vec2<f32>(0.0));
     // Rain pocks even a sump's filmed, sheltered water (the drops punch through the film): its
