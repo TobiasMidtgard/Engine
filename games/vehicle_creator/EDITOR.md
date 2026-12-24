@@ -9,6 +9,8 @@ panels hold only what has no place in it.
 | `tools.rs` | Selection, the move, turn and size handles, snapping, G/R/S with typed amounts |
 | `hold.rs` | A part in hand: joints it fits, sticking to surfaces, mirror and copies |
 | `tailor.rs` | Makes a new part for the place it goes: sizes, turn, copies |
+| `mark.rs` | A marking in hand: where it lies on the skin and its grips |
+| `keep.rs` | The craft saved by itself, and pieces kept on the shelf |
 | `overlay.rs` | Draws handles, joint rings, drag labels and the outline round the selection |
 | `dock.rs` | The screens: top bar, shelf, tool bar, staging column, figures, menus |
 | `partui.rs` | The selected part's settings and the craft's tree |
@@ -28,6 +30,12 @@ Choices worth keeping:
   cabin, a boat a hull. The shelf opens at what comes next and the figures say what is missing.
 - **Size handles pull real dimensions** (a tank's length, a wing's span), not a scale, so the
   physics always knows what changed.
+- **Markings work like parts**: in hand they show on the skin as they will be painted, on every
+  copy. While one is moved it is out of the design and drawn alone (`mark::ghost`), so a
+  fuselage is not drawn anew each frame. They stand along the craft's own axes, however the
+  view is tilted, and lettering runs up something tall.
+- **Nothing is lost**: `designs/auto/last.json` follows every change and opens next time, when
+  no `--preset` is given. Kept pieces are `designs/pieces/*.json`.
 - **Snapping is relative** to where the part was, so steps stay even; Ctrl turns it round.
 - **Nothing of the editor shows in flight.** `panel::sync` hides it while `Flight::active()`,
   and the keys and handles return at once.

@@ -324,8 +324,16 @@ pub fn carry(ed: &mut Editor, tools: &mut Tools, lens: &Lens, px: Vec2, over_ui:
                     let u = hit.normal.cross(up).normalize_or(Vec3::X).abs();
                     let mut by = e.to_array();
                     by.sort_by(f32::total_cmp);
-                    h.draft.size = suited(&h.draft, u.dot(e), up.abs().dot(e), by[1]);
-                    ed.mark.size = h.draft.size;
+                    let (across, along) = (u.dot(e), up.abs().dot(e));
+                    // Words run up something tall and thin, as they do on a rocket.
+                    let tall = h.draft.shape == 0 && along > 2.2 * across;
+                    h.draft.turn = if tall { 90.0 } else { 0.0 };
+                    h.draft.size = if tall {
+                        suited(&h.draft, along * 0.6, across, by[1])
+                    } else {
+                        suited(&h.draft, across, along, by[1])
+                    };
+                    (ed.mark.size, ed.mark.turn) = (h.draft.size, h.draft.turn);
                 }
                 let skin = skin(tools, &p);
                 let (lo, ld) = (p.to_local(o), p.to_local(o + d) - p.to_local(o));

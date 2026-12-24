@@ -273,8 +273,13 @@ pub fn groups(ed: &Editor) -> Vec<El> {
             .selected(same(&sel, &grp.parts))
         })
         .collect();
-    if sel.len() > 1 {
-        g.push(El::button("Group these", "vc.groupnew").class("chip"));
+    let known = ed.design.groups.iter().any(|g| same(&sel, &g.parts));
+    if sel.len() > 1 && !known {
+        g.push(
+            El::button(format!("Group these {}", sel.len()), "vc.groupnew")
+                .class("chip")
+                .tooltip("Group  Ctrl+G", "One click picks all of them again."),
+        );
     }
     if let Some(i) = ed
         .design
@@ -284,7 +289,13 @@ pub fn groups(ed: &Editor) -> Vec<El> {
     {
         g.push(El::button("Ungroup", format!("vc.ungroup:{i}")).class("chip"));
     }
-    if g.is_empty() { g } else { vec![flow(g)] }
+    if g.is_empty() {
+        vec![caption(
+            "Hold Shift or Ctrl and click parts to pick several, then group them to move and paint them together.",
+        )]
+    } else {
+        vec![flow(g)]
+    }
 }
 
 /// A square glyph button with a tooltip.
@@ -863,7 +874,11 @@ fn paint_sections(ui: &CreatorUi, ed: &Editor, p: &craft::Part, out: &mut Vec<El
         "Colour",
         if p.color.is_some() { "own" } else { "livery" },
     ) {
-        out.push(caption("Livery colour (set them in the Paint workspace)"));
+        out.push(caption(if ed.painting {
+            "One of the craft's four"
+        } else {
+            "Livery colour (set them in the Paint workspace)"
+        }));
         let liv = ed.design.livery;
         out.push(flow(
             ["Primary", "Secondary", "Accent", "Trim"]

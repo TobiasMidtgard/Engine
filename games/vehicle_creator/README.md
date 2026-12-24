@@ -18,6 +18,11 @@ cargo run -p vehicle_creator --release -- --preset coupe
   column with delta-v and thrust-to-weight per stage; drag a part's picture to another stage.
 - **Build, Paint, Analyse** at the top are the workspaces. Analyse holds the wind tunnel and the
   power, structure, entry, orbit, radio, life support and flotation studies.
+- In **Paint**, take lettering, roundels, stripes and flags in hand and click the craft where
+  they go. Drag one to move it; its corners size it, its sides stretch it and its knob turns
+  it. The rollers paint whole parts, and the strips at the top are ready-made schemes.
+- The craft on the apron is saved by itself and comes back next time. The star in a part's
+  settings keeps it on the shelf with all that is on it, for any craft.
 - F1 lists every key. [EDITOR.md](EDITOR.md) says how it is built and why.
 - **Launch** (Drive for a car) takes the design out to its site on the test ground and a test pilot flies it: a car
   laps the circuit (braking for the turns by stopping distance), a boat loops the harbour

@@ -524,8 +524,9 @@ fn two_tabs(tree: bool, parts: usize) -> El {
 pub fn build_dock(ui: &CreatorUi, ed: &Editor, kept: &Pieces) -> Vec<El> {
     let mut out = vec![two_tabs(ui.tree, ed.placed.len())];
     if ui.tree {
-        let mut kids = crate::partui::groups(ed);
-        kids.extend(crate::partui::tree(ui, ed));
+        let mut kids = crate::partui::tree(ui, ed);
+        kids.push(heading("Groups"));
+        kids.extend(crate::partui::groups(ed));
         kids.push(heading("It is a"));
         kids.extend(chips(KINDS.iter().map(|(k, ..)| {
             (
@@ -1264,7 +1265,7 @@ pub fn staged(d: &CraftDesign) -> bool {
 /// The staging column: the last stage on top, the first to fire at the bottom, each with
 /// what it gives and pictures of what fires, to drag from one stage to another.
 pub fn stages(ed: &Editor) -> Vec<El> {
-    if !staged(&ed.design) || ed.solo() {
+    if !staged(&ed.design) || ed.solo() || ed.painting {
         return Vec::new();
     }
     let last = ed.design.last_stage();
@@ -1631,7 +1632,7 @@ pub fn pop(ui: &CreatorUi, ed: &Editor, fl: &Flight, sky: usize) -> Vec<El> {
                 })
                 .children(launch_settings(ed, fl, sky)),
         ],
-        Pop::Keys => sheet("Keys and mouse", 1080.0, vec![keys_card()]),
+        Pop::Keys => sheet("Keys and mouse", 1412.0, vec![keys_card()]),
     }
 }
 
@@ -1809,7 +1810,8 @@ fn keys_card() -> El {
                     ("Shift, Ctrl", "Finely, snap on or off"),
                     ("L  N", "Part or craft axes, snap"),
                     ("M  X", "Mirror, copies round the parent"),
-                    ("Shift click", "Select more"),
+                    ("Shift click", "Select more (Ctrl too)"),
+                    ("Ctrl G", "Group them"),
                 ],
             ),
             group(
@@ -1825,6 +1827,21 @@ fn keys_card() -> El {
                     ("Ctrl D  X", "Duplicate, cut"),
                     ("Ctrl Z  Y", "Undo, redo"),
                     ("Del", "Take it off the craft"),
+                ],
+            ),
+            group(
+                "Markings (Paint)",
+                &[
+                    ("Click", "Stick it on, or pick one out"),
+                    ("Drag", "Move it along the skin"),
+                    ("A corner", "Size it"),
+                    ("A side", "Stretch it"),
+                    ("The knob", "Turn it"),
+                    ("Q  E", "Turn it by a step"),
+                    ("W  S", "Larger, smaller"),
+                    ("F", "Look straight at it"),
+                    ("Ctrl D", "Another like it"),
+                    ("Del", "Take it off"),
                 ],
             ),
         ])

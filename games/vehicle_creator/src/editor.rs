@@ -825,11 +825,26 @@ impl Editor {
     pub fn group_sel(&mut self) {
         let parts = self.selection();
         if parts.len() < 2 {
-            self.note = "Select two or more parts to group them (shift-click)".into();
+            self.note = "Pick two or more parts to group them: hold Shift or Ctrl and click".into();
             return;
         }
+        let n = parts.len();
+        let first = parts.first().copied();
+        // Named after its main part.
+        let name = |d: &CraftDesign| {
+            let main = first
+                .and_then(|i| d.part(i))
+                .map_or("Group", |p| p.part.def().name);
+            let same = d.groups.iter().filter(|g| g.name.starts_with(main)).count();
+            match same {
+                0 => format!("{main} group"),
+                k => format!("{main} group {}", k + 1),
+            }
+        };
+        self.note =
+            format!("Grouped {n} parts. Click the group in This craft to pick them all again.");
         self.edit(|d| {
-            let name = format!("Group {}", d.groups.len() + 1);
+            let name = name(d);
             d.groups.push(craft::PartGroup { name, parts });
         });
     }

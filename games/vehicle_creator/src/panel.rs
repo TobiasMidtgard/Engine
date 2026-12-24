@@ -1136,9 +1136,19 @@ pub fn act(world: &mut World, action: &str) {
             ui.bump();
             return;
         }
-        let shift = world
+        // Shift or Ctrl: one more, not another.
+        let more = world
             .get_resource::<ButtonInput<KeyCode>>()
-            .is_some_and(|k| k.pressed(KeyCode::ShiftLeft) || k.pressed(KeyCode::ShiftRight));
+            .is_some_and(|k| {
+                [
+                    KeyCode::ShiftLeft,
+                    KeyCode::ShiftRight,
+                    KeyCode::ControlLeft,
+                    KeyCode::ControlRight,
+                ]
+                .into_iter()
+                .any(|c| k.pressed(c))
+            });
         let (mstep, tstep) = world
             .get_resource::<Tools>()
             .map_or((0.1, 15.0), |t| (t.move_m(), t.turn_deg()));
@@ -1194,7 +1204,7 @@ pub fn act(world: &mut World, action: &str) {
             }
             "select" => {
                 if let Ok(id) = arg.parse() {
-                    ed.select(id, shift);
+                    ed.select(id, more);
                 }
             }
             "scope" => ed.select_scope(arg),
@@ -1662,6 +1672,7 @@ fn free_hands(world: &mut World) {
             tools::keep(&mut t);
         }
         ed.brush = None;
+        ed.note.clear();
     });
 }
 
@@ -2008,6 +2019,7 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
             world.resource_scope(|world, mut ed: Mut<Editor>| {
                 let mut t = world.resource_mut::<Tools>();
                 hold::put_down(&mut ed, &mut t, false, false);
+                mark::put_down(&mut ed, &mut t, false, false);
             });
         }
         // `stage_to:N:id,id`: those parts fire in stage N.
@@ -2218,7 +2230,7 @@ fn build_slots(world: &mut World) {
                 ),
                 ("vc_vitals", hash((ed.version, ed.solo())), false),
                 ("vc_right", right, dragging),
-                ("vc_stages", hash((craft, ed.solo())), dragging),
+                ("vc_stages", hash((craft, ed.solo(), ed.painting)), dragging),
                 ("vc_pop", hash((ui.pop, fly, ui.saved.len())), false),
                 ("vc_report", hash(&f.report), false),
             ],

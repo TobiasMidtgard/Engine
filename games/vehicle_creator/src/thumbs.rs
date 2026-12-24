@@ -222,7 +222,7 @@ impl Job {
 /// A marking shape, flat on nothing: a long one shows its middle.
 fn marking(key: String, shape: u8) -> Shot {
     let (w, h) = (198usize, 108usize);
-    let mut d = craft::Decal::new(shape, 1.0, 0x2fa7b5, 0xe0a21b);
+    let mut d = craft::Decal::new(shape, 1.0, 0x6fdcea, 0xf0b53a);
     d.text = "ABC".into();
     let (wide, layers) = engine_vehicles::craft::mesh::decal::layers(&d);
     // Units a pixel: all of it, unless that would leave a stripe a thread.

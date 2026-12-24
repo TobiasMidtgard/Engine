@@ -146,6 +146,8 @@ pub struct Drag {
     pub says: String,
     /// The change was put on the undo list.
     noted: bool,
+    /// The tool a key took over from: giving up goes back to it.
+    was: Option<Tool>,
 }
 
 #[derive(Resource, Debug, Default)]
@@ -667,6 +669,7 @@ pub fn begin(ed: &Editor, tools: &mut Tools, rig: &Rig, handle: Handle, px: Vec2
         shift: Vec3::ZERO,
         says: String::new(),
         noted: false,
+        was: None,
     });
 }
 
@@ -972,10 +975,13 @@ pub fn keep(tools: &mut Tools) {
 
 /// Put everything back as the drag found it.
 pub fn drop_drag(ed: &mut Editor, tools: &mut Tools) {
-    if let Some(d) = tools.drag.take()
-        && d.noted
-    {
-        ed.undo_quietly();
+    if let Some(d) = tools.drag.take() {
+        if d.noted {
+            ed.undo_quietly();
+        }
+        if let Some(t) = d.was {
+            tools.tool = t;
+        }
     }
 }
 
@@ -993,6 +999,9 @@ pub fn modal(ed: &Editor, tools: &mut Tools, lens: &Lens, scale: f32, tool: Tool
         _ => Handle::Free,
     };
     begin(ed, tools, &r, h, px, true);
+    if let Some(d) = tools.drag.as_mut() {
+        d.was = Some(was);
+    }
 }
 
 /// Keep a drag to axis `k` (or, with `not`, to the plane square to it).
@@ -1197,6 +1206,10 @@ pub fn point(ed: &mut Editor, tools: &mut Tools, lens: &Lens, scale: f32, px: Ve
     tools.cursor = Some(px);
     if tools.held.is_some() {
         crate::hold::carry(ed, tools, lens, scale, px, false, false);
+        return;
+    }
+    if tools.mark.is_some() {
+        crate::mark::carry(ed, tools, lens, px, false, false);
         return;
     }
     let (o, d) = lens.ray(px);
