@@ -74,6 +74,7 @@ pub mod rites;
 pub mod search;
 mod shift;
 pub mod shop;
+pub mod shoulders;
 pub mod shower;
 pub mod shuttle;
 pub mod skeleton;
@@ -313,6 +314,8 @@ impl Plugin for AnimationPlugin {
                     (traps::play_traps, traps::ease_traps).chain(),
                     // Carrying a body over the shoulder: the carrier's lift, put-down, dump.
                     (carry::play_carry, carry::ease_carry).chain(),
+                    // A child on the shoulders: the carrier's hands up to its shins.
+                    shoulders::ease_shoulders,
                     // Dragging a body clear by the armpits: the dragger's grab and let-go.
                     drag::play_drag,
                     // Rolling a body on its side over onto its face.

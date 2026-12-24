@@ -1084,6 +1084,12 @@ compresses and stretches.
   Either way it is drawn at the height asked, rounded to `HEIGHT_STEP` (4 cm) so a crowd
   shares a few loaded copies. `generated_shots families <rocketbox dir>` is the ford with
   parents and children asked for by height alone, and people watching from the bank.
+- **On the shoulders (`shoulders.rs`, `build/humanoid/shoulders.rs`).** Set
+  `child_on_shoulders` on a grown-up and `on_shoulders` on a child, and put the child's root
+  at `ride_root(carrier height, child height)` in the carrier's frame each frame: the child
+  sits astride the neck with its hands on the carrier's head, swaying and looking about, and
+  the carrier's hands come up to hold its shins over whatever the legs do (walking, wading).
+  `generated_shots shoulders <rocketbox dir>` is a father carrying his son across the ford.
 - **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
   with the body standing at a stream or a pond, facing it, and it goes down on the right
   knee and then the left (`kneel_down`), kneels up with the hands on the thighs

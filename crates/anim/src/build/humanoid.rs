@@ -70,6 +70,7 @@ mod ride;
 mod rites;
 mod search;
 mod shop;
+mod shoulders;
 mod shower;
 mod smithy;
 mod snow;
@@ -308,6 +309,7 @@ pub use shop::{
     LAY_CLIPS, LAY_SECS, SERVE_BOARD_CLIPS, SERVE_BOARD_SECS, SHUTTER_CLIPS, SHUTTER_DONE,
     SHUTTER_SECS, TAKE_CLIPS,
 };
+pub use shoulders::{CHILD_ON_SHOULDERS, ON_SHOULDERS, RIDING_SHOULDERS, SHOULDER_RIDE, ride_root};
 pub use shower::{
     COVER_HEAD, COVERING_HEAD, FEEL_RAIN_CLIP, FEEL_RAIN_SECS, PALM_OUT, SHAKE_OFF_CLIP,
     SHAKE_OFF_SECS,
@@ -4846,6 +4848,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         swim::clips(s),
         wade::clips(s),
         stream::clips(s),
+        shoulders::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5250,6 +5253,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = traps::layers(leaning);
     // A body carried over the right shoulder, walking or standing.
     let leaning = carry::layers(leaning);
+    // A child on the shoulders, its shins held at the chest, walking or wading.
+    let leaning = shoulders::layers(leaning);
     // Leaning on a helper's shoulders, or holding one up, walking or standing.
     let leaning = support::layers(leaning);
     // A captive's tied arms; its captor's hold marching it along.
@@ -5374,6 +5379,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(camp::states())
             .chain(swim::states())
             .chain(stream::states())
+            .chain(shoulders::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5524,6 +5530,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(camp::transitions())
             .chain(swim::transitions())
             .chain(stream::transitions())
+            .chain(shoulders::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())

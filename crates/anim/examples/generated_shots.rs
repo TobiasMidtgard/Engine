@@ -815,15 +815,19 @@ fn main() {
         return;
     }
     if mode == "lead" {
-        ford(&models, &out, width, height, true, false);
+        ford(&models, &out, width, height, true, false, false);
         return;
     }
     if mode == "families" {
-        ford(&models, &out, width, height, true, true);
+        ford(&models, &out, width, height, true, true, false);
+        return;
+    }
+    if mode == "shoulders" {
+        ford(&models, &out, width, height, true, true, true);
         return;
     }
     if mode == "ford" {
-        ford(&models, &out, width, height, false, false);
+        ford(&models, &out, width, height, false, false, false);
         return;
     }
     if mode == "stream" {
@@ -19312,7 +19316,9 @@ fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
 /// (mode `lead`) a mother and her daughter and a father and his son cross hand in hand
 /// instead (`LEAD_ONLY`, `LEAD_FILM`). With `asked` too (mode `families`) the people are asked
 /// for by height alone, as the town asks (no model named): the children at 1.3 and 1.18 m,
-/// and a few more watching from the bank with no height asked.
+/// and a few more watching from the bank with no height asked. With `ride` too (mode
+/// `shoulders`) the father carries his son across on his shoulders; `SHOULDERS_OFF=1` has
+/// them hand in hand as before (`SHOULDERS_ONLY`, `SHOULDERS_FILM`).
 fn ford(
     models: &std::path::Path,
     out: &std::path::Path,
@@ -19320,11 +19326,22 @@ fn ford(
     height: u32,
     lead: bool,
     asked: bool,
+    ride: bool,
 ) {
-    use engine_anim::build::humanoid::{HOLD_HANDS, WADE, WAIST_DEEP};
+    use engine_anim::build::humanoid::{
+        CHILD_ON_SHOULDERS, HOLD_HANDS, ON_SHOULDERS, WADE, WAIST_DEEP, ride_root,
+    };
     std::fs::create_dir_all(out).expect("output directory");
-    let mode = if lead { "LEAD" } else { "FORD" };
-    let before = std::env::var(format!("{mode}_OFF")).is_ok();
+    let mode = if ride {
+        "SHOULDERS"
+    } else if lead {
+        "LEAD"
+    } else {
+        "FORD"
+    };
+    let off = std::env::var(format!("{mode}_OFF")).is_ok();
+    // Without the ride they wade hand in hand; the ford's own before doesn't wade.
+    let (before, riding) = if ride { (false, !off) } else { (off, false) };
     let film = std::env::var(format!("{mode}_FILM")).is_ok();
     let only = std::env::var(format!("{mode}_ONLY")).ok();
     let mut s = stage(width, height);
@@ -19590,6 +19607,8 @@ fn ford(
             ("deep_front", 2, 0.8, [3.0, 1.0, 1.7], [0.0, 0.3, 1.0]),
             ("boy", 2, -1.8, [1.0, 3.2, 1.6], [0.0, 0.3, 0.9]),
             ("out", 0, 3.8, [2.2, -2.4, 1.3], [0.0, -0.3, 0.8]),
+            ("ride", 2, 2.6, [2.4, 1.2, 2.0], [0.0, 0.0, 1.5]),
+            ("ride_bank", 2, 5.6, [2.6, -1.6, 1.8], [0.0, 0.0, 1.5]),
         ]
     } else {
         vec![
@@ -19617,10 +19636,29 @@ fn ford(
         for (n, w) in cast.iter().enumerate() {
             let x = was[n];
             let wade = depth(n, x);
-            // A pair goes at the pace of the one deeper in.
-            let slowest = w
-                .with
-                .map_or(pace(wade), |o| pace(wade).min(pace(depth(o, was[o]))));
+            // On the shoulders: the son rides his father (who comes first in the cast).
+            let rider = riding && w.who == 11;
+            if rider {
+                let carrier = cast_e[n - 1];
+                let (at, turn) = {
+                    let t = s.app.world.get::<Transform>(carrier).unwrap();
+                    (t.translation, t.rotation)
+                };
+                let e = cast_e[n];
+                let root = turn * ride_root(1.8, 1.18);
+                s.app.world.get_mut::<Transform>(e).unwrap().translation = at + root.as_dvec3();
+                set(&mut s, e, ON_SHOULDERS, 1.0);
+                set(&mut s, e, HOLD_HANDS, 0.0);
+                set(&mut s, e, WADE, 0.0);
+                set(&mut s, carrier, CHILD_ON_SHOULDERS, 1.0);
+                set(&mut s, carrier, HOLD_HANDS, 0.0);
+                continue;
+            }
+            // A pair goes at the pace of the one deeper in (a carrier at its own).
+            let slowest = match w.with {
+                Some(o) if !(riding && w.who == 1) => pace(wade).min(pace(depth(o, was[o]))),
+                _ => pace(wade),
+            };
             let held = w.pause.is_some_and(|(_, until)| t < until);
             if t >= w.go && !held && f > 0 {
                 xs[n] = x + w.dir * slowest * STEP;
@@ -19631,7 +19669,7 @@ fn ford(
             if !before {
                 set(&mut s, e, WADE, wade as f32);
             }
-            if lead {
+            if lead && !(riding && w.who == 1) {
                 set(&mut s, e, HOLD_HANDS, 1.0);
             }
         }
