@@ -64,6 +64,12 @@ pub struct CreatorUi {
     beside: Vec<Entity>,
     /// The screens are hidden: a craft flies.
     hidden: bool,
+    /// The side panels are put away (H), to see the craft alone.
+    bare: bool,
+    /// The panels put away with it ([`dock::SIDES`]).
+    sides: Vec<Entity>,
+    /// The livery colour the palette sets (0 primary to 3 trim).
+    pub(crate) paint_slot: usize,
     data_version: u64,
     /// The Systems tab's sunlight choice.
     sun: usize,
@@ -125,6 +131,9 @@ pub fn setup(world: &mut World) {
         left_panel: None,
         beside: Vec::new(),
         hidden: false,
+        bare: false,
+        sides: Vec::new(),
+        paint_slot: 0,
         data_version: 0,
         sun: 1,
         mission: MissionUi::new(),
@@ -191,6 +200,7 @@ pub fn setup(world: &mut World) {
             ui.flying = sp.get("vc_flying");
             ui.left_panel = sp.get("vc_left_panel");
             ui.beside = dock::BESIDE.iter().filter_map(|id| sp.get(id)).collect();
+            ui.sides = dock::SIDES.iter().filter_map(|id| sp.get(id)).collect();
             for id in dock::SLOTS {
                 if let Some(e) = sp.get(id) {
                     ui.slots.insert(id, e);
@@ -1563,6 +1573,20 @@ pub fn act(world: &mut World, action: &str) {
     }
 }
 
+/// Lets go of the part in hand (back where it was) and keeps the drag under way, before the
+/// screen changes.
+fn free_hands(world: &mut World) {
+    world.resource_scope(|world, mut ed: Mut<Editor>| {
+        if let Some(mut t) = world.get_resource_mut::<Tools>() {
+            if t.held.is_some() {
+                hold::put_back(&mut ed, &mut t);
+                ed.note.clear();
+            }
+            tools::keep(&mut t);
+        }
+    });
+}
+
 /// The buttons of the screens themselves: workspaces, menus, tools, views, parts in hand and
 /// stages. True when it was one of them.
 fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
@@ -1577,12 +1601,7 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                 ed.set_entry_view(false);
                 ed.sticking = false;
             }
-            world.resource_scope(|world, mut ed: Mut<Editor>| {
-                if let Some(mut t) = world.get_resource_mut::<Tools>() {
-                    hold::put_back(&mut ed, &mut t);
-                    tools::keep(&mut t);
-                }
-            });
+            free_hands(world);
             if !world.resource::<crate::flight::Flight>().active() {
                 let mut f = world.resource_mut::<crate::flight::Flight>();
                 f.pull = false;
@@ -1594,6 +1613,7 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
             world.resource_mut::<crate::flight::Flight>().report.clear();
         }
         "space" => {
+            free_hands(world);
             let tab = {
                 let ui = world.resource::<CreatorUi>();
                 match arg {
@@ -1631,6 +1651,9 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
             };
             let now = world.resource::<CreatorUi>().pop;
             let want = if now == want { Pop::None } else { want };
+            if matches!(want, Pop::Open | Pop::New) {
+                free_hands(world);
+            }
             if want == Pop::Open {
                 let saved = dock::saved();
                 if let Some(mut t) = world.get_resource_mut::<crate::thumbs::Thumbs>() {
@@ -1662,8 +1685,32 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                 let mut tools = world.resource_mut::<Tools>();
                 tools.tool = t;
                 let hint = Tool::ALL.iter().find(|x| x.0 == t).map_or("", |x| x.3);
-                world.resource_mut::<Editor>().note = hint.to_string();
+                let mut ed = world.resource_mut::<Editor>();
+                let first = ed.selected_part().is_some_and(|p| p.parent.is_none());
+                ed.note = if first && matches!(t, Tool::Move | Tool::Turn) {
+                    "The first part holds all the others, so it stays put. Pick another part."
+                        .into()
+                } else {
+                    hint.to_string()
+                };
             }
+        }
+        "bare" => {
+            let (bare, sides) = {
+                let mut ui = world.resource_mut::<CreatorUi>();
+                ui.bare = !ui.bare;
+                (ui.bare, ui.sides.clone())
+            };
+            for e in sides {
+                if let Some(mut n) = world.get_mut::<engine_ui::Node>(e) {
+                    n.style.display = Some(if bare { Display::None } else { Display::Flex });
+                }
+            }
+        }
+        "slot" => {
+            let mut ui = world.resource_mut::<CreatorUi>();
+            ui.paint_slot = arg.parse().unwrap_or(0);
+            ui.bump();
         }
         "local" => {
             let mut t = world.resource_mut::<Tools>();
@@ -2319,6 +2366,7 @@ pub fn keys(world: &mut World) {
             (false, KeyCode::L) => "vc.local",
             (false, KeyCode::N) => "vc.snapping",
             (false, KeyCode::B) => "vc.markers",
+            (false, KeyCode::H) => "vc.bare",
             (false, KeyCode::F) => "vc.frame",
             (false, KeyCode::Home) => "vc.frame:craft",
             (false, KeyCode::Numpad1) => "vc.view:front",

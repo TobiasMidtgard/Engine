@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use engine::prelude::*;
 use engine_vehicles::craft::catalog::{CATALOG, Category, PartKind};
+use engine_vehicles::craft::geometry::Form;
 use engine_vehicles::craft::mesh::materials::Mat;
 use engine_vehicles::craft::mesh::parts::{self, Context, Mover, Paint};
 use engine_vehicles::craft::{self, CraftDesign, Part, Placed};
@@ -168,6 +169,10 @@ impl Job {
                     Category::Ground => (0.75, 0.3),
                     _ => (0.62, 0.3),
                 };
+                // Something flat is seen from above, or it is a sliver.
+                let (lo, hi) = Form::of(kind, &placed[0].params).bounds();
+                let flat = (hi - lo).y < 0.12 * (hi - lo).max_element();
+                let pitch = if flat { 0.8 } else { pitch };
                 picture(key, &d, &placed, (PART_PX, PART_PX), yaw, pitch)
             }
             Job::Craft(d) => {

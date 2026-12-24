@@ -4,7 +4,6 @@
 //! crafts and launch menus open over them. Everything here is hidden while a craft flies.
 
 use engine_ui::style::{Align, Corners, Display, Fill, Justify, Overflow, Pick, Position};
-use engine_ui::widgets;
 use engine_ui::{Color, El, StylePatch};
 use engine_vehicles::craft::catalog::{CATALOG, Category, PartDef, PartKind};
 use engine_vehicles::craft::{CraftDesign, CraftKind, Symmetry, presets};
@@ -30,6 +29,7 @@ const STAGE_W: f32 = 172.0;
 const CYAN: u32 = 0x5fe1ff;
 const DIM: u32 = 0x8fb8c8;
 const AMBER: u32 = 0xffc04f;
+const RED: u32 = 0xff6f61;
 
 /// What the creator is used for: building, painting, or working out how it does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +58,9 @@ pub enum Pop {
     Launch,
     Keys,
 }
+
+/// The side panels H puts away.
+pub const SIDES: [&str; 3] = ["vc_left_panel", "vc_right_box", "vc_stages"];
 
 /// The nodes whose content is rebuilt, by id.
 pub const SLOTS: [&str; 9] = [
@@ -217,6 +220,7 @@ pub fn screen() -> El {
         )
         .child(
             El::new()
+                .id("vc_right_box")
                 .with_style(|s| {
                     s.position(Position::Absolute)
                         .right(M)
@@ -661,31 +665,42 @@ pub fn paint_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     let mut kids = vec![caption(
         "The craft's four colours. A part takes one of them, or a colour of its own (on the right).",
     )];
-    for (slot, name, now) in [
-        (0, "Primary", l.primary),
-        (1, "Secondary", l.secondary),
-        (2, "Accent", l.accent),
-        (3, "Trim", l.trim),
-    ] {
-        kids.push(
-            El::new()
-                .with_style(|s| {
-                    s.row()
-                        .align_items(Align::Center)
-                        .gap(10.0)
-                        .shrink(0.0)
-                        .margin([8.0, 0.0, 0.0, 2.0])
-                })
-                .child(crate::partui::swatch(now, 26.0, false).pick_ignore())
-                .child(El::text(name).with_style(|s| s.font_weight(700)))
-                .child(small(format!("#{now:06x}"), 12.5, DIM)),
-        );
-        kids.push(flow(SWATCHES.iter().map(|c| {
-            crate::partui::swatch(*c, 38.0, *c == now)
-                .on_click(format!("vc.color:{slot}:{c:06x}"))
-                .tooltip(format!("#{c:06x}"), format!("{name} colour"))
-        })));
-    }
+    let slots = [
+        ("Primary", l.primary),
+        ("Secondary", l.secondary),
+        ("Accent", l.accent),
+        ("Trim", l.trim),
+    ];
+    // The four side by side; the palette below sets the one picked.
+    let slot = ui.paint_slot.min(3);
+    kids.push(
+        El::new()
+            .with_style(|s| s.row().gap(6.0).shrink(0.0).margin([6.0, 0.0, 4.0, 0.0]))
+            .children(slots.iter().enumerate().map(|(i, (name, now))| {
+                El::new()
+                    .class("card")
+                    .on_click(format!("vc.slot:{i}"))
+                    .selected(i == slot)
+                    .tooltip(*name, format!("#{now:06x}. Pick it, then a colour below."))
+                    .with_style(|s| {
+                        s.column()
+                            .align_items(Align::Center)
+                            .gap(5.0)
+                            .grow(1.0)
+                            .width(60.0)
+                            .padding([8.0, 2.0, 7.0, 2.0])
+                            .radius(Corners::all(9.0))
+                    })
+                    .child(crate::partui::swatch(*now, 38.0, false).pick_ignore())
+                    .child(small(*name, 12.5, 0xd3e9f0))
+            })),
+    );
+    let (name, now) = slots[slot];
+    kids.push(flow(SWATCHES.iter().map(|c| {
+        crate::partui::swatch(*c, 38.0, *c == now)
+            .on_click(format!("vc.color:{slot}:{c:06x}"))
+            .tooltip(format!("#{c:06x}"), format!("{name} colour"))
+    })));
     if ed.design.kind == CraftKind::Car {
         kids.push(heading("Stripes (accent colour)"));
         kids.extend(chips(
@@ -961,6 +976,38 @@ pub fn view_bar(ed: &Editor, view: View) -> Vec<El> {
 
 // ---- The right side -------------------------------------------------------------------
 
+/// The figures shown large, the most telling first, with their short names. A craft shows
+/// the first two it has.
+const HEADLINES: [(&str, &str); 12] = [
+    ("Delta-v (vacuum)", "Delta-v"),
+    ("Lift-off TWR", "Thrust to weight"),
+    ("Static margin", "Stability"),
+    ("Stall speed", "Stall"),
+    ("0–100 km/h (estimate)", "0 to 100 km/h"),
+    ("Top speed (estimate)", "Top speed"),
+    ("Net lift", "Net lift"),
+    ("Metacentric height GM", "Righting height"),
+    ("Buoyancy", "Buoyancy"),
+    ("Antigravity lift", "Lift"),
+    ("Mass", "Mass"),
+    ("Size", "Size"),
+];
+
+/// Amber for a figure to look at, red for one that keeps the craft from working.
+fn tone(label: &str, value: &str) -> Option<u32> {
+    let v: f32 = value.split([' ', '%']).next()?.parse().ok()?;
+    let (red, amber) = match label {
+        "Lift-off TWR" => (1.0, 1.2),
+        "Static margin" => (0.0, 5.0),
+        "Metacentric height GM" => (0.15, 0.3),
+        "Rollover threshold" => (0.7, 0.9),
+        _ => return None,
+    };
+    (v < red)
+        .then_some(RED)
+        .or_else(|| (v < amber).then_some(AMBER))
+}
+
 pub fn vitals(ed: &Editor, staged: bool) -> Vec<El> {
     let s = &ed.stats;
     let mut head = El::new()
@@ -984,17 +1031,57 @@ pub fn vitals(ed: &Editor, staged: bool) -> Vec<El> {
                 .shrink(0.0)
         }));
     }
+    // What decides whether it flies, drives or floats, large.
+    let heads: Vec<&(String, String)> = HEADLINES
+        .iter()
+        .filter_map(|(h, _)| s.lines.iter().find(|(k, _)| k == h))
+        .take(2)
+        .collect();
+    if !heads.is_empty() {
+        out.push(
+            El::new()
+                .with_style(|s| s.row().gap(8.0).shrink(0.0))
+                .children(heads.iter().map(|(k, v)| {
+                    let short = HEADLINES.iter().find(|h| h.0 == k).map_or("", |h| h.1);
+                    // "233 km/h (200 with flaps)": the figure, and the rest beside its name.
+                    let (v, more) = match v.split_once(" (") {
+                        Some((v, more)) => (v, format!("{short}, {}", more.trim_end_matches(')'))),
+                        None => (v.as_str(), short.to_string()),
+                    };
+                    El::new()
+                        .with_style(|s| {
+                            s.column()
+                                .grow(1.0)
+                                .width(100.0)
+                                .gap(1.0)
+                                .padding([6.0, 10.0, 7.0, 10.0])
+                                .radius(Corners::all(8.0))
+                                .bg(Color::hexa(0x5fe1ff14))
+                        })
+                        .child(
+                            small(v, 21.0, tone(k, v).unwrap_or(0xe4fbff))
+                                .with_style(|s| s.font_weight(700)),
+                        )
+                        .child(small(more, 12.0, DIM))
+                })),
+        );
+    }
     for (k, v) in &s.lines {
-        // The staging column shows its own.
-        if staged && k.starts_with("  ") {
+        // The staging column shows its own, and what stands large above needs no second line.
+        if staged && k.starts_with("  ") || heads.iter().any(|h| h.0 == *k) {
             continue;
         }
-        if v.chars().count() > 22 {
-            kids.push(El::text(k.clone()).class("caption"));
-            kids.push(El::text(v.clone()).with_style(|s| s.font_size(14.0)));
-        } else {
-            kids.push(widgets::stat_row(k, v, None));
-        }
+        let color = tone(k, v).unwrap_or(0xe4fbff);
+        let long = v.chars().count() > 22;
+        kids.push(
+            El::new()
+                .with_style(|s| {
+                    let s = s.gap(if long { 0.0 } else { 8.0 }).shrink(0.0);
+                    if long { s.column() } else { s.row() }.padding([3.0, 2.0, 3.0, 2.0])
+                })
+                .child(small(k.trim(), 13.5, DIM).with_style(|s| s.grow(1.0)))
+                .child(small(v.clone(), 14.0, color).with_style(|s| s.font_weight(600))),
+        );
     }
     out.push(
         El::new()
@@ -1090,17 +1177,23 @@ pub fn stages(ed: &Editor) -> Vec<El> {
                         if n == 1 && l.twr_sl < 1.0 { AMBER } else { DIM },
                     )),
             ),
-            _ => head.child(small("No engine", 12.0, DIM)),
+            _ => head,
         };
+        let burns = line.is_some_and(|l| l.delta_v_vac > 1.0);
         out.push(
             El::new()
                 .class("panel")
                 .drop_target(format!("vc.stage_to:{n}"), &accepts)
                 .with_style(|s| {
-                    s.padding(7.0)
-                        .gap(6.0)
-                        .radius(Corners::all(12.0))
-                        .shrink(0.0)
+                    // A stage that only lets something go is one low row.
+                    let s = if burns {
+                        s.padding(7.0)
+                    } else {
+                        s.row()
+                            .align_items(Align::Center)
+                            .padding([4.0, 7.0, 4.0, 7.0])
+                    };
+                    s.gap(6.0).radius(Corners::all(12.0)).shrink(0.0)
                 })
                 .child(head)
                 .child(
@@ -1528,6 +1621,7 @@ fn keys_card() -> El {
                     ("Home", "Look at the craft"),
                     ("Num 1 3 7 5", "Front, side, top, free"),
                     ("B", "Centres of mass, lift, thrust"),
+                    ("H", "Hide or show the panels"),
                     ("Ctrl F or /", "Search the shelf"),
                     ("F1", "This card"),
                 ],

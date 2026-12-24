@@ -740,8 +740,51 @@ fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
                  sized to fit its mounts; the engines on a ring are one part, so change one \
                  and the whole ring follows.",
             ));
-            out.extend(chips(mounts::LAYOUTS.iter().enumerate().map(
-                |(i, (name, _))| (name.to_string(), format!("vc.mounts:{i}"), now == Some(i)),
+            // Each layout drawn as its rings of engines, with how many there are.
+            out.push(flow(mounts::LAYOUTS.iter().enumerate().map(
+                |(i, (_, rings))| {
+                    let on = now == Some(i);
+                    let engines: u32 = rings.iter().map(|&n| n as u32).sum();
+                    let each: Vec<String> = rings.iter().map(u8::to_string).collect();
+                    El::new()
+                        .class("card")
+                        .on_click(format!("vc.mounts:{i}"))
+                        .selected(on)
+                        .tooltip(
+                            if engines == 1 {
+                                "1 engine".to_string()
+                            } else {
+                                format!("{engines} engines")
+                            },
+                            format!("From the middle out: {}.", each.join(", ")),
+                        )
+                        .with_style(|s| {
+                            s.column()
+                                .align_items(Align::Center)
+                                .width(58.0)
+                                .gap(3.0)
+                                .padding([6.0, 2.0, 5.0, 2.0])
+                                .radius(engine_ui::widgets::radius(8.0))
+                        })
+                        .child(
+                            El::new()
+                                .pick_ignore()
+                                .paint("flight_rings")
+                                .attach(
+                                    "FlightRings",
+                                    &engine_ui::flight::FlightRings {
+                                        rings: rings.iter().map(|&n| n as _).collect(),
+                                        lit: on,
+                                    },
+                                )
+                                .with_style(|s| s.width(34.0).height(34.0).shrink(0.0)),
+                        )
+                        .child(
+                            El::text(engines.to_string())
+                                .pick_ignore()
+                                .with_style(|s| s.font_size(13.0).font_weight(700)),
+                        )
+                },
             )));
         }
     }

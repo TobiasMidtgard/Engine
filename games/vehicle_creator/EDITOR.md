@@ -24,6 +24,8 @@ Choices worth keeping:
 - **Snapping is relative** to where the part was, so steps stay even; Ctrl turns it round.
 - **Nothing of the editor shows in flight.** `panel::sync` hides it while `Flight::active()`,
   and the keys and handles return at once.
+- **Colour means something**: green where a part fits, red where it hangs on nothing; a figure
+  turns amber to look at and red when it keeps the craft from working.
 - **Pictures can work the editor**: `--do "tool:move;tug:y,0,-60"` holds a handle mid-pull,
   `hold:jet;at:0.5,0.5` carries a part, `space:paint`, `pop:open` and `shelf:tree` open
   screens. `|` separates the lists of successive pictures.

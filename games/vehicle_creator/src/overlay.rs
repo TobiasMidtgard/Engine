@@ -41,6 +41,7 @@ pub fn node() -> El {
 const SELECT: u32 = 0x5fe1ff;
 const ALSO: u32 = 0xffc04f;
 const OPEN: u32 = 0x5cf2a0;
+const LOOSE: u32 = 0xff6f61;
 
 fn col(hex: u32, a: f32) -> Color {
     Color::hex(hex).with_alpha(a)
@@ -86,8 +87,10 @@ fn draw(ed: &Editor, tools: &Tools, hulls: &mut Hulls, lens: &Lens, ctx: &mut Dr
                 .iter()
                 .filter(|p| pv.ids.contains(&p.source))
                 .collect();
-            let c = col(if h.spot.is_some() { OPEN } else { ALSO }, 1.0);
-            outline(ctx, lens, hulls, &held, c, px);
+            // Green where it fits, red while it hangs on nothing.
+            let c = col(if h.spot.is_some() { OPEN } else { LOOSE }, 1.0);
+            let loops = outline(ctx, lens, hulls, &held, c, px);
+            fill(ctx, &loops, c.with_alpha(0.2), px);
         }
         if h.spot.is_some()
             && let Some(at) = h.spot.as_ref().and_then(|s| lens.px(s.at))
@@ -159,9 +162,9 @@ fn outline(
     parts: &[&Placed],
     c: Color,
     px: f32,
-) {
+) -> Vec<Vec<Vec2>> {
     if parts.is_empty() {
-        return;
+        return Vec::new();
     }
     let mut tris = Vec::new();
     for p in parts {
@@ -179,6 +182,49 @@ fn outline(
             }
         }
     }
+    loops
+}
+
+/// A tint over the area inside `loops` (holes left clear), row by row.
+fn fill(ctx: &mut DrawCtx, loops: &[Vec<Vec2>], c: Color, px: f32) {
+    let h = 3.0 * px;
+    for (y, x0, x1) in rows(loops, h) {
+        ctx.rect(
+            engine_ui::Rect::new(x0, y - h * 0.5, x1 - x0, h),
+            c,
+            0.0,
+            0.0,
+            Color::TRANSPARENT,
+        );
+    }
+}
+
+/// The spans (middle height, left, right) of rows `h` high inside `loops`.
+fn rows(loops: &[Vec<Vec2>], h: f32) -> Vec<(f32, f32, f32)> {
+    let mut cuts: std::collections::BTreeMap<i64, Vec<f32>> = Default::default();
+    for l in loops {
+        for (i, a) in l.iter().enumerate() {
+            let b = l[(i + 1) % l.len()];
+            let (lo, hi) = (a.y.min(b.y), a.y.max(b.y));
+            // Rows whose middle lies in lo..hi.
+            let mut k = (lo / h - 0.5).ceil() as i64;
+            while (k as f32 + 0.5) * h < hi {
+                let y = (k as f32 + 0.5) * h;
+                cuts.entry(k)
+                    .or_default()
+                    .push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+                k += 1;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (k, mut xs) in cuts {
+        xs.sort_by(f32::total_cmp);
+        for s in xs.as_chunks::<2>().0 {
+            out.push(((k as f32 + 0.5) * h, s[0], s[1]));
+        }
+    }
+    out
 }
 
 /// The edges of the area `tris` (pixels) cover, as closed smooth lines. Worked out on a grid
@@ -608,6 +654,23 @@ mod tests {
     use super::*;
 
     /// Two triangles make one square with one outline round it; a hole gets its own.
+    /// The tint fills a ring's body and leaves its hole clear.
+    #[test]
+    fn the_tint_leaves_holes_clear() {
+        let square = |r: f32| {
+            vec![
+                Vec2::new(-r, -r),
+                Vec2::new(r, -r),
+                Vec2::new(r, r),
+                Vec2::new(-r, r),
+            ]
+        };
+        let spans = rows(&[square(30.0), square(12.0)], 3.0);
+        let area: f32 = spans.iter().map(|(_, a, b)| (b - a) * 3.0).sum();
+        assert!((area - (3600.0 - 576.0)).abs() < 1.0, "{area}");
+        assert!(spans.iter().all(|(y, a, b)| y.abs() > 12.0 || a * b > 0.0));
+    }
+
     #[test]
     fn an_outline_goes_round_what_is_covered() {
         let v = |x: f32, y: f32| Vec2::new(x, y);
