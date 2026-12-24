@@ -130,6 +130,9 @@ pub struct MapPlace {
     /// Only discovered places show.
     #[serde(default = "yes")]
     pub discovered: bool,
+    /// Heard of but not yet found (a rumour): drawn faded, with a question mark.
+    #[serde(default)]
+    pub rumoured: bool,
 }
 
 fn yes() -> bool {
@@ -1565,7 +1568,7 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             // A trade or a board (a gilt picture) sits in the minimap's own gilt badge, its
             // keeper's name smaller under it; other places in an inked disc on the paper.
             if p.icon.starts_with("gilt_") {
-                crate::gilt::place_badge(ctx, c, rad * 0.9, &p.icon);
+                crate::gilt::place_badge_as(ctx, c, rad * 0.9, &p.icon, p.rumoured);
             } else {
                 disc(ctx, c, rad, Colors::paper_top(), 1.6 * px, ink::line());
                 let s = rad * 1.4;
@@ -1603,9 +1606,13 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 &p.name,
                 size,
                 weight,
-                Colors::ink(),
+                if p.rumoured {
+                    Colors::ink().with_alpha(0.62)
+                } else {
+                    Colors::ink()
+                },
                 Some(DISPLAY_FONT),
-                false,
+                p.rumoured,
                 Vec2::new(c.x, at.y),
                 Vec2::new(0.5, 0.0),
             );

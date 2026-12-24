@@ -331,6 +331,8 @@ impl UiAtlases {
                         return Some(slot);
                     }
                 }
+                // A miss from before the picture was added (or changed): try again.
+                (None, last) if last.map_or(0, |l| l.0) != rev => {}
                 _ => return *s,
             }
         }
@@ -357,6 +359,8 @@ impl UiAtlases {
         if !self.overflowed {
             if let (Some((x, y)), true) = (at, rev > 0) {
                 self.icon_revs.insert(key.clone(), (rev, x, y));
+            } else if slot.is_none() && rev > 0 {
+                self.icon_revs.insert(key.clone(), (rev, 0, 0));
             }
             self.icons.insert(key, slot);
         }

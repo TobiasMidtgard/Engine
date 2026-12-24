@@ -553,31 +553,31 @@ fn on_the_map(world: &mut World, mut next: Local<f32>) {
         return;
     }
     *next = 1.0;
-    let known: Vec<&Rumour> = {
+    let places: Vec<MapPlace> = {
         let r = world.resource::<Rumours>();
-        RUMOURS.iter().filter(|x| r.known(x.id)).collect()
-    };
-    let places: Vec<MapPlace> = known
-        .iter()
-        .map(|r| {
-            let p = place_at(world, r);
-            MapPlace {
-                name: r.name.to_string(),
-                icon: r.icon.to_string(),
-                at: [p.x, p.z],
-                discovered: true,
-            }
-        })
-        .collect();
-    let missing: Vec<MapPlace> = {
-        let map = world.resource::<LocalMap>();
-        places
-            .into_iter()
-            .filter(|p| !map.places.iter().any(|q| q.name == p.name))
+        RUMOURS
+            .iter()
+            .filter(|x| r.known(x.id))
+            .map(|x| {
+                let p = place_at(world, x);
+                MapPlace {
+                    name: x.name.to_string(),
+                    icon: x.icon.to_string(),
+                    at: [p.x, p.z],
+                    discovered: true,
+                    rumoured: !r.found(x.id),
+                }
+            })
             .collect()
     };
-    if !missing.is_empty() {
-        world.resource_mut::<LocalMap>().places.extend(missing);
+    // Add what is new and bring the rest up to date (a place heard of, then found).
+    let mut map = world.resource_mut::<LocalMap>();
+    for p in places {
+        match map.places.iter_mut().find(|q| q.name == p.name) {
+            Some(q) if *q != p => *q = p,
+            Some(_) => {}
+            None => map.places.push(p),
+        }
     }
 }
 

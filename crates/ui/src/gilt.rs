@@ -1386,7 +1386,7 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
         let q = at(p.at[0], p.at[1]);
         let rad = 12.5 * px;
         if (q - c).length() < inner - rad - 2.0 * px {
-            place_badge(ctx, q, rad, &p.icon);
+            place_badge_as(ctx, q, rad, &p.icon, p.rumoured);
         }
     }
     // The ring over the map's edge (its shade falls on the map like a lens's), N on it.
@@ -1463,6 +1463,34 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
 
 /// A place on the minimap: a dark disc of radius `rad` at `c` in a gold ring with a fine
 /// dark line inside it, a soft shade under it, and the place's picture in the middle.
+/// [`place_badge`], or for a place only heard of (`rumoured`) the same faded, with a small
+/// gold question mark on its shoulder.
+pub fn place_badge_as(ctx: &mut DrawCtx, c: Vec2, rad: f32, icon: &str, rumoured: bool) {
+    if !rumoured {
+        place_badge(ctx, c, rad, icon);
+        return;
+    }
+    let px = ctx.px;
+    ctx.faded(0.55, |ctx| place_badge(ctx, c, rad, icon));
+    let q = c + Vec2::new(rad * 0.72, -rad * 0.72);
+    let qr = (rad * 0.46).max(5.0 * px);
+    ctx.rect(
+        Rect::new(q.x - qr, q.y - qr, qr * 2.0, qr * 2.0),
+        Color::hex(0x120d07),
+        qr,
+        1.1 * px,
+        gold(),
+    );
+    ctx.text(
+        "?",
+        qr * 1.5 / px,
+        700,
+        gold_light(),
+        q + Vec2::new(0.0, 0.3 * px),
+        Vec2::new(0.5, 0.5),
+    );
+}
+
 pub fn place_badge(ctx: &mut DrawCtx, c: Vec2, rad: f32, icon: &str) {
     let px = ctx.px;
     ctx.glow(c, rad * 1.5, Color::hexa(0x000000b0), 1.2);

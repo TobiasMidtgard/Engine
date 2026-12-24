@@ -646,6 +646,7 @@ fn refresh(world: &mut World) {
             icon: "marker_npc".into(),
             at: [p.x, p.z],
             discovered: true,
+            rumoured: false,
         });
     }
 }
@@ -705,6 +706,7 @@ fn trades_near(world: &mut World, at: DVec3) -> Vec<MapPlace> {
                 icon: icon.into(),
                 at: [p.x, p.z],
                 discovered: true,
+                rumoured: false,
             });
         }
     }
@@ -742,6 +744,7 @@ fn waystation_places(world: &mut World) -> Vec<MapPlace> {
             icon,
             at: [p.x, p.z],
             discovered: known.knows(&w.id),
+            rumoured: false,
         });
     }
     out

@@ -167,6 +167,8 @@ fn village() -> LocalMap {
         icon: icon.into(),
         at,
         discovered: true,
+        // Two only heard of yet.
+        rumoured: matches!(icon, "gilt_poi_barrow" | "gilt_poi_cut"),
     })
     .to_vec();
     LocalMap {
