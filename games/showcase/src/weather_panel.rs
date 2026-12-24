@@ -191,6 +191,7 @@ fn open(world: &mut World) -> Result<(), String> {
                     bind: path(&r.name),
                     decimals: decimals(r.range[2]),
                     suffix,
+                    ..Default::default()
                 },
             )
         })

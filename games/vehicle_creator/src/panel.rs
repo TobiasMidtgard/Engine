@@ -277,6 +277,7 @@ pub(crate) fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, u
                     "deg" => "°".into(),
                     u => format!(" {u}"),
                 },
+                ..Default::default()
             },
         );
     El::new()
