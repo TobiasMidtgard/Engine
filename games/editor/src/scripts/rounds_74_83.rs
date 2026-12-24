@@ -4274,10 +4274,8 @@ fn ch_hall(world: &mut World) {
             StandardMaterial::hex(0x3a1a0c).with_emissive([1.0, 0.36, 0.08], 3.0),
         );
     }
-    // Kindling leant against the log on both sides, and the fire itself: the fire module's
-    // flames standing on the log and the sticks (SHOT-ONLY: laid by the shot and lit at noon
-    // on Christmas Day through `fire.ignite`, see [`ch_light_yule`]; contained, it never takes
-    // the hall).
+    // Kindling leant against the log on both sides, and the fire itself (SHOT-ONLY: laid by
+    // the shot; contained, it never takes the hall).
     let mut lines = vec![engine_fire::FlameLine {
         from: [-1.0, 0.25, 0.05],
         to: [1.0, 0.25, -0.05],
@@ -4307,29 +4305,33 @@ fn ch_hall(world: &mut World) {
             wedge: 0.0,
         });
     }
-    world.spawn((
-        Name::new("Ch hall yule fire"),
-        Transform::from_translation(h + DVec3::Y * 0.05),
-        engine::world::Combustible {
-            fuel_kg: 30.0,
-            moisture: 0.05,
-            ignition_c: 250.0,
-            ..Default::default()
-        },
-        engine_fire::FlameShape {
-            radius: 1.05,
-            height: 1.2,
-            offset: [0.0; 3],
-        },
-        engine_fire::FlameLines(lines),
-        engine_fire::ContainedFire { perpetual: true },
-    ));
+    // The fire module's kept hearth fire, burning well when the hall is first seen, its smoke
+    // going out at a louvre over the ridge. Its flames stand on the Yule log and the kindling
+    // in place of the hearth's own laid logs.
+    let fire = world
+        .spawn((
+            engine_fire::hearth(1.6, Vec3::new(0.0, (CH_RIDGE + 0.6) as f32, 0.0)),
+            Transform::from_translation(h + DVec3::Y * 0.05),
+        ))
+        .id();
+    world
+        .entity_mut(fire)
+        .insert((
+            Name::new("Ch hall yule fire"),
+            engine_fire::FlameShape {
+                radius: 0.7,
+                height: 0.75,
+                offset: [0.0; 3],
+            },
+            engine_fire::FlameLines(lines),
+        ))
+        .remove::<engine_fire::Firewood>();
     world.spawn((
         Name::new("Ch hall fire light"),
         Transform::from_translation(h + DVec3::Y * 0.9),
         engine::render::PointLight {
             color: [1.0, 0.6, 0.3],
-            intensity_lm: 4200.0,
+            intensity_lm: 2400.0,
             range: 16.0,
             radius: 0.4,
         },
@@ -5466,20 +5468,6 @@ fn ch_debtor_view(_: &mut World) -> (DVec3, DVec3) {
 
 /// The hall from inside its door: the boards down either side, the hearth with the Yule log,
 /// the high table under the gable.
-/// Light the hall's fire, once: the first time the hall is seen, at noon on Christmas Day.
-fn ch_light_yule(world: &mut World) {
-    static LIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if LIT.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        return;
-    }
-    let at = CH_HALL + DVec3::Y * 0.3;
-    let _ = call_api(
-        world,
-        "fire.ignite",
-        json!({"at": [at.x, at.y, at.z], "radius": 1.2, "temperature_c": 900.0}),
-    );
-}
-
 fn ch_hall_view(_: &mut World) -> (DVec3, DVec3) {
     (DVec3::new(49.3, 1.9, -12.0), DVec3::new(40.0, 0.85, -12.0))
 }
@@ -5950,7 +5938,6 @@ fn ch_moments() -> Vec<LiveMoment> {
             "",
             |w| {
                 ch_hold_words(w, false);
-                ch_light_yule(w);
                 case_since(w) > 2.0 && ch_station(w, 2)
             },
             ch_hall_view
