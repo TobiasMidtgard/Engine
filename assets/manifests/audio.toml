@@ -15287,3 +15287,281 @@ sha256 = "f1fce2f1829e4c3593ecefafd9e8766d40d2c78755bcfd2a6c19d02b5117db87"
 license = "CC0-1.0"
 source = "https://freesound.org/people/JuanD20/sounds/392490/"
 author = "JuanD20"
+
+# More takes for pulled weeds, dropped bundles, hooks, bullet hits, quenching, sowing, rodents, pebbles, big splashes, gongs and hand bells
+# Variety (pick): A hand tearing at grass.
+[[file]]
+path = "audio/foley/crafting/alegemaate_pick_364697.ogg"
+url = "https://cdn.freesound.org/previews/364/364697_2531187-hq.ogg"
+sha256 = "77240a6a671352ed07f9dcb44acc5cef908bce62c5dea9c1af7e3d59fe00912a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alegemaate/sounds/364697/"
+author = "alegemaate"
+# Variety (pick): Tearing up weeds.
+[[file]]
+path = "audio/foley/crafting/14fpanskabenesova_barbora_pick_420046.ogg"
+url = "https://cdn.freesound.org/previews/420/420046_8374679-hq.ogg"
+sha256 = "84ade4c43b099fb5dcc59b82c8e0dbb79dd45502edfaa7ddcf9ee563d3949e57"
+license = "CC0-1.0"
+source = "https://freesound.org/people/14FPanskaBenesova_Barbora/sounds/420046/"
+author = "14FPanskaBenesova_Barbora"
+# Variety (pick): A plant uprooted.
+[[file]]
+path = "audio/foley/crafting/augdog_pick_210172.ogg"
+url = "https://cdn.freesound.org/previews/210/210172_3685050-hq.ogg"
+sha256 = "2ee0572af8ada67d5d7afc527a4355a3d766d11896b9f4c6a21e3d35ecad3095"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Augdog/sounds/210172/"
+author = "Augdog"
+# Variety (sheaf_drop): Bundled sticks thrown on a floor.
+[[file]]
+path = "audio/foley/farming/fancygeronimo_sheaf_drop_383417.ogg"
+url = "https://cdn.freesound.org/previews/383/383417_4193158-hq.ogg"
+sha256 = "a4e776d19772a936e57ccf9af8b042fc433c29548acfd7abc6b4fa26d9bba42d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FancyGeronimo/sounds/383417/"
+author = "FancyGeronimo"
+# Variety (sheaf_drop): Sticks thrown onto a floor.
+[[file]]
+path = "audio/foley/farming/fancygeronimo_sheaf_drop_383419.ogg"
+url = "https://cdn.freesound.org/previews/383/383419_4193158-hq.ogg"
+sha256 = "bcd590278dd77542de2920c6e9100a14f7a7d9ef2fc711f784b514acf3ae098b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FancyGeronimo/sounds/383419/"
+author = "FancyGeronimo"
+# Variety (sheaf_drop): Branches falling down.
+[[file]]
+path = "audio/foley/farming/falcospizaetus_sheaf_drop_489957.ogg"
+url = "https://cdn.freesound.org/previews/489/489957_10570192-hq.ogg"
+sha256 = "f994fbed601352c2580236a8d1f62f4bfc1e2cab136448aaa28778dba6a207ae"
+license = "CC0-1.0"
+source = "https://freesound.org/people/falcospizaetus/sounds/489957/"
+author = "falcospizaetus"
+# Variety (sheaf_drop): Brush piled and dumped.
+# Variety (hook): A metal hook hitting the ground.
+[[file]]
+path = "audio/foley/traversal/rvgerxini_hook_511817.ogg"
+url = "https://cdn.freesound.org/previews/511/511817_9453283-hq.ogg"
+sha256 = "81038cb89d1654f298978f411441cc00005e780d643998a370d7326688c91cc3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rvgerxini/sounds/511817/"
+author = "Rvgerxini"
+# Variety (hook): A grapple hook impact.
+[[file]]
+path = "audio/foley/traversal/kfatehi_hook_366248.ogg"
+url = "https://cdn.freesound.org/previews/366/366248_6649449-hq.ogg"
+sha256 = "15e15c8e447b0228d0eb98d371ce3c5635870b0f20c9c4c33efd1a0581168e3c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kfatehi/sounds/366248/"
+author = "kfatehi"
+# Variety (hook): A piece of steel dropped on concrete.
+[[file]]
+path = "audio/foley/traversal/vincentbikerider_hook_362453.ogg"
+url = "https://cdn.freesound.org/previews/362/362453_6654940-hq.ogg"
+sha256 = "497929b1f360335956d25247b80644939f4e9033f0e1e141cba11475cee32a92"
+license = "CC0-1.0"
+source = "https://freesound.org/people/VincentBikeRider/sounds/362453/"
+author = "VincentBikeRider"
+# Variety (bullet_hit): A bullet impact on concrete.
+[[file]]
+path = "audio/foley/shots/ogsoundfx_bullet_hit_423107.ogg"
+url = "https://cdn.freesound.org/previews/423/423107_3325582-hq.ogg"
+sha256 = "a1ca1dba76a17536893bcaae7bb85a8ae174fb25eb3b9e67046fdc134a0b7444"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/OGsoundFX/sounds/423107/"
+author = "OGsoundFX"
+# Variety (bullet_hit): A bullet into dirt and rocks.
+[[file]]
+path = "audio/foley/shots/toxicwafflezz_bullet_hit_150837.ogg"
+url = "https://cdn.freesound.org/previews/150/150837_2728422-hq.ogg"
+sha256 = "84a8f10f93f197f4171d03f2ab196aa74ab4bf216f9c6983a964fc462a24ffda"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/toxicwafflezz/sounds/150837/"
+author = "toxicwafflezz"
+# Variety (bullet_hit): A rock hitting dirt.
+[[file]]
+path = "audio/foley/shots/worthahep88_bullet_hit_319222.ogg"
+url = "https://cdn.freesound.org/previews/319/319222_3443504-hq.ogg"
+sha256 = "361db5c2f3ccee0a1bd3ac2b21bbb0e34edb56207f49c48dbc7b78d5d807f744"
+license = "CC0-1.0"
+source = "https://freesound.org/people/worthahep88/sounds/319222/"
+author = "worthahep88"
+# Variety (bullet_hit): An air-rifle pellet ricocheting off granite.
+# Variety (quench): A hot knife quenched in cold water.
+[[file]]
+path = "audio/foley/crafting/clearwavsound_quench_541035.ogg"
+url = "https://cdn.freesound.org/previews/541/541035_11502151-hq.ogg"
+sha256 = "63234cc0e503a9fec7498671c87de010fbf5f579209e76adca1601d584e6bdc4"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Clearwavsound/sounds/541035/"
+author = "Clearwavsound"
+# Variety (quench): A hot metal shovel put into water.
+[[file]]
+path = "audio/foley/crafting/rabban625_quench_436470.ogg"
+url = "https://cdn.freesound.org/previews/436/436470_2988281-hq.ogg"
+sha256 = "c2c9619f2e1f8511bbb33181e9d7526910e8b86aa2820c674cc11554f9a2d6ff"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rabban625/sounds/436470/"
+author = "rabban625"
+# Variety (quench): A hot saucepan dipped into cold water.
+[[file]]
+path = "audio/foley/crafting/burriss_quench_45579.ogg"
+url = "https://cdn.freesound.org/previews/45/45579_203042-hq.ogg"
+sha256 = "cc6d89b2d80f110dcef2c6d9b06f77d3a509593358de3be5b815f790dc16ff7f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/burriss/sounds/45579/"
+author = "burriss"
+# Variety (quench): Something very hot plunged into water.
+[[file]]
+path = "audio/foley/crafting/manuelaurreaf_quench_490122.ogg"
+url = "https://cdn.freesound.org/previews/490/490122_10574339-hq.ogg"
+sha256 = "ca12024054ecbdde057270b08728348233aace2f3c0a6b0a303a824042bba17a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/manuelaurreaf/sounds/490122/"
+author = "manuelaurreaf"
+# Variety (quench): A hot pan set into a tub of cold water.
+[[file]]
+path = "audio/foley/crafting/ultradust_quench_167509.ogg"
+url = "https://cdn.freesound.org/previews/167/167509_1037961-hq.ogg"
+sha256 = "a73eb0818384b56435921b48cd7cc90ca55ba5e4eb35114e656df8077d3a0be8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ultradust/sounds/167509/"
+author = "ultradust"
+# Variety (seed_cast): Seeds sprinkling.
+[[file]]
+path = "audio/foley/farming/14gpanskazakopcanik_jonas_seed_cast_420094.ogg"
+url = "https://cdn.freesound.org/previews/420/420094_7249762-hq.ogg"
+sha256 = "da424e0d3c035cef94ec919427fac0563ea964e20b43e45b2693c9149aca978f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/14GPanskaZakopcanik_Jonas/sounds/420094/"
+author = "14GPanskaZakopcanik_Jonas"
+# Variety (seed_cast): Garden seeds shaken and poured out.
+[[file]]
+path = "audio/foley/farming/reactorfactory_seed_cast_531829.ogg"
+url = "https://cdn.freesound.org/previews/531/531829_11747369-hq.ogg"
+sha256 = "9c175c5261189c3e452f0aeabf3099546a4664a435593b3a50874758b47aeefc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/REACTORFACTORY/sounds/531829/"
+author = "REACTORFACTORY"
+# Variety (rat): A mouse gnawing on wood.
+[[file]]
+path = "audio/animals/rat/vumseplutten1709_rat_215764.ogg"
+url = "https://cdn.freesound.org/previews/215/215764_3406193-hq.ogg"
+sha256 = "42ec1659ef7215e46317afc8769b07fcbd9551035bfe6fd3813bbd97bb4e73ff"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vumseplutten1709/sounds/215764/"
+author = "vumseplutten1709"
+# Variety (rat): A guinea pig eating straw, close.
+[[file]]
+path = "audio/animals/rat/cmusounddesign_rat_95846.ogg"
+url = "https://cdn.freesound.org/previews/95/95846_1059930-hq.ogg"
+sha256 = "41360a6d53ab815e5f980aba3f9cd350a37e866aa14faec9aed6d7c240604a3f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/cmusounddesign/sounds/95846/"
+author = "cmusounddesign"
+# Variety (rat): A young hedgehog huffing and sniffing.
+[[file]]
+path = "audio/animals/rat/fthgurdy_rat_528183.ogg"
+url = "https://cdn.freesound.org/previews/528/528183_3302313-hq.ogg"
+sha256 = "6b06311eb6fc071cf50368bef52dc0682082f9d9c7a60da95a7f8323f81d685c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/fthgurdy/sounds/528183/"
+author = "fthgurdy"
+# Variety (rat): A hedgehog sniffing.
+# Variety (pebbles): A handful of gravel dropped onto gravel.
+[[file]]
+path = "audio/foley/climbing/dichardson_pebbles_570970.ogg"
+url = "https://cdn.freesound.org/previews/570/570970_7987826-hq.ogg"
+sha256 = "fae9002ce50dd57e96a820b77cc3fe0ac9a2408c0a5806ec160578e914c3e012"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dichardson/sounds/570970/"
+author = "dichardson"
+# Variety (pebbles): Gravel poured out on stairs.
+[[file]]
+path = "audio/foley/climbing/dalibor_pebbles_34175.ogg"
+url = "https://cdn.freesound.org/previews/34/34175_25449-hq.ogg"
+sha256 = "0a80aa63c42de51438e7e0b3de3f5549378d65eecebd45caaa62cd86d7d908d8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Dalibor/sounds/34175/"
+author = "Dalibor"
+# Variety (pebbles): Gravel dropped on stone stairs.
+# Variety (pebbles): Small rocks dropped on a rock pile.
+[[file]]
+path = "audio/foley/climbing/mystiscool_pebbles_7134.ogg"
+url = "https://cdn.freesound.org/previews/7/7134_10379-hq.ogg"
+sha256 = "789d1e589a23f79f235250346429be32a1c83c2d317c856e4d51c56bee01dc7f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/mystiscool/sounds/7134/"
+author = "mystiscool"
+# Variety (splash_big): A big rock thrown into a river.
+[[file]]
+path = "audio/foley/building/13gpanska_kubinova_karolina_splash_big_378262.ogg"
+url = "https://cdn.freesound.org/previews/378/378262_7019769-hq.ogg"
+sha256 = "4d4430c04a12fb735c3cbb14accca28c5e955040e2bbc331f6e61aae3ccb1c90"
+license = "CC0-1.0"
+source = "https://freesound.org/people/13GPanska_Kubinova_Karolina/sounds/378262/"
+author = "13GPanska_Kubinova_Karolina"
+# Variety (splash_big): A big splash of something falling in water.
+[[file]]
+path = "audio/foley/building/sheyvan_splash_big_469608.ogg"
+url = "https://cdn.freesound.org/previews/469/469608_3248005-hq.ogg"
+sha256 = "7877213b2663b15f20cbce73b139c5894db10a48afe93750d6ccb407ec437b95"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sheyvan/sounds/469608/"
+author = "Sheyvan"
+# Variety (splash_big): A body falling backwards into a pool.
+[[file]]
+path = "audio/foley/building/genel_splash_big_482952.ogg"
+url = "https://cdn.freesound.org/previews/482/482952_1032573-hq.ogg"
+sha256 = "bb13bef2781ebb83d12b3405a4433e82eaca38df3a638df0e240fb99b7e2c014"
+license = "CC0-1.0"
+source = "https://freesound.org/people/genel/sounds/482952/"
+author = "genel"
+# Variety (splash_big): A dive from a board into a pool.
+[[file]]
+path = "audio/foley/building/bruno_auzet_splash_big_529794.ogg"
+url = "https://cdn.freesound.org/previews/529/529794_11519060-hq.ogg"
+sha256 = "88b2fea1893d20ee775945a1d503294bc1ae6487ad975f336eb4af6ab98177e6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bruno.auzet/sounds/529794/"
+author = "bruno.auzet"
+# Variety (gong): A single hit on a symphonic gong.
+[[file]]
+path = "audio/foley/blood/juskiddink_gong_86773.ogg"
+url = "https://cdn.freesound.org/previews/86/86773_649468-hq.ogg"
+sha256 = "b7e19d26d2557d025d4e42cf168c0051066ea263488fa1c05defb5476ee7cb0c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/86773/"
+author = "juskiddink"
+# Variety (gong): A large tam-tam struck.
+[[file]]
+path = "audio/foley/blood/bevibeldesign_gong_316642.ogg"
+url = "https://cdn.freesound.org/previews/316/316642_4557960-hq.ogg"
+sha256 = "f6f2189543f43351fb5044517b3b5975e328295f0d9915c5593927bd52d75b55"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bevibeldesign/sounds/316642/"
+author = "bevibeldesign"
+# Variety (gong): A gong struck very hard.
+[[file]]
+path = "audio/foley/blood/diarchangeli_gong_457662.ogg"
+url = "https://cdn.freesound.org/previews/457/457662_1779874-hq.ogg"
+sha256 = "2e92993db783e20f640a29d8d2a6bef7c0294b7a1afd4f6d9d5836b6eca98e6f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DiArchangeli/sounds/457662/"
+author = "DiArchangeli"
+# Variety (gong): A loud single gong strike.
+[[file]]
+path = "audio/foley/blood/omachronic_gong_130343.ogg"
+url = "https://cdn.freesound.org/previews/130/130343_2361825-hq.ogg"
+sha256 = "934ed12e1351c3879364dee48adb7c88607ccc4350c0f37baec059e5d4f40ffe"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Omachronic/sounds/130343/"
+author = "Omachronic"
+# Variety (handbell): A large hand bell rung loudly.
+[[file]]
+path = "audio/foley/crier/tewkesound_handbell_140150.ogg"
+url = "https://cdn.freesound.org/previews/140/140150_2545557-hq.ogg"
+sha256 = "4dec9915e873bd97926a161572fb168d6868ee7e2342f19f2579dacb549f4a86"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Tewkesound/sounds/140150/"
+author = "Tewkesound"

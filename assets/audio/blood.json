@@ -454,6 +454,66 @@
      "rms": 0.10559
     }
    ]
+  },
+  {
+   "species": "gong",
+   "calls": [
+    "gong"
+   ],
+   "file": "audio/foley/blood/juskiddink_gong_86773.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 8.9,
+     "rms": 0.111984
+    }
+   ]
+  },
+  {
+   "species": "gong",
+   "calls": [
+    "gong"
+   ],
+   "file": "audio/foley/blood/bevibeldesign_gong_316642.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 9.0,
+     "rms": 0.138164
+    }
+   ]
+  },
+  {
+   "species": "gong",
+   "calls": [
+    "gong"
+   ],
+   "file": "audio/foley/blood/diarchangeli_gong_457662.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 9.0,
+     "rms": 0.150709
+    }
+   ]
+  },
+  {
+   "species": "gong",
+   "calls": [
+    "gong"
+   ],
+   "file": "audio/foley/blood/omachronic_gong_130343.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 8.3,
+     "rms": 0.092256
+    }
+   ]
   }
  ]
 }

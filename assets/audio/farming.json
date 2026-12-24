@@ -344,7 +344,7 @@
     {
      "start": 0.0,
      "end": 0.56,
-     "rms": 0.19333
+     "rms": 0.685961
     }
    ]
   },
@@ -500,6 +500,116 @@
      "start": 15.32,
      "end": 15.8,
      "rms": 0.021308
+    }
+   ]
+  },
+  {
+   "species": "sheaf_drop",
+   "calls": [
+    "sheaf_drop"
+   ],
+   "file": "audio/foley/farming/fancygeronimo_sheaf_drop_383417.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.6,
+     "end": 2.9,
+     "rms": 0.012613
+    }
+   ]
+  },
+  {
+   "species": "sheaf_drop",
+   "calls": [
+    "sheaf_drop"
+   ],
+   "file": "audio/foley/farming/fancygeronimo_sheaf_drop_383419.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.1,
+     "end": 2.0,
+     "rms": 0.056408
+    }
+   ]
+  },
+  {
+   "species": "sheaf_drop",
+   "calls": [
+    "sheaf_drop"
+   ],
+   "file": "audio/foley/farming/falcospizaetus_sheaf_drop_489957.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.07,
+     "end": 1.74,
+     "rms": 0.01785
+    },
+    {
+     "start": 3.13,
+     "end": 3.81,
+     "rms": 0.040861
+    },
+    {
+     "start": 6.24,
+     "end": 6.91,
+     "rms": 0.027636
+    },
+    {
+     "start": 9.49,
+     "end": 10.17,
+     "rms": 0.054869
+    },
+    {
+     "start": 10.04,
+     "end": 10.99,
+     "rms": 0.031657
+    }
+   ]
+  },
+  {
+   "species": "seed_cast",
+   "calls": [
+    "seed_cast"
+   ],
+   "file": "audio/foley/farming/14gpanskazakopcanik_jonas_seed_cast_420094.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 2.4,
+     "end": 5.0,
+     "rms": 0.02641
+    }
+   ]
+  },
+  {
+   "species": "seed_cast",
+   "calls": [
+    "seed_cast"
+   ],
+   "file": "audio/foley/farming/reactorfactory_seed_cast_531829.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 3.2,
+     "end": 3.7,
+     "rms": 0.11253
+    },
+    {
+     "start": 4.0,
+     "end": 4.5,
+     "rms": 0.068301
+    },
+    {
+     "start": 4.55,
+     "end": 5.1,
+     "rms": 0.09905
+    },
+    {
+     "start": 5.8,
+     "end": 6.7,
+     "rms": 0.120516
     }
    ]
   }

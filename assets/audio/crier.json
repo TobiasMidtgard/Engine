@@ -690,6 +690,21 @@
      "rms": 0.11385
     }
    ]
+  },
+  {
+   "species": "handbell",
+   "calls": [
+    "handbell"
+   ],
+   "file": "audio/foley/crier/tewkesound_handbell_140150.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 4.46,
+     "rms": 0.078837
+    }
+   ]
   }
  ]
 }

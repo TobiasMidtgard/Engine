@@ -421,7 +421,7 @@
     {
      "start": 0.0,
      "end": 0.35,
-     "rms": 0.00575,
+     "rms": 0.020402,
      "snr": 45.0
     }
    ]
@@ -914,6 +914,166 @@
      "start": 11.05,
      "end": 11.876,
      "rms": 0.029031
+    }
+   ]
+  },
+  {
+   "species": "pick",
+   "calls": [
+    "pick"
+   ],
+   "file": "audio/foley/crafting/alegemaate_pick_364697.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 1.5,
+     "rms": 0.076638
+    },
+    {
+     "start": 2.15,
+     "end": 2.65,
+     "rms": 0.042462
+    },
+    {
+     "start": 3.35,
+     "end": 3.73,
+     "rms": 0.092149
+    }
+   ]
+  },
+  {
+   "species": "pick",
+   "calls": [
+    "pick"
+   ],
+   "file": "audio/foley/crafting/14fpanskabenesova_barbora_pick_420046.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.1,
+     "end": 1.57,
+     "rms": 0.01474
+    },
+    {
+     "start": 2.73,
+     "end": 3.58,
+     "rms": 0.01076
+    },
+    {
+     "start": 5.06,
+     "end": 5.66,
+     "rms": 0.006997
+    },
+    {
+     "start": 5.7,
+     "end": 6.05,
+     "rms": 0.007309
+    },
+    {
+     "start": 6.33,
+     "end": 6.97,
+     "rms": 0.009097
+    },
+    {
+     "start": 7.07,
+     "end": 7.92,
+     "rms": 0.043996
+    }
+   ]
+  },
+  {
+   "species": "pick",
+   "calls": [
+    "pick"
+   ],
+   "file": "audio/foley/crafting/augdog_pick_210172.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.62,
+     "rms": 0.028431
+    }
+   ]
+  },
+  {
+   "species": "quench",
+   "calls": [
+    "quench"
+   ],
+   "file": "audio/foley/crafting/clearwavsound_quench_541035.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 1.4,
+     "rms": 0.102846
+    }
+   ]
+  },
+  {
+   "species": "quench",
+   "calls": [
+    "quench"
+   ],
+   "file": "audio/foley/crafting/rabban625_quench_436470.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 2.0,
+     "rms": 0.058727
+    }
+   ]
+  },
+  {
+   "species": "quench",
+   "calls": [
+    "quench"
+   ],
+   "file": "audio/foley/crafting/burriss_quench_45579.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 2.0,
+     "rms": 0.063321
+    },
+    {
+     "start": 6.7,
+     "end": 9.0,
+     "rms": 0.110901
+    }
+   ]
+  },
+  {
+   "species": "quench",
+   "calls": [
+    "quench"
+   ],
+   "file": "audio/foley/crafting/manuelaurreaf_quench_490122.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.5,
+     "rms": 0.005204
+    }
+   ]
+  },
+  {
+   "species": "quench",
+   "calls": [
+    "quench"
+   ],
+   "file": "audio/foley/crafting/ultradust_quench_167509.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.2,
+     "end": 5.5,
+     "rms": 0.022843
     }
    ]
   }

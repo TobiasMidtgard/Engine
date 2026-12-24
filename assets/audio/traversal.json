@@ -968,6 +968,51 @@
      "rms": 0.064435
     }
    ]
+  },
+  {
+   "species": "hook",
+   "calls": [
+    "hook"
+   ],
+   "file": "audio/foley/traversal/rvgerxini_hook_511817.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.9,
+     "rms": 0.116431
+    }
+   ]
+  },
+  {
+   "species": "hook",
+   "calls": [
+    "hook"
+   ],
+   "file": "audio/foley/traversal/kfatehi_hook_366248.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.9,
+     "rms": 0.025241
+    }
+   ]
+  },
+  {
+   "species": "hook",
+   "calls": [
+    "hook"
+   ],
+   "file": "audio/foley/traversal/vincentbikerider_hook_362453.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.6,
+     "rms": 0.068827
+    }
+   ]
   }
  ]
 }

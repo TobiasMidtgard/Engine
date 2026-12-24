@@ -673,6 +673,91 @@
      "rms": 0.091081
     }
    ]
+  },
+  {
+   "species": "pebbles",
+   "calls": [
+    "pebbles"
+   ],
+   "file": "audio/foley/climbing/dichardson_pebbles_570970.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.63,
+     "rms": 0.118468
+    }
+   ]
+  },
+  {
+   "species": "pebbles",
+   "calls": [
+    "pebbles"
+   ],
+   "file": "audio/foley/climbing/dalibor_pebbles_34175.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.3,
+     "rms": 0.132743
+    },
+    {
+     "start": 2.3,
+     "end": 3.4,
+     "rms": 0.110979
+    }
+   ]
+  },
+  {
+   "species": "pebbles",
+   "calls": [
+    "pebbles"
+   ],
+   "file": "audio/foley/climbing/mystiscool_pebbles_7134.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 9.97,
+     "end": 11.11,
+     "rms": 0.051141
+    },
+    {
+     "start": 14.42,
+     "end": 15.3,
+     "rms": 0.04799
+    },
+    {
+     "start": 18.43,
+     "end": 19.08,
+     "rms": 0.052122
+    },
+    {
+     "start": 20.96,
+     "end": 21.72,
+     "rms": 0.046142
+    },
+    {
+     "start": 24.52,
+     "end": 25.34,
+     "rms": 0.03909
+    },
+    {
+     "start": 29.17,
+     "end": 30.16,
+     "rms": 0.036938
+    },
+    {
+     "start": 32.93,
+     "end": 34.27,
+     "rms": 0.045011
+    },
+    {
+     "start": 36.38,
+     "end": 37.79,
+     "rms": 0.034829
+    }
+   ]
   }
  ]
 }

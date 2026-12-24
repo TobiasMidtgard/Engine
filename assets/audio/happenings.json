@@ -644,6 +644,66 @@
      "rms": 0.244814
     }
    ]
+  },
+  {
+   "species": "splash_big",
+   "calls": [
+    "splash_big"
+   ],
+   "file": "audio/foley/building/13gpanska_kubinova_karolina_splash_big_378262.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 0.95,
+     "end": 2.6,
+     "rms": 0.036874
+    }
+   ]
+  },
+  {
+   "species": "splash_big",
+   "calls": [
+    "splash_big"
+   ],
+   "file": "audio/foley/building/sheyvan_splash_big_469608.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.0,
+     "rms": 0.146854
+    }
+   ]
+  },
+  {
+   "species": "splash_big",
+   "calls": [
+    "splash_big"
+   ],
+   "file": "audio/foley/building/genel_splash_big_482952.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 3.0,
+     "rms": 0.098424
+    }
+   ]
+  },
+  {
+   "species": "splash_big",
+   "calls": [
+    "splash_big"
+   ],
+   "file": "audio/foley/building/bruno_auzet_splash_big_529794.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 3.5,
+     "rms": 0.051789
+    }
+   ]
   }
  ]
 }

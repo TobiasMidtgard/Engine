@@ -995,6 +995,51 @@
      "rms": 0.004225
     }
    ]
+  },
+  {
+   "species": "bullet_hit",
+   "calls": [
+    "bullet_hit"
+   ],
+   "file": "audio/foley/shots/ogsoundfx_bullet_hit_423107.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.75,
+     "rms": 0.215599
+    }
+   ]
+  },
+  {
+   "species": "bullet_hit",
+   "calls": [
+    "bullet_hit"
+   ],
+   "file": "audio/foley/shots/toxicwafflezz_bullet_hit_150837.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.72,
+     "rms": 0.26006
+    }
+   ]
+  },
+  {
+   "species": "bullet_hit",
+   "calls": [
+    "bullet_hit"
+   ],
+   "file": "audio/foley/shots/worthahep88_bullet_hit_319222.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 0.8,
+     "rms": 0.015056
+    }
+   ]
   }
  ]
 }
