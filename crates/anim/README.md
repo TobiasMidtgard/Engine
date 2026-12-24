@@ -1132,6 +1132,14 @@ compresses and stretches.
   and as the spin quickens it is lifted off them and flies out, its legs trailing and
   kicking. `generated_shots swing` is a green where a father and a mother swing their
   children round (`SWING_OFF=1`: the children carried round standing, as before).
+- **A seesaw (`build/humanoid/seesaw.rs`).** The game makes the seesaw to
+  `SEESAW_PIVOT_HEIGHT`, `SEESAW_HALF` and `SEESAW_SEAT` (for children about `SEESAW_CHILD`
+  tall) and tilts its plank by `seesaw_tilt(t)` from when the children got on. Set
+  `on_seesaw` to 1 on the child at end A and 2 on the one at end B in the same frame, roots
+  on the ground under their seats (`seesaw_root`) facing the pivot: each sits astride
+  holding the handle, its feet come down at the bottom as it squats and pushes off, and it
+  rides up with its legs dangling. 0 gets them off. `generated_shots seesaw` is the green
+  with two children on a seesaw in front (`SEESAW_OFF=1`: standing by it, as before).
 - **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
   with the body standing at a stream or a pond, facing it, and it goes down on the right
   knee and then the left (`kneel_down`), kneels up with the hands on the thighs

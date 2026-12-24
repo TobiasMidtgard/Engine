@@ -845,7 +845,11 @@ fn main() {
         return;
     }
     if mode == "swing" {
-        swing(&out, width, height);
+        swing(&out, width, height, false);
+        return;
+    }
+    if mode == "seesaw" {
+        swing(&out, width, height, true);
         return;
     }
     if mode == "stream" {
@@ -20371,15 +20375,21 @@ fn stream(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
 /// its feet and flying out as the spin quickens, then slowing and set down again; a few
 /// watch. The people are asked for by height, as the town asks. `SWING_OFF=1` plays what
 /// there was before: the grown-ups turning on the spot and the children carried round them
-/// standing (`SWING_ONLY`, `SWING_FILM`).
-fn swing(out: &std::path::Path, width: u32, height: u32) {
+/// standing (`SWING_ONLY`, `SWING_FILM`). With `seesaw` (mode `seesaw`) two more children
+/// play on a seesaw in front; `SEESAW_OFF=1` has them standing by it as it tilts, as before
+/// (`SEESAW_ONLY`, `SEESAW_FILM`).
+fn swing(out: &std::path::Path, width: u32, height: u32, seesaw: bool) {
     use engine_anim::build::humanoid::{
-        SWING_SPEED, SWINGING_CHILD, SWUNG, SWUNG_FACING, swing_rate, swung_root,
+        ON_SEESAW, SEESAW_HALF, SEESAW_PIVOT_HEIGHT, SEESAW_PLANK, SEESAW_SEAT, SWING_SPEED,
+        SWINGING_CHILD, SWUNG, SWUNG_FACING, seesaw_root, seesaw_tilt, swing_rate, swung_root,
     };
     std::fs::create_dir_all(out).expect("output directory");
-    let before = std::env::var("SWING_OFF").is_ok();
-    let film = std::env::var("SWING_FILM").is_ok();
-    let only = std::env::var("SWING_ONLY").ok();
+    let mode = if seesaw { "SEESAW" } else { "SWING" };
+    let off = std::env::var(format!("{mode}_OFF")).is_ok();
+    // With the seesaw the swings always play; its children are what changes.
+    let (before, playing) = if seesaw { (false, !off) } else { (off, false) };
+    let film = std::env::var(format!("{mode}_FILM")).is_ok();
+    let only = std::env::var(format!("{mode}_ONLY")).ok();
     let mut s = stage(width, height);
     {
         let w = &mut s.app.world;
@@ -20475,6 +20485,60 @@ fn swing(out: &std::path::Path, width: u32, height: u32) {
         );
         s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
     }
+    // The seesaw in front: its foot, the plank and its two handles (turned each frame), and
+    // a child at each end facing the pivot.
+    let pivot = DVec3::new(0.6, 0.01, -4.0);
+    let mut plank = Vec::new();
+    let mut riders = Vec::new();
+    if seesaw {
+        boxes(
+            &mut s,
+            pivot,
+            0.0,
+            false,
+            &[
+                (
+                    [0.34, SEESAW_PIVOT_HEIGHT - 0.03, 0.34],
+                    DVec3::new(0.0, (SEESAW_PIVOT_HEIGHT as f64 - 0.03) * 0.5, 0.0),
+                    0x5a4630,
+                ),
+                (
+                    [0.12, 0.12, 0.5],
+                    DVec3::new(0.0, SEESAW_PIVOT_HEIGHT as f64 - 0.06, 0.0),
+                    0x3a3a3a,
+                ),
+            ],
+        );
+        let wood = StandardMaterial::hex(0x8a6a44).with_roughness(0.8);
+        let handle = (SEESAW_SEAT - 0.24) as f64;
+        // (size, where on the plank: along, up)
+        let pieces = [
+            ([2.0 * SEESAW_HALF, SEESAW_PLANK, 0.26], (0.0, 0.0)),
+            ([0.04, 0.36, 0.04], (-handle, 0.21)),
+            ([0.04, 0.04, 0.3], (-handle, 0.39)),
+            ([0.04, 0.36, 0.04], (handle, 0.21)),
+            ([0.04, 0.04, 0.3], (handle, 0.39)),
+        ];
+        for (size, along) in pieces {
+            let e = s
+                .app
+                .world
+                .spawn((
+                    Transform::from_translation(pivot),
+                    GlobalTransform::default(),
+                    MeshRenderer::new(Shape::Cuboid { size }, wood),
+                ))
+                .id();
+            plank.push((e, along));
+        }
+        for (n, (end_b, h)) in [(false, 1.25), (true, 1.2)].into_iter().enumerate() {
+            let root = pivot + seesaw_root(end_b).as_dvec3();
+            let e = s.person(root, BodyRequest::human(9730 + n as u64).with_height(h));
+            let yaw = if end_b { 1.0 } else { -1.0 } * std::f32::consts::FRAC_PI_2;
+            s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+            riders.push(e);
+        }
+    }
     s.ready();
     s.once = true;
     let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
@@ -20483,6 +20547,9 @@ fn swing(out: &std::path::Path, width: u32, height: u32) {
             p.set(name, v);
         }
     };
+    // The children get on the seesaw at GET_ON and off at GET_OFF.
+    const GET_ON: f64 = 0.5;
+    const GET_OFF: f64 = 14.0;
     let speed_at = |p: &Pair, t: f64| -> f32 {
         let u = if t < p.go {
             0.0
@@ -20499,16 +20566,26 @@ fn swing(out: &std::path::Path, width: u32, height: u32) {
     let mut yaws: Vec<f32> = pairs.iter().map(|p| p.yaw).collect();
     let last = 16.0;
     // (still, pair, at s, eye and target, from the pair's spot).
-    let stills = [
-        ("slow", 0, 2.4, [2.6, 1.3, 2.6], [0.0, 0.8, 0.0]),
-        ("lifting", 0, 3.3, [2.8, 1.2, 2.4], [0.0, 0.9, 0.0]),
-        ("flying", 0, 6.0, [3.0, 1.1, 2.2], [0.0, 1.0, 0.0]),
-        ("flying_low", 0, 7.3, [2.4, 0.5, 2.6], [0.0, 1.1, 0.0]),
-        ("mother", 1, 8.1, [-2.6, 1.3, 2.6], [0.0, 0.95, 0.0]),
-        ("slowing", 0, 11.4, [2.6, 1.3, 2.6], [0.0, 0.85, 0.0]),
-        ("down", 0, 14.2, [2.4, 1.4, 2.4], [0.0, 0.85, 0.0]),
-    ];
-    let mut shot = [false; 7];
+    let stills = if seesaw {
+        vec![
+            ("seesaw", 2, 2.0, [0.6, 1.4, -3.6], [0.0, 0.5, 0.0]),
+            ("seesaw_low", 2, 6.1, [1.2, 0.7, -2.6], [-0.6, 0.45, 0.0]),
+            ("seesaw_side", 2, 5.6, [2.8, 1.0, -2.6], [0.0, 0.5, 0.0]),
+            ("seesaw_top", 2, 7.5, [-2.4, 1.2, -2.2], [-0.4, 0.6, 0.0]),
+            ("seesaw_green", 2, 8.4, [-1.2, 1.6, -4.4], [0.3, 0.8, 4.0]),
+        ]
+    } else {
+        vec![
+            ("slow", 0, 2.4, [2.6, 1.3, 2.6], [0.0, 0.8, 0.0]),
+            ("lifting", 0, 3.3, [2.8, 1.2, 2.4], [0.0, 0.9, 0.0]),
+            ("flying", 0, 6.0, [3.0, 1.1, 2.2], [0.0, 1.0, 0.0]),
+            ("flying_low", 0, 7.3, [2.4, 0.5, 2.6], [0.0, 1.1, 0.0]),
+            ("mother", 1, 8.1, [-2.6, 1.3, 2.6], [0.0, 0.95, 0.0]),
+            ("slowing", 0, 11.4, [2.6, 1.3, 2.6], [0.0, 0.85, 0.0]),
+            ("down", 0, 14.2, [2.4, 1.4, 2.4], [0.0, 0.85, 0.0]),
+        ]
+    };
+    let mut shot = vec![false; stills.len()];
     let wide = (DVec3::new(0.2, 2.2, -8.0), DVec3::new(0.3, 0.8, 0.8));
     let frames = (last / STEP).round() as usize;
     for f in 0..=frames {
@@ -20534,6 +20611,27 @@ fn swing(out: &std::path::Path, width: u32, height: u32) {
             set(&mut s, g, SWINGING_CHILD, if on { 1.0 } else { 0.0 });
             set(&mut s, c, SWUNG, if on { 1.0 } else { 0.0 });
         }
+        // The seesaw tilts from when they get on, and comes to rest when they get off.
+        if seesaw {
+            let since = (t - GET_ON).max(0.0) as f32;
+            let tilt = if t < GET_OFF {
+                seesaw_tilt(since)
+            } else {
+                seesaw_tilt((GET_OFF - GET_ON) as f32)
+            };
+            let r = Quat::from_rotation_z(tilt);
+            for &(e, (along, up)) in &plank {
+                let p = pivot
+                    + DVec3::Y * SEESAW_PIVOT_HEIGHT as f64
+                    + (r * Vec3::new(along as f32, up as f32, 0.0)).as_dvec3();
+                *s.app.world.get_mut::<Transform>(e).unwrap() =
+                    Transform::from_translation(p).with_rotation(r);
+            }
+            let on = playing && (GET_ON..GET_OFF).contains(&t);
+            for (n, &e) in riders.iter().enumerate() {
+                set(&mut s, e, ON_SEESAW, if on { 1.0 + n as f32 } else { 0.0 });
+            }
+        }
         // They are on their marks when it opens.
         if f == 0 {
             for _ in 0..120 {
@@ -20543,7 +20641,15 @@ fn swing(out: &std::path::Path, width: u32, height: u32) {
         s.app.update();
         if film {
             if f % 2 == 0 {
-                s.shoot(&out.join(format!("swing_{:03}.png", f / 2)), wide.0, wide.1);
+                let (eye, target) = if seesaw {
+                    (
+                        pivot + DVec3::new(-1.4, 1.5, -4.6),
+                        pivot + DVec3::new(0.2, 0.6, 2.0),
+                    )
+                } else {
+                    wide
+                };
+                s.shoot(&out.join(format!("swing_{:03}.png", f / 2)), eye, target);
             }
             continue;
         }
@@ -20556,7 +20662,7 @@ fn swing(out: &std::path::Path, width: u32, height: u32) {
                 continue;
             }
             shot[i] = true;
-            let at = pairs[n].at;
+            let at = if n == 2 { pivot } else { pairs[n].at };
             let o = |v: [f64; 3]| at + DVec3::new(v[0], v[1], v[2]);
             wanted.push((name.into(), o(eye), o(target)));
         }

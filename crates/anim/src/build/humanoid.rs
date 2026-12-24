@@ -71,6 +71,7 @@ mod quay;
 mod ride;
 mod rites;
 mod search;
+mod seesaw;
 mod shop;
 mod shoulders;
 mod shower;
@@ -315,6 +316,10 @@ pub use search::{
     LOOKED_UNDER_AT, PEEK_CORNER, PEEK_LEFT_CLIP, PEEK_RIGHT_CLIP, PEEK_SECS, PEEKED_AT, PROD_AT,
     PROD_CLIP, PROD_SECS, PRODS, SEARCH, SEARCH_CLIP, SEARCH_SECS, SEARCH_TRIGGERS, SEARCHING,
     TORCH_SUFFIX, UNDER_AHEAD,
+};
+pub use seesaw::{
+    ON_SEESAW, SEESAW_CHILD, SEESAW_HALF, SEESAW_HIGH, SEESAW_LOW, SEESAW_PIVOT_HEIGHT,
+    SEESAW_PLANK, SEESAW_SEAT, SEESAW_SECS, seesaw_max_tilt, seesaw_root, seesaw_tilt,
 };
 pub use shop::{
     BOARD_DEPTH, BOARD_FROM, BOARD_HANDED, BOARD_LENGTH, BOARD_PIECE_HELD, BOARD_SPOTS, BOARD_TOP,
@@ -4873,6 +4878,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         piggyback::clips(s),
         hip::clips(s),
         swing::clips(s),
+        seesaw::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5411,6 +5417,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(piggyback::states())
             .chain(hip::states())
             .chain(swing::states())
+            .chain(seesaw::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5565,6 +5572,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(piggyback::transitions())
             .chain(hip::transitions())
             .chain(swing::transitions())
+            .chain(seesaw::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())
