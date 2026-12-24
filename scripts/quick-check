@@ -8,6 +8,8 @@
 "Touched" is every file changed since this branch left origin/main, committed or not. A change
 to a core crate (engine_core, engine_world, engine) or to the workspace's Cargo files also
 lints the whole workspace, so a contract change can't break another module's build unseen.
+A change to any other library also builds (clippy, without test targets) every workspace crate
+that depends on it, so a break in a module's API is found in the games and tools that use it.
 CI on main still runs every test; this is the quick path (AGENTS.md, "Build & test").
 When a module's change touches its schedule (systems added or removed, Transform writers,
 Commands, exclusive systems, sets), the schedule audit's frozen lists are tested too
@@ -90,6 +92,12 @@ def main():
         rel = os.path.relpath(os.path.dirname(p["manifest_path"]), root)
         kinds = {k for t in p["targets"] for k in t["kind"]}
         packages.append((rel + "/", p["name"], kinds))
+    names = {p["name"] for p in meta["packages"]}
+    users = {}
+    for p in meta["packages"]:
+        for d in p["dependencies"]:
+            if d["name"] in names:
+                users.setdefault(d["name"], set()).add(p["name"])
     audited = {
         d["name"]
         for p in meta["packages"]
@@ -116,6 +124,18 @@ def main():
     steps = [["cargo", "fmt", "--all", "--check"]]
     lint = ["--workspace"] if whole else [a for n in sorted(touched) for a in ("-p", n)]
     steps.append(["cargo", "clippy", *lint, "--all-targets", "--", "-D", "warnings"])
+    if not whole:
+        dependents = set()
+        stack = [n for n, kinds in touched.items() if kinds & {"lib", "rlib", "proc-macro"}]
+        while stack:
+            for user in users.get(stack.pop(), ()):
+                if user not in dependents:
+                    dependents.add(user)
+                    stack.append(user)
+        dependents -= touched.keys()
+        if dependents:
+            using = [a for n in sorted(dependents) for a in ("-p", n)]
+            steps.append(["cargo", "clippy", *using, "--", "-D", "warnings"])
     for name in sorted(touched):
         kinds = touched[name]
         if full:

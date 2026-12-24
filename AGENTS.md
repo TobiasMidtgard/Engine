@@ -17,7 +17,9 @@ cargo run -p hello -- --headless --frames 4   # offscreen, writes screenshots/he
 
 Before every push, run `scripts/quick-check`. It checks formatting across the workspace, lints
 the crates your change touches (the whole workspace when a core crate, `engine_world` or the
-Cargo files change) and runs their unit tests (`--lib`), in a few minutes, plus the schedule
+Cargo files change), also lints every game and tool that depends on a library you changed (so
+an API break in a module shows up in `showcase`, `rpg` or `vehicle_creator` before it reaches
+main), and runs their unit tests (`--lib`), in a few minutes, plus the schedule
 audit's test (`tools/schedule-audit`) when a changed line of a module names schedule data
 (systems, sets, `Transform`, `Commands`, `World`). `scripts/quick-check
 --full` also runs their integration and render tests; use it when you change shared shaders,
