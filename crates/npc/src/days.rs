@@ -5882,6 +5882,55 @@ pub(crate) fn live_days(
             let (hour, day) = (clock.hour(), clock.day());
             let daylight = (7.0..19.5).contains(&hour);
             // (Not in a frost: nobody sits about at the water's edge.)
+            let at_ease = |i: &bevy_ecs::query::ROQueryItem<'_, '_, ResidentItem<'_>>| {
+                !i.8 && i.9.is_none_or(|n| !n.active)
+                    && i.10.is_none()
+                    && i.2.alarm.is_none()
+                    && i.2.hue.is_none()
+                    && i.2.fright.is_none()
+                    && i.2.at_body.is_none()
+                    && i.2.mourning.is_none()
+                    && !i.2.dead
+                    && (crate::play::child(i.1) || law.plays.of(i.0).is_none())
+                    && law.dances.of(i.0).is_none()
+                    && !law.ferries.busy(i.0)
+                    && !law.boats.busy(i.0)
+                    && !law.stocks.busy(i.0)
+                    && !law.hurt.busy(i.0)
+                    && !law.funerals.busy(i.0)
+                    && !law.weddings.busy(i.0)
+                    && !law.laundry.busy(i.0)
+                    && !law.fetching.busy(i.0)
+                    && !law.haul.busy(i.0)
+                    && !law.lamps.busy(i.0)
+                    && !law.hawkers.busy(i.0)
+                    && !law.chores.busy(i.0)
+                    && !law.limewash.busy(i.0)
+                    && !law.cookouts.busy(i.0)
+                    && !law.daybench.busy(i.0)
+                    && !law.alms.busy(i.0)
+                    && !law.cold.busy(i.0)
+                    && !law.snow.busy(i.0)
+                    && !law.service.busy(i.0)
+                    && !law.raising.busy(i.0)
+                    && !law.storm.busy(i.0)
+                    && !law.catch.busy(i.0)
+                    && !law.evenings.busy(i.0)
+                    && !law.showers.busy(i.0)
+                    && !law.shops.busy(i.0)
+                    && !law.crafts.busy(i.0)
+                    && !law.busking.busy(i.0)
+                    && !law.cutpurses.busy(i.0)
+                    && !law.criers.busy(i.0)
+            };
+            let free_of = |i: bevy_ecs::query::ROQueryItem<'_, '_, ResidentItem<'_>>| {
+                crate::waterside::Free {
+                    who: i.0,
+                    pos: i.3.translation,
+                    id: i.1.id.clone(),
+                    child: crate::play::child(i.1),
+                }
+            };
             let free: Vec<crate::waterside::Free> = if !fine || !daylight {
                 Vec::new()
             } else {
@@ -5889,57 +5938,42 @@ pub(crate) fn live_days(
                     .iter()
                     .filter(|i| {
                         let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
-                        !i.8 && i.9.is_none_or(|n| !n.active)
-                            && i.10.is_none()
-                            && i.2.alarm.is_none()
-                            && i.2.hue.is_none()
-                            && i.2.fright.is_none()
-                            && i.2.at_body.is_none()
-                            && i.2.mourning.is_none()
-                            && !i.2.dead
-                            && (crate::play::child(i.1) || law.plays.of(i.0).is_none())
-                            && law.dances.of(i.0).is_none()
-                            && !law.ferries.busy(i.0)
-                            && !law.boats.busy(i.0)
-                            && !law.stocks.busy(i.0)
-                            && !law.hurt.busy(i.0)
-                            && !law.funerals.busy(i.0)
-                            && !law.weddings.busy(i.0)
-                            && !law.laundry.busy(i.0)
-                            && !law.fetching.busy(i.0)
-                            && !law.haul.busy(i.0)
-                            && !law.lamps.busy(i.0)
-                            && !law.hawkers.busy(i.0)
-                            && !law.chores.busy(i.0)
-                            && !law.limewash.busy(i.0)
-                            && !law.cookouts.busy(i.0)
-                            && !law.daybench.busy(i.0)
-                            && !law.alms.busy(i.0)
-                            && !law.cold.busy(i.0)
-                            && !law.snow.busy(i.0)
-                            && !law.service.busy(i.0)
-                            && !law.raising.busy(i.0)
-                            && !law.storm.busy(i.0)
-                            && !law.catch.busy(i.0)
-                            && !law.evenings.busy(i.0)
-                            && !law.showers.busy(i.0)
-                            && !law.shops.busy(i.0)
-                            && !law.crafts.busy(i.0)
-                            && !law.busking.busy(i.0)
-                            && !law.cutpurses.busy(i.0)
-                            && !law.criers.busy(i.0)
+                        at_ease(i)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander
                                     && !b.room.starts_with(crate::trades::MARKET_ROOM)
                             })
                     })
-                    .map(|i| crate::waterside::Free {
-                        who: i.0,
-                        pos: i.3.translation,
-                        id: i.1.id.clone(),
-                        child: crate::play::child(i.1),
+                    .map(free_of)
+                    .collect()
+            };
+            // On their way somewhere on their day's business (or knelt at a bank already),
+            // who may stop for a drink on a warm day.
+            let passing: Vec<crate::waterside::Free> = if !fine || !daylight {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| {
+                        at_ease(i)
+                            && !law.hands.busy(i.0)
+                            && (law
+                                .waterside
+                                .of(i.0)
+                                .is_some_and(|s| s.pastime == crate::waterside::Pastime::Drink)
+                                || i.2.phase == Phase::Going
+                                    && !i.2.run
+                                    && matches!(
+                                        i.2.activity,
+                                        Activity::Wander
+                                            | Activity::Work
+                                            | Activity::Inn
+                                            | Activity::Shop
+                                            | Activity::Eat
+                                    ))
                     })
+                    .map(free_of)
                     .collect()
             };
             let ground = &w.ground;
@@ -5957,6 +5991,7 @@ pub(crate) fn live_days(
             };
             law.waterside.tend(
                 &free,
+                &passing,
                 now,
                 clock.total_hours(),
                 day,
@@ -5994,7 +6029,7 @@ pub(crate) fn live_days(
                 if let Ok(mut i) = residents.get_mut(e)
                     && let Some(an) = i.7.as_deref_mut()
                 {
-                    for n in ["fish", "sit_edge", "skip", "climb"] {
+                    for n in ["fish", "sit_edge", "skip", "climb", "kneel_water"] {
                         if an.values.get(n).copied().unwrap_or(0.0) != 0.0 {
                             an.set(n, 0.0);
                         }
@@ -8211,6 +8246,20 @@ pub(crate) fn live_days(
                         an.set("climb", v);
                     }
                 }
+                break 'body;
+            }
+            // Knelt at a bank for a drink: on its place, facing the water.
+            if st.activity == Activity::Waterside
+                && let Some((at, face)) = law.waterside.kneel_at(me, t.translation)
+            {
+                // (Down on the bank's own ground: off a step it may not have settled yet.)
+                hold = Some(Hold {
+                    at,
+                    yaw: yaw_of(Some(face.as_vec3())),
+                    blend: 0.3,
+                    walk: false,
+                });
+                *intent = MoveIntent::default();
                 break 'body;
             }
             // The beggar sat by the church door, and one at its bowl.

@@ -28,12 +28,24 @@
 //! free time or a fright bring it out first, never leave it in the water. Each splash in and
 //! each stroke disturbs the water for the water module ([`Waterside::splashes`]).
 //!
+//! **A drink on the way.** In the heat of a warm day ([`DRINK_C`], [`DRINK_H`]; or
+//! [`Waterside::warm`]) one walking on its business past a low bank ([`DRINK_SEEK_M`]), where
+//! the water lies a hand's depth below the ground ([`BANK_DROP_M`]), may turn aside to it, the
+//! children most ([`DRINK_CHILD_IN_100`], the grown [`DRINK_GROWN_IN_100`]), once a day. It
+//! stands [`BANK_BACK_M`] back from the water facing it, kneels (param `kneel_water`), drinks
+//! from its cupped hands (trigger `drink_from_hands`), drinks again or splashes its face
+//! (`splash_face`), each scoop a ripple, gets up and goes on its way. A bank is worked out with
+//! the edges: walkable and dry, the water's edge a little ahead and its surface just below.
+//!
 //! Angling from the bank, stone skipping and sitting by the water are the riverside pastimes
 //! of Bruegel's and Avercamp's village scenes and of Izaak Walton's Compleat Angler (1653),
 //! where a day's fishing is mostly waiting with now and then a bite. Bathing off the quay or
 //! the bank was every town child's summer (Bruegel's *Children's Games*, 1560, has them
 //! swimming in the river; Seurat's *Bathers at Asnières*, 1884): breaststroke was how anyone
 //! swam until the crawl came in after 1900 (Nicholas Orme, *Early British Swimming*, 1983).
+//! A drink from the hands at a stream was every traveller's and field hand's on a hot day
+//! (Bruegel's *The Harvesters*, 1565, has its reapers at their noon rest; Judges 7:5-6 sets
+//! those who knelt to drink against those who lapped from their hands).
 
 use std::collections::HashMap;
 
@@ -96,6 +108,30 @@ pub const DRY_S: [f64; 2] = [50.0, 140.0];
 /// A stroke disturbs the water this often (s).
 pub const STROKE_S: f64 = 0.9;
 
+/// Warm enough to stop for a drink on the way (felt, °C).
+pub const DRINK_C: f32 = 19.0;
+/// The heat of the day, when walkers stop to drink (hours).
+pub const DRINK_H: [f64; 2] = [9.5, 17.5];
+/// One on its way within this of a low bank may stop at it (m).
+pub const DRINK_SEEK_M: f64 = 9.0;
+/// One in a hundred who stop to drink on a warm day, child or grown.
+pub const DRINK_CHILD_IN_100: u64 = 55;
+pub const DRINK_GROWN_IN_100: u64 = 35;
+/// Two drinking keep this far apart along the bank (m).
+pub const DRINK_APART_M: f64 = 1.4;
+/// The water begins this far before one kneeling at a bank, so the cupped hands dip in about
+/// half a meter ahead (m).
+pub const BANK_BACK_M: f64 = 0.3;
+/// The water's surface at most this far below a bank, for hands to reach it kneeling (m).
+pub const BANK_DROP_M: f64 = 0.25;
+/// Kneeling down, a drink, a splash, getting up (s), as the clips play them.
+pub const KNEEL_DOWN_S: f64 = 1.9;
+pub const DRINK_S: f64 = 4.6;
+pub const SPLASH_S: f64 = 4.2;
+pub const KNEEL_UP_S: f64 = 1.8;
+/// The hands go into the water this long after a drink or splash begins (s).
+pub const SCOOP_AT_S: f64 = 0.95;
+
 /// What one does at the water.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Pastime {
@@ -103,6 +139,8 @@ pub enum Pastime {
     Sit,
     Skip,
     Bathe,
+    /// Knelt at a bank for a drink, on the way somewhere.
+    Drink,
 }
 
 impl Pastime {
@@ -113,6 +151,7 @@ impl Pastime {
             Pastime::Sit => "sit_edge",
             Pastime::Skip => "skip",
             Pastime::Bathe => "sit_edge",
+            Pastime::Drink => "kneel_water",
         }
     }
 }
@@ -215,6 +254,14 @@ pub struct Waterside {
     pub spells: Vec<Spell>,
     /// Edges per tile (worked out), by tile.
     tiles: HashMap<(i32, i32), Vec<Edge>>,
+    /// Low banks to drink at per tile (worked out with the edges): where one kneels, the way
+    /// to the water.
+    banks: HashMap<(i32, i32), Vec<Edge>>,
+    /// Who has had today's drink: (who, day).
+    drank: Vec<(Entity, u64)>,
+    /// Stop to drink (when warm, in the day's heat, by a bank) this many in a hundred; `None`:
+    /// by [`DRINK_CHILD_IN_100`] / [`DRINK_GROWN_IN_100`].
+    pub drink_in_100: Option<u64>,
     /// Who has had today's spell: (who, day).
     had: Vec<(Entity, u64)>,
     /// Whose params to clear (left the water this step).
@@ -251,7 +298,12 @@ fn tile_of(p: DVec3) -> (i32, i32) {
 
 /// The tiles whose edges someone at `p` could walk to, with how far their middles are.
 fn reach(p: DVec3) -> impl Iterator<Item = ((i32, i32), f64)> {
-    let r = (SEEK_M / TILE_M).ceil() as i32;
+    reach_within(p, SEEK_M)
+}
+
+/// The tiles within `m` of `p`, with how far their middles are.
+fn reach_within(p: DVec3, m: f64) -> impl Iterator<Item = ((i32, i32), f64)> {
+    let r = (m / TILE_M).ceil() as i32;
     let (tx, tz) = tile_of(p);
     (-r..=r)
         .flat_map(move |dx| (-r..=r).map(move |dz| (tx + dx, tz + dz)))
@@ -261,7 +313,7 @@ fn reach(p: DVec3) -> impl Iterator<Item = ((i32, i32), f64)> {
                 (t.1 as f64 + 0.5) * TILE_M - p.z,
             )
             .length();
-            (d <= SEEK_M + TILE_M * 0.71).then_some((t, d))
+            (d <= m + TILE_M * 0.71).then_some((t, d))
         })
 }
 
@@ -276,6 +328,20 @@ impl Waterside {
         self.tiles.values().flatten()
     }
 
+    /// The low banks to drink at worked out so far (every tile's).
+    pub fn banks(&self) -> impl Iterator<Item = &Edge> {
+        self.banks.values().flatten()
+    }
+
+    /// Where one knelt at a bank to drink is held, once there (where, facing the water).
+    pub(crate) fn kneel_at(&self, who: Entity, pos: DVec3) -> Option<(DVec3, DVec3)> {
+        let s = self.of(who)?;
+        (s.pastime == Pastime::Drink
+            && s.there
+            && DVec2::new(s.edge.at.x - pos.x, s.edge.at.z - pos.z).length() < THERE_M + 0.3)
+            .then_some((s.edge.at, s.edge.out.as_dvec3()))
+    }
+
     /// Those who left the water this step (their params go back to rest).
     pub(crate) fn let_go(&mut self) -> Vec<Entity> {
         std::mem::take(&mut self.left)
@@ -287,8 +353,10 @@ impl Waterside {
         tile: (i32, i32),
         walkable: &mut impl FnMut(DVec3) -> Option<f64>,
         deep: &impl Fn(DVec3) -> Option<(f64, f64)>,
-    ) -> Vec<Edge> {
+    ) -> (Vec<Edge>, Vec<Edge>) {
         let mut out = Vec::new();
+        let mut banks = Vec::new();
+        let wet = |p: DVec3| deep(p).is_some_and(|(d, _)| d >= 0.02);
         let n = TILE_M as i32;
         let dirs = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
         for i in 0..n {
@@ -319,9 +387,52 @@ impl Waterside {
                         out: Vec3::new(d.x as f32, 0.0, d.y as f32),
                     });
                 }
+                if let Some(b) = Self::bank(here, walkable, deep, &wet)
+                    && banks
+                        .iter()
+                        .all(|o: &Edge| DVec2::new(o.at.x - b.at.x, o.at.z - b.at.z).length() > 0.5)
+                {
+                    banks.push(b);
+                }
             }
         }
-        out
+        (out, banks)
+    }
+
+    /// A low bank near `here` (walkable, dry): water a little ahead, its surface a little below
+    /// the ground, deep enough to scoop; the place to kneel [`BANK_BACK_M`] back from where the
+    /// water begins, found by walking out from `here` toward it.
+    fn bank(
+        here: DVec3,
+        walkable: &mut impl FnMut(DVec3) -> Option<f64>,
+        deep: &impl Fn(DVec3) -> Option<(f64, f64)>,
+        wet: &impl Fn(DVec3) -> bool,
+    ) -> Option<Edge> {
+        if wet(here) {
+            return None;
+        }
+        // Toward the water nearest (straight at it, not slantwise at a corner).
+        let (d, begins) = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
+            .into_iter()
+            .filter_map(|(dx, dz)| {
+                let d = DVec3::new(dx, 0.0, dz);
+                (1..=15)
+                    .map(|k| k as f64 * 0.1)
+                    .find(|&t| wet(here + d * t))
+                    .map(|t| (d, t))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))?;
+        let at = here + d * (begins - BANK_BACK_M);
+        // On the ground itself (the walkable lip may be the water's surface over a wet bed).
+        let g = walkable(at)?;
+        let g = deep(at).map_or(g, |(depth, surface)| g.max(surface - depth));
+        let at = DVec3::new(at.x, g, at.z);
+        let low = deep(at + d * 0.55)
+            .is_some_and(|(depth, s)| depth >= 0.08 && s <= g + 0.02 && s >= g - BANK_DROP_M);
+        (!wet(at) && low).then_some(Edge {
+            at,
+            out: d.as_vec3(),
+        })
     }
 
     /// The step: work out a few tiles near the free, start spells, end them, bites and throws.
@@ -329,6 +440,7 @@ impl Waterside {
     pub(crate) fn tend(
         &mut self,
         free: &[Free],
+        passing: &[Free],
         now: f64,
         hour_total: f64,
         day: u64,
@@ -343,8 +455,11 @@ impl Waterside {
         let mut left = Vec::new();
         let quiet = self.quiet;
         self.spells.retain_mut(|s| {
-            let mut keep =
-                !quiet && dry && hour_total < s.until_h && free.iter().any(|f| f.who == s.who);
+            let mut keep = !quiet
+                && dry
+                && hour_total < s.until_h
+                && (free.iter().any(|f| f.who == s.who)
+                    || s.pastime == Pastime::Drink && passing.iter().any(|f| f.who == s.who));
             if let Some(b) = &mut s.bath {
                 if b.in_water() {
                     if !keep {
@@ -362,9 +477,22 @@ impl Waterside {
         });
         self.left.extend(left);
         self.had.retain(|h| h.1 == day);
-        if self.quiet || !dry || free.is_empty() {
+        self.drank.retain(|h| h.1 == day);
+        if self.quiet || !dry || free.is_empty() && passing.is_empty() {
             return;
         }
+        let hour = hour_total.rem_euclid(24.0);
+        let thirsty = |w: &Self, f: &Free| {
+            warm && (DRINK_H[0]..DRINK_H[1]).contains(&hour)
+                && w.of(f.who).is_none()
+                && !w.drank.iter().any(|h| h.0 == f.who)
+                && mix((&f.id, day, "drink")) % 100
+                    < w.drink_in_100.unwrap_or(if f.child {
+                        DRINK_CHILD_IN_100
+                    } else {
+                        DRINK_GROWN_IN_100
+                    })
+        };
         // The tiles the free could reach, nearest first, a few a step.
         let mut want: Vec<((i32, i32), f64)> = Vec::new();
         for f in free {
@@ -375,11 +503,17 @@ impl Waterside {
             }
             want.extend(reach(f.pos).filter(|(t, _)| !self.tiles.contains_key(t)));
         }
+        for f in passing.iter().filter(|f| thirsty(self, f)) {
+            want.extend(
+                reach_within(f.pos, DRINK_SEEK_M).filter(|(t, _)| !self.tiles.contains_key(t)),
+            );
+        }
         want.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         want.dedup_by_key(|w| w.0);
         for (t, _) in want.into_iter().take(TILES_PER_STEP) {
-            let edges = Self::work_out(t, walkable, deep);
+            let (edges, banks) = Self::work_out(t, walkable, deep);
             self.tiles.insert(t, edges);
+            self.banks.insert(t, banks);
         }
         // Start spells for those whose tiles are all worked out.
         for f in free {
@@ -485,8 +619,54 @@ impl Waterside {
                     Pastime::Sit => "sit",
                     Pastime::Skip => "skip",
                     Pastime::Bathe => "bathe",
+                    Pastime::Drink => "drink",
                 }
                 .into(),
+                ..Default::default()
+            });
+        }
+        // A drink for the thirsty going by a bank: the nearest, clear of others drinking.
+        for f in passing {
+            if !thirsty(self, f)
+                || !reach_within(f.pos, DRINK_SEEK_M).all(|(t, _)| self.tiles.contains_key(&t))
+            {
+                continue;
+            }
+            let flat = |a: DVec3, b: DVec3| DVec2::new(a.x - b.x, a.z - b.z).length();
+            let taken: Vec<DVec3> = self.spells.iter().map(|s| s.edge.at).collect();
+            let best = reach_within(f.pos, DRINK_SEEK_M)
+                .filter_map(|(t, _)| self.banks.get(&t))
+                .flatten()
+                .filter(|b| {
+                    flat(b.at, f.pos) <= DRINK_SEEK_M
+                        && (b.at.y - f.pos.y).abs() < 1.5
+                        && taken.iter().all(|t| flat(*t, b.at) >= DRINK_APART_M)
+                })
+                .min_by(|a, b| {
+                    flat(a.at, f.pos)
+                        .total_cmp(&flat(b.at, f.pos))
+                        .then(a.at.x.total_cmp(&b.at.x))
+                        .then(a.at.z.total_cmp(&b.at.z))
+                })
+                .copied();
+            let Some(bank) = best else {
+                continue;
+            };
+            self.drank.push((f.who, day));
+            self.spells.push(Spell {
+                who: f.who,
+                pastime: Pastime::Drink,
+                edge: bank,
+                until_h: f64::INFINITY,
+                next: f64::INFINITY,
+                count: 0,
+                there: false,
+                bath: None,
+            });
+            events.push(StoryEvent {
+                kind: "waterside".into(),
+                actor: Some(f.who),
+                item: "drink".into(),
                 ..Default::default()
             });
         }
@@ -519,6 +699,44 @@ impl Waterside {
                         ..Default::default()
                     });
                     s.next = now + between(h >> 8, THROW_S);
+                }
+                Pastime::Drink => {
+                    // Down, then a drink, its scoop, a drink or a splash, its scoop, up, gone.
+                    let hands = s.edge.at + s.edge.out.as_dvec3() * 0.55;
+                    let surface = deep(hands).map_or(s.edge.at.y - 0.05, |(_, y)| y);
+                    let ripple = DVec3::new(hands.x, surface, hands.z);
+                    let splash =
+                        mix((s.edge.at.x.to_bits(), s.edge.at.z.to_bits(), day, "splash")) % 2 == 0;
+                    match s.count {
+                        0 => {
+                            self.triggers.push((s.who, "drink_from_hands"));
+                            s.next = now + SCOOP_AT_S;
+                        }
+                        1 => {
+                            self.splashes
+                                .push((ripple, Vec3::new(0.0, 0.3, 0.0), 0.25, 0.4));
+                            s.next = now + DRINK_S - SCOOP_AT_S;
+                        }
+                        2 => {
+                            let name = if splash {
+                                "splash_face"
+                            } else {
+                                "drink_from_hands"
+                            };
+                            self.triggers.push((s.who, name));
+                            s.next = now + SCOOP_AT_S;
+                        }
+                        3 => {
+                            self.splashes
+                                .push((ripple, Vec3::new(0.0, 0.3, 0.0), 0.25, 0.4));
+                            s.next = now + if splash { SPLASH_S } else { DRINK_S } - SCOOP_AT_S;
+                        }
+                        4 => s.next = now + KNEEL_UP_S,
+                        _ => {
+                            s.until_h = f64::NEG_INFINITY;
+                            s.next = f64::INFINITY;
+                        }
+                    }
                 }
                 Pastime::Sit | Pastime::Bathe => s.next = f64::INFINITY,
             }
@@ -849,6 +1067,7 @@ pub(crate) fn waterside_want(
             + match s.pastime {
                 Pastime::Fish => 8.0,
                 Pastime::Skip => 1.5,
+                Pastime::Drink => KNEEL_DOWN_S,
                 Pastime::Sit | Pastime::Bathe => f64::INFINITY,
             };
     }
@@ -866,6 +1085,14 @@ pub(crate) fn waterside_want(
                     0.0
                 }
             }
+            // Knelt from there until getting up.
+            None if s.pastime == Pastime::Drink => {
+                if s.there && s.count < 5 {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
             None if s.there => 1.0,
             None => 0.0,
         };
@@ -874,11 +1101,16 @@ pub(crate) fn waterside_want(
             an.set(p, v);
         }
     }
+    let look = if s.pastime == Pastime::Drink {
+        s.edge.at + s.edge.out.as_dvec3() * 1.5
+    } else {
+        s.edge.at + s.edge.out.as_dvec3() * 6.0 + DVec3::Y * 0.6
+    };
     Some(Want {
         activity: Activity::Waterside,
         at: Some(s.edge.at),
         facing: Some(s.edge.out),
-        look: Some(s.edge.at + s.edge.out.as_dvec3() * 6.0 + DVec3::Y * 0.6),
+        look: Some(look),
         ..Default::default()
     })
 }
@@ -892,12 +1124,36 @@ mod tests {
         // Ground to x 10, a pond beyond, 1.2 m deep.
         let mut walkable = |p: DVec3| (p.x < 10.0).then_some(0.0);
         let deep = |p: DVec3| (p.x >= 10.0).then_some((1.2, -0.1));
-        let edges = Waterside::work_out((0, 0), &mut walkable, &deep);
+        let (edges, banks) = Waterside::work_out((0, 0), &mut walkable, &deep);
         assert!(!edges.is_empty());
+        // The water 0.1 m below the bank: low enough to drink from, kneeling 0.3 m back.
+        assert_eq!(banks.len(), 16, "{banks:?}");
+        for b in &banks {
+            assert!((b.at.x - 9.7).abs() < 0.01 && b.out.x > 0.99, "{b:?}");
+        }
         for e in &edges {
             assert!(e.at.x > 8.9 && e.at.x < 10.0, "{e:?}");
             assert!(e.out.x > 0.99, "{e:?}");
         }
         assert_eq!(edges.len(), 16, "one a meter along the bank");
+    }
+
+    #[test]
+    fn a_high_quay_is_no_bank_to_drink_from_but_a_shelving_shore_is() {
+        // A quay 0.6 m above the water: an edge, but no bank.
+        let mut walkable = |p: DVec3| (p.x < 10.0).then_some(0.0);
+        let deep = |p: DVec3| (p.x >= 10.0).then_some((1.2, -0.6));
+        let (edges, banks) = Waterside::work_out((0, 0), &mut walkable, &deep);
+        assert!(!edges.is_empty() && banks.is_empty(), "{banks:?}");
+        // A shore shelving into a stream (surface 0, the ground falling 0.2 a meter from
+        // x 10): walkable into the shallows; one kneels where it is still dry.
+        let ground = |p: DVec3| -0.2 * (p.x - 10.0).max(0.0);
+        let mut walkable = |p: DVec3| (ground(p) > -0.5).then_some(ground(p).max(0.0));
+        let deep = |p: DVec3| (p.x > 10.0).then_some((-ground(p), 0.0));
+        let (_, banks) = Waterside::work_out((0, 0), &mut walkable, &deep);
+        assert!(!banks.is_empty());
+        for b in &banks {
+            assert!(b.at.x < 10.0 && b.at.x > 9.0 && b.out.x > 0.99, "{b:?}");
+        }
     }
 }
