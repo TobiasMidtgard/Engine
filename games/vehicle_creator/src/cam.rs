@@ -171,6 +171,26 @@ impl BuildCam {
         );
     }
 
+    /// Glide in front of something facing `n` at `at` (world), `size` across.
+    pub fn face(&mut self, at: Vec3, n: Vec3, size: f32) {
+        use std::f32::consts::{PI, TAU};
+        let yaw = if n.y.abs() < 0.98 {
+            n.x.atan2(n.z)
+        } else {
+            self.goal.yaw
+        };
+        // The short way round.
+        let way = (yaw - self.goal.yaw + PI).rem_euclid(TAU) - PI;
+        self.view = View::Free;
+        self.goal = Pose {
+            aim: at,
+            yaw: self.goal.yaw + way,
+            pitch: n.y.clamp(-1.0, 1.0).asin().clamp(-0.1, 1.4),
+            span: (size * 1.6).max(0.5),
+            fov: FREE_FOV,
+        };
+    }
+
     /// Step back when the craft grew out of a view that showed all of it. A close look at one
     /// corner stays where it is.
     fn follow(&mut self, lo: Vec3, hi: Vec3, aspect: f32) {

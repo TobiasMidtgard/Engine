@@ -21,6 +21,7 @@ use crate::cam::{BuildCam, View};
 use crate::dock::{self, Pop, Space};
 use crate::editor::Editor;
 use crate::hold;
+use crate::mark;
 use crate::sections::{self, MissionUi};
 use crate::tools::{self, MOVE_STEPS, Snap, TURN_STEPS, Tool, Tools};
 use crate::tunnel::{self, TunnelLab};
@@ -45,6 +46,20 @@ pub(crate) const TABS: [&str; 13] = [
 pub(crate) const RACE_NUMBERS: [u16; 9] = [0, 3, 7, 11, 23, 42, 55, 88, 99];
 
 /// Livery swatches (sRGB hex).
+/// Ready-made liveries: name, then primary, secondary, accent and trim.
+pub(crate) const SCHEMES: [(&str, [u32; 4]); 10] = [
+    ("Nordlys", [0xe9e7e2, 0x1d6f7c, 0xe0a21b, 0x9aa0a6]),
+    ("Deep sea", [0x14324a, 0x1f8f9c, 0xf1ede2, 0x8b97a1]),
+    ("Rescue", [0xd9471e, 0xf5f1e8, 0x22252b, 0xa4a9ae]),
+    ("Night mail", [0x20242c, 0x3c424d, 0xe0a21b, 0x9aa0a6]),
+    ("Glacier", [0xf5f7f8, 0xb9d4de, 0x2f6db5, 0x9aa0a6]),
+    ("Forest", [0x2c4a36, 0xe7e0c9, 0xd0862a, 0x7d8378]),
+    ("Racing red", [0xb3201d, 0xf3f0ea, 0x1b1d22, 0xb5babf]),
+    ("Desert", [0xc9ab78, 0x6e5a3c, 0x2f3a35, 0x8f8a7e]),
+    ("Violet", [0x5b3f8f, 0xece8f4, 0xf0b63a, 0x9aa0a6]),
+    ("Bare metal", [0xb4babf, 0x4b5158, 0xc8452c, 0x868c92]),
+];
+
 pub(crate) const SWATCHES: [u32; 16] = [
     0xe9e7e2, 0xf4f1ea, 0x22252b, 0x3a3f47, 0x9aa0a6, 0xc8452c, 0xb3261e, 0xe0a21b, 0x2f6fb3,
     0x1d3f6e, 0x2f7d4f, 0x14532d, 0x6b4fa0, 0x0f7c8a, 0xd86a2a, 0x111214,
@@ -1285,13 +1300,32 @@ pub fn act(world: &mut World, action: &str) {
                         Vec3::Y
                     };
                     ed.stick_mark(Vec3::new(v[0], v[1], v[2]), Vec3::new(v[3], v[4], v[5]), up);
-                } else {
-                    ed.sticking = !ed.sticking;
                 }
             }
             "msel" => {
-                if let Ok(i) = arg.parse() {
-                    ed.pick_mark(i);
+                if let (Ok(i), Some(id)) = (arg.parse(), ed.selected) {
+                    ed.pick_mark(id, i);
+                }
+            }
+            // Paint parts by clicking them, in the livery colour picked.
+            "roller" => {
+                ed.mark_sel = None;
+                ed.brush = match arg.parse() {
+                    Ok(slot) if ed.brush != Some(slot) => Some(slot),
+                    _ => None,
+                };
+                ed.note = if ed.brush.is_some() {
+                    "Click parts to paint them, Shift with all that is on them. Esc puts the brush away.".into()
+                } else {
+                    String::new()
+                };
+            }
+            "scheme" => {
+                if let Some(s) = arg.parse().ok().and_then(|i: usize| SCHEMES.get(i)) {
+                    ed.edit(|d| {
+                        let l = &mut d.livery;
+                        [l.primary, l.secondary, l.accent, l.trim] = s.1;
+                    });
                 }
             }
             "mnew" => ed.mark_sel = None,
@@ -1607,6 +1641,7 @@ pub fn act(world: &mut World, action: &str) {
                 | "msel"
                 | "mnew"
                 | "mdrop"
+                | "roller"
         ) && let Some(mut ui) = world.get_resource_mut::<CreatorUi>()
         {
             ui.bump();
@@ -1623,8 +1658,10 @@ fn free_hands(world: &mut World) {
                 hold::put_back(&mut ed, &mut t);
                 ed.note.clear();
             }
+            mark::put_back(&mut ed, &mut t);
             tools::keep(&mut t);
         }
+        ed.brush = None;
     });
 }
 
@@ -1640,7 +1677,6 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                     ed.toggle_bench();
                 }
                 ed.set_entry_view(false);
-                ed.sticking = false;
             }
             free_hands(world);
             if !world.resource::<crate::flight::Flight>().active() {
@@ -1744,6 +1780,26 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                 }
             }
         }
+        // The Paint workspace, on marking `arg` of the selected part.
+        "mopen" => {
+            if !world.resource::<Editor>().painting {
+                act(world, "vc.space:paint");
+            }
+            let mut ed = world.resource_mut::<Editor>();
+            if let (Ok(i), Some(id)) = (arg.parse(), ed.selected) {
+                ed.pick_mark(id, i);
+            }
+            world.resource_mut::<CreatorUi>().bump();
+        }
+        // A marking in hand: a shape off the shelf, or (bare) another like the last.
+        "mtake" => {
+            world.resource_scope(|world, mut ed: Mut<Editor>| {
+                let mut t = world.resource_mut::<Tools>();
+                hold::put_back(&mut ed, &mut t);
+                mark::take(&mut ed, &mut t, arg.parse().ok());
+            });
+            world.resource_mut::<CreatorUi>().bump();
+        }
         "slot" => {
             let mut ui = world.resource_mut::<CreatorUi>();
             ui.paint_slot = arg.parse().unwrap_or(0);
@@ -1805,6 +1861,23 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
                 .map_or(16.0 / 9.0, |w| {
                     w.width.max(1) as f32 / w.height.max(1) as f32
                 });
+            // A marking picked out: straight in front of it.
+            let seen = world
+                .get_resource::<crate::overlay::Seen>()
+                .and_then(|s| s.0);
+            let mark = {
+                let ed = world.resource::<Editor>();
+                seen.filter(|_| ed.painting && verb == "frame" && arg != "craft")
+                    .and_then(|l| mark::chosen(ed, &l))
+                    .map(|(p, d)| (mark::frame(p, d), ed.lift))
+            };
+            if let Some((f, lift)) = mark {
+                if let Some(mut cam) = world.get_resource_mut::<BuildCam>() {
+                    let size = (f.half.y * 2.0).max(f.half.x * 2.0 / aspect / 0.56);
+                    cam.face(f.at + Vec3::Y * lift, f.n, size * 1.5);
+                }
+                return true;
+            }
             let (lo, hi) = {
                 let ed = world.resource::<Editor>();
                 let sel = ed.selection();
@@ -2065,7 +2138,10 @@ fn build_slots(world: &mut World) {
     let right = right_key(world);
     // While a handle is dragged only the figures follow; the rest waits for the end. A study
     // also waits for a slider to be let go: some take a while to work out.
-    let dragging = world.resource::<Tools>().drag.is_some();
+    let dragging = {
+        let t = world.resource::<Tools>();
+        t.drag.is_some() || t.mark.as_ref().is_some_and(|h| h.by_drag())
+    };
     let pressed = world
         .get_resource::<ButtonInput<MouseButton>>()
         .is_some_and(|m| m.pressed(MouseButton::Left));
@@ -2110,7 +2186,11 @@ fn build_slots(world: &mut World) {
                             (ed.placed.len(), kept),
                         ))
                     } else {
-                        hash((craft, ui.tab, ui.rev, ui.tree))
+                        let h = t.mark.as_ref();
+                        hash((
+                            (craft, ui.tab, ui.rev, ui.tree),
+                            (ed.mark.hash(), ed.mark_sel, h.is_some(), ed.brush),
+                        ))
                     },
                     !shelf && (dragging || pressed && dock::space(ui.tab) == Space::Analyse),
                 ),
@@ -2121,7 +2201,13 @@ fn build_slots(world: &mut World) {
                         (t.local, t.snapping, t.move_step, t.turn_step),
                         format!("{:?}", t.snap),
                         (sym.count, sym.mirror),
-                        (ed.selected, dock::space(ui.tab) == Space::Analyse),
+                        (ed.selected, dock::space(ui.tab), ed.brush),
+                        ed.painting.then_some([
+                            ed.design.livery.primary,
+                            ed.design.livery.secondary,
+                            ed.design.livery.accent,
+                            ed.design.livery.trim,
+                        ]),
                     )),
                     false,
                 ),
@@ -2182,7 +2268,9 @@ fn build_slots(world: &mut World) {
                 "vc_top" => dock::top_bar(ui, ed, f),
                 "vc_left" => match dock::space(ui.tab) {
                     Space::Build => dock::build_dock(ui, ed, world.resource()),
-                    Space::Paint => dock::paint_dock(ui, ed),
+                    Space::Paint => {
+                        dock::paint_dock(ui, ed, world.resource::<Tools>().mark.is_some())
+                    }
                     Space::Analyse => {
                         dock::analyse_dock(ui.tab, study(ui, ed, world.resource::<TunnelLab>()))
                     }
@@ -2228,9 +2316,14 @@ pub fn sync(world: &mut World) {
             }
         }
     }
+    let painting = !flying && dock::space(world.resource::<CreatorUi>().tab) == Space::Paint;
+    world.resource_mut::<Editor>().painting = painting;
     let status = {
         let ed = world.resource::<Editor>();
-        if ed.note.is_empty() {
+        if ed.note.is_empty() && painting {
+            "Click a marking or a part to change it · drag a marking to move it · F looks straight at it"
+                .to_string()
+        } else if ed.note.is_empty() {
             "Click a part to select it · drag to look round · wheel to come closer · F1 for the keys"
                 .to_string()
         } else {
@@ -2465,6 +2558,26 @@ pub fn keys(world: &mut World) {
         if drag {
             continue;
         }
+        // The marking in hand or picked out, before the part under it.
+        let (hand, on) = {
+            let ed = world.resource::<Editor>();
+            let hand = world.resource::<Tools>().mark.is_some();
+            (hand, ed.painting && ed.mark_sel.is_some())
+        };
+        if hand || on {
+            if ctrl && on && key == KeyCode::D {
+                act(world, "vc.mtake");
+                continue;
+            }
+            let took = !ctrl
+                && world.resource_scope(|world, mut ed: Mut<Editor>| {
+                    mark::key(&mut ed, &mut world.resource_mut::<Tools>(), key)
+                });
+            if took || hand {
+                world.resource_mut::<CreatorUi>().bump();
+                continue;
+            }
+        }
         let action = match (ctrl, key) {
             (true, KeyCode::C) => "vc.copy",
             (true, KeyCode::X) => "vc.cut",
@@ -2523,8 +2636,8 @@ pub fn keys(world: &mut World) {
                     "vc.pop:none"
                 } else {
                     let mut ed = world.resource_mut::<Editor>();
-                    if ed.sticking {
-                        ed.sticking = false;
+                    if ed.brush.take().is_some() {
+                        ed.note.clear();
                     } else {
                         ed.selected = None;
                         ed.extra.clear();

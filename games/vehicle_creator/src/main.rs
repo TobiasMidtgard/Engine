@@ -37,6 +37,7 @@ mod icons;
 mod keep;
 mod land;
 mod life;
+mod mark;
 mod mission;
 mod moon_pilot;
 mod orbit;
@@ -129,6 +130,7 @@ fn main() {
                 flight::force_arrows,
                 editor::rebuild,
                 hold::ghost,
+                mark::ghost,
                 entry::glow,
                 orbit::thermal_paint,
                 structure::stress_paint,

@@ -167,6 +167,13 @@ pub struct Tools {
     pub copy: u32,
     /// Parts in hand ([`crate::hold`]).
     pub held: Option<crate::hold::Held>,
+    /// A marking in hand ([`crate::mark`]), the grip of the one being edited that the cursor
+    /// is on, and the marking under the cursor.
+    pub mark: Option<crate::mark::Hand>,
+    pub grip: Option<crate::mark::Grip>,
+    pub mark_hover: Option<(u32, usize)>,
+    /// The last skin a marking was tried on.
+    pub skin: Option<((u32, u64), std::sync::Arc<Mesh>)>,
     /// A press on the craft, waiting to be a click or a drag: where, and the part.
     press: Option<(Vec2, Option<u32>, u32)>,
     /// The cursor last frame (or a scripted one in picture runs).
@@ -190,6 +197,8 @@ impl Tools {
         self.hot.is_some()
             || self.drag.is_some()
             || self.held.is_some()
+            || self.mark.is_some()
+            || self.grip.is_some()
             || self.press.is_some_and(|p| p.1.is_some())
     }
 
@@ -1065,6 +1074,20 @@ pub fn hands(
         return;
     }
 
+    // A marking in hand goes with it too.
+    if let Some(h) = &tools.mark {
+        let by_drag = h.by_drag();
+        tools.hot = None;
+        crate::mark::carry(ed, tools, &lens, px, over_ui, ctrl);
+        if mouse.just_pressed(MouseButton::Right) {
+            crate::mark::put_back(ed, tools);
+            ed.note.clear();
+        } else if by_drag && !mouse.pressed(MouseButton::Left) || !by_drag && left && !over_ui {
+            crate::mark::put_down(ed, tools, over_ui, shift);
+        }
+        return;
+    }
+
     // A drag under way.
     if tools.drag.is_some() {
         drag_to(ed, tools, &lens, px, feel);
@@ -1086,6 +1109,8 @@ pub fn hands(
     if over_ui || ed.solo() {
         tools.hot = None;
         tools.hover = None;
+        tools.grip = None;
+        tools.mark_hover = None;
         if left {
             tools.press = None;
         }
@@ -1106,6 +1131,24 @@ pub fn hands(
     if !busy || left {
         let hit = tools.hulls.cast(&ed.placed, o, d, |_| false);
         tools.hover = hit.map(|h| ed.placed[h.placed].source);
+        (tools.grip, tools.mark_hover) = (None, None);
+        if ed.painting && ed.brush.is_none() {
+            use crate::mark::{self, Grip};
+            tools.mark_hover = hit.and_then(|h| mark::mark_at(ed, h.placed, h.at));
+            tools.grip = mark::grip_at(ed, &lens, px, scale)
+                .or_else(|| tools.mark_hover.map(|_| Grip::Body));
+            if left && let Some(grip) = tools.grip {
+                tools.press = None;
+                if grip == Grip::Body
+                    && let Some(m) = tools.mark_hover
+                {
+                    ed.pick_mark(m.0, m.1);
+                    tools.copy = hit.map_or(0, |h| ed.placed[h.placed].copy);
+                }
+                mark::grab(ed, tools, &lens, grip, px);
+                return;
+            }
+        }
         if left {
             if let (Some(h), Some(r)) = (tools.hot, r.as_ref()) {
                 begin(ed, tools, r, h, px, false);
@@ -1145,7 +1188,7 @@ pub fn hands(
         if px.distance(from) > 5.0 * scale {
             return;
         }
-        click(ed, tools, &lens, px, shift || ctrl, t.rotation * Vec3::Y);
+        click(ed, tools, &lens, px, shift || ctrl);
     }
 }
 
@@ -1193,24 +1236,24 @@ pub fn tug(ed: &mut Editor, tools: &mut Tools, lens: &Lens, scale: f32, name: &s
     drag_to(ed, tools, lens, px + by, Feel::default());
 }
 
-/// A click in the view: stick the marking, or select what is there (nothing: the craft).
-pub fn click(ed: &mut Editor, tools: &mut Tools, lens: &Lens, px: Vec2, add: bool, up: Vec3) {
+/// A click in the view: paint the part with the brush, or select what is there (nothing: the craft).
+pub fn click(ed: &mut Editor, tools: &mut Tools, lens: &Lens, px: Vec2, add: bool) {
     let (o, d) = lens.ray(px);
-    if ed.sticking {
-        if !ed.stick_mark(o, d, up) {
-            ed.note = "That missed the craft: click on a part.".into();
-        }
-        return;
-    }
     match tools.hulls.cast(&ed.placed, o, d, |_| false) {
         Some(h) => {
             let (id, copy) = (ed.placed[h.placed].source, ed.placed[h.placed].copy);
+            if let Some(slot) = ed.brush.filter(|_| ed.painting) {
+                ed.paint(id, slot, add);
+                return;
+            }
+            ed.mark_sel = None;
             ed.select(id, add);
             if ed.selected == Some(id) {
                 tools.copy = copy;
             }
         }
         None if !add => {
+            ed.mark_sel = None;
             ed.selected = None;
             ed.extra.clear();
         }

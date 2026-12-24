@@ -444,6 +444,19 @@ fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     let parent = p.parent.and_then(|q| ed.design.part(q));
     let kids: Vec<u32> = ed.design.children(id).map(|c| c.id).collect();
 
+    // While painting, only what paint is about.
+    if ed.painting {
+        if let Some(f) = def.params.iter().find(|s| s.key == "finish") {
+            out.push(caption(f.label));
+            let now = p.param(f.key).round() as usize;
+            out.extend(chips(f.choices.iter().enumerate().map(|(i, c)| {
+                (c.to_string(), format!("vc.choice:{}:{i}", f.key), i == now)
+            })));
+        }
+        paint_sections(ui, ed, p, &mut out);
+        return out;
+    }
+
     // Specifications: the part's own sizes and choices.
     let custom = p.part == PartKind::Custom;
     if section(
@@ -519,49 +532,7 @@ fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         out.extend(sections::material_picker(p, &params).into_iter().skip(1));
     }
 
-    // Colour: a livery slot, or a colour of its own.
-    if section(
-        ui,
-        &mut out,
-        "Colour",
-        if p.color.is_some() { "own" } else { "livery" },
-    ) {
-        out.push(caption("Livery colour (set them in the Paint workspace)"));
-        let liv = ed.design.livery;
-        out.push(flow(
-            ["Primary", "Secondary", "Accent", "Trim"]
-                .iter()
-                .enumerate()
-                .map(|(i, n)| {
-                    El::new()
-                        .class("chip")
-                        .on_click(format!("vc.paint:{i}"))
-                        .selected(p.color.is_none() && p.paint as usize == i)
-                        .with_style(|s| s.row().gap(6.0).align_items(Align::Center))
-                        .child(swatch(liv.slot(i as u8), 14.0, false).pick_ignore())
-                        .child(El::text(*n).pick_ignore())
-                }),
-        ));
-        out.push(caption("Or a colour of its own"));
-        out.push(flow(SWATCHES.iter().map(|c| {
-            swatch(*c, 30.0, p.color == Some(*c))
-                .on_click(format!("vc.tint:{c:06x}"))
-                .tooltip(format!("#{c:06x}"), "Paint the selection this colour")
-        })));
-    }
-
-    // Markings: lettering, roundels, stripes and flags stuck anywhere.
-    if section(
-        ui,
-        &mut out,
-        "Markings",
-        &match p.decals.len() {
-            0 => "none".to_string(),
-            n => format!("{n} on it"),
-        },
-    ) {
-        out.extend(markings(ui, ed, p));
-    }
+    paint_sections(ui, ed, p, &mut out);
 
     if let Some(par) = parent {
         let on_ring =
@@ -876,23 +847,126 @@ fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
     out
 }
 
-/// The Markings section: pick a shape, its words, colours and size, then click the craft
-/// where it goes; the part's markings below, to change or take off.
-pub fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
+/// The part's colour and its markings.
+fn paint_sections(ui: &CreatorUi, ed: &Editor, p: &craft::Part, out: &mut Vec<El>) {
+    // Colour: a livery slot, or a colour of its own.
+    let part = |out: &mut Vec<El>, name: &str, note: &str| {
+        // Nothing to fold away while painting: these two are all there is.
+        if ed.painting {
+            out.push(heading(name));
+            return true;
+        }
+        section(ui, out, name, note)
+    };
+    if part(
+        out,
+        "Colour",
+        if p.color.is_some() { "own" } else { "livery" },
+    ) {
+        out.push(caption("Livery colour (set them in the Paint workspace)"));
+        let liv = ed.design.livery;
+        out.push(flow(
+            ["Primary", "Secondary", "Accent", "Trim"]
+                .iter()
+                .enumerate()
+                .map(|(i, n)| {
+                    El::new()
+                        .class("chip")
+                        .on_click(format!("vc.paint:{i}"))
+                        .selected(p.color.is_none() && p.paint as usize == i)
+                        .with_style(|s| s.row().gap(6.0).align_items(Align::Center))
+                        .child(swatch(liv.slot(i as u8), 14.0, false).pick_ignore())
+                        .child(El::text(*n).pick_ignore())
+                }),
+        ));
+        out.push(caption("Or a colour of its own"));
+        out.push(flow(SWATCHES.iter().map(|c| {
+            swatch(*c, 30.0, p.color == Some(*c))
+                .on_click(format!("vc.tint:{c:06x}"))
+                .tooltip(format!("#{c:06x}"), "Paint the selection this colour")
+        })));
+    }
+
+    // Markings: lettering, roundels, stripes and flags stuck anywhere.
+    if part(
+        out,
+        "Markings",
+        &match p.decals.len() {
+            0 => "none".to_string(),
+            n => format!("{n} on it"),
+        },
+    ) {
+        // They are worked on in the Paint workspace.
+        out.extend(chips(
+            p.decals
+                .iter()
+                .enumerate()
+                .map(|(i, d)| {
+                    (
+                        d.name(),
+                        format!("vc.mopen:{i}"),
+                        ed.mark_sel == Some((p.id, i)),
+                    )
+                })
+                .chain((!ed.painting).then(|| ("Add one".into(), "vc.mopen".into(), false))),
+        ));
+    }
+}
+
+/// The Markings section: shapes to take in hand; then the words, size and colours of the one
+/// in hand or picked out on the craft.
+pub fn markings(ui: &CreatorUi, ed: &Editor, in_hand: bool) -> Vec<El> {
     let mut out = Vec::new();
     let m = &ed.mark;
-    out.push(caption(
-        "Stick lettering, roundels, stripes and flags anywhere on the craft: choose one, \
-         then click where it goes. It is painted onto the surface, follows the part's \
-         curves and is mirrored onto its copies.",
-    ));
-    out.extend(chips(craft::DECALS.iter().enumerate().map(|(i, n)| {
-        (
-            n.to_string(),
-            format!("vc.mshape:{i}"),
-            m.shape as usize == i,
-        )
-    })));
+    let picked = ed.mark_sel.is_some();
+    out.push(
+        flow(craft::DECALS.iter().enumerate().map(|(i, n)| {
+            El::new()
+                .class("card")
+                .on_click(format!("vc.mtake:{i}"))
+                .selected(in_hand && m.shape as usize == i)
+                .tooltip(*n, "Take it in hand, then click the craft where it goes.")
+                .focusable(false)
+                .with_style(|s| {
+                    s.column()
+                        .align_items(Align::Center)
+                        .width(67.0)
+                        .height(62.0)
+                        .shrink(0.0)
+                        .gap(3.0)
+                        .padding([6.0, 3.0, 4.0, 3.0])
+                })
+                .child(crate::dock::picture(
+                    &crate::thumbs::mark_key(i as u8),
+                    54.0,
+                    30.0,
+                ))
+                .child(
+                    El::text(*n)
+                        .pick_ignore()
+                        .with_style(|s| s.font_size(11.5).font_weight(600)),
+                )
+        }))
+        .with_style(|s| s.shrink(0.0)),
+    );
+    if !picked && !in_hand {
+        out.push(caption(
+            "Take one and click the craft where it goes. Click one on the craft to change it.",
+        ));
+        return out;
+    }
+    out.push(heading(&format!(
+        "{} {}",
+        craft::DECALS[(m.shape as usize).min(craft::DECALS.len() - 1)],
+        if in_hand { "in hand" } else { "on the craft" }
+    )));
+    if picked {
+        out.push(flow([
+            El::button("Another like it", "vc.mtake").class("chip"),
+            El::button("Take it off", "vc.mdrop").class("chip"),
+            El::button("Done", "vc.mnew").class("chip"),
+        ]));
+    }
     if m.shape == 0 {
         let words = if ui.typing_mark {
             format!("{}|", m.text)
@@ -916,34 +990,11 @@ pub fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
                 .child(El::text(words).pick_ignore().with_style(|s| s.grow(1.0))),
         );
     }
-    out.push(flow([El::button(
-        if ed.sticking {
-            "Now click the craft where it goes…"
-        } else if ed.mark_sel.is_some() {
-            "Stick another like it"
-        } else {
-            "Stick it on: click the craft"
-        },
-        "vc.stick",
-    )
-    .class("chip")
-    .selected(ed.sticking)]));
-    if !p.decals.is_empty() {
-        out.push(caption("On this part (pick one to change it)"));
-        out.extend(chips(p.decals.iter().enumerate().map(|(i, d)| {
-            (
-                d.name(),
-                format!("vc.msel:{i}"),
-                ed.mark_sel == Some((p.id, i)),
-            )
-        })));
-        if ed.mark_sel.is_some_and(|(id, _)| id == p.id) {
-            out.push(flow([
-                El::button("Take it off", "vc.mdrop").class("ghost"),
-                El::button("Done with it", "vc.mnew").class("ghost"),
-            ]));
-        }
-    }
+    let own = ed
+        .mark_sel
+        .and_then(|(id, _)| ed.design.part(id))
+        .or(ed.selected_part())
+        .map_or(0, |p| p.paint);
     let liv = ed.design.livery;
     let slots = [
         craft::DECAL_PRIMARY,
@@ -952,7 +1003,7 @@ pub fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
         craft::DECAL_TRIM,
     ];
     let shown = |c: u32| match c {
-        craft::DECAL_OWN => liv.slot(p.paint),
+        craft::DECAL_OWN => liv.slot(own),
         2..=5 => liv.slot((c - 2) as u8),
         c => c,
     };
@@ -995,14 +1046,11 @@ pub fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
             }
         ),
     ));
-    out.push(flow([
-        El::button("Smaller", "vc.msize:0.8").class("ghost"),
-        El::button("Larger", "vc.msize:1.25").class("ghost"),
-        El::button("Narrower", "vc.mwide:0.8").class("ghost"),
-        El::button("Wider", "vc.mwide:1.25").class("ghost"),
-        El::button("Turn left", "vc.mturn:15").class("ghost"),
-        El::button("Turn right", "vc.mturn:-15").class("ghost"),
-    ]));
+    out.push(caption(if in_hand {
+        "W and S size it, Q and E turn it. Shift keeps it in hand for more."
+    } else {
+        "Pull a corner to size it, a side to stretch it, the knob to turn it."
+    }));
     out.push(caption("Colour"));
     out.push(palette("mcol", m.color));
     if matches!(m.shape, 1 | 3 | 5 | 6 | 7) {

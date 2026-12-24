@@ -29,6 +29,11 @@ pub fn craft_key(name: &str) -> String {
     format!("vc.craft.{name}")
 }
 
+/// The picture of a marking shape.
+pub fn mark_key(shape: u8) -> String {
+    format!("vc.mark.{shape}")
+}
+
 struct Shot {
     key: String,
     w: usize,
@@ -63,6 +68,7 @@ impl Thumbs {
         let jobs: Vec<(String, Job)> = CATALOG
             .iter()
             .map(|d| (part_key(d.kind), Job::Part(d.kind)))
+            .chain((0..craft::DECALS.len() as u8).map(|k| (mark_key(k), Job::Mark(k))))
             .collect();
         self.ask(jobs);
     }
@@ -165,6 +171,7 @@ pub fn collect(world: &mut World) {
 enum Job {
     Part(PartKind),
     Craft(Box<CraftDesign>),
+    Mark(u8),
 }
 
 impl Job {
@@ -197,6 +204,7 @@ impl Job {
                 let pitch = if flat { 0.8 } else { pitch };
                 picture(key, &d, &placed, (PART_PX, PART_PX), yaw, pitch)
             }
+            Job::Mark(k) => marking(key, k),
             Job::Craft(d) => {
                 let placed = craft::resolve(&d);
                 let (yaw, pitch) = if d.kind.vertical() {
@@ -209,6 +217,44 @@ impl Job {
             }
         }
     }
+}
+
+/// A marking shape, flat on nothing: a long one shows its middle.
+fn marking(key: String, shape: u8) -> Shot {
+    let (w, h) = (198usize, 108usize);
+    let mut d = craft::Decal::new(shape, 1.0, 0x2fa7b5, 0xe0a21b);
+    d.text = "ABC".into();
+    let (wide, layers) = engine_vehicles::craft::mesh::decal::layers(&d);
+    // Units a pixel: all of it, unless that would leave a stripe a thread.
+    let k = (1.0 / (h as f32 * 0.92)).max(wide.min(3.2) / (w as f32 * 0.98));
+    let mut px = vec![0u8; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let q = Vec2::new(
+                x as f32 + 0.5 - w as f32 * 0.5,
+                h as f32 * 0.5 - y as f32 - 0.5,
+            ) * k;
+            let (mut c, mut a) = (Vec3::ZERO, 0.0f32);
+            for (hex, sdf) in &layers {
+                let on = (0.5 - sdf(q) / k).clamp(0.0, 1.0);
+                let col = Vec3::new(
+                    (hex >> 16 & 255) as f32,
+                    (hex >> 8 & 255) as f32,
+                    (hex & 255) as f32,
+                );
+                let out = on + a * (1.0 - on);
+                if out > 0.0 {
+                    c = (col * on + c * a * (1.0 - on)) / out;
+                }
+                a = out;
+            }
+            let o = (y * w + x) * 4;
+            for (i, v) in [c.x, c.y, c.z, a * 255.0].into_iter().enumerate() {
+                px[o + i] = v.round() as u8;
+            }
+        }
+    }
+    Shot { key, w, h, px }
 }
 
 /// A surface's look, near enough for a small picture: linear colour, metal, roughness,

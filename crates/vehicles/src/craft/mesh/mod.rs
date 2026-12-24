@@ -522,6 +522,54 @@ pub fn spawn_some(
     }
 }
 
+/// Spawn the marking `d` alone under `body`, on every one of `copies` (one part's), as it
+/// will look once it is stuck on. `skin` is the part's own ([`decal::skin_of`]).
+pub fn spawn_mark(
+    world: &mut World,
+    body: Entity,
+    design: &CraftDesign,
+    copies: &[&Placed],
+    skin: &Mesh,
+    d: &super::Decal,
+) {
+    if !world.contains_resource::<Assets<Mesh>>() || world.get_entity(body).is_err() {
+        return;
+    }
+    let liv = &design.livery;
+    for mirrored in [false, true] {
+        let on: Vec<&&Placed> = copies.iter().filter(|p| p.mirrored == mirrored).collect();
+        let Some(first) = on.first() else { continue };
+        let paint = Paint {
+            own: first.color.unwrap_or_else(|| liv.slot(first.paint)),
+            primary: liv.primary,
+            secondary: liv.secondary,
+            accent: liv.accent,
+            trim: liv.trim,
+        };
+        let layers = if mirrored {
+            decal::stick(&mirror_mesh(skin), d, true)
+        } else {
+            decal::stick(skin, d, false)
+        };
+        for (k, (color, mesh)) in layers.into_iter().enumerate() {
+            let key = format!("vc/mark/{mirrored}/{k}");
+            let handle = world
+                .resource_mut::<Assets<Mesh>>()
+                .insert_keyed(&key, mesh);
+            let mat = materials::ensure(world, repaint(Mat::Gloss(color), &paint));
+            for p in &on {
+                let r = MeshRenderer::new(MeshRef::Handle(handle), MaterialRef::Asset(mat.clone()));
+                let tf = Transform {
+                    translation: p.position.as_dvec3(),
+                    rotation: p.rotation,
+                    scale: Vec3::ONE,
+                };
+                world.spawn((tf, r, ChildOf(body)));
+            }
+        }
+    }
+}
+
 /// Remove the drawn pieces of the parts marked in `which`.
 pub fn despawn_some(world: &mut World, body: Entity, which: &[bool]) {
     let mut q = world.query::<(Entity, &CraftVisual, &ChildOf)>();

@@ -13,7 +13,7 @@ use crate::editor::{DESIGN_DIR, Editor};
 use crate::flight::Flight;
 use crate::icons::glyph;
 use crate::keep::{Piece, Pieces};
-use crate::panel::{CreatorUi, SWATCHES, TABS, chips, flow, heading};
+use crate::panel::{CreatorUi, SCHEMES, SWATCHES, TABS, chips, flow, heading};
 use crate::sections::caption;
 use crate::thumbs::{craft_key, part_key};
 use crate::tools::{MOVE_STEPS, Snap, TURN_STEPS, Tool, Tools};
@@ -33,7 +33,7 @@ const AMBER: u32 = 0xffc04f;
 const RED: u32 = 0xff6f61;
 
 /// What the creator is used for: building, painting, or working out how it does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Space {
     Build,
     Paint,
@@ -739,11 +739,31 @@ pub fn picture(key: &str, w: f32, h: f32) -> El {
 }
 
 /// The Paint workspace: livery colours, stripes and numbers, and markings.
-pub fn paint_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
+pub fn paint_dock(ui: &CreatorUi, ed: &Editor, in_hand: bool) -> Vec<El> {
     let l = ed.design.livery;
-    let mut kids = vec![caption(
-        "The craft's four colours. A part takes one of them, or a colour of its own (on the right).",
-    )];
+    // Whole schemes first, each as a strip of its four colours.
+    let now = [l.primary, l.secondary, l.accent, l.trim];
+    let mut kids = vec![flow(SCHEMES.iter().enumerate().map(|(i, (name, c))| {
+        El::new()
+            .class("card")
+            .on_click(format!("vc.scheme:{i}"))
+            .selected(*c == now)
+            .tooltip(*name, "Paints the whole craft in these four colours.")
+            .focusable(false)
+            .with_style(|s| {
+                s.row()
+                    .shrink(0.0)
+                    .gap(0.0)
+                    .padding([4.0, 4.0, 4.0, 4.0])
+                    .radius(Corners::all(8.0))
+            })
+            .children(c.iter().zip([26.0, 14.0, 9.0, 7.0]).map(|(c, w)| {
+                El::new()
+                    .pick_ignore()
+                    .with_style(|s| s.width(w).height(26.0).bg(Color::hex(*c)))
+            }))
+    }))];
+    kids.push(heading("The four colours"));
     let slots = [
         ("Primary", l.primary),
         ("Secondary", l.secondary),
@@ -807,10 +827,8 @@ pub fn paint_dock(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
             )
         })));
     }
-    if let Some(p) = ed.selected_part() {
-        kids.push(heading("Markings on the selected part"));
-        kids.extend(crate::partui::markings(ui, ed, p));
-    }
+    kids.push(heading("Markings"));
+    kids.extend(crate::partui::markings(ui, ed, in_hand));
     vec![
         small("Livery", 17.0, 0xe4fbff).with_style(|s| s.font_weight(700).shrink(0.0)),
         scroll(kids),
@@ -888,6 +906,54 @@ pub fn symmetry_now(ed: &Editor, tools: &Tools) -> Symmetry {
 /// `slim`: only the tools and the mirror, beside a wide study.
 pub fn tool_bar(ed: &Editor, tools: &Tools, slim: bool) -> Vec<El> {
     let mut out = Vec::new();
+    if ed.painting {
+        // The brush stands in for the tools: markings carry their own grips.
+        out.push(
+            tool(
+                "place",
+                "vc.roller",
+                ed.brush.is_none(),
+                "Pick",
+                "Click parts and markings. Drag a marking to move it.",
+            )
+            .with_style(|s| s.width(46.0).height(46.0)),
+        );
+        for i in 0..4u8 {
+            let name = ["Primary", "Secondary", "Accent", "Trim"][i as usize];
+            let c = ed.design.livery.slot(i);
+            out.push(
+                tool(
+                    "paint",
+                    format!("vc.roller:{i}"),
+                    ed.brush == Some(i),
+                    &format!("Paint parts {}", name.to_lowercase()),
+                    "Click parts to paint them, Shift with all that is on them.",
+                )
+                .with_style(|s| s.column().gap(2.0).width(46.0).height(46.0))
+                .child(
+                    crate::partui::swatch(c, 13.0, false)
+                        .pick_ignore()
+                        .with_style(|s| s.width(30.0).height(8.0)),
+                ),
+            );
+        }
+        out.push(rule());
+        out.push(tool(
+            "magnet",
+            "vc.snapping",
+            tools.snapping,
+            "Snap  N",
+            "Size and turn markings in steps. Hold Ctrl to switch it for one drag.",
+        ));
+        out.push(stepper(
+            "turn",
+            format!("{}°", TURN_STEPS[tools.turn_step.min(TURN_STEPS.len() - 1)]),
+            "tstep",
+            "Turn step",
+            "How far one step of a turn goes. Q and E turn a marking by it.",
+        ));
+        return out;
+    }
     let now = tools.drag.as_ref().map_or(tools.tool, |d| d.tool);
     let shaped = crate::shape::selected_fuselage(ed).is_some();
     for (i, (t, id, name, text)) in Tool::ALL.into_iter().enumerate() {

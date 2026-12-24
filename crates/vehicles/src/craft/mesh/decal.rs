@@ -949,6 +949,25 @@ pub fn aim(target: &Mesh, origin: Vec3, dir: Vec3) -> Option<(Vec3, Vec3)> {
     Bins::new(target, &pr).hit(&pr, Vec2::ZERO)
 }
 
+/// What a part's markings go on, in the part's own frame ([`paint_target`] of it drawn).
+pub fn skin_of(kind: crate::craft::PartKind, params: &crate::craft::Params) -> Mesh {
+    let paint = super::parts::Paint {
+        own: 1,
+        primary: 2,
+        secondary: 3,
+        accent: 4,
+        trim: 5,
+    };
+    let drawn = super::parts::draw(kind, params, paint, Default::default());
+    paint_target(&drawn.fixed)
+}
+
+/// Half a marking's width and height, m.
+pub fn half(d: &crate::craft::Decal) -> Vec2 {
+    let size = d.size.max(0.01);
+    Vec2::new(layers(d).0 * d.stretch.clamp(0.1, 20.0), 1.0) * size * 0.5
+}
+
 /// A marking `draft` stuck where a ray (in the part's own frame) meets the part, upright
 /// along `up`. `None` when the ray misses it.
 pub fn place(
@@ -959,16 +978,18 @@ pub fn place(
     up: Vec3,
     draft: &crate::craft::Decal,
 ) -> Option<crate::craft::Decal> {
-    let paint = super::parts::Paint {
-        own: 1,
-        primary: 2,
-        secondary: 3,
-        accent: 4,
-        trim: 5,
-    };
-    let drawn = super::parts::draw(kind, params, paint, Default::default());
-    let target = paint_target(&drawn.fixed);
-    let (at, n) = aim(&target, origin, dir)?;
+    place_on(&skin_of(kind, params), origin, dir, up, draft)
+}
+
+/// [`place`] on a skin already drawn ([`skin_of`]).
+pub fn place_on(
+    skin: &Mesh,
+    origin: Vec3,
+    dir: Vec3,
+    up: Vec3,
+    draft: &crate::craft::Decal,
+) -> Option<crate::craft::Decal> {
+    let (at, n) = aim(skin, origin, dir)?;
     Some(crate::craft::Decal {
         at: at.to_array(),
         normal: n.normalize_or(-dir).to_array(),

@@ -66,8 +66,10 @@ pub struct Editor {
     pub bend: bool,
     /// The marking the next click sticks on the craft (the Part tab's Markings section).
     pub mark: craft::Decal,
-    /// The next click on the craft sticks `mark` where it lands.
-    pub sticking: bool,
+    /// The Paint workspace is open: clicks find markings, and the brush paints.
+    pub painting: bool,
+    /// The livery colour (0..4) each part clicked takes on.
+    pub brush: Option<u8>,
     /// The marking being edited: its part and index on it.
     pub mark_sel: Option<(u32, usize)>,
 }
@@ -105,7 +107,8 @@ impl Editor {
             stress: std::env::args().any(|a| a == "--stress"),
             bend: std::env::args().any(|a| a == "--bend"),
             mark: craft::Decal::text("NORTH", 0.8, craft::DECAL_ACCENT),
-            sticking: false,
+            painting: false,
+            brush: None,
             mark_sel: None,
         };
         e.focus_shape();
@@ -732,7 +735,6 @@ impl Editor {
                 self.edit(|d| *d = design);
                 self.select(p.source, false);
                 self.mark_sel = Some((p.source, n.saturating_sub(1)));
-                self.sticking = false;
                 self.note = format!(
                     "Stuck {} on the {}.",
                     self.mark.name(),
@@ -756,16 +758,30 @@ impl Editor {
         }
     }
 
-    /// Edit marking `i` of the selected part (its look becomes the draft's).
-    pub fn pick_mark(&mut self, i: usize) {
-        let Some(p) = self.selected_part() else {
-            return;
-        };
-        if let Some(dc) = p.decals.get(i).cloned() {
-            let id = p.id;
+    /// Edit marking `i` of part `id` (its look becomes the draft's).
+    pub fn pick_mark(&mut self, id: u32, i: usize) {
+        if let Some(dc) = self.design.part(id).and_then(|p| p.decals.get(i)).cloned() {
+            self.select(id, false);
             self.mark = dc;
             self.mark_sel = Some((id, i));
         }
+    }
+
+    /// Paint part `id` in livery colour `slot`, with everything on it when `all`.
+    pub fn paint(&mut self, id: u32, slot: u8, all: bool) {
+        let ids = if all {
+            self.design.subtree(id)
+        } else {
+            vec![id]
+        };
+        self.edit(|d| {
+            for i in ids {
+                if let Some(p) = d.part_mut(i) {
+                    p.paint = slot.min(3);
+                    p.color = None;
+                }
+            }
+        });
     }
 
     /// Take the marking being edited off.

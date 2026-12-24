@@ -114,7 +114,11 @@ fn draw(ed: &Editor, tools: &Tools, hulls: &mut Hulls, lens: &Lens, ctx: &mut Dr
             && !sel.contains(&id)
         {
             let on: Vec<&Placed> = ed.placed.iter().filter(|p| p.source == id).collect();
-            outline(ctx, lens, hulls, &on, col(0xffffff, 0.8), px);
+            let c = match ed.brush.filter(|_| ed.painting) {
+                Some(slot) => col(ed.design.livery.slot(slot), 1.0),
+                None => col(0xffffff, 0.8),
+            };
+            outline(ctx, lens, hulls, &on, c, px);
         }
         let main: Vec<&Placed> = ed
             .placed
@@ -123,8 +127,87 @@ fn draw(ed: &Editor, tools: &Tools, hulls: &mut Hulls, lens: &Lens, ctx: &mut Dr
             .collect();
         outline(ctx, lens, hulls, &main, col(SELECT, 1.0), px);
     }
+    marking(ctx, lens, ed, tools, scale, px);
+    if ed.painting {
+        return;
+    }
     if let Some(r) = tools::rig(ed, tools, lens, scale) {
         handles(ctx, lens, &r, tools, px);
+    }
+}
+
+/// The frame and grips of the marking in hand, picked out or under the cursor.
+fn marking(ctx: &mut DrawCtx, lens: &Lens, ed: &Editor, tools: &Tools, scale: f32, px: f32) {
+    use crate::mark::{self, Grip};
+    let edges = |ctx: &mut DrawCtx, c: [Vec2; 4], w: f32, color: Color| {
+        for i in 0..4 {
+            stroke(ctx, c[i], c[(i + 1) % 4], w * px, color, px);
+        }
+    };
+    let (f, hand) = match &tools.mark {
+        Some(h) => {
+            let Some(p) = h.on.and_then(|i| ed.placed.get(i)) else {
+                return;
+            };
+            (mark::frame(p, &h.draft), Some(h))
+        }
+        None if !ed.painting => return,
+        None => {
+            if let Some(m) = tools.mark_hover.filter(|m| Some(*m) != ed.mark_sel)
+                && let Some(p) = ed.placed.iter().find(|p| p.source == m.0)
+                && let Some(d) = ed.design.part(m.0).and_then(|p| p.decals.get(m.1))
+                && let Some(c) = mark::frame(p, d).corners(lens)
+            {
+                edges(ctx, c, 1.6, col(0xffffff, 0.8));
+            }
+            let Some((p, d)) = mark::chosen(ed, lens) else {
+                return;
+            };
+            (mark::frame(p, d), None)
+        }
+    };
+    if f.n.dot(lens.at - f.at) <= 0.0 {
+        return;
+    }
+    // Room round it, so the grips of a small one leave it to be seen.
+    let f = f.grown(lens.metres(f.at) * mark::ROOM_PX * scale);
+    let (Some(c), Some(sides), Some((top, knob))) =
+        (f.corners(lens), f.sides(lens), f.knob(lens, scale))
+    else {
+        return;
+    };
+    let new = hand.is_some_and(|h| !h.by_drag());
+    let tone = if new { OPEN } else { ALSO };
+    edges(ctx, c, 1.8, col(tone, 1.0));
+    let lit = |g: Grip| hand.map_or(tools.grip, |h| Some(h.grip)) == Some(g);
+    if !new {
+        stroke(ctx, top, knob, 1.6 * px, col(tone, 1.0), px);
+        let grip = |ctx: &mut DrawCtx, at: Vec2, round: bool, on: bool| {
+            let r = if on { 7.5 } else { 5.5 } * px;
+            let hex = if on { 0xffffff } else { tone };
+            ctx.rect(
+                engine_ui::Rect::new(at.x - r, at.y - r, 2.0 * r, 2.0 * r),
+                col(hex, 1.0),
+                if round { r } else { 2.0 * px },
+                1.8 * px,
+                col(0x03080c, 0.7),
+            );
+        };
+        for at in c {
+            grip(ctx, at, false, lit(Grip::Corner));
+        }
+        for at in sides {
+            grip(ctx, at, true, lit(Grip::Side));
+        }
+        grip(ctx, knob, true, lit(Grip::Knob));
+    }
+    if let Some(h) = hand
+        && !h.says.is_empty()
+    {
+        let at = c.iter().fold(Vec2::new(0.0, f32::MAX), |a, p| {
+            Vec2::new(a.x + p.x * 0.25, a.y.min(p.y))
+        });
+        label(ctx, &h.says, at - Vec2::Y * 56.0 * px, px);
     }
 }
 
@@ -641,12 +724,16 @@ fn says(ctx: &mut DrawCtx, c: Vec2, d: &Drag, px: f32) {
     if text.is_empty() {
         return;
     }
+    label(ctx, &text, Vec2::new(c.x, c.y - 156.0 * px), px);
+}
+
+/// Words in a small dark box centred on `at`.
+fn label(ctx: &mut DrawCtx, text: &str, at: Vec2, px: f32) {
     let size = 19.0 * px;
     let w = text.chars().count() as f32 * size * 0.6 + 26.0 * px;
-    let at = Vec2::new(c.x, c.y - 156.0 * px);
     let r = engine_ui::Rect::new(at.x - w * 0.5, at.y - 17.0 * px, w, 34.0 * px);
     ctx.rect(r, col(0x061019, 0.88), 7.0 * px, 1.4 * px, col(SELECT, 0.6));
-    ctx.text(&text, 19.0, 600, col(0xeafcff, 1.0), at, Vec2::splat(0.5));
+    ctx.text(text, 19.0, 600, col(0xeafcff, 1.0), at, Vec2::splat(0.5));
 }
 
 #[cfg(test)]
