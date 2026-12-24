@@ -18677,6 +18677,14 @@ fn draft(world: &mut World, on: bool) {
     if *FULL.get_or_init(|| std::env::var_os("RPG_TOUR_FULL").is_some()) {
         return;
     }
+    // The hero's hair (the softbody step, some 50 ms a fixed step on a CPU renderer, 25 steps
+    // a frame at the hold's pace) stands still while drawn small; it simulates again for a
+    // shot's last frames ([`FULL_FRAMES`]), a jump of the hero carried whole.
+    if let Some(mut c) = world.get_resource_mut::<engine_softbody::SoftBodyConfig>()
+        && c.enabled == on
+    {
+        c.enabled = !on;
+    }
     let every = *EVERY.get_or_init(|| {
         std::env::var("RPG_TOUR_EVERY")
             .ok()
