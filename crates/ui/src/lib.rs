@@ -11,6 +11,7 @@ pub mod dialogue;
 pub mod draw;
 pub mod el;
 pub mod feature;
+pub mod flight;
 pub mod gilt;
 pub mod hud;
 pub mod icons;
@@ -120,6 +121,7 @@ impl Plugin for UiPlugin {
             skills::add_painters(&mut painters);
             crafting::add_painters(&mut painters);
             gilt::add_painters(&mut painters);
+            flight::add_painters(&mut painters);
             painters.add("brass_socket_state", kit::brass::paint_socket_state);
             painters.add("brass_split_ring", kit::brass::paint_split_ring);
             saves::add_painters(&mut painters);
@@ -363,6 +365,10 @@ fn register_types(app: &mut App) {
     .register_component::<gilt::GiltReticle>("An aiming reticle in gilt (paint: gilt_reticle): spread (ring across, logical px), tone (0 rest, 1 ready, 2 shaking, 3 loading), fill (0..1 loading arc; below 0 none).")
     .register_component::<gilt::GiltGait>("A ridden horse's gait as four diamonds, walk to gallop (paint: gilt_gait): bind (0 standing .. 4 galloping), blown (1: the lit ones burn red).")
     .register_component::<gilt::GiltDiamond>("A status or mark (paint: gilt_diamond): icon (a gilt_* picture is drawn as it is, others in a small diamond), lit, tint.")
+    .register_component::<flight::FlightNavball>("A spacecraft's attitude ball with its markers, heading, speed and throttle (paint: flight_navball): prefix (data path; att, prograde, normal, radial, target, maneuver, mode, speed, throttle under it), forward and top (the ship's nose and top in its own axes).")
+    .register_component::<flight::FlightStages>("A spacecraft's staging stack, next stage at the foot (paint: flight_stages): bind (data path of [{name, parts [{kind, count}], dv, fuel, active}]).")
+    .register_component::<flight::FlightGauges>("Propellant, monopropellant and electric charge gauges (paint: flight_gauges): prefix (data path; fuel, mono, elec 0..1 under it).")
+    .register_component::<flight::FlightWarp>("A time-warp strip (paint: flight_warp): prefix (data path; steps, index, rails under it).")
     .register_component::<gilt::GiltRow>("A gilt menu row (paint: gilt_row): icon, word, rule (0 none, 1 faint, 2 plain) over it.")
     .register_component::<gilt::GiltSmoke>("A dark band behind gilt words (paint: gilt_smoke): fade (-1 left, 1 right, 0 all round), alpha, rule (1 top, 2 foot).")
     .register_component::<gilt::GiltCompass>("The heading as a fine gold line (paint: gilt_compass): fov_deg, tracked (data path of the followed quest's title).")

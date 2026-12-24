@@ -418,6 +418,108 @@ fn main() {
         shot(&mut app, "gilt_title.png");
         return;
     }
+    // Flight instruments (FLIGHT): a rocket climbing east, banked a little, at x5 warp.
+    if std::env::var("FLIGHT").is_ok() {
+        use engine_core::math::{Mat3, Quat, Vec3};
+        use engine_ui::style::Position;
+        let sph = |lat: f32, hdg: f32| {
+            let (lat, hdg) = (lat.to_radians(), hdg.to_radians());
+            Vec3::new(lat.cos() * hdg.sin(), lat.sin(), -lat.cos() * hdg.cos())
+        };
+        let nose = sph(38.0, 92.0);
+        let up = (Vec3::Y - nose * nose.dot(Vec3::Y)).normalize();
+        let top = Quat::from_axis_angle(nose, 12f32.to_radians()) * up;
+        let q = Quat::from_mat3(&Mat3::from_cols(nose.cross(top), nose, top));
+        let pro = sph(31.0, 90.0);
+        let radial = (Vec3::Y - pro * pro.dot(Vec3::Y)).normalize();
+        let normal = radial.cross(pro);
+        let arr = |v: Vec3| serde_json::json!([v.x, v.y, v.z]);
+        {
+            let mut d = app.world.resource_mut::<UiData>();
+            d.set("flight.nav.att", serde_json::json!([q.x, q.y, q.z, q.w]));
+            d.set("flight.nav.prograde", arr(pro));
+            d.set("flight.nav.radial", arr(radial));
+            d.set("flight.nav.normal", arr(normal));
+            d.set("flight.nav.maneuver", arr(sph(26.0, 104.0)));
+            d.set("flight.nav.mode", "Surface");
+            d.set("flight.nav.speed", 1287.4);
+            d.set("flight.nav.throttle", 0.85);
+            let part = |k: &str, n: u32| serde_json::json!({"kind": k, "count": n});
+            d.set(
+                "flight.stages",
+                serde_json::json!([
+                    {"name": "Stage 1", "dv": 2936.0, "fuel": 0.42, "active": true,
+                     "parts": [part("engine", 5), part("booster", 4)]},
+                    {"name": "Stage 2", "dv": 4120.0, "fuel": 1.0,
+                     "parts": [part("decoupler", 1), part("engine", 1)]},
+                    {"name": "Stage 3", "dv": 3150.0, "fuel": 1.0,
+                     "parts": [part("fairing", 2), part("radial_decoupler", 2), part("engine", 1)]},
+                    {"name": "Stage 4", "dv": 0.0, "fuel": 0.0,
+                     "parts": [part("decoupler", 1), part("parachute", 3), part("legs", 4)]}
+                ]),
+            );
+            d.set("flight.gauge.fuel", 0.42);
+            d.set("flight.gauge.mono", 0.9);
+            d.set("flight.gauge.elec", 0.18);
+            d.set("flight.warp.index", 2.0);
+            d.set("flight.warp.rails", false);
+        }
+        let at = |el: El, l: f32, t: f32, w: f32, h: f32| {
+            el.with_style(move |s| {
+                s.position(Position::Absolute)
+                    .left(l)
+                    .top(t)
+                    .size(w, h)
+                    .pick(Pick::Ignore)
+            })
+        };
+        let wide = w as f32 * 1080.0 / h as f32;
+        let (bw, bh) = (300.0, 346.0);
+        let bl = (wide - bw) * 0.5;
+        let screen = El::new()
+            .class("screen")
+            .child(at(
+                El::new().paint("flight_navball").attach(
+                    "FlightNavball",
+                    &engine_ui::flight::FlightNavball::default(),
+                ),
+                bl,
+                1080.0 - bh - 14.0,
+                bw,
+                bh,
+            ))
+            .child(at(
+                El::new()
+                    .paint("flight_gauges")
+                    .attach("FlightGauges", &engine_ui::flight::FlightGauges::default()),
+                bl + bw + 18.0,
+                1080.0 - 226.0 - 24.0,
+                132.0,
+                226.0,
+            ))
+            .child(at(
+                El::new()
+                    .paint("flight_stages")
+                    .attach("FlightStages", &engine_ui::flight::FlightStages::default()),
+                24.0,
+                1080.0 - 250.0 - 24.0,
+                360.0,
+                250.0,
+            ))
+            .child(at(
+                El::new()
+                    .paint("flight_warp")
+                    .attach("FlightWarp", &engine_ui::flight::FlightWarp::default()),
+                24.0,
+                24.0,
+                440.0,
+                44.0,
+            ));
+        spawn(&mut app, "flight", 0, &screen);
+        app.update_n(30);
+        shot(&mut app, "flight.png");
+        return;
+    }
     // Aiming reticles (GILT_RETICLE): slack, drawn and ready, shaking, a gun loading.
     if std::env::var("GILT_RETICLE").is_ok() {
         let states: [(f32, u8, f32); 5] = [
