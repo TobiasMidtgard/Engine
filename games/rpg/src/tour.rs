@@ -13471,6 +13471,200 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: Some(|w| log_rumours(w, "636")),
         },
+        Step {
+            name: "640_the_crier_at_the_cross",
+            // Round 72, the crier's news. Noon on a working day: Fenwick Marsh at the West
+            // End's cross with his handbell, the lane gathering round to hear.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dining::get_up(w, h);
+                }
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 11.9, 3);
+                homecomers(w);
+                if let Some(mut c) = w.get_resource_mut::<engine_npc::crier::Criers>() {
+                    c.quiet = false;
+                    c.news.clear();
+                }
+                // The board's news of the day sent already, then the Smugglers' Cut's bounty
+                // newest of all.
+                let day = w
+                    .get_resource::<engine::world::GameClock>()
+                    .map(|c| c.day());
+                w.resource_mut::<crate::cries::Cries>().sent_on = day;
+                crate::cries::cry_notice(w, "smugglers_bounty");
+                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(
+                    w,
+                    |w| {
+                        in_the_crowd(w);
+                        cry_stage(w).starts_with("Ringing")
+                    },
+                    900,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_cries(w, "640")),
+        },
+        Step {
+            name: "641_oyez",
+            // "Oyez! Oyez! Oyez!": the paper unrolled.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        let s = cry_stage(w);
+                        s.starts_with("Oyez") || s.starts_with("Reading")
+                    },
+                    900,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_cries(w, "641")),
+        },
+        Step {
+            name: "642_the_bounty_cried",
+            // "Hear the news: wanted, the Smugglers' Cut crew, ... the notice up on Halfbell's
+            // board!" Heard of the Smugglers' Cut: on the map.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::rumours::Rumours>()
+                            .heard_of("smugglers_cut")
+                            || cry_stage(w).is_empty()
+                    },
+                    1500,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_cries(w, "642")),
+        },
+        Step {
+            name: "643_limewashing_the_front",
+            // That evening, home from work: a West End household out with the lime bucket and
+            // the long brush, a fresh band going white along the wall by the door.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 17.65);
+                homecomers(w);
+                if let Some(mut l) = w.get_resource_mut::<engine_npc::limewash::Limewash>() {
+                    l.quiet = false;
+                    l.wash_in_100 = Some(100);
+                    l.start_h = Some(17.6);
+                }
+                hold(w, by_the_limewash, 1500, FAST_S);
+                hold(
+                    w,
+                    |w| {
+                        by_the_limewash(w);
+                        crate::limewashing::at_it(w)
+                            .first()
+                            .is_some_and(|(_, _, done)| *done > 0.08)
+                    },
+                    900,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_cries(w, "643")),
+        },
+        Step {
+            name: "644_take_up_a_brush",
+            // "Take up a brush with ...": the other brush, behind the fresh edge. "Grab the
+            // other brush, then. Thin coats, mind."
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if w.resource::<crate::limewashing::Limewashing>()
+                            .helping
+                            .is_some()
+                        {
+                            return true;
+                        }
+                        by_the_limewash(w)
+                            && hero(w).is_some_and(|h| crate::limewashing::take_up(w, h))
+                    },
+                    900,
+                    FAST_S,
+                );
+                do_soon(w, 4, |w| turn_camera(w, 2.2, 3.2, 0.06));
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::limewashing::Limewashing>()
+                            .helping
+                            .as_ref()
+                            .is_some_and(|s| s.t > 6.0)
+                    },
+                    600,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_cries(w, "644")),
+        },
+        Step {
+            name: "645_white_as_a_gull",
+            // Two brushes: the wall white to its end in half the time. "White as a gull. My
+            // thanks to you", and a chit for the ale.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        let l = w.resource::<crate::limewashing::Limewashing>();
+                        !l.helped.is_empty() || l.helping.is_none()
+                    },
+                    2400,
+                    FAST_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_cries(w, "645")),
+        },
+        Step {
+            name: "646_thanks_from_the_cross",
+            // Next morning's cry: "Hear the news: the West End gives its thanks to the stranger
+            // who has been lending a hand about the place!"
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 8.95);
+                homecomers(w);
+                hold(w, in_the_crowd, 1500, FAST_S);
+                hold(
+                    w,
+                    |w| {
+                        in_the_crowd(w);
+                        w.resource::<crate::cries::Cries>()
+                            .heard
+                            .iter()
+                            .any(|c| c.contains("thanks"))
+                            || cry_stage(w).starts_with("Closing")
+                    },
+                    1800,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_cries(w, "646")),
+        },
     ]
 }
 
@@ -13948,6 +14142,51 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The crier's cry under way: where he stands and the way he faces (round 72).
+fn the_cry(w: &World) -> Option<(Entity, DVec3, DVec3)> {
+    w.get_resource::<engine_npc::crier::Criers>()
+        .and_then(|c| c.crying().map(|c| (c.crier, c.at, c.facing)))
+}
+
+/// The hero at the back of the crowd before the cross, looking at the crier.
+fn in_the_crowd(w: &mut World) -> bool {
+    let Some((_, at, facing)) = the_cry(w) else {
+        return false;
+    };
+    let right = DVec3::new(-facing.z, 0.0, facing.x);
+    let me = at + facing * 6.4 + right * 1.6;
+    let look = at + DVec3::Y * 1.3;
+    hero_at(w, me, (look - me).as_vec3(), 3.0, 0.05);
+    true
+}
+
+/// The crier's stage now, by name.
+fn cry_stage(w: &World) -> String {
+    w.get_resource::<engine_npc::crier::Criers>()
+        .and_then(|c| c.crying().map(|c| format!("{:?}", c.stage)))
+        .unwrap_or_default()
+}
+
+/// A wall being limewashed: the hero a pace behind the one at it, facing the wall.
+fn by_the_limewash(w: &mut World) -> bool {
+    let Some((_, wall, done)) = crate::limewashing::at_it(w).into_iter().next() else {
+        return false;
+    };
+    let (mine, face) = crate::limewashing::place(&wall, done);
+    let me = mine + wall.out * 0.9;
+    hero_at(w, me, face.as_vec3(), 3.0, 0.06);
+    true
+}
+
+fn log_cries(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::cries::summary(w);
+    let l = crate::limewashing::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}; limewash: {l}");
 }
 
 /// The Valley's old folk, spawned if the shots run without the villagers (round 71).
