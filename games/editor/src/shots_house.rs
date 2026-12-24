@@ -211,7 +211,8 @@ pub fn kit_house(dir: impl Into<PathBuf>) -> ShotScript {
             let mut cobbles = |from: DVec3, along: i32, deep: i32| {
                 for i in 0..along {
                     for j in 0..deep {
-                        let at = from + v(i as f64 * 4.0, 0.03, j as f64 * 4.0);
+                        // (Its stones just over the grass: what stands at the walls stands on them.)
+                        let at = from + v(i as f64 * 4.0, -0.05, j as f64 * 4.0);
                         let paving = KitPiece::new("paving", Style::Stone);
                         kit(
                             world,

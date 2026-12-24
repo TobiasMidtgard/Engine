@@ -207,6 +207,10 @@ pub const CATALOG: &[PieceInfo] = &[
     // Street life: what a lane's people leave at their doors.
     p("stoop", "Doorstep bench", "💺", STREET, Snap::Free, false, [1.7, 0.9, 0.6],
         "A weathered bench against a house wall with what the household left on and about it: a jug and a bowl, a folded cloth or a basket, a bucket, a besom, clogs. R rolls another; x sets its length."),
+    p("door_pots", "Pots by a door", "🌱", STREET, Snap::Free, false, [1.3, 1.6, 0.6],
+        "Clay pots with whatever a house grows in them: a bay tree clipped to a ball, hollyhocks, roses or lavender in the big ones, geraniums before them. R rolls another; x is how much of the wall they take."),
+    p("shop_goods", "Goods before a shop", "🍞", STREET, Snap::Free, false, [2.0, 1.1, 0.7],
+        "What a shop sets out under its window: trays of greens, bread, cheese, fish or pots on two boards over trestles, and at the end a sack, a cask or a basket. R rolls the trade; x sets its length."),
     p("wash_tub", "Wash tub", "🛁", STREET, Snap::Free, false, [1.9, 0.8, 1.2],
         "A staved tub of grey suds with a washboard in it, wrung linen on a stool, a bucket, and the deck wet round it."),
     p("eel_pots", "Eel pots", "🐟", STREET, Snap::Free, false, [1.9, 2.0, 1.1],
@@ -555,6 +559,7 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
         "raft" => &[("Weathered", 0), ("New deck", 32)],
         "shop_sign" => &[("Plain", 0), ("With a lantern", 1)],
         "rain_barrel" => &[("Open", 0), ("With a lid", 1)],
+        "barrel" | "crate" => &[("Oak", 0), ("Grey with weather", 1)],
         "garden_bed" => &[("Plain", 0), ("With a seat", 1)],
         "tree_tub" => &[("Plain", 0), ("With a bench", 1)],
         "hedge" => &[("Box", 0), ("Hawthorn", 1)],

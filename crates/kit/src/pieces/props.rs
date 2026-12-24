@@ -7,6 +7,9 @@ use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus};
 use engine_render::{Mesh, Vertex};
 
+use super::aloft::{GREYED, oak, planks};
+use super::doorway::kind_of;
+use super::home::cask_of;
 use crate::build::Builder;
 use crate::mats::Mat;
 use crate::{KitPiece, Style};
@@ -388,18 +391,21 @@ pub fn fence(p: &KitPiece, b: &mut Builder) {
 /// A spoked wheel of radius `r` turning about z, its hub at `at`.
 fn wheel(b: &mut Builder, at: Vec3, r: f32) {
     let face = Quat::from_rotation_x(FRAC_PI_2);
-    b.add(Mat::Beam, &torus(r - 0.03, 0.04, 24), at, face);
+    b.plain();
     b.add(Mat::Iron, &torus(r, 0.022, 24), at, face);
+    oak(b);
+    b.add(Mat::Beam, &torus(r - 0.03, 0.04, 24), at, face);
     b.add(Mat::Beam, &cylinder(0.09, 0.09, 0.22, 10), at, face);
     for i in 0..10 {
         let a = TAU * i as f32 / 10.0;
         let d = Vec3::new(a.cos(), a.sin(), 0.0);
         b.rod(Mat::Beam, at + d * 0.08, at + d * (r - 0.05), 0.02, 5);
     }
+    b.plain();
 }
 
 /// Jute, as what [`Mat::Linen`] is dyed with.
-const JUTE: Vec3 = Vec3::new(0.4, 0.285, 0.155);
+const JUTE: Vec3 = Vec3::new(0.34, 0.262, 0.17);
 
 /// A bag that stands on its foot, as wide at each height as `profile` (radius, height) says:
 /// flatter from front to back, lumpy, in folds toward its neck and leaning by `lean`.
@@ -486,8 +492,9 @@ pub(super) fn sack(b: &mut Builder, foot: Vec3, rot: Quat, open: Option<(Mat, Ve
     b.plain();
 }
 
-/// A two-wheeled hand cart loaded with sacks, a barrel and a crate, resting on its legs.
-pub fn cart(_p: &KitPiece, b: &mut Builder) {
+/// A two-wheeled hand cart resting on its legs, grey with weather, with split logs in it or
+/// sacks, a barrel and a crate, as its seed picks.
+pub fn cart(p: &KitPiece, b: &mut Builder) {
     let bed_y = 0.78;
     let tilt = Quat::from_rotation_z(-0.09);
     wheel(b, Vec3::new(-0.2, 0.62, 0.78), 0.62);
@@ -504,7 +511,7 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
         // Bed planks along the cart, side boards on stakes, shafts out the front.
         for i in 0..6 {
             let z = -0.55 + 0.22 * i as f32;
-            b.vary(0.1);
+            planks(b);
             b.cube(
                 Mat::Planks,
                 Vec3::new(1.9, 0.05, 0.21),
@@ -513,7 +520,7 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
         }
         b.plain();
         for s in [-1.0f32, 1.0] {
-            b.vary(0.08);
+            planks(b);
             b.cube(
                 Mat::Planks,
                 Vec3::new(1.9, 0.32, 0.04),
@@ -524,6 +531,7 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
                 Vec3::new(0.04, 0.32, 1.28),
                 Vec3::new(s * 0.95, y + 0.22, 0.0),
             );
+            oak(b);
             for x in [-0.9f32, 0.0, 0.9] {
                 b.cube(
                     Mat::Beam,
@@ -540,7 +548,10 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
             );
             b.plain();
         }
-        // The load.
+        if kind_of(p.seed, 2) == 1 {
+            logs(b, y + 0.03);
+            return;
+        }
         for (at, rot) in [
             (
                 Vec3::new(-0.5, y + 0.03, -0.32),
@@ -551,23 +562,11 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
         ] {
             sack(b, at, rot, None);
         }
-        b.vary(0.08);
-        b.add(
-            Mat::Planks,
-            &cylinder(0.24, 0.24, 0.6, 12),
-            Vec3::new(0.45, y + 0.33, -0.28),
-            Quat::IDENTITY,
-        );
-        b.plain();
-        for yy in [0.1f32, 0.5] {
-            b.add(
-                Mat::Iron,
-                &torus(0.245, 0.012, 16),
-                Vec3::new(0.45, y + 0.03 + yy, -0.28),
-                Quat::IDENTITY,
-            );
-        }
-        b.vary(0.1);
+        let cask = Vec3::new(0.45, y + 0.03, -0.28);
+        b.at(cask, Quat::IDENTITY, |b| {
+            cask_of(b, GREYED * 0.72, 0.24, 0.6, 12);
+        });
+        planks(b);
         b.bevel(
             Mat::Planks,
             Vec3::new(0.45, 0.4, 0.45),
@@ -577,6 +576,7 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
         b.plain();
     });
     // A leg under the back so it stands level.
+    oak(b);
     b.rod(
         Mat::Beam,
         Vec3::new(-1.25, 0.0, 0.0),
@@ -584,12 +584,36 @@ pub fn cart(_p: &KitPiece, b: &mut Builder) {
         0.04,
         6,
     );
+    b.plain();
     b.solid(
         Mat::Planks,
         Vec3::new(2.4, 1.1, 1.4),
         Vec3::new(0.0, 0.55, 0.0),
         Quat::IDENTITY,
     );
+}
+
+/// Split logs thrown into the bed of a cart, which is at `y`: a layer across it and fewer on
+/// each one above.
+fn logs(b: &mut Builder, y: f32) {
+    for layer in 0..4 {
+        let n = 9 - 2 * layer;
+        for i in 0..n {
+            let r = b.rng.range(0.07, 0.1);
+            let x = (i as f32 - (n - 1) as f32 * 0.5) * 0.19 + b.rng.s() * 0.03;
+            let up = y + 0.09 + 0.15 * layer as f32;
+            b.vary(0.16);
+            b.add(
+                Mat::Bark,
+                &cylinder(r, r * 0.9, 0.95 + b.rng.s() * 0.12, 6),
+                Vec3::new(x, up, b.rng.s() * 0.06),
+                Quat::from_rotation_y(b.rng.s() * 0.16)
+                    * Quat::from_rotation_x(FRAC_PI_2)
+                    * Quat::from_rotation_y(b.rng.f() * TAU),
+            );
+        }
+    }
+    b.plain();
 }
 
 /// Split logs stacked end-on under a little lean-to roof.
@@ -618,7 +642,7 @@ pub fn woodpile(p: &KitPiece, b: &mut Builder) {
         }
         y += 0.17;
     }
-    b.plain();
+    oak(b);
     for e in [-1.0f32, 1.0] {
         b.cube(
             Mat::Beam,
@@ -631,6 +655,7 @@ pub fn woodpile(p: &KitPiece, b: &mut Builder) {
             Vec3::new(e * 1.05, 0.7, 0.35),
         );
     }
+    b.plain();
     let mut roof = KitPiece::new("roof", Style::Timber)
         .cover(p.cover)
         .seed(p.seed)

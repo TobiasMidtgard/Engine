@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use engine::core::math::Vec3;
-use engine_kit::house::{self, BALCONY, PARTY_LEFT, PARTY_RIGHT, SHOP};
+use engine_kit::house::{self, BALCONY, Fill, PARTY_LEFT, PARTY_RIGHT, SHOP};
 use engine_kit::{Cover, KitPiece, Style};
 
 use crate::vantress_eaves::Hook;
@@ -38,6 +38,26 @@ impl Made {
 
     pub fn shop(&self) -> bool {
         self.piece.flags & SHOP != 0
+    }
+
+    /// Where along its front the window of its shop is, and where its doors are: the middle of
+    /// each, from the middle of the house.
+    pub fn shop_front(&self) -> (Option<f64>, Vec<f64>) {
+        let bays = self.plan.bays.iter();
+        let front = bays.filter(|b| b.spot.floor == 0 && b.out.z > 0.9);
+        let mid = |b: &house::Bay| (b.low.x + b.across.x * 0.5) as f64;
+        let of = |part: &str, b: &house::Bay| {
+            let mut parts = self.plan.parts.iter();
+            parts.any(|p| p.part == part && p.of == Some(b.spot))
+        };
+        let window = front.clone().find(|b| of("shop", b)).map(mid);
+        // (A shop's own door is in the second of its two bays.)
+        let doors = front.filter(|b| match self.plan.fill(b.spot) {
+            Fill::Door => true,
+            Fill::Shop => !of("shop", b),
+            _ => false,
+        });
+        (window, doors.map(mid).collect())
     }
 
     /// Where a rain chain can hang from it, as `vantress_eaves` has it for the models: from

@@ -292,7 +292,7 @@ const DRIFTS: [([u8; 3], [u8; 3]); 4] = [
 
 /// One plant of a garden, `kind` of [`BLOOMS`], its foot at `at`, `size` times its usual size:
 /// two cards through one another.
-fn plant(b: &mut Builder, kind: u8, at: Vec3, size: f32) {
+pub(super) fn plant(b: &mut Builder, kind: u8, at: Vec3, size: f32) {
     let [w, h] = BLOOMS[kind as usize % BLOOMS.len()];
     let size = Vec2::new(w, h) * size;
     let turn = b.rng.range(0.0, TAU);

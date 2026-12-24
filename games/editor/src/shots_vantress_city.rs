@@ -1039,18 +1039,19 @@ fn leave(world: &mut World, piece: KitPiece, at: DVec3, yaw: f64) {
 /// What the people of a house leave at its door, hard against its front: a shop's sign on
 /// its post at one corner (a shop house nearly always, a lodging house its key, a workshop
 /// now and then), and at the other a bench with the day's things on it, a wash tub, eel pots
-/// stacked to dry or a cook's stove and table, as its ward lives. `x`, `w` and `front` are
-/// the house's left end along the row, its width and its front in the raft's frame; `free`
-/// is the deck left before it, `quay` where a net or a timber stack lies along the deck's
-/// edge there; where a way over the water lands is left clear. Returns where along the row
-/// the things stand (the middle and half the width of each), so goods are not set down in
-/// them.
+/// stacked to dry, a cook's stove and table or flowers in pots, as its ward lives. A shop of
+/// parts has its goods out under its window. `x`, `w` and `front` are the house's left end
+/// along the row, its width and its front in the raft's frame; `free` is the deck left before
+/// it, `quay` where a net or a timber stack lies along the deck's edge there; where a way over
+/// the water lands is left clear, and so are the doors of the house, where it is `made` of
+/// parts. Returns where along the row the things stand (the middle and half the width of
+/// each), so goods are not set down in them.
 #[allow(clippy::too_many_arguments)]
 fn doorstep(
     world: &mut World,
     quays: &Quays,
     letter: u8,
-    name: &str,
+    (name, made): (&str, Option<&Made>),
     h: u32,
     (c, turns): (DVec3, u8),
     (x, w, front): (f64, f64, f64),
@@ -1063,7 +1064,31 @@ fn doorstep(
         return taken;
     }
     let yaw = turns as f64 * FRAC_PI_2;
-    let sign_left = h & 0x100 == 0;
+    let mut sign_left = h & 0x100 == 0;
+    let (window, doors) = made.map_or((None, Vec::new()), |m| m.shop_front());
+    let row = |own: f64| x + w * 0.5 + own;
+    let doors: Vec<f64> = doors.into_iter().map(row).collect();
+    if let Some(at) = window
+        .map(row)
+        .filter(|_| (h >> 5) % 100 < 86 && free > 2.0)
+    {
+        let (wide, off) = (2.0, 0.46);
+        let stands = local(c, turns, v(at, 0.0, front + off));
+        let netted = quay.is_some_and(|(q, half)| (at - q).abs() < half + 1.0 && free < 3.3);
+        if !netted && !quays.stood_in(stands, wide) {
+            let goods = KitPiece::new("shop_goods", L)
+                .sized([wide as f32, 1.1, 0.7])
+                .seed((h >> 14) % 15 * 25);
+            leave(world, goods, stands, yaw);
+            taken.push((at, wide * 0.5));
+            // (The sign's post at the other corner, by the door.)
+            if at - x < 1.5 {
+                sign_left = false;
+            } else if x + w - at < 1.5 {
+                sign_left = true;
+            }
+        }
+    }
     let trade = match name {
         "shop_house" => 75,
         "lodging_house" => 60,
@@ -1094,15 +1119,16 @@ fn doorstep(
     if matches!(name, "warehouse" | "mansion" | "villa") {
         return taken;
     }
-    // In a hundred houses of the ward: benches, wash tubs, heaps of eel pots, cook stands.
-    let (stoop, tub, pots, cook) = match letter {
-        b'L' => (34, 10, 7, 4),
-        b'K' | b'T' => (22, 4, 0, 9),
-        b'F' => (20, 6, 22, 2),
-        b'Y' => (26, 14, 8, 2),
-        b'R' => (22, 10, 0, 3),
-        b'W' | b'P' => (16, 4, 6, 2),
-        _ => (25, 8, 5, 3),
+    // In a hundred houses of the ward: benches, wash tubs, heaps of eel pots, cook stands,
+    // flowers in pots.
+    let (stoop, tub, pots, cook, green) = match letter {
+        b'L' => (34, 10, 7, 4, 22),
+        b'K' | b'T' => (22, 4, 0, 9, 34),
+        b'F' => (20, 6, 22, 2, 12),
+        b'Y' => (26, 14, 8, 2, 14),
+        b'R' => (22, 10, 0, 3, 30),
+        b'W' | b'P' => (16, 4, 6, 2, 8),
+        _ => (25, 8, 5, 3, 24),
     };
     let roll = (h >> 8) % 100;
     // (The piece, its width, how far its middle stands off the wall, the lane it needs.)
@@ -1114,18 +1140,30 @@ fn doorstep(
         ("eel_pots", 1.9, 0.5, 1.9)
     } else if roll < stoop + tub + pots + cook {
         ("cook_stand", 2.0, 0.85, 2.3)
+    } else if roll < stoop + tub + pots + cook + green {
+        ("door_pots", 1.4, 0.38, 1.3)
     } else {
         return taken;
     };
     // At the corner the sign is not at; a house no wider than the thing has it in the middle.
+    // Never before a door or in the shop's goods: rather at the other corner, or between.
     let left = if signed { !sign_left } else { h & 0x200 == 0 };
+    let clear = |px: f64, wide: f64| {
+        !doors.iter().any(|d| (d - px).abs() < wide * 0.5 + 0.55)
+            && !taken
+                .iter()
+                .any(|&(at, half)| (at - px).abs() < half + wide * 0.5 + 0.05)
+    };
     let place = |wide: f64| {
+        let loose = 0.15 + 0.3 * ((h >> 18) % 4) as f64 / 3.0;
+        let ends = [x + wide * 0.5 + loose, x + w - wide * 0.5 - loose];
         if w < wide + 1.0 {
             x + w * 0.5
-        } else if left {
-            x + wide * 0.5 + 0.15 + 0.3 * ((h >> 18) % 4) as f64 / 3.0
         } else {
-            x + w - wide * 0.5 - 0.15 - 0.3 * ((h >> 18) % 4) as f64 / 3.0
+            let mut places = vec![ends[usize::from(!left)], ends[usize::from(left)]];
+            places.extend((1..8).map(|k| ends[0] + (ends[1] - ends[0]) * k as f64 / 8.0));
+            let free = places.iter().find(|&&px| clear(px, wide));
+            *free.unwrap_or(&places[0])
         }
     };
     // Too narrow a lane for it, or a net drying across from it: a bench takes the least
@@ -1140,10 +1178,14 @@ fn doorstep(
         (key, wide, off)
     };
     let px = place(wide);
-    if signed && w < wide + 1.6 {
+    if signed && w < wide + 1.6 || made.is_some() && !clear(px, wide) {
         return taken;
     }
-    let layouts = if key == "stoop" { 12 } else { 4 };
+    let layouts = match key {
+        "stoop" => 12,
+        "door_pots" => 5,
+        _ => 4,
+    };
     let piece = KitPiece::new(key, L).seed((h >> 22) % layouts * 25);
     let askew = (((h >> 26) % 9) as f64 - 4.0) * 0.015;
     let at = local(c, turns, v(px, 0.0, front + off));
@@ -1473,7 +1515,7 @@ fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: 
             world,
             quays,
             letter,
-            trade,
+            (trade, lot.made.as_ref()),
             hash(i * 5 + k, j, 140),
             (c, turns),
             (x, w, front),
@@ -8196,12 +8238,13 @@ mod tests {
     }
 
     /// The lanes are lived in: shops under their signs, benches, tubs and eel pots at doors,
-    /// cooks at their stoves, nets and timber along the quays. Each stands on a deck, none
+    /// cooks at their stoves, flowers in pots, goods before the shops, nets and timber along
+    /// the quays. Each stands on a deck, none
     /// in the swept streets of Argent Heights, and no two in one place.
     #[test]
     fn the_lanes_are_lived_in_and_nothing_is_left_in_anothers_place() {
         LEFT.with(|l| l.borrow_mut().clear());
-        let _ = planned();
+        let (_, houses, ..) = planned();
         let left = LEFT.with(|l| l.borrow().clone());
         let count = |key: &str| left.iter().filter(|(k, _)| *k == key).count();
         let found = [
@@ -8212,12 +8255,15 @@ mod tests {
             "cook_stand",
             "net_rack",
             "timber_stack",
+            "door_pots",
+            "shop_goods",
         ]
         .map(count);
         println!(
-            "signs, benches, tubs, eel pots, cook stands, net racks, timber stacks: {found:?}"
+            "signs, benches, tubs, eel pots, cook stands, net racks, timber stacks, flowers in \
+             pots, shops with goods out: {found:?}"
         );
-        for (n, least) in found.into_iter().zip([25, 50, 8, 8, 3, 6, 4]) {
+        for (n, least) in found.into_iter().zip([25, 50, 8, 8, 3, 6, 4, 30, 20]) {
             assert!(n >= least, "too few of a kind in {found:?}");
         }
         assert_eq!(
@@ -8248,6 +8294,22 @@ mod tests {
                     apart > 0.7,
                     "{key} and {other} stand in each other at {at:?}"
                 );
+            }
+        }
+        // Who comes out of a door walks straight on.
+        for house in &houses {
+            let doors = house.made.as_ref().map(|m| m.shop_front().1);
+            for door in doors.into_iter().flatten() {
+                let own = DVec3::new(door, 0.0, house.half.1 + 0.4);
+                let step = house.at + DQuat::from_rotation_y(house.yaw) * own;
+                for (key, at) in left.iter().filter(|(key, _)| *key != "shop_sign") {
+                    let apart = (at.x - step.x).hypot(at.z - step.z);
+                    assert!(
+                        apart > 0.9,
+                        "{key} at {at:?} before a door of {:?}",
+                        house.at
+                    );
+                }
             }
         }
     }

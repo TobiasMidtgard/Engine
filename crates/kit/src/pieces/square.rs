@@ -8,8 +8,10 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus, uv_sphere};
 
+use super::aloft::GREYED;
 use super::home::{
-    bowl, candle, cask_body, cushion, fire_sheet, grain, jug, lathe, loaf, plank_top, round_fruit,
+    HANDLED, bowl, candle, cask_of, cushion, fire_sheet, grain, grain_of, jug, lathe, loaf,
+    plank_top, round_fruit,
 };
 use super::landmarks::{cloth, outside, strokes};
 use super::props::sack;
@@ -324,16 +326,24 @@ fn goods(b: &mut Builder, trade: Trade, kind: usize, w: f32, d: f32) {
         }),
         (Trade::Baker, k) => {
             b.tinted(Vec3::splat(0.92));
+            // A cloth over the floor of the tray, up its front board and down before it.
             let lined = |u: f32, v: f32| {
+                let floor = d - 0.026;
+                let (rise, fall) = (
+                    ((v - 0.7) / 0.1).clamp(0.0, 1.0),
+                    ((v - 0.9) / 0.1).max(0.0),
+                );
+                let hem = 0.05 + 0.012 * (u * 11.0 + d * 40.0).sin();
+                let over = ((v - 0.8) / 0.1).clamp(0.0, 1.0);
                 Vec3::new(
-                    (u - 0.5) * (w - 0.02),
-                    0.02 + 0.06 * (2.0 * u - 1.0).powi(8) + 0.004 * (v * 14.0 + u * 5.0).sin(),
-                    (v - 0.5) * (d + 0.06),
+                    (u - 0.5) * (w - 0.024),
+                    0.017 + 0.074 * rise - hem * fall + 0.003 * (v * 14.0 + u * 5.0).sin(),
+                    -floor * 0.5 + floor * (v / 0.7).min(1.0) + 0.026 * over,
                 )
             };
             b.add(
                 Mat::Linen,
-                &cloth(12, 6, &lined, &|_, _| Vec3::ONE),
+                &cloth(8, 10, &lined, &|_, _| Vec3::ONE),
                 Vec3::ZERO,
                 Quat::IDENTITY,
             );
@@ -583,7 +593,7 @@ pub fn stall(p: &KitPiece, b: &mut Builder) {
         (-0.95, 0.0, -0.4, -0.2),
     ] {
         b.at(Vec3::new(x, y, z), Quat::from_rotation_y(turn), |b| {
-            slat_box(b, Vec3::new(0.5, 0.35, 0.36), false)
+            slat_box(b, HANDLED, Vec3::new(0.5, 0.35, 0.36), false)
         });
     }
     let at = Vec3::new(-0.42, 0.0, -0.45);
@@ -885,8 +895,8 @@ fn hung(b: &mut Builder, trade: Trade, n: usize, y: f32, z: f32) {
 // ----------------------------------------------------------------------- barrel and crate
 
 /// A box of slats `size` standing on the current frame's origin: battens at its corners,
-/// gaps between the slats; `lid` closes it.
-fn slat_box(b: &mut Builder, size: Vec3, lid: bool) {
+/// gaps between the slats, their `wood` a tint of [`Mat::Planks`]; `lid` closes it.
+fn slat_box(b: &mut Builder, wood: Vec3, size: Vec3, lid: bool) {
     let (w, h, d) = (size.x, size.y, size.z);
     let t = (size.min_element() * 0.045).clamp(0.012, 0.024);
     let rows = ((h / 0.12).round() as usize).max(2);
@@ -895,7 +905,7 @@ fn slat_box(b: &mut Builder, size: Vec3, lid: bool) {
         let y = step * (r as f32 + 0.5);
         for s in [-1.0f32, 1.0] {
             for along_x in [true, false] {
-                grain(b, 0.72, 1.1);
+                grain_of(b, wood, 0.72, 1.1);
                 let tip = b.rng.s() * 0.008;
                 let (len, off) = if along_x { (w, d) } else { (d - t * 2.0, w) };
                 let at = if along_x {
@@ -916,7 +926,7 @@ fn slat_box(b: &mut Builder, size: Vec3, lid: bool) {
     // Corner battens outside, with their nails.
     for x in [-1.0f32, 1.0] {
         for z in [-1.0f32, 1.0] {
-            grain(b, 0.85, 1.15);
+            grain_of(b, wood, 0.85, 1.15);
             let at = Vec3::new(x * (w * 0.5 - 0.03), h * 0.5, z * (d * 0.5 + t * 0.4));
             b.bevel(Mat::Planks, Vec3::new(0.055, h, t), at, Quat::IDENTITY);
             b.plain();
@@ -949,7 +959,7 @@ fn slat_box(b: &mut Builder, size: Vec3, lid: bool) {
             continue;
         }
         for i in 0..n {
-            grain(b, 0.72, 1.1);
+            grain_of(b, wood, 0.72, 1.1);
             let z = -d * 0.5 + d / n as f32 * (i as f32 + 0.5);
             b.cube(
                 Mat::Planks,
@@ -959,7 +969,7 @@ fn slat_box(b: &mut Builder, size: Vec3, lid: bool) {
         }
         if top {
             for x in [-1.0f32, 1.0] {
-                grain(b, 0.85, 1.15);
+                grain_of(b, wood, 0.85, 1.15);
                 b.bevel(
                     Mat::Planks,
                     Vec3::new(0.06, t, d),
@@ -972,12 +982,25 @@ fn slat_box(b: &mut Builder, size: Vec3, lid: bool) {
     b.plain();
 }
 
+/// Barrel and crate flag: it has stood out in the rain for years and gone grey.
+pub const WEATHERED: u32 = 1;
+
+/// The colour of a barrel's or a crate's wood.
+fn wood_of(p: &KitPiece) -> Vec3 {
+    if p.flags & WEATHERED != 0 {
+        GREYED * 0.72
+    } else {
+        HANDLED
+    }
+}
+
 /// A crate of slats with a battened lid and rope handles.
-pub fn crate_box(_p: &KitPiece, b: &mut Builder) {
+pub fn crate_box(p: &KitPiece, b: &mut Builder) {
     let s = 0.7;
-    slat_box(b, Vec3::new(s, s - 0.05, s - 0.06), true);
+    slat_box(b, wood_of(p), Vec3::new(s, s - 0.05, s - 0.06), true);
     for x in [-1.0f32, 1.0] {
         let at = Vec3::new(x * (s * 0.5 + 0.006), 0.42, 0.0);
+        b.tinted(Vec3::new(0.5, 0.5, 0.55));
         b.rope(
             Mat::Rope,
             at + Vec3::new(0.0, 0.0, -0.1),
@@ -989,6 +1012,7 @@ pub fn crate_box(_p: &KitPiece, b: &mut Builder) {
             b.ball(Mat::Rope, 0.018, at + Vec3::Z * z, 6);
         }
     }
+    b.plain();
     b.solid(
         Mat::Planks,
         Vec3::splat(s),
@@ -998,11 +1022,11 @@ pub fn crate_box(_p: &KitPiece, b: &mut Builder) {
 }
 
 /// An oak barrel: bellied staves, iron hoops, a sunk head and a bung.
-pub fn barrel(_p: &KitPiece, b: &mut Builder) {
+pub fn barrel(p: &KitPiece, b: &mut Builder) {
     let turn = b.rng.range(0.0, TAU);
     b.at(Vec3::ZERO, Quat::from_rotation_y(turn), |b| {
-        cask_body(b, 0.33, 0.9, 20);
-        grain(b, 1.1, 1.3);
+        cask_of(b, wood_of(p), 0.33, 0.9, 20);
+        grain_of(b, wood_of(p), 1.1, 1.3);
         b.rod(
             Mat::Beam,
             Vec3::new(0.33, 0.45, 0.0),

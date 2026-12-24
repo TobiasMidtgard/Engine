@@ -11,7 +11,7 @@ use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus, uv_sphere};
 use engine_render::{Mesh, Vertex};
 
-use super::landmarks::cloth;
+use super::landmarks::{cloth, outside};
 use super::props::pail;
 use crate::build::Builder;
 use crate::mats::Mat;
@@ -121,9 +121,9 @@ pub(super) fn grain(b: &mut Builder, lo: f32, hi: f32) {
     grain_of(b, HANDLED, lo, hi);
 }
 
-const HANDLED: Vec3 = Vec3::new(0.8, 0.9, 1.0);
+pub(super) const HANDLED: Vec3 = Vec3::new(0.8, 0.9, 1.0);
 
-fn grain_of(b: &mut Builder, wood: Vec3, lo: f32, hi: f32) {
+pub(super) fn grain_of(b: &mut Builder, wood: Vec3, lo: f32, hi: f32) {
     let t = b.rng.range(lo, hi);
     let warm = b.rng.s() * 0.06;
     b.tinted(wood * Vec3::new(1.0 + warm, 1.0, 1.0 - warm) * t);
@@ -183,7 +183,9 @@ pub(super) fn plank_top(b: &mut Builder, mat: Mat, size: Vec3, y: f32, n: usize)
 // -------------------------------------------------------------------------- small things
 
 const CLAY: Vec3 = Vec3::new(1.5, 1.25, 1.1);
-const CRUST: Vec3 = Vec3::new(0.44, 0.255, 0.115);
+/// A loaf's crust on top and down its sides, as tints of [`Mat::Rope`].
+const CRUST: Vec3 = Vec3::new(0.62, 0.43, 0.36);
+const GOLDEN: Vec3 = Vec3::new(1.35, 1.15, 0.95);
 
 /// An earthenware jug `h` tall standing at `at`, its handle toward `turn`; glazed `glaze`
 /// from the shoulder up, the bare clay under it.
@@ -312,14 +314,34 @@ pub(super) fn loaf(b: &mut Builder, at: Vec3, long: bool, turn: f32) {
         } else {
             Vec3::new(0.2, 0.13, 0.19)
         };
-        b.tinted(CRUST * t);
+        // Baked dark on top and golden down its sides, with flour left on it.
+        let half = size * 0.5;
+        let shape = |u: f32, v: f32| {
+            let (a, up) = (-u * TAU, (v * 2.1).cos());
+            let round = (v * 2.1).sin().powf(0.8);
+            let lump = 1.0 + 0.04 * (a * 3.0 + k).sin() + 0.03 * (a * 5.0 + k * 2.0).cos() * v;
+            let y = size.y * (0.4 + if up > 0.0 { 0.6 } else { 0.8 } * up);
+            Vec3::new(
+                a.cos() * half.x * round * lump,
+                y,
+                a.sin() * half.z * round * lump,
+            )
+        };
+        let shade = |u: f32, v: f32| {
+            let a = u * TAU;
+            let flour = ((a * 4.0 + k).sin() * (v * 9.0 + k * 3.0).cos()).max(0.0) * (1.0 - v);
+            CRUST
+                .lerp(GOLDEN, v * v)
+                .lerp(Vec3::new(1.5, 1.95, 3.6), 0.45 * flour * flour)
+        };
+        b.tinted(Vec3::splat(t));
         b.add(
-            Mat::Linen,
-            &cushion(size, 0.0, 0.004, k, 8),
-            Vec3::Y * (size.y * 0.42),
+            Mat::Rope,
+            &outside(cloth(18, 7, &shape, &shade)),
+            Vec3::ZERO,
             Quat::IDENTITY,
         );
-        b.tinted(Vec3::new(0.86, 0.62, 0.34));
+        b.tinted(Vec3::new(1.7, 1.75, 2.2));
         let cuts: &[(f32, f32)] = if long {
             &[(-0.09, 0.6), (-0.03, 0.6), (0.03, 0.6), (0.09, 0.6)]
         } else {
@@ -327,9 +349,9 @@ pub(super) fn loaf(b: &mut Builder, at: Vec3, long: bool, turn: f32) {
         };
         for (x, a) in cuts {
             b.add(
-                Mat::Linen,
-                &cushion(Vec3::new(0.1, 0.014, 0.014), 0.0, 0.0, 0.0, 4),
-                Vec3::new(*x, size.y * 0.905, 0.0),
+                Mat::Rope,
+                &cushion(Vec3::new(0.105, 0.012, 0.022), 0.0, 0.0, 0.0, 4),
+                Vec3::new(*x, size.y * 0.975, 0.0),
                 Quat::from_rotation_y(*a),
             );
         }
@@ -2156,16 +2178,17 @@ pub(super) fn cask_of(b: &mut Builder, wood: Vec3, r: f32, h: f32, staves: usize
         grain_of(b, wood, 0.72, 1.08);
         b.add(Mat::Planks, &mesh, Vec3::ZERO, Quat::IDENTITY);
     }
-    // Dark seams show between the staves; the chime stands proud of the heads.
-    b.tinted(Vec3::splat(0.35));
+    // Dark seams show between the staves; the chime stands proud of the heads. (Of the same
+    // wood: from afar, where the mesh is made simpler, it is what is left of the barrel.)
+    b.tinted(wood * 0.5);
     let core: Vec<_> = (0..=steps)
         .map(|k| {
             let t = k as f32 / steps as f32;
-            [belly(t) - 0.006, t * h]
+            [belly(t) - 0.012, t * h]
         })
         .collect();
     b.add(
-        Mat::Beam,
+        Mat::Planks,
         &lathe(&core, staves as u32),
         Vec3::ZERO,
         Quat::IDENTITY,

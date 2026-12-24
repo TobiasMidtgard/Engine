@@ -14,6 +14,7 @@ pub mod look;
 pub mod merge;
 pub mod plain;
 pub mod plan;
+pub mod step;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +39,7 @@ pub use plan::{
     BALCONY, Bay, CORNER, FLAT, Fill, HIPPED, PARTY_LEFT, PARTY_RIGHT, Plan, SHOP, Spot, Swap,
     Traits, plan, traits,
 };
+pub use step::doorsteps;
 
 /// The size of a house that has none: a narrow one of three floors.
 pub const SIZE: [f32; 3] = [6.0, 9.0, 9.0];

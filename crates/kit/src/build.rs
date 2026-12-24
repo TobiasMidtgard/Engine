@@ -390,7 +390,10 @@ impl Builder {
 
     /// A rope or chain of radius `r` hanging from `a` to `b`, `sag` meters at its lowest.
     pub fn rope(&mut self, mat: Mat, a: Vec3, b: Vec3, sag: f32, r: f32) {
-        let n = (((b - a).length() / 0.5).ceil() as usize).clamp(2, 40);
+        let long = (b - a).length();
+        // (A short one that hangs deep, a handle, would be a V.)
+        let least = if sag > long * 0.12 { 6 } else { 2 };
+        let n = ((long / 0.5).ceil() as usize).clamp(least, 40);
         let mut prev = a;
         for i in 1..=n {
             let t = i as f32 / n as f32;

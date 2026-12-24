@@ -235,59 +235,12 @@ impl Site<'_> {
                 ..at
             };
             let (at, under) = town_house::seated(&piece, at, self.ground).unwrap_or((at, vec![]));
-            self.goods(&piece, &rect);
             self.plan.loose.push((piece, at));
             self.plan.loose.extend(under);
             self.plan.taken.push(rect);
             stand += 1;
         }
         stand
-    }
-
-    /// What stands at a house's front wall, off its door and out of the street.
-    pub(super) fn goods(&mut self, piece: &KitPiece, rect: &Rect) {
-        let plan = engine_kit::house::plan(piece, &engine_kit::house::traits(&piece.look));
-        let doors: Vec<f64> = plan
-            .parts
-            .iter()
-            .filter(|p| matches!(p.part, "door" | "shop"))
-            .map(|p| p.at.x as f64)
-            .collect();
-        for _ in 0..3 {
-            let (name, wide, deep) = match self.rng.below(100) {
-                0..34 => ("barrel", 0.6, 0.6),
-                34..58 => ("crate", 0.7, 0.7),
-                58..74 => ("bench", 1.6, 0.4),
-                74..84 => ("woodpile", 2.0, 0.5),
-                _ => continue,
-            };
-            let x = self.rng.range(-1.0, 1.0) * (rect.half.x - wide * 0.5 - 0.2);
-            if doors.iter().any(|d| (d - x).abs() < 0.75 + wide * 0.5) {
-                continue;
-            }
-            let v = (rect.half.y + 0.1 + deep * 0.5) / rect.half.y;
-            let spot = Rect {
-                mid: rect.point(x / rect.half.x, v),
-                half: DVec2::new(wide, deep) * 0.5,
-                yaw: rect.yaw,
-            };
-            if self.plan.taken.iter().any(|t| t.meets(&spot, 0.05))
-                || self.kind != Kind::Quarter && self.plan.ways.iter().any(|w| w.meets(&spot, 0.0))
-            {
-                continue;
-            }
-            let turn = if name == "crate" {
-                self.rng.range(-0.3, 0.3)
-            } else {
-                0.0
-            };
-            self.plan.taken.push(spot);
-            self.stand(
-                KitPiece::new(name, Style::Timber),
-                spot.mid,
-                rect.yaw + turn,
-            );
-        }
     }
 }
 

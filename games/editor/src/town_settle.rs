@@ -430,7 +430,6 @@ pub fn lay_out(
         Kind::Abbey => site.abbey(size, middle, yaw),
         Kind::Camp => site.camp(size, middle, yaw),
     }
-    site.leavings();
     site.dress_fronts();
     site.plan
 }
@@ -995,7 +994,8 @@ impl Site<'_> {
     }
 
     /// Flowers along the front wall of a house, low ones under its windows and tall ones at
-    /// its corners.
+    /// its corners. Now and then a window is left without, for a bench or a tub
+    /// ([`Site::dress_fronts`]).
     fn borders(&mut self, lot: &Lot, door: f64) {
         let (yaw, wide) = (lot_yaw(lot), lot.wide);
         let wall = flat(lot.at.translation) + turn(yaw, DVec2::new(wide.x * 0.5, wide.y));
@@ -1009,7 +1009,7 @@ impl Site<'_> {
             (half - 0.85, half - 0.1, 1.9),
         ] {
             let long = b - a;
-            if long < 0.6 {
+            if long < 0.6 || tall < 1.0 && lot.made.is_some() && self.rng.chance(50) {
                 continue;
             }
             let n = (long / 3.2).ceil() as usize;
@@ -1852,6 +1852,28 @@ fn stands(world: &mut World) -> Vec<Drawn> {
 /// How high the ground is at `p`, from the meshes and the landscape there: `None` over water
 /// and where something is built.
 fn feel(world: &mut World, p: DVec2, near: f64, stands: &[Drawn]) -> Option<f64> {
+    let (of, y) = topmost(world, p, near, stands)?;
+    if let Some(e) = of {
+        let mut top = e;
+        while let Some(c) = world.get::<ChildOf>(top) {
+            top = c.parent();
+        }
+        let named = |n: &str| {
+            crate::kit::from_name(n).is_some() || crate::town_lines::from_name(n).is_some()
+        };
+        if world.get::<engine::world::Room>(top).is_some()
+            || world.get::<crate::models::Model>(top).is_some()
+            || world.get::<Name>(top).is_some_and(|n| named(n.as_str()))
+        {
+            return None;
+        }
+    }
+    dry(world, p, y).then_some(y)
+}
+
+/// What is highest at `p` out of `stands` and the landscape, and how high: `None` where there
+/// is nothing.
+fn topmost(world: &World, p: DVec2, near: f64, stands: &[Drawn]) -> Option<(Option<Entity>, f64)> {
     let from = DVec3::new(p.x, near + 80.0, p.y);
     let meshes = world.get_resource::<Assets<Mesh>>();
     let mesh = stands
@@ -1868,31 +1890,17 @@ fn feel(world: &mut World, p: DVec2, near: f64, stands: &[Drawn]) -> Option<f64>
     // (Asked for its height: a ray through a landscape is marched, a thousand times dearer.)
     let land = world
         .get_resource::<engine::world::Ground>()
-        .and_then(|g| g.height(from))
-        .map(|y| from.y - y);
-    let d = match (mesh, land) {
-        (Some((_, m)), Some(l)) if l <= m => l,
-        (Some((e, m)), _) => {
-            let mut top = e;
-            while let Some(c) = world.get::<ChildOf>(top) {
-                top = c.parent();
-            }
-            let named = |n: &str| {
-                crate::kit::from_name(n).is_some() || crate::town_lines::from_name(n).is_some()
-            };
-            if world.get::<engine::world::Room>(top).is_some()
-                || world.get::<crate::models::Model>(top).is_some()
-                || world.get::<Name>(top).is_some_and(|n| named(n.as_str()))
-            {
-                return None;
-            }
-            m
-        }
-        (None, l) => l?,
-    };
-    let y = from.y - d;
-    let wet = town::water_level(world, DVec3::new(p.x, y, p.y)).is_some_and(|w| w > y - 0.2);
-    (!wet).then_some(y)
+        .and_then(|g| g.height(from));
+    match (mesh, land) {
+        (Some((_, m)), Some(l)) if l >= from.y - m => Some((None, l)),
+        (Some((e, m)), _) => Some((Some(e), from.y - m)),
+        (None, l) => l.map(|l| (None, l)),
+    }
+}
+
+/// Whether no water stands over the ground at `p`, `y` high.
+fn dry(world: &mut World, p: DVec2, y: f64) -> bool {
+    !town::water_level(world, DVec3::new(p.x, y, p.y)).is_some_and(|w| w > y - 0.2)
 }
 
 fn plants(world: &mut World) -> HashSet<Entity> {
@@ -1926,15 +1934,59 @@ pub fn felt_ground<'a>(
     near: f64,
 ) -> impl FnMut(DVec2) -> Option<f64> + 'a {
     let mut found = None;
-    let mut lattice = move |i: i64, j: i64| -> Option<f64> {
-        if let Some(y) = felt.get(&(i, j)) {
-            return *y;
-        }
+    between(felt, move |p| {
         let stands = found.get_or_insert_with(|| stands(world));
-        let p = DVec2::new(i as f64, j as f64) * FEEL;
-        let y = feel(world, p, near, stands);
-        felt.insert((i, j), y);
-        y
+        feel(world, p, near, stands)
+    })
+}
+
+/// Everything drawn that one could stand on beside a house, for [`felt_beside`]: what is in the
+/// scene but houses and what is on them.
+pub fn but_houses(world: &mut World) -> Vec<Drawn> {
+    let mut all = stands(world);
+    all.retain(|s| {
+        let mut own = Some(s.e);
+        while let Some(e) = own {
+            let house = world.get::<KitPiece>(e).is_some_and(|p| p.piece == "house");
+            if house {
+                return false;
+            }
+            own = world.get::<ChildOf>(e).map(|c| c.parent());
+        }
+        true
+    });
+    all
+}
+
+/// What one stands on beside the house at `at`, under its eaves too: the ground, a road, paving
+/// or a deck, whatever is highest there out of `all` ([`but_houses`]). In a scene with nothing
+/// under the house it is the level the house stands on.
+pub fn felt_beside<'a>(
+    world: &'a mut World,
+    all: &'a [Drawn],
+    felt: &'a mut HashMap<(i64, i64), Option<f64>>,
+    at: DVec3,
+) -> impl FnMut(DVec2) -> Option<f64> + 'a {
+    let nothing =
+        town::water_level(world, at).is_none() && topmost(world, flat(at), at.y, all).is_none();
+    between(felt, move |p| {
+        if nothing {
+            return Some(at.y);
+        }
+        let (_, y) = topmost(world, p, at.y, all)?;
+        dry(world, p, y).then_some(y)
+    })
+}
+
+/// A height between the points of a lattice, each of them `feel`t once.
+fn between<'a>(
+    felt: &'a mut HashMap<(i64, i64), Option<f64>>,
+    mut feel: impl FnMut(DVec2) -> Option<f64> + 'a,
+) -> impl FnMut(DVec2) -> Option<f64> + 'a {
+    let mut lattice = move |i: i64, j: i64| -> Option<f64> {
+        *felt
+            .entry((i, j))
+            .or_insert_with(|| feel(DVec2::new(i as f64, j as f64) * FEEL))
     };
     move |p: DVec2| {
         let q = p / FEEL;

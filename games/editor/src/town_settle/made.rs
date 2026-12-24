@@ -4,7 +4,7 @@
 //! walled town's stand in closed rows. Inns, chapels, barns and halls stay as their blueprints
 //! make them, with rooms to walk into.
 
-use engine_kit::house::{self, BALCONY, Gallery, HIPPED, SHOP, Space};
+use engine_kit::house::{self, BALCONY, HIPPED, SHOP, Space};
 
 use super::quarter::width;
 use super::*;
@@ -58,6 +58,25 @@ pub(crate) fn under(s: &Space) -> Rect {
     }
 }
 
+/// What is no higher is no obstacle: paving, planks laid on the ground, meters.
+pub(crate) const FLAT: f32 = 0.2;
+
+/// How far over `up`, the foot of a house, the ground is at its lowest and highest under what of
+/// `spaces` stands on it. `None` where that is nothing to stand on.
+pub(crate) fn footing(
+    spaces: &[Space],
+    up: f64,
+    mut lie: impl FnMut(&Rect) -> Option<(f64, f64)>,
+) -> Option<[f64; 2]> {
+    let mut all: Option<[f64; 2]> = None;
+    for s in spaces.iter().filter(|s| s.at.y < up + 0.5) {
+        let (low, high) = lie(&under(s))?;
+        let [a, b] = all.unwrap_or([f64::INFINITY, f64::NEG_INFINITY]);
+        all = Some([a.min(low - up), b.max(high - up)]);
+    }
+    Some(all.unwrap_or_default())
+}
+
 /// What a loose piece takes up.
 pub(crate) fn space((piece, at): &(KitPiece, Transform)) -> Space {
     let size = piece.size().as_dvec3();
@@ -109,13 +128,16 @@ impl Site<'_> {
     /// Puts long galleries on the fronts of some of the houses of parts, where nothing stands in
     /// their way ([`house::galleries`]), and hangs on the bare walls of all of them what their
     /// people hang there: washing, ladders, nets, ivy ([`house::hangings`]). On their roofs
-    /// stands what people keep up there ([`house::toppings`]).
+    /// stands what people keep up there ([`house::toppings`]), and along the foot of their walls
+    /// a bench, flowers, firewood ([`house::doorsteps`]).
     pub(super) fn dress_fronts(&mut self) {
         let mut homes: Vec<(KitPiece, Transform)> = Vec::new();
         homes.extend(self.plan.lots.iter().filter_map(stood));
         let rows = self.plan.loose.iter().filter(|(p, _)| p.piece == "house");
         homes.extend(rows.cloned());
-        let mut stands: Vec<Space> = self.plan.loose.iter().map(space).collect();
+        // (One walks and stands on what is flat.)
+        let loose = self.plan.loose.iter().filter(|(p, _)| p.size().y > FLAT);
+        let mut stands: Vec<Space> = loose.map(space).collect();
         // (How high a house is does not matter: only its own things go on its roof.)
         stands.extend(self.plan.lots.iter().map(|lot| Space {
             at: middle(lot),
@@ -126,47 +148,39 @@ impl Site<'_> {
         for (piece, at) in &homes {
             let salt = self.rng.below(1 << 20);
             let roof = self.look.roofs[0];
-            let (all, gallery) =
-                town_house::dressed(piece, roof, salt, |g| self.has_room(g, at, &stands));
+            let (all, spaces) =
+                town_house::dressed(piece, at, roof, salt, |s| self.has_room(s, at, &stands));
             for (thing, own) in all {
                 self.plan.loose.push((thing, town_house::there(at, &own)));
             }
-            if let Some(g) = gallery {
-                for s in g.spaces(at.translation, yaw(at)) {
-                    if s.at.y < at.translation.y + 0.5 {
-                        self.plan.taken.push(under(&s));
-                    }
-                    stands.push(s);
+            for s in spaces {
+                if s.at.y < at.translation.y + 0.5 {
+                    self.plan.taken.push(under(&s));
                 }
+                stands.push(s);
             }
         }
     }
 
-    /// Whether a gallery on the house at `at` is in nobody's way, and what of it stands on the
-    /// ground has level ground to stand on.
-    fn has_room(&mut self, g: &Gallery, at: &Transform, stands: &[Space]) -> bool {
-        g.spaces(at.translation, yaw(at)).iter().all(|s| {
-            let own = |t: &Space| t.at.distance(at.translation) < 0.05;
-            if stands.iter().any(|t| !own(t) && t.meets(s))
-                || self
-                    .plan
-                    .trees
-                    .iter()
-                    .any(|t| s.holds(t.1 + DVec3::Y * 4.0, 4.0, 0.9))
-            {
-                return false;
-            }
-            if s.at.y > at.translation.y + 0.5 {
-                return true;
+    /// Whether what takes `spaces` at the house at `at` is in nobody's way: how far over the
+    /// foot of the house the ground under what of it stands there is at its lowest and highest.
+    fn has_room(&mut self, spaces: &[Space], at: &Transform, stands: &[Space]) -> Option<[f64; 2]> {
+        let own = |t: &Space| t.at.distance(at.translation) < 0.05;
+        let up = at.translation.y;
+        for s in spaces {
+            let mut trees = self.plan.trees.iter().map(|t| t.1 + DVec3::Y * 4.0);
+            if stands.iter().any(|t| !own(t) && t.meets(s)) || trees.any(|t| s.holds(t, 4.0, 0.9)) {
+                return None;
             }
             let foot = under(s);
-            !self.plan.taken.iter().any(|t| t.meets(&foot, -0.1))
-                && !self.plan.ways.iter().any(|w| w.meets(&foot, 0.0))
-                && self.lie(&foot).is_some_and(|(low, high)| {
-                    let up = at.translation.y;
-                    low > up - 0.3 && high < up + 0.12
-                })
-        })
+            if s.at.y < up + 0.5
+                && (self.plan.taken.iter().any(|t| t.meets(&foot, -0.1))
+                    || self.plan.ways.iter().any(|w| w.meets(&foot, 0.0)))
+            {
+                return None;
+            }
+        }
+        footing(spaces, up, |foot| self.lie(foot))
     }
 
     /// The homes of a walled town: rows wall to wall down both sides of its main street and of
@@ -205,24 +219,12 @@ impl Site<'_> {
             }
         }
     }
-
-    /// What people leave at the front walls of homes that stand by themselves.
-    pub(super) fn leavings(&mut self) {
-        for i in 0..self.plan.lots.len() {
-            let Some(made) = self.plan.lots[i].made.clone() else {
-                continue;
-            };
-            if self.rng.chance(60) {
-                let rect = lot_rect(&self.plan.lots[i]);
-                self.goods(&made, &rect);
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use engine_kit::house::Gallery;
     use std::collections::HashSet;
 
     fn all() -> Vec<(String, Plan)> {
@@ -328,6 +330,48 @@ mod tests {
         }
         println!("{up} galleries on {homes} homes, {climbed} with a stair");
         assert!(up * 5 > homes && climbed * 40 > homes);
+    }
+
+    /// Along the walls of the homes stand benches, pots, firewood, tubs and flowers, and goods
+    /// before the shops: not in a neighbour, a gallery's stair, a tree or each other.
+    #[test]
+    fn things_stand_at_the_foot_of_the_walls() {
+        // (Nothing but the kit's planner puts these at a home.)
+        let parts = ["stoop", "door_pots", "shop_goods"];
+        let (mut found, mut homes) = (0, 0);
+        for (what, plan) in all() {
+            homes += plan.homes();
+            let ours = |p: &KitPiece| parts.contains(&p.piece.as_str());
+            for (i, (piece, at)) in plan.loose.iter().enumerate() {
+                if !ours(piece) {
+                    continue;
+                }
+                found += 1;
+                let s = space(&(piece.clone(), *at));
+                let into = plan.loose.iter().enumerate().find(|(j, (p, t))| {
+                    let one = || space(&(p.clone(), *t));
+                    let low = ours(p)
+                        || matches!(p.piece.as_str(), "house" | "outside_stair" | "rain_barrel");
+                    i != *j && low && one().meets(&s)
+                });
+                assert!(into.is_none(), "{what}: {piece:?} at {at:?} in {into:?}");
+                for lot in &plan.lots {
+                    assert!(
+                        !lot_rect(lot).meets(&under(&s), -0.05),
+                        "{what}: in a {}",
+                        lot.key
+                    );
+                }
+                for (species, t, _) in &plan.trees {
+                    assert!(
+                        !s.holds(*t + DVec3::Y * 4.0, 4.0, 0.5),
+                        "{what}: a {species}"
+                    );
+                }
+            }
+        }
+        println!("{found} benches, pots and shops' goods at {homes} homes");
+        assert!(found * 4 > homes);
     }
 
     /// Inside a town's walls more than half of the homes share a wall with the next one, there

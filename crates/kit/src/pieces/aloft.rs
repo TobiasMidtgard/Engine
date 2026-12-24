@@ -37,7 +37,7 @@ pub const FLOOR_UP: f32 = 0.24;
 /// How far a leg goes into the covering, so that none ends in the air where a roof sags.
 const SUNK: f32 = 0.1;
 /// Boards that have stood in the rain for years: what takes the orange out of [`Mat::Planks`].
-const GREYED: Vec3 = Vec3::new(0.6, 1.08, 2.15);
+pub(super) const GREYED: Vec3 = Vec3::new(0.6, 1.08, 2.15);
 
 /// Whether the thing with this seed stands over a ridge, and not on a slope.
 pub fn on_ridge(seed: u32) -> bool {
@@ -45,12 +45,12 @@ pub fn on_ridge(seed: u32) -> bool {
 }
 
 /// Timber that has stood in the rain for years.
-fn oak(b: &mut Builder) {
+pub(super) fn oak(b: &mut Builder) {
     b.outdoors(false, 0.2);
 }
 
 /// Boards of the same.
-fn planks(b: &mut Builder) {
+pub(super) fn planks(b: &mut Builder) {
     let t = b.rng.range(0.52, 0.9);
     let warm = b.rng.s() * 0.12;
     b.tinted(GREYED * Vec3::new(1.0 + warm, 1.0, 1.0 - warm) * t);

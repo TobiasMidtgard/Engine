@@ -11,6 +11,7 @@ pub mod church;
 pub mod crossings;
 pub mod crown;
 pub mod dam;
+pub mod doorway;
 pub mod eaves;
 pub mod footing;
 pub mod gallery;
@@ -124,6 +125,8 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "outfall" => sump::outfall(p, b),
         "tan_pits" => sump::tan_pits(p, b),
         "flume" => sump::flume(p, b),
+        "door_pots" => doorway::door_pots(p, b),
+        "shop_goods" => doorway::shop_goods(p, b),
         "stoop" => street::stoop(p, b),
         "wash_tub" => street::wash_tub(p, b),
         "eel_pots" => street::eel_pots(p, b),
