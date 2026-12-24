@@ -6901,7 +6901,9 @@ pub(crate) fn live_days(
                         && !i.2.dead
                         && i.2.phase == Phase::Going
                         && !i.2.run
-                        && i.2.hold.is_none()
+                        // (Up on a grown-up's shoulders, it is held there.)
+                        && (i.2.hold.is_none()
+                            || law.hands.led(i.0).is_some_and(|p| p.riding()))
                         && i.2.alarm.is_none()
                         && i.2.fright.is_none()
                         && i.2.hue.is_none()
@@ -6909,7 +6911,7 @@ pub(crate) fn live_days(
                         && !law.weddings.busy(i.0)
                         && !law.funerals.busy(i.0)
                 })
-                .filter_map(|(e, r, st, t, _, _, m, ..)| {
+                .filter_map(|(e, r, st, t, _, nav, m, ..)| {
                     Some(crate::hands::Walker {
                         who: e,
                         id: r.id.clone(),
@@ -6923,24 +6925,68 @@ pub(crate) fn live_days(
                             .collect(),
                         child: crate::play::child(r),
                         small: m.is_some_and(|m| m.height < crate::hands::SMALL_M),
+                        height: m.map_or(1.75, |m| m.height),
+                        facing: (t.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or_zero(),
+                        ahead: std::iter::once(t.translation)
+                            .chain(nav.path.iter().take(4).copied())
+                            .collect(),
                     })
                 })
                 .collect()
         };
-        law.hands.tend(&walkers, now);
-        let paired: Vec<(Entity, bool)> = law
+        {
+            let (ground, water, world) = (&w.ground, &w.water, &w.world);
+            // Over what one would stand on there at about this height: a deck, a bank, the bed.
+            let depth = |p: DVec3| {
+                water.sample(p).map_or(0.0, |s| {
+                    let floor = world.surface_height(p, p.y + 0.3, 0.6, ground);
+                    (s.surface_height - floor).max(0.0) as f32
+                })
+            };
+            law.hands.tend(&walkers, now, &depth);
+        }
+        for (who, name) in std::mem::take(&mut law.hands.triggers) {
+            triggers.push(AnimationTrigger {
+                entity: who,
+                name: name.into(),
+            });
+        }
+        // Hand in hand; or the child up on the shoulders (the grown-up holding its shins).
+        let paired: Vec<(Entity, [(&str, bool); 3])> = law
             .hands
             .pairs
             .iter()
-            .flat_map(|p| [(p.grown, p.joined()), (p.child, p.joined())])
+            .flat_map(|p| {
+                let (j, r) = (p.joined(), p.riding());
+                [
+                    (
+                        p.grown,
+                        [
+                            ("hold_hands", j),
+                            ("child_on_shoulders", r),
+                            ("on_shoulders", false),
+                        ],
+                    ),
+                    (
+                        p.child,
+                        [
+                            ("hold_hands", j),
+                            ("child_on_shoulders", false),
+                            ("on_shoulders", r),
+                        ],
+                    ),
+                ]
+            })
             .collect();
-        for (e, on) in paired {
+        for (e, params) in paired {
             if let Ok(mut i) = residents.get_mut(e)
                 && let Some(an) = i.7.as_deref_mut()
             {
-                let v = if on { 1.0 } else { 0.0 };
-                if an.get("hold_hands") != v {
-                    an.set("hold_hands", v);
+                for (name, on) in params {
+                    let v = if on { 1.0 } else { 0.0 };
+                    if an.get(name) != v {
+                        an.set(name, v);
+                    }
                 }
             }
         }
@@ -6948,9 +6994,12 @@ pub(crate) fn live_days(
             if !law.hands.busy(e)
                 && let Ok(mut i) = residents.get_mut(e)
                 && let Some(an) = i.7.as_deref_mut()
-                && an.get("hold_hands") != 0.0
             {
-                an.set("hold_hands", 0.0);
+                for name in ["hold_hands", "child_on_shoulders", "on_shoulders"] {
+                    if an.get(name) != 0.0 {
+                        an.set(name, 0.0);
+                    }
+                }
             }
         }
     }
@@ -7869,6 +7918,19 @@ pub(crate) fn live_days(
                     yaw: h.yaw,
                     blend: h.blend,
                     walk: h.walk,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // Up on a grown-up's shoulders (or being lifted there, or set down): on them.
+            if let Some((at, yaw)) = law.hands.rider_hold(me, now, &|e| {
+                bodies.get(e).ok().map(|b| (b.translation, b.rotation))
+            }) {
+                hold = Some(Hold {
+                    at,
+                    yaw: Some(yaw),
+                    blend: 1.0,
+                    walk: false,
                 });
                 *intent = MoveIntent::default();
                 break 'body;
