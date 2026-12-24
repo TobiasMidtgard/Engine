@@ -25,9 +25,9 @@ use std::path::PathBuf;
 
 use engine::prelude::*;
 use engine_kit::pieces::{dam, eaves};
-use engine_kit::{KitPiece, Style};
+use engine_kit::{Cover, KitPiece, Style};
 
-use crate::city_fill::{self, Plot, Street};
+use crate::city_fill::{self, Living, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, hash, model_in, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1610,9 +1610,81 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
         lane: 9.0,
         clear: &clear,
     };
-    city_fill::fronts(world, &plots, &street)
+    let living = Living {
+        walls: 30,
+        galleries: 18,
+        roofs: 45,
+        steps: 45,
+        cover: Cover::Slate,
+        neat: false,
+        clear: &clear,
+    };
+    let placed = city_fill::fronts(world, &plots, &street)
         + city_fill::gaps(world, &plots, &street)
         + city_fill::lines(world, &plots, &street)
+        + the_promenade(world);
+    let lived = city_fill::lived_in(world, &plots, &living);
+    engine::core::log::info!("second city: {lived}");
+    placed
+}
+
+/// Along the boulevard's pavements benches, trees in tubs and flower sellers, and lanterns over
+/// the carriageway from kerb to kerb, clear of the bridges and the cross streets.
+fn the_promenade(world: &mut World) -> usize {
+    let style = Style::Stone;
+    let kerb = BLVD - 3.9;
+    let at = |x: f64, z: f64| DVec3::new(x, G + 0.16, z);
+    let crossed = |x: f64| CROSS.iter().any(|c| (x - c).abs() < 11.0);
+    let mut placed = 0;
+    let (from, to) = (WALL_X + 24.0, WEST_END - 12.0);
+    for i in 0..((to - from) / 9.0) as i32 {
+        let x = from + 9.0 * i as f64;
+        if crossed(x) {
+            continue;
+        }
+        for (k, side) in [(0, -1.0), (1, 1.0)] {
+            let roll = hash(i, k, 48);
+            // (They look at the houses.)
+            let yaw = if side > 0.0 { 0.0 } else { PI };
+            let one = |world: &mut World, key: &str, flags: u32| {
+                let p = at(x + 2.0 * unit(i, k, 49), side * kerb);
+                city_fill::thing(world, style, key, [0.0; 3], flags, p, yaw, roll / 6)
+            };
+            placed += match roll % 6 {
+                0 | 1 => one(world, "bench", 0),
+                2 => one(world, "tree_tub", 1),
+                3 => one(world, "stall", 0),
+                _ => 0,
+            };
+        }
+        if i % 3 == 1 {
+            // (From house to house, high enough for a coach and its driver's hat.)
+            let (p, wide) = (at(x + 4.0, 0.0) + DVec3::Y * 6.6, 2.0 * BLVD);
+            let line = [wide, 0.9, 0.0];
+            placed += city_fill::thing(world, style, "line", line, 2, p, PI * 0.5, i as u32);
+        }
+    }
+    placed
+}
+
+/// The land outside the old wall, north, west and south of it, down to the coast.
+fn the_land(world: &mut World) -> [usize; 2] {
+    let taken = |p: DVec3| {
+        let city = p.x > WALL_X - 16.0 && p.z < WALL_N + 16.0 && p.z > WALL_S - 16.0;
+        // (The road in through the Land Gate.)
+        let road = p.x < WALL_X && p.z.abs() < 11.0;
+        // (Inland the hills begin.)
+        city || road || p.x > QUAY_X - 14.0 || p.x < WALL_X - 200.0
+    };
+    let land = city_fill::Country {
+        middle: DVec3::new(-40.0, G - 0.1, 0.0),
+        reach: 620.0,
+        yaw: -0.12,
+        tilled: 70,
+        trees: &[("oak", 12.0), ("beech", 14.0), ("birch", 9.0)],
+        taken: &taken,
+    };
+    city_fill::country(world, &land)
 }
 
 fn build(world: &mut World, spread: bool) {
@@ -1629,6 +1701,8 @@ fn build(world: &mut World, spread: bool) {
     the_harbour(world, &sizes, &mut houses);
     dress(world, &houses);
     let life = street_life(world, &houses);
+    let [fields, trees] = the_land(world);
+    engine::core::log::info!("second city: {fields} fields and {trees} trees outside the wall");
     crate::city_people::second::people(world, &houses);
     let up = houses.iter().filter(|h| h.up).count();
     engine::core::log::info!(

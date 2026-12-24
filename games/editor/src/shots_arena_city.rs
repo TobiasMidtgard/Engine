@@ -19,9 +19,9 @@ use std::path::PathBuf;
 use engine::prelude::*;
 use engine_kit::house;
 use engine_kit::pieces::arena;
-use engine_kit::{KitPiece, Style};
+use engine_kit::{Cover, KitPiece, Style};
 
-use crate::city_fill::{self, Plot, Street};
+use crate::city_fill::{self, Living, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{hold_hour, kit, part_at, viewport_only};
 
@@ -828,6 +828,7 @@ fn market(world: &mut World, sizes: &Sizes) {
             return;
         }
         part_at(world, name, at, yaw, 1.0);
+        city_fill::wares(world, Style::Timber, at, yaw, hash(seed.0, seed.1, 10));
         // Goods at one end of the stall, sometimes at both.
         for side in [-1.0, 1.0] {
             if unit(seed.0, seed.1, 12 + side as u32) < 0.45 {
@@ -1237,6 +1238,15 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
         lane: 0.0,
         clear: &clear,
     };
+    let living = Living {
+        walls: 25,
+        galleries: 0,
+        roofs: 30,
+        steps: 55,
+        cover: Cover::Clay,
+        neat: true,
+        clear: &clear,
+    };
     let mut placed =
         city_fill::fronts(world, &plots, &street) + city_fill::gaps(world, &plots, &street);
     // Along every promenade: benches against the balustrade, their backs to the view, about
@@ -1296,6 +1306,8 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
             }
         }
     }
+    let lived = city_fill::lived_in(world, &plots, &living);
+    engine::core::log::info!("arena: {lived}");
     placed
 }
 

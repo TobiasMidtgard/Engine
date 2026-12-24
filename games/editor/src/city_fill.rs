@@ -14,6 +14,11 @@ use engine_kit::{KitPiece, Style, house};
 use crate::shots_arena_city::{hash, unit};
 use crate::shots_kit::kit;
 
+mod country;
+mod lived;
+pub(crate) use country::{Country, country};
+pub(crate) use lived::{Living, lived_in, square, wares};
+
 /// A building as the street sees it.
 #[derive(Clone, Copy)]
 pub(crate) struct Plot {

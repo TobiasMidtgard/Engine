@@ -18,9 +18,9 @@ use std::path::PathBuf;
 
 use engine::prelude::*;
 use engine_kit::pieces::{arena, quarry};
-use engine_kit::{KitPiece, Style};
+use engine_kit::{Cover, KitPiece, Style};
 
-use crate::city_fill::{self, Plot, Street};
+use crate::city_fill::{self, Living, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, dir, hash, inward, lamp, model_in, outward, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -930,7 +930,9 @@ fn rim(world: &mut World, sizes: &Sizes) -> Vec<House> {
         }
         let name = stalls[hash(i, 1, 45) as usize % stalls.len()];
         if sizes.has(name) {
-            model(world, name, v(x, top, edge_r + 5.4), inward(0.0) + PI, 1.0);
+            let (at, yaw) = (v(x, top, edge_r + 5.4), inward(0.0) + PI);
+            model(world, name, at, yaw, 1.0);
+            city_fill::wares(world, Style::Timber, at, yaw, hash(i, 2, 45));
         }
     }
     // The Overlook: a walled rise behind the north-west rim with the seven houses on it.
@@ -1148,7 +1150,128 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
         lane: 0.0,
         clear: &clear,
     };
-    city_fill::fronts(world, &plots, &street) + city_fill::gaps(world, &plots, &street)
+    let living = Living {
+        walls: 55,
+        galleries: 45,
+        roofs: 55,
+        steps: 70,
+        cover: Cover::Slate,
+        neat: false,
+        clear: &clear,
+    };
+    let placed = city_fill::fronts(world, &plots, &street)
+        + city_fill::gaps(world, &plots, &street)
+        + the_promenade(world)
+        + the_lanes(world);
+    let lived = city_fill::lived_in(world, &plots, &living);
+    engine::core::log::info!("veyrhold: {lived}");
+    placed
+}
+
+/// The Rim Market's promenade: what the traders keep between their stalls, a second row
+/// across the walk from them, and strings of lanterns over it from post to post.
+fn the_promenade(world: &mut World) -> usize {
+    let style = Style::Timber;
+    let (edge_r, top) = (rim_r(), rim_y());
+    let at = |x: f64, back: f64| DVec3::new(x, top, edge_r + back);
+    // (The stalls look away from the pit, and the second row back at them.)
+    let (out, back) = (inward(0.0) + PI, inward(0.0));
+    let mut placed = 0;
+    for i in 0..14 {
+        let x = 58.0 - 8.9 * i as f64;
+        if x.abs() < 15.0 {
+            continue;
+        }
+        let roll = hash(i, 3, 45);
+        if (x - 4.45).abs() > 15.0 {
+            placed += city_fill::clutter(world, style, at(x - 4.45, 4.9), out, roll);
+        }
+        // Across the walk: a stall of the kit's own, a cook, or a knot of goods.
+        let across = at(x - 2.0, 11.6);
+        placed += match roll / 11 % 5 {
+            0 | 1 => city_fill::thing(world, style, "stall", [0.0; 3], 0, across, back, roll),
+            2 => city_fill::thing(world, style, "cook_stand", [0.0; 3], 0, across, back, roll),
+            _ => city_fill::clutter(world, style, across, back, roll / 5),
+        };
+        if i % 2 == 0 {
+            let seed = roll / 3;
+            placed += city_fill::strung(
+                world,
+                style,
+                at(x + 4.0, 3.2),
+                at(x + 1.0, 13.0),
+                false,
+                seed,
+            );
+        }
+    }
+    placed
+}
+
+/// The two lanes behind Sunledge's rows: along the back walls on their pit side what the
+/// houses keep there and trees in tubs, and lanterns over the lane from post to post.
+fn the_lanes(world: &mut World) -> usize {
+    let style = Style::Timber;
+    let up = DVec3::Y * rim_y();
+    let mut placed = 0;
+    for (k, back) in [rim_r() + 23.0, rim_r() + 42.0].into_iter().enumerate() {
+        let k = k as i32;
+        let (from, to) = (
+            s_at(back, Where::West(236.0)) - perimeter(back),
+            s_at(back, Where::East(70.0)),
+        );
+        let each = 7.5;
+        for i in 1..((to - from) / each) as i32 {
+            let roll = hash(i, k, 46);
+            let (p, normal, _) = edge(back, from + each * (i as f64 + 0.3 * unit(i, k, 47)), 0.0);
+            // (The rows' houses stand with their backs on the line and look at the pit.)
+            let out = inward(normal) + PI;
+            let off = |far: f64| p + up + dir(normal) * far;
+            placed += match roll % 7 {
+                0 | 1 => {
+                    city_fill::thing(world, style, "tree_tub", [0.0; 3], 1, off(1.5), out, roll)
+                }
+                2 => city_fill::thing(world, style, "bench", [0.0; 3], 0, off(0.6), out, roll),
+                3 => city_fill::thing(world, style, "woodpile", [0.0; 3], 0, off(0.7), out, roll),
+                _ => city_fill::clutter(world, style, off(1.7), out, roll / 7),
+            };
+            if i % 2 == 0 {
+                let washing = roll.is_multiple_of(3);
+                placed += city_fill::strung(world, style, off(0.9), off(9.6), washing, roll / 5);
+            }
+        }
+    }
+    placed
+}
+
+/// The upland round the pit: farms' fields and pastures, with the Overlook, the Tailings and
+/// the stone yards left as they are.
+fn the_upland(world: &mut World) -> [usize; 2] {
+    let v = DVec3::new;
+    let r = rim_r() + RIM_BAND;
+    let hill = v(HALF, 0.0, 0.0) + dir(312.0) * (rim_r() + 128.0);
+    let taken = |p: DVec3| {
+        // (How far from the pit's axis, which is a line between the middles of its two ends.)
+        let axis = v(p.x.clamp(-HALF, HALF), 0.0, 0.0);
+        let far = p.with_y(0.0).distance(axis);
+        far < r + 5.0
+            || p.with_y(0.0).distance(hill) < 104.0
+            || (p.z < 0.0 && p.z > -(r + 200.0) && p.x.abs() < 245.0)
+    };
+    let land = city_fill::Country {
+        middle: v(0.0, rim_y(), 0.0),
+        reach: r + 330.0,
+        yaw: 0.35,
+        tilled: 78,
+        trees: &[
+            ("spruce", 13.0),
+            ("birch", 9.0),
+            ("rowan", 6.0),
+            ("oak", 11.0),
+        ],
+        taken: &taken,
+    };
+    city_fill::country(world, &land)
 }
 
 fn build(world: &mut World) {
@@ -1161,6 +1284,8 @@ fn build(world: &mut World) {
     dress(world, &sizes, &houses);
     let life = street_life(world, &houses);
     engine::core::log::info!("veyrhold: {life} things on the ledges and the rim");
+    let [fields, trees] = the_upland(world);
+    engine::core::log::info!("veyrhold: {fields} fields and {trees} trees round it");
     crate::city_people::veyrhold::people(world, &houses);
     let town = houses.iter().filter(|h| h.ledge == FACES - 1).count();
     engine::core::log::info!(

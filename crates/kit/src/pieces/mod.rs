@@ -13,6 +13,7 @@ pub mod crown;
 pub mod dam;
 pub mod doorway;
 pub mod eaves;
+pub mod fields;
 pub mod footing;
 pub mod gallery;
 pub mod garden;
@@ -220,6 +221,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) {
         "tram_track" => tessara::tram_track(p, b),
         "mosaic_wall" => tessara::mosaic_wall(p, b),
         "landing_pad" => tessara::landing_pad(p, b),
+        "field" => fields::field(p, b),
         "vine_rows" => tessara::vine_rows(p, b),
         "pale_ground" => tessara::pale_ground(p, b),
         "arch_bridge" => tessara::arch_bridge(p, b),

@@ -16,9 +16,9 @@ use std::path::PathBuf;
 
 use engine::prelude::*;
 use engine_kit::pieces::{arena, basin};
-use engine_kit::{KitPiece, Style};
+use engine_kit::{Cover, KitPiece, Style};
 
-use crate::city_fill::{self, Plot, Street};
+use crate::city_fill::{self, Living, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, dir, ground, hash, inward, lamp, model_in, outward, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1094,7 +1094,9 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House], gaps: &[Gap]) {
                 for side in [-1.0, 1.0] {
                     let name = stalls[hash(n, side as i32, 53) as usize % stalls.len()];
                     if sizes.has(name) {
-                        model(world, name, spot(4.0, 0.5 * side), outward(g.bearing), 1.0);
+                        let (at, yaw) = (spot(4.0, 0.5 * side), outward(g.bearing));
+                        model(world, name, at, yaw, 1.0);
+                        city_fill::wares(world, Style::Timber, at, yaw, hash(n, side as i32, 54));
                     }
                 }
             }
@@ -1152,7 +1154,9 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House], gaps: &[Gap]) {
                         0.0
                     };
                     if sizes.has(name) {
-                        model(world, name, spot(6.6, along), outward(g.bearing), 1.0);
+                        let (at, yaw) = (spot(6.6, along), outward(g.bearing));
+                        model(world, name, at, yaw, 1.0);
+                        city_fill::wares(world, Style::Timber, at, yaw, hash(n, t, 54));
                     }
                 }
                 for t in 0..(1 + roll % 3) as i32 {
@@ -1249,13 +1253,29 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
         lane: LANE_WIDE + 2.5,
         clear: &clear,
     };
-    city_fill::fronts(world, &plots, &street)
+    let living = Living {
+        walls: 55,
+        galleries: 60,
+        roofs: 60,
+        steps: 55,
+        cover: Cover::Thatch,
+        neat: false,
+        clear: &clear,
+    };
+    let placed = city_fill::fronts(world, &plots, &street)
         + city_fill::gaps(world, &plots, &street)
-        + city_fill::lines(world, &plots, &street)
+        + city_fill::lines(world, &plots, &street);
+    let lived = city_fill::lived_in(world, &plots, &living);
+    engine::core::log::info!("sifting basin: {lived}");
+    placed
 }
 
 fn build(world: &mut World) {
     let sizes = Sizes::load_sets(world, &[SETS[0], SETS[1], "fetched/city/vantress"]);
+    // Desert to the horizon, not the grass the air's far ground is by itself.
+    if let Some(mut air) = world.get_resource_mut::<Atmosphere>() {
+        air.ground_color = [0.40, 0.28, 0.16];
+    }
     hollow(world);
     let (mut houses, gaps) = town(world, &sizes);
     windward(world, &sizes);

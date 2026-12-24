@@ -111,7 +111,6 @@ pub enum Mat {
     // upland heath, rock fused to coloured glass, and ward light.
     Hushstone,
     HushFresh,
-    HushPaving,
     Seam,
     Tailings,
     Heath,
@@ -246,8 +245,8 @@ impl Mat {
             Beam | Planks | Boards | Roof | Shutter | Bark | Shingle | Lacquer | LacquerRed
             | Deck | Bamboo | Sawn(_) => "wood",
             Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
-            | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushPaving
-            | HushWet | Seam | Blackstone | DamStone | DamWet => "rock",
+            | Ceramic | Limestone | BlueTile | PoolTile | Hushstone | HushFresh | HushWet
+            | Seam | Blackstone | DamStone | DamWet => "rock",
             Plaster | Adobe => "concrete",
             Iron | Brass | Copper | ChainRed | Gold | Gilt | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
@@ -407,10 +406,6 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_triplanar_world()
             .with_tint_hex(0x3e4350)
             .with_roughness(0.36),
-        Mat::HushPaving => preset(P::Gravel)
-            .with_triplanar_world()
-            .with_tint_hex(0x626c86)
-            .with_roughness(0.93),
         Mat::HushLantern => hex(0xffd08a).with_emissive([1.0, 0.66, 0.28], 70.0),
         Mat::StreamWater => hex(0x3d7469).with_roughness(0.04).with_alpha(0.78),
         Mat::DamStone => preset(P::Concrete)

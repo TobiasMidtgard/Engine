@@ -20,9 +20,9 @@ use std::path::PathBuf;
 use engine::prelude::*;
 use engine_kit::house;
 use engine_kit::pieces::{arena, crown};
-use engine_kit::{KitPiece, Style};
+use engine_kit::{Cover, KitPiece, Style};
 
-use crate::city_fill::{self, Plot, Street};
+use crate::city_fill::{self, Living, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, dir, hash, inward, lamp, model_in, outward, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1012,10 +1012,22 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
         lane: 10.0,
         clear: &clear,
     };
-    city_fill::fronts(world, &plots, &street)
+    let living = Living {
+        walls: 40,
+        galleries: 22,
+        roofs: 45,
+        steps: 60,
+        cover: Cover::Clay,
+        neat: false,
+        clear: &clear,
+    };
+    let placed = city_fill::fronts(world, &plots, &street)
         + city_fill::gaps(world, &plots, &street)
         + city_fill::lines(world, &plots, &street)
-        + the_round(world)
+        + the_round(world);
+    let lived = city_fill::lived_in(world, &plots, &living);
+    engine::core::log::info!("orath: {lived}");
+    placed
 }
 
 /// The Outer Round between the town's foot and the Pilgrim Wall: the Lamp Market's goods

@@ -27,9 +27,9 @@ pub const WORKING: u32 = 0x4000;
 /// [`quarry_bench`]: a plain block: no cut face and no parapet (the quarry floor, the
 /// ground outside the pit).
 pub const PLAIN: u32 = 0x8000;
-/// [`quarry_bench`]: heath on top instead of trodden dust.
+/// [`quarry_bench`]: heath on top instead of cobbles.
 pub const HEATH: u32 = 0x10000;
-/// [`quarry_bench`]: wet flagstones on top (the quarry floor) instead of trodden dust.
+/// [`quarry_bench`]: wet flagstones on top (the quarry floor) instead of cobbles.
 pub const WET: u32 = 0x20000;
 /// [`quarry_stair`]: the flight rises toward −X instead of +X.
 pub const MIRROR: u32 = 1;
@@ -41,7 +41,7 @@ pub const VIOLET: u32 = 1;
 const FOOT: f32 = 0.6;
 
 /// A piece of a quarry terrace in hushstone: a sheer face cut in lifts, each a row of slabs
-/// that stand a little proud of one another, a dusty top and a parapet of spare blocks along
+/// that stand a little proud of one another, a cobbled top and a parapet of spare blocks along
 /// the edge. Here and there a pale seam branches across a slab, where magic has got into the
 /// stone.
 pub fn quarry_bench(p: &KitPiece, b: &mut Builder) {
@@ -59,19 +59,17 @@ pub fn quarry_bench(p: &KitPiece, b: &mut Builder) {
     let outline = [(-wi, 0.0), (wi, 0.0), (wo, -d), (-wo, -d)];
     b.plain();
     slab(b, Mat::Hushstone, &outline, -FOOT, rise - 0.08);
-    slab(
-        b,
-        if p.flags & HEATH != 0 {
-            Mat::Heath
-        } else if p.flags & WET != 0 {
-            Mat::HushWet
-        } else {
-            Mat::HushPaving
-        },
-        &outline,
-        rise - 0.08,
-        rise,
-    );
+    let top = if p.flags & HEATH != 0 {
+        Mat::Heath
+    } else if p.flags & WET != 0 {
+        Mat::HushWet
+    } else {
+        // Cobbles split from the quarry's own spoil, worn paler than the faces.
+        b.tinted(Vec3::new(1.25, 1.3, 1.4));
+        Mat::Cobbles
+    };
+    slab(b, top, &outline, rise - 0.08, rise);
+    b.plain();
     if straight {
         b.solid(
             Mat::Hushstone,
@@ -130,7 +128,9 @@ pub fn quarry_bench(p: &KitPiece, b: &mut Builder) {
     };
     for j in 0..lifts {
         let out = step * (lifts - 1 - j) as f32;
-        let (y0, y1) = (lift * j as f32, lift * (j + 1) as f32);
+        // (The slabs reach back under the paving: the last lift ends just below its top.)
+        let under = if j + 1 == lifts { 0.02 } else { 0.0 };
+        let (y0, y1) = (lift * j as f32, lift * (j + 1) as f32 - under);
         let mut x = -wi;
         while x < wi - 0.05 {
             let w = b.rng.range(1.6, 4.4).min(wi - x);

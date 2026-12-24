@@ -25,9 +25,9 @@ use std::path::PathBuf;
 
 use engine::prelude::*;
 use engine_kit::pieces::dam;
-use engine_kit::{KitPiece, Style};
+use engine_kit::{Cover, KitPiece, Style};
 
-use crate::city_fill::{self, Plot, Street};
+use crate::city_fill::{self, Living, Plot, Street};
 use crate::shots::{ShotScript, Step};
 use crate::shots_arena_city::{Sizes, hash, lamp, model_in, unit};
 use crate::shots_kit::{hold_hour, kit, viewport_only};
@@ -1001,28 +1001,6 @@ fn the_valley(world: &mut World, sizes: &Sizes, houses: &mut Vec<House>) {
             }
         }
     }
-    // Fields in blocks between the orchards, three deep either side of the river.
-    for b in 0..3 {
-        for side in [1.0, -1.0] {
-            for r in 0..3 {
-                kit(
-                    world,
-                    piece(
-                        "raft_farm",
-                        [88.0, 0.05, 38.0],
-                        0,
-                        520 + (b * 8 + r) as u32 + (side > 0.0) as u32 * 4,
-                    ),
-                    v(
-                        626.0 + 208.0 * b as f64,
-                        FLOOR_Y,
-                        side * (RIVER_HALF + 62.0 + 44.0 * r as f64),
-                    ),
-                    0.0,
-                );
-            }
-        }
-    }
     if sizes.has("orchard_tree") {
         for side in [1.0, -1.0] {
             // Orchards in rows on the floor, clear of Lowgate and Dry Foot.
@@ -1048,8 +1026,8 @@ fn the_valley(world: &mut World, sizes: &Sizes, houses: &mut Vec<House>) {
             }
             // An orchard on the south bank under the dam, across the river from Lowgate.
             if side < 0.0 {
-                for i in 0..9 {
-                    for k in 0..8 {
+                for i in 0..8 {
+                    for k in 0..15 {
                         if hash(i, k, 76).is_multiple_of(6) {
                             continue;
                         }
@@ -1057,9 +1035,9 @@ fn the_valley(world: &mut World, sizes: &Sizes, houses: &mut Vec<House>) {
                             world,
                             "orchard_tree",
                             v(
-                                150.0 + 22.0 * i as f64 + 3.0 * unit(i, k, 77),
+                                150.0 + 11.5 * i as f64 + 2.0 * unit(i, k, 77),
                                 FLOOR_Y,
-                                -(RIVER_HALF + 18.0 + 22.0 * k as f64 + 3.0 * unit(i, k, 78)),
+                                -(RIVER_HALF + 18.0 + 11.5 * k as f64 + 2.0 * unit(i, k, 78)),
                             ),
                             unit(i, k, 79) * PI * 2.0,
                             0.9 + 0.5 * unit(i, k, 80),
@@ -1125,12 +1103,11 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House]) {
                 .iter()
                 .all(|(at, wide)| (z - at).abs() > wide * 0.5 + BUTTRESS + 2.0)
             {
-                lamp(
-                    world,
-                    v(step_x(k) - 3.2, step_top(k) + 3.2, z),
-                    2600.0,
-                    18.0,
-                );
+                let at = v(step_x(k) - 3.2, step_top(k), z);
+                if let Some(name) = post {
+                    model(world, name, at, 0.0, 0.9);
+                }
+                lamp(world, at + DVec3::Y * 3.4, 2600.0, 18.0);
             }
             z += 44.0;
         }
@@ -1179,12 +1156,11 @@ fn dress(world: &mut World, sizes: &Sizes, houses: &[House]) {
     for (i, h) in houses.iter().enumerate() {
         if h.at.x > 140.0 && i % 5 == 0 {
             let out = DVec3::new(h.yaw.sin(), 0.0, h.yaw.cos());
-            lamp(
-                world,
-                h.at + out * (h.size[2] * 0.5 + 1.6) + DVec3::Y * 3.0,
-                2400.0,
-                16.0,
-            );
+            let at = h.at + out * (h.size[2] * 0.5 + 1.6);
+            if let Some(name) = post {
+                model(world, name, at, h.yaw, 0.8);
+            }
+            lamp(world, at + DVec3::Y * 3.0, 2400.0, 16.0);
         }
     }
 }
@@ -1212,9 +1188,108 @@ fn street_life(world: &mut World, houses: &[House]) -> usize {
         lane: 9.0,
         clear: &clear,
     };
-    city_fill::fronts(world, &plots, &street)
+    let living = Living {
+        walls: 50,
+        galleries: 60,
+        roofs: 55,
+        steps: 65,
+        cover: Cover::Shingle,
+        neat: false,
+        clear: &clear,
+    };
+    let placed = city_fill::fronts(world, &plots, &street)
         + city_fill::gaps(world, &plots, &street)
         + city_fill::lines(world, &plots, &street)
+        + the_markets(world, houses);
+    let lived = city_fill::lived_in(world, &plots, &living);
+    engine::core::log::info!("keth veyra: {lived}");
+    placed
+}
+
+/// Dry Foot's open ground between the inspection gate and the stalls, and Lowgate's wharf:
+/// traders, cooks, goods on their way in and out, and lanterns over them.
+fn the_markets(world: &mut World, houses: &[House]) -> usize {
+    let v = DVec3::new;
+    let near = |p: DVec3, x: f64, z: f64, r: f64| (p.x - x).hypot(p.z - z) < r;
+    // The tavern, the forge and the road in from the gate stay clear.
+    let clear = |p: DVec3| {
+        near(p, 400.0, -118.0, 15.0) || near(p, 392.0, -180.0, 13.0) || (p.z + 198.0).abs() < 5.0
+    };
+    let y = FLOOR_Y + 0.3;
+    let ground = (v(362.0, y, -209.0), v(418.0, y, -124.0));
+    let mut placed = city_fill::square(world, Style::Stone, ground, 8.0, &clear);
+    // The cranes' feet and the cargo they have set down are at the wharf's edge.
+    let wharf = (
+        v(152.0, 2.2, RIVER_HALF + 8.4),
+        v(396.0, 2.2, RIVER_HALF + 13.4),
+    );
+    placed += city_fill::square(world, Style::Stone, wharf, 5.0, &|p| {
+        (0..3).any(|i| near(p, 190.0 + 56.0 * i as f64, RIVER_HALF + 7.0, 6.0))
+    });
+    // Before Lowgate's first row of houses, from one end of the quay to the other.
+    let front = (v(152.0, y, 98.0), v(396.0, y, 105.5));
+    placed += city_fill::square(world, Style::Stone, front, 7.0, &|p| {
+        hash((p.x / 7.0) as i32, 1, 35).is_multiple_of(4)
+    });
+    // The open ground at the ends of its streets, down to the last house.
+    let ends = (v(366.0, y, 107.0), v(399.0, y, 243.0));
+    placed += city_fill::square(world, Style::Stone, ends, 6.5, &|p| {
+        houses.iter().any(|h| {
+            let (wide, deep) = (h.size[0] * 0.5 + 2.4, h.size[2] * 0.5 + 2.4);
+            let own = DQuat::from_rotation_y(-h.yaw) * (p - h.at);
+            own.x.abs() < wide && own.z.abs() < deep
+        })
+    });
+    // Dry Foot's market between and beside its rows of fruit and lamp sellers.
+    let market = (v(419.0, y, -212.0), v(497.0, y, -108.0));
+    placed += city_fill::square(world, Style::Stone, market, 7.5, &|p| {
+        let rows =
+            p.x < 466.0 && ((-155.5..-130.5).contains(&p.z) || (-193.5..-166.5).contains(&p.z));
+        let tents = p.x > 462.0 && p.z < -190.0;
+        rows || tents || near(p, 472.0, -162.0, 7.0)
+    });
+    placed
+}
+
+/// The valley's floor downstream: fields between the orchards, off the river, the mills and
+/// the town's own ground.
+fn the_fields(world: &mut World) -> [usize; 2] {
+    let taken = |p: DVec3| {
+        let orchard = p.x > 456.0 && ((p.x - 456.0) / 104.0) as i32 % 2 == 0;
+        let town = if p.z > 0.0 { p.x < 456.0 } else { p.x < 540.0 };
+        orchard || town || p.z.abs() < RIVER_HALF + 24.0 || p.z.abs() > HALF
+    };
+    // Kitchen gardens by hand where no block of fields fits: past the end of Lowgate's
+    // streets, and on the south bank beside the orchard under the dam.
+    let mut gardens = 0;
+    let plots = (0..6)
+        .map(|i| (428.0, 117.0 + 29.0 * i as f64))
+        .chain((0..12).map(|i| {
+            (
+                270.0 + 49.0 * (i % 2) as f64,
+                -119.0 - 29.0 * (i / 2) as f64,
+            )
+        }));
+    for (i, (x, z)) in plots.enumerate() {
+        if std::env::var("CITY_COUNTRY").as_deref() == Ok("off")
+            || (x > 300.0 && z < -170.0 && z > -240.0)
+        {
+            continue;
+        }
+        let garden = piece("field", [46.0, 0.3, 27.0], 0, hash(i as i32, 0, 36));
+        kit(world, garden, DVec3::new(x, FLOOR_Y, z), 0.0);
+        gardens += 1;
+    }
+    let land = city_fill::Country {
+        middle: DVec3::new(860.0, FLOOR_Y, 0.0),
+        reach: 520.0,
+        yaw: PI * 0.5,
+        tilled: 88,
+        trees: &[("olive", 5.0), ("oak", 10.0)],
+        taken: &taken,
+    };
+    let [fields, trees] = city_fill::country(world, &land);
+    [fields + gardens, trees]
 }
 
 fn build(world: &mut World) {
@@ -1228,6 +1303,8 @@ fn build(world: &mut World) {
     dress(world, &sizes, &houses);
     crate::city_people::keth::people(world, &houses);
     let life = street_life(world, &houses);
+    let [fields, trees] = the_fields(world);
+    engine::core::log::info!("keth veyra: {fields} fields and {trees} trees in the valley");
     engine::core::log::info!(
         "keth veyra: {} buildings ({} different houses of parts), {} things in the streets",
         houses.len(),

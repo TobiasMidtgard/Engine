@@ -245,6 +245,8 @@ pub const CATALOG: &[PieceInfo] = &[
     p("paving", "Paving", "▣", YARD, Snap::Cell, false, [4.0, 0.1, 4.0], "Cobbles over one cell."),
     p("plot", "Farm plot", "🌱", YARD, Snap::Cell, false, [4.0, 0.3, 4.0],
         "Tilled ridges with young crops: a Field use spot, 6 to 18, for the farmer."),
+    p("field", "Field", "🌾", YARD, Snap::Free, false, [48.0, 0.3, 30.0],
+        "A whole field for the land round a town: bare furrows, young green, cabbages, ripe corn, stubble with haycocks or pasture (R rolls which), with a low hedge along two sides (x = length, z = width). Flag 1: no hedge."),
     p("fence", "Fence", "⊟", YARD, Snap::Edge, true, [4.0, 1.2, 0.0],
         "Post and rail (timber), a dry-stone wall (stone), a crenellated yard wall (castle) or a rope rail (Vantress) along a cell edge."),
     p("hedge", "Hedge", "🌳", YARD, Snap::Edge, false, [4.0, 1.2, 0.7],
