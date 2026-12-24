@@ -368,6 +368,7 @@ fn register_types(app: &mut App) {
     .register_component::<flight::FlightNavball>("A spacecraft's attitude ball with its markers, heading, speed and throttle (paint: flight_navball): prefix (data path; att, prograde, normal, radial, target, maneuver, mode, speed, throttle under it), forward and top (the ship's nose and top in its own axes).")
     .register_component::<flight::FlightStages>("A spacecraft's staging stack, next stage at the foot (paint: flight_stages): bind (data path of [{name, parts [{kind, count}], dv, fuel, active}]).")
     .register_component::<flight::FlightGauges>("Propellant, monopropellant and electric charge gauges (paint: flight_gauges): prefix (data path; fuel, mono, elec 0..1 under it).")
+    .register_component::<flight::FlightRings>("Engine mounts as rings of dots for a small chip (paint: flight_rings): rings (counts from the middle out; a first 1 is the middle dot), lit.")
     .register_component::<flight::FlightWarp>("A time-warp strip (paint: flight_warp): prefix (data path; steps, index, rails under it).")
     .register_component::<gilt::GiltRow>("A gilt menu row (paint: gilt_row): icon, word, rule (0 none, 1 faint, 2 plain) over it.")
     .register_component::<gilt::GiltSmoke>("A dark band behind gilt words (paint: gilt_smoke): fade (-1 left, 1 right, 0 all round), alpha, rule (1 top, 2 foot).")

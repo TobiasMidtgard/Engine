@@ -515,6 +515,43 @@ fn main() {
                 440.0,
                 44.0,
             ));
+        // Engine-mount chips: the ring layouts the vehicle creator offers.
+        let mut chips = El::new().class("row").with_style(|s| s.gap(8.0));
+        for (i, rings) in [
+            vec![1],
+            vec![2],
+            vec![3],
+            vec![4],
+            vec![1, 4],
+            vec![1, 6],
+            vec![1, 8],
+            vec![1, 12],
+            vec![6, 24],
+            vec![3, 10, 20],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            chips = chips.child(
+                El::new()
+                    .with_style(|s| {
+                        s.size(40.0, 34.0)
+                            .padding(3.0)
+                            .radius(6.0)
+                            .background(Fill::Solid(Color::hexa(0x0b141ee6)))
+                    })
+                    .child(
+                        El::new()
+                            .paint("flight_rings")
+                            .attach(
+                                "FlightRings",
+                                &engine_ui::flight::FlightRings { rings, lit: i == 4 },
+                            )
+                            .with_style(|s| s.fill_parent()),
+                    ),
+            );
+        }
+        let screen = screen.child(at(chips, 24.0, 86.0, 600.0, 34.0));
         spawn(&mut app, "flight", 0, &screen);
         app.update_n(30);
         shot(&mut app, "flight.png");

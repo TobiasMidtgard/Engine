@@ -1127,12 +1127,90 @@ fn paint_warp(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     }
 }
 
+// --------------------------------------------------------------------------- ring layout
+
+/// Engine mounts as rings of dots (`paint: "flight_rings"`), for a chip about 28 px high:
+/// `rings` from the middle out (`[1, 4]`: one in the middle and four round it; `[3, 10, 20]`:
+/// three rings, none in the middle). `lit` draws the dots in the lit colour.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FlightRings {
+    pub rings: Vec<u32>,
+    pub lit: bool,
+}
+
+impl Default for FlightRings {
+    fn default() -> Self {
+        Self {
+            rings: vec![1],
+            lit: false,
+        }
+    }
+}
+
+/// Where each mount's dot sits (centre-relative, in units of the layout's radius) and the
+/// dot radius in the same units.
+pub fn ring_dots(rings: &[u32]) -> (Vec<Vec2>, f32) {
+    let rings: Vec<u32> = rings.iter().copied().filter(|&n| n > 0).collect();
+    if rings.is_empty() {
+        return (Vec::new(), 0.0);
+    }
+    let centre = rings[0] == 1;
+    let outer: Vec<u32> = rings.iter().skip(usize::from(centre)).copied().collect();
+    let step = 0.68 / (outer.len() as f32).max(1.0);
+    let mut dot = if outer.is_empty() { 0.3 } else { 0.2_f32 };
+    let mut pts = Vec::new();
+    if centre {
+        pts.push(Vec2::ZERO);
+    }
+    for (k, &n) in outer.iter().enumerate() {
+        let r = step * (k as f32 + 1.0);
+        // Dots no wider than the gap between rings or between neighbours on the ring.
+        dot = dot.min(step * 0.38);
+        if n > 1 {
+            dot = dot.min(std::f32::consts::PI * r / n as f32 * 0.8);
+        }
+        for i in 0..n {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+            pts.push(Vec2::new(a.cos(), a.sin()) * r);
+        }
+    }
+    (pts, dot.max(0.035))
+}
+
+fn paint_rings(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(v) = world.get::<FlightRings>(e).cloned() else {
+        return;
+    };
+    let r = ctx.rect;
+    let px = ctx.px;
+    let rad = r.w.min(r.h) * 0.5 - 1.0 * px;
+    if rad <= 0.0 {
+        return;
+    }
+    let c = r.center();
+    let col = if v.lit {
+        cyan()
+    } else {
+        ink().with_alpha(0.85)
+    };
+    // The stage's foot as a faint disc and rim, the mounts as dots on it.
+    disc(ctx, c, rad, Color::hexa(0x16222fff));
+    circle(ctx, c, rad, 1.0 * px, col.with_alpha(0.35));
+    let (pts, dot) = ring_dots(&v.rings);
+    let d = (dot * rad).max(0.9 * px);
+    for p in pts {
+        disc(ctx, c + p * rad, d, col);
+    }
+}
+
 /// Registers the flight painters.
 pub fn add_painters(p: &mut Painters) {
     p.add("flight_navball", paint_navball);
     p.add("flight_stages", paint_stages);
     p.add("flight_gauges", paint_gauges);
     p.add("flight_warp", paint_warp);
+    p.add("flight_rings", paint_rings);
 }
 
 #[cfg(test)]
@@ -1164,6 +1242,23 @@ mod tests {
         assert!((pt - ball.c).length() < 1e-3 && (z - 1.0).abs() < 1e-4);
         let d = ball.dir_at(0.0, 0.0);
         assert!((d - nose).length() < 1e-4);
+    }
+
+    #[test]
+    fn ring_layouts_place_every_mount_inside() {
+        for rings in [
+            vec![1],
+            vec![1, 4],
+            vec![1, 12],
+            vec![6, 24],
+            vec![3, 10, 20],
+        ] {
+            let (pts, dot) = ring_dots(&rings);
+            assert_eq!(pts.len() as u32, rings.iter().sum::<u32>());
+            assert!(dot > 0.0);
+            assert!(pts.iter().all(|p| p.length() + dot <= 0.9), "{rings:?}");
+        }
+        assert_eq!(ring_dots(&[1, 4]).0[0], Vec2::ZERO);
     }
 
     #[test]
