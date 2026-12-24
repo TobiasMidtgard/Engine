@@ -1066,6 +1066,29 @@ fn tree_curb() -> Mesh {
     )
 }
 
+/// An oak planter's round wall: coursed stone 2 m round and 0.8 m high under a ring of coping
+/// slabs (the village's well-head wall).
+fn planter_wall() -> Mesh {
+    use crate::outbuilding as ob;
+    let mut k = ob::Kit::new();
+    ob::round_wall(
+        &mut k,
+        &ob::RoundWall {
+            r: 2.0,
+            t: 0.32,
+            bottom: -0.05,
+            top: 0.74,
+            coping: true,
+            seed: 0x9147,
+        },
+    );
+    let mut out = Mesh::default();
+    for (_, mesh) in k.finish() {
+        out.merge(&mesh);
+    }
+    out
+}
+
 /// A stone bollard with a domed top, 0.8 m.
 fn bollard() -> Mesh {
     m::revolve(
@@ -1603,16 +1626,27 @@ pub fn spawn(commands: &mut Commands, lib: &Library, z: &Zone, part: usize, art:
         for k in [0, 2, 3] {
             let a = (k as f64 + 0.5) * 90.0;
             let p = round(a, 22.0);
+            // A round wall of coursed stone under a coping, the bed grassed over.
+            pieces.add(
+                "planter_wall",
+                planter_wall,
+                Transform::from_translation(p).with_rotation(Quat::from_rotation_y(a as f32)),
+                vm.stone,
+                STALL_HIDE,
+            );
             commands.spawn((
-                Transform::from_translation(p + DVec3::Y * 0.4),
+                Transform::from_translation(p + DVec3::Y * 0.7),
                 MeshRenderer::new(
                     Shape::Cylinder {
-                        radius: 2.0,
-                        height: 0.8,
-                        segments: 24,
+                        radius: 1.72,
+                        height: 0.12,
+                        segments: 48,
                     },
-                    wall,
+                    StandardMaterial::preset(MaterialPreset::Grass).with_triplanar_world(),
                 ),
+            ));
+            commands.spawn((
+                Transform::from_translation(p + DVec3::Y * 0.4),
                 NearSolid {
                     shape: ColliderShape::Cylinder {
                         radius: 2.0,
