@@ -6174,3 +6174,1966 @@ fn ch_before_moments() -> Vec<LiveMoment> {
         ),
     ]
 }
+
+// ------------------------------------------------------------------------------------------
+// Round 77: Candlemas (candlemas.rs). Two days before, the hayward asks the player's help to
+// put the meadow in defence. At eight on Candlemas every house brings a candle to the shrine
+// to be blessed, the plough light among them; at ten the meadow south of the stream is cried
+// into defence, and Ostrow's horse and Gerda Lowe's ewe in lamb are still on it; at one the
+// gap in the meadow's hedge, Cobb Marsh's stretch; at eight at night the lord's lambing fold,
+// a ewe dead and her twin left, another's lamb born dead; and at first light the reeve counts
+// the ewes against the roll.
+
+const CM_DAY: u64 = 318;
+const CM_REEVE: &str = "Corin Wainer";
+const CM_HAYWARD: &str = "Lark Marsh";
+const CM_KEEPER: &str = "Mother Agnet";
+const CM_SHEPHERD: &str = "Joss Arn";
+const CM_POOR: &str = "Gerda Lowe";
+
+/// The sky at `hour` of story day `day` (its day of the year wrapped into the next year).
+fn cm_sky(world: &mut World, day: u64, hour: f64) {
+    ch_sky(world, day, hour);
+}
+
+/// The common meadow (SHOT-ONLY) south of R72's stream, between the alders on its bank and
+/// the woods: hedged on the west, south and east, the stream its north side. The gap in the
+/// west hedge where Cobb Marsh's hurdles rotted, Cobb's ploughed acre beyond it; the gate in
+/// the east hedge toward the lord's fold.
+const CM_MEAD: DVec3 = DVec3::new(32.0, 0.0, 66.5);
+const CM_MEAD_X: (f64, f64) = (20.0, 44.0);
+const CM_MEAD_Z: (f64, f64) = (59.0, 74.0);
+const CM_GAP_Z: (f64, f64) = (65.2, 67.8);
+const CM_GATE_Z: (f64, f64) = (65.6, 67.4);
+const CM_ACRE_X: (f64, f64) = (10.6, 19.2);
+/// The lord's lambing fold (SHOT-ONLY) east of the meadow: a pen of wattle hurdles 6 m by 5,
+/// a thatched lean-to of hurdles along its east side, the hurdle gate on the west and the
+/// lantern on a stake inside it.
+const CM_FOLD: DVec3 = DVec3::new(52.0, 0.0, 65.0);
+const CM_FOLD_X: (f64, f64) = (49.0, 55.0);
+const CM_FOLD_Z: (f64, f64) = (62.5, 67.5);
+const CM_FOLD_GATE_Z: (f64, f64) = (64.3, 66.1);
+const CM_LANTERN: DVec3 = DVec3::new(49.7, 0.0, 63.6);
+
+/// A wattle hurdle (SHOT-ONLY) from `a` to `b` on the ground: two stakes driven at the ends,
+/// upright sails between, and hazel rods woven through them, `h` high.
+fn cm_hurdle(world: &mut World, name: &str, a: DVec3, b: DVec3, h: f64) {
+    let haft = StandardMaterial::hex(0x5a4630).with_roughness(0.9);
+    let rod = StandardMaterial::hex(0x7a6444).with_roughness(0.9);
+    let d = b - a;
+    let len = d.length().max(0.2);
+    let side = DVec3::new(-d.z, 0.0, d.x) / len;
+    for (k, t) in [0.0, 1.0].into_iter().enumerate() {
+        let at = a + d * t;
+        sa_rod(
+            world,
+            &format!("{name} stake {k}"),
+            at - DVec3::Y * 0.05,
+            at + DVec3::Y * (h + 0.12),
+            0.03,
+            haft,
+        );
+    }
+    let sails = ((len / 0.3).round() as usize).max(2);
+    for k in 1..sails {
+        let at = a + d * (k as f64 / sails as f64);
+        sa_rod(
+            world,
+            &format!("{name} sail {k}"),
+            at + DVec3::Y * 0.04,
+            at + DVec3::Y * (h - 0.02),
+            0.012,
+            rod,
+        );
+    }
+    let weavers = ((h / 0.13).round() as usize).max(3);
+    for k in 0..weavers {
+        let y = 0.1 + (h - 0.16) * k as f64 / (weavers - 1) as f64;
+        let off = side * if k % 2 == 0 { 0.015 } else { -0.015 };
+        sa_rod(
+            world,
+            &format!("{name} rod {k}"),
+            a + DVec3::Y * y + off,
+            b + DVec3::Y * y + off,
+            0.016,
+            rod,
+        );
+    }
+}
+
+/// A run of hedge (SHOT-ONLY) from `a` to `b`, winter-bare: dark thorn and hazel brush in
+/// heaps between old stakes, a few bare stems standing out of it.
+fn cm_hedge(world: &mut World, name: &str, a: DVec3, b: DVec3) {
+    let brush = [
+        StandardMaterial::hex(0x2a2e1c).with_roughness(1.0),
+        StandardMaterial::hex(0x3a3422).with_roughness(1.0),
+        StandardMaterial::hex(0x262a1e).with_roughness(1.0),
+    ];
+    let bark =
+        StandardMaterial::preset(engine::render::MaterialPreset::Bark).with_triplanar_world();
+    let d = b - a;
+    let len = d.length().max(0.2);
+    let yaw = f64::atan2(-d.z, d.x) as f32;
+    let n = ((len / 0.7).ceil() as usize).max(1);
+    for k in 0..n {
+        let t = (k as f64 + 0.5) / n as f64;
+        let j = ((k * 37 + name.len() * 11) % 17) as f64 / 17.0;
+        let at = a + d * t;
+        necro_part(
+            world,
+            &format!("{name} brush {k}"),
+            at + DVec3::Y * (0.55 + 0.12 * j),
+            Quat::from_rotation_y(yaw + j as f32),
+            Vec3::new(1.0, 1.25 + 0.3 * j as f32, 0.75),
+            Shape::Sphere {
+                radius: (0.5 + 0.12 * j) as f32,
+                segments: 0,
+            },
+            brush[k % brush.len()],
+        );
+        if k % 2 == 0 {
+            let lean = DVec3::new((j - 0.5) * 0.5, 1.0, (0.5 - j) * 0.4);
+            sa_rod(
+                world,
+                &format!("{name} stem {k}"),
+                at + DVec3::Y * 0.6,
+                at + DVec3::Y * 0.6 + lean * (0.9 + 0.5 * j),
+                0.012,
+                bark,
+            );
+        }
+    }
+}
+
+/// The meadow, its hedges and the fold (SHOT-ONLY), and Cobb Marsh's acre beyond the gap.
+fn cm_props_base(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Cm mead hedge west 0 brush 0").is_some() {
+        return;
+    }
+    let (x0, x1) = CM_MEAD_X;
+    let (z0, z1) = CM_MEAD_Z;
+    // Clear the meadow tiles' trees off the meadow and the fold, and the alders' crowns off
+    // the cameras' lines (the alders on the bank stay).
+    ch_clear_trees(world, (x0 - 10.0, CM_FOLD_X.1), (z0 + 0.5, z1), 1.0);
+    let w = |z: f64| DVec3::new(x0, 0.0, z);
+    let e = |z: f64| DVec3::new(x1, 0.0, z);
+    cm_hedge(world, "Cm mead hedge west 0", w(z0), w(CM_GAP_Z.0));
+    cm_hedge(world, "Cm mead hedge west 1", w(CM_GAP_Z.1), w(z1));
+    cm_hedge(
+        world,
+        "Cm mead hedge south",
+        DVec3::new(x0, 0.0, z1),
+        DVec3::new(x1, 0.0, z1),
+    );
+    cm_hedge(world, "Cm mead hedge east 0", e(z0), e(CM_GATE_Z.0));
+    cm_hedge(world, "Cm mead hedge east 1", e(CM_GATE_Z.1), e(z1));
+    // The meadow's gate toward the fold: a hurdle swung open against the hedge.
+    cm_hurdle(
+        world,
+        "Cm mead gate",
+        e(CM_GATE_Z.1) + DVec3::new(0.2, 0.0, 0.0),
+        e(CM_GATE_Z.1) + DVec3::new(1.9, 0.0, 0.35),
+        1.0,
+    );
+    // The gap's stumps: the rotted hurdle's stakes, one leaning, the broken rods in the grass.
+    let rot = StandardMaterial::hex(0x4a3c2a).with_roughness(1.0);
+    for (k, (z, lean)) in [(CM_GAP_Z.0 + 0.3, 0.0), (CM_GAP_Z.1 - 0.4, 0.5)]
+        .into_iter()
+        .enumerate()
+    {
+        sa_rod(
+            world,
+            &format!("Cm gap stump {k}"),
+            w(z),
+            w(z) + DVec3::new(lean * 0.4, 0.75, 0.0),
+            0.03,
+            rot,
+        );
+    }
+    for k in 0..4 {
+        let z = CM_GAP_Z.0 + 0.5 + 0.5 * k as f64;
+        sa_rod(
+            world,
+            &format!("Cm gap rod {k}"),
+            w(z) + DVec3::new(0.6 + 0.2 * k as f64, 0.03, -0.2),
+            w(z) + DVec3::new(-0.4 + 0.1 * k as f64, 0.03, 0.4),
+            0.015,
+            rot,
+        );
+    }
+    // Cobb Marsh's acre west of the hedge: ploughed in ridges running east and west.
+    let soil = StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world();
+    bd_ground(
+        world,
+        "Cm acre",
+        CM_ACRE_X,
+        (z0 + 0.6, z1 - 0.6),
+        0.035,
+        soil,
+    );
+    for k in 0..8 {
+        let z = z0 + 1.4 + 1.7 * k as f64;
+        necro_part(
+            world,
+            &format!("Cm acre ridge {k}"),
+            DVec3::new((CM_ACRE_X.0 + CM_ACRE_X.1) * 0.5, 0.06, z),
+            Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+            Vec3::new(0.35, 1.0, 1.0),
+            Shape::Capsule {
+                radius: 0.42,
+                height: (CM_ACRE_X.1 - CM_ACRE_X.0 - 0.9) as f32,
+                segments: 0,
+            },
+            soil,
+        );
+    }
+    // The fold: hurdles round the pen, the gate on the west.
+    let (fx0, fx1) = CM_FOLD_X;
+    let (fz0, fz1) = CM_FOLD_Z;
+    let mut runs: Vec<(DVec3, DVec3)> = Vec::new();
+    let mut run = |a: DVec3, b: DVec3| {
+        let n = ((a.distance(b) / 1.8).round() as usize).max(1);
+        for k in 0..n {
+            let t0 = k as f64 / n as f64;
+            let t1 = (k + 1) as f64 / n as f64;
+            runs.push((a.lerp(b, t0), a.lerp(b, t1)));
+        }
+    };
+    let p = |x: f64, z: f64| DVec3::new(x, 0.0, z);
+    run(p(fx0, fz0), p(fx1, fz0));
+    run(p(fx1, fz0), p(fx1, fz1));
+    run(p(fx1, fz1), p(fx0, fz1));
+    run(p(fx0, fz1), p(fx0, CM_FOLD_GATE_Z.1));
+    run(p(fx0, CM_FOLD_GATE_Z.0), p(fx0, fz0));
+    for (k, (a, b)) in runs.into_iter().enumerate() {
+        cm_hurdle(world, &format!("Cm fold hurdle {k}"), a, b, 1.0);
+    }
+    cm_hurdle(
+        world,
+        "Cm fold gate",
+        p(fx0, CM_FOLD_GATE_Z.0),
+        p(fx0, CM_FOLD_GATE_Z.1),
+        1.0,
+    );
+    // The lean-to along the east side: hurdles stood up as a back wall, posts at the front,
+    // thatch sloping down to the back.
+    let thatch = StandardMaterial::hex(0x6e5c3a).with_roughness(1.0);
+    let post = StandardMaterial::hex(0x4a3a28).with_roughness(0.9);
+    for (k, z) in [fz0 + 0.3, CM_FOLD.z, fz1 - 0.3].into_iter().enumerate() {
+        sa_rod(
+            world,
+            &format!("Cm fold lean-to post {k}"),
+            p(fx1 - 1.5, z),
+            p(fx1 - 1.5, z) + DVec3::Y * 1.86,
+            0.05,
+            post,
+        );
+    }
+    necro_part(
+        world,
+        "Cm fold lean-to thatch",
+        DVec3::new(fx1 - 0.72, 1.55, CM_FOLD.z),
+        Quat::from_rotation_z(-0.42),
+        Vec3::ONE,
+        mc_cube(1.85, 0.16, fz1 - fz0 - 0.2),
+        thatch,
+    );
+    // Straw on the floor under the lean-to.
+    necro_part(
+        world,
+        "Cm fold straw",
+        DVec3::new(fx1 - 0.8, 0.045, CM_FOLD.z),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        mc_cube(1.5, 0.05, fz1 - fz0 - 0.6),
+        StandardMaterial::hex(0x9a8450).with_roughness(1.0),
+    );
+    // The lantern's stake inside the gate.
+    sa_rod(
+        world,
+        "Cm fold lantern stake",
+        CM_LANTERN,
+        CM_LANTERN + DVec3::Y * 1.25,
+        0.03,
+        post,
+    );
+}
+
+/// The lantern (SHOT-ONLY): on its stake in the fold, or in a hand at `at`; `lit` at night.
+fn cm_lantern(world: &mut World, at: Option<DVec3>, lit: bool) {
+    arms_despawn(world, "Cm lantern");
+    let at = at.unwrap_or(CM_LANTERN + DVec3::new(0.0, 1.18, 0.0));
+    let horn = StandardMaterial::hex(0xd8b878)
+        .with_emissive([1.0, 0.72, 0.36], if lit { 14.0 } else { 0.0 });
+    let iron = StandardMaterial::hex(0x2a2826)
+        .with_metallic(0.6)
+        .with_roughness(0.6);
+    necro_part(
+        world,
+        "Cm lantern body",
+        at,
+        Quat::IDENTITY,
+        Vec3::ONE,
+        mc_cube(0.14, 0.2, 0.14),
+        horn,
+    );
+    necro_part(
+        world,
+        "Cm lantern cap",
+        at + DVec3::Y * 0.13,
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cone {
+            radius: 0.1,
+            height: 0.08,
+            segments: 0,
+        },
+        iron,
+    );
+    sa_rod(
+        world,
+        "Cm lantern ring",
+        at + DVec3::Y * 0.17,
+        at + DVec3::Y * 0.24,
+        0.008,
+        iron,
+    );
+    if lit {
+        world.spawn((
+            Name::new("Cm lantern light"),
+            Transform::from_translation(at + DVec3::Y * 0.02),
+            engine::render::PointLight {
+                color: [1.0, 0.7, 0.38],
+                intensity_lm: 900.0,
+                range: 12.0,
+                radius: 0.08,
+            },
+        ));
+    }
+}
+
+/// The plough light and the houses' candles (SHOT-ONLY): the plough light on the shrine's
+/// ledge; each house's candle in hand, lit (blessed) or not yet.
+fn cm_candles(world: &mut World, folk: &[(&str, DVec3)], lit: bool, plough: bool) {
+    arms_despawn(world, "Cm candle");
+    let wax = StandardMaterial::hex(0xe8dcb8).with_roughness(0.6);
+    let flame = StandardMaterial::hex(0xffc860).with_emissive([1.0, 0.75, 0.35], 16.0);
+    let put = |world: &mut World, name: &str, base: DVec3, h: f64, r: f64| {
+        necro_part(
+            world,
+            &format!("{name} wax"),
+            base + DVec3::Y * (h * 0.5),
+            Quat::IDENTITY,
+            Vec3::ONE,
+            Shape::Cylinder {
+                radius: r as f32,
+                height: h as f32,
+                segments: 0,
+            },
+            wax,
+        );
+        if lit {
+            necro_part(
+                world,
+                &format!("{name} flame"),
+                base + DVec3::Y * (h + 0.035),
+                Quat::IDENTITY,
+                Vec3::new(1.0, 1.6, 1.0),
+                Shape::Sphere {
+                    radius: (r * 0.9) as f32,
+                    segments: 0,
+                },
+                flame,
+            );
+        }
+    };
+    if plough {
+        put(
+            world,
+            "Cm candle plough",
+            SA_SHRINE + DVec3::new(0.0, 0.46, -0.42),
+            0.34,
+            0.04,
+        );
+        if lit {
+            world.spawn((
+                Name::new("Cm candle plough light"),
+                Transform::from_translation(SA_SHRINE + DVec3::new(0.0, 0.95, -0.55)),
+                engine::render::PointLight {
+                    color: [1.0, 0.72, 0.4],
+                    intensity_lm: 160.0,
+                    range: 4.0,
+                    radius: 0.05,
+                },
+            ));
+        }
+    }
+    for (who, _) in folk {
+        if *who == CM_KEEPER {
+            continue;
+        }
+        let Some((feet, rot)) = mc_body(world, who) else {
+            continue;
+        };
+        let hand = feet + (rot * Vec3::new(0.08, 0.84, -0.36)).as_dvec3();
+        put(world, &format!("Cm candle {who}"), hand, 0.3, 0.03);
+    }
+}
+
+/// Candlemas's beasts (SHOT-ONLY): NPC AI's sheep and horse, made tame and kept where each
+/// moment puts them, parked far off when not wanted. `Cm ewe 0`-`8` the lord's ewes (0 the
+/// one whose lamb was born dead), `Cm lamb 0`-`2` their lambs, `Cm lamb 3` the twin,
+/// `Cm gerda ewe` Gerda Lowe's ewe in lamb, `Cm horse` Ostrow's.
+const CM_EWES: usize = 9;
+const CM_LAMBS: usize = 4;
+
+fn cm_park(k: usize) -> DVec3 {
+    DVec3::new(200.0 + 3.0 * k as f64, 0.0, 250.0)
+}
+
+fn cm_beast(world: &mut World, name: &str, species: &str, young: bool, k: usize) -> Option<Entity> {
+    if let Some(e) = named_entity(world, name) {
+        return Some(e);
+    }
+    let park = cm_park(k);
+    call_api(
+        world,
+        "npc.spawn_animal",
+        json!({"species": species, "position": [park.x, 0.0, park.z], "male": false,
+               "young": young, "range": 0.3, "name": name}),
+    )
+    .ok()?;
+    named_entity(world, name)
+}
+
+/// Every beast in its place for a moment (the rest parked): `put` by name, where and toward
+/// what.
+fn cm_beasts(world: &mut World, put: &[(&str, DVec3, DVec3)]) {
+    let mut held = Vec::new();
+    let mut all: Vec<(String, &str, bool)> = Vec::new();
+    for k in 0..CM_EWES {
+        all.push((format!("Cm ewe {k}"), "sheep", false));
+    }
+    for k in 0..CM_LAMBS {
+        all.push((format!("Cm lamb {k}"), "sheep", true));
+    }
+    all.push(("Cm gerda ewe".into(), "sheep", false));
+    all.push(("Cm horse".into(), "horse", false));
+    for (k, (name, species, young)) in all.iter().enumerate() {
+        let want = put.iter().find(|(n, _, _)| n == name);
+        if want.is_none() && named_entity(world, name).is_none() {
+            continue;
+        }
+        let Some(e) = cm_beast(world, name, species, *young, k) else {
+            continue;
+        };
+        let (at, face) = want.map_or((cm_park(k), cm_park(k) + DVec3::X), |(_, a, f)| (*a, *f));
+        let d = DVec3::new(face.x - at.x, 0.0, face.z - at.z);
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            t.translation = DVec3::new(at.x, 0.0, at.z);
+            t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+        }
+        if let Some(mut a) = world.get_mut::<engine_npc::wildlife::Animal>(e) {
+            a.home = Some(DVec3::new(at.x, 0.0, at.z));
+            a.range = 0.3;
+            a.skittishness = 0.0;
+        }
+        if want.is_some() {
+            held.push((e, at, face));
+        }
+    }
+    world.insert_resource(CmBeastsHeld(held));
+}
+
+/// The beasts a moment wants in frame, where and facing which way. NPC AI walks a beast about
+/// its home and turns it as it grazes; held here every frame, grazing on the spot.
+#[derive(Resource, Default)]
+struct CmBeastsHeld(Vec<(Entity, DVec3, DVec3)>);
+
+fn cm_hold_beasts(world: &mut World) {
+    let Some(held) = world.get_resource::<CmBeastsHeld>().map(|h| h.0.clone()) else {
+        return;
+    };
+    for (e, at, face) in held {
+        let d = DVec3::new(face.x - at.x, 0.0, face.z - at.z);
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            t.translation = DVec3::new(at.x, 0.0, at.z);
+            t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+        }
+        if let Some(mut m) = world.get_mut::<engine_npc::wildlife::AnimalMind>(e)
+            && m.state != engine_npc::wildlife::AnimalState::Dead
+        {
+            m.state = engine_npc::wildlife::AnimalState::Graze;
+        }
+    }
+}
+
+/// The ewe that died lambing and the lamb born dead (SHOT-ONLY): two more of NPC AI's sheep,
+/// killed where they lie in the fold (or parked once the fell's off and they're buried).
+fn cm_dead(world: &mut World, show: bool) {
+    let spots = [
+        ("Cm ewe dead", false, DVec3::new(52.0, 0.0, 66.55), 1.9),
+        ("Cm lamb dead", true, DVec3::new(53.0, 0.0, 64.35), 0.7),
+    ];
+    for (k, (name, young, at, yaw)) in spots.into_iter().enumerate() {
+        if named_entity(world, name).is_none() {
+            if !show || case_before(world) {
+                continue;
+            }
+            let id = call_api(
+                world,
+                "npc.spawn_animal",
+                json!({"species": "sheep", "position": [at.x, 0.0, at.z], "male": false,
+                       "young": young, "range": 0.3, "name": name}),
+            )
+            .ok()
+            .and_then(|v| v["id"].as_u64());
+            if let Some(id) = id {
+                // No wound: NPC AI has no "illness"; cold kills without one.
+                let _ = call_api(world, "npc.kill", json!({"id": id, "cause": "cold"}));
+            }
+        }
+        if let Some(e) = named_entity(world, name)
+            && let Some(mut t) = world.get_mut::<Transform>(e)
+        {
+            t.translation = if show { at } else { cm_park(40 + k) };
+            t.rotation = Quat::from_rotation_y(yaw);
+        }
+    }
+}
+
+/// The dead ewe's fell (SHOT-ONLY) hung over the fold's hurdle by the gate, for the count.
+fn cm_fell(world: &mut World, show: bool) {
+    arms_despawn(world, "Cm fell");
+    if !show {
+        return;
+    }
+    // A fleece draped wool out over the top rail: a shag of small wool locks, each a little
+    // off its neighbours in place, size and shade, along the rail and down each side to a
+    // ragged edge, the legs' skin hanging at the corners. Big even lumps read as eggs.
+    let shades = [0x6e6350u32, 0x7a6e58, 0x635843, 0x857862];
+    let leg = StandardMaterial::hex(0x5e4f3c).with_roughness(1.0);
+    let x = CM_FOLD_X.0;
+    let z = 63.35;
+    // A small fixed hash for the jitter: the same fell every render.
+    let jit = |k: u32| {
+        let h = k.wrapping_mul(2_654_435_761).rotate_left(13) ^ 0x9e37_79b9;
+        (h.wrapping_mul(2_246_822_519) >> 8) as f64 / (1u32 << 24) as f64
+    };
+    let mut n = 0u32;
+    let mut lock = |world: &mut World, at: DVec3, r: f32, flat: f32| {
+        n += 1;
+        let wool =
+            StandardMaterial::hex(shades[(jit(n * 7) * 4.0) as usize % 4]).with_roughness(1.0);
+        necro_part(
+            world,
+            &format!("Cm fell lock {n}"),
+            at,
+            Quat::from_rotation_z(((jit(n * 11) - 0.5) * 0.8) as f32),
+            Vec3::new(flat, 0.8 + jit(n * 13) as f32 * 0.4, 1.0),
+            Shape::Sphere {
+                radius: r,
+                segments: 0,
+            },
+            wool,
+        );
+    };
+    for c in 0..9 {
+        let dz = -0.34 + c as f64 * 0.085;
+        let at = DVec3::new(x + (jit(900 + c) - 0.5) * 0.04, 1.02, z + dz);
+        lock(world, at, 0.075, 1.0);
+        for side in [-1.0f64, 1.0] {
+            // A ragged edge: each column of locks hangs a little further or shorter.
+            let rows = 5 + (jit(950 + c + (side > 0.0) as u32 * 40) * 2.5) as u32;
+            for r in 0..rows {
+                let k = c * 100 + r * 10 + (side > 0.0) as u32;
+                let y = 0.95 - r as f64 * 0.075 + (jit(k) - 0.5) * 0.03;
+                let splay = (1.0 - y) * 0.3;
+                let at = DVec3::new(
+                    x + side * (0.06 + splay + jit(k + 3) * 0.02),
+                    y,
+                    z + dz + (jit(k + 5) - 0.5) * 0.05,
+                );
+                lock(world, at, 0.055 + jit(k + 7) as f32 * 0.03, 0.55);
+            }
+        }
+    }
+    for (k, side) in [-1.0f64, 1.0].into_iter().enumerate() {
+        for (m, dz) in [-0.36f64, 0.36].into_iter().enumerate() {
+            necro_part(
+                world,
+                &format!("Cm fell leg {k}{m}"),
+                DVec3::new(x + side * 0.2, 0.47, z + dz),
+                Quat::from_rotation_x((dz * 0.4) as f32),
+                Vec3::ONE,
+                mc_cube(0.035, 0.18, 0.05),
+                leg,
+            );
+        }
+    }
+}
+
+/// The gap stopped (SHOT-ONLY): three new hurdles across it, lashed to stakes.
+fn cm_gap_stopped(world: &mut World, stopped: bool) {
+    arms_despawn(world, "Cm gap hurdle");
+    if !stopped {
+        return;
+    }
+    let x = CM_MEAD_X.0;
+    let (z0, z1) = CM_GAP_Z;
+    let n = 2;
+    for k in 0..n {
+        let a = z0 + (z1 - z0) * k as f64 / n as f64;
+        let b = z0 + (z1 - z0) * (k + 1) as f64 / n as f64;
+        cm_hurdle(
+            world,
+            &format!("Cm gap hurdle {k}"),
+            DVec3::new(x, 0.0, a - 0.1),
+            DVec3::new(x, 0.0, b + 0.1),
+            1.05,
+        );
+    }
+}
+
+/// Where Candlemas stands at a moment (SHOT-ONLY: the walks between skipped).
+struct CmSpot {
+    folk: &'static [(&'static str, DVec3)],
+    face: DVec3,
+    turned: &'static [(&'static str, DVec3)],
+    /// Out of doors in February: hats on.
+    hats: bool,
+    /// Who holds what (see [`cm_carry`]).
+    carry: &'static [(&'static str, &'static str)],
+    /// The beasts by name, where and toward what (the rest parked).
+    beasts: &'static [(&'static str, DVec3, DVec3)],
+    /// The candles: 0 none, 1 in hand and lit, the plough light on the shrine.
+    candles: u8,
+    /// The gap stopped with new hurdles.
+    stopped: bool,
+    /// The lantern: 0 on its stake unlit, 1 on its stake lit, 2 lit in the player's hand.
+    lantern: u8,
+    /// The dead ewe and the dead lamb in the fold; the dead ewe's fell on the hurdle.
+    dead: bool,
+    fell: bool,
+    me: DVec3,
+    me_face: DVec3,
+}
+
+/// Two days before: the hayward under the court oak, the player before them.
+const CM_HAYWARD_ASKS: DVec3 = DVec3::new(31.5, 0.0, 13.4);
+const CM_AT_ASKS: DVec3 = DVec3::new(29.4, 0.6, 14.8);
+
+/// Eight on Candlemas: the houses either side of the shrine's front on the green, each with
+/// a candle, the keeper at the altar's corner, the plough light on the ledge between them; the
+/// player behind the view.
+const CM_CANDLE_FOLK: &[(&str, DVec3)] = &[
+    ("Mother Agnet", DVec3::new(9.45, 0.0, 16.95)),
+    ("Cobb Marsh", DVec3::new(5.7, 0.0, 17.1)),
+    ("Orm Saddler", DVec3::new(5.45, 0.0, 16.0)),
+    ("Wenna Kell", DVec3::new(6.25, 0.0, 14.95)),
+    ("Gerda Lowe", DVec3::new(7.35, 0.0, 14.3)),
+    ("Garr Holm", DVec3::new(10.7, 0.0, 14.55)),
+    ("Corin Wainer", DVec3::new(11.5, 0.0, 15.9)),
+    ("Lark Marsh", DVec3::new(10.45, 0.0, 17.0)),
+];
+
+const CM_AT_CANDLES: CmSpot = CmSpot {
+    folk: CM_CANDLE_FOLK,
+    face: DVec3::new(8.4, 0.0, 17.2),
+    turned: &[("Mother Agnet", DVec3::new(8.5, 0.0, 14.0))],
+    hats: true,
+    carry: &[],
+    beasts: &[],
+    candles: 1,
+    stopped: false,
+    lantern: 0,
+    dead: false,
+    fell: false,
+    me: DVec3::new(8.6, 0.6, 9.4),
+    me_face: DVec3::new(8.4, 0.6, 17.2),
+};
+
+/// The hayward turned to the houses for the half-your-hay saying.
+const CM_AT_HALF_HAY: CmSpot = CmSpot {
+    turned: &[
+        ("Mother Agnet", DVec3::new(8.5, 0.0, 14.0)),
+        ("Lark Marsh", DVec3::new(7.4, 0.0, 14.6)),
+    ],
+    ..CM_AT_CANDLES
+};
+
+/// Ten, the meadow: the hayward with a stick, the reeve by them, Ostrow beside the horse still
+/// grazing, Gerda Lowe beside their ewe in lamb; the player off the view's right.
+const CM_MEAD_FOLK: &[(&str, DVec3)] = &[
+    ("Lark Marsh", DVec3::new(30.9, 0.0, 64.9)),
+    ("Corin Wainer", DVec3::new(30.2, 0.0, 63.6)),
+    ("Ostrow", DVec3::new(33.4, 0.0, 66.9)),
+    ("Gerda Lowe", DVec3::new(29.4, 0.0, 67.4)),
+];
+const CM_HORSE_AT: (DVec3, DVec3) = (DVec3::new(34.2, 0.0, 69.6), DVec3::new(35.7, 0.0, 71.2));
+const CM_HORSE_OFF: (DVec3, DVec3) = (DVec3::new(33.4, 0.0, 72.2), DVec3::new(36.6, 0.0, 72.2));
+const CM_GERDA_EWE_AT: (DVec3, DVec3) = (DVec3::new(30.1, 0.0, 68.3), DVec3::new(32.2, 0.0, 70.0));
+
+const CM_AT_MEAD: CmSpot = CmSpot {
+    folk: CM_MEAD_FOLK,
+    face: DVec3::new(31.5, 0.0, 66.0),
+    turned: &[
+        ("Lark Marsh", DVec3::new(33.4, 0.0, 66.9)),
+        ("Corin Wainer", DVec3::new(33.4, 0.0, 66.9)),
+        ("Ostrow", DVec3::new(30.9, 0.0, 64.9)),
+        ("Gerda Lowe", DVec3::new(30.1, 0.0, 68.3)),
+    ],
+    hats: true,
+    carry: &[("Lark Marsh", "stick")],
+    beasts: &[
+        ("Cm horse", CM_HORSE_AT.0, CM_HORSE_AT.1),
+        ("Cm gerda ewe", CM_GERDA_EWE_AT.0, CM_GERDA_EWE_AT.1),
+    ],
+    candles: 0,
+    stopped: false,
+    lantern: 0,
+    dead: false,
+    fell: false,
+    me: DVec3::new(38.6, 0.6, 60.2),
+    me_face: DVec3::new(33.4, 0.6, 66.9),
+};
+
+/// The horse driven off toward the gate, Ostrow turned after it; the hayward and the reeve
+/// turned to Gerda Lowe and the ewe.
+const CM_AT_DRIVEN: CmSpot = CmSpot {
+    turned: &[
+        ("Lark Marsh", DVec3::new(29.4, 0.0, 67.4)),
+        ("Corin Wainer", DVec3::new(29.4, 0.0, 67.4)),
+        ("Ostrow", DVec3::new(36.4, 0.0, 61.6)),
+        ("Gerda Lowe", DVec3::new(30.9, 0.0, 64.9)),
+    ],
+    beasts: &[
+        ("Cm horse", CM_HORSE_OFF.0, CM_HORSE_OFF.1),
+        ("Cm gerda ewe", CM_GERDA_EWE_AT.0, CM_GERDA_EWE_AT.1),
+    ],
+    ..CM_AT_MEAD
+};
+
+/// Gerda Lowe with the truss of hay in their arms, the ewe at it.
+const CM_AT_TRUSS: CmSpot = CmSpot {
+    carry: &[("Lark Marsh", "stick"), ("Gerda Lowe", "truss")],
+    turned: &[
+        ("Lark Marsh", DVec3::new(29.4, 0.0, 67.4)),
+        ("Corin Wainer", DVec3::new(29.4, 0.0, 67.4)),
+        ("Ostrow", CM_HORSE_OFF.0),
+        ("Gerda Lowe", DVec3::new(32.0, 0.0, 66.0)),
+    ],
+    beasts: &[
+        ("Cm horse", CM_HORSE_OFF.0, CM_HORSE_OFF.1),
+        (
+            "Cm gerda ewe",
+            DVec3::new(29.95, 0.0, 67.85),
+            DVec3::new(29.4, 0.0, 67.4),
+        ),
+    ],
+    ..CM_AT_MEAD
+};
+
+/// One, the gap: the hayward and Cobb Marsh either side of it in the meadow, the player
+/// behind them; the rotted stakes, Cobb's ploughed acre beyond.
+const CM_GAP_FOLK: &[(&str, DVec3)] = &[
+    ("Lark Marsh", DVec3::new(21.55, 0.0, 64.45)),
+    ("Cobb Marsh", DVec3::new(21.45, 0.0, 68.55)),
+];
+
+const CM_AT_GAP: CmSpot = CmSpot {
+    folk: CM_GAP_FOLK,
+    face: DVec3::new(20.0, 0.0, 66.5),
+    turned: &[],
+    hats: true,
+    carry: &[("Lark Marsh", "stick")],
+    beasts: &[],
+    candles: 0,
+    stopped: false,
+    lantern: 0,
+    dead: false,
+    fell: false,
+    me: DVec3::new(23.2, 0.6, 67.6),
+    me_face: DVec3::new(20.0, 0.6, 66.5),
+};
+
+/// The gap stopped: new hurdles across it, Cobb Marsh turned to the player.
+const CM_AT_STOPPED: CmSpot = CmSpot {
+    turned: &[("Cobb Marsh", DVec3::new(23.2, 0.0, 67.6))],
+    stopped: true,
+    me: DVec3::new(21.25, 0.6, 66.6),
+    me_face: DVec3::new(20.0, 0.6, 66.6),
+    ..CM_AT_GAP
+};
+
+/// Eight at night, the fold: the shepherd by the ewe whose lamb was born dead, the dead ewe
+/// and her twin under the lean-to's edge, the flock under the thatch, the lantern on its
+/// stake; the player inside the gate.
+const CM_FOLD_FOLK: &[(&str, DVec3)] = &[("Joss Arn", DVec3::new(51.35, 0.0, 65.3))];
+const CM_FLOCK: [(&str, DVec3, DVec3); 11] = [
+    (
+        "Cm ewe 0",
+        DVec3::new(52.55, 0.0, 64.15),
+        DVec3::new(53.6, 0.0, 64.6),
+    ),
+    (
+        "Cm ewe 1",
+        DVec3::new(54.1, 0.0, 63.3),
+        DVec3::new(53.0, 0.0, 63.0),
+    ),
+    (
+        "Cm ewe 2",
+        DVec3::new(54.3, 0.0, 64.6),
+        DVec3::new(53.2, 0.0, 65.0),
+    ),
+    (
+        "Cm ewe 3",
+        DVec3::new(54.0, 0.0, 66.0),
+        DVec3::new(52.8, 0.0, 65.8),
+    ),
+    (
+        "Cm ewe 4",
+        DVec3::new(54.4, 0.0, 67.0),
+        DVec3::new(53.2, 0.0, 67.0),
+    ),
+    (
+        "Cm ewe 5",
+        DVec3::new(53.3, 0.0, 62.95),
+        DVec3::new(52.0, 0.0, 63.5),
+    ),
+    (
+        "Cm ewe 6",
+        DVec3::new(50.6, 0.0, 63.9),
+        DVec3::new(51.4, 0.0, 63.4),
+    ),
+    (
+        "Cm ewe 7",
+        DVec3::new(53.4, 0.0, 66.9),
+        DVec3::new(52.6, 0.0, 66.0),
+    ),
+    (
+        "Cm ewe 8",
+        DVec3::new(50.9, 0.0, 62.95),
+        DVec3::new(51.8, 0.0, 63.4),
+    ),
+    (
+        "Cm lamb 0",
+        DVec3::new(53.55, 0.0, 63.75),
+        DVec3::new(54.1, 0.0, 63.3),
+    ),
+    (
+        "Cm lamb 1",
+        DVec3::new(53.6, 0.0, 66.45),
+        DVec3::new(54.0, 0.0, 66.0),
+    ),
+];
+const CM_TWIN_ALONE: (&str, DVec3, DVec3) = (
+    "Cm lamb 3",
+    DVec3::new(51.4, 0.0, 67.1),
+    DVec3::new(52.0, 0.0, 66.55),
+);
+const CM_TWIN_ON: (&str, DVec3, DVec3) = (
+    "Cm lamb 3",
+    DVec3::new(52.95, 0.0, 63.95),
+    DVec3::new(52.55, 0.0, 64.15),
+);
+
+const CM_FOLD_ALONE: [(&str, DVec3, DVec3); 12] = [
+    CM_FLOCK[0],
+    CM_FLOCK[1],
+    CM_FLOCK[2],
+    CM_FLOCK[3],
+    CM_FLOCK[4],
+    CM_FLOCK[5],
+    CM_FLOCK[6],
+    CM_FLOCK[7],
+    CM_FLOCK[8],
+    CM_FLOCK[9],
+    CM_FLOCK[10],
+    CM_TWIN_ALONE,
+];
+const CM_FOLD_ON: [(&str, DVec3, DVec3); 12] = [
+    CM_FLOCK[0],
+    CM_FLOCK[1],
+    CM_FLOCK[2],
+    CM_FLOCK[3],
+    CM_FLOCK[4],
+    CM_FLOCK[5],
+    CM_FLOCK[6],
+    CM_FLOCK[7],
+    CM_FLOCK[8],
+    CM_FLOCK[9],
+    CM_FLOCK[10],
+    CM_TWIN_ON,
+];
+
+const CM_AT_FOLD: CmSpot = CmSpot {
+    folk: CM_FOLD_FOLK,
+    face: DVec3::new(52.0, 0.0, 66.55),
+    turned: &[],
+    hats: true,
+    carry: &[("Joss Arn", "crook")],
+    beasts: &CM_FOLD_ALONE,
+    candles: 0,
+    stopped: false,
+    lantern: 1,
+    dead: true,
+    fell: false,
+    me: DVec3::new(49.6, 0.6, 65.9),
+    me_face: DVec3::new(51.8, 0.6, 65.6),
+};
+
+/// The twin set on: the player holding the lantern over it, the shepherd by the ewe.
+const CM_AT_LANTERN: CmSpot = CmSpot {
+    turned: &[("Joss Arn", DVec3::new(52.55, 0.0, 64.15))],
+    beasts: &CM_FOLD_ON,
+    lantern: 2,
+    me: DVec3::new(53.55, 0.6, 65.25),
+    me_face: DVec3::new(52.7, 0.6, 64.1),
+    ..CM_AT_FOLD
+};
+
+/// First light, the count: the reeve at the fold's gate with the tally, the shepherd inside
+/// by the fell on the hurdle, the hayward; the flock and its lambs, the twin on its ewe.
+const CM_COUNT_FOLK: &[(&str, DVec3)] = &[
+    ("Corin Wainer", DVec3::new(48.05, 0.0, 64.6)),
+    ("Joss Arn", DVec3::new(49.9, 0.0, 65.3)),
+    ("Lark Marsh", DVec3::new(47.75, 0.0, 66.55)),
+];
+
+const CM_AT_COUNT: CmSpot = CmSpot {
+    folk: CM_COUNT_FOLK,
+    face: DVec3::new(51.5, 0.0, 65.0),
+    turned: &[
+        ("Joss Arn", DVec3::new(48.05, 0.0, 64.6)),
+        ("Lark Marsh", DVec3::new(49.9, 0.0, 65.3)),
+    ],
+    hats: true,
+    carry: &[("Corin Wainer", "stock"), ("Joss Arn", "crook")],
+    beasts: &CM_FOLD_ON,
+    candles: 0,
+    stopped: false,
+    lantern: 0,
+    dead: false,
+    fell: true,
+    me: DVec3::new(46.6, 0.6, 65.55),
+    me_face: DVec3::new(48.05, 0.6, 64.6),
+};
+
+/// Candlemas's stations: the spot, the day and the hour of the jump.
+const CM_STATIONS: [(&CmSpot, u64, f64); 5] = [
+    (&CM_AT_CANDLES, CM_DAY, 8.02),
+    (&CM_AT_MEAD, CM_DAY, 10.02),
+    (&CM_AT_GAP, CM_DAY, 13.02),
+    (&CM_AT_FOLD, CM_DAY, 20.02),
+    (&CM_AT_COUNT, CM_DAY + 1, 7.02),
+];
+
+fn cm_api(world: &mut World, args: Value) -> Value {
+    call_api(world, "story.candlemas", args).unwrap_or(Value::Null)
+}
+
+fn cm_quiet(world: &mut World, quiet: bool) {
+    cm_api(world, json!({"act": "quiet", "quiet": quiet}));
+}
+
+/// Candlemas's words not yet said held back (or let go), to be caught one at a time.
+fn cm_hold_words(world: &mut World, hold: bool) {
+    cm_api(world, json!({"act": "hold", "hold": hold}));
+}
+
+fn cm_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        "dialogue/shared/candlemas.yarn"
+    }
+}
+
+/// What the folk at `spot` hold (SHOT-ONLY): hats out of doors; `crook` the shepherd's and
+/// `stock` the reeve's tally (see [`mc_carry`]); `stick` the hayward's long stick; `truss` a
+/// truss of hay in the arms.
+fn cm_carry(world: &mut World, spot: &CmSpot) {
+    let mut hats: Vec<(&str, String)> = Vec::new();
+    for (who, _) in spot.folk {
+        let mut what = String::new();
+        if spot.hats {
+            what.push_str("hat");
+        }
+        for (w, c) in spot.carry {
+            if w == who && matches!(*c, "crook" | "stock") {
+                what.push(' ');
+                what.push_str(c);
+            }
+        }
+        if !what.trim().is_empty() {
+            hats.push((who, what.trim().to_string()));
+        }
+    }
+    mc_carry(world, &hats);
+    arms_despawn(world, "Cm hand");
+    let haft = StandardMaterial::hex(0x5a4630).with_roughness(0.85);
+    let hay = StandardMaterial::hex(0xa89058).with_roughness(1.0);
+    let band = StandardMaterial::hex(0x6a5634).with_roughness(1.0);
+    for (who, what) in spot.carry {
+        let Some((feet, rot)) = mc_body(world, who) else {
+            continue;
+        };
+        let w = |v: Vec3| feet + (rot * v).as_dvec3();
+        let name = format!("Cm hand {who} {what}");
+        match *what {
+            "stick" => {
+                sa_rod(
+                    world,
+                    &name,
+                    w(Vec3::new(0.36, 0.02, -0.32)),
+                    w(Vec3::new(0.34, 1.5, -0.2)),
+                    0.016,
+                    haft,
+                );
+            }
+            "truss" => {
+                necro_part(
+                    world,
+                    &name,
+                    w(Vec3::new(0.0, 0.78, -0.42)),
+                    rot,
+                    Vec3::ONE,
+                    mc_cube(0.62, 0.34, 0.34),
+                    hay,
+                );
+                for (k, x) in [-0.18f32, 0.18].into_iter().enumerate() {
+                    necro_part(
+                        world,
+                        &format!("{name} band {k}"),
+                        w(Vec3::new(x, 0.78, -0.42)),
+                        rot,
+                        Vec3::ONE,
+                        mc_cube(0.04, 0.36, 0.36),
+                        band,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Everyone and everything where `spot` has them; before this round nobody and nothing.
+fn cm_put(world: &mut World, spot: &CmSpot) -> bool {
+    fence_put_player(world, spot.me, spot.me_face);
+    if case_before(world) {
+        necro_park(world, &[]);
+        mc_court(world, 0, (0, 0));
+        mc_stalls(world, false);
+        mc_carry(world, &[]);
+        return true;
+    }
+    mc_court(world, 0, (0, 0));
+    mc_stalls(world, false);
+    let keep: Vec<&str> = spot.folk.iter().map(|(n, _)| *n).collect();
+    necro_park(world, &keep);
+    for (who, at) in spot.folk {
+        let face = spot
+            .turned
+            .iter()
+            .find(|(n, _)| n == who)
+            .map_or(spot.face, |(_, f)| *f);
+        stranger_put(world, who, *at, face);
+        mc_hold(world, who, *at, face);
+    }
+    cm_carry(world, spot);
+    cm_beasts(world, spot.beasts);
+    cm_dead(world, spot.dead);
+    cm_fell(world, spot.fell);
+    cm_gap_stopped(world, spot.stopped);
+    if spot.candles > 0 {
+        cm_candles(world, spot.folk, true, true);
+    } else {
+        arms_despawn(world, "Cm candle");
+    }
+    let hand = (spot.lantern == 2).then(|| {
+        let d = (spot.me_face - spot.me).normalize_or_zero();
+        spot.me + d * 0.45 + DVec3::new(0.0, 0.2, 0.0)
+    });
+    cm_lantern(world, hand, spot.lantern > 0);
+    true
+}
+
+/// A jump (once per moment) to `hour` of `day`: the story stopped and hushed, Candlemas held
+/// till everyone's put, the sky at the hour and the season.
+fn cm_jump(world: &mut World, day: u64, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    cm_quiet(world, true);
+    cm_api(world, json!({"act": "hush"}));
+    cm_hold_words(world, false);
+    purge_pass_until(world, day as f64 * 24.0 + hour);
+    cm_sky(world, day, hour);
+    stranger_settle(world);
+}
+
+/// Two days before (once): the hayward under the oak, the player before them.
+fn cm_asking(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        necro_park(world, &[CM_HAYWARD]);
+        stranger_put(world, CM_HAYWARD, CM_HAYWARD_ASKS, CM_AT_ASKS);
+        offices_keep(world, &[CM_HAYWARD]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, CM_AT_ASKS, CM_HAYWARD_ASKS + DVec3::Y * 0.6);
+    let file = cm_file(world);
+    fence_talk(world, CM_HAYWARD, file);
+    world.resource_mut::<OfficesShot>().with = CM_HAYWARD.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Station `i`'s hour (once): the jump, everyone put there, and Candlemas let go on to reach
+/// it.
+fn cm_station(world: &mut World, i: usize) -> bool {
+    static AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let (spot, day, hour) = CM_STATIONS[i];
+    if AT.load(std::sync::atomic::Ordering::SeqCst) <= i {
+        AT.store(i + 1, std::sync::atomic::Ordering::SeqCst);
+        cm_jump(world, day, hour);
+        cm_put(world, spot);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    cm_put(world, spot);
+    cm_quiet(world, false);
+    case_show(world, None)
+}
+
+/// Everyone at `spot` once a station's reached and its barks begun: Candlemas held unless a
+/// talk is still to come.
+fn cm_at(world: &mut World, spot: &CmSpot, panel: Option<&'static str>) -> bool {
+    let pending = cm_api(world, json!({}))["pending"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if pending.is_empty() {
+        cm_quiet(world, true);
+    }
+    cm_put(world, spot);
+    case_show(world, panel)
+}
+
+/// Whether a station's talk is open at its options (everyone put at `spot`).
+fn cm_talk_open(world: &mut World, spot: &CmSpot) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    offices_hush(world);
+    cm_quiet(world, true);
+    cm_put(world, spot);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The hayward under the oak from the south-west, at eye height.
+fn cm_ask_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 1.85, 17.2), DVec3::new(31.4, 1.0, 13.5))
+}
+
+/// The shrine's front from the north: the houses either side with their candles, the keeper
+/// at the altar, the plough light on the ledge.
+fn cm_candles_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(8.6, 1.85, 11.0), DVec3::new(8.5, 0.8, 16.6))
+}
+
+/// From behind the shrine's east side: the hayward turned to the houses with their candles,
+/// the keeper by the altar.
+fn cm_half_hay_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(12.8, 1.75, 19.0), DVec3::new(8.6, 0.9, 15.6))
+}
+
+/// Close on the shrine from among the houses: the plough light on its ledge, the keeper and
+/// the hayward beside it.
+fn cm_plough_light_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(7.6, 1.45, 15.2), DVec3::new(8.7, 0.85, 17.3))
+}
+
+/// The meadow from its north-east corner by the stream: the hayward and the reeve, Ostrow and
+/// the horse, Gerda Lowe and the ewe, the south hedge and the woods beyond.
+fn cm_mead_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(38.8, 1.8, 62.6), DVec3::new(32.6, 0.95, 67.2))
+}
+
+/// Close on Gerda Lowe and the ewe from the meadow's middle.
+fn cm_ewe_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(32.0, 1.75, 66.0), DVec3::new(29.4, 0.8, 68.2))
+}
+
+/// The gap from inside the meadow, looking west over Cobb Marsh's acre.
+fn cm_gap_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(26.0, 1.8, 64.2), DVec3::new(20.0, 0.85, 66.6))
+}
+
+/// The fold by lantern light from outside its west hurdles.
+fn cm_fold_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(47.2, 2.1, 61.4), DVec3::new(52.0, 0.5, 65.2))
+}
+
+/// The dead ewe and her twin from inside the gate's side, the shepherd beyond.
+fn cm_dead_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(47.6, 1.8, 67.8), DVec3::new(51.8, 0.4, 66.3))
+}
+
+/// The fell on the hurdle from outside the fold at first light, the reeve and the shepherd
+/// beyond it.
+fn cm_fell_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(46.8, 1.5, 61.2), DVec3::new(49.6, 0.85, 64.4))
+}
+
+/// Close over the hurdles on the ewe, the twin and the lantern.
+fn cm_twin_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(50.4, 1.75, 61.9), DVec3::new(52.6, 0.45, 64.4))
+}
+
+/// The count at the fold's gate at first light, from the north-west.
+fn cm_count_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(45.4, 1.85, 61.6), DVec3::new(49.6, 0.9, 65.0))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script candlemas` (`candlemas_before`):
+/// round 77, Candlemas, under the court oak, at the shrine on R71's green, on a meadow south of
+/// R72's stream and in the lord's lambing fold beside it (SHOT-ONLY), the trees bare. Two days
+/// before, the hayward asks the player's help to put the meadow in defence. At eight every
+/// house brings a candle to the shrine, the plough light from Round 76's plough pennies among
+/// them. At ten the meadow is cried into defence: the player drives Ostrow's horse off and buys
+/// Gerda Lowe a truss of hay for their ewe in lamb. At one the player stops the gap in Cobb
+/// Marsh's stretch of the hedge with new hurdles. At eight at night in the fold a ewe has died
+/// and left a twin, another's lamb was born dead; the player holds the lantern while the
+/// shepherd ties the dead lamb's skin on the twin, and the ewe lets it suck. At first light the
+/// reeve counts one ewe short; the player was there, and the shepherd keeps their lamb of the
+/// year. Before this round nothing is set out and nobody comes.
+pub fn cm_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            sa_folk(world, editor);
+            bd_folk(world, editor);
+            hv_folk(world, editor);
+            mc_folk(world, editor);
+            mt_folk(world, editor);
+            ch_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            sa_props_base(world);
+            bd_props_base(world);
+            hv_props_base(world);
+            // Winter: the long field's strips bare, R75's chase standing, every tree bare.
+            arms_despawn(world, "Hv land strip");
+            mt_props_base(world);
+            if !before {
+                cm_props_base(world);
+            }
+            ch_winter(world);
+        }
+    };
+    let go = move |world: &mut World, ed: &mut Editor| {
+        // The editor's markers off: a dozen people.
+        ed.icons = false;
+        let hour = 10.0;
+        let day = CM_DAY - 2;
+        cm_sky(world, day, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: MT_YEAR0,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        // Michaelmas kept (SHOT-ONLY): Corin Wainer taken for reeve, Joss Arn hired as the
+        // shepherd at the fair.
+        let stations: Vec<String> = ["account", "choose", "fair", "ribbons"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::michaelmas::restore(
+            world,
+            engine_script::michaelmas::Michaelmas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                account: "found".into(),
+                owed: 4,
+                vill_paid: true,
+                reeve: CM_REEVE.into(),
+                chose: "struck".into(),
+                hired: vec![CM_SHEPHERD.into()],
+                ended: true,
+                ..Default::default()
+            },
+        );
+        // Martinmas kept (SHOT-ONLY), as in Round 76's shots: Gerda Lowe given grace till
+        // Christmas.
+        let stations: Vec<String> = ["mt_gate", "mt_rent", "mt_mart"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::martinmas::restore(
+            world,
+            engine_script::martinmas::Martinmas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                home: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                stock: 15,
+                foil: 15,
+                count: "true".into(),
+                rings: "pinfold".into(),
+                debtor: CM_POOR.into(),
+                owed: 4,
+                rent: "grace".into(),
+                share: "poor".into(),
+                ended: true,
+                ..Default::default()
+            },
+        );
+        // Christmas kept (SHOT-ONLY), as in Round 76's shots: the plough pennies paid Gerda
+        // Lowe's rent, so the pot stayed and the plough light burns at Candlemas.
+        let stations: Vec<String> = ["ch_yule", "ch_hens", "ch_dinner", "ch_plough"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::christmas::restore(
+            world,
+            engine_script::christmas::Christmas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                home: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                yule: "gerda".into(),
+                faggot: true,
+                hens: 5,
+                pennies: 1,
+                debtor: CM_POOR.into(),
+                owed: 4,
+                due: "ploughed".into(),
+                cloth: "cloth".into(),
+                second: true,
+                out: true,
+                ploughed: true,
+                ended: true,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+            "story.offices",
+            "story.arms",
+            "story.shrine_ale",
+            "story.constable",
+            "story.bounds",
+            "story.harvest",
+            "story.michaelmas",
+            "story.martinmas",
+            "story.christmas",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        for q in ["story.revenant", "story.necromancer"] {
+            let _ = call_api(world, q, json!({"act": "begin", "day": CM_DAY as i64 + 60}));
+        }
+        if let Some(mut r) = world.get_resource_mut::<engine_script::revenant::Revenant>() {
+            r.confessed_h = (day as f64 - 9.0) * 24.0 + 23.4;
+            r.righted_h = -1.0;
+        }
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        cm_api(
+            world,
+            json!({"act": "at", "stations": {
+                "cm_candles": at(DVec3::new(8.6, 0.0, 15.6)), "cm_mead": at(CM_MEAD),
+                "cm_gap": at(DVec3::new(CM_MEAD_X.0, 0.0, 66.5)), "cm_fold": at(CM_FOLD),
+                "cm_count": at(CM_FOLD)}}),
+        );
+        fence_put_player(world, CM_AT_ASKS, CM_HAYWARD_ASKS + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        cm_before_moments()
+    } else {
+        cm_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(28.6, 1.85, 17.2), DVec3::new(31.4, 1.0, 13.5)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            cm_hold_beasts(w);
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// A bark caught in the air at `spot` (Candlemas's words held once it's caught).
+fn cm_caught(world: &mut World, needle: &str, spot: &CmSpot, panel: Option<&'static str>) -> bool {
+    sa_barked(world, needle) && {
+        cm_hold_words(world, true);
+        cm_at(world, spot, panel)
+    }
+}
+
+/// The Candlemas shots' moments (round 77).
+fn cm_moments() -> Vec<LiveMoment> {
+    vec![
+        // Two days before: the hayward under the oak.
+        mc_moment!("", |w| law_clock(w) > 3.0 && cm_asking(w), cm_ask_view),
+        mc_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "About Candlemas", None))
+                    || case_since(w) > 25.0
+            },
+            cm_ask_view
+        ),
+        mc_moment!(
+            "r77_00_about_candlemas",
+            |w| case_options(w) || case_since(w) > 60.0,
+            cm_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                case_choose(w, "I'll come and help put it in defence.", None)
+                    || case_since(w) > 25.0
+            },
+            cm_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| stranger_said(w, "Bring a stick", 16.0) && case_since(w) > 1.5,
+            cm_ask_view
+        ),
+        // Candlemas, eight: the candles at the shrine.
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && cm_station(w, 0),
+            cm_candles_view
+        ),
+        mc_moment!(
+            "",
+            |w| cm_caught(
+                w,
+                "Every house a candle to the shrine",
+                &CM_AT_CANDLES,
+                None
+            ) || case_since(w) > 40.0,
+            cm_candles_view
+        ),
+        mc_moment!(
+            "r77_01_every_house_a_candle",
+            |w| case_since(w) > 0.6,
+            cm_candles_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "And the plough light", &CM_AT_CANDLES, None) || case_since(w) > 40.0
+            },
+            cm_candles_view
+        ),
+        mc_moment!(
+            "r77_02_the_plough_light",
+            |w| case_since(w) > 0.6,
+            cm_plough_light_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(
+                    w,
+                    "half your wood and half your hay",
+                    &CM_AT_HALF_HAY,
+                    Some("candlemas"),
+                ) || case_since(w) > 40.0
+            },
+            cm_candles_view
+        ),
+        mc_moment!(
+            "r77_03_half_your_hay",
+            |w| case_since(w) > 0.6,
+            cm_half_hay_view
+        ),
+        // Ten: the meadow put in defence.
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                case_since(w) > 2.0 && cm_station(w, 1)
+            },
+            cm_mead_view
+        ),
+        mc_moment!(
+            "",
+            |w| cm_caught(w, "the meadow goes into defence", &CM_AT_MEAD, None)
+                || case_since(w) > 40.0,
+            cm_mead_view
+        ),
+        mc_moment!("r77_04_into_defence", |w| case_since(w) > 0.6, cm_mead_view),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "My horse grazed it all winter", &CM_AT_MEAD, None)
+                    || case_since(w) > 40.0
+            },
+            cm_mead_view
+        ),
+        mc_moment!(
+            "r77_05_my_horse_grazed_it",
+            |w| case_since(w) > 0.6,
+            cm_mead_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                (cm_talk_open(w, &CM_AT_MEAD) && cm_at(w, &CM_AT_MEAD, Some("candlemas")))
+                    || case_since(w) > 60.0
+            },
+            cm_mead_view
+        ),
+        mc_moment!(
+            "r77_06_thats_a_big_horse",
+            |w| case_options(w) || case_since(w) > 60.0,
+            cm_mead_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, true);
+                (case_choose(w, "I'll drive it off myself.", Some(true))
+                    && cm_at(w, &CM_AT_DRIVEN, None))
+                    || case_since(w) > 25.0
+            },
+            cm_mead_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "You'll be wanting a favour", &CM_AT_DRIVEN, None)
+                    || case_since(w) > 25.0
+            },
+            cm_mead_view
+        ),
+        mc_moment!(
+            "r77_07_a_favour_of_me",
+            |w| case_since(w) > 0.6,
+            cm_mead_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "Mine stays too.", &CM_AT_DRIVEN, None) || case_since(w) > 25.0
+            },
+            cm_ewe_view
+        ),
+        mc_moment!(
+            "r77_08_mine_stays_too",
+            |w| case_since(w) > 0.6,
+            cm_ewe_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_quiet(w, false);
+                (cm_talk_open(w, &CM_AT_DRIVEN) && cm_at(w, &CM_AT_DRIVEN, None))
+                    || case_since(w) > 60.0
+            },
+            cm_ewe_view
+        ),
+        mc_moment!(
+            "r77_09_no_hay_at_home",
+            |w| case_options(w) || case_since(w) > 60.0,
+            cm_ewe_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, true);
+                (case_choose(w, "I'll buy you a truss of hay.", None)
+                    && cm_at(w, &CM_AT_TRUSS, None))
+                    || case_since(w) > 25.0
+            },
+            cm_ewe_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(
+                    w,
+                    "Your truss gets the two of them",
+                    &CM_AT_TRUSS,
+                    Some("candlemas"),
+                ) || case_since(w) > 25.0
+            },
+            cm_ewe_view
+        ),
+        mc_moment!("r77_10_your_truss", |w| case_since(w) > 0.6, cm_ewe_view),
+        // One: the gap in the meadow's hedge.
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                case_since(w) > 2.0 && cm_station(w, 2)
+            },
+            cm_gap_view
+        ),
+        mc_moment!(
+            "",
+            |w| cm_caught(w, "There's the gap where the hurdles", &CM_AT_GAP, None)
+                || case_since(w) > 40.0,
+            cm_gap_view
+        ),
+        mc_moment!("r77_11_the_gap", |w| case_since(w) > 0.6, cm_gap_view),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "The hurdles rotted.", &CM_AT_GAP, None) || case_since(w) > 40.0
+            },
+            cm_gap_view
+        ),
+        mc_moment!(
+            "r77_12_the_hurdles_rotted",
+            |w| case_since(w) > 0.6,
+            cm_gap_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                (cm_talk_open(w, &CM_AT_GAP) && cm_at(w, &CM_AT_GAP, None)) || case_since(w) > 60.0
+            },
+            cm_gap_view
+        ),
+        mc_moment!(
+            "r77_13_give_me_the_hurdles",
+            |w| case_options(w) || case_since(w) > 60.0,
+            cm_gap_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, true);
+                (case_choose(w, "Give me the hurdles.", None) && cm_at(w, &CM_AT_STOPPED, None))
+                    || case_since(w) > 25.0
+            },
+            cm_gap_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(
+                    w,
+                    "Stopped, and not by me.",
+                    &CM_AT_STOPPED,
+                    Some("candlemas"),
+                ) || case_since(w) > 25.0
+            },
+            cm_gap_view
+        ),
+        mc_moment!(
+            "r77_14_stopped_and_not_by_me",
+            |w| case_since(w) > 0.6,
+            cm_gap_view
+        ),
+        // Eight at night: the lambing fold.
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                case_since(w) > 2.0 && cm_station(w, 3)
+            },
+            cm_fold_view
+        ),
+        mc_moment!(
+            "",
+            |w| cm_caught(w, "Two ewes down tonight", &CM_AT_FOLD, None) || case_since(w) > 40.0,
+            cm_fold_view
+        ),
+        mc_moment!(
+            "r77_15_two_ewes_down",
+            |w| case_since(w) > 0.6,
+            cm_fold_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "She's gone, and left a twin.", &CM_AT_FOLD, None)
+                    || case_since(w) > 40.0
+            },
+            cm_dead_view
+        ),
+        mc_moment!("r77_16_left_a_twin", |w| case_since(w) > 0.6, cm_dead_view),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                (cm_talk_open(w, &CM_AT_FOLD) && cm_at(w, &CM_AT_FOLD, None))
+                    || case_since(w) > 60.0
+            },
+            cm_fold_view
+        ),
+        mc_moment!(
+            "r77_17_ill_hold_the_lantern",
+            |w| case_options(w) || case_since(w) > 60.0,
+            cm_fold_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, true);
+                (case_choose(w, "I'll hold the lantern.", None) && cm_at(w, &CM_AT_LANTERN, None))
+                    || case_since(w) > 25.0
+            },
+            cm_twin_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "She's let it suck.", &CM_AT_LANTERN, Some("candlemas"))
+                    || case_since(w) > 25.0
+            },
+            cm_twin_view
+        ),
+        mc_moment!(
+            "r77_18_shes_let_it_suck",
+            |w| case_since(w) > 0.6,
+            cm_twin_view
+        ),
+        // First light: the count.
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                case_since(w) > 2.0 && cm_station(w, 4)
+            },
+            cm_count_view
+        ),
+        mc_moment!(
+            "",
+            |w| cm_caught(w, "ewes on the roll at Michaelmas", &CM_AT_COUNT, None)
+                || case_since(w) > 40.0,
+            cm_count_view
+        ),
+        mc_moment!("r77_19_one_short", |w| case_since(w) > 0.6, cm_count_view),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(w, "She died lambing in the night.", &CM_AT_COUNT, None)
+                    || case_since(w) > 40.0
+            },
+            cm_count_view
+        ),
+        mc_moment!("r77_20_her_fell", |w| case_since(w) > 0.6, cm_fell_view),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                (cm_talk_open(w, &CM_AT_COUNT) && cm_at(w, &CM_AT_COUNT, None))
+                    || case_since(w) > 60.0
+            },
+            cm_count_view
+        ),
+        mc_moment!(
+            "r77_21_i_saw_her_die",
+            |w| case_options(w) || case_since(w) > 60.0,
+            cm_count_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, true);
+                (case_choose(w, "I was in the fold.", None) && cm_at(w, &CM_AT_COUNT, None))
+                    || case_since(w) > 25.0
+            },
+            cm_count_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                cm_hold_words(w, false);
+                cm_caught(
+                    w,
+                    "the shepherd has their lamb of the year",
+                    &CM_AT_COUNT,
+                    Some("candlemas"),
+                ) || case_since(w) > 25.0
+            },
+            cm_count_view
+        ),
+        mc_moment!(
+            "r77_22_the_lamb_of_the_year",
+            |w| case_since(w) > 1.0,
+            cm_count_view
+        ),
+    ]
+}
+
+/// The same places and hours before this round.
+fn cm_before_moments() -> Vec<LiveMoment> {
+    vec![
+        mc_moment!("", |w| law_clock(w) > 3.0 && cm_asking(w), cm_ask_view),
+        mc_moment!(
+            "r77b_00_nothing_about_candlemas",
+            |w| standing_greeted(w) && case_since(w) > 3.0,
+            cm_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && cm_station(w, 0),
+            cm_candles_view
+        ),
+        mc_moment!(
+            "r77b_01_the_shrine_at_eight",
+            |w| case_since(w) > 10.0,
+            cm_candles_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && cm_station(w, 1),
+            cm_mead_view
+        ),
+        mc_moment!(
+            "r77b_02_the_meadow_at_ten",
+            |w| case_since(w) > 10.0,
+            cm_mead_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && cm_station(w, 3),
+            cm_fold_view
+        ),
+        mc_moment!(
+            "r77b_03_eight_at_night",
+            |w| case_since(w) > 10.0,
+            cm_fold_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && cm_station(w, 4),
+            cm_count_view
+        ),
+        mc_moment!(
+            "r77b_04_first_light",
+            |w| case_since(w) > 10.0,
+            cm_count_view
+        ),
+    ]
+}

@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 30] = [
+    let sections: [Section; 31] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2828,6 +2828,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         mc_panel,
         mt_panel,
         ch_panel,
+        cm_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -14683,6 +14684,451 @@ fn ch_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              dead wood was taken by hook and crook; then the plough was drawn forth with ale \
              and food (Acklington; Glastonbury custumals; Bennett; Gies, after Wells; the Bodmin \
              petition; Bewley and Billingham 1296-7).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// Candlemas (Round 77): the candles at the shrine, the meadow put in defence with whatever
+/// beast stays on it, the gap in its hedge, the lambing fold ewe by ewe and lamb by lamb, and
+/// the stations from the candles to the count.
+fn cm_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::candlemas::{Candlemas, asking, defs, reeve};
+    let Some(s) = world.get_resource::<Candlemas>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.asked && !s.began && !s.ended && !asking(world)) {
+        return;
+    }
+    let reeve = reeve(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Candlemas")).response;
+    if tab.scroll_to.as_deref() == Some("candlemas") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe2, 0xe0, 0xd2);
+    let grass = Color32::from_rgb(0x6c, 0x9a, 0x50);
+    let bitten = Color32::from_rgb(0x8a, 0x7a, 0x48);
+    let hedge = Color32::from_rgb(0x3c, 0x5a, 0x30);
+    let hurdle = Color32::from_rgb(0xa8, 0x8a, 0x5a);
+    let wool = Color32::from_rgb(0xe6, 0xe0, 0xcc);
+    let horse_col = Color32::from_rgb(0x8a, 0x5a, 0x34);
+    let wax = Color32::from_rgb(0xf0, 0xc8, 0x60);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    frame(
+        Color32::from_rgb(0x0e, 0x12, 0x10),
+        Color32::from_rgb(0x50, 0x74, 0x48),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("The meadow into defence")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new("not a hoof on it from Candlemas to Lammas, and lambing in the fold")
+                    .size(12.5)
+                    .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            match s.mead() {
+                "kept" => pill(ui, "the meadow kept", ODDS_GOOD),
+                "bitten" => pill(ui, "the meadow bitten", ODDS_BAD),
+                _ if s.asked => pill(ui, "you said you'd help", grass),
+                _ => pill(ui, "the hayward is asking", theme::TEXT_DIM),
+            }
+            let horse = match s.horse.as_str() {
+                "driven" => Some(("the horse driven off", ODDS_GOOD)),
+                "pound" => Some(("the horse in the pinfold", WHEN)),
+                "left" | "passed" => Some(("the horse grazing on", ODDS_BAD)),
+                "seen" => Some(("a horse on the meadow", WHEN)),
+                _ => None,
+            };
+            let ewe = match s.ewe.as_str() {
+                "truss" => Some(("a truss of hay for the ewe", ODDS_GOOD)),
+                "verge" => Some(("the ewe on the lane verge", ODDS_GOOD)),
+                "pound" | "passed" => Some(("the ewe to the pinfold", ODDS_BAD)),
+                "seen" => Some(("a ewe with no hay", WHEN)),
+                _ => None,
+            };
+            let gap = match s.gap.as_str() {
+                "stopped" => Some(("the gap stopped", ODDS_GOOD)),
+                "presented" => Some(("the gap presented", WHEN)),
+                "left" | "passed" => Some(("the gap left open", ODDS_BAD)),
+                "seen" => Some(("a gap in the hedge", WHEN)),
+                _ => None,
+            };
+            for (t, c) in [horse, ewe, gap].into_iter().flatten() {
+                pill(ui, t, c);
+            }
+            pill(ui, &format!("reeve: {reeve}"), grass);
+        });
+        ui.label(
+            RichText::new(format!(
+                "Candlemas, day {}: the candles at the shrine at {}, the meadow put in defence \
+                 at {} with {}, the hedge at {}, the lambing fold at {} with {}, and the count \
+                 at first light.",
+                d.day,
+                engine_script::case::hour_words(d.h("candles", 8.0)),
+                engine_script::case::hour_words(d.h("mead", 10.0)),
+                d.hayward,
+                engine_script::case::hour_words(d.h("gap", 13.0)),
+                engine_script::case::hour_words(d.h("fold", 20.0)),
+                d.shepherd,
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        // The meadow as a field: its hedge along the top with the gap, and whatever beast is
+        // still on it.
+        ui.add_space(6.0);
+        let w = ui.available_width().min(360.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 64.0), egui::Sense::hover());
+        let p = ui.painter();
+        let field = egui::Rect::from_min_max(rect.min + egui::vec2(0.0, 8.0), rect.max);
+        let eaten = s.mead() == "bitten";
+        p.rect_filled(
+            field,
+            3.0,
+            if eaten { bitten } else { grass }.gamma_multiply(0.45),
+        );
+        for k in 0..28 {
+            let x = field.left() + 8.0 + (field.width() - 16.0) * (k as f32 + 0.5) / 28.0;
+            let y = field.top() + 14.0 + 26.0 * ((k * 7 % 5) as f32 / 4.0);
+            let h = if eaten && k % 3 != 0 { 2.0 } else { 6.0 };
+            p.line_segment(
+                [egui::pos2(x, y + h), egui::pos2(x + 1.0, y)],
+                egui::Stroke::new(1.2, if eaten { bitten } else { grass }),
+            );
+        }
+        let gap0 = field.left() + field.width() * 0.62;
+        let gap1 = gap0 + 30.0;
+        for (a, b) in [(field.left(), gap0), (gap1, field.right())] {
+            p.line_segment(
+                [egui::pos2(a, field.top()), egui::pos2(b, field.top())],
+                egui::Stroke::new(5.0, hedge),
+            );
+        }
+        match s.gap.as_str() {
+            "stopped" => {
+                for k in 0..4 {
+                    let x = gap0 + 3.0 + 8.0 * k as f32;
+                    p.line_segment(
+                        [
+                            egui::pos2(x, field.top() - 4.0),
+                            egui::pos2(x, field.top() + 4.0),
+                        ],
+                        egui::Stroke::new(1.5, hurdle),
+                    );
+                }
+                p.line_segment(
+                    [egui::pos2(gap0, field.top()), egui::pos2(gap1, field.top())],
+                    egui::Stroke::new(1.5, hurdle),
+                );
+            }
+            "" => {}
+            _ => {
+                p.line_segment(
+                    [egui::pos2(gap0, field.top()), egui::pos2(gap1, field.top())],
+                    egui::Stroke::new(1.0, ODDS_BAD),
+                );
+            }
+        }
+        let beast = |p: &egui::Painter, c: egui::Pos2, col: Color32| {
+            let body = egui::Rect::from_center_size(c, egui::vec2(20.0, 10.0));
+            p.rect_filled(body, 4.0, col);
+            p.circle_filled(egui::pos2(body.right() + 3.0, c.y - 3.0), 3.6, col);
+            for dx in [-7.0, -3.0, 4.0, 8.0] {
+                p.line_segment(
+                    [
+                        egui::pos2(c.x + dx, body.bottom()),
+                        egui::pos2(c.x + dx, body.bottom() + 4.0),
+                    ],
+                    egui::Stroke::new(1.5, col),
+                );
+            }
+        };
+        if matches!(s.horse.as_str(), "seen" | "left" | "passed") {
+            beast(
+                p,
+                egui::pos2(field.left() + 60.0, field.center().y + 4.0),
+                horse_col,
+            );
+        }
+        if s.ewe == "seen" {
+            beast(
+                p,
+                egui::pos2(field.left() + 120.0, field.center().y + 8.0),
+                wool,
+            );
+        }
+        // The candles, the plough light among them.
+        if s.began {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let n = d.houses.len() + usize::from(s.plough_light);
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(12.0 * n as f32 + 4.0, 22.0),
+                    egui::Sense::hover(),
+                );
+                let p = ui.painter();
+                for (k, who) in d
+                    .houses
+                    .iter()
+                    .map(String::as_str)
+                    .chain(s.plough_light.then_some("plough"))
+                    .enumerate()
+                {
+                    let x = rect.left() + 8.0 + 12.0 * k as f32;
+                    let lit = who != s.unlit;
+                    let tall = if who == "plough" { 16.0 } else { 12.0 };
+                    let body = egui::Rect::from_min_max(
+                        egui::pos2(x - 2.5, rect.bottom() - tall),
+                        egui::pos2(x + 2.5, rect.bottom()),
+                    );
+                    if lit {
+                        p.rect_filled(body, 1.0, wax.gamma_multiply(0.8));
+                        p.circle_filled(egui::pos2(x, body.top() - 3.0), 2.4, wax);
+                    } else {
+                        p.rect_stroke(
+                            body,
+                            1.0,
+                            egui::Stroke::new(1.0, theme::TEXT_DIM),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
+                let mut words = format!("{} candles blessed", n - usize::from(!s.unlit.is_empty()));
+                if s.plough_light {
+                    words.push_str(", the plough light among them");
+                }
+                if !s.unlit.is_empty() {
+                    words.push_str(&format!("; {} came without one", s.unlit));
+                }
+                ui.label(RichText::new(words).size(11.5).color(theme::TEXT_DIM));
+            });
+        }
+        // The fold: ewe by ewe and lamb by lamb, the dead ewe and the dead lamb crossed.
+        if !s.fold.is_empty() {
+            ui.add_space(4.0);
+            let ewes = d.ewes.max(1) as usize;
+            let lambs = (d.lambs + u64::from(s.fostered())) as usize;
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width().min(360.0), 40.0),
+                egui::Sense::hover(),
+            );
+            let p = ui.painter();
+            let per = ((rect.width() - 8.0) / ewes as f32).min(11.0);
+            for k in 0..ewes {
+                let c = egui::pos2(rect.left() + 6.0 + per * k as f32, rect.top() + 10.0);
+                if k + 1 == ewes {
+                    p.circle_stroke(c, 4.0, egui::Stroke::new(1.0, theme::TEXT_DIM));
+                    p.line_segment(
+                        [c + egui::vec2(-4.0, -4.0), c + egui::vec2(4.0, 4.0)],
+                        egui::Stroke::new(1.2, ODDS_BAD),
+                    );
+                } else {
+                    p.circle_filled(c, 4.0, wool);
+                }
+            }
+            for k in 0..lambs + 1 {
+                let c = egui::pos2(rect.left() + 6.0 + per * k as f32, rect.top() + 28.0);
+                if k == lambs {
+                    p.circle_stroke(c, 2.8, egui::Stroke::new(1.0, theme::TEXT_DIM));
+                    p.line_segment(
+                        [c + egui::vec2(-3.0, -3.0), c + egui::vec2(3.0, 3.0)],
+                        egui::Stroke::new(1.2, ODDS_BAD),
+                    );
+                } else {
+                    p.circle_filled(c, 2.8, wool);
+                }
+            }
+            let words = match s.fold.as_str() {
+                "lantern" | "ewe" => format!(
+                    "{} ewes and {lambs} lambs: one ewe died lambing, and her twin was set on \
+                     the ewe whose lamb was born dead",
+                    ewes - 1
+                ),
+                "home" | "passed" => format!(
+                    "{} ewes and {lambs} lambs: one ewe died lambing, and her twin with no \
+                     ewe to suck",
+                    ewes - 1
+                ),
+                _ => format!("{ewes} ewes in the fold"),
+            };
+            ui.label(RichText::new(words).size(11.5).color(theme::TEXT_DIM));
+        }
+        // The stations as a track.
+        ui.add_space(6.0);
+        let n = d.stations.len().max(1);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        let p = ui.painter();
+        let x_of = |i: usize| {
+            rect.left() + 11.0 + (rect.width() - 22.0) * i as f32 / (n.max(2) - 1) as f32
+        };
+        let y = rect.center().y;
+        p.line_segment(
+            [egui::pos2(x_of(0), y), egui::pos2(x_of(n - 1), y)],
+            egui::Stroke::new(2.0, Color32::from_rgb(0x2a, 0x40, 0x2c)),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let c = egui::pos2(x_of(i), y);
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            if reached {
+                if i > 0 {
+                    p.line_segment(
+                        [egui::pos2(x_of(i - 1), y), c],
+                        egui::Stroke::new(2.0, grass.gamma_multiply(0.7)),
+                    );
+                }
+                p.circle_filled(
+                    c,
+                    7.0,
+                    if kept {
+                        grass
+                    } else {
+                        Color32::from_rgb(0x44, 0x50, 0x40)
+                    },
+                );
+            } else {
+                p.circle_filled(c, 7.0, Color32::from_rgb(0x12, 0x18, 0x12));
+                let next = i == s.next;
+                p.circle_stroke(
+                    c,
+                    7.0,
+                    egui::Stroke::new(
+                        if next { 2.0 } else { 1.0 },
+                        if next { WHEN } else { theme::TEXT_DIM },
+                    ),
+                );
+            }
+        }
+    });
+    // Station by station.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x0e, 0x12, 0x10),
+        Color32::from_rgb(0x44, 0x5a, 0x40),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Station by station")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            let hour = engine_script::case::hour_words(st.h);
+            let what: String = match st.kind.as_str() {
+                "candles" if !s.unlit.is_empty() => {
+                    format!("every house a candle but {}", s.unlit)
+                }
+                "candles" => "every house a candle to be blessed".into(),
+                "mead" => {
+                    let horse = match s.horse.as_str() {
+                        "driven" => format!("you drove {}'s horse off", d.horse_owner),
+                        "pound" => format!("{}'s horse to the pinfold", d.horse_owner),
+                        "left" | "passed" => format!("{}'s horse grazed on", d.horse_owner),
+                        _ => "every beast off it till Lammas".into(),
+                    };
+                    match s.ewe.as_str() {
+                        "truss" => format!("{horse}; you bought {} a truss of hay", d.poor),
+                        "verge" => format!("{horse}; {}'s ewe on the lane verge", d.poor),
+                        "pound" | "passed" => format!("{horse}; {}'s ewe to the pinfold", d.poor),
+                        _ => horse,
+                    }
+                }
+                "gap" => match s.gap.as_str() {
+                    "stopped" => "you stopped it with hurdles".into(),
+                    "presented" => format!("{} presented at the next court", d.gap_house),
+                    "left" | "passed" => "left open: beasts in by night".into(),
+                    _ => "a stretch of the hedge unmended".into(),
+                },
+                "fold" => match s.fold.as_str() {
+                    "lantern" => "you held the lantern: the twin set on".into(),
+                    "ewe" => "you held the ewe: the twin set on".into(),
+                    "home" | "passed" => "the twin died".into(),
+                    _ => "a night with the ewes".into(),
+                },
+                "count" => match s.count.as_str() {
+                    "vouched" => format!("you vouched: {} had their lamb", d.shepherd),
+                    "believed" => format!("{}'s word taken", d.shepherd),
+                    "docked" => format!("{}'s lamb kept back for the ewe", d.shepherd),
+                    _ => "one ewe short on the roll".into(),
+                },
+                _ => String::new(),
+            };
+            let (mark, col) = if kept {
+                ("✔", ODDS_GOOD)
+            } else if reached {
+                ("×", theme::TEXT_DIM)
+            } else if i == s.next && s.began {
+                ("»", WHEN)
+            } else {
+                ("·", theme::TEXT_DIM)
+            };
+            let name = if reached || kept {
+                st.name.clone()
+            } else {
+                format!("{} ({hour})", st.name)
+            };
+            row(ui, mark, col, &name, &what);
+        }
+    });
+    ui.label(
+        RichText::new(
+            "The meadow was common from the hay harvest to Candlemas, then in defence till \
+             Lammas, every beast off it and the gaps stopped; lambs died in numbers in the \
+             fold, and shepherds were paid in wages, grain and lambs (Eynsham 1369 and \
+             Shifford, after Vinogradoff; Yatesbury 1309 and the bishop of Winchester's manors \
+             1235, VCH Wilts iv; Jean de Brie 1379).",
         )
         .italics()
         .size(11.5)

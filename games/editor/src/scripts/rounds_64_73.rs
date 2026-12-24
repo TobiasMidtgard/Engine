@@ -9114,7 +9114,7 @@ const SA_GREEN: DVec3 = DVec3::new(13.2, 0.0, 14.6);
 const SA_GREEN_SIZE: (f64, f64) = (13.4, 11.6);
 /// The shrine on the green's west edge, its thatch letting the rain in (SHOT-ONLY); Mother
 /// Agnet beside it and the player before her.
-const SA_SHRINE: DVec3 = DVec3::new(8.4, 0.0, 17.6);
+pub(super) const SA_SHRINE: DVec3 = DVec3::new(8.4, 0.0, 17.6);
 const SA_AGNET_SHRINE: DVec3 = DVec3::new(11.05, 0.0, 16.1);
 const SA_AT_SHRINE: DVec3 = DVec3::new(10.0, 0.6, 15.15);
 /// The ale's trestle on the green's north edge, the barrels behind it, the wardens.
