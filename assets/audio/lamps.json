@@ -190,6 +190,161 @@
      "rms": 0.01768
     }
    ]
+  },
+  {
+   "species": "wick_light",
+   "calls": [
+    "wick_light"
+   ],
+   "file": "audio/foley/lamps/craigsmith_wick_light_481838.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.56,
+     "end": 1.49,
+     "rms": 0.048179
+    },
+    {
+     "start": 1.94,
+     "end": 2.87,
+     "rms": 0.046969
+    },
+    {
+     "start": 3.82,
+     "end": 4.75,
+     "rms": 0.048879
+    },
+    {
+     "start": 5.83,
+     "end": 6.76,
+     "rms": 0.050071
+    },
+    {
+     "start": 7.27,
+     "end": 8.2,
+     "rms": 0.04811
+    },
+    {
+     "start": 8.65,
+     "end": 9.58,
+     "rms": 0.045721
+    },
+    {
+     "start": 10.53,
+     "end": 11.46,
+     "rms": 0.049095
+    },
+    {
+     "start": 12.53,
+     "end": 13.46,
+     "rms": 0.050392
+    }
+   ]
+  },
+  {
+   "species": "wick_light",
+   "calls": [
+    "wick_light"
+   ],
+   "file": "audio/foley/lamps/tim_kahn_wick_light_193300.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 2.0,
+     "rms": 0.068474
+    }
+   ]
+  },
+  {
+   "species": "pole_tap",
+   "calls": [
+    "pole_tap"
+   ],
+   "file": "audio/foley/lamps/jack_freedom5712_pole_tap_365164.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 0.85,
+     "rms": 0.072183
+    },
+    {
+     "start": 2.0,
+     "end": 2.7,
+     "rms": 0.079104
+    },
+    {
+     "start": 4.27,
+     "end": 4.85,
+     "rms": 0.072937
+    },
+    {
+     "start": 5.7,
+     "end": 6.3,
+     "rms": 0.074624
+    }
+   ]
+  },
+  {
+   "species": "pole_tap",
+   "calls": [
+    "pole_tap"
+   ],
+   "file": "audio/foley/lamps/micher_pole_tap_724962.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 13.54,
+     "end": 14.16,
+     "rms": 0.11911
+    },
+    {
+     "start": 19.45,
+     "end": 19.81,
+     "rms": 0.117682
+    },
+    {
+     "start": 20.7,
+     "end": 21.14,
+     "rms": 0.135344
+    },
+    {
+     "start": 22.26,
+     "end": 22.62,
+     "rms": 0.10196
+    },
+    {
+     "start": 23.54,
+     "end": 23.9,
+     "rms": 0.107563
+    },
+    {
+     "start": 24.75,
+     "end": 25.38,
+     "rms": 0.079377
+    },
+    {
+     "start": 25.33,
+     "end": 25.96,
+     "rms": 0.125693
+    },
+    {
+     "start": 26.57,
+     "end": 27.06,
+     "rms": 0.111763
+    },
+    {
+     "start": 27.54,
+     "end": 27.98,
+     "rms": 0.116696
+    },
+    {
+     "start": 29.42,
+     "end": 29.97,
+     "rms": 0.119548
+    }
+   ]
   }
  ]
 }

@@ -13457,3 +13457,53 @@ sha256 = "9e2b04aaea29bef3bf7a020c9cef175758709252716b7ff2bb42da0a07fa1866"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/InspectorJ/sounds/416967/"
 author = "InspectorJ"
+
+# More takes for lamplighters, shop boards, retching, falling trees and whistling rockets
+# Variety (wick_light): Matches struck and flaring, many takes.
+[[file]]
+path = "audio/foley/lamps/craigsmith_wick_light_481838.ogg"
+url = "https://cdn.freesound.org/previews/481/481838_2524442-hq.ogg"
+sha256 = "6f785e4c0daece34b5325fe5d6deb2422506e40d3e7751aabbfaa7efcb5ba7bd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481838/"
+author = "craigsmith"
+# Variety (wick_light): A match struck and flaring close up.
+[[file]]
+path = "audio/foley/lamps/tim_kahn_wick_light_193300.ogg"
+url = "https://cdn.freesound.org/previews/193/193300_7037-hq.ogg"
+sha256 = "a41d0b8254f82b76fb6250d2fd000f85fe56eab4d1099b66c793d401103e58ab"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/tim.kahn/sounds/193300/"
+author = "tim.kahn"
+# Variety (pole_tap): Wood striking metal, several hits.
+[[file]]
+path = "audio/foley/lamps/micher_pole_tap_724962.ogg"
+url = "https://cdn.freesound.org/previews/724/724962_13086179-hq.ogg"
+sha256 = "42437e7b01e9456e3ca44617bc56b5e7a7aa452f8a2ac43a59ef192f4d22b1e3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/MICHER./sounds/724962/"
+author = "MICHER."
+# Variety (pole_tap): A wooden staff striking a metal door.
+[[file]]
+path = "audio/foley/lamps/jack_freedom5712_pole_tap_365164.ogg"
+url = "https://cdn.freesound.org/previews/365/365164_6042850-hq.ogg"
+sha256 = "632675c0482adcc43fa246ad15ab6dd52c386cc8793785d115e6ca375c6cd333"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Jack_Freedom5712/sounds/365164/"
+author = "Jack_Freedom5712"
+# Variety (board_down): Wooden boards set down and knocked, several takes.
+[[file]]
+path = "audio/foley/shops/alec_mackay_board_down_463651.ogg"
+url = "https://cdn.freesound.org/previews/463/463651_6551032-hq.ogg"
+sha256 = "b3d724b6f06db2103a1ad42601291e138c007759353605160e5c3b8a47419769"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alec_mackay/sounds/463651/"
+author = "alec_mackay"
+# Variety (firework_whistle): A rocket whistling as it goes up.
+[[file]]
+path = "audio/foley/fireworks/timoschmied_firework_whistle_530972.ogg"
+url = "https://cdn.freesound.org/previews/530/530972_4424897-hq.ogg"
+sha256 = "4478162e5a349fb6b048d8fd96c34bab7710740b0feb1a203342debe9ad8343a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TimoSchmied/sounds/530972/"
+author = "TimoSchmied"

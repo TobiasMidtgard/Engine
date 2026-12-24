@@ -235,6 +235,21 @@
      "rms": 0.13237
     }
    ]
+  },
+  {
+   "species": "firework_whistle",
+   "calls": [
+    "firework_whistle"
+   ],
+   "file": "audio/foley/fireworks/timoschmied_firework_whistle_530972.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.4,
+     "rms": 0.094604
+    }
+   ]
   }
  ]
 }
