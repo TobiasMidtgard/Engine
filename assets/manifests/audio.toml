@@ -14677,3 +14677,240 @@ sha256 = "7d158a57f6658632c9965cc8aef514c7e377a6b0c7eefa6497074c1d83303782"
 license = "CC0-1.0"
 source = "https://freesound.org/people/amanda.polito/sounds/444462/"
 author = "amanda.polito"
+
+# More takes for rolls, rope throws, thrown stones, snapping strings, disgust, sighs, bows, guns, falling trees, shivers, snores, candles and gates
+# Variety (roll): Body rolls on a floor with clothing rustle.
+[[file]]
+path = "audio/foley/traversal/craigsmith_roll_438307.ogg"
+url = "https://cdn.freesound.org/previews/438/438307_2524442-hq.ogg"
+sha256 = "9e5b3060633c3c744de3a967ab20ee49b781f753f7f4f8fc0f1cbfec72bb6900"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438307/"
+author = "craigsmith"
+# Variety (roll): Body falls and rolls on dirt.
+[[file]]
+path = "audio/foley/traversal/craigsmith_roll_438303.ogg"
+url = "https://cdn.freesound.org/previews/438/438303_2524442-hq.ogg"
+sha256 = "0d888628d1ba332762f5f1f7a45d7a67fc08d355c539986f5e861603f2a0755a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438303/"
+author = "craigsmith"
+# Variety (launch): A braided climbing rope swung, whoosh.
+[[file]]
+path = "audio/foley/traversal/benboncan_launch_77936.ogg"
+url = "https://cdn.freesound.org/previews/77/77936_634166-hq.ogg"
+sha256 = "546cce77ac8e7edbd96523f64cbf7ce16a48d74e86d2f0ab30f02d9696f9f3cb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77936/"
+author = "Benboncan"
+# Variety (launch): A rope flung around, swish.
+[[file]]
+path = "audio/foley/traversal/ssierra1202_launch_391968.ogg"
+url = "https://cdn.freesound.org/previews/391/391968_6450069-hq.ogg"
+sha256 = "c7db18d3755c2d7563d275d690d65f7819784b902206bc1be9b59da981a55c47"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ssierra1202/sounds/391968/"
+author = "ssierra1202"
+# Variety (launch): A light rope whoosh, close.
+[[file]]
+path = "audio/foley/traversal/nox_sound_launch_473583.ogg"
+url = "https://cdn.freesound.org/previews/473/473583_9250976-hq.ogg"
+sha256 = "9db5ffbede7df0a8d10f364247ea11f3f593a8f53cd6cc50e789b5997c7d7605"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nox_Sound/sounds/473583/"
+author = "Nox_Sound"
+# Variety (stone_wood): Rocks and wood scraps thrown into a wooden drawer.
+[[file]]
+path = "audio/foley/stealth/noisecollector_stone_wood_63722.ogg"
+url = "https://cdn.freesound.org/previews/63/63722_4948-hq.ogg"
+sha256 = "6ad6484a6c193c08fa7deb8f216dcf5f32e05071e75347bddd4ede1b6ef6fc92"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/NoiseCollector/sounds/63722/"
+author = "NoiseCollector"
+# Variety (stone_wood): A thrown rock hitting a wooden house.
+[[file]]
+path = "audio/foley/stealth/tdude9000_stone_wood_138306.ogg"
+url = "https://cdn.freesound.org/previews/138/138306_2531092-hq.ogg"
+sha256 = "6381242819da21c69824fc37eb287e3b5c803eb1fe50e8194313dc9f20d8ca26"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tdude9000/sounds/138306/"
+author = "Tdude9000"
+# Variety (stone_wood): Pebbles dropped on a wooden bench.
+[[file]]
+path = "audio/foley/stealth/tomerbe_stone_wood_546138.ogg"
+url = "https://cdn.freesound.org/previews/546/546138_378431-hq.ogg"
+sha256 = "647baca18dc655e3c16065c06917351744047673feb8ca89b5ededdc497e2595"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/tomerbe/sounds/546138/"
+author = "tomerbe"
+# Variety (stone_wood): A small rock hitting wood.
+# Variety (string_snap): A guitar string snapping.
+[[file]]
+path = "audio/foley/tending/juskiddink_string_snap_58491.ogg"
+url = "https://cdn.freesound.org/previews/58/58491_649468-hq.ogg"
+sha256 = "73ba3cf456d393307ccae3206564b19a9461a9e61f391478cddd4ef40f7fd6bd"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/58491/"
+author = "juskiddink"
+# Variety (string_snap): A rope breaking under tension.
+[[file]]
+path = "audio/foley/tending/checholio_string_snap_443833.ogg"
+url = "https://cdn.freesound.org/previews/443/443833_9184212-hq.ogg"
+sha256 = "a8162e2cc8d54b98136a7a1d2ffe60d27e10c460beb26bad319614b61e897b61"
+license = "CC0-1.0"
+source = "https://freesound.org/people/checholio/sounds/443833/"
+author = "checholio"
+# Variety (disgust_f): A woman's wordless disgusted sounds.
+[[file]]
+path = "audio/foley/trifles/suddendice_disgust_f_572057.ogg"
+url = "https://cdn.freesound.org/previews/572/572057_11464399-hq.ogg"
+sha256 = "734572fef2628f167a85352871bf44644a7eca5f471237e43bbaaf8eb36601f0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SuddenDice/sounds/572057/"
+author = "SuddenDice"
+# Variety (disgust_f): A woman's wordless disgusted sounds, second voice.
+[[file]]
+path = "audio/foley/trifles/suddendice_disgust_f_568735.ogg"
+url = "https://cdn.freesound.org/previews/568/568735_11464399-hq.ogg"
+sha256 = "582a065642592553b8e34f5c27d54c9d267040c66856e322f765983da1aaa90c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SuddenDice/sounds/568735/"
+author = "SuddenDice"
+# Variety (relief): A man groaning and sighing.
+[[file]]
+path = "audio/foley/needs/purplereptar_relief_449438.ogg"
+url = "https://cdn.freesound.org/previews/449/449438_7769478-hq.ogg"
+sha256 = "6da8a49fc614d2a4ad866a5e73f0a379d174d949132fc6ea30621e08e44955cc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/purplereptar/sounds/449438/"
+author = "purplereptar"
+# Variety (relief): A man's wordless relieved sighs.
+[[file]]
+path = "audio/foley/needs/suddendice_relief_558519.ogg"
+url = "https://cdn.freesound.org/previews/558/558519_11464399-hq.ogg"
+sha256 = "f0c200bb7efdf596bb857563fa9d46d524d7e0dbb8356880f9f9ad0edc12998a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SuddenDice/sounds/558519/"
+author = "SuddenDice"
+# Variety (relief): A deep sigh and exhale.
+[[file]]
+path = "audio/foley/needs/reitanna_relief_351160.ogg"
+url = "https://cdn.freesound.org/previews/351/351160_950925-hq.ogg"
+sha256 = "bcf49ea91c58c3ae7ea30290caf742da1919ab94c96903cba6ff4f69b34c9c42"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/351160/"
+author = "Reitanna"
+# Variety (bow_draw): A bow string pulled and stretched.
+[[file]]
+path = "audio/foley/shots/eminyildirim_bow_draw_536067.ogg"
+url = "https://cdn.freesound.org/previews/536/536067_10912485-hq.ogg"
+sha256 = "b36270a0087f4cc78f013f7c654ae9cbc372bb5e551b12373ebd391c5da08bf6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/536067/"
+author = "EminYILDIRIM"
+# Variety (reload): An old single-shot rifle handled.
+[[file]]
+path = "audio/foley/shots/moneybags_anon_reload_620934.ogg"
+url = "https://cdn.freesound.org/previews/620/620934_13743365-hq.ogg"
+sha256 = "4a2807aee50889b729a3cc59c28e94bdaa10bbe2c9e4dde25ccec7835ea33a72"
+license = "CC0-1.0"
+source = "https://freesound.org/people/moneybags-anon/sounds/620934/"
+author = "moneybags-anon"
+# Variety (reload): A rifle handled and its action worked.
+[[file]]
+path = "audio/foley/shots/craigsmith_reload_486075.ogg"
+url = "https://cdn.freesound.org/previews/486/486075_2524442-hq.ogg"
+sha256 = "f56c7952fab9cdff2430c98c181e6997e156969d2ea14745428fc0d6fb992298"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/486075/"
+author = "craigsmith"
+# Variety (bullet_hit): A steel shot hitting a wooden fence.
+# Variety (tree_crash): A tree chopped down, falling.
+# Variety (tree_crash): A cut tree cracking and falling.
+[[file]]
+path = "audio/foley/falls/craigsmith_tree_crash_486262.ogg"
+url = "https://cdn.freesound.org/previews/486/486262_2524442-hq.ogg"
+sha256 = "65822f4ca115f98e196371b9b3460dda523d72fbc383324b8e94bfb9fee75c0f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/486262/"
+author = "craigsmith"
+# Variety (shiver_m): Teeth chattering from the cold.
+[[file]]
+path = "audio/foley/needs/rehanjo_shiver_m_593621.ogg"
+url = "https://cdn.freesound.org/previews/593/593621_12589944-hq.ogg"
+sha256 = "7ab96182853abda034e810431563b3ed332becc9eb4a7d8e2a4277ab56e0f7bf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rehanjo/sounds/593621/"
+author = "Rehanjo"
+# Variety (shiver_m): Teeth chattering.
+[[file]]
+path = "audio/foley/needs/danlucaz_shiver_m_517676.ogg"
+url = "https://cdn.freesound.org/previews/517/517676_9996727-hq.ogg"
+sha256 = "3e68b5ab921cbbf0e173518271cf9b827c77eac4649df2668194f1d3f37c3b71"
+license = "CC0-1.0"
+source = "https://freesound.org/people/danlucaz/sounds/517676/"
+author = "danlucaz"
+# Variety (snore_deep): A man snoring heavily.
+[[file]]
+path = "audio/foley/sleepers/jianchri_snore_deep_413721.ogg"
+url = "https://cdn.freesound.org/previews/413/413721_339123-hq.ogg"
+sha256 = "15265eaa0af2f26a9431447890c8ed8a2e0b61b8dc1588fa69807738b1ddb09d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jianchri/sounds/413721/"
+author = "jianchri"
+# Variety (snore_deep): A man snoring.
+[[file]]
+path = "audio/foley/sleepers/apheo_snore_deep_414556.ogg"
+url = "https://cdn.freesound.org/previews/414/414556_2456794-hq.ogg"
+sha256 = "f4a6268f199fe44205bc4a4a221ff9f4aa9525674c3fe9f9ab620460324c664f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Apheo/sounds/414556/"
+author = "Apheo"
+# Variety (snore_deep): A man snoring very loudly.
+[[file]]
+path = "audio/foley/sleepers/cndk_snore_deep_474187.ogg"
+url = "https://cdn.freesound.org/previews/474/474187_9492451-hq.ogg"
+sha256 = "4c9b7f416571d0923d383d505b9ef069f2984160f26b5579e6a2dc50ee3cb23b"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CNDK/sounds/474187/"
+author = "CNDK"
+# Variety (candle_blow): A candle blown out, four times.
+[[file]]
+path = "audio/foley/stealth/peridactyloptrix_candle_blow_204531.ogg"
+url = "https://cdn.freesound.org/previews/204/204531_2737063-hq.ogg"
+sha256 = "99a72b737d2f8c5cf81dd42b73bbc80669e288642a48cd8152dde43cdf46ce5f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/peridactyloptrix/sounds/204531/"
+author = "peridactyloptrix"
+# Variety (candle_blow): Blowing out a candle.
+[[file]]
+path = "audio/foley/stealth/tlcolbe_candle_blow_406642.ogg"
+url = "https://cdn.freesound.org/previews/406/406642_6660506-hq.ogg"
+sha256 = "7bd33792e22dbaebcfa8e044273151a567ed065402169ba71a03c4afb4421976"
+license = "CC0-1.0"
+source = "https://freesound.org/people/tlcolbe/sounds/406642/"
+author = "tlcolbe"
+# Variety (gate_slam): A metal gate thrown shut.
+[[file]]
+path = "audio/foley/gates/suz_soundcreations_gate_slam_192097.ogg"
+url = "https://cdn.freesound.org/previews/192/192097_3008184-hq.ogg"
+sha256 = "8c21f78118213ad4207cd6f932e1a422f1db2fefafa0d8742a0c241914332815"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Suz_Soundcreations/sounds/192097/"
+author = "Suz_Soundcreations"
+# Variety (gate_slam): A large metal gate squealing and slamming shut.
+[[file]]
+path = "audio/foley/gates/fartmuffin_gate_slam_571419.ogg"
+url = "https://cdn.freesound.org/previews/571/571419_10643288-hq.ogg"
+sha256 = "e953ecc4046bbcdead15cd14c50f8ef4c776121cba292905ecfa0dde083dae08"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FartMuffin/sounds/571419/"
+author = "FartMuffin"
+# Variety (gate_slam): A rusty gate closed fast, hard impacts.
+[[file]]
+path = "audio/foley/gates/delonow_gate_slam_491071.ogg"
+url = "https://cdn.freesound.org/previews/491/491071_10602522-hq.ogg"
+sha256 = "9f9547c61672f2fa5ef87092dbdd035233ece5e7179f24ac4c3adc79a894a811"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DelonOW/sounds/491071/"
+author = "DelonOW"

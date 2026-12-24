@@ -504,6 +504,106 @@
      "rms": 0.061072
     }
    ]
+  },
+  {
+   "species": "disgust_f",
+   "calls": [
+    "disgust_f"
+   ],
+   "file": "audio/foley/trifles/suddendice_disgust_f_572057.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 4.69,
+     "end": 5.68,
+     "rms": 0.061787
+    },
+    {
+     "start": 9.08,
+     "end": 9.98,
+     "rms": 0.080588
+    },
+    {
+     "start": 10.85,
+     "end": 11.46,
+     "rms": 0.114133
+    },
+    {
+     "start": 11.58,
+     "end": 12.19,
+     "rms": 0.049417
+    },
+    {
+     "start": 12.94,
+     "end": 13.53,
+     "rms": 0.076507
+    },
+    {
+     "start": 14.12,
+     "end": 14.85,
+     "rms": 0.083589
+    },
+    {
+     "start": 15.44,
+     "end": 16.43,
+     "rms": 0.100439
+    },
+    {
+     "start": 17.2,
+     "end": 18.09,
+     "rms": 0.067047
+    }
+   ]
+  },
+  {
+   "species": "disgust_f",
+   "calls": [
+    "disgust_f"
+   ],
+   "file": "audio/foley/trifles/suddendice_disgust_f_568735.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.23,
+     "end": 1.12,
+     "rms": 0.065536
+    },
+    {
+     "start": 1.68,
+     "end": 2.39,
+     "rms": 0.065579
+    },
+    {
+     "start": 2.43,
+     "end": 3.63,
+     "rms": 0.101962
+    },
+    {
+     "start": 6.41,
+     "end": 7.23,
+     "rms": 0.077688
+    },
+    {
+     "start": 7.75,
+     "end": 8.72,
+     "rms": 0.179775
+    },
+    {
+     "start": 8.87,
+     "end": 9.47,
+     "rms": 0.05442
+    },
+    {
+     "start": 9.73,
+     "end": 10.52,
+     "rms": 0.154528
+    },
+    {
+     "start": 11.57,
+     "end": 12.46,
+     "rms": 0.079126
+    }
+   ]
   }
  ]
 }

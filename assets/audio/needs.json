@@ -940,6 +940,131 @@
      "rms": 0.029959
     }
    ]
+  },
+  {
+   "species": "relief",
+   "calls": [
+    "relief"
+   ],
+   "file": "audio/foley/needs/purplereptar_relief_449438.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 2.1,
+     "rms": 0.015805
+    },
+    {
+     "start": 13.3,
+     "end": 15.3,
+     "rms": 0.027983
+    },
+    {
+     "start": 16.5,
+     "end": 19.5,
+     "rms": 0.019615
+    }
+   ]
+  },
+  {
+   "species": "relief",
+   "calls": [
+    "relief"
+   ],
+   "file": "audio/foley/needs/suddendice_relief_558519.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.23,
+     "end": 1.48,
+     "rms": 0.077549
+    },
+    {
+     "start": 2.82,
+     "end": 3.61,
+     "rms": 0.078408
+    },
+    {
+     "start": 4.86,
+     "end": 6.91,
+     "rms": 0.09422
+    },
+    {
+     "start": 8.87,
+     "end": 9.79,
+     "rms": 0.059794
+    },
+    {
+     "start": 11.03,
+     "end": 12.0,
+     "rms": 0.096954
+    }
+   ]
+  },
+  {
+   "species": "relief",
+   "calls": [
+    "relief"
+   ],
+   "file": "audio/foley/needs/reitanna_relief_351160.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.75,
+     "rms": 0.014728
+    }
+   ]
+  },
+  {
+   "species": "shiver_m",
+   "calls": [
+    "shiver_m"
+   ],
+   "file": "audio/foley/needs/rehanjo_shiver_m_593621.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.4,
+     "rms": 0.010541
+    },
+    {
+     "start": 1.5,
+     "end": 2.9,
+     "rms": 0.006389
+    },
+    {
+     "start": 3.0,
+     "end": 4.4,
+     "rms": 0.005038
+    },
+    {
+     "start": 4.5,
+     "end": 5.9,
+     "rms": 0.006738
+    },
+    {
+     "start": 6.0,
+     "end": 7.4,
+     "rms": 0.010395
+    }
+   ]
+  },
+  {
+   "species": "shiver_m",
+   "calls": [
+    "shiver_m"
+   ],
+   "file": "audio/foley/needs/danlucaz_shiver_m_517676.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.1,
+     "rms": 0.070166
+    }
+   ]
   }
  ]
 }

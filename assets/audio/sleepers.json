@@ -310,6 +310,51 @@
      "rms": 0.004845
     }
    ]
+  },
+  {
+   "species": "snore_deep",
+   "calls": [
+    "snore_deep"
+   ],
+   "file": "audio/foley/sleepers/jianchri_snore_deep_413721.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 19.5,
+     "end": 63.7,
+     "rms": 0.016013
+    }
+   ]
+  },
+  {
+   "species": "snore_deep",
+   "calls": [
+    "snore_deep"
+   ],
+   "file": "audio/foley/sleepers/apheo_snore_deep_414556.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 15.0,
+     "end": 33.9,
+     "rms": 0.058468
+    }
+   ]
+  },
+  {
+   "species": "snore_deep",
+   "calls": [
+    "snore_deep"
+   ],
+   "file": "audio/foley/sleepers/cndk_snore_deep_474187.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 10.2,
+     "rms": 0.081598
+    }
+   ]
   }
  ]
 }

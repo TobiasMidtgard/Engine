@@ -415,6 +415,56 @@
      "rms": 0.1292
     }
    ]
+  },
+  {
+   "species": "gate_slam",
+   "calls": [
+    "gate_slam"
+   ],
+   "file": "audio/foley/gates/suz_soundcreations_gate_slam_192097.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.6,
+     "rms": 0.079636
+    },
+    {
+     "start": 6.5,
+     "end": 8.0,
+     "rms": 0.072792
+    }
+   ]
+  },
+  {
+   "species": "gate_slam",
+   "calls": [
+    "gate_slam"
+   ],
+   "file": "audio/foley/gates/fartmuffin_gate_slam_571419.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.989,
+     "rms": 0.075631
+    }
+   ]
+  },
+  {
+   "species": "gate_slam",
+   "calls": [
+    "gate_slam"
+   ],
+   "file": "audio/foley/gates/delonow_gate_slam_491071.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.3,
+     "end": 3.98,
+     "rms": 0.122643
+    }
+   ]
   }
  ]
 }

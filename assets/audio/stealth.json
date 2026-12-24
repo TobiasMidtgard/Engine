@@ -764,6 +764,156 @@
      "rms": 0.133742
     }
    ]
+  },
+  {
+   "species": "stone_wood",
+   "calls": [
+    "stone_wood"
+   ],
+   "file": "audio/foley/stealth/noisecollector_stone_wood_63722.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 2.72,
+     "end": 3.86,
+     "rms": 0.127678
+    },
+    {
+     "start": 5.74,
+     "end": 6.19,
+     "rms": 0.125656
+    },
+    {
+     "start": 7.33,
+     "end": 8.37,
+     "rms": 0.056524
+    },
+    {
+     "start": 8.9,
+     "end": 10.02,
+     "rms": 0.079721
+    },
+    {
+     "start": 10.16,
+     "end": 11.39,
+     "rms": 0.070804
+    },
+    {
+     "start": 15.09,
+     "end": 16.06,
+     "rms": 0.050811
+    },
+    {
+     "start": 19.91,
+     "end": 20.98,
+     "rms": 0.174498
+    },
+    {
+     "start": 20.87,
+     "end": 22.1,
+     "rms": 0.185228
+    },
+    {
+     "start": 34.39,
+     "end": 34.83,
+     "rms": 0.084151
+    },
+    {
+     "start": 43.91,
+     "end": 44.35,
+     "rms": 0.121705
+    }
+   ]
+  },
+  {
+   "species": "stone_wood",
+   "calls": [
+    "stone_wood"
+   ],
+   "file": "audio/foley/stealth/tdude9000_stone_wood_138306.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.52,
+     "rms": 0.078104
+    }
+   ]
+  },
+  {
+   "species": "stone_wood",
+   "calls": [
+    "stone_wood"
+   ],
+   "file": "audio/foley/stealth/tomerbe_stone_wood_546138.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.17,
+     "end": 0.62,
+     "rms": 0.112546
+    },
+    {
+     "start": 3.41,
+     "end": 4.1,
+     "rms": 0.075532
+    },
+    {
+     "start": 8.12,
+     "end": 9.15,
+     "rms": 0.121716
+    },
+    {
+     "start": 9.63,
+     "end": 10.66,
+     "rms": 0.101684
+    }
+   ]
+  },
+  {
+   "species": "candle_blow",
+   "calls": [
+    "candle_blow"
+   ],
+   "file": "audio/foley/stealth/peridactyloptrix_candle_blow_204531.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.4,
+     "rms": 0.007909
+    },
+    {
+     "start": 2.75,
+     "end": 3.6,
+     "rms": 0.008076
+    },
+    {
+     "start": 6.05,
+     "end": 7.0,
+     "rms": 0.009179
+    },
+    {
+     "start": 8.25,
+     "end": 9.2,
+     "rms": 0.006894
+    }
+   ]
+  },
+  {
+   "species": "candle_blow",
+   "calls": [
+    "candle_blow"
+   ],
+   "file": "audio/foley/stealth/tlcolbe_candle_blow_406642.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.25,
+     "end": 2.9,
+     "rms": 0.001501
+    }
+   ]
   }
  ]
 }

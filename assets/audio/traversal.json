@@ -813,6 +813,161 @@
      "snr": 29.4
     }
    ]
+  },
+  {
+   "species": "roll",
+   "calls": [
+    "roll"
+   ],
+   "file": "audio/foley/traversal/craigsmith_roll_438307.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.89,
+     "rms": 0.041369
+    },
+    {
+     "start": 2.37,
+     "end": 3.32,
+     "rms": 0.028832
+    },
+    {
+     "start": 4.88,
+     "end": 6.04,
+     "rms": 0.026354
+    },
+    {
+     "start": 6.8,
+     "end": 8.16,
+     "rms": 0.032641
+    },
+    {
+     "start": 9.34,
+     "end": 10.78,
+     "rms": 0.026913
+    },
+    {
+     "start": 12.12,
+     "end": 13.19,
+     "rms": 0.033233
+    },
+    {
+     "start": 14.65,
+     "end": 15.82,
+     "rms": 0.026688
+    },
+    {
+     "start": 16.56,
+     "end": 17.7,
+     "rms": 0.023959
+    },
+    {
+     "start": 20.42,
+     "end": 21.97,
+     "rms": 0.03092
+    },
+    {
+     "start": 23.18,
+     "end": 24.39,
+     "rms": 0.031102
+    }
+   ]
+  },
+  {
+   "species": "roll",
+   "calls": [
+    "roll"
+   ],
+   "file": "audio/foley/traversal/craigsmith_roll_438303.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.34,
+     "end": 1.46,
+     "rms": 0.054807
+    },
+    {
+     "start": 54.42,
+     "end": 56.07,
+     "rms": 0.038504
+    },
+    {
+     "start": 60.15,
+     "end": 61.8,
+     "rms": 0.052994
+    },
+    {
+     "start": 62.34,
+     "end": 63.99,
+     "rms": 0.035989
+    },
+    {
+     "start": 68.07,
+     "end": 69.72,
+     "rms": 0.056262
+    },
+    {
+     "start": 70.26,
+     "end": 71.91,
+     "rms": 0.036632
+    },
+    {
+     "start": 78.19,
+     "end": 79.84,
+     "rms": 0.036346
+    },
+    {
+     "start": 83.92,
+     "end": 85.57,
+     "rms": 0.053657
+    }
+   ]
+  },
+  {
+   "species": "launch",
+   "calls": [
+    "launch"
+   ],
+   "file": "audio/foley/traversal/benboncan_launch_77936.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 1.15,
+     "rms": 0.082015
+    }
+   ]
+  },
+  {
+   "species": "launch",
+   "calls": [
+    "launch"
+   ],
+   "file": "audio/foley/traversal/ssierra1202_launch_391968.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 2.05,
+     "rms": 0.018792
+    }
+   ]
+  },
+  {
+   "species": "launch",
+   "calls": [
+    "launch"
+   ],
+   "file": "audio/foley/traversal/nox_sound_launch_473583.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.04,
+     "end": 0.42,
+     "rms": 0.064435
+    }
+   ]
   }
  ]
 }

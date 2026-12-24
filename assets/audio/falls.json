@@ -719,6 +719,26 @@
      "rms": 0.079834
     }
    ]
+  },
+  {
+   "species": "tree_crash",
+   "calls": [
+    "tree_crash"
+   ],
+   "file": "audio/foley/falls/craigsmith_tree_crash_486262.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 5.1,
+     "end": 10.7,
+     "rms": 0.039403
+    },
+    {
+     "start": 18.4,
+     "end": 24.0,
+     "rms": 0.02752
+    }
+   ]
   }
  ]
 }

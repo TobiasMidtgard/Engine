@@ -519,6 +519,36 @@
      "rms": 0.084303
     }
    ]
+  },
+  {
+   "species": "string_snap",
+   "calls": [
+    "string_snap"
+   ],
+   "file": "audio/foley/tending/juskiddink_string_snap_58491.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.68,
+     "end": 2.6,
+     "rms": 0.060129
+    }
+   ]
+  },
+  {
+   "species": "string_snap",
+   "calls": [
+    "string_snap"
+   ],
+   "file": "audio/foley/tending/checholio_string_snap_443833.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.201,
+     "rms": 0.088905
+    }
+   ]
   }
  ]
 }
