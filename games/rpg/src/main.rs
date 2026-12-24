@@ -36,6 +36,7 @@ mod above;
 mod acts;
 mod ailments;
 mod alarm;
+mod alehouse;
 mod alms;
 mod archery;
 mod arena;
@@ -429,6 +430,7 @@ fn main() {
     alms::register(&mut app);
     busking::register(&mut app);
     cutpurse::register(&mut app);
+    alehouse::register(&mut app);
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);

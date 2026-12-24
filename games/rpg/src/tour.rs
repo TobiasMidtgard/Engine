@@ -12522,6 +12522,160 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: Some(|w| log_cutpurse(w, "566")),
         },
+        Step {
+            name: "580_evening_at_the_inn",
+            // Round 67, an evening at the inn. Twenty past eight: the common room full, the
+            // fire lit, the day talked over the cups at the long tables. At the bar, "Stand a
+            // round for the house".
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dancing::stop(w, h);
+                }
+                crate::reactions::cancel(w);
+                crate::threaten::put_away(w);
+                stick_off(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(w, "rpg.give", json!({"item": "chit", "count": 30}));
+                to_a_brawling_night(w, 20.2);
+                inn_folk(w);
+                let me = inn(w, -0.5, -0.3);
+                let look = inn(w, 1.35, -0.6) + DVec3::Y * 1.2;
+                hero_at(w, me, (look - me).as_vec3(), 2.6, -0.1);
+                hold(w, |w| crate::alehouse::drinkers(w).len() >= 5, 1500, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_alehouse(w, "580")),
+        },
+        Step {
+            name: "581_a_round_for_the_house",
+            // A chit a head to the house, and every cup in the room goes up to the stranger:
+            // "To the stranger! Your health!"
+            enter: |w| {
+                close_menus(w);
+                let me = inn(w, -0.5, -0.3);
+                let look = inn(w, -4.0, -0.9) + DVec3::Y * 1.0;
+                hero_at(w, me, (look - me).as_vec3(), 1.4, -0.12);
+                hold(
+                    w,
+                    |w| {
+                        if w.resource::<crate::alehouse::Merry>().round_day.is_some() {
+                            return true;
+                        }
+                        hero(w).is_some_and(|h| crate::alehouse::stand_round(w, h))
+                    },
+                    600,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 0.2, 1.4, -0.12));
+            },
+            frames: 24,
+            check: Some(|w| log_alehouse(w, "581")),
+        },
+        Step {
+            name: "582_the_room_sings",
+            // Merry, late on, one strikes up a song and the room takes it up: "Sing along".
+            enter: |w| {
+                close_menus(w);
+                for id in ["shepherd", "fisherman", "garr", "harl"] {
+                    pour_into(w, id, 0.6);
+                }
+                hold(
+                    w,
+                    |w| {
+                        if w.resource::<crate::alehouse::Merry>().singing.is_some() {
+                            return true;
+                        }
+                        hero(w).is_some_and(|h| crate::alehouse::sing(w, h))
+                    },
+                    1500,
+                    FAST_S,
+                );
+                do_soon(w, 2, |w| turn_camera(w, -0.25, 1.4, -0.08));
+            },
+            frames: 40,
+            check: Some(|w| log_alehouse(w, "582")),
+        },
+        Step {
+            name: "583_what_did_you_say",
+            // Two who have had far too much, of two households: "What did you say?" They
+            // square up in the middle of the floor and the room stands round.
+            enter: |w| {
+                close_menus(w);
+                pour_into(w, "orm", 1.15);
+                pour_into(w, "tobb", 1.15);
+                let me = inn(w, -1.6, -0.5);
+                let look = inn(w, -4.2, 0.6) + DVec3::Y * 1.0;
+                hero_at(w, me, (look - me).as_vec3(), 2.2, -0.08);
+                hold(w, tidy_brawl, 1500, FAST_S);
+            },
+            frames: 70,
+            check: Some(|w| log_alehouse(w, "583")),
+        },
+        Step {
+            name: "584_a_chit_on_him",
+            // The ring takes bets: "Put a chit on Tobb", on the one the hero looks to.
+            enter: |w| {
+                close_menus(w);
+                tidy_brawl(w);
+            },
+            frames: 20,
+            check: Some(|w| log_alehouse(w, "584")),
+        },
+        Step {
+            name: "585_step_between_them",
+            // The chit on, the hero cheers their man; right by them, "Step between them"
+            // would part them as the innkeeper does.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w)
+                    && !crate::alehouse::bet(w, h)
+                {
+                    tracing::warn!("tour: no chit on the brawl");
+                }
+                let me = inn(w, -2.8, 0.1);
+                let look = inn(w, -4.2, 0.6) + DVec3::Y * 1.0;
+                hero_at(w, me, (look - me).as_vec3(), 2.0, -0.1);
+            },
+            frames: 24,
+            check: Some(|w| log_alehouse(w, "585")),
+        },
+        Step {
+            name: "586_down_he_goes",
+            // Four blows landed and one goes down; the other stands over him. The ring pays
+            // out: "There's your winnings."
+            enter: |w| {
+                close_menus(w);
+                let me = inn(w, -1.6, -0.5);
+                let look = inn(w, -4.2, 0.6) + DVec3::Y * 0.6;
+                hero_at(w, me, (look - me).as_vec3(), 2.2, -0.12);
+                hold(w, |w| crate::alehouse::brawl(w).is_none(), 1500, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_alehouse(w, "586")),
+        },
+        Step {
+            name: "587_weaving_home",
+            // Ten: the house empties onto the street and the drinkers weave off home, the
+            // hero too, the evening's cups in them.
+            enter: |w| {
+                close_menus(w);
+                clock_to(w, 22.05);
+                w.resource_mut::<crate::alehouse::Merry>().ale = 1.0;
+                let site = *w.resource::<stage::Site>();
+                let me = on_ground(
+                    w,
+                    site.at(crate::tavern::TAVERN + DVec3::new(-0.6, 0.0, -8.6)),
+                );
+                let look = inn(w, -3.5, -4.6);
+                hero_at(w, me, (look - me).as_vec3(), 3.2, -0.04);
+                hold(w, weaving_home, 1500, FAST_S);
+            },
+            frames: 40,
+            check: Some(|w| log_alehouse(w, "587")),
+        },
     ]
 }
 
@@ -12999,6 +13153,144 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The inn's evening drinkers (round 67): sat in the common room from seven or so till ten,
+/// of eight households.
+const INN_FOLK: [&str; 9] = [
+    "shepherd",
+    "fisherman",
+    "tobb",
+    "garr",
+    "orm",
+    "harl",
+    "corwen",
+    "aldous",
+    "arena_trainer",
+];
+
+/// The drinkers and the innkeeper, spawned in the common room if the shots run without the
+/// villagers (round 67): at the tables' places, the innkeeper behind the bar.
+fn inn_folk(w: &mut World) {
+    let places = [
+        (-4.6, -1.825),
+        (-3.8, -2.575),
+        (-1.8, -1.825),
+        (-1.0, -2.575),
+        (-2.2, 0.625),
+        (-1.4, 1.375),
+        (-4.6, -2.575),
+        (-1.0, -1.825),
+        (-2.2, 1.375),
+    ];
+    for (id, (x, z)) in INN_FOLK.into_iter().zip(places) {
+        if person(w, id).is_none() {
+            let at = inn(w, x, z);
+            call(
+                w,
+                "game.people",
+                json!({"spawn": id, "at": [at.x, at.y, at.z]}),
+            );
+        }
+    }
+    if person(w, "innkeeper").is_none() {
+        let at = inn(w, 1.35, -0.6);
+        call(
+            w,
+            "game.people",
+            json!({"spawn": "innkeeper", "at": [at.x, at.y, at.z]}),
+        );
+    }
+}
+
+/// Would NPC AI let the common room come to blows on night `night` (it doesn't every night:
+/// one in three it keeps the peace, by the room and the night)?
+fn a_brawling_night(night: u64) -> bool {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (crate::tavern::COMMON, night as i64, "brawl").hash(&mut h);
+    !h.finish().is_multiple_of(3)
+}
+
+/// Sleeps the clock on to `hour` of the next evening the common room may come to blows (an
+/// evening's night is its day's: hour past noon).
+fn to_a_brawling_night(w: &mut World, hour: f64) {
+    close_menus(w);
+    let Some(clock) = w.get_resource::<engine::world::GameClock>().copied() else {
+        return;
+    };
+    let now = clock.total_hours();
+    let Some(day) = (clock.day()..clock.day() + 8)
+        .find(|&d| d as f64 * 24.0 + hour > now + 0.01 && a_brawling_night(d))
+    else {
+        return;
+    };
+    let hours = day as f64 * 24.0 + hour - now;
+    w.write_message(engine::world::WaitRequest { hours });
+    if let Some(h) = hero(w)
+        && let Some(mut n) = w.get_mut::<engine_rpg::survival::Needs>(h)
+    {
+        n.sleeping_h = hours;
+    }
+}
+
+/// So much ale in one of the drinkers.
+fn pour_into(w: &mut World, id: &str, ale: f32) {
+    let Some(e) = person(w, id) else { return };
+    if let Some(mut t) = w.get_resource_mut::<engine_npc::tavern::Taverns>() {
+        t.pour(e, ale);
+    }
+}
+
+/// The common room's brawl begun: moved to the clear floor between the hearth and the north
+/// table, where the ring has room (they'd square up over a table where they sat), and left to
+/// run its course (the innkeeper not parting it: the shots want one down). False till then.
+fn tidy_brawl(w: &mut World) -> bool {
+    let at = inn(w, -4.2, 0.6);
+    let Some(mut t) = w.get_resource_mut::<engine_npc::tavern::Taverns>() else {
+        return false;
+    };
+    let Some(b) = t
+        .brawls
+        .iter_mut()
+        .find(|b| b.room == crate::tavern::COMMON)
+    else {
+        return false;
+    };
+    if b.keeper.is_some() || b.at.distance(at) > 0.01 {
+        b.keeper = None;
+        b.at = DVec3::new(at.x, b.at.y.min(at.y), at.z);
+    }
+    true
+}
+
+/// One of the evening's drinkers out of doors, weaving home within 25 m of the tavern.
+fn weaving_home(w: &mut World) -> bool {
+    let door = inn(w, -3.5, -4.0);
+    let tipsy: Vec<Entity> = w
+        .get_resource::<engine_npc::tavern::Taverns>()
+        .map(|t| {
+            t.ale
+                .iter()
+                .filter(|a| t.drunk(a.0) >= 0.15)
+                .map(|a| a.0)
+                .collect()
+        })
+        .unwrap_or_default();
+    tipsy.into_iter().any(|e| {
+        let Some(p) = w.get::<Transform>(e).map(|t| t.translation) else {
+            return false;
+        };
+        p.distance(door) < 25.0 && crate::owned::room_at(w, p).is_none()
+    })
+}
+
+fn log_alehouse(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::alehouse::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}");
 }
 
 /// The market's cutpurse, spawned if the shots run without the villagers (round 65).
