@@ -404,11 +404,9 @@ fn wheel(b: &mut Builder, at: Vec3, r: f32) {
     b.plain();
 }
 
-/// Jute, as what [`Mat::Linen`] is dyed with.
-const JUTE: Vec3 = Vec3::new(0.27, 0.22, 0.154);
-
 /// A bag that stands on its foot, as wide at each height as `profile` (radius, height) says:
-/// flatter from front to back, lumpy, in folds toward its neck and leaning by `lean`.
+/// flatter from front to back, lumpy, in folds toward its neck and leaning by `lean`. It is
+/// dirty at its foot, dark in its folds and has a seam down one side.
 fn bag(profile: &[[f32; 2]], k: f32, lean: f32) -> Mesh {
     const ROUND: usize = 14;
     let mut mesh = Mesh::default();
@@ -420,8 +418,18 @@ fn bag(profile: &[[f32; 2]], k: f32, lean: f32) -> Mesh {
             let folds = 0.12 * gathered * (a * 4.0 + k * 3.0).sin();
             let r = r * (1.0 + lumps + folds);
             let at = Vec3::new(a.cos() * r + lean * y * y, y, a.sin() * r * 0.84);
-            mesh.vertices
-                .push(Vertex::new(at, Vec3::Y, Vec2::new(a * 0.2, y)));
+            // (The weave meets itself: a whole number of its squares goes round.)
+            let uv = Vec2::new(s as f32 / ROUND as f32 * 5.0, y / crate::weave::SIDE);
+            let mut v = Vertex::new(at, Vec3::Y, uv);
+            let damp =
+                1.0 - ((y + 0.05 * lumps.signum() * (a * 5.0 + k).sin()) / 0.16).clamp(0.0, 1.0);
+            let fold = (-folds * 6.0).clamp(0.0, 0.6);
+            let seam = if s % ROUND == 0 { 0.7 } else { 1.0 };
+            let shade = (1.0 - 0.45 * damp) * (1.0 - fold) * seam * (1.0 + 2.2 * lumps);
+            for (c, own) in v.color.iter_mut().zip([1.0, 0.97, 0.92]) {
+                *c = shade * (1.0 - (1.0 - own) * damp);
+            }
+            mesh.vertices.push(v);
         }
     }
     let row = ROUND as u32 + 1;
@@ -442,12 +450,32 @@ fn bag(profile: &[[f32; 2]], k: f32, lean: f32) -> Mesh {
     mesh
 }
 
+/// A grain, a bean, a potato: eight triangles, shaded as if it were round.
+fn lump(size: f32) -> Mesh {
+    let mut mesh = Mesh::default();
+    for n in [Vec3::X, Vec3::Y, Vec3::Z] {
+        for n in [n, -n] {
+            // (Longer one way than the others.)
+            let at = n * size * Vec3::new(1.35, 1.1, 1.1);
+            mesh.vertices.push(Vertex::new(at, n, Vec2::ZERO));
+        }
+    }
+    let mut face = |a: u32, b: u32, c: u32| mesh.indices.extend_from_slice(&[a, b, c]);
+    for (x, y, z) in [(0, 2, 4), (1, 2, 5), (1, 3, 4), (0, 3, 5)] {
+        face(x, y, z);
+    }
+    for (x, y, z) in [(1, 2, 4), (0, 2, 5), (0, 3, 4), (1, 3, 5)] {
+        face(x, z, y);
+    }
+    mesh
+}
+
 /// A full sack of jute with its foot at `foot`, 0.6 m high: tied at the neck, or `open`, its
-/// mouth rolled down round a heap of what is in it (a material and its dye).
-pub(super) fn sack(b: &mut Builder, foot: Vec3, rot: Quat, open: Option<(Mat, Vec3)>) {
+/// mouth rolled down round a heap of what is in it (a material, its dye, and how big a piece
+/// of it is).
+pub(super) fn sack(b: &mut Builder, foot: Vec3, rot: Quat, open: Option<(Mat, Vec3, f32)>) {
     let (k, lean) = (b.rng.range(0.0, TAU), b.rng.s() * 0.25);
-    b.vary(0.12);
-    b.tint *= JUTE;
+    b.vary(0.16);
     let body: &[[f32; 2]] = match open {
         None => &[
             [0.15, 0.0],
@@ -475,18 +503,30 @@ pub(super) fn sack(b: &mut Builder, foot: Vec3, rot: Quat, open: Option<(Mat, Ve
             [0.19, 0.34],
         ],
     };
-    b.add(Mat::Linen, &bag(body, k, lean), foot, rot);
+    b.add(Mat::Sacking, &bag(body, k, lean), foot, rot);
     match open {
         None => {
             b.plain();
             let neck = foot + rot * Vec3::new(lean * 0.26, 0.51, 0.0);
             b.add(Mat::Rope, &cylinder(0.056, 0.056, 0.028, 8), neck, rot);
         }
-        Some((of, dye)) => {
-            b.vary(0.1);
-            b.tint *= dye;
-            let heap = [[0.196, 0.355], [0.15, 0.39], [0.08, 0.415], [0.0, 0.425]];
+        Some((of, dye, size)) => {
+            let heap = [[0.196, 0.355], [0.15, 0.385], [0.08, 0.405], [0.0, 0.41]];
+            b.tinted(dye * 0.55);
             b.add(of, &bag(&heap, k, lean), foot, rot);
+            // What lies on top, piece by piece: as many as cover it, out from the middle.
+            let n = ((0.0275 / (size * size)) as usize).min(80);
+            let one = lump(size);
+            for i in 0..n {
+                let (t, a) = ((i as f32 + 0.5) / n as f32, i as f32 * 2.399 + k);
+                let r = 0.18 * t.sqrt();
+                let up = 0.408 - 0.045 * t + b.rng.s() * size * 0.3;
+                let at = Vec3::new(a.cos() * r + lean * 0.16, up, a.sin() * r * 0.84);
+                b.vary(0.2);
+                b.tint *= dye;
+                let turn = Quat::from_rotation_y(a * 1.7) * Quat::from_rotation_z(a * 2.3);
+                b.add(of, &one, foot + rot * at, rot * turn);
+            }
         }
     }
     b.plain();

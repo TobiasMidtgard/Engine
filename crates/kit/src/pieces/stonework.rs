@@ -52,18 +52,18 @@ fn weathered(p: Vec3, n: Vec3, tops: &[f32], stains: &[Vec3], off: Vec3) -> Vec3
         let beside = 1.0 - ((p.x - s.x).abs() / (s.z * 0.5)).min(1.0);
         wet = wet.max(under(s.y, 6.0).sqrt() * beside.sqrt());
     }
-    let foot = 1.0 - ((p.y + 0.7 * broad + 0.5 * fine) / 2.2).clamp(0.0, 1.0);
+    let foot = 1.0 - ((p.y - 0.2 + 0.9 * broad + 0.7 * fine) / 2.4).clamp(0.0, 1.0);
     // Moss lies on whatever is flat, and creeps up from the foot on the damp side.
     let moss = if n.y > 0.6 {
         ((waves(p * 1.7 + off) + 0.6) * 1.6).clamp(0.0, 1.0)
     } else {
-        ((broad + 0.15) * 1.6).clamp(0.0, 1.0) * foot
+        ((broad + 0.4) * 1.7).clamp(0.0, 1.0) * foot.sqrt()
     };
-    Vec3::new(0.88, 0.89, 0.92)
-        * (1.0 + 0.14 * broad)
-        * Vec3::ONE.lerp(Vec3::new(0.2, 0.2, 0.19), wet * 0.82)
-        * Vec3::ONE.lerp(Vec3::new(0.36, 0.38, 0.32), foot * 0.85)
-        * Vec3::ONE.lerp(Vec3::new(0.44, 0.58, 0.25), moss * 0.85)
+    Vec3::new(0.94, 0.96, 1.0)
+        * (1.0 + 0.2 * broad)
+        * Vec3::ONE.lerp(Vec3::new(0.12, 0.125, 0.125), wet * 0.85)
+        * Vec3::ONE.lerp(Vec3::new(0.22, 0.23, 0.2), foot * 0.85)
+        * Vec3::ONE.lerp(Vec3::new(0.5, 0.78, 0.22), moss * 0.9)
 }
 
 /// Lays the weather on all the stone built so far (see [`weathered`]). Call it last.

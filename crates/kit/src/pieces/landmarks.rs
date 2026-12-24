@@ -363,7 +363,7 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
             let spot = Vec3::new(b.rng.s() * 0.15, 0.1 + r * 0.6, b.rng.s() * td * 0.26);
             let shade = b.rng.range(0.75, 1.1);
             b.tinted(Vec3::from_array(tint) * shade);
-            b.ball(mat, r, at + spot, 7);
+            b.ball(mat, r, at + spot, 6);
         }
     }
     // Sacks and crates on the deck at its sides, one sack in three open.
@@ -385,9 +385,9 @@ pub fn market_tent(p: &KitPiece, b: &mut Builder) {
             } else {
                 let turn = Quat::from_rotation_y(b.rng.range(-PI, PI));
                 let heaps = [
-                    (Mat::Hay, Vec3::new(1.0, 0.85, 0.6)),
-                    (Mat::Linen, Vec3::new(0.85, 0.8, 0.7)),
-                    (Mat::Hay, Vec3::new(0.75, 0.4, 0.22)),
+                    (Mat::Hay, Vec3::new(0.62, 0.52, 0.62), 0.026),
+                    (Mat::Linen, Vec3::new(0.62, 0.54, 0.42), 0.026),
+                    (Mat::Hay, Vec3::new(0.42, 0.3, 0.42), 0.036),
                 ];
                 let open = (b.rng.pick(3) == 0).then(|| heaps[b.rng.pick(heaps.len())]);
                 sack(b, at, turn, open);
@@ -1013,7 +1013,7 @@ mod tests {
                 .map(|p| p.y)
                 .fold(f32::MAX, f32::min);
             assert!(hem > 1.75, "the hem hangs at {hem}");
-            assert!(b.triangles() < 6500, "{} triangles", b.triangles());
+            assert!(b.triangles() < 7000, "{} triangles", b.triangles());
         }
     }
 

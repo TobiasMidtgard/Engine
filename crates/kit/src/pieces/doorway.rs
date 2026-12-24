@@ -202,7 +202,7 @@ pub fn shop_goods(p: &KitPiece, b: &mut Builder) {
     match kind_of(p.seed, 3) {
         0 => {
             let turn = Quat::from_rotation_y(b.rng.range(0.0, TAU));
-            let grain = (Mat::Hay, Vec3::new(1.0, 0.86, 0.62));
+            let grain = (Mat::Hay, Vec3::new(0.62, 0.52, 0.62), 0.026);
             sack(b, end, turn, Some(grain));
         }
         1 => b.at(end, Quat::IDENTITY, |b| {

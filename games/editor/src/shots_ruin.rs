@@ -169,6 +169,18 @@ pub fn kit_ruin(dir: impl Into<PathBuf>) -> ShotScript {
                 }
             })));
         }
+        if n == 849 {
+            // Somebody is unloading at the tower's door.
+            steps.push(Step::Do(Box::new(|world, _| {
+                for (key, x, z, yaw, seed) in [
+                    ("shop_goods", 15.7, -5.2, 3.0, 0),
+                    ("cart", 11.6, -4.9, 2.7, 0),
+                ] {
+                    let piece = KitPiece::new(key, Style::Castle).seed(seed);
+                    kit(world, piece, CASTLE + DVec3::new(x, 0.0, z), yaw);
+                }
+            })));
+        }
         if n == 848 {
             steps.push(Step::Do(Box::new(|_, editor| {
                 editor.tool = crate::editor::Tool::Build;
@@ -193,8 +205,8 @@ fn stronghold(world: &mut World) {
         kit(world, piece, at, std::f64::consts::PI);
     };
     put("gatehouse", [8.0, 9.0, 6.0], 0.0, 0.0, 0);
-    put("curtain", [12.0, 7.0, 2.6], -10.0, 0.0, 25);
-    put("curtain", [12.0, 7.0, 2.6], 10.0, 0.0, 75);
+    put("curtain", [12.0, 7.0, 2.6], -10.0, 0.0, 150);
+    put("curtain", [12.0, 7.0, 2.6], 10.0, 0.0, 50);
     put("tower", [7.0, 13.0, 7.0], -18.5, 0.0, 75);
     put("tower", [7.0, 13.0, 7.0], 18.5, 0.0, 100);
 }

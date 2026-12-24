@@ -159,6 +159,8 @@ pub enum Mat {
     /// A length of rope: [`Mat::Rope`] with its strands laid round each other
     /// ([`crate::twine`]). The builder makes every thin rod of rope this.
     Laid,
+    /// Undyed jute in a coarse weave ([`crate::weave`]): sacks. Its mesh lays it out by UV.
+    Sacking,
     /// Cloth (or a page, or fire) that wears a picture: its mesh lays it out by UV, 0 to 1.
     Drawn(Art),
 }
@@ -204,6 +206,7 @@ impl Mat {
         match self {
             Mat::Sawn(_) => [crate::grain::MEAN; 3],
             Mat::Laid | Mat::LineRope => [crate::twine::MEAN; 3],
+            Mat::Sacking => [crate::weave::MEAN; 3],
             _ => m.preset.map_or([1.0; 3], |p| p.mean_albedo()),
         }
     }
@@ -249,7 +252,9 @@ impl Mat {
             Iron | Brass | Copper | ChainRed | Gold | Gilt | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
             Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
-            | AwningGreen | Paper | Banner | Rope | Laid | LineRope | NightCanvas => "fabric",
+            | AwningGreen | Paper | Banner | Rope | Laid | LineRope | NightCanvas | Sacking => {
+                "fabric"
+            }
             Soil | Gravel | Earth | Sand | Tailings | Heath | Meadow | Woodland => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
@@ -506,6 +511,13 @@ pub fn material(m: Mat) -> StandardMaterial {
             let mut m = material(Mat::Rope);
             for c in &mut m.base_color[..3] {
                 *c /= crate::twine::MEAN;
+            }
+            m
+        }
+        Mat::Sacking => {
+            let mut m = hex(0x80735e).with_roughness(0.97).with_subsurface(0.1);
+            for c in &mut m.base_color[..3] {
+                *c /= crate::weave::MEAN;
             }
             m
         }

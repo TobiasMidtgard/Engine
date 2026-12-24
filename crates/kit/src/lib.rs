@@ -31,6 +31,7 @@ pub mod road;
 pub mod ruin;
 pub mod traverse;
 pub mod twine;
+pub mod weave;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -699,6 +700,18 @@ fn wear(m: &mut StandardMaterial, mat: Mat, images: &mut Assets<Image>) {
         }));
         m.normal_texture = Some(images.get_or_insert_keyed("kit/twine/relief", || {
             relief.unwrap_or_else(|| twine::paint().1)
+        }));
+        return;
+    }
+    if mat == Mat::Sacking {
+        let mut relief = None;
+        m.base_color_texture = Some(images.get_or_insert_keyed("kit/weave", || {
+            let (colour, bumps) = weave::paint();
+            relief = Some(bumps);
+            colour
+        }));
+        m.normal_texture = Some(images.get_or_insert_keyed("kit/weave/relief", || {
+            relief.unwrap_or_else(|| weave::paint().1)
         }));
         return;
     }
