@@ -3303,7 +3303,8 @@
    "at": "westend.penn",
    "groups": [
     "elder",
-    "trade.homemaker"
+    "trade.homemaker",
+    "trade.elder"
    ],
    "faction": "villager",
    "look": {
@@ -3386,7 +3387,7 @@
       "spots": [
        "chair"
       ],
-      "room": "westend.lane"
+      "room": "westend.penn"
      },
      {
       "from": 13,
@@ -3395,7 +3396,7 @@
       "spots": [
        "chair"
       ],
-      "room": "westend.lane"
+      "room": "westend.penn"
      },
      {
       "from": 18,

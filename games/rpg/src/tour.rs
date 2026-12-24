@@ -13306,6 +13306,171 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: Some(|w| log_weather(w, "624")),
         },
+        Step {
+            name: "630_the_old_folks_bench",
+            // Round 71, rumours. A fine morning on a working day: Old Bryn Penn out on a bench
+            // in the lane, watching the street go by.
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dining::get_up(w, h);
+                }
+                crate::reactions::cancel(w);
+                settle_the_law(w);
+                quiet_the_hue(w);
+                call(w, "rpg.arms", json!({"out": false}));
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "clear", "transition_s": 0}),
+                );
+                to_weekday(w, 9.4, 2);
+                old_folk(w);
+                if let Some(mut d) = w.get_resource_mut::<engine_npc::daybench::Daybench>() {
+                    d.quiet = false;
+                    d.in_100 = Some(100);
+                }
+                hold(w, view_the_old_bench, 1500, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_rumours(w, "630")),
+        },
+        Step {
+            name: "631_sit_with_old_bryn",
+            // "Sit with Old Bryn": the free seat beside her.
+            enter: |w| {
+                close_menus(w);
+                hold(w, by_the_old_bench, 600, FAST_S);
+            },
+            frames: 30,
+            check: Some(|w| log_rumours(w, "631")),
+        },
+        Step {
+            name: "632_the_old_days",
+            // Sat down beside her: "Sit down, sit down. There's room for a young back." Then
+            // the Valley as it was: "Halfbell had two bells once..."
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        if w.resource::<crate::rumours::Tales>().sat.is_some() {
+                            return true;
+                        }
+                        by_the_old_bench(w)
+                            && hero(w).is_some_and(|h| crate::rumours::sit_with(w, h))
+                    },
+                    900,
+                    FAST_S,
+                );
+                do_soon(w, 4, |w| turn_camera(w, 2.4, 3.0, 0.08));
+                hold(
+                    w,
+                    |w| !w.resource::<crate::rumours::Tales>().said.is_empty(),
+                    900,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_rumours(w, "632")),
+        },
+        Step {
+            name: "633_the_barrows_of_ruthven",
+            // "...the old kings of Ruthven lie under the long mound on the lake flats... There's
+            // diggers out there of a night now." Heard of the Barrows of Ruthven: marked on the
+            // map.
+            enter: |w| {
+                close_menus(w);
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::rumours::Rumours>()
+                            .heard_of(crate::barrow::ID)
+                    },
+                    1500,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_rumours(w, "633")),
+        },
+        Step {
+            name: "634_marked_on_the_map",
+            // The map: the Barrows of Ruthven on the lake flats south of the farm, where they
+            // weren't before.
+            enter: |w| {
+                close_menus(w);
+                map_the_barrow(w);
+            },
+            frames: 30,
+            check: Some(|w| log_rumours(w, "634")),
+        },
+        Step {
+            name: "635_news_of_the_road",
+            // Evening at the inn: "Ask Wenna for news of the road". "The wolves that have the
+            // Ostrows' sheep come down from a den in the low hills..."
+            enter: |w| {
+                close_menus(w);
+                if let Some(h) = hero(w) {
+                    crate::dining::get_up(w, h);
+                }
+                clock_to(w, 19.3);
+                inn_folk(w);
+                if let Some(v) = person(w, "innkeeper") {
+                    let at = inn(w, 1.35, -0.6);
+                    stand(w, v, at, DVec3::NEG_X);
+                }
+                let me = inn(w, -0.5, -0.3);
+                let look = inn(w, 1.35, -0.6) + DVec3::Y * 1.2;
+                hero_at(w, me, (look - me).as_vec3(), 2.6, -0.1);
+                hold(
+                    w,
+                    |w| {
+                        let r = w.resource::<crate::rumours::Rumours>();
+                        if r.heard_of("hollowfang_den") {
+                            return true;
+                        }
+                        if w.resource::<crate::rumours::Tales>().telling.is_none() {
+                            let me = inn(w, -0.5, -0.3);
+                            let look = inn(w, 1.35, -0.6);
+                            hero_at(w, me, (look - me).as_vec3(), 2.6, -0.1);
+                            if let Some(h) = hero(w) {
+                                crate::rumours::ask_the_road(w, h);
+                            }
+                        }
+                        false
+                    },
+                    1500,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_rumours(w, "635")),
+        },
+        Step {
+            name: "636_hollowfang_found",
+            // Out to the low hills past the barrow next morning: the den's knoll ahead. Found
+            // Hollowfang Den.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 10.0);
+                let site = *w.resource::<stage::Site>();
+                let c = crate::cave::CAVES[0];
+                let p = on_ground(w, site.at(c.at + DVec3::new(2.0, 0.0, c.half[1] + 6.0)));
+                hero_at(w, p, Vec3::NEG_Z, 3.4, 0.04);
+                hold(
+                    w,
+                    |w| {
+                        w.resource::<crate::rumours::Rumours>()
+                            .found("hollowfang_den")
+                    },
+                    600,
+                    STEP_S,
+                );
+            },
+            frames: 30,
+            check: Some(|w| log_rumours(w, "636")),
+        },
     ]
 }
 
@@ -13783,6 +13948,72 @@ fn log_wedding(w: &mut World, tag: &str) {
         .map(|c| (c.day(), c.hour()));
     let s = crate::wedding::summary(w);
     tracing::info!("tour {tag}: (day, hour) {hour:?}; {s}");
+}
+
+/// The Valley's old folk, spawned if the shots run without the villagers (round 71).
+fn old_folk(w: &mut World) {
+    for id in ["bryn", "fenwick"] {
+        if person(w, id).is_none() {
+            call(w, "game.people", json!({"spawn": id}));
+        }
+    }
+}
+
+/// A bench with the old folk sat on it and room beside them: the bench, the free seat and
+/// the way it faces.
+fn old_folk_out(w: &World) -> Option<(usize, DVec3, DVec3)> {
+    crate::rumours::on_the_benches(w)
+        .into_iter()
+        .find_map(|(b, v)| {
+            let (at, face) = crate::rumours::free_seat(w, b, &v)?;
+            Some((b, at, face))
+        })
+}
+
+/// The hero out in the lane before the old folk's bench, looking at them.
+fn view_the_old_bench(w: &mut World) -> bool {
+    let Some((_, at, face)) = old_folk_out(w) else {
+        return false;
+    };
+    let right = DVec3::new(-face.z, 0.0, face.x);
+    let me = at + face * 3.2 + right * 1.4;
+    let look = at + DVec3::Y * 0.8;
+    hero_at(w, me, (look - me).as_vec3(), 3.0, 0.06);
+    true
+}
+
+/// The hero a step out before the free seat beside them, facing it.
+fn by_the_old_bench(w: &mut World) -> bool {
+    let Some((_, at, face)) = old_folk_out(w) else {
+        return false;
+    };
+    let me = at + face * 1.2;
+    hero_at(w, me, (-face).as_vec3(), 2.8, 0.08);
+    true
+}
+
+/// The barrow on the map: the sheet open on the West End and the lake flats south of the farm,
+/// the hero and the barrow both on it.
+fn map_the_barrow(w: &mut World) {
+    engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+    w.resource_mut::<crate::map::MapState>().world = false;
+    crate::map::open(w);
+    let site = *w.resource::<stage::Site>();
+    let me = hero(w)
+        .and_then(|h| w.get::<Transform>(h).map(|t| t.translation))
+        .map_or(DVec3::ZERO, |p| site.local(p));
+    let barrow = crate::barrow::BARROW;
+    let mid = (me + barrow) * 0.5;
+    let span = ((me - barrow).with_y(0.0).length() * 1.7).max(220.0) as f32;
+    map_view(w, mid, span);
+}
+
+fn log_rumours(w: &mut World, tag: &str) {
+    let hour = w
+        .get_resource::<engine::world::GameClock>()
+        .map(|c| c.hour());
+    let s = crate::rumours::summary(w);
+    tracing::info!("tour {tag}: hour {hour:?}; {s}");
 }
 
 /// The West End's folk on their way home from work when the rain comes on, spawned if the

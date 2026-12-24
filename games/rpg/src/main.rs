@@ -110,6 +110,7 @@ mod reactions;
 mod rest;
 mod riding;
 mod roads;
+mod rumours;
 mod saves;
 mod screens;
 mod searches;
@@ -439,6 +440,7 @@ fn main() {
     workfront::register(&mut app);
     doorstep::register(&mut app);
     shelter::register(&mut app);
+    rumours::register(&mut app);
     washday::register(&mut app);
     alehouse::register(&mut app);
     riding::register(&mut app);
