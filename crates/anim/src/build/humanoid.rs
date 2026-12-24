@@ -53,6 +53,7 @@ mod gestures;
 mod greet;
 mod haul;
 mod hawk;
+mod hip;
 mod hound;
 mod hunt;
 mod idles;
@@ -217,6 +218,11 @@ pub use haul::{
 pub use hawk::{
     BUYER_AHEAD, CRY_AT, CRY_CLIPS, CRY_SECS, MEASURE_HELD, MILK_INTO, PIE_HELD, SERVE_CLIPS,
     SERVE_SECS, WARE_HANDED,
+};
+pub use hip::{
+    CHILD_ON_HIP, HIP_CARRY, HIP_FACING, HIP_MOVES, OFF_HIP_AT, ON_CARRIER_HIP, ON_HIP_AT,
+    PICK_UP_CHILD, PICK_UP_FROM, PICK_UP_SECS, PICKED_UP, PUT_DOWN_CHILD, PUT_DOWN_FROM_HIP,
+    RIDING_HIP, hip_root, off_hip_root, pick_up_root,
 };
 pub use hound::{
     HOLDING_SCRAP, PAT_DOG_AT, PAT_DOG_CLIP, PAT_DOG_SECS, SCRAP_FROM, SCRAP_HELD, SCRAP_LET_GO,
@@ -4860,6 +4866,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         stream::clips(s),
         shoulders::clips(s),
         piggyback::clips(s),
+        hip::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5268,6 +5275,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = shoulders::layers(leaning);
     // A child on the back, its legs held under the knees, walking or wading.
     let leaning = piggyback::layers(leaning);
+    // A small child on the left hip, the left arm round under it.
+    let leaning = hip::layers(leaning);
     // Leaning on a helper's shoulders, or holding one up, walking or standing.
     let leaning = support::layers(leaning);
     // A captive's tied arms; its captor's hold marching it along.
@@ -5394,6 +5403,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(stream::states())
             .chain(shoulders::states())
             .chain(piggyback::states())
+            .chain(hip::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5546,6 +5556,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(stream::transitions())
             .chain(shoulders::transitions())
             .chain(piggyback::transitions())
+            .chain(hip::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())

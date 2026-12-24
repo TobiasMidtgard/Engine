@@ -43,6 +43,7 @@ pub mod greet;
 pub mod grip;
 pub mod haul;
 pub mod hawk;
+pub mod hip;
 pub mod hit;
 pub mod horse_model;
 pub mod hunt;
@@ -319,6 +320,8 @@ impl Plugin for AnimationPlugin {
                     (shoulders::play_shoulders, shoulders::ease_shoulders).chain(),
                     // A child on the back: the carrier's lean and hands under its knees.
                     (piggyback::play_piggyback, piggyback::ease_piggyback).chain(),
+                    // A small child on the hip: the carrier's left arm under it.
+                    (hip::play_hip, hip::ease_hip).chain(),
                     // Dragging a body clear by the armpits: the dragger's grab and let-go.
                     drag::play_drag,
                     // Rolling a body on its side over onto its face.

@@ -815,23 +815,33 @@ fn main() {
         return;
     }
     if mode == "lead" {
-        ford(&models, &out, width, height, true, false, false, false);
+        ford(
+            &models, &out, width, height, true, false, false, false, false,
+        );
         return;
     }
     if mode == "families" {
-        ford(&models, &out, width, height, true, true, false, false);
+        ford(
+            &models, &out, width, height, true, true, false, false, false,
+        );
         return;
     }
     if mode == "shoulders" {
-        ford(&models, &out, width, height, true, true, true, false);
+        ford(&models, &out, width, height, true, true, true, false, false);
+        return;
+    }
+    if mode == "hip" {
+        ford(&models, &out, width, height, true, true, true, true, true);
         return;
     }
     if mode == "piggyback" {
-        ford(&models, &out, width, height, true, true, true, true);
+        ford(&models, &out, width, height, true, true, true, true, false);
         return;
     }
     if mode == "ford" {
-        ford(&models, &out, width, height, false, false, false, false);
+        ford(
+            &models, &out, width, height, false, false, false, false, false,
+        );
         return;
     }
     if mode == "stream" {
@@ -19324,7 +19334,9 @@ fn camp(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
 /// `shoulders`) the father carries his son across on his shoulders; `SHOULDERS_OFF=1` has
 /// them hand in hand as before (`SHOULDERS_ONLY`, `SHOULDERS_FILM`). With `piggy` too (mode
 /// `piggyback`) the mother carries her daughter across on her back as well; `PIGGYBACK_OFF=1`
-/// has those two hand in hand as before (`PIGGYBACK_ONLY`, `PIGGYBACK_FILM`).
+/// has those two hand in hand as before (`PIGGYBACK_ONLY`, `PIGGYBACK_FILM`). With `hip` too
+/// (mode `hip`) the daughter is smaller (1 m) and carried on her mother's hip instead
+/// (`HIP_OFF`, `HIP_ONLY`, `HIP_FILM`).
 #[allow(clippy::too_many_arguments)]
 fn ford(
     models: &std::path::Path,
@@ -19335,6 +19347,7 @@ fn ford(
     asked: bool,
     ride: bool,
     piggy: bool,
+    hip: bool,
 ) {
     use engine_anim::build::humanoid::{
         CHILD_LIFT_FROM, CHILD_ON_SHOULDERS, HOLD_HANDS, LIFT_CHILD, LIFT_CHILD_SECS, LIFTED_UP,
@@ -19345,9 +19358,15 @@ fn ford(
         CHILD_ON_BACK, CLIMB_FROM, CLIMB_ON_BACK, LET_DOWN_RIDER, ON_CARRIER_BACK,
         PIGGYBACK_ON_SECS, SLIDE_OFF_BACK, STOOP_FOR_RIDER, back_root, climb_root, slide_off_root,
     };
+    use engine_anim::build::humanoid::{
+        CHILD_ON_HIP, HIP_FACING, ON_CARRIER_HIP, PICK_UP_CHILD, PICK_UP_FROM, PICK_UP_SECS,
+        PICKED_UP, PUT_DOWN_CHILD, PUT_DOWN_FROM_HIP, hip_root, off_hip_root, pick_up_root,
+    };
     use engine_world::animation::AnimationTrigger;
     std::fs::create_dir_all(out).expect("output directory");
-    let mode = if piggy {
+    let mode = if hip {
+        "HIP"
+    } else if piggy {
         "PIGGYBACK"
     } else if ride {
         "SHOULDERS"
@@ -19567,6 +19586,7 @@ fn ford(
         // Asked by height alone, the children a little smaller than the models.
         let request = if asked {
             let h = match w.who {
+                4 if hip => 1.0,
                 4 => 1.3,
                 11 => 1.18,
                 _ => *h,
@@ -19629,7 +19649,7 @@ fn ford(
     // The piggyback: the daughter climbs on at PIGGY_AT, the mother sets off once she is up
     // and lets her down a little after reaching the far bank.
     const PIGGY_AT: f64 = 0.5;
-    let piggy_secs = PIGGYBACK_ON_SECS as f64;
+    let piggy_secs = if hip { PICK_UP_SECS } else { PIGGYBACK_ON_SECS } as f64;
     let mut landed: Option<f64> = None;
     let trigger = |s: &mut Stage, e: Entity, name: &str| {
         s.app.world.write_message(AnimationTrigger {
@@ -19685,32 +19705,60 @@ fn ford(
                     (t.translation, t.rotation)
                 };
                 let e = cast_e[n];
-                let (a, c) = (people[cast[n - 1].who].1, 1.3);
+                let (a, c) = (people[cast[n - 1].who].1, if hip { 1.0 } else { 1.3 });
                 let off_at = landed.map(|t| t + 0.6);
                 let tick = |when: f64| (t - when).abs() < STEP * 0.5;
+                // (carrier's up and down, the child's, the params)
+                let (names, params) = if hip {
+                    (
+                        [PICK_UP_CHILD, PICKED_UP, PUT_DOWN_CHILD, PUT_DOWN_FROM_HIP],
+                        [CHILD_ON_HIP, ON_CARRIER_HIP],
+                    )
+                } else {
+                    (
+                        [
+                            STOOP_FOR_RIDER,
+                            CLIMB_ON_BACK,
+                            LET_DOWN_RIDER,
+                            SLIDE_OFF_BACK,
+                        ],
+                        [CHILD_ON_BACK, ON_CARRIER_BACK],
+                    )
+                };
                 if tick(PIGGY_AT) {
-                    trigger(&mut s, carrier, STOOP_FOR_RIDER);
-                    trigger(&mut s, e, CLIMB_ON_BACK);
-                    set(&mut s, e, ON_CARRIER_BACK, 1.0);
-                    set(&mut s, carrier, CHILD_ON_BACK, 1.0);
+                    trigger(&mut s, carrier, names[0]);
+                    trigger(&mut s, e, names[1]);
+                    set(&mut s, e, params[1], 1.0);
+                    set(&mut s, carrier, params[0], 1.0);
                 }
                 if off_at.is_some_and(tick) {
-                    trigger(&mut s, carrier, LET_DOWN_RIDER);
-                    trigger(&mut s, e, SLIDE_OFF_BACK);
+                    trigger(&mut s, carrier, names[2]);
+                    trigger(&mut s, e, names[3]);
                 }
                 let up = ((t - PIGGY_AT) / piggy_secs) as f32;
                 let down = off_at.map_or(-1.0, |d| ((t - d) / piggy_secs) as f32);
                 let ground = up < 0.0 || down >= 1.0;
+                let from = if hip { PICK_UP_FROM } else { CLIMB_FROM } * a / 1.8;
                 let root = if down >= 1.0 {
-                    set(&mut s, e, ON_CARRIER_BACK, 0.0);
-                    set(&mut s, carrier, CHILD_ON_BACK, 0.0);
-                    CLIMB_FROM * a / 1.8
+                    set(&mut s, e, params[1], 0.0);
+                    set(&mut s, carrier, params[0], 0.0);
+                    from
                 } else if down >= 0.0 {
-                    slide_off_root(down, a, c)
+                    if hip {
+                        off_hip_root(down, a, c)
+                    } else {
+                        slide_off_root(down, a, c)
+                    }
                 } else if up < 0.0 {
-                    CLIMB_FROM * a / 1.8
+                    from
                 } else if up < 1.0 {
-                    climb_root(up, a, c)
+                    if hip {
+                        pick_up_root(up, a, c)
+                    } else {
+                        climb_root(up, a, c)
+                    }
+                } else if hip {
+                    hip_root(a, c)
                 } else {
                     back_root(a, c)
                 };
@@ -19718,8 +19766,14 @@ fn ford(
                 if ground {
                     p.y = bed(p.x);
                 }
+                // On the hip it faces in.
+                let facing = if hip {
+                    turn * Quat::from_rotation_y(HIP_FACING.to_radians())
+                } else {
+                    turn
+                };
                 s.app.world.get_mut::<Transform>(e).unwrap().translation = p;
-                s.app.world.get_mut::<Transform>(e).unwrap().rotation = turn;
+                s.app.world.get_mut::<Transform>(e).unwrap().rotation = facing;
                 set(&mut s, e, HOLD_HANDS, 0.0);
                 set(&mut s, e, WADE, 0.0);
                 set(&mut s, carrier, HOLD_HANDS, 0.0);
@@ -19836,40 +19890,84 @@ fn ford(
         if f == (7.0 / STEP).round() as usize {
             wanted.push((if lead { "lead" } else { "ford" }.into(), wide.0, wide.1));
         }
-        // Getting on and off, from behind the mother and from her side.
+        // Getting on and off, from behind the mother and from her side (her left for the hip).
         if piggy {
             let mother = 0;
             let p = DVec3::new(xs[mother], bed(xs[mother]), cast[mother].z);
             let dir = cast[mother].dir;
             let (ahead, left) = (DVec3::X * dir, DVec3::NEG_Z * dir);
             let o = |v: [f64; 3]| p + ahead * v[0] + left * v[1] + DVec3::Y * v[2];
-            let mut at = vec![
-                (
-                    "climb_low",
-                    PIGGY_AT + 0.3 * piggy_secs,
-                    [-1.2, 2.2, 1.3],
-                    [-0.2, 0.0, 0.9],
-                ),
-                (
-                    "climb_up",
-                    PIGGY_AT + 0.45 * piggy_secs,
-                    [-1.0, 2.3, 1.4],
-                    [-0.15, 0.0, 1.0],
-                ),
-                (
-                    "climbed",
-                    PIGGY_AT + 1.0 * piggy_secs + 0.15,
-                    [1.6, 1.9, 1.5],
-                    [0.0, 0.0, 1.1],
-                ),
-                (
-                    "piggy_back",
-                    PIGGY_AT + 1.0 * piggy_secs + 0.6,
-                    [-1.9, 1.3, 1.6],
-                    [0.0, 0.0, 1.1],
-                ),
-            ];
-            if let Some(a) = landed {
+            let mut at = if hip {
+                vec![
+                    (
+                        "pick_low",
+                        PIGGY_AT + 0.3 * piggy_secs,
+                        [1.9, 1.5, 1.1],
+                        [0.0, 0.25, 0.6],
+                    ),
+                    (
+                        "pick_up",
+                        PIGGY_AT + 0.6 * piggy_secs,
+                        [1.9, 1.6, 1.3],
+                        [0.0, 0.2, 0.9],
+                    ),
+                    (
+                        "on_hip",
+                        PIGGY_AT + 1.0 * piggy_secs + 0.15,
+                        [1.8, 1.3, 1.5],
+                        [0.0, 0.15, 1.05],
+                    ),
+                    (
+                        "hip_back",
+                        PIGGY_AT + 1.0 * piggy_secs + 0.6,
+                        [-1.9, 1.4, 1.6],
+                        [0.0, 0.1, 1.05],
+                    ),
+                ]
+            } else {
+                vec![
+                    (
+                        "climb_low",
+                        PIGGY_AT + 0.3 * piggy_secs,
+                        [-1.2, 2.2, 1.3],
+                        [-0.2, 0.0, 0.9],
+                    ),
+                    (
+                        "climb_up",
+                        PIGGY_AT + 0.45 * piggy_secs,
+                        [-1.0, 2.3, 1.4],
+                        [-0.15, 0.0, 1.0],
+                    ),
+                    (
+                        "climbed",
+                        PIGGY_AT + 1.0 * piggy_secs + 0.15,
+                        [1.6, 1.9, 1.5],
+                        [0.0, 0.0, 1.1],
+                    ),
+                    (
+                        "piggy_back",
+                        PIGGY_AT + 1.0 * piggy_secs + 0.6,
+                        [-1.9, 1.3, 1.6],
+                        [0.0, 0.0, 1.1],
+                    ),
+                ]
+            };
+            if let Some(a) = landed.filter(|_| hip) {
+                let d = a + 0.6;
+                at.push((
+                    "put_down",
+                    d + 0.55 * piggy_secs,
+                    [1.9, 1.6, 1.3],
+                    [0.0, 0.2, 0.85],
+                ));
+                at.push((
+                    "down",
+                    d + piggy_secs + 0.4,
+                    [1.8, 1.8, 1.2],
+                    [0.0, 0.25, 0.7],
+                ));
+            }
+            if let Some(a) = landed.filter(|_| !hip) {
                 let d = a + 0.6;
                 at.push((
                     "slide_off",

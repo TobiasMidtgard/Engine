@@ -1110,6 +1110,20 @@ compresses and stretches.
   (`slide_off_root`, event `off_back`). `generated_shots piggyback <rocketbox dir>` is the
   ford with the mother carrying her daughter across on her back too (`PIGGYBACK_OFF=1`:
   hand in hand, as before).
+- **On the hip (`hip.rs`, `build/humanoid/hip.rs`).** Set `child_on_hip` on a grown-up and
+  `on_carrier_hip` on a small child, and put the child's root at `hip_root(carrier height,
+  child height)` in the carrier's frame each frame, turned `HIP_FACING` (facing in): it sits
+  on the carrier's left hip, one leg round the front and one round the back, its right arm
+  round the carrier's neck and its head turned out to look ahead; the carrier's left arm
+  comes round under it while the rest of the body walks or wades and the right arm swings.
+  To pick it up, stand it `PICK_UP_FROM` by the carrier's left facing in, fire
+  `pick_up_child` on the carrier and `picked_up_onto_hip` on the child together and move its
+  root along `pick_up_root(phase, ..)`: the carrier squats and turns to it, takes it under
+  the arms, lifts it in close onto the hip and brings the left arm round (event
+  `child_on_hip`). `put_down_child` with `put_down_from_hip` is the same backwards
+  (`off_hip_root`, event `child_off_hip`). `generated_shots hip <rocketbox dir>` is the ford
+  with the mother carrying a smaller daughter (1 m) across on her hip (`HIP_OFF=1`: hand in
+  hand, as before).
 - **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
   with the body standing at a stream or a pond, facing it, and it goes down on the right
   knee and then the left (`kneel_down`), kneels up with the hands on the thighs
