@@ -144,7 +144,7 @@ fn leaning_back_key(at: f32, breath: f32) -> Key {
     }
 }
 
-fn through(
+pub(super) fn through(
     s: &Skeleton,
     name: &str,
     secs: f32,

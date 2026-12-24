@@ -1077,6 +1077,15 @@ compresses and stretches.
   each), not at the taller one's hip, and close round each other (`grip_l`/`grip_r`, which
   close one hand: `HOLD_GRIP`). `generated_shots lead <rocketbox dir>` is two parents leading
   their children across the ford.
+- **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
+  with the body standing at a stream or a pond, facing it, and it goes down on the right
+  knee and then the left (`kneel_down`), kneels up with the hands on the thighs
+  (`at_water`), and gets up off the left foot when it drops (`kneel_up`); the knees come
+  down a little behind the spot, the water `WATER_AT` ahead and a hand's depth below.
+  While down, `drink_from_hands` leans over, scoops with both hands cupped together, lifts
+  them and drinks with the head bowed into them, and `splash_face` throws two scoops up into
+  the face and draws both hands down it (events `scoop` and `splash`, for ripples and
+  drops). `generated_shots stream <rocketbox dir>` is three at a stream of a noon.
 - **Sitting round a fire (`camp.rs`, `build/humanoid/camp.rs`).** Raise `sit_ground` and the
   body sits down on the spot (`sit_to_ground`: crouch, a hand back to the ground, down) and
   sits on in `on_ground`, posed by `ground_pose` (0 cross-legged, 1 knees up with the arms

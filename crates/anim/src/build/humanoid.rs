@@ -73,6 +73,7 @@ mod shop;
 mod shower;
 mod smithy;
 mod snow;
+mod stream;
 mod stretcher;
 mod strip;
 mod support;
@@ -327,6 +328,11 @@ pub use snow::{
     ROLL_RADII, ROLL_SECS, ROLL_SNOW, ROLL_SPEED, ROLL_STRIDE, ROLLING_SNOW, SCOOPED_AT,
     SNOWBALL_CLIP, SNOWBALL_HITS_AT, SNOWBALL_RADIUS, SNOWBALL_RELEASE, SNOWBALL_SECS,
     SNOWBALL_SPEED, ball_middle, lift_ball_at, snowball_at, snowball_flight_secs,
+};
+pub use stream::{
+    AT_WATER, DRINK_FROM_HANDS, DRINK_HANDS_SECS, DRINK_SCOOP_AT, KNEEL_DOWN, KNEEL_DOWN_SECS,
+    KNEEL_UP, KNEEL_UP_SECS, KNEEL_WATER, SPLASH_FACE, SPLASH_SCOOPS_AT, SPLASH_SECS, SPLASHES_AT,
+    STREAM, WATER_AT,
 };
 pub use stretcher::{
     BEARER_SPAN, CARRYING_STRETCHER, GRIP_Z, LIFT_STRETCHER, LIFT_STRETCHER_CLIPS,
@@ -4839,6 +4845,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         camp::clips(s),
         swim::clips(s),
         wade::clips(s),
+        stream::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5366,6 +5373,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(chores::states())
             .chain(camp::states())
             .chain(swim::states())
+            .chain(stream::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5515,6 +5523,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(chores::transitions())
             .chain(camp::transitions())
             .chain(swim::transitions())
+            .chain(stream::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())

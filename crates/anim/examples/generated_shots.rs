@@ -822,6 +822,10 @@ fn main() {
         ford(&models, &out, width, height, false);
         return;
     }
+    if mode == "stream" {
+        stream(&models, &out, width, height);
+        return;
+    }
     if mode == "alms" {
         alms(&models, &out, width, height);
         return;
@@ -19624,6 +19628,295 @@ fn ford(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
             let (ahead, left) = (DVec3::X * w.dir, DVec3::NEG_Z * w.dir);
             let at = |o: [f64; 3]| p + ahead * o[0] + left * o[1] + DVec3::Y * o[2];
             wanted.push((name.into(), at(eye), at(target)));
+        }
+        for (name, eye, target) in wanted {
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A stream of a summer noon: a man walks up to its bank, kneels and drinks from his cupped
+/// hands, then splashes his face and gets up; a woman kneeling a little upstream splashes
+/// hers, and a girl on the far bank drinks. The game's part: `kneel_water` raised at the edge,
+/// `drink_from_hands` and `splash_face` fired while down. `STREAM_OFF=1` plays what there was
+/// before: the same three standing at the water (`STREAM_ONLY`, `STREAM_FILM`).
+fn stream(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{DRINK_FROM_HANDS, KNEEL_WATER, SPLASH_FACE};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("STREAM_OFF").is_ok();
+    let film = std::env::var("STREAM_FILM").is_ok();
+    let only = std::env::var("STREAM_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 22_000.0;
+            l.color = [1.0, 0.95, 0.86];
+            *t = Transform::default().looking_at(DVec3::new(0.35, -0.75, -0.55), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    // The banks' tops well above the stage's own ground, the stream between them along z,
+    // its surface a hand's depth under the grass.
+    let top = 3.0;
+    let half = 1.1;
+    let surface = top - 0.03;
+    let bed = top - 0.42;
+    let grass = 0x5e6a34;
+    let mut ground = vec![
+        (
+            [20.0, top as f32, 40.0],
+            DVec3::new(-half - 10.0, top * 0.5, 0.0),
+            grass,
+        ),
+        (
+            [20.0, top as f32, 40.0],
+            DVec3::new(half + 10.0, top * 0.5, 0.0),
+            grass,
+        ),
+        (
+            [2.0 * half as f32, bed as f32, 40.0],
+            DVec3::new(0.0, bed * 0.5, 0.0),
+            0x5a5244,
+        ),
+    ];
+    // Earth showing at the cut of each bank.
+    for side in [-1.0, 1.0] {
+        ground.push((
+            [0.06, 0.4, 40.0],
+            DVec3::new(side * (half - 0.03), top - 0.2, 0.0),
+            0x4e4030,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, true, &ground);
+    let solid = |s: &mut Stage, shape: Shape, m: StandardMaterial, at: DVec3, r: Quat| {
+        let t = Transform::from_translation(at).with_rotation(r);
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    solid(
+        &mut s,
+        Shape::Cuboid {
+            size: [2.0 * half as f32 - 0.1, 0.02, 40.0],
+        },
+        StandardMaterial::hex(0x3c6c66)
+            .with_roughness(0.04)
+            .with_metallic(0.1)
+            .with_alpha(0.72),
+        DVec3::new(0.0, surface - 0.01, 0.0),
+        Quat::IDENTITY,
+    );
+    // Willows and alders back from both banks, stones in the bed and at the edges, reeds.
+    let mut parts = Vec::new();
+    for (i, (x, z)) in [
+        (-5.5, -6.0),
+        (-7.0, 1.5),
+        (-4.8, 8.0),
+        (-9.0, -12.0),
+        (5.0, -4.5),
+        (7.5, 3.0),
+        (5.5, 9.5),
+        (9.5, -11.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let h = 4.5 + (i % 3) as f64 * 1.1;
+        parts.push((
+            [0.42, h as f32, 0.42],
+            DVec3::new(x, top + h * 0.5, z),
+            0x4a3a28,
+        ));
+        parts.push(([3.2, 2.6, 3.2], DVec3::new(x, top + h - 0.3, z), 0x40602e));
+    }
+    for i in 0..22 {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let z = -10.0 + i as f64 * 0.97;
+        let s0 = 0.16 + (i % 4) as f32 * 0.06;
+        let x = side * (half - 0.12 - (i % 3) as f64 * 0.25);
+        parts.push((
+            [s0 * 1.2, s0 * 0.7, s0],
+            DVec3::new(x, bed + s0 as f64 * 0.3, z),
+            0x7a766c,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    for i in 0..36 {
+        let side = if i % 3 == 0 { 1.0 } else { -1.0 };
+        let x = side * (half + 0.12 + (i % 4) as f64 * 0.1);
+        let z = -11.0 + (i as f64 * 0.53) % 6.0 + if i % 2 == 0 { 13.0 } else { 0.0 };
+        let h = 0.45 + (i % 5) as f32 * 0.1;
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.011,
+                height: h,
+                segments: 6,
+            },
+            StandardMaterial::hex(0x6a7a3a).with_roughness(0.8),
+            DVec3::new(x, top + h as f64 * 0.5, z),
+            Quat::from_rotation_z(0.08 * ((i % 5) as f32 - 2.0)),
+        );
+    }
+    // (who, where it kneels, which bank (−1 left, facing +x), walks in from x, raises
+    // `kneel_water` at, drinks at, splashes at, gets up at).
+    struct Kneeler {
+        who: usize,
+        x: f64,
+        z: f64,
+        side: f64,
+        from: f64,
+        kneel: f64,
+        drinks: &'static [f64],
+        splashes: &'static [f64],
+        up: f64,
+    }
+    let cast = [
+        Kneeler {
+            who: 1,
+            x: -1.3,
+            z: 0.0,
+            side: -1.0,
+            from: -5.0,
+            kneel: 3.4,
+            drinks: &[6.0],
+            splashes: &[10.8],
+            up: 15.4,
+        },
+        Kneeler {
+            who: 0,
+            x: -1.3,
+            z: -2.4,
+            side: -1.0,
+            from: -1.3,
+            kneel: 0.0,
+            drinks: &[9.6],
+            splashes: &[1.2, 5.4],
+            up: 99.0,
+        },
+        Kneeler {
+            who: 4,
+            x: 1.22,
+            z: -0.9,
+            side: 1.0,
+            from: 1.22,
+            kneel: 0.0,
+            drinks: &[2.0, 7.0],
+            splashes: &[12.0],
+            up: 99.0,
+        },
+    ];
+    let mut cast_e = Vec::new();
+    for (n, k) in cast.iter().enumerate() {
+        let (path, h) = &people[k.who];
+        let e = s.person(
+            DVec3::new(k.from, top, k.z),
+            BodyRequest::human(9950 + n as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        // Facing the water: −Z turned to +x on the left bank, to −x on the right.
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation =
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 * k.side as f32);
+        cast_e.push(e);
+    }
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let mut xs: Vec<f64> = cast.iter().map(|k| k.from).collect();
+    let last = 17.5;
+    // (still, who, at s, eye and target offsets in its frame: toward the water, left, up).
+    let stills = [
+        ("kneeling", 0, 4.55, [0.6, 3.0, 1.0], [0.1, 0.0, 0.6]),
+        ("scoop", 0, 7.0, [1.5, 1.3, 0.75], [0.25, 0.0, 0.35]),
+        ("drink", 0, 8.45, [0.9, 1.6, 0.95], [0.1, 0.0, 0.75]),
+        ("splash", 1, 6.85, [1.3, -1.1, 1.0], [0.05, 0.0, 0.8]),
+        ("girl", 2, 4.4, [1.4, -1.0, 0.75], [0.05, 0.0, 0.55]),
+        ("face", 0, 13.35, [1.2, 0.9, 1.0], [0.05, 0.0, 0.8]),
+        ("up", 0, 16.2, [0.6, 2.6, 1.1], [0.0, 0.0, 0.85]),
+    ];
+    let mut shot = [false; 7];
+    let wide = (
+        DVec3::new(-3.4, top + 1.3, 3.4),
+        DVec3::new(0.0, top + 0.35, -1.2),
+    );
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let at = |when: f64| (t - when).abs() < STEP * 0.5;
+        for (n, k) in cast.iter().enumerate() {
+            let e = cast_e[n];
+            // Walking up to the edge.
+            if xs[n] < k.x && f > 0 {
+                xs[n] = (xs[n] + 1.2 * STEP).min(k.x);
+            }
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = DVec3::new(xs[n], top, k.z);
+            if before {
+                continue;
+            }
+            let down = t >= k.kneel && t < k.up;
+            set(&mut s, e, KNEEL_WATER, if down { 1.0 } else { 0.0 });
+            if k.drinks.iter().any(|&w| at(w)) {
+                trigger(&mut s, e, DRINK_FROM_HANDS);
+            }
+            if k.splashes.iter().any(|&w| at(w)) {
+                trigger(&mut s, e, SPLASH_FACE);
+            }
+        }
+        // They are on their marks (and the two already at the water down) when it opens.
+        if f == 0 {
+            for _ in 0..150 {
+                s.app.update();
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                s.shoot(
+                    &out.join(format!("stream_{:03}.png", f / 2)),
+                    wide.0,
+                    wide.1,
+                );
+            }
+            continue;
+        }
+        let mut wanted: Vec<(String, DVec3, DVec3)> = Vec::new();
+        if at(8.4) {
+            wanted.push(("stream".into(), wide.0, wide.1));
+        }
+        for (i, &(name, who, when, eye, target)) in stills.iter().enumerate() {
+            if shot[i] || t < when {
+                continue;
+            }
+            shot[i] = true;
+            let k = &cast[who];
+            let p = DVec3::new(xs[who], top, k.z);
+            // Its frame: toward the water, left of that, up.
+            let (ahead, left) = (DVec3::X * -k.side, DVec3::NEG_Z * -k.side);
+            let o = |v: [f64; 3]| p + ahead * v[0] + left * v[1] + DVec3::Y * v[2];
+            wanted.push((name.into(), o(eye), o(target)));
         }
         for (name, eye, target) in wanted {
             if only

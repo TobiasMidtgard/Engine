@@ -80,6 +80,7 @@ pub mod skeleton;
 pub mod skin;
 pub mod smithy;
 pub mod snow;
+pub mod stream;
 pub mod stretcher;
 pub mod strip;
 pub mod stunt;
@@ -349,7 +350,7 @@ impl Plugin for AnimationPlugin {
                     // At a door: knocking, unlocking, pushing it open; the key in hand.
                     (doors::play_door, doors::show_key).chain(),
                     // Greetings and gestures: a handshake, an embrace; pointing, shrugging,
-                    // nodding; arms crossed, hands on hips (and wading after the camp).
+                    // nodding; arms crossed, hands on hips (and wading and the stream after the camp).
                     (
                         greet::play_greet,
                         gestures::play_gestures,
@@ -361,6 +362,7 @@ impl Plugin for AnimationPlugin {
                         camp::play_camp,
                         camp::camp,
                         wade::wade,
+                        stream::play_stream,
                     )
                         .chain(),
                 )
