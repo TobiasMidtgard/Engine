@@ -13361,13 +13361,16 @@ fn steps() -> Vec<Step> {
                         if w.resource::<crate::rumours::Tales>().sat.is_some() {
                             return true;
                         }
-                        by_the_old_bench(w)
-                            && hero(w).is_some_and(|h| crate::rumours::sit_with(w, h))
+                        let sat = by_the_old_bench(w)
+                            && hero(w).is_some_and(|h| crate::rumours::sit_with(w, h));
+                        if sat {
+                            turn_camera(w, 2.4, 3.0, 0.08);
+                        }
+                        sat
                     },
                     900,
                     FAST_S,
                 );
-                do_soon(w, 4, |w| turn_camera(w, 2.4, 3.0, 0.08));
                 hold(
                     w,
                     |w| !w.resource::<crate::rumours::Tales>().said.is_empty(),
@@ -13604,13 +13607,16 @@ fn steps() -> Vec<Step> {
                         {
                             return true;
                         }
-                        by_the_limewash(w)
-                            && hero(w).is_some_and(|h| crate::limewashing::take_up(w, h))
+                        let took = by_the_limewash(w)
+                            && hero(w).is_some_and(|h| crate::limewashing::take_up(w, h));
+                        if took {
+                            turn_camera(w, 2.2, 3.2, 0.06);
+                        }
+                        took
                     },
                     900,
                     FAST_S,
                 );
-                do_soon(w, 4, |w| turn_camera(w, 2.2, 3.2, 0.06));
                 hold(
                     w,
                     |w| {
@@ -18638,13 +18644,26 @@ struct Hold {
     most: u32,
 }
 
-/// Holds the step entered until `until` (at most `most` frames), the clock at `pace`.
+/// A step's holds after the one waiting, each with its pace: the next starts when the one
+/// before it is done (round 74).
+#[derive(Resource, Default)]
+struct Holds(Vec<(Hold, f64)>);
+
+/// Holds the step entered until `until` (at most `most` frames), the clock at `pace`; a second
+/// hold in the same step waits behind the first.
 fn hold(w: &mut World, until: fn(&mut World) -> bool, most: u32, pace: f64) {
-    w.insert_resource(Hold {
+    let h = Hold {
         until,
         left: most,
         most,
-    });
+    };
+    if w.contains_resource::<Hold>() {
+        w.get_resource_or_insert_with(Holds::default)
+            .0
+            .push((h, pace));
+        return;
+    }
+    w.insert_resource(h);
     pace_clock(w, pace);
 }
 
@@ -18798,6 +18817,7 @@ fn run(world: &mut World) {
         // What a step queued belongs to it: one passed through doesn't fire into the next.
         world.remove_resource::<DoSoon>();
         // Nor does a hold, nor its fast clock.
+        world.remove_resource::<Holds>();
         if world.remove_resource::<Hold>().is_some() {
             pace_clock(world, STEP_S);
         }
@@ -18837,6 +18857,15 @@ fn run(world: &mut World) {
             );
         } else {
             tracing::info!("tour: {}: held {} frames", step.name, h.most - h.left);
+        }
+        // The step's next hold, if it has one.
+        let next = world
+            .get_resource_mut::<Holds>()
+            .and_then(|mut q| (!q.0.is_empty()).then(|| q.0.remove(0)));
+        if let Some((next, pace)) = next {
+            world.insert_resource(next);
+            pace_clock(world, pace);
+            return;
         }
     }
     if hero_built(world) || tour.unbuilt > 1200 {
