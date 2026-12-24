@@ -113,6 +113,16 @@ impl Flight {
         self.body.is_some()
     }
 
+    /// Where the editor shows the craft (its body's origin there).
+    pub fn editor_at(&self) -> DVec3 {
+        self.start
+    }
+
+    /// The kind of craft flying.
+    pub fn kind(&self) -> CraftKind {
+        self.kind
+    }
+
     /// How far to move the editor's framing to frame a body at `p`.
     pub fn follow(&self, p: DVec3) -> Vec3 {
         (p - self.start).as_vec3()
@@ -158,11 +168,20 @@ pub fn start(world: &mut World) {
         .then(|| AIR_STARTS.get(air_start).copied().unwrap_or(0.0))
         .filter(|h| *h > 0.0);
     let at = site + DVec3::Y * air.unwrap_or(0.0) as f64;
+    // Rockets and spaceships fly from the pad on the real Earth, with the Moon to fly to.
+    let space = crate::space_flight::is_space_kind(design.kind);
+    if space {
+        crate::space_flight::enter(world);
+    }
     let body = {
         let mut commands = world.commands();
         craft::compile::spawn(&mut commands, &design, Transform::from_translation(at))
     };
     world.flush();
+    if space {
+        crate::space_flight::focus(world, body);
+        crate::moon_pilot::begin(world, body, manual);
+    }
     let mut air_note = String::new();
     let mut air_v = 0.0;
     if air.is_some() {
@@ -517,6 +536,9 @@ pub fn stop(world: &mut World) {
         hide_arrows,
         ..Flight::default()
     };
+    // Back from space: the world goes home, then the bodies go.
+    crate::space_flight::leave(world);
+    world.resource_mut::<crate::moon_pilot::MoonPilot>().clear();
     let mut ed = world.resource_mut::<Editor>();
     ed.note.clear();
     // Redraw the editor's craft where it stands.
@@ -815,6 +837,9 @@ pub fn pilot(
                     c.throttle = 0.8;
                 }
             },
+            // In space flight the Moon pilot flies it (`moon_pilot`).
+            CraftKind::Rocket | CraftKind::Spaceship
+                if crate::space_flight::is_space_kind(flight.kind) => {}
             CraftKind::Rocket | CraftKind::Missile | CraftKind::Spaceship => {
                 c.throttle = 1.0;
                 if let Some(r) = rocket.as_mut() {

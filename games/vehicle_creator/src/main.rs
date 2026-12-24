@@ -26,6 +26,9 @@ mod dock;
 mod editor;
 mod entry;
 mod flight;
+mod flight_cam;
+mod flight_hud;
+mod flight_map;
 mod float;
 mod ground;
 mod hangar;
@@ -34,6 +37,7 @@ mod icons;
 mod land;
 mod life;
 mod mission;
+mod moon_pilot;
 mod orbit;
 mod overlay;
 mod panel;
@@ -42,6 +46,7 @@ mod power;
 mod sections;
 mod shape;
 mod shots;
+mod space_flight;
 mod structure;
 mod tailor;
 mod thumbs;
@@ -78,11 +83,17 @@ fn main() {
             // `WheelContacts`, Audio voices them.
             engine_audio::AudioPlugin,
         ))
+        // Space flight (`space_flight`): rockets leave from the field set into the real-scale
+        // Earth, with the Moon to fly to. Both modules sleep while there are no bodies.
+        .add_plugins((engine_space::SpacePlugin, engine_terrain::TerrainPlugin))
         .insert_resource(editor::Editor::new(&start))
         .insert_resource(tools::Tools::new())
         .init_resource::<cam::BuildCam>()
         .init_resource::<overlay::Seen>()
         .init_resource::<flight::Flight>()
+        .init_resource::<space_flight::SpaceFlight>()
+        .init_resource::<moon_pilot::MoonPilot>()
+        .init_resource::<flight_cam::FlightCam>()
         .init_resource::<vapour::AirNow>()
         .init_resource::<tunnel::TunnelLab>()
         .add_systems(
@@ -97,7 +108,13 @@ fn main() {
         .add_systems(
             Update,
             (
-                flight::pilot,
+                (
+                    flight::pilot,
+                    moon_pilot::fly,
+                    moon_pilot::plan,
+                    space_flight::leave_system,
+                )
+                    .chain(),
                 breakup::breakup,
                 vapour::vapour,
                 flight::road_system,
@@ -119,6 +136,21 @@ fn main() {
             )
                 .chain(),
         );
+    app.add_systems(
+        First,
+        (
+            space_flight::keep_ground,
+            space_flight::water_near_ground,
+            space_flight::foliage_near_ground,
+        ),
+    )
+    .add_systems(
+        PostUpdate,
+        (flight_cam::follow, space_flight::haze_table)
+            .chain()
+            .after(engine_space::SpacePlaced)
+            .before(UpdateSet::Propagate),
+    );
     let ui = std::env::args().any(|a| a == "--ui");
     let shooting = plan.is_some();
     // `--quick`: pictures of the screens in a minute, without woods, grass, water and
@@ -171,6 +203,13 @@ fn main() {
                     .chain()
                     .before(editor::rebuild),
             );
+        // The flight screen (`flight_hud`): instruments, readouts and the way back.
+        app.init_resource::<flight_hud::FlightHud>().add_systems(
+            Update,
+            (flight_hud::actions, flight_hud::feed)
+                .chain()
+                .after(panel::sync),
+        );
         {
             let mut theme = app.world.resource_mut::<engine_ui::Theme>();
             engine_ui::kit::glass::install(&mut theme);

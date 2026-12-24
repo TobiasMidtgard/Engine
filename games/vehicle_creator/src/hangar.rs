@@ -152,8 +152,9 @@ pub fn orbit_camera(
     build: Option<Res<crate::cam::BuildCam>>,
     mut dragging: Local<(bool, bool)>,
 ) {
-    // The editor's own camera holds the view while building in the window.
-    if !flight.active() && build.is_some_and(|b| b.on) {
+    // A test flight's camera is `flight_cam`'s; the editor's own camera holds the view while
+    // building in the window.
+    if flight.active() || build.is_some_and(|b| b.on) {
         return;
     }
     let over_ui = ui.is_some_and(|u| u.hit.is_some());

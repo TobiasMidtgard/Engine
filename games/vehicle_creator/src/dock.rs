@@ -3,7 +3,7 @@
 //! staging column beside it, and the vital figures and the selected part on the right. The
 //! crafts and launch menus open over them. Everything here is hidden while a craft flies.
 
-use engine_ui::style::{Align, Corners, Display, Fill, Justify, Overflow, Pick, Position};
+use engine_ui::style::{Align, Corners, Fill, Justify, Overflow, Pick, Position};
 use engine_ui::{Color, El, StylePatch};
 use engine_vehicles::craft::catalog::{CATALOG, Category, PartDef, PartKind};
 use engine_vehicles::craft::{CraftDesign, CraftKind, Symmetry, presets};
@@ -278,25 +278,6 @@ pub fn screen() -> El {
                 .id("vc_pop")
                 .with_style(|s| s.fill_parent().pick(Pick::Ignore)),
         )
-}
-
-/// While a craft flies: only a way back, until the flight's own screens draw one.
-pub fn flight_bar() -> El {
-    El::new()
-        .class("panel")
-        .id("vc_flying")
-        .with_style(|s| {
-            s.display(Display::None)
-                .position(Position::Absolute)
-                .left(M)
-                .top(M)
-                .row()
-                .align_items(Align::Center)
-                .gap(14.0)
-                .padding([8.0, 12.0, 8.0, 14.0])
-        })
-        .child(El::text("{vc_flight}").with_style(|s| s.font_size(14.0)))
-        .child(El::button("End flight", "vc.fly").class("ghost"))
 }
 
 // ---- The top bar ----------------------------------------------------------------------

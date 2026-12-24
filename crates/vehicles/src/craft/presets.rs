@@ -27,6 +27,7 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
         ("twin_jet", twin_jet()),
         ("jet_fighter", jet_fighter()),
         ("heavy_launcher", heavy_launcher()),
+        ("moon_lander", moon_lander()),
         ("reusable_launcher", reusable_launcher()),
         ("crew_launcher", crew_launcher()),
         ("missile", missile()),
@@ -1706,6 +1707,290 @@ pub fn heavy_launcher() -> CraftDesign {
         Some(booster),
     );
     heavy_launcher_marks(&mut d);
+    d
+}
+
+/// The heavy launcher with a two-crew Moon lander on top in place of its capsule: the
+/// lander's cabin with four thruster quads and a reaction wheel, a squat storable-propellant
+/// tank on four legs and one throttling engine inside the interstage skirt.
+///
+/// Stages: 1 the core's engines and the boosters; 2 the boosters go; 3 the core goes and the
+/// upper engine lights (it sends the lander to the Moon and brakes it into orbit as far as
+/// its propellant goes); 4 the upper stage goes and the lander's engine lights.
+pub fn moon_lander() -> CraftDesign {
+    let mut d = CraftDesign::new("Moon lander", CraftKind::Rocket);
+    d.livery = Livery {
+        primary: 0xe9e6dc,
+        secondary: 0x23252a,
+        accent: 0xc79a2e,
+        trim: 0x8a8f96,
+        ..Livery::default()
+    };
+    let cabin = d.add(
+        part(
+            PartKind::Capsule,
+            &[("radius", 1.4), ("height", 2.4), ("crew", 2.0)],
+        ),
+        None,
+    );
+    d.add(
+        on(
+            part(PartKind::DockingPort, &[("radius", 0.6)]),
+            Attach::node("top"),
+        ),
+        Some(cabin),
+    );
+    // Four thruster quads round the cabin (Apollo's LM had four of 440 N each).
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Rcs,
+                    &[("thrust_n", 440.0), ("propellant_kg", 120.0)],
+                ),
+                Attach::surface(0.45, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(cabin),
+    );
+    let collar = d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Tube,
+                    &[
+                        ("length", 0.9),
+                        ("radius_top", 1.4),
+                        ("radius_bottom", 1.95),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(cabin),
+    );
+    let tank = d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Tank,
+                    &[
+                        ("length", 2.4),
+                        ("radius", 1.95),
+                        ("propellant", 3.0),
+                        ("fill", 0.95),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            3,
+        ),
+        Some(collar),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::ReactionWheel,
+                &[("radius", 0.5), ("torque_knm", 12.0)],
+            ),
+            Attach::surface(0.5, 0.0),
+        ),
+        Some(tank),
+    );
+    d.add(
+        sym(
+            on(
+                part(PartKind::Leg, &[("length", 3.4)]),
+                Attach::surface(0.15, 0.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(tank),
+    );
+    d.add(
+        stage(
+            on(
+                part(
+                    PartKind::RocketEngine,
+                    &[
+                        ("thrust_kn", 60.0),
+                        ("expansion", 48.0),
+                        ("cycle", 0.0),
+                        ("propellant", 3.0),
+                        ("gimbal_deg", 6.0),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            4,
+        ),
+        Some(tank),
+    );
+    let skirt = d.add(
+        paint(
+            stage(
+                on(
+                    part(PartKind::Decoupler, &[("radius", 1.95), ("height", 2.4)]),
+                    Attach::node("bottom"),
+                ),
+                4,
+            ),
+            1,
+        ),
+        Some(tank),
+    );
+    let adapter = d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Tube,
+                    &[
+                        ("length", 2.2),
+                        ("radius_top", 1.95),
+                        ("radius_bottom", 2.6),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(skirt),
+    );
+    let upper = d.add(
+        on(
+            part(
+                PartKind::Tank,
+                &[("length", 16.0), ("radius", 2.6), ("propellant", 1.0)],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(adapter),
+    );
+    // Thrusters on the upper stage too: it has to point for the burns to and at the Moon.
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Rcs,
+                    &[("thrust_n", 900.0), ("propellant_kg", 300.0)],
+                ),
+                Attach::surface(0.9, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(upper),
+    );
+    d.add(
+        stage(
+            on(
+                part(
+                    PartKind::RocketEngine,
+                    &[
+                        ("thrust_kn", 2400.0),
+                        ("expansion", 85.0),
+                        ("cycle", 2.0),
+                        ("propellant", 1.0),
+                        ("gimbal_deg", 6.0),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            3,
+        ),
+        Some(upper),
+    );
+    let inter = d.add(
+        paint(
+            stage(
+                on(
+                    part(PartKind::Decoupler, &[("radius", 2.6), ("height", 5.2)]),
+                    Attach::node("bottom"),
+                ),
+                3,
+            ),
+            1,
+        ),
+        Some(upper),
+    );
+    let core = d.add(
+        on(
+            part(
+                PartKind::Tank,
+                &[
+                    ("length", 40.0),
+                    ("radius", 2.6),
+                    ("propellant", 0.0),
+                    ("finish", 2.0),
+                ],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(inter),
+    );
+    d.add(
+        stage(
+            on(
+                part(
+                    PartKind::RocketEngine,
+                    &[
+                        ("thrust_kn", 1200.0),
+                        ("expansion", 18.0),
+                        ("cycle", 0.0),
+                        ("propellant", 0.0),
+                        ("count", 9.0),
+                        ("skirt", 2.6),
+                    ],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(core),
+    );
+    let mount = d.add(
+        paint(
+            stage(
+                sym(
+                    on(
+                        part(PartKind::RadialDecoupler, &[("size", 0.5)]),
+                        Attach::surface(0.3, 0.0),
+                    ),
+                    Symmetry::radial(2),
+                ),
+                2,
+            ),
+            3,
+        ),
+        Some(core),
+    );
+    let booster = d.add(
+        stage(
+            on(
+                part(
+                    PartKind::Booster,
+                    &[("length", 34.0), ("radius", 1.4), ("thrust_kn", 6500.0)],
+                ),
+                Attach::node("side").with_offset(Vec3::new(0.0, 2.4, 0.0)),
+            ),
+            1,
+        ),
+        Some(mount),
+    );
+    d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Nose,
+                    &[("length", 4.2), ("radius", 1.2), ("shape", 0.0)],
+                ),
+                Attach::node("top"),
+            ),
+            1,
+        ),
+        Some(booster),
+    );
     d
 }
 

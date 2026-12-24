@@ -180,10 +180,7 @@ pub fn setup(world: &mut World) {
     if flag("--examples") {
         ui.pop = Pop::Open;
     }
-    let root = El::new()
-        .class("screen")
-        .child(dock::screen())
-        .child(dock::flight_bar());
+    let root = El::new().class("screen").child(dock::screen());
     match screens::spawn_screen(
         world,
         Screen {

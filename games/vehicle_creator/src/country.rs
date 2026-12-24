@@ -310,6 +310,13 @@ pub fn install(app: &mut App, shooting: bool) {
     far.hold_loading = shooting;
 }
 
+/// Put the country's ground and woods back as the world's (after a space flight, whose
+/// planets answered them).
+pub fn reinstall_ground(world: &mut World) {
+    world.insert_resource(Ground(Arc::new(CountryGround)));
+    world.insert_resource(ForestCover(Arc::new(CountryWoods)));
+}
+
 /// 0..1: how much of the low plain at (x, z) is lake.
 fn lake(x: f32, z: f32, ground: f32) -> f32 {
     let d = (x * x + z * z).sqrt();
@@ -419,6 +426,7 @@ pub fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
     commands.spawn((
         Name::new("country"),
         crate::hangar::Apron,
+        crate::space_flight::CountryRing,
         Transform::default(),
         r,
         RigidBody::fixed(),

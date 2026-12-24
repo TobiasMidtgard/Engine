@@ -24,6 +24,8 @@ struct Shot {
     orbit: Orbit,
     /// Seconds of test flight before the shot (the `fly` view).
     fly_s: Option<f32>,
+    /// `--trip`: the Moon trip's stop pictured (the flight carries on to the next one).
+    trip: Option<String>,
 }
 
 /// Where a `fly` shot's test flight is.
@@ -34,6 +36,9 @@ enum FlyPhase {
     WantStart,
     /// Frames of flight left.
     Flying(u32),
+    /// `--trip <stop>`: the test pilot flies the Moon trip without drawing until it reaches
+    /// the stop (frames flown so far), then the picture loads for a while (frames left).
+    Trip(u32, Option<u32>),
     /// The clock all but stopped, the picture settling.
     Settling,
     WantStop,
@@ -63,6 +68,8 @@ pub struct ShotPlan {
     clock: Option<engine::core::time::TimeSource>,
     /// The shot (index + 1) whose `--do` actions have run.
     scripted: usize,
+    /// Frames the Moon trip has flown (`--trip`).
+    trip_frames: u32,
 }
 
 fn view(name: &str, vertical: bool) -> Option<Orbit> {
@@ -328,11 +335,26 @@ impl ShotPlan {
                                     _ => 7.0,
                                 })
                         });
+                    if v == "fly"
+                        && let Some(stops) = arg("--trip")
+                    {
+                        for stop in stops.split(',').map(str::trim) {
+                            shots.push(Shot {
+                                file: format!("{name}_trip_{}.png", stop.replace('+', "_")),
+                                design: d.clone(),
+                                orbit,
+                                fly_s: Some(1.0),
+                                trip: Some(stop.to_string()),
+                            });
+                        }
+                        continue;
+                    }
                     shots.push(Shot {
                         file: format!("{name}_{v}.png"),
                         design: d.clone(),
                         orbit,
                         fly_s,
+                        trip: None,
                     });
                 }
             }
@@ -349,6 +371,7 @@ impl ShotPlan {
             fly: FlyPhase::Idle,
             clock: None,
             scripted: 0,
+            trip_frames: 0,
         })
     }
 }
@@ -373,7 +396,12 @@ pub fn run_shots(
             plan.next += 1;
             plan.requested = false;
             plan.settled = 0;
-            if shot.fly_s.is_some() {
+            // The Moon trip flies on to its next stop.
+            let more =
+                shot.trip.is_some() && plan.shots.get(plan.next).is_some_and(|s| s.trip.is_some());
+            if more {
+                plan.fly = FlyPhase::WantStart;
+            } else if shot.fly_s.is_some() {
                 plan.fly = FlyPhase::WantStop;
             }
         }
@@ -549,11 +577,16 @@ pub fn scripted(world: &mut World) {
 /// flight's seconds, all but stops it while the picture settles, then ends the flight.
 pub fn fly_shots(world: &mut World) {
     use engine::core::time::TimeSource;
-    let (phase, fly_s) = {
+    let (phase, fly_s, trip) = {
         let Some(plan) = world.get_resource::<ShotPlan>() else {
             return;
         };
-        (plan.fly, plan.shots.get(plan.next).and_then(|s| s.fly_s))
+        let shot = plan.shots.get(plan.next);
+        (
+            plan.fly,
+            shot.and_then(|s| s.fly_s),
+            shot.and_then(|s| s.trip.clone()),
+        )
     };
     let set_step = |world: &mut World, step: f64| {
         world
@@ -607,6 +640,23 @@ pub fn fly_shots(world: &mut World) {
                     f.air_speed = 2;
                 }
             }
+            // `--trip a,b`: the Moon trip with the test pilot flying, pictured at each stop
+            // (the flight goes on from one to the next).
+            if trip.is_some() {
+                let flying = world.resource::<crate::flight::Flight>().active();
+                if !flying {
+                    world.resource_mut::<crate::flight::Flight>().manual = false;
+                    crate::flight::start(world);
+                    let mut plan = world.resource_mut::<ShotPlan>();
+                    plan.clock = Some(clock);
+                    plan.trip_frames = 0;
+                }
+                world.insert_resource(engine::render::RenderPaused);
+                set_step(world, 1.0 / 60.0);
+                let mut plan = world.resource_mut::<ShotPlan>();
+                plan.fly = FlyPhase::Trip(plan.trip_frames, None);
+                return;
+            }
             crate::flight::start(world);
             let secs = fly_s.unwrap_or(5.0) as f64;
             let step = (secs / FLY_FRAMES).clamp(FLY_STEP, FLY_STEP_MAX);
@@ -633,6 +683,40 @@ pub fn fly_shots(world: &mut World) {
                 world.resource_mut::<ShotPlan>().fly = FlyPhase::Flying(n - 1);
             }
         }
+        FlyPhase::Trip(n, None) => {
+            let stop = trip.unwrap_or_default();
+            if n % 6000 == 0 {
+                let doing = world.resource::<crate::moon_pilot::MoonPilot>().doing();
+                tracing::info!("trip to the Moon: frame {n}, {doing}");
+            }
+            // Ten game days of frames at most.
+            // `<stop>+map`: the same stop with the orbit map up.
+            let (at, map) = match stop.strip_suffix("+map") {
+                Some(s) => (s.to_string(), true),
+                None => (stop.clone(), false),
+            };
+            if trip_reached(world, &at, n) || n > 60 * 60 * 24 * 10 {
+                world.resource_mut::<crate::flight_hud::FlightHud>().map_on = map;
+                world.remove_resource::<engine::render::RenderPaused>();
+                world.resource_mut::<engine_space::SpaceClock>().warp = 1.0;
+                let mut plan = world.resource_mut::<ShotPlan>();
+                plan.fly = FlyPhase::Trip(n, Some(40));
+                plan.trip_frames = n;
+            } else {
+                world.resource_mut::<ShotPlan>().fly = FlyPhase::Trip(n + 1, None);
+            }
+        }
+        FlyPhase::Trip(n, Some(left)) => {
+            // The ground and clouds around the camera load in near-still time.
+            set_step(world, 1e-4);
+            if left == 0 {
+                let mut plan = world.resource_mut::<ShotPlan>();
+                plan.fly = FlyPhase::Settling;
+                plan.settled = 0;
+            } else {
+                world.resource_mut::<ShotPlan>().fly = FlyPhase::Trip(n, Some(left - 1));
+            }
+        }
         FlyPhase::WantStop => {
             crate::flight::stop(world);
             world
@@ -645,6 +729,37 @@ pub fn fly_shots(world: &mut World) {
             world.resource_mut::<ShotPlan>().fly = FlyPhase::Idle;
         }
         FlyPhase::Idle | FlyPhase::Settling => {}
+    }
+}
+
+/// Has the Moon trip reached `stop` (`pad`, `ascent`, `orbit`, `tli`, `coast`, `moon`,
+/// `descent`, `landed`) after `frames` frames? (`--trip` also takes `<stop>+map`, the same
+/// stop pictured with the orbit map up.)
+fn trip_reached(world: &mut World, stop: &str, frames: u32) -> bool {
+    use crate::moon_pilot::{MoonPilot, Step};
+    let pilot = world.resource::<MoonPilot>();
+    let step = pilot.step.clone();
+    let body = pilot.body;
+    let alt = body
+        .and_then(|b| world.get::<engine_vehicles::rocket::Rocket>(b))
+        .map_or(0.0, |r| r.telemetry.altitude_m);
+    let anchor = {
+        let space = world.resource::<engine_space::SpaceState>();
+        space
+            .anchor
+            .map(|i| space.bodies[i].name.clone())
+            .unwrap_or_default()
+    };
+    match stop {
+        "pad" => frames > 60 * 8,
+        "ascent" => matches!(step, Step::Ascent) && alt > 25_000.0,
+        "orbit" => matches!(&step, Step::Burn(b) if b.done.is_none()),
+        "tli" => matches!(&step, Step::Burn(b) if b.done.is_some_and(|d| d.length() > 600.0)),
+        "coast" => matches!(step, Step::Coast { .. }) && alt > 60_000_000.0,
+        "moon" => anchor == "Moon" && matches!(step, Step::Orbiting { .. }),
+        "descent" => matches!(step, Step::Descent) && alt < 6_000.0,
+        "landed" => matches!(step, Step::Landed | Step::Stopped(_)),
+        _ => true,
     }
 }
 

@@ -5528,6 +5528,7 @@ dependencies = [
  "engine_foliage",
  "engine_physics",
  "engine_space",
+ "engine_terrain",
  "engine_ui",
  "engine_vehicles",
  "engine_vfx",
