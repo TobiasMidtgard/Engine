@@ -110,6 +110,23 @@ impl Thumbs {
     }
 }
 
+/// Ask for pictures of saved crafts, drawn afresh. A blank stands in for each new one: the
+/// UI remembers a picture it did not find and would never look for it again.
+pub fn saved(world: &mut World, designs: Vec<(String, CraftDesign)>) {
+    if let Some(mut lib) = world.get_resource_mut::<engine_ui::icons::IconLibrary>() {
+        for (n, _) in &designs {
+            let key = craft_key(n);
+            if lib.revision(&key) == 0 {
+                let (w, h) = CRAFT_PX;
+                lib.add_picture_rgba(&key, w as u32, h as u32, vec![0; w * h * 4]);
+            }
+        }
+    }
+    if let Some(mut t) = world.get_resource_mut::<Thumbs>() {
+        t.crafts(designs, true);
+    }
+}
+
 /// Hand finished pictures to the UI. `wait` (picture runs) stays for all of them.
 pub fn collect(world: &mut World) {
     let wait = world.contains_resource::<crate::shots::ShotPlan>();

@@ -1656,15 +1656,11 @@ fn act_screen(world: &mut World, verb: &str, arg: &str) -> bool {
             }
             if want == Pop::Open {
                 let saved = dock::saved();
-                if let Some(mut t) = world.get_resource_mut::<crate::thumbs::Thumbs>() {
-                    t.crafts(
-                        saved
-                            .iter()
-                            .map(|(n, d)| (format!("my.{n}"), d.clone()))
-                            .collect(),
-                        true,
-                    );
-                }
+                let named = saved
+                    .iter()
+                    .map(|(n, d)| (format!("my.{n}"), d.clone()))
+                    .collect();
+                crate::thumbs::saved(world, named);
                 world.resource_mut::<CreatorUi>().saved = saved;
             }
             world.resource_mut::<CreatorUi>().pop = want;

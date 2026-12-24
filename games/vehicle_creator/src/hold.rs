@@ -92,6 +92,7 @@ pub fn pick_up(ed: &mut Editor, tools: &mut Tools, id: u32) {
         return;
     }
     let before = ed.design.clone();
+    let copies = copies_from(&before, id);
     let parts: Vec<Part> = before
         .subtree(id)
         .iter()
@@ -99,6 +100,9 @@ pub fn pick_up(ed: &mut Editor, tools: &mut Tools, id: u32) {
         .map(|mut p| {
             if p.id == id {
                 p.parent = None;
+                if let Some(s) = copies {
+                    p.symmetry = s;
+                }
             }
             p
         })
@@ -193,6 +197,28 @@ fn copied(d: &CraftDesign, id: u32) -> bool {
         }
     }
     false
+}
+
+/// The copies part `id` comes in only because something it hangs on does: a booster on one of
+/// two decouplers. In hand it keeps them, or its twin would be gone.
+fn copies_from(d: &CraftDesign, id: u32) -> Option<Symmetry> {
+    let own = d.part(id)?;
+    if own.symmetry.copies() > 1 {
+        return None;
+    }
+    let mut at = own.parent;
+    for _ in 0..d.parts.len() {
+        let p = d.part(at?)?;
+        if p.symmetry.copies() > 1 {
+            return Some(Symmetry {
+                count: p.symmetry.count,
+                mirror: p.symmetry.mirror,
+                ..Symmetry::NONE
+            });
+        }
+        at = p.parent;
+    }
+    None
 }
 
 /// `along` and `around_deg` on a part's skin nearest a point of its frame, and that point of
@@ -753,6 +779,33 @@ mod tests {
         assert_eq!(ed.design.parts.len(), 1);
         ed.undo();
         assert_eq!(ed.design, whole);
+    }
+
+    /// A booster picked off one of two decouplers stays two wherever it goes, and is one
+    /// part on each decoupler again when it goes back.
+    #[test]
+    fn a_part_keeps_the_copies_it_had_from_its_parent() {
+        let mut ed = Editor::new("heavy_launcher");
+        let id = ed
+            .design
+            .parts
+            .iter()
+            .find(|p| p.part == PartKind::Booster)
+            .unwrap()
+            .id;
+        let holder = ed.design.part(id).unwrap().parent.unwrap();
+        let count = |ed: &Editor, id: u32| ed.placed.iter().filter(|p| p.source == id).count();
+        assert_eq!(count(&ed, id), 2);
+        assert_eq!(ed.design.part(id).unwrap().symmetry.copies(), 1);
+        let mut tools = Tools::new();
+        pick_up(&mut ed, &mut tools, id);
+        let s = tools.held.as_ref().unwrap().parts[0].symmetry;
+        assert_eq!(s.copies(), 2);
+        // On the decoupler, which comes twice itself, there is one on each.
+        assert!(copied(&ed.design, holder));
+        put_back(&mut ed, &mut tools);
+        assert_eq!(count(&ed, id), 2);
+        assert_eq!(ed.design.part(id).unwrap().symmetry.copies(), 1);
     }
 
     /// Every kind of skin gives back the place asked for.
