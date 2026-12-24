@@ -8137,3 +8137,1636 @@ fn cm_before_moments() -> Vec<LiveMoment> {
         ),
     ]
 }
+
+// ------------------------------------------------------------------------- round 78: Lady Day
+
+/// Lady Day (story day 369) and Easter (385) in the shots' year.
+const LD_DAY: u64 = 369;
+const LD_EASTER: u64 = 385;
+const LD_HAYWARD: &str = "Lark Marsh";
+
+fn ld_sky(world: &mut World, day: u64, hour: f64) {
+    ch_sky(world, day, hour);
+}
+
+/// The spring field: R72's three strips of the long field, ploughed for the etch corn. The
+/// harrow goes up the middle strip from the south end; the hedge on the field's west side.
+const LD_STRIP_Z: (f64, f64) = (30.6, 47.0);
+const LD_HEDGE_X: f64 = 31.2;
+/// Where the harrow has got to up the middle strip when it's drawn (z of its front bar).
+const LD_HARROW_AT: f64 = 39.4;
+
+/// Ploughed furrows (SHOT-ONLY) along a strip: dark soil under rows of overlapping lumps of
+/// turned earth, each ridge broken into clods of its own length, height and shade so that no
+/// seams line up (slabs with grass between them read as planks); `bare` puts sown seed on top.
+fn ld_furrows(world: &mut World, name: &str, x: (f64, f64), z: (f64, f64), bare: bool) {
+    // Turned earth is dark and greyish; hex colours render brighter than written.
+    let earth = [
+        StandardMaterial::hex(0x2f2620).with_roughness(1.0),
+        StandardMaterial::hex(0x352a20).with_roughness(1.0),
+        StandardMaterial::hex(0x2b231c).with_roughness(1.0),
+        StandardMaterial::hex(0x3a2f25).with_roughness(1.0),
+    ];
+    let soil = StandardMaterial::hex(0x221a14).with_roughness(1.0);
+    let grain = StandardMaterial::hex(0xb8a46a).with_roughness(0.9);
+    // A fixed hash, so every render lays the same clods.
+    let jit = |k: usize| ((k.wrapping_mul(2_654_435_761) >> 7) % 1000) as f64 / 1000.0;
+    necro_part(
+        world,
+        &format!("{name} soil"),
+        DVec3::new((x.0 + x.1) * 0.5, 0.045, (z.0 + z.1) * 0.5),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [(x.1 - x.0) as f32, 0.02, (z.1 - z.0) as f32],
+        },
+        soil,
+    );
+    let ridges = (((x.1 - x.0) / 0.48).floor() as usize).max(2);
+    let w = (x.1 - x.0) / ridges as f64;
+    let mut n = 0;
+    for r in 0..ridges {
+        let mut at = z.0 + jit(r * 977 + name.len()) * 0.6;
+        let mut q = 0;
+        while at < z.1 - 0.2 {
+            let k = r * 131 + q * 17 + name.len() * 7;
+            let len = 0.55 + jit(k) * 0.4;
+            let h = 0.035 + jit(k + 1) * 0.028;
+            let half_w = w * (0.5 + jit(k + 2) * 0.1);
+            let c = (at + len * 0.5).min(z.1 - len * 0.4);
+            necro_part(
+                world,
+                &format!("{name} clod {n}"),
+                DVec3::new(
+                    x.0 + w * (r as f64 + 0.5) + (jit(k + 3) - 0.5) * 0.05,
+                    0.05,
+                    c,
+                ),
+                Quat::from_rotation_y(((jit(k + 4) - 0.5) * 0.12) as f32),
+                Vec3::new(half_w as f32, h as f32, (len * 0.62) as f32),
+                Shape::Sphere {
+                    radius: 1.0,
+                    segments: 0,
+                },
+                earth[(k / 3) % earth.len()],
+            );
+            // A loose clod on the ridge now and then breaks the row's line.
+            if jit(k + 6) < 0.4 {
+                let j = k * 7 + 3;
+                let r0 = 0.06 + jit(j) * 0.05;
+                necro_part(
+                    world,
+                    &format!("{name} lump {n}"),
+                    DVec3::new(
+                        x.0 + w * (r as f64 + 0.25 + 0.5 * jit(j + 1)),
+                        0.05 + h * 0.7,
+                        c + (jit(j + 2) - 0.5) * len * 0.7,
+                    ),
+                    Quat::from_rotation_y((jit(j + 3) * 6.0) as f32),
+                    Vec3::new(1.0, 0.6, 0.8),
+                    Shape::Sphere {
+                        radius: r0 as f32,
+                        segments: 0,
+                    },
+                    earth[(k + 1) % earth.len()],
+                );
+            }
+            if bare && jit(k + 5) < 0.55 {
+                let j = k * 13 + 29;
+                necro_part(
+                    world,
+                    &format!("{name} seed {n}"),
+                    DVec3::new(
+                        x.0 + w * (r as f64 + 0.3 + 0.4 * jit(j)),
+                        0.05 + h * 0.92,
+                        c + (jit(j + 1) - 0.5) * len * 0.6,
+                    ),
+                    Quat::from_rotation_y((jit(j + 2) * 6.0) as f32),
+                    Vec3::new(0.55, 0.5, 1.0),
+                    Shape::Sphere {
+                        radius: 0.03,
+                        segments: 0,
+                    },
+                    grain,
+                );
+            }
+            at += len * 0.75;
+            q += 1;
+            n += 1;
+        }
+    }
+}
+
+/// Harrowed earth (SHOT-ONLY) where the harrow has been: the furrows broken down to a fine
+/// tilth, low crumbs of earth strewn every way over the flattened ground (one flat board reads
+/// as a board, long streaks as planks).
+fn ld_raked(world: &mut World, name: &str, x: (f64, f64), z: (f64, f64)) {
+    let fine = StandardMaterial::hex(0x2a2119).with_roughness(1.0);
+    // Close to the ground's own shade: strong streaks read as the grain of planks.
+    let tilth = [
+        StandardMaterial::hex(0x30261d).with_roughness(1.0),
+        StandardMaterial::hex(0x352a20).with_roughness(1.0),
+        StandardMaterial::hex(0x2d241b).with_roughness(1.0),
+    ];
+    let jit = |k: usize| ((k.wrapping_mul(2_654_435_761) >> 7) % 1000) as f64 / 1000.0;
+    necro_part(
+        world,
+        name,
+        DVec3::new((x.0 + x.1) * 0.5, 0.05, (z.0 + z.1) * 0.5),
+        Quat::IDENTITY,
+        Vec3::ONE,
+        Shape::Cuboid {
+            size: [(x.1 - x.0) as f32, 0.03, (z.1 - z.0) as f32],
+        },
+        fine,
+    );
+    let lines = (((x.1 - x.0) / 0.4).floor() as usize).max(2);
+    let w = (x.1 - x.0) / lines as f64;
+    let mut n = 0;
+    for r in 0..lines {
+        let mut at = z.0 + jit(r * 389 + name.len()) * 1.2;
+        let mut q = 0;
+        while at < z.1 - 0.3 {
+            let k = r * 97 + q * 13 + name.len() * 5;
+            let len = 0.5 + jit(k) * 0.5;
+            let c = (at + len * 0.5).min(z.1 - len * 0.45);
+            necro_part(
+                world,
+                &format!("{name} tilth {n}"),
+                DVec3::new(
+                    x.0 + w * (r as f64 + 0.5) + (jit(k + 1) - 0.5) * 0.2,
+                    0.062,
+                    c,
+                ),
+                Quat::from_rotation_y(((jit(k + 2) - 0.5) * 0.6) as f32),
+                Vec3::new(
+                    (w * (0.22 + jit(k + 3) * 0.12)) as f32,
+                    (0.016 + jit(k + 4) * 0.012) as f32,
+                    (len * 0.55) as f32,
+                ),
+                Shape::Sphere {
+                    radius: 1.0,
+                    segments: 0,
+                },
+                tilth[k % tilth.len()],
+            );
+            at += len * (0.9 + jit(k + 5) * 0.5);
+            q += 1;
+            n += 1;
+        }
+    }
+}
+
+/// The spring field as the hour has it (SHOT-ONLY): `stage` 0 ploughed and waiting, 1 sown with
+/// the seed lying on top, 2 the middle strip harrowed behind the horse as far as
+/// [`LD_HARROW_AT`], 3 harrowed all over; `thin` leaves the poor house's strip unsown.
+fn ld_field(world: &mut World, stage: u8, thin: bool) {
+    static KEY: std::sync::Mutex<(u8, bool)> = std::sync::Mutex::new((255, false));
+    {
+        let Ok(mut k) = KEY.lock() else {
+            return;
+        };
+        if *k == (stage, thin) {
+            return;
+        }
+        *k = (stage, thin);
+    }
+    arms_despawn(world, "Ld field");
+    for (k, (x0, x1)) in BD_STRIPS.into_iter().enumerate() {
+        let name = format!("Ld field strip {}", k + 1);
+        let sown = stage >= 1 && !(k == 2 && thin);
+        match (stage, k) {
+            (0 | 1, _) => ld_furrows(world, &name, (x0, x1), LD_STRIP_Z, sown),
+            (2, 1) => {
+                ld_furrows(world, &name, (x0, x1), (LD_STRIP_Z.0, LD_HARROW_AT), sown);
+                ld_raked(
+                    world,
+                    &format!("{name} raked"),
+                    (x0, x1),
+                    (LD_HARROW_AT + 1.5, LD_STRIP_Z.1),
+                );
+            }
+            (2, _) => ld_furrows(world, &name, (x0, x1), LD_STRIP_Z, sown),
+            _ if sown => ld_raked(world, &format!("{name} raked"), (x0, x1), LD_STRIP_Z),
+            _ => ld_furrows(world, &name, (x0, x1), LD_STRIP_Z, false),
+        }
+    }
+}
+
+/// The field's west hedge (SHOT-ONLY), the crow-keeper's bed under it.
+fn ld_props_base(world: &mut World) {
+    if named_entity(world, "Ld hedge west 0 brush 0").is_some() {
+        return;
+    }
+    arms_despawn(world, "Bd land barley");
+    // Round 72's hawthorn on the balk stands in May blossom; this is March.
+    arms_despawn(world, "Bd land thorn");
+    cm_hedge(
+        world,
+        "Ld hedge west 0",
+        DVec3::new(LD_HEDGE_X, 0.0, 31.0),
+        DVec3::new(LD_HEDGE_X, 0.0, 46.6),
+    );
+}
+
+/// The boon harrow (SHOT-ONLY): a square frame of four bars each way, iron tines under the
+/// crossings, `front` the middle of its front bar, drawn toward `toward`; traces to the horse's
+/// collar at `collar` when it's hitched.
+fn ld_harrow(world: &mut World, front: Option<DVec3>, toward: DVec3, collar: Option<DVec3>) {
+    arms_despawn(world, "Ld harrow");
+    let Some(front) = front else {
+        return;
+    };
+    let wood = StandardMaterial::hex(0x5e4a32).with_roughness(0.9);
+    let iron = StandardMaterial::hex(0x3a3634)
+        .with_metallic(0.6)
+        .with_roughness(0.6);
+    let rope = StandardMaterial::hex(0x8a7a5a).with_roughness(0.9);
+    let f = DVec3::new(toward.x - front.x, 0.0, toward.z - front.z).normalize_or_zero();
+    let side = DVec3::new(-f.z, 0.0, f.x);
+    let size = 1.3;
+    let y = 0.11;
+    for k in 0..4 {
+        let t = -size * 0.5 + size * k as f64 / 3.0;
+        // Bars along the draw, then across it.
+        let a = front + side * t - f * 0.0 + DVec3::Y * y;
+        sa_rod(
+            world,
+            &format!("Ld harrow long {k}"),
+            a,
+            a - f * size,
+            0.04,
+            wood,
+        );
+        let b = front - f * (size * k as f64 / 3.0) + DVec3::Y * (y + 0.05);
+        sa_rod(
+            world,
+            &format!("Ld harrow cross {k}"),
+            b - side * (size * 0.55),
+            b + side * (size * 0.55),
+            0.035,
+            wood,
+        );
+        for m in 0..4 {
+            let s = -size * 0.5 + size * m as f64 / 3.0;
+            let at = front + side * s - f * (size * k as f64 / 3.0);
+            sa_rod(
+                world,
+                &format!("Ld harrow tine {k}{m}"),
+                at + DVec3::Y * (y - 0.02),
+                at + DVec3::Y * 0.0,
+                0.012,
+                iron,
+            );
+        }
+    }
+    if let Some(collar) = collar {
+        for (k, s) in [-0.5f64, 0.5].into_iter().enumerate() {
+            let a = front + side * (s * size) + DVec3::Y * y;
+            let b = collar + side * (s * 0.4);
+            sa_rod(world, &format!("Ld harrow trace {k}"), a, b, 0.012, rope);
+        }
+    }
+}
+
+/// The Easter eggs (SHOT-ONLY) in a shallow basket of `n` at `at`.
+fn ld_basket(world: &mut World, name: &str, at: DVec3, rot: Quat, n: usize) {
+    let wicker = StandardMaterial::hex(0x8a6a3e).with_roughness(1.0);
+    let shell = [
+        StandardMaterial::hex(0xd8ccb0).with_roughness(0.5),
+        StandardMaterial::hex(0xc8a880).with_roughness(0.5),
+        StandardMaterial::hex(0xe2dccc).with_roughness(0.5),
+    ];
+    necro_part(
+        world,
+        name,
+        at,
+        rot,
+        Vec3::new(1.0, 1.0, 0.75),
+        Shape::Cylinder {
+            radius: 0.17,
+            height: 0.08,
+            segments: 0,
+        },
+        wicker,
+    );
+    for k in 0..n {
+        let ring = if k < 7 { 0.0 } else { 1.0 };
+        let i = if k < 7 { k } else { k - 7 };
+        let per = if k < 7 { 7.0 } else { 13.0 };
+        let r = if k == 0 { 0.0 } else { 0.06 + ring * 0.06 };
+        let a = (i as f64 / per) * std::f64::consts::TAU + ring * 0.3;
+        let off =
+            (rot * Vec3::new((a.cos() * r) as f32, 0.0, (a.sin() * r * 0.75) as f32)).as_dvec3();
+        necro_part(
+            world,
+            &format!("{name} egg {k}"),
+            at + off + DVec3::Y * (0.06 + 0.012 * (k % 3) as f64),
+            rot * Quat::from_rotation_z(0.9 + 0.3 * (k % 4) as f32),
+            Vec3::new(0.78, 1.0, 0.78),
+            Shape::Sphere {
+                radius: 0.032,
+                segments: 0,
+            },
+            shell[k % shell.len()],
+        );
+    }
+}
+
+const LD_ROOKS: usize = 14;
+
+fn ld_park(k: usize) -> DVec3 {
+    DVec3::new(230.0 + 3.0 * k as f64, 0.0, 250.0)
+}
+
+/// One of NPC AI's beasts for the round: the hired horse, or a rook (a bird in black, a rook's
+/// size, as the habitat's farmland rooks are).
+fn ld_beast(world: &mut World, name: &str, species: &str, k: usize) -> Option<Entity> {
+    if let Some(e) = named_entity(world, name) {
+        return Some(e);
+    }
+    let park = ld_park(k);
+    call_api(
+        world,
+        "npc.spawn_animal",
+        json!({"species": species, "position": [park.x, 0.0, park.z], "male": false,
+               "range": 0.3, "name": name}),
+    )
+    .ok()?;
+    let e = named_entity(world, name)?;
+    if species == "bird" {
+        world.entity_mut(e).insert(engine_npc::visuals::StandIn {
+            color: Some(0x1d1d22),
+            ..Default::default()
+        });
+        if let Some(mut a) = world.get_mut::<engine_npc::wildlife::Animal>(e) {
+            a.breed = Some("rook".into());
+            a.scale = 1.7;
+        }
+    }
+    Some(e)
+}
+
+/// Every beast in its place for a moment (the rest parked): `put` by name, where and toward
+/// what; `walk` beasts are held walking (the horse in the traces), the rest grazing.
+fn ld_beasts(world: &mut World, put: &[(&str, DVec3, DVec3)], walk: bool) {
+    let mut held = Vec::new();
+    let mut all: Vec<(String, &str)> = vec![("Ld horse".into(), "horse")];
+    for k in 0..LD_ROOKS {
+        all.push((format!("Ld rook {k}"), "bird"));
+    }
+    for (k, (name, species)) in all.iter().enumerate() {
+        let want = put.iter().find(|(n, _, _)| n == name);
+        if want.is_none() && named_entity(world, name).is_none() {
+            continue;
+        }
+        let Some(e) = ld_beast(world, name, species, k) else {
+            continue;
+        };
+        let (at, face) = want.map_or((ld_park(k), ld_park(k) + DVec3::X), |(_, a, f)| (*a, *f));
+        let d = DVec3::new(face.x - at.x, 0.0, face.z - at.z);
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            t.translation = DVec3::new(at.x, 0.0, at.z);
+            t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+        }
+        if let Some(mut a) = world.get_mut::<engine_npc::wildlife::Animal>(e) {
+            a.home = Some(DVec3::new(at.x, 0.0, at.z));
+            a.range = 0.3;
+            a.skittishness = 0.0;
+        }
+        if want.is_some() {
+            held.push((e, at, face, walk && *species == "horse"));
+        }
+    }
+    world.insert_resource(LdBeastsHeld(held));
+}
+
+/// The beasts a moment wants in frame, where, facing which way, and walking or not; held
+/// every frame (NPC AI would walk them about their homes and turn them).
+#[derive(Resource, Default)]
+struct LdBeastsHeld(Vec<(Entity, DVec3, DVec3, bool)>);
+
+fn ld_hold_beasts(world: &mut World) {
+    let Some(held) = world.get_resource::<LdBeastsHeld>().map(|h| h.0.clone()) else {
+        return;
+    };
+    for (e, at, face, walk) in held {
+        let d = DVec3::new(face.x - at.x, 0.0, face.z - at.z);
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            t.translation = DVec3::new(at.x, 0.0, at.z);
+            t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+        }
+        if let Some(mut m) = world.get_mut::<engine_npc::wildlife::AnimalMind>(e)
+            && m.state != engine_npc::wildlife::AnimalState::Dead
+        {
+            // Pinned in place, a walking beast plays its standing graze; Alert holds the head
+            // up, as a horse stands in the traces.
+            m.state = if walk {
+                engine_npc::wildlife::AnimalState::Alert
+            } else {
+                engine_npc::wildlife::AnimalState::Graze
+            };
+        }
+    }
+}
+
+/// The rooks down on the sown strips: on the outer strips' seed, a few on the middle one
+/// ahead of the harrow, each facing its own way.
+fn ld_rooks_down() -> Vec<(&'static str, DVec3, DVec3)> {
+    const NAMES: [&str; LD_ROOKS] = [
+        "Ld rook 0",
+        "Ld rook 1",
+        "Ld rook 2",
+        "Ld rook 3",
+        "Ld rook 4",
+        "Ld rook 5",
+        "Ld rook 6",
+        "Ld rook 7",
+        "Ld rook 8",
+        "Ld rook 9",
+        "Ld rook 10",
+        "Ld rook 11",
+        "Ld rook 12",
+        "Ld rook 13",
+    ];
+    (0..LD_ROOKS)
+        .map(|k| {
+            let j = (k * 37 % 23) as f64 / 23.0;
+            let i = (k * 53 % 29) as f64 / 29.0;
+            let at = DVec3::new(32.9 + 4.3 * j, 0.0, 34.0 + 7.5 * i);
+            let a = k as f64 * 2.3;
+            (NAMES[k], at, at + DVec3::new(a.cos(), 0.0, a.sin()))
+        })
+        .collect()
+}
+
+struct LdSpot {
+    folk: &'static [(&'static str, DVec3)],
+    face: DVec3,
+    turned: &'static [(&'static str, DVec3)],
+    /// Who holds what (see [`ld_carry`]).
+    carry: &'static [(&'static str, &'static str)],
+    /// The field: see [`ld_field`].
+    field: u8,
+    /// The harrow: 0 none, 1 standing at the headland, 2 hitched and drawn up the middle strip.
+    harrow: u8,
+    /// The horse in the traces, and the rooks down on the seed.
+    horse: bool,
+    rooks: bool,
+    /// The court's trestle under the oak, with the eggs on it.
+    eggs: bool,
+    me: DVec3,
+    me_face: DVec3,
+}
+
+/// Two days before: the hayward at the spring field's headland, the player before them, the
+/// ploughed strips behind.
+const LD_HAYWARD_ASKS: DVec3 = DVec3::new(40.4, 0.0, 29.6);
+const LD_AT_ASKS: DVec3 = DVec3::new(38.6, 0.6, 29.9);
+
+/// Eight on Lady Day: the hayward walking up the middle strip toward the headland with the
+/// seedlip, sowing; Gerda Lowe at the head of their strip with empty hands.
+const LD_SOW_FOLK: &[(&str, DVec3)] = &[
+    ("Lark Marsh", DVec3::new(41.4, 0.0, 34.2)),
+    ("Gerda Lowe", DVec3::new(46.2, 0.0, 31.2)),
+];
+
+const LD_AT_SOW: LdSpot = LdSpot {
+    folk: LD_SOW_FOLK,
+    face: DVec3::new(41.4, 0.0, 29.0),
+    turned: &[("Gerda Lowe", DVec3::new(41.4, 0.0, 34.2))],
+    carry: &[("Lark Marsh", "seedlip"), ("Lark Marsh", "cast")],
+    field: 1,
+    harrow: 1,
+    horse: false,
+    rooks: false,
+    eggs: false,
+    me: DVec3::new(38.8, 0.6, 28.4),
+    me_face: DVec3::new(43.0, 0.6, 34.0),
+};
+
+/// Gerda's strip sown: the hayward turned to them, the seedlip on.
+const LD_AT_SEEDED: LdSpot = LdSpot {
+    turned: &[
+        ("Gerda Lowe", DVec3::new(41.4, 0.0, 34.2)),
+        ("Lark Marsh", DVec3::new(46.2, 0.0, 31.2)),
+    ],
+    carry: &[("Lark Marsh", "seedlip")],
+    ..LD_AT_SOW
+};
+
+/// Nine: the harrow on the headland and no horse in it; Ostrow at the headland's end, the
+/// hayward by the harrow.
+const LD_HARROW_FOLK: &[(&str, DVec3)] = &[
+    ("Lark Marsh", DVec3::new(41.9, 0.0, 30.2)),
+    ("Ostrow", DVec3::new(38.4, 0.0, 30.6)),
+];
+
+const LD_AT_HARROW: LdSpot = LdSpot {
+    folk: LD_HARROW_FOLK,
+    face: DVec3::new(40.0, 0.0, 30.4),
+    turned: &[
+        ("Lark Marsh", DVec3::new(38.4, 0.0, 30.6)),
+        ("Ostrow", DVec3::new(41.9, 0.0, 30.2)),
+    ],
+    carry: &[("Lark Marsh", "seedlip")],
+    field: 1,
+    harrow: 1,
+    horse: false,
+    rooks: false,
+    eggs: false,
+    me: DVec3::new(36.4, 0.6, 27.6),
+    me_face: DVec3::new(40.4, 0.6, 30.4),
+};
+
+/// Pim Hale's horse in the traces, led up the middle strip toward the headland, the harrow
+/// behind it and the strip raked behind that; the hayward walking behind the harrow.
+const LD_DRAWN_FOLK: &[(&str, DVec3)] = &[
+    ("Pim Hale", DVec3::new(42.3, 0.0, 35.6)),
+    ("Lark Marsh", DVec3::new(42.6, 0.0, 41.8)),
+];
+const LD_HORSE_AT: (DVec3, DVec3) = (DVec3::new(41.45, 0.0, 37.0), DVec3::new(41.45, 0.0, 33.0));
+
+const LD_AT_DRAWN: LdSpot = LdSpot {
+    folk: LD_DRAWN_FOLK,
+    face: DVec3::new(41.45, 0.0, 30.0),
+    turned: &[("Lark Marsh", DVec3::new(41.45, 0.0, 37.0))],
+    carry: &[("Pim Hale", "halter")],
+    field: 2,
+    harrow: 2,
+    horse: true,
+    rooks: false,
+    eggs: false,
+    me: DVec3::new(45.6, 0.6, 32.4),
+    me_face: DVec3::new(41.4, 0.6, 37.0),
+};
+
+/// Eleven: the rooks down on the west strip's seed; the crow-keeper asleep against the west
+/// hedge with the sling; the hayward at the strip's head pointing.
+const LD_ROOKS_FOLK: &[(&str, DVec3)] = &[
+    ("Lark Marsh", DVec3::new(34.8, 0.0, 33.8)),
+    ("Kit Fenn", DVec3::new(31.95, 0.0, 38.4)),
+];
+
+const LD_AT_ROOKS: LdSpot = LdSpot {
+    folk: LD_ROOKS_FOLK,
+    face: DVec3::new(33.6, 0.0, 37.0),
+    turned: &[("Kit Fenn", DVec3::new(36.0, 0.0, 38.4))],
+    carry: &[("Kit Fenn", "sling")],
+    field: 3,
+    harrow: 0,
+    horse: false,
+    rooks: true,
+    eggs: false,
+    me: DVec3::new(38.4, 0.6, 29.8),
+    me_face: DVec3::new(33.4, 0.6, 38.0),
+};
+
+/// The rooks gone off the strip, the crow-keeper up, the sling still in the player's hand.
+const LD_AT_SLUNG: LdSpot = LdSpot {
+    turned: &[
+        ("Kit Fenn", DVec3::new(34.8, 0.0, 33.8)),
+        ("Lark Marsh", DVec3::new(31.95, 0.0, 38.4)),
+    ],
+    carry: &[],
+    rooks: false,
+    ..LD_AT_ROOKS
+};
+
+/// Easter, ten: the reeve behind the trestle under the oak with the roll, the houses before
+/// them with their baskets of eggs, Orm Saddler with a penny, Garr Holm with a few.
+const LD_EGGS_FOLK: &[(&str, DVec3)] = &[
+    ("Corin Wainer", DVec3::new(31.6, 0.0, 12.0)),
+    ("Lark Marsh", DVec3::new(33.5, 0.0, 12.9)),
+    ("Gerda Lowe", DVec3::new(31.4, 0.0, 15.0)),
+    ("Orm Saddler", DVec3::new(32.35, 0.0, 15.6)),
+    ("Wenna Kell", DVec3::new(33.3, 0.0, 16.1)),
+    ("Cobb Marsh", DVec3::new(34.2, 0.0, 15.2)),
+    ("Garr Holm", DVec3::new(29.9, 0.0, 14.4)),
+];
+
+const LD_AT_EGGS: LdSpot = LdSpot {
+    folk: LD_EGGS_FOLK,
+    face: DVec3::new(31.6, 0.0, 12.7),
+    turned: &[
+        ("Corin Wainer", DVec3::new(31.4, 0.0, 15.5)),
+        ("Lark Marsh", DVec3::new(32.0, 0.0, 15.0)),
+    ],
+    carry: &[
+        ("Gerda Lowe", "eggs"),
+        ("Wenna Kell", "eggs"),
+        ("Cobb Marsh", "eggs"),
+        ("Garr Holm", "few"),
+        ("Orm Saddler", "penny"),
+    ],
+    field: 3,
+    harrow: 0,
+    horse: false,
+    rooks: false,
+    eggs: true,
+    me: DVec3::new(27.6, 0.6, 15.4),
+    me_face: DVec3::new(31.6, 0.6, 12.7),
+};
+
+/// Garr Holm's eggs made good, the reeve turned to them.
+const LD_AT_EGGS_GOOD: LdSpot = LdSpot {
+    turned: &[
+        ("Corin Wainer", DVec3::new(29.9, 0.0, 14.4)),
+        ("Lark Marsh", DVec3::new(32.0, 0.0, 15.0)),
+        ("Garr Holm", DVec3::new(31.6, 0.0, 12.0)),
+    ],
+    carry: &[
+        ("Gerda Lowe", "eggs"),
+        ("Wenna Kell", "eggs"),
+        ("Cobb Marsh", "eggs"),
+        ("Garr Holm", "eggs"),
+        ("Orm Saddler", "penny"),
+    ],
+    ..LD_AT_EGGS
+};
+
+const LD_STATIONS: [(&LdSpot, u64, f64); 4] = [
+    (&LD_AT_SOW, LD_DAY, 8.02),
+    (&LD_AT_HARROW, LD_DAY, 9.02),
+    (&LD_AT_ROOKS, LD_DAY, 11.02),
+    (&LD_AT_EGGS, LD_EASTER, 10.02),
+];
+
+fn ld_api(world: &mut World, args: Value) -> Value {
+    call_api(world, "story.lady_day", args).unwrap_or(Value::Null)
+}
+
+fn ld_quiet(world: &mut World, quiet: bool) {
+    ld_api(world, json!({"act": "quiet", "quiet": quiet}));
+}
+
+/// Lady Day's words not yet said held back (or let go), to be caught one at a time.
+fn ld_hold_words(world: &mut World, hold: bool) {
+    ld_api(world, json!({"act": "hold", "hold": hold}));
+}
+
+fn ld_file(world: &mut World) -> &'static str {
+    if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        "dialogue/shared/lady_day.yarn"
+    }
+}
+
+/// What the folk at `spot` hold (SHOT-ONLY): hats out of doors; `seedlip` the sower's basket
+/// on its strap at the waist and `cast` a throw of seed in the air before it; `halter` the
+/// horse's lead; `sling` the crow-keeper's; `eggs` a basket of a score and `few` of five;
+/// `penny` the rental penny.
+fn ld_carry(world: &mut World, spot: &LdSpot) {
+    let hats: Vec<(&str, String)> = spot
+        .folk
+        .iter()
+        .map(|(w, _)| (*w, "hat".to_string()))
+        .collect();
+    mc_carry(world, &hats);
+    arms_despawn(world, "Ld hand");
+    let wicker = StandardMaterial::hex(0x8a6a3e).with_roughness(1.0);
+    let strap = StandardMaterial::hex(0x5a4630).with_roughness(0.9);
+    let grain = StandardMaterial::hex(0xc8b478).with_roughness(0.9);
+    let rope = StandardMaterial::hex(0x8a7a5a).with_roughness(0.9);
+    let copper = StandardMaterial::hex(0xa8683a)
+        .with_metallic(0.7)
+        .with_roughness(0.4);
+    for (who, what) in spot.carry {
+        let Some((feet, rot)) = mc_body(world, who) else {
+            continue;
+        };
+        let w = |v: Vec3| feet + (rot * v).as_dvec3();
+        let name = format!("Ld hand {who} {what}");
+        match *what {
+            "seedlip" => {
+                necro_part(
+                    world,
+                    &name,
+                    w(Vec3::new(0.0, 0.86, -0.36)),
+                    rot,
+                    Vec3::new(1.0, 1.0, 0.7),
+                    Shape::Cylinder {
+                        radius: 0.24,
+                        height: 0.2,
+                        segments: 0,
+                    },
+                    wicker,
+                );
+                necro_part(
+                    world,
+                    &format!("{name} corn"),
+                    w(Vec3::new(0.0, 0.95, -0.36)),
+                    rot,
+                    Vec3::new(1.0, 1.0, 0.7),
+                    Shape::Cylinder {
+                        radius: 0.21,
+                        height: 0.02,
+                        segments: 0,
+                    },
+                    grain,
+                );
+                sa_rod(
+                    world,
+                    &format!("{name} strap"),
+                    w(Vec3::new(-0.2, 0.94, -0.3)),
+                    w(Vec3::new(0.16, 1.4, 0.02)),
+                    0.02,
+                    strap,
+                );
+            }
+            "cast" => {
+                // An arc of seed thrown from the right hand, out and down.
+                for k in 0..18 {
+                    let t = k as f32 / 17.0;
+                    let x = 0.3 + 0.9 * t;
+                    let y = 1.05 + 0.25 * (t * 3.1).sin() - 0.6 * t * t;
+                    let z = -0.5 - 0.6 * t + 0.08 * ((k * 7 % 5) as f32 - 2.0);
+                    necro_part(
+                        world,
+                        &format!("{name} {k}"),
+                        w(Vec3::new(x, y, z)),
+                        rot,
+                        Vec3::new(0.6, 0.6, 1.0),
+                        Shape::Sphere {
+                            radius: 0.018,
+                            segments: 0,
+                        },
+                        grain,
+                    );
+                }
+            }
+            "halter" => {
+                sa_rod(
+                    world,
+                    &name,
+                    w(Vec3::new(0.3, 0.95, -0.2)),
+                    LD_HORSE_AT.0 + DVec3::new(0.0, 1.35, -0.85),
+                    0.012,
+                    rope,
+                );
+            }
+            "sling" => {
+                sa_rod(
+                    world,
+                    &name,
+                    w(Vec3::new(0.3, 0.8, -0.1)),
+                    w(Vec3::new(0.34, 0.35, -0.16)),
+                    0.006,
+                    rope,
+                );
+                necro_part(
+                    world,
+                    &format!("{name} pouch"),
+                    w(Vec3::new(0.34, 0.33, -0.16)),
+                    rot,
+                    Vec3::new(1.0, 0.6, 1.0),
+                    Shape::Sphere {
+                        radius: 0.035,
+                        segments: 0,
+                    },
+                    strap,
+                );
+            }
+            "eggs" | "few" => {
+                let n = if *what == "eggs" { 20 } else { 5 };
+                ld_basket(world, &name, w(Vec3::new(0.0, 0.8, -0.4)), rot, n);
+            }
+            "penny" => {
+                necro_part(
+                    world,
+                    &name,
+                    w(Vec3::new(0.12, 0.95, -0.46)),
+                    rot * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                    Vec3::ONE,
+                    Shape::Cylinder {
+                        radius: 0.03,
+                        height: 0.006,
+                        segments: 0,
+                    },
+                    copper,
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The eggs already brought, in baskets on the court's trestle.
+fn ld_trestle_eggs(world: &mut World, show: bool) {
+    arms_despawn(world, "Ld trestle");
+    if !show {
+        return;
+    }
+    let t = MC_TABLE;
+    for (k, dx) in [-0.7f64, -0.25, 0.25].into_iter().enumerate() {
+        ld_basket(
+            world,
+            &format!("Ld trestle basket {k}"),
+            DVec3::new(t.x + dx, 0.8, t.z + 0.1),
+            Quat::IDENTITY,
+            20,
+        );
+    }
+}
+
+/// Everyone and everything where `spot` has them; before this round nobody and nothing.
+fn ld_put(world: &mut World, spot: &LdSpot) -> bool {
+    fence_put_player(world, spot.me, spot.me_face);
+    if case_before(world) {
+        necro_park(world, &[]);
+        mc_court(world, 0, (0, 0));
+        mc_stalls(world, false);
+        mc_carry(world, &[]);
+        return true;
+    }
+    mc_court(world, if spot.eggs { 1 } else { 0 }, (0, 0));
+    mc_stalls(world, false);
+    let keep: Vec<&str> = spot.folk.iter().map(|(n, _)| *n).collect();
+    necro_park(world, &keep);
+    for (who, at) in spot.folk {
+        let face = spot
+            .turned
+            .iter()
+            .find(|(n, _)| n == who)
+            .map_or(spot.face, |(_, f)| *f);
+        stranger_put(world, who, *at, face);
+        mc_hold(world, who, *at, face);
+    }
+    ld_carry(world, spot);
+    ld_field(world, spot.field, false);
+    ld_trestle_eggs(world, spot.eggs);
+    let mut beasts = Vec::new();
+    if spot.horse {
+        beasts.push(("Ld horse", LD_HORSE_AT.0, LD_HORSE_AT.1));
+    }
+    if spot.rooks {
+        beasts.extend(ld_rooks_down());
+    }
+    ld_beasts(world, &beasts, spot.horse);
+    match spot.harrow {
+        1 => ld_harrow(
+            world,
+            Some(DVec3::new(40.6, 0.0, 29.4)),
+            DVec3::new(43.0, 0.0, 29.4),
+            None,
+        ),
+        2 => ld_harrow(
+            world,
+            Some(DVec3::new(41.45, 0.0, LD_HARROW_AT)),
+            DVec3::new(41.45, 0.0, 30.0),
+            Some(LD_HORSE_AT.0 + DVec3::new(0.0, 1.05, 0.55)),
+        ),
+        _ => ld_harrow(world, None, DVec3::ZERO, None),
+    }
+    true
+}
+
+/// A jump (once per moment) to `hour` of `day`: the story stopped and hushed, Lady Day held
+/// till everyone's put, the sky at the hour and the season.
+fn ld_jump(world: &mut World, day: u64, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    ld_quiet(world, true);
+    ld_api(world, json!({"act": "hush"}));
+    ld_hold_words(world, false);
+    purge_pass_until(world, day as f64 * 24.0 + hour);
+    ld_sky(world, day, hour);
+    stranger_settle(world);
+}
+
+/// Two days before (once): the hayward at the headland, the player before them.
+fn ld_asking(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        offices_hush(world);
+        necro_park(world, &[LD_HAYWARD]);
+        stranger_put(world, LD_HAYWARD, LD_HAYWARD_ASKS, LD_AT_ASKS);
+        offices_keep(world, &[LD_HAYWARD]);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.stop", json!({}));
+    offices_hush(world);
+    fence_put_player(world, LD_AT_ASKS, LD_HAYWARD_ASKS + DVec3::Y * 0.6);
+    let file = ld_file(world);
+    fence_talk(world, LD_HAYWARD, file);
+    world.resource_mut::<OfficesShot>().with = LD_HAYWARD.into();
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Station `i`'s hour (once): the jump, everyone put there, and Lady Day let go on to reach
+/// it.
+fn ld_station(world: &mut World, i: usize) -> bool {
+    static AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let (spot, day, hour) = LD_STATIONS[i];
+    if AT.load(std::sync::atomic::Ordering::SeqCst) <= i {
+        AT.store(i + 1, std::sync::atomic::Ordering::SeqCst);
+        ld_jump(world, day, hour);
+        ld_put(world, spot);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    ld_put(world, spot);
+    ld_quiet(world, false);
+    case_show(world, None)
+}
+
+/// Everyone at `spot` once a station's reached and its barks begun: Lady Day held unless a
+/// talk is still to come.
+fn ld_at(world: &mut World, spot: &LdSpot, panel: Option<&'static str>) -> bool {
+    let pending = ld_api(world, json!({}))["pending"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if pending.is_empty() {
+        ld_quiet(world, true);
+    }
+    ld_put(world, spot);
+    case_show(world, panel)
+}
+
+/// Whether a station's talk is open at its options (everyone put at `spot`).
+fn ld_talk_open(world: &mut World, spot: &LdSpot) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    offices_hush(world);
+    ld_quiet(world, true);
+    ld_put(world, spot);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// A bark caught in the air at `spot` (Lady Day's words held once it's caught).
+fn ld_caught(world: &mut World, needle: &str, spot: &LdSpot, panel: Option<&'static str>) -> bool {
+    sa_barked(world, needle) && {
+        ld_hold_words(world, true);
+        ld_at(world, spot, panel)
+    }
+}
+
+/// The hayward at the headland from the north-west, the strips behind them.
+fn ld_ask_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(37.9, 1.8, 27.4), DVec3::new(40.2, 1.0, 30.4))
+}
+
+/// Down the middle strip from the headland's west end: the hayward sowing toward the view,
+/// Gerda Lowe at the head of the east strip.
+fn ld_sow_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(39.4, 1.75, 29.0), DVec3::new(43.6, 0.85, 33.6))
+}
+
+/// From the east headland across Gerda Lowe's bare strip: Gerda near, the hayward sowing
+/// beyond.
+fn ld_strip_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(48.2, 1.7, 28.2), DVec3::new(44.0, 0.9, 32.8))
+}
+
+/// Gerda Lowe close, from the headland west of them.
+fn ld_gerda_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(44.0, 1.65, 28.4), DVec3::new(46.0, 1.0, 31.4))
+}
+
+/// Low up the west strip from its north end: the rooks on the seed, the crow-keeper by the
+/// hedge, the hayward at the strip's head.
+fn ld_up_strip_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(36.4, 1.35, 43.0), DVec3::new(34.0, 0.45, 35.6))
+}
+
+/// The strip empty of rooks: the crow-keeper by the hedge, the hayward beyond.
+fn ld_slung_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(36.2, 1.65, 40.4), DVec3::new(33.2, 0.9, 36.2))
+}
+
+/// The headland: Ostrow, the hayward and the empty harrow.
+fn ld_harrow_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(37.0, 1.8, 27.6), DVec3::new(40.6, 0.8, 31.0))
+}
+
+/// Ostrow close, from the headland, Round 72's boundary stone behind them.
+fn ld_ostrow_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(37.2, 1.65, 27.9), DVec3::new(38.5, 1.0, 30.6))
+}
+
+/// Back across the furrows to the headland: Ostrow, the empty harrow and the hayward.
+fn ld_headland_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(43.6, 1.7, 33.4), DVec3::new(40.0, 0.8, 29.8))
+}
+
+/// The horse in the traces coming up the middle strip, from the east strip: the harrow behind
+/// it, the hayward behind the harrow.
+fn ld_drawn_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(44.8, 1.6, 33.4), DVec3::new(41.2, 0.7, 38.4))
+}
+
+/// Over the west strip from its head: the rooks on the seed, the crow-keeper by the hedge.
+fn ld_rooks_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(37.8, 1.7, 30.4), DVec3::new(33.4, 0.5, 38.0))
+}
+
+/// Close on the crow-keeper by the hedge, a rook or two between.
+fn ld_crower_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(34.8, 1.65, 35.0), DVec3::new(31.95, 0.8, 38.4))
+}
+
+/// The court under the oak at Easter, as at the Christmas hens.
+fn ld_eggs_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.6, 1.85, 18.0), DVec3::new(31.9, 0.9, 13.2))
+}
+
+/// Close on Garr Holm's few eggs and the baskets on the trestle.
+fn ld_few_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.4, 1.6, 15.6), DVec3::new(30.8, 0.85, 13.3))
+}
+
+/// From beside the oak over the hayward's shoulder (clear of the trunk): the houses come up
+/// with their eggs.
+fn ld_queue_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(35.6, 1.7, 11.4), DVec3::new(32.4, 0.9, 15.0))
+}
+
+/// The reeve at the trestle and Garr Holm, the houses waiting between them.
+fn ld_reeve_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(28.0, 1.65, 11.6), DVec3::new(31.0, 0.9, 13.6))
+}
+
+/// Garr Holm close, the reeve and the trestle behind.
+fn ld_garr_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(30.6, 1.6, 17.2), DVec3::new(30.1, 1.0, 14.0))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script lady_day` (`lady_day_before`):
+/// round 78, Lady Day and Easter, on R72's long field (its three strips ploughed for the spring
+/// corn, SHOT-ONLY) and at the court under the oak. Two days before, the hayward asks the
+/// player's help with the sowing. At eight the hayward sows broadcast from the seedlip, and
+/// Gerda Lowe ate their seed corn in Lent; at nine Ostrow won't lend the horse for the boon
+/// harrow after Candlemas, and Pim Hale's horse is hired; at eleven NPC AI's rooks are down on
+/// the seed and the crow-keeper asleep under the hedge; at Easter a score of eggs a house under
+/// the oak, and the fox had Garr Holm's hens. Before: the same places and hours with nothing.
+pub fn ld_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            arms_folk(world, editor);
+            offices_folk(world, editor);
+            con_folk(world, editor);
+            sa_folk(world, editor);
+            bd_folk(world, editor);
+            hv_folk(world, editor);
+            mc_folk(world, editor);
+            mt_folk(world, editor);
+            ch_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+            curfew_house(world);
+            rev_bakery_props(world);
+            sa_props_base(world);
+            bd_props_base(world);
+            hv_props_base(world);
+            // The long field's strips bare for the plough, R75's chase standing, the trees
+            // not yet in leaf.
+            arms_despawn(world, "Hv land strip");
+            mt_props_base(world);
+            if !before {
+                ld_props_base(world);
+            }
+            ch_winter(world);
+        }
+    };
+    let go = move |world: &mut World, ed: &mut Editor| {
+        // The editor's markers off: a dozen people.
+        ed.icons = false;
+        let hour = 10.0;
+        let day = LD_DAY - 2;
+        ld_sky(world, day, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: MT_YEAR0,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        world.insert_resource(ArmsStandIn(
+            json!({"chits": 30, "with": {}, "confiscated": [], "stacks": []}),
+        ));
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        engine_script::stranger::restore(
+            world,
+            engine_script::stranger::Strangers {
+                decided: true,
+                stranger: true,
+                origin: "lapsed_porter".into(),
+                host: "Imke Dunmore".into(),
+                how: "third_night".into(),
+                since_h: 2.0 * 24.0 + 16.0,
+                host_h: 4.0 * 24.0 + 19.0,
+                received: true,
+                received_h: 5.0 * 24.0 + 12.2,
+                ..Default::default()
+            },
+        );
+        // Michaelmas kept (SHOT-ONLY), as in Round 77's shots: Corin Wainer the reeve.
+        let stations: Vec<String> = ["account", "choose", "fair", "ribbons"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::michaelmas::restore(
+            world,
+            engine_script::michaelmas::Michaelmas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                account: "found".into(),
+                owed: 4,
+                vill_paid: true,
+                reeve: CM_REEVE.into(),
+                chose: "struck".into(),
+                hired: vec![CM_SHEPHERD.into()],
+                ended: true,
+                ..Default::default()
+            },
+        );
+        // Candlemas kept (SHOT-ONLY), as Round 77's shots played it: the player drove
+        // Ostrow's horse off the meadow (the grudge), bought Gerda's ewe a truss, stopped the
+        // gap and held the lantern in the fold.
+        let stations: Vec<String> = ["cm_candles", "cm_mead", "cm_gap", "cm_fold", "cm_count"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        engine_script::candlemas::restore(
+            world,
+            engine_script::candlemas::Candlemas {
+                asked: true,
+                began: true,
+                next: stations.len(),
+                sent: stations.len(),
+                home: stations.len(),
+                reached: stations.clone(),
+                kept: stations,
+                plough_light: true,
+                horse: "driven".into(),
+                ewe: "truss".into(),
+                gap: "stopped".into(),
+                fold: "lantern".into(),
+                count: "vouched".into(),
+                ended: true,
+                ..Default::default()
+            },
+        );
+        for q in [
+            "story.stranger",
+            "story.bones",
+            "story.sick",
+            "story.wounds",
+            "story.necromancer",
+            "story.revenant",
+            "story.curfew",
+            "story.offices",
+            "story.arms",
+            "story.shrine_ale",
+            "story.constable",
+            "story.bounds",
+            "story.harvest",
+            "story.michaelmas",
+            "story.martinmas",
+            "story.christmas",
+            "story.candlemas",
+        ] {
+            let _ = call_api(world, q, json!({"act": "quiet", "quiet": true}));
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        for q in ["story.revenant", "story.necromancer"] {
+            let _ = call_api(world, q, json!({"act": "begin", "day": LD_DAY as i64 + 60}));
+        }
+        if let Some(mut r) = world.get_resource_mut::<engine_script::revenant::Revenant>() {
+            r.confessed_h = (day as f64 - 9.0) * 24.0 + 23.4;
+            r.righted_h = -1.0;
+        }
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        let field = DVec3::new(41.4, 0.0, 34.0);
+        ld_api(
+            world,
+            json!({"act": "at", "stations": {
+                "ld_sow": at(field), "ld_harrow": at(field),
+                "ld_crows": at(DVec3::new(34.6, 0.0, 36.0)),
+                "ld_eggs": at(DVec3::new(31.6, 0.0, 13.6))}}),
+        );
+        fence_put_player(world, LD_AT_ASKS, LD_HAYWARD_ASKS + DVec3::Y * 0.6);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(OfficesShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        ld_before_moments()
+    } else {
+        ld_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(37.4, 1.85, 26.6), DVec3::new(40.6, 1.0, 30.2)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            ld_hold_beasts(w);
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// A bark caught at `spot` once the words held back are let go.
+macro_rules! ld_bark {
+    ($name:expr, $needle:expr, $spot:expr, $panel:expr, $view:expr) => {
+        [
+            mc_moment!(
+                "",
+                |w| {
+                    ld_hold_words(w, false);
+                    ld_caught(w, $needle, $spot, $panel) || case_since(w) > 40.0
+                },
+                $view
+            ),
+            mc_moment!($name, |w| case_since(w) > 0.6, $view),
+        ]
+    };
+}
+
+/// The Lady Day shots' moments (round 78).
+fn ld_moments() -> Vec<LiveMoment> {
+    let mut m = vec![
+        // Two days before: the hayward at the headland.
+        mc_moment!("", |w| law_clock(w) > 3.0 && ld_asking(w), ld_ask_view),
+        mc_moment!(
+            "",
+            |w| {
+                (standing_greeted(w) && case_choose(w, "About Lady Day", None))
+                    || case_since(w) > 25.0
+            },
+            ld_ask_view
+        ),
+        mc_moment!(
+            "r78_00_about_lady_day",
+            |w| case_options(w) || case_since(w) > 60.0,
+            ld_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                case_choose(w, "I'll come and help with the sowing.", None) || case_since(w) > 25.0
+            },
+            ld_ask_view
+        ),
+        mc_moment!(
+            "",
+            |w| stranger_said(w, "Wear something", 16.0) && case_since(w) > 1.5,
+            ld_ask_view
+        ),
+        // Lady Day, eight: the sowing.
+        mc_moment!("", |w| case_since(w) > 2.0 && ld_station(w, 0), ld_sow_view),
+        mc_moment!(
+            "",
+            |w| ld_caught(w, "Four bushels to the acre", &LD_AT_SOW, None) || case_since(w) > 40.0,
+            ld_sow_view
+        ),
+        mc_moment!("r78_01_four_bushels", |w| case_since(w) > 0.6, ld_sow_view),
+    ];
+    m.extend(ld_bark!(
+        "r78_02_we_ate_the_seed_corn",
+        "We ate the seed corn in Lent",
+        &LD_AT_SOW,
+        None,
+        ld_sow_view
+    ));
+    m.extend([
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, false);
+                (ld_talk_open(w, &LD_AT_SOW) && ld_at(w, &LD_AT_SOW, Some("lady_day")))
+                    || case_since(w) > 60.0
+            },
+            ld_sow_view
+        ),
+        mc_moment!(
+            "r78_03_no_seed_for_their_strip",
+            |w| case_options(w) || case_since(w) > 60.0,
+            ld_strip_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, true);
+                (case_choose(w, "I'll buy them a bushel.", None) && ld_at(w, &LD_AT_SEEDED, None))
+                    || case_since(w) > 25.0
+            },
+            ld_strip_view
+        ),
+    ]);
+    m.extend(ld_bark!(
+        "r78_04_i_wont_forget_it",
+        "I won't forget it.",
+        &LD_AT_SEEDED,
+        None,
+        ld_gerda_view
+    ));
+    // Nine: the boon harrow and no horse.
+    m.extend([
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, false);
+                case_since(w) > 2.0 && ld_station(w, 1)
+            },
+            ld_harrow_view
+        ),
+        mc_moment!(
+            "",
+            |w| ld_caught(w, "The harrow behind the sower", &LD_AT_HARROW, None)
+                || case_since(w) > 40.0,
+            ld_harrow_view
+        ),
+        mc_moment!(
+            "r78_05_the_boon_harrow",
+            |w| case_since(w) > 0.6,
+            ld_harrow_view
+        ),
+    ]);
+    m.extend(ld_bark!(
+        "r78_06_harrow_with_your_teeth",
+        "You drove my horse off the meadow",
+        &LD_AT_HARROW,
+        None,
+        ld_ostrow_view
+    ));
+    m.extend([
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, false);
+                (ld_talk_open(w, &LD_AT_HARROW) && ld_at(w, &LD_AT_HARROW, Some("lady_day")))
+                    || case_since(w) > 60.0
+            },
+            ld_headland_view
+        ),
+        mc_moment!(
+            "r78_07_no_horse",
+            |w| case_options(w) || case_since(w) > 60.0,
+            ld_headland_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, true);
+                (case_choose(w, "I'll hire Pim Hale's horse", None) && ld_at(w, &LD_AT_DRAWN, None))
+                    || case_since(w) > 25.0
+            },
+            ld_drawn_view
+        ),
+    ]);
+    m.extend(ld_bark!(
+        "r78_08_a_hired_horse",
+        "A hired horse on the boon harrow.",
+        &LD_AT_DRAWN,
+        None,
+        ld_drawn_view
+    ));
+    m.push(mc_moment!(
+        "r78_09_the_harrow_behind",
+        |w| case_since(w) > 1.0,
+        ld_harrow_side_view
+    ));
+    // Eleven: the rooks.
+    m.extend([
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, false);
+                case_since(w) > 2.0 && ld_station(w, 2)
+            },
+            ld_rooks_view
+        ),
+        mc_moment!(
+            "",
+            |w| ld_caught(w, "Rooks on the oats.", &LD_AT_ROOKS, None) || case_since(w) > 40.0,
+            ld_rooks_view
+        ),
+        mc_moment!(
+            "r78_10_rooks_on_the_oats",
+            |w| case_since(w) > 0.6,
+            ld_rooks_view
+        ),
+    ]);
+    m.extend(ld_bark!(
+        "r78_11_i_only_shut_my_eyes",
+        "I only shut my eyes.",
+        &LD_AT_ROOKS,
+        None,
+        ld_crower_view
+    ));
+    m.extend([
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, false);
+                (ld_talk_open(w, &LD_AT_ROOKS) && ld_at(w, &LD_AT_ROOKS, Some("lady_day")))
+                    || case_since(w) > 60.0
+            },
+            ld_rooks_view
+        ),
+        mc_moment!(
+            "r78_12_forty_of_them",
+            |w| case_options(w) || case_since(w) > 60.0,
+            ld_up_strip_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, true);
+                (case_choose(w, "Give me the sling.", Some(true)) && ld_at(w, &LD_AT_SLUNG, None))
+                    || case_since(w) > 25.0
+            },
+            ld_rooks_view
+        ),
+    ]);
+    m.extend(ld_bark!(
+        "r78_13_a_good_stone",
+        "That was a good stone.",
+        &LD_AT_SLUNG,
+        None,
+        ld_slung_view
+    ));
+    // Easter, ten: the eggs under the oak.
+    m.extend([
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, false);
+                case_since(w) > 2.0 && ld_station(w, 3)
+            },
+            ld_eggs_view
+        ),
+        mc_moment!(
+            "",
+            |w| ld_caught(w, "a score of eggs a house", &LD_AT_EGGS, None) || case_since(w) > 40.0,
+            ld_eggs_view
+        ),
+        mc_moment!("r78_14_easter", |w| case_since(w) > 0.6, ld_eggs_view),
+    ]);
+    m.extend(ld_bark!(
+        "r78_15_the_rental_penny",
+        "No hens at the saddler's",
+        &LD_AT_EGGS,
+        None,
+        ld_queue_view
+    ));
+    m.extend(ld_bark!(
+        "r78_16_the_fox_had_my_hens",
+        "The fox had my hens in Lent.",
+        &LD_AT_EGGS,
+        None,
+        ld_few_view
+    ));
+    m.extend([
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, false);
+                (ld_talk_open(w, &LD_AT_EGGS) && ld_at(w, &LD_AT_EGGS, Some("lady_day")))
+                    || case_since(w) > 60.0
+            },
+            ld_eggs_view
+        ),
+        mc_moment!(
+            "r78_17_no_foxes_on_the_roll",
+            |w| case_options(w) || case_since(w) > 60.0,
+            ld_reeve_view
+        ),
+        mc_moment!(
+            "",
+            |w| {
+                ld_hold_words(w, true);
+                (case_choose(w, "I'll make up the score.", None)
+                    && ld_at(w, &LD_AT_EGGS_GOOD, None))
+                    || case_since(w) > 25.0
+            },
+            ld_eggs_view
+        ),
+    ]);
+    m.extend(ld_bark!(
+        "r78_18_my_eggs_paid_for",
+        "That's my eggs paid for",
+        &LD_AT_EGGS_GOOD,
+        Some("lady_day"),
+        ld_garr_view
+    ));
+    m
+}
+
+/// The harrow from the strip's side: the tines in the earth, the raked strip behind it.
+fn ld_harrow_side_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(36.1, 1.45, 38.7), DVec3::new(41.4, 0.55, 38.7))
+}
+
+/// The same places and hours before this round.
+fn ld_before_moments() -> Vec<LiveMoment> {
+    vec![
+        mc_moment!("", |w| law_clock(w) > 3.0 && ld_asking(w), ld_ask_view),
+        mc_moment!(
+            "r78b_00_nothing_about_lady_day",
+            |w| standing_greeted(w) && case_since(w) > 3.0,
+            ld_ask_view
+        ),
+        mc_moment!("", |w| case_since(w) > 2.0 && ld_station(w, 0), ld_sow_view),
+        mc_moment!(
+            "r78b_01_the_field_at_eight",
+            |w| case_since(w) > 10.0,
+            ld_sow_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ld_station(w, 1),
+            ld_harrow_view
+        ),
+        mc_moment!(
+            "r78b_02_the_headland_at_nine",
+            |w| case_since(w) > 10.0,
+            ld_harrow_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ld_station(w, 2),
+            ld_rooks_view
+        ),
+        mc_moment!(
+            "r78b_03_the_west_strip_at_eleven",
+            |w| case_since(w) > 10.0,
+            ld_rooks_view
+        ),
+        mc_moment!(
+            "",
+            |w| case_since(w) > 2.0 && ld_station(w, 3),
+            ld_eggs_view
+        ),
+        mc_moment!(
+            "r78b_04_easter_under_the_oak",
+            |w| case_since(w) > 10.0,
+            ld_eggs_view
+        ),
+    ]
+}

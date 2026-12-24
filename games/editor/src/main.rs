@@ -415,6 +415,8 @@ fn main() {
             Some("christmas_before") => scripts::ch_shots(dir, true),
             Some("candlemas") => scripts::cm_shots(dir, false),
             Some("candlemas_before") => scripts::cm_shots(dir, true),
+            Some("lady_day") => scripts::ld_shots(dir, false),
+            Some("lady_day_before") => scripts::ld_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),

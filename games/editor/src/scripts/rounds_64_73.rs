@@ -10984,7 +10984,7 @@ const BD_STONE_CREPT: DVec3 = DVec3::new(41.29, 0.0, 31.15);
 /// The headland track along the barley's head, the strips (Brisks', Ostrow's, another's)
 /// and where their ridges begin.
 const BD_HEADLAND_Z: f64 = 29.4;
-const BD_STRIPS: [(f64, f64); 3] = [(32.4, 37.6), (38.9, 44.0), (44.4, 49.6)];
+pub(super) const BD_STRIPS: [(f64, f64); 3] = [(32.4, 37.6), (38.9, 44.0), (44.4, 49.6)];
 const BD_STRIP_Z: (f64, f64) = (30.6, 47.0);
 const BD_RIDGE_Z0: f64 = 31.8;
 /// The old way south to the ford, the new hedge across it, the stream (east to west).

@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 31] = [
+    let sections: [Section; 32] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2829,6 +2829,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         mt_panel,
         ch_panel,
         cm_panel,
+        ld_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -15129,6 +15130,404 @@ fn cm_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
              fold, and shepherds were paid in wages, grain and lambs (Eynsham 1369 and \
              Shifford, after Vinogradoff; Yatesbury 1309 and the bishop of Winchester's manors \
              1235, VCH Wilts iv; Jean de Brie 1379).",
+        )
+        .italics()
+        .size(11.5)
+        .color(theme::TEXT_DIM),
+    );
+    if !s.notes.is_empty() {
+        ui.add_space(4.0);
+        for n in s.notes.iter().rev().take(4) {
+            ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+        }
+    }
+}
+
+/// Lady Day and Easter (Round 78): the spring field strip by strip (the poor house's strip
+/// sown or bare, the harrow, the rooks on whatever seed lies on top), the Easter eggs house by
+/// house, and the stations from the sowing to the Easter court.
+fn ld_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::lady_day::{LadyDay, asking, defs, reeve};
+    let Some(s) = world.get_resource::<LadyDay>().cloned() else {
+        return;
+    };
+    let d = defs(world);
+    if d.is_empty() || (!s.asked && !s.began && !s.ended && !asking(world)) {
+        return;
+    }
+    let reeve = reeve(world);
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "Lady Day and Easter"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("lady_day") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe2, 0xe0, 0xd2);
+    let soil = Color32::from_rgb(0x6a, 0x4e, 0x34);
+    let sprout = Color32::from_rgb(0x7c, 0xa0, 0x4c);
+    let seed_col = Color32::from_rgb(0xd8, 0xc8, 0x8a);
+    let rook = Color32::from_rgb(0x18, 0x18, 0x1c);
+    let harrow_col = Color32::from_rgb(0xa8, 0x8a, 0x5a);
+    let shell = Color32::from_rgb(0xec, 0xe2, 0xc8);
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let row = |ui: &mut egui::Ui, mark: &str, col: Color32, who: &str, words: &str| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(mark).size(12.0).color(col));
+            if !who.is_empty() {
+                ui.label(RichText::new(who).size(12.0).strong().color(SPEAKER));
+            }
+            ui.label(RichText::new(words).size(12.0).color(ink));
+        });
+    };
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x74, 0x5a, 0x3c),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("The spring sowing")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new("oats and barley, the etch corn, and eggs at Easter")
+                    .size(12.5)
+                    .color(ink),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            match s.field() {
+                "sown" => pill(ui, "the field sown", ODDS_GOOD),
+                "thin" => pill(ui, "the field sown thin", ODDS_BAD),
+                _ if s.asked => pill(ui, "you said you'd help", sprout),
+                _ => pill(ui, "the hayward is asking", theme::TEXT_DIM),
+            }
+            let seed = match s.seed.as_str() {
+                "lent" => Some(("seed lent on your word", ODDS_GOOD)),
+                "bought" => Some(("a bushel bought", ODDS_GOOD)),
+                "told" => Some(("sown, and amerced", WHEN)),
+                "unsown" | "passed" => Some(("a strip unsown", ODDS_BAD)),
+                "seen" => Some(("a strip with no seed", WHEN)),
+                _ => None,
+            };
+            let harrow = match s.harrow.as_str() {
+                "lent" => Some(("the horse lent", ODDS_GOOD)),
+                "hired" => Some(("a hired horse", ODDS_GOOD)),
+                "hand" | "passed" => Some(("harrowed by hand", ODDS_BAD)),
+                "seen" => Some(("no horse lent", WHEN)),
+                _ => None,
+            };
+            let crows = match s.crows.as_str() {
+                "slung" => Some(("the rooks slung off", ODDS_GOOD)),
+                "paid" => Some(("the crow-keeper paid", ODDS_GOOD)),
+                "missed" | "left" | "passed" => Some(("the rooks fed", ODDS_BAD)),
+                "seen" => Some(("rooks on the seed", WHEN)),
+                _ => None,
+            };
+            let eggs = match s.eggs.as_str() {
+                "given" => Some(("the eggs made good", ODDS_GOOD)),
+                "pleaded" => Some(("the eggs till Michaelmas", ODDS_GOOD)),
+                "distrained" | "passed" => Some(("a pot taken for eggs", ODDS_BAD)),
+                "seen" => Some(("eggs short", WHEN)),
+                _ => None,
+            };
+            for (t, c) in [seed, harrow, crows, eggs].into_iter().flatten() {
+                pill(ui, t, c);
+            }
+            pill(ui, &format!("reeve: {reeve}"), sprout);
+        });
+        ui.label(
+            RichText::new(format!(
+                "Lady Day, day {}: the sowing at {} with {}, the boon harrow at {}, the rooks at \
+                 {}; Easter, day {}, the eggs under the oak at {}.",
+                d.day,
+                engine_script::case::hour_words(d.h("sow", 8.0)),
+                d.hayward,
+                engine_script::case::hour_words(d.h("harrow", 9.0)),
+                engine_script::case::hour_words(d.h("crows", 11.0)),
+                d.easter(),
+                engine_script::case::hour_words(d.h("eggs", 10.0)),
+            ))
+            .size(12.0)
+            .color(ink),
+        );
+        // The spring field as strips: the poor house's strip second, bare or sown; seed on top
+        // where the harrow didn't cover it; rooks on it while nobody keeps them off.
+        ui.add_space(6.0);
+        let w = ui.available_width().min(360.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 70.0), egui::Sense::hover());
+        let p = ui.painter();
+        let strips = 6;
+        let sh = rect.height() / strips as f32;
+        let harrowed = matches!(s.harrow.as_str(), "lent" | "hired");
+        let bare_strip = matches!(s.seed.as_str(), "unsown" | "passed");
+        let fed = matches!(s.crows.as_str(), "missed" | "left" | "passed");
+        let rooks_on = s.crows == "seen" || fed;
+        for k in 0..strips {
+            let band = egui::Rect::from_min_size(
+                egui::pos2(rect.left(), rect.top() + sh * k as f32),
+                egui::vec2(rect.width(), sh - 1.5),
+            );
+            p.rect_filled(
+                band,
+                1.5,
+                soil.gamma_multiply(if k % 2 == 0 { 0.8 } else { 0.65 }),
+            );
+            let sown = !(k == 1 && bare_strip) && s.began;
+            for j in 0..24 {
+                let x = band.left() + 6.0 + (band.width() - 12.0) * j as f32 / 23.0;
+                let y = band.center().y + if j % 2 == 0 { -1.5 } else { 1.5 };
+                // Where the rooks fed, two seeds in three are gone.
+                if !sown || fed && j % 3 != 0 {
+                    continue;
+                }
+                if s.ended {
+                    p.line_segment(
+                        [egui::pos2(x, y + 2.0), egui::pos2(x, y - 2.0)],
+                        egui::Stroke::new(1.0, sprout),
+                    );
+                } else if !harrowed {
+                    p.circle_filled(egui::pos2(x, y), 1.2, seed_col);
+                }
+            }
+            if k == 1 && bare_strip {
+                p.text(
+                    band.center(),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{}'s strip, unsown", d.poor),
+                    egui::FontId::proportional(10.0),
+                    theme::TEXT_DIM,
+                );
+            }
+        }
+        if !s.harrow.is_empty() && s.harrow != "seen" {
+            // The harrow left at the field's end: a frame with its tines.
+            let h = egui::Rect::from_min_size(
+                egui::pos2(rect.right() - 26.0, rect.top() + 4.0),
+                egui::vec2(20.0, 20.0),
+            );
+            p.rect_stroke(
+                h,
+                0.0,
+                egui::Stroke::new(1.5, harrow_col),
+                egui::StrokeKind::Inside,
+            );
+            for t in 1..4 {
+                let x = h.left() + 5.0 * t as f32;
+                p.line_segment(
+                    [egui::pos2(x, h.top()), egui::pos2(x, h.bottom())],
+                    egui::Stroke::new(1.0, harrow_col),
+                );
+            }
+        }
+        if rooks_on {
+            for k in 0..9 {
+                let x = rect.left() + 30.0 + (k * 37 % 280) as f32;
+                let y = rect.top() + 10.0 + (k * 23 % 50) as f32;
+                let c = egui::pos2(x.min(rect.right() - 10.0), y);
+                p.line_segment(
+                    [c + egui::vec2(-4.0, -2.0), c],
+                    egui::Stroke::new(1.6, rook),
+                );
+                p.line_segment([c, c + egui::vec2(4.0, -2.0)], egui::Stroke::new(1.6, rook));
+            }
+        }
+        // The Easter eggs: a score a house, the short house's hollow where the fox had them.
+        if !s.eggs.is_empty() {
+            ui.add_space(4.0);
+            let houses: Vec<&str> = d
+                .houses
+                .iter()
+                .map(String::as_str)
+                .chain([d.short_house.as_str()])
+                .collect();
+            let due = d.eggs() as usize;
+            let have = due.saturating_sub(d.short as usize);
+            for who in houses {
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(
+                        egui::vec2(6.0 * due as f32 + 4.0, 12.0),
+                        egui::Sense::hover(),
+                    );
+                    let p = ui.painter();
+                    for k in 0..due {
+                        let c = egui::pos2(rect.left() + 4.0 + 6.0 * k as f32, rect.center().y);
+                        let r = egui::Rect::from_center_size(c, egui::vec2(4.0, 5.4));
+                        let made_good = who == d.short_house && s.eggs == "given";
+                        if who != d.short_house || k < have || made_good {
+                            p.rect_filled(
+                                r,
+                                2.0,
+                                shell.gamma_multiply(if k >= have && made_good {
+                                    0.7
+                                } else {
+                                    1.0
+                                }),
+                            );
+                        } else {
+                            p.rect_stroke(
+                                r,
+                                2.0,
+                                egui::Stroke::new(1.0, theme::TEXT_DIM),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
+                    }
+                    ui.label(RichText::new(who).size(11.0).color(theme::TEXT_DIM));
+                });
+            }
+            ui.label(
+                RichText::new(format!(
+                    "{} pays the rental penny: no hens at the saddler's",
+                    d.penny_house
+                ))
+                .size(11.5)
+                .color(theme::TEXT_DIM),
+            );
+        }
+        // The stations as a track.
+        ui.add_space(6.0);
+        let n = d.stations.len().max(1);
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+        let p = ui.painter();
+        let x_of = |i: usize| {
+            rect.left() + 11.0 + (rect.width() - 22.0) * i as f32 / (n.max(2) - 1) as f32
+        };
+        let y = rect.center().y;
+        p.line_segment(
+            [egui::pos2(x_of(0), y), egui::pos2(x_of(n - 1), y)],
+            egui::Stroke::new(2.0, Color32::from_rgb(0x40, 0x34, 0x24)),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let c = egui::pos2(x_of(i), y);
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            if reached {
+                if i > 0 {
+                    p.line_segment(
+                        [egui::pos2(x_of(i - 1), y), c],
+                        egui::Stroke::new(2.0, sprout.gamma_multiply(0.7)),
+                    );
+                }
+                p.circle_filled(
+                    c,
+                    7.0,
+                    if kept {
+                        sprout
+                    } else {
+                        Color32::from_rgb(0x50, 0x48, 0x3c)
+                    },
+                );
+            } else {
+                p.circle_filled(c, 7.0, Color32::from_rgb(0x18, 0x14, 0x10));
+                let next = i == s.next;
+                p.circle_stroke(
+                    c,
+                    7.0,
+                    egui::Stroke::new(
+                        if next { 2.0 } else { 1.0 },
+                        if next { WHEN } else { theme::TEXT_DIM },
+                    ),
+                );
+            }
+        }
+    });
+    // Station by station.
+    ui.add_space(6.0);
+    frame(
+        Color32::from_rgb(0x12, 0x10, 0x0c),
+        Color32::from_rgb(0x5a, 0x4a, 0x38),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("Station by station")
+                .strong()
+                .size(14.0)
+                .color(SPEAKER),
+        );
+        for (i, st) in d.stations.iter().enumerate() {
+            let reached = s.reached.contains(&st.id);
+            let kept = s.kept.contains(&st.id);
+            let hour = engine_script::case::hour_words(st.h);
+            let what: String = match st.kind.as_str() {
+                "sow" => match s.seed.as_str() {
+                    "lent" => format!("{}'s strip sown with seed lent on your word", d.poor),
+                    "bought" => format!("you bought {} a bushel of seed", d.poor),
+                    "told" => format!("{}'s strip sown from the granary, and amerced", d.poor),
+                    "unsown" | "passed" => format!("{}'s strip left unsown", d.poor),
+                    _ => "four bushels of oats to the acre".into(),
+                },
+                "harrow" => match s.harrow.as_str() {
+                    "lent" => format!("{}'s horse drew it", d.horse_owner),
+                    "hired" => format!("you hired {}'s horse", d.stable),
+                    "hand" | "passed" => "raked by hand, the seed lying bare".into(),
+                    _ => "the harrow behind the sower".into(),
+                },
+                "crows" => match s.crows.as_str() {
+                    "slung" => "you kept them off with the sling".into(),
+                    "paid" => format!("you paid {} for the week", d.crow_keeper),
+                    "missed" | "left" | "passed" => "the rooks had the seed".into(),
+                    _ => format!("{} asleep under the hedge", d.crow_keeper),
+                },
+                "eggs" => match s.eggs.as_str() {
+                    "given" => format!("you made {}'s score good", d.short_house),
+                    "pleaded" => format!("{}'s eggs let stand till Michaelmas", d.short_house),
+                    "distrained" | "passed" => {
+                        format!("{}'s pot taken for the eggs", d.short_house)
+                    }
+                    _ => "a score of eggs a house".into(),
+                },
+                _ => String::new(),
+            };
+            let (mark, col) = if kept {
+                ("✔", ODDS_GOOD)
+            } else if reached {
+                ("×", theme::TEXT_DIM)
+            } else if i == s.next && s.began {
+                ("»", WHEN)
+            } else {
+                ("·", theme::TEXT_DIM)
+            };
+            let name = if reached || kept {
+                st.name.clone()
+            } else {
+                format!("{} ({hour})", st.name)
+            };
+            row(ui, mark, col, &name, &what);
+        }
+    });
+    ui.label(
+        RichText::new(
+            "The spring or etch corn was sown with customary harrowing services, the hayward \
+             over the sowers and harrowers, a slinger behind the harrow keeping the crows off; \
+             at Easter the tenants brought eggs, and a rental penny (VCH Wilts iv; Walter of \
+             Henley c.1275; Luttrell Psalter f.171; Rochester c.1235).",
         )
         .italics()
         .size(11.5)
