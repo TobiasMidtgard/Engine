@@ -945,6 +945,81 @@
      "rms": 0.124682
     }
    ]
+  },
+  {
+   "species": "parcel",
+   "calls": [
+    "parcel"
+   ],
+   "file": "audio/foley/shops/martinimeniscus_parcel_199353.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.55,
+     "rms": 0.006351
+    },
+    {
+     "start": 3.8,
+     "end": 5.3,
+     "rms": 0.003582
+    },
+    {
+     "start": 7.0,
+     "end": 8.5,
+     "rms": 0.005307
+    }
+   ]
+  },
+  {
+   "species": "parcel",
+   "calls": [
+    "parcel"
+   ],
+   "file": "audio/foley/shops/countryroadfilms_parcel_449009.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.96,
+     "end": 2.51,
+     "rms": 0.046617
+    },
+    {
+     "start": 3.53,
+     "end": 4.66,
+     "rms": 0.046411
+    },
+    {
+     "start": 6.12,
+     "end": 7.05,
+     "rms": 0.027875
+    },
+    {
+     "start": 7.46,
+     "end": 8.76,
+     "rms": 0.019316
+    },
+    {
+     "start": 31.91,
+     "end": 33.3,
+     "rms": 0.021939
+    },
+    {
+     "start": 33.25,
+     "end": 34.2,
+     "rms": 0.025849
+    },
+    {
+     "start": 34.47,
+     "end": 36.02,
+     "rms": 0.01628
+    },
+    {
+     "start": 38.1,
+     "end": 39.33,
+     "rms": 0.021357
+    }
+   ]
   }
  ]
 }

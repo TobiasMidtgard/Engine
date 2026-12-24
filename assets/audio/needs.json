@@ -665,6 +665,21 @@
      "rms": 0.161555
     }
    ]
+  },
+  {
+   "species": "relief_m",
+   "calls": [
+    "relief_m"
+   ],
+   "file": "audio/foley/needs/thanvannispen_relief_m_9661.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.6,
+     "rms": 0.097008
+    }
+   ]
   }
  ]
 }

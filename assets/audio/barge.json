@@ -253,6 +253,51 @@
      "rms": 0.04629
     }
    ]
+  },
+  {
+   "species": "pole_push",
+   "calls": [
+    "pole_push"
+   ],
+   "file": "audio/foley/barge/epicwizard_pole_push_316582.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.6,
+     "rms": 0.076591
+    }
+   ]
+  },
+  {
+   "species": "pole_push",
+   "calls": [
+    "pole_push"
+   ],
+   "file": "audio/foley/barge/epicwizard_pole_push_316567.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.75,
+     "rms": 0.059735
+    }
+   ]
+  },
+  {
+   "species": "pole_push",
+   "calls": [
+    "pole_push"
+   ],
+   "file": "audio/foley/barge/agfx_pole_push_20432.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.95,
+     "rms": 0.075661
+    }
+   ]
   }
  ]
 }

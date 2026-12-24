@@ -505,6 +505,36 @@
      "rms": 0.022398
     }
    ]
+  },
+  {
+   "species": "dog_pat",
+   "calls": [
+    "dog_pat"
+   ],
+   "file": "audio/foley/dog/16g_panska_dolezal_stepan_dog_pat_498699.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.0,
+     "end": 3.8,
+     "rms": 0.006807
+    },
+    {
+     "start": 3.8,
+     "end": 5.6,
+     "rms": 0.007167
+    },
+    {
+     "start": 5.6,
+     "end": 7.4,
+     "rms": 0.007588
+    },
+    {
+     "start": 7.4,
+     "end": 9.2,
+     "rms": 0.011623
+    }
+   ]
   }
  ]
 }

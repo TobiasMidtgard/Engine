@@ -187,6 +187,46 @@
      "rms": 0.116041
     }
    ]
+  },
+  {
+   "species": "water_splat",
+   "calls": [
+    "water_splat"
+   ],
+   "file": "audio/foley/arrows/lpa134_water_splat_329513.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.12,
+     "end": 1.2,
+     "rms": 0.073158
+    },
+    {
+     "start": 4.75,
+     "end": 6.0,
+     "rms": 0.136412
+    },
+    {
+     "start": 10.05,
+     "end": 10.9,
+     "rms": 0.02584
+    }
+   ]
+  },
+  {
+   "species": "water_splat",
+   "calls": [
+    "water_splat"
+   ],
+   "file": "audio/foley/arrows/wormer2_water_splat_415668.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 1.75,
+     "rms": 0.088625
+    }
+   ]
   }
  ]
 }

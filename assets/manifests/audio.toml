@@ -14337,3 +14337,165 @@ sha256 = "80184783c7f344e02b7c0d4afad9b04b592e2ef07baab60acd576b333c109a93"
 license = "CC0-1.0"
 source = "https://freesound.org/people/craigsmith/sounds/438343/"
 author = "craigsmith"
+
+# More takes for plops, splashes, paddles, handshakes, dogs, wet cloth, parcels, stonework, sighs, giggles, chains and swans
+# Variety (plop): A small stone dropped into still water.
+[[file]]
+path = "audio/foley/angling/jorickhoofd_plop_160117.ogg"
+url = "https://cdn.freesound.org/previews/160/160117_2888453-hq.ogg"
+sha256 = "0134881ca7973ea92cd8495920843850262e75fd479fec521294a88e27e2f1bf"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jorickhoofd/sounds/160117/"
+author = "jorickhoofd"
+# Variety (plop): A small stone dropped into water.
+[[file]]
+path = "audio/foley/angling/sandome_plop_68321.ogg"
+url = "https://cdn.freesound.org/previews/68/68321_973966-hq.ogg"
+sha256 = "dd49486bd8439c9402a959d913e9d72679a11291b36a12e30fe0f29d15ffd9e4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sandome/sounds/68321/"
+author = "sandome"
+# Variety (plop): Pebbles tossed into a lake.
+[[file]]
+path = "audio/foley/angling/lukiacostello_plop_534193.ogg"
+url = "https://cdn.freesound.org/previews/534/534193_932203-hq.ogg"
+sha256 = "2ca1a2fc5f7b9bc73e8bfe6b4c186f1987e3cfd222e9cf418cc4e17459f88111"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lukiacostello/sounds/534193/"
+author = "lukiacostello"
+# Variety (water_splat): A bucket of water tipped onto a concrete floor.
+[[file]]
+path = "audio/foley/arrows/lpa134_water_splat_329513.ogg"
+url = "https://cdn.freesound.org/previews/329/329513_424694-hq.ogg"
+sha256 = "ca61cbb8b2f8626d1dc8aa5bbc8694da9c3acd3cb5264d4725851148d66fb4fc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LPA134/sounds/329513/"
+author = "LPA134"
+# Variety (water_splat): A bucket emptied in a bathroom.
+[[file]]
+path = "audio/foley/arrows/wormer2_water_splat_415668.ogg"
+url = "https://cdn.freesound.org/previews/415/415668_2383863-hq.ogg"
+sha256 = "1ddac2d7c3469ed8cbdccb133ce2391e27224c2588e83a8a5edcf969e1297eee"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wormer2/sounds/415668/"
+author = "wormer2"
+# Variety (pole_push): A medium paddle stroke in water.
+[[file]]
+path = "audio/foley/barge/epicwizard_pole_push_316582.ogg"
+url = "https://cdn.freesound.org/previews/316/316582_2291325-hq.ogg"
+sha256 = "a16573987b5cc61dd891e143d8f780195ed49f8ba1ce5671f3de7eaf136d6508"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EpicWizard/sounds/316582/"
+author = "EpicWizard"
+# Variety (pole_push): A heavy paddle stroke in water.
+[[file]]
+path = "audio/foley/barge/epicwizard_pole_push_316567.ogg"
+url = "https://cdn.freesound.org/previews/316/316567_2291325-hq.ogg"
+sha256 = "03d7234e4dd81f8d356c31057e2160255cd75f131d9ecb2c72653e494785e1dc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EpicWizard/sounds/316567/"
+author = "EpicWizard"
+# Variety (pole_push): A paddle moving in water near a rocky shore.
+[[file]]
+path = "audio/foley/barge/agfx_pole_push_20432.ogg"
+url = "https://cdn.freesound.org/previews/20/20432_50975-hq.ogg"
+sha256 = "fe8a975d3d0b547028c94a90fb85389f9b861e023adeb619ead654ab3f5891c4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AGFX/sounds/20432/"
+author = "AGFX"
+# Variety (handshake): A handshake.
+[[file]]
+path = "audio/foley/moments/csaszi_handshake_275216.ogg"
+url = "https://cdn.freesound.org/previews/275/275216_1147184-hq.ogg"
+sha256 = "1a269d28ec9679c5cd294cd16064129e757d2819f2fe0e35b220bbf7213f01a5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/csaszi/sounds/275216/"
+author = "csaszi"
+# Variety (handshake): Patting someone's back.
+[[file]]
+path = "audio/foley/moments/bockelsound_handshake_488642.ogg"
+url = "https://cdn.freesound.org/previews/488/488642_4177184-hq.ogg"
+sha256 = "71e9890b3723378117fd9b2f1da459b9a03294b1d8a4f6bb69e8fb73338ba17f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/BockelSound/sounds/488642/"
+author = "BockelSound"
+# Variety (dog_pat): Scratching a beagle's coat by hand.
+[[file]]
+path = "audio/foley/dog/16g_panska_dolezal_stepan_dog_pat_498699.ogg"
+url = "https://cdn.freesound.org/previews/498/498699_10819851-hq.ogg"
+sha256 = "21fd6419cc017c829bf1a5b822d4cbd00072ee33e315ed043ebfd36543c57f85"
+license = "CC0-1.0"
+source = "https://freesound.org/people/16G_Panska_Dolezal_Stepan/sounds/498699/"
+author = "16G_Panska_Dolezal_Stepan"
+# Variety (wet_net): Wet towels tossed onto concrete.
+[[file]]
+path = "audio/foley/moments/freqman_wet_net_42962.ogg"
+url = "https://cdn.freesound.org/previews/42/42962_92661-hq.ogg"
+sha256 = "4be524325d0124dd5801e2ccf2324066839eee9e9cd8cef43614059474f68350"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/42962/"
+author = "FreqMan"
+# Variety (parcel): Wrapping a bottle in crinkly paper.
+[[file]]
+path = "audio/foley/shops/martinimeniscus_parcel_199353.ogg"
+url = "https://cdn.freesound.org/previews/199/199353_2320755-hq.ogg"
+sha256 = "bfa56df11a3d4a75dbb44194a59e0d1ed20cfd5f6afa46eddac2afe70784aee4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/martinimeniscus/sounds/199353/"
+author = "martinimeniscus"
+# Variety (parcel): A brown paper bag crumpled and wrapped.
+[[file]]
+path = "audio/foley/shops/countryroadfilms_parcel_449009.ogg"
+url = "https://cdn.freesound.org/previews/449/449009_7647815-hq.ogg"
+sha256 = "95a622a0bdceaa9e194264c0945f38f4d93d355a50fc37889f9172326f8a32d1"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CountryRoadFilms/sounds/449009/"
+author = "CountryRoadFilms"
+# Variety (relief_m): A man's end-of-the-day sigh.
+[[file]]
+path = "audio/foley/needs/thanvannispen_relief_m_9661.ogg"
+url = "https://cdn.freesound.org/previews/9/9661_13258-hq.ogg"
+sha256 = "435392ff8e2dfe9e863350f2e457de141a5ad0addd71c10b6a22fc69e9274c75"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/thanvannispen/sounds/9661/"
+author = "thanvannispen"
+# Variety (laugh): Two young children giggling.
+[[file]]
+path = "audio/foley/play/alex_hears_things_laugh_457275.ogg"
+url = "https://cdn.freesound.org/previews/457/457275_2309965-hq.ogg"
+sha256 = "7eb74b6a514cb56d21f480abb8f5bc110a11eb8dc7c951b738525ee30d0ee477"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Alex_hears_things/sounds/457275/"
+author = "Alex_hears_things"
+# Variety (chain_rattle): A chain rattled, close.
+[[file]]
+path = "audio/foley/trapping/coffeeflan_chain_rattle_209372.ogg"
+url = "https://cdn.freesound.org/previews/209/209372_1049914-hq.ogg"
+sha256 = "5d1efddaa3c1f6bac146852ebede313146182f9bf6726a52247f442591f359e4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/coffeeflan/sounds/209372/"
+author = "coffeeflan"
+# Variety (chain_rattle): A thick chain handled and rattled.
+[[file]]
+path = "audio/foley/trapping/kyles_chain_rattle_452575.ogg"
+url = "https://cdn.freesound.org/previews/452/452575_612689-hq.ogg"
+sha256 = "c7af667c73827ce379518e4cd1cf40e42721c4ffb1e7fb46646d56caff9bafca"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/452575/"
+author = "kyles"
+# Variety (big_wings): A whooper swan taking off from water.
+[[file]]
+path = "audio/foley/wings/ylearkisto_big_wings_264371.ogg"
+url = "https://cdn.freesound.org/previews/264/264371_4415905-hq.ogg"
+sha256 = "1c918446c4ea8cc1ed7286b938c637d71535bffcd72f525d57ae457a7aa0c081"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/264371/"
+author = "YleArkisto"
+# Variety (big_wings): A swan flying past.
+[[file]]
+path = "audio/foley/wings/molkko_big_wings_474253.ogg"
+url = "https://cdn.freesound.org/previews/474/474253_3683160-hq.ogg"
+sha256 = "a9776f44044d5d71031583de2c70a084e282e6bb74485da8f2fa0cda35cdf04b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/molkko/sounds/474253/"
+author = "molkko"

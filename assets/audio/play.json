@@ -295,6 +295,51 @@
      "snr": 63.4
     }
    ]
+  },
+  {
+   "species": "laugh",
+   "calls": [
+    "laugh"
+   ],
+   "file": "audio/foley/play/alex_hears_things_laugh_457275.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 17.93,
+     "end": 20.48,
+     "rms": 0.185304
+    },
+    {
+     "start": 24.69,
+     "end": 27.24,
+     "rms": 0.205928
+    },
+    {
+     "start": 29.49,
+     "end": 31.31,
+     "rms": 0.241843
+    },
+    {
+     "start": 31.79,
+     "end": 34.34,
+     "rms": 0.160986
+    },
+    {
+     "start": 47.94,
+     "end": 50.49,
+     "rms": 0.068895
+    },
+    {
+     "start": 62.33,
+     "end": 64.87,
+     "rms": 0.135209
+    },
+    {
+     "start": 84.76,
+     "end": 87.31,
+     "rms": 0.130458
+    }
+   ]
   }
  ]
 }

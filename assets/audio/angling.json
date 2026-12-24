@@ -590,6 +590,51 @@
      "rms": 0.036885
     }
    ]
+  },
+  {
+   "species": "plop",
+   "calls": [
+    "plop"
+   ],
+   "file": "audio/foley/angling/jorickhoofd_plop_160117.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.12,
+     "end": 0.8,
+     "rms": 0.018022
+    }
+   ]
+  },
+  {
+   "species": "plop",
+   "calls": [
+    "plop"
+   ],
+   "file": "audio/foley/angling/sandome_plop_68321.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.75,
+     "rms": 0.01128
+    }
+   ]
+  },
+  {
+   "species": "plop",
+   "calls": [
+    "plop"
+   ],
+   "file": "audio/foley/angling/lukiacostello_plop_534193.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.64,
+     "end": 3.27,
+     "rms": 0.033713
+    }
+   ]
   }
  ]
 }
