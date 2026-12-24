@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use engine::prelude::*;
 use engine_vehicles::craft::mesh::{self, decal};
-use engine_vehicles::craft::{CraftDesign, Decal, Placed};
+use engine_vehicles::craft::{self, CraftDesign, Decal, Placed};
 
 use crate::cam::Lens;
 use crate::editor::Editor;
@@ -194,9 +194,17 @@ pub fn take(ed: &mut Editor, tools: &mut Tools, k: Option<u8>) {
     put_back(ed, tools);
     ed.mark_sel = None;
     if let Some(k) = k {
-        ed.mark.shape = k.min(engine_vehicles::craft::DECALS.len() as u8 - 1);
+        ed.mark.shape = k.min(craft::DECALS.len() as u8 - 1);
         ed.mark.stretch = 1.0;
         ed.mark.turn = 0.0;
+        // Two colours that show against each other.
+        if ed.mark.color2 == ed.mark.color {
+            ed.mark.color2 = if ed.mark.color == craft::DECAL_SECONDARY {
+                craft::DECAL_ACCENT
+            } else {
+                craft::DECAL_SECONDARY
+            };
+        }
     }
     ed.brush = None;
     tools.mark = Some(Hand {
