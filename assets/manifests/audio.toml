@@ -13307,3 +13307,37 @@ sha256 = "6bc9b2c89195209e7036bcfa1bb3747328373176e430f32056cc6d410a63e721"
 license = "CC0-1.0"
 source = "https://freesound.org/people/SecureSubset/sounds/784301/"
 author = "SecureSubset"
+
+# More footsteps on leaves, snow and gravel, a horse on gravel and a dog on boards
+# Footsteps (hooves/gravel): A horse walking up and circling on gravel, then trotting.
+[[file]]
+path = "audio/hooves/gravel/diegolar_505272.ogg"
+url = "https://cdn.freesound.org/previews/505/505272_1910728-hq.ogg"
+sha256 = "685955c3aa9dd00bfa5143de9bc6dd27023b53f36ec69d8fa257bd21061f1610"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Diegolar/sounds/505272/"
+author = "Diegolar"
+# Footsteps (footsteps/leaves): Single footsteps on dry dead leaves at varying speeds.
+[[file]]
+path = "audio/footsteps/leaves/delonow_491047.ogg"
+url = "https://cdn.freesound.org/previews/491/491047_10602522-hq.ogg"
+sha256 = "ad3a427f9ece56bd79bd05751c1e292c37e5af4885a857d6f5f5de3f8dd3b3e3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DelonOW/sounds/491047/"
+author = "DelonOW"
+# Footsteps (footsteps/snow): Boots on crusty crunchy snow at slow and medium speeds.
+[[file]]
+path = "audio/footsteps/snow/kyles_451962.ogg"
+url = "https://cdn.freesound.org/previews/451/451962_612689-hq.ogg"
+sha256 = "6f1075f68fd2154b775108d62f1915a8a489406269954e31696fc7ec4b76698a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/451962/"
+author = "kyles"
+# Footsteps (footsteps/gravel): Shoes crunching slowly over gravel.
+[[file]]
+path = "audio/footsteps/gravel/percy_duke_25903.ogg"
+url = "https://cdn.freesound.org/previews/25/25903_132851-hq.ogg"
+sha256 = "b174be2b7431a6dc408a7528dc9c8ab2cf9512ce75c75edf06a5cd56b48e00b5"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Percy%20Duke/sounds/25903/"
+author = "Percy Duke"
