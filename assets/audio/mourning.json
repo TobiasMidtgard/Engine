@@ -354,6 +354,71 @@
      "rms": 0.049372
     }
    ]
+  },
+  {
+   "species": "sob_m",
+   "calls": [
+    "sob_m"
+   ],
+   "file": "audio/foley/mourning/ranner_sob_m_487457.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 6.7,
+     "end": 8.4,
+     "rms": 0.04689
+    },
+    {
+     "start": 9.7,
+     "end": 11.0,
+     "rms": 0.011704
+    },
+    {
+     "start": 12.7,
+     "end": 14.6,
+     "rms": 0.047844
+    },
+    {
+     "start": 16.0,
+     "end": 17.8,
+     "rms": 0.022474
+    }
+   ]
+  },
+  {
+   "species": "sob_m",
+   "calls": [
+    "sob_m"
+   ],
+   "file": "audio/foley/mourning/craigsmith_sob_m_481763.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 2.2,
+     "end": 3.7,
+     "rms": 0.025915
+    },
+    {
+     "start": 4.6,
+     "end": 6.7,
+     "rms": 0.042904
+    },
+    {
+     "start": 7.7,
+     "end": 9.95,
+     "rms": 0.038094
+    },
+    {
+     "start": 12.1,
+     "end": 14.0,
+     "rms": 0.046021
+    },
+    {
+     "start": 15.3,
+     "end": 16.0,
+     "rms": 0.052576
+    }
+   ]
   }
  ]
 }

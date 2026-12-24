@@ -3240,6 +3240,132 @@
      "rms": 0.063716
     }
    ]
+  },
+  {
+   "species": "mallard",
+   "calls": [
+    "quack"
+   ],
+   "file": "audio/animals/mallard/dobroide_mallard_419063.ogg",
+   "highpass_hz": 450.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.7,
+     "rms": 0.087493
+    },
+    {
+     "start": 2.9,
+     "end": 5.3,
+     "rms": 0.06879
+    }
+   ]
+  },
+  {
+   "species": "mallard",
+   "calls": [
+    "quack"
+   ],
+   "file": "audio/animals/mallard/straget_mallard_411849.ogg",
+   "highpass_hz": 450.0,
+   "cuts": [
+    {
+     "start": 17.44,
+     "end": 19.73,
+     "rms": 0.024752
+    },
+    {
+     "start": 28.74,
+     "end": 31.29,
+     "rms": 0.03194
+    },
+    {
+     "start": 38.54,
+     "end": 40.42,
+     "rms": 0.024167
+    },
+    {
+     "start": 48.63,
+     "end": 50.65,
+     "rms": 0.028575
+    },
+    {
+     "start": 63.81,
+     "end": 66.36,
+     "rms": 0.023172
+    },
+    {
+     "start": 69.75,
+     "end": 72.3,
+     "rms": 0.03287
+    },
+    {
+     "start": 85.53,
+     "end": 87.67,
+     "rms": 0.032065
+    },
+    {
+     "start": 94.34,
+     "end": 96.62,
+     "rms": 0.050685
+    }
+   ]
+  },
+  {
+   "species": "mallard",
+   "calls": [
+    "quack"
+   ],
+   "file": "audio/animals/mallard/sailor55_mallard_80733.ogg",
+   "highpass_hz": 450.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.4,
+     "rms": 0.081918
+    },
+    {
+     "start": 2.4,
+     "end": 4.8,
+     "rms": 0.086857
+    },
+    {
+     "start": 4.8,
+     "end": 7.2,
+     "rms": 0.068302
+    },
+    {
+     "start": 7.2,
+     "end": 9.6,
+     "rms": 0.053755
+    },
+    {
+     "start": 9.6,
+     "end": 12.0,
+     "rms": 0.059528
+    },
+    {
+     "start": 12.0,
+     "end": 14.4,
+     "rms": 0.037081
+    }
+   ]
+  },
+  {
+   "species": "heron",
+   "calls": [
+    "croak",
+    "fraank"
+   ],
+   "file": "audio/animals/heron/reinsamba_heron_15025.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.58,
+     "rms": 0.111643
+    }
+   ]
   }
  ]
 }

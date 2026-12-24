@@ -280,6 +280,36 @@
      "rms": 0.003537
     }
    ]
+  },
+  {
+   "species": "snore_light",
+   "calls": [
+    "snore_light"
+   ],
+   "file": "audio/foley/sleepers/fudgealtoid_snore_light_769052.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 72.0,
+     "rms": 0.002237
+    }
+   ]
+  },
+  {
+   "species": "snore_light",
+   "calls": [
+    "snore_light"
+   ],
+   "file": "audio/foley/sleepers/mlsulli_snore_light_234867.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 25.2,
+     "rms": 0.004845
+    }
+   ]
   }
  ]
 }

@@ -14143,3 +14143,197 @@ sha256 = "9780bac3119d116543148c55d99779a3b0cf2e4cd73f9324f1af089d0b187047"
 license = "CC0-1.0"
 source = "https://freesound.org/people/kumorikyou/sounds/607293/"
 author = "kumorikyou"
+
+# More takes for snores, ducks, herons, chests, oars, bars, sobbing, butchering, beams, rubble, chains and falling trees
+# Variety (snore_light): Soft breathy snoring in bed.
+[[file]]
+path = "audio/foley/sleepers/fudgealtoid_snore_light_769052.ogg"
+url = "https://cdn.freesound.org/previews/769/769052_159528-hq.ogg"
+sha256 = "9dd8d3ffa00f9f6c0e0ec65dd6fb51f713e6e1e9e48990ec80313a9a63f593c9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/fudgealtoid/sounds/769052/"
+author = "fudgealtoid"
+# Variety (snore_light): Someone snoring in their sleep.
+[[file]]
+path = "audio/foley/sleepers/mlsulli_snore_light_234867.ogg"
+url = "https://cdn.freesound.org/previews/234/234867_3883507-hq.ogg"
+sha256 = "70d9b9391e76111f7c52806b001c37afe8604700c2575fd1efcb8e7a984fbbf1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mlsulli/sounds/234867/"
+author = "mlsulli"
+# Variety (mallard): Mallards calling at a bay.
+[[file]]
+path = "audio/animals/mallard/straget_mallard_411849.ogg"
+url = "https://cdn.freesound.org/previews/411/411849_7707368-hq.ogg"
+sha256 = "d30189e7201226746440816e3b28e60b56e60459472d31a1ce9e5eee89d4edca"
+license = "CC0-1.0"
+source = "https://freesound.org/people/straget/sounds/411849/"
+author = "straget"
+# Variety (mallard): Ducks quacking by a pond.
+[[file]]
+path = "audio/animals/mallard/sailor55_mallard_80733.ogg"
+url = "https://cdn.freesound.org/previews/80/80733_529600-hq.ogg"
+sha256 = "3ec91c6e8b01a4838e81821c2839979a2e6c9d9874d8684662b0df9ef69b56af"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sailor55/sounds/80733/"
+author = "Sailor55"
+# Variety (mallard): A startled mallard calling in flight.
+[[file]]
+path = "audio/animals/mallard/dobroide_mallard_419063.ogg"
+url = "https://cdn.freesound.org/previews/419/419063_8043-hq.ogg"
+sha256 = "5086c9b9a804de1e54cda6fc3dfc6e0ec5ad542aca65220ba03f9b38dc6aac85"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/419063/"
+author = "dobroide"
+# Variety (heron): A flying grey heron calling.
+[[file]]
+path = "audio/animals/heron/reinsamba_heron_15025.ogg"
+url = "https://cdn.freesound.org/previews/15/15025_18799-hq.ogg"
+sha256 = "c766d9d0f03b4cb53af2b1074530cde833551f777ad02af1c90a2d0105a99bac"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/reinsamba/sounds/15025/"
+author = "reinsamba"
+# Variety (trunk_creak): A wooden chest opened and shut.
+[[file]]
+path = "audio/foley/doings/famerij_trunk_creak_609707.ogg"
+url = "https://cdn.freesound.org/previews/609/609707_8250609-hq.ogg"
+sha256 = "ff7c00ceb55820a39a6f04df055952965330adf0d4dea4efacc200de8e5de5aa"
+license = "CC0-1.0"
+source = "https://freesound.org/people/famerij/sounds/609707/"
+author = "famerij"
+# Variety (trunk_creak): A wooden box lid opened and closed.
+[[file]]
+path = "audio/foley/doings/benjamin152_trunk_creak_445149.ogg"
+url = "https://cdn.freesound.org/previews/445/445149_9224153-hq.ogg"
+sha256 = "4c266ad4780d74d4105f7ec172efeb5abb647f71032af08137d67aa1faf46d32"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Benjamin152/sounds/445149/"
+author = "Benjamin152"
+# Variety (oar_creak): Rowing on a lake, rowlocks creaking.
+[[file]]
+path = "audio/foley/rowing/tosha73_oar_creak_579817.ogg"
+url = "https://cdn.freesound.org/previews/579/579817_10725617-hq.ogg"
+sha256 = "7db94842b9a1e485681152264a3c5056d25570ee3ece310e23faf795b44b054d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/tosha73/sounds/579817/"
+author = "tosha73"
+# Variety (bars_rattle): A rusty iron bar gate rattling and squeaking.
+[[file]]
+path = "audio/foley/trapping/ylearkisto_bars_rattle_329499.ogg"
+url = "https://cdn.freesound.org/previews/329/329499_4415905-hq.ogg"
+sha256 = "bf980629c8f34129242f9df14a4866eb931de153f0634348cdee75044fc3ac43"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/329499/"
+author = "YleArkisto"
+# Variety (bars_rattle): Metal bars rattled.
+[[file]]
+path = "audio/foley/trapping/rabbydaw_bars_rattle_504881.ogg"
+url = "https://cdn.freesound.org/previews/504/504881_7708176-hq.ogg"
+sha256 = "c1445cac7b21ee781eef4cd3394feebf0bcab5a3cab758db028b6be56a48013f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rabbydaw/sounds/504881/"
+author = "rabbydaw"
+# Variety (bars_rattle): Railings rattling.
+[[file]]
+path = "audio/foley/trapping/ingudios_bars_rattle_119464.ogg"
+url = "https://cdn.freesound.org/previews/119/119464_1819253-hq.ogg"
+sha256 = "6358b6c117eeedbe8df15f9be2df31258d9c20fa8553c57a51ec4783eed8aff4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ingudios/sounds/119464/"
+author = "ingudios"
+# Variety (sob_m): A man crying in despair.
+[[file]]
+path = "audio/foley/mourning/ranner_sob_m_487457.ogg"
+url = "https://cdn.freesound.org/previews/487/487457_5382295-hq.ogg"
+sha256 = "2183c71f81576923a4fc4dbfc7e4f33d4e01a6540b796de777a5b2c10955b64c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Ranner/sounds/487457/"
+author = "Ranner"
+# Variety (sob_m): A man sobbing.
+[[file]]
+path = "audio/foley/mourning/craigsmith_sob_m_481763.ogg"
+url = "https://cdn.freesound.org/previews/481/481763_2524442-hq.ogg"
+sha256 = "fa4e2c3e39782b83e1b67b9f6acda334bc50d370e5df1021444912cc5ba809db"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481763/"
+author = "craigsmith"
+# Variety (skinning): A raw chicken taken apart by hand.
+[[file]]
+path = "audio/foley/afield/wjoojoo_skinning_194526.ogg"
+url = "https://cdn.freesound.org/previews/194/194526_93137-hq.ogg"
+sha256 = "d651ec81b2097115a73c94dda78ed666bbe95b4cc28f7803029fb3e62a3a6792"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/wjoojoo/sounds/194526/"
+author = "wjoojoo"
+# Variety (skinning): A butcher knife slicing meat.
+[[file]]
+path = "audio/foley/afield/eirikr_skinning_188761.ogg"
+url = "https://cdn.freesound.org/previews/188/188761_3450437-hq.ogg"
+sha256 = "c6bac5c542cc30d583d5a2c351f097ccba556d480d6c9771440fba5a6c176680"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Eirikr/sounds/188761/"
+author = "Eirikr"
+# Variety (beam_drop): A large wooden beam dropped into a hole.
+[[file]]
+path = "audio/foley/building/wjoojoo_beam_drop_179728.ogg"
+url = "https://cdn.freesound.org/previews/179/179728_93137-hq.ogg"
+sha256 = "d4724b41d98816002679fc5c30f7ebdd4714d056bdd245a195f55a2ebab7f0e4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wjoojoo/sounds/179728/"
+author = "wjoojoo"
+# Variety (beam_drop): A large maple log dropped on concrete.
+[[file]]
+path = "audio/foley/building/jagadamba_beam_drop_258051.ogg"
+url = "https://cdn.freesound.org/previews/258/258051_4062622-hq.ogg"
+sha256 = "004eb1f6a35ed1e3a7c790d108befa87f0f9de6006acb2ef28e80985309e09bb"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Jagadamba/sounds/258051/"
+author = "Jagadamba"
+# Variety (rubble_collapse): A small stone avalanche.
+[[file]]
+path = "audio/foley/falls/blaukreuz_rubble_collapse_162668.ogg"
+url = "https://cdn.freesound.org/previews/162/162668_623488-hq.ogg"
+sha256 = "6dfb8a0a55f0c898041bbb9cfb55a1cea4a9dd73d72f7edcc04b4e87c27eaaf2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/blaukreuz/sounds/162668/"
+author = "blaukreuz"
+# Variety (rubble_collapse): Rocks and bricks tumbled and scraped.
+[[file]]
+path = "audio/foley/falls/nebulousflynn_rubble_collapse_234360.ogg"
+url = "https://cdn.freesound.org/previews/234/234360_2962342-hq.ogg"
+sha256 = "78687cbcac72538276ed17e612086bcf681a0086c4634d633e1d0d044637b2d3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/nebulousflynn/sounds/234360/"
+author = "nebulousflynn"
+# Variety (chain_jerk): A heavy chain dropped, lifted and jerked tight.
+[[file]]
+path = "audio/foley/trapping/dj_burnham_chain_jerk_76803.ogg"
+url = "https://cdn.freesound.org/previews/76/76803_906700-hq.ogg"
+sha256 = "db440a48f8239427dd2c0ccda782fd22c0d8202986be134cfe9ce470e38025f6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DJ%20Burnham/sounds/76803/"
+author = "DJ Burnham"
+# Variety (chain_jerk): Chains pulled, rattling.
+[[file]]
+path = "audio/foley/trapping/freemaster2_chain_jerk_348974.ogg"
+url = "https://cdn.freesound.org/previews/348/348974_334103-hq.ogg"
+sha256 = "fa70bd8d89402eadd40f5b7ab54ef10bce112dc69a432117a5a930c9d49a8849"
+license = "CC0-1.0"
+source = "https://freesound.org/people/freemaster2/sounds/348974/"
+author = "freemaster2"
+# Variety (chain_jerk): A pulley chain pulled up and released.
+[[file]]
+path = "audio/foley/trapping/ldezem_chain_jerk_386170.ogg"
+url = "https://cdn.freesound.org/previews/386/386170_1655965-hq.ogg"
+sha256 = "c2c3274d5c5e262dbd925ab3c8b1c5b11c976594bd2ba5456df4e9cead96bcbe"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ldezem/sounds/386170/"
+author = "ldezem"
+# Variety (tree_crash_dry): A large tree cracking, splintering and falling.
+[[file]]
+path = "audio/foley/falls/craigsmith_tree_crash_dry_438343.ogg"
+url = "https://cdn.freesound.org/previews/438/438343_2524442-hq.ogg"
+sha256 = "80184783c7f344e02b7c0d4afad9b04b592e2ef07baab60acd576b333c109a93"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/438343/"
+author = "craigsmith"

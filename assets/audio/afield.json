@@ -264,6 +264,61 @@
      "rms": 0.025862
     }
    ]
+  },
+  {
+   "species": "skinning",
+   "calls": [
+    "skinning"
+   ],
+   "file": "audio/foley/afield/wjoojoo_skinning_194526.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.73,
+     "end": 2.3,
+     "rms": 0.119297
+    },
+    {
+     "start": 6.19,
+     "end": 7.24,
+     "rms": 0.104592
+    },
+    {
+     "start": 7.6,
+     "end": 8.49,
+     "rms": 0.101666
+    },
+    {
+     "start": 11.89,
+     "end": 12.94,
+     "rms": 0.082716
+    }
+   ]
+  },
+  {
+   "species": "skinning",
+   "calls": [
+    "skinning"
+   ],
+   "file": "audio/foley/afield/eirikr_skinning_188761.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.15,
+     "end": 2.4,
+     "rms": 0.097681
+    },
+    {
+     "start": 6.0,
+     "end": 6.7,
+     "rms": 0.027006
+    },
+    {
+     "start": 8.8,
+     "end": 9.95,
+     "rms": 0.028639
+    }
+   ]
   }
  ]
 }

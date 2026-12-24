@@ -365,6 +365,96 @@
      "rms": 0.00086
     }
    ]
+  },
+  {
+   "species": "trunk_creak",
+   "calls": [
+    "trunk_creak"
+   ],
+   "file": "audio/foley/doings/benjamin152_trunk_creak_445149.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.04,
+     "end": 2.04,
+     "rms": 0.012833
+    },
+    {
+     "start": 4.44,
+     "end": 5.44,
+     "rms": 0.012167
+    },
+    {
+     "start": 6.94,
+     "end": 7.94,
+     "rms": 0.034625
+    },
+    {
+     "start": 9.75,
+     "end": 10.75,
+     "rms": 0.013846
+    },
+    {
+     "start": 12.86,
+     "end": 13.86,
+     "rms": 0.011162
+    }
+   ]
+  },
+  {
+   "species": "trunk_creak",
+   "calls": [
+    "trunk_creak"
+   ],
+   "file": "audio/foley/doings/famerij_trunk_creak_609707.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.85,
+     "end": 2.41,
+     "rms": 0.030928
+    },
+    {
+     "start": 3.71,
+     "end": 4.27,
+     "rms": 0.047839
+    },
+    {
+     "start": 5.19,
+     "end": 5.69,
+     "rms": 0.086598
+    },
+    {
+     "start": 5.56,
+     "end": 6.18,
+     "rms": 0.065617
+    },
+    {
+     "start": 13.91,
+     "end": 14.51,
+     "rms": 0.0353
+    },
+    {
+     "start": 15.18,
+     "end": 15.77,
+     "rms": 0.026182
+    },
+    {
+     "start": 16.39,
+     "end": 16.98,
+     "rms": 0.025369
+    },
+    {
+     "start": 17.65,
+     "end": 18.21,
+     "rms": 0.022109
+    },
+    {
+     "start": 19.31,
+     "end": 19.98,
+     "rms": 0.02667
+    }
+   ]
   }
  ]
 }

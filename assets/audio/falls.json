@@ -639,6 +639,86 @@
      "rms": 0.05659
     }
    ]
+  },
+  {
+   "species": "rubble_collapse",
+   "calls": [
+    "rubble_collapse"
+   ],
+   "file": "audio/foley/falls/blaukreuz_rubble_collapse_162668.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 4.0,
+     "rms": 0.120224
+    }
+   ]
+  },
+  {
+   "species": "rubble_collapse",
+   "calls": [
+    "rubble_collapse"
+   ],
+   "file": "audio/foley/falls/nebulousflynn_rubble_collapse_234360.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 4.0,
+     "rms": 0.043308
+    },
+    {
+     "start": 48.86,
+     "end": 51.52,
+     "rms": 0.091917
+    },
+    {
+     "start": 53.93,
+     "end": 56.94,
+     "rms": 0.079877
+    },
+    {
+     "start": 102.94,
+     "end": 106.49,
+     "rms": 0.083816
+    },
+    {
+     "start": 106.94,
+     "end": 110.26,
+     "rms": 0.046056
+    },
+    {
+     "start": 110.55,
+     "end": 114.1,
+     "rms": 0.039676
+    },
+    {
+     "start": 116.32,
+     "end": 119.87,
+     "rms": 0.094233
+    },
+    {
+     "start": 130.46,
+     "end": 134.01,
+     "rms": 0.094598
+    }
+   ]
+  },
+  {
+   "species": "tree_crash_dry",
+   "calls": [
+    "tree_crash_dry"
+   ],
+   "file": "audio/foley/falls/craigsmith_tree_crash_dry_438343.ogg",
+   "highpass_hz": 40.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.4,
+     "rms": 0.079834
+    }
+   ]
   }
  ]
 }

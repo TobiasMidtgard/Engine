@@ -384,6 +384,156 @@
      "rms": 0.02203
     }
    ]
+  },
+  {
+   "species": "bars_rattle",
+   "calls": [
+    "bars_rattle"
+   ],
+   "file": "audio/foley/trapping/ylearkisto_bars_rattle_329499.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.1,
+     "rms": 0.066882
+    },
+    {
+     "start": 9.0,
+     "end": 10.8,
+     "rms": 0.071201
+    },
+    {
+     "start": 17.1,
+     "end": 18.9,
+     "rms": 0.052947
+    },
+    {
+     "start": 26.9,
+     "end": 28.7,
+     "rms": 0.062608
+    },
+    {
+     "start": 36.7,
+     "end": 38.5,
+     "rms": 0.080463
+    },
+    {
+     "start": 51.6,
+     "end": 53.4,
+     "rms": 0.081824
+    }
+   ]
+  },
+  {
+   "species": "bars_rattle",
+   "calls": [
+    "bars_rattle"
+   ],
+   "file": "audio/foley/trapping/rabbydaw_bars_rattle_504881.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.25,
+     "rms": 0.116931
+    }
+   ]
+  },
+  {
+   "species": "bars_rattle",
+   "calls": [
+    "bars_rattle"
+   ],
+   "file": "audio/foley/trapping/ingudios_bars_rattle_119464.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.2,
+     "rms": 0.096088
+    }
+   ]
+  },
+  {
+   "species": "chain_jerk",
+   "calls": [
+    "chain_jerk"
+   ],
+   "file": "audio/foley/trapping/dj_burnham_chain_jerk_76803.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.8,
+     "end": 2.7,
+     "rms": 0.187124
+    },
+    {
+     "start": 3.78,
+     "end": 4.4,
+     "rms": 0.120588
+    }
+   ]
+  },
+  {
+   "species": "chain_jerk",
+   "calls": [
+    "chain_jerk"
+   ],
+   "file": "audio/foley/trapping/freemaster2_chain_jerk_348974.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 5.31,
+     "end": 6.33,
+     "rms": 0.095954
+    },
+    {
+     "start": 6.85,
+     "end": 7.61,
+     "rms": 0.069459
+    },
+    {
+     "start": 10.26,
+     "end": 11.29,
+     "rms": 0.088331
+    },
+    {
+     "start": 20.61,
+     "end": 21.64,
+     "rms": 0.085199
+    }
+   ]
+  },
+  {
+   "species": "chain_jerk",
+   "calls": [
+    "chain_jerk"
+   ],
+   "file": "audio/foley/trapping/ldezem_chain_jerk_386170.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.08,
+     "end": 0.9,
+     "rms": 0.114331
+    },
+    {
+     "start": 3.05,
+     "end": 3.9,
+     "rms": 0.093809
+    },
+    {
+     "start": 6.03,
+     "end": 6.9,
+     "rms": 0.09854
+    },
+    {
+     "start": 9.0,
+     "end": 9.9,
+     "rms": 0.113766
+    }
+   ]
   }
  ]
 }

@@ -594,6 +594,36 @@
      "rms": 0.07072
     }
    ]
+  },
+  {
+   "species": "beam_drop",
+   "calls": [
+    "beam_drop"
+   ],
+   "file": "audio/foley/building/wjoojoo_beam_drop_179728.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.0,
+     "rms": 0.096343
+    }
+   ]
+  },
+  {
+   "species": "beam_drop",
+   "calls": [
+    "beam_drop"
+   ],
+   "file": "audio/foley/building/jagadamba_beam_drop_258051.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.0,
+     "rms": 0.150852
+    }
+   ]
   }
  ]
 }
