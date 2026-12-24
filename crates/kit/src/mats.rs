@@ -156,6 +156,9 @@ pub enum Mat {
     /// way ([`crate::grain`]). The builder makes a narrow box of wood this; a wide one keeps
     /// the engine's planks, side by side with joints.
     Sawn(Wood),
+    /// A length of rope: [`Mat::Rope`] with its strands laid round each other
+    /// ([`crate::twine`]). The builder makes every thin rod of rope this.
+    Laid,
     /// Cloth (or a page, or fire) that wears a picture: its mesh lays it out by UV, 0 to 1.
     Drawn(Art),
 }
@@ -190,6 +193,7 @@ impl Mat {
             Mat::Sawn(Wood::Lacquer) => Mat::Lacquer,
             Mat::Sawn(Wood::LacquerRed) => Mat::LacquerRed,
             Mat::Sawn(Wood::Deck) => Mat::Deck,
+            Mat::Laid => Mat::Rope,
             mat => mat,
         }
     }
@@ -199,6 +203,7 @@ impl Mat {
     pub fn under(self, m: &StandardMaterial) -> [f32; 3] {
         match self {
             Mat::Sawn(_) => [crate::grain::MEAN; 3],
+            Mat::Laid | Mat::LineRope => [crate::twine::MEAN; 3],
             _ => m.preset.map_or([1.0; 3], |p| p.mean_albedo()),
         }
     }
@@ -244,7 +249,7 @@ impl Mat {
             Iron | Brass | Copper | ChainRed | Gold | Gilt | Lead | LineSteel => "metal",
             Glass | LitWindow | FusedViolet | FusedCyan | FusedAmber | FusedGreen => "glass",
             Linen | Wool | Canvas | Sailcloth | Stripe | AwningRed | AwningBlue | AwningGold
-            | AwningGreen | Paper | Banner | Rope | LineRope | NightCanvas => "fabric",
+            | AwningGreen | Paper | Banner | Rope | Laid | LineRope | NightCanvas => "fabric",
             Soil | Gravel | Earth | Sand | Tailings | Heath | Meadow | Woodland => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed | Moss | Sedge | Wicker => "leaves",
@@ -494,7 +499,16 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_tint_hex(0x93a3ab)
             .with_roughness(0.82),
         Mat::Ceramic => hex(0xdcd6c6).with_roughness(0.22),
-        Mat::Rope | Mat::LineRope => hex(0x9b8358).with_roughness(0.95),
+        // Hemp that has hung out in the rain for years: grey first, then brown.
+        Mat::Rope => hex(0x887a62).with_roughness(0.95),
+        // (Its strands are laid on when the piece is built, as a timber's grain is.)
+        Mat::Laid | Mat::LineRope => {
+            let mut m = material(Mat::Rope);
+            for c in &mut m.base_color[..3] {
+                *c /= crate::twine::MEAN;
+            }
+            m
+        }
         Mat::ChainRed => preset(P::PaintedMetal).with_tint_hex(0x9a271b),
         // Glow algae at the water line: a faint sheen after dark, not a lit edge at dusk.
         Mat::Algae => hex(0x263f2a)
@@ -587,7 +601,7 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Hay => hex(0xc8ac62).with_roughness(1.0).with_subsurface(0.3),
         Mat::DarkWater => hex(0x0e1a1c).with_roughness(0.05),
         // Cane that has stood out in the weather: grey straw, not the yellow of fresh cut.
-        Mat::Bamboo => hex(0x8a7c56).with_roughness(0.7),
+        Mat::Bamboo => hex(0x80745a).with_roughness(0.78),
         // A carpet of leaves the size of a lentil: matt and dull green, a shade off the water.
         Mat::Duckweed => hex(0x374020).with_roughness(0.95),
         // Grey-brown froth: what a city's drains leave on still water.

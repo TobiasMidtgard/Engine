@@ -513,12 +513,7 @@ pub fn campfire(p: &KitPiece, b: &mut Builder) {
         }
         b.tinted(Vec3::splat(0.8));
         for y in [1.58f32, 1.62, 1.66] {
-            b.add(
-                Mat::Rope,
-                &torus(0.06, 0.013, 10),
-                Vec3::Y * y,
-                Quat::IDENTITY,
-            );
+            b.coil(0.06, 0.013, 10, Vec3::Y * y, Quat::IDENTITY);
         }
         b.plain();
         b.rod(Mat::Iron, Vec3::Y * 1.56, Vec3::Y * 1.22, 0.009, 5);
@@ -688,9 +683,10 @@ pub fn palisade(p: &KitPiece, b: &mut Builder) {
                 let x = from + (to - from) * (i as f32 + 0.5) / ties as f32;
                 b.tinted(Vec3::splat(b.rng.range(0.7, 0.95)));
                 for dy in [-0.035f32, 0.02] {
-                    b.add(
-                        Mat::Rope,
-                        &torus(0.15, 0.014, 10),
+                    b.coil(
+                        0.15,
+                        0.014,
+                        10,
                         Vec3::new(x, y + dy, -0.08),
                         Quat::from_rotation_z(0.2 * dy.signum()),
                     );
@@ -779,9 +775,10 @@ pub fn palisade(p: &KitPiece, b: &mut Builder) {
     for e in [-1.0f32, 1.0] {
         b.tinted(Vec3::splat(0.85));
         for y in [-0.05f32, 0.0, 0.05] {
-            b.add(
-                Mat::Rope,
-                &torus(0.2, 0.017, 12),
+            b.coil(
+                0.2,
+                0.017,
+                12,
                 Vec3::new(e * (clear * 0.5 + 0.14), h + 0.64 + y, -0.07),
                 Quat::from_rotation_z(e * 0.3),
             );
@@ -846,12 +843,7 @@ pub fn watch_tower(p: &KitPiece, b: &mut Builder) {
             round(b, leg(nx, nz, y0), leg(ex, ez, y1), 0.05);
             b.tinted(Vec3::splat(0.82));
             let mid = (leg(ex, ez, y0) + leg(nx, nz, y1)) * 0.5;
-            b.add(
-                Mat::Rope,
-                &torus(0.075, 0.016, 9),
-                mid,
-                Quat::from_rotation_x(0.8),
-            );
+            b.coil(0.075, 0.016, 9, mid, Quat::from_rotation_x(0.8));
         }
     }
     // The platform: joists standing out, boards with a gap here and there.

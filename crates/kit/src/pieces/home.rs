@@ -184,8 +184,8 @@ pub(super) fn plank_top(b: &mut Builder, mat: Mat, size: Vec3, y: f32, n: usize)
 
 const CLAY: Vec3 = Vec3::new(1.5, 1.25, 1.1);
 /// A loaf's crust on top and down its sides, as tints of [`Mat::Rope`].
-const CRUST: Vec3 = Vec3::new(0.62, 0.43, 0.36);
-const GOLDEN: Vec3 = Vec3::new(1.35, 1.15, 0.95);
+const CRUST: Vec3 = Vec3::new(0.83, 0.50, 0.29);
+const GOLDEN: Vec3 = Vec3::new(1.80, 1.34, 0.76);
 
 /// An earthenware jug `h` tall standing at `at`, its handle toward `turn`; glazed `glaze`
 /// from the shoulder up, the bare clay under it.
@@ -332,7 +332,7 @@ pub(super) fn loaf(b: &mut Builder, at: Vec3, long: bool, turn: f32) {
             let flour = ((a * 4.0 + k).sin() * (v * 9.0 + k * 3.0).cos()).max(0.0) * (1.0 - v);
             CRUST
                 .lerp(GOLDEN, v * v)
-                .lerp(Vec3::new(1.5, 1.95, 3.6), 0.45 * flour * flour)
+                .lerp(Vec3::new(2.0, 2.27, 2.88), 0.45 * flour * flour)
         };
         b.tinted(Vec3::splat(t));
         b.add(
@@ -341,7 +341,7 @@ pub(super) fn loaf(b: &mut Builder, at: Vec3, long: bool, turn: f32) {
             Vec3::ZERO,
             Quat::IDENTITY,
         );
-        b.tinted(Vec3::new(1.7, 1.75, 2.2));
+        b.tinted(Vec3::new(2.26, 2.04, 1.76));
         let cuts: &[(f32, f32)] = if long {
             &[(-0.09, 0.6), (-0.03, 0.6), (0.03, 0.6), (0.09, 0.6)]
         } else {
@@ -983,7 +983,7 @@ pub fn table(p: &KitPiece, b: &mut Builder) {
     }
     candle(b, spot(-0.02, 0.12), 0.12);
     // Crumbs.
-    b.tinted(CRUST * 1.5);
+    b.tinted(Vec3::new(0.93, 0.65, 0.54));
     for _ in 0..12 {
         let at = board + Vec3::new(b.rng.s() * 0.26, 0.004, b.rng.s() * 0.18);
         b.cube(Mat::Linen, Vec3::splat(0.007), at);
@@ -1220,12 +1220,7 @@ pub fn hearth(_p: &KitPiece, b: &mut Builder) {
         b.rod(Mat::Hay, foot + Vec3::Y * 0.05, end, 0.0045, 4);
     }
     b.plain();
-    b.add(
-        Mat::Rope,
-        &torus(0.02, 0.008, 8),
-        foot + Vec3::Y * 0.02,
-        Quat::IDENTITY,
-    );
+    b.coil(0.02, 0.008, 8, foot + Vec3::Y * 0.02, Quat::IDENTITY);
 }
 
 /// A log split in half, `len` long and `r` round, its flat side up; `turn` about upright.

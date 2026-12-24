@@ -141,9 +141,9 @@ pub const CATALOG: &[PieceInfo] = &[
         "A lean-to roof on two posts over a door."),
     // Castle.
     p("curtain", "Curtain wall", "▓", CASTLE, Snap::Free, false, [8.0, 8.0, 2.6],
-        "A castle wall run (x long): ashlar faces, a battered plinth, a wall-walk and battlements with arrow slits. Draw a wall makes these between towers."),
+        "A castle wall run (x long): ashlar faces, a battered plinth, a wall-walk and battlements, weathered; its dice pick buttresses, arrow loops, a privy, a timber gallery and ivy. Draw a wall makes these between towers."),
     p("tower", "Round tower", "♜", CASTLE, Snap::Free, false, [6.0, 12.0, 6.0],
-        "A round tower (x = width, y = height) with arrow slits, a corbelled parapet and battlements; flag 1 gives it a spire roof."),
+        "A round tower (x = width, y = height) with a stone porch and an oak door, arrow slits, a corbelled parapet and battlements; flag 1 gives it a spire roof."),
     p("gatehouse", "Gatehouse", "🏰", CASTLE, Snap::Free, false, [10.0, 10.0, 8.0],
         "A gate passage under a round arch with a portcullis and oak doors, between two towers."),
     p("battlement", "Battlements", "♜", CASTLE, Snap::Edge, false, [4.0, 1.3, 0.6],

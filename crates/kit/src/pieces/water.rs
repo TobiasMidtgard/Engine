@@ -515,10 +515,12 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
                 Quat::IDENTITY,
             );
             let head = at + lean * Vec3::Y * (h - 0.12);
+            old_rope(b);
             for j in 0..turns {
-                b.add(
-                    Mat::Rope,
-                    &torus(r + 0.012, 0.022, 10),
+                b.coil(
+                    r + 0.012,
+                    0.022,
+                    10,
                     head - Vec3::Y * (j as f32 * 0.04),
                     lean,
                 );
@@ -534,9 +536,8 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
         for n in 0..2 {
             let slack = b.rng.range(0.18, 0.4);
             if let (Some(a), Some(&c)) = (corner, heads.get(n)) {
-                let low = (a + c) * 0.5 - Vec3::Y * slack;
-                b.rod(Mat::Rope, a, low, 0.016, 5);
-                b.rod(Mat::Rope, low, c, 0.016, 5);
+                old_rope(b);
+                b.rope(Mat::Rope, a, c, slack, 0.016);
             }
         }
     }
@@ -1259,6 +1260,12 @@ pub fn lantern(_p: &KitPiece, b: &mut Builder) {
 /// [`boat_lamp`] flag: an iron storm lantern with amber panes in place of the paper one.
 pub const STORM: u32 = 1;
 
+/// Rope that has been out on a quay for a while: darker, no two lengths quite alike.
+fn old_rope(b: &mut Builder) {
+    b.vary(0.16);
+    b.tint *= Vec3::new(0.74, 0.73, 0.72);
+}
+
 /// A boat's light for the evening: a slender pole stepped in a block at the gunwale and
 /// lashed there, leaning out over the water (+x), with a crook at its head and a lantern
 /// under it. The size's height is the pole's (1.4 to 2.8 m). Its origin is the foot of the
@@ -1275,27 +1282,31 @@ pub fn boat_lamp(p: &KitPiece, b: &mut Builder) {
     );
     // The pole, and the lashing that holds it to the thwart.
     let top = Vec3::new(lean.sin() * h, lean.cos() * h, 0.0);
-    b.rod(Mat::Bamboo, Vec3::new(0.0, 0.1, 0.0), top, 0.022, 7);
+    // One stave of ash, bent over at its head by steam: out, and then down a little. Slimmer
+    // the further it goes.
+    let out = top + Vec3::new(0.46, -0.04, 0.0);
+    let over = top + Vec3::new(0.1 + lean.sin() * 0.2, 0.24, 0.0);
+    let mut last = Vec3::new(0.0, 0.1, 0.0);
+    b.outdoors(false, 0.3);
+    for (i, t) in [0.0f32, 0.12, 0.26, 0.4, 0.54, 0.68, 0.84, 1.0]
+        .into_iter()
+        .enumerate()
+    {
+        let to = top.lerp(over, t).lerp(over.lerp(out, t), t);
+        b.rod(Mat::Beam, last, to, 0.024 - 0.0014 * i as f32, 7);
+        last = to;
+    }
     b.plain();
-    for y in [0.2f32, 0.26, 0.32] {
-        b.add(
-            Mat::Rope,
-            &torus(0.034, 0.011, 8),
+    for y in [0.2f32, 0.224, 0.248, 0.272] {
+        b.coil(
+            0.034,
+            0.011,
+            8,
             Vec3::new(lean.sin() * y, y, 0.0),
             Quat::from_rotation_z(-lean),
         );
     }
-    // The crook: out and over, then down a little.
-    let pts = [
-        top,
-        top + Vec3::new(0.16, 0.1, 0.0),
-        top + Vec3::new(0.36, 0.08, 0.0),
-        top + Vec3::new(0.46, -0.04, 0.0),
-    ];
-    for w in pts.windows(2) {
-        b.rod(Mat::Bamboo, w[0], w[1], 0.016, 6);
-    }
-    let hang = pts[3];
+    let hang = out;
     if p.flags & STORM == 0 {
         b.rod(Mat::Iron, hang, hang - Vec3::Y * 0.16, 0.006, 4);
         lantern_body(b, hang - Vec3::Y * 0.44);
@@ -1487,9 +1498,10 @@ pub fn skiff(p: &KitPiece, b: &mut Builder) {
     );
     b.plain();
     for j in 0..3 {
-        b.add(
-            Mat::Rope,
-            &torus(0.16 - j as f32 * 0.02, 0.02, 12),
+        b.coil(
+            0.16 - j as f32 * 0.02,
+            0.02,
+            12,
             Vec3::new(half * 0.72, -0.17 + j as f32 * 0.035, 0.0),
             Quat::IDENTITY,
         );

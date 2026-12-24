@@ -105,9 +105,10 @@ fn stool(b: &mut Builder, at: Vec3, h: f32) {
 fn coil(b: &mut Builder, at: Vec3, r: f32) {
     for k in 0..4 {
         b.vary(0.12);
-        b.add(
-            Mat::Rope,
-            &torus(r - k as f32 * 0.012, 0.02, 14),
+        b.coil(
+            r - k as f32 * 0.012,
+            0.02,
+            14,
             at + Vec3::new(
                 b.rng.s() * 0.012,
                 0.02 + k as f32 * 0.034,
@@ -133,7 +134,7 @@ fn broom(b: &mut Builder, foot: Vec3, top: Vec3) {
         rot,
     );
     b.plain();
-    b.add(Mat::Rope, &torus(0.036, 0.008, 8), foot + dir * 0.3, rot);
+    b.coil(0.036, 0.008, 8, foot + dir * 0.3, rot);
 }
 
 /// A pair of wooden clogs kicked off at `at`.
@@ -519,9 +520,10 @@ pub fn net_rack(p: &KitPiece, b: &mut Builder) {
         }
         b.plain();
         for k in 0..3 {
-            b.add(
-                Mat::Rope,
-                &torus(0.055, 0.012, 8),
+            b.coil(
+                0.055,
+                0.012,
+                8,
                 Vec3::new(x, top - 0.03 + k as f32 * 0.022, 0.0),
                 Quat::from_rotation_x(0.3),
             );

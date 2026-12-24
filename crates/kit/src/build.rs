@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use engine_core::math::{Quat, Vec2, Vec3, Vec4};
 use engine_render::Mesh;
-use engine_render::mesh::{cuboid, cylinder, rounded_cuboid, uv_sphere};
+use engine_render::mesh::{cuboid, cylinder, rounded_cuboid, torus, uv_sphere};
 
 use crate::mats::{Dye, Mat};
 use crate::pattern::Art;
@@ -339,6 +339,12 @@ impl Builder {
     fn round(&self, mat: Mat, r: [f32; 2], len: f32, segs: u32, at: Vec3) -> (Mat, Mesh) {
         let mut mesh = cylinder(r[0], r[1], len, segs.max(3));
         let wide = r[0].max(r[1]);
+        if mat == Mat::LineRope || (mat == Mat::Rope && wide < 0.09 && len > wide * 3.0) {
+            for v in &mut mesh.vertices {
+                v.uv[1] = v.position[1] / (wide * 2.0 * crate::twine::LAY);
+            }
+            return (if mat == Mat::Rope { Mat::Laid } else { mat }, mesh);
+        }
         let Some(sawn) = mat.sawn().filter(|_| wide < 0.24 && len > wide * 5.0) else {
             return (mat, mesh);
         };
@@ -358,6 +364,12 @@ impl Builder {
 
     /// A cylinder of radius `r` from `a` to `b`.
     pub fn rod(&mut self, mat: Mat, a: Vec3, b: Vec3, r: f32, segs: u32) {
+        self.length(mat, a, b, r, segs, 0.0);
+    }
+
+    /// [`Self::rod`], one length of a rope that has come `run` meters already: its strands go
+    /// on where they were.
+    fn length(&mut self, mat: Mat, a: Vec3, b: Vec3, r: f32, segs: u32, run: f32) {
         let d = b - a;
         let len = d.length();
         if len < 1e-4 {
@@ -365,8 +377,27 @@ impl Builder {
         }
         let rot = Quat::from_rotation_arc(Vec3::Y, d / len);
         let mid = (a + b) * 0.5;
-        let (mat, mesh) = self.round(mat, [r, r], len, segs, mid);
+        let (mat, mut mesh) = self.round(mat, [r, r], len, segs, mid);
+        if matches!(mat, Mat::Laid | Mat::LineRope) {
+            let on = (run + len * 0.5) / (r * 2.0 * crate::twine::LAY);
+            for v in &mut mesh.vertices {
+                v.uv[1] += on;
+            }
+        }
         self.next_is(Kind::Rod).add(mat, &mesh, mid, rot);
+    }
+
+    /// A loop of rope of radius `r` lying in its XZ plane, `thick` the rope's own radius: a
+    /// turn of a coil, a lashing. Its strands go round with it.
+    pub fn coil(&mut self, r: f32, thick: f32, segs: u32, at: Vec3, rot: Quat) {
+        let mut mesh = torus(r, thick, segs);
+        // (A whole number of turns, so that the end meets the start.)
+        let long = std::f32::consts::TAU * r;
+        let turns = (long / (thick * 2.0 * crate::twine::LAY)).round().max(1.0);
+        for v in &mut mesh.vertices {
+            v.uv = [v.uv[1], v.uv[0] * turns];
+        }
+        self.add(Mat::Laid, &mesh, at, rot);
     }
 
     /// A box `w` wide and `d` deep from `a` to `b`, its width kept level where it can be.
@@ -391,14 +422,19 @@ impl Builder {
     /// A rope or chain of radius `r` hanging from `a` to `b`, `sag` meters at its lowest.
     pub fn rope(&mut self, mat: Mat, a: Vec3, b: Vec3, sag: f32, r: f32) {
         let long = (b - a).length();
-        // (A short one that hangs deep, a handle, would be a V.)
-        let least = if sag > long * 0.12 { 6 } else { 2 };
+        // (One that hangs deep for its length would be a V, or show its corners.)
+        let least = match sag / long.max(0.01) {
+            deep if deep > 0.12 => 7,
+            deep if deep > 0.03 => 5,
+            _ => 2,
+        };
         let n = ((long / 0.5).ceil() as usize).clamp(least, 40);
-        let mut prev = a;
+        let (mut prev, mut run) = (a, 0.0);
         for i in 1..=n {
             let t = i as f32 / n as f32;
             let p = a.lerp(b, t) - Vec3::Y * (sag * 4.0 * t * (1.0 - t));
-            self.rod(mat, prev, p, r, 5);
+            self.length(mat, prev, p, r, 5, run);
+            run += prev.distance(p);
             prev = p;
         }
     }

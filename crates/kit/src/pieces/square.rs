@@ -103,9 +103,10 @@ fn carrots(b: &mut Builder, at: Vec3, turn: f32) {
             );
         }
         b.plain();
-        b.add(
-            Mat::Rope,
-            &torus(0.02, 0.005, 8),
+        b.coil(
+            0.02,
+            0.005,
+            8,
             Vec3::new(0.035, 0.022, 0.0),
             Quat::from_rotation_z(FRAC_PI_2),
         );
@@ -435,9 +436,10 @@ pub fn stall(p: &KitPiece, b: &mut Builder) {
                     );
                     b.plain();
                     for k in 0..3 {
-                        b.add(
-                            Mat::Rope,
-                            &torus(0.052, 0.009, 10),
+                        b.coil(
+                            0.052,
+                            0.009,
+                            10,
                             Vec3::Y * (h - 0.06 - 0.017 * k as f32),
                             Quat::from_rotation_y(0.7),
                         );
@@ -1927,7 +1929,7 @@ pub fn plot(p: &KitPiece, b: &mut Builder) {
             }
         }
         b.plain();
-        b.add(Mat::Rope, &torus(0.03, 0.009, 8), top, Quat::IDENTITY);
+        b.coil(0.03, 0.009, 8, top, Quat::IDENTITY);
     }
     wattle(b, half + 0.06);
     // A spade left standing at the corner of a row.

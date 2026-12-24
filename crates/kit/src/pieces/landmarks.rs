@@ -5,7 +5,7 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use engine_core::math::{Quat, Vec2, Vec3};
-use engine_render::mesh::{cylinder, torus};
+use engine_render::mesh::cylinder;
 use engine_render::{Mesh, Vertex};
 
 use super::home::grain;
@@ -652,7 +652,7 @@ pub fn slipway(p: &KitPiece, b: &mut Builder) {
             b.rod(Mat::Bark, foot.with_y(-drop - 2.4), head, 0.13, 9);
             b.tinted(Vec3::splat(0.8));
             let knot = head - Vec3::Y * 0.22;
-            b.add(Mat::Rope, &torus(0.14, 0.022, 12), knot, Quat::IDENTITY);
+            b.coil(0.14, 0.022, 12, knot, Quat::IDENTITY);
             if let Some(last) = last {
                 b.rope(Mat::Rope, last, knot, 0.22, 0.02);
             }

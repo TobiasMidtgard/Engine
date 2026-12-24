@@ -217,9 +217,10 @@ fn ladder(b: &mut Builder, half: f32) {
 fn coil(b: &mut Builder, at: Vec3, r: f32) {
     for k in 0..4 {
         b.tinted(Vec3::new(0.72, 0.64, 0.54) * b.rng.range(0.85, 1.1));
-        b.add(
-            Mat::Rope,
-            &torus(r - 0.012 * (k % 2) as f32, 0.014, 14),
+        b.coil(
+            r - 0.012 * (k % 2) as f32,
+            0.014,
+            14,
             at + Vec3::new(b.rng.s() * 0.012, b.rng.s() * 0.012, 0.018 * k as f32),
             Quat::from_rotation_x(FRAC_PI_2 + b.rng.s() * 0.08),
         );
@@ -306,6 +307,12 @@ pub(super) fn cord(b: &mut Builder, points: &[Vec3], r: f32) {
 fn ivy(b: &mut Builder, half: f32) {
     let k = b.rng.range(0.0, TAU);
     let high = b.rng.range(1.9, 2.5);
+    climb(b, half, high, k, 44);
+}
+
+/// Ivy `half` to either side and `high` on a wall, in `leaves` sprays; no two with different
+/// `k` (an angle) grow alike.
+pub(super) fn climb(b: &mut Builder, half: f32, high: f32, k: f32, leaves: usize) {
     // Its stems.
     for i in 0..4 {
         let mut last = Vec3::new(b.rng.s() * 0.14, 0.0, 0.03);
@@ -323,8 +330,8 @@ fn ivy(b: &mut Builder, half: f32) {
         }
     }
     b.plain();
-    for i in 0..44 {
-        let t = (i as f32 + b.rng.f()) / 44.0;
+    for i in 0..leaves {
+        let t = (i as f32 + b.rng.f()) / leaves as f32;
         // As wide as the wall a third of the way up, and pointed at the top.
         let wide = half * (0.42 + 1.9 * t).min(1.0) * (1.25 - t * 1.05).clamp(0.12, 1.0);
         let at = Vec3::new(

@@ -405,7 +405,7 @@ fn wheel(b: &mut Builder, at: Vec3, r: f32) {
 }
 
 /// Jute, as what [`Mat::Linen`] is dyed with.
-const JUTE: Vec3 = Vec3::new(0.34, 0.262, 0.17);
+const JUTE: Vec3 = Vec3::new(0.27, 0.22, 0.154);
 
 /// A bag that stands on its foot, as wide at each height as `profile` (radius, height) says:
 /// flatter from front to back, lumpy, in folds toward its neck and leaning by `lean`.

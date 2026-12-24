@@ -531,12 +531,7 @@ pub fn umbrella(p: &KitPiece, b: &mut Builder) {
                     Quat::IDENTITY,
                 );
                 b.plain();
-                b.add(
-                    Mat::Rope,
-                    &torus(0.043, 0.006, 9),
-                    Vec3::Y * 0.6,
-                    Quat::IDENTITY,
-                );
+                b.coil(0.043, 0.006, 9, Vec3::Y * 0.6, Quat::IDENTITY);
             });
         }
         b.plain();

@@ -495,9 +495,10 @@ pub fn mast(p: &KitPiece, b: &mut Builder) {
         Vec3::new(0.0, nest + 1.03, 0.0),
         Quat::IDENTITY,
     );
-    b.add(
-        Mat::Rope,
-        &torus(nr - 0.05, 0.014, 22),
+    b.coil(
+        nr - 0.05,
+        0.014,
+        22,
         Vec3::new(0.0, nest + 0.55, 0.0),
         Quat::IDENTITY,
     );
@@ -833,9 +834,10 @@ pub fn roof_plank(p: &KitPiece, b: &mut Builder) {
             b.plain();
             for z in [-1.0f32, 1.0] {
                 let knot = Vec3::new(x, y - 0.06, z * (wide * 0.5 + 0.035));
-                b.add(
-                    Mat::Rope,
-                    &torus(0.075, 0.016, 8),
+                b.coil(
+                    0.075,
+                    0.016,
+                    8,
                     knot,
                     Quat::from_rotation_x(FRAC_PI_2) * Quat::from_rotation_z(b.rng.s() * 0.3),
                 );
@@ -995,9 +997,10 @@ pub fn zip_gate(p: &KitPiece, b: &mut Builder) {
         );
         // Rope wound where the beam crosses the post.
         for k in 0..4 {
-            b.add(
-                Mat::Rope,
-                &torus(0.105, 0.017, 10),
+            b.coil(
+                0.105,
+                0.017,
+                10,
                 Vec3::new(gate, up - 0.03 - 0.036 * k as f32, z),
                 Quat::IDENTITY,
             );
@@ -1227,9 +1230,10 @@ pub fn pile(p: &KitPiece, b: &mut Builder) {
     );
     if p.seed.is_multiple_of(2) {
         for j in 0..3 {
-            b.add(
-                Mat::Rope,
-                &torus(r + 0.035, 0.022, 12),
+            b.coil(
+                r + 0.035,
+                0.022,
+                12,
                 Vec3::new(0.0, h - 0.5 - j as f32 * 0.045, 0.0),
                 Quat::IDENTITY,
             );

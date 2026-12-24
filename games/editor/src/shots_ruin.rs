@@ -2,7 +2,7 @@
 //! house from whole to foundations (840), each close up (839 the whole one,
 //! 841 to 844), a stone chapel and a
 //! timber barn in ruins (845), a castle wall with a tower and a gate before and after
-//! (846, 847), and the brush in the palette (848). `RUIN_ONLY` "840,843", `RUIN_WAIT` frames
+//! (846, 847) and its round tower's door (849), and the brush in the palette (848). `RUIN_ONLY` "840,843", `RUIN_WAIT` frames
 //! a view, `RUIN_TRY` "how green seed; ..." renders the close house at those (850 on).
 
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ pub fn kit_ruin(dir: impl Into<PathBuf>) -> ShotScript {
         move |n: usize| only.is_empty() || only.split(',').any(|s| s.trim().parse() == Ok(n));
     let row = (0..=STATES.len()).any(|k| wanted(839 + k)) || wanted(848);
     let old = wanted(845);
-    let castle = wanted(846) || wanted(847);
+    let castle = wanted(846) || wanted(847) || wanted(849);
     let mut steps = vec![
         Step::Do(Box::new(move |world, editor| {
             viewport_only(world);
@@ -129,6 +129,12 @@ pub fn kit_ruin(dir: impl Into<PathBuf>) -> ShotScript {
             CASTLE + v(1.0, 5.2, 0.0),
         ),
         (
+            849,
+            "the_towers_door",
+            CASTLE + v(14.6, 1.8, -11.5),
+            CASTLE + v(15.4, 3.3, 0.0),
+        ),
+        (
             847,
             "the_castle_wall_in_ruins",
             CASTLE + v(5.0, 2.6, -28.0),
@@ -188,7 +194,7 @@ fn stronghold(world: &mut World) {
     };
     put("gatehouse", [8.0, 9.0, 6.0], 0.0, 0.0, 0);
     put("curtain", [12.0, 7.0, 2.6], -10.0, 0.0, 25);
-    put("curtain", [12.0, 7.0, 2.6], 10.0, 0.0, 50);
+    put("curtain", [12.0, 7.0, 2.6], 10.0, 0.0, 75);
     put("tower", [7.0, 13.0, 7.0], -18.5, 0.0, 75);
     put("tower", [7.0, 13.0, 7.0], 18.5, 0.0, 100);
 }

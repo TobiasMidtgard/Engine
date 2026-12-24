@@ -4,7 +4,6 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use engine_core::math::{Quat, Vec3};
-use engine_render::mesh::torus;
 
 use super::home::grain;
 use super::landmarks::cloth;
@@ -161,9 +160,10 @@ pub fn jetty(_p: &KitPiece, b: &mut Builder) {
                 if up > 0.0 {
                     b.plain();
                     for k in 0..3 {
-                        b.add(
-                            Mat::Rope,
-                            &torus(0.098, 0.014, 12),
+                        b.coil(
+                            0.098,
+                            0.014,
+                            12,
                             Vec3::Y * (0.14 + 0.026 * k as f32),
                             Quat::from_rotation_z(0.05 * k as f32),
                         );

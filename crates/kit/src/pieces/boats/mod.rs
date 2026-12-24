@@ -154,12 +154,7 @@ fn tied(p: &KitPiece, b: &mut Builder, l: &Lines) {
             );
             b.tinted(Vec3::splat(0.8));
             b.rope(Mat::Rope, cleat, quay, 0.1, 0.016);
-            b.add(
-                Mat::Rope,
-                &torus(0.05, 0.018, 8),
-                cleat,
-                Quat::from_rotation_z(FRAC_PI_2),
-            );
+            b.coil(0.05, 0.018, 8, cleat, Quat::from_rotation_z(FRAC_PI_2));
         }
     }
     b.plain();

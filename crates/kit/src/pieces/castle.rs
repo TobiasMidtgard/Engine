@@ -9,9 +9,12 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use engine_core::math::{Quat, Vec3};
+use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus};
 
+use super::doorway::kind_of;
+use super::hung::climb;
+use super::stonework::{arrow_loop, buttress, hoard, privy, putlog, putlogs, stone, weather};
 use super::walls::{Opening, masonry};
 use crate::build::{Builder, Kind};
 use crate::mats::Mat;
@@ -55,7 +58,7 @@ pub(crate) fn battlements(
             if c - a < 0.06 {
                 continue;
             }
-            b.vary(0.07);
+            stone(b);
             b.bevel(
                 Mat::Ashlar,
                 Vec3::new(c - a - 0.015, ch - 0.015, t),
@@ -81,10 +84,11 @@ pub(crate) fn battlements(
     for i in 0..n {
         let cx = x0 + step * (i as f32 + 0.5);
         let mh = top - sill;
-        // Two blocks a merlon.
-        for k in 0..2 {
+        // Two blocks a merlon. Here and there the upper one has fallen, or been thrown.
+        let lost = b.rng.f() < 0.07;
+        for k in 0..if lost { 1 } else { 2 } {
             let bh = mh * 0.5;
-            b.vary(0.07);
+            stone(b);
             b.bevel(
                 Mat::Ashlar,
                 Vec3::new(mw - 0.015, bh - 0.015, t),
@@ -92,26 +96,28 @@ pub(crate) fn battlements(
                 Quat::IDENTITY,
             );
         }
-        b.vary(0.04);
-        b.bevel(
-            Mat::Ashlar,
-            Vec3::new(mw + 0.06, 0.12, t + 0.08),
-            Vec3::new(cx, y + top + 0.06, z),
-            Quat::IDENTITY,
-        );
-        // An arrow slit: dark, with a little round oillet at its foot.
-        b.plain();
-        b.cube(
-            Mat::Iron,
-            Vec3::new(0.08, mh * 0.6, 0.03),
-            Vec3::new(cx, y + sill + mh * 0.5, z + t * 0.5 + 0.004),
-        );
-        b.add(
-            Mat::Iron,
-            &cylinder(0.07, 0.07, 0.03, 10),
-            Vec3::new(cx, y + sill + mh * 0.2, z + t * 0.5 + 0.004),
-            Quat::from_rotation_x(FRAC_PI_2),
-        );
+        if !lost {
+            b.vary(0.04);
+            b.bevel(
+                Mat::Ashlar,
+                Vec3::new(mw + 0.06, 0.12, t + 0.08),
+                Vec3::new(cx, y + top + 0.06, z),
+                Quat::IDENTITY,
+            );
+            // An arrow slit: dark, with a little round oillet at its foot.
+            b.plain();
+            b.cube(
+                Mat::Iron,
+                Vec3::new(0.08, mh * 0.6, 0.03),
+                Vec3::new(cx, y + sill + mh * 0.5, z + t * 0.5 + 0.004),
+            );
+            b.add(
+                Mat::Iron,
+                &cylinder(0.07, 0.07, 0.03, 10),
+                Vec3::new(cx, y + sill + mh * 0.2, z + t * 0.5 + 0.004),
+                Quat::from_rotation_x(FRAC_PI_2),
+            );
+        }
         // The crenel's sill coping, between this merlon and the next.
         if i + 1 < n {
             b.vary(0.04);
@@ -206,25 +212,36 @@ pub fn curtain(p: &KitPiece, b: &mut Builder) {
         Vec3::new(len, 2.5, t + 1.0),
         Vec3::new(0.0, -1.25, 0.2),
     );
-    // A battered plinth: three stepped courses out from the foot of the outside face.
+    // A battered plinth: three stepped courses out from the foot of the outside face; and a
+    // string course two thirds up.
+    let mut course = |long: f32, high: f32, y: f32, from: f32, to: f32| {
+        let n = (len / long).round().max(1.0) as usize;
+        let each = len / n as f32;
+        let mut x = -half;
+        for i in 0..n {
+            // (Its joints are not quite even; the last stone ends where the run does.)
+            let end = if i + 1 == n {
+                half
+            } else {
+                -half + each * (i as f32 + 1.0 + b.rng.s() * 0.2)
+            };
+            stone(b);
+            b.bevel(
+                Mat::Ashlar,
+                Vec3::new(end - x - 0.012, high, to - from + b.rng.f() * 0.02),
+                Vec3::new((x + end) * 0.5, y, (from + to) * 0.5),
+                Quat::IDENTITY,
+            );
+            x = end;
+        }
+    };
+    let face = t * 0.5;
     for k in 0..3 {
         let out = 0.6 - k as f32 * 0.2;
-        b.vary(0.05);
-        b.bevel(
-            Mat::Ashlar,
-            Vec3::new(len, 0.5, out + 0.1),
-            Vec3::new(0.0, 0.25 + k as f32 * 0.5, t * 0.5 + out * 0.5 - 0.05),
-            Quat::IDENTITY,
-        );
+        let long = [1.25, 1.1, 1.4][k];
+        course(long, 0.488, 0.25 + k as f32 * 0.5, face - 0.1, face + out);
     }
-    // A string course two thirds up.
-    b.vary(0.04);
-    b.bevel(
-        Mat::Ashlar,
-        Vec3::new(len, 0.16, 0.18),
-        Vec3::new(0.0, h * 0.62, t * 0.5 + 0.05),
-        Quat::IDENTITY,
-    );
+    course(1.7, 0.16, h * 0.62, face - 0.04, face + 0.14);
     // Corbels carrying a parapet that stands out over the face.
     let out = 0.35;
     corbels(b, -half + 0.3, half - 0.3, h, t * 0.5, out);
@@ -241,6 +258,62 @@ pub fn curtain(p: &KitPiece, b: &mut Builder) {
         Quat::IDENTITY,
     );
     b.plain();
+    let stains = lived_in(p, b, h);
+    weather(b, p.seed, &[h - 0.05, h * 0.62], &stains);
+}
+
+/// What the garrison and the years have added to the outer face of a wall run: the holes the
+/// scaffold left, loops low down, a buttress or two, a privy, a timber gallery over the
+/// battlements, ivy. No two runs have the same. Returns where something runs down the wall.
+fn lived_in(p: &KitPiece, b: &mut Builder, h: f32) -> Vec<Vec3> {
+    let s = p.size();
+    let (half, face) = (s.x * 0.5, s.z * 0.5);
+    let rows = [h * 0.27, h * 0.5, h * 0.76];
+    putlogs(b, -half + 0.4, half - 0.4, &rows, face + 0.012);
+    let mut stains = Vec::new();
+    if half < 2.4 {
+        return stains;
+    }
+    // Where the run has room for something, one thing to a place.
+    let n = ((s.x - 1.6) / 2.6).floor().clamp(1.0, 9.0) as usize;
+    let place = |i: usize| (i as f32 - (n - 1) as f32 * 0.5) * (s.x - 1.6) / n as f32;
+    let roll = b.rng.pick(n.max(2));
+    let kind = kind_of(p.seed, 6);
+    let mut free: Vec<usize> = (0..n).collect();
+    // Buttresses, evenly.
+    if matches!(kind, 0 | 2 | 4) && n > 1 {
+        for i in (roll % 2..n).step_by(3) {
+            buttress(b, place(i), face, 1.1, h * 0.33, h * 0.52);
+            free.retain(|&f| f != i);
+        }
+    }
+    if matches!(kind, 1 | 4) && !free.is_empty() {
+        let x = place(free.remove(roll % free.len()));
+        privy(b, x, face, h - 0.62);
+        stains.push(Vec3::new(x, h - 2.9, 1.0));
+    }
+    if matches!(kind, 0 | 3) && !free.is_empty() {
+        let x = place(free.remove((roll * 7 + 1) % free.len()));
+        let (wide, high) = (b.rng.range(0.9, 1.5), h * b.rng.range(0.42, 0.7));
+        // (Off the foot of the wall, which stands out, up to its face.)
+        let lean = (0.56 / high).atan();
+        b.at(
+            Vec3::new(x, 0.0, face + 0.58),
+            Quat::from_rotation_x(-lean),
+            |b| climb(b, wide, high, x * 2.3, 110),
+        );
+    }
+    for &i in free.iter().step_by(2) {
+        let at = Vec3::new(place(i), h * 0.4, face + 0.02);
+        arrow_loop(b, at, Quat::IDENTITY);
+    }
+    if matches!(kind, 2 | 5) && s.x > 5.0 {
+        let long = (s.x - 1.2).min(9.5);
+        let x = (s.x - 1.2 - long) * 0.5 * b.rng.s();
+        let (front, back) = (face + 0.35, face + 0.35 - 0.95);
+        hoard(b, x - long * 0.5, x + long * 0.5, h, front, face, back);
+    }
+    stains
 }
 
 /// A round tower of radius `r`, `h` to its walk, its middle at the origin; `spire` gives it a
@@ -278,6 +351,20 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
         Vec3::new(0.0, -1.25, 0.0),
         Quat::IDENTITY,
     );
+    // How far round from the doorway something at angle `a` is (+z is 270 degrees here:
+    // x = cos a, z = −sin a).
+    let beside = |a: f32| (a - 0.5 * PI).rem_euclid(TAU) - PI;
+    // What the door's porch leaves of a stone `w` wide at angle `a`, `out` from the middle.
+    let porch = DOORWAY[0].min(r * 0.8) - 0.2;
+    let clear = |a: f32, w: f32, out: f32| {
+        let off = beside(a) * out;
+        let (near, far) = (off.abs() - w * 0.5, off.abs() + w * 0.5);
+        if !door || near >= porch {
+            return Some((a, w));
+        }
+        let mid = 1.5 * PI + off.signum() * (porch + far) * 0.5 / out;
+        (far - porch > 0.1).then_some((mid, far - porch))
+    };
     for k in 0..3 {
         let rr = r + 0.45 - k as f32 * 0.15;
         let n = ((TAU * rr / 1.0).ceil() as usize).max(8);
@@ -285,12 +372,10 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
         let w = (2.0 * mid + 0.5) * (step * 0.5).tan() - 0.02;
         for i in 0..n {
             let a = k as f32 * 0.3 + step * i as f32;
-            // (It breaks off at the doorway, which faces +z.)
-            let off = (a - 1.5 * PI + PI).rem_euclid(TAU) - PI;
-            if door && off.abs() * mid < 0.95 + w * 0.5 {
+            let Some((a, w)) = clear(a, w, mid) else {
                 continue;
-            }
-            b.vary(0.08);
+            };
+            stone(b);
             b.cube_r(
                 Mat::Ashlar,
                 Vec3::new(w, 0.48, 0.5),
@@ -304,7 +389,6 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
     let n = ((TAU * r / 0.95).ceil() as usize).max(8);
     let ch = 0.5;
     let courses = (h / ch).floor() as usize;
-    let door_top = 2.6;
     for k in 0..courses {
         let y = k as f32 * ch + ch * 0.5;
         let a0 = if k % 2 == 0 { 0.0 } else { PI / n as f32 };
@@ -313,16 +397,17 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
         for i in 0..n {
             let a = a0 + step * i as f32;
             // Leave the doorway (facing +z is angle −90° here: x = cos a, z = −sin a).
-            if door && y < door_top + 0.3 {
-                let d = (a - 1.5 * PI).rem_euclid(TAU);
-                let d = d.min(TAU - d);
-                if d < 0.75 / r {
-                    continue;
-                }
-            }
-            let rr = r - skin * 0.5 + b.rng.range(-0.01, 0.015);
+            let rr = r - skin * 0.5;
+            let Some((a, w)) = (if y < DOORWAY[1] {
+                clear(a, w, rr)
+            } else {
+                Some((a, w))
+            }) else {
+                continue;
+            };
+            let rr = rr + b.rng.range(-0.01, 0.015);
             let at = Vec3::new(a.cos() * rr, y, -a.sin() * rr);
-            b.vary(0.08);
+            stone(b);
             b.bevel(
                 Mat::Ashlar,
                 Vec3::new(w, ch - 0.018, skin),
@@ -332,12 +417,28 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
         }
     }
     b.plain();
+    // The holes the scaffold stood in, winding up round it as the ramp did.
+    let (mut y, mut a) = (2.1, b.rng.range(0.0, TAU));
+    while y < h - 1.0 {
+        let out = Vec3::new(a.cos(), 0.0, -a.sin()) * (r + 0.012);
+        // (Half of them were filled again.)
+        let open = b.rng.f() < 0.5;
+        if open && (!door || y > DOORWAY[1] + 1.0 || beside(a).abs() * r > DOORWAY[0] + 0.3) {
+            let turn = Quat::from_rotation_y(a + FRAC_PI_2);
+            putlog(b, out + Vec3::Y * y, turn);
+        }
+        a += 1.9 / r;
+        y += 0.24;
+    }
     // Arrow slits round the shaft, staggered up it.
     let mut y = 2.8;
     let mut turn = 0.4;
     while y < h - 1.6 {
         for i in 0..3 {
             let a = turn + TAU * i as f32 / 3.0;
+            if door && y < DOORWAY[1] + 1.7 && beside(a).abs() * r < DOORWAY[0] + 0.4 {
+                continue;
+            }
             let rot = Quat::from_rotation_y(a + FRAC_PI_2);
             let at = Vec3::new(a.cos() * (r + 0.004), y, -a.sin() * (r + 0.004));
             b.cube_r(Mat::Iron, Vec3::new(0.09, 1.1, 0.04), at, rot);
@@ -352,33 +453,7 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
         turn += 0.9;
     }
     if door {
-        // A dark doorway with a plank door set back, under a dressed round arch.
-        let z = r - 0.1;
-        b.cube(
-            Mat::Planks,
-            Vec3::new(1.3, door_top - 0.1, 0.08),
-            Vec3::new(0.0, (door_top - 0.1) * 0.5, z - 0.35),
-        );
-        for i in 0..5 {
-            let a = PI * (i as f32 + 0.5) / 5.0;
-            b.vary(0.05);
-            b.bevel(
-                Mat::Ashlar,
-                Vec3::new(0.42, 0.36, 0.5),
-                Vec3::new(a.cos() * 0.85, door_top - 0.6 + a.sin() * 0.85, z),
-                Quat::from_rotation_z(a - FRAC_PI_2),
-            );
-        }
-        for s in [-1.0f32, 1.0] {
-            b.vary(0.05);
-            b.bevel(
-                Mat::Ashlar,
-                Vec3::new(0.3, door_top - 0.6, 0.5),
-                Vec3::new(s * 0.82, (door_top - 0.6) * 0.5, z),
-                Quat::IDENTITY,
-            );
-        }
-        b.plain();
+        doorway(b, r);
     }
     // The top: corbels, a projecting parapet with merlons (or a spire), the roof deck.
     let out = 0.35;
@@ -438,7 +513,7 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
         let rot = Quat::from_rotation_y(a + FRAC_PI_2);
         let rr = pr - 0.27;
         for k in 0..2 {
-            b.vary(0.07);
+            stone(b);
             b.bevel(
                 Mat::Ashlar,
                 Vec3::new(w * 1.25, 0.48, 0.54),
@@ -476,6 +551,159 @@ fn round(b: &mut Builder, p: &KitPiece, r: f32, h: f32, spire: bool, door: bool)
     banner(b, Vec3::new(0.0, h + 4.0, 0.0), 1.6, 1.0, p.seed);
 }
 
+/// How far the porch of a round tower's door reaches to a side, and how high its walls are.
+const DOORWAY: [f32; 2] = [1.5, 3.0];
+
+/// The way into a round tower of radius `r`, on +z: a small gabled porch of dressed stone
+/// with a round arch, and an oak door with iron straps set back in it.
+fn doorway(b: &mut Builder, r: f32) {
+    let [half, high] = [DOORWAY[0].min(r * 0.8), DOORWAY[1]];
+    // The opening: half its width, and where its arch springs.
+    let (open, spring) = (0.64, 2.0);
+    let face = r + 0.22;
+    // Back into the wall, which bends away from it.
+    let back = (r * r - half * half).max(0.0).sqrt() - 0.25;
+    let (deep, mid) = (face - back, (face + back) * 0.5);
+    for k in 0..6 {
+        let y = 0.25 + 0.5 * k as f32;
+        // Long and short stones by turns, two to a course; the arch covers their ends.
+        let within = match k {
+            0..=3 => open,
+            4 => open + 0.04,
+            _ => 0.5,
+        };
+        for s in [-1.0f32, 1.0] {
+            let long = (k as f32 * 0.5 + s * 0.25).fract().abs() > 0.4;
+            let joint = within + (half - within) * if long { 0.62 } else { 0.4 };
+            for (x0, x1) in [(within, joint), (joint, half)] {
+                stone(b);
+                b.bevel(
+                    Mat::Ashlar,
+                    Vec3::new(x1 - x0 - 0.014, 0.486, deep + b.rng.f() * 0.02),
+                    Vec3::new(s * (x0 + x1) * 0.5, y, mid),
+                    Quat::IDENTITY,
+                );
+            }
+        }
+    }
+    // What is over the arch, and the gable.
+    for (w, h, y) in [(0.98, 0.24, high - 0.12), (half * 2.0, 0.2, high + 0.1)] {
+        stone(b);
+        b.bevel(
+            Mat::Ashlar,
+            Vec3::new(w, h - 0.012, deep),
+            Vec3::new(0.0, y, mid),
+            Quat::IDENTITY,
+        );
+    }
+    let rise = half * 0.72;
+    stone(b);
+    b.prism(
+        Mat::Ashlar,
+        &[
+            Vec2::new(-half, 0.0),
+            Vec2::new(half, 0.0),
+            Vec2::new(0.0, rise),
+        ],
+        deep - 0.02,
+        Vec3::new(0.0, high + 0.2, mid - 0.01),
+        Quat::IDENTITY,
+    );
+    let lean = rise.atan2(half);
+    let slope = half.hypot(rise) + 0.22;
+    for s in [-1.0f32, 1.0] {
+        for (i, z) in [face - deep * 0.25 + 0.08, back + deep * 0.25]
+            .into_iter()
+            .enumerate()
+        {
+            stone(b);
+            b.bevel(
+                Mat::Ashlar,
+                Vec3::new(slope, 0.13, deep * 0.5 - 0.01 + 0.08 * (1 - i) as f32),
+                Vec3::new(
+                    s * (half * 0.5 + 0.06),
+                    high + 0.2 + rise * 0.5 + 0.02,
+                    z - 0.04 * (1 - i) as f32,
+                ),
+                Quat::from_rotation_z(-s * lean),
+            );
+        }
+    }
+    // The arch, a finger proud of the face, and the stones it springs from.
+    for i in 0..7 {
+        let a = PI * (i as f32 + 0.5) / 7.0;
+        let key = i == 3;
+        stone(b);
+        b.bevel(
+            Mat::Ashlar,
+            Vec3::new(0.375, if key { 0.46 } else { 0.38 }, 0.42),
+            Vec3::new(
+                a.cos() * (open + 0.19),
+                spring + a.sin() * (open + if key { 0.22 } else { 0.18 }),
+                face - 0.16,
+            ),
+            Quat::from_rotation_z(a - FRAC_PI_2),
+        );
+    }
+    // The door: upright boards under the arch, two straps with their studs, a ring.
+    let leaf = face - 0.4;
+    b.tinted(Vec3::splat(0.1));
+    b.cube(
+        Mat::Boards,
+        Vec3::new(open * 2.0, spring + open, 0.02),
+        Vec3::new(0.0, (spring + open) * 0.5, leaf - 0.05),
+    );
+    // (Square at the top: the arch stands before that.)
+    for i in 0..6 {
+        let w = open * 2.0 / 6.0;
+        super::aloft::oak(b);
+        b.cube(
+            Mat::Beam,
+            Vec3::new(w - 0.012, spring + open - 0.13, 0.06),
+            Vec3::new(
+                -open + w * (i as f32 + 0.5),
+                (spring + open + 0.13) * 0.5,
+                leaf + b.rng.s() * 0.004,
+            ),
+        );
+    }
+    b.plain();
+    for y in [0.55f32, 1.3, 2.05] {
+        b.cube(
+            Mat::Iron,
+            Vec3::new(open * 1.7, 0.075, 0.014),
+            Vec3::new(-open * 0.15, y, leaf + 0.04),
+        );
+        for i in 0..4 {
+            let x = open * (-0.85 + 0.45 * i as f32);
+            b.ball(Mat::Iron, 0.02, Vec3::new(x, y, leaf + 0.05), 5);
+        }
+    }
+    b.add(
+        Mat::Iron,
+        &torus(0.085, 0.012, 12),
+        Vec3::new(open * 0.62, 1.05, leaf + 0.055),
+        Quat::from_rotation_x(FRAC_PI_2),
+    );
+    // Two steps up to it, worn.
+    for (w, h, z) in [(1.24, 0.13, face - 0.2), (1.9, 0.07, face + 0.28)] {
+        stone(b);
+        b.bevel(
+            Mat::Ashlar,
+            Vec3::new(w, h * 2.0, 0.62),
+            Vec3::new(0.0, 0.0, z),
+            Quat::IDENTITY,
+        );
+    }
+    b.plain();
+    b.solid(
+        Mat::Ashlar,
+        Vec3::new(half * 2.0, high, deep),
+        Vec3::new(0.0, high * 0.5, mid),
+        Quat::IDENTITY,
+    );
+}
+
 /// A swallow-tailed banner flying from a pole at `top`, `len` long and `h` high.
 fn banner(b: &mut Builder, top: Vec3, len: f32, h: f32, seed: u32) {
     let n = 6;
@@ -505,7 +733,18 @@ fn banner(b: &mut Builder, top: Vec3, len: f32, h: f32, seed: u32) {
 /// A round tower (`p.size` = [diameter, walk height]; flag [`SPIRE`]).
 pub fn tower(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
-    round(b, p, s.x * 0.5, s.y, p.flags & SPIRE != 0, true);
+    let (r, h) = (s.x * 0.5, s.y);
+    round(b, p, r, h, p.flags & SPIRE != 0, true);
+    // Ivy up some of them, not round the door.
+    if kind_of(p.seed, 3) == 1 && r > 2.0 {
+        let a = b.rng.range(-0.35, PI + 0.35);
+        let out = Vec3::new(a.cos(), 0.0, -a.sin()) * (r + 0.42);
+        let high = h * b.rng.range(0.35, 0.6);
+        let turn = Quat::from_rotation_y(a + FRAC_PI_2);
+        let lean = Quat::from_rotation_x(-(0.44 / high).atan());
+        b.at(out, turn * lean, |b| climb(b, 0.95, high, a * 3.0, 90));
+    }
+    weather(b, p.seed, &[h - 0.05], &[]);
 }
 
 /// A gatehouse (`p.size` = [width, walk height, depth]): a passage along z under round arches
@@ -615,13 +854,30 @@ pub fn gatehouse(p: &KitPiece, b: &mut Builder) {
     // A machicolation box over the arch: corbels carrying a projecting parapet.
     let mz = d * 0.5;
     corbels(b, -pw * 0.5 - 0.6, pw * 0.5 + 0.6, h - 1.4, mz, 0.6);
-    b.vary(0.04);
-    b.bevel(
-        Mat::Ashlar,
-        Vec3::new(pw + 1.6, 1.4, 0.5),
-        Vec3::new(0.0, h - 0.7, mz + 0.35),
-        Quat::IDENTITY,
-    );
+    let (wide, n) = (pw + 1.6, ((pw + 1.6) / 0.85).round().max(2.0) as usize);
+    for k in 0..3 {
+        // (Every other course starts with half a stone.)
+        let each = wide / n as f32;
+        let shift = if k % 2 == 0 { 0.0 } else { each * 0.5 };
+        for i in 0..=n {
+            let x0 = (i as f32 * each - shift).max(0.0);
+            let x1 = ((i + 1) as f32 * each - shift).min(wide);
+            if x1 - x0 < 0.1 {
+                continue;
+            }
+            stone(b);
+            b.bevel(
+                Mat::Ashlar,
+                Vec3::new(x1 - x0 - 0.016, 0.452, 0.5 + b.rng.f() * 0.015),
+                Vec3::new(
+                    (x0 + x1 - wide) * 0.5,
+                    h - 1.167 + 0.467 * k as f32,
+                    mz + 0.35,
+                ),
+                Quat::IDENTITY,
+            );
+        }
+    }
     b.plain();
     // A carved arms stone: a shield in gold and blue on a dressed panel.
     let sy = ph + 1.2;
@@ -757,4 +1013,5 @@ pub fn gatehouse(p: &KitPiece, b: &mut Builder) {
             },
         );
     }
+    weather(b, p.seed, &[h - 0.05, h + 2.45], &[]);
 }

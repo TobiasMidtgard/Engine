@@ -76,9 +76,10 @@ fn jar(b: &mut Builder, at: Vec3, h: f32) {
         Quat::IDENTITY,
     );
     b.plain();
-    b.add(
-        Mat::Rope,
-        &torus(0.265 * s, 0.012 * s.max(0.4), 12),
+    b.coil(
+        0.265 * s,
+        0.012 * s.max(0.4),
+        12,
         at + Vec3::Y * (0.86 * s),
         Quat::IDENTITY,
     );
@@ -289,12 +290,7 @@ fn boards(p: &KitPiece, b: &mut Builder) {
                     b.rod(Mat::Sedge, hang, to, 0.0032, 3);
                 }
                 b.plain();
-                b.add(
-                    Mat::Rope,
-                    &torus(0.012, 0.005, 8),
-                    hang - Vec3::Y * 0.035,
-                    Quat::IDENTITY,
-                );
+                b.coil(0.012, 0.005, 8, hang - Vec3::Y * 0.035, Quat::IDENTITY);
             }
             1 => {
                 // A ladle.

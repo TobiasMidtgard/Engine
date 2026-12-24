@@ -792,28 +792,28 @@ pub fn coil(b: &mut Builder, at: Vec3, r: f32) {
 fn rope_of(b: &mut Builder, mat: Mat, line: &[Vec3], r: f32, tint: Vec3) {
     let mut mesh = Mesh::default();
     let last = line.len() - 1;
+    let mut along = 0.0;
     for (i, &p) in line.iter().enumerate() {
         let way = (line[(i + 1).min(last)] - line[i.saturating_sub(1)]).normalize_or(Vec3::X);
         let side = way.cross(Vec3::Y).normalize_or(Vec3::Z);
         let up = side.cross(way);
-        for k in 0..5 {
+        along += p.distance(line[i.saturating_sub(1)]) / (r * 2.0 * crate::twine::LAY);
+        for k in 0..=5 {
             let (sin, cos) = (k as f32 * TAU / 5.0).sin_cos();
             let n = side * cos + up * sin;
-            mesh.vertices.push(Vertex::new(
-                p + n * r,
-                n,
-                Vec2::new(k as f32 / 5.0, i as f32 * 0.1),
-            ));
+            mesh.vertices
+                .push(Vertex::new(p + n * r, n, Vec2::new(k as f32 / 5.0, along)));
         }
         if i > 0 {
-            let at = i as u32 * 5;
+            let at = i as u32 * 6;
             for k in 0..5 {
-                let (a, c) = (at + k, at + (k + 1) % 5);
-                mesh.indices.extend([a - 5, a, c - 5, a, c, c - 5]);
+                let (a, c) = (at + k, at + k + 1);
+                mesh.indices.extend([a - 6, a, c - 6, a, c, c - 6]);
             }
         }
     }
     b.tinted(tint);
+    let mat = if mat == Mat::Rope { Mat::Laid } else { mat };
     b.add(mat, &mesh, Vec3::ZERO, Quat::IDENTITY);
 }
 

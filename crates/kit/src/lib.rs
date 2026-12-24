@@ -30,6 +30,7 @@ pub mod pieces;
 pub mod road;
 pub mod ruin;
 pub mod traverse;
+pub mod twine;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -686,6 +687,18 @@ fn wear(m: &mut StandardMaterial, mat: Mat, images: &mut Assets<Image>) {
         }));
         m.normal_texture = Some(images.get_or_insert_keyed("kit/grain/relief", || {
             relief.unwrap_or_else(|| grain::paint().1)
+        }));
+        return;
+    }
+    if matches!(mat, Mat::Laid | Mat::LineRope) {
+        let mut relief = None;
+        m.base_color_texture = Some(images.get_or_insert_keyed("kit/twine", || {
+            let (colour, bumps) = twine::paint();
+            relief = Some(bumps);
+            colour
+        }));
+        m.normal_texture = Some(images.get_or_insert_keyed("kit/twine/relief", || {
+            relief.unwrap_or_else(|| twine::paint().1)
         }));
         return;
     }

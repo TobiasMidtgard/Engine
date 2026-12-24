@@ -549,7 +549,11 @@ pub(crate) fn masonry(
                     }
                     let g = 0.018;
                     let depth = skin + b.rng.range(-0.012, 0.018);
-                    b.vary(if castle { 0.07 } else { 0.16 });
+                    if castle {
+                        super::stonework::stone(b);
+                    } else {
+                        b.vary(0.16);
+                    }
                     let size = Vec3::new(c - a - g, ch - g, depth);
                     let at = Vec3::new(
                         (a + c) * 0.5,

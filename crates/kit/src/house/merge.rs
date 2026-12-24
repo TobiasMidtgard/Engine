@@ -132,7 +132,7 @@ fn between(a: &Vertex, b: &Vertex, t: f32) -> Vertex {
 }
 
 /// A few slow waves, -1 to 1.
-fn waves(p: Vec3) -> f32 {
+pub(crate) fn waves(p: Vec3) -> f32 {
     ((p.x * 1.3 + p.z * 0.7).sin() + (p.z * 1.9 - p.x * 0.5 + p.y * 0.8).sin()) * 0.5
 }
 

@@ -35,6 +35,7 @@ pub use aloft::{takes, toppings};
 pub use gallery::{Gallery, Space, galleries};
 pub use hang::hangings;
 pub use look::{Look, Looks, Ready};
+pub(crate) use merge::waves;
 pub use plan::{
     BALCONY, Bay, CORNER, FLAT, Fill, HIPPED, PARTY_LEFT, PARTY_RIGHT, Plan, SHOP, Spot, Swap,
     Traits, plan, traits,

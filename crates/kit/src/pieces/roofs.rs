@@ -16,6 +16,7 @@ use engine_core::math::{Mat3, Quat, Vec2, Vec3};
 use engine_render::mesh::cylinder;
 
 use crate::build::Builder;
+use crate::house::waves;
 use crate::mats::{Dye, Mat};
 use crate::pattern::Art;
 use crate::{Cover, KitPiece, Style};
@@ -1037,7 +1038,16 @@ pub fn cone(p: &KitPiece, b: &mut Builder) {
     let base = -0.2;
     let h = s.y - base;
     let slant = (big_r * big_r + h * h).sqrt();
-    let (sin_p, cos_p) = (h / slant, big_r / slant);
+    // It spreads toward the eaves, as roofs do that throw the rain clear of the wall: how far
+    // out it is at a height (a share of its own), and the slope there.
+    const SPREAD: f32 = 1.22;
+    let out = |t: f32| big_r * (1.0 - t).max(0.0).powf(SPREAD);
+    let slope = |t: f32| {
+        let run = big_r * SPREAD * (1.0 - t).max(0.0).powf(SPREAD - 1.0);
+        let long = (run * run + h * h).sqrt();
+        (h / long, run / long)
+    };
+    let off = Vec3::splat(p.seed as f32 * 1.9);
     let k = course(if p.cover == Cover::Thatch {
         Cover::Shingle
     } else {
@@ -1045,10 +1055,16 @@ pub fn cone(p: &KitPiece, b: &mut Builder) {
     });
     // The deck: a cone just under the tiles.
     b.plain();
+    let deck: Vec<[f32; 2]> = std::iter::once([0.0, base])
+        .chain((0..=10).map(|i| {
+            let t = i as f32 / 10.0;
+            [(out(t) - 0.03).max(0.0), base + h * t - 0.02]
+        }))
+        .collect();
     b.add(
         Mat::Boards,
-        &cylinder(big_r - 0.02, 0.0, h, 32),
-        Vec3::new(0.0, base + h * 0.5 - 0.02, 0.0),
+        &super::home::lathe(&deck, 32),
+        Vec3::ZERO,
         Quat::IDENTITY,
     );
     b.solid(
@@ -1063,11 +1079,12 @@ pub fn cone(p: &KitPiece, b: &mut Builder) {
         let s0 = i as f32 * c;
         let s1 = (s0 + c + 0.03).min(slant);
         let sm = (s0 + s1) * 0.5;
-        let r = big_r * (1.0 - sm / slant);
+        let r = out(sm / slant);
         if r < 0.22 {
             break;
         }
         let y = base + h * sm / slant;
+        let (sin_p, cos_p) = slope(sm / slant);
         let tw = k.w.0.max(0.2);
         let m = ((TAU * r / tw).ceil() as usize).max(6);
         let a0 = if i % 2 == 1 {
@@ -1086,6 +1103,11 @@ pub fn cone(p: &KitPiece, b: &mut Builder) {
                 * Quat::from_rotation_x(-k.tilt * 0.6);
             let at = Vec3::new(0.0, y, 0.0) + radial * r + normal * (k.th * 0.5 + 0.01);
             b.vary(k.vary);
+            // Moss along the eaves and in patches, and slates bleached in streaks.
+            let patch = waves(at * 1.3 + off);
+            let moss = ((patch + 0.55 - sm / slant * 1.6) * 1.8).clamp(0.0, 1.0);
+            b.tint *= 1.0 + 0.16 * waves(radial * 5.0 + off);
+            b.tint *= Vec3::ONE.lerp(Vec3::new(0.78, 0.86, 0.46), moss);
             b.cube_r(
                 k.mat,
                 Vec3::new(w + 0.01 - k.gap.max(0.0), k.th, s1 - s0),
@@ -1095,6 +1117,17 @@ pub fn cone(p: &KitPiece, b: &mut Builder) {
         }
     }
     b.plain();
+    // Little dormers to let the smoke and the damp out, on a wide one.
+    if big_r > 2.4 && p.cover != Cover::Copper {
+        let (n, first) = (2 + p.seed as usize % 2, b.rng.range(0.0, TAU));
+        for i in 0..n {
+            let a = first + TAU * i as f32 / n as f32;
+            let t = 0.3;
+            let turn = Quat::from_rotation_y(a + FRAC_PI_2);
+            let at = Vec3::new(0.0, base + h * t, 0.0) + turn * Vec3::Z * (out(t) + 0.12);
+            b.at(at, turn, |b| louvre(b, k.mat));
+        }
+    }
     // Eave ring and the finial: a lead cap, a rod, a ball and a vane.
     b.add(
         Mat::Beam,
@@ -1123,6 +1156,73 @@ pub fn cone(p: &KitPiece, b: &mut Builder) {
         Vec3::new(0.5, 0.02, 0.02),
         Vec3::new(0.0, top + 0.85, 0.0),
     );
+}
+
+/// A little gabled dormer with louvres, its foot's front edge at the origin, for a spire: its
+/// roof is of `cover`.
+fn louvre(b: &mut Builder, cover: Mat) {
+    let (w, h, back) = (0.62, 0.62, 1.1);
+    b.tinted(Vec3::splat(0.1));
+    b.cube(
+        Mat::Boards,
+        Vec3::new(w - 0.06, h + 0.1, back),
+        Vec3::new(0.0, h * 0.5, -back * 0.5 - 0.03),
+    );
+    for s in [-1.0f32, 1.0] {
+        // Its cheek, of boards, and the post before it.
+        super::aloft::planks(b);
+        b.cube(
+            Mat::Planks,
+            Vec3::new(0.035, h + 0.14, back),
+            Vec3::new(s * (w * 0.5 - 0.012), h * 0.5, -back * 0.5 - 0.02),
+        );
+        super::aloft::oak(b);
+        b.cube(
+            Mat::Beam,
+            Vec3::new(0.08, h + 0.12, 0.1),
+            Vec3::new(s * w * 0.5, h * 0.5, -0.04),
+        );
+    }
+    for i in 0..4 {
+        super::aloft::planks(b);
+        b.cube_r(
+            Mat::Planks,
+            Vec3::new(w - 0.08, 0.025, 0.13),
+            Vec3::new(0.0, 0.1 + 0.15 * i as f32, -0.02),
+            Quat::from_rotation_x(0.7),
+        );
+    }
+    // The gable's face and its two slopes.
+    super::aloft::planks(b);
+    b.prism(
+        Mat::Planks,
+        &[
+            Vec2::new(-w * 0.5, 0.0),
+            Vec2::new(w * 0.5, 0.0),
+            Vec2::new(0.0, w * 0.6),
+        ],
+        0.05,
+        Vec3::new(0.0, h, -0.05),
+        Quat::IDENTITY,
+    );
+    let lean = 0.6f32.atan2(0.5);
+    for s in [-1.0f32, 1.0] {
+        for (row, z) in [(0, 0.0), (1, 0.0), (0, 1.0), (1, 1.0), (0, 2.0), (1, 2.0)] {
+            b.vary(0.14);
+            let across = 0.13 + 0.25 * row as f32;
+            b.cube_r(
+                cover,
+                Vec3::new(0.29, 0.03, 0.43),
+                Vec3::new(
+                    s * (w * 0.5 + 0.1 - across * lean.cos()),
+                    h - 0.1 + across * lean.sin() + 0.02,
+                    0.02 - 0.42 * z,
+                ),
+                Quat::from_rotation_z(-s * lean),
+            );
+        }
+    }
+    b.plain();
 }
 
 /// A lean-to porch roof on two posts over a door (`p.size` = [width, height, depth]); its

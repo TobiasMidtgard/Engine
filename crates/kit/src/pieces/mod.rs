@@ -28,6 +28,7 @@ pub mod rain;
 pub mod roofs;
 pub mod shed;
 pub mod square;
+pub mod stonework;
 pub mod street;
 pub mod sump;
 pub mod tessara;

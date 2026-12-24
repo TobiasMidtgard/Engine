@@ -139,7 +139,7 @@ fn hash(x: i32, y: i32, k: i32) -> f32 {
 }
 
 /// Smooth noise 0 to 1; `wrap` (in cells) makes it repeat along y.
-fn noise(p: Vec2, k: i32, wrap: i32) -> f32 {
+pub(crate) fn noise(p: Vec2, k: i32, wrap: i32) -> f32 {
     let (x, y) = (p.x.floor(), p.y.floor());
     let (fx, fy) = (p.x - x, p.y - y);
     let (fx, fy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
