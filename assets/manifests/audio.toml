@@ -13019,3 +13019,126 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/BranndyBottle/sounds/464697/"
 author = "BranndyBottle"
 
+
+# More takes for fight crowds, whistles, shivers, ducks taking off and empty buckets
+# Variety (fight_roar): A fight crowd yelling and cheering.
+[[file]]
+path = "audio/foley/merry/syntaxseed_fight_roar_497699.ogg"
+url = "https://cdn.freesound.org/previews/497/497699_4465058-hq.ogg"
+sha256 = "ca2797ff6831431c7e17d18ebb1b4905ddfcb9ff2acc55bc29666fbc12c1cb53"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/SyntaxSeed/sounds/497699/"
+author = "SyntaxSeed"
+# Variety (fight_roar): An excited crowd cheering, clapping and whooping.
+[[file]]
+path = "audio/foley/merry/soundsexciting_fight_roar_365132.ogg"
+url = "https://cdn.freesound.org/previews/365/365132_3279490-hq.ogg"
+sha256 = "76e353f9e7f206655740bc1cfbe6372edad13a5765284c3681374c99abfee24b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SoundsExciting/sounds/365132/"
+author = "SoundsExciting"
+# Variety (fight_roar): A crowd cheering and whooping.
+[[file]]
+path = "audio/foley/merry/deleted_user_2104797_fight_roar_346689.ogg"
+url = "https://cdn.freesound.org/previews/346/346689_2104797-hq.ogg"
+sha256 = "e44bed267cb2399ecad9da2bf5c65184250e056e244f3900c12d12338f54f830"
+license = "CC0-1.0"
+source = "https://freesound.org/people/deleted_user_2104797/sounds/346689/"
+author = "deleted_user_2104797"
+# Variety (fight_ooh): A small crowd reacting to someone getting hurt, four reactions.
+[[file]]
+path = "audio/foley/merry/deleted_user_2104797_fight_ooh_324897.ogg"
+url = "https://cdn.freesound.org/previews/324/324897_2104797-hq.ogg"
+sha256 = "be1cc9028690ac2e43338fb5c629bfb34d4e13181587254d360281fa81245b24"
+license = "CC0-1.0"
+source = "https://freesound.org/people/deleted_user_2104797/sounds/324897/"
+author = "deleted_user_2104797"
+# Variety (fight_ooh): A crowd going ooh three times.
+[[file]]
+path = "audio/foley/merry/deleted_user_2104797_fight_ooh_324890.ogg"
+url = "https://cdn.freesound.org/previews/324/324890_2104797-hq.ogg"
+sha256 = "f2e36c23843ae88974cb4cd7a7964195211d45466fec5770cca7cab3302e7d9f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/deleted_user_2104797/sounds/324890/"
+author = "deleted_user_2104797"
+# Variety (fight_ooh): A small crowd going ohh.
+[[file]]
+path = "audio/foley/merry/littlerainyseasons_fight_ooh_395411.ogg"
+url = "https://cdn.freesound.org/previews/395/395411_5865517-hq.ogg"
+sha256 = "452f54e444c4ed4362918acf18461180038e73d51cc8708c31b974c459ce5284"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRainySeasons/sounds/395411/"
+author = "LittleRainySeasons"
+# Variety (whistle_impressed): Wolf whistles, several takes.
+[[file]]
+path = "audio/foley/moments/iamandygoddard_whistle_impressed_393528.ogg"
+url = "https://cdn.freesound.org/previews/393/393528_3758399-hq.ogg"
+sha256 = "8362ba8d21643e02e0ebc2d84220883a6b0dcb71bea43caea8f1c15eed46fa0e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/IAmAndyGoddard/sounds/393528/"
+author = "IAmAndyGoddard"
+# Variety (whistle_impressed): Close, dry wolf whistles and hey whistles.
+[[file]]
+path = "audio/foley/moments/vrymaa_whistle_impressed_797586.ogg"
+url = "https://cdn.freesound.org/previews/797/797586_13973196-hq.ogg"
+sha256 = "6b4f204a5af0227a2e45dcb068c3e9b006dc14411cecc4204015be5988c36363"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vrymaa/sounds/797586/"
+author = "Vrymaa"
+# Variety (whistle_impressed): A wolf whistle.
+[[file]]
+path = "audio/foley/moments/alexkandrell_whistle_impressed_168416.ogg"
+url = "https://cdn.freesound.org/previews/168/168416_1363668-hq.ogg"
+sha256 = "bb3bc2e819a6f157744f4264028dad2bfc6a5bbedceabf7484cac8d8da1e98c7"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/alexkandrell/sounds/168416/"
+author = "alexkandrell"
+# Variety (shiver_m): A shaky male breath.
+[[file]]
+path = "audio/foley/needs/littlerobotsoundfactory_shiver_m_270506.ogg"
+url = "https://cdn.freesound.org/previews/270/270506_5123851-hq.ogg"
+sha256 = "09a919e486143b494dbe46240a9d9097ec3b51d779ab5e2c7c753c85934f3ec3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270506/"
+author = "LittleRobotSoundFactory"
+# Variety (duck_takeoff): A mallard quacking and flying away.
+[[file]]
+path = "audio/foley/wings/wavjunction_com_duck_takeoff_456770.ogg"
+url = "https://cdn.freesound.org/previews/456/456770_9514571-hq.ogg"
+sha256 = "95a3798514e9f3e64c21c598d97546b70e398222405cb37253fdb7899566509e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/WavJunction.com/sounds/456770/"
+author = "WavJunction.com"
+# Variety (duck_takeoff): Geese taking off across a pond with splashes.
+[[file]]
+path = "audio/foley/wings/lolamadeus_duck_takeoff_179340.ogg"
+url = "https://cdn.freesound.org/previews/179/179340_544580-hq.ogg"
+sha256 = "949f5f35fdccf037379d82b545cdfb64862437574ac65a347aaaf1b1ba99ed4b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lolamadeus/sounds/179340/"
+author = "lolamadeus"
+# Variety (bucket_hollow): A small metal bucket set down and the handle let go.
+[[file]]
+path = "audio/foley/feeding/melle_teich_bucket_hollow_565966.ogg"
+url = "https://cdn.freesound.org/previews/565/565966_12013381-hq.ogg"
+sha256 = "a1d693d060bff1d6b1c010a3be4dec7bdc75ede1005357ed5e4c41174194ea32"
+license = "CC0-1.0"
+source = "https://freesound.org/people/melle_teich/sounds/565966/"
+author = "melle_teich"
+# Variety (bucket_hollow): A metal bucket hit and falling.
+[[file]]
+path = "audio/foley/feeding/ingolyrio_bucket_hollow_184690.ogg"
+url = "https://cdn.freesound.org/previews/184/184690_2549998-hq.ogg"
+sha256 = "cf8123f51a4626b5dc07e450ddbf0c7ca72c16231ca847be4b783f27c4e32663"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ingolyrio/sounds/184690/"
+author = "ingolyrio"
+# Variety (bucket_hollow): A big bucket dropped on a hard floor several times.
+[[file]]
+path = "audio/foley/feeding/yolande180138_bucket_hollow_445692.ogg"
+url = "https://cdn.freesound.org/previews/445/445692_8283059-hq.ogg"
+sha256 = "c16a5d638fdce46bb9cdc9e0308dc72b9557dbb3b73aa26b705698c6a5d2d861"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Yolande180138/sounds/445692/"
+author = "Yolande180138"
+

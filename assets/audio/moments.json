@@ -239,6 +239,121 @@
      "rms": 0.00609
     }
    ]
+  },
+  {
+   "species": "whistle_impressed",
+   "calls": [
+    "whistle_impressed"
+   ],
+   "file": "audio/foley/moments/iamandygoddard_whistle_impressed_393528.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.85,
+     "end": 1.9,
+     "rms": 0.168243
+    },
+    {
+     "start": 3.8,
+     "end": 4.9,
+     "rms": 0.111559
+    },
+    {
+     "start": 7.0,
+     "end": 8.05,
+     "rms": 0.130209
+    },
+    {
+     "start": 10.1,
+     "end": 11.3,
+     "rms": 0.176181
+    },
+    {
+     "start": 12.7,
+     "end": 13.8,
+     "rms": 0.148461
+    },
+    {
+     "start": 16.7,
+     "end": 17.9,
+     "rms": 0.219412
+    },
+    {
+     "start": 20.7,
+     "end": 21.9,
+     "rms": 0.174644
+    }
+   ]
+  },
+  {
+   "species": "whistle_impressed",
+   "calls": [
+    "whistle_impressed"
+   ],
+   "file": "audio/foley/moments/alexkandrell_whistle_impressed_168416.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.2,
+     "rms": 0.089078
+    },
+    {
+     "start": 2.7,
+     "end": 3.8,
+     "rms": 0.081432
+    },
+    {
+     "start": 4.95,
+     "end": 5.8,
+     "rms": 0.072429
+    }
+   ]
+  },
+  {
+   "species": "whistle_impressed",
+   "calls": [
+    "whistle_impressed"
+   ],
+   "file": "audio/foley/moments/vrymaa_whistle_impressed_797586.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 1.15,
+     "rms": 0.120023
+    },
+    {
+     "start": 1.7,
+     "end": 2.5,
+     "rms": 0.12138
+    },
+    {
+     "start": 3.15,
+     "end": 4.0,
+     "rms": 0.134318
+    },
+    {
+     "start": 4.65,
+     "end": 5.1,
+     "rms": 0.11093
+    },
+    {
+     "start": 5.8,
+     "end": 6.5,
+     "rms": 0.105894
+    },
+    {
+     "start": 7.15,
+     "end": 7.85,
+     "rms": 0.09716
+    },
+    {
+     "start": 8.15,
+     "end": 8.7,
+     "rms": 0.14803
+    }
+   ]
   }
  ]
 }

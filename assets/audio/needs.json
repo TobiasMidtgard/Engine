@@ -615,6 +615,21 @@
      "rms": 0.042121
     }
    ]
+  },
+  {
+   "species": "shiver_m",
+   "calls": [
+    "shiver_m"
+   ],
+   "file": "audio/foley/needs/littlerobotsoundfactory_shiver_m_270506.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.25,
+     "rms": 0.033044
+    }
+   ]
   }
  ]
 }

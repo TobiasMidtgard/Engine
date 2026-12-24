@@ -125,6 +125,51 @@
      "rms": 0.00904
     }
    ]
+  },
+  {
+   "species": "duck_takeoff",
+   "calls": [
+    "duck_takeoff"
+   ],
+   "file": "audio/foley/wings/wavjunction_com_duck_takeoff_456770.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 6.8,
+     "end": 9.3,
+     "rms": 0.007543
+    },
+    {
+     "start": 9.3,
+     "end": 11.9,
+     "rms": 0.015939
+    },
+    {
+     "start": 11.9,
+     "end": 14.5,
+     "rms": 0.008666
+    }
+   ]
+  },
+  {
+   "species": "duck_takeoff",
+   "calls": [
+    "duck_takeoff"
+   ],
+   "file": "audio/foley/wings/lolamadeus_duck_takeoff_179340.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 2.9,
+     "rms": 0.031828
+    },
+    {
+     "start": 5.5,
+     "end": 7.3,
+     "rms": 0.029716
+    }
+   ]
   }
  ]
 }
