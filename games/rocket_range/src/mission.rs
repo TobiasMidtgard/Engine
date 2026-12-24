@@ -28,7 +28,9 @@
 //! rails, which feel Earth, Moon and Sun together.
 
 use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 
+use crate::artemis::{self, DroRef, a1};
 use crate::entry::EntryGuidance;
 use engine::prelude::*;
 use engine::world::Gravity;
@@ -91,13 +93,21 @@ pub enum Aim {
     Along { body: usize, sign: f64 },
     /// Gain `dv` (inertial) against `body`, from the velocity at ignition.
     Gain { body: usize, dv: DVec3 },
+    /// Push along `dv`'s direction, held fixed (inertial), for its size (with
+    /// [`Cutoff::Flown`]): a burn through a close pass, where the velocity turns by degrees
+    /// while it lasts and a gain measured from the velocity at ignition would chase the
+    /// Moon's pull, or a small burn far out where no one body's conic holds the coast.
+    Hold { body: usize, dv: DVec3 },
 }
 
 impl Aim {
     /// The body the burn is aimed against.
     pub fn body(&self) -> usize {
         match *self {
-            Aim::Lambert { body, .. } | Aim::Along { body, .. } | Aim::Gain { body, .. } => body,
+            Aim::Lambert { body, .. }
+            | Aim::Along { body, .. }
+            | Aim::Gain { body, .. }
+            | Aim::Hold { body, .. } => body,
         }
     }
 }
@@ -109,6 +119,8 @@ pub enum Cutoff {
     Gained,
     /// The orbit round the body is bound with its high point at most this far from the center.
     ApoapsisBelow(f64),
+    /// The orbit's low point is at least this far from the center.
+    PeriapsisAbove(f64),
     /// The orbital energy against the body reaches this, J/kg.
     EnergyAbove(f64),
     /// The engines have given the planned speed (thrust over mass, summed), held along the
@@ -182,9 +194,40 @@ enum Task {
     SeparateSm { at: f64 },
     /// Wait for the top of the air.
     Entry { at: f64 },
+    /// Artemis: drop the core stage and arm the upper stage's engine.
+    SeparateCore { at: f64 },
+    /// Artemis: plan the perigee raise at the first orbit's high point.
+    PlanPrm { at: f64 },
+    /// Artemis: plan the way out to the DRO (the translunar injection for the flyby that
+    /// leads there).
+    PlanWayOut { at: f64 },
+    /// Artemis: plan the outbound powered flyby before the pass.
+    PlanOpf { at: f64 },
+    /// Artemis: a correction toward the DRO's insertion point.
+    CorrectToDri { at: f64, name: &'static str },
+    /// Artemis: plan the DRO insertion.
+    PlanDri { at: f64 },
+    /// Artemis: plan the way home (the departure from the DRO and the return flyby).
+    PlanDrd { at: f64 },
+    /// Artemis: plan the return powered flyby before the pass.
+    PlanRpf { at: f64 },
 }
 
 impl Task {
+    /// Planning it takes seconds to a minute and more (the searches round the flybys and the
+    /// DRO): done off the frame, the ship coasting at real time till it is ready.
+    fn heavy(&self) -> bool {
+        matches!(
+            self,
+            Task::PlanWayOut { .. }
+                | Task::PlanOpf { .. }
+                | Task::CorrectToDri { .. }
+                | Task::PlanDri { .. }
+                | Task::PlanDrd { .. }
+                | Task::PlanRpf { .. }
+        )
+    }
+
     /// When it comes due (space clock).
     fn at(&self) -> f64 {
         match self {
@@ -197,7 +240,15 @@ impl Task {
             | Task::PlanTei { at }
             | Task::CorrectHome { at, .. }
             | Task::SeparateSm { at }
-            | Task::Entry { at } => *at,
+            | Task::Entry { at }
+            | Task::SeparateCore { at }
+            | Task::PlanPrm { at }
+            | Task::PlanWayOut { at }
+            | Task::PlanOpf { at }
+            | Task::CorrectToDri { at, .. }
+            | Task::PlanDri { at }
+            | Task::PlanDrd { at }
+            | Task::PlanRpf { at } => *at,
         }
     }
 }
@@ -209,6 +260,8 @@ pub enum MoonPhase {
     Parking,
     ToMoon,
     LunarOrbit,
+    /// Artemis: in the distant retrograde orbit round the Moon.
+    Dro,
     Home,
     /// Through Earth's air, the capsule flying its lift to the splash point
     /// ([`crate::entry::EntryGuidance`]).
@@ -263,6 +316,8 @@ pub struct MoonMission {
     pub landing: Option<crate::entry::Landing>,
     pub burns: Vec<BurnRecord>,
     pub notes: Vec<String>,
+    /// When each note was made (space clock).
+    pub noted_at: Vec<f64>,
     /// When the next real-time event is (the warp slows down for it).
     pub next_at: f64,
     queue: VecDeque<Task>,
@@ -275,6 +330,43 @@ pub struct MoonMission {
     seen: Option<Seen>,
     /// The burn held at ignition until the ship has turned to it.
     held: Option<&'static str>,
+    /// Artemis I's way, when this is that flight (else Apollo 8's).
+    pub artemis: Option<ArtemisTrip>,
+    /// How far from the entry interface to come down, m, and the ranges the entry guidance
+    /// may pick from to put the splash in open sea.
+    pub entry_range_m: (f64, f64, f64),
+    /// Plan on the frame, however long it takes (tests: the same flight every run), instead
+    /// of on a thread beside it.
+    pub wait_for_plans: bool,
+    /// A plan being worked out on a thread.
+    pending: Option<Pending>,
+}
+
+/// What Artemis I's planning keeps between its steps.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ArtemisTrip {
+    /// The DRO aimed at.
+    pub dro: Option<DroRef>,
+    /// When the insertion comes (as now planned), and the departure.
+    pub t_dri: f64,
+    pub t_drd: f64,
+    /// The entry interface aimed at (the flight's own).
+    pub t_ei: f64,
+}
+
+/// A plan worked out on a thread: the mission as the planner left it, and the tasks after.
+type Planned = (MoonMission, Result<Vec<Task>, String>);
+
+#[derive(Clone)]
+struct Pending {
+    what: String,
+    slot: Arc<Mutex<Option<Planned>>>,
+}
+
+impl std::fmt::Debug for Pending {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Pending({})", self.what)
+    }
 }
 
 impl Default for MoonMission {
@@ -298,6 +390,7 @@ impl Default for MoonMission {
             landing: None,
             burns: Vec::new(),
             notes: Vec::new(),
+            noted_at: Vec::new(),
             next_at: f64::NEG_INFINITY,
             queue: VecDeque::from([Task::PlanTli]),
             active: None,
@@ -305,11 +398,40 @@ impl Default for MoonMission {
             pass_side: None,
             seen: None,
             held: None,
+            artemis: None,
+            entry_range_m: (ENTRY_RANGE_M, ENTRY_RANGES_M.0, ENTRY_RANGES_M.1),
+            wait_for_plans: false,
+            pending: None,
         }
     }
 }
 
 impl MoonMission {
+    /// Artemis I from its first orbit (the core stage still on, its engines just cut off):
+    /// the core stage's separation, the perigee raise, the translunar injection, the
+    /// outbound flyby, the DRO, the way home past the Moon and the skip entry.
+    pub fn artemis_i() -> Self {
+        Self {
+            perilune_m: a1::OPF_HEIGHT_M,
+            // Worked out for the flight's entry at the way home's plan.
+            entry_perigee_m: 57.7e3,
+            entry_range_m: (a1::EI_RANGE_M, 2_900.0 * 1_852.0, 3_500.0 * 1_852.0),
+            artemis: Some(ArtemisTrip {
+                t_ei: artemis::utc(a1::EI_UTC),
+                ..Default::default()
+            }),
+            queue: VecDeque::from([Task::SeparateCore {
+                at: f64::NEG_INFINITY,
+            }]),
+            ..Default::default()
+        }
+    }
+
+    /// A plan is being worked out (what).
+    pub fn planning(&self) -> Option<&str> {
+        self.pending.as_ref().map(|p| p.what.as_str())
+    }
+
     /// The burn being flown now: its name and when it lit.
     pub fn burning(&self) -> Option<(&'static str, f64)> {
         self.active.as_ref().map(|a| (a.spec.name, a.record.ignite))
@@ -332,8 +454,15 @@ impl MoonMission {
 
     /// What comes next and when (space clock).
     pub fn next_event(&self) -> Option<(String, f64)> {
+        if let Some(p) = &self.pending {
+            return Some((format!("{} (working it out)", p.what), self.next_at));
+        }
         let task = self.queue.front()?;
-        let what = match task {
+        Some((self.next_event_of(task), task.at()))
+    }
+
+    fn next_event_of(&self, task: &Task) -> String {
+        match task {
             Task::PlanTli => "plan the translunar injection".to_string(),
             Task::Burn(b) => b.name.to_string(),
             Task::Separate { .. } => "separation".into(),
@@ -345,12 +474,29 @@ impl MoonMission {
             Task::PlanTei { .. } => "plan the burn home".into(),
             Task::SeparateSm { .. } => "service module separation".into(),
             Task::Entry { .. } => "entry interface".into(),
-        };
-        Some((what, task.at()))
+            Task::SeparateCore { .. } => "core stage separation".into(),
+            Task::PlanPrm { .. } => "plan the perigee raise".into(),
+            Task::PlanWayOut { .. } => "plan the way out to the DRO".into(),
+            Task::PlanOpf { .. } => "plan the outbound powered flyby".into(),
+            Task::CorrectToDri { name, .. } => format!("{name} (correction)"),
+            Task::PlanDri { .. } => "plan the DRO insertion".into(),
+            Task::PlanDrd { .. } => "plan the way home".into(),
+            Task::PlanRpf { .. } => "plan the return powered flyby".into(),
+        }
+    }
+
+    /// Seconds since the first note that says `what` was made, at `t`.
+    pub fn since_note(&self, what: &str, t: f64) -> Option<f64> {
+        self.notes
+            .iter()
+            .zip(&self.noted_at)
+            .find(|(n, _)| n.contains(what))
+            .map(|(_, at)| t - at)
     }
 
     fn note(&mut self, t: f64, s: String) {
         engine::core::log::info!("moon trip, {:.2} d: {s}", t / engine_space::DAY);
+        self.noted_at.push(t);
         self.notes
             .push(format!("{:.4} d: {s}", t / engine_space::DAY));
     }
@@ -384,15 +530,22 @@ impl TripBodies {
 /// Put this on a rocket on the pad with its ascent guidance: once in orbit, it flies on to
 /// the Moon ([`MoonMission`] takes over).
 #[derive(Component, Debug, Clone, Copy, Default)]
-pub struct MoonAfterOrbit;
+pub struct MoonAfterOrbit {
+    /// Fly Artemis I's way ([`MoonMission::artemis_i`]) instead of Apollo 8's.
+    pub artemis: bool,
+}
 
-fn after_orbit(mut commands: Commands, q: Query<(Entity, &AscentGuidance), With<MoonAfterOrbit>>) {
-    for (e, g) in &q {
+fn after_orbit(mut commands: Commands, q: Query<(Entity, &AscentGuidance, &MoonAfterOrbit)>) {
+    for (e, g, after) in &q {
         if g.phase == engine_vehicles::rocket::AscentPhase::Orbit {
             commands
                 .entity(e)
                 .remove::<MoonAfterOrbit>()
-                .insert(MoonMission::default());
+                .insert(if after.artemis {
+                    MoonMission::artemis_i()
+                } else {
+                    MoonMission::default()
+                });
         }
     }
 }
@@ -535,6 +688,75 @@ fn end_of(legs: &[Leg]) -> Option<(usize, DVec3, DVec3, f64)> {
     Some((l.body, r, v, l.end))
 }
 
+/// The body to reckon a coast from: the Moon inside its sphere of influence, else Earth.
+fn near(
+    b: &TripBodies,
+    t: f64,
+    earth_rv: (DVec3, DVec3),
+    moon_rv: (DVec3, DVec3),
+) -> (usize, (DVec3, DVec3)) {
+    if moon_rv.0.length() < trip::bodies_at(&b.list, t)[b.moon].soi_m {
+        (b.moon, moon_rv)
+    } else {
+        (b.earth, earth_rv)
+    }
+}
+
+/// The translunar injection's burn for `plan` out of `park`, `burn` seconds long, steered
+/// at the point `round` degrees on along the planned path.
+fn tli_spec(b: &TripBodies, park: &Conic, plan: &MoonTransfer, burn: f64) -> BurnSpec {
+    // Steer at a point most of the way out along the planned path, not at the Moon: the
+    // Moon lies nearly straight across Earth from the burn, where Lambert's path loses its
+    // plane (a few degrees before 180°, the Moon a quarter degree out of the parking orbit's
+    // plane asked for 6.7 km/s instead of 3.2). Apollo's point is 160° round from the
+    // burn's middle.
+    let (r1, v0) = park.state_at(plan.burn.at);
+    let v1 = v0 + plan.burn.dv;
+    let after = Conic::new(r1, v1, b.list[b.earth].mu, plan.burn.at);
+    let mut arrive = plan.burn.at;
+    let mut point = r1;
+    while r1.angle_between(point) < 160f64.to_radians() && arrive < plan.arrive {
+        arrive += 30.0;
+        point = after.state_at(arrive).0;
+    }
+    BurnSpec {
+        name: "TLI",
+        ignite: plan.burn.at - 0.5 * burn,
+        aim: Aim::Lambert {
+            body: b.earth,
+            point,
+            arrive,
+            normal: r1.cross(v1),
+        },
+        cutoff: Cutoff::Gained,
+        planned_dv: plan.burn.dv.length(),
+        rcs: false,
+    }
+}
+
+/// Artemis I's translunar injection: along the velocity, centred on the planned point, until
+/// the orbit holds the planned energy. The upper stage pushes 0.19 g, so the burn lasts
+/// some 19 minutes and sweeps 60° round Earth; a Lambert aim chased from ignition tipped the
+/// push under the horizon in the burn's second half (the perigee fell to 28 km) and ran
+/// the stage dry 300 m/s short. Along the velocity loses least to gravity, and the
+/// corrections on the way out put the pass back where it was planned.
+fn artemis_tli_spec(b: &TripBodies, park: &Conic, plan: &MoonTransfer, burn: f64) -> BurnSpec {
+    let mu = b.list[b.earth].mu;
+    let (r1, v0) = park.state_at(plan.burn.at);
+    let v1 = v0 + plan.burn.dv;
+    BurnSpec {
+        name: "TLI",
+        ignite: plan.burn.at - 0.5 * burn,
+        aim: Aim::Along {
+            body: b.earth,
+            sign: 1.0,
+        },
+        cutoff: Cutoff::EnergyAbove(0.5 * v1.length_squared() - mu / r1.length()),
+        planned_dv: plan.burn.dv.length(),
+        rcs: false,
+    }
+}
+
 /// Plans the next task when it comes due. Returns the tasks to queue after it.
 #[allow(clippy::too_many_arguments)]
 fn plan(
@@ -579,35 +801,411 @@ fn plan(
                     (plan.perilune.t - plan.burn.at) / 3600.0
                 ),
             );
-            // Steer at a point most of the way out along the planned path (160° round), not at
-            // the Moon:
-            // the Moon lies nearly straight across Earth from the burn, where Lambert's
-            // path loses its plane (a few degrees before 180°, the Moon a quarter degree out
-            // of the parking orbit's plane asked for 6.7 km/s instead of 3.2).
-            let (r1, v0) = park.state_at(plan.burn.at);
-            let v1 = v0 + plan.burn.dv;
-            let after = Conic::new(r1, v1, b.list[earth].mu, plan.burn.at);
-            let mut arrive = plan.burn.at;
-            let mut point = r1;
-            while r1.angle_between(point) < 160f64.to_radians() && arrive < plan.arrive {
-                arrive += 30.0;
-                point = after.state_at(arrive).0;
-            }
-            let spec = BurnSpec {
-                name: "TLI",
-                ignite: plan.burn.at - 0.5 * burn,
-                aim: Aim::Lambert {
-                    body: earth,
-                    point,
-                    arrive,
-                    normal: r1.cross(v1),
-                },
-                cutoff: Cutoff::Gained,
-                planned_dv: dv,
-                rcs: false,
-            };
+            let spec = tli_spec(b, &park, &plan, burn);
             m.tli = Some(plan);
             Ok(vec![Task::Burn(spec)])
+        }
+        Task::PlanPrm { .. } => {
+            let (r, v) = earth_rv;
+            let mu = b.list[earth].mu;
+            let o = Conic::new(r, v, mu, t);
+            let period = o.period().ok_or("not in orbit")?;
+            let high = next_apsis(&o, t + LEAD_S, period, false);
+            let (ra, va) = o.state_at(high);
+            let ra = ra.length();
+            let rp = b.list[earth].radius_m + a1::RAISED_LOW_M;
+            let want = (mu * (2.0 / ra - 2.0 / (ra + rp))).sqrt();
+            let dv = (want - va.length()).max(0.0);
+            let burn = burn_time(rocket, dv);
+            m.note(
+                t,
+                format!(
+                    "perigee raise planned: {dv:.1} m/s ({burn:.0} s) at the high point, {:.0} km \
+                     up, in {:.0} min",
+                    (ra - b.list[earth].radius_m) / 1e3,
+                    (high - t) / 60.0
+                ),
+            );
+            Ok(vec![Task::Burn(BurnSpec {
+                name: "PRM",
+                ignite: high - 0.5 * burn,
+                aim: Aim::Along {
+                    body: earth,
+                    sign: 1.0,
+                },
+                cutoff: Cutoff::PeriapsisAbove(rp),
+                planned_dv: dv,
+                rcs: false,
+            })])
+        }
+        Task::PlanWayOut { .. } => {
+            let mut art = m.artemis.clone().ok_or("not Artemis")?;
+            let (r, v) = earth_rv;
+            let park = Conic::new(r, v, b.list[earth].mu, t);
+            let (t_dri, t_drd) = (artemis::utc(a1::DRI_UTC), artemis::utc(a1::DRD_UTC));
+            let dro = artemis::dro_reference(
+                &b.list,
+                earth,
+                moon,
+                0.5 * (t_dri + t_drd),
+                a1::FARTHEST_M,
+                0.5 * (t_drd - t_dri),
+            )
+            .ok_or("no DRO")?;
+            let lead = 0.5 * burn_time(rocket, 3_000.0) + LEAD_S + 300.0;
+            let out = artemis::plan_way_out(
+                &b.list,
+                earth,
+                moon,
+                &park,
+                t + lead,
+                artemis::utc(a1::OPF_PASS_UTC),
+                m.perilune_m,
+                &dro,
+            )
+            .ok_or("no way out to the DRO")?;
+            let plan = out.tli.clone();
+            let dv = plan.burn.dv.length();
+            let burn = burn_time(rocket, dv);
+            let (mp, mv) = trip::moon_state(&b.list, earth, moon, plan.perilune.t);
+            let n = mp.cross(mv).normalize();
+            m.pass_side = Some((plan.perilune.position.dot(n), n));
+            m.planned_pass = Some(plan.perilune);
+            m.note(
+                t,
+                format!(
+                    "TLI planned: {dv:.0} m/s at {:.0} s ({burn:.0} s burn), pass {:.1} km in \
+                     {:.1} d, turned {:.0}° from retrograde; flyby burn {:.0} m/s, DRO \
+                     insertion {:.0} m/s {:.1} d after it",
+                    plan.burn.at - t,
+                    plan.perilune.height_m / 1e3,
+                    (plan.perilune.t - plan.burn.at) / 86_400.0,
+                    out.turn.to_degrees(),
+                    out.opf.dv.length(),
+                    out.dri.dv.length(),
+                    (out.t_dri - plan.perilune.t) / 86_400.0
+                ),
+            );
+            let spec = artemis_tli_spec(b, &park, &plan, burn);
+            if spec.ignite < t + LEAD_S {
+                return Err("the translunar injection's time has gone by".into());
+            }
+            art.dro = Some(dro);
+            art.t_dri = out.t_dri;
+            art.t_drd = dro.drd.0;
+            m.artemis = Some(art);
+            m.tli = Some(plan);
+            Ok(vec![Task::Burn(spec)])
+        }
+        Task::PlanOpf { .. } => {
+            let mut art = m.artemis.clone().ok_or("not Artemis")?;
+            let dro = art.dro.ok_or("no DRO")?;
+            let tp0 = m.planned_pass.map(|p| p.t).ok_or("no planned pass")?;
+            let (body, (r, v)) = near(b, t, earth_rv, moon_rv);
+            let from = Conic::new(r, v, b.list[body].mu, t);
+            let (tp, rp, vp) = artemis::pass_state(&b.list, earth, moon, body, &from, tp0)
+                .ok_or("no pass of the Moon")?;
+            let pass = Pass {
+                t: tp,
+                height_m: rp.length() - r_moon,
+                position: rp,
+                floor: false,
+            };
+            m.flown_pass = Some(pass);
+            let coast = Conic::new(rp, vp, mu_m, tp);
+            let opf = artemis::plan_opf(&b.list, earth, moon, &coast, &dro)
+                .ok_or("no flyby burn to the DRO")?;
+            let aim = artemis::dri_aim(&b.list, moon, &dro).ok_or("no DRO aim")?;
+            if let Some((t_dri, _)) = artemis::nearest_in_turning(
+                &b.list,
+                earth,
+                moon,
+                &opf.legs,
+                aim,
+                dro.dri.0,
+                artemis::DRI_SLACK_S,
+            ) {
+                art.t_dri = t_dri;
+            }
+            let dv = opf.dv.length();
+            let burn = burn_time(rocket, dv);
+            m.note(
+                t,
+                format!(
+                    "arriving {:.1} km over the Moon in {:.0} min at {:.0} m/s; outbound \
+                     powered flyby {dv:.1} m/s ({burn:.0} s), {:.0}° off the velocity; DRO \
+                     insertion in {:.2} d",
+                    pass.height_m / 1e3,
+                    (tp - t) / 60.0,
+                    vp.length(),
+                    opf.dv.angle_between(vp).to_degrees(),
+                    (art.t_dri - tp) / 86_400.0
+                ),
+            );
+            m.artemis = Some(art);
+            Ok(vec![Task::Burn(BurnSpec {
+                name: "OPF",
+                ignite: tp - 0.5 * burn,
+                aim: Aim::Hold {
+                    body: moon,
+                    dv: opf.dv,
+                },
+                cutoff: Cutoff::Flown,
+                planned_dv: dv,
+                rcs: false,
+            })])
+        }
+        Task::CorrectToDri { name, .. } => {
+            let mut art = m.artemis.clone().ok_or("not Artemis")?;
+            let dro = art.dro.ok_or("no DRO")?;
+            let ignite = t + LEAD_S;
+            let (body0, (r, v)) = near(b, t, earth_rv, moon_rv);
+            let legs = ahead(b, body0, r, v, t, ignite);
+            let (body, r, v, _) = end_of(&legs).ok_or("no coast")?;
+            let coast = Conic::new(r, v, b.list[body].mu, ignite);
+            let Some(fix) =
+                artemis::plan_to_dri(&b.list, earth, moon, &coast, body, &dro, art.t_dri)
+            else {
+                m.note(
+                    t,
+                    format!("{name}: no correction found; left to the insertion"),
+                );
+                return Ok(vec![]);
+            };
+            let aim = artemis::dri_aim(&b.list, moon, &dro).ok_or("no DRO aim")?;
+            let near_at = artemis::nearest_in_turning(
+                &b.list,
+                earth,
+                moon,
+                &fix.legs,
+                aim,
+                art.t_dri,
+                artemis::DRI_SLACK_S,
+            );
+            let dv = fix.dv.length();
+            m.note(
+                t,
+                format!(
+                    "{name}: {dv:.2} m/s{}{}",
+                    near_at.map_or(String::new(), |(_, d)| format!(
+                        ", passing {:.0} km from the insertion point",
+                        d.length() / 1e3
+                    )),
+                    if dv < TRIM_BELOW_MS {
+                        " (skipped)"
+                    } else if dv < SKIP_BELOW_MS {
+                        " (on the attitude thrusters)"
+                    } else {
+                        ""
+                    }
+                ),
+            );
+            if let Some((t_dri, _)) = near_at {
+                art.t_dri = t_dri;
+            }
+            m.artemis = Some(art);
+            retime(m);
+            if dv < TRIM_BELOW_MS {
+                return Ok(vec![]);
+            }
+            Ok(vec![Task::Burn(BurnSpec {
+                name,
+                ignite,
+                aim: Aim::Hold { body, dv: fix.dv },
+                cutoff: Cutoff::Flown,
+                planned_dv: dv,
+                rcs: dv < SKIP_BELOW_MS,
+            })])
+        }
+        Task::PlanDri { .. } => {
+            let art = m.artemis.clone().ok_or("not Artemis")?;
+            let dro = art.dro.ok_or("no DRO")?;
+            let (body, (r, v)) = near(b, t, earth_rv, moon_rv);
+            let from = Conic::new(r, v, b.list[body].mu, t);
+            let legs = predict(
+                &b.list,
+                body,
+                from,
+                art.t_dri + artemis::DRI_SLACK_S + 3_600.0,
+                6,
+            );
+            let aim = artemis::dri_aim(&b.list, moon, &dro).ok_or("no DRO aim")?;
+            let (t_at, off) = artemis::nearest_in_turning(
+                &b.list,
+                earth,
+                moon,
+                &legs,
+                aim,
+                art.t_dri,
+                artemis::DRI_SLACK_S,
+            )
+            .ok_or("no way to the DRO")?;
+            let t_at = t_at.max(t + LEAD_S + 600.0);
+            let (ra, va) = artemis::moon_state_on(&b.list, earth, moon, body, &from, t_at)
+                .ok_or("no state at the insertion")?;
+            let push = artemis::plan_dri(&b.list, moon, ra, va, t_at, Some(&dro))
+                .ok_or("no DRO insertion")?;
+            let dv = push.dv.length();
+            let burn = burn_time(rocket, dv);
+            m.note(
+                t,
+                format!(
+                    "DRO insertion planned: {dv:.1} m/s ({burn:.0} s) in {:.0} min, {:.0} km \
+                     from the Moon and {:.0} km off the reference point; the far crossing \
+                     {:.0} km out",
+                    (t_at - t) / 60.0,
+                    ra.length() / 1e3,
+                    off.length() / 1e3,
+                    push.crossing.r.length() / 1e3
+                ),
+            );
+            Ok(vec![Task::Burn(BurnSpec {
+                name: "DRI",
+                ignite: (t_at - 0.5 * burn).max(t + LEAD_S),
+                aim: Aim::Hold {
+                    body: moon,
+                    dv: push.dv,
+                },
+                cutoff: Cutoff::Flown,
+                planned_dv: dv,
+                rcs: dv < SKIP_BELOW_MS,
+            })])
+        }
+        Task::PlanDrd { .. } => {
+            let mut art = m.artemis.clone().ok_or("not Artemis")?;
+            let dro = art.dro.ok_or("no DRO")?;
+            let (body, (r, v)) = near(b, t, earth_rv, moon_rv);
+            let from = Conic::new(r, v, b.list[body].mu, t);
+            // Leave where the reference orbit leaves (in the frame turning with the Moon),
+            // not at its time: the orbit flown runs ahead of it or behind.
+            let t_drd = artemis::drd_time(&b.list, earth, moon, body, &from, &dro)
+                .unwrap_or(art.t_drd)
+                .max(t + LEAD_S + 900.0);
+            art.t_drd = t_drd;
+            m.artemis = Some(art.clone());
+            let (rq, vq) = artemis::moon_state_on(&b.list, earth, moon, body, &from, t_drd)
+                .ok_or("no state at the departure")?;
+            let coast = Conic::new(rq, vq, mu_m, t_drd);
+            if std::env::var_os("ARTEMIS_DUMP_DRD").is_some() {
+                eprintln!(
+                    "DRD_STATE={:.6e},{:.6e},{:.6e},{:.9e},{:.9e},{:.9e},{:.3}",
+                    rq.x, rq.y, rq.z, vq.x, vq.y, vq.z, t_drd
+                );
+            }
+            let perigee = artemis::perigee_for(
+                b.list[earth].mu,
+                b.list[earth].radius_m,
+                a1::EI_HEIGHT_M,
+                a1::EI_SPEED_MPS,
+                a1::EI_GAMMA_DEG,
+            );
+            let home = artemis::plan_way_home(
+                &b.list,
+                earth,
+                moon,
+                &coast,
+                moon,
+                artemis::utc(a1::RPF_UTC) + 0.5 * a1::RPF_BURN_S,
+                a1::RPF_HEIGHT_M,
+                perigee,
+                art.t_ei,
+                None,
+            )
+            .ok_or("no way home from the DRO")?;
+            let (tp, rp, _) = home.pass;
+            let (mp, mv) = trip::moon_state(&b.list, earth, moon, tp);
+            let n = mp.cross(mv).normalize();
+            m.perilune_m = a1::RPF_HEIGHT_M;
+            m.entry_perigee_m = perigee;
+            m.pass_side = Some((rp.dot(n), n));
+            m.planned_pass = Some(Pass {
+                t: tp,
+                height_m: rp.length() - r_moon,
+                position: rp,
+                floor: false,
+            });
+            if let Some(l) = home.rpf.legs.last() {
+                m.planned_entry = Some((l.end, perigee));
+            }
+            let dv = home.drd.dv.length();
+            let burn = burn_time(rocket, dv);
+            m.note(
+                t,
+                format!(
+                    "way home planned: DRO departure {dv:.1} m/s ({burn:.0} s) in {:.0} min; \
+                     past the Moon {:.0} km up in {:.1} d; return powered flyby {:.0} m/s; \
+                     home with the vacuum perigee {:.1} km up",
+                    (t_drd - t) / 60.0,
+                    (rp.length() - r_moon) / 1e3,
+                    (tp - t_drd) / 86_400.0,
+                    home.rpf.dv.length(),
+                    perigee / 1e3
+                ),
+            );
+            Ok(vec![Task::Burn(BurnSpec {
+                name: "DRD",
+                ignite: (t_drd - 0.5 * burn).max(t + LEAD_S),
+                aim: Aim::Hold {
+                    body: moon,
+                    dv: home.drd.dv,
+                },
+                cutoff: Cutoff::Flown,
+                planned_dv: dv,
+                rcs: dv < SKIP_BELOW_MS,
+            })])
+        }
+        Task::PlanRpf { .. } => {
+            let art = m.artemis.clone().ok_or("not Artemis")?;
+            let tp0 = m.planned_pass.map(|p| p.t).ok_or("no planned pass")?;
+            let (body, (r, v)) = near(b, t, earth_rv, moon_rv);
+            let from = Conic::new(r, v, b.list[body].mu, t);
+            let (tp, rp, vp) = artemis::pass_state(&b.list, earth, moon, body, &from, tp0)
+                .ok_or("no pass of the Moon")?;
+            let pass = Pass {
+                t: tp,
+                height_m: rp.length() - r_moon,
+                position: rp,
+                floor: false,
+            };
+            m.flown_pass = Some(pass);
+            let coast = Conic::new(rp, vp, mu_m, tp);
+            let rpf = artemis::plan_rpf(
+                &b.list,
+                earth,
+                moon,
+                &coast,
+                m.entry_perigee_m,
+                art.t_ei,
+                None,
+            )
+            .ok_or("no return flyby burn")?;
+            if let Some(l) = rpf.legs.last() {
+                m.planned_entry = Some((l.end, m.entry_perigee_m));
+            }
+            let dv = rpf.dv.length();
+            let burn = burn_time(rocket, dv);
+            m.note(
+                t,
+                format!(
+                    "arriving {:.1} km over the Moon in {:.0} min at {:.0} m/s; return powered \
+                     flyby {dv:.1} m/s ({burn:.0} s), home in {:.2} d",
+                    pass.height_m / 1e3,
+                    (tp - t) / 60.0,
+                    vp.length(),
+                    m.planned_entry.map_or(0.0, |e| (e.0 - tp) / 86_400.0)
+                ),
+            );
+            Ok(vec![Task::Burn(BurnSpec {
+                name: "RPF",
+                ignite: tp - 0.5 * burn,
+                aim: Aim::Hold {
+                    body: moon,
+                    dv: rpf.dv,
+                },
+                cutoff: Cutoff::Flown,
+                planned_dv: dv,
+                rcs: false,
+            })])
         }
         Task::CorrectToMoon { name, .. } => {
             let (r, v) = earth_rv;
@@ -808,11 +1406,20 @@ fn plan(
                     }
                 ),
             );
+            // The arrival as now foreseen, with the separation and the entry moved to it: a
+            // correction of a couple of m/s two days out moves it by tens of minutes, and
+            // Artemis's crew module once met the air before the entry was due.
+            if let Some(l) = fix.legs.last() {
+                let shift = m.planned_entry.map_or(0.0, |e| l.end - e.0);
+                m.planned_entry = Some((l.end, target));
+                for task in m.queue.iter_mut() {
+                    if let Task::SeparateSm { at } | Task::Entry { at } = task {
+                        *at += shift;
+                    }
+                }
+            }
             if dv < TRIM_BELOW_MS {
                 return Ok(vec![]);
-            }
-            if let Some(l) = fix.legs.last() {
-                m.planned_entry = Some((l.end, target));
             }
             Ok(vec![Task::Burn(BurnSpec {
                 name,
@@ -823,9 +1430,11 @@ fn plan(
                 rcs: dv < SKIP_BELOW_MS,
             })])
         }
-        Task::Burn(_) | Task::Separate { .. } | Task::SeparateSm { .. } | Task::Entry { .. } => {
-            Ok(vec![])
-        }
+        Task::Burn(_)
+        | Task::Separate { .. }
+        | Task::SeparateSm { .. }
+        | Task::Entry { .. }
+        | Task::SeparateCore { .. } => Ok(vec![]),
     }
 }
 
@@ -835,10 +1444,18 @@ fn retime(m: &mut MoonMission) {
     let Some(p) = m.planned_pass else {
         return;
     };
+    let t_dri = m.artemis.as_ref().map(|a| a.t_dri);
     for task in m.queue.iter_mut() {
         match task {
             Task::PlanLoi { at } => *at = p.t - 3600.0,
             Task::CorrectToMoon { at, name: "MCC-2" } => *at = p.t - 8.0 * 3600.0,
+            Task::CorrectToMoon {
+                at,
+                name: "OTC-3" | "RTC-2",
+            } => *at = p.t - 10.0 * 3600.0,
+            Task::PlanOpf { at } | Task::PlanRpf { at } => *at = p.t - 1.5 * 3600.0,
+            Task::PlanDri { at } => *at = t_dri.unwrap_or(*at) - 1.5 * 3600.0,
+            Task::CorrectToDri { at, name: "OTC-5" } => *at = t_dri.unwrap_or(*at) - 12.0 * 3600.0,
             _ => {}
         }
     }
@@ -847,10 +1464,16 @@ fn retime(m: &mut MoonMission) {
 
 /// The first periapsis passage of `o` at or after `t`.
 fn next_periapsis(o: &Conic, t: f64, period: f64) -> f64 {
+    next_apsis(o, t, period, true)
+}
+
+/// The first periapsis (`low`) or apoapsis passage of `o` at or after `t`.
+fn next_apsis(o: &Conic, t: f64, period: f64, low: bool) -> f64 {
+    let sign = if low { 1.0 } else { -1.0 };
     // Radial speed goes from negative to positive at the low point.
     let radial = |s: f64| {
         let (r, v) = o.state_at(s);
-        r.dot(v)
+        sign * r.dot(v)
     };
     let n = 64;
     let mut a = t;
@@ -878,6 +1501,90 @@ fn next_periapsis(o: &Conic, t: f64, period: f64) -> f64 {
 /// What follows a burn's cut-off.
 fn after_burn(m: &mut MoonMission, name: &str, t: f64, b: &TripBodies) -> Vec<Task> {
     match name {
+        "PRM" => vec![Task::PlanWayOut { at: t + 120.0 }],
+        "TLI" if m.artemis.is_some() => {
+            m.phase = MoonPhase::ToMoon;
+            let pass = m.planned_pass.map_or(t + 5.0 * 86_400.0, |p| p.t);
+            vec![
+                // Orion away from the spent stage, then its engine armed.
+                Task::Separate { at: t + 600.0 },
+                Task::CorrectToMoon {
+                    at: t + 6.0 * 3600.0,
+                    name: "OTC-1",
+                },
+                Task::CorrectToMoon {
+                    at: t + 2.0 * 86_400.0,
+                    name: "OTC-2",
+                },
+                Task::CorrectToMoon {
+                    at: pass - 10.0 * 3600.0,
+                    name: "OTC-3",
+                },
+                Task::PlanOpf {
+                    at: pass - 1.5 * 3600.0,
+                },
+            ]
+        }
+        "OPF" => {
+            let t_dri = m.artemis.as_ref().map_or(t + 4.0 * 86_400.0, |a| a.t_dri);
+            vec![
+                Task::CorrectToDri {
+                    at: t + 86_400.0,
+                    name: "OTC-4",
+                },
+                Task::CorrectToDri {
+                    at: t_dri - 12.0 * 3600.0,
+                    name: "OTC-5",
+                },
+                Task::PlanDri {
+                    at: t_dri - 1.5 * 3600.0,
+                },
+            ]
+        }
+        "DRI" => {
+            m.phase = MoonPhase::Dro;
+            let t_drd = m.artemis.as_ref().map_or(t + 6.0 * 86_400.0, |a| a.t_drd);
+            vec![Task::PlanDrd {
+                at: (t_drd - 1.5 * 3600.0).max(t + 600.0),
+            }]
+        }
+        "DRD" => {
+            m.phase = MoonPhase::Home;
+            let pass = m.planned_pass.map_or(t + 4.0 * 86_400.0, |p| p.t);
+            vec![
+                Task::CorrectToMoon {
+                    at: t + 1.5 * 86_400.0,
+                    name: "RTC-1",
+                },
+                Task::CorrectToMoon {
+                    at: pass - 10.0 * 3600.0,
+                    name: "RTC-2",
+                },
+                Task::PlanRpf {
+                    at: pass - 1.5 * 3600.0,
+                },
+            ]
+        }
+        "RPF" => {
+            let home = m.planned_entry.map_or(t + 6.0 * 86_400.0, |e| e.0);
+            vec![
+                Task::CorrectHome {
+                    at: t + 1.5 * 86_400.0,
+                    name: "RTC-3",
+                },
+                Task::CorrectHome {
+                    at: t + 4.0 * 86_400.0,
+                    name: "RTC-4",
+                },
+                Task::CorrectHome {
+                    at: home - 6.0 * 3600.0,
+                    name: "RTC-5",
+                },
+                // The crew module leaves the service module 20 minutes before the air.
+                Task::SeparateSm { at: home - 1_200.0 },
+                Task::Entry { at: home - 600.0 },
+            ]
+        }
         "TLI" => {
             m.phase = MoonPhase::ToMoon;
             let pass = m.planned_pass.map_or(t + 3.0 * 86_400.0, |p| p.t);
@@ -937,9 +1644,16 @@ const SEA_AROUND_M: f64 = 15_000.0;
 /// How far along the track to come down (planet-local `up` at the entry interface, `along`
 /// the track): Apollo 8's range when the planet has no ground drawn, else the range nearest
 /// to it that puts the splash point in open sea, and Apollo 8's when none does.
-fn splash_range(up: DVec3, along: DVec3, radius: f64, ground: Option<&PlanetTerrain>) -> f64 {
+fn splash_range(
+    up: DVec3,
+    along: DVec3,
+    radius: f64,
+    ground: Option<&PlanetTerrain>,
+    ranges: (f64, f64, f64),
+) -> f64 {
+    let (nominal, lo, hi) = ranges;
     let Some(ground) = ground else {
-        return ENTRY_RANGE_M;
+        return nominal;
     };
     let side = up.cross(along).normalize();
     let at = |range: f64| {
@@ -953,16 +1667,13 @@ fn splash_range(up: DVec3, along: DVec3, radius: f64, ground: Option<&PlanetTerr
     };
     let step = 5.0 * 1_852.0;
     for k in 0..200 {
-        for range in [
-            ENTRY_RANGE_M + k as f64 * step,
-            ENTRY_RANGE_M - k as f64 * step,
-        ] {
-            if (ENTRY_RANGES_M.0..=ENTRY_RANGES_M.1).contains(&range) && at(range) {
+        for range in [nominal + k as f64 * step, nominal - k as f64 * step] {
+            if (lo..=hi).contains(&range) && at(range) {
                 return range;
             }
         }
     }
-    ENTRY_RANGE_M
+    nominal
 }
 
 /// The ships on a trip, as [`fly`] steers them.
@@ -1047,12 +1758,39 @@ fn fly(
         }
         let m = &mut *m;
 
+        // A plan being worked out beside the frame: coast at real time till it is ready, then
+        // take the mission as the planner left it (but for what the frames since have seen).
+        if let Some(p) = &m.pending {
+            let done = p.slot.lock().ok().and_then(|mut s| s.take());
+            controls.throttle = 0.0;
+            rocket.translate = 0.0;
+            let Some((mut copy, result)) = done else {
+                m.next_at = t;
+                continue;
+            };
+            copy.seen = m.seen;
+            copy.mapped_at = m.mapped_at;
+            copy.pending = None;
+            *m = copy;
+            match result {
+                Ok(next) => {
+                    for n in next.into_iter().rev() {
+                        m.queue.push_front(n);
+                    }
+                    sort(&mut m.queue);
+                }
+                Err(why) => m.fail(t, why),
+            }
+            continue;
+        }
+
         // A burn in progress.
         if let Some(mut a) = m.active.take() {
             let (body, rv) = match a.spec.aim {
-                Aim::Lambert { body, .. } | Aim::Along { body, .. } | Aim::Gain { body, .. } => {
-                    (body, if body == b.moon { moon_rv } else { earth_rv })
-                }
+                Aim::Lambert { body, .. }
+                | Aim::Along { body, .. }
+                | Aim::Gain { body, .. }
+                | Aim::Hold { body, .. } => (body, if body == b.moon { moon_rv } else { earth_rv }),
             };
             let (r, v) = rv;
             let mu = b.list[body].mu;
@@ -1081,6 +1819,10 @@ fn fly(
                     }
                 }
                 Aim::Along { sign, .. } => (v.normalize() * sign, f64::INFINITY),
+                Aim::Hold { dv, .. } => (
+                    dv.normalize(),
+                    (a.spec.planned_dv - a.record.flown_dv).max(0.0),
+                ),
                 Aim::Gain { dv, .. } => {
                     let start = *a.start_v.get_or_insert(v);
                     let g = start + dv - v;
@@ -1108,6 +1850,8 @@ fn fly(
                 Cutoff::Gained if rcs => left <= 0.002,
                 Cutoff::Gained => left <= spool,
                 Cutoff::ApoapsisBelow(ra) => o.energy() < 0.0 && o.apoapsis() <= ra,
+                Cutoff::PeriapsisAbove(rp) => o.periapsis() >= rp,
+                Cutoff::Flown if rcs => a.spec.planned_dv - a.record.flown_dv <= 0.002,
                 Cutoff::EnergyAbove(en) => o.energy() >= en,
                 Cutoff::Flown => a.spec.planned_dv - a.record.flown_dv <= spool,
             };
@@ -1240,7 +1984,8 @@ fn fly(
                 let (body, (r, v)) = match spec.aim {
                     Aim::Lambert { body, .. }
                     | Aim::Along { body, .. }
-                    | Aim::Gain { body, .. } => {
+                    | Aim::Gain { body, .. }
+                    | Aim::Hold { body, .. } => {
                         (body, if body == b.moon { moon_rv } else { earth_rv })
                     }
                 };
@@ -1259,7 +2004,7 @@ fn fly(
                     )
                     .map_or(v.normalize(), |(v1, _)| (v1 - v).normalize()),
                     Aim::Along { sign, .. } => v.normalize() * sign,
-                    Aim::Gain { dv, .. } => dv.normalize(),
+                    Aim::Gain { dv, .. } | Aim::Hold { dv, .. } => dv.normalize(),
                 };
                 let want = point(
                     &mut rocket,
@@ -1363,12 +2108,29 @@ fn fly(
                 rocket.stage_requests += 2;
                 m.note(
                     t,
-                    "capsule and service module away from the third stage".into(),
+                    if m.artemis.is_some() {
+                        "Orion away from the upper stage".into()
+                    } else {
+                        "capsule and service module away from the third stage".into()
+                    },
                 );
             }
             Task::SeparateSm { .. } => {
                 rocket.stage_requests += 1;
-                m.note(t, "service module away from the capsule".into());
+                m.note(
+                    t,
+                    if m.artemis.is_some() {
+                        "crew module away from the service module".into()
+                    } else {
+                        "service module away from the capsule".into()
+                    },
+                );
+            }
+            Task::SeparateCore { .. } => {
+                rocket.stage_requests += 1;
+                m.note(t, "core stage away; the upper stage's engine armed".into());
+                m.queue.push_front(Task::PlanPrm { at: t + 30.0 });
+                sort(&mut m.queue);
             }
             Task::Entry { .. } => {
                 let (r, v) = earth_rv;
@@ -1389,8 +2151,9 @@ fn fly(
                             v.length()
                         ),
                     );
-                    // Aim the splash Apollo 8's range on (1 292 nmi over the ground) along the
-                    // track the capsule is on over the turning Earth.
+                    // Aim the splash the flight's range on (Apollo 8's 1 292 nmi over the
+                    // ground, Artemis I's skip 3 177) along the track the capsule is on over
+                    // the turning Earth.
                     if let Some(earth) = space.body("Earth") {
                         let to_body = earth.orientation.inverse();
                         let re = to_body * r;
@@ -1401,14 +2164,16 @@ fn fly(
                             .iter()
                             .find(|(n, _)| n.as_str() == "Earth")
                             .map(|(_, g)| g);
-                        let range = splash_range(up, along, earth.radius_m, ground);
+                        let range =
+                            splash_range(up, along, earth.radius_m, ground, m.entry_range_m);
                         let reach = range / earth.radius_m;
                         let d = up * reach.cos() + along * reach.sin();
                         let (lat, lon) = (d.y.asin().to_degrees(), d.x.atan2(d.z).to_degrees());
                         m.entry_target = Some((lat, lon));
-                        commands
-                            .entity(e)
-                            .insert(EntryGuidance::new("Earth", lat, lon));
+                        let mut guidance = EntryGuidance::new("Earth", lat, lon);
+                        // Orion's skip steers from the first touch of the air.
+                        guidance.steer_from_air = m.artemis.is_some();
+                        commands.entity(e).insert(guidance);
                         m.note(
                             t,
                             format!(
@@ -1435,6 +2200,22 @@ fn fly(
                         &gravity,
                     );
                 }
+            }
+            task if task.heavy() && !m.wait_for_plans => {
+                let mut copy = m.clone();
+                copy.pending = None;
+                let slot: Arc<Mutex<Option<Planned>>> = Arc::new(Mutex::new(None));
+                let out = slot.clone();
+                let (bodies, ship, job) = ((*b).clone(), rocket.clone(), task.clone());
+                std::thread::spawn(move || {
+                    let r = plan(&mut copy, &job, &bodies, &ship, t, earth_rv, moon_rv);
+                    if let Ok(mut s) = out.lock() {
+                        *s = Some((copy, r));
+                    }
+                });
+                let what = m.next_event_of(task);
+                m.pending = Some(Pending { what, slot });
+                m.next_at = t;
             }
             task => match plan(m, task, &b, &rocket, t, earth_rv, moon_rv) {
                 Ok(next) => {

@@ -6,6 +6,7 @@
 //! headless proof runs; the game adds cameras, the HUD and the map on top.
 
 pub mod apollo;
+pub mod artemis;
 pub mod cape;
 pub mod crew_return;
 pub mod entry;

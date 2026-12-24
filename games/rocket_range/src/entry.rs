@@ -44,6 +44,8 @@ const PREDICT_END_M: f64 = 4_000.0;
 const PLAN_END_MPS: f64 = 1_500.0;
 /// ... which is this, radians.
 const PLAN_LAST_RAD: f64 = 0.7;
+/// A skip entry's plan reaches its last bank by this speed, m/s: the skip's top.
+const SKIP_PLAN_END_MPS: f64 = 7_600.0;
 /// Below this speed against the air the lift's side is chosen by where it lands, m/s.
 const LATE_MPS: f64 = 2_000.0;
 /// ... and turned over only to land at least this much nearer, m ...
@@ -262,6 +264,8 @@ pub struct BankPlan {
     pub now: f64,
     pub last: f64,
     pub speed: f64,
+    /// The speed where `last` is reached, m/s ([`PLAN_END_MPS`] unless the guide says).
+    pub end: f64,
 }
 
 impl BankPlan {
@@ -271,15 +275,16 @@ impl BankPlan {
             now: bank,
             last: bank.abs(),
             speed: 0.0,
+            end: PLAN_END_MPS,
         }
     }
 
     /// The bank at a speed.
     pub fn at(&self, speed: f64) -> f64 {
-        if self.speed <= PLAN_END_MPS {
+        if self.speed <= self.end {
             return self.now;
         }
-        let s = ((self.speed - speed) / (self.speed - PLAN_END_MPS)).clamp(0.0, 1.0);
+        let s = ((self.speed - speed) / (self.speed - self.end)).clamp(0.0, 1.0);
         let side = if self.now < 0.0 { -1.0 } else { 1.0 };
         side * (self.now.abs() + (self.last - self.now.abs()) * s)
     }
@@ -381,6 +386,11 @@ pub struct BankGuide {
     /// Widens the crossrange corridor (1: Apollo's from the Moon). A slower entry from Mars
     /// orbit gets a narrow one by speed alone and reverses too often: MSL flew three.
     pub corridor_scale: f64,
+    /// Steer the range from the first touch of the air, as Orion's guidance does (a 1.5 s
+    /// initial roll, then energy management down through the first dip) instead of holding
+    /// lift up until the plunge is over as Apollo did. A skip entry needs it: held lift up,
+    /// Orion pulled out at 63 km still at 10.7 km/s, and no bank afterwards kept it in.
+    pub steer_from_air: bool,
 }
 
 impl BankGuide {
@@ -400,6 +410,7 @@ impl BankGuide {
             measured: 0.0,
             prebank: 0.0,
             corridor_scale: 1.0,
+            steer_from_air: false,
         }
     }
 
@@ -437,6 +448,15 @@ impl BankGuide {
             now: bank,
             last: PLAN_LAST_RAD,
             speed: v.length(),
+            // A skip's plan: the bank in the first dip sets the range, and the final entry,
+            // from the top of the skip at about 7.5 km/s, is planned with the lift well up
+            // (planned at the end of the whole entry, the bank held through the second
+            // plunge came out at 115° and the capsule felt 11 g).
+            end: if self.steer_from_air {
+                SKIP_PLAN_END_MPS
+            } else {
+                PLAN_END_MPS
+            },
         }
     }
 
@@ -586,7 +606,9 @@ impl BankGuide {
                 self.bank_target = self.prebank;
                 // Apollo held lift up until it pulled out of the plunge; MSL held its prebank
                 // only until the air pushed at 0.2 g, then steered its range from there.
-                let begun = if self.prebank != 0.0 {
+                let begun = if self.steer_from_air {
+                    true
+                } else if self.prebank != 0.0 {
                     self.model.drag(r, v) >= PREBANK_END_DRAG
                 } else {
                     climb > -PULLED_OUT_MPS
@@ -669,6 +691,8 @@ pub struct EntryGuidance {
     pub prebank: f64,
     /// [`BankGuide::corridor_scale`].
     pub corridor_scale: f64,
+    /// [`BankGuide::steer_from_air`].
+    pub steer_from_air: bool,
     /// Seconds since guidance started.
     pub t: f64,
     pub guide: Option<BankGuide>,
@@ -696,6 +720,7 @@ impl EntryGuidance {
             end_mach: 0.0,
             prebank: 0.0,
             corridor_scale: 1.0,
+            steer_from_air: false,
             t: 0.0,
             guide: None,
             log: Vec::new(),
@@ -818,6 +843,7 @@ pub fn entry_system(
             let mut guide = BankGuide::new(model, target);
             guide.side = 1.0;
             guide.prebank = eg.prebank;
+            guide.steer_from_air = eg.steer_from_air;
             guide.corridor_scale = eg.corridor_scale;
             eg.guide = Some(guide);
             rocket.max_rate_deg_s = rocket.max_rate_deg_s.max(20.0);

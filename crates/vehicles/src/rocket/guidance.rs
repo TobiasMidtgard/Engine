@@ -1006,14 +1006,6 @@ fn solve_steering(
         m: stages[0].mass_kg,
     };
     let total: f64 = stages.iter().map(|s| s.burn_s).sum();
-    let mut x = if warm.t_go > 0.0 && warm.converged {
-        [warm.a, warm.b, warm.t_go]
-    } else {
-        // Start from flying level and the time the speed still to gain would take.
-        let dv = (target.vt - start.vt).max(10.0);
-        let a0 = stages[0].thrust_n / start.m;
-        [0.1, -0.001, (dv / a0).min(total * 0.98).max(5.0)]
-    };
     let scale = [1_000.0, 10.0, 10.0];
     let miss = |x: [f64; 3]| -> [f64; 3] {
         let end = predict(start, body.mu, stages, x[0], x[1], x[2]);
@@ -1023,50 +1015,81 @@ fn solve_steering(
             (end.vt - target.vt) / scale[2],
         ]
     };
-    let mut m = miss(x);
-    for _ in 0..12 {
-        let norm = m.iter().map(|v| v * v).sum::<f64>().sqrt();
-        if norm < 0.05 {
-            break;
-        }
-        let steps = [1e-4, 1e-6, 0.25];
-        let mut jac = [[0.0; 3]; 3];
-        for j in 0..3 {
-            let mut xp = x;
-            xp[j] += steps[j];
-            let mp = miss(xp);
-            for i in 0..3 {
-                jac[i][j] = (mp[i] - m[i]) / steps[j];
-            }
-        }
-        let Some(dx) = solve3(jac, [-m[0], -m[1], -m[2]]) else {
-            break;
-        };
-        // Damped step: shrink until the miss gets smaller.
-        let mut lambda = 1.0;
-        let mut improved = false;
-        for _ in 0..6 {
-            let mut xn = [
-                x[0] + dx[0] * lambda,
-                x[1] + dx[1] * lambda,
-                x[2] + dx[2] * lambda,
-            ];
-            xn[2] = xn[2].clamp(1.0, total);
-            xn[0] = xn[0].clamp(-2.0, 2.0);
-            xn[1] = xn[1].clamp(-0.05, 0.05);
-            let mn = miss(xn);
-            if mn.iter().map(|v| v * v).sum::<f64>().sqrt() < norm {
-                x = xn;
-                m = mn;
-                improved = true;
+    let newton = |mut x: [f64; 3]| -> ([f64; 3], [f64; 3]) {
+        let mut m = miss(x);
+        for _ in 0..12 {
+            let norm = m.iter().map(|v| v * v).sum::<f64>().sqrt();
+            if norm < 0.05 {
                 break;
             }
-            lambda *= 0.5;
+            let steps = [1e-4, 1e-6, 0.25];
+            let mut jac = [[0.0; 3]; 3];
+            for j in 0..3 {
+                let mut xp = x;
+                xp[j] += steps[j];
+                let mp = miss(xp);
+                for i in 0..3 {
+                    jac[i][j] = (mp[i] - m[i]) / steps[j];
+                }
+            }
+            let Some(dx) = solve3(jac, [-m[0], -m[1], -m[2]]) else {
+                break;
+            };
+            // Damped step: shrink until the miss gets smaller.
+            let mut lambda = 1.0;
+            let mut improved = false;
+            for _ in 0..6 {
+                let mut xn = [
+                    x[0] + dx[0] * lambda,
+                    x[1] + dx[1] * lambda,
+                    x[2] + dx[2] * lambda,
+                ];
+                xn[2] = xn[2].clamp(1.0, total);
+                xn[0] = xn[0].clamp(-2.0, 2.0);
+                xn[1] = xn[1].clamp(-0.05, 0.05);
+                let mn = miss(xn);
+                if mn.iter().map(|v| v * v).sum::<f64>().sqrt() < norm {
+                    x = xn;
+                    m = mn;
+                    improved = true;
+                    break;
+                }
+                lambda *= 0.5;
+            }
+            if !improved {
+                break;
+            }
         }
-        if !improved {
-            break;
+        (x, m)
+    };
+    let size = |m: &[f64; 3]| m.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let (x, m) = if warm.t_go > 0.0 && warm.converged {
+        newton([warm.a, warm.b, warm.t_go])
+    } else {
+        // Cold: from flying near level and the time the speed still to gain would take,
+        // and from steeper starts too: a stage that pushes little more than its weight
+        // (SLS's core after the boosters go, 1.06 g) has to climb hard first, and Newton's
+        // method from level never finds that.
+        let dv = (target.vt - start.vt).max(10.0);
+        let a0 = stages[0].thrust_n / start.m;
+        let t0 = (dv / a0).min(total * 0.98).max(5.0);
+        let mut best = newton([0.1, -0.001, t0]);
+        if size(&best.1) >= 0.05 {
+            for (a, b, f) in [
+                (0.3, -0.001, 0.9),
+                (0.5, -0.002, 0.9),
+                (0.7, -0.003, 0.9),
+                (0.5, -0.001, 1.0),
+                (0.9, -0.004, 0.95),
+            ] {
+                let tried = newton([a, b, (t0 * f).min(total * 0.98)]);
+                if size(&tried.1) < size(&best.1) {
+                    best = tried;
+                }
+            }
         }
-    }
+        best
+    };
     let norm = m.iter().map(|v| v * v).sum::<f64>().sqrt();
     Steering {
         a: x[0],

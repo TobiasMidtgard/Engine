@@ -185,6 +185,31 @@ pub fn plan_moon_transfer(
     height_m: f64,
     retrograde: bool,
 ) -> Option<MoonTransfer> {
+    plan_moon_transfer_in(
+        bodies,
+        planet,
+        moon,
+        parking,
+        from,
+        height_m,
+        retrograde,
+        (2.9 * crate::DAY, 3.2 * crate::DAY),
+    )
+}
+
+/// As [`plan_moon_transfer`], with flight times from `tof.0` to `tof.1` seconds (Artemis I
+/// took five days: a slower, cheaper way out than Apollo's).
+#[allow(clippy::too_many_arguments)]
+pub fn plan_moon_transfer_in(
+    bodies: &[CelestialBody],
+    planet: usize,
+    moon: usize,
+    parking: &Conic,
+    from: f64,
+    height_m: f64,
+    retrograde: bool,
+    tof: (f64, f64),
+) -> Option<MoonTransfer> {
     let mu = bodies[planet].mu;
     let period = parking.period()?;
     let normal = parking.position.cross(parking.velocity);
@@ -194,7 +219,7 @@ pub fn plan_moon_transfer(
         lambert(mu, r1, aim, tof, normal).map_or(f64::INFINITY, |(v1, _)| (v1 - v0).length())
     };
     // Grid, then a pattern search narrowing round the best.
-    let (tof_lo, tof_hi) = (2.9 * crate::DAY, 3.2 * crate::DAY);
+    let (tof_lo, tof_hi) = tof;
     let mut best = (f64::INFINITY, from, tof_lo);
     for i in 0..240 {
         let t = from + 2.0 * period * i as f64 / 240.0;
@@ -250,6 +275,158 @@ pub fn plan_moon_transfer(
     };
     // The height of the pass against the offset: low (or into the ground) near the center,
     // missing the moon's sphere far off. Bracket, then regula falsi (Illinois).
+    let height = |offset: f64| -> f64 {
+        match shoot(offset) {
+            Some((_, _, _, Some(p))) => p.height_m - height_m,
+            _ => f64::INFINITY,
+        }
+    };
+    let (mut a, mut b) = (0.0, 4_000e3);
+    let (mut fa, mut fb) = (height(a), height(b));
+    while fb < 0.0 && b < 60_000e3 {
+        (a, fa) = (b, fb);
+        b *= 1.5;
+        fb = height(b);
+    }
+    if fa > 0.0 || fb < 0.0 {
+        return None;
+    }
+    let mut side = 0;
+    for _ in 0..60 {
+        let m = if fb.is_finite() {
+            (a * fb - b * fa) / (fb - fa)
+        } else {
+            0.5 * (a + b)
+        };
+        let fm = height(m);
+        if fm.abs() < 1.0 || (b - a) < 0.01 {
+            a = m;
+            break;
+        }
+        if fm < 0.0 {
+            (a, fa) = (m, fm);
+            if side == -1 {
+                fb *= 0.5;
+            }
+            side = -1;
+        } else {
+            (b, fb) = (m, fm);
+            if side == 1 {
+                fa *= 0.5;
+            }
+            side = 1;
+        }
+    }
+    let (aim, v1, legs, pass) = shoot(a)?;
+    Some(MoonTransfer {
+        burn: Burn {
+            at,
+            body: planet,
+            dv: v1 - v0,
+            legs,
+        },
+        aim,
+        arrive,
+        perilune: pass?,
+    })
+}
+
+/// A translunar injection out of `parking` (round `planet`) at or after `from` that passes
+/// `moon` at `height_m` at about `arrive`, the pass turned `turn` radians round the way in
+/// from the retrograde one in the moon's orbit plane (π: prograde; ±π/2: over a pole): for
+/// a flyby aimed somewhere beyond the moon, where the side it passes on counts. The burn is
+/// the cheapest two-body (Lambert) one to the moon's center for that arrival in the next
+/// two turns; then the aim moves off the center until the pass comes down to the height.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_moon_flyby(
+    bodies: &[CelestialBody],
+    planet: usize,
+    moon: usize,
+    parking: &Conic,
+    from: f64,
+    arrive: f64,
+    height_m: f64,
+    turn: f64,
+) -> Option<MoonTransfer> {
+    let mu = bodies[planet].mu;
+    let period = parking.period()?;
+    let normal = parking.position.cross(parking.velocity);
+    let (moon_then, moon_v) = moon_state(bodies, planet, moon, arrive);
+    let cost = |t: f64| -> f64 {
+        let (r1, v0) = parking.state_at(t);
+        lambert(mu, r1, moon_then, arrive - t, normal)
+            .map_or(f64::INFINITY, |(v1, _)| (v1 - v0).length())
+    };
+    let mut best = (f64::INFINITY, from);
+    for i in 0..480 {
+        let t = from + 2.0 * period * i as f64 / 480.0;
+        let c = cost(t);
+        if c < best.0 {
+            best = (c, t);
+        }
+    }
+    let mut dt = period / 480.0;
+    while dt > 0.5 {
+        let mut moved = false;
+        for a in [dt, -dt] {
+            let t = best.1 + a;
+            if t < from {
+                continue;
+            }
+            let c = cost(t);
+            if c < best.0 {
+                best = (c, t);
+                moved = true;
+            }
+        }
+        if !moved {
+            dt *= 0.5;
+        }
+    }
+    let at = best.1;
+    let tof = arrive - at;
+    let (r1, _) = parking.state_at(at);
+    let (_, v_arrive) = lambert(mu, r1, moon_then, tof, normal)?;
+    let rel = (v_arrive - moon_v).normalize();
+    let moon_normal = moon_then.cross(moon_v).normalize();
+    let retro = -rel.cross(moon_normal).normalize();
+    let across = retro * turn.cos() + rel.cross(retro) * turn.sin();
+    aim_off_moon(
+        bodies, planet, moon, parking, at, arrive, moon_then, across, height_m,
+    )
+}
+
+/// The translunar injection at `at` from `parking` aimed `offset` meters along `across` off
+/// the moon's center at `arrive` that passes it `height_m` up.
+#[allow(clippy::too_many_arguments)]
+fn aim_off_moon(
+    bodies: &[CelestialBody],
+    planet: usize,
+    moon: usize,
+    parking: &Conic,
+    at: f64,
+    arrive: f64,
+    moon_then: DVec3,
+    across: DVec3,
+    height_m: f64,
+) -> Option<MoonTransfer> {
+    let mu = bodies[planet].mu;
+    let normal = parking.position.cross(parking.velocity);
+    let tof = arrive - at;
+    let (r1, v0) = parking.state_at(at);
+    let shoot = |offset: f64| {
+        let aim = moon_then + across * offset;
+        let (v1, _) = lambert(mu, r1, aim, tof, normal)?;
+        let legs = predict(
+            bodies,
+            planet,
+            Conic::new(r1, v1, mu, at),
+            arrive + crate::DAY,
+            3,
+        );
+        let pass = pass_of(bodies, &legs, moon);
+        Some((aim, v1, legs, pass))
+    };
     let height = |offset: f64| -> f64 {
         match shoot(offset) {
             Some((_, _, _, Some(p))) => p.height_m - height_m,

@@ -1730,6 +1730,10 @@ fn burn_direction(a: &mut Flying, r: DVec3, v: DVec3, mu: f64, t: f64) -> (DVec3
             None => (a.last_dir, 0.0),
         },
         Aim::Along { sign, .. } => (v.normalize() * sign, f64::INFINITY),
+        Aim::Hold { dv, .. } => (
+            dv.normalize_or(a.last_dir),
+            (a.spec.planned_dv - a.record.flown_dv).max(0.0),
+        ),
         Aim::Gain { dv, .. } if a.spec.cutoff == Cutoff::Flown => (
             dv.normalize_or(a.last_dir),
             (a.spec.planned_dv - a.record.flown_dv).max(0.0),
@@ -1783,6 +1787,7 @@ pub(crate) fn step_burn(
         Cutoff::Gained if rcs => left <= 0.0005,
         Cutoff::Gained => left <= spool,
         Cutoff::ApoapsisBelow(ra) => o.energy() < 0.0 && o.apoapsis() <= ra,
+        Cutoff::PeriapsisAbove(rp) => o.periapsis() >= rp,
         Cutoff::EnergyAbove(en) => o.energy() >= en,
         Cutoff::Flown => left <= spool,
     };
@@ -1883,7 +1888,7 @@ pub(crate) fn turn_for(
         } => engine_space::maneuver::lambert(mu, r, point, arrive - t, normal)
             .map_or(v.normalize(), |(v1, _)| (v1 - v).normalize()),
         Aim::Along { sign, .. } => v.normalize() * sign,
-        Aim::Gain { dv, .. } => dv.normalize(),
+        Aim::Gain { dv, .. } | Aim::Hold { dv, .. } => dv.normalize(),
     };
     let want = crate::mission::point(
         rocket,

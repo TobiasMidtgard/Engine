@@ -27,6 +27,7 @@
 //! <dir>` brings it home from the station to the ground by the range.
 
 mod ariane_mesh;
+mod artemis_mesh;
 mod atlas_mesh;
 mod camera;
 mod film;
@@ -59,6 +60,8 @@ pub const JUNO_PICK: usize = 6;
 pub const STARSHIP_PICK: usize = 7;
 /// Where the Ariane 5 ECA carrying the James Webb Space Telescope stands.
 pub const WEBB_PICK: usize = 8;
+/// Where SLS with Orion (Artemis I) stands, on mobile launcher 1 at pad 39B.
+pub const SLS_PICK: usize = 9;
 
 /// The rocket the range flies now, and the list to pick from.
 #[derive(Resource)]
@@ -95,6 +98,8 @@ impl Range {
                 rocket_range::webb::DEFAULT_APOAPSIS_M,
                 rocket_range::webb::AZIMUTH_DEG,
             )
+        } else if self.pick == SLS_PICK {
+            rocket_range::artemis::sls_ascent()
         } else if self.crew() {
             rocket_range::rendezvous::crew_ascent()
         } else if self.crafts[self.pick].is_some() {
@@ -188,6 +193,8 @@ fn main() {
                 shuttle_mesh::dress_shuttle,
                 shuttle_mesh::runway_dressing,
                 shuttle_mesh::pad_39a,
+                artemis_mesh::dress_sls,
+                artemis_mesh::pad_39b,
             ),
         )
         .add_systems(
@@ -199,6 +206,7 @@ fn main() {
                 starship_mesh::arms_motion,
                 webb_mesh::webb_motion,
                 shuttle_mesh::shuttle_motion,
+                artemis_mesh::solar_wing_motion,
                 starship_site,
             ),
         )
@@ -253,7 +261,12 @@ fn main() {
         )
         .add_systems(
             PostUpdate,
-            (camera::follow, camera::haze_table, camera::fill_lamp)
+            (
+                camera::follow,
+                camera::haze_table,
+                camera::sky_in_space,
+                camera::fill_lamp,
+            )
                 .chain()
                 .after(engine_space::SpacePlaced)
                 .before(UpdateSet::Propagate),
@@ -288,6 +301,7 @@ fn range() -> Range {
             rocket_range::juno::atlas_juno_design(),
             rocket_range::starship::starship_design(),
             rocket_range::webb::ariane_webb_design(),
+            rocket_range::artemis::sls_design(),
         ],
         crafts: vec![
             None,
@@ -295,6 +309,7 @@ fn range() -> Range {
             None,
             None,
             Some(crew),
+            None,
             None,
             None,
             None,
@@ -564,6 +579,9 @@ fn controls(
         } else if window && range.pick == JUNO_PICK {
             // Juno's launch, 5 August 2011 at 16:25 UTC.
             clock.seconds = rocket_range::juno::launch_t() - 60.0;
+        } else if window && range.pick == SLS_PICK {
+            // Artemis I's day, 16 November 2022 (the engine's Moon flies it at 15:58 UTC).
+            clock.seconds = rocket_range::artemis::launch_t() - 60.0;
         } else if window && range.pick == WEBB_PICK {
             // Webb's day, 25 December 2021 (its launch was 12:20 UTC; the plan's hour here).
             clock.seconds = webb_plan
@@ -631,7 +649,7 @@ fn controls(
         if rocket.clamped {
             commands.entity(ship).insert((
                 AscentGuidance::circular(range.target_m, range.azimuth_deg),
-                MoonAfterOrbit,
+                MoonAfterOrbit::default(),
             ));
         } else {
             commands.entity(ship).insert(MoonMission::default());
@@ -668,6 +686,11 @@ fn controls(
                     launch_t: clock.seconds,
                 },
             ));
+        } else if range.pick == SLS_PICK && rocket.clamped {
+            // Artemis I: the climb, then the trip to the distant retrograde orbit and home.
+            commands
+                .entity(ship)
+                .insert((range.guidance(), MoonAfterOrbit { artemis: true }));
         } else if range.pick == WEBB_PICK && rocket.clamped {
             // To L2: the climb straight onto the way out, then the trip.
             let (apo, az) = webb_plan.as_ref().map_or(
@@ -825,11 +848,14 @@ fn starship_site(
     site: Query<Entity, With<rocket_range::starship::StarshipSite>>,
     mut service: Query<&mut Transform, With<ServiceTower>>,
     shuttles: Query<(), With<rocket_range::shuttle::ShuttleFlight>>,
+    rockets: Query<&Rocket>,
 ) {
     let picked = range.pick == STARSHIP_PICK;
-    // The other rockets' service tower steps aside (under the ground) for Starship's own, and
-    // for the Shuttle's (pad 39A's towers, `shuttle_mesh::pad_39a`).
-    let y = if picked || !shuttles.is_empty() {
+    // The other rockets' service tower steps aside (under the ground) for Starship's own, for
+    // the Shuttle's (pad 39A's towers, `shuttle_mesh::pad_39a`) and for SLS's (mobile
+    // launcher 1, `artemis_mesh::pad_39b`).
+    let sls = rockets.iter().any(|r| r.design.name.starts_with("SLS"));
+    let y = if picked || !shuttles.is_empty() || sls {
         -1_000.0
     } else {
         60.0

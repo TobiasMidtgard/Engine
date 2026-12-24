@@ -82,6 +82,7 @@ pub struct Film {
     apollo: bool,
     /// Filming STS-133: Discovery's climb to orbit and her landing day.
     shuttle: bool,
+    artemis: bool,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -203,6 +204,7 @@ impl Film {
         let webb = args.iter().any(|a| a == "--film-webb");
         let apollo = args.iter().any(|a| a == "--film-apollo");
         let shuttle = args.iter().any(|a| a == "--film-shuttle");
+        let artemis = args.iter().any(|a| a == "--film-artemis");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -216,6 +218,7 @@ impl Film {
                 || a == "--film-webb"
                 || a == "--film-apollo"
                 || a == "--film-shuttle"
+                || a == "--film-artemis"
         })?;
         Some(Film {
             home,
@@ -226,6 +229,7 @@ impl Film {
             webb,
             apollo,
             shuttle,
+            artemis,
             on_pad: 0,
             moon,
             landing,
@@ -261,7 +265,10 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.shuttle {
+        if self.artemis {
+            app.insert_resource(self)
+                .add_systems(Update, run_artemis.after(rocket_range::mission::warp));
+        } else if self.shuttle {
             app.insert_resource(self).add_systems(Update, run_shuttle);
         } else if self.apollo {
             app.insert_resource(self)
@@ -609,7 +616,7 @@ fn run_moon(
                 max_accel_g: 4.0,
                 ..AscentGuidance::circular(range.target_m, range.azimuth_deg)
             },
-            MoonAfterOrbit,
+            MoonAfterOrbit::default(),
         ));
         range.ship = Some(ship);
         film.windowed = true;
@@ -3727,6 +3734,428 @@ fn run_shuttle(
     if film.waited >= MOON_SETTLE_FRAMES + 2 {
         film.waited = 0;
         film.shot += 1;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
+        view.pair = None;
+    }
+}
+
+// ---------------------------------------------------------------- Artemis I
+
+/// What a picture of Artemis I is taken on: the climb's guidance, then the mission.
+struct ArtemisSeen<'a> {
+    g: Option<&'a AscentGuidance>,
+    m: Option<&'a MoonMission>,
+    /// Space clock, and mission elapsed time (from the liftoff flown).
+    t: f64,
+    met: f64,
+    frames: u64,
+}
+
+impl ArtemisSeen<'_> {
+    fn since(&self, what: &str) -> Option<f64> {
+        let g = self.g?;
+        g.event(what).map(|e| g.elapsed_s - e.sample.t)
+    }
+
+    fn noted(&self, what: &str) -> Option<f64> {
+        self.m?.since_note(what, self.t)
+    }
+
+    fn cut(&self, name: &str) -> Option<f64> {
+        self.m.and_then(|m| cut(m, name)).map(|c| self.t - c)
+    }
+
+    fn burning(&self, name: &str, s: f64) -> bool {
+        self.m.is_some_and(|m| burning_for(m, name, self.t, s))
+    }
+
+    fn entry(&self) -> Option<rocket_range::entry::EntrySample> {
+        self.m.and_then(|m| m.entry_now)
+    }
+}
+
+/// Where a picture of Artemis I is taken from.
+enum ArtemisEye {
+    /// Going with the ship.
+    With(fn(&mut RangeCamera, &mut ViewState)),
+    /// Standing on the ground by the pad at a fixed spot (world, the pad's frame): on the
+    /// land side, between two of the lightning towers.
+    At(DVec3),
+}
+
+struct ArtemisShot {
+    name: &'static str,
+    when: fn(&ArtemisSeen) -> bool,
+    eye: ArtemisEye,
+}
+
+fn artemis_shots() -> Vec<ArtemisShot> {
+    let with = |name, when, view| ArtemisShot {
+        name,
+        when,
+        eye: ArtemisEye::With(view),
+    };
+    let ground = |name, when, x: f64, y: f64, z: f64| ArtemisShot {
+        name,
+        when,
+        eye: ArtemisEye::At(DVec3::new(x, y, z)),
+    };
+    vec![
+        // 16 November 2022, the climb from pad 39B.
+        ground(
+            "x01_sls_on_pad_39b",
+            |s| s.frames > 40 && s.met >= -8.4,
+            -250.0,
+            30.0,
+            67.0,
+        ),
+        ground(
+            "x02_core_stage_engine_start",
+            |s| s.met >= -2.5,
+            -183.0,
+            8.0,
+            49.0,
+        ),
+        ground("x03_liftoff", |s| s.met >= 4.0, -260.0, 6.0, 70.0),
+        ground(
+            "x04_clearing_the_tower",
+            |s| s.met >= 11.0,
+            -1_236.0,
+            25.0,
+            330.0,
+        ),
+        with(
+            "x05_max_q",
+            |s| s.met >= 72.0,
+            |c, v| chase(c, v, 230.0, 2.3, 0.08),
+        ),
+        with(
+            "x06_booster_separation",
+            |s| s.met >= 127.5,
+            |c, v| chase(c, v, 260.0, 1.9, 0.22),
+        ),
+        with(
+            "x07_abort_tower_jettison",
+            |s| s.since("stage 4").is_some_and(|t| t >= 0.6),
+            |c, v| chase(c, v, 150.0, 2.2, 0.12),
+        ),
+        with(
+            "x08_core_stage_cut_off",
+            // The climb's guidance goes at the cut-off, the frame the mission takes over.
+            |s| {
+                s.g.is_some_and(|g| g.phase == AscentPhase::Orbit)
+                    || s.noted("core stage away").is_some()
+            },
+            |c, v| sunlit(c, v, 150.0, 2.4, 0.2),
+        ),
+        with(
+            "x09_core_stage_separation",
+            |s| s.noted("core stage away").is_some_and(|t| t >= 30.0),
+            |c, v| chase(c, v, 110.0, 1.5, 0.3),
+        ),
+        with(
+            "x10_solar_wings_open",
+            |s| s.noted("core stage away").is_some_and(|t| t >= 60.0),
+            |c, v| sunlit(c, v, 32.0, 2.6, 0.2),
+        ),
+        with(
+            "x11_perigee_raise",
+            |s| s.burning("PRM", 12.0),
+            |c, v| chase(c, v, 45.0, 2.5, 0.15),
+        ),
+        with(
+            "x12_tli_burn",
+            |s| s.burning("TLI", 240.0),
+            |c, v| chase(c, v, 48.0, 2.7, 0.18),
+        ),
+        with(
+            "x13_tli_over_the_earth",
+            |s| s.burning("TLI", 800.0),
+            |c, v| chase(c, v, 55.0, 1.3, 0.06),
+        ),
+        with(
+            "x14_orion_separation",
+            |s| s.noted("Orion away").is_some_and(|t| t >= 25.0),
+            |c, v| sunlit(c, v, 30.0, 2.2, 0.25),
+        ),
+        with(
+            "x15_leaving_earth",
+            |s| s.cut("TLI").is_some_and(|t| t >= 6.0 * 3600.0),
+            |c, v| behind(c, v, "Earth", 30.0, 0.25, 0.12),
+        ),
+        with(
+            "x16_map_out",
+            |s| s.cut("TLI").is_some_and(|t| t >= 1.5 * 86_400.0),
+            |c, v| {
+                chase(c, v, 45.0, 0.3, 1.1);
+                v.map = true;
+                c.map_distance_radii = 60.0;
+            },
+        ),
+        with(
+            "x17_moon_ahead",
+            |s| {
+                s.m.is_some_and(|m| {
+                    m.phase == MoonPhase::ToMoon
+                        && m.burns.iter().all(|b| b.name != "OPF")
+                        && m.planned_pass.is_some_and(|p| s.t > p.t - 1_500.0)
+                })
+            },
+            // The Moon was two days from new: coming in from Earth's side Orion saw its night
+            // side, the Sun behind it, and the far side's sunlit edge growing as it came round.
+            |c, v| behind(c, v, "Moon", 28.0, 0.3, 0.1),
+        ),
+        with(
+            "x18_outbound_flyby_burn",
+            |s| s.burning("OPF", 60.0),
+            |c, v| chase(c, v, 30.0, 2.4, 0.2),
+        ),
+        with(
+            "x19_earth_beyond_the_moon",
+            |s| s.cut("OPF").is_some_and(|t| t >= 1_200.0),
+            |c, v| behind(c, v, "Earth", 26.0, 0.18, 0.06),
+        ),
+        with(
+            "x20_map_flyby",
+            |s| s.cut("OPF").is_some_and(|t| t >= 6.0 * 3600.0),
+            |c, v| {
+                chase(c, v, 45.0, 0.3, 1.0);
+                v.map = true;
+                c.map_distance_radii = 50.0;
+            },
+        ),
+        with(
+            "x21_dro_insertion",
+            |s| s.burning("DRI", 30.0),
+            |c, v| sunlit(c, v, 30.0, 2.3, 0.2),
+        ),
+        with(
+            "x22_moon_and_earth_from_the_dro",
+            |s| s.cut("DRI").is_some_and(|t| t >= 2.0 * 86_400.0),
+            |c, v| behind(c, v, "Moon", 24.0, 0.15, 0.05),
+        ),
+        with(
+            "x23_farthest_from_earth",
+            |s| s.cut("DRI").is_some_and(|t| t >= 3.0 * 86_400.0),
+            |c, v| behind(c, v, "Earth", 26.0, 0.2, 0.06),
+        ),
+        with(
+            "x24_map_dro",
+            |s| s.cut("DRI").is_some_and(|t| t >= 3.1 * 86_400.0),
+            |c, v| {
+                chase(c, v, 45.0, 0.3, 1.0);
+                v.map = true;
+                c.map_distance_radii = 40.0;
+            },
+        ),
+        with(
+            "x25_dro_departure",
+            |s| s.burning("DRD", 20.0),
+            |c, v| chase(c, v, 30.0, 2.5, 0.2),
+        ),
+        with(
+            "x26_return_flyby_burn",
+            |s| s.burning("RPF", 90.0),
+            |c, v| behind(c, v, "Moon", 26.0, 0.3, -0.05),
+        ),
+        with(
+            "x27_moon_behind",
+            |s| s.cut("RPF").is_some_and(|t| t >= 4.0 * 3600.0),
+            |c, v| behind(c, v, "Moon", 28.0, 0.25, 0.1),
+        ),
+        with(
+            "x28_map_home",
+            |s| s.cut("RPF").is_some_and(|t| t >= 1.5 * 86_400.0),
+            |c, v| {
+                chase(c, v, 45.0, 0.3, 1.1);
+                v.map = true;
+                c.map_distance_radii = 90.0;
+            },
+        ),
+        with(
+            "x29_crew_module_separation",
+            |s| s.noted("crew module away").is_some_and(|t| t >= 15.0),
+            |c, v| behind(c, v, "Earth", 25.0, 0.3, 0.1),
+        ),
+        with(
+            "x30_entry_interface",
+            |s| s.m.is_some_and(|m| m.phase == MoonPhase::Entry),
+            |c, v| chase(c, v, 30.0, 2.0, 0.15),
+        ),
+        with(
+            "x31_first_dip",
+            |s| s.entry().is_some_and(|e| e.g > 2.5),
+            |c, v| chase(c, v, 40.0, 2.4, 0.12),
+        ),
+        with(
+            "x32_skip_top",
+            |s| {
+                s.entry()
+                    .is_some_and(|e| e.t > 150.0 && e.altitude_m > 78_000.0)
+            },
+            |c, v| sunlit(c, v, 30.0, 2.0, 0.2),
+        ),
+        with(
+            "x33_final_entry",
+            |s| s.entry().is_some_and(|e| e.t > 400.0 && e.g > 2.0),
+            |c, v| chase(c, v, 40.0, 0.6, 0.25),
+        ),
+        with(
+            "x34_drogues",
+            |s| {
+                s.m.is_some_and(|m| m.chutes_open)
+                    && s.entry()
+                        .is_some_and(|e| (3_500.0..6_000.0).contains(&e.altitude_m))
+            },
+            |c, v| night_lit(c, v, 40.0, 2.0, -0.1),
+        ),
+        with(
+            "x35_main_parachutes",
+            |s| {
+                s.m.is_some_and(|m| m.chutes_open)
+                    && s.entry().is_some_and(|e| e.altitude_m < 1_500.0)
+            },
+            |c, v| night_lit(c, v, 110.0, 2.2, -0.12),
+        ),
+        with(
+            "x36_splashdown",
+            |s| {
+                s.m.is_some_and(|m| {
+                    m.phase == MoonPhase::Arrived
+                        && m.entry
+                            .zip(m.landing)
+                            .is_some_and(|(e, l)| s.t > e.t + l.t + 1.0)
+                })
+            },
+            |c, v| night_lit(c, v, 45.0, 1.0, 0.18),
+        ),
+    ]
+}
+
+/// Chasing the ship by night (Orion came down on the night side here, where the real one came
+/// down in a Pacific morning): a lamp beside the camera lights it, as a night film is lit,
+/// about a full moon's light a hundred times over.
+fn night_lit(c: &mut RangeCamera, v: &mut ViewState, distance: f64, yaw: f64, pitch: f64) {
+    chase(c, v, distance, yaw, pitch);
+    let lux = 30.0;
+    v.fill_lm = Some((lux * 4.0 * std::f64::consts::PI * distance * distance) as f32);
+}
+
+/// Artemis I's film: SLS from pad 39B to the first orbit, the translunar injection, the
+/// flybys and the distant retrograde orbit, home through the skip entry to the Pacific.
+#[allow(clippy::too_many_arguments)]
+fn run_artemis(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    missions: Query<&MoonMission>,
+    guidance: Query<&AscentGuidance>,
+    all: Query<Entity, With<Rocket>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+) {
+    use rocket_range::artemis::{launch_t, sls_ascent, sls_design};
+    film.frames += 1;
+    if film.frames > 3_000_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    let list = artemis_shots();
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    // The stack on the pad nine seconds before liftoff.
+    if !film.windowed && film.frames >= 5 {
+        film.windowed = true;
+        for e in &all {
+            commands.entity(e).despawn();
+        }
+        clock.seconds = launch_t() - 9.0;
+        clock.warp = 1.0;
+        commands.queue(|world: &mut World| {
+            engine_space::travel_home(world, 0.05);
+        });
+        let s = engine_vehicles::rocket::spawn(
+            &mut commands,
+            &sls_design(),
+            Transform::from_xyz(0.0, 0.05, 0.0),
+        );
+        commands.entity(s.body).insert((
+            engine::world::SimulationFocus::default(),
+            MoonAfterOrbit { artemis: true },
+        ));
+        range.ship = Some(s.body);
+        film.on_pad = 0;
+        return;
+    }
+    let Some(ship) = range.ship else {
+        return;
+    };
+    film.on_pad += 1;
+    // The core stage's engines from T−6.4 s, and the climb.
+    if !film.launched && clock.seconds >= launch_t() - 6.4 {
+        film.launched = true;
+        commands.entity(ship).insert(sls_ascent());
+    }
+    let g = guidance.get(ship).ok();
+    let m = missions.get(ship).ok();
+    if g.is_some_and(|g| g.phase == AscentPhase::Failed)
+        || m.is_some_and(|m| m.phase == MoonPhase::Failed)
+    {
+        engine::core::log::warn!("film: Artemis I failed at {}", shot.name);
+        exit.write(AppExit::Success);
+        return;
+    }
+    let seen = ArtemisSeen {
+        g,
+        m,
+        t: clock.seconds,
+        met: clock.seconds - launch_t(),
+        frames: film.on_pad,
+    };
+    if film.frames.is_multiple_of(20_000) {
+        engine::core::log::info!(
+            "film: Artemis I shot {} at {}",
+            shot.name,
+            rocket_range::shuttle::utc_text(clock.seconds)
+        );
+    }
+    let due = (shot.when)(&seen);
+    time.set_source(TimeSource::Manual {
+        step_secs: if due { SETTLE_S } else { 1.0 / 60.0 },
+    });
+    if !due {
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            match shot.eye {
+                ArtemisEye::With(view_fn) => view_fn(&mut c, &mut view),
+                ArtemisEye::At(at) => {
+                    chase(&mut c, &mut view, 60.0, 0.0, 0.0);
+                    view.fixed_at = Some(at);
+                }
+            }
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.map = false;
         view.backdrop = None;
         view.backdrop_ship = None;
         view.fixed_at = None;

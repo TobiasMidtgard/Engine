@@ -276,3 +276,44 @@ pub fn haze_table(
         settings.aerial_table = low;
     }
 }
+
+/// How far from an airy planet's centre (in its radii) the sky stops drawing its air: past it
+/// the planet is a few degrees across and its own far look draws it.
+const SKY_AIR_REACH_RADII: f64 = 30.0;
+
+/// Out in space, `engine_space` keeps the sky over the nearest airy planet (out to its sphere of
+/// influence, past the Moon for Earth) or, with none near, over a stand-in far below the focus
+/// along the world's y. The renderer takes the Sun under that planet's horizon for night and
+/// lifts the black of space to its night-sky blue, which auto exposure then meters, opening up
+/// till every sunlit ship is white (seen past the Moon on Artemis I). Far from any air there is
+/// no night to see: the sky's planet goes under the camera on the side away from the Sun, with
+/// no air, so the Sun always stands overhead and space stays black.
+pub fn sky_in_space(
+    atmosphere: Option<ResMut<engine::render::Atmosphere>>,
+    stars: Query<&Transform, With<engine_space::StarLight>>,
+    cams: Query<&Transform, With<RangeCamera>>,
+) {
+    let Some(mut atmo) = atmosphere else {
+        return;
+    };
+    if !atmo.enabled {
+        return;
+    }
+    let (Some(star), Some(cam)) = (stars.iter().next(), cams.iter().next()) else {
+        return;
+    };
+    let eye = cam.translation;
+    let off = (atmo.planet_center - eye).length();
+    if atmo.density_scale > 0.0 && off < SKY_AIR_REACH_RADII * atmo.planet_radius {
+        return;
+    }
+    // The light shines from the Sun toward its -Z: the Sun lies along its back.
+    let to_sun = star.back().as_dvec3().normalize_or(DVec3::Y);
+    let below = off.max(1.0);
+    let center = eye - to_sun * below;
+    if (center - atmo.planet_center).length() > 1.0 || atmo.density_scale > 0.0 {
+        atmo.planet_center = center;
+        atmo.planet_radius = 1.0;
+        atmo.density_scale = 0.0;
+    }
+}

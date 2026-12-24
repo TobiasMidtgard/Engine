@@ -94,6 +94,7 @@ pub fn update(
     starship: Query<&StarshipFlight>,
     returns: Query<&BellyflopGuidance>,
     apollo: (Query<&LunarLanding>, Query<&LunarAscent>),
+    trips: Query<&MoonMission>,
 ) {
     let Some(ship) = range.shown().filter(|&e| ships.contains(e)).or(range.ship) else {
         return;
@@ -201,11 +202,28 @@ pub fn update(
     let get = down
         .map(|m| a11::PDI_S + m.t)
         .or_else(|| up.map(|m| m.get(clock.seconds)));
-    set(
-        &mut data,
-        "clock",
-        json!(get.map_or(format!("T+ {t:.0} s"), |g| format!("GET {}", clock_text(g)))),
-    );
+    // Artemis I's clock once the climb's guidance has handed over: elapsed time from liftoff,
+    // in days as NASA wrote it (5/06:40:14).
+    let met = trips
+        .get(ship)
+        .ok()
+        .filter(|m| m.artemis.is_some())
+        .map(|_| clock.seconds - rocket_range::artemis::launch_t());
+    let clock_line = match (get, met) {
+        (Some(g), _) => format!("GET {}", clock_text(g)),
+        (None, Some(s)) => {
+            let d = (s.max(0.0) / 86_400.0).floor();
+            let rest = clock_text(s.max(0.0) - d * 86_400.0);
+            let rest = if rest.len() < 8 {
+                format!("0{rest}")
+            } else {
+                rest
+            };
+            format!("MET {d:.0}/{rest}")
+        }
+        _ => format!("T+ {t:.0} s"),
+    };
+    set(&mut data, "clock", json!(clock_line));
     set(&mut data, "warp", json!(clock.warp));
     set(
         &mut data,
@@ -228,21 +246,33 @@ pub fn update_trip(
     range: Res<crate::Range>,
     clock: Res<SpaceClock>,
     mut data: ResMut<UiData>,
-    ships: Query<(Option<&MoonMission>, Has<MoonAfterOrbit>)>,
+    ships: Query<(Option<&MoonMission>, Option<&MoonAfterOrbit>)>,
 ) {
     use serde_json::json;
-    let (m, waiting) = range
+    let (m, after) = range
         .ship
         .and_then(|s| ships.get(s).ok())
-        .unwrap_or((None, false));
+        .unwrap_or((None, None));
+    let waiting = after.is_some();
     let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    let artemis = range.pick == crate::SLS_PICK
+        || after.is_some_and(|a| a.artemis)
+        || m.is_some_and(|m| m.artemis.is_some());
     let Some(m) = m else {
-        set(&mut data, "title", "Moon trip".into());
+        set(
+            &mut data,
+            "title",
+            if artemis { "Artemis I" } else { "Moon trip" }.into(),
+        );
         set(
             &mut data,
             "phase",
-            if waiting {
+            if waiting && artemis {
+                "SLS to the first orbit, then Orion on to the Moon".into()
+            } else if waiting {
                 "To orbit first, then on to the Moon".into()
+            } else if artemis {
+                "On pad 39B. J: Artemis I's launch day, G: fly it round the Moon and home".into()
             } else {
                 "J: next launch window.  L: go (from the pad or from orbit)".into()
             },
@@ -256,12 +286,17 @@ pub fn update_trip(
         MoonPhase::Parking => "In the parking orbit",
         MoonPhase::ToMoon => "On the way to the Moon",
         MoonPhase::LunarOrbit => "In orbit round the Moon",
+        MoonPhase::Dro => "In the distant retrograde orbit",
         MoonPhase::Home => "On the way home",
         MoonPhase::Entry => "Coming down through Earth's air",
         MoonPhase::Arrived => "Down in the sea",
         MoonPhase::Failed => "Trip stopped",
     };
-    set(&mut data, "title", "Moon trip".into());
+    set(
+        &mut data,
+        "title",
+        if artemis { "Artemis I" } else { "Moon trip" }.into(),
+    );
     set(&mut data, "phase", phase.into());
     let next = if let Some((burn, lit)) = m.burning() {
         format!("Burning: {burn}, {:.0} s", clock.seconds - lit)
