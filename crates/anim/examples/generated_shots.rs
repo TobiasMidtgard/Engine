@@ -844,6 +844,10 @@ fn main() {
         );
         return;
     }
+    if mode == "swing" {
+        swing(&out, width, height);
+        return;
+    }
     if mode == "stream" {
         stream(&models, &out, width, height);
         return;
@@ -20357,6 +20361,212 @@ fn stream(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 continue;
             }
             s.shoot(&out.join(format!("{name}.png")), eye, target);
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A village green of an afternoon: a father swings his son round by the hands and a mother
+/// her daughter, each spinning on the spot, the child skipping round at first and then off
+/// its feet and flying out as the spin quickens, then slowing and set down again; a few
+/// watch. The people are asked for by height, as the town asks. `SWING_OFF=1` plays what
+/// there was before: the grown-ups turning on the spot and the children carried round them
+/// standing (`SWING_ONLY`, `SWING_FILM`).
+fn swing(out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        SWING_SPEED, SWINGING_CHILD, SWUNG, SWUNG_FACING, swing_rate, swung_root,
+    };
+    std::fs::create_dir_all(out).expect("output directory");
+    let before = std::env::var("SWING_OFF").is_ok();
+    let film = std::env::var("SWING_FILM").is_ok();
+    let only = std::env::var("SWING_ONLY").ok();
+    let mut s = stage(width, height);
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 21_000.0;
+            l.color = [1.0, 0.94, 0.84];
+            *t = Transform::default().looking_at(DVec3::new(0.5, -0.62, -0.6), Vec3::Y);
+        }
+    }
+    // The green, trees round it, a bench and a well.
+    let mut parts = vec![([60.0, 0.02, 60.0], DVec3::new(0.0, 0.0, 0.0), 0x4a5628)];
+    for (i, (x, z)) in [
+        (-8.0, -7.0),
+        (-10.0, 2.0),
+        (-6.5, 9.0),
+        (7.5, -8.5),
+        (10.0, 0.5),
+        (6.0, 8.0),
+        (0.5, -11.0),
+        (-2.0, 12.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let h = 4.2 + (i % 3) as f64 * 1.0;
+        parts.push(([0.4, h as f32, 0.4], DVec3::new(x, h * 0.5, z), 0x4a3a28));
+        parts.push(([3.4, 2.8, 3.4], DVec3::new(x, h - 0.2, z), 0x3e5e2c));
+    }
+    // A bench (seat, legs) and a well's stone ring.
+    parts.push(([1.8, 0.06, 0.42], DVec3::new(-1.0, 0.45, 4.2), 0x6a4a2e));
+    for x in [-1.75, -0.25] {
+        parts.push(([0.08, 0.44, 0.38], DVec3::new(x, 0.22, 4.2), 0x5a3e26));
+    }
+    parts.push(([1.3, 0.7, 1.3], DVec3::new(4.6, 0.35, 3.6), 0x8a8478));
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    // (grown-up's height, child's, where the grown-up stands, faces at the start (yaw), starts
+    // swinging at, speed up for, holds for, slows for).
+    struct Pair {
+        grown: f32,
+        child: f32,
+        at: DVec3,
+        yaw: f32,
+        go: f64,
+        hold: f64,
+    }
+    let pairs = [
+        Pair {
+            grown: 1.8,
+            child: 1.18,
+            at: DVec3::new(-1.6, 0.01, 0.0),
+            yaw: 0.6,
+            go: 1.0,
+            hold: 6.0,
+        },
+        Pair {
+            grown: 1.66,
+            child: 1.3,
+            at: DVec3::new(2.2, 0.01, -1.4),
+            yaw: -0.9,
+            go: 2.4,
+            hold: 5.0,
+        },
+    ];
+    const UP: f64 = 3.0;
+    const DOWN: f64 = 3.0;
+    let mut grown_e = Vec::new();
+    let mut child_e = Vec::new();
+    for (n, p) in pairs.iter().enumerate() {
+        let g = s.person(
+            p.at,
+            BodyRequest::human(9700 + n as u64).with_height(p.grown),
+        );
+        let c = s.person(
+            p.at,
+            BodyRequest::human(9711 + n as u64).with_height(p.child),
+        );
+        grown_e.push(g);
+        child_e.push(c);
+    }
+    // Watching from by the bench.
+    for (n, (x, z, h, yaw)) in [
+        (-0.6, 4.6, 1.7, 0.2),
+        (0.4, 4.4, 1.83, -0.25),
+        (-1.5, 3.9, 1.22, 0.05),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let e = s.person(
+            DVec3::new(x, 0.01, z),
+            BodyRequest::human(9720 + n as u64).with_height(h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+    }
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let speed_at = |p: &Pair, t: f64| -> f32 {
+        let u = if t < p.go {
+            0.0
+        } else if t < p.go + UP {
+            (t - p.go) / UP
+        } else if t < p.go + UP + p.hold {
+            1.0
+        } else {
+            1.0 - (t - p.go - UP - p.hold) / DOWN
+        };
+        let u = u.clamp(0.0, 1.0) as f32;
+        u * u * (3.0 - 2.0 * u)
+    };
+    let mut yaws: Vec<f32> = pairs.iter().map(|p| p.yaw).collect();
+    let last = 16.0;
+    // (still, pair, at s, eye and target, from the pair's spot).
+    let stills = [
+        ("slow", 0, 2.4, [2.6, 1.3, 2.6], [0.0, 0.8, 0.0]),
+        ("lifting", 0, 3.3, [2.8, 1.2, 2.4], [0.0, 0.9, 0.0]),
+        ("flying", 0, 6.0, [3.0, 1.1, 2.2], [0.0, 1.0, 0.0]),
+        ("flying_low", 0, 7.3, [2.4, 0.5, 2.6], [0.0, 1.1, 0.0]),
+        ("mother", 1, 8.1, [-2.6, 1.3, 2.6], [0.0, 0.95, 0.0]),
+        ("slowing", 0, 11.4, [2.6, 1.3, 2.6], [0.0, 0.85, 0.0]),
+        ("down", 0, 14.2, [2.4, 1.4, 2.4], [0.0, 0.85, 0.0]),
+    ];
+    let mut shot = [false; 7];
+    let wide = (DVec3::new(0.2, 2.2, -8.0), DVec3::new(0.3, 0.8, 0.8));
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        for (n, p) in pairs.iter().enumerate() {
+            let speed = speed_at(p, t);
+            let on = t >= p.go - 0.3 && t < p.go + UP + p.hold + DOWN + 0.3;
+            yaws[n] += swing_rate(speed) * STEP as f32;
+            let turn = Quat::from_rotation_y(yaws[n]);
+            let (g, c) = (grown_e[n], child_e[n]);
+            s.app.world.get_mut::<Transform>(g).unwrap().translation = p.at;
+            s.app.world.get_mut::<Transform>(g).unwrap().rotation = turn;
+            let root = p.at + (turn * swung_root(p.grown, p.child)).as_dvec3();
+            s.app.world.get_mut::<Transform>(c).unwrap().translation = root;
+            s.app.world.get_mut::<Transform>(c).unwrap().rotation =
+                turn * Quat::from_rotation_y(SWUNG_FACING.to_radians());
+            if before {
+                continue;
+            }
+            for e in [g, c] {
+                set(&mut s, e, SWING_SPEED, speed);
+            }
+            set(&mut s, g, SWINGING_CHILD, if on { 1.0 } else { 0.0 });
+            set(&mut s, c, SWUNG, if on { 1.0 } else { 0.0 });
+        }
+        // They are on their marks when it opens.
+        if f == 0 {
+            for _ in 0..120 {
+                s.app.update();
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                s.shoot(&out.join(format!("swing_{:03}.png", f / 2)), wide.0, wide.1);
+            }
+            continue;
+        }
+        let mut wanted: Vec<(String, DVec3, DVec3)> = Vec::new();
+        if (t - 7.0).abs() < STEP * 0.5 {
+            wanted.push(("green".into(), wide.0, wide.1));
+        }
+        for (i, &(name, n, when, eye, target)) in stills.iter().enumerate() {
+            if shot[i] || t < when {
+                continue;
+            }
+            shot[i] = true;
+            let at = pairs[n].at;
+            let o = |v: [f64; 3]| at + DVec3::new(v[0], v[1], v[2]);
+            wanted.push((name.into(), o(eye), o(target)));
+        }
+        for (name, eye, target) in wanted {
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
             s.shoot(&out.join(format!("{name}.png")), eye, target);
         }
     }

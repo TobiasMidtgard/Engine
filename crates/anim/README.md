@@ -1124,6 +1124,14 @@ compresses and stretches.
   (`off_hip_root`, event `child_off_hip`). `generated_shots hip <rocketbox dir>` is the ford
   with the mother carrying a smaller daughter (1 m) across on her hip (`HIP_OFF=1`: hand in
   hand, as before).
+- **Swinging a child round (`build/humanoid/swing.rs`).** Raise `swinging_child` on a
+  grown-up and `swung` on a child, ease `swing_speed` (0..1) up on both and back down, turn
+  the grown-up on the spot to its left at `swing_rate(speed)` and put the child's root at
+  `swung_root(..)` in its frame, turned `SWUNG_FACING` to face it: hands in hands, the
+  grown-up steps round leaning back with its arms out; the child skips round on its feet,
+  and as the spin quickens it is lifted off them and flies out, its legs trailing and
+  kicking. `generated_shots swing` is a green where a father and a mother swing their
+  children round (`SWING_OFF=1`: the children carried round standing, as before).
 - **At the water's edge (`stream.rs`, `build/humanoid/stream.rs`).** Raise `kneel_water`
   with the body standing at a stream or a pond, facing it, and it goes down on the right
   knee and then the left (`kneel_down`), kneels up with the hands on the thighs

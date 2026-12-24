@@ -81,6 +81,7 @@ mod stretcher;
 mod strip;
 mod support;
 mod swim;
+mod swing;
 mod takedown;
 mod talk;
 mod tend;
@@ -369,6 +370,10 @@ pub use support::{
 pub use swim::{
     BREASTSTROKE, BREASTSTROKE_FROM, BREASTSTROKE_SECS, CRAWL_FROM, FLOAT_DEPTH, FRONT_CRAWL,
     FRONT_CRAWL_SECS, SWIM, SWIMMING, TREAD_WATER, TREAD_WATER_SECS, WATERLINE,
+};
+pub use swing::{
+    SWING_SPEED, SWING_TURNS, SWINGING, SWINGING_CHILD, SWUNG, SWUNG_FACING, SWUNG_ROUND,
+    swing_rate, swung_root,
 };
 pub use takedown::{
     CHOKE_DOWN_AT, CHOKE_LIMP_AT, CHOKE_SECS, CHOKED, DAGGER_BLADE, DAGGER_SHEATHED_AT,
@@ -4867,6 +4872,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         shoulders::clips(s),
         piggyback::clips(s),
         hip::clips(s),
+        swing::clips(s),
         traps::clips(s),
         carry::clips(s),
         pike::clips(s),
@@ -5404,6 +5410,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(shoulders::states())
             .chain(piggyback::states())
             .chain(hip::states())
+            .chain(swing::states())
             .chain(cast::states(&walking_legs))
             .chain(acts::states(&walking_legs))
             .chain(trades::states())
@@ -5557,6 +5564,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(shoulders::transitions())
             .chain(piggyback::transitions())
             .chain(hip::transitions())
+            .chain(swing::transitions())
             .chain(cast::transitions())
             .chain(acts::transitions())
             .chain(trades::transitions())
